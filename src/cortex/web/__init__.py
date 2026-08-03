@@ -13,7 +13,7 @@ from fastapi.staticfiles import StaticFiles
 from cortex.auth import init as auth_init, verify as verify_password, create_token, verify_token
 from cortex.config import load as load_config, save as save_config
 from cortex.tools import discover as discover_tools, execute as execute_tool, discover_async as discover_tools_async
-from cortex.mode import get_access_mode, get_egress_mode, set_mode
+from cortex.mode import get_access_mode, get_egress_mode, get_mode, set_mode
 from cortex.memory import (get_facts, get_skills, list_sessions,
                           create_session, delete_session, delete_fact, delete_skill,
                           rename_session, touch_session, get_session_events,
@@ -464,7 +464,7 @@ async def chat_deny_domain(request: Request, user: str = Depends(require_user)):
 async def chat_send(request: Request, user: str = Depends(require_user)):
     form = await request.form()
     text = form.get("text", "")
-    mode = get_access_mode()
+    mode = get_mode()
     session_id = request.cookies.get("session_id", "")
     # Per-message model override (from the chat model picker). Persisted as the
     # new default so the sidebar + next message reflect the choice.
