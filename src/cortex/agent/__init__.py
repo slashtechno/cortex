@@ -34,7 +34,7 @@ from cortex.memory import (
     touch_session,
 )
 from cortex.agent.checkpointer import JsonCheckpointer
-from cortex.agent.tools import get_builtin_tools
+from cortex.agent.tools import get_builtin_tools, get_builtin_specs, ToolSpec
 from cortex.agent.mcp import load_mcp_tools
 from cortex.agent.messages import load_thread_messages
 
