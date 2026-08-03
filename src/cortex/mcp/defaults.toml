@@ -1,0 +1,15 @@
+# Default MCP servers shipped with Cortex.
+# These are free, no-authentication-required remote MCP servers (HTTP only).
+# User overrides go in data/mcp_servers.toml (gitignored).
+
+[server.exa]
+type = "http"
+url = "https://mcp.exa.ai/mcp"
+description = "Exa web search — search the web and fetch page content"
+secrets = []
+
+[server.deepwiki]
+type = "http"
+url = "https://mcp.deepwiki.com/mcp"
+description = "DeepWiki — ask questions about any public GitHub repository"
+secrets = []

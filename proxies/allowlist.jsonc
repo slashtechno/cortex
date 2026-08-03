@@ -1,0 +1,26 @@
+{
+  // Host allowlist for the egress proxy.
+  // Only these hosts are reachable from the internal network.
+  // Wildcards: *.example.com matches sub.example.com and example.com.
+  "allow": [
+    "api.ollama.com",
+    "ollama.com",
+    "api.github.com",
+    "github.com",
+    "pypi.org",
+    "files.pythonhosted.org",
+    "registry.npmjs.org",
+    "cdn.jsdelivr.net",
+    "unpkg.com",
+    "esm.sh",
+    "deno.land",
+    "raw.githubusercontent.com",
+    "googleapis.com",
+    "graph.microsoft.com",
+    "login.microsoftonline.com",
+    "instructure.com",
+    "*.instructure.com",
+    "mcp.exa.ai",
+    "mcp.deepwiki.com"
+  ]
+}

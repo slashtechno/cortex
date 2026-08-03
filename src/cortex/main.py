@@ -1,0 +1,113 @@
+"""Cortex main entry point — FastAPI app + background agent loop."""
+
+import asyncio
+import os
+import sys
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
+from pathlib import Path
+
+from cortex.auth import init as auth_init
+from cortex.config import load as load_config
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """Start background tasks on startup, clean up on shutdown."""
+    # Initialize auth
+    password = os.environ.get("CORTEX_PASSWORD", "")
+    effective = auth_init(password if password else None)
+    if not password:
+        print(f"[cortex] Generated admin password: {effective}", file=sys.stderr)
+        print(f"[cortex] Set CORTEX_PASSWORD in .env to use a custom password.", file=sys.stderr)
+
+    # MCP tools are loaded lazily per-run by cortex.agent.mcp (langchain-mcp-adapters).
+    # Just verify the registry is readable.
+    from cortex.mcp.registry import discover_servers
+    servers = discover_servers()
+    names = ", ".join(servers.keys()) or "(none)"
+    print(f"[cortex] MCP servers configured: {names}", file=sys.stderr)
+
+    # Start agent loop
+    from cortex.agent import AgentLoop
+    agent = AgentLoop()
+    app.state.agent = agent
+    agent_task = asyncio.create_task(agent.run())
+
+    # Start scheduler — scheduled tasks run the agent directly in background
+    from cortex.scheduler import Scheduler
+    import uuid as _uuid
+
+    async def _run_scheduled(message: dict) -> str:
+        """Run a scheduled task as an isolated background agent turn."""
+        stream_id = message.get("stream_id") or _uuid.uuid4().hex[:12]
+        message["stream_id"] = stream_id
+        # Run in background; the scheduler tracks status via the ledger
+        asyncio.create_task(agent._process_message(message))
+        return stream_id
+
+    scheduler = Scheduler(_run_scheduled)
+    app.state.scheduler = scheduler
+    scheduler_task = asyncio.create_task(scheduler.run())
+
+    # Start heartbeat (periodic monitoring turns) if enabled
+    from cortex.scheduler import Heartbeat
+    config = load_config()
+    hb_cfg = config.get("heartbeat", {})
+    heartbeat = Heartbeat(
+        _run_scheduled,
+        interval_minutes=hb_cfg.get("interval_minutes", 30),
+        enabled=hb_cfg.get("enabled", False),
+    )
+    app.state.heartbeat = heartbeat
+    heartbeat_task = asyncio.create_task(heartbeat.run())
+
+    print(f"[cortex] Agent loop started", file=sys.stderr)
+    print(f"[cortex] Scheduler started", file=sys.stderr)
+
+    yield
+
+    # Shutdown
+    agent.running = False
+    scheduler.running = False
+    heartbeat.running = False
+    agent_task.cancel()
+    scheduler_task.cancel()
+    heartbeat_task.cancel()
+    print(f"[cortex] Shutdown complete", file=sys.stderr)
+
+
+# Create the app with lifespan
+app = FastAPI(title="Cortex", lifespan=lifespan)
+
+# Mount static files
+_static_dir = Path(__file__).parent / "web" / "static"
+if _static_dir.exists():
+    app.mount("/static", StaticFiles(directory=str(_static_dir)), name="static")
+
+
+@app.exception_handler(HTTPException)
+async def http_exception_handler(request: Request, exc: HTTPException):
+    if exc.status_code == 303:
+        return RedirectResponse("/login", status_code=303)
+    return HTMLResponse(
+        f"<html><body><h1>{exc.status_code}</h1><p>{exc.detail}</p></body></html>",
+        status_code=exc.status_code,
+    )
+
+
+# Import and include web routes
+from cortex.web import router as web_router
+app.include_router(web_router)
+
+
+def run():
+    """Entry point for `cortex` CLI command."""
+    import uvicorn
+    config = load_config()
+    host = config.get("web", {}).get("host", "0.0.0.0")
+    port = config.get("web", {}).get("port", 18789)
+    uvicorn.run("cortex.main:app", host=host, port=port, reload=False)

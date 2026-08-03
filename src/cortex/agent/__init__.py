@@ -1,0 +1,468 @@
+"""Agent — LangChain v1 create_agent for Ollama Cloud.
+
+Uses langchain.agents.create_agent with:
+  - ChatOpenAI pointing at https://ollama.com/v1 (Ollama Cloud, DeepSeek V4)
+  - @tool decorated built-ins + MCP tools from langchain-mcp-adapters
+  - JsonCheckpointer for file-based conversation memory (thread_id = session_id)
+  - astream_events(version='v2') to surface tool calls to the UI via polling
+
+LangGraph manages the entire tool-calling loop; we just build the agent and
+stream events.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import sys
+import time
+from datetime import datetime, timezone
+from typing import Any
+
+import httpx
+from langchain.agents import create_agent
+from langchain_openai import ChatOpenAI
+from langchain_core.messages import HumanMessage
+from langgraph.checkpoint.memory import InMemorySaver
+
+from cortex.config import load as load_config
+from cortex.memory import (
+    append_session_event,
+    create_session,
+    get_facts,
+    rename_session,
+    touch_session,
+)
+from cortex.agent.checkpointer import JsonCheckpointer
+from cortex.agent.tools import get_builtin_tools
+from cortex.agent.mcp import load_mcp_tools
+from cortex.agent.messages import load_thread_messages
+
+
+# ── SSE Event Bus ──────────────────────────────────────────────────────────────
+# In-memory queues for streaming agent events to the UI via SSE.
+_event_queues: dict[str, asyncio.Queue] = {}
+
+
+def get_event_queue(session_id: str) -> asyncio.Queue:
+    """Get or create an event queue for a session."""
+    if session_id not in _event_queues:
+        _event_queues[session_id] = asyncio.Queue()
+    return _event_queues[session_id]
+
+
+def remove_event_queue(session_id: str) -> None:
+    """Remove the event queue for a session."""
+    _event_queues.pop(session_id, None)
+
+
+# ── SSE Event Bus ──────────────────────────────────────────────────────────────
+# In-memory queues for streaming agent events to the UI via SSE.
+_event_queues: dict[str, asyncio.Queue] = {}
+
+
+def get_event_queue(session_id: str) -> asyncio.Queue:
+    """Get or create an event queue for a session."""
+    if session_id not in _event_queues:
+        _event_queues[session_id] = asyncio.Queue()
+    return _event_queues[session_id]
+
+
+def remove_event_queue(session_id: str) -> None:
+    """Remove the event queue for a session."""
+    _event_queues.pop(session_id, None)
+
+
+# Singleton checkpointer (file-backed, shared across runs)
+_checkpointer: JsonCheckpointer | None = None
+
+
+def get_checkpointer() -> JsonCheckpointer:
+    global _checkpointer
+    if _checkpointer is None:
+        _checkpointer = JsonCheckpointer()
+    return _checkpointer
+
+
+def _get_api_key() -> str:
+    """Fetch OLLAMA_TOKEN from the vault API at call time."""
+    try:
+        resp = httpx.get(
+            "http://egress-proxy:8103/vault",
+            params={"name": "OLLAMA_TOKEN"},
+            timeout=10,
+        )
+        if resp.status_code == 200:
+            val = resp.json().get("value")
+            if val:
+                return val
+    except Exception:
+        pass
+    # Fallback to env (dev only)
+    import os
+    return os.environ.get("OLLAMA_TOKEN", "")
+
+
+# Model families that support reasoning/thinking. Capability metadata derived
+# from Ollama's published model catalog (not a vendor preference). Models not
+# matching any prefix simply ignore the thinking controls.
+_THINKING_PREFIXES = (
+    "deepseek-v4", "gpt-oss", "qwen3", "kimi-k", "glm-5",
+    "nemotron-3", "minimax-m", "gemma4",
+)
+
+
+def _supports_thinking(model: str) -> bool:
+    m = (model or "").lower()
+    return any(m.startswith(p) for p in _THINKING_PREFIXES)
+
+
+# Brief in-process cache of the live Ollama Cloud model list.
+_models_cache: dict = {"ts": 0.0, "ids": []}
+
+
+def list_ollama_models() -> list[str]:
+    """Return the live list of model ids from Ollama Cloud's /v1/models endpoint.
+
+    Cached for 60s so we don't hit the API on every render. Falls back to a
+    small default set if the call fails.
+    """
+    import time as _t
+    if _t.time() - _models_cache["ts"] < 60 and _models_cache["ids"]:
+        return _models_cache["ids"]
+    try:
+        r = httpx.get(
+            "https://ollama.com/v1/models",
+            headers={"Authorization": f"Bearer {_get_api_key()}"},
+            timeout=15.0,
+        )
+        if r.status_code == 200:
+            ids = [m.get("id") for m in r.json().get("data", []) if m.get("id")]
+            ids.sort()
+            _models_cache.update(ts=_t.time(), ids=ids)
+            return ids
+    except Exception:
+        pass
+    return _models_cache["ids"] or ["deepseek-v4-flash", "gpt-oss:120b", "qwen3.5:397b"]
+
+
+# Cache of model -> context_length (from /api/show). Output tokens are distinct
+# from the context window: context window is the total input+output a model
+# accepts; max output tokens per response cannot exceed it.
+_ctx_cache: dict = {"map": {}}
+
+
+def get_model_context_length(model: str) -> int | None:
+    """Return the model's context window (max input+output tokens), or None.
+
+    Cached per-process. Uses Ollama Cloud's /api/show, which exposes
+    architecture-specific <arch>.context_length in model_info.
+    """
+    if not model:
+        return None
+    if model in _ctx_cache["map"]:
+        return _ctx_cache["map"][model]
+    try:
+        r = httpx.post(
+            "https://ollama.com/api/show",
+            headers={"Authorization": f"Bearer {_get_api_key()}"},
+            json={"name": model},
+            timeout=15.0,
+        )
+        if r.status_code == 200:
+            mi = r.json().get("model_info", {}) or {}
+            cl = next((v for k, v in mi.items() if k.endswith(".context_length")), None)
+            if cl:
+                _ctx_cache["map"][model] = int(cl)
+                return int(cl)
+    except Exception:
+        pass
+    return None
+
+
+def output_token_tiers(context_length: int | None) -> list[int]:
+    """Output-token dropdown tiers, capped by the model's context window."""
+    base = [4096, 8192, 16384, 32768, 65536, 131072, 262144, 524288, 1048576]
+    if context_length:
+        base = [t for t in base if t <= context_length]
+        if not base or base[-1] < context_length:
+            base.append(context_length)
+    return base
+
+
+def _build_model(model_override: str | None = None) -> ChatOpenAI:
+    """Build a ChatOpenAI model from the [model] config block.
+
+    Honors config.model.{name, base_url, thinking, max_tokens} with an optional
+    per-message override. Thinking effort is passed through Ollama Cloud's
+    OpenAI-compatible endpoint via reasoning_effort + extra_body.thinking.type,
+    but only for models that support reasoning (see _supports_thinking).
+    """
+    cfg = (load_config() or {}).get("model", {}) or {}
+    model = model_override or cfg.get("name") or "deepseek-v4-flash"
+    base_url = cfg.get("base_url") or "https://ollama.com/v1"
+    thinking = (cfg.get("thinking") or "high").lower()
+    max_tokens = int(cfg.get("max_tokens") or 0) or 65536
+
+    extra_body: dict = {}
+    if _supports_thinking(model):
+        effort_map = {"off": "none", "low": "low", "medium": "medium", "high": "high", "max": "max"}
+        extra_body["reasoning_effort"] = effort_map.get(thinking, "high")
+        extra_body["thinking"] = {"type": "disabled" if thinking == "off" else "enabled"}
+
+    return ChatOpenAI(
+        model=model,
+        openai_api_base=base_url,
+        openai_api_key=_get_api_key(),
+        temperature=1.0,
+        max_tokens=max_tokens,
+        # Forwarded as the OpenAI client's extra_body (merged into the request
+        # body at the top level). Kept inside extra_body so Ollama's "max"/"none"
+        # values aren't rejected by client-side validation.
+        extra_body=extra_body,
+    )
+
+
+def _build_system_prompt(mode: str, specs: list[ToolSpec]) -> str:
+    """Dynamically build the system prompt from ToolSpecs, mode, and stored
+    facts. Modeled on pi's buildSystemPrompt: a static identity line plus a
+    tool list and guidelines that are derived from the actual `specs` —
+    nothing about the tool set is hardcoded.
+    """
+    # Tool list: one-line summary from each spec.
+    tool_lines = [f"- {s.name}: {s.summary}" for s in specs]
+    tools_list = "\n".join(tool_lines) if tool_lines else "(none)"
+
+    mode_desc = {
+        "chat": "Chat mode — read-only tools. You can search the web, read pages, call APIs, and read files, but cannot modify the workspace or run commands.",
+        "cowork-ask": "Cowork Ask mode — read-only tools plus domain-requested access. The user approves writes/commands and new domains.",
+        "cowork-full": "Cowork Full mode — full access: write files and run commands in the workspace.",
+    }.get(mode, "")
+
+    facts = get_facts("user")
+    def _fact_text(f):
+        return f.get("fact") if isinstance(f, dict) else f
+    facts_str = "\n".join(f"- {_fact_text(f)}" for f in facts) if facts else "(none yet)"
+
+    # Guidelines: always-on + per-spec guidelines (exported by each tool).
+    guidelines = ["Keep responses concise and helpful.", "Use Markdown formatting."]
+    seen = set(guidelines)
+    for s in specs:
+        if s.guideline and s.guideline not in seen:
+            seen.add(s.guideline)
+            guidelines.append(s.guideline)
+    guidelines_block = "\n".join(f"- {g}" for g in guidelines)
+
+    date_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    return f"""You are Cortex, an autonomous AI agent operating inside a container. You help users by answering questions and using tools to search the web, read pages, call APIs, and work with files.
+
+{mode_desc}
+
+Available tools:
+{tools_list}
+
+Guidelines:
+{guidelines_block}
+
+What you know about the user:
+{facts_str}
+
+Current date: {date_str}"""
+
+
+# ── Agent Loop ────────────────────────────────────────────────────────────────
+
+class AgentLoop:
+    """The main agent loop using LangChain create_agent."""
+
+    def __init__(self):
+        self.running = False
+        self._wake_event = asyncio.Event()
+        self._pending_messages: list[dict] = []
+        self._current_mode = "chat"
+
+    def wake(self, message: dict | None = None) -> None:
+        if message:
+            self._pending_messages.append(message)
+        self._wake_event.set()
+
+    async def run(self) -> None:
+        """Run the agent loop continuously (for scheduler/background tasks)."""
+        self.running = True
+        config = load_config()
+        interval = config.get("agent", {}).get("loop_interval_seconds", 5)
+
+        while self.running:
+            while self._pending_messages:
+                msg = self._pending_messages.pop(0)
+                try:
+                    await self._process_message(msg)
+                except Exception as e:
+                    import traceback
+                    print(f"[cortex] Agent error: {e}\n{traceback.format_exc()}", file=sys.stderr)
+            try:
+                await asyncio.wait_for(self._wake_event.wait(), timeout=interval)
+                self._wake_event.clear()
+            except asyncio.TimeoutError:
+                pass
+
+    async def _process_message(self, message: dict) -> dict[str, Any]:
+        """Process a single message using LangChain create_agent."""
+        user = message.get("user", "default")
+        text = message.get("text", "")
+        mode = message.get("mode", "chat")
+        session_id = message.get("session_id", "")
+        stream_id = message.get("stream_id", session_id)  # unique per-run SSE key
+
+        # Ensure we have a valid session_id
+        if not session_id:
+            from cortex.memory import create_session
+            session_id = create_session(user, "New Chat")
+
+        self._current_mode = mode
+
+        # Mark task as running in the ledger (if this run was recorded)
+        task_id = message.get("task_id", stream_id)
+        from cortex.scheduler import update_task_status as _upd
+        _upd(task_id, "running")
+
+        # Gather tools: built-ins + MCP
+        specs = get_builtin_specs(mode)
+        builtin = get_builtin_tools(mode)
+        mcp_tools = await load_mcp_tools()
+        all_tools = builtin + mcp_tools
+
+        # Build agent (honors an optional per-message model override)
+        model = _build_model(message.get("model"))
+        instructions = _build_system_prompt(mode, specs)
+
+        agent = create_agent(
+            model=model,
+            tools=all_tools,
+            system_prompt=instructions,
+            checkpointer=get_checkpointer(),
+        )
+
+        # Run with streaming events to capture tool calls
+        config = {"configurable": {"thread_id": session_id, "checkpoint_ns": ""}}
+
+        # Get SSE event queue for live streaming (unique per run)
+        event_queue = get_event_queue(stream_id)
+
+        final_output = ""
+        try:
+            from cortex.web.components import tool_call as _tool_call
+            tool_ts: dict[str, float] = {}
+            tool_args: dict[str, object] = {}
+            async for event in agent.astream_events(
+                {"messages": [HumanMessage(content=text)]},
+                config=config,
+                version="v2",
+            ):
+                evt = event["event"]
+                name = event.get("name", "")
+                data = event.get("data", {})
+
+                if evt == "on_tool_start":
+                    # Tool is about to run
+                    run_id = event.get("run_id") or name
+                    tool_input = data.get("input", "")
+                    args = tool_input if isinstance(tool_input, dict) else {"input": str(tool_input)}
+                    tool_ts[run_id] = time.monotonic()
+                    tool_args[run_id] = args
+                    append_session_event(user, session_id, {
+                        "role": "tool_start",
+                        "tool_name": name,
+                        "args": args,
+                        "ts": datetime.now(timezone.utc).isoformat(),
+                    })
+                    await event_queue.put(("tool_start", _tool_call(name, loading=True, uid=run_id)))
+                elif evt == "on_tool_end":
+                    # Tool finished
+                    run_id = event.get("run_id") or name
+                    tool_output = data.get("output", "")
+                    out_str = str(tool_output)[:500] if tool_output else "(no output)"
+                    started = tool_ts.pop(run_id, None)
+                    dur = (time.monotonic() - started) if started else None
+                    args = tool_args.pop(run_id, {})
+                    append_session_event(user, session_id, {
+                        "role": "tool",
+                        "tool_name": name,
+                        "result": out_str,
+                        "ts": datetime.now(timezone.utc).isoformat(),
+                    })
+                    await event_queue.put(("tool_end", _tool_call(
+                        name, status="done", args=args, result=out_str,
+                        duration=dur, uid=run_id)))
+                elif evt == "on_chat_model_stream":
+                    chunk = data.get("chunk")
+                    if chunk and getattr(chunk, "content", "") and not getattr(chunk, "tool_calls", None):
+                        # accumulate final streamed content
+                        final_output += chunk.content
+                        # Push response chunk to SSE queue
+                        await event_queue.put(("response_chunk", chunk.content))
+
+            # Fetch final output from the checkpointer (last AIMessage)
+            msgs = load_thread_messages(session_id)
+            for m in reversed(msgs):
+                if m["role"] == "assistant":
+                    final_output = m["content"]
+                    break
+
+            # Touch session timestamp BEFORE sending done (so index is up-to-date)
+            touch_session(user, session_id)
+
+            # Signal done
+            await event_queue.put(("done", final_output))
+            _upd(task_id, "succeeded", summary=final_output[:200])
+
+        except Exception as e:
+            err_msg = f"Agent error: {e}"
+            append_session_event(user, session_id, {
+                "role": "error",
+                "content": err_msg,
+                "ts": datetime.now(timezone.utc).isoformat(),
+            })
+            await event_queue.put(("done", err_msg))
+            _upd(task_id, "failed", error=str(e))
+            return {"type": "error", "content": err_msg}
+
+        # Auto-rename session if still default title
+        try:
+            from cortex.memory import list_sessions
+            sessions = list_sessions(user)
+            for s in sessions:
+                if s["id"] == session_id and s.get("title", "").startswith(("New Chat", "Session")):
+                    title = await self._generate_title(text, user, mode)
+                    if title:
+                        rename_session(user, session_id, title)
+                    break
+        except Exception:
+            pass
+
+        return {"type": "response", "content": final_output}
+
+    async def _generate_title(self, text: str, user: str, mode: str) -> str | None:
+        """Generate a short title for the session from the first message."""
+        try:
+            model = _build_model()
+            resp = await model.ainvoke([
+                {"role": "system", "content": "Generate a concise 3-5 word title for this conversation. Reply with only the title, no quotes or punctuation."},
+                {"role": "user", "content": text[:200]},
+            ])
+            title = resp.content.strip().strip('"').strip(".")[:50]
+            return title or None
+        except Exception:
+            return None
+
+
+# ── Module-level singleton ─────────────────────────────────────────────────────
+
+_agent_loop: AgentLoop | None = None
+
+
+def get_agent() -> AgentLoop:
+    global _agent_loop
+    if _agent_loop is None:
+        _agent_loop = AgentLoop()
+    return _agent_loop

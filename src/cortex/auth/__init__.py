@@ -1,0 +1,110 @@
+"""JWT + bcrypt auth. Single user for now, multi-user ready."""
+
+import os
+import json
+import hashlib
+import secrets
+from pathlib import Path
+from datetime import datetime, timedelta, timezone
+
+try:
+    import bcrypt
+    HAS_BCRYPT = True
+except ImportError:
+    HAS_BCRYPT = False
+
+try:
+    import jwt as pyjwt
+    HAS_JWT = True
+except ImportError:
+    HAS_JWT = False
+
+_AUTH_PATH = Path(os.environ.get("CORTEX_DATA_DIR", "/app/data")) / "auth.json"
+_JWT_SECRET = None
+
+
+def _get_jwt_secret() -> str:
+    global _JWT_SECRET
+    if _JWT_SECRET is None:
+        auth = _load_auth()
+        _JWT_SECRET = auth.get("jwt_secret", secrets.token_hex(32))
+    return _JWT_SECRET
+
+
+def _load_auth() -> dict:
+    if _AUTH_PATH.exists():
+        return json.loads(_AUTH_PATH.read_text())
+    return {}
+
+
+def _save_auth(auth: dict) -> None:
+    _AUTH_PATH.parent.mkdir(parents=True, exist_ok=True)
+    _AUTH_PATH.write_text(json.dumps(auth, indent=2))
+
+
+def init(password: str | None = None) -> str:
+    """Initialize auth. Returns the effective password."""
+    auth = _load_auth()
+
+    if not auth.get("jwt_secret"):
+        auth["jwt_secret"] = secrets.token_hex(32)
+
+    if password:
+        if HAS_BCRYPT:
+            auth["password_hash"] = bcrypt.hashpw(password.encode(), bcrypt.gensalt()).decode()
+        else:
+            auth["password_hash"] = hashlib.sha256(password.encode()).hexdigest()
+        auth["initialized"] = True
+        auth.pop("_generated_password", None)  # clear any auto-generated one
+    elif not auth.get("password_hash"):
+        # Generate a random password
+        password = secrets.token_urlsafe(16)
+        if HAS_BCRYPT:
+            auth["password_hash"] = bcrypt.hashpw(password.encode(), bcrypt.gensalt()).decode()
+        else:
+            auth["password_hash"] = hashlib.sha256(password.encode()).hexdigest()
+        auth["initialized"] = True
+        auth["_generated_password"] = password
+    elif auth.get("_generated_password"):
+        password = auth["_generated_password"]
+    else:
+        password = "(set via CORTEX_PASSWORD env var)"
+
+    _save_auth(auth)
+    return password
+
+
+def verify(password: str) -> bool:
+    """Verify a password against the stored hash."""
+    auth = _load_auth()
+    stored = auth.get("password_hash", "")
+    if not stored:
+        return False
+    if HAS_BCRYPT:
+        return bcrypt.checkpw(password.encode(), stored.encode())
+    return hashlib.sha256(password.encode()).hexdigest() == stored
+
+
+def create_token() -> str:
+    """Create a JWT token."""
+    if not HAS_JWT:
+        raise RuntimeError("PyJWT not installed")
+    secret = _get_jwt_secret()
+    payload = {
+        "sub": "user",
+        "iat": datetime.now(timezone.utc),
+        "exp": datetime.now(timezone.utc) + timedelta(hours=24),
+    }
+    return pyjwt.encode(payload, secret, algorithm="HS256")
+
+
+def verify_token(token: str) -> bool:
+    """Verify a JWT token."""
+    if not HAS_JWT:
+        return False
+    try:
+        secret = _get_jwt_secret()
+        pyjwt.decode(token, secret, algorithms=["HS256"])
+        return True
+    except Exception:
+        return False

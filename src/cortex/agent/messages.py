@@ -1,0 +1,102 @@
+"""UI helpers — convert LangChain checkpoint messages to UI dicts."""
+
+from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
+
+from cortex.agent.checkpointer import JsonCheckpointer
+
+
+def load_thread_messages(thread_id: str) -> list[dict]:
+    """Load all messages for a thread from the latest checkpoint.
+
+    Converts LangChain message objects into UI dicts:
+      HumanMessage -> {"role": "user", "content": ...}
+      AIMessage      -> {"role": "assistant", "content": ...}
+                     (plus one {"role": "tool_start", ...} per tool_call)
+      ToolMessage    -> {"role": "tool", "tool_name": ..., "result": ...}
+
+    A best-effort `ts` (ISO timestamp) is attached by walking the checkpoint
+    history: each checkpoint records the messages it contained plus a
+    created_at, so each message is mapped to the step-time it first appeared.
+    """
+    cp = JsonCheckpointer()
+    config = {"configurable": {"thread_id": thread_id, "checkpoint_ns": ""}}
+    tup = cp.get_tuple(config)
+    if tup is None:
+        return []
+    messages = tup.checkpoint.get("channel_values", {}).get("messages", []) or []
+
+    # Map each message index to the created_at of the checkpoint where it first
+    # appeared (checkpoints are cumulative, ordered by step ascending).
+    ts_map: dict[int, str] = {}
+    try:
+        tuples = list(cp.list(config))
+        tuples.sort(key=lambda t: (t.metadata or {}).get("step", 0))
+        prev = 0
+        for t in tuples:
+            n = len(t.checkpoint.get("channel_values", {}).get("messages", []) or [])
+            ca = (t.metadata or {}).get("created_at")
+            if ca:
+                for idx in range(prev, n):
+                    ts_map.setdefault(idx, ca)
+            prev = n
+    except Exception:
+        pass
+
+    # Map each ToolMessage result to its tool_call_id so we can render ONE terse
+    # block per tool call (args + result) instead of two separate cards.
+    tool_results: dict[str, str] = {}
+    tool_result_ts: dict[str, str] = {}
+    for idx, m in enumerate(messages):
+        if isinstance(m, ToolMessage):
+            tcid = getattr(m, "tool_call_id", None)
+            if tcid:
+                tool_results[tcid] = m.content
+                rts = ts_map.get(idx)
+                if rts:
+                    tool_result_ts[tcid] = rts
+
+    def _duration(call_ts, res_ts):
+        try:
+            from datetime import datetime
+            if not call_ts or not res_ts:
+                return None
+            a = datetime.fromisoformat(call_ts.replace("Z", "+00:00"))
+            b = datetime.fromisoformat(res_ts.replace("Z", "+00:00"))
+            d = (b - a).total_seconds()
+            return d if d >= 0 else None
+        except Exception:
+            return None
+
+    out: list[dict] = []
+    for j, m in enumerate(messages):
+        ts = ts_map.get(j)
+        if isinstance(m, HumanMessage):
+            out.append({"role": "user", "content": m.content, "ts": ts})
+        elif isinstance(m, AIMessage):
+            for tc in getattr(m, "tool_calls", []) or []:
+                tcid = tc.get("id")
+                out.append({
+                    "role": "tool",
+                    "tool_name": tc.get("name", "tool"),
+                    "args": tc.get("args", {}),
+                    "result": tool_results.get(tcid, "") if tcid else "",
+                    "ts": ts,
+                    "duration": _duration(ts, tool_result_ts.get(tcid) if tcid else None),
+                })
+            if m.content:
+                out.append({"role": "assistant", "content": m.content, "ts": ts})
+        # ToolMessages are folded into the tool_start entry above; skip them here.
+    return out
+
+
+def count_thread_messages(thread_id: str) -> int:
+    """Count user+assistant turns in a thread (for the session index)."""
+    msgs = load_thread_messages(thread_id)
+    return sum(1 for m in msgs if m["role"] in ("user", "assistant"))
+
+
+def thread_exists(thread_id: str) -> bool:
+    """Check if a thread has any checkpoints."""
+    cp = JsonCheckpointer()
+    config = {"configurable": {"thread_id": thread_id, "checkpoint_ns": ""}}
+    return cp.get_tuple(config) is not None

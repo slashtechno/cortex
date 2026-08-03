@@ -1,0 +1,50 @@
+# Cortex — full-stack autonomous agent
+#
+# Security model:
+#   Chat mode  → all HTTP/HTTPS goes through egress-proxy (domain allowlist enforced)
+#   Cowork Ask → HTTP goes through proxy, domains approved by user in the web UI
+#   Cowork Full → direct internet (container is the sandbox, proxy not used)
+#
+# Secrets: tools fetch from vault API at call time, never from container env vars.
+# Vault API is on egress-proxy (port 8103).
+
+volumes:
+  cortex_data:
+
+services:
+  cortex:
+    build: .
+    networks: [internal]
+    ports: ["0.0.0.0:18789:18789"]
+    volumes:
+      - cortex_data:/app/data
+      - ./.env:/app/.env:ro
+    environment:
+      CORTEX_DATA_DIR: /app/data
+      CORTEX_VAULT_PASSWORD: ${CORTEX_VAULT_PASSWORD}
+      CORTEX_PASSWORD: ${CORTEX_PASSWORD}
+      CLOAKBROWSER_LICENSE_KEY: ${CLOAKBROWSER_LICENSE_KEY}
+      # Proxy: Chat mode routes through proxy. Cowork Full unsets these.
+      HTTPS_PROXY: http://egress-proxy:8102
+      HTTP_PROXY: http://egress-proxy:8102
+      NO_PROXY: egress-proxy,localhost,127.0.0.1
+      VAULT_API_URL: http://egress-proxy:8103
+    depends_on: [egress-proxy]
+    restart: unless-stopped
+
+  egress-proxy:
+    image: node:24-alpine
+    command: ["node", "/proxy.mjs"]
+    networks: [internal]
+    volumes:
+      - ./proxies/egress.mjs:/proxy.mjs:ro
+      - cortex_data:/app/data:ro
+    environment:
+      CORTEX_DATA_DIR: /app/data
+      CORTEX_VAULT_PASSWORD: ${CORTEX_VAULT_PASSWORD}
+      PORT: "8102"
+    restart: unless-stopped
+
+networks:
+  internal:
+    name: cortex_internal

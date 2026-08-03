@@ -1,0 +1,20 @@
+# Secrets
+.env
+
+# Data (state, memory, vault)
+data/
+
+# Python
+__pycache__/
+*.pyc
+.uv/
+.venv/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Editor
+*.swp
+*.swo
+*~

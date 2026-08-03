@@ -1,0 +1,192 @@
+"""UI component partials — GitHub Primer dark, developer-tool aesthetic.
+
+Design rules (see cortex/PLAN.md):
+- No avatars / profile pictures / icon circles for agent or user.
+- No background cards behind messages — a 2px color-coded left border + a
+  short caps text label (AGENT / YOU) is the only separation.
+- Tool calls are terse, log-like: tool name on top, stacked `label: value`
+  lines below, duration inline with status. Monospace throughout.
+- No emojis. Icons come from Bootstrap Icons (pure CSS font, no JS).
+"""
+
+from html import escape
+import markdown as md_lib
+import re
+
+
+_ALLOWED_TAGS = {"p", "br", "strong", "em", "code", "pre", "ul", "ol", "li", "a",
+                 "h1", "h2", "h3", "h4", "h5", "h6", "blockquote", "hr",
+                 "table", "thead", "tbody", "tr", "th", "td"}
+
+
+def _render_markdown(text: str) -> str:
+    """Render markdown to safe HTML."""
+    html = md_lib.markdown(
+        text,
+        extensions=["fenced_code", "codehilite", "tables"],
+        output_format="html5",
+    )
+    html = re.sub(r'<(/?)script[^>]*>', '', html, flags=re.IGNORECASE)
+    html = re.sub(r' on\w+=(?:"[^"]*"|\'[^\']*\'|[^\s>]*)', '', html, flags=re.IGNORECASE)
+    html = re.sub(r'</?(\w+)[^>]*>',
+                  lambda m: m.group(0) if m.group(1).lower() in _ALLOWED_TAGS else '',
+                  html)
+    return html
+
+
+def _fmt_ts(ts: str | None) -> str:
+    """Best-effort short timestamp 'HH:MM' from an ISO string."""
+    if not ts:
+        return ""
+    s = ts
+    # ISO 8601 → take the time portion
+    if "T" in s:
+        s = s.split("T")[1]
+    return s[:5] if len(s) >= 5 else s
+
+
+def relative_time(iso: str | None) -> str:
+    """Render an ISO timestamp as a short relative string (e.g. '2h ago')."""
+    if not iso:
+        return ""
+    try:
+        from datetime import datetime, timezone
+        ts = datetime.fromisoformat(iso.replace("Z", "+00:00"))
+        if ts.tzinfo is None:
+            ts = ts.replace(tzinfo=timezone.utc)
+        delta = (datetime.now(timezone.utc) - ts).total_seconds()
+        if delta < 45:
+            return "just now"
+        if delta < 3600:
+            return f"{int(delta // 60)}m ago"
+        if delta < 86400:
+            return f"{int(delta // 3600)}h ago"
+        if delta < 604800:
+            return f"{int(delta // 86400)}d ago"
+        return ts.strftime("%b %d")
+    except Exception:
+        return iso[:10] if iso else ""
+
+
+def _truncate(s: str, n: int) -> str:
+    s = s.strip()
+    return s if len(s) <= n else s[:n] + "…"
+
+
+__all__ = ["h", "icon", "relative_time", "message", "tool_call", "empty"]
+
+
+def h(content: object) -> str:
+    return escape(str(content))
+
+
+# Bootstrap Icons — pure CSS font, no JS. Use as: icon("gear", "ic-sm")
+_ICON_CACHE: dict[str, str] = {}
+
+
+def icon(name: str, cls: str = "") -> str:
+    """Return a Bootstrap Icons span. `cls` adds extra classes (e.g. 'ic-sm')."""
+    key = (name, cls)
+    if key not in _ICON_CACHE:
+        _ICON_CACHE[key] = f'<i class="bi bi-{escape(name)}{(" " + cls) if cls else ""}"></i>'
+    return _ICON_CACHE[key]
+
+
+def message(content: str, role: str = "user", ts: str | None = None) -> str:
+    """Chat message — left-border + label, no card background.
+
+    role: "user" | "assistant" | "tool" | "error"
+    ts:   optional ISO timestamp; rendered as 10px 'HH:MM' below the text.
+    """
+    cls = {
+        "user": "msg msg-user",
+        "assistant": "msg msg-agent",
+        "tool": "msg msg-tool",
+        "error": "msg msg-error",
+    }.get(role, "msg msg-user")
+    label = {
+        "user": "YOU",
+        "assistant": "AGENT",
+        "tool": "TOOL",
+        "error": "ERROR",
+    }.get(role, role.upper())
+
+    if role == "error":
+        body = f'<div class="msg-text">{h(content)}</div>'
+    elif role == "assistant":
+        body = f'<div class="msg-text prose">{_render_markdown(content)}</div>'
+    else:
+        body = f'<div class="msg-text">{content}</div>'
+
+    ts_html = f'<div class="msg-time">{_fmt_ts(ts)}</div>' if ts else ""
+    return f'<div class="{cls}"><div class="msg-label">{label}</div>{body}{ts_html}</div>'
+
+
+def _arg_lines(args) -> str:
+    """Render tool args as stacked `key: value` lines."""
+    if not args:
+        return ""
+    items = args.items() if isinstance(args, dict) else [("input", args)]
+    lines = []
+    for k, v in items:
+        if v is None or v == "" or v == {}:
+            continue
+        lines.append(
+            f'<div class="tc-line"><span class="tc-k">{h(str(k))}</span>: '
+            f'{h(_truncate(str(v), 140))}</div>'
+        )
+    return "".join(lines)
+
+
+def tool_call(name: str, status: str = "done", args=None, result: str = "",
+              duration: float | None = None, uid: str | None = None,
+              loading: bool = False) -> str:
+    """Terse, log-like tool-call block.
+
+    - margin-left: 18px (indented under the agent message)
+    - --bg-elevated, 1px border, radius 4px, NO left border
+    - monospace; tool name 10px accent-blue/600; status inline right
+    - stacked `label: value` lines for args + result; duration inline
+    - `uid` + non-loading → emits hx-swap-oob so a later tool_end replaces
+      the matching loading card (one card per tool, via htmx OOB swap).
+    """
+    if loading or status == "running":
+        stat = "running…"
+    elif duration is not None:
+        stat = f"done · {_fmt_duration(duration)}"
+    else:
+        stat = "done"
+
+    args_html = _arg_lines(args)
+    if result:
+        res_line = (f'<div class="tc-line tc-res"><span class="tc-k">result</span>: '
+                    f'{h(_truncate(str(result), 500))}</div>')
+    else:
+        res_line = ""
+
+    body_html = f'<div class="tc-body">{args_html}{res_line}</div>' if (args_html or res_line) else ""
+
+    id_attr = f' id="{h(uid)}"' if uid else ""
+    # OOB replacement: a non-loading card with a uid swaps out the loading card
+    oob_attr = ' hx-swap-oob="outerHTML"' if (uid and not loading) else ""
+    cls = "tool-call" + (" tc-loading" if loading else "")
+
+    head = (f'<div class="tc-head">'
+            f'<span class="tc-name">{h(name)}</span>'
+            f'<span class="tc-stat">{stat}</span>'
+            f'</div>')
+    return f'<div class="{cls}"{id_attr}{oob_attr}>{head}{body_html}</div>'
+
+
+def _fmt_duration(seconds: float) -> str:
+    if seconds < 60:
+        return f"{seconds:.1f}s"
+    m = int(seconds // 60)
+    s = int(seconds % 60)
+    return f"{m}m{s:02d}s"
+
+
+def empty(text: str = "Nothing here yet.", icon_name: str | None = None) -> str:
+    """Empty state placeholder. `icon_name` is a Bootstrap Icon name (no emoji)."""
+    icon_html = f'<div class="empty-icon">{icon(icon_name) if icon_name else ""}</div>' if icon_name else ""
+    return f'<div class="empty">{icon_html}<p>{h(text)}</p></div>'
