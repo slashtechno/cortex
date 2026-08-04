@@ -8,59 +8,75 @@ It ships with a deliberately small built-in toolset and grows the rest itself at
 
 ## Containers
 
-Two Docker containers, built from the *same* image (different `command:`), one internal network:
+Three Docker containers, all built from the *same* image (different `command:`). Two Docker networks: `internal` (`internal: true`, no route to the internet — cortex, kernel, sandbox, for everything purely inter-service: vault, admin, skills, sandbox exec/browse RPCs, kernel's CONNECT proxy) and `core` (normal bridge, **cortex + kernel only** — the published port, and real internet access for both).
+
+`sandbox` is the *only* service isolated from the internet: it's on `internal` alone, so it's physically incapable of reaching out except by handing kernel a `CONNECT host:port` over `internal`. `cortex` is a normal, internet-capable container like any other — it doesn't need network isolation the way `sandbox` does, because it never executes adversary-authored shell commands (see "Trust boundary" below). This is a two-network design on purpose, not three: an earlier pass isolated `cortex` too and had to reopen a narrow `web`-only network just for the published port (`internal: true` networks can't publish ports at all — a hard Docker constraint, confirmed against Docker's own docs). Isolating `cortex` bought nothing `core` doesn't already give it, since `cortex` was never the threat surface `sandbox` is.
 
 ```
-┌─────────────────────────────────────────────────────────────────┐
-│                      internal network                            │
-│                                                                  │
-│   ┌──────────────┐            ┌────────────────────────────┐   │
-│   │    cortex   │◄───────────►│          kernel            │   │
-│   │   :18789    │            │  CONNECT tunnel :8102       │   │
-│   │             │            │  Admin/vault/skills :8103   │   │
-│   │  Web UI     │            └───────────┬────────────────┘   │
-│   │  Agent      │                        │                     │
-│   │  Scheduler  │         writes only:   │                     │
-│   │  Heartbeat  │         active/, vault.json.enc              │
-│   │  Memory     │                        ▼                     │
-│   │             │            ┌────────────────────────────┐   │
-│   │workspace_exec◄──ro───────│ cortex_skills_active vol   │   │
-│   │  = full shell│           │   (data/skills/active/)   │   │
-│   └──────┬──────┘            └────────────────────────────┘   │
-│          │                                                       │
-│          └── HTTPS_PROXY: http://kernel:8102                     │
-└──────────┼──────────────────────────────────────────────────────┘
-           └──► Internet (kernel forwards all traffic in full mode)
+┌────────────────────────── internal (no route out) ───────────────────────────┐
+│                                                                                │
+│   ┌──────────────┐            ┌────────────────────────────┐   ┌──────────┐  │
+│   │    cortex    │◄──────────►│          kernel            │◄─►│ sandbox  │  │
+│   │   :18789     │            │  CONNECT tunnel :8102       │   │  :8104   │  │
+│   │              │            │  Admin/vault/skills :8103   │   │          │  │
+│   │  Web UI      │            └───────────┬────────────────┘   │workspace_│  │
+│   │  Agent       │                        │                     │exec = the│  │
+│   │  Scheduler   │         writes only:   │                     │real shell│  │
+│   │  Heartbeat   │         active/, vault.json.enc              └────┬─────┘  │
+│   │  Memory      │◄──────────────────────►│  sandbox_workspace vol  │        │
+│   │(no real shell)│           ┌────────────────────────────┐        │        │
+│   └──────┬───────┘            │ cortex_skills_active vol   │        │        │
+│          │        ◄──ro───────│   (data/skills/active/)   │        │        │
+│          │                    └────────────────────────────┘        │        │
+└──────────┼───────────────────────────────────────────────────────────┼───────┘
+           │ (core network,                              no route out ─┘
+           │  publish + internet)
+           ▼
+     host :18789 ◄──────────────── kernel also on `core`:
+     Internet ◄─────────────────────► real internet access, shared by cortex + kernel
 ```
 
 ### Services
 
-| Service | Image | Command | Ports | Purpose |
-|---|---|---|---|---|
-| `cortex` | same as build | `uvicorn cortex.main:app` | 18789 | Agent + web UI + scheduler |
-| `kernel` | same image | `python -m cortex.kernel_service` | 8102, 8103 | CONNECT tunnel + vault + skill-approval trust root |
+| Service | Image | Command | Ports | Networks | Purpose |
+|---|---|---|---|---|---|
+| `cortex` | same as build | `uvicorn cortex.main:app` | 18789 (published) | internal, core | Agent + web UI + scheduler |
+| `kernel` | same image | `python -m cortex.kernel_service` | 8102, 8103 | internal, core | CONNECT tunnel + vault + skill-approval trust root |
+| `sandbox` | same image | `python -m cortex.sandbox_service` | 8104 | internal | Runs every `workspace_exec` shell command; no other volumes, no vault/admin-token access, no internet route except via kernel |
 
-## Trust boundary: cortex vs kernel
+## Trust boundary: cortex vs kernel vs sandbox
 
-`workspace_exec` gives the agent a real shell in the `cortex` container. Anything that must stay outside the agent's control cannot live in the `cortex` container — not an env var, not a path `cortex` can write, not behind an HTTP route `cortex` can reach. `kernel` exists to hold those things.
+Three-way split, each cutting off a different thing the agent must not control directly:
+
+- **`kernel`** holds everything that must survive the agent being fully compromised: vault password, `data/skills/active/` write authority, the admin bootstrap token, egress policy state. See below.
+- **`sandbox`** holds the *blast radius* of `workspace_exec`. It runs arbitrary, agent-directed shell text (`asyncio.create_subprocess_shell`), so it gets none of the sensitive mounts or env vars any other service has — no `cortex_data`, no vault, no admin token — and, since it's the only service on `internal` alone, no network route out at all except through kernel. If a prompt-injected command fully owns this container, it still can't reach the vault, rewrite a skill, or reach the internet on its own.
+- **`cortex`** is what's left: the web UI, agent loop, and everything that parses adversarial content (web pages, MCP responses, search results) — the largest, messiest process, and deliberately the one with no real shell and no secrets to leak. It does have direct internet access (`core`), same as any normal container — that's fine specifically because it can't be handed arbitrary commands to run; the tools that fetch attacker-influenced URLs (`fetch_page`, `http_request`, the browser) are still in `cortex` today and rely on cortex's own code choosing to route through kernel's proxy rather than on network isolation. Moving those into `sandbox` (planned, not yet done — see FUTURE.md) would make that gating structural instead of code-level.
 
 - **Vault password + decrypt logic** live only in `kernel`. `cortex` has no `CORTEX_VAULT_PASSWORD` and no local decrypt path — the Settings UI's vault routes and `_get_secret()` are thin HTTP clients.
 - **`data/skills/active/` write authority** lives only in `kernel`. It's a separate Docker volume (`cortex_skills_active`), mounted read-write in `kernel` and **read-only in `cortex`** — a Docker-level mount restriction, not an application check. `/skills` approve/reject/deactivate call kernel's admin API.
 - **Vault reads are authorized per caller.** Kernel's tool-facing `GET /vault?name=&skill=|mcp=|builtin=` only returns a secret if the named caller's own declared secrets include that name. No caller identity → denied.
-- **Kernel's admin routes** require a Bearer token that `cortex`'s FastAPI process generates in memory at import time and registers with kernel exactly once, before serving. The token is never written to an env var or disk — a `workspace_exec` subprocess cannot read or forge it.
+- **Kernel's admin routes** require a Bearer token that `cortex`'s FastAPI process generates in memory at import time and registers with kernel exactly once, before serving. The token is never written to an env var or disk — a `workspace_exec` subprocess (which now runs in `sandbox`, with no path to this token at all) cannot read or forge it.
 - **`auth.json`'s JWT signing secret is generated fresh in process memory** and never persisted — sessions don't survive a restart.
+- **cortex and kernel must be recreated together after a rebuild.** Kernel accepts admin-token registration exactly once per process lifetime; recreating only `cortex` leaves kernel holding a stale token and `cortex`'s own startup `register()` call 403s. Use `docker compose up -d cortex kernel` (or `--force-recreate` both), never `restart`/`up -d` on just one.
 
 > **Do not add `cap_add: [SYS_PTRACE]` or `privileged: true`** to the `cortex` service. Reading another process's memory needs `CAP_SYS_PTRACE`, which Docker containers don't have by default. That assumption is load-bearing.
 
 ## Egress + mode gating
 
-`kernel`'s CONNECT proxy enforces domain allowlisting:
+Two separate questions, deliberately kept separate:
+
+- **Does `sandbox` traffic reach kernel at all?** Structural, always-on, mode-independent, and this is the one that actually matters: `sandbox` runs adversary-controlled shell text (`workspace_exec`), so `HTTPS_PROXY`/`HTTP_PROXY` env vars — which only a *cooperative* client honors — aren't real enforcement (`curl --noproxy '*'`, a raw socket, `nc` all ignore them; confirmed empirically before this fix). `sandbox` sits only on the `internal` network (`internal: true`, no default route to the internet at all); `kernel` is also on `core`, which has a real route out. There is no wire for `sandbox` to reach the internet on except by handing kernel a `CONNECT host:port` — regardless of mode.
+
+  `cortex` is a different case: it has real internet access via `core` (same as `kernel`), and today still routes its own LLM inference and browser/fetch-tool traffic through kernel's proxy deliberately (explicit `httpx.Proxy(...)` config, `HTTPS_PROXY`/`HTTP_PROXY`) — but that's a code-level choice cortex's own trusted code makes, not something network topology forces the way it does for `sandbox`. It's contained by "cortex never executes adversary-authored shell commands," not by having no other route.
+- **What does kernel then allow on that one path?** Mode policy, enforced entirely inside `connect_proxy.py` / `egress_state.py`:
 
 | Mode | Network |
 |---|---|
 | **Chat** | Proxy allowlist only |
 | **Cowork Ask** | Proxy + per-session user-approved domains |
-| **Cowork Full** | Direct internet (proxy passes everything through) |
+| **Cowork Full** | Direct internet (proxy passes everything through, but still transits kernel) |
+
+Session identity reaches kernel two ways, depending on what the client is capable of sending: an explicit `X-Session-Id` header (cortex's own httpx calls, and the browser's per-session loopback relay in `browser/session.py`, since headless Chromium never sends `Proxy-Authorization` even when challenged — confirmed empirically), or `Proxy-Authorization: Basic <session:x>` (curl-like clients, including `sandbox`'s `workspace_exec`, which do send it preemptively). Either way, session id is client-asserted, not a credential — what's actually protected is `mode`, which kernel only ever reads from its own server-side session state, never from a request header.
 
 ## Agent
 

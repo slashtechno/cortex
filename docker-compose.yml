@@ -22,11 +22,25 @@
 #             tool that ran arbitrary text as commands no longer touches
 #             anything sensitive if it's subverted.
 #
-# Network egress: every mode's traffic is routed through kernel's CONNECT
-# proxy (see the cortex service's HTTPS_PROXY comment below) so it can see,
-# and for Cowork Full unconditionally allow, egress per session. Chat mode
-# enforces a domain allowlist; Cowork Ask requires per-domain approval in the
-# web UI; Cowork Full allows everything but is still visible to kernel.
+# Two networks, not three -- `internal` (internal: true, no route to the
+# outside world) holds cortex + kernel + sandbox, for everything that's
+# purely inter-service (vault, admin, skills, sandbox exec/browse RPCs,
+# kernel's CONNECT proxy). `core` is a normal bridge holding only cortex +
+# kernel, for: the published port (Docker won't publish ports for a
+# container that's *exclusively* on an `internal: true` network), and real
+# internet access for both.
+#
+# `sandbox` is the ONLY service isolated from the internet -- it's on
+# `internal` alone, so it is physically incapable of reaching out except
+# by handing kernel a CONNECT host:port over `internal`. That's the
+# safeguard that actually matters: `sandbox` runs adversary-controlled
+# shell text (workspace_exec), so HTTPS_PROXY/HTTP_PROXY env vars aren't
+# real enforcement there -- they're hints a cooperative client honors, and
+# `curl --noproxy '*'` / a raw socket / `nc` simply ignore them (confirmed
+# empirically). `cortex`, by contrast, is a normal container: it never
+# runs adversary-authored shell commands, so it doesn't need to be network-
+# isolated the way sandbox does -- it gets real internet access over
+# `core` like any other trusted process.
 #
 # Secrets: tools fetch from kernel's vault API at call time, never from
 # container env vars (cortex holds none of the sensitive ones — see above).
@@ -39,7 +53,7 @@ volumes:
 services:
   cortex:
     build: .
-    networks: [internal]
+    networks: [internal, core]
     ports: ["0.0.0.0:18789:18789"]
     volumes:
       - cortex_data:/app/data
@@ -68,7 +82,7 @@ services:
   kernel:
     build: .
     command: ["python", "-m", "cortex.kernel_service"]
-    networks: [internal]
+    networks: [internal, core]
     volumes:
       - cortex_data:/app/data
       - cortex_skills_active:/app/data/skills/active
@@ -92,3 +106,6 @@ services:
 networks:
   internal:
     name: cortex_internal
+    internal: true
+  core:
+    name: cortex_core
