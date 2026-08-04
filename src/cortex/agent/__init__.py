@@ -71,11 +71,14 @@ def get_checkpointer() -> JsonCheckpointer:
 
 
 def _get_api_key() -> str:
-    """Fetch OLLAMA_TOKEN from the vault API at call time."""
+    """Fetch OLLAMA_TOKEN from the vault API at call time, authorized as the
+    agent-core built-in caller (see BUILTIN_SECRET_ALLOWLIST in
+    kernel_service/app.py). No env-var fallback -- see cortex.vault's
+    docstring for why that was removed."""
     try:
         resp = httpx.get(
-            "http://egress-proxy:8103/vault",
-            params={"name": "OLLAMA_TOKEN"},
+            "http://kernel:8103/vault",
+            params={"name": "OLLAMA_TOKEN", "builtin": "agent_core"},
             timeout=10,
         )
         if resp.status_code == 200:
@@ -84,9 +87,7 @@ def _get_api_key() -> str:
                 return val
     except Exception:
         pass
-    # Fallback to env (dev only)
-    import os
-    return os.environ.get("OLLAMA_TOKEN", "")
+    return ""
 
 
 # Model families that support reasoning/thinking. Capability metadata derived
@@ -209,7 +210,7 @@ def _build_model(model_override: str | None = None) -> ChatOpenAI:
     )
 
 
-def _build_system_prompt(mode: str, specs: list[ToolSpec]) -> str:
+def _build_system_prompt(mode: str, specs: list[ToolSpec], skill_guidance: str = "") -> str:
     """Dynamically build the system prompt from ToolSpecs, mode, and stored
     facts. Modeled on pi's buildSystemPrompt: a static identity line plus a
     tool list and guidelines that are derived from the actual `specs` —
@@ -264,6 +265,8 @@ email, reading a calendar, calling some API — don't fake it or give up: write 
 6. For anything that should recur (e.g. "every day at 10am"), use schedule_create once every skill
    the task needs is approved and working."""
 
+    skill_guidance_block = f"\n\nSkill guidance (procedures from your approved skills):\n{skill_guidance}" if skill_guidance else ""
+
     return f"""You are Cortex, an autonomous AI agent operating inside a container. You help users by answering questions and using tools to search the web, read pages, call APIs, and work with files.
 
 {mode_desc}
@@ -274,6 +277,7 @@ Available tools:
 Guidelines:
 {guidelines_block}
 {skill_block}
+{skill_guidance_block}
 
 What you know about the user:
 {facts_str}
@@ -344,9 +348,10 @@ class AgentLoop:
         # Skills are loaded fresh each turn (cheap — cached until an approval
         # invalidates it) so an approved skill is usable on the very next
         # turn, no restart required.
-        from cortex.skills.registry import get_skill_specs, get_skill_tools
+        from cortex.skills.registry import get_skill_specs, get_skill_tools, get_skill_guidance
         specs = get_builtin_specs(mode) + get_skill_specs(mode)
         builtin = get_builtin_tools(mode) + get_skill_tools(mode)
+        skill_guidance = get_skill_guidance(mode)
         mcp_tools = await load_mcp_tools()
         all_tools = builtin + mcp_tools
 
@@ -358,7 +363,7 @@ class AgentLoop:
             from cortex.memory import get_session_model
             model_choice = get_session_model(user, session_id)
         model = _build_model(model_choice)
-        instructions = _build_system_prompt(mode, specs)
+        instructions = _build_system_prompt(mode, specs, skill_guidance)
 
         agent = create_agent(
             model=model,
@@ -485,7 +490,10 @@ class AgentLoop:
                 {"role": "system", "content": "Generate a concise 3-5 word title for this conversation. Reply with only the title, no quotes or punctuation."},
                 {"role": "user", "content": text[:200]},
             ])
-            title = resp.content.strip().strip('"').strip(".")[:50]
+            # Collapse to a single line — the model doesn't always follow the
+            # "3-5 words" instruction, and a multi-line title breaks the
+            # single-line sidebar display.
+            title = " ".join(resp.content.split()).strip('"').strip(".")[:50]
             return title or None
         except Exception:
             return None

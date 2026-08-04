@@ -100,7 +100,7 @@ function openInstallModal(kind) {
 }
 function closeInstallModal(){ var m=document.getElementById('install-modal'); if(m) m.classList.remove('open'); }
 // Session rename functions
-function showRenameForm(sid, currentTitle) {
+function showRenameForm(sid) {
     document.querySelectorAll('.rename-form-visible').forEach(function(form) {
         form.classList.add('d-none');
         form.classList.remove('rename-form-visible');
@@ -115,7 +115,7 @@ function showRenameForm(sid, currentTitle) {
     input.focus();
     input.select();
 }
-function hideRenameForm(sid, currentTitle) {
+function hideRenameForm(sid) {
     document.getElementById('title-' + sid).classList.remove('d-none');
     var form = document.getElementById('rename-form-' + sid);
     form.classList.add('d-none');
@@ -367,12 +367,12 @@ document.addEventListener('keydown', function(e) {
         .session-item.active {{ background: var(--bg-elevated); border-left-color: var(--accent-blue); }}
         .session-title-edit {{ display: block; }}
         .session-item .title {{ font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text-primary); }}
-        .session-title-edit:hover .title {{ color: var(--accent-blue); }}
-        .session-item .meta {{ font-size: 11px; color: var(--text-secondary); margin-top: 2px; }}
-        .session-item-actions {{ display: flex; justify-content: space-between; align-items: center; margin-top: 4px; }}
-        .btn-delete-session {{ background: none; border: none; color: var(--text-muted); cursor: pointer; padding: 2px 4px; font-size: 11px; border-radius: 3px; opacity: 0; transition: opacity .15s; }}
-        .session-item:hover .btn-delete-session {{ opacity: 1; }}
-        .btn-delete-session:hover {{ color: var(--danger); }}
+        .session-item .meta {{ font-size: 11px; color: var(--text-secondary); margin-top: 2px; margin-right: auto; }}
+        .session-item-actions {{ display: flex; align-items: center; gap: 2px; margin-top: 4px; }}
+        .btn-icon-session {{ background: none; border: none; color: var(--text-muted); cursor: pointer; padding: 2px 4px; font-size: 11px; border-radius: 3px; opacity: 0; transition: opacity .15s; }}
+        .session-item:hover .btn-icon-session {{ opacity: 1; }}
+        .btn-icon-session:hover {{ color: var(--accent-blue); }}
+        .session-item-actions form .btn-icon-session:hover {{ color: var(--danger); }}
         .ctx-link {{
             display: flex; align-items: center; justify-content: space-between;
             padding: 6px 10px; border-radius: var(--radius-control);

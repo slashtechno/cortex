@@ -33,7 +33,7 @@ Open **http://localhost:18789**
 | **Model picker** | Model selector pinned per session (live list from Ollama Cloud /v1/models) — never changes the global default. |
 | **Thinking control** | Customize reasoning effort (off/low/medium/high/max) per model. |
 | **HTTP client** | `http_request` tool — real HTTPX requests from the container. |
-| **Self-improvement** | The agent proposes new skills (tools) at runtime; you approve them on `/skills`, hash-pinned and usable immediately, no rebuild. |
+| **Self-improvement** | The agent proposes new skills at runtime — a prompt, tools, or both, plus the secrets/config they need; you approve them on `/skills`, hash-pinned and usable immediately, no rebuild. |
 | **Vault requests** | The agent can never write secrets, only ask for one — a banner links you to Settings. |
 | **Artifacts** | Inline sandboxed HTML/SVG/markdown/mermaid previews in chat. |
 | **Supervised browser** | Live browser panel the agent can drive; take control at any time. |
@@ -44,12 +44,13 @@ Open **http://localhost:18789**
 
 - **Agent**: `cortex.agent` — LangChain `create_agent` with LangGraph checkpointer (JSON files).
 - **Tools**: Self-describing `ToolSpec` registry — each tool exports its name, summary, description, permission tier, and optional system-prompt guideline at the definition site. No hardcoded tool-specific knowledge in the system prompt builder or discovery layer.
-- **Skills**: Same `ToolSpec` shape, but written by the agent at runtime and stored as flat files under `data/skills/` instead of source code — hot-loaded after human approval, no rebuild. See ARCHITECTURE.md for the full design (the review gate is a real security boundary, not just a UX nicety).
+- **Skills**: Everything the agent grows for itself at runtime — a prompt (SKILL.md), tools (skill.py's `ToolSpec`s), or both, plus the secrets/config they declare. Stored as a directory per skill under `data/skills/` instead of source code — hot-loaded after human approval, no rebuild. See ARCHITECTURE.md for the full design (the review gate is a real security boundary, not just a UX nicety).
 - **Memory**: JSON-file checkpointer (`JsonCheckpointer`) — one file per thread, no database.
 - **UI**: HTMX + Primer CSS dark theme. Messages use a 2px color-coded left border + AGENT/YOU label (no card backgrounds, no avatars). Tool calls are terse log blocks (monospace, stacked label:value, inline duration).
 - **Streaming**: SSE via `astream_events` (v2) — tool_start/tool_end events with htmx OOB replacement for one-card-per-tool.
 - **Model**: Dynamic from Ollama Cloud /v1/models. Thinking effort configurable. Provider fixed to Ollama Cloud.
 - **Secrets**: Vault API — fetched at call time, never from container env vars.
+- **Kernel**: A second container (`cortex`/`kernel` are the same image, different command) holds the vault password and the only write access to approved skills — see ARCHITECTURE.md's "Trust boundary" section for why that's separate from the container the agent's shell tools run in.
 
 ## Tool permissions
 

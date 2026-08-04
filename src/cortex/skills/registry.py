@@ -1,40 +1,65 @@
 """Skill registry — the agent's self-improvement extension point.
 
-Skills are ToolSpecs the agent proposes at runtime (see agent/tools.py's
-ToolSpec dataclass, which this module reuses unmodified so skills plug into
-the exact same discovery/system-prompt/StructuredTool machinery as built-in
-tools). Skills live on the mounted data/ volume, not src/, so a new skill
-goes live on the agent's very next turn — no image rebuild.
+Everything the agent grows at runtime is a "skill": a reviewed, hash-pinned
+directory that can export tools (skill.py), a prompt/procedure (SKILL.md), or
+both. Skills live on the mounted data/ volume, not src/, so a new skill goes
+live on the agent's very next turn — no image rebuild.
 
 Human review is the security boundary, not a UX nicety: the agent can only
 ever write to pending/. Nothing in this module lets a skill write to active/
-directly. On approval, the exact reviewed bytes are hashed and pinned in a
-sidecar .json; every load re-checks that hash, so an approved file can't be
-silently swapped out from under a human's review.
+directly. On approval, every reviewed file's exact bytes are hashed and
+pinned in a manifest; every load re-verifies each hash AND that the file set
+on disk exactly matches what was reviewed — an extra unreviewed .py the
+entry could import would otherwise be a way around the review gate that a
+single-file hash pin doesn't catch. A file that fails either check is not
+loaded, and the skill's guidance text (SKILL.md) is withheld from the system
+prompt too — the gate protects what enters the model's context, not only
+what executes.
 
 Layout:
-    data/skills/active/<name>.py     — approved, currently loaded
-    data/skills/active/<name>.json   — {sha256, version, permission, ...}
-    data/skills/pending/<id>.py      — awaiting review (new skill or revision)
-    data/skills/pending/<id>.json    — proposal metadata
-    data/skills/rejected/<id>.{py,json}
-    data/skills/history/<name>/<ts>.py — prior approved versions, kept on
-                                          every re-approval (rollback/audit)
+    data/skills/active/<name>/SKILL.md      — optional: procedure/prompt text
+    data/skills/active/<name>/skill.py      — optional: TOOLS = [ToolSpec(...), ...]
+    data/skills/active/<name>/manifest.json — {files: {name: sha256}, requires, ...}
+    data/skills/active/<name>/config.json   — non-secret config VALUES (not
+                                               hashed/reviewed — human- or
+                                               agent-set after approval, like
+                                               vault secrets aren't hashed)
+    data/skills/pending/<id>/{SKILL.md,skill.py,proposal.json}
+    data/skills/rejected/<id>/{...same, plus rejected_at/by/reason}
+    data/skills/history/<name>/<ts>/{...full snapshot of a prior active dir}
+
+At least one of SKILL.md / skill.py must be present. A skill.py declares the
+secrets and config it needs via a module-level REQUIRES dict:
+
+    REQUIRES = {
+        "secrets": ["RESEND_API_KEY"],
+        "config": [{"name": "from_address", "default": "", "description": "..."}],
+    }
+    TOOLS = [ToolSpec(fn=..., name=..., summary=..., description=..., permission=...)]
+
+A prompt-only skill (SKILL.md, no skill.py) can declare `config:` in its YAML
+frontmatter instead, and its body is templated with `$name`-style
+placeholders from that skill's config values before being injected into the
+system prompt. Secrets are never templated into a prompt — only tool code
+can fetch them, via _get_secret() at call time.
 """
 
 from __future__ import annotations
 
 import ast
-import hashlib
 import importlib.util
+import inspect
 import json
 import os
 import re
+import shutil
+import string
 import sys
-import time
 import uuid
-from datetime import datetime, timezone
+from dataclasses import replace as _dc_replace
 from pathlib import Path
+
+import yaml
 
 from cortex.agent.tools import ToolSpec, _allowed, _build_tool
 
@@ -44,245 +69,404 @@ ACTIVE_DIR = SKILLS_DIR / "active"
 PENDING_DIR = SKILLS_DIR / "pending"
 REJECTED_DIR = SKILLS_DIR / "rejected"
 HISTORY_DIR = SKILLS_DIR / "history"
+CONFIG_DIR = SKILLS_DIR / "config"
 
-for _d in (ACTIVE_DIR, PENDING_DIR, REJECTED_DIR, HISTORY_DIR):
+# ACTIVE_DIR is a separate volume, mounted read-only here and read-write only
+# in kernel — cortex must not (and structurally cannot) create or write to
+# it. See kernel_client.py and ARCHITECTURE.md's "Trust boundary: cortex vs
+# kernel" section for why: this is what makes the review gate real rather
+# than app-level convention a compromised workspace_exec could route around.
+for _d in (PENDING_DIR, REJECTED_DIR, HISTORY_DIR, CONFIG_DIR):
     _d.mkdir(parents=True, exist_ok=True)
 
 _SECRET_CALL_RE = re.compile(r"_get_secret\(\s*[\"']([A-Za-z0-9_]+)[\"']")
 _VALID_PERMISSIONS = {"chat", "cowork", "full"}
 _TOOLSPEC_FIELDS = {"fn", "name", "summary", "description", "permission", "guideline"}
+_RESERVED_FILES = {"manifest.json"}
 
 
-def _validate_skill_code(code: str) -> None:
-    """Static (non-executing) check that the code defines a well-formed
-    module-level `SKILL = ToolSpec(...)`.
+# ── Parsing / validation (static — never executes a proposal) ─────────────────
+
+def _parse_skill_md(text: str) -> tuple[dict, str]:
+    """Split optional YAML frontmatter (between `---` fences) from the body.
+    Returns ({}, text) if there's no frontmatter fence."""
+    stripped = text.lstrip("\n")
+    if stripped.startswith("---"):
+        parts = stripped.split("---", 2)
+        if len(parts) >= 3:
+            try:
+                fm = yaml.safe_load(parts[1]) or {}
+            except yaml.YAMLError as e:
+                raise ValueError(f"SKILL.md frontmatter is invalid YAML: {e}")
+            if not isinstance(fm, dict):
+                raise ValueError("SKILL.md frontmatter must be a YAML mapping")
+            return fm, parts[2].lstrip("\n")
+    return {}, text
+
+
+def _validate_config_list(config: object, source: str) -> list[dict]:
+    if not isinstance(config, list) or not all(isinstance(c, dict) and "name" in c for c in config):
+        raise ValueError(f"{source} 'config' must be a list of dicts each with a 'name' key")
+    return config
+
+
+def _validate_skill_md(prompt: str) -> dict:
+    """AST-free — YAML frontmatter only. Returns {permission, config}."""
+    fm, _ = _parse_skill_md(prompt)
+    permission = fm.get("permission", "chat")
+    if permission not in _VALID_PERMISSIONS:
+        raise ValueError(f"SKILL.md frontmatter permission must be one of {sorted(_VALID_PERMISSIONS)}, got {permission!r}")
+    config = _validate_config_list(fm.get("config", []), "SKILL.md frontmatter") if "config" in fm else []
+    return {"permission": permission, "config": config}
+
+
+def _validate_skill_py(code: str) -> dict:
+    """Static (non-executing) check that code defines a well-formed
+    module-level `TOOLS = [ToolSpec(...), ...]` and, optionally, `REQUIRES`.
 
     Deliberately does NOT exec the proposal — unapproved code must stay
-    inert until a human approves it, so this only parses the AST. It exists
-    to catch mistakes (found empirically: the agent once wrote
-    `ToolSpec(func=..., ...)` instead of `fn=...`) at proposal time, so the
-    agent gets a precise error back and can fix it immediately, rather than
-    a human approving code that only fails — silently, until something else
-    happens to trigger a load — after approval.
+    inert until a human approves it, so this only parses the AST.
     """
     try:
         tree = ast.parse(code)
     except SyntaxError as e:
-        raise ValueError(f"code has a syntax error: {e}")
+        raise ValueError(f"skill.py has a syntax error: {e}")
 
-    skill_call = None
-    for node in ast.walk(tree):
-        if (isinstance(node, ast.Assign)
-                and any(isinstance(t, ast.Name) and t.id == "SKILL" for t in node.targets)
-                and isinstance(node.value, ast.Call)):
-            skill_call = node.value
-            break
-    if skill_call is None:
-        raise ValueError("code must define a module-level `SKILL = ToolSpec(...)` call")
+    tools_node = requires_node = None
+    for node in tree.body:
+        if isinstance(node, ast.Assign):
+            for t in node.targets:
+                if isinstance(t, ast.Name) and t.id == "TOOLS":
+                    tools_node = node.value
+                elif isinstance(t, ast.Name) and t.id == "REQUIRES":
+                    requires_node = node.value
 
-    kwargs = {kw.arg for kw in skill_call.keywords if kw.arg is not None}
-    unknown = kwargs - _TOOLSPEC_FIELDS
-    if unknown:
-        raise ValueError(
-            f"ToolSpec(...) has unrecognized argument(s) {sorted(unknown)} — "
-            f"valid ToolSpec fields are {sorted(_TOOLSPEC_FIELDS)}"
-        )
-    if "fn" not in kwargs and not skill_call.args:
-        raise ValueError("ToolSpec(...) must set fn= (the function this skill calls)")
+    if tools_node is None:
+        raise ValueError("skill.py must define a module-level `TOOLS = [ToolSpec(...), ...]` list")
+    if not isinstance(tools_node, ast.List) or not tools_node.elts:
+        raise ValueError("TOOLS must be a non-empty list literal, e.g. TOOLS = [ToolSpec(...)]")
 
+    tools_meta = []
+    for el in tools_node.elts:
+        if not isinstance(el, ast.Call):
+            raise ValueError("every TOOLS entry must be a ToolSpec(...) call")
+        kwargs = {kw.arg: kw.value for kw in el.keywords if kw.arg is not None}
+        unknown = set(kwargs) - _TOOLSPEC_FIELDS
+        if unknown:
+            raise ValueError(
+                f"ToolSpec(...) has unrecognized argument(s) {sorted(unknown)} — "
+                f"valid ToolSpec fields are {sorted(_TOOLSPEC_FIELDS)}"
+            )
+        # fn, name, summary, description have no default in the ToolSpec
+        # dataclass — omitting any of them is a TypeError at import time,
+        # which would otherwise only surface *after* a human approves it
+        # (found empirically: a proposal once omitted summary= and passed a
+        # weaker check that only required fn/name).
+        for required in ("fn", "name", "summary", "description"):
+            if required not in kwargs:
+                raise ValueError(f"every ToolSpec(...) must set {required}= (no default — required by the ToolSpec dataclass)")
+        try:
+            tool_name = ast.literal_eval(kwargs["name"])
+        except Exception:
+            raise ValueError("ToolSpec name= must be a string literal")
+        permission = "chat"
+        if "permission" in kwargs:
+            try:
+                permission = ast.literal_eval(kwargs["permission"])
+            except Exception:
+                raise ValueError("ToolSpec permission= must be a string literal")
+            if permission not in _VALID_PERMISSIONS:
+                raise ValueError(f"ToolSpec permission must be one of {sorted(_VALID_PERMISSIONS)}, got {permission!r}")
+        tools_meta.append({"name": tool_name, "permission": permission})
 
-def _now_iso() -> str:
-    return datetime.now(timezone.utc).isoformat()
+    names = [m["name"] for m in tools_meta]
+    if len(names) != len(set(names)):
+        raise ValueError("TOOLS entries must have unique name= values")
 
+    requires = {"secrets": [], "config": []}
+    if requires_node is not None:
+        try:
+            parsed = ast.literal_eval(requires_node)
+        except Exception:
+            raise ValueError("REQUIRES must be a literal dict, e.g. REQUIRES = {'secrets': [...], 'config': [...]}")
+        if not isinstance(parsed, dict):
+            raise ValueError("REQUIRES must be a dict")
+        secrets = parsed.get("secrets", [])
+        if not isinstance(secrets, list) or not all(isinstance(s, str) for s in secrets):
+            raise ValueError("REQUIRES['secrets'] must be a list of strings")
+        config = _validate_config_list(parsed.get("config", []), "REQUIRES")
+        requires = {"secrets": secrets, "config": config}
 
-def _sha256(text: str) -> str:
-    return hashlib.sha256(text.encode()).hexdigest()
-
-
-def _slugify(name: str) -> str:
-    slug = re.sub(r"[^a-z0-9_]+", "_", name.lower()).strip("_")
-    return slug or "skill"
+    return {"tools_meta": tools_meta, "requires": requires,
+            "undeclared_secrets": undeclared_secrets(code, requires["secrets"])}
 
 
 def undeclared_secrets(code: str, declared: list[str]) -> list[str]:
-    """Secrets the code fetches via _get_secret() but didn't declare.
-
-    A review aid, not a gate — reliably detecting secret use via static
-    analysis is fragile, so this only flags mismatches for a human to see
-    in the /skills UI, it never blocks a proposal from being submitted.
+    """Secrets the code fetches via _get_secret() but didn't declare in
+    REQUIRES. A review aid, not a gate — reliably detecting secret use via
+    static analysis is fragile, so this only flags mismatches for a human to
+    see in the /skills UI, it never blocks a proposal from being submitted.
     """
     used = set(_SECRET_CALL_RE.findall(code))
     return sorted(used - set(declared or []))
+
+
+# Shared with cortex.kernel_service, which must hash/slugify identically —
+# see skills/util.py's docstring for why it's split out.
+from cortex.skills.util import sha256 as _sha256, slugify as _slugify, now_iso as _now_iso
 
 
 # ── Proposals (pending) ──────────────────────────────────────────────────────
 
 def propose_skill(
     name: str,
-    code: str,
     summary: str,
     description: str,
-    permission: str = "cowork",
-    secrets_declared: list[str] | None = None,
+    prompt: str = "",
+    code: str = "",
     proposer: str = "agent",
 ) -> str:
-    """Write a new skill proposal to pending/. Returns the proposal id.
+    """Write a new skill proposal to pending/<id>/. Returns the proposal id.
 
     Never touches active/ — a proposal only becomes live via approve_skill(),
-    called from the /skills UI by a human.
+    called from the /skills UI by a human. Secrets and config are declared
+    inside prompt/code (REQUIRES / SKILL.md frontmatter) and parsed here, not
+    passed as separate arguments — a side-channel declaration could drift
+    from what the code actually does.
     """
-    if permission not in _VALID_PERMISSIONS:
-        raise ValueError(f"permission must be one of {_VALID_PERMISSIONS}, got {permission!r}")
-    _validate_skill_code(code)
+    if not name.strip():
+        raise ValueError("name is required")
+    prompt, code = prompt.strip(), code.strip()
+    if not prompt and not code:
+        raise ValueError("at least one of prompt (SKILL.md text) or code (skill.py) is required")
 
-    secrets_declared = secrets_declared or []
+    requires = {"secrets": [], "config": []}
+    tools_meta = []
+    undeclared = []
+    frontmatter_permission = "chat"
+
+    if code:
+        parsed = _validate_skill_py(code)
+        tools_meta = parsed["tools_meta"]
+        requires = parsed["requires"]
+        undeclared = parsed["undeclared_secrets"]
+
+    if prompt:
+        parsed_md = _validate_skill_md(prompt)
+        frontmatter_permission = parsed_md["permission"]
+        existing = {c["name"] for c in requires["config"]}
+        requires["config"] = requires["config"] + [c for c in parsed_md["config"] if c["name"] not in existing]
+
     slug = _slugify(name)
     proposal_id = f"{slug}-{uuid.uuid4().hex[:8]}"
-    diff_against = slug if (ACTIVE_DIR / f"{slug}.py").exists() else None
+    proposal_dir = PENDING_DIR / proposal_id
+    proposal_dir.mkdir(parents=True, exist_ok=True)
+    if code:
+        (proposal_dir / "skill.py").write_text(code)
+    if prompt:
+        (proposal_dir / "SKILL.md").write_text(prompt)
 
-    (PENDING_DIR / f"{proposal_id}.py").write_text(code)
+    diff_against = slug if (ACTIVE_DIR / slug / "manifest.json").exists() else None
     meta = {
         "id": proposal_id,
         "name": slug,
         "summary": summary,
         "description": description,
-        "permission": permission,
-        "secrets_declared": secrets_declared,
-        "undeclared_secrets": undeclared_secrets(code, secrets_declared),
+        "has_prompt": bool(prompt),
+        "has_code": bool(code),
+        "frontmatter_permission": frontmatter_permission,
+        "tools_meta": tools_meta,
+        "requires": requires,
+        "undeclared_secrets": undeclared,
         "diff_against": diff_against,
         "proposer": proposer,
         "proposed_at": _now_iso(),
     }
-    (PENDING_DIR / f"{proposal_id}.json").write_text(json.dumps(meta, indent=2))
+    (proposal_dir / "proposal.json").write_text(json.dumps(meta, indent=2))
     return proposal_id
 
 
 def list_pending() -> list[dict]:
-    return [json.loads(p.read_text()) for p in sorted(PENDING_DIR.glob("*.json"))]
+    out = []
+    for d in sorted(PENDING_DIR.iterdir()):
+        meta_path = d / "proposal.json"
+        if meta_path.exists():
+            out.append(json.loads(meta_path.read_text()))
+    return out
 
 
 def get_pending(proposal_id: str) -> dict | None:
-    meta_path = PENDING_DIR / f"{proposal_id}.json"
-    code_path = PENDING_DIR / f"{proposal_id}.py"
-    if not meta_path.exists() or not code_path.exists():
+    proposal_dir = PENDING_DIR / proposal_id
+    meta_path = proposal_dir / "proposal.json"
+    if not meta_path.exists():
         return None
     meta = json.loads(meta_path.read_text())
-    meta["code"] = code_path.read_text()
+    if meta.get("has_code"):
+        meta["code"] = (proposal_dir / "skill.py").read_text()
+    if meta.get("has_prompt"):
+        meta["prompt"] = (proposal_dir / "SKILL.md").read_text()
     if meta.get("diff_against"):
-        active_path = ACTIVE_DIR / f"{meta['diff_against']}.py"
-        meta["active_code"] = active_path.read_text() if active_path.exists() else ""
+        active_dir = ACTIVE_DIR / meta["diff_against"]
+        active_code = active_dir / "skill.py"
+        active_prompt = active_dir / "SKILL.md"
+        meta["active_code"] = active_code.read_text() if active_code.exists() else ""
+        meta["active_prompt"] = active_prompt.read_text() if active_prompt.exists() else ""
     return meta
 
 
 # ── Approve / reject ─────────────────────────────────────────────────────────
+#
+# These three write to active/ — which cortex mounts read-only — so they
+# can't do that write themselves. They call kernel's admin API instead,
+# authenticated with this process's bootstrap token (see kernel_client.py).
+# Kernel re-reads pending/<id>/ itself (the same files the human just viewed
+# the diff of on /skills) and does the actual copy + hash + manifest write +
+# history archive. reject_skill still writes rejected/ locally — rejected
+# proposals are inert, never imported, so no read-only boundary is needed
+# there.
 
-def approve_skill(proposal_id: str, approver: str = "user") -> dict:
-    """Promote a pending proposal to active/, pinning its sha256.
-
-    If this is a revision of an existing skill, the prior approved version is
-    archived to history/ first (rollback/audit trail) before being replaced —
-    the agent cannot edit an approved file in place; every change is a new
-    proposal that goes through this same review gate again.
-    """
-    meta = get_pending(proposal_id)
-    if meta is None:
+async def approve_skill(proposal_id: str, approver: str = "user") -> dict:
+    """Promote a pending proposal to active/<name>/ via kernel. Raises
+    ValueError if the proposal doesn't exist or kernel refuses."""
+    from cortex import kernel_client
+    if get_pending(proposal_id) is None:
         raise ValueError(f"No pending proposal {proposal_id}")
-    name = meta["name"]
-    code = meta["code"]
-
-    active_path = ACTIVE_DIR / f"{name}.py"
-    active_meta_path = ACTIVE_DIR / f"{name}.json"
-    version = 1
-    if active_path.exists():
-        hist_dir = HISTORY_DIR / name
-        hist_dir.mkdir(parents=True, exist_ok=True)
-        ts = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
-        (hist_dir / f"{ts}.py").write_text(active_path.read_text())
-        if active_meta_path.exists():
-            try:
-                version = json.loads(active_meta_path.read_text()).get("version", 0) + 1
-            except Exception:
-                version = 1
-
-    active_path.write_text(code)
-    active_meta = {
-        "name": name,
-        "summary": meta["summary"],
-        "description": meta["description"],
-        "permission": meta["permission"],
-        "secrets_declared": meta["secrets_declared"],
-        "sha256": _sha256(code),
-        "version": version,
-        "approved_at": _now_iso(),
-        "approved_by": approver,
-    }
-    active_meta_path.write_text(json.dumps(active_meta, indent=2))
-    (ACTIVE_DIR / f"{name}.warning").unlink(missing_ok=True)
-
-    (PENDING_DIR / f"{proposal_id}.py").unlink(missing_ok=True)
-    (PENDING_DIR / f"{proposal_id}.json").unlink(missing_ok=True)
+    try:
+        manifest = await kernel_client.skill_approve(proposal_id, approver)
+    except Exception as e:
+        raise ValueError(f"kernel refused approval: {e}")
     invalidate_cache()
-    return active_meta
+    return manifest
 
 
-def reject_skill(proposal_id: str, reason: str = "", approver: str = "user") -> None:
-    meta_path = PENDING_DIR / f"{proposal_id}.json"
-    code_path = PENDING_DIR / f"{proposal_id}.py"
+async def reject_skill(proposal_id: str, reason: str = "", approver: str = "user") -> None:
+    """Rejected proposals are inert (never imported), so unlike approve/
+    deactivate this doesn't need to go through kernel — cortex already has
+    read-write access to both pending/ and rejected/ on the shared volume."""
+    proposal_dir = PENDING_DIR / proposal_id
+    meta_path = proposal_dir / "proposal.json"
     if not meta_path.exists():
         raise ValueError(f"No pending proposal {proposal_id}")
     meta = json.loads(meta_path.read_text())
     meta["rejected_at"] = _now_iso()
     meta["rejected_by"] = approver
     meta["reason"] = reason
-    (REJECTED_DIR / f"{proposal_id}.json").write_text(json.dumps(meta, indent=2))
-    if code_path.exists():
-        (REJECTED_DIR / f"{proposal_id}.py").write_text(code_path.read_text())
-    meta_path.unlink(missing_ok=True)
-    code_path.unlink(missing_ok=True)
+
+    rejected_dir = REJECTED_DIR / proposal_id
+    shutil.rmtree(rejected_dir, ignore_errors=True)
+    shutil.copytree(proposal_dir, rejected_dir)
+    (rejected_dir / "proposal.json").write_text(json.dumps(meta, indent=2))
+    shutil.rmtree(proposal_dir)
 
 
 def list_rejected() -> list[dict]:
-    return [json.loads(p.read_text()) for p in sorted(REJECTED_DIR.glob("*.json"),
-                                                        key=lambda p: p.stat().st_mtime,
-                                                        reverse=True)]
+    dirs = sorted(REJECTED_DIR.iterdir(), key=lambda d: d.stat().st_mtime, reverse=True)
+    out = []
+    for d in dirs:
+        p = d / "proposal.json"
+        if p.exists():
+            out.append(json.loads(p.read_text()))
+    return out
 
 
 # ── Active skills ─────────────────────────────────────────────────────────────
 
 def list_active() -> list[dict]:
-    return [json.loads(p.read_text()) for p in sorted(ACTIVE_DIR.glob("*.json"))]
+    out = []
+    for d in sorted(ACTIVE_DIR.iterdir()):
+        if not d.is_dir():
+            continue
+        p = d / "manifest.json"
+        if not p.exists():
+            continue
+        m = json.loads(p.read_text())
+        # Checked fresh each call rather than trusting a persisted sentinel
+        # file -- cortex can't write into active/ (read-only mount) so there
+        # is no sentinel to persist; this is also just more correct.
+        m["has_warning"] = _verify_integrity(d, m) is not None
+        m["config_values"] = read_config(m["name"])
+        out.append(m)
+    return out
 
 
-def read_skill_source(name: str) -> str | None:
-    path = ACTIVE_DIR / f"{_slugify(name)}.py"
-    return path.read_text() if path.exists() else None
+def read_skill_files(name: str) -> dict | None:
+    d = ACTIVE_DIR / _slugify(name)
+    if not d.is_dir():
+        return None
+    out = {}
+    for fname in ("skill.py", "SKILL.md"):
+        p = d / fname
+        if p.exists():
+            out[fname] = p.read_text()
+    return out or None
 
 
-def deactivate_skill(name: str) -> bool:
+async def deactivate_skill(name: str) -> bool:
     """Remove an approved skill from active/ (archived to history/ first, same
     as a revision would be) — the counterpart to reject_skill for proposals
-    that were already approved and are no longer wanted."""
+    that were already approved and are no longer wanted. Goes through kernel,
+    same as approve_skill — cortex can't write to active/ itself."""
+    from cortex import kernel_client
     name = _slugify(name)
-    active_path = ACTIVE_DIR / f"{name}.py"
-    active_meta_path = ACTIVE_DIR / f"{name}.json"
-    if not active_path.exists():
+    if not (ACTIVE_DIR / name).is_dir():
         return False
-    hist_dir = HISTORY_DIR / name
-    hist_dir.mkdir(parents=True, exist_ok=True)
-    ts = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
-    (hist_dir / f"{ts}-deactivated.py").write_text(active_path.read_text())
-    active_path.unlink()
-    active_meta_path.unlink(missing_ok=True)
-    (ACTIVE_DIR / f"{name}.warning").unlink(missing_ok=True)
+    result = await kernel_client.skill_deactivate(name)
     invalidate_cache()
-    return True
+    return bool(result.get("ok"))
 
 
 def skill_history(name: str) -> list[dict]:
-    hist_dir = HISTORY_DIR / _slugify(name)
-    if not hist_dir.exists():
+    base = HISTORY_DIR / _slugify(name)
+    if not base.exists():
         return []
-    return [{"ts": p.stem, "code": p.read_text()} for p in sorted(hist_dir.glob("*.py"))]
+    out = []
+    for d in sorted(base.iterdir()):
+        entry = {"ts": d.name}
+        for fname in ("skill.py", "SKILL.md", "manifest.json"):
+            p = d / fname
+            if p.exists():
+                entry[fname] = p.read_text()
+        out.append(entry)
+    return out
+
+
+# ── Config (non-secret, agent-visible values) ──────────────────────────────────
+#
+# Declared config *schema* (names/defaults/descriptions) is part of the
+# reviewed, hash-pinned skill. Config *values* are runtime data set after
+# approval — like vault secrets, they're deliberately NOT hashed, so setting
+# them doesn't require re-review. Unlike secrets, config is not sensitive, so
+# the agent may set it directly (skill_configure) without going through the
+# vault_request human-approval flow.
+#
+# Stored under skills/config/, not inside active/<name>/ — active/ is a
+# read-only mount from cortex's side (kernel owns it), so config values,
+# which do need to stay agent/human writable from cortex, live on the
+# ordinary shared data volume instead.
+
+def read_config(name: str) -> dict:
+    p = CONFIG_DIR / f"{_slugify(name)}.json"
+    if not p.exists():
+        return {}
+    try:
+        return json.loads(p.read_text())
+    except Exception:
+        return {}
+
+
+def write_config(name: str, key: str, value: str) -> dict:
+    name = _slugify(name)
+    manifest_path = ACTIVE_DIR / name / "manifest.json"
+    if not manifest_path.exists():
+        raise ValueError(f"no active skill named '{name}'")
+    manifest = json.loads(manifest_path.read_text())
+    schema_names = {c["name"] for c in manifest.get("requires", {}).get("config", [])}
+    if key not in schema_names:
+        raise ValueError(f"'{key}' is not a declared config option for skill '{name}'")
+    cfg = read_config(name)
+    cfg[key] = value
+    (CONFIG_DIR / f"{name}.json").write_text(json.dumps(cfg, indent=2))
+    return cfg
 
 
 # ── Loading with hash pinning ────────────────────────────────────────────────
@@ -295,60 +479,103 @@ def invalidate_cache() -> None:
     _cached_specs = None
 
 
-def _load_all_specs() -> list[ToolSpec]:
-    """Import every active skill, verifying its pinned hash first.
-
-    A file whose on-disk bytes no longer match the sha256 pinned at approval
-    time is skipped and flagged (via a sidecar .warning file surfaced on
-    /skills) rather than loaded — approval only ever trusts the exact bytes
-    that were reviewed, never "whatever is in active/ right now."
+def _verify_integrity(active_dir: Path, manifest: dict) -> str | None:
+    """None if OK, else a warning message. Checks every manifest-listed
+    file's hash AND that no extra file exists in the directory beyond what
+    was approved — an extra unreviewed .py the entry could import is the
+    bypass a single-file hash pin doesn't catch, so "trust the exact
+    reviewed bytes" has to mean "trust the exact reviewed set of files."
     """
-    specs: list[ToolSpec] = []
-    for meta_path in sorted(ACTIVE_DIR.glob("*.json")):
-        try:
-            meta = json.loads(meta_path.read_text())
-        except Exception:
-            continue
-        name = meta.get("name")
-        src_path = ACTIVE_DIR / f"{name}.py"
-        if not name or not src_path.exists():
-            continue
-        code = src_path.read_text()
-        if _sha256(code) != meta.get("sha256"):
-            (ACTIVE_DIR / f"{name}.warning").write_text(
-                "sha256 mismatch — file modified after approval, not loaded"
-            )
-            continue
-        try:
-            spec = _import_skill(name, src_path)
-        except Exception as e:
-            (ACTIVE_DIR / f"{name}.warning").write_text(f"failed to import: {e}")
-            continue
-        if spec is not None:
-            specs.append(spec)
-    return specs
+    files = manifest.get("files", {})
+    on_disk = {p.name for p in active_dir.iterdir() if p.is_file() and p.name not in _RESERVED_FILES}
+    if on_disk != set(files):
+        return f"file set mismatch — approved {sorted(files)}, found {sorted(on_disk)}; not loaded"
+    for fname, digest in files.items():
+        path = active_dir / fname
+        if not path.exists() or _sha256(path.read_text()) != digest:
+            return f"{fname} sha256 mismatch — modified after approval, not loaded"
+    return None
 
 
-def _import_skill(name: str, src_path: Path) -> ToolSpec | None:
+def _import_skill_tools(name: str, src_path: Path) -> list[ToolSpec]:
     module_name = f"cortex_skill_{name}"
     spec = importlib.util.spec_from_file_location(module_name, src_path)
     if spec is None or spec.loader is None:
-        return None
+        return []
     module = importlib.util.module_from_spec(spec)
     sys.modules[module_name] = module
     spec.loader.exec_module(module)
-    skill_spec = getattr(module, "SKILL", None)
-    if not isinstance(skill_spec, ToolSpec):
-        raise TypeError(f"{src_path} does not define a module-level SKILL = ToolSpec(...)")
-    return skill_spec
+    tools = getattr(module, "TOOLS", None)
+    if not isinstance(tools, list) or not tools or not all(isinstance(t, ToolSpec) for t in tools):
+        raise TypeError(f"{src_path} does not define a module-level TOOLS = [ToolSpec(...), ...]")
+    return tools
+
+
+def _bind_skill_context(name: str, spec: ToolSpec) -> ToolSpec:
+    """Wrap a skill's tool fn so cortex.skills.runtime.get_config() inside it
+    knows which skill's config.json to read, mirroring how
+    agent/tools.py's _current_session contextvar binds the session id."""
+    import functools
+    from cortex.skills.runtime import _current_skill
+
+    original_fn = spec.fn
+
+    @functools.wraps(original_fn)
+    async def wrapped(*args, **kwargs):
+        token = _current_skill.set(name)
+        try:
+            result = original_fn(*args, **kwargs)
+            if inspect.isawaitable(result):
+                result = await result
+            return result
+        finally:
+            _current_skill.reset(token)
+
+    return _dc_replace(spec, fn=wrapped)
+
+
+def _load_all_specs() -> list[ToolSpec]:
+    """Import every active skill's TOOLS, verifying its pinned hashes first.
+    Prompt-only skills (no skill.py) contribute no ToolSpecs here — see
+    get_skill_guidance() for their SKILL.md text."""
+    specs: list[ToolSpec] = []
+    for active_dir in sorted(ACTIVE_DIR.iterdir()):
+        if not active_dir.is_dir():
+            continue
+        manifest_path = active_dir / "manifest.json"
+        if not manifest_path.exists():
+            continue
+        try:
+            manifest = json.loads(manifest_path.read_text())
+        except Exception:
+            continue
+        name = manifest.get("name")
+        if not name:
+            continue
+        warning = _verify_integrity(active_dir, manifest)
+        if warning:
+            # active/ is read-only from here (kernel owns it) so there's
+            # nowhere on disk to persist this — log it and skip loading.
+            # list_active() computes has_warning fresh for the /skills UI.
+            print(f"[skills] {name}: {warning}", file=sys.stderr)
+            continue
+        if "skill.py" not in manifest.get("files", {}):
+            continue
+        try:
+            tool_specs = _import_skill_tools(name, active_dir / "skill.py")
+        except Exception as e:
+            print(f"[skills] {name}: failed to import: {e}", file=sys.stderr)
+            continue
+        specs.extend(_bind_skill_context(name, s) for s in tool_specs)
+    return specs
 
 
 def get_skill_specs(mode: str = "chat") -> list[ToolSpec]:
     """Active skill ToolSpecs available for the given mode.
 
-    Cached in-process until invalidate_cache() is called (from approve_skill,
-    the only writer to active/) — cheap since there are only ever a handful
-    of skill files.
+    Cached in-process until invalidate_cache() is called (from approve_skill/
+    deactivate_skill, the only writers to active/) — cheap since there are
+    only ever a handful of skill files.
     """
     global _cached_specs
     if _cached_specs is None:
@@ -361,3 +588,45 @@ def get_skill_tools(mode: str = "chat") -> list:
     the same _build_tool() wrapping built-in tools go through, so skill and
     built-in tools are indistinguishable to the agent's tool-calling loop."""
     return [_build_tool(s) for s in get_skill_specs(mode)]
+
+
+def _skill_available_in_mode(manifest: dict, mode: str) -> bool:
+    tools_meta = manifest.get("tools_meta") or []
+    if tools_meta:
+        return any(_allowed(t.get("permission", "chat"), mode) for t in tools_meta)
+    return _allowed(manifest.get("frontmatter_permission", "chat"), mode)
+
+
+def get_skill_guidance(mode: str = "chat") -> str:
+    """Templated SKILL.md bodies for active skills available in this mode,
+    ready to append to the system prompt.
+
+    Not cached — cheap (a handful of small file reads) and must reflect live
+    config edits on the very next turn, same as get_skill_specs()'s no-rebuild
+    promise. Verifies integrity itself rather than trusting a .warning file
+    left by get_skill_specs(), so it's correct regardless of call order: an
+    unverified SKILL.md must never reach the model's context.
+    """
+    blocks = []
+    for active_dir in sorted(ACTIVE_DIR.iterdir()):
+        if not active_dir.is_dir():
+            continue
+        manifest_path = active_dir / "manifest.json"
+        prompt_path = active_dir / "SKILL.md"
+        if not manifest_path.exists() or not prompt_path.exists():
+            continue
+        try:
+            manifest = json.loads(manifest_path.read_text())
+        except Exception:
+            continue
+        if _verify_integrity(active_dir, manifest) is not None:
+            continue
+        if not _skill_available_in_mode(manifest, mode):
+            continue
+        config = read_config(manifest["name"])
+        values = {c["name"]: config.get(c["name"], c.get("default", ""))
+                  for c in manifest.get("requires", {}).get("config", [])}
+        _, body = _parse_skill_md(prompt_path.read_text())
+        templated = string.Template(body).safe_substitute(values)
+        blocks.append(f"### Skill: {manifest['name']}\n{templated.strip()}")
+    return "\n\n".join(blocks)

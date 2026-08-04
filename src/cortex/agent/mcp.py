@@ -27,7 +27,7 @@ async def build_mcp_client() -> MultiServerMCPClient:
         # Inject secrets from vault into headers
         headers: dict[str, str] = {}
         for secret_name in cfg.get("secrets", []):
-            val = get_secret(secret_name)
+            val = await get_secret(secret_name, mcp=name)
             if val:
                 # Header names: OLLAMA_TOKEN -> Ollama-Token (title case)
                 header_name = secret_name.replace("_", "-").title()

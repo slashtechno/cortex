@@ -23,6 +23,7 @@ dependencies = [
     "cloakbrowser>=0.5,<1",
     "markdown>=3.7,<4",
     "websockets>=13,<14",
+    "pyyaml>=6,<7",
 ]
 
 [project.scripts]

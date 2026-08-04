@@ -1,15 +1,27 @@
 # Cortex — full-stack autonomous agent
 #
-# Security model:
-#   Chat mode  → all HTTP/HTTPS goes through egress-proxy (domain allowlist enforced)
-#   Cowork Ask → HTTP goes through proxy, domains approved by user in the web UI
-#   Cowork Full → direct internet (container is the sandbox, proxy not used)
+# Two services from the same image, different commands:
+#   cortex  — the web UI + agent loop. In Cowork Full, workspace_exec gives
+#             the agent a real shell in THIS container — that's deliberate,
+#             same as Claude Code's own full-access mode. Nothing that must
+#             stay outside the agent's control lives here: no vault
+#             password, no write access to data/skills/active/.
+#   kernel  — the trust root. Holds CORTEX_VAULT_PASSWORD, decrypts the
+#             vault, and is the only writer to data/skills/active/ (a
+#             separate volume, mounted read-only in cortex). See
+#             ARCHITECTURE.md's "Trust boundary: cortex vs kernel" section.
 #
-# Secrets: tools fetch from vault API at call time, never from container env vars.
-# Vault API is on egress-proxy (port 8103).
+# Network egress:
+#   Chat mode   → all HTTP/HTTPS goes through kernel's CONNECT proxy (domain allowlist enforced)
+#   Cowork Ask  → routed through kernel, domains approved by user in the web UI
+#   Cowork Full → direct internet (the cortex container is the sandbox, proxy not used)
+#
+# Secrets: tools fetch from kernel's vault API at call time, never from
+# container env vars (cortex holds none of the sensitive ones — see above).
 
 volumes:
   cortex_data:
+  cortex_skills_active:
 
 services:
   cortex:
@@ -18,27 +30,28 @@ services:
     ports: ["0.0.0.0:18789:18789"]
     volumes:
       - cortex_data:/app/data
+      - cortex_skills_active:/app/data/skills/active:ro
       - ./.env:/app/.env:ro
     environment:
       CORTEX_DATA_DIR: /app/data
-      CORTEX_VAULT_PASSWORD: ${CORTEX_VAULT_PASSWORD}
       CORTEX_PASSWORD: ${CORTEX_PASSWORD}
       CLOAKBROWSER_LICENSE_KEY: ${CLOAKBROWSER_LICENSE_KEY}
-      # Proxy: Chat mode routes through proxy. Cowork Full unsets these.
-      HTTPS_PROXY: http://egress-proxy:8102
-      HTTP_PROXY: http://egress-proxy:8102
-      NO_PROXY: egress-proxy,localhost,127.0.0.1
-      VAULT_API_URL: http://egress-proxy:8103
-    depends_on: [egress-proxy]
+      # Proxy: Chat mode routes through kernel. Cowork Full unsets these.
+      HTTPS_PROXY: http://kernel:8102
+      HTTP_PROXY: http://kernel:8102
+      NO_PROXY: kernel,localhost,127.0.0.1
+      VAULT_API_URL: http://kernel:8103
+      KERNEL_ADMIN_URL: http://kernel:8103
+    depends_on: [kernel]
     restart: unless-stopped
 
-  egress-proxy:
-    image: node:24-alpine
-    command: ["node", "/proxy.mjs"]
+  kernel:
+    build: .
+    command: ["python", "-m", "cortex.kernel_service"]
     networks: [internal]
     volumes:
-      - ./proxies/egress.mjs:/proxy.mjs:ro
-      - cortex_data:/app/data:ro
+      - cortex_data:/app/data
+      - cortex_skills_active:/app/data/skills/active
     environment:
       CORTEX_DATA_DIR: /app/data
       CORTEX_VAULT_PASSWORD: ${CORTEX_VAULT_PASSWORD}

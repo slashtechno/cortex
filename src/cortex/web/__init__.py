@@ -20,13 +20,38 @@ from cortex.memory import (get_facts, list_sessions,
                           rename_session, touch_session, get_session_events,
                           clear_session_events)
 from cortex.agent.messages import load_thread_messages
-from cortex.vault import get_secret, set_secret, load_vault, save_vault
+from cortex import kernel_client
 from cortex.scheduler import get_tasks, add_task, remove_task, pause_task, resume_task, run_now
 from cortex.web.templates import layout, h, _MODE_ACTIVE_CSS, _MODE_HOVER_CSS
 from cortex.web.components import message, empty, tool_call, relative_time, icon
 from cortex.agent import list_ollama_models, get_model_context_length, output_token_tiers
 
 router = APIRouter()
+
+
+def _session_item_html(sid: str, title: str, rel: str, active: bool) -> str:
+    """Sidebar session row. Shared by chat_page() and chat_rename() so the
+    two copies of this markup can't drift out of sync with each other."""
+    sid, title = h(sid), h(title)
+    active_cls = "active" if active else ""
+    return f"""<div class="session-item {active_cls}" id="session-{sid}" onclick="window.location='/chat?session={sid}'" style="cursor:pointer">
+        <div class="session-title-edit" id="title-{sid}">
+            <div class="title">{title}</div>
+        </div>
+        <form id="rename-form-{sid}" class="d-none" hx-post="/chat/rename" hx-target="#session-{sid}" hx-swap="outerHTML">
+            <input type="hidden" name="session_id" value="{sid}">
+            <input type="text" name="title" value="{title}" autofocus style="width:100%;padding:2px 4px;font-size:13px;background:var(--bg-primary);color:var(--text-primary);border:1px solid var(--border);border-radius:4px"
+                onkeydown="if(event.key==='Enter'){{this.form.requestSubmit();event.stopPropagation();}}if(event.key==='Escape'){{hideRenameForm('{sid}');event.stopPropagation();}}" onclick="event.stopPropagation()">
+        </form>
+        <div class="session-item-actions">
+            <span class="meta">{rel}</span>
+            <button type="button" class="btn-icon-session" title="Rename" onclick="event.stopPropagation();showRenameForm('{sid}')">{icon('pencil')}</button>
+            <form hx-post="/chat/delete-session" hx-target="#session-{sid}" hx-swap="delete" hx-confirm="Delete this session?" style="display:inline" onclick="event.stopPropagation()">
+                <input type="hidden" name="session_id" value="{sid}">
+                <button type="submit" class="btn-icon-session" title="Delete session">{icon('x')}</button>
+            </form>
+        </div>
+    </div>"""
 
 
 async def get_user(request: Request) -> str | None:
@@ -171,27 +196,8 @@ async def chat_page(request: Request, user: str = Depends(require_user)):
     # --- Sidebar: Sessions ---
     sidebar_items = ""
     for s in sessions:
-        active = "active" if s["id"] == session_id else ""
-        sid = h(s["id"])
-        title = h(s["title"])
-        rel = h(relative_time(s.get("updated")))
-        sidebar_items += f"""<div class="session-item {active}" id="session-{sid}" onclick="window.location='/chat?session={sid}'" style="cursor:pointer">
-            <div class="session-title-edit" id="title-{sid}" onclick="event.stopPropagation(); showRenameForm('{sid}', '{title}')">
-                <div class="title">{title}</div>
-            </div>
-            <form id="rename-form-{sid}" class="d-none" hx-post="/chat/rename" hx-target="#session-{sid}" hx-swap="outerHTML">
-                <input type="hidden" name="session_id" value="{sid}">
-                <input type="text" name="title" value="{title}" autofocus style="width:100%;padding:2px 4px;font-size:13px;background:var(--bg-primary);color:var(--text-primary);border:1px solid var(--border);border-radius:4px"
-                    onkeydown="if(event.key==='Enter'){{this.form.requestSubmit();event.stopPropagation();}}if(event.key==='Escape'){{hideRenameForm('{sid}', '{title}');event.stopPropagation();}}" onclick="event.stopPropagation()">
-            </form>
-            <div class="session-item-actions">
-                <span class="meta">{rel}</span>
-                <form hx-post="/chat/delete-session" hx-target="#session-{sid}" hx-swap="delete" hx-confirm="Delete this session?" style="display:inline" onclick="event.stopPropagation()">
-                    <input type="hidden" name="session_id" value="{sid}">
-                    <button type="submit" class="btn-delete-session" title="Delete session">{icon('x')}</button>
-                </form>
-            </div>
-        </div>"""
+        sidebar_items += _session_item_html(
+            s["id"], s["title"], relative_time(s.get("updated")), s["id"] == session_id)
     if not sidebar_items:
         sidebar_items = '<div style="text-align:center;padding:24px;color:var(--text-muted);font-size:13px">No sessions yet</div>'
 
@@ -330,27 +336,9 @@ async def chat_rename(request: Request, user: str = Depends(require_user)):
     current_session_id = request.cookies.get("session_id", "")
     for s in sessions:
         if s["id"] == session_id:
-            sid = h(s["id"])
-            title = h(new_title)
-            rel = h(relative_time(s.get("updated")))
-            is_active = "active" if session_id == current_session_id else ""
-            return HTMLResponse(f"""<div class="session-item {is_active}" id="session-{sid}" onclick="window.location='/chat?session={sid}'" style="cursor:pointer">
-                <div class="session-title-edit" id="title-{sid}" style="cursor:pointer" onclick="event.stopPropagation();showRenameForm('{sid}', '{title}')">
-                    <div class="title">{title}</div>
-                </div>
-                <form id="rename-form-{sid}" class="d-none" hx-post="/chat/rename" hx-target="#session-{sid}" hx-swap="outerHTML">
-                    <input type="hidden" name="session_id" value="{sid}">
-                    <input type="text" name="title" value="{title}" autofocus style="width:100%;padding:2px 4px;font-size:13px;background:var(--bg-primary);color:var(--text-primary);border:1px solid var(--border);border-radius:4px"
-                        onkeydown="if(event.key==='Enter'){{this.form.requestSubmit();}}if(event.key==='Escape'){{hideRenameForm('{sid}', '{title}');}}">
-                </form>
-                <div class="session-item-actions">
-                    <span class="meta">{rel}</span>
-                    <form hx-post="/chat/delete-session" hx-target="#session-{sid}" hx-swap="delete" hx-confirm="Delete this session?" style="display:inline">
-                        <input type="hidden" name="session_id" value="{sid}">
-                        <button type="submit" class="btn-delete-session" title="Delete session">{icon('x')}</button>
-                    </form>
-                </div>
-            </div>""")
+            is_active = session_id == current_session_id
+            return HTMLResponse(_session_item_html(
+                s["id"], new_title, relative_time(s.get("updated")), is_active))
     return HTMLResponse("")
 
 
@@ -384,9 +372,14 @@ async def chat_mode(request: Request, user: str = Depends(require_user)):
     chat_active = "active" if access == "chat" else ""
     ask_active = "active" if egress == "ask" else ""
     full_active = "active" if egress == "full" else ""
-    # Sync mode to proxy
+    # Sync mode to kernel's egress proxy — POST+JSON; this used to be a
+    # silently-swallowed httpx.get() with query params against an endpoint
+    # that only ever accepted POST, so mode sync to the proxy never actually
+    # worked (found while porting kernel to Python).
     try:
-        httpx.get(f"http://egress-proxy:8103/set-mode", params={"sessionId": session_id, "mode": proxy_mode}, timeout=3.0)
+        async with httpx.AsyncClient(timeout=3.0) as client:
+            await client.post("http://kernel:8103/set-mode",
+                               json={"sessionId": session_id, "mode": proxy_mode})
     except Exception:
         pass
     return HTMLResponse(f"""<div id="mode-pill" class="mode-pill">
@@ -412,7 +405,7 @@ async def chat_pending(request: Request, user: str = Depends(require_user)):
     session_id = request.cookies.get("session_id", "default")
     try:
         resp = httpx.get(
-            "http://egress-proxy:8103/pending",
+            "http://kernel:8103/pending",
             params={"session": session_id},
             timeout=3.0,
         )
@@ -452,7 +445,7 @@ async def chat_vault_pending(request: Request, user: str = Depends(require_user)
     """Poll endpoint — returns pending secret requests as an HTML banner."""
     from cortex.vault.requests import list_pending
 
-    pending = list_pending()
+    pending = await list_pending()
     if not pending:
         return HTMLResponse("")
     items = "".join(
@@ -495,7 +488,7 @@ async def chat_approve_domain(request: Request, user: str = Depends(require_user
         return HTMLResponse("")
     try:
         httpx.post(
-            "http://egress-proxy:8103/approve-domain",
+            "http://kernel:8103/approve-domain",
             json={"sessionId": session_id, "domain": domain},
             timeout=3.0,
         )
@@ -514,7 +507,7 @@ async def chat_deny_domain(request: Request, user: str = Depends(require_user)):
         return HTMLResponse("")
     try:
         httpx.post(
-            "http://egress-proxy:8103/deny-domain",
+            "http://kernel:8103/deny-domain",
             json={"sessionId": session_id, "domain": domain},
             timeout=3.0,
         )
@@ -825,6 +818,88 @@ def _diff_html(old: str, new: str) -> str:
     return f'<pre style="font-size:12px;line-height:1.5;overflow-x:auto;background:var(--bg-primary);padding:12px;border-radius:6px;border:1px solid var(--border)">{"\n".join(out)}</pre>'
 
 
+def _skill_files_html(p: dict, code_key: str, prompt_key: str, active_code_key: str, active_prompt_key: str) -> str:
+    """Render a proposal's skill.py / SKILL.md as diffs (revision) or plain
+    source (new skill) — whichever files are actually present."""
+    blocks = []
+    if p.get("has_code"):
+        body = (_diff_html(p.get(active_code_key, ""), p[code_key])
+                if p.get("diff_against") else
+                f'<pre style="font-size:12px;line-height:1.5;overflow-x:auto;background:var(--bg-primary);padding:12px;border-radius:6px;border:1px solid var(--border)">{h(p[code_key])}</pre>')
+        blocks.append(f'<div style="margin-top:8px"><div style="font-size:11px;color:#8b949e;margin-bottom:4px">skill.py</div>{body}</div>')
+    if p.get("has_prompt"):
+        body = (_diff_html(p.get(active_prompt_key, ""), p[prompt_key])
+                if p.get("diff_against") else
+                f'<pre style="font-size:12px;line-height:1.5;overflow-x:auto;background:var(--bg-primary);padding:12px;border-radius:6px;border:1px solid var(--border)">{h(p[prompt_key])}</pre>')
+        blocks.append(f'<div style="margin-top:8px"><div style="font-size:11px;color:#8b949e;margin-bottom:4px">SKILL.md</div>{body}</div>')
+    return "".join(blocks)
+
+
+def _requires_html(requires: dict, undeclared: list[str]) -> str:
+    secrets = ", ".join(requires.get("secrets", [])) or "(none declared)"
+    config = ", ".join(c["name"] for c in requires.get("config", [])) or "(none declared)"
+    warning = (f"""<div class="flash flash-error" style="margin:10px 0">
+            {icon('exclamation-triangle')} Code calls _get_secret() for
+            <b>{h(', '.join(undeclared))}</b> — not declared in REQUIRES. Review carefully before approving.
+        </div>""" if undeclared else "")
+    return (f'<div style="color:#8b949e;font-size:11px;margin-top:4px">secrets: {h(secrets)} · config: {h(config)}</div>'
+            + warning)
+
+
+def _active_skill_row_html(s: dict) -> str:
+    from cortex.skills.registry import read_skill_files
+
+    requires = s.get("requires", {})
+    secrets = ", ".join(requires.get("secrets", [])) or "—"
+    kind = " + ".join(f for f in ("skill.py", "SKILL.md") if f in s.get("files", {})) or "—"
+    status = ('<span class="badge badge-danger" title="integrity check failed">integrity error</span>'
+              if s.get("has_warning") else '<span class="badge badge-success">loaded</span>')
+
+    config_schema = requires.get("config", [])
+    config_values = s.get("config_values", {})
+    config_html = ""
+    if config_schema:
+        rows = ""
+        for c in config_schema:
+            val = config_values.get(c["name"], c.get("default", ""))
+            rows += f"""<div style="display:flex;gap:6px;align-items:center;margin-top:4px">
+                <form hx-post="/skills/configure" hx-target="#active-skill-{h(s['name'])}" hx-swap="outerHTML" style="display:flex;gap:6px;align-items:center">
+                    <input type="hidden" name="name" value="{h(s['name'])}">
+                    <input type="hidden" name="key" value="{h(c['name'])}">
+                    <label style="font-size:11px;color:#8b949e;min-width:110px">{h(c['name'])}</label>
+                    <input type="text" name="value" value="{h(val)}" placeholder="{h(c.get('description', ''))}" style="font-size:11px;padding:3px 6px;flex:1">
+                    <button type="submit" class="btn-sm">Set</button>
+                </form>
+            </div>"""
+        config_html = f'<details style="margin-top:6px"><summary style="cursor:pointer;font-size:11px;color:#8b949e">config ({len(config_schema)})</summary>{rows}</details>'
+
+    files_html = ""
+    files_content = read_skill_files(s["name"]) or {}
+    for fname in ("skill.py", "SKILL.md"):
+        if fname in s.get("files", {}):
+            files_html += f"""<details style="display:inline;margin-left:8px"><summary style="cursor:pointer;font-size:12px;display:inline">{fname}</summary>
+                <pre style="font-size:11px;overflow-x:auto;max-width:480px;background:var(--bg-primary);padding:8px;border-radius:6px;border:1px solid var(--border)">{h(files_content.get(fname, ''))}</pre>
+            </details>"""
+
+    return f"""<tr id="active-skill-{h(s['name'])}">
+        <td><code style="font-size:12px">{h(s['name'])}</code></td>
+        <td>v{s.get('version', 1)}</td>
+        <td style="font-size:11px;color:#8b949e">{h(kind)}</td>
+        <td style="font-size:12px;color:#8b949e">{h(secrets)}{config_html}</td>
+        <td>{status}</td>
+        <td style="font-size:12px;color:#8b949e">{h(relative_time(s.get('approved_at')))}</td>
+        <td style="white-space:nowrap">
+            {files_html}
+            <form hx-post="/skills/deactivate" hx-target="#active-skill-{h(s['name'])}" hx-swap="delete"
+                  hx-confirm="Deactivate {h(s['name'])}? The agent can propose it again later."
+                  style="display:inline;margin-left:8px">
+                <input type="hidden" name="name" value="{h(s['name'])}">
+                <button type="submit" class="btn-destroy btn-sm">Deactivate</button>
+            </form>
+        </td>
+    </tr>"""
+
+
 @router.get("/skills")
 async def skills_page(request: Request, user: str = Depends(require_user)):
     from cortex.skills.registry import list_active, list_pending, list_rejected, get_pending
@@ -834,27 +909,19 @@ async def skills_page(request: Request, user: str = Depends(require_user)):
         p = get_pending(stub["id"])
         if p is None:
             continue
-        secrets = ", ".join(p.get("secrets_declared", [])) or "(none declared)"
-        undeclared = p.get("undeclared_secrets", [])
-        warning = (f"""<div class="flash flash-error" style="margin:10px 0">
-                {icon('exclamation-triangle')} Code calls _get_secret() for
-                <b>{h(', '.join(undeclared))}</b> — not declared above. Review carefully before approving.
-            </div>""" if undeclared else "")
-        body = (_diff_html(p.get("active_code", ""), p["code"])
-                if p.get("diff_against") else
-                f'<pre style="font-size:12px;line-height:1.5;overflow-x:auto;background:var(--bg-primary);padding:12px;border-radius:6px;border:1px solid var(--border)">{h(p["code"])}</pre>')
+        tools_meta = p.get("tools_meta", [])
+        tools_badges = "".join(f'<span class="badge" style="margin-left:4px">{h(t["name"])} · {h(t["permission"])}</span>' for t in tools_meta)
         pending_html += f"""<div class="card-box" style="max-width:100%;margin:0 0 16px" id="pending-{h(p['id'])}">
             <div style="display:flex;justify-content:space-between;align-items:start;gap:12px">
                 <div>
                     <code style="font-size:13px;font-weight:600">{h(p['name'])}</code>
                     {' <span class="badge badge-blue">revision</span>' if p.get('diff_against') else ' <span class="badge badge-success">new</span>'}
-                    <span class="badge">{h(p['permission'])}</span>
+                    {tools_badges}
                     <div style="color:#8b949e;font-size:12px;margin-top:4px">{h(p['summary'])}</div>
-                    <div style="color:#8b949e;font-size:11px;margin-top:4px">secrets declared: {h(secrets)}</div>
+                    {_requires_html(p.get('requires', {}), p.get('undeclared_secrets', []))}
                 </div>
             </div>
-            {warning}
-            {body}
+            {_skill_files_html(p, "code", "prompt", "active_code", "active_prompt")}
             <div style="display:flex;gap:8px;margin-top:12px">
                 <form hx-post="/skills/approve" hx-target="#pending-{h(p['id'])}" hx-swap="outerHTML" style="display:inline">
                     <input type="hidden" name="id" value="{h(p['id'])}">
@@ -870,38 +937,7 @@ async def skills_page(request: Request, user: str = Depends(require_user)):
     if not pending_html:
         pending_html = "<div style='color:#8b949e;font-size:13px;padding:12px 0'>No proposals awaiting review.</div>"
 
-    active_rows = ""
-    for s in list_active():
-        secrets = ", ".join(s.get("secrets_declared", [])) or "—"
-        warn_path = None
-        try:
-            from cortex.skills.registry import ACTIVE_DIR
-            wp = ACTIVE_DIR / f"{s['name']}.warning"
-            warn_path = wp.read_text() if wp.exists() else None
-        except Exception:
-            pass
-        status = (f'<span class="badge badge-danger" title="{h(warn_path)}">integrity error</span>'
-                  if warn_path else '<span class="badge badge-success">loaded</span>')
-        src = read_skill_source_safe(s["name"])
-        active_rows += f"""<tr id="active-skill-{h(s['name'])}">
-            <td><code style="font-size:12px">{h(s['name'])}</code></td>
-            <td>v{s.get('version', 1)}</td>
-            <td><span class="badge">{h(s['permission'])}</span></td>
-            <td style="font-size:12px;color:#8b949e">{h(secrets)}</td>
-            <td>{status}</td>
-            <td style="font-size:12px;color:#8b949e">{h(relative_time(s.get('approved_at')))}</td>
-            <td style="white-space:nowrap">
-                <details style="display:inline"><summary style="cursor:pointer;font-size:12px;display:inline">source</summary>
-                    <pre style="font-size:11px;overflow-x:auto;max-width:480px;background:var(--bg-primary);padding:8px;border-radius:6px;border:1px solid var(--border)">{h(src or '')}</pre>
-                </details>
-                <form hx-post="/skills/deactivate" hx-target="#active-skill-{h(s['name'])}" hx-swap="delete"
-                      hx-confirm="Deactivate {h(s['name'])}? The agent can propose it again later."
-                      style="display:inline;margin-left:8px">
-                    <input type="hidden" name="name" value="{h(s['name'])}">
-                    <button type="submit" class="btn-destroy btn-sm">Deactivate</button>
-                </form>
-            </td>
-        </tr>"""
+    active_rows = "".join(_active_skill_row_html(s) for s in list_active())
 
     rejected_html = ""
     for r in list_rejected()[:20]:
@@ -915,9 +951,10 @@ async def skills_page(request: Request, user: str = Depends(require_user)):
     return HTMLResponse(layout("Skills", f"""
     <div class="page-header">
         <h1>Skills</h1>
-        <p>Tools Cortex writes for itself. Every proposal — new or a revision to an existing skill —
-        needs your approval before it can run. Approved code is hash-pinned; the agent can't edit it
-        in place, only propose a new version.</p>
+        <p>Everything Cortex grows for itself — a prompt (a procedure it follows), code (tools it can
+        call), or both. Every proposal — new or a revision to an existing skill — needs your approval
+        before it can run or enter the system prompt. Approved files are hash-pinned; the agent can't
+        edit them in place, only propose a new version.</p>
     </div>
     <div class="page-content">
         <div class="page-section">
@@ -928,7 +965,7 @@ async def skills_page(request: Request, user: str = Depends(require_user)):
             <h2>Active</h2>
             <div class="table-container">
                 <table>
-                    <thead><tr><th>Name</th><th>Ver</th><th>Permission</th><th>Secrets</th><th>Status</th><th>Approved</th><th></th></tr></thead>
+                    <thead><tr><th>Name</th><th>Ver</th><th>Kind</th><th>Secrets / config</th><th>Status</th><th>Approved</th><th></th></tr></thead>
                     <tbody>{active_rows or '<tr><td colspan="7" style="text-align:center;color:#8b949e;padding:24px">No active skills yet — ask the agent to build one.</td></tr>'}</tbody>
                 </table>
             </div>
@@ -941,18 +978,13 @@ async def skills_page(request: Request, user: str = Depends(require_user)):
     """, mode_active=_MODE_ACTIVE_CSS, mode_hover=_MODE_HOVER_CSS, user=user))
 
 
-def read_skill_source_safe(name: str) -> str:
-    from cortex.skills.registry import read_skill_source
-    return read_skill_source(name) or ""
-
-
 @router.post("/skills/approve")
 async def skills_approve(request: Request, user: str = Depends(require_user)):
     from cortex.skills.registry import approve_skill
     form = await request.form()
     proposal_id = form.get("id", "")
     try:
-        approve_skill(proposal_id, approver=user)
+        await approve_skill(proposal_id, approver=user)
     except ValueError as e:
         return HTMLResponse(f"<div class='flash flash-error'>{h(str(e))}</div>")
     return HTMLResponse(f"<div class='flash flash-success'>Approved — live on the next agent turn.</div>")
@@ -965,7 +997,7 @@ async def skills_reject(request: Request, user: str = Depends(require_user)):
     proposal_id = form.get("id", "")
     reason = form.get("reason", "")
     try:
-        reject_skill(proposal_id, reason=reason, approver=user)
+        await reject_skill(proposal_id, reason=reason, approver=user)
     except ValueError as e:
         return HTMLResponse(f"<div class='flash flash-error'>{h(str(e))}</div>")
     return HTMLResponse("<div class='flash'>Rejected.</div>")
@@ -976,7 +1008,24 @@ async def skills_deactivate(request: Request, user: str = Depends(require_user))
     from cortex.skills.registry import deactivate_skill
     form = await request.form()
     name = form.get("name", "")
-    deactivate_skill(name)
+    await deactivate_skill(name)
+    return HTMLResponse("")
+
+
+@router.post("/skills/configure")
+async def skills_configure(request: Request, user: str = Depends(require_user)):
+    from cortex.skills.registry import write_config, list_active
+    form = await request.form()
+    name = form.get("name", "")
+    key = form.get("key", "")
+    value = form.get("value", "")
+    try:
+        write_config(name, key, value)
+    except ValueError as e:
+        return HTMLResponse(f"<div class='flash flash-error'>{h(str(e))}</div>")
+    for s in list_active():
+        if s["name"] == name:
+            return HTMLResponse(_active_skill_row_html(s))
     return HTMLResponse("")
 
 
@@ -1202,9 +1251,12 @@ async def tasks_page(request: Request, user: str = Depends(require_user)):
     active = get_active_tasks()
     scheduled = get_sched()
 
-    # Active + recent background tasks
+    # Active + recent background tasks. Ordinary chat turns are never recorded
+    # here (this page is autonomous-work only) — but the ledger is an
+    # append-only log, so entries from before that was true can still be on
+    # disk; skip them defensively rather than leaving stale rows visible.
     task_rows = ""
-    for t in ledger[:50]:
+    for t in [t for t in ledger if t.get("kind") != "chat"][:50]:
         status = t.get("status", "unknown")
         status_cls = {
             "queued": "badge badge-warning",
@@ -1213,7 +1265,7 @@ async def tasks_page(request: Request, user: str = Depends(require_user)):
             "failed": "badge badge-danger",
         }.get(status, "badge badge-warning")
         kind = t.get("kind", "?")
-        kind_icon = {"chat": icon('chat'), "background": icon('arrow-repeat'), "scheduled": icon('clock'), "heartbeat": icon('heart-pulse')}.get(kind, icon('list-task'))
+        kind_icon = {"background": icon('arrow-repeat'), "scheduled": icon('clock'), "heartbeat": icon('heart-pulse')}.get(kind, icon('list-task'))
         prompt = h(t.get("prompt", t.get("source", ""))[:80])
         session = h(t.get("session_id", "")[:8])
         created = h(t.get("created", "")[:16])
@@ -1439,7 +1491,7 @@ async def mcp_remove(request: Request, user: str = Depends(require_user)):
 @router.get("/settings")
 async def settings_page(request: Request, user: str = Depends(require_user)):
     config = load_config()
-    vault = load_vault()
+    vault = await kernel_client.vault_list()
 
     vault_rows = "".join(
         f"""<tr id="vault-row-{h(k)}">
@@ -1621,7 +1673,7 @@ async def settings_vault(request: Request, user: str = Depends(require_user)):
         return HTMLResponse(
             "<div class='flash flash-error'>Value cannot be empty</div>")
     try:
-        set_secret(name, value)
+        await kernel_client.vault_set(name, value)
         return HTMLResponse(
             f"<div class='flash flash-success'>Secret '{h(name)}' saved</div>")
     except Exception as e:
@@ -1632,7 +1684,7 @@ async def settings_vault(request: Request, user: str = Depends(require_user)):
 @router.get("/settings/vault/{name}")
 async def settings_vault_reveal(request: Request, name: str, user: str = Depends(require_user)):
     """Reveal a secret value (user must be authenticated)."""
-    val = get_secret(name)
+    val = await kernel_client.vault_reveal(name)
     if val is None:
         return HTMLResponse("<span style='color:#f85149'>Not found</span>")
     # Mask most of the value, show first and last 4 chars
@@ -1652,7 +1704,7 @@ async def settings_vault_delete(request: Request, user: str = Depends(require_us
     form = await request.form()
     name = form.get("name", "")
     if name:
-        delete_secret(name)
+        await kernel_client.vault_delete(name)
     return HTMLResponse("")
 
 

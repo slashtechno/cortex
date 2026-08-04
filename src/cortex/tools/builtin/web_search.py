@@ -3,26 +3,16 @@
 Secrets are fetched from the vault API (never from container env vars).
 """
 
-import os
 import json
 import asyncio
-import httpx
 
-
-VAULT_API = os.environ.get("VAULT_API_URL", "http://egress-proxy:8103")
+from cortex.vault import get_secret as _vault_get_secret
 
 
 async def get_secret(name: str) -> str | None:
-    """Fetch a secret from the vault API."""
-    try:
-        async with httpx.AsyncClient(timeout=10) as client:
-            resp = await client.get(f"{VAULT_API}/vault", params={"name": name})
-            if resp.status_code == 200:
-                return resp.json().get("value")
-    except Exception:
-        pass
-    # Fallback: check container env (for development only)
-    return os.environ.get(name)
+    """Fetch a secret from the vault, authorized as this built-in tool.
+    No env-var fallback -- see cortex.vault's docstring for why."""
+    return await _vault_get_secret(name, builtin="web_search")
 
 
 async def run(params: dict) -> dict:

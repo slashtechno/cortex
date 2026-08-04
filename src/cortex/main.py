@@ -24,6 +24,12 @@ async def lifespan(app: FastAPI):
         print(f"[cortex] Generated admin password: {effective}", file=sys.stderr)
         print(f"[cortex] Set CORTEX_PASSWORD in .env to use a custom password.", file=sys.stderr)
 
+    # Register this process's kernel admin token before serving any request —
+    # see kernel_client.py's module docstring for why the ordering matters.
+    from cortex import kernel_client
+    await kernel_client.register()
+    print(f"[cortex] Registered with kernel", file=sys.stderr)
+
     # MCP tools are loaded lazily per-run by cortex.agent.mcp (langchain-mcp-adapters).
     # Just verify the registry is readable.
     from cortex.mcp.registry import discover_servers

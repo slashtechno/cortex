@@ -13,7 +13,7 @@ This file is for AI agents working on the Cortex codebase. For user-facing docs,
 | Artifact hand-off | `src/cortex/agent/artifacts.py` — in-memory store for `render_artifact`'s payload (see "Artifacts" below) |
 | MCP integration | `src/cortex/agent/mcp.py` — `MultiServerMCPClient` from `langchain-mcp-adapters` |
 | Message helpers | `src/cortex/agent/messages.py` — convert LangChain messages to UI dicts |
-| Skill engine | `src/cortex/skills/registry.py` — propose/approve/reject/deactivate, hash-pinning, flat-file store under `data/skills/` |
+| Skill engine | `src/cortex/skills/registry.py` — propose/approve/reject/deactivate, per-file hash-pinning, directory-per-skill store under `data/skills/`; `src/cortex/skills/runtime.py` — `get_config()` for skill tool code |
 | Browser | `src/cortex/browser/session.py` (agent-browser CLI wrapper) + `src/cortex/browser/control.py` (take-control lock) |
 | Scheduler | `src/cortex/scheduler/__init__.py` — persistent scheduler + Heartbeat + task ledger |
 | Memory | `src/cortex/memory/__init__.py` — session index (incl. per-session pinned model), facts, event stream |
@@ -22,9 +22,10 @@ This file is for AI agents working on the Cortex codebase. For user-facing docs,
 | Web routes | `src/cortex/web/__init__.py` — FastAPI APIRouter (chat, tasks, tools, skills, memory, schedule, mcp, settings, browser) |
 | Templates | `src/cortex/web/templates/__init__.py` — layout() function + CSS (Primer dark, left-border messages) |
 | Components | `src/cortex/web/components.py` — message(), tool_call(), artifact_card(), markdown rendering |
-| Vault | `src/cortex/vault/__init__.py` — AES-256-GCM + PBKDF2 encrypted secrets |
-| Egress proxy | `proxies/egress.mjs` — CONNECT tunnel + vault API |
-| Docker | `Dockerfile` + `docker-compose.yml` |
+| Vault (cortex side) | `src/cortex/vault/__init__.py` — thin async HTTP client to kernel; no password, no local crypto |
+| Kernel admin client | `src/cortex/kernel_client.py` — bootstrap-token handshake + admin API calls (vault set/delete, skills approve/deactivate) |
+| Kernel service | `src/cortex/kernel_service/` — separate container/command (`python -m cortex.kernel_service`). Holds `CORTEX_VAULT_PASSWORD` + AES-GCM crypto (`vault_crypto.py`), the only writer to `data/skills/active/` (`skills_admin.py`), the CONNECT egress proxy (`connect_proxy.py`, `egress_state.py`), and the FastAPI admin/vault/skills API (`app.py`). See ARCHITECTURE.md's "Trust boundary: cortex vs kernel". |
+| Docker | `Dockerfile` + `docker-compose.yml` — `cortex` and `kernel` are the **same image**, different `command:` |
 
 ## Key patterns
 
@@ -49,19 +50,40 @@ This file is for AI agents working on the Cortex codebase. For user-facing docs,
 
 Each tool exports its own metadata at the definition site. The system prompt builder (`_build_system_prompt`) reads `spec.summary` and `spec.guideline` dynamically — no tool-specific knowledge is hardcoded anywhere else. The discovery layer (`get_builtin_specs`) filters by permission. LangChain `StructuredTool` objects are built from specs via `_build_tool()`.
 
-### Skills vs. built-in tools — the whole distinction is storage + trust, not mechanism
+### Skills vs. built-in tools — everything the agent grows for itself is one "skill" concept
 
-A skill *is* a `ToolSpec`, same dataclass, same `_build_tool()` wrapping, merged into the exact same tool list every turn (`get_builtin_specs(mode) + get_skill_specs(mode)` in `_process_message`). The agent's tool-calling loop cannot tell a skill from a built-in — there's no special-casing anywhere downstream of that merge. The only difference is upstream:
+A skill can export a *prompt* (SKILL.md — injected into the system prompt), *code* (skill.py's
+`TOOLS = [ToolSpec(...), ...]`), or both, plus the *secrets* and *config* those need
+(`REQUIRES = {"secrets": [...], "config": [...]}`, or `config:` in SKILL.md frontmatter for a
+prompt-only skill). A skill's exported tools are the exact same `ToolSpec` dataclass built-ins
+use, same `_build_tool()` wrapping, merged into the same tool list every turn
+(`get_builtin_specs(mode) + get_skill_specs(mode)` in `_process_message`) — the agent's
+tool-calling loop cannot tell a skill's tool from a built-in. A skill's SKILL.md is merged into
+the system prompt the same way (`get_skill_guidance(mode)`).
 
 |  | Built-in | Skill |
 |---|---|---|
-| Where | `TOOLS` list, `agent/tools.py` (Python source, in the image) | `data/skills/active/<name>.py` (flat file, mounted volume) |
+| Where | `TOOLS` list, `agent/tools.py` (Python source, in the image) | `data/skills/active/<name>/` — a directory (mounted volume) |
 | Written by | Us | The agent, via `skill_propose` |
 | Takes effect | `docker compose build` | Approved on `/skills` → next turn, no rebuild |
 
-If you're ever tempted to add a third "kind" of tool concept, don't — the whole point of this design is that there's exactly one shape (`ToolSpec`) and exactly one merge point. (There used to be a second, unrelated "skills" stub in `memory.py` — `save_skill`/`get_skills`, a dead JSON-blob store never wired to anything. It's been removed; if you see a reference to it in old context, it's stale.)
+If you're ever tempted to add a fourth "kind" of extensibility concept, don't — the whole point
+of this design is that there's exactly one runtime-extension shape (a skill directory) and exactly
+two merge points (tools, guidance text). (There used to be a second, unrelated "skills" stub in
+`memory.py` — `save_skill`/`get_skills`, a dead JSON-blob store never wired to anything. It's been
+removed; if you see a reference to it in old context, it's stale. There was also, for one
+iteration of this codebase, a single-file-per-skill `SKILL = ToolSpec(...)` format with no
+prompt/config support — that's been superseded by the directory-based `TOOLS = [...]` format
+described here; if you see `active/<name>.py` referenced anywhere, it's stale too.)
 
-**Adding a skill programmatically** (not via the agent's own `skill_propose` tool, e.g. for testing): call `cortex.skills.registry.propose_skill(name, code, summary, description, permission, secrets_declared)` then `approve_skill(proposal_id)`. `code` must define a module-level `SKILL = ToolSpec(...)` — see `propose_skill`'s own validation.
+**Adding a skill programmatically** (not via the agent's own `skill_propose` tool, e.g. for
+testing): call `cortex.skills.registry.propose_skill(name, summary, description, prompt="",
+code="")` then `approve_skill(proposal_id)`. `code` (if given) must define a module-level
+`TOOLS = [ToolSpec(...), ...]` and may define `REQUIRES = {...}`; `prompt` (if given) is SKILL.md
+text, optionally starting with a YAML frontmatter block. Declarations live in the content itself
+— `propose_skill` has no `secrets_declared`/`permission` side-arguments, deliberately, so a
+declaration can't drift from what the code actually does. See `propose_skill`'s own AST-based
+validation (`_validate_skill_py`/`_validate_skill_md`) for the exact rules.
 
 ### Per-session model
 
@@ -73,19 +95,27 @@ If you're ever tempted to add a third "kind" of tool concept, don't — the whol
 
 ### Secret isolation
 
-Tools fetch secrets from the vault API at call time — never from container env vars:
+Tools fetch secrets from kernel's vault API at call time — never from container env vars, and
+**never with an env-var fallback on a miss**:
 
 ```python
-async def _get_secret(name: str) -> str | None:
-    import httpx
-    async with httpx.AsyncClient() as client:
-        resp = await client.get("http://egress-proxy:8103/vault", params={"name": name})
+async def get_secret(name: str, skill: str = "", mcp: str = "", builtin: str = "") -> str | None:
+    async with httpx.AsyncClient(timeout=10) as client:
+        resp = await client.get(f"{KERNEL_URL}/vault",
+                                 params={"name": name, "skill": skill, "mcp": mcp, "builtin": builtin})
         if resp.status_code == 200:
-            return resp.json()["value"]
-    return os.environ.get(name)  # dev fallback
+            return resp.json().get("value")
+    return None
 ```
 
-The egress proxy decrypts `vault.json.enc` using `CORTEX_VAULT_PASSWORD` (PBKDF2 600k + AES-256-GCM).
+Never add an env-var fallback here for any reason — any tool could then read `CORTEX_VAULT_PASSWORD`
+itself just by requesting that name.
+
+`cortex` never holds `CORTEX_VAULT_PASSWORD` at all — only `kernel` does (a separate container,
+`src/cortex/kernel_service/vault_crypto.py`, PBKDF2 600k + AES-256-GCM). kernel also checks the
+caller identity (`skill=`/`mcp=`/`builtin=`) against that caller's own declared secrets before
+returning anything — no identity, no match, no secret. See ARCHITECTURE.md's "Trust boundary:
+cortex vs kernel" for why this split exists.
 
 ### Three modes
 
@@ -107,10 +137,47 @@ The model dropdown is populated from the live Ollama Cloud `/v1/models` endpoint
 
 ### Skill engine internals
 
-`cortex/skills/registry.py`, flat files under `data/skills/`:
-- `propose_skill()` writes only to `pending/` — there is no function that writes to `active/` except `approve_skill()`. Don't add one; that's the entire security boundary.
-- `approve_skill()` hashes the exact approved bytes into a sidecar `.json`. `get_skill_specs()` re-verifies that hash on every load (via `_load_all_specs()`) and skips + flags (a `.warning` file) any file that doesn't match — catches manual tampering with an "approved" file.
-- The loaded-specs cache (`_cached_specs`) is invalidated explicitly by `approve_skill()`/`deactivate_skill()` — not by polling mtimes. If you add a new writer to `active/`, make sure it calls `invalidate_cache()`.
+`cortex/skills/registry.py`, a directory per skill under `data/skills/`. **`active/` is a
+read-only mount in cortex now** — `cortex.skills.registry` only ever *reads* it. Writing to it
+happens in a different container entirely (`cortex.kernel_service.skills_admin`, see
+ARCHITECTURE.md's "Trust boundary" section):
+- `propose_skill()` writes only to `pending/<id>/`, still local to cortex. `approve_skill()` and
+  `deactivate_skill()` in `registry.py` are now thin async clients (`cortex.kernel_client`) that
+  call kernel's admin API — `registry.py` itself has no code path that writes to `active/`, and
+  structurally cannot: the volume is mounted `ro` here. `reject_skill()` is the one exception that
+  stays a local file move — `rejected/` is inert (never imported), so no boundary applies.
+- `cortex.kernel_service.skills_admin.approve_skill()` (kernel-side, the one that actually writes)
+  hashes **every file** the skill contains (not just one entry point) into `manifest.json`'s
+  `files` map, using `cortex.skills.util.sha256`/`slugify` — the *same* functions
+  `registry.py`'s `_sha256`/`_slugify` now just alias, so both sides can never drift out of sync
+  on what a given file/name hashes/slugifies to. `_verify_integrity()` (still in `registry.py`,
+  a read-only check) re-checks each hash **and** that the on-disk file set exactly equals the
+  manifest's — an extra unreviewed file the entry point could import is the bypass a single-file
+  hash pin wouldn't catch.
+- There's no `.warning` sentinel file anymore — cortex can't write into `active/` to leave one.
+  `list_active()` and `get_skill_guidance()` both call `_verify_integrity()` fresh on every call
+  instead; `_load_all_specs()` just logs a warning to stderr and skips loading. If you add a
+  caller that needs "is this skill currently broken," call `_verify_integrity()` yourself rather
+  than looking for a file.
+- Config *values* moved to `skills/config/<name>.json` — a plain directory on the ordinary shared
+  volume, **not** inside `active/<name>/` (which cortex can't write to). Config *schema*
+  (`REQUIRES["config"]` / SKILL.md frontmatter `config:`) is still part of the hashed, reviewed
+  content inside `active/`; only the *values* live outside it, same "not reviewed content" reasons
+  as before (`write_config()` / the agent's `skill_configure` tool still work exactly as before).
+- The loaded-specs cache (`_cached_specs`) is invalidated by `approve_skill()`/`deactivate_skill()`
+  in `registry.py` right after each kernel call succeeds — not by polling mtimes. `get_skill_guidance()`
+  is deliberately **not** cached (cheap — a few file reads — and must reflect a live config edit on
+  the very next turn).
+- **Every `ToolSpec` field with no dataclass default (`fn`, `name`, `summary`, `description`) must
+  be checked present in `_validate_skill_py()`.** Found empirically: a proposal once omitted
+  `summary=`, passed a check that only required `fn`/`name`, got approved, and only failed — as a
+  `TypeError` in kernel's logs — when the loader actually tried to import it after approval.
+  Validate every required field at proposal time, not just enough to not-crash the validator itself.
+- `_bind_skill_context()` wraps a skill's tool `fn` (to bind `cortex.skills.runtime._current_skill`
+  before it runs) with `functools.wraps(original_fn)` — **required**, not cosmetic: `_build_tool()`
+  inspects the fn's signature to build the LangChain tool schema, and a bare
+  `async def wrapped(*args, **kwargs)` with no `functools.wraps` loses the original signature,
+  breaking every call with a missing-argument error. If you touch this wrapper, keep the `functools.wraps`.
 - **Circular import gotcha**: `cortex.skills.registry` imports from `cortex.agent.tools` (for `ToolSpec`/`_allowed`/`_build_tool`). `cortex.agent.__init__` therefore imports `cortex.skills.registry` *lazily inside `_process_message`*, not at module scope — importing it at module scope there creates a circular import (`agent.__init__` → `skills.registry` → `agent.tools` → back to `agent.__init__` before it's finished initializing). Keep that import lazy if you touch it.
 
 ### Browser subsystem
@@ -158,8 +225,13 @@ docker compose build cortex && docker compose up -d cortex
 # View logs
 docker compose logs -f cortex
 
-# Test vault API
-docker exec cortex curl "http://egress-proxy:8103/vault?name=OLLAMA_TOKEN"
+# Test vault API — needs an authorized caller identity (skill=/mcp=/builtin=) or it's a 403 by design
+docker exec cortex curl "http://kernel:8103/vault?name=OLLAMA_TOKEN&builtin=web_search"
+
+# Vault admin routes need the bootstrap token, which only lives in cortex's own process memory —
+# there is deliberately no way to curl /vault/set or /skills/approve from a shell in either
+# container. Use the /settings and /skills web UI, or cortex.kernel_client from a Python shell
+# inside the cortex container (it holds the token in memory once cortex has started).
 
 # Test scheduler
 docker exec cortex python3 -c "from cortex.scheduler import get_tasks; print(get_tasks())"
@@ -170,7 +242,8 @@ docker exec cortex cat /app/data/tasks_ledger.json | python3 -m json.tool | head
 # Check mode persistence
 docker exec cortex cat /app/data/mode.json
 
-# List active/pending skills
+# List active/pending skills (list_active/list_pending are still plain sync reads — active/ is
+# just read-only, not async — only approve/reject/deactivate became async, since only those call kernel)
 docker exec cortex python3 -c "from cortex.skills.registry import list_active, list_pending; print(list_active()); print(list_pending())"
 
 # Check a session's pinned model
@@ -183,8 +256,8 @@ curl -s -c cookies.txt -X POST http://localhost:18789/login -d "password=$PWD"
 
 ## Gotchas
 
-- **Vault API**: Tools AND the agent must call `http://egress-proxy:8103/vault?name=XXX` — not `os.environ`. The agent can't read secrets from env.
-- **Cowork Full**: The proxy still routes all traffic in full mode — it just passes everything through. The container is the network boundary.
+- **Vault API**: Tools AND the agent must call `http://kernel:8103/vault?name=XXX&skill=|mcp=|builtin=` — not `os.environ`, and never add an env-var fallback (see "Secret isolation" above). No caller identity → 403 by design.
+- **Cowork Full**: The proxy still routes all traffic in full mode — it just passes everything through. The `cortex` container is the network *and* filesystem boundary for the agent — but `kernel` (vault password, `data/skills/active/` write access) is a genuinely separate container even in Cowork Full. `workspace_exec` having a full shell in `cortex` does not give the agent kernel's credentials — see ARCHITECTURE.md's "Trust boundary: cortex vs kernel".
 - **SSE data**: Must not contain raw newlines — flatten HTML with `.replace("\n", "")` before sending as SSE data.
 - **Tool call accordion**: All tool calls are collapsed by default. Click header to expand. Only one open at a time (event-delegated click handler).
 - **Concurrent runs**: Each run gets a unique `stream_id` so concurrent messages on the same session get independent SSE streams.

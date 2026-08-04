@@ -30,8 +30,6 @@ from cortex.tools.builtin.web_search import run as _web_search_run
 from cortex.tools.builtin.web_fetch import run as _web_fetch_run
 from cortex.tools.builtin.workspace import run as _workspace_run
 
-VAULT_API = os.environ.get("VAULT_API_URL", "http://egress-proxy:8103")
-
 # The chat session driving the current agent turn — set once by
 # AgentLoop._process_message before the tool-calling loop runs, read by
 # tools (e.g. the browser_* suite) that need the real session id without
@@ -51,14 +49,13 @@ def get_current_session() -> str:
 
 
 async def _get_secret(name: str) -> str | None:
-    try:
-        async with httpx.AsyncClient(timeout=10) as client:
-            resp = await client.get(f"{VAULT_API}/vault", params={"name": name})
-            if resp.status_code == 200:
-                return resp.json().get("value")
-    except Exception:
-        pass
-    return os.environ.get(name)
+    """Fetch a secret, scoped to whichever skill is currently executing (if
+    any — see cortex.skills.runtime). Delegates to cortex.vault.get_secret,
+    which calls kernel; no local decrypt, no env-var fallback, both removed
+    as part of the kernel trust-boundary work (see ARCHITECTURE.md)."""
+    from cortex.skills.runtime import _current_skill
+    from cortex.vault import get_secret as _vault_get_secret
+    return await _vault_get_secret(name, skill=_current_skill.get())
 
 
 @dataclass(frozen=True)
@@ -275,15 +272,15 @@ def _schedule_remove(task_id: str) -> str:
     return f"Error: task {task_id} not found."
 
 
-def _skill_propose(name: str, code: str, summary: str, description: str,
-                   permission: str = "cowork", secrets_declared: str = "") -> str:
+def _skill_propose(name: str, summary: str, description: str, prompt: str = "", code: str = "") -> str:
     from cortex.skills.registry import propose_skill
 
-    if not name.strip() or not code.strip():
-        return "Error: name and code are required"
-    secrets = [s.strip() for s in secrets_declared.split(",") if s.strip()]
+    if not name.strip():
+        return "Error: name is required"
+    if not prompt.strip() and not code.strip():
+        return "Error: provide at least one of prompt (SKILL.md text) or code (skill.py)"
     try:
-        proposal_id = propose_skill(name, code, summary, description, permission, secrets, proposer="agent")
+        proposal_id = propose_skill(name, summary, description, prompt=prompt, code=code, proposer="agent")
     except ValueError as e:
         return f"Error: {e}"
     return (f"Proposed skill '{name}' (id={proposal_id}). It is awaiting human review on the "
@@ -299,9 +296,11 @@ def _skill_list() -> str:
     if not active:
         lines.append("  (none)")
     for s in active:
-        secrets = ", ".join(s.get("secrets_declared", [])) or "none"
-        lines.append(f"  - {s['name']} (v{s.get('version', 1)}, {s['permission']}) — "
-                     f"{s['summary']} [secrets: {secrets}]")
+        requires = s.get("requires", {})
+        secrets = ", ".join(requires.get("secrets", [])) or "none"
+        config = ", ".join(c["name"] for c in requires.get("config", [])) or "none"
+        lines.append(f"  - {s['name']} (v{s.get('version', 1)}) — {s['summary']} "
+                     f"[secrets: {secrets}] [config: {config}]")
 
     pending = list_pending()
     lines.append("\nPending review:")
@@ -321,20 +320,30 @@ def _skill_list() -> str:
 
 
 def _skill_read(name: str) -> str:
-    from cortex.skills.registry import read_skill_source
+    from cortex.skills.registry import read_skill_files
 
-    src = read_skill_source(name)
-    if src is None:
+    files = read_skill_files(name)
+    if not files:
         return f"Error: no active skill named '{name}'. Use skill_list to see what's available."
-    return src
+    return "\n\n".join(f"--- {fname} ---\n{content}" for fname, content in files.items())
 
 
-def _vault_request(name: str, reason: str = "") -> str:
+def _skill_configure(name: str, key: str, value: str) -> str:
+    from cortex.skills.registry import write_config
+
+    try:
+        write_config(name, key, value)
+    except ValueError as e:
+        return f"Error: {e}"
+    return f"Set config '{key}' for skill '{name}'. It's visible next turn — not a secret, so no review needed."
+
+
+async def _vault_request(name: str, reason: str = "") -> str:
     from cortex.vault.requests import add_request
 
     if not name.strip():
         return "Error: name is required"
-    req_id = add_request(name.strip(), reason)
+    req_id = await add_request(name.strip(), reason)
     if not req_id:
         return f"'{name}' is already set in the vault — no request needed."
     return (f"Requested secret '{name}' from the user (id={req_id}). A banner is now showing in "
@@ -573,28 +582,39 @@ TOOLS: list[ToolSpec] = [
     ),
     ToolSpec(
         fn=_skill_propose, name="skill_propose",
-        summary="Propose a new tool/skill for yourself, pending human review.",
-        description="Propose a new skill (a tool you write for yourself) to extend what you can do. "
-                    "The skill is NOT active until a human approves it on the /skills page — this "
-                    "submits it for review, it does not make it callable.\n\n"
+        summary="Propose a new skill for yourself (prompt and/or code), pending human review.",
+        description="Propose a new skill to extend what you can do. A skill can be a *prompt* (a "
+                    "procedure/workflow you follow), *code* (tools you can call), or both. It is NOT "
+                    "active until a human approves it on the /skills page — this submits it for "
+                    "review, it does not make it usable yet.\n\n"
                     "Args:\n"
                     "    name: Short snake_case identifier, e.g. 'send_email_resend'.\n"
-                    "    code: Full Python source. Must define a module-level `SKILL = ToolSpec(...)` "
-                    "(import ToolSpec from cortex.agent.tools). The wrapped function can be sync or "
-                    "async, and may call `await _get_secret(\"NAME\")` (imported from cortex.agent.tools) "
-                    "to fetch a vault secret at call time — never hardcode a secret value in the code.\n"
                     "    summary: One-line description (for the system prompt / tool list).\n"
-                    "    description: Full description shown to you as the tool's docstring next time.\n"
-                    "    permission: 'chat' | 'cowork' | 'full' — same tiers built-in tools use.\n"
-                    "    secrets_declared: Comma-separated names of vault secrets this skill reads via "
-                    "_get_secret, e.g. 'RESEND_API_KEY'. Declare every secret you use — undeclared "
-                    "secret access is flagged for the human reviewer.\n\n"
+                    "    description: Full description shown to you as the skill's docstring next time.\n"
+                    "    prompt: Optional SKILL.md-style markdown — a procedure or workflow injected "
+                    "into your system prompt when this skill applies. May start with a YAML frontmatter "
+                    "block (--- ... ---) setting `permission: chat|cowork|full` and/or a `config:` list "
+                    "of {name, default, description} — reference a config value in the body with "
+                    "`$name`, filled in from that skill's current config (see skill_configure).\n"
+                    "    code: Optional full Python source for skill.py. Must define a module-level "
+                    "`TOOLS = [ToolSpec(...), ...]` (import ToolSpec from cortex.agent.tools) — one or "
+                    "more tools, each sync or async. A tool fn may call `await _get_secret(\"NAME\")` "
+                    "(imported from cortex.agent.tools) to fetch a vault secret at call time — never "
+                    "hardcode a secret value. To read this skill's own config from inside a tool, call "
+                    "`cortex.skills.runtime.get_config(\"name\")`. Declare what this skill needs with a "
+                    "module-level REQUIRES dict: "
+                    "`REQUIRES = {\"secrets\": [\"RESEND_API_KEY\"], \"config\": [{\"name\": \"from_address\", "
+                    "\"default\": \"\", \"description\": \"...\"}]}`. Declare every secret you fetch — "
+                    "undeclared secret access is flagged for the human reviewer. Once approved, any "
+                    "declared secret not already in the vault is automatically requested from the user "
+                    "(same as calling vault_request yourself).\n\n"
                     "If you're proposing a change to an existing skill (same name), it's reviewed as a "
                     "diff against the current approved version.",
         permission="cowork",
         guideline="When you need a capability you don't have, write it as a skill via skill_propose "
-                  "rather than trying to fake it inline. Ask for any needed secret first via "
-                  "vault_request. After proposing, tell the user a skill is waiting for their review.",
+                  "rather than trying to fake it inline — a pure workflow/procedure can be a prompt-only "
+                  "skill, a new capability needs code. After proposing, tell the user a skill is "
+                  "waiting for their review.",
     ),
     ToolSpec(
         fn=_skill_list, name="skill_list",
@@ -606,10 +626,22 @@ TOOLS: list[ToolSpec] = [
         permission="chat",
     ),
     ToolSpec(
+        fn=_skill_configure, name="skill_configure",
+        summary="Set a non-secret config value for one of your active skills.",
+        description="Set a config value an active skill declared in its REQUIRES/frontmatter (e.g. a "
+                    "default city, a from-address). Not a secret, so no human review is needed — takes "
+                    "effect on your very next turn. Use skill_list to see what config a skill declares.\n\n"
+                    "Args:\n"
+                    "    name: The skill's name.\n"
+                    "    key: The config option's declared name.\n"
+                    "    value: The value to set.",
+        permission="chat",
+    ),
+    ToolSpec(
         fn=_skill_read, name="skill_read",
         summary="Read the source of one of your own active skills.",
-        description="Read the full source code of an active (approved) skill by name. Useful for "
-                    "reviewing or revising your own past work before proposing an update.",
+        description="Read the full source (SKILL.md and/or skill.py) of an active (approved) skill by "
+                    "name. Useful for reviewing or revising your own past work before proposing an update.",
         permission="chat",
     ),
     ToolSpec(

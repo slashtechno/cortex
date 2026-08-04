@@ -1,0 +1,101 @@
+"""HTTP client for the kernel service's admin API (vault + skill approval).
+
+Kernel custodies everything that must stay outside the agent's control: the
+vault password, and write-authority over data/skills/active/. cortex mounts
+active/ read-only and never holds the vault password (see
+cortex.vault / cortex.skills.registry) — so even a fully agent-controlled
+workspace_exec (Cowork Full's whole point: the agent gets the run of its own
+container) cannot forge a skill approval or read a secret it wasn't
+authorized for. See ARCHITECTURE.md's "Trust boundary: cortex vs kernel"
+section for the full reasoning.
+
+Mutating admin calls (vault set/delete, skill approve/reject/deactivate)
+require a bootstrap token. That token is generated fresh in this process's
+memory the moment this module is imported (i.e. before uvicorn has bound a
+socket, long before the agent could possibly run a tool) and handed to
+kernel exactly once via register(), called from main.py's lifespan startup
+before any request is served. Kernel refuses every registration after the
+first.
+
+The token is never written to disk or an environment variable, so
+workspace_exec's subprocess — which inherits this container's env vars and
+filesystem, not this specific process's memory — has no way to read or
+forge it: reading another process's memory needs CAP_SYS_PTRACE, which
+Docker containers don't get by default (and docker-compose.yml must not add
+it or run cortex as --privileged, or this whole boundary collapses).
+"""
+
+from __future__ import annotations
+
+import os
+import secrets
+
+import httpx
+
+KERNEL_ADMIN_URL = os.environ.get("KERNEL_ADMIN_URL", "http://kernel:8103")
+
+_ADMIN_TOKEN = secrets.token_hex(32)
+_registered = False
+
+
+async def register() -> None:
+    """Register this process's admin token with kernel. Call once, from
+    main.py's lifespan, before uvicorn starts serving requests."""
+    global _registered
+    if _registered:
+        return
+    async with httpx.AsyncClient(timeout=10) as client:
+        resp = await client.post(f"{KERNEL_ADMIN_URL}/register-admin-token", json={"token": _ADMIN_TOKEN})
+        resp.raise_for_status()
+    _registered = True
+
+
+def _headers() -> dict:
+    return {"Authorization": f"Bearer {_ADMIN_TOKEN}"}
+
+
+async def _post(path: str, payload: dict | None = None) -> dict:
+    async with httpx.AsyncClient(timeout=15) as client:
+        resp = await client.post(f"{KERNEL_ADMIN_URL}{path}", json=payload or {}, headers=_headers())
+        resp.raise_for_status()
+        return resp.json()
+
+
+async def _get(path: str, params: dict | None = None) -> dict:
+    async with httpx.AsyncClient(timeout=15) as client:
+        resp = await client.get(f"{KERNEL_ADMIN_URL}{path}", params=params or {}, headers=_headers())
+        resp.raise_for_status()
+        return resp.json()
+
+
+# ── Vault admin (Settings UI only — tool secret fetches use the unauthenticated,
+# per-skill-authorized GET /vault?name=&skill= endpoint directly, see agent/tools.py) ──
+
+async def vault_list() -> list[str]:
+    return (await _get("/vault/list"))["names"]
+
+
+async def vault_set(name: str, value: str) -> None:
+    await _post("/vault/set", {"name": name, "value": value})
+
+
+async def vault_delete(name: str) -> bool:
+    return bool((await _post("/vault/delete", {"name": name})).get("deleted"))
+
+
+async def vault_reveal(name: str) -> str | None:
+    return (await _get("/vault/reveal", {"name": name})).get("value")
+
+
+# ── Skill approval admin ────────────────────────────────────────────────────
+
+async def skill_approve(proposal_id: str, approver: str) -> dict:
+    return await _post("/skills/approve", {"proposalId": proposal_id, "approver": approver})
+
+
+async def skill_reject(proposal_id: str, reason: str, approver: str) -> dict:
+    return await _post("/skills/reject", {"proposalId": proposal_id, "reason": reason, "approver": approver})
+
+
+async def skill_deactivate(name: str) -> dict:
+    return await _post("/skills/deactivate", {"name": name})

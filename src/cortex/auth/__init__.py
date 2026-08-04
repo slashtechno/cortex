@@ -20,14 +20,19 @@ except ImportError:
     HAS_JWT = False
 
 _AUTH_PATH = Path(os.environ.get("CORTEX_DATA_DIR", "/app/data")) / "auth.json"
-_JWT_SECRET = None
+
+# Generated once per process start, held only in memory -- never written to
+# auth.json. auth.json lives on the same volume workspace_exec can read, so a
+# persisted signing secret would let the agent forge a session JWT and call
+# any require_user-gated route (skills approve/reject, vault admin) as the
+# authenticated human via a single http_request call, no shell exploit
+# needed. The cost is sessions don't survive a container restart -- an
+# acceptable trade-off, matching the bootstrap-token pattern used for the
+# kernel admin handshake.
+_JWT_SECRET = secrets.token_hex(32)
 
 
 def _get_jwt_secret() -> str:
-    global _JWT_SECRET
-    if _JWT_SECRET is None:
-        auth = _load_auth()
-        _JWT_SECRET = auth.get("jwt_secret", secrets.token_hex(32))
     return _JWT_SECRET
 
 
@@ -45,9 +50,7 @@ def _save_auth(auth: dict) -> None:
 def init(password: str | None = None) -> str:
     """Initialize auth. Returns the effective password."""
     auth = _load_auth()
-
-    if not auth.get("jwt_secret"):
-        auth["jwt_secret"] = secrets.token_hex(32)
+    auth.pop("jwt_secret", None)  # stale field from before the in-memory-only fix; drop it if present
 
     if password:
         if HAS_BCRYPT:

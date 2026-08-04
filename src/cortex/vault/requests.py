@@ -15,7 +15,7 @@ import time
 import uuid
 from pathlib import Path
 
-from cortex.vault import get_secret
+from cortex.vault import exists as secret_exists
 
 _DATA_DIR = Path(os.environ.get("CORTEX_DATA_DIR", "/app/data"))
 _PATH = _DATA_DIR / "vault_requests.json"
@@ -35,10 +35,10 @@ def _save(requests: list[dict]) -> None:
     _PATH.write_text(json.dumps(requests, indent=2))
 
 
-def add_request(name: str, reason: str = "") -> str:
+async def add_request(name: str, reason: str = "") -> str:
     """Queue a request for a secret. Returns the request id, or "" if the
     secret is already set (nothing to ask for)."""
-    if get_secret(name) is not None:
+    if await secret_exists(name):
         return ""
     requests = _load()
     for r in requests:
@@ -56,14 +56,14 @@ def add_request(name: str, reason: str = "") -> str:
     return req_id
 
 
-def list_pending() -> list[dict]:
+async def list_pending() -> list[dict]:
     """Pending requests, auto-clearing any whose secret has since been set."""
     requests = _load()
     changed = False
     still_pending = []
     for r in requests:
         if r["status"] == "pending":
-            if get_secret(r["name"]) is not None:
+            if await secret_exists(r["name"]):
                 r["status"] = "fulfilled"
                 changed = True
             else:
