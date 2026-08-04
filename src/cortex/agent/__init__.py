@@ -34,7 +34,8 @@ from cortex.memory import (
     touch_session,
 )
 from cortex.agent.checkpointer import JsonCheckpointer
-from cortex.tools.spec import set_current_session
+from cortex.tools.spec import ToolSpec, set_current_session
+from cortex.agent.tools import get_builtin_specs, get_builtin_tools
 from cortex.agent.mcp import load_mcp_tools
 # Imported lazily inside _process_message, not at module level: cortex.skills.registry
 # itself imports from cortex.agent.tools, so importing it here at module scope while

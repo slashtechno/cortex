@@ -11,9 +11,11 @@ from cortex.web.routes.schedule import router as schedule_router
 from cortex.web.routes.mcp import router as mcp_router
 from cortex.web.routes.settings import router as settings_router
 from cortex.web.routes.tools_page import router as tools_router
+from cortex.web.routes.api import router as api_router
 
 # Combined router for main.py to include
 router = APIRouter()
 for sub in (auth_router, chat_router, browser_router, skills_router,
-            memory_router, schedule_router, mcp_router, settings_router, tools_router):
+            memory_router, schedule_router, mcp_router, settings_router, tools_router,
+            api_router):
     router.include_router(sub)

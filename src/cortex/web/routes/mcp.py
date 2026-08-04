@@ -9,33 +9,45 @@ from cortex.web.templates import layout, h, _MODE_ACTIVE_CSS, _MODE_HOVER_CSS
 from cortex.web.routes.deps import require_user
 
 
+def _render_row(name: str, cfg: dict) -> str:
+    enabled = cfg.get("enabled", True)
+    status = "Disabled" if not enabled else "Connected"
+    cls = "badge badge-warning" if not enabled else "badge badge-success"
+    tools_cell = "—" if not enabled else f"<span class='badge badge-success'>Connected</span>"
+
+    toggle = (
+        f"""<form hx-post="/mcp/disable" hx-target="#mcp-{h(name)}" hx-swap="outerHTML" style='display:inline'>
+                <input type="hidden" name="name" value="{h(name)}">
+                <button type="submit" class="btn-sm">Disable</button>
+            </form>"""
+        if enabled else
+        f"""<form hx-post="/mcp/enable" hx-target="#mcp-{h(name)}" hx-swap="outerHTML" style='display:inline'>
+                <input type="hidden" name="name" value="{h(name)}">
+                <button type="submit" class="btn-sm">Enable</button>
+            </form>"""
+    )
+    remove = f"""<form hx-post="/mcp/remove" hx-target="#mcp-{h(name)}" hx-swap="delete"
+              hx-confirm="Remove {h(name)}?" style='display:inline'>
+            <input type="hidden" name="name" value="{h(name)}">
+            <button type="submit" class="btn-destroy btn-sm">Remove</button>
+        </form>"""
+
+    return f"""<tr id="mcp-{h(name)}">
+        <td><code style="font-size:12px">{h(name)}</code></td>
+        <td><span class="{cls}">{status}</span></td>
+        <td>{tools_cell}</td>
+        <td style="color:#8b949e;font-size:12px">{h(cfg.get('description', ''))}</td>
+        <td style="white-space:nowrap">{toggle} {remove}</td>
+    </tr>"""
+
+
 def make_router():
     r = __import__('fastapi').APIRouter()
 
     @r.get("/mcp")
     async def mcp_page(request: Request, user: str = Depends(require_user)):
         servers = discover_servers()
-        rows = ""
-        for name, cfg in servers.items():
-            enabled = cfg.get("enabled", True)
-            status = "Disabled" if not enabled else "Connected"
-            cls = "badge badge-warning" if not enabled else "badge badge-success"
-            tools_cell = "—" if not enabled else f"<span class='badge badge-success'>Connected</span>"
-
-            action = (
-                f"""<form hx-post="/mcp/remove" hx-target="#mcp-{h(name)}" hx-swap="delete"
-                      hx-confirm="Remove {h(name)}?" style='display:inline'>
-                    <input type="hidden" name="name" value="{h(name)}">
-                    <button type="submit" class="btn-destroy btn-sm">Remove</button>
-                </form>"""
-            )
-            rows += f"""<tr id="mcp-{h(name)}">
-                <td><code style="font-size:12px">{h(name)}</code></td>
-                <td><span class="{cls}">{status}</span></td>
-                <td>{tools_cell}</td>
-                <td style="color:#8b949e;font-size:12px">{h(cfg.get('description', ''))}</td>
-                <td style="white-space:nowrap">{action}</td>
-            </tr>"""
+        rows = "".join(_render_row(name, cfg) for name, cfg in servers.items())
 
         return HTMLResponse(layout("MCP", f"""
         <div class="page-header">
@@ -106,6 +118,26 @@ def make_router():
             return HTMLResponse("<div class='flash flash-success'>Server connected</div>")
         except Exception as e:
             return HTMLResponse(f"<div class='flash flash-error'>Registered but connection failed: {h(str(e))}</div>")
+
+    @r.post("/mcp/disable")
+    async def mcp_disable(request: Request, user: str = Depends(require_user)):
+        form = await request.form()
+        name = form.get("name", "").strip()
+        cfg = get_server_config(name)
+        if not cfg:
+            return HTMLResponse(f"<tr id='mcp-{h(name)}'><td colspan='5'>Server not found</td></tr>")
+        register_server(name, {**cfg, "enabled": False})
+        return HTMLResponse(_render_row(name, {**cfg, "enabled": False}))
+
+    @r.post("/mcp/enable")
+    async def mcp_enable(request: Request, user: str = Depends(require_user)):
+        form = await request.form()
+        name = form.get("name", "").strip()
+        cfg = get_server_config(name)
+        if not cfg:
+            return HTMLResponse(f"<tr id='mcp-{h(name)}'><td colspan='5'>Server not found</td></tr>")
+        register_server(name, {**cfg, "enabled": True})
+        return HTMLResponse(_render_row(name, {**cfg, "enabled": True}))
 
     @r.post("/mcp/remove")
     async def mcp_remove(request: Request, user: str = Depends(require_user)):
