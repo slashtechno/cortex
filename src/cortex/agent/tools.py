@@ -1,5 +1,7 @@
 """Built-in tools. Each exports its metadata via ToolSpec at the definition site."""
 
+import os
+
 from cortex.tools.spec import ToolSpec, get_current_session
 import httpx
 
@@ -7,6 +9,8 @@ from cortex.tools.builtin.calculator import _safe_eval
 from cortex.tools.builtin.web_search import run as _web_search_run
 from cortex.tools.builtin.web_fetch import run as _web_fetch_run
 from cortex.tools.builtin.workspace import run as _workspace_run
+
+_SANDBOX_URL = os.environ.get("SANDBOX_URL", "http://sandbox:8104")
 
 
 async def _get_secret(name: str) -> str | None:
@@ -62,6 +66,9 @@ async def _fetch_page(url: str) -> str:
 
 async def _http_request(method: str, url: str, headers: str = "", params: str = "",
                         body: str = "", timeout: int = 30) -> str:
+    """Makes the real network call in `sandbox`, not here -- an agent-chosen
+    URL needs the same structural egress gating workspace_exec gets, not
+    cortex's own advisory HTTPS_PROXY. See sandbox_service's /fetch."""
     import json as _json
     method = (method or "GET").upper()
     if not url:
@@ -74,16 +81,23 @@ async def _http_request(method: str, url: str, headers: str = "", params: str = 
         prms = _json.loads(params) if params else None
     except Exception:
         return f"Error: params must be a JSON object, got: {params[:100]}"
-    try:
-        async with httpx.AsyncClient(timeout=min(max(timeout, 5), 120), follow_redirects=True) as client:
-            resp = await client.request(method, url, headers=hdrs, params=prms,
-                                        content=body if body else None)
-        text = resp.text[:4000]
-        return f"HTTP {resp.status_code} {resp.reason_phrase}\nURL: {resp.url}\nHeaders: {dict(resp.headers)}\n\n{text}"
-    except httpx.HTTPError as e:
-        return f"Error: {e}"
-    except Exception as e:
-        return f"Error: {e}"
+    async with httpx.AsyncClient(timeout=min(max(timeout, 5), 120) + 10) as client:
+        try:
+            resp = await client.post(f"{_SANDBOX_URL}/fetch", json={
+                "method": method, "url": url, "headers": hdrs, "params": prms,
+                "body": body or None, "timeout": min(max(timeout, 5), 120),
+                "session_id": get_current_session(),
+            })
+        except httpx.TimeoutException:
+            return "Error: sandbox did not respond in time"
+        except httpx.ConnectError as e:
+            return f"Error: sandbox unreachable: {e}"
+        resp.raise_for_status()
+        data = resp.json()
+    if "error" in data:
+        return f"Error: {data['error']}"
+    text = data["text"][:4000]
+    return f"HTTP {data['status_code']} {data['reason_phrase']}\nURL: {data['url']}\nHeaders: {data['headers']}\n\n{text}"
 
 
 async def _workspace_list(path: str = "/") -> str:

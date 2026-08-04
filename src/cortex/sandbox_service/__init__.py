@@ -18,10 +18,13 @@ import asyncio
 import os
 from pathlib import Path
 
+import httpx
 from fastapi import FastAPI
 from pydantic import BaseModel
 
 _WORKSPACE = Path(os.environ.get("SANDBOX_WORKSPACE", "/workspace"))
+_KERNEL_PROXY_HOST = os.environ.get("KERNEL_PROXY_HOST", "kernel")
+_KERNEL_PROXY_PORT = os.environ.get("KERNEL_PROXY_PORT", "8102")
 
 app = FastAPI()
 
@@ -66,3 +69,39 @@ async def exec_command(req: ExecRequest) -> dict:
         return {"returncode": -1, "stdout": "", "stderr": f"Command timed out after {req.timeout}s"}
     except Exception as e:
         return {"returncode": -1, "stdout": "", "stderr": str(e)}
+
+
+class FetchRequest(BaseModel):
+    method: str = "GET"
+    url: str
+    headers: dict[str, str] = {}
+    params: dict[str, str] | None = None
+    body: str | None = None
+    timeout: int = 30
+    session_id: str = ""
+
+
+@app.post("/fetch")
+async def fetch(req: FetchRequest) -> dict:
+    """`http_request`'s real network call -- moved here (rather than done in
+    `cortex`) so an agent-chosen URL is gated the same structural way
+    `workspace_exec` is: this container has no route out except through
+    kernel's CONNECT proxy, so there's no env var to skip."""
+    proxy = f"http://{req.session_id}@{_KERNEL_PROXY_HOST}:{_KERNEL_PROXY_PORT}" if req.session_id else None
+    try:
+        async with httpx.AsyncClient(timeout=req.timeout, follow_redirects=True, proxy=proxy) as client:
+            resp = await client.request(req.method.upper(), req.url, headers=req.headers,
+                                        params=req.params, content=req.body)
+    except httpx.TimeoutException:
+        return {"error": "Request timed out"}
+    except httpx.ProxyError as e:
+        return {"error": f"Blocked by egress proxy: {e}"}
+    except httpx.ConnectError as e:
+        return {"error": f"Connection failed: {e}"}
+    return {
+        "status_code": resp.status_code,
+        "reason_phrase": resp.reason_phrase,
+        "url": str(resp.url),
+        "headers": dict(resp.headers),
+        "text": resp.text,
+    }
