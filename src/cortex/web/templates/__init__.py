@@ -11,9 +11,13 @@ Implements the design system in cortex/PLAN.md:
 
 from html import escape
 
-# Pre-computed CSS for mode-pill active button (hex colors can't go in f-string CSS)
+# Pre-computed CSS for mode-pill active button (hex colors can't go in f-string CSS).
+# Uses a solid accent-blue fill + white text so the selected mode is
+# unambiguous at a glance — the previous version only shifted the background
+# one shade (page bg -> elevated bg) and text from secondary- to
+# primary-gray, which read as barely-there.
 _MODE_ACTIVE_CSS = (
-    "background: #161b22 !important; color: #c9d1d9 !important;"
+    "background: #1f6feb !important; color: #ffffff !important; font-weight: 600 !important;"
 )
 _MODE_HOVER_CSS = (
     "background: rgba(255,255,255,0.06) !important; color: #c9d1d9 !important;"
@@ -133,6 +137,76 @@ document.addEventListener('click', function(e) {
     });
     card.classList.toggle('open');
 });
+// Supervised browser panel — live view + take/return control
+var _browserWs = null;
+function toggleBrowserPanel() {
+    var panel = document.getElementById('browser-panel');
+    if (!panel) return;
+    var opening = panel.classList.contains('d-none');
+    panel.classList.toggle('d-none');
+    if (opening && !_browserWs) connectBrowserStream();
+}
+function connectBrowserStream() {
+    var sessionId = (document.cookie.match(/session_id=([^;]+)/) || [])[1] || 'default';
+    var proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+    _browserWs = new WebSocket(proto + '//' + location.host + '/browser/ws?session=' + sessionId);
+    _browserWs.binaryType = 'blob';
+    var img = document.getElementById('browser-frame');
+    var status = document.getElementById('browser-conn-status');
+    _browserWs.onopen = function() { if (status) status.textContent = 'connected'; };
+    _browserWs.onclose = function() { if (status) status.textContent = 'disconnected'; _browserWs = null; };
+    _browserWs.onerror = function() { if (status) status.textContent = 'error'; };
+    _browserWs.onmessage = function(evt) {
+        if (!img) return;
+        if (evt.data instanceof Blob) {
+            var url = URL.createObjectURL(evt.data);
+            img.src = url;
+            img.onload = function() { URL.revokeObjectURL(url); };
+        } else {
+            try {
+                var msg = JSON.parse(evt.data);
+                if (msg.error && status) { status.textContent = msg.error; return; }
+                var b64 = msg.data || msg.frame || msg.image;
+                if (b64) img.src = 'data:image/jpeg;base64,' + b64;
+            } catch (e) { /* not JSON, ignore */ }
+        }
+    };
+}
+function browserTakeControl() {
+    var sessionId = (document.cookie.match(/session_id=([^;]+)/) || [])[1] || 'default';
+    var img = document.getElementById('browser-frame');
+    if (img) img.classList.add('controllable');
+    htmx.ajax('POST', '/browser/take-control', {values: {session_id: sessionId}, target: '#browser-control-badge', swap: 'innerHTML'});
+}
+function browserReturnControl() {
+    var sessionId = (document.cookie.match(/session_id=([^;]+)/) || [])[1] || 'default';
+    var img = document.getElementById('browser-frame');
+    if (img) img.classList.remove('controllable');
+    htmx.ajax('POST', '/browser/return-control', {values: {session_id: sessionId}, target: '#browser-control-badge', swap: 'innerHTML'});
+}
+document.addEventListener('click', function(e) {
+    var img = e.target.closest('#browser-frame.controllable');
+    if (!img) return;
+    var rect = img.getBoundingClientRect();
+    var sessionId = (document.cookie.match(/session_id=([^;]+)/) || [])[1] || 'default';
+    var x = (e.clientX - rect.left) * (img.naturalWidth ? img.naturalWidth / rect.width : 1);
+    var y = (e.clientY - rect.top) * (img.naturalHeight ? img.naturalHeight / rect.height : 1);
+    fetch('/browser/input', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({session_id: sessionId, type: 'click', x: x, y: y}),
+    });
+});
+document.addEventListener('keydown', function(e) {
+    var img = document.getElementById('browser-frame');
+    if (!img || !img.classList.contains('controllable')) return;
+    if (document.activeElement && ['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
+    var sessionId = (document.cookie.match(/session_id=([^;]+)/) || [])[1] || 'default';
+    e.preventDefault();
+    fetch('/browser/input', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({session_id: sessionId, type: 'key', key: e.key}),
+    });
+});
 </script>"""
 
     nav = ""
@@ -142,6 +216,7 @@ document.addEventListener('click', function(e) {
             ("/chat", "Chat", "chat-left-text", "chat" in active_page),
             ("/tasks", "Tasks", "list-task", active_page == "tasks"),
             ("/tools", "Tools", "tools", active_page == "tools"),
+            ("/skills", "Skills", "magic", active_page == "skills"),
             ("/memory", "Memory", "database", active_page == "memory"),
             ("/schedule", "Schedule", "clock-history", active_page == "schedule"),
             ("/mcp", "MCP", "plugin", active_page == "mcp"),
@@ -357,6 +432,32 @@ document.addEventListener('click', function(e) {
         .tc-line {{ font-size: 11px; line-height: 1.6; color: var(--text-secondary); white-space: pre-wrap; word-break: break-word; }}
         .tc-k {{ color: var(--text-muted); }}
         .tc-res .tc-k {{ color: var(--text-primary); }}
+        /* Artifacts — sandboxed inline preview (skills/tools render_artifact) */
+        .artifact-card {{
+            margin: 6px 0 6px 18px;
+            background: var(--bg-elevated); border: 1px solid var(--border);
+            border-radius: var(--radius-control); max-width: 640px; overflow: hidden;
+        }}
+        .artifact-card .tc-head {{ cursor: default; }}
+        .artifact-frame {{
+            display: block; width: 100%; height: 360px; border: 0;
+            border-top: 1px solid var(--border); background: #fff;
+        }}
+        /* Supervised browser panel */
+        .browser-panel {{
+            border-top: 1px solid var(--border); background: var(--bg-elevated);
+            display: flex; flex-direction: column; max-height: 46vh;
+        }}
+        .browser-panel-head {{
+            display: flex; align-items: center; gap: 8px; padding: 6px 12px;
+            border-bottom: 1px solid var(--border); font-size: 12px; color: var(--text-secondary);
+        }}
+        .browser-panel-head .spacer {{ flex: 1; }}
+        #browser-frame {{
+            width: 100%; flex: 1; min-height: 240px; object-fit: contain;
+            background: #1c1c1c; display: block;
+        }}
+        #browser-frame.controllable {{ cursor: crosshair; outline: 2px solid var(--accent-green); outline-offset: -2px; }}
         /* Thinking indicator */
         .thinking-indicator {{
             padding: 10px 16px; color: var(--text-muted);
@@ -548,7 +649,7 @@ document.addEventListener('click', function(e) {
         }}
         /* Mode-pill buttons override submit styling */
         html[data-color-mode="dark"] .mode-pill button[type="submit"] {{ background: transparent !important; color: var(--text-secondary) !important; border-color: transparent !important; }}
-        html[data-color-mode="dark"] .mode-pill button[type="submit"].active {{ background: #161b22 !important; color: var(--text-primary) !important; border-color: transparent !important; }}
+        html[data-color-mode="dark"] .mode-pill button[type="submit"].active {{ background: #1f6feb !important; color: #ffffff !important; font-weight: 600 !important; border-color: transparent !important; }}
         html[data-color-mode="dark"] .mode-pill button[type="submit"]:hover:not(.active) {{ background: rgba(255,255,255,0.06) !important; color: var(--text-primary) !important; }}
         html[data-color-mode="dark"] .Header-link, html[data-color-mode="dark"] .Header-nav {{ color: var(--text-secondary) !important; }}
         html[data-color-mode="dark"] .Header-link:hover {{ color: var(--text-primary) !important; }}

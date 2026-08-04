@@ -4,18 +4,19 @@ import hashlib
 import os
 import json
 import asyncio
+import re
 from pathlib import Path
 
-from fastapi import APIRouter, Request, HTTPException, Depends
+from fastapi import APIRouter, Request, HTTPException, Depends, WebSocket, WebSocketDisconnect
 from fastapi.responses import HTMLResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
 from cortex.auth import init as auth_init, verify as verify_password, create_token, verify_token
 from cortex.config import load as load_config, save as save_config
 from cortex.tools import discover as discover_tools, execute as execute_tool, discover_async as discover_tools_async
-from cortex.mode import get_access_mode, get_egress_mode, get_mode, set_mode
-from cortex.memory import (get_facts, get_skills, list_sessions,
-                          create_session, delete_session, delete_fact, delete_skill,
+from cortex.mode import get_mode, set_mode
+from cortex.memory import (get_facts, list_sessions,
+                          create_session, delete_session, delete_fact,
                           rename_session, touch_session, get_session_events,
                           clear_session_events)
 from cortex.agent.messages import load_thread_messages
@@ -136,12 +137,21 @@ async def logout():
 
 @router.get("/chat")
 async def chat_page(request: Request, user: str = Depends(require_user)):
-    current_mode = get_access_mode()
+    # get_mode() returns the combined "chat" | "cowork-ask" | "cowork-full" —
+    # get_access_mode() alone only ever returns "chat"/"cowork" and can never
+    # match the "cowork-ask"/"cowork-full" comparisons below, which left the
+    # mode pill showing nothing selected after Cowork was chosen and the page
+    # reloaded (e.g. a fresh /chat load, or starting a new session).
+    current_mode = get_mode()
     session_id = request.query_params.get("session", request.cookies.get("session_id", ""))
     config = load_config()
-    model_name = config.get("model", {}).get("name", "deepseek-v4-flash")
+    default_model_name = config.get("model", {}).get("name", "deepseek-v4-flash")
     thinking = (config.get("model", {}).get("thinking", "high") or "high").lower()
-    # Per-message model picker (live Ollama Cloud list)
+    # This session's own pinned model (if the picker was ever used here) wins
+    # over the global default — picking a model is per-session, not global.
+    from cortex.memory import get_session_model
+    model_name = (session_id and get_session_model(user, session_id)) or default_model_name
+    # Model picker (live Ollama Cloud list)
     available = list_ollama_models()
     if model_name not in available:
         available = sorted(set([model_name, *available]))
@@ -186,11 +196,12 @@ async def chat_page(request: Request, user: str = Depends(require_user)):
         sidebar_items = '<div style="text-align:center;padding:24px;color:var(--text-muted);font-size:13px">No sessions yet</div>'
 
     # --- Sidebar: Context (plain list, no icons per spec) + Settings foot ---
-    skills = get_skills(user)
+    from cortex.skills.registry import list_active as list_active_skills
+    skills = list_active_skills()
     facts = get_facts(user)
     ctx_html = f"""
         <div class="ctx-link" onclick="window.location='/memory'"><span>Memory</span></div>
-        <div class="ctx-link" onclick="window.location='/memory'"><span>Skills</span><span class="count">{len(skills)}</span></div>
+        <div class="ctx-link" onclick="window.location='/skills'"><span>Skills</span><span class="count">{len(skills)}</span></div>
         <div class="ctx-link" onclick="window.location='/memory'"><span>Facts</span><span class="count">{len(facts)}</span></div>"""
     sidebar_foot = (f'<div class="sidebar-foot"><div class="ctx-link" onclick="window.location=\'/settings\'">'
                     f'<span>{icon("gear")} Settings</span>{icon("chevron-right")}</div></div>')
@@ -266,11 +277,25 @@ async def chat_page(request: Request, user: str = Depends(require_user)):
                     <div class="sess-status"><span class="status-dot"></span><span class="status-label">Active</span></div>
                 </div>
                 <div class="mode-wrap">{mode_pill_html}</div>
+                <button class="btn-icon" onclick="toggleBrowserPanel()" title="Browser">{icon('window')}</button>
             </div>
             <div id="messages" class="chat-messages">
                 <div class="messages-list">{messages_html}</div>
             </div>
+            <div id="browser-panel" class="browser-panel d-none">
+                <div class="browser-panel-head">
+                    {icon('window')} <span>Browser</span>
+                    <span id="browser-conn-status" style="color:var(--text-muted)">connecting…</span>
+                    <span class="spacer"></span>
+                    <span id="browser-control-badge"><span class="badge badge-success">Agent has control</span></span>
+                    <button class="btn-sm" onclick="browserTakeControl()">Take control</button>
+                    <button class="btn-sm" onclick="browserReturnControl()">Return control</button>
+                    <button class="btn-icon" onclick="toggleBrowserPanel()" title="Close">{icon('x')}</button>
+                </div>
+                <img id="browser-frame" alt="Live browser view — nothing open yet">
+            </div>
             <div id="domain-banner" hx-get="/chat/pending" hx-trigger="load, every 3s" hx-swap="innerHTML"></div>
+            <div id="vault-banner" hx-get="/chat/vault-pending" hx-trigger="load, every 3s" hx-swap="innerHTML"></div>
             <div class="chat-input">
                 <form class="input-row" hx-post="/chat/send" hx-target=".messages-list" hx-swap="beforeend"
                       hx-on::after-request="this.elements['text'].value=''">
@@ -422,6 +447,44 @@ async def chat_pending(request: Request, user: str = Depends(require_user)):
     return HTMLResponse("")
 
 
+@router.get("/chat/vault-pending")
+async def chat_vault_pending(request: Request, user: str = Depends(require_user)):
+    """Poll endpoint — returns pending secret requests as an HTML banner."""
+    from cortex.vault.requests import list_pending
+
+    pending = list_pending()
+    if not pending:
+        return HTMLResponse("")
+    items = "".join(
+        f"""<span class="pending-domain">
+            <b>{h(r['name'])}</b>{f" — {h(r['reason'])}" if r.get('reason') else ""}
+            <a href="/settings#vault" class="btn-approve" style="text-decoration:none">Add in Settings</a>
+            <form hx-post="/chat/dismiss-vault-request" hx-target="#vault-banner" hx-swap="innerHTML"
+                 style="display:inline">
+                <input type="hidden" name="id" value="{h(r['id'])}">
+                <button type="submit" class="btn-deny">Dismiss</button>
+            </form>
+        </span>"""
+        for r in pending
+    )
+    return HTMLResponse(f"""<div id="vault-banner" class="domain-banner">
+        <span class="banner-icon">{icon('key')}</span>
+        <span class="banner-text">Cortex needs a secret to build a skill:</span>
+        {items}
+    </div>""")
+
+
+@router.post("/chat/dismiss-vault-request")
+async def chat_dismiss_vault_request(request: Request, user: str = Depends(require_user)):
+    from cortex.vault.requests import dismiss
+
+    form = await request.form()
+    req_id = form.get("id", "")
+    if req_id:
+        dismiss(req_id)
+    return HTMLResponse("")
+
+
 @router.post("/chat/approve-domain")
 async def chat_approve_domain(request: Request, user: str = Depends(require_user)):
     import httpx
@@ -466,25 +529,23 @@ async def chat_send(request: Request, user: str = Depends(require_user)):
     text = form.get("text", "")
     mode = get_mode()
     session_id = request.cookies.get("session_id", "")
-    # Per-message model override (from the chat model picker). Persisted as the
-    # new default so the sidebar + next message reflect the choice.
-    model_override = (form.get("model") or "").strip()
-    if model_override:
-        try:
-            cfg = load_config()
-            cfg.setdefault("model", {})["name"] = model_override
-            save_config(cfg)
-        except Exception:
-            pass
 
     if not text.strip():
         return ""
 
     # Validate session_id — if missing or invalid, create a new session
-    from cortex.memory import get_session
+    from cortex.memory import get_session, set_session_model
     existing = get_session(user, session_id) if session_id else None
     if not existing:
         session_id = create_session(user, "New Chat")
+
+    # Per-session model override (from the chat model picker). Pinned to this
+    # session only — never touches config.toml's global default model, so
+    # picking a model for one conversation can't change what every other
+    # session (or a fresh one) starts with.
+    model_override = (form.get("model") or "").strip()
+    if model_override:
+        set_session_model(user, session_id, model_override)
 
     # Clear any previous live events for this session
     clear_session_events(user, session_id)
@@ -494,23 +555,20 @@ async def chat_send(request: Request, user: str = Depends(require_user)):
     import uuid as _uuid
     stream_id = _uuid.uuid4().hex[:12]
 
-    # Record this run in the background task ledger
-    from cortex.scheduler import record_task, update_task_status
-    run_record = {
-        "id": stream_id,
-        "kind": "chat",
-        "source": "user",
-        "prompt": text[:100],
-        "session_id": session_id,
-        "status": "queued",
-    }
-    record_task(run_record)
+    # NOTE: ordinary interactive chat is deliberately NOT recorded in the task
+    # ledger — that ledger is "autonomous work to review" (background_task,
+    # scheduled runs, heartbeat), not a duplicate of chat history the user
+    # already sees live in this same conversation. _process_message()'s
+    # update_task_status() calls no-op safely when there's no matching ledger
+    # entry, so interactive runs just don't show up on /tasks.
 
     # Start the agent run in background — it will push events to the SSE queue
     agent = get_agent()
     asyncio.create_task(agent._process_message({
         "user": user, "text": text, "mode": mode, "session_id": session_id,
-        "stream_id": stream_id, "model": model_override or None,
+        "stream_id": stream_id,
+        # Not passed explicitly — _process_message resolves this session's
+        # pinned model (just set above, if any) on its own.
     }))
 
     # Return user message + SSE streaming div immediately
@@ -566,6 +624,149 @@ async def chat_stream(stream_id: str):
     return StreamingResponse(event_generator(), media_type="text/event-stream")
 
 
+# ── Browser (supervised, human-in-the-loop) ─────────────────────────────────────
+
+_SESSION_ID_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_-]{0,63}$")  # no leading '-' (flag-injection)
+
+
+def _valid_session_id(sid: str) -> bool:
+    return bool(_SESSION_ID_RE.match(sid or ""))
+
+
+def _same_origin(websocket: WebSocket) -> bool:
+    """Reject cross-site WebSocket connections (CSWSH): browsers don't apply
+    CORS/SOP to WebSocket handshakes the way they do to fetch/XHR, and the
+    cookie alone isn't enough — a malicious page can still open a WS to us
+    and ride the browser's ambient cookie. Compare Origin to Host ourselves."""
+    origin = websocket.headers.get("origin", "")
+    host = websocket.headers.get("host", "")
+    if not origin or not host:
+        return False
+    from urllib.parse import urlparse
+    return urlparse(origin).netloc == host
+
+
+@router.websocket("/browser/ws")
+async def browser_ws(websocket: WebSocket):
+    """Proxy the client's WebSocket to agent-browser's own live-stream server.
+
+    agent-browser's stream port is bound to localhost inside this container
+    (not exposed by docker-compose), so this relays frames through the one
+    port Cortex already exposes rather than opening a second one. Frames are
+    passed through as-is (binary or text) — the exact wire format is
+    agent-browser's own and is treated as opaque here.
+    """
+    import websockets as _ws_client
+    from cortex.auth import verify_token
+    from cortex.browser.session import ensure_stream, BrowserError
+
+    if not _same_origin(websocket):
+        await websocket.close(code=4403)
+        return
+
+    token = websocket.cookies.get("token")
+    if not token or not verify_token(token):
+        await websocket.close(code=4401)
+        return
+
+    session_id = websocket.query_params.get("session", "default")
+    if not _valid_session_id(session_id):
+        await websocket.close(code=4400)
+        return
+    await websocket.accept()
+
+    try:
+        status = await ensure_stream(session_id)
+        port = status.get("port") or status.get("streamPort")
+        if not port:
+            await websocket.send_text(json.dumps({"error": "agent-browser did not report a stream port"}))
+            await websocket.close()
+            return
+    except BrowserError as e:
+        await websocket.send_text(json.dumps({"error": str(e)}))
+        await websocket.close()
+        return
+
+    upstream_url = f"ws://127.0.0.1:{port}"
+    try:
+        async with _ws_client.connect(upstream_url) as upstream:
+            async def pump_upstream_to_client():
+                async for msg in upstream:
+                    if isinstance(msg, bytes):
+                        await websocket.send_bytes(msg)
+                    else:
+                        await websocket.send_text(msg)
+
+            async def pump_client_to_upstream():
+                while True:
+                    msg = await websocket.receive()
+                    if "bytes" in msg and msg["bytes"] is not None:
+                        await upstream.send(msg["bytes"])
+                    elif "text" in msg and msg["text"] is not None:
+                        await upstream.send(msg["text"])
+
+            done, pending = await asyncio.wait(
+                [asyncio.ensure_future(pump_upstream_to_client()),
+                 asyncio.ensure_future(pump_client_to_upstream())],
+                return_when=asyncio.FIRST_COMPLETED,
+            )
+            for task in pending:
+                task.cancel()
+    except (WebSocketDisconnect, ConnectionError, OSError):
+        pass
+    except Exception:
+        pass
+
+
+@router.post("/browser/take-control")
+async def browser_take_control(request: Request, user: str = Depends(require_user)):
+    from cortex.browser.control import take
+    form = await request.form()
+    session_id = form.get("session_id") or request.cookies.get("session_id", "default")
+    if not _valid_session_id(session_id):
+        return HTMLResponse("", status_code=400)
+    take(session_id)
+    return HTMLResponse('<span class="badge badge-warning">You have control</span>')
+
+
+@router.post("/browser/return-control")
+async def browser_return_control(request: Request, user: str = Depends(require_user)):
+    from cortex.browser.control import release
+    form = await request.form()
+    session_id = form.get("session_id") or request.cookies.get("session_id", "default")
+    if not _valid_session_id(session_id):
+        return HTMLResponse("", status_code=400)
+    release(session_id)
+    return HTMLResponse('<span class="badge badge-success">Agent has control</span>')
+
+
+@router.post("/browser/input")
+async def browser_input(request: Request, user: str = Depends(require_user)):
+    """Forward one human input event into the shared browser context. Only
+    honored while this session's take-control lock is held — otherwise a
+    stray event from a stale panel can't fight the agent for control."""
+    from cortex.browser.control import is_held
+    from cortex.browser.session import mouse_click_at, keyboard_type, press_key, BrowserError
+
+    body = await request.json()
+    session_id = body.get("session_id") or request.cookies.get("session_id", "default")
+    if not _valid_session_id(session_id):
+        return HTMLResponse("", status_code=400)
+    if not is_held(session_id):
+        return HTMLResponse("", status_code=409)
+    try:
+        kind = body.get("type")
+        if kind == "click":
+            await mouse_click_at(session_id, float(body.get("x", 0)), float(body.get("y", 0)))
+        elif kind == "type":
+            await keyboard_type(session_id, body.get("text", ""))
+        elif kind == "key":
+            await press_key(session_id, body.get("key", ""))
+    except BrowserError:
+        pass
+    return HTMLResponse("")
+
+
 # ── Tools ─────────────────────────────────────────────────────────────────────
 
 @router.get("/tools")
@@ -579,7 +780,8 @@ async def tools_page(request: Request, user: str = Depends(require_user)):
         perm_text = f"{icon('lock')} Chat" if permission == "chat" else f"{icon('robot')} Cowork"
         perm_cls = "badge badge-blue" if permission == "chat" else "badge badge-warning"
         source = t.get("_source", "custom")
-        source_cls = "badge badge-success" if source == "builtin" else ("badge badge-blue" if source == "mcp" else "")
+        source_cls = {"builtin": "badge badge-success", "mcp": "badge badge-blue",
+                     "skill": "badge badge-warning"}.get(source, "")
         rows += f"""<tr>
             <td><code style="font-size:12px">{h(t['name'])}</code></td>
             <td><span class="{perm_cls}">{perm_text}</span></td>
@@ -605,13 +807,185 @@ async def tools_page(request: Request, user: str = Depends(require_user)):
     """, mode_active=_MODE_ACTIVE_CSS, mode_hover=_MODE_HOVER_CSS, user=user))
 
 
+# ── Skills ────────────────────────────────────────────────────────────────────
+
+def _diff_html(old: str, new: str) -> str:
+    import difflib
+    lines = list(difflib.unified_diff(old.splitlines(), new.splitlines(), lineterm=""))
+    if not lines:
+        return "<div style='color:#8b949e;font-size:12px'>(no textual change)</div>"
+    out = []
+    for ln in lines:
+        color = "#8b949e"
+        if ln.startswith("+") and not ln.startswith("+++"):
+            color = "#3fb950"
+        elif ln.startswith("-") and not ln.startswith("---"):
+            color = "#f85149"
+        out.append(f'<span style="color:{color}">{h(ln)}</span>')
+    return f'<pre style="font-size:12px;line-height:1.5;overflow-x:auto;background:var(--bg-primary);padding:12px;border-radius:6px;border:1px solid var(--border)">{"\n".join(out)}</pre>'
+
+
+@router.get("/skills")
+async def skills_page(request: Request, user: str = Depends(require_user)):
+    from cortex.skills.registry import list_active, list_pending, list_rejected, get_pending
+
+    pending_html = ""
+    for stub in list_pending():
+        p = get_pending(stub["id"])
+        if p is None:
+            continue
+        secrets = ", ".join(p.get("secrets_declared", [])) or "(none declared)"
+        undeclared = p.get("undeclared_secrets", [])
+        warning = (f"""<div class="flash flash-error" style="margin:10px 0">
+                {icon('exclamation-triangle')} Code calls _get_secret() for
+                <b>{h(', '.join(undeclared))}</b> — not declared above. Review carefully before approving.
+            </div>""" if undeclared else "")
+        body = (_diff_html(p.get("active_code", ""), p["code"])
+                if p.get("diff_against") else
+                f'<pre style="font-size:12px;line-height:1.5;overflow-x:auto;background:var(--bg-primary);padding:12px;border-radius:6px;border:1px solid var(--border)">{h(p["code"])}</pre>')
+        pending_html += f"""<div class="card-box" style="max-width:100%;margin:0 0 16px" id="pending-{h(p['id'])}">
+            <div style="display:flex;justify-content:space-between;align-items:start;gap:12px">
+                <div>
+                    <code style="font-size:13px;font-weight:600">{h(p['name'])}</code>
+                    {' <span class="badge badge-blue">revision</span>' if p.get('diff_against') else ' <span class="badge badge-success">new</span>'}
+                    <span class="badge">{h(p['permission'])}</span>
+                    <div style="color:#8b949e;font-size:12px;margin-top:4px">{h(p['summary'])}</div>
+                    <div style="color:#8b949e;font-size:11px;margin-top:4px">secrets declared: {h(secrets)}</div>
+                </div>
+            </div>
+            {warning}
+            {body}
+            <div style="display:flex;gap:8px;margin-top:12px">
+                <form hx-post="/skills/approve" hx-target="#pending-{h(p['id'])}" hx-swap="outerHTML" style="display:inline">
+                    <input type="hidden" name="id" value="{h(p['id'])}">
+                    <button type="submit" class="btn btn-primary">Approve</button>
+                </form>
+                <form hx-post="/skills/reject" hx-target="#pending-{h(p['id'])}" hx-swap="outerHTML" style="display:inline;display:flex;gap:6px">
+                    <input type="hidden" name="id" value="{h(p['id'])}">
+                    <input type="text" name="reason" placeholder="Reason (optional)" style="font-size:12px;padding:4px 8px">
+                    <button type="submit" class="btn-destroy btn-sm">Reject</button>
+                </form>
+            </div>
+        </div>"""
+    if not pending_html:
+        pending_html = "<div style='color:#8b949e;font-size:13px;padding:12px 0'>No proposals awaiting review.</div>"
+
+    active_rows = ""
+    for s in list_active():
+        secrets = ", ".join(s.get("secrets_declared", [])) or "—"
+        warn_path = None
+        try:
+            from cortex.skills.registry import ACTIVE_DIR
+            wp = ACTIVE_DIR / f"{s['name']}.warning"
+            warn_path = wp.read_text() if wp.exists() else None
+        except Exception:
+            pass
+        status = (f'<span class="badge badge-danger" title="{h(warn_path)}">integrity error</span>'
+                  if warn_path else '<span class="badge badge-success">loaded</span>')
+        src = read_skill_source_safe(s["name"])
+        active_rows += f"""<tr id="active-skill-{h(s['name'])}">
+            <td><code style="font-size:12px">{h(s['name'])}</code></td>
+            <td>v{s.get('version', 1)}</td>
+            <td><span class="badge">{h(s['permission'])}</span></td>
+            <td style="font-size:12px;color:#8b949e">{h(secrets)}</td>
+            <td>{status}</td>
+            <td style="font-size:12px;color:#8b949e">{h(relative_time(s.get('approved_at')))}</td>
+            <td style="white-space:nowrap">
+                <details style="display:inline"><summary style="cursor:pointer;font-size:12px;display:inline">source</summary>
+                    <pre style="font-size:11px;overflow-x:auto;max-width:480px;background:var(--bg-primary);padding:8px;border-radius:6px;border:1px solid var(--border)">{h(src or '')}</pre>
+                </details>
+                <form hx-post="/skills/deactivate" hx-target="#active-skill-{h(s['name'])}" hx-swap="delete"
+                      hx-confirm="Deactivate {h(s['name'])}? The agent can propose it again later."
+                      style="display:inline;margin-left:8px">
+                    <input type="hidden" name="name" value="{h(s['name'])}">
+                    <button type="submit" class="btn-destroy btn-sm">Deactivate</button>
+                </form>
+            </td>
+        </tr>"""
+
+    rejected_html = ""
+    for r in list_rejected()[:20]:
+        reason = r.get("reason") or "(no reason given)"
+        rejected_html += f"""<div style="padding:8px 0;border-bottom:1px solid var(--border);font-size:12px">
+            <code>{h(r['name'])}</code> — <span style="color:#8b949e">{h(reason)}</span>
+        </div>"""
+    if not rejected_html:
+        rejected_html = "<div style='color:#8b949e;font-size:13px'>No rejected proposals.</div>"
+
+    return HTMLResponse(layout("Skills", f"""
+    <div class="page-header">
+        <h1>Skills</h1>
+        <p>Tools Cortex writes for itself. Every proposal — new or a revision to an existing skill —
+        needs your approval before it can run. Approved code is hash-pinned; the agent can't edit it
+        in place, only propose a new version.</p>
+    </div>
+    <div class="page-content">
+        <div class="page-section">
+            <h2>Pending review</h2>
+            {pending_html}
+        </div>
+        <div class="page-section">
+            <h2>Active</h2>
+            <div class="table-container">
+                <table>
+                    <thead><tr><th>Name</th><th>Ver</th><th>Permission</th><th>Secrets</th><th>Status</th><th>Approved</th><th></th></tr></thead>
+                    <tbody>{active_rows or '<tr><td colspan="7" style="text-align:center;color:#8b949e;padding:24px">No active skills yet — ask the agent to build one.</td></tr>'}</tbody>
+                </table>
+            </div>
+        </div>
+        <div class="page-section">
+            <h2>Rejected</h2>
+            {rejected_html}
+        </div>
+    </div>
+    """, mode_active=_MODE_ACTIVE_CSS, mode_hover=_MODE_HOVER_CSS, user=user))
+
+
+def read_skill_source_safe(name: str) -> str:
+    from cortex.skills.registry import read_skill_source
+    return read_skill_source(name) or ""
+
+
+@router.post("/skills/approve")
+async def skills_approve(request: Request, user: str = Depends(require_user)):
+    from cortex.skills.registry import approve_skill
+    form = await request.form()
+    proposal_id = form.get("id", "")
+    try:
+        approve_skill(proposal_id, approver=user)
+    except ValueError as e:
+        return HTMLResponse(f"<div class='flash flash-error'>{h(str(e))}</div>")
+    return HTMLResponse(f"<div class='flash flash-success'>Approved — live on the next agent turn.</div>")
+
+
+@router.post("/skills/reject")
+async def skills_reject(request: Request, user: str = Depends(require_user)):
+    from cortex.skills.registry import reject_skill
+    form = await request.form()
+    proposal_id = form.get("id", "")
+    reason = form.get("reason", "")
+    try:
+        reject_skill(proposal_id, reason=reason, approver=user)
+    except ValueError as e:
+        return HTMLResponse(f"<div class='flash flash-error'>{h(str(e))}</div>")
+    return HTMLResponse("<div class='flash'>Rejected.</div>")
+
+
+@router.post("/skills/deactivate")
+async def skills_deactivate(request: Request, user: str = Depends(require_user)):
+    from cortex.skills.registry import deactivate_skill
+    form = await request.form()
+    name = form.get("name", "")
+    deactivate_skill(name)
+    return HTMLResponse("")
+
+
 # ── Memory ────────────────────────────────────────────────────────────────────
 
 @router.get("/memory")
 async def memory_page(request: Request, user: str = Depends(require_user)):
     all_sessions = list_sessions(user)
     facts = get_facts(user)
-    skills = get_skills(user)
 
     facts_rows = "".join(
         (lambda _fid: f"""<tr id="fact-{_fid}">
@@ -626,20 +1000,6 @@ async def memory_page(request: Request, user: str = Depends(require_user)):
         </tr>""")(f.get('id') or hashlib.md5(f.get('fact','').encode()).hexdigest()[:8])
         for f in facts
     ) or '<tr><td colspan="3" style="text-align:center;color:#8b949e;padding:24px">No facts yet</td></tr>'
-
-    skills_rows = "".join(
-        f"""<tr id="skill-{s.get('name','unnamed')}">
-            <td><code style='font-size:12px'>{h(s.get('name','unnamed'))}</code></td>
-            <td style='color:#8b949e;font-size:11px'>{h(s.get('ts','')[:10])}</td>
-            <td style='text-align:right'>
-                <form hx-post="/memory/delete-skill" hx-target="#skill-{s.get('name','unnamed')}" hx-swap="delete" style='display:inline'>
-                    <input type="hidden" name="name" value="{s.get('name','')}">
-                    <button type="submit" class="btn-destroy btn-sm">Delete</button>
-                </form>
-            </td>
-        </tr>"""
-        for s in skills
-    ) or '<tr><td colspan="3" style="text-align:center;color:#8b949e;padding:24px">No skills yet</td></tr>'
 
     sessions_rows = "".join(
         f"""<tr id="session-{s['id']}">
@@ -662,7 +1022,8 @@ async def memory_page(request: Request, user: str = Depends(require_user)):
     return HTMLResponse(layout("Memory", f"""
     <div class="page-header">
         <h1>Memory</h1>
-        <p>Facts, sessions, and skills the agent has stored.</p>
+        <p>Facts and sessions the agent has stored. For tools the agent has built for itself,
+        see <a href="/skills">Skills</a>.</p>
     </div>
     <div class="page-content">
         <div class="page-section">
@@ -683,15 +1044,6 @@ async def memory_page(request: Request, user: str = Depends(require_user)):
                 </table>
             </div>
         </div>
-        <div class="page-section">
-            <h2>Skills <span style='font-weight:400;color:#8b949e;font-size:13px'>{len(skills)} total</span></h2>
-            <div class="table-container">
-                <table>
-                    <thead><tr><th>Name</th><th>Created</th><th style='width:80px'></th></tr></thead>
-                    <tbody>{skills_rows}</tbody>
-                </table>
-            </div>
-        </div>
     </div>
     """, mode_active=_MODE_ACTIVE_CSS, mode_hover=_MODE_HOVER_CSS, user=user))
 
@@ -707,13 +1059,6 @@ async def memory_delete_session(request: Request, user: str = Depends(require_us
 async def memory_delete_fact(request: Request, user: str = Depends(require_user)):
     form = await request.form()
     delete_fact(user, form.get("id", ""))
-    return HTMLResponse("")
-
-
-@router.post("/memory/delete-skill")
-async def memory_delete_skill(request: Request, user: str = Depends(require_user)):
-    form = await request.form()
-    delete_skill(user, form.get("name", ""))
     return HTMLResponse("")
 
 

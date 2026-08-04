@@ -24,6 +24,7 @@ def discover() -> list[dict]:
     """Discover all tools as dicts (sync; skips MCP tools if inside a running loop)."""
     from cortex.mode import get_mode
     from cortex.agent.tools import get_builtin_specs
+    from cortex.skills.registry import get_skill_specs
     mode = get_mode()
     out: list[dict] = []
     for s in get_builtin_specs(mode):
@@ -32,6 +33,13 @@ def discover() -> list[dict]:
             "description": s.description[:200],
             "permission": s.permission,
             "_source": "builtin",
+        })
+    for s in get_skill_specs(mode):
+        out.append({
+            "name": s.name,
+            "description": s.description[:200],
+            "permission": s.permission,
+            "_source": "skill",
         })
 
     # MCP tools (best-effort; async load in a sync context)
@@ -55,6 +63,7 @@ async def discover_async() -> list[dict]:
     """Async discovery (use inside a running event loop)."""
     from cortex.mode import get_mode
     from cortex.agent.tools import get_builtin_specs
+    from cortex.skills.registry import get_skill_specs
     mode = get_mode()
     out: list[dict] = []
     for s in get_builtin_specs(mode):
@@ -63,6 +72,13 @@ async def discover_async() -> list[dict]:
             "description": s.description[:200],
             "permission": s.permission,
             "_source": "builtin",
+        })
+    for s in get_skill_specs(mode):
+        out.append({
+            "name": s.name,
+            "description": s.description[:200],
+            "permission": s.permission,
+            "_source": "skill",
         })
     try:
         from cortex.agent.mcp import load_mcp_tools
@@ -77,8 +93,9 @@ async def execute(tool_name: str, args: dict) -> dict:
     """Execute a tool by name. Returns the string result."""
     from cortex.mode import get_mode
     from cortex.agent.tools import get_builtin_tools
+    from cortex.skills.registry import get_skill_tools
     mode = get_mode()
-    for t in get_builtin_tools(mode):
+    for t in get_builtin_tools(mode) + get_skill_tools(mode):
         if t.name == tool_name:
             result = await t.ainvoke(args)
             return {"result": str(result)}

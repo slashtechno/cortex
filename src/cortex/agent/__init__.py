@@ -34,26 +34,12 @@ from cortex.memory import (
     touch_session,
 )
 from cortex.agent.checkpointer import JsonCheckpointer
-from cortex.agent.tools import get_builtin_tools, get_builtin_specs, ToolSpec
+from cortex.agent.tools import get_builtin_tools, get_builtin_specs, ToolSpec, set_current_session
 from cortex.agent.mcp import load_mcp_tools
+# Imported lazily inside _process_message, not at module level: cortex.skills.registry
+# itself imports from cortex.agent.tools, so importing it here at module scope while
+# this module is still initializing creates a circular import.
 from cortex.agent.messages import load_thread_messages
-
-
-# ── SSE Event Bus ──────────────────────────────────────────────────────────────
-# In-memory queues for streaming agent events to the UI via SSE.
-_event_queues: dict[str, asyncio.Queue] = {}
-
-
-def get_event_queue(session_id: str) -> asyncio.Queue:
-    """Get or create an event queue for a session."""
-    if session_id not in _event_queues:
-        _event_queues[session_id] = asyncio.Queue()
-    return _event_queues[session_id]
-
-
-def remove_event_queue(session_id: str) -> None:
-    """Remove the event queue for a session."""
-    _event_queues.pop(session_id, None)
 
 
 # ── SSE Event Bus ──────────────────────────────────────────────────────────────
@@ -254,6 +240,30 @@ def _build_system_prompt(mode: str, specs: list[ToolSpec]) -> str:
     guidelines_block = "\n".join(f"- {g}" for g in guidelines)
 
     date_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+
+    # Self-improvement workflow — only relevant once skill_propose is actually
+    # available (cowork modes), and describes the *loop* rather than any one
+    # tool, so it lives here rather than as a per-tool guideline line.
+    skill_block = ""
+    if any(s.name == "skill_propose" for s in specs):
+        skill_block = """
+
+Self-improvement (building new skills):
+You ship with a small toolset on purpose. When a task needs a capability you don't have — sending
+email, reading a calendar, calling some API — don't fake it or give up: write it as a skill.
+1. Check skill_list first — you may have already built this, or a past attempt was rejected (read
+   why before trying again).
+2. Prefer a well-known API that needs no auth when one exists (e.g. Open-Meteo for weather, the HN
+   Firebase API for news) over scraping or guessing at an interface.
+3. If the skill needs a credential, ask for it with vault_request and wait for the user to confirm
+   it's set — never ask them to paste a secret into chat, and never invent a workaround.
+4. Write the skill and submit it with skill_propose. It is NOT usable until a human approves it on
+   the /skills page — tell the user it's waiting for review, then wait.
+5. Once approved, actually call the new tool (it will appear in your tool list on your next turn) —
+   don't reimplement its logic inline.
+6. For anything that should recur (e.g. "every day at 10am"), use schedule_create once every skill
+   the task needs is approved and working."""
+
     return f"""You are Cortex, an autonomous AI agent operating inside a container. You help users by answering questions and using tools to search the web, read pages, call APIs, and work with files.
 
 {mode_desc}
@@ -263,6 +273,7 @@ Available tools:
 
 Guidelines:
 {guidelines_block}
+{skill_block}
 
 What you know about the user:
 {facts_str}
@@ -320,20 +331,33 @@ class AgentLoop:
             session_id = create_session(user, "New Chat")
 
         self._current_mode = mode
+        # Bind this task's context to the real session id so tools that need
+        # it (browser_*) don't have to expose it as an LLM-fillable arg.
+        set_current_session(session_id)
 
         # Mark task as running in the ledger (if this run was recorded)
         task_id = message.get("task_id", stream_id)
         from cortex.scheduler import update_task_status as _upd
         _upd(task_id, "running")
 
-        # Gather tools: built-ins + MCP
-        specs = get_builtin_specs(mode)
-        builtin = get_builtin_tools(mode)
+        # Gather tools: built-ins + agent-authored skills + MCP.
+        # Skills are loaded fresh each turn (cheap — cached until an approval
+        # invalidates it) so an approved skill is usable on the very next
+        # turn, no restart required.
+        from cortex.skills.registry import get_skill_specs, get_skill_tools
+        specs = get_builtin_specs(mode) + get_skill_specs(mode)
+        builtin = get_builtin_tools(mode) + get_skill_tools(mode)
         mcp_tools = await load_mcp_tools()
         all_tools = builtin + mcp_tools
 
-        # Build agent (honors an optional per-message model override)
-        model = _build_model(message.get("model"))
+        # Model resolution: this turn's explicit override, else this session's
+        # pinned model (set once via the chat picker, never the global
+        # default), else _build_model's own fallback to config.toml.
+        model_choice = message.get("model")
+        if not model_choice:
+            from cortex.memory import get_session_model
+            model_choice = get_session_model(user, session_id)
+        model = _build_model(model_choice)
         instructions = _build_system_prompt(mode, specs)
 
         agent = create_agent(
@@ -351,7 +375,8 @@ class AgentLoop:
 
         final_output = ""
         try:
-            from cortex.web.components import tool_call as _tool_call
+            from cortex.web.components import tool_call as _tool_call, artifact_card as _artifact_card
+            from cortex.agent.artifacts import get as _get_artifact
             tool_ts: dict[str, float] = {}
             tool_args: dict[str, object] = {}
             async for event in agent.astream_events(
@@ -391,7 +416,17 @@ class AgentLoop:
                         "result": out_str,
                         "ts": datetime.now(timezone.utc).isoformat(),
                     })
-                    await event_queue.put(("tool_end", _tool_call(
+                    # Any tool's result can trigger inline artifact rendering by
+                    # returning "ARTIFACT:<id> ..." — not just render_artifact
+                    # itself (browser_screenshot uses the same convention).
+                    rendered_artifact = None
+                    if str(tool_output).startswith("ARTIFACT:"):
+                        artifact_id = str(tool_output).split(":", 1)[1].split(" ", 1)[0]
+                        artifact = _get_artifact(artifact_id)
+                        if artifact:
+                            rendered_artifact = _artifact_card(
+                                artifact["kind"], artifact["content"], artifact["title"], uid=run_id)
+                    await event_queue.put(("tool_end", rendered_artifact or _tool_call(
                         name, status="done", args=args, result=out_str,
                         duration=dur, uid=run_id)))
                 elif evt == "on_chat_model_stream":

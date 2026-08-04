@@ -77,6 +77,13 @@ def delete_session(user: str, session_id: str) -> None:
         JsonCheckpointer().delete_thread(session_id)
     except Exception:
         pass
+    # Tear down any browser context this session opened (no-op if none was)
+    try:
+        import asyncio
+        from cortex.browser.session import close as _browser_close
+        asyncio.ensure_future(_browser_close(session_id))
+    except Exception:
+        pass
 
 
 def rename_session(user: str, session_id: str, new_title: str) -> bool:
@@ -111,6 +118,23 @@ def get_session(user: str, session_id: str) -> dict | None:
     if info is None:
         return None
     return {"id": session_id, **info}
+
+
+def set_session_model(user: str, session_id: str, model: str) -> bool:
+    """Pin a model to this session only. Deliberately separate from
+    cortex.config — picking a model in the chat input must never touch the
+    global default in config.toml, only this session's own preference."""
+    index = _load_sessions_index(user)
+    if session_id in index:
+        index[session_id]["model"] = model
+        _save_sessions_index(user, index)
+        return True
+    return False
+
+
+def get_session_model(user: str, session_id: str) -> str | None:
+    index = _load_sessions_index(user)
+    return index.get(session_id, {}).get("model")
 
 
 # ── Live event stream (for polling during agent runs) ──────────────────────────
@@ -199,33 +223,9 @@ def get_facts(user: str) -> list[dict]:
     return facts.get(user, [])
 
 
-def delete_skill(user: str, name: str) -> bool:
-    """Delete a skill by name. Returns True if found."""
-    path = _SKILLS_DIR / user / f"{name}.json"
-    if path.exists():
-        path.unlink()
-        return True
-    return False
-
-
-# ── Skills ─────────────────────────────────────────────────────────────────────
-
-_SKILLS_DIR = _MEMORY_DIR / "skills"
-
-
-def save_skill(user: str, name: str, content: dict) -> None:
-    """Save a learned skill."""
-    d = _SKILLS_DIR / user
-    d.mkdir(parents=True, exist_ok=True)
-    (d / f"{name}.json").write_text(json.dumps(content, indent=2))
-
-
-def get_skills(user: str) -> list[dict]:
-    """Get all skills for a user."""
-    d = _SKILLS_DIR / user
-    if not d.exists():
-        return []
-    skills = []
-    for f in sorted(d.glob("*.json")):
-        skills.append(json.loads(f.read_text()))
-    return skills
+# NOTE: there used to be a separate save_skill/get_skills/delete_skill stub here
+# (a JSON-blob-per-skill store under data/memory/skills/<user>/) predating the
+# real skill engine. It was never wired to any agent-facing tool or injected
+# into the system prompt — a dead, non-functional placeholder. Removed to avoid
+# two unrelated "skills" concepts existing side by side; the real one is
+# cortex.skills.registry (data/skills/, see ARCHITECTURE.md).

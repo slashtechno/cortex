@@ -1,13 +1,18 @@
 FROM python:3.14-slim
 
-# Install uv, curl, xz-utils
-RUN apt-get update -qq && apt-get install -y -qq curl xz-utils 2>/dev/null && rm -rf /var/lib/apt/lists/*
+# Install uv, curl, xz-utils, and Chromium (browser_* tools + the live
+# supervised-view panel need a real browser). Chromium instead of
+# `agent-browser install`'s own Chrome-for-Testing download: that download
+# has no Linux ARM64 build, and this image is already ARM64-only (see the
+# Node.js download below) — apt's Chromium works on both.
+RUN apt-get update -qq && apt-get install -y -qq curl xz-utils chromium 2>/dev/null && rm -rf /var/lib/apt/lists/*
 RUN pip install uv -q && rm -rf ~/.cache/pip
+ENV AGENT_BROWSER_EXECUTABLE_PATH=/usr/bin/chromium
 
 # Install Node.js 22 (arm64 binary for Apple Silicon)
 RUN curl -fsSL https://nodejs.org/dist/v22.14.0/node-v22.14.0-linux-arm64.tar.xz \
     | tar -xJ -C /usr/local --strip-components=1 \
-    && npm install -g agent-browser 2>/dev/null || true
+    && npm install -g agent-browser
 
 WORKDIR /app
 

@@ -4,6 +4,8 @@ A full-stack autonomous agent — think, decide, execute, observe, remember.
 
 Cortex is a Claude Cowork-style autonomous agent that runs in Docker. Give it a goal and it works autonomously in the background — searching the web, reading/writing files, running commands, scheduling itself to wake up later. You review the polished results. Built on LangChain v1 + LangGraph with JSON-file memory, MCP tool integration, SSE streaming, and a GitHub Primer dark HTMX UI.
 
+Cortex ships with a deliberately small built-in toolset and **grows the rest of its own capabilities at runtime**: when it needs something it doesn't have (an email sender, a calendar reader, whatever the task calls for), it writes the tool itself as a "skill," you review and approve it on `/skills`, and it's usable immediately — no rebuild.
+
 ## Quick start
 
 ```bash
@@ -28,9 +30,13 @@ Open **http://localhost:18789**
 | **Chat mode** | Read-only tools: web search, fetch, calculator, MCP. Proxy enforced. |
 | **Cowork Ask** | All tools + proxy with per-session domain allowlist. |
 | **Cowork Full** | All tools + direct internet. Container is sandbox. |
-| **Model picker** | Per-message model selector (live list from Ollama Cloud /v1/models). |
+| **Model picker** | Model selector pinned per session (live list from Ollama Cloud /v1/models) — never changes the global default. |
 | **Thinking control** | Customize reasoning effort (off/low/medium/high/max) per model. |
 | **HTTP client** | `http_request` tool — real HTTPX requests from the container. |
+| **Self-improvement** | The agent proposes new skills (tools) at runtime; you approve them on `/skills`, hash-pinned and usable immediately, no rebuild. |
+| **Vault requests** | The agent can never write secrets, only ask for one — a banner links you to Settings. |
+| **Artifacts** | Inline sandboxed HTML/SVG/markdown/mermaid previews in chat. |
+| **Supervised browser** | Live browser panel the agent can drive; take control at any time. |
 | **PWA** | Installable as a standalone app (desktop Chrome + iOS). |
 | **Mobile** | Off-canvas sidebar drawer, responsive layout. |
 
@@ -38,6 +44,7 @@ Open **http://localhost:18789**
 
 - **Agent**: `cortex.agent` — LangChain `create_agent` with LangGraph checkpointer (JSON files).
 - **Tools**: Self-describing `ToolSpec` registry — each tool exports its name, summary, description, permission tier, and optional system-prompt guideline at the definition site. No hardcoded tool-specific knowledge in the system prompt builder or discovery layer.
+- **Skills**: Same `ToolSpec` shape, but written by the agent at runtime and stored as flat files under `data/skills/` instead of source code — hot-loaded after human approval, no rebuild. See ARCHITECTURE.md for the full design (the review gate is a real security boundary, not just a UX nicety).
 - **Memory**: JSON-file checkpointer (`JsonCheckpointer`) — one file per thread, no database.
 - **UI**: HTMX + Primer CSS dark theme. Messages use a 2px color-coded left border + AGENT/YOU label (no card backgrounds, no avatars). Tool calls are terse log blocks (monospace, stacked label:value, inline duration).
 - **Streaming**: SSE via `astream_events` (v2) — tool_start/tool_end events with htmx OOB replacement for one-card-per-tool.
@@ -46,7 +53,7 @@ Open **http://localhost:18789**
 
 ## Tool permissions
 
-Each tool in the `ToolSpec` registry declares its permission tier:
+Each tool — built-in or agent-authored skill — declares its permission tier in its `ToolSpec`:
 
 | Tier | Available in |
 |---|---|
@@ -54,7 +61,7 @@ Each tool in the `ToolSpec` registry declares its permission tier:
 | `cowork` | Cowork-ask + cowork-full |
 | `full` | Cowork-full only |
 
-The system prompt builder reads each tool's `summary` and `guideline` from its spec — no tool-specific knowledge is hardcoded anywhere else.
+The system prompt builder reads each tool's `summary` and `guideline` from its spec — no tool-specific knowledge is hardcoded anywhere else. This applies uniformly to skills too: once approved, a skill is indistinguishable from a built-in tool to the agent's tool-calling loop.
 
 ## Design system
 

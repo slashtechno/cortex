@@ -1,8 +1,8 @@
-"""AES-256-GCM encrypted secret vault with Argon2id key derivation.
+"""AES-256-GCM encrypted secret vault with PBKDF2-HMAC-SHA256 key derivation.
 
 The vault is a JSON file encrypted at rest. The password is provided via
-CORTEX_VAULT_PASSWORD env var. The Tool Executor decrypts the vault in memory
-and injects secrets as environment variables into tool subprocesses.
+CORTEX_VAULT_PASSWORD env var. The egress proxy decrypts the vault in memory
+and serves secrets to tools over its vault API at call time.
 
 The agent (LLM) never sees the raw secret values.
 """
@@ -16,8 +16,6 @@ from pathlib import Path
 # Use cryptography for AES-256-GCM
 try:
     from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-    from cryptography.hazmat.primitives.kdf.hkdf import HKDF
-    from cryptography.hazmat.primitives import hashes
     HAS_CRYPTO = True
 except ImportError:
     HAS_CRYPTO = False
@@ -27,18 +25,12 @@ _PASSWORD = os.environ.get("CORTEX_VAULT_PASSWORD", "")
 
 
 def _derive_key(password: str, salt: bytes) -> bytes:
-    """Derive a 256-bit AES key using HKDF (simpler than Argonid for now,
-    but we can swap to Argon2id without changing the vault format)."""
-    # Use SHA-256 as the PRF
-    # In production, replace with: argon2.low_level.hash_secret_raw(..., argon2.low_level.Type.ID)
-    prk = hashlib.pbkdf2_hmac("sha256", password.encode(), salt, 600_000, dklen=32)
-    return prk
+    """Derive a 256-bit AES key via PBKDF2-HMAC-SHA256 (600k iterations).
 
-
-def _get_cipher() -> AESGCM | None:
-    if not HAS_CRYPTO:
-        return None
-    return AESGCM(b"\x00" * 32)  # placeholder, real key derived per-op
+    Matches the Node-side derivation in proxies/egress.mjs exactly — both
+    sides must agree on the KDF for the vault to be portable between them.
+    """
+    return hashlib.pbkdf2_hmac("sha256", password.encode(), salt, 600_000, dklen=32)
 
 
 def encrypt(secrets: dict[str, str]) -> bytes:

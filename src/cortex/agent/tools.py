@@ -16,6 +16,7 @@ Secrets are fetched from the vault API at call time (never from container env).
 
 from __future__ import annotations
 
+import contextvars
 import inspect
 import os
 from dataclasses import dataclass
@@ -30,6 +31,23 @@ from cortex.tools.builtin.web_fetch import run as _web_fetch_run
 from cortex.tools.builtin.workspace import run as _workspace_run
 
 VAULT_API = os.environ.get("VAULT_API_URL", "http://egress-proxy:8103")
+
+# The chat session driving the current agent turn — set once by
+# AgentLoop._process_message before the tool-calling loop runs, read by
+# tools (e.g. the browser_* suite) that need the real session id without
+# exposing it as an LLM-fillable argument. Safe across concurrent runs: each
+# run's asyncio Task gets its own copy-on-write contextvars snapshot.
+_current_session: contextvars.ContextVar[str] = contextvars.ContextVar(
+    "cortex_current_session", default="default"
+)
+
+
+def set_current_session(session_id: str):
+    return _current_session.set(session_id)
+
+
+def get_current_session() -> str:
+    return _current_session.get()
 
 
 async def _get_secret(name: str) -> str | None:
@@ -257,6 +275,181 @@ def _schedule_remove(task_id: str) -> str:
     return f"Error: task {task_id} not found."
 
 
+def _skill_propose(name: str, code: str, summary: str, description: str,
+                   permission: str = "cowork", secrets_declared: str = "") -> str:
+    from cortex.skills.registry import propose_skill
+
+    if not name.strip() or not code.strip():
+        return "Error: name and code are required"
+    secrets = [s.strip() for s in secrets_declared.split(",") if s.strip()]
+    try:
+        proposal_id = propose_skill(name, code, summary, description, permission, secrets, proposer="agent")
+    except ValueError as e:
+        return f"Error: {e}"
+    return (f"Proposed skill '{name}' (id={proposal_id}). It is awaiting human review on the "
+            f"/skills page and is NOT active yet — you cannot call it until it's approved. "
+            f"Tell the user a skill is waiting for review.")
+
+
+def _skill_list() -> str:
+    from cortex.skills.registry import list_active, list_pending, list_rejected
+
+    lines = ["Active skills:"]
+    active = list_active()
+    if not active:
+        lines.append("  (none)")
+    for s in active:
+        secrets = ", ".join(s.get("secrets_declared", [])) or "none"
+        lines.append(f"  - {s['name']} (v{s.get('version', 1)}, {s['permission']}) — "
+                     f"{s['summary']} [secrets: {secrets}]")
+
+    pending = list_pending()
+    lines.append("\nPending review:")
+    if not pending:
+        lines.append("  (none)")
+    for p in pending:
+        lines.append(f"  - [{p['id']}] {p['name']} — {p['summary']}")
+
+    rejected = list_rejected()
+    if rejected:
+        lines.append("\nRecently rejected:")
+        for r in rejected[:5]:
+            reason = r.get("reason") or "(no reason given)"
+            lines.append(f"  - [{r['id']}] {r['name']} — rejected: {reason}")
+
+    return "\n".join(lines)
+
+
+def _skill_read(name: str) -> str:
+    from cortex.skills.registry import read_skill_source
+
+    src = read_skill_source(name)
+    if src is None:
+        return f"Error: no active skill named '{name}'. Use skill_list to see what's available."
+    return src
+
+
+def _vault_request(name: str, reason: str = "") -> str:
+    from cortex.vault.requests import add_request
+
+    if not name.strip():
+        return "Error: name is required"
+    req_id = add_request(name.strip(), reason)
+    if not req_id:
+        return f"'{name}' is already set in the vault — no request needed."
+    return (f"Requested secret '{name}' from the user (id={req_id}). A banner is now showing in "
+            f"their chat UI linking to Settings. Tell the user what it's for and wait for them "
+            f"to add it before writing a skill that depends on it.")
+
+
+def _remember(fact: str) -> str:
+    from cortex.memory import add_fact
+
+    if not fact.strip():
+        return "Error: fact is required"
+    add_fact("default", fact.strip(), source="agent")
+    return f"Remembered: {fact.strip()}"
+
+
+def _browser_control_error() -> str | None:
+    """None if the agent may drive the browser right now, else an error
+    string — refused while a human holds take-control (see cortex.browser.control)."""
+    from cortex.browser.control import is_held
+    if is_held(get_current_session()):
+        return "Error: the user currently has control of the browser panel. Wait for them to return control."
+    return None
+
+
+async def _browser_open(url: str) -> str:
+    from cortex.browser.session import open_url, BrowserError
+
+    if (err := _browser_control_error()):
+        return err
+    if not url.strip():
+        return "Error: url is required"
+    try:
+        await open_url(get_current_session(), url)
+    except BrowserError as e:
+        return f"Error: {e}"
+    return f"Opened {url}. The user can watch (and take control of) this in the browser panel."
+
+
+async def _browser_click(selector: str) -> str:
+    from cortex.browser.session import click, BrowserError
+
+    if (err := _browser_control_error()):
+        return err
+    if not selector.strip():
+        return "Error: selector is required"
+    try:
+        await click(get_current_session(), selector)
+    except BrowserError as e:
+        return f"Error: {e}"
+    return f"Clicked {selector}."
+
+
+async def _browser_type(selector: str, text: str) -> str:
+    from cortex.browser.session import fill, BrowserError
+
+    if (err := _browser_control_error()):
+        return err
+    if not selector.strip():
+        return "Error: selector is required"
+    try:
+        await fill(get_current_session(), selector, text)
+    except BrowserError as e:
+        return f"Error: {e}"
+    return f"Typed into {selector}."
+
+
+async def _browser_read() -> str:
+    from cortex.browser.session import read, BrowserError
+
+    if (err := _browser_control_error()):
+        return err
+    try:
+        text = await read(get_current_session())
+    except BrowserError as e:
+        return f"Error: {e}"
+    return text[:4000]
+
+
+async def _browser_screenshot() -> str:
+    import base64
+    import tempfile
+    import os as _os
+    from cortex.browser.session import screenshot_png, BrowserError
+    from cortex.agent.artifacts import store
+
+    if (err := _browser_control_error()):
+        return err
+    try:
+        fd, path = tempfile.mkstemp(suffix=".png")
+        _os.close(fd)
+        png_bytes = await screenshot_png(get_current_session(), path)
+        _os.unlink(path)
+    except BrowserError as e:
+        return f"Error: {e}"
+    b64 = base64.b64encode(png_bytes).decode()
+    html = f'<img src="data:image/png;base64,{b64}" style="max-width:100%;display:block">'
+    artifact_id = store("html", html, title="Browser screenshot")
+    return f"ARTIFACT:{artifact_id} rendered inline in the chat for the user to see."
+
+
+_ARTIFACT_KINDS = {"html", "svg", "markdown", "mermaid"}
+
+
+def _render_artifact(kind: str, content: str, title: str = "") -> str:
+    from cortex.agent.artifacts import store
+
+    if kind not in _ARTIFACT_KINDS:
+        return f"Error: kind must be one of {sorted(_ARTIFACT_KINDS)}"
+    if not content.strip():
+        return "Error: content is required"
+    artifact_id = store(kind, content, title)
+    return f"ARTIFACT:{artifact_id} rendered inline in the chat for the user to see."
+
+
 # ── Tool registry — metadata exported at the definition site ───────────────────
 
 TOOLS: list[ToolSpec] = [
@@ -377,6 +570,122 @@ TOOLS: list[ToolSpec] = [
         summary="Remove a scheduled task by ID.",
         description="Remove a scheduled task by its ID. Use schedule_list first to find the ID.",
         permission="chat",
+    ),
+    ToolSpec(
+        fn=_skill_propose, name="skill_propose",
+        summary="Propose a new tool/skill for yourself, pending human review.",
+        description="Propose a new skill (a tool you write for yourself) to extend what you can do. "
+                    "The skill is NOT active until a human approves it on the /skills page — this "
+                    "submits it for review, it does not make it callable.\n\n"
+                    "Args:\n"
+                    "    name: Short snake_case identifier, e.g. 'send_email_resend'.\n"
+                    "    code: Full Python source. Must define a module-level `SKILL = ToolSpec(...)` "
+                    "(import ToolSpec from cortex.agent.tools). The wrapped function can be sync or "
+                    "async, and may call `await _get_secret(\"NAME\")` (imported from cortex.agent.tools) "
+                    "to fetch a vault secret at call time — never hardcode a secret value in the code.\n"
+                    "    summary: One-line description (for the system prompt / tool list).\n"
+                    "    description: Full description shown to you as the tool's docstring next time.\n"
+                    "    permission: 'chat' | 'cowork' | 'full' — same tiers built-in tools use.\n"
+                    "    secrets_declared: Comma-separated names of vault secrets this skill reads via "
+                    "_get_secret, e.g. 'RESEND_API_KEY'. Declare every secret you use — undeclared "
+                    "secret access is flagged for the human reviewer.\n\n"
+                    "If you're proposing a change to an existing skill (same name), it's reviewed as a "
+                    "diff against the current approved version.",
+        permission="cowork",
+        guideline="When you need a capability you don't have, write it as a skill via skill_propose "
+                  "rather than trying to fake it inline. Ask for any needed secret first via "
+                  "vault_request. After proposing, tell the user a skill is waiting for their review.",
+    ),
+    ToolSpec(
+        fn=_skill_list, name="skill_list",
+        summary="List your active, pending, and recently rejected skills.",
+        description="List all skills: active (currently usable), pending (awaiting human review), "
+                    "and recently rejected (with the human's reason, if given). Use this to check "
+                    "what you already built before proposing a duplicate, or to see why a proposal "
+                    "was rejected so you can revise it.",
+        permission="chat",
+    ),
+    ToolSpec(
+        fn=_skill_read, name="skill_read",
+        summary="Read the source of one of your own active skills.",
+        description="Read the full source code of an active (approved) skill by name. Useful for "
+                    "reviewing or revising your own past work before proposing an update.",
+        permission="chat",
+    ),
+    ToolSpec(
+        fn=_vault_request, name="vault_request",
+        summary="Ask the user to add a secret to the vault (you can't write it yourself).",
+        description="Request that the user add a named secret to the vault. You can never read or "
+                    "set vault secrets yourself — this surfaces a banner in their chat UI asking them "
+                    "to add it via Settings. Use this before writing a skill that needs an API key or "
+                    "similar credential; wait for confirmation the secret is set before relying on it.\n\n"
+                    "Args:\n"
+                    "    name: The vault key name the skill will fetch, e.g. 'RESEND_API_KEY'.\n"
+                    "    reason: A short, human-readable explanation of what it's for.",
+        permission="cowork",
+        guideline="Never ask the user to paste a secret value into chat — always use vault_request so "
+                  "it goes through the vault, not the conversation log.",
+    ),
+    ToolSpec(
+        fn=_remember, name="remember",
+        summary="Save a durable fact about the user or their preferences.",
+        description="Remember a fact for future conversations (e.g. 'user's city is Austin, TX' or "
+                    "'user prefers metric units'). Facts are shown to you in every future system "
+                    "prompt. Use for durable context, not one-off task state.",
+        permission="chat",
+    ),
+    ToolSpec(
+        fn=_browser_open, name="browser_open",
+        summary="Open a URL in the supervised browser (user can watch/take control).",
+        description="Navigate the shared browser session to a URL. The browser is visible to the "
+                    "user in a live panel — they can watch you drive it and take control at any time. "
+                    "State (cookies, tabs, scroll position) persists across calls within this chat.",
+        permission="cowork",
+        guideline="The browser is supervised — the user can see and take over what you do in it. "
+                  "Use it for things that need real interaction (login flows, complex pages), not as "
+                  "a substitute for web_search/fetch_page on ordinary read-only lookups.",
+    ),
+    ToolSpec(
+        fn=_browser_click, name="browser_click",
+        summary="Click an element in the browser by CSS selector.",
+        description="Click an element in the current browser page by CSS selector.",
+        permission="cowork",
+    ),
+    ToolSpec(
+        fn=_browser_type, name="browser_type",
+        summary="Type text into a browser form field by CSS selector.",
+        description="Clear and fill a form field in the current browser page by CSS selector.\n\n"
+                    "Args:\n    selector: CSS selector.\n    text: Text to type.",
+        permission="cowork",
+    ),
+    ToolSpec(
+        fn=_browser_read, name="browser_read",
+        summary="Read the current browser page's visible text content.",
+        description="Get agent-readable text content of the page currently open in the browser.",
+        permission="cowork",
+    ),
+    ToolSpec(
+        fn=_browser_screenshot, name="browser_screenshot",
+        summary="Take a screenshot of the current browser page and show it inline.",
+        description="Capture a screenshot of the current browser page and render it inline in chat "
+                    "for the user (via render_artifact).",
+        permission="cowork",
+    ),
+    ToolSpec(
+        fn=_render_artifact, name="render_artifact",
+        summary="Show a diagram or HTML/SVG/markdown preview inline in chat.",
+        description="Render a small visual artifact inline in the chat — a preview of an HTML file "
+                    "you built, an SVG, or a markdown document. Runs in a sandboxed iframe with no "
+                    "access to the user's session, so this is for showing something, not building an "
+                    "app.\n\n"
+                    "Args:\n"
+                    "    kind: 'html' | 'svg' | 'markdown' | 'mermaid'. Mermaid is shown as a fenced "
+                    "code block, not rendered as a diagram.\n"
+                    "    content: The full content — for 'html', a complete document.\n"
+                    "    title: Optional short label shown above the preview.",
+        permission="chat",
+        guideline="Use render_artifact to show the user a preview of something you built (e.g. an "
+                  "HTML digest) rather than just describing it in text.",
     ),
 ]
 

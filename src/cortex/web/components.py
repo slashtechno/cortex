@@ -73,7 +73,7 @@ def _truncate(s: str, n: int) -> str:
     return s if len(s) <= n else s[:n] + "…"
 
 
-__all__ = ["h", "icon", "relative_time", "message", "tool_call", "empty"]
+__all__ = ["h", "icon", "relative_time", "message", "tool_call", "artifact_card", "empty"]
 
 
 def h(content: object) -> str:
@@ -176,6 +176,50 @@ def tool_call(name: str, status: str = "done", args=None, result: str = "",
             f'<span class="tc-stat">{stat}</span>'
             f'</div>')
     return f'<div class="{cls}"{id_attr}{oob_attr}>{head}{body_html}</div>'
+
+
+def _artifact_shell(inner_html: str) -> str:
+    return f"<!doctype html><html><head><meta charset='utf-8'></head><body>{inner_html}</body></html>"
+
+
+def artifact_card(kind: str, content: str, title: str = "", uid: str | None = None) -> str:
+    """Sanitized inline artifact — sandboxed iframe, no allow-same-origin.
+
+    Lets a skill/tool show a diagram or an HTML preview without inventing its
+    own UI. The iframe sandbox permits script execution (so an HTML artifact
+    can be interactive) but deliberately omits allow-same-origin, so the
+    artifact gets an opaque origin — it can't read Cortex's cookies/session
+    or call back into Cortex's own API. It's a preview surface, not a way
+    around the vault/secret model.
+
+    kind: "html" | "svg" | "markdown" | "mermaid". Mermaid renders as a
+    fenced code block rather than a real diagram — running mermaid.js would
+    mean pulling a CDN script into the sandbox, which isn't worth the added
+    surface for a "minor UI artifact" preview.
+    """
+    if kind == "markdown":
+        srcdoc = _artifact_shell(f'<div class="prose">{_render_markdown(content)}</div>')
+    elif kind == "mermaid":
+        srcdoc = _artifact_shell(f"<pre>{h(content)}</pre>")
+    elif kind == "svg":
+        srcdoc = _artifact_shell(content)
+    else:
+        srcdoc = content
+
+    # SSE payloads get flattened (raw \n stripped) before going over the
+    # wire — see chat_stream in web/__init__.py — which would otherwise mash
+    # multi-line HTML/CSS/JS in srcdoc onto one line and break it (e.g. a JS
+    # "//" comment swallowing the rest of the script). Encode newlines as the
+    # &#10; entity instead of a literal \n so they survive that step; the
+    # browser still treats them as newlines when it parses the attribute.
+    srcdoc_attr = h(srcdoc).replace("\r\n", "\n").replace("\n", "&#10;")
+
+    id_attr = f' id="{h(uid)}"' if uid else ""
+    oob_attr = ' hx-swap-oob="outerHTML"' if uid else ""
+    head = f'<div class="tc-head"><span class="tc-name">{h(title or "artifact")}</span></div>'
+    return (f'<div class="artifact-card"{id_attr}{oob_attr}>{head}'
+            f'<iframe class="artifact-frame" sandbox="allow-scripts" srcdoc="{srcdoc_attr}"></iframe>'
+            f'</div>')
 
 
 def _fmt_duration(seconds: float) -> str:
