@@ -11,8 +11,30 @@ requires the admin token)."""
 from __future__ import annotations
 
 import asyncio
+import base64
+import binascii
 
 from cortex.kernel_service import egress_state
+
+
+def _session_from_proxy_auth(value: str) -> str | None:
+    """Decode a `Proxy-Authorization: Basic <base64(session:anything)>` header
+    into a session id. Used by clients (curl, wget, git, pip, ...) that don't
+    support a custom CONNECT header but do send Basic proxy auth preemptively
+    from a `http://<session>@host:port` proxy URL -- confirmed empirically
+    against a real curl invocation, not assumed. Contrast with headless
+    Chromium (see browser/session.py's relay), which never sends this
+    preemptively even when challenged, so browser traffic can't use this
+    path and gets its own loopback relay instead."""
+    scheme, _, b64 = value.partition(" ")
+    if scheme.lower() != "basic" or not b64:
+        return None
+    try:
+        decoded = base64.b64decode(b64).decode("latin-1", errors="replace")
+    except (binascii.Error, ValueError):
+        return None
+    session, _, _ = decoded.partition(":")
+    return session or None
 
 
 async def _pipe(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
@@ -59,7 +81,11 @@ async def _handle_client(reader: asyncio.StreamReader, writer: asyncio.StreamWri
         # docker network (e.g. a workspace_exec shell) to set to "full" and
         # skip the allowlist entirely. session_id itself is still
         # client-asserted and not a real credential; see egress_state.py.
-        session_id = headers.get("x-session-id", "default")
+        session_id = (
+            headers.get("x-session-id")
+            or (headers.get("proxy-authorization") and _session_from_proxy_auth(headers["proxy-authorization"]))
+            or "default"
+        )
         mode = egress_state.load_state().get(session_id, {}).get("mode", "chat")
 
         if not egress_state.is_allowed(session_id, host, mode):

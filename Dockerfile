@@ -16,6 +16,13 @@ RUN curl -fsSL https://nodejs.org/dist/v22.14.0/node-v22.14.0-linux-arm64.tar.xz
 
 WORKDIR /app
 
+# Unbuffered stdout/stderr: kernel_service's CONNECT proxy logs egress
+# decisions via plain print() (see connect_proxy.py), and Docker's log
+# driver only sees what's actually been flushed -- without this, those
+# lines sit in Python's block-buffer (stdout isn't a TTY here) and can lag
+# `docker logs` by an arbitrary, unpredictable amount.
+ENV PYTHONUNBUFFERED=1
+
 # Copy project files
 COPY pyproject.toml .
 COPY src/ src/

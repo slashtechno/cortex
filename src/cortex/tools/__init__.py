@@ -41,7 +41,7 @@ def discover() -> list[dict]:
             in_loop = False
         if not in_loop:
             from cortex.agent.mcp import load_mcp_tools
-            for t in asyncio.run(load_mcp_tools()):
+            for t in asyncio.run(load_mcp_tools(mode)):
                 out.append(_tool_to_dict(t, "mcp"))
     except Exception:
         pass
@@ -64,7 +64,7 @@ async def discover_async() -> list[dict]:
                     "permission": s.permission, "_source": "skill"})
     try:
         from cortex.agent.mcp import load_mcp_tools
-        for t in await load_mcp_tools():
+        for t in await load_mcp_tools(mode):
             out.append(_tool_to_dict(t, "mcp"))
     except Exception:
         pass
@@ -84,7 +84,7 @@ async def execute(tool_name: str, args: dict) -> dict:
             return {"result": str(result)}
     try:
         from cortex.agent.mcp import load_mcp_tools
-        for t in await load_mcp_tools():
+        for t in await load_mcp_tools(mode):
             if t.name == tool_name:
                 result = await t.ainvoke(args)
                 return {"result": str(result)}

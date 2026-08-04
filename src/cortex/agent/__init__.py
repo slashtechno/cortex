@@ -25,6 +25,7 @@ from langchain_openai import ChatOpenAI
 from langchain_core.messages import HumanMessage
 from langgraph.checkpoint.memory import InMemorySaver
 
+from cortex import kernel_client
 from cortex.config import load as load_config
 from cortex.memory import (
     append_session_event,
@@ -80,6 +81,7 @@ def _get_api_key() -> str:
         resp = httpx.get(
             "http://kernel:8103/vault",
             params={"name": "OLLAMA_TOKEN", "builtin": "agent_core"},
+            headers=kernel_client.admin_headers(),
             timeout=10,
         )
         if resp.status_code == 200:
@@ -178,13 +180,49 @@ def output_token_tiers(context_length: int | None) -> list[int]:
     return base
 
 
-def _build_model(model_override: str | None = None) -> ChatOpenAI:
+_KERNEL_PROXY_URL = "http://kernel:8102"
+
+# One httpx.AsyncClient per session, reused across turns rather than built
+# fresh each time. ChatOpenAI takes ownership-by-reference of whatever client
+# it's handed (it never closes a caller-supplied http_async_client), so a
+# per-turn client would leak its connection pool to the GC forever on a
+# long-running server -- this cache is what actually closes them, via
+# close_session_http_client() below (called from session teardown).
+_session_http_clients: dict[str, httpx.AsyncClient] = {}
+
+
+def _get_session_http_client(session_id: str) -> httpx.AsyncClient:
+    client = _session_http_clients.get(session_id)
+    if client is None:
+        client = httpx.AsyncClient(
+            proxy=httpx.Proxy(url=_KERNEL_PROXY_URL, headers={"X-Session-Id": session_id}),
+        )
+        _session_http_clients[session_id] = client
+    return client
+
+
+async def close_session_http_client(session_id: str) -> None:
+    """Best-effort teardown, called from session-delete paths."""
+    client = _session_http_clients.pop(session_id, None)
+    if client is not None:
+        await client.aclose()
+
+
+def _build_model(model_override: str | None = None, session_id: str = "") -> ChatOpenAI:
     """Build a ChatOpenAI model from the [model] config block.
 
     Honors config.model.{name, base_url, thinking, max_tokens} with an optional
     per-message override. Thinking effort is passed through Ollama Cloud's
     OpenAI-compatible endpoint via reasoning_effort + extra_body.thinking.type,
     but only for models that support reasoning (see _supports_thinking).
+
+    session_id, when given, is stamped onto every outbound request as
+    X-Session-Id via an explicit httpx client pointed at kernel's CONNECT
+    proxy -- without this, ChatOpenAI builds its own httpx client internally
+    from openai_api_base with no custom headers, so kernel's egress proxy
+    can never see which session a request belongs to and every request
+    collapses into its "default" bucket (confirmed empirically: kernel logs
+    session=default regardless of the session actually driving the turn).
     """
     cfg = (load_config() or {}).get("model", {}) or {}
     model = model_override or cfg.get("name") or "deepseek-v4-flash"
@@ -198,6 +236,8 @@ def _build_model(model_override: str | None = None) -> ChatOpenAI:
         extra_body["reasoning_effort"] = effort_map.get(thinking, "high")
         extra_body["thinking"] = {"type": "disabled" if thinking == "off" else "enabled"}
 
+    http_client = _get_session_http_client(session_id) if session_id else None
+
     return ChatOpenAI(
         model=model,
         openai_api_base=base_url,
@@ -208,6 +248,7 @@ def _build_model(model_override: str | None = None) -> ChatOpenAI:
         # body at the top level). Kept inside extra_body so Ollama's "max"/"none"
         # values aren't rejected by client-side validation.
         extra_body=extra_body,
+        http_async_client=http_client,
     )
 
 
@@ -353,7 +394,7 @@ class AgentLoop:
         specs = get_builtin_specs(mode) + get_skill_specs(mode)
         builtin = get_builtin_tools(mode) + get_skill_tools(mode)
         skill_guidance = get_skill_guidance(mode)
-        mcp_tools = await load_mcp_tools()
+        mcp_tools = await load_mcp_tools(mode)
         all_tools = builtin + mcp_tools
 
         # Model resolution: this turn's explicit override, else this session's
@@ -363,7 +404,7 @@ class AgentLoop:
         if not model_choice:
             from cortex.memory import get_session_model
             model_choice = get_session_model(user, session_id)
-        model = _build_model(model_choice)
+        model = _build_model(model_choice, session_id=session_id)
         instructions = _build_system_prompt(mode, specs, skill_guidance)
 
         agent = create_agent(
@@ -457,7 +498,7 @@ class AgentLoop:
             await event_queue.put(("done", final_output))
             _upd(task_id, "succeeded", summary=final_output[:200])
 
-        except Exception as e:
+        except (Exception, asyncio.CancelledError) as e:
             err_msg = f"Agent error: {e}"
             append_session_event(user, session_id, {
                 "role": "error",
@@ -466,6 +507,11 @@ class AgentLoop:
             })
             await event_queue.put(("done", err_msg))
             _upd(task_id, "failed", error=str(e))
+            if isinstance(e, asyncio.CancelledError):
+                # Still record the failure above, but preserve cancellation
+                # semantics for the caller — swallowing this would turn a
+                # cancelled task into one that silently "succeeds".
+                raise
             return {"type": "error", "content": err_msg}
 
         # Auto-rename session if still default title
@@ -474,7 +520,7 @@ class AgentLoop:
             sessions = list_sessions(user)
             for s in sessions:
                 if s["id"] == session_id and s.get("title", "").startswith(("New Chat", "Session")):
-                    title = await self._generate_title(text, user, mode)
+                    title = await self._generate_title(text, user, mode, session_id)
                     if title:
                         rename_session(user, session_id, title)
                     break
@@ -483,10 +529,10 @@ class AgentLoop:
 
         return {"type": "response", "content": final_output}
 
-    async def _generate_title(self, text: str, user: str, mode: str) -> str | None:
+    async def _generate_title(self, text: str, user: str, mode: str, session_id: str = "") -> str | None:
         """Generate a short title for the session from the first message."""
         try:
-            model = _build_model()
+            model = _build_model(session_id=session_id)
             resp = await model.ainvoke([
                 {"role": "system", "content": "Generate a concise 3-5 word title for this conversation. Reply with only the title, no quotes or punctuation."},
                 {"role": "user", "content": text[:200]},

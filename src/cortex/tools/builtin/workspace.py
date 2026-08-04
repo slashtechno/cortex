@@ -3,6 +3,16 @@
 All operations are confined to the workspace directory.
 In Chat mode: read-only (list, read files)
 In Cowork mode: full access (read, write, delete files, run commands)
+
+`exec` runs in the `sandbox` container (a separate container from this one,
+see docker-compose.yml), not as a local subprocess -- `asyncio.create_
+subprocess_shell(command, cwd=...)` confines nothing but the *starting*
+directory, and this process has no cortex_data volume or vault access to
+protect against a command that just `cd`s elsewhere. `read`/`write`/`list`/
+`delete` stay local: they're already confined by `_resolve()`, so there's
+nothing to gain from a network hop. Both this container and `sandbox` mount
+the same `sandbox_workspace` volume so every op sees one consistent
+workspace regardless of which side executes it.
 """
 
 import os
@@ -12,8 +22,11 @@ import subprocess
 import shlex
 from pathlib import Path
 
+import httpx
+
 
 _WORKSPACE = Path(os.environ.get("CORTEX_WORKSPACE", "/app/data/workspace"))
+_SANDBOX_URL = os.environ.get("SANDBOX_URL", "http://sandbox:8104")
 
 
 def _resolve(path: str) -> Path:
@@ -30,24 +43,22 @@ def _check_readonly():
 
 
 async def _run(command: str, cwd: str | None = None, timeout: int = 60) -> dict:
-    """Run a shell command."""
-    try:
-        proc = await asyncio.create_subprocess_shell(
-            command,
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE,
-            cwd=str(_WORKSPACE / (cwd or "").lstrip("/")),
-        )
-        stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=timeout)
-        return {
-            "returncode": proc.returncode,
-            "stdout": stdout.decode(errors="replace"),
-            "stderr": stderr.decode(errors="replace"),
-        }
-    except asyncio.TimeoutError:
-        return {"returncode": -1, "stdout": "", "stderr": "Command timed out"}
-    except Exception as e:
-        return {"returncode": -1, "stdout": "", "stderr": str(e)}
+    """Run a shell command in the sandbox container."""
+    from cortex.tools.spec import get_current_session
+    async with httpx.AsyncClient(timeout=timeout + 10) as client:
+        try:
+            resp = await client.post(f"{_SANDBOX_URL}/exec", json={
+                "command": command,
+                "cwd": cwd or "/",
+                "timeout": timeout,
+                "session_id": get_current_session(),
+            })
+        except httpx.TimeoutException:
+            return {"returncode": -1, "stdout": "", "stderr": "Command timed out"}
+        except httpx.ConnectError as e:
+            return {"returncode": -1, "stdout": "", "stderr": f"sandbox unreachable: {e}"}
+        resp.raise_for_status()
+        return resp.json()
 
 
 async def run(params: dict) -> dict:

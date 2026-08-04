@@ -84,6 +84,13 @@ def delete_session(user: str, session_id: str) -> None:
         asyncio.ensure_future(_browser_close(session_id))
     except Exception:
         pass
+    # Close this session's cached model httpx client (no-op if none was built)
+    try:
+        import asyncio
+        from cortex.agent import close_session_http_client
+        asyncio.ensure_future(close_session_http_client(session_id))
+    except Exception:
+        pass
 
 
 def rename_session(user: str, session_id: str, new_title: str) -> bool:

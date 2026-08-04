@@ -318,7 +318,7 @@ def _browser_control_error() -> str | None:
 
 
 async def _browser_open(url: str) -> str:
-    from cortex.browser.session import open_url, BrowserError
+    from cortex.browser.session import open_url
 
     if (err := _browser_control_error()):
         return err
@@ -326,13 +326,13 @@ async def _browser_open(url: str) -> str:
         return "Error: url is required"
     try:
         await open_url(get_current_session(), url)
-    except BrowserError as e:
+    except Exception as e:
         return f"Error: {e}"
     return f"Opened {url}. The user can watch (and take control of) this in the browser panel."
 
 
 async def _browser_click(selector: str) -> str:
-    from cortex.browser.session import click, BrowserError
+    from cortex.browser.session import click
 
     if (err := _browser_control_error()):
         return err
@@ -340,13 +340,13 @@ async def _browser_click(selector: str) -> str:
         return "Error: selector is required"
     try:
         await click(get_current_session(), selector)
-    except BrowserError as e:
+    except Exception as e:
         return f"Error: {e}"
     return f"Clicked {selector}."
 
 
 async def _browser_type(selector: str, text: str) -> str:
-    from cortex.browser.session import fill, BrowserError
+    from cortex.browser.session import fill
 
     if (err := _browser_control_error()):
         return err
@@ -354,19 +354,19 @@ async def _browser_type(selector: str, text: str) -> str:
         return "Error: selector is required"
     try:
         await fill(get_current_session(), selector, text)
-    except BrowserError as e:
+    except Exception as e:
         return f"Error: {e}"
     return f"Typed into {selector}."
 
 
 async def _browser_read() -> str:
-    from cortex.browser.session import read, BrowserError
+    from cortex.browser.session import read
 
     if (err := _browser_control_error()):
         return err
     try:
         text = await read(get_current_session())
-    except BrowserError as e:
+    except Exception as e:
         return f"Error: {e}"
     return text[:4000]
 
@@ -375,7 +375,7 @@ async def _browser_screenshot() -> str:
     import base64
     import tempfile
     import os as _os
-    from cortex.browser.session import screenshot_png, BrowserError
+    from cortex.browser.session import screenshot_png
     from cortex.agent.artifacts import store
 
     if (err := _browser_control_error()):
@@ -385,7 +385,7 @@ async def _browser_screenshot() -> str:
         _os.close(fd)
         png_bytes = await screenshot_png(get_current_session(), path)
         _os.unlink(path)
-    except BrowserError as e:
+    except Exception as e:
         return f"Error: {e}"
     b64 = base64.b64encode(png_bytes).decode()
     html = f'<img src="data:image/png;base64,{b64}" style="max-width:100%;display:block">'
