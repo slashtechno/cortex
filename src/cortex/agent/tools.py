@@ -1,74 +1,22 @@
-"""Built-in tools, self-describing via a ToolSpec registry.
+"""Built-in tools. Each exports its metadata via ToolSpec at the definition site."""
 
-Each tool exports its own metadata (name, one-line summary, full description,
-permission tier, optional system-prompt guideline) at the point of definition.
-Tool discovery (mode gating) and the system-prompt builder read these exported
-properties — no tool-specific knowledge is hardcoded anywhere else, mirroring
-pi's buildSystemPrompt approach.
-
-Permission tiers (which modes a tool is available in):
-    chat   -> all modes (chat, cowork-ask, cowork-full)
-    cowork -> cowork-ask + cowork-full
-    full   -> cowork-full only
-
-Secrets are fetched from the vault API at call time (never from container env).
-"""
-
-from __future__ import annotations
-
-import contextvars
-import inspect
-import os
-from dataclasses import dataclass
-from typing import Any, Callable, Awaitable
-
+from cortex.tools.spec import ToolSpec, get_current_session
 import httpx
-from langchain_core.tools import StructuredTool
 
 from cortex.tools.builtin.calculator import _safe_eval
 from cortex.tools.builtin.web_search import run as _web_search_run
 from cortex.tools.builtin.web_fetch import run as _web_fetch_run
 from cortex.tools.builtin.workspace import run as _workspace_run
 
-# The chat session driving the current agent turn — set once by
-# AgentLoop._process_message before the tool-calling loop runs, read by
-# tools (e.g. the browser_* suite) that need the real session id without
-# exposing it as an LLM-fillable argument. Safe across concurrent runs: each
-# run's asyncio Task gets its own copy-on-write contextvars snapshot.
-_current_session: contextvars.ContextVar[str] = contextvars.ContextVar(
-    "cortex_current_session", default="default"
-)
-
-
-def set_current_session(session_id: str):
-    return _current_session.set(session_id)
-
-
-def get_current_session() -> str:
-    return _current_session.get()
-
 
 async def _get_secret(name: str) -> str | None:
-    """Fetch a secret, scoped to whichever skill is currently executing (if
-    any — see cortex.skills.runtime). Delegates to cortex.vault.get_secret,
-    which calls kernel; no local decrypt, no env-var fallback, both removed
-    as part of the kernel trust-boundary work (see ARCHITECTURE.md)."""
+    """Fetch a secret, scoped to whichever skill is currently executing (if any).
+
+    No env-var fallback — see cortex.vault's docstring for why that was removed.
+    """
     from cortex.skills.runtime import _current_skill
     from cortex.vault import get_secret as _vault_get_secret
     return await _vault_get_secret(name, skill=_current_skill.get())
-
-
-@dataclass(frozen=True)
-class ToolSpec:
-    """Self-describing tool manifest exported at the definition site."""
-
-    fn: Callable[..., Awaitable[Any] | Any]
-    name: str
-    summary: str                       # one-line description for the system prompt
-    description: str                   # full description shown to the model
-    permission: str = "chat"          # "chat" | "cowork" | "full"
-    guideline: str | None = None       # optional context-sensitive prompt guideline
-
 
 # ── Tool implementations ───────────────────────────────────────────────────────
 
@@ -180,7 +128,7 @@ async def _workspace_exec(command: str, cwd: str = "/", timeout: int = 60) -> st
 async def _background_task(goal: str, session_id: str = "") -> str:
     import asyncio as _asyncio
     import uuid as _uuid
-    from cortex.scheduler import record_task, update_task_status
+    from cortex.scheduler.ledger import record_task, update_task_status
     from cortex.memory import create_session as _create_session
 
     if not goal.strip():
@@ -722,48 +670,19 @@ TOOLS: list[ToolSpec] = [
 ]
 
 
-# ── Discovery + LangChain tool construction ────────────────────────────────────
+# ── Discovery — delegates to tools/spec.py using the built-in TOOLS list ──────
 
-_PERMISSION_RANK = {"chat": 0, "cowork-ask": 1, "cowork-full": 2}
-
-
-def _allowed(permission: str, mode: str) -> bool:
-    """A tool is available in a mode if the mode is permissive enough for it."""
-    need = {"chat": 0, "cowork": 1, "full": 2}[permission]
-    have = _PERMISSION_RANK.get(mode, 0)
-    return have >= need
-
+from cortex.tools.spec import (
+    get_builtin_specs as _spec_get_specs,
+    get_builtin_tools as _spec_get_tools,
+    tool_manifest as _spec_manifest,
+)
 
 def get_builtin_specs(mode: str = "chat") -> list[ToolSpec]:
-    """Return the ToolSpecs available for the given mode (filtered by permission)."""
-    return [s for s in TOOLS if _allowed(s.permission, mode)]
-
-
-def _build_tool(spec: ToolSpec):
-    """Wrap a ToolSpec's fn into a LangChain StructuredTool with its metadata."""
-    if inspect.iscoroutinefunction(spec.fn):
-        return StructuredTool.from_function(
-            spec.fn, name=spec.name, description=spec.description, coroutine=spec.fn,
-        )
-    return StructuredTool.from_function(
-        spec.fn, name=spec.name, description=spec.description,
-    )
-
+    return _spec_get_specs(TOOLS, mode)
 
 def get_builtin_tools(mode: str = "chat") -> list:
-    """Return LangChain tools available for the given mode (filtered by permission)."""
-    return [_build_tool(s) for s in get_builtin_specs(mode)]
-
+    return _spec_get_tools(TOOLS, mode)
 
 def tool_manifest(mode: str = "chat") -> list[dict]:
-    """Export a serializable manifest (name, summary, description, permission) for UI/API."""
-    return [
-        {
-            "name": s.name,
-            "summary": s.summary,
-            "description": s.description,
-            "permission": s.permission,
-            "modes": [m for m in ("chat", "cowork-ask", "cowork-full") if _allowed(s.permission, m)],
-        }
-        for s in TOOLS
-    ]
+    return _spec_manifest(TOOLS, mode)

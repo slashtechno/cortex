@@ -34,7 +34,7 @@ from cortex.memory import (
     touch_session,
 )
 from cortex.agent.checkpointer import JsonCheckpointer
-from cortex.agent.tools import get_builtin_tools, get_builtin_specs, ToolSpec, set_current_session
+from cortex.tools.spec import set_current_session
 from cortex.agent.mcp import load_mcp_tools
 # Imported lazily inside _process_message, not at module level: cortex.skills.registry
 # itself imports from cortex.agent.tools, so importing it here at module scope while
@@ -341,7 +341,7 @@ class AgentLoop:
 
         # Mark task as running in the ledger (if this run was recorded)
         task_id = message.get("task_id", stream_id)
-        from cortex.scheduler import update_task_status as _upd
+        from cortex.scheduler.ledger import update_task_status as _upd
         _upd(task_id, "running")
 
         # Gather tools: built-ins + agent-authored skills + MCP.

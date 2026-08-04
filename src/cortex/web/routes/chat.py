@@ -1,0 +1,452 @@
+"""Chat routes — main conversation page, send, SSE stream, mode toggle."""
+
+import asyncio
+import uuid
+from datetime import datetime, timezone
+
+import httpx
+from fastapi import Request, Depends
+from fastapi.responses import HTMLResponse, RedirectResponse, StreamingResponse
+
+from cortex.agent import (get_event_queue, remove_event_queue,
+                          list_ollama_models, get_model_context_length)
+from cortex.agent.messages import load_thread_messages
+from cortex.memory import (list_sessions, create_session, rename_session,
+                           delete_session, get_session, get_session_events,
+                           clear_session_events, touch_session,
+                           set_session_model, get_session_model)
+from cortex.mode import get_mode, set_mode
+from cortex.config import load as load_config
+from cortex.vault.requests import list_pending as list_vault_pending
+from cortex.skills.registry import list_active as list_active_skills
+from cortex.memory import get_facts
+from cortex.web.templates import layout, h, _MODE_ACTIVE_CSS, _MODE_HOVER_CSS
+from cortex.web.components import message, empty, tool_call, relative_time, icon
+from cortex.web.routes.deps import require_user, get_agent
+
+
+def make_router():
+    r = __import__('fastapi').APIRouter()
+
+    # ── Helpers ──────────────────────────────────────────────────────────────
+
+    def _session_item_html(sid: str, title: str, rel: str, active: bool) -> str:
+        """Sidebar session row. Extracted so chat_page and chat_rename can't drift."""
+        sid, title = h(sid), h(title)
+        active_cls = "active" if active else ""
+        return f"""<div class="session-item {active_cls}" id="session-{sid}"
+            onclick="window.location='/chat?session={sid}'" style="cursor:pointer">
+            <div class="session-title-edit" id="title-{sid}">
+                <div class="title">{title}</div>
+            </div>
+            <form id="rename-form-{sid}" class="d-none" hx-post="/chat/rename"
+                  hx-target="#session-{sid}" hx-swap="outerHTML">
+                <input type="hidden" name="session_id" value="{sid}">
+                <input type="text" name="title" value="{title}" autofocus
+                    style="width:100%;padding:2px 4px;font-size:13px;background:var(--bg-primary);
+                           color:var(--text-primary);border:1px solid var(--border);border-radius:4px"
+                    onkeydown="if(event.key==='Enter'){{this.form.requestSubmit();event.stopPropagation();}}
+                               if(event.key==='Escape'){{hideRenameForm('{sid}');event.stopPropagation();}}"
+                    onclick="event.stopPropagation()">
+            </form>
+            <div class="session-item-actions">
+                <span class="meta">{rel}</span>
+                <button type="button" class="btn-icon-session" title="Rename"
+                        onclick="event.stopPropagation();showRenameForm('{sid}')">{icon('pencil')}</button>
+                <form hx-post="/chat/delete-session" hx-target="#session-{sid}" hx-swap="delete"
+                      hx-confirm="Delete this session?" style="display:inline" onclick="event.stopPropagation()">
+                    <input type="hidden" name="session_id" value="{sid}">
+                    <button type="submit" class="btn-icon-session" title="Delete session">{icon('x')}</button>
+                </form>
+            </div>
+        </div>"""
+
+    def _mode_pill_html(current_mode: str) -> str:
+        """Mode toggle pill — used by both chat_page and chat_mode."""
+        chat_on = "active" if current_mode == "chat" else ""
+        ask_on = "active" if current_mode == "cowork-ask" else ""
+        full_on = "active" if current_mode == "cowork-full" else ""
+        hint = {
+            "chat": "Chat — web search, fetch, calculator only",
+            "cowork-ask": "Cowork Ask — workspace + browser, proxy enforced",
+            "cowork-full": "Cowork Full — direct internet, container is sandbox",
+        }.get(current_mode, "")
+        return f"""<div id="mode-pill" class="mode-pill">
+            <form hx-post="/chat/mode" hx-target="#mode-pill" hx-swap="outerHTML" style="display:contents">
+                <input type="hidden" name="mode" value="chat">
+                <button type="button" class="{chat_on}" onclick="this.closest('form').requestSubmit()">
+                    {icon('lock')}<span class="lbl"> Chat</span>
+                </button>
+            </form>
+            <form hx-post="/chat/mode" hx-target="#mode-pill" hx-swap="outerHTML" style="display:contents">
+                <input type="hidden" name="mode" value="cowork-ask">
+                <button type="button" class="{ask_on}" onclick="this.closest('form').requestSubmit()">
+                    {icon('globe')}<span class="lbl"> Cowork Ask</span>
+                </button>
+            </form>
+            <form hx-post="/chat/mode" hx-target="#mode-pill" hx-swap="outerHTML" style="display:contents">
+                <input type="hidden" name="mode" value="cowork-full">
+                <button type="button" class="{full_on}" onclick="this.closest('form').requestSubmit()">
+                    {icon('robot')}<span class="lbl"> Cowork Full</span>
+                </button>
+            </form>
+        </div>
+        <div class="mode-hint">{hint}</div>"""
+
+    # ── Routes ────────────────────────────────────────────────────────────────
+
+    @r.get("/chat")
+    async def chat_page(request: Request, user: str = Depends(require_user)):
+        current_mode = get_mode()
+        session_id = request.query_params.get("session",
+                                              request.cookies.get("session_id", ""))
+        config = load_config()
+        default_model = config.get("model", {}).get("name", "deepseek-v4-flash")
+        thinking = (config.get("model", {}).get("thinking", "high") or "high").lower()
+
+        # Per-session model (set by the chat picker, never global)
+        model_name = (session_id and get_session(user, session_id) and
+                      get_session_model(user, session_id)) or default_model
+
+        # Model picker
+        available = list_ollama_models()
+        if model_name not in available:
+            available = sorted(set([model_name, *available]))
+        model_opts = "".join(
+            f'<option value="{h(m)}"{" selected" if m == model_name else ""}>{h(m)}</option>'
+            for m in available
+        )
+
+        # Sessions sidebar
+        sessions = list_sessions(user)
+        current_title = next(
+            (s.get("title", "New Chat") for s in sessions if s["id"] == session_id),
+            "New Chat"
+        )
+        sidebar_items = "".join(
+            _session_item_html(s["id"], s["title"], relative_time(s.get("updated")),
+                               s["id"] == session_id)
+            for s in sessions
+        ) or '<div style="text-align:center;padding:24px;color:var(--text-muted);font-size:13px">No sessions yet</div>'
+
+        skills = list_active_skills()
+        facts = get_facts(user)
+        ctx_html = (
+            f'<div class="ctx-link" onclick="window.location=\'/memory\'"><span>Memory</span></div>'
+            f'<div class="ctx-link" onclick="window.location=\'/skills\'"><span>Skills</span>'
+            f'<span class="count">{len(skills)}</span></div>'
+            f'<div class="ctx-link" onclick="window.location=\'/memory\'"><span>Facts</span>'
+            f'<span class="count">{len(facts)}</span></div>'
+        )
+        sidebar_foot = (
+            f'<div class="sidebar-foot">'
+            f'<div class="ctx-link" onclick="window.location=\'/settings\'">'
+            f'<span>{icon("gear")} Settings</span>{icon("chevron-right")}</div></div>'
+        )
+
+        # Messages
+        messages_html = ""
+        if session_id:
+            for m in load_thread_messages(session_id):
+                role = m.get("role", "user")
+                if role == "user":
+                    messages_html += message(h(m.get("content", "")), role="user", ts=m.get("ts"))
+                elif role == "assistant":
+                    messages_html += message(m.get("content", ""), role="assistant", ts=m.get("ts"))
+                elif role == "error":
+                    messages_html += message(m.get("content", ""), role="error")
+                elif role == "tool":
+                    messages_html += tool_call(m.get("tool_name", "tool"), status="done",
+                                               args=m.get("args", {}), result=m.get("result", ""),
+                                               duration=m.get("duration"))
+        if not messages_html:
+            messages_html = empty("Send a message to start", "chat-dots")
+
+        return HTMLResponse(layout("Chat", f"""
+        <div class="chat-layout">
+            <div class="drawer-backdrop" onclick="toggleSidebar()"></div>
+            <aside class="sidebar">
+                <div class="sidebar-brand">
+                    <div class="app-name">{icon('cpu-fill')} Cortex</div>
+                    <div class="model-name">{h(model_name)} <span class="think-badge">{icon('brain')} {h(thinking)}</span></div>
+                </div>
+                <div class="sidebar-section-label">Sessions
+                    <button class="btn-icon" title="New session" hx-post="/chat/new"
+                            hx-target="body" hx-swap="outerHTML">{icon('plus-lg')}</button>
+                </div>
+                <div class="sidebar-body">{sidebar_items}</div>
+                <div class="sidebar-section-label">Context</div>
+                <div class="sidebar-body" style="padding-top:0">{ctx_html}</div>
+                {sidebar_foot}
+            </aside>
+            <div class="chat-main">
+                <div class="chat-header">
+                    <button class="drawer-toggle" onclick="toggleSidebar()" aria-label="Sessions">{icon('list')}</button>
+                    <div class="sess-head">
+                        <div class="sess-name">{h(current_title)}</div>
+                        <div class="sess-status"><span class="status-dot"></span><span class="status-label">Active</span></div>
+                    </div>
+                    <div class="mode-wrap">{_mode_pill_html(current_mode)}</div>
+                    <button class="btn-icon" onclick="toggleBrowserPanel()" title="Browser">{icon('window')}</button>
+                </div>
+                <div id="messages" class="chat-messages">
+                    <div class="messages-list">{messages_html}</div>
+                </div>
+                <div id="browser-panel" class="browser-panel d-none">
+                    <div class="browser-panel-head">
+                        {icon('window')} <span>Browser</span>
+                        <span id="browser-conn-status" style="color:var(--text-muted)">connecting…</span>
+                        <span class="spacer"></span>
+                        <span id="browser-control-badge"><span class="badge badge-success">Agent has control</span></span>
+                        <button class="btn-sm" onclick="browserTakeControl()">Take control</button>
+                        <button class="btn-sm" onclick="browserReturnControl()">Return control</button>
+                        <button class="btn-icon" onclick="toggleBrowserPanel()" title="Close">{icon('x')}</button>
+                    </div>
+                    <img id="browser-frame" alt="Live browser view">
+                </div>
+                <div id="domain-banner" hx-get="/chat/pending" hx-trigger="load, every 3s"
+                     hx-swap="innerHTML"></div>
+                <div id="vault-banner" hx-get="/chat/vault-pending" hx-trigger="load, every 3s"
+                     hx-swap="innerHTML"></div>
+                <div class="chat-input">
+                    <form class="input-row" hx-post="/chat/send" hx-target=".messages-list"
+                          hx-swap="beforeend" hx-on::after-request="this.elements['text'].value=''">
+                        <select name="model" class="model-select" title="Model for this message">
+                            {model_opts}
+                        </select>
+                        <input type="text" name="text" placeholder="Message Cortex…" autofocus>
+                        <button type="submit" class="btn-send">{icon('send')} <span class="lbl">Send</span></button>
+                    </form>
+                </div>
+            </div>
+        </div>
+        """, mode_active=_MODE_ACTIVE_CSS, mode_hover=_MODE_HOVER_CSS, user=user))
+
+    @r.post("/chat/new")
+    async def chat_new(request: Request, user: str = Depends(require_user)):
+        session_id = create_session(user, "New Chat")
+        resp = RedirectResponse(url=f"/chat?session={session_id}", status_code=303)
+        resp.set_cookie(key="session_id", value=session_id)
+        return resp
+
+    @r.post("/chat/rename")
+    async def chat_rename(request: Request, user: str = Depends(require_user)):
+        form = await request.form()
+        session_id = form.get("session_id", "")
+        new_title = form.get("title", "").strip()
+        current_session = request.cookies.get("session_id", "")
+        if session_id and new_title:
+            rename_session(user, session_id, new_title)
+        for s in list_sessions(user):
+            if s["id"] == session_id:
+                return HTMLResponse(_session_item_html(
+                    s["id"], new_title, relative_time(s.get("updated")),
+                    session_id == current_session))
+        return HTMLResponse("")
+
+    @r.post("/chat/delete-session")
+    async def chat_delete(request: Request, user: str = Depends(require_user)):
+        form = await request.form()
+        if form.get("session_id"):
+            delete_session(user, form.get("session_id"))
+        return HTMLResponse("")
+
+    @r.post("/chat/mode")
+    async def chat_mode(request: Request, user: str = Depends(require_user)):
+        form = await request.form()
+        raw = form.get("mode", "chat")
+        session_id = request.cookies.get("session_id", "default")
+        if raw == "cowork-ask":
+            set_mode("cowork", "ask")
+            proxy_mode = "ask"
+        elif raw == "cowork-full":
+            set_mode("cowork", "full")
+            proxy_mode = "full"
+        else:
+            set_mode("chat", "chat")
+            proxy_mode = "chat"
+
+        # Notify kernel of the mode change (async, non-blocking)
+        from cortex import kernel_client
+        try:
+            async with httpx.AsyncClient(timeout=3.0) as client:
+                await client.post("http://kernel:8103/set-mode",
+                                  json={"sessionId": session_id, "mode": proxy_mode},
+                                  headers=kernel_client.admin_headers())
+        except Exception:
+            pass
+
+        return HTMLResponse(_mode_pill_html(raw))
+
+    @r.get("/chat/pending")
+    async def chat_pending(request: Request, user: str = Depends(require_user)):
+        """Poll endpoint — returns pending domain requests as a banner."""
+        session_id = request.cookies.get("session_id", "default")
+        try:
+            resp = httpx.get("http://kernel:8103/pending",
+                             params={"session": session_id}, timeout=3.0)
+            if resp.status_code == 200:
+                pending = resp.json().get("pending", [])
+                if not pending:
+                    return HTMLResponse("")
+                items = "".join(
+                    f"""<span class="pending-domain">
+                        {d}
+                        <form hx-post="/chat/approve-domain" hx-target="#domain-banner"
+                             hx-swap="innerHTML" style="display:inline">
+                            <input type="hidden" name="domain" value="{d}">
+                            <button type="submit" class="btn-approve">Approve</button>
+                        </form>
+                        <form hx-post="/chat/deny-domain" hx-target="#domain-banner"
+                             hx-swap="innerHTML" style="display:inline">
+                            <input type="hidden" name="domain" value="{d}">
+                            <button type="submit" class="btn-deny">Deny</button>
+                        </form>
+                    </span>"""
+                    for d in pending
+                )
+                return HTMLResponse(f"""<div id="domain-banner" class="domain-banner">
+                    <span class="banner-icon">{icon('globe')}</span>
+                    <span class="banner-text">Agent needs access to:</span> {items}
+                </div>""")
+        except Exception:
+            pass
+        return HTMLResponse("")
+
+    @r.get("/chat/vault-pending")
+    async def chat_vault_pending(request: Request, user: str = Depends(require_user)):
+        """Poll endpoint — returns pending vault secret requests as a banner."""
+        pending = await list_vault_pending()
+        if not pending:
+            return HTMLResponse("")
+        items = "".join(
+            f"""<span class="pending-domain">
+                <b>{h(r['name'])}</b>{f" — {h(r['reason'])}" if r.get('reason') else ""}
+                <a href="/settings#vault" class="btn-approve" style="text-decoration:none">Add in Settings</a>
+                <form hx-post="/chat/dismiss-vault-request" hx-target="#vault-banner"
+                     hx-swap="innerHTML" style="display:inline">
+                    <input type="hidden" name="id" value="{h(r['id'])}">
+                    <button type="submit" class="btn-deny">Dismiss</button>
+                </form>
+            </span>"""
+            for r in pending
+        )
+        return HTMLResponse(f"""<div id="vault-banner" class="domain-banner">
+            <span class="banner-icon">{icon('key')}</span>
+            <span class="banner-text">Cortex needs a secret to build a skill:</span> {items}
+        </div>""")
+
+    @r.post("/chat/dismiss-vault-request")
+    async def chat_dismiss_vault(request: Request, user: str = Depends(require_user)):
+        from cortex.vault.requests import dismiss
+        form = await request.form()
+        if form.get("id"):
+            dismiss(form.get("id"))
+        return HTMLResponse("")
+
+    @r.post("/chat/approve-domain")
+    async def chat_approve_domain(request: Request, user: str = Depends(require_user)):
+        from cortex import kernel_client
+        form = await request.form()
+        domain = form.get("domain", "")
+        session_id = request.cookies.get("session_id", "default")
+        if not domain:
+            return HTMLResponse("")
+        try:
+            httpx.post("http://kernel:8103/approve-domain",
+                       json={"sessionId": session_id, "domain": domain},
+                       headers=kernel_client.admin_headers(), timeout=3.0)
+        except Exception:
+            pass
+        return HTMLResponse("")
+
+    @r.post("/chat/deny-domain")
+    async def chat_deny_domain(request: Request, user: str = Depends(require_user)):
+        from cortex import kernel_client
+        form = await request.form()
+        domain = form.get("domain", "")
+        session_id = request.cookies.get("session_id", "default")
+        if not domain:
+            return HTMLResponse("")
+        try:
+            httpx.post("http://kernel:8103/deny-domain",
+                       json={"sessionId": session_id, "domain": domain},
+                       headers=kernel_client.admin_headers(), timeout=3.0)
+        except Exception:
+            pass
+        return HTMLResponse("")
+
+    @r.post("/chat/send")
+    async def chat_send(request: Request, user: str = Depends(require_user)):
+        form = await request.form()
+        text = form.get("text", "")
+        mode = get_mode()
+        session_id = request.cookies.get("session_id", "")
+
+        if not text.strip():
+            return ""
+
+        # Create session if needed
+        existing = get_session(user, session_id) if session_id else None
+        if not existing:
+            session_id = create_session(user, "New Chat")
+
+        # Per-session model override
+        model_override = (form.get("model") or "").strip()
+        if model_override:
+            set_session_model(user, session_id, model_override)
+
+        clear_session_events(user, session_id)
+        stream_id = uuid.uuid4().hex[:12]
+
+        # Start agent in background
+        agent = get_agent()
+        asyncio.create_task(agent._process_message({
+            "user": user, "text": text, "mode": mode,
+            "session_id": session_id, "stream_id": stream_id,
+        }))
+
+        # Return user message + SSE div immediately
+        user_msg_html = message(h(text), role="user",
+                                ts=datetime.now(timezone.utc).isoformat())
+        stream_html = f"""<div hx-ext="sse"
+            sse-connect="/chat/stream?stream_id={stream_id}"
+            sse-swap="done" hx-swap="outerHTML">
+            <div sse-swap="tool_start" hx-swap="beforeend"></div>
+            <div sse-swap="tool_end" hx-swap="beforeend"></div>
+            <div class="thinking-indicator">{icon('arrow-repeat')} Cortex is working…</div>
+            <div id="response-stream" sse-swap="response_chunk" hx-swap="beforeend"></div>
+        </div>"""
+        resp = HTMLResponse(user_msg_html + stream_html)
+        resp.set_cookie(key="session_id", value=session_id)
+        return resp
+
+    @r.get("/chat/stream")
+    async def chat_stream(stream_id: str):
+        """SSE endpoint — streams agent tool calls and response chunks in real-time."""
+        queue = get_event_queue(stream_id)
+
+        async def gen():
+            try:
+                while True:
+                    event_type, payload = await queue.get()
+                    if event_type == "done":
+                        html = message(payload, role="assistant",
+                                      ts=datetime.now(timezone.utc).isoformat())
+                        yield f"event: done\ndata: {html.replace(chr(10), '')}\n\n"
+                        break
+                    elif event_type == "tool_start":
+                        yield f"event: tool_start\ndata: {payload.replace(chr(10), '')}\n\n"
+                    elif event_type == "tool_end":
+                        yield f"event: tool_end\ndata: {payload.replace(chr(10), '')}\n\n"
+                    elif event_type == "response_chunk":
+                        yield f"event: response_chunk\ndata: {payload}\n\n"
+            finally:
+                remove_event_queue(stream_id)
+
+        return StreamingResponse(gen(), media_type="text/event-stream")
+
+    return r
+
+
+router = make_router()

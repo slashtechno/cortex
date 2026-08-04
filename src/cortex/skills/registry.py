@@ -61,7 +61,7 @@ from pathlib import Path
 
 import yaml
 
-from cortex.agent.tools import ToolSpec, _allowed, _build_tool
+from cortex.tools.spec import ToolSpec, _allowed, _build_tool
 
 _DATA_DIR = Path(os.environ.get("CORTEX_DATA_DIR", "/app/data"))
 SKILLS_DIR = _DATA_DIR / "skills"

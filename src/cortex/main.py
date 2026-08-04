@@ -12,6 +12,7 @@ from pathlib import Path
 
 from cortex.auth import init as auth_init
 from cortex.config import load as load_config
+from cortex.scheduler.ledger import record_task
 
 
 @asynccontextmanager
@@ -51,7 +52,13 @@ async def lifespan(app: FastAPI):
         """Run a scheduled task as an isolated background agent turn."""
         stream_id = message.get("stream_id") or _uuid.uuid4().hex[:12]
         message["stream_id"] = stream_id
-        # Run in background; the scheduler tracks status via the ledger
+        record_task({
+            "kind": "scheduled",
+            "source": message.get("source", "interactive"),
+            "prompt": str(message.get("text", ""))[:100],
+            "session_id": message.get("session_id", ""),
+            "status": "queued",
+        })
         asyncio.create_task(agent._process_message(message))
         return stream_id
 
@@ -60,7 +67,7 @@ async def lifespan(app: FastAPI):
     scheduler_task = asyncio.create_task(scheduler.run())
 
     # Start heartbeat (periodic monitoring turns) if enabled
-    from cortex.scheduler import Heartbeat
+    from cortex.scheduler.heartbeat import Heartbeat
     config = load_config()
     hb_cfg = config.get("heartbeat", {})
     heartbeat = Heartbeat(

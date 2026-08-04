@@ -1,12 +1,12 @@
 # Cortex
 
-A full-stack autonomous agent — think, decide, execute, observe, remember.
+A full-stack autonomous agent. Give it a goal and it works autonomously in the background — searching the web, reading/writing files, running commands, scheduling itself to wake up later. You review the results.
 
-Cortex is a Claude Cowork-style autonomous agent that runs in Docker. Give it a goal and it works autonomously in the background — searching the web, reading/writing files, running commands, scheduling itself to wake up later. You review the polished results. Built on LangChain v1 + LangGraph with JSON-file memory, MCP tool integration, SSE streaming, and a GitHub Primer dark HTMX UI.
+Built on LangChain v1 + LangGraph, JSON-file memory, MCP tool integration, SSE streaming, and a GitHub Primer dark HTMX UI.
 
-Cortex ships with a deliberately small built-in toolset and **grows the rest of its own capabilities at runtime**: when it needs something it doesn't have (an email sender, a calendar reader, whatever the task calls for), it writes the tool itself as a "skill," you review and approve it on `/skills`, and it's usable immediately — no rebuild.
+---
 
-## Quick start
+## Run
 
 ```bash
 cp .env.example .env
@@ -16,59 +16,166 @@ docker compose up -d
 
 Open **http://localhost:18789**
 
-## Features
+The first time you start, Cortex prints a generated admin password to stderr. Find it with:
 
-| Feature | Description |
-|---|---|
-| **Agent** | LangChain v1 `create_agent` + LangGraph. Native tool calling via Ollama Cloud models. |
-| **SSE streaming** | Real-time tool calls, thinking indicator, and response chunks via HTMX SSE. |
-| **Background tasks** | Agent delegates sub-tasks to run in background while you keep chatting. |
-| **Self-scheduling** | Agent schedules itself to wake up later (one-shot, recurring, or cron). |
-| **Heartbeat** | Optional periodic monitoring turns (configurable interval). |
-| **Tasks page** | Review surface for all background/scheduled work the agent did. |
-| **Concurrent chat** | Send messages while the agent runs — each run streams independently. |
-| **Chat mode** | Read-only tools: web search, fetch, calculator, MCP. Proxy enforced. |
-| **Cowork Ask** | All tools + proxy with per-session domain allowlist. |
-| **Cowork Full** | All tools + direct internet. Container is sandbox. |
-| **Model picker** | Model selector pinned per session (live list from Ollama Cloud /v1/models) — never changes the global default. |
-| **Thinking control** | Customize reasoning effort (off/low/medium/high/max) per model. |
-| **HTTP client** | `http_request` tool — real HTTPX requests from the container. |
-| **Self-improvement** | The agent proposes new skills at runtime — a prompt, tools, or both, plus the secrets/config they need; you approve them on `/skills`, hash-pinned and usable immediately, no rebuild. |
-| **Vault requests** | The agent can never write secrets, only ask for one — a banner links you to Settings. |
-| **Artifacts** | Inline sandboxed HTML/SVG/markdown/mermaid previews in chat. |
-| **Supervised browser** | Live browser panel the agent can drive; take control at any time. |
-| **PWA** | Installable as a standalone app (desktop Chrome + iOS). |
-| **Mobile** | Off-canvas sidebar drawer, responsive layout. |
+```bash
+docker compose logs cortex 2>&1 | grep "Generated admin password"
+```
 
-## Architecture
+### Restart
 
-- **Agent**: `cortex.agent` — LangChain `create_agent` with LangGraph checkpointer (JSON files).
-- **Tools**: Self-describing `ToolSpec` registry — each tool exports its name, summary, description, permission tier, and optional system-prompt guideline at the definition site. No hardcoded tool-specific knowledge in the system prompt builder or discovery layer.
-- **Skills**: Everything the agent grows for itself at runtime — a prompt (SKILL.md), tools (skill.py's `ToolSpec`s), or both, plus the secrets/config they declare. Stored as a directory per skill under `data/skills/` instead of source code — hot-loaded after human approval, no rebuild. See ARCHITECTURE.md for the full design (the review gate is a real security boundary, not just a UX nicety).
-- **Memory**: JSON-file checkpointer (`JsonCheckpointer`) — one file per thread, no database.
-- **UI**: HTMX + Primer CSS dark theme. Messages use a 2px color-coded left border + AGENT/YOU label (no card backgrounds, no avatars). Tool calls are terse log blocks (monospace, stacked label:value, inline duration).
-- **Streaming**: SSE via `astream_events` (v2) — tool_start/tool_end events with htmx OOB replacement for one-card-per-tool.
-- **Model**: Dynamic from Ollama Cloud /v1/models. Thinking effort configurable. Provider fixed to Ollama Cloud.
-- **Secrets**: Vault API — fetched at call time, never from container env vars.
-- **Kernel**: A second container (`cortex`/`kernel` are the same image, different command) holds the vault password and the only write access to approved skills — see ARCHITECTURE.md's "Trust boundary" section for why that's separate from the container the agent's shell tools run in.
+```bash
+docker compose restart
+```
 
-## Tool permissions
+### Rebuild after a code change
 
-Each tool — built-in or agent-authored skill — declares its permission tier in its `ToolSpec`:
+```bash
+docker compose build cortex && docker compose up -d cortex
+```
 
-| Tier | Available in |
-|---|---|
-| `chat` | All modes (chat, cowork-ask, cowork-full) |
-| `cowork` | Cowork-ask + cowork-full |
-| `full` | Cowork-full only |
+---
 
-The system prompt builder reads each tool's `summary` and `guideline` from its spec — no tool-specific knowledge is hardcoded anywhere else. This applies uniformly to skills too: once approved, a skill is indistinguishable from a built-in tool to the agent's tool-calling loop.
+## Configure
 
-## Design system
+### Environment variables (`.env`)
 
-The UI follows a GitHub Primer-inspired developer-tool aesthetic (see `PLAN.md`):
-- Dark theme: `#0d1117` / `#010409` / `#161b22` / `#c9d1d9` / `#8b949e` / `#6e7681` / `#1f6feb` / `#238636`
-- Messages: 2px left border + AGENT/YOU label, no card backgrounds, no avatars, no emojis in chrome
-- Tool calls: terse log blocks (monospace, stacked label:value, inline duration)
-- Max 6px radii, flat border-based separation, no gradients or heavy shadows
-- Icons via Bootstrap Icons (pure CSS font, no JS)
+| Variable | Required | Description |
+|---|---|---|
+| `OLLAMA_TOKEN` | Yes | API token for Ollama Cloud models |
+| `CORTEX_VAULT_PASSWORD` | Yes | Password for encrypting stored secrets (vault) |
+| `CORTEX_PASSWORD` | No | Admin password. If unset, a random one is generated at startup |
+| `CORTEX_DATA_DIR` | No | Where data lives (default `/app/data`). Must match the Docker volume mount |
+
+### Global settings (web UI)
+
+- **Settings → Model**: default Ollama Cloud model
+- **Settings → Vault**: stored secrets (API keys, tokens)
+- **Settings → Password**: change admin password
+- **Settings → Thinking**: set reasoning effort (off/low/medium/high/max) per model
+
+### `config.toml` (advanced)
+
+Lives in the data volume at `config.toml`. The Settings UI writes to it, or edit it directly:
+
+```toml
+[model]
+provider = "ollama-cloud"
+default = "deepseek-v4"
+
+[heartbeat]
+enabled = false
+interval_minutes = 30
+
+[sessions]
+retention_days = 30   # auto-prune sessions older than this
+```
+
+---
+
+## Three modes
+
+Switch modes with the pill in the chat header. Each persists across restarts.
+
+| Mode | Tools | Network | Use case |
+|---|---|---|---|
+| 🔒 **Chat** | Read-only tools only | Proxy allowlist | Safe Q&A |
+| 🌐 **Cowork Ask** | All tools | Proxy + per-session domain allowlist | Collaborative work |
+| 🤖 **Cowork Full** | All tools | Direct internet | Full automation |
+
+In Chat and Cowork Ask, the agent must request domain access before browsing a new site. A banner appears on the chat page — approve or deny.
+
+---
+
+## Update
+
+Cortex rebuilds from source on `docker compose build`. To pull in new code or dependency changes:
+
+```bash
+docker compose pull          # new base images, if any
+docker compose build cortex  # recompile + repackage
+docker compose up -d cortex
+```
+
+For fully isolated rebuilds (no Docker layer cache):
+
+```bash
+docker compose build --no-cache cortex && docker compose up -d cortex
+```
+
+---
+
+## Back up
+
+Everything persistent lives in the `cortex_data` Docker volume (or your custom `CORTEX_DATA_DIR`):
+
+```
+cortex_data/
+├── auth.json              # admin credentials
+├── config.toml            # global settings
+├── mode.json              # current mode
+├── memory/
+│   ├── sessions/          # conversation history
+│   └── facts.json         # durable facts (remember tool)
+├── skills/
+│   ├── active/            # approved skills (full directory per skill)
+│   ├── config/            # skill config values
+│   ├── pending/           # awaiting review
+│   └── rejected/          # rejected proposals
+├── vault.json.enc         # encrypted secrets
+├── vault_requests.json    # pending secret requests
+├── schedule.json          # scheduled jobs
+└── tasks_ledger.json      # autonomous-run history
+```
+
+**Back up the volume:**
+
+```bash
+docker run --rm \
+  -v cortex_cortex_data:/data \
+  -v $(pwd)/cortex_backup:/backup \
+  alpine tar czf /backup/cortex_data.tar.gz -C /data .
+```
+
+**Or back up just the key files:**
+
+```bash
+docker exec cortex tar czf - -C /app/data \
+  auth.json config.toml mode.json vault.json.enc \
+  memory/facts.json skills/active skills/config \
+  | tar xzf - -C ./cortex_backup
+```
+
+---
+
+## Restore
+
+Stop Cortex, clear or rename the old volume, then restore:
+
+```bash
+docker compose stop cortex
+
+# Option A: full volume restore
+docker run --rm \
+  -v cortex_cortex_data:/data \
+  -v $(pwd)/cortex_backup:/backup \
+  sh -c 'rm -rf /data/* && tar xzf /backup/cortex_data.tar.gz -C /data'
+
+# Option B: restore individual files
+docker cp ./cortex_backup/vault.json.enc cortex:/app/data/
+docker cp ./cortex_backup/auth.json cortex:/app/data/
+
+docker compose up -d cortex
+```
+
+Skills in `skills/active/` and skill config in `skills/config/` are included in the full backup. The vault password (`CORTEX_VAULT_PASSWORD` in `.env`) must match the one used when the backup was made, or vault data will be unreadable.
+
+---
+
+## Extend it with skills
+
+Cortex ships with a small built-in toolset and grows the rest at runtime. When the agent needs a capability it doesn't have, it writes a **skill** and proposes it. You review and approve it on the `/skills` page. Once approved, it's usable immediately — no rebuild.
+
+A skill is a directory on the data volume. It can contain `SKILL.md` (guidance text), `skill.py` (Python tools), or both.
+
+For full examples and the security rules for writing skills, see [EXTENDING.md](./EXTENDING.md).
