@@ -54,6 +54,13 @@ def _headers() -> dict:
     return {"Authorization": f"Bearer {_ADMIN_TOKEN}"}
 
 
+def admin_headers() -> dict:
+    """Public accessor for other cortex-side modules (cortex.vault, web routes)
+    that need to authenticate their own kernel calls but don't otherwise import
+    this module's admin-only helpers."""
+    return _headers()
+
+
 async def _post(path: str, payload: dict | None = None) -> dict:
     async with httpx.AsyncClient(timeout=15) as client:
         resp = await client.post(f"{KERNEL_ADMIN_URL}{path}", json=payload or {}, headers=_headers())
@@ -68,8 +75,10 @@ async def _get(path: str, params: dict | None = None) -> dict:
         return resp.json()
 
 
-# ── Vault admin (Settings UI only — tool secret fetches use the unauthenticated,
-# per-skill-authorized GET /vault?name=&skill= endpoint directly, see agent/tools.py) ──
+# ── Vault admin (Settings UI). Tool secret fetches go through cortex.vault
+# instead, which calls GET /vault?name=&skill=... directly with admin_headers()
+# — that route requires the admin token too, plus per-caller declared-secret
+# authorization; see kernel_service/app.py. ──
 
 async def vault_list() -> list[str]:
     return (await _get("/vault/list"))["names"]

@@ -1,7 +1,12 @@
 """HTTPS CONNECT tunnel (port 8102) -- the egress half of kernel. Domain
 allowlisting only; for HTTPS this can't see the HTTP method (encrypted), just
 host:port. See egress_state.py for the allow/pending logic, shared with the
-JSON API's /allowed, /check, /add-domain etc. routes in app.py."""
+JSON API's /allowed, /check, /add-domain etc. routes in app.py.
+
+Mode is always looked up from server-side session state, never taken from a
+request header -- a client can claim any X-Session-Id it wants, but it can't
+set that session's mode to "full" itself (only /set-mode can, and that route
+requires the admin token)."""
 
 from __future__ import annotations
 
@@ -49,8 +54,13 @@ async def _handle_client(reader: asyncio.StreamReader, writer: asyncio.StreamWri
                 k, _, v = line.decode("latin-1", errors="replace").partition(":")
                 headers[k.strip().lower()] = v.strip()
 
+        # mode comes from server-side session state, never the client's own
+        # X-Egress-Mode header -- that header is easy for anything on the
+        # docker network (e.g. a workspace_exec shell) to set to "full" and
+        # skip the allowlist entirely. session_id itself is still
+        # client-asserted and not a real credential; see egress_state.py.
         session_id = headers.get("x-session-id", "default")
-        mode = headers.get("x-egress-mode", "chat")
+        mode = egress_state.load_state().get(session_id, {}).get("mode", "chat")
 
         if not egress_state.is_allowed(session_id, host, mode):
             if egress_state.is_pending(session_id, host, mode):

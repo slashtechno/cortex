@@ -10,13 +10,13 @@ password lived here, `workspace_exec("env")` would leak it and every secret,
 declared or not, would be readable by any tool call. See ARCHITECTURE.md's
 "Trust boundary: cortex vs kernel" section.
 
-GET /vault?name=X&skill=Y (used here) is intentionally unauthenticated by
-session — it's the tool-facing path, called at high frequency from inside
-tool functions — but kernel authorizes it by checking that skill Y's own
-manifest (which only kernel ever writes) declared secret X in
-requires.secrets. No skill context -> denied by default. This is different
-from the *admin* vault endpoints (list/set/delete/reveal, used by the
-Settings UI), which require the bootstrap admin token — see kernel_client.py.
+GET /vault?name=X&skill=Y (used here) requires the same bootstrap admin
+token as kernel's other admin routes (see kernel_client.py) — only cortex's
+own process holds that token in memory, so a `workspace_exec` shell can't
+call this route directly no matter what skill=/mcp=/builtin= it claims.
+On top of that, kernel authorizes the request by checking that skill Y's
+own manifest (which only kernel ever writes) declared secret X in
+requires.secrets. No skill context -> denied by default.
 """
 
 from __future__ import annotations
@@ -24,6 +24,8 @@ from __future__ import annotations
 import os
 
 import httpx
+
+from cortex import kernel_client
 
 KERNEL_URL = os.environ.get("VAULT_API_URL", "http://kernel:8103")
 
@@ -40,14 +42,13 @@ async def get_secret(name: str, skill: str = "", mcp: str = "", builtin: str = "
 
     Deliberately has no environment-variable fallback: a vault miss is a
     miss. A fallback to os.environ.get(name) would let any tool call read
-    container env vars (including, previously, the vault password itself)
-    just by asking for that name — found and removed as part of the
-    kernel trust-boundary work.
+    container env vars just by asking for that name.
     """
     try:
         async with httpx.AsyncClient(timeout=10) as client:
             resp = await client.get(f"{KERNEL_URL}/vault",
-                                     params={"name": name, "skill": skill, "mcp": mcp, "builtin": builtin})
+                                     params={"name": name, "skill": skill, "mcp": mcp, "builtin": builtin},
+                                     headers=kernel_client.admin_headers())
             if resp.status_code == 200:
                 return resp.json().get("value")
     except Exception:

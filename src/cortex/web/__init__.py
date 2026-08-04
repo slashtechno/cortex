@@ -372,14 +372,12 @@ async def chat_mode(request: Request, user: str = Depends(require_user)):
     chat_active = "active" if access == "chat" else ""
     ask_active = "active" if egress == "ask" else ""
     full_active = "active" if egress == "full" else ""
-    # Sync mode to kernel's egress proxy — POST+JSON; this used to be a
-    # silently-swallowed httpx.get() with query params against an endpoint
-    # that only ever accepted POST, so mode sync to the proxy never actually
-    # worked (found while porting kernel to Python).
+    from cortex import kernel_client
     try:
         async with httpx.AsyncClient(timeout=3.0) as client:
             await client.post("http://kernel:8103/set-mode",
-                               json={"sessionId": session_id, "mode": proxy_mode})
+                               json={"sessionId": session_id, "mode": proxy_mode},
+                               headers=kernel_client.admin_headers())
     except Exception:
         pass
     return HTMLResponse(f"""<div id="mode-pill" class="mode-pill">
@@ -481,6 +479,7 @@ async def chat_dismiss_vault_request(request: Request, user: str = Depends(requi
 @router.post("/chat/approve-domain")
 async def chat_approve_domain(request: Request, user: str = Depends(require_user)):
     import httpx
+    from cortex import kernel_client
     form = await request.form()
     domain = form.get("domain", "")
     session_id = request.cookies.get("session_id", "default")
@@ -490,6 +489,7 @@ async def chat_approve_domain(request: Request, user: str = Depends(require_user
         httpx.post(
             "http://kernel:8103/approve-domain",
             json={"sessionId": session_id, "domain": domain},
+            headers=kernel_client.admin_headers(),
             timeout=3.0,
         )
     except Exception:
@@ -500,6 +500,7 @@ async def chat_approve_domain(request: Request, user: str = Depends(require_user
 @router.post("/chat/deny-domain")
 async def chat_deny_domain(request: Request, user: str = Depends(require_user)):
     import httpx
+    from cortex import kernel_client
     form = await request.form()
     domain = form.get("domain", "")
     session_id = request.cookies.get("session_id", "default")
@@ -509,6 +510,7 @@ async def chat_deny_domain(request: Request, user: str = Depends(require_user)):
         httpx.post(
             "http://kernel:8103/deny-domain",
             json={"sessionId": session_id, "domain": domain},
+            headers=kernel_client.admin_headers(),
             timeout=3.0,
         )
     except Exception:

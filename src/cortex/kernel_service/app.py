@@ -2,17 +2,17 @@
 kernel_service/__init__.py and ARCHITECTURE.md's "Trust boundary: cortex vs
 kernel" section for what this is and why it's a separate service.
 
-Two authorization tiers:
-
-- Tool-facing GET /vault (no session auth -- called at high frequency from
-  inside tool code) is authorized per-caller: a skill can only read secrets
-  its own kernel-written manifest declared, an MCP server only what its
-  registry entry declares, a built-in tool only what BUILTIN_SECRET_ALLOWLIST
-  says. No caller identity -> denied.
-- Admin routes (vault list/set/delete/reveal, skills approve/deactivate)
-  require a Bearer token registered exactly once via /register-admin-token.
-  See cortex.kernel_client's docstring for why that's enough to stop a
-  compromised cortex container from calling these itself.
+Every route that mutates state or returns a secret value requires the same
+Bearer token, registered exactly once via /register-admin-token -- see
+cortex.kernel_client's docstring for why only cortex's own process can ever
+hold it (a workspace_exec shell can't). Tool-facing GET /vault additionally
+checks _secret_authorized(): a skill can only read secrets its own
+kernel-written manifest declared, an MCP server only what its registry entry
+declares, a built-in tool only what BUILTIN_SECRET_ALLOWLIST says -- the
+admin token proves the *caller* is cortex, this proves cortex is asking on
+behalf of a caller that's actually allowed to see this particular secret.
+Read-only, non-secret routes (/allowed, /pending, /check, /vault/exists,
+/health) stay open -- they don't return or accept anything sensitive.
 """
 
 from __future__ import annotations
@@ -99,7 +99,13 @@ async def vault_exists(name: str):
 
 
 @app.get("/vault")
-async def vault_get(name: str, skill: str = "", mcp: str = "", builtin: str = ""):
+async def vault_get(name: str, skill: str = "", mcp: str = "", builtin: str = "",
+                     authorization: str | None = Header(None)):
+    # Admin-token auth proves the *caller* is cortex's own process (not a
+    # workspace_exec shell forging skill=/mcp=/builtin= as a query string);
+    # _secret_authorized then checks that the claimed caller actually
+    # declared this secret. Both checks are needed -- neither alone is enough.
+    _require_admin(authorization)
     if not _secret_authorized(name, skill, mcp, builtin):
         raise HTTPException(403, f"not authorized to read secret '{name}'")
     value = vault_crypto.get_secret(name)
@@ -206,7 +212,8 @@ class SetMode(BaseModel):
 
 
 @app.post("/set-mode")
-async def set_mode(body: SetMode):
+async def set_mode(body: SetMode, authorization: str | None = Header(None)):
+    _require_admin(authorization)
     if body.mode not in ("chat", "ask", "full"):
         raise HTTPException(400, "mode must be chat, ask, or full")
     state = egress_state.load_state()
@@ -221,7 +228,8 @@ class DomainAction(BaseModel):
 
 
 @app.post("/add-domain")
-async def add_domain(body: DomainAction):
+async def add_domain(body: DomainAction, authorization: str | None = Header(None)):
+    _require_admin(authorization)
     state = egress_state.load_state()
     s = state.setdefault(body.sessionId, {"mode": "ask", "domains": [], "pending": []})
     s.setdefault("pending", [])
@@ -241,7 +249,8 @@ async def add_domain(body: DomainAction):
 
 
 @app.post("/approve-domain")
-async def approve_domain(body: DomainAction):
+async def approve_domain(body: DomainAction, authorization: str | None = Header(None)):
+    _require_admin(authorization)
     state = egress_state.load_state()
     s = state.setdefault(body.sessionId, {"pending": [], "domains": []})
     s.setdefault("pending", [])
@@ -255,7 +264,8 @@ async def approve_domain(body: DomainAction):
 
 
 @app.post("/deny-domain")
-async def deny_domain(body: DomainAction):
+async def deny_domain(body: DomainAction, authorization: str | None = Header(None)):
+    _require_admin(authorization)
     state = egress_state.load_state()
     s = state.get(body.sessionId)
     if s and s.get("pending"):
@@ -266,7 +276,8 @@ async def deny_domain(body: DomainAction):
 
 
 @app.post("/remove-domain")
-async def remove_domain(body: DomainAction):
+async def remove_domain(body: DomainAction, authorization: str | None = Header(None)):
+    _require_admin(authorization)
     state = egress_state.load_state()
     s = state.get(body.sessionId)
     if s:
