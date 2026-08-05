@@ -18,9 +18,12 @@ def make_router():
 
         rows = ""
         for t in tools:
-            perm = t.get("permission", "cowork")
-            cls = "badge badge-blue" if perm == "chat" else "badge badge-warning"
-            label = f"{icon('lock')} Chat" if perm == "chat" else f"{icon('robot')} Cowork"
+            perm = t.get("permission", "ask")
+            cls, label = {
+                "basic": ("badge badge-blue", f"{icon('lock')} Basic"),
+                "ask": ("badge badge-warning", f"{icon('globe')} Ask"),
+                "dangerous": ("badge badge-danger", f"{icon('robot')} Dangerous"),
+            }.get(perm, ("badge badge-warning", perm))
             source = t.get("_source", "custom")
             src_cls = {"builtin": "badge badge-success", "mcp": "badge badge-blue",
                        "skill": "badge badge-warning"}.get(source, "")

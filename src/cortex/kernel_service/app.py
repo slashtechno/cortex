@@ -188,9 +188,9 @@ async def health():
 @app.get("/allowed")
 async def allowed(session: str = "default"):
     state = egress_state.load_state()
-    s = state.get(session, {"mode": "chat", "domains": [], "pending": []})
+    s = state.get(session, {"mode": "basic", "domains": [], "pending": []})
     domains = sorted(set(egress_state.DEFAULT_ALLOWLIST + s.get("domains", [])))
-    return {"domains": domains, "mode": s.get("mode", "chat"),
+    return {"domains": domains, "mode": s.get("mode", "basic"),
             "extra": s.get("domains", []), "pending": s.get("pending", [])}
 
 
@@ -202,7 +202,7 @@ async def pending(session: str = "default"):
 
 
 @app.get("/check")
-async def check(session: str = "default", domain: str = "", mode: str = "chat"):
+async def check(session: str = "default", domain: str = "", mode: str = "basic"):
     return {"domain": domain, "allowed": egress_state.is_allowed(session, domain, mode), "mode": mode}
 
 
@@ -214,8 +214,8 @@ class SetMode(BaseModel):
 @app.post("/set-mode")
 async def set_mode(body: SetMode, authorization: str | None = Header(None)):
     _require_admin(authorization)
-    if body.mode not in ("chat", "ask", "full"):
-        raise HTTPException(400, "mode must be chat, ask, or full")
+    if body.mode not in ("basic", "ask", "dangerous"):
+        raise HTTPException(400, "mode must be basic, ask, or dangerous")
     state = egress_state.load_state()
     state.setdefault(body.sessionId, {"mode": body.mode, "domains": []})["mode"] = body.mode
     egress_state.save_state(state)
@@ -235,7 +235,7 @@ async def add_domain(body: DomainAction, authorization: str | None = Header(None
     s.setdefault("pending", [])
     s.setdefault("domains", [])
     mode = s["mode"]
-    if mode == "full":
+    if mode == "dangerous":
         if body.domain not in s["domains"]:
             s["domains"].append(body.domain)
         egress_state.save_state(state)
@@ -245,7 +245,7 @@ async def add_domain(body: DomainAction, authorization: str | None = Header(None
             s["pending"].append(body.domain)
         egress_state.save_state(state)
         return {"domain": body.domain, "approved": False, "mode": mode, "pending": True}
-    raise HTTPException(403, "Domain requests not allowed in chat mode")
+    raise HTTPException(403, "Domain requests not allowed in basic mode")
 
 
 @app.post("/approve-domain")

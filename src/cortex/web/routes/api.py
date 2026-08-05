@@ -16,7 +16,7 @@ def make_router():
         return await get_agent()._process_message({
             "user": body.get("user", "api"),
             "text": body.get("text", ""),
-            "mode": body.get("mode", "chat"),
+            "mode": body.get("mode", "basic"),
         })
 
     @r.get("/api/tools")

@@ -263,9 +263,9 @@ def _build_system_prompt(mode: str, specs: list[ToolSpec], skill_guidance: str =
     tools_list = "\n".join(tool_lines) if tool_lines else "(none)"
 
     mode_desc = {
-        "chat": "Chat mode — read-only tools. You can search the web, read pages, call APIs, and read files, but cannot modify the workspace or run commands.",
-        "cowork-ask": "Cowork Ask mode — read-only tools plus domain-requested access. The user approves writes/commands and new domains.",
-        "cowork-full": "Cowork Full mode — full access: write files and run commands in the workspace.",
+        "basic": "Basic mode — read-only tools. You can search the web, read pages, call APIs, and read files, but cannot modify the workspace or run commands.",
+        "ask": "Ask mode — read-only tools plus domain-requested access. The user approves writes/commands and new domains.",
+        "dangerous": "Dangerous mode — full access: write files and run commands in the workspace.",
     }.get(mode, "")
 
     facts = get_facts("user")
@@ -336,7 +336,7 @@ class AgentLoop:
         self.running = False
         self._wake_event = asyncio.Event()
         self._pending_messages: list[dict] = []
-        self._current_mode = "chat"
+        self._current_mode = "basic"
 
     def wake(self, message: dict | None = None) -> None:
         if message:
@@ -367,7 +367,7 @@ class AgentLoop:
         """Process a single message using LangChain create_agent."""
         user = message.get("user", "default")
         text = message.get("text", "")
-        mode = message.get("mode", "chat")
+        mode = message.get("mode", "basic")
         session_id = message.get("session_id", "")
         stream_id = message.get("stream_id", session_id)  # unique per-run SSE key
 

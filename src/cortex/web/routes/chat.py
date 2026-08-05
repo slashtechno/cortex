@@ -63,31 +63,31 @@ def make_router():
 
     def _mode_pill_html(current_mode: str) -> str:
         """Mode toggle pill — used by both chat_page and chat_mode."""
-        chat_on = "active" if current_mode == "chat" else ""
-        ask_on = "active" if current_mode == "cowork-ask" else ""
-        full_on = "active" if current_mode == "cowork-full" else ""
+        basic_on = "active" if current_mode == "basic" else ""
+        ask_on = "active" if current_mode == "ask" else ""
+        dangerous_on = "active" if current_mode == "dangerous" else ""
         hint = {
-            "chat": "Chat — web search, fetch, calculator only",
-            "cowork-ask": "Cowork Ask — workspace + browser, proxy enforced",
-            "cowork-full": "Cowork Full — direct internet, container is sandbox",
+            "basic": "Basic — web search, fetch, calculator only",
+            "ask": "Ask — workspace + browser, proxy enforced, approval required",
+            "dangerous": "Dangerous — direct internet, unrestricted tools",
         }.get(current_mode, "")
         return f"""<div id="mode-pill" class="mode-pill">
             <form hx-post="/chat/mode" hx-target="#mode-pill" hx-swap="outerHTML" style="display:contents">
-                <input type="hidden" name="mode" value="chat">
-                <button type="button" class="{chat_on}" onclick="this.closest('form').requestSubmit()">
-                    {icon('lock')}<span class="lbl"> Chat</span>
+                <input type="hidden" name="mode" value="basic">
+                <button type="button" class="{basic_on}" onclick="this.closest('form').requestSubmit()">
+                    {icon('lock')}<span class="lbl"> Basic</span>
                 </button>
             </form>
             <form hx-post="/chat/mode" hx-target="#mode-pill" hx-swap="outerHTML" style="display:contents">
-                <input type="hidden" name="mode" value="cowork-ask">
+                <input type="hidden" name="mode" value="ask">
                 <button type="button" class="{ask_on}" onclick="this.closest('form').requestSubmit()">
-                    {icon('globe')}<span class="lbl"> Cowork Ask</span>
+                    {icon('globe')}<span class="lbl"> Ask</span>
                 </button>
             </form>
             <form hx-post="/chat/mode" hx-target="#mode-pill" hx-swap="outerHTML" style="display:contents">
-                <input type="hidden" name="mode" value="cowork-full">
-                <button type="button" class="{full_on}" onclick="this.closest('form').requestSubmit()">
-                    {icon('robot')}<span class="lbl"> Cowork Full</span>
+                <input type="hidden" name="mode" value="dangerous">
+                <button type="button" class="{dangerous_on}" onclick="this.closest('form').requestSubmit()">
+                    {icon('robot')}<span class="lbl"> Dangerous</span>
                 </button>
             </form>
         </div>
@@ -254,29 +254,24 @@ def make_router():
     @r.post("/chat/mode")
     async def chat_mode(request: Request, user: str = Depends(require_user)):
         form = await request.form()
-        raw = form.get("mode", "chat")
+        raw = form.get("mode", "basic")
+        tier = raw if raw in ("basic", "ask", "dangerous") else "basic"
         session_id = request.cookies.get("session_id", "default")
-        if raw == "cowork-ask":
-            set_mode("cowork", "ask")
-            proxy_mode = "ask"
-        elif raw == "cowork-full":
-            set_mode("cowork", "full")
-            proxy_mode = "full"
-        else:
-            set_mode("chat", "chat")
-            proxy_mode = "chat"
+        set_mode(tier)
 
-        # Notify kernel of the mode change (async, non-blocking)
+        # Notify kernel of the mode change (async, non-blocking). cortex and
+        # kernel share one tier vocabulary now, so this is a direct pass-through
+        # -- no more translating between cortex's mode and kernel's mode.
         from cortex import kernel_client
         try:
             async with httpx.AsyncClient(timeout=3.0) as client:
                 await client.post("http://kernel:8103/set-mode",
-                                  json={"sessionId": session_id, "mode": proxy_mode},
+                                  json={"sessionId": session_id, "mode": tier},
                                   headers=kernel_client.admin_headers())
         except Exception:
             pass
 
-        return HTMLResponse(_mode_pill_html(raw))
+        return HTMLResponse(_mode_pill_html(tier))
 
     @r.get("/chat/pending")
     async def chat_pending(request: Request, user: str = Depends(require_user)):

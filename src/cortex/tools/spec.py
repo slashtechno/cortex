@@ -4,9 +4,9 @@ This module intentionally imports nothing from agent/ or skills/ so it can be
 imported freely by any part of the codebase without creating circular deps.
 
 Permission tiers:
-    chat   -> all modes
-    cowork -> cowork-ask + cowork-full
-    full   -> cowork-full only
+    basic     -> all modes
+    ask       -> ask + dangerous
+    dangerous -> dangerous only
 """
 
 from __future__ import annotations
@@ -42,17 +42,19 @@ class ToolSpec:
     name: str
     summary: str                         # one-line description for the system prompt
     description: str                     # full description shown to the model
-    permission: str = "chat"            # "chat" | "cowork" | "full"
+    permission: str = "basic"           # "basic" | "ask" | "dangerous"
     guideline: str | None = None         # optional context-sensitive prompt guideline
 
 
-_PERMISSION_RANK = {"chat": 0, "cowork": 1, "full": 2}
+_PERMISSION_RANK = {"basic": 0, "ask": 1, "dangerous": 2}
 
 
 def _allowed(permission: str, mode: str) -> bool:
-    """A tool is available in a mode if the mode is permissive enough for it."""
+    """A tool is available in a mode if the mode is permissive enough for it.
+    An unrecognized mode gets rank 0 (basic) -- the most restrictive, never
+    the most permissive -- so stale or corrupt state fails safe."""
     need = _PERMISSION_RANK[permission]
-    have = {"chat": 0, "cowork-ask": 1, "cowork-full": 2}.get(mode, 0)
+    have = _PERMISSION_RANK.get(mode, 0)
     return have >= need
 
 
@@ -74,7 +76,7 @@ def get_builtin_tools(specs: list[ToolSpec], mode: str) -> list[StructuredTool]:
     return [_build_tool(s) for s in get_builtin_specs(specs, mode)]
 
 
-def tool_manifest(specs: list[ToolSpec], mode: str = "chat") -> list[dict]:
+def tool_manifest(specs: list[ToolSpec], mode: str = "basic") -> list[dict]:
     """Serializable manifest (name, summary, description, permission) for UI/API."""
     return [
         {
@@ -82,7 +84,7 @@ def tool_manifest(specs: list[ToolSpec], mode: str = "chat") -> list[dict]:
             "summary": s.summary,
             "description": s.description,
             "permission": s.permission,
-            "modes": [m for m in ("chat", "cowork-ask", "cowork-full") if _allowed(s.permission, m)],
+            "modes": [m for m in ("basic", "ask", "dangerous") if _allowed(s.permission, m)],
         }
         for s in specs
     ]

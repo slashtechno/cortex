@@ -11,7 +11,7 @@ def _tool_to_dict(t: BaseTool, source: str) -> dict:
     return {
         "name": t.name,
         "description": (t.description or "")[:200],
-        "permission": getattr(t, "permission", "chat"),
+        "permission": getattr(t, "permission", "basic"),
         "_source": source,
     }
 

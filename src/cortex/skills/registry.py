@@ -80,7 +80,7 @@ for _d in (PENDING_DIR, REJECTED_DIR, HISTORY_DIR, CONFIG_DIR):
     _d.mkdir(parents=True, exist_ok=True)
 
 _SECRET_CALL_RE = re.compile(r"_get_secret\(\s*[\"']([A-Za-z0-9_]+)[\"']")
-_VALID_PERMISSIONS = {"chat", "cowork", "full"}
+_VALID_PERMISSIONS = {"basic", "ask", "dangerous"}
 _TOOLSPEC_FIELDS = {"fn", "name", "summary", "description", "permission", "guideline"}
 _RESERVED_FILES = {"manifest.json"}
 
@@ -113,7 +113,7 @@ def _validate_config_list(config: object, source: str) -> list[dict]:
 def _validate_skill_md(prompt: str) -> dict:
     """AST-free — YAML frontmatter only. Returns {permission, config}."""
     fm, _ = _parse_skill_md(prompt)
-    permission = fm.get("permission", "chat")
+    permission = fm.get("permission", "basic")
     if permission not in _VALID_PERMISSIONS:
         raise ValueError(f"SKILL.md frontmatter permission must be one of {sorted(_VALID_PERMISSIONS)}, got {permission!r}")
     config = _validate_config_list(fm.get("config", []), "SKILL.md frontmatter") if "config" in fm else []
@@ -169,7 +169,7 @@ def _validate_skill_py(code: str) -> dict:
             tool_name = ast.literal_eval(kwargs["name"])
         except Exception:
             raise ValueError("ToolSpec name= must be a string literal")
-        permission = "chat"
+        permission = "basic"
         if "permission" in kwargs:
             try:
                 permission = ast.literal_eval(kwargs["permission"])
@@ -243,7 +243,7 @@ def propose_skill(
     requires = {"secrets": [], "config": []}
     tools_meta = []
     undeclared = []
-    frontmatter_permission = "chat"
+    frontmatter_permission = "basic"
 
     if code:
         parsed = _validate_skill_py(code)
@@ -570,7 +570,7 @@ def _load_all_specs() -> list[ToolSpec]:
     return specs
 
 
-def get_skill_specs(mode: str = "chat") -> list[ToolSpec]:
+def get_skill_specs(mode: str = "basic") -> list[ToolSpec]:
     """Active skill ToolSpecs available for the given mode.
 
     Cached in-process until invalidate_cache() is called (from approve_skill/
@@ -583,7 +583,7 @@ def get_skill_specs(mode: str = "chat") -> list[ToolSpec]:
     return [s for s in _cached_specs if _allowed(s.permission, mode)]
 
 
-def get_skill_tools(mode: str = "chat") -> list:
+def get_skill_tools(mode: str = "basic") -> list:
     """LangChain tools for active skills available in the given mode — reuses
     the same _build_tool() wrapping built-in tools go through, so skill and
     built-in tools are indistinguishable to the agent's tool-calling loop."""
@@ -593,11 +593,11 @@ def get_skill_tools(mode: str = "chat") -> list:
 def _skill_available_in_mode(manifest: dict, mode: str) -> bool:
     tools_meta = manifest.get("tools_meta") or []
     if tools_meta:
-        return any(_allowed(t.get("permission", "chat"), mode) for t in tools_meta)
-    return _allowed(manifest.get("frontmatter_permission", "chat"), mode)
+        return any(_allowed(t.get("permission", "basic"), mode) for t in tools_meta)
+    return _allowed(manifest.get("frontmatter_permission", "basic"), mode)
 
 
-def get_skill_guidance(mode: str = "chat") -> str:
+def get_skill_guidance(mode: str = "basic") -> str:
     """Templated SKILL.md bodies for active skills available in this mode,
     ready to append to the system prompt.
 

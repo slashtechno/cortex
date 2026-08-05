@@ -40,7 +40,9 @@ class Heartbeat:
             return
 
         import sys
-        print(f"[cortex] Heartbeat started (every {self.interval_minutes}m)", file=sys.stderr)
+        print(f"[cortex] Heartbeat started (every {self.interval_minutes}m) -- "
+              "runs with full (dangerous) tier access, no session to scope it down",
+              file=sys.stderr)
 
         while self.running:
             try:
@@ -78,6 +80,10 @@ class Heartbeat:
         await self._agent_run({
             "user": "default",
             "text": prompt,
-            "mode": "cowork-full",
+            # Unattended, no session to inherit a tier from -- see the startup
+            # warning above. Hardcoded rather than "basic" for utility
+            # (monitoring/alerts that may need to act); real per-tool
+            # allow/ask/deny (planned) will let this be scoped down later.
+            "mode": "dangerous",
             "session_id": session_id,
         })

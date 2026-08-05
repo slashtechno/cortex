@@ -161,11 +161,17 @@ async def _background_task(goal: str, session_id: str = "") -> str:
     record_task(task_record)
 
     from cortex.agent import get_agent
+    from cortex.mode import get_mode
     agent = get_agent()
     _asyncio.create_task(agent._process_message({
         "user": "default",
         "text": goal,
-        "mode": "cowork-full",
+        # Inherit the calling session's own tier -- delegation, not
+        # escalation. background_task has permission="basic" (callable from
+        # any tier), so hardcoding a higher tier here would let a basic-tier
+        # session grant itself dangerous-tier access just by delegating to
+        # itself.
+        "mode": get_mode(),
         "session_id": sid,
         "stream_id": stream_id,
         "task_id": stream_id,
@@ -188,7 +194,14 @@ def _schedule_create(prompt: str, kind: str = "every", interval: str = "60m",
         "name": name or prompt[:40],
         "session_id": session_id,
         "user": "default",
-        "mode": "cowork-full",
+        # Scheduled tasks fire later, possibly recurring indefinitely, with
+        # no live session to inherit a tier from -- unlike background_task,
+        # there's no "calling session's current tier" to fall back to by
+        # the time this runs. Hardcoded to dangerous rather than basic for
+        # utility (that's the whole point of scheduling unattended work);
+        # real per-tool allow/ask/deny (planned) will let this be scoped
+        # down later without an all-or-nothing tier choice.
+        "mode": "dangerous",
     }
     if kind == "every":
         task["interval"] = interval
@@ -199,7 +212,9 @@ def _schedule_create(prompt: str, kind: str = "every", interval: str = "60m",
         task["cron"] = cron
 
     task_id = add_task(task)
-    return f"Scheduled task '{name or prompt[:40]}' (id={task_id}, kind={kind}). The agent will run this autonomously."
+    return (f"Scheduled task '{name or prompt[:40]}' (id={task_id}, kind={kind}). "
+            "The agent will run this autonomously with full (dangerous) access, "
+            "regardless of this session's current tier.")
 
 
 def _schedule_list() -> str:
@@ -428,14 +443,14 @@ TOOLS: list[ToolSpec] = [
         fn=_calculator, name="calculator",
         summary="Evaluate a math expression (e.g. '2 + 2', 'sqrt(144)').",
         description="Evaluate a mathematical expression. Examples: '2 + 2', 'sqrt(144)', 'pi * 5^2'.",
-        permission="chat",
+        permission="basic",
         guideline="Use calculator for arithmetic rather than computing by hand.",
     ),
     ToolSpec(
         fn=_web_search, name="web_search",
         summary="Search the web; returns titles, URLs, and snippets.",
         description="Search the web for real-time information. Returns titles, URLs, and snippets.",
-        permission="chat",
+        permission="basic",
         guideline="web_search reads web content server-side via Ollama Cloud — not a direct request from the user's machine.",
     ),
     ToolSpec(
@@ -446,7 +461,7 @@ TOOLS: list[ToolSpec] = [
                     "HTTP requests. The page is fetched from Ollama's infrastructure, so any IP/location "
                     "the page reports is Ollama's egress, not the container's or the user's. For a direct "
                     "HTTP request with control over method, headers, params, and body, use http_request.",
-        permission="chat",
+        permission="basic",
         guideline="fetch_page scrapes a web page server-side via Ollama Cloud — for reading page content, not direct requests.",
     ),
     ToolSpec(
@@ -464,34 +479,34 @@ TOOLS: list[ToolSpec] = [
                     "    body: Optional request body (string). For JSON bodies, pass a JSON string and set Content-Type: application/json in headers.\n"
                     "    timeout: Timeout in seconds (default 30, clamped to 5-120).\n\n"
                     "Returns: 'HTTP <status>\\nURL: <final>\\nHeaders: {...}\\n\\n<body truncated to 4000 chars>'.",
-        permission="cowork",
+        permission="ask",
         guideline="http_request makes direct HTTP requests from the container's network, not the user's browser.",
     ),
     ToolSpec(
         fn=_workspace_list, name="workspace_list",
         summary="List files and directories in the workspace.",
         description="List files and directories in the workspace.",
-        permission="chat",
+        permission="basic",
     ),
     ToolSpec(
         fn=_workspace_read, name="workspace_read",
         summary="Read a file from the workspace.",
         description="Read a file from the workspace.",
-        permission="chat",
+        permission="basic",
         guideline="Use workspace_list / workspace_read to inspect files in the workspace.",
     ),
     ToolSpec(
         fn=_workspace_write, name="workspace_write",
         summary="Write content to a file in the workspace (Cowork Full).",
         description="Write content to a file in the workspace (Cowork mode only).",
-        permission="full",
+        permission="dangerous",
         guideline="Use workspace_write to create or overwrite files in the workspace.",
     ),
     ToolSpec(
         fn=_workspace_exec, name="workspace_exec",
         summary="Run a shell command in the workspace (Cowork Full).",
         description="Run a shell command in the workspace (Cowork mode only).",
-        permission="full",
+        permission="dangerous",
         guideline="Use workspace_exec to run shell commands in the workspace; prefer read tools first.",
     ),
     ToolSpec(
@@ -505,7 +520,7 @@ TOOLS: list[ToolSpec] = [
                     "    session_id: Optional session to run in. Empty = new isolated session.\n\n"
                     "Example: background_task(goal=\"Research our three competitors' pricing models and "
                     "write a summary\")",
-        permission="chat",
+        permission="basic",
         guideline="Use background_task to delegate a sub-task that runs autonomously while you continue.",
     ),
     ToolSpec(
@@ -527,20 +542,20 @@ TOOLS: list[ToolSpec] = [
                     "    schedule_create(prompt=\"Check inbox\", kind=\"every\", interval=\"30m\")\n"
                     "    schedule_create(prompt=\"Daily standup\", kind=\"cron\", cron=\"0 9 * * *\")\n"
                     "    schedule_create(prompt=\"Remind me in 20m\", kind=\"at\", at=\"20m\")",
-        permission="chat",
+        permission="basic",
         guideline="Use schedule_create to schedule a task for later (one-shot, interval, or cron).",
     ),
     ToolSpec(
         fn=_schedule_list, name="schedule_list",
         summary="List scheduled tasks.",
         description="List all scheduled tasks (cron jobs). Returns each task's ID, name, kind, schedule, and next-run status.",
-        permission="chat",
+        permission="basic",
     ),
     ToolSpec(
         fn=_schedule_remove, name="schedule_remove",
         summary="Remove a scheduled task by ID.",
         description="Remove a scheduled task by its ID. Use schedule_list first to find the ID.",
-        permission="chat",
+        permission="basic",
     ),
     ToolSpec(
         fn=_skill_propose, name="skill_propose",
@@ -572,7 +587,7 @@ TOOLS: list[ToolSpec] = [
                     "(same as calling vault_request yourself).\n\n"
                     "If you're proposing a change to an existing skill (same name), it's reviewed as a "
                     "diff against the current approved version.",
-        permission="cowork",
+        permission="ask",
         guideline="When you need a capability you don't have, write it as a skill via skill_propose "
                   "rather than trying to fake it inline — a pure workflow/procedure can be a prompt-only "
                   "skill, a new capability needs code. After proposing, tell the user a skill is "
@@ -585,7 +600,7 @@ TOOLS: list[ToolSpec] = [
                     "and recently rejected (with the human's reason, if given). Use this to check "
                     "what you already built before proposing a duplicate, or to see why a proposal "
                     "was rejected so you can revise it.",
-        permission="chat",
+        permission="basic",
     ),
     ToolSpec(
         fn=_skill_configure, name="skill_configure",
@@ -597,14 +612,14 @@ TOOLS: list[ToolSpec] = [
                     "    name: The skill's name.\n"
                     "    key: The config option's declared name.\n"
                     "    value: The value to set.",
-        permission="chat",
+        permission="basic",
     ),
     ToolSpec(
         fn=_skill_read, name="skill_read",
         summary="Read the source of one of your own active skills.",
         description="Read the full source (SKILL.md and/or skill.py) of an active (approved) skill by "
                     "name. Useful for reviewing or revising your own past work before proposing an update.",
-        permission="chat",
+        permission="basic",
     ),
     ToolSpec(
         fn=_vault_request, name="vault_request",
@@ -616,7 +631,7 @@ TOOLS: list[ToolSpec] = [
                     "Args:\n"
                     "    name: The vault key name the skill will fetch, e.g. 'RESEND_API_KEY'.\n"
                     "    reason: A short, human-readable explanation of what it's for.",
-        permission="cowork",
+        permission="ask",
         guideline="Never ask the user to paste a secret value into chat — always use vault_request so "
                   "it goes through the vault, not the conversation log.",
     ),
@@ -626,7 +641,7 @@ TOOLS: list[ToolSpec] = [
         description="Remember a fact for future conversations (e.g. 'user's city is Austin, TX' or "
                     "'user prefers metric units'). Facts are shown to you in every future system "
                     "prompt. Use for durable context, not one-off task state.",
-        permission="chat",
+        permission="basic",
     ),
     ToolSpec(
         fn=_browser_open, name="browser_open",
@@ -634,7 +649,7 @@ TOOLS: list[ToolSpec] = [
         description="Navigate the shared browser session to a URL. The browser is visible to the "
                     "user in a live panel — they can watch you drive it and take control at any time. "
                     "State (cookies, tabs, scroll position) persists across calls within this chat.",
-        permission="cowork",
+        permission="ask",
         guideline="The browser is supervised — the user can see and take over what you do in it. "
                   "Use it for things that need real interaction (login flows, complex pages), not as "
                   "a substitute for web_search/fetch_page on ordinary read-only lookups.",
@@ -643,27 +658,27 @@ TOOLS: list[ToolSpec] = [
         fn=_browser_click, name="browser_click",
         summary="Click an element in the browser by CSS selector.",
         description="Click an element in the current browser page by CSS selector.",
-        permission="cowork",
+        permission="ask",
     ),
     ToolSpec(
         fn=_browser_type, name="browser_type",
         summary="Type text into a browser form field by CSS selector.",
         description="Clear and fill a form field in the current browser page by CSS selector.\n\n"
                     "Args:\n    selector: CSS selector.\n    text: Text to type.",
-        permission="cowork",
+        permission="ask",
     ),
     ToolSpec(
         fn=_browser_read, name="browser_read",
         summary="Read the current browser page's visible text content.",
         description="Get agent-readable text content of the page currently open in the browser.",
-        permission="cowork",
+        permission="ask",
     ),
     ToolSpec(
         fn=_browser_screenshot, name="browser_screenshot",
         summary="Take a screenshot of the current browser page and show it inline.",
         description="Capture a screenshot of the current browser page and render it inline in chat "
                     "for the user (via render_artifact).",
-        permission="cowork",
+        permission="ask",
     ),
     ToolSpec(
         fn=_render_artifact, name="render_artifact",
@@ -677,7 +692,7 @@ TOOLS: list[ToolSpec] = [
                     "code block, not rendered as a diagram.\n"
                     "    content: The full content — for 'html', a complete document.\n"
                     "    title: Optional short label shown above the preview.",
-        permission="chat",
+        permission="basic",
         guideline="Use render_artifact to show the user a preview of something you built (e.g. an "
                   "HTML digest) rather than just describing it in text.",
     ),
@@ -692,11 +707,11 @@ from cortex.tools.spec import (
     tool_manifest as _spec_manifest,
 )
 
-def get_builtin_specs(mode: str = "chat") -> list[ToolSpec]:
+def get_builtin_specs(mode: str = "basic") -> list[ToolSpec]:
     return _spec_get_specs(TOOLS, mode)
 
-def get_builtin_tools(mode: str = "chat") -> list:
+def get_builtin_tools(mode: str = "basic") -> list:
     return _spec_get_tools(TOOLS, mode)
 
-def tool_manifest(mode: str = "chat") -> list[dict]:
+def tool_manifest(mode: str = "basic") -> list[dict]:
     return _spec_manifest(TOOLS, mode)

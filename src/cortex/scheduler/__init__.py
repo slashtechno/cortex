@@ -270,7 +270,11 @@ class Scheduler:
         session_id = task.get("session_id", "")
         prompt = task.get("prompt", "")
         user = task.get("user", "default")
-        mode = task.get("mode", "cowork-full")
+        # schedule_create always sets mode explicitly ("dangerous" -- see
+        # agent/tools.py's _schedule_create); this fallback is only for
+        # anomalous/legacy task records with no mode field at all, and
+        # fails safe rather than silently inheriting the permissive default.
+        mode = task.get("mode", "basic")
 
         record = {
             "id": uuid.uuid4().hex[:12],

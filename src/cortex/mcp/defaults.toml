@@ -7,11 +7,11 @@ type = "http"
 url = "https://mcp.exa.ai/mcp"
 description = "Exa web search — search the web and fetch page content"
 secrets = []
-permission = "chat"
+permission = "basic"
 
 [server.deepwiki]
 type = "http"
 url = "https://mcp.deepwiki.com/mcp"
 description = "DeepWiki — ask questions about any public GitHub repository"
 secrets = []
-permission = "chat"
+permission = "basic"
