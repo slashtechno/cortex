@@ -9,7 +9,8 @@ from fastapi import Request, Depends
 from fastapi.responses import HTMLResponse, RedirectResponse, StreamingResponse
 
 from cortex.agent import (get_event_queue, remove_event_queue,
-                          list_ollama_models, get_model_context_length)
+                          list_ollama_models, get_model_context_length,
+                          get_model_capabilities)
 from cortex.agent.messages import load_thread_messages
 from cortex.memory import (list_sessions, create_session, rename_session,
                            delete_session, get_session, get_session_events,
@@ -29,6 +30,25 @@ def make_router():
     r = __import__('fastapi').APIRouter()
 
     # ── Helpers ──────────────────────────────────────────────────────────────
+
+    def _model_option_html(model_id: str, selected: bool) -> str:
+        """Model <option> with capability badges (vision, context length)."""
+        caps = get_model_capabilities(model_id)
+        label = h(model_id)
+        badges = []
+        if caps.get("vision"):
+            badges.append("📷")
+        ctx = caps.get("context_length")
+        if ctx:
+            if ctx >= 1_000_000:
+                badges.append("1M")
+            elif ctx >= 128_000:
+                badges.append(f"{ctx // 1000}K")
+            else:
+                badges.append(f"{ctx // 1000}K")
+        badge_str = f" {' '.join(badges)}" if badges else ""
+        title = f"Vision: {caps.get('vision', False)} | Context: {ctx or '?'} | Thinking: {caps.get('supports_thinking', False)}"
+        return f'<option value="{h(model_id)}"{" selected" if selected else ""} title="{h(title)}">{label}{badge_str}</option>'
 
     def _session_item_html(sid: str, title: str, rel: str, active: bool) -> str:
         """Sidebar session row. Extracted so chat_page and chat_rename can't drift."""
@@ -108,12 +128,12 @@ def make_router():
         model_name = (session_id and get_session(user, session_id) and
                       get_session_model(user, session_id)) or default_model
 
-        # Model picker
+        # Model picker with capability badges
         available = list_ollama_models()
         if model_name not in available:
             available = sorted(set([model_name, *available]))
         model_opts = "".join(
-            f'<option value="{h(m)}"{" selected" if m == model_name else ""}>{h(m)}</option>'
+            _model_option_html(m, m == model_name)
             for m in available
         )
 
@@ -409,6 +429,40 @@ def make_router():
         session_id = request.cookies.get("session_id", "default")
         if capability:
             approvals.approve(session_id, capability)
+
+        # Auto-resume: if the agent was blocked waiting for this approval,
+        # re-send the last user message so it retries the tool call.
+        # We detect "was blocked" by checking if the most recent tool
+        # message contains the "Waiting for the user to approve" sentinel
+        # that _ask_once_gate returns (the LLM paraphrases it in its own
+        # response, so we check the tool result, not the assistant text).
+        if session_id and capability:
+            try:
+                from cortex.agent.checkpointer import JsonCheckpointer
+                cp = JsonCheckpointer()
+                config = {"configurable": {"thread_id": session_id, "checkpoint_ns": ""}}
+                tup = cp.get_tuple(config)
+                if tup is not None:
+                    msgs = tup.checkpoint.get("channel_values", {}).get("messages", []) or []
+                    last_user_text = None
+                    was_blocked = False
+                    for m in reversed(msgs):
+                        from langchain_core.messages import HumanMessage, ToolMessage
+                        if isinstance(m, ToolMessage) and "Waiting for the user to approve" in (m.content or ""):
+                            was_blocked = True
+                        elif isinstance(m, HumanMessage) and was_blocked:
+                            last_user_text = m.content
+                            break
+                    if was_blocked and last_user_text:
+                        from cortex.web.templates import h as _h
+                        safe_text = _h(last_user_text)
+                        return HTMLResponse(f"""<form hx-post="/chat/send" hx-target=".messages-list"
+                              hx-swap="beforeend" hx-trigger="load" style="display:none">
+                            <input type="hidden" name="text" value="{safe_text}">
+                        </form>""")
+            except Exception:
+                pass
+
         return HTMLResponse("")
 
     @r.post("/chat/deny-capability")

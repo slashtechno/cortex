@@ -16,6 +16,12 @@ max_tokens = 65536
 [auth]
 session_ttl_minutes = 1440
 
+# Default tool-access tier for new sessions (basic | ask | dangerous).
+# "basic" is the safest default — read-only tools only.
+# "ask" adds browser + workspace tools with per-item approval banners.
+# "dangerous" is full trust with no per-item friction.
+default_mode = "basic"
+
 [agent]
 loop_interval_seconds = 5
 max_tool_retries = 3

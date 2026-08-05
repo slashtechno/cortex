@@ -3,7 +3,7 @@
 from fastapi import Request, Depends
 from fastapi.responses import HTMLResponse, RedirectResponse
 
-from cortex.agent import list_ollama_models, get_model_context_length, output_token_tiers
+from cortex.agent import list_ollama_models, get_model_context_length, output_token_tiers, get_model_capabilities
 from cortex.auth import verify as verify_password, init as auth_init
 from cortex.config import load as load_config, save as save_config
 from cortex import kernel_client
@@ -17,6 +17,27 @@ def _fmt_token(t: int) -> str:
     if t >= 1024:
         return f"{t // 1024}K ({t:,})"
     return str(t)
+
+
+def _model_option_html(model_id: str, selected: bool) -> str:
+    """Model <option> with capability badges (vision, context length)."""
+    from cortex.web.templates import h
+    caps = get_model_capabilities(model_id)
+    label = h(model_id)
+    badges = []
+    if caps.get("vision"):
+        badges.append("📷")
+    ctx = caps.get("context_length")
+    if ctx:
+        if ctx >= 1_000_000:
+            badges.append("1M")
+        elif ctx >= 128_000:
+            badges.append(f"{ctx // 1000}K")
+        else:
+            badges.append(f"{ctx // 1000}K")
+    badge_str = f" {' '.join(badges)}" if badges else ""
+    title = f"Vision: {caps.get('vision', False)} | Context: {ctx or '?'} | Thinking: {caps.get('supports_thinking', False)}"
+    return f'<option value="{h(model_id)}"{" selected" if selected else ""} title="{h(title)}">{label}{badge_str}</option>'
 
 
 def make_router():
@@ -63,7 +84,7 @@ def make_router():
         if model_name not in available:
             available = sorted(set([model_name, *available]))
         model_opts = "".join(
-            f'<option value="{h(m)}"{" selected" if m == model_name else ""}>{h(m)}</option>'
+            _model_option_html(m, m == model_name)
             for m in available
         )
         thinking_opts = "".join(
@@ -115,6 +136,25 @@ def make_router():
                             <select name="max_tokens">{token_opts}</select>
                             <p style="font-size:11px;color:var(--text-muted);margin:6px 0 0">
                                 Output cap per response. Distinct from context window.
+                            </p>
+                        </div>
+                        <button type="submit" class="btn btn-primary">Save</button>
+                    </form>
+                </div>
+            </div>
+            <div class="page-section">
+                <h2>Defaults</h2>
+                <div class="card-box" style="max-width:520px;margin:0 auto">
+                    <form hx-post="/settings/defaults" hx-target="body" hx-swap="outerHTML">
+                        <div class="form-control">
+                            <label>Default mode for new sessions</label>
+                            <select name="default_mode">
+                                <option value="basic"{" selected" if config.get("auth", {}).get("default_mode", "basic") == "basic" else ""}>Basic — read-only tools</option>
+                                <option value="ask"{" selected" if config.get("auth", {}).get("default_mode") == "ask" else ""}>Ask — browser + workspace with approval</option>
+                                <option value="dangerous"{" selected" if config.get("auth", {}).get("default_mode") == "dangerous" else ""}>Dangerous — full trust, no approval</option>
+                            </select>
+                            <p style="font-size:11px;color:var(--text-muted);margin:6px 0 0">
+                                New sessions start in this tier. Existing sessions keep their current tier.
                             </p>
                         </div>
                         <button type="submit" class="btn btn-primary">Save</button>
@@ -183,6 +223,15 @@ def make_router():
             config["model"]["max_tokens"] = mt
         except (TypeError, ValueError):
             config["model"]["max_tokens"] = 65536
+        save_config(config)
+        return RedirectResponse("/settings", status_code=303)
+
+    @r.post("/settings/defaults")
+    async def settings_defaults(request: Request, user: str = Depends(require_user)):
+        form = await request.form()
+        config = load_config()
+        config.setdefault("auth", {})
+        config["auth"]["default_mode"] = form.get("default_mode", "basic")
         save_config(config)
         return RedirectResponse("/settings", status_code=303)
 

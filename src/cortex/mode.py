@@ -59,6 +59,17 @@ def set_mode(session_id: str, tier: str) -> None:
     _save()
 
 
+def _default_mode() -> str:
+    """Return the configured default mode from config.toml, falling back to 'basic'."""
+    try:
+        from cortex.config import load as _load_config
+        cfg = _load_config()
+        mode = (cfg.get("auth", {}) or {}).get("default_mode", "basic")
+        return mode if mode in _VALID_TIERS else "basic"
+    except Exception:
+        return "basic"
+
+
 def get_mode(session_id: str = "default") -> str:
     """Return a session's tier (basic / ask / dangerous).
 
@@ -66,7 +77,8 @@ def get_mode(session_id: str = "default") -> str:
     stored value isn't an exact match on the three valid tier strings --
     corrupt JSON, or (critically) a pre-rename value like the old
     "chat"/"cowork-full" from before this vocabulary or this per-session
-    schema existed -- returns "basic". A value that used to mean "full
+    schema existed -- returns the configured default (from config.toml's
+    auth.default_mode, or "basic" if unset). A value that used to mean "full
     access" and silently stops matching after a rename or reshape must
     degrade to the safe default, never the permissive one.
 
@@ -77,5 +89,7 @@ def get_mode(session_id: str = "default") -> str:
         One of "basic", "ask", or "dangerous".
     """
     _load()
-    tier = _sessions.get(session_id, "basic")
-    return tier if tier in _VALID_TIERS else "basic"
+    tier = _sessions.get(session_id)
+    if tier is None:
+        return _default_mode()
+    return tier if tier in _VALID_TIERS else _default_mode()

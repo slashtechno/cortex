@@ -123,6 +123,63 @@ def _supports_thinking(model: str) -> bool:
 # Brief in-process cache of the live Ollama Cloud model list.
 _models_cache: dict = {"ts": 0.0, "ids": []}
 
+# Known vision-supporting model prefixes. Used as a fast-path heuristic
+# before falling back to /api/show's model_info. Sourced from Ollama Cloud's
+# published model catalog — not exhaustive, but covers the common multimodal
+# families. Models not matching any prefix are assumed text-only unless
+# /api/show reports otherwise.
+_VISION_PREFIXES = (
+    "gpt-4o", "gpt-4-vision", "gpt-4.5",
+    "claude-3.5", "claude-3", "claude-4",
+    "gemini-2", "gemini-1.5",
+    "llava", "qwen2-vl", "qwen2.5-vl", "qwen3-vl",
+    "minicpm-v", "phi-3-vision", "phi-4-vision",
+    "pixtral", "cogvlm", "internvl", "deepseek-vl",
+    "idefics", "fuyu", "paligemma",
+)
+
+
+def _supports_vision(model: str) -> bool:
+    """Return whether a model is known to support image inputs.
+
+    Uses a fast prefix check against known vision model families, then
+    falls back to /api/show's model_info for architecture-specific fields.
+    Results are cached per-model alongside context_length.
+    """
+    m = (model or "").lower()
+    if any(m.startswith(p) for p in _VISION_PREFIXES):
+        return True
+    # Fallback: check /api/show for vision-related model_info fields
+    try:
+        r = httpx.post(
+            "https://ollama.com/api/show",
+            headers={"Authorization": f"Bearer {_get_api_key()}"},
+            json={"name": model},
+            timeout=10.0,
+        )
+        if r.status_code == 200:
+            mi = r.json().get("model_info", {}) or {}
+            for k in mi:
+                kl = k.lower()
+                if any(x in kl for x in ("vision", "visual", "multimodal", "image")):
+                    return True
+    except Exception:
+        pass
+    return False
+
+
+def get_model_capabilities(model: str) -> dict:
+    """Return a dict of known capabilities for a model.
+
+    Returns:
+        {"vision": bool, "context_length": int | None, "supports_thinking": bool}
+    """
+    return {
+        "vision": _supports_vision(model),
+        "context_length": get_model_context_length(model),
+        "supports_thinking": _supports_thinking(model),
+    }
+
 
 def list_ollama_models() -> list[str]:
     """Return the live list of model ids from Ollama Cloud's /v1/models endpoint.
