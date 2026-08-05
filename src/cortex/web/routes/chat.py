@@ -56,28 +56,15 @@ def make_router():
         """Sidebar session row. Extracted so chat_page and chat_rename can't drift."""
         sid, title = h(sid), h(title)
         active_cls = "active" if active else ""
-        # A real <a> (not an onclick div) so hx-boost intercepts the click and
-        # swaps just the body instead of a full page reload -- matching the top
-        # nav. The anchor WRAPS the title text (rather than being an empty
-        # absolutely-positioned overlay) so it stays clickable even if app.css
-        # hasn't loaded yet -- a plain <a> with text is a click target with no
-        # CSS at all. The rename/delete forms are siblings, since forms can't
-        # be nested inside an <a>.
+        # Stretched link: the anchor wraps the title text (clickable even
+        # without CSS) and is absolutely-positioned to fill the whole row via
+        # .session-link in app.css. Action buttons are z-indexed above it.
         return f"""<div class="session-item {active_cls}" id="session-{sid}">
             <a class="session-link" href="/chat?session={sid}">
                 <div class="session-title-edit" id="title-{sid}">
                     <div class="title">{title}</div>
                 </div>
             </a>
-            <form id="rename-form-{sid}" class="d-none" hx-post="/chat/rename"
-                  hx-target="#session-{sid}" hx-swap="outerHTML">
-                <input type="hidden" name="session_id" value="{sid}">
-                <input type="text" name="title" value="{title}" autofocus
-                    style="width:100%;padding:2px 4px;font-size:13px;background:var(--bg-primary);
-                           color:var(--text-primary);border:1px solid var(--border);border-radius:4px"
-                    onkeydown="if(event.key==='Enter'){{this.form.requestSubmit();}}
-                               if(event.key==='Escape'){{hideRenameForm('{sid}');}}">
-            </form>
             <div class="session-item-actions">
                 <span class="meta">{rel}</span>
                 <button type="button" class="btn-icon-session" title="Rename"
@@ -88,6 +75,15 @@ def make_router():
                     <button type="submit" class="btn-icon-session" title="Delete session">{icon('x')}</button>
                 </form>
             </div>
+            <form id="rename-form-{sid}" class="d-none" hx-post="/chat/rename"
+                  hx-target="#session-{sid}" hx-swap="outerHTML">
+                <input type="hidden" name="session_id" value="{sid}">
+                <input type="text" name="title" value="{title}" autofocus
+                    style="width:100%;padding:2px 4px;font-size:13px;background:var(--bg-primary);
+                           color:var(--text-primary);border:1px solid var(--border);border-radius:4px"
+                    onkeydown="if(event.key==='Enter'){{this.form.requestSubmit();}}
+                               if(event.key==='Escape'){{hideRenameForm('{sid}');}}">
+            </form>
         </div>"""
 
     def _mode_pill_html(current_mode: str) -> str:
@@ -195,9 +191,24 @@ def make_router():
                 elif role == "error":
                     messages_html += message(m.get("content", ""), role="error")
                 elif role == "tool":
-                    messages_html += tool_call(m.get("tool_name", "tool"), status="done",
-                                               args=m.get("args", {}), result=m.get("result", ""),
-                                               duration=m.get("duration"))
+                    result = m.get("result", "")
+                    if isinstance(result, str) and result.startswith("ARTIFACT:"):
+                        from cortex.agent.artifacts import get as _get_artifact
+                        from cortex.web.components import artifact_card
+                        aid = result.split(":", 1)[1].split(" ", 1)[0]
+                        art = _get_artifact(aid)
+                        if art:
+                            messages_html += artifact_card(art["kind"], art["content"],
+                                                           title=art.get("title", ""),
+                                                           uid=m.get("tool_name"))
+                        else:
+                            messages_html += tool_call(m.get("tool_name", "tool"), status="done",
+                                                       args=m.get("args", {}), result=result,
+                                                       duration=m.get("duration"))
+                    else:
+                        messages_html += tool_call(m.get("tool_name", "tool"), status="done",
+                                                   args=m.get("args", {}), result=result,
+                                                   duration=m.get("duration"))
         if not messages_html:
             messages_html = empty("Send a message to start", "chat-dots")
 

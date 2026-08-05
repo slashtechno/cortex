@@ -24,6 +24,9 @@ from langchain_core.tools import StructuredTool
 _current_session: contextvars.ContextVar[str] = contextvars.ContextVar(
     "cortex_current_session", default="default"
 )
+_current_model: contextvars.ContextVar[str] = contextvars.ContextVar(
+    "cortex_current_model", default=""
+)
 
 
 def set_current_session(session_id: str):
@@ -43,6 +46,23 @@ def get_current_session() -> str:
     startup or testing).
     """
     return _current_session.get()
+
+
+def set_current_model(model: str):
+    """Bind the current agent turn's model id to this context.
+
+    Set once per turn in _process_message; read by tools that need
+    to know the model's capabilities (e.g. browser_screenshot).
+    """
+    return _current_model.set(model)
+
+
+def get_current_model() -> str:
+    """Return the model id driving the current agent turn.
+
+    Falls back to "" if no turn is active.
+    """
+    return _current_model.get()
 
 
 @dataclass(frozen=True)

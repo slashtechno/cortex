@@ -35,7 +35,7 @@ from cortex.memory import (
     touch_session,
 )
 from cortex.agent.checkpointer import JsonCheckpointer
-from cortex.tools.spec import ToolSpec, set_current_session
+from cortex.tools.spec import ToolSpec, set_current_session, set_current_model
 from cortex.agent.tools import get_builtin_specs, get_builtin_tools
 from cortex.agent.mcp import load_mcp_tools
 # Imported lazily inside _process_message, not at module level: cortex.skills.registry
@@ -557,6 +557,7 @@ class AgentLoop:
             from cortex.memory import get_session_model
             model_choice = get_session_model(user, session_id)
         model = _build_model(model_choice, session_id=session_id)
+        set_current_model(model_choice or "")
         instructions = _build_system_prompt(mode, specs, skill_guidance)
 
         agent = create_agent(
