@@ -16,6 +16,7 @@ approvals).
 
 import asyncio
 import os
+import re
 from pathlib import Path
 
 import httpx
@@ -26,7 +27,27 @@ _WORKSPACE = Path(os.environ.get("SANDBOX_WORKSPACE", "/workspace"))
 _KERNEL_PROXY_HOST = os.environ.get("KERNEL_PROXY_HOST", "kernel")
 _KERNEL_PROXY_PORT = os.environ.get("KERNEL_PROXY_PORT", "8102")
 
+# Session ids are our own uuid4().hex[:12] or the literal "default" -- never
+# accept anything else here. It gets interpolated into a proxy URL's
+# userinfo (http://{session_id}@kernel:8102): a plain host:port pair on
+# either side of that "@" still resolves to kernel (urllib parses on the
+# *last* "@"), so this isn't a proxy-redirect vector, but a permissive
+# charset could still corrupt the Basic-Auth encoding or attribute a
+# request to the wrong session. Reject anything outside this shape instead
+# of guessing what it should have meant.
+_SESSION_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+
 app = FastAPI()
+
+
+def _proxy_url(session_id: str) -> str:
+    """Build the kernel CONNECT-proxy URL. Always returns a proxy -- there is
+    no "unproxied" code path here, so a missing/malformed session id can
+    only ever fall back to kernel's own `default` session (its most
+    restrictive mode, see egress_state.py), never skip the proxy outright."""
+    if not session_id or not _SESSION_ID_RE.match(session_id):
+        session_id = "default"
+    return f"http://{session_id}@{_KERNEL_PROXY_HOST}:{_KERNEL_PROXY_PORT}"
 
 
 class ExecRequest(BaseModel):
@@ -45,10 +66,9 @@ async def exec_command(req: ExecRequest) -> dict:
     cwd.mkdir(parents=True, exist_ok=True)
 
     env = dict(os.environ)
-    if req.session_id:
-        proxy = f"http://{req.session_id}@kernel:8102"
-        env["HTTPS_PROXY"] = proxy
-        env["HTTP_PROXY"] = proxy
+    proxy = _proxy_url(req.session_id)
+    env["HTTPS_PROXY"] = proxy
+    env["HTTP_PROXY"] = proxy
 
     try:
         proc = await asyncio.create_subprocess_shell(
@@ -87,7 +107,7 @@ async def fetch(req: FetchRequest) -> dict:
     `cortex`) so an agent-chosen URL is gated the same structural way
     `workspace_exec` is: this container has no route out except through
     kernel's CONNECT proxy, so there's no env var to skip."""
-    proxy = f"http://{req.session_id}@{_KERNEL_PROXY_HOST}:{_KERNEL_PROXY_PORT}" if req.session_id else None
+    proxy = _proxy_url(req.session_id)
     try:
         async with httpx.AsyncClient(timeout=req.timeout, follow_redirects=True, proxy=proxy) as client:
             resp = await client.request(req.method.upper(), req.url, headers=req.headers,
