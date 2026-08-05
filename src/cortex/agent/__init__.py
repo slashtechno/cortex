@@ -507,15 +507,25 @@ async def _drain_astream_events(agent, current_text: str, config: dict,
         elif evt == "on_tool_end":
             run_id = event.get("run_id") or name
             tool_output = data.get("output", "")
-            out_str = str(tool_output)[:500] if tool_output else "(no output)"
+            # astream_events v2 hands on_tool_end a ToolMessage object, not a
+            # plain string -- str(tool_output) is its repr
+            # ("content='...' name='...' tool_call_id='...'"), which never
+            # starts with "ARTIFACT:" even when the actual return value does.
+            # Unwrap .content (what load_thread_messages reads from the same
+            # ToolMessage via the checkpoint) so the live view and a reload
+            # agree on what the tool actually returned -- without this, every
+            # artifact (render_artifact, browser_screenshot) rendered as a
+            # generic tool-call card showing the repr instead of the image.
+            tool_content = getattr(tool_output, "content", tool_output)
+            out_str = str(tool_content)[:500] if tool_content else "(no output)"
             started = tool_ts.pop(run_id, None)
             dur = (time.monotonic() - started) if started else None
             args = tool_args.pop(run_id, {})
             # Extract any embedded ARTIFACT: reference so the stored
             # tool result is a clean marker (not raw HTML with a comment).
             stored_result = out_str
-            if "<!-- ARTIFACT:" in str(tool_output):
-                m = re.search(r'<!-- ARTIFACT:([^ ]+)', str(tool_output))
+            if "<!-- ARTIFACT:" in str(tool_content):
+                m = re.search(r'<!-- ARTIFACT:([^ ]+)', str(tool_content))
                 if m:
                     stored_result = f"ARTIFACT:{m.group(1)}"
             append_session_event(user, session_id, {
@@ -525,8 +535,8 @@ async def _drain_astream_events(agent, current_text: str, config: dict,
                 "ts": datetime.now(timezone.utc).isoformat(),
             })
             rendered_artifact = None
-            if str(tool_output).startswith("ARTIFACT:"):
-                artifact_id = str(tool_output).split(":", 1)[1].split(" ", 1)[0]
+            if str(tool_content).startswith("ARTIFACT:"):
+                artifact_id = str(tool_content).split(":", 1)[1].split(" ", 1)[0]
                 artifact = _get_artifact(artifact_id)
                 if artifact:
                     rendered_artifact = _artifact_card(

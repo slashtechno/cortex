@@ -167,14 +167,30 @@ def make_router():
         """SSE-connect fragment for an active run. Used both when a message is
         first sent (chat_send) and when reconnecting to a run already in
         progress (chat_reconnect, called by app.js off the /chat/status poll)
-        -- one definition means the two paths can't drift apart."""
+        -- one definition means the two paths can't drift apart.
+
+        The tool_start/tool_end sub-divs are NOT nested inside anything that
+        gets replaced on "done" -- they used to be children of a wrapper with
+        sse-swap="done" hx-swap="outerHTML", so every tool card a run
+        rendered (loading cards, done cards, and anything OOB-swapped into
+        them like artifact_card()) was silently deleted the instant the run
+        finished, live, with no reload. "done" now only OOB-replaces
+        #run-status-<stream_id> (the thinking indicator + streamed text),
+        leaving already-rendered tool cards permanently in place -- the
+        sse-swap="done" div itself just triggers htmx to process that OOB
+        payload; hx-swap="none" means it has no swap target of its own.
+        """
+        sid = h(stream_id)
         return f"""<div hx-ext="sse"
-            sse-connect="/chat/stream?stream_id={h(stream_id)}"
-            sse-swap="done" hx-swap="outerHTML" sse-close="done">
+            sse-connect="/chat/stream?stream_id={sid}"
+            sse-close="done">
             <div sse-swap="tool_start" hx-swap="beforeend"></div>
             <div sse-swap="tool_end" hx-swap="beforeend"></div>
-            <div class="thinking-indicator">{icon('arrow-repeat')} Cortex is working…</div>
-            <div id="response-stream" sse-swap="response_chunk" hx-swap="beforeend"></div>
+            <div sse-swap="done" hx-swap="none"></div>
+            <div id="run-status-{sid}">
+                <div class="thinking-indicator">{icon('arrow-repeat')} Cortex is working…</div>
+                <div sse-swap="response_chunk" hx-swap="beforeend"></div>
+            </div>
         </div>"""
 
     def _chat_shell_html(user: str, session_id: str, title: str, brand_line: str,
@@ -422,9 +438,15 @@ def make_router():
                         aid = result.split(":", 1)[1].split(" ", 1)[0]
                         art = _get_artifact(aid)
                         if art:
+                            # No uid here -- uid triggers hx-swap-oob="outerHTML"
+                            # in artifact_card(), which is only correct when
+                            # replacing an existing live "loading" card during
+                            # an SSE run. On a plain page load there's nothing
+                            # to swap into, so htmx would silently discard the
+                            # element entirely -- the artifact would never
+                            # render at all on reload.
                             messages_html += artifact_card(art["kind"], art["content"],
-                                                           title=art.get("title", ""),
-                                                           uid=m.get("tool_name"))
+                                                           title=art.get("title", ""))
                         else:
                             messages_html += tool_call(m.get("tool_name", "tool"), status="done",
                                                        args=m.get("args", {}), result=result,
@@ -788,7 +810,12 @@ def make_router():
                     # this refactor is about eliminating.
                     html = message(payload["text"], role=payload.get("role", "assistant"),
                                   ts=datetime.now(timezone.utc).isoformat())
-                    yield f"event: done\ndata: {html.replace(chr(10), '')}\n\n"
+                    # OOB-replace only #run-status-<stream_id> (thinking
+                    # indicator + streamed text), not the whole SSE wrapper --
+                    # see _stream_div_html's docstring for why that used to
+                    # delete every tool card the run had rendered.
+                    oob = f'<div id="run-status-{h(stream_id)}" hx-swap-oob="outerHTML">{html}</div>'
+                    yield f"event: done\ndata: {oob.replace(chr(10), '')}\n\n"
                     break
                 elif event_type == "tool_start":
                     yield f"event: tool_start\ndata: {payload.replace(chr(10), '')}\n\n"
