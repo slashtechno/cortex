@@ -25,6 +25,7 @@ from cortex.memory import get_facts
 from cortex.web.templates import layout, h, _MODE_ACTIVE_CSS, _MODE_HOVER_CSS
 from cortex.web.components import message, empty, tool_call, relative_time, icon
 from cortex.web.routes.deps import require_user, get_agent
+from cortex import kernel_client
 
 
 def make_router():
