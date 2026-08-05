@@ -209,3 +209,15 @@ document.addEventListener('keydown', function(e) {
         body: JSON.stringify({ session_id: sessionId, type: 'key', key: e.key })
     });
 });
+
+// ── Steering / agent status bar ───────────────────────────────────────────────
+
+// Stop the running agent for this session
+function stopAgent() {
+    var sessionId = (document.cookie.match(/session_id=([^;]+)/) || [])[1] || 'default';
+    fetch('/chat/stop', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: 'session_id=' + encodeURIComponent(sessionId)
+    });
+}

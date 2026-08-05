@@ -681,16 +681,18 @@ async def _browser_screenshot() -> str:
     except Exception as e:
         return f"Error: {e}"
     b64 = base64.b64encode(png_bytes).decode()
-    html = f'<img src="data:image/png;base64,{b64}" style="max-width:100%;display:block">'
-    artifact_id = store("html", html, title="Browser screenshot")
+    img_tag = f'<img src="data:image/png;base64,{b64}" style="max-width:100%;display:block">'
+    # Always store as artifact FIRST so it survives restarts and reloads.
+    # Both vision and non-vision paths need this; the only difference is what
+    # the model sees in its own turn context (data URI for vision models).
+    artifact_id = store("html", img_tag, title="Browser screenshot")
 
-    # If the current model supports vision, return the image as a data URI
-    # so the model can "see" the page content directly. Otherwise return a
-    # text marker and let the UI render the artifact.
     current_model = get_current_model()
     if current_model and _supports_vision(current_model):
-        return f'<img src="data:image/png;base64,{b64}" style="max-width:100%;display:block">'
-    return f"ARTIFACT:{artifact_id} rendered inline in the chat for the user to see."
+        # Vision models: return the data URI so the model can "see" the page.
+        # The user sees the rendered artifact card from the ARTIFACT: stored above.
+        return img_tag
+    return f"ARTIFACT:{artifact_id} screenshot captured. Use browser_navigate to continue."
 
 
 _ARTIFACT_KINDS = {"html", "svg", "markdown", "mermaid"}

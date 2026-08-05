@@ -29,6 +29,20 @@ TOOLS = [
 
 **Task ledger:** `record_task()` is for autonomous runs only (background, scheduled, heartbeat). Ordinary chat does NOT write to it.
 
+## Conversation Model — Multi-day, Interruptible Sessions
+
+Cortex is optimized for long, multi-day autonomous workloads. The conversation model is **not** a simple human-agent-human-agent turn-taking pattern. Both parties can interrupt each other and wait:
+
+```
+human-agent-human-agent<couple hours>-agent-agent-human-human-human-agent-agent
+```
+
+This is implemented via steering (pi-inspired): user messages sent mid-run are queued and injected after the current tool finishes, before the next LLM call. The agent continues from where it was, now responding to the new input — no separate message card, no blocking.
+
+- `_STEERING_QUEUE[session_id]` — pending steer messages (checked at every `tool_end`)
+- `_STOP_FLAGS[session_id]` — True to cancel at next `tool_end` check
+- `_process_message` runs as a `while True` loop; steer injects a new HumanMessage into the next iteration
+
 ## Gotchas
 
 - SSE data must not contain raw newlines — flatten HTML with `.replace("\n", "")`.

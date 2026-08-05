@@ -8,7 +8,7 @@ import httpx
 from fastapi import Request, Depends
 from fastapi.responses import HTMLResponse, StreamingResponse
 
-from cortex.agent import (get_event_queue, has_event_queue,
+from cortex.agent import (get_event_queue, has_event_queue, has_running_agent,
                           list_ollama_models, get_model_context_length,
                           get_model_capabilities)
 from cortex.agent.messages import load_thread_messages
@@ -56,23 +56,24 @@ def make_router():
         """Sidebar session row. Extracted so chat_page and chat_rename can't drift."""
         sid, title = h(sid), h(title)
         active_cls = "active" if active else ""
-        # Stretched link: the anchor wraps the title text (clickable even
-        # without CSS) and is absolutely-positioned to fill the whole row via
-        # .session-link in app.css. Action buttons are z-indexed above it.
-        return f"""<div class="session-item {active_cls}" id="session-{sid}">
-            <a class="session-link" href="/chat?session={sid}">
-                <div class="session-title-edit" id="title-{sid}">
-                    <div class="title">{title}</div>
-                </div>
-            </a>
+        # The whole item is an <a> — hx-boost="true" on <body> intercepts link
+        # clicks and does AJAX navigation automatically, no JS needed. The
+        # title/meta/actions are all inside the anchor, so the entire card is
+        # clickable. hx-boost preserves the swap strategy from the global
+        # setting, targeting <main>.
+        return f"""<a class="session-item {active_cls}" href="/chat?session={sid}" id="session-{sid}">
+            <div class="session-title-edit" id="title-{sid}">
+                <div class="title">{title}</div>
+            </div>
             <div class="session-item-actions">
                 <span class="meta">{rel}</span>
                 <button type="button" class="btn-icon-session" title="Rename"
-                        onclick="showRenameForm('{sid}')">{icon('pencil')}</button>
+                        onclick="event.preventDefault(); showRenameForm('{sid}')">{icon('pencil')}</button>
                 <form hx-post="/chat/delete-session" hx-target="#session-{sid}" hx-swap="delete"
                       hx-confirm="Delete this session?" style="display:inline">
                     <input type="hidden" name="session_id" value="{sid}">
-                    <button type="submit" class="btn-icon-session" title="Delete session">{icon('x')}</button>
+                    <button type="submit" class="btn-icon-session" title="Delete session"
+                            onclick="event.stopPropagation()">{icon('x')}</button>
                 </form>
             </div>
             <form id="rename-form-{sid}" class="d-none" hx-post="/chat/rename"
@@ -84,7 +85,7 @@ def make_router():
                     onkeydown="if(event.key==='Enter'){{this.form.requestSubmit();}}
                                if(event.key==='Escape'){{hideRenameForm('{sid}');}}">
             </form>
-        </div>"""
+        </a>"""
 
     def _mode_pill_html(current_mode: str) -> str:
         """Mode toggle pill — used by both chat_page and chat_mode."""
@@ -276,8 +277,13 @@ def make_router():
                 <div id="approval-banner" hx-get="/chat/approval-pending" hx-trigger="load, every 3s"
                      hx-swap="innerHTML"></div>
                 <div class="chat-input">
+                    <div id="agent-status-bar" class="status-bar" style="display:none">
+                        <span class="status-steering-hint">Queued input waiting — agent finishing current task</span>
+                        <button type="button" class="btn btn-stop" onclick="stopAgent()"
+                                title="Stop the running agent">Stop</button>
+                    </div>
                     <form class="input-row" hx-post="/chat/send" hx-target=".messages-list"
-                          hx-swap="beforeend" hx-on::after-request="this.elements['text'].value=''">
+                          hx-swap="beforeend" hx-on::after-request="this.elements['text'].value=''; showAgentStatus(false)">
                         <select name="model" class="model-select" title="Model for this message">
                             {model_opts}
                         </select>
@@ -688,6 +694,23 @@ def make_router():
         except Exception:
             pass
 
+        # If the agent is already running for this session, queue the message
+        # as a follow-up rather than starting a second concurrent run. The
+        # agent loop checks its follow-up queue at run-end and processes any
+        # waiting messages as a new turn. This prevents the human-agent-human-
+        # agent anti-pattern where both parties block each other.
+        from cortex.steering import steer
+        is_running = has_running_agent(session_id)
+        if is_running:
+            steer(session_id, text.strip())
+            # Show the user's message so they see it was queued for steering
+            user_msg_html = message(h(text), role="user",
+                                    ts=datetime.now(timezone.utc).isoformat())
+            waiting_html = f'<div class="thinking-indicator">{icon("arrow-repeat")} Queued — agent will respond shortly…</div>'
+            return HTMLResponse(user_msg_html + waiting_html)
+
+        clear_session_events(user, session_id)
+
         # Start agent in background
         agent = get_agent()
         asyncio.create_task(agent._process_message({
@@ -737,6 +760,41 @@ def make_router():
                     yield f"event: response_chunk\ndata: {payload}\n\n"
 
         return StreamingResponse(gen(), media_type="text/event-stream")
+
+    @r.get("/chat/active")
+    async def chat_active(session_id: str = ""):
+        """Return 'true' if a run is currently active for this session, else 'false'."""
+        if not session_id:
+            return "false"
+        active = has_event_queue(session_id)
+        return "true" if active else "false"
+
+    @r.post("/chat/steer")
+    async def chat_steer(request: Request, user: str = Depends(require_user)):
+        """Inject a mid-run steering message into the running agent's session.
+
+        The message is queued and delivered after the current tool finishes,
+        before the next LLM call — letting the user interrupt and redirect
+        the agent without waiting for the current operation to complete.
+        """
+        form = await request.form()
+        text = form.get("text", "")
+        session_id = request.cookies.get("session_id", "")
+        if not text.strip() or not session_id:
+            return HTMLResponse("")
+        from cortex.steering import steer
+        steer(session_id, text.strip())
+        return HTMLResponse("")
+
+    @r.post("/chat/stop")
+    async def chat_stop(request: Request, user: str = Depends(require_user)):
+        """Force-stop the running agent for this session."""
+        session_id = request.cookies.get("session_id", "")
+        if not session_id:
+            return HTMLResponse("")
+        from cortex.steering import set_stopping
+        set_stopping(session_id)
+        return HTMLResponse("")
 
     return r
 

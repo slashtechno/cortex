@@ -78,6 +78,21 @@ def has_event_queue(stream_id: str) -> bool:
     return stream_id in _event_queues
 
 
+def has_running_agent(session_id: str) -> bool:
+    """Return True if an agent run is currently active for this session.
+
+    Checks whether any event queue key starts with the given session_id prefix.
+    Since queues are keyed by stream_id (which is session-derived), we scan
+    for any queue belonging to this session rather than looking up by
+    stream_id directly.
+    """
+    # stream_ids are derived from session_ids, so we check if any queue key
+    # matches the session_id prefix. The event loop removes the queue on
+    # finally block exit, so this is accurate for running state.
+    prefix = session_id
+    return any(k.startswith(prefix) or k == session_id for k in _event_queues)
+
+
 # Singleton checkpointer (file-backed, shared across runs)
 _checkpointer: JsonCheckpointer | None = None
 
@@ -573,125 +588,147 @@ class AgentLoop:
         # Get SSE event queue for live streaming (unique per run)
         event_queue = get_event_queue(stream_id)
 
-        final_output = ""
-        try:
-            from cortex.web.components import tool_call as _tool_call, artifact_card as _artifact_card
-            from cortex.agent.artifacts import get as _get_artifact
-            tool_ts: dict[str, float] = {}
-            tool_args: dict[str, object] = {}
-            current_run_id = None
-            async for event in agent.astream_events(
-                {"messages": [HumanMessage(content=text)]},
-                config=config,
-                version="v2",
-            ):
-                evt = event["event"]
-                name = event.get("name", "")
-                data = event.get("data", {})
+        # Steering: run as a loop so a queued steer can inject a new turn
+        # without returning. Each iteration is one ReAct turn; after each
+        # tool_end we check the steering queue. Steer injects current_text and
+        # continues the loop; no steer → run ends normally.
+        from cortex.steering import get_steer, is_stopping, clear_stopping
+        current_text = text
+        while True:
+            if is_stopping(session_id):
+                clear_stopping(session_id)
+                raise asyncio.CancelledError("User stopped")
 
-                if evt == "on_tool_start":
-                    # Tool is about to run
-                    run_id = event.get("run_id") or name
-                    tool_input = data.get("input", "")
-                    args = tool_input if isinstance(tool_input, dict) else {"input": str(tool_input)}
-                    tool_ts[run_id] = time.monotonic()
-                    tool_args[run_id] = args
-                    append_session_event(user, session_id, {
-                        "role": "tool_start",
-                        "tool_name": name,
-                        "args": args,
-                        "ts": datetime.now(timezone.utc).isoformat(),
-                    })
-                    await event_queue.put(("tool_start", _tool_call(name, loading=True, uid=run_id)))
-                elif evt == "on_tool_end":
-                    # Tool finished
-                    run_id = event.get("run_id") or name
-                    tool_output = data.get("output", "")
-                    out_str = str(tool_output)[:500] if tool_output else "(no output)"
-                    started = tool_ts.pop(run_id, None)
-                    dur = (time.monotonic() - started) if started else None
-                    args = tool_args.pop(run_id, {})
-                    append_session_event(user, session_id, {
-                        "role": "tool",
-                        "tool_name": name,
-                        "result": out_str,
-                        "ts": datetime.now(timezone.utc).isoformat(),
-                    })
-                    # Any tool's result can trigger inline artifact rendering by
-                    # returning "ARTIFACT:<id> ..." — not just render_artifact
-                    # itself (browser_screenshot uses the same convention).
-                    rendered_artifact = None
-                    if str(tool_output).startswith("ARTIFACT:"):
-                        artifact_id = str(tool_output).split(":", 1)[1].split(" ", 1)[0]
-                        artifact = _get_artifact(artifact_id)
-                        if artifact:
-                            rendered_artifact = _artifact_card(
-                                artifact["kind"], artifact["content"], artifact["title"], uid=run_id)
-                    await event_queue.put(("tool_end", rendered_artifact or _tool_call(
-                        name, status="done", args=args, result=out_str,
-                        duration=dur, uid=run_id)))
-                elif evt == "on_chat_model_stream":
-                    chunk = data.get("chunk")
-                    # A ReAct turn can call the model multiple times (text,
-                    # tool call, text, tool call, ..., final text) before it
-                    # stops -- each is a separate AIMessage with its own
-                    # run_id. Reset the accumulator on a new run_id so
-                    # final_output ends up holding only the LAST message's
-                    # text, not every intermediate "Let me look up..." aside
-                    # concatenated together.
-                    run_id = event.get("run_id")
-                    if run_id != current_run_id:
-                        current_run_id = run_id
-                        final_output = ""
-                    if chunk and getattr(chunk, "content", "") and not getattr(chunk, "tool_calls", None):
-                        final_output += chunk.content
-                        # Push response chunk to SSE queue
-                        await event_queue.put(("response_chunk", chunk.content))
+            final_output = ""
+            try:
+                from cortex.web.components import tool_call as _tool_call, artifact_card as _artifact_card
+                from cortex.agent.artifacts import get as _get_artifact
+                tool_ts: dict[str, float] = {}
+                tool_args: dict[str, object] = {}
+                current_run_id = None
+                async for event in agent.astream_events(
+                    {"messages": [HumanMessage(content=current_text)]},
+                    config=config,
+                    version="v2",
+                ):
+                    evt = event["event"]
+                    name = event.get("name", "")
+                    data = event.get("data", {})
 
-            if not final_output.strip():
-                # Defensive fallback only -- the stream should already hold
-                # the final message. Re-reading from the checkpointer here
-                # (rather than as the primary source) used to be able to
-                # race the graph's own final checkpoint write, intermittently
-                # showing a stale or empty message live until a page reload
-                # re-rendered from disk.
-                msgs = load_thread_messages(session_id)
-                for m in reversed(msgs):
-                    if m["role"] == "assistant":
-                        final_output = m["content"]
-                        break
+                    if evt == "on_tool_start":
+                        # Tool is about to run
+                        run_id = event.get("run_id") or name
+                        tool_input = data.get("input", "")
+                        args = tool_input if isinstance(tool_input, dict) else {"input": str(tool_input)}
+                        tool_ts[run_id] = time.monotonic()
+                        tool_args[run_id] = args
+                        append_session_event(user, session_id, {
+                            "role": "tool_start",
+                            "tool_name": name,
+                            "args": args,
+                            "ts": datetime.now(timezone.utc).isoformat(),
+                        })
+                        await event_queue.put(("tool_start", _tool_call(name, loading=True, uid=run_id)))
+                    elif evt == "on_tool_end":
+                        # Tool finished — check steering queue immediately so a
+                        # queued steer can interrupt before the next LLM call.
+                        if is_stopping(session_id):
+                            clear_stopping(session_id)
+                            raise asyncio.CancelledError("User stopped")
+                        steer_msg = get_steer(session_id)
+                        if steer_msg:
+                            # Drain tool_end first, then inject the steer
+                            run_id = event.get("run_id") or name
+                            tool_output = data.get("output", "")
+                            out_str = str(tool_output)[:500] if tool_output else "(no output)"
+                            started = tool_ts.pop(run_id, None)
+                            dur = (time.monotonic() - started) if started else None
+                            args = tool_args.pop(run_id, {})
+                            append_session_event(user, session_id, {
+                                "role": "tool",
+                                "tool_name": name,
+                                "result": out_str,
+                                "ts": datetime.now(timezone.utc).isoformat(),
+                            })
+                            rendered_artifact = None
+                            if str(tool_output).startswith("ARTIFACT:"):
+                                artifact_id = str(tool_output).split(":", 1)[1].split(" ", 1)[0]
+                                artifact = _get_artifact(artifact_id)
+                                if artifact:
+                                    rendered_artifact = _artifact_card(
+                                        artifact["kind"], artifact["content"], artifact["title"], uid=run_id)
+                            await event_queue.put(("tool_end", rendered_artifact or _tool_call(
+                                name, status="done", args=args, result=out_str,
+                                duration=dur, uid=run_id)))
+                            # Inject the steer as the next turn
+                            current_text = steer_msg
+                            break  # exit astream_events, loop continues
 
-            # Touch session timestamp BEFORE sending done (so index is up-to-date)
-            touch_session(user, session_id)
+                        run_id = event.get("run_id") or name
+                        tool_output = data.get("output", "")
+                        out_str = str(tool_output)[:500] if tool_output else "(no output)"
+                        started = tool_ts.pop(run_id, None)
+                        dur = (time.monotonic() - started) if started else None
+                        args = tool_args.pop(run_id, {})
+                        append_session_event(user, session_id, {
+                            "role": "tool",
+                            "tool_name": name,
+                            "result": out_str,
+                            "ts": datetime.now(timezone.utc).isoformat(),
+                        })
+                        rendered_artifact = None
+                        if str(tool_output).startswith("ARTIFACT:"):
+                            artifact_id = str(tool_output).split(":", 1)[1].split(" ", 1)[0]
+                            artifact = _get_artifact(artifact_id)
+                            if artifact:
+                                rendered_artifact = _artifact_card(
+                                    artifact["kind"], artifact["content"], artifact["title"], uid=run_id)
+                        await event_queue.put(("tool_end", rendered_artifact or _tool_call(
+                            name, status="done", args=args, result=out_str,
+                            duration=dur, uid=run_id)))
+                    elif evt == "on_chat_model_stream":
+                        chunk = data.get("chunk")
+                        run_id = event.get("run_id")
+                        if run_id != current_run_id:
+                            current_run_id = run_id
+                            final_output = ""
+                        if chunk and getattr(chunk, "content", "") and not getattr(chunk, "tool_calls", None):
+                            final_output += chunk.content
+                            await event_queue.put(("response_chunk", chunk.content))
 
-            # Signal done
-            await event_queue.put(("done", final_output))
-            _upd(task_id, "succeeded", summary=final_output[:200])
+                # If we broke out of astream_events early (steer injected), continue
+                # the outer while loop to process the steer turn.
+                if current_text != text:
+                    continue
 
-        except (Exception, asyncio.CancelledError) as e:
-            err_msg = f"Agent error: {e}"
-            append_session_event(user, session_id, {
-                "role": "error",
-                "content": err_msg,
-                "ts": datetime.now(timezone.utc).isoformat(),
-            })
-            await event_queue.put(("done", err_msg))
-            _upd(task_id, "failed", error=str(e))
-            if isinstance(e, asyncio.CancelledError):
-                # Still record the failure above, but preserve cancellation
-                # semantics for the caller — swallowing this would turn a
-                # cancelled task into one that silently "succeeds".
-                raise
-            return {"type": "error", "content": err_msg}
-        finally:
-            # The agent run owns the queue's lifetime -- remove it here when the
-            # run ends (success, error, or cancellation), NOT in the SSE
-            # consumer's disconnect handler. If the consumer removed it, then
-            # navigating away from chat (which drops the SSE connection) would
-            # tear the queue down mid-run, and returning to the page could no
-            # longer resume the in-progress stream. Keeping it until the run
-            # ends lets a reconnect drain the buffered tool calls + live output.
-            remove_event_queue(stream_id)
+                if not final_output.strip():
+                    msgs = load_thread_messages(session_id)
+                    for m in reversed(msgs):
+                        if m["role"] == "assistant":
+                            final_output = m["content"]
+                            break
+
+                touch_session(user, session_id)
+                await event_queue.put(("done", final_output))
+                _upd(task_id, "succeeded", summary=final_output[:200])
+
+            except (Exception, asyncio.CancelledError) as e:
+                err_msg = f"Agent error: {e}"
+                append_session_event(user, session_id, {
+                    "role": "error",
+                    "content": err_msg,
+                    "ts": datetime.now(timezone.utc).isoformat(),
+                })
+                await event_queue.put(("done", err_msg))
+                _upd(task_id, "failed", error=str(e))
+                if isinstance(e, asyncio.CancelledError):
+                    raise
+                return {"type": "error", "content": err_msg}
+            finally:
+                remove_event_queue(stream_id)
+
+            # Nothing more to process — run is done
+            break
 
         # Auto-rename session if still default title
         try:
