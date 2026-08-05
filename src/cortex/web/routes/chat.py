@@ -162,7 +162,7 @@ def make_router():
         if not messages_html:
             messages_html = empty("Send a message to start", "chat-dots")
 
-        return HTMLResponse(layout("Chat", f"""
+        resp = HTMLResponse(layout("Chat", f"""
         <div class="chat-layout">
             <div class="drawer-backdrop" onclick="toggleSidebar()"></div>
             <aside class="sidebar">
@@ -223,6 +223,9 @@ def make_router():
             </div>
         </div>
         """, mode_active=_MODE_ACTIVE_CSS, mode_hover=_MODE_HOVER_CSS, user=user))
+        if session_id:
+            resp.set_cookie(key="session_id", value=session_id)
+        return resp
 
     @r.post("/chat/new")
     async def chat_new(request: Request, user: str = Depends(require_user)):

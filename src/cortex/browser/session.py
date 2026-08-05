@@ -203,8 +203,14 @@ async def fill(session: str, selector: str, text: str) -> str:
 
 
 async def read(session: str) -> str:
-    """Agent-readable text content of the current page."""
-    return await _run(session, "read", timeout=45)
+    """Agent-readable text content of the current page.
+
+    agent-browser v0.27 renamed the old `read` subcommand to `snapshot`
+    (accessibility tree with refs). The `read` subcommand no longer exists
+    and returns "Error: Unknown command: read" — so we call `snapshot`
+    instead, which is the correct replacement.
+    """
+    return await _run(session, "snapshot", timeout=45)
 
 
 async def screenshot_png(session: str, path: str) -> bytes:
