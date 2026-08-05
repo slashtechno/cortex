@@ -46,7 +46,10 @@ def make_router():
     @r.get("/settings")
     async def settings_page(request: Request, user: str = Depends(require_user)):
         config = load_config()
-        vault = await kernel_client.vault_list()
+        try:
+            vault = await kernel_client.vault_list()
+        except Exception:
+            vault = []
 
         vault_rows = "".join(
             f"""<tr id="vault-row-{h(k)}">
