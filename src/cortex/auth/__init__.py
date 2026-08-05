@@ -60,21 +60,28 @@ def _save_auth(auth: dict) -> None:
     _AUTH_PATH.write_text(json.dumps(auth, indent=2))
 
 
-def init(password: str | None = None) -> str:
-    """Initialize auth. Returns the effective password.
+def init(password: str | None = None) -> tuple[str, bool]:
+    """Initialize auth. Returns the effective password and whether it was
+    freshly generated this call.
 
     If a password is provided, it's hashed and stored. If not, a random
-    one is generated. The generated password is persisted in auth.json so
-    it can be shown to the user on subsequent starts.
+    one is generated the first time, then reused (persisted in auth.json)
+    on every later call so restarts don't churn it.
 
     Args:
         password: Optional explicit password. If None, a random one is generated.
 
     Returns:
-        The effective password (the one the user should use to log in).
+        (effective_password, was_freshly_generated). was_freshly_generated
+        is True only the one call that actually mints a new random
+        password — callers that log/print it (main.py's startup banner)
+        should gate on this, not on "password argument was falsy," or
+        they'll reprint a stale password (or a placeholder string) on
+        every subsequent restart.
     """
     auth = _load_auth()
     auth.pop("jwt_secret", None)  # stale field from before the in-memory-only fix; drop it if present
+    was_generated = False
 
     if password:
         if HAS_BCRYPT:
@@ -92,13 +99,14 @@ def init(password: str | None = None) -> str:
             auth["password_hash"] = hashlib.sha256(password.encode()).hexdigest()
         auth["initialized"] = True
         auth["_generated_password"] = password
+        was_generated = True
     elif auth.get("_generated_password"):
         password = auth["_generated_password"]
     else:
         password = "(set via CORTEX_PASSWORD env var)"
 
     _save_auth(auth)
-    return password
+    return password, was_generated
 
 
 def verify(password: str) -> bool:

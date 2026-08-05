@@ -29,8 +29,8 @@ async def lifespan(app: FastAPI):
     """Start background tasks on startup, clean up on shutdown."""
     # Initialize auth
     password = os.environ.get("CORTEX_PASSWORD", "")
-    effective = auth_init(password if password else None)
-    if not password:
+    effective, was_generated = auth_init(password if password else None)
+    if was_generated:
         print(f"[cortex] Generated admin password: {effective}", file=sys.stderr)
         print(f"[cortex] Set CORTEX_PASSWORD in .env to use a custom password.", file=sys.stderr)
 

@@ -6,6 +6,8 @@ Secrets are fetched from the vault API (never from container env vars).
 import json
 import asyncio
 
+import httpx
+
 from cortex.vault import get_secret as _vault_get_secret
 
 
