@@ -69,6 +69,15 @@ def remove_event_queue(session_id: str) -> None:
     _event_queues.pop(session_id, None)
 
 
+def has_event_queue(stream_id: str) -> bool:
+    """Check whether an SSE event queue exists for the given stream_id.
+
+    Used by chat_page to detect an in-progress agent run and render a
+    reconnecting SSE div on page reload.
+    """
+    return stream_id in _event_queues
+
+
 # Singleton checkpointer (file-backed, shared across runs)
 _checkpointer: JsonCheckpointer | None = None
 

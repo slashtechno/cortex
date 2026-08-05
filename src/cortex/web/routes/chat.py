@@ -6,16 +6,17 @@ from datetime import datetime, timezone
 
 import httpx
 from fastapi import Request, Depends
-from fastapi.responses import HTMLResponse, RedirectResponse, StreamingResponse
+from fastapi.responses import HTMLResponse, StreamingResponse
 
-from cortex.agent import (get_event_queue, remove_event_queue,
+from cortex.agent import (get_event_queue, remove_event_queue, has_event_queue,
                           list_ollama_models, get_model_context_length,
                           get_model_capabilities)
 from cortex.agent.messages import load_thread_messages
 from cortex.memory import (list_sessions, create_session, rename_session,
                            delete_session, get_session, get_session_events,
                            clear_session_events, touch_session,
-                           set_session_model, get_session_model)
+                           set_session_model, get_session_model,
+                           set_session_stream_id, get_session_stream_id)
 from cortex.mode import get_mode, set_mode
 from cortex.config import load as load_config
 from cortex.vault.requests import list_pending as list_vault_pending
@@ -120,6 +121,16 @@ def make_router():
         session_id = request.query_params.get("session",
                                               request.cookies.get("session_id", ""))
         current_mode = get_mode(session_id or "default")
+
+        # Sync mode to kernel on page load (handles kernel restart losing egress state)
+        if session_id:
+            try:
+                async with httpx.AsyncClient(timeout=3.0) as client:
+                    await client.post("http://kernel:8103/set-mode",
+                                      json={"sessionId": session_id, "mode": current_mode},
+                                      headers=kernel_client.admin_headers())
+            except Exception:
+                pass
         config = load_config()
         default_model = config.get("model", {}).get("name", "deepseek-v4-flash")
         thinking = (config.get("model", {}).get("thinking", "high") or "high").lower()
@@ -182,6 +193,20 @@ def make_router():
         if not messages_html:
             messages_html = empty("Send a message to start", "chat-dots")
 
+        # Reconnect to an in-progress SSE stream on page reload
+        resume_stream = ""
+        if session_id:
+            sid = get_session_stream_id(user, session_id)
+            if sid and has_event_queue(sid):
+                resume_stream = f"""<div hx-ext="sse"
+                    sse-connect="/chat/stream?stream_id={sid}"
+                    sse-swap="done" hx-swap="outerHTML">
+                    <div sse-swap="tool_start" hx-swap="beforeend"></div>
+                    <div sse-swap="tool_end" hx-swap="beforeend"></div>
+                    <div class="thinking-indicator">{icon('arrow-repeat')} Cortex is working…</div>
+                    <div id="response-stream" sse-swap="response_chunk" hx-swap="beforeend"></div>
+                </div>"""
+
         resp = HTMLResponse(layout("Chat", f"""
         <div class="chat-layout">
             <div class="drawer-backdrop" onclick="toggleSidebar()"></div>
@@ -211,6 +236,7 @@ def make_router():
                 </div>
                 <div id="messages" class="chat-messages">
                     <div class="messages-list">{messages_html}</div>
+                    {resume_stream}
                 </div>
                 <div id="browser-panel" class="browser-panel d-none">
                     <div class="browser-panel-head">
@@ -252,7 +278,89 @@ def make_router():
         # Don't create a session yet — just show a blank chat. The session
         # is created on first message (chat_send handles that). This avoids
         # cluttering the sidebar with empty sessions the user never typed in.
-        resp = RedirectResponse(url="/chat", status_code=303)
+        #
+        # We render the page directly (not a redirect) because htmx's
+        # handling of Set-Cookie during redirects is unreliable — the cookie
+        # deletion can be lost, causing the old session_id to persist and
+        # the blank chat to appear as a saved entry in the sidebar.
+        current_mode = get_mode("default")
+        sessions = list_sessions(user)
+        sidebar_items = "".join(
+            _session_item_html(s["id"], s["title"], relative_time(s.get("updated")), False)
+            for s in sessions
+        ) or '<div style="text-align:center;padding:24px;color:var(--text-muted);font-size:13px">No sessions yet</div>'
+        skills = list_active_skills()
+        facts = get_facts(user)
+        ctx_html = (
+            f'<div class="ctx-link" onclick="window.location=\'/memory\'"><span>Memory</span></div>'
+            f'<div class="ctx-link" onclick="window.location=\'/skills\'"><span>Skills</span>'
+            f'<span class="count">{len(skills)}</span></div>'
+            f'<div class="ctx-link" onclick="window.location=\'/memory\'"><span>Facts</span>'
+            f'<span class="count">{len(facts)}</span></div>'
+        )
+        sidebar_foot = (
+            f'<div class="sidebar-foot">'
+            f'<div class="ctx-link" onclick="window.location=\'/settings\'">'
+            f'<span>{icon("gear")} Settings</span>{icon("chevron-right")}</div></div>'
+        )
+        resp = HTMLResponse(layout("Chat", f"""
+        <div class="chat-layout">
+            <div class="drawer-backdrop" onclick="toggleSidebar()"></div>
+            <aside class="sidebar">
+                <div class="sidebar-brand">
+                    <div class="app-name">{icon('cpu-fill')} Cortex</div>
+                    <div class="model-name">New Chat</div>
+                </div>
+                <div class="sidebar-section-label">Sessions
+                    <button class="btn-icon" title="New session" hx-post="/chat/new"
+                            hx-target="body" hx-swap="outerHTML">{icon('plus-lg')}</button>
+                </div>
+                <div class="sidebar-body">{sidebar_items}</div>
+                <div class="sidebar-section-label">Context</div>
+                <div class="sidebar-body" style="padding-top:0">{ctx_html}</div>
+                {sidebar_foot}
+            </aside>
+            <div class="chat-main">
+                <div class="chat-header">
+                    <button class="drawer-toggle" onclick="toggleSidebar()" aria-label="Sessions">{icon('list')}</button>
+                    <div class="sess-head">
+                        <div class="sess-name">New Chat</div>
+                        <div class="sess-status"><span class="status-dot"></span><span class="status-label">New</span></div>
+                    </div>
+                    <div class="mode-wrap">{_mode_pill_html(current_mode)}</div>
+                    <button class="btn-icon" onclick="toggleBrowserPanel()" title="Browser">{icon('window')}</button>
+                </div>
+                <div id="messages" class="chat-messages">
+                    <div class="messages-list">{empty("Send a message to start", "chat-dots")}</div>
+                </div>
+                <div id="browser-panel" class="browser-panel d-none">
+                    <div class="browser-panel-head">
+                        {icon('window')} <span>Browser</span>
+                        <span id="browser-conn-status" style="color:var(--text-muted)">connecting…</span>
+                        <span class="spacer"></span>
+                        <span id="browser-control-badge"><span class="badge badge-success">Agent has control</span></span>
+                        <button class="btn-sm" onclick="browserTakeControl()">Take control</button>
+                        <button class="btn-sm" onclick="browserReturnControl()">Return control</button>
+                        <button class="btn-icon" onclick="toggleBrowserPanel()" title="Close">{icon('x')}</button>
+                    </div>
+                    <img id="browser-frame" alt="Live browser view">
+                </div>
+                <div id="domain-banner" hx-get="/chat/pending" hx-trigger="load, every 3s"
+                     hx-swap="innerHTML"></div>
+                <div id="vault-banner" hx-get="/chat/vault-pending" hx-trigger="load, every 3s"
+                     hx-swap="innerHTML"></div>
+                <div id="approval-banner" hx-get="/chat/approval-pending" hx-trigger="load, every 3s"
+                     hx-swap="innerHTML"></div>
+                <div class="chat-input">
+                    <form class="input-row" hx-post="/chat/send" hx-target=".messages-list"
+                          hx-swap="beforeend" hx-on::after-request="this.elements['text'].value=''">
+                        <input type="text" name="text" placeholder="Message Cortex…" autofocus>
+                        <button type="submit" class="btn-send">{icon('send')} <span class="lbl">Send</span></button>
+                    </form>
+                </div>
+            </div>
+        </div>
+        """, mode_active=_MODE_ACTIVE_CSS, mode_hover=_MODE_HOVER_CSS, user=user))
         resp.delete_cookie("session_id")
         return resp
 
@@ -543,6 +651,19 @@ def make_router():
 
         clear_session_events(user, session_id)
         stream_id = uuid.uuid4().hex[:12]
+        set_session_stream_id(user, session_id, stream_id)
+
+        # Sync mode to kernel so the egress proxy knows this session's tier.
+        # The mode pill sets it via /chat/mode, but if that POST failed
+        # (caught silently), kernel still sees "basic" and blocks non-allowlisted
+        # domains. Syncing here on every message is the safety net.
+        try:
+            async with httpx.AsyncClient(timeout=3.0) as client:
+                await client.post("http://kernel:8103/set-mode",
+                                  json={"sessionId": session_id, "mode": mode},
+                                  headers=kernel_client.admin_headers())
+        except Exception:
+            pass
 
         # Start agent in background
         agent = get_agent()
