@@ -46,7 +46,6 @@
 # container env vars (cortex holds none of the sensitive ones — see above).
 
 volumes:
-  cortex_data:
   cortex_skills_active:
   sandbox_workspace:
 
@@ -56,7 +55,7 @@ services:
     networks: [internal, core]
     ports: ["0.0.0.0:18789:18789"]
     volumes:
-      - cortex_data:/app/data
+      - ./data:/app/data
       - cortex_skills_active:/app/data/skills/active:ro
       - sandbox_workspace:/app/data/workspace
       - ./.env:/app/.env:ro
@@ -84,7 +83,7 @@ services:
     command: ["python", "-m", "cortex.kernel_service"]
     networks: [internal, core]
     volumes:
-      - cortex_data:/app/data
+      - ./data:/app/data
       - cortex_skills_active:/app/data/skills/active
     environment:
       CORTEX_DATA_DIR: /app/data
