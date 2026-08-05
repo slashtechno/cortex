@@ -7,6 +7,30 @@ f-string CSS).
 """
 
 from html import escape
+import hashlib
+from pathlib import Path
+
+_STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
+
+
+def _asset_v(name: str) -> str:
+    """Short content hash of a static file, for cache-busting its URL.
+
+    Appended as ?v=<hash> to our own app.css/app.js so a deploy that changes
+    the file changes its URL -- forcing browsers to fetch the new copy even
+    if they cached the old one under a still-fresh Cache-Control. Cache
+    headers can't retroactively expire an already-cached response; only a URL
+    change can. Falls back to "dev" if the file can't be read.
+    """
+    try:
+        return hashlib.md5((_STATIC_DIR / name).read_bytes()).hexdigest()[:8]
+    except Exception:
+        return "dev"
+
+
+# Computed once at import: the app's own assets don't change within a process.
+_APP_CSS_V = _asset_v("app.css")
+_APP_JS_V = _asset_v("app.js")
 
 # Pre-computed CSS for mode-pill buttons.  These must be in the HTML (not
 # loaded from app.css) because the values are hex colours determined at
@@ -90,9 +114,9 @@ def layout(title: str, body: str, user: str | None = None,
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>{h(title)} — Cortex</title>
-    <link rel="stylesheet" href="https://unpkg.com/@primer/css@21.3.1/dist/primer.css">
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css">
-    <link rel="stylesheet" href="/static/app.css">
+    <link rel="stylesheet" href="/static/vendor/primer.css">
+    <link rel="stylesheet" href="/static/vendor/bootstrap-icons/bootstrap-icons.css">
+    <link rel="stylesheet" href="/static/app.css?v={_APP_CSS_V}">
     <link rel="manifest" href="/static/manifest.json">
     <link rel="apple-touch-icon" href="/static/icon-192.png">
     <link rel="icon" type="image/svg+xml" href="/static/icon.svg">
@@ -101,12 +125,12 @@ def layout(title: str, body: str, user: str | None = None,
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="Cortex">
-    <script src="https://unpkg.com/htmx.org@2"></script>
-    <script src="https://unpkg.com/htmx-ext-sse@2"></script>
-    <script src="/static/app.js"></script>
+    <script src="/static/vendor/htmx.min.js" defer></script>
+    <script src="/static/vendor/htmx-ext-sse.js" defer></script>
+    <script src="/static/app.js?v={_APP_JS_V}" defer></script>
     {_mode_pill_css}
 </head>
-<body>
+<body hx-boost="true">
     {nav}
     <main>{body}</main>
     <div id="install-modal" class="modal" aria-hidden="true">

@@ -158,22 +158,14 @@ def _supports_vision(model: str) -> bool:
     m = (model or "").lower()
     if any(m.startswith(p) for p in _VISION_PREFIXES):
         return True
-    # Fallback: check /api/show for vision-related model_info fields
-    try:
-        r = httpx.post(
-            "https://ollama.com/api/show",
-            headers={"Authorization": f"Bearer {_get_api_key()}"},
-            json={"name": model},
-            timeout=10.0,
-        )
-        if r.status_code == 200:
-            mi = r.json().get("model_info", {}) or {}
-            for k in mi:
-                kl = k.lower()
-                if any(x in kl for x in ("vision", "visual", "multimodal", "image")):
-                    return True
-    except Exception:
-        pass
+    # Fallback: check /api/show's model_info for vision-related fields.
+    # Shares the cached fetch with get_model_context_length so the two
+    # probes cost one network call per model, not two.
+    mi = _fetch_model_info(model)
+    for k in mi:
+        kl = k.lower()
+        if any(x in kl for x in ("vision", "visual", "multimodal", "image")):
+            return True
     return False
 
 
@@ -215,22 +207,47 @@ def list_ollama_models() -> list[str]:
     return _models_cache["ids"] or ["deepseek-v4-flash", "gpt-oss:120b", "qwen3.5:397b"]
 
 
-# Cache of model -> context_length (from /api/show). Output tokens are distinct
-# from the context window: context window is the total input+output a model
-# accepts; max output tokens per response cannot exceed it.
-_ctx_cache: dict = {"map": {}}
+def warm_model_caches() -> None:
+    """Pre-populate the model list + per-model capability caches.
 
-
-def get_model_context_length(model: str) -> int | None:
-    """Return the model's context window (max input+output tokens), or None.
-
-    Cached per-process. Uses Ollama Cloud's /api/show, which exposes
-    architecture-specific <arch>.context_length in model_info.
+    Blocking (issues one /api/show per model). Meant to run once in a
+    background thread at startup so the first chat render doesn't pay the
+    cold-cache cost — see main.lifespan. Best-effort: any failure just
+    leaves the caches to warm lazily on first use.
     """
+    try:
+        for m in list_ollama_models():
+            get_model_capabilities(m)
+    except Exception:
+        pass
+
+
+# Cache of model -> raw /api/show model_info, shared by every capability
+# probe (context length + vision fallback). Both used to hit /api/show
+# independently and uncached, so a single chat render fired ~2 HTTPS calls
+# per model *every* time — each opening a fresh TLS connection. This caches
+# the whole model_info blob (even the empty/failed result — negative caching)
+# with a TTL, so at most one /api/show call per model per window. Ollama
+# Cloud models frequently return an empty model_info, which is exactly why
+# the old "cache only on success" path never warmed and re-fetched forever.
+_MODEL_INFO_TTL = 600.0  # 10 min — capabilities are effectively static
+_model_info_cache: dict = {}  # model -> {"ts": float, "info": dict}
+
+
+def _fetch_model_info(model: str) -> dict:
+    """Return Ollama Cloud's /api/show model_info for a model (cached).
+
+    One network call per model per _MODEL_INFO_TTL window. Failures and
+    empty responses are cached too, so an unhelpful model doesn't get
+    re-probed on every page render. Returns {} when unknown.
+    """
+    import time as _t
     if not model:
-        return None
-    if model in _ctx_cache["map"]:
-        return _ctx_cache["map"][model]
+        return {}
+    hit = _model_info_cache.get(model)
+    if hit and _t.time() - hit["ts"] < _MODEL_INFO_TTL:
+        return hit["info"]
+    info: dict = {}
     try:
         r = httpx.post(
             "https://ollama.com/api/show",
@@ -239,14 +256,24 @@ def get_model_context_length(model: str) -> int | None:
             timeout=15.0,
         )
         if r.status_code == 200:
-            mi = r.json().get("model_info", {}) or {}
-            cl = next((v for k, v in mi.items() if k.endswith(".context_length")), None)
-            if cl:
-                _ctx_cache["map"][model] = int(cl)
-                return int(cl)
+            info = r.json().get("model_info", {}) or {}
     except Exception:
-        pass
-    return None
+        info = {}
+    _model_info_cache[model] = {"ts": _t.time(), "info": info}
+    return info
+
+
+def get_model_context_length(model: str) -> int | None:
+    """Return the model's context window (max input+output tokens), or None.
+
+    Cached per-process (see _fetch_model_info). Uses Ollama Cloud's
+    /api/show, which exposes architecture-specific <arch>.context_length.
+    """
+    if not model:
+        return None
+    mi = _fetch_model_info(model)
+    cl = next((v for k, v in mi.items() if k.endswith(".context_length")), None)
+    return int(cl) if cl else None
 
 
 def output_token_tiers(context_length: int | None) -> list[int]:
@@ -655,6 +682,15 @@ class AgentLoop:
                 # cancelled task into one that silently "succeeds".
                 raise
             return {"type": "error", "content": err_msg}
+        finally:
+            # The agent run owns the queue's lifetime -- remove it here when the
+            # run ends (success, error, or cancellation), NOT in the SSE
+            # consumer's disconnect handler. If the consumer removed it, then
+            # navigating away from chat (which drops the SSE connection) would
+            # tear the queue down mid-run, and returning to the page could no
+            # longer resume the in-progress stream. Keeping it until the run
+            # ends lets a reconnect drain the buffered tool calls + live output.
+            remove_event_queue(stream_id)
 
         # Auto-rename session if still default title
         try:

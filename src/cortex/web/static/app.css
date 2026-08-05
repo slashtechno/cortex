@@ -115,6 +115,11 @@ code, pre { font-family: var(--mono); }
     border-left: 2px solid transparent;
     transition: background .1s;
 }
+/* The navigation link wraps the title text. Block-level so it fills the row
+   width (a comfortable click target) while staying a normal in-flow anchor --
+   clickable even before app.css loads, unlike an absolutely-positioned
+   overlay that collapses to zero size without its CSS. */
+.session-link { display: block; color: inherit; text-decoration: none; }
 .session-item:hover { background: var(--bg-elevated); }
 .session-item.active { background: var(--bg-elevated); border-left-color: var(--accent-blue); }
 .session-item .title { font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text-primary); }

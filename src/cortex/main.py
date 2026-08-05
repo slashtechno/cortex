@@ -90,6 +90,13 @@ async def lifespan(app: FastAPI):
     print(f"[cortex] Agent loop started", file=sys.stderr)
     print(f"[cortex] Scheduler started", file=sys.stderr)
 
+    # Warm the model list + per-model capability caches in the background so
+    # the first /chat render doesn't pay ~1 HTTPS call per model. Runs in a
+    # thread (the warm calls are blocking httpx) and is best-effort — the
+    # caches also fill lazily on first use if this hasn't finished yet.
+    from cortex.agent import warm_model_caches
+    asyncio.create_task(asyncio.to_thread(warm_model_caches))
+
     yield
 
     # Shutdown
@@ -105,15 +112,52 @@ async def lifespan(app: FastAPI):
 # Create the app with lifespan
 app = FastAPI(title="Cortex", lifespan=lifespan)
 
-# Mount static files
+# Mount static files with a split cache policy.
+#
+# Plain StaticFiles emits ETag + Last-Modified (so reloads get a cheap 304)
+# but no Cache-Control, so the browser revalidates every asset on every load.
+# We differentiate by path because the two kinds of asset want opposite
+# policies:
+#
+#   vendor/*  -- pinned third-party libs (Primer, htmx, Bootstrap Icons).
+#                Large, and their content never changes at a given URL, so
+#                cache them hard and skip revalidation entirely.
+#   app.*     -- our OWN css/js/sw, which change on every deploy. A long
+#                max-age here means a deploy ships stale CSS/JS for up to the
+#                TTL (this bit us: a new app.css was cached, so a layout rule
+#                never took effect). Use no-cache: the browser MUST revalidate,
+#                but the ETag still yields a cheap 304 when nothing changed.
+#                hx-boost means these load about once per session anyway, so
+#                the revalidation cost is negligible.
+class CachedStaticFiles(StaticFiles):
+    async def get_response(self, path, scope):
+        response = await super().get_response(path, scope)
+        if response.status_code == 200:
+            norm = path.replace("\\", "/")
+            if norm.startswith("vendor/"):
+                response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+            else:
+                response.headers["Cache-Control"] = "no-cache"
+        return response
+
+
 _static_dir = Path(__file__).parent / "web" / "static"
 if _static_dir.exists():
-    app.mount("/static", StaticFiles(directory=str(_static_dir)), name="static")
+    app.mount("/static", CachedStaticFiles(directory=str(_static_dir)), name="static")
 
 
 @app.exception_handler(HTTPException)
 async def http_exception_handler(request: Request, exc: HTTPException):
     if exc.status_code == 303:
+        # An htmx request that lost its session (e.g. the chat pollers after a
+        # rebuild rotated the in-memory JWT secret) must NOT get the login page
+        # body-swapped into whatever element triggered it -- that stacks a
+        # login form inside each polling banner. Respond with HX-Redirect so
+        # htmx navigates the whole document to /login instead.
+        if request.headers.get("HX-Request") == "true":
+            resp = HTMLResponse("", status_code=200)
+            resp.headers["HX-Redirect"] = "/login"
+            return resp
         return RedirectResponse("/login", status_code=303)
     return HTMLResponse(
         f"<html><body><h1>{exc.status_code}</h1><p>{exc.detail}</p></body></html>",

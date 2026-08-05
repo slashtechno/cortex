@@ -8,7 +8,7 @@ import httpx
 from fastapi import Request, Depends
 from fastapi.responses import HTMLResponse, StreamingResponse
 
-from cortex.agent import (get_event_queue, remove_event_queue, has_event_queue,
+from cortex.agent import (get_event_queue, has_event_queue,
                           list_ollama_models, get_model_context_length,
                           get_model_capabilities)
 from cortex.agent.messages import load_thread_messages
@@ -56,27 +56,34 @@ def make_router():
         """Sidebar session row. Extracted so chat_page and chat_rename can't drift."""
         sid, title = h(sid), h(title)
         active_cls = "active" if active else ""
-        return f"""<div class="session-item {active_cls}" id="session-{sid}"
-            onclick="window.location='/chat?session={sid}'" style="cursor:pointer">
-            <div class="session-title-edit" id="title-{sid}">
-                <div class="title">{title}</div>
-            </div>
+        # A real <a> (not an onclick div) so hx-boost intercepts the click and
+        # swaps just the body instead of a full page reload -- matching the top
+        # nav. The anchor WRAPS the title text (rather than being an empty
+        # absolutely-positioned overlay) so it stays clickable even if app.css
+        # hasn't loaded yet -- a plain <a> with text is a click target with no
+        # CSS at all. The rename/delete forms are siblings, since forms can't
+        # be nested inside an <a>.
+        return f"""<div class="session-item {active_cls}" id="session-{sid}">
+            <a class="session-link" href="/chat?session={sid}">
+                <div class="session-title-edit" id="title-{sid}">
+                    <div class="title">{title}</div>
+                </div>
+            </a>
             <form id="rename-form-{sid}" class="d-none" hx-post="/chat/rename"
                   hx-target="#session-{sid}" hx-swap="outerHTML">
                 <input type="hidden" name="session_id" value="{sid}">
                 <input type="text" name="title" value="{title}" autofocus
                     style="width:100%;padding:2px 4px;font-size:13px;background:var(--bg-primary);
                            color:var(--text-primary);border:1px solid var(--border);border-radius:4px"
-                    onkeydown="if(event.key==='Enter'){{this.form.requestSubmit();event.stopPropagation();}}
-                               if(event.key==='Escape'){{hideRenameForm('{sid}');event.stopPropagation();}}"
-                    onclick="event.stopPropagation()">
+                    onkeydown="if(event.key==='Enter'){{this.form.requestSubmit();}}
+                               if(event.key==='Escape'){{hideRenameForm('{sid}');}}">
             </form>
             <div class="session-item-actions">
                 <span class="meta">{rel}</span>
                 <button type="button" class="btn-icon-session" title="Rename"
-                        onclick="event.stopPropagation();showRenameForm('{sid}')">{icon('pencil')}</button>
+                        onclick="showRenameForm('{sid}')">{icon('pencil')}</button>
                 <form hx-post="/chat/delete-session" hx-target="#session-{sid}" hx-swap="delete"
-                      hx-confirm="Delete this session?" style="display:inline" onclick="event.stopPropagation()">
+                      hx-confirm="Delete this session?" style="display:inline">
                     <input type="hidden" name="session_id" value="{sid}">
                     <button type="submit" class="btn-icon-session" title="Delete session">{icon('x')}</button>
                 </form>
@@ -218,7 +225,7 @@ def make_router():
                 </div>
                 <div class="sidebar-section-label">Sessions
                     <button class="btn-icon" title="New session" hx-post="/chat/new"
-                            hx-target="body" hx-swap="outerHTML">{icon('plus-lg')}</button>
+                            hx-target="main" hx-swap="innerHTML">{icon('plus-lg')}</button>
                 </div>
                 <div class="sidebar-body">{sidebar_items}</div>
                 <div class="sidebar-section-label">Context</div>
@@ -304,7 +311,11 @@ def make_router():
             f'<div class="ctx-link" onclick="window.location=\'/settings\'">'
             f'<span>{icon("gear")} Settings</span>{icon("chevron-right")}</div></div>'
         )
-        resp = HTMLResponse(layout("Chat", f"""
+        # Returns just the <main> inner fragment (targeted by the New-session
+        # button's hx-target="main" hx-swap="innerHTML"), NOT a full layout()
+        # document. Swapping a whole <!doctype> document into <body> only
+        # worked via browser error-recovery; a fragment is what htmx expects.
+        resp = HTMLResponse(f"""
         <div class="chat-layout">
             <div class="drawer-backdrop" onclick="toggleSidebar()"></div>
             <aside class="sidebar">
@@ -314,7 +325,7 @@ def make_router():
                 </div>
                 <div class="sidebar-section-label">Sessions
                     <button class="btn-icon" title="New session" hx-post="/chat/new"
-                            hx-target="body" hx-swap="outerHTML">{icon('plus-lg')}</button>
+                            hx-target="main" hx-swap="innerHTML">{icon('plus-lg')}</button>
                 </div>
                 <div class="sidebar-body">{sidebar_items}</div>
                 <div class="sidebar-section-label">Context</div>
@@ -361,7 +372,7 @@ def make_router():
                 </div>
             </div>
         </div>
-        """, mode_active=_MODE_ACTIVE_CSS, mode_hover=_MODE_HOVER_CSS, user=user))
+        """)
         resp.delete_cookie("session_id")
         return resp
 
@@ -694,22 +705,25 @@ def make_router():
         queue = get_event_queue(stream_id)
 
         async def gen():
-            try:
-                while True:
-                    event_type, payload = await queue.get()
-                    if event_type == "done":
-                        html = message(payload, role="assistant",
-                                      ts=datetime.now(timezone.utc).isoformat())
-                        yield f"event: done\ndata: {html.replace(chr(10), '')}\n\n"
-                        break
-                    elif event_type == "tool_start":
-                        yield f"event: tool_start\ndata: {payload.replace(chr(10), '')}\n\n"
-                    elif event_type == "tool_end":
-                        yield f"event: tool_end\ndata: {payload.replace(chr(10), '')}\n\n"
-                    elif event_type == "response_chunk":
-                        yield f"event: response_chunk\ndata: {payload}\n\n"
-            finally:
-                remove_event_queue(stream_id)
+            # NOTE: deliberately no `finally: remove_event_queue(...)` here.
+            # This generator ends on client disconnect too (e.g. navigating
+            # away from the chat), and destroying the queue then would kill an
+            # in-progress run's stream so returning to the page couldn't resume
+            # it. The agent run owns the queue's lifetime and removes it when it
+            # finishes -- see _process_message's finally.
+            while True:
+                event_type, payload = await queue.get()
+                if event_type == "done":
+                    html = message(payload, role="assistant",
+                                  ts=datetime.now(timezone.utc).isoformat())
+                    yield f"event: done\ndata: {html.replace(chr(10), '')}\n\n"
+                    break
+                elif event_type == "tool_start":
+                    yield f"event: tool_start\ndata: {payload.replace(chr(10), '')}\n\n"
+                elif event_type == "tool_end":
+                    yield f"event: tool_end\ndata: {payload.replace(chr(10), '')}\n\n"
+                elif event_type == "response_chunk":
+                    yield f"event: response_chunk\ndata: {payload}\n\n"
 
         return StreamingResponse(gen(), media_type="text/event-stream")
 

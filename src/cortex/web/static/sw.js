@@ -1,5 +1,5 @@
 // Cortex PWA service worker
-const CACHE_NAME = "cortex-v1";
+const CACHE_NAME = "cortex-v2";
 const ASSETS = [
   "/chat",
   "/tools",
