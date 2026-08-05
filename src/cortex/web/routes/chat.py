@@ -249,9 +249,11 @@ def make_router():
 
     @r.post("/chat/new")
     async def chat_new(request: Request, user: str = Depends(require_user)):
-        session_id = create_session(user, "New Chat")
-        resp = RedirectResponse(url=f"/chat?session={session_id}", status_code=303)
-        resp.set_cookie(key="session_id", value=session_id)
+        # Don't create a session yet — just show a blank chat. The session
+        # is created on first message (chat_send handles that). This avoids
+        # cluttering the sidebar with empty sessions the user never typed in.
+        resp = RedirectResponse(url="/chat", status_code=303)
+        resp.delete_cookie("session_id")
         return resp
 
     @r.post("/chat/rename")
