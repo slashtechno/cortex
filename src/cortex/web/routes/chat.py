@@ -275,6 +275,10 @@ def make_router():
                         <div class="sess-status"><span class="status-dot"></span><span class="status-label">Active</span></div>
                     </div>
                     <div class="mode-wrap">{_mode_pill_html(current_mode)}{_thinking_picker_html(current_thinking)}</div>
+                    <button class="btn-icon btn-stop-header" id="header-stop-btn" style="display:none"
+                            onclick="stopAgent()" title="Stop agent" aria-label="Stop agent">
+                        {icon('stop-fill')}
+                    </button>
                     <button class="btn-icon" onclick="toggleBrowserPanel()" title="Browser">{icon('window')}</button>
                 </div>
                 <div id="messages" class="chat-messages">
@@ -306,7 +310,7 @@ def make_router():
                                 title="Stop the running agent">Stop</button>
                     </div>
                     <form class="input-row" hx-post="/chat/send" hx-target=".messages-list"
-                          hx-swap="beforeend" hx-on::after-request="this.elements['text'].value=''; showAgentStatus(false)">
+                          hx-swap="beforeend" hx-on::after-request="this.elements['text'].value=''">
                         <select name="model" class="model-select" title="Model for this message">
                             {model_opts}
                         </select>

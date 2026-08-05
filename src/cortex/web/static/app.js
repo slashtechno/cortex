@@ -229,6 +229,15 @@ document.body.addEventListener('htmx:sseSwap', function(evt) {
         // Update chat header title
         var sessName = document.querySelector('.sess-name');
         if (sessName) sessName.textContent = data;
+    } else if (eventName === 'tool_start') {
+        // Agent started — show the stop button in the header
+        var stopBtn = document.getElementById('header-stop-btn');
+        if (stopBtn) stopBtn.style.display = '';
+    } else if (eventName === 'done') {
+        // Agent finished — hide the stop button; the SSE div is also
+        // replaced by outerHTML swap so the SSE connection closes.
+        var stopBtn = document.getElementById('header-stop-btn');
+        if (stopBtn) stopBtn.style.display = 'none';
     }
 });
 
