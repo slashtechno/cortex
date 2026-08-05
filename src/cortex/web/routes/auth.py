@@ -7,7 +7,7 @@ from pathlib import Path
 from fastapi import Request, Depends
 from fastapi.responses import HTMLResponse, RedirectResponse
 
-from cortex.auth import verify as verify_password, create_token
+from cortex.auth import verify as verify_password, create_token, clear_generated_password_display
 from cortex.web.templates import layout, h, _MODE_ACTIVE_CSS, _MODE_HOVER_CSS
 from cortex.web.components import icon
 from cortex.web.routes.deps import get_user
@@ -66,6 +66,7 @@ def make_router():
         form = await request.form()
         password = form.get("password", "")
         if verify_password(password):
+            clear_generated_password_display()
             token = create_token()
             resp = RedirectResponse("/chat", status_code=303)
             resp.set_cookie("token", token, httponly=True, max_age=86400, samesite="lax")

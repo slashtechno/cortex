@@ -109,6 +109,19 @@ def init(password: str | None = None) -> tuple[str, bool]:
     return password, was_generated
 
 
+def clear_generated_password_display() -> None:
+    """Stop showing the generated password on the login page.
+
+    Called once, right after the first successful login. Only removes the
+    plaintext copy of the password kept around solely so /login could
+    display it under "First boot" -- the password_hash used to actually
+    verify logins is untouched, so the password itself keeps working.
+    """
+    auth = _load_auth()
+    if auth.pop("_generated_password", None) is not None:
+        _save_auth(auth)
+
+
 def verify(password: str) -> bool:
     """Verify a password against the stored hash.
 

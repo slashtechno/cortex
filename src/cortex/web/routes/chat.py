@@ -249,8 +249,22 @@ def make_router():
     @r.post("/chat/delete-session")
     async def chat_delete(request: Request, user: str = Depends(require_user)):
         form = await request.form()
-        if form.get("session_id"):
-            delete_session(user, form.get("session_id"))
+        session_id = form.get("session_id")
+        if not session_id:
+            return HTMLResponse("")
+        delete_session(user, session_id)
+        # The delete button's own hx-swap only removes this row from the
+        # sidebar list -- if the deleted session was the one currently open,
+        # the message pane and header are a separate DOM region that swap
+        # never touches, so they'd keep showing the now-deleted session's
+        # stale content. Force a full navigation back to /chat in that case
+        # (and drop the cookie so it doesn't keep pointing at a dead
+        # session_id) -- htmx honors HX-Redirect over the form's own swap.
+        current_session = request.cookies.get("session_id", "")
+        if session_id == current_session:
+            resp = HTMLResponse("", headers={"HX-Redirect": "/chat"})
+            resp.delete_cookie("session_id")
+            return resp
         return HTMLResponse("")
 
     @r.post("/chat/mode")
