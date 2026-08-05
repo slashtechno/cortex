@@ -169,20 +169,6 @@ def get_session_thinking(user: str, session_id: str) -> str | None:
     return index.get(session_id, {}).get("thinking")
 
 
-def set_session_stream_id(user: str, session_id: str, stream_id: str) -> None:
-    """Store the current SSE stream_id for a session (used to reconnect on reload)."""
-    index = _load_sessions_index(user)
-    if session_id in index:
-        index[session_id]["stream_id"] = stream_id
-        _save_sessions_index(user, index)
-
-
-def get_session_stream_id(user: str, session_id: str) -> str | None:
-    """Return the stored SSE stream_id for a session, or None."""
-    index = _load_sessions_index(user)
-    return index.get(session_id, {}).get("stream_id")
-
-
 # ── Live event stream (for polling during agent runs) ──────────────────────────
 
 def _events_path(user: str, session_id: str) -> Path:

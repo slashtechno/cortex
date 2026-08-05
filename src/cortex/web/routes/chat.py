@@ -8,17 +8,16 @@ import httpx
 from fastapi import Request, Depends
 from fastapi.responses import HTMLResponse, StreamingResponse
 
-from cortex.agent import (get_event_queue, has_event_queue, has_running_agent,
-                          list_ollama_models, get_model_context_length,
-                          get_model_capabilities)
+from cortex.agent import (get_event_queue, list_ollama_models,
+                          get_model_context_length, get_model_capabilities)
 from cortex.agent.messages import load_thread_messages
 from cortex.memory import (list_sessions, create_session, rename_session,
                            delete_session, get_session, get_session_events,
                            clear_session_events, touch_session,
                            set_session_model, get_session_model,
-                           set_session_thinking, get_session_thinking,
-                           set_session_stream_id, get_session_stream_id)
+                           set_session_thinking, get_session_thinking)
 from cortex.mode import get_mode, set_mode
+from cortex import runstate
 from cortex.config import load as load_config
 from cortex.vault.requests import list_pending as list_vault_pending
 from cortex.skills.registry import list_active as list_active_skills
@@ -139,6 +138,229 @@ def make_router():
         )
         return f'<div id="thinking-pill" class="mode-pill">{buttons}</div>'
 
+    def _sidebar_bits(user: str, session_id: str) -> tuple[str, str, str]:
+        """(sidebar_items, ctx_html, sidebar_foot) — identical computation for
+        chat_page and chat_new, so it's shared instead of copy-pasted."""
+        sessions = list_sessions(user)
+        sidebar_items = "".join(
+            _session_item_html(s["id"], s["title"], relative_time(s.get("updated")),
+                               s["id"] == session_id)
+            for s in sessions
+        ) or '<div style="text-align:center;padding:24px;color:var(--text-muted);font-size:13px">No sessions yet</div>'
+        skills = list_active_skills()
+        facts = get_facts(user)
+        ctx_html = (
+            f'<div class="ctx-link" onclick="window.location=\'/memory\'"><span>Memory</span></div>'
+            f'<div class="ctx-link" onclick="window.location=\'/skills\'"><span>Skills</span>'
+            f'<span class="count">{len(skills)}</span></div>'
+            f'<div class="ctx-link" onclick="window.location=\'/memory\'"><span>Facts</span>'
+            f'<span class="count">{len(facts)}</span></div>'
+        )
+        sidebar_foot = (
+            f'<div class="sidebar-foot">'
+            f'<div class="ctx-link" onclick="window.location=\'/settings\'">'
+            f'<span>{icon("gear")} Settings</span>{icon("chevron-right")}</div></div>'
+        )
+        return sidebar_items, ctx_html, sidebar_foot
+
+    def _stream_div_html(stream_id: str) -> str:
+        """SSE-connect fragment for an active run. Used both when a message is
+        first sent (chat_send) and when reconnecting to a run already in
+        progress (chat_reconnect, called by app.js off the /chat/status poll)
+        -- one definition means the two paths can't drift apart."""
+        return f"""<div hx-ext="sse"
+            sse-connect="/chat/stream?stream_id={h(stream_id)}"
+            sse-swap="done" hx-swap="outerHTML" sse-close="done">
+            <div sse-swap="tool_start" hx-swap="beforeend"></div>
+            <div sse-swap="tool_end" hx-swap="beforeend"></div>
+            <div class="thinking-indicator">{icon('arrow-repeat')} Cortex is working…</div>
+            <div id="response-stream" sse-swap="response_chunk" hx-swap="beforeend"></div>
+        </div>"""
+
+    def _chat_shell_html(user: str, session_id: str, title: str, brand_line: str,
+                          current_mode: str, current_thinking: str, model_opts: str,
+                          messages_html: str) -> str:
+        """The chat page's inner markup — sidebar + header + messages + input.
+
+        Used by both chat_page (full page, session_id set or not) and chat_new
+        (fragment, session_id always ""). Previously these were two ~90-line
+        hand-copied blocks that had drifted -- chat_new was missing the stop
+        button entirely, since app.js looked it up by id and that id never
+        existed on that render path. One function means that can't happen
+        again. Run state (stop button, SSE reconnect) and the three approval
+        banners are all driven by the single #chat-status poll div below, not
+        by anything specific to how this page was reached (reload vs.
+        hx-boost nav), which is what makes the two converge.
+        """
+        sidebar_items, ctx_html, sidebar_foot = _sidebar_bits(user, session_id)
+        status_label = "Active" if session_id else "New"
+        return f"""
+        <div class="chat-layout">
+            <div class="drawer-backdrop" onclick="toggleSidebar()"></div>
+            <aside class="sidebar">
+                <div class="sidebar-brand">
+                    <div class="app-name">{icon('cpu-fill')} Cortex</div>
+                    <div class="model-name">{brand_line}</div>
+                </div>
+                <div class="sidebar-section-label">Sessions
+                    <button class="btn-icon" title="New session" hx-post="/chat/new"
+                            hx-target="main" hx-swap="innerHTML">{icon('plus-lg')}</button>
+                </div>
+                <div class="sidebar-body">{sidebar_items}</div>
+                <div class="sidebar-section-label">Context</div>
+                <div class="sidebar-body" style="padding-top:0">{ctx_html}</div>
+                {sidebar_foot}
+            </aside>
+            <div class="chat-main">
+                <div class="chat-header">
+                    <button class="drawer-toggle" onclick="toggleSidebar()" aria-label="Sessions">{icon('list')}</button>
+                    <div class="sess-head">
+                        <div class="sess-name">{h(title)}</div>
+                        <div class="sess-status"><span class="status-dot"></span><span class="status-label">{status_label}</span></div>
+                    </div>
+                    <div class="mode-wrap">{_mode_pill_html(current_mode)}{_thinking_picker_html(current_thinking)}</div>
+                    <button class="btn-icon btn-stop-header" id="header-stop-btn" style="display:none"
+                            onclick="stopAgent()" title="Stop agent" aria-label="Stop agent">
+                        {icon('stop-fill')}
+                    </button>
+                    <button class="btn-icon" onclick="toggleBrowserPanel()" title="Browser">{icon('window')}</button>
+                </div>
+                <div id="messages" class="chat-messages">
+                    <div class="messages-list">{messages_html}</div>
+                </div>
+                <div id="browser-panel" class="browser-panel d-none">
+                    <div class="browser-panel-head">
+                        {icon('window')} <span>Browser</span>
+                        <span id="browser-conn-status" style="color:var(--text-muted)">connecting…</span>
+                        <span class="spacer"></span>
+                        <span id="browser-control-badge"><span class="badge badge-success">Agent has control</span></span>
+                        <button class="btn-sm" onclick="browserTakeControl()">Take control</button>
+                        <button class="btn-sm" onclick="browserReturnControl()">Return control</button>
+                        <button class="btn-icon" onclick="toggleBrowserPanel()" title="Close">{icon('x')}</button>
+                    </div>
+                    <img id="browser-frame" alt="Live browser view">
+                </div>
+                <div id="chat-status" hx-get="/chat/status" hx-trigger="load, every 3s" hx-swap="none"></div>
+                <div id="run-state" data-running="false" data-stream-id=""></div>
+                <div id="domain-banner"></div>
+                <div id="vault-banner"></div>
+                <div id="approval-banner"></div>
+                <div class="chat-input">
+                    <div id="agent-status-bar" class="status-bar" style="display:none">
+                        <span class="status-steering-hint">Queued input waiting — agent finishing current task</span>
+                        <button type="button" class="btn btn-stop" onclick="stopAgent()"
+                                title="Stop the running agent">Stop</button>
+                    </div>
+                    <form class="input-row" hx-post="/chat/send" hx-target=".messages-list"
+                          hx-swap="beforeend" hx-on::after-request="this.elements['text'].value=''">
+                        <select name="model" class="model-select" title="Model for this message">
+                            {model_opts}
+                        </select>
+                        <input type="text" name="text" placeholder="Message Cortex…" autofocus>
+                        <button type="submit" class="btn-send">{icon('send')} <span class="lbl">Send</span></button>
+                    </form>
+                </div>
+            </div>
+        </div>
+        """
+
+    def _domain_banner_html(session_id: str) -> str:
+        """Pending kernel domain-approval banner as an OOB-swap div. Always
+        returns a full replacement (even when empty) so a resolved approval
+        actually clears the banner on the next poll instead of leaving stale
+        content -- an OOB swap only touches ids present in the response."""
+        inner = ""
+        try:
+            resp = httpx.get("http://kernel:8103/pending",
+                             params={"session": session_id}, timeout=3.0)
+            if resp.status_code == 200:
+                pending = resp.json().get("pending", [])
+                if pending:
+                    items = "".join(
+                        f"""<span class="pending-domain">
+                            {d}
+                            <form hx-post="/chat/approve-domain" hx-target="#domain-banner"
+                                 hx-swap="innerHTML" style="display:inline">
+                                <input type="hidden" name="domain" value="{d}">
+                                <button type="submit" class="btn-approve">Approve</button>
+                            </form>
+                            <form hx-post="/chat/deny-domain" hx-target="#domain-banner"
+                                 hx-swap="innerHTML" style="display:inline">
+                                <input type="hidden" name="domain" value="{d}">
+                                <button type="submit" class="btn-deny">Deny</button>
+                            </form>
+                        </span>"""
+                        for d in pending
+                    )
+                    inner = (f'<span class="banner-icon">{icon("globe")}</span>'
+                             f'<span class="banner-text">Agent needs access to:</span> {items}')
+        except Exception:
+            pass
+        cls = ' class="domain-banner"' if inner else ""
+        return f'<div id="domain-banner"{cls} hx-swap-oob="outerHTML">{inner}</div>'
+
+    async def _vault_banner_html() -> str:
+        """Pending vault secret-request banner as an OOB-swap div."""
+        pending = await list_vault_pending()
+        inner = ""
+        if pending:
+            items = "".join(
+                f"""<span class="pending-domain">
+                    <b>{h(p['name'])}</b>{f" — {h(p['reason'])}" if p.get('reason') else ""}
+                    <a href="/settings#vault" class="btn-approve" style="text-decoration:none">Add in Settings</a>
+                    <form hx-post="/chat/dismiss-vault-request" hx-target="#vault-banner"
+                         hx-swap="innerHTML" style="display:inline">
+                        <input type="hidden" name="id" value="{h(p['id'])}">
+                        <button type="submit" class="btn-deny">Dismiss</button>
+                    </form>
+                </span>"""
+                for p in pending
+            )
+            inner = (f'<span class="banner-icon">{icon("key")}</span>'
+                     f'<span class="banner-text">Cortex needs a secret to build a skill:</span> {items}')
+        cls = ' class="domain-banner"' if inner else ""
+        return f'<div id="vault-banner"{cls} hx-swap-oob="outerHTML">{inner}</div>'
+
+    def _approval_banner_html(session_id: str) -> str:
+        """Pending/approved ask-once capability banner as an OOB-swap div."""
+        from cortex import approvals
+        pending = approvals.list_pending(session_id)
+        approved = approvals.list_approved(session_id)
+        inner = ""
+        if pending or approved:
+            pending_items = "".join(
+                f"""<span class="pending-domain">
+                    <b>{h(p['capability'])}</b>{f" — {h(p['detail'])}" if p.get('detail') else ""}
+                    <form hx-post="/chat/approve-capability" hx-target="#approval-banner"
+                         hx-swap="innerHTML" style="display:inline">
+                        <input type="hidden" name="capability" value="{h(p['capability'])}">
+                        <button type="submit" class="btn-approve">Approve</button>
+                    </form>
+                    <form hx-post="/chat/deny-capability" hx-target="#approval-banner"
+                         hx-swap="innerHTML" style="display:inline">
+                        <input type="hidden" name="capability" value="{h(p['capability'])}">
+                        <button type="submit" class="btn-deny">Deny</button>
+                    </form>
+                </span>"""
+                for p in pending
+            )
+            approved_items = "".join(
+                f"""<span class="pending-domain">
+                    <b>{h(c)}</b> — approved
+                    <form hx-post="/chat/revoke-capability" hx-target="#approval-banner"
+                         hx-swap="innerHTML" style="display:inline">
+                        <input type="hidden" name="capability" value="{h(c)}">
+                        <button type="submit" class="btn-deny">Revoke</button>
+                    </form>
+                </span>"""
+                for c in approved
+            )
+            text = "Agent wants to use:" if pending else "Approved for this session:"
+            inner = (f'<span class="banner-icon">{icon("shield-check")}</span>'
+                     f'<span class="banner-text">{text}</span> {pending_items}{approved_items}')
+        cls = ' class="domain-banner"' if inner else ""
+        return f'<div id="approval-banner"{cls} hx-swap-oob="outerHTML">{inner}</div>'
+
     # ── Routes ────────────────────────────────────────────────────────────────
 
     @r.get("/chat")
@@ -182,26 +404,6 @@ def make_router():
             (s.get("title", "New Chat") for s in sessions if s["id"] == session_id),
             "New Chat"
         )
-        sidebar_items = "".join(
-            _session_item_html(s["id"], s["title"], relative_time(s.get("updated")),
-                               s["id"] == session_id)
-            for s in sessions
-        ) or '<div style="text-align:center;padding:24px;color:var(--text-muted);font-size:13px">No sessions yet</div>'
-
-        skills = list_active_skills()
-        facts = get_facts(user)
-        ctx_html = (
-            f'<div class="ctx-link" onclick="window.location=\'/memory\'"><span>Memory</span></div>'
-            f'<div class="ctx-link" onclick="window.location=\'/skills\'"><span>Skills</span>'
-            f'<span class="count">{len(skills)}</span></div>'
-            f'<div class="ctx-link" onclick="window.location=\'/memory\'"><span>Facts</span>'
-            f'<span class="count">{len(facts)}</span></div>'
-        )
-        sidebar_foot = (
-            f'<div class="sidebar-foot">'
-            f'<div class="ctx-link" onclick="window.location=\'/settings\'">'
-            f'<span>{icon("gear")} Settings</span>{icon("chevron-right")}</div></div>'
-        )
 
         # Messages
         messages_html = ""
@@ -212,8 +414,6 @@ def make_router():
                     messages_html += message(h(m.get("content", "")), role="user", ts=m.get("ts"))
                 elif role == "assistant":
                     messages_html += message(m.get("content", ""), role="assistant", ts=m.get("ts"))
-                elif role == "error":
-                    messages_html += message(m.get("content", ""), role="error")
                 elif role == "tool":
                     result = m.get("result", "")
                     if isinstance(result, str) and result.startswith("ARTIFACT:"):
@@ -233,94 +433,23 @@ def make_router():
                         messages_html += tool_call(m.get("tool_name", "tool"), status="done",
                                                    args=m.get("args", {}), result=result,
                                                    duration=m.get("duration"))
+            # Errors (including "Agent run interrupted -- server restarted"
+            # from runstate.reconcile_orphaned_runs) live in the ephemeral
+            # per-turn event log, not the LangGraph checkpoint that
+            # load_thread_messages reads -- load_thread_messages has no
+            # concept of an error role at all, so this is the only place
+            # they're rendered on reload.
+            for ev in get_session_events(user, session_id):
+                if ev.get("role") == "error":
+                    messages_html += message(ev.get("content", ""), role="error")
         if not messages_html:
             messages_html = empty("Send a message to start", "chat-dots")
 
-        # Reconnect to an in-progress SSE stream on page reload
-        resume_stream = ""
-        if session_id:
-            sid = get_session_stream_id(user, session_id)
-            if sid and has_event_queue(sid):
-                resume_stream = f"""<div hx-ext="sse"
-                    sse-connect="/chat/stream?stream_id={sid}"
-                    sse-swap="done" hx-swap="outerHTML">
-                    <div sse-swap="tool_start" hx-swap="beforeend"></div>
-                    <div sse-swap="tool_end" hx-swap="beforeend"></div>
-                    <div class="thinking-indicator">{icon('arrow-repeat')} Cortex is working…</div>
-                    <div id="response-stream" sse-swap="response_chunk" hx-swap="beforeend"></div>
-                </div>"""
-
-        resp = HTMLResponse(layout("Chat", f"""
-        <div class="chat-layout">
-            <div class="drawer-backdrop" onclick="toggleSidebar()"></div>
-            <aside class="sidebar">
-                <div class="sidebar-brand">
-                    <div class="app-name">{icon('cpu-fill')} Cortex</div>
-                    <div class="model-name">{h(model_name)} <span class="think-badge">{icon('brain')} {h(thinking)}</span></div>
-                </div>
-                <div class="sidebar-section-label">Sessions
-                    <button class="btn-icon" title="New session" hx-post="/chat/new"
-                            hx-target="main" hx-swap="innerHTML">{icon('plus-lg')}</button>
-                </div>
-                <div class="sidebar-body">{sidebar_items}</div>
-                <div class="sidebar-section-label">Context</div>
-                <div class="sidebar-body" style="padding-top:0">{ctx_html}</div>
-                {sidebar_foot}
-            </aside>
-            <div class="chat-main">
-                <div class="chat-header">
-                    <button class="drawer-toggle" onclick="toggleSidebar()" aria-label="Sessions">{icon('list')}</button>
-                    <div class="sess-head">
-                        <div class="sess-name">{h(current_title)}</div>
-                        <div class="sess-status"><span class="status-dot"></span><span class="status-label">Active</span></div>
-                    </div>
-                    <div class="mode-wrap">{_mode_pill_html(current_mode)}{_thinking_picker_html(current_thinking)}</div>
-                    <button class="btn-icon btn-stop-header" id="header-stop-btn" style="display:none"
-                            onclick="stopAgent()" title="Stop agent" aria-label="Stop agent">
-                        {icon('stop-fill')}
-                    </button>
-                    <button class="btn-icon" onclick="toggleBrowserPanel()" title="Browser">{icon('window')}</button>
-                </div>
-                <div id="messages" class="chat-messages">
-                    <div class="messages-list">{messages_html}</div>
-                    {resume_stream}
-                </div>
-                <div id="browser-panel" class="browser-panel d-none">
-                    <div class="browser-panel-head">
-                        {icon('window')} <span>Browser</span>
-                        <span id="browser-conn-status" style="color:var(--text-muted)">connecting…</span>
-                        <span class="spacer"></span>
-                        <span id="browser-control-badge"><span class="badge badge-success">Agent has control</span></span>
-                        <button class="btn-sm" onclick="browserTakeControl()">Take control</button>
-                        <button class="btn-sm" onclick="browserReturnControl()">Return control</button>
-                        <button class="btn-icon" onclick="toggleBrowserPanel()" title="Close">{icon('x')}</button>
-                    </div>
-                    <img id="browser-frame" alt="Live browser view">
-                </div>
-                <div id="domain-banner" hx-get="/chat/pending" hx-trigger="load, every 3s"
-                     hx-swap="innerHTML"></div>
-                <div id="vault-banner" hx-get="/chat/vault-pending" hx-trigger="load, every 3s"
-                     hx-swap="innerHTML"></div>
-                <div id="approval-banner" hx-get="/chat/approval-pending" hx-trigger="load, every 3s"
-                     hx-swap="innerHTML"></div>
-                <div class="chat-input">
-                    <div id="agent-status-bar" class="status-bar" style="display:none">
-                        <span class="status-steering-hint">Queued input waiting — agent finishing current task</span>
-                        <button type="button" class="btn btn-stop" onclick="stopAgent()"
-                                title="Stop the running agent">Stop</button>
-                    </div>
-                    <form class="input-row" hx-post="/chat/send" hx-target=".messages-list"
-                          hx-swap="beforeend" hx-on::after-request="this.elements['text'].value=''">
-                        <select name="model" class="model-select" title="Model for this message">
-                            {model_opts}
-                        </select>
-                        <input type="text" name="text" placeholder="Message Cortex…" autofocus>
-                        <button type="submit" class="btn-send">{icon('send')} <span class="lbl">Send</span></button>
-                    </form>
-                </div>
-            </div>
-        </div>
-        """, mode_active=_MODE_ACTIVE_CSS, mode_hover=_MODE_HOVER_CSS, user=user))
+        brand_line = f'{h(model_name)} <span class="think-badge">{icon("brain")} {h(thinking)}</span>'
+        body = _chat_shell_html(user, session_id, current_title, brand_line,
+                                current_mode, current_thinking, model_opts, messages_html)
+        resp = HTMLResponse(layout("Chat", body, mode_active=_MODE_ACTIVE_CSS,
+                                   mode_hover=_MODE_HOVER_CSS, user=user))
         if session_id:
             resp.set_cookie(key="session_id", value=session_id)
         return resp
@@ -336,87 +465,21 @@ def make_router():
         # deletion can be lost, causing the old session_id to persist and
         # the blank chat to appear as a saved entry in the sidebar.
         current_mode = get_mode("default")
-        sessions = list_sessions(user)
-        sidebar_items = "".join(
-            _session_item_html(s["id"], s["title"], relative_time(s.get("updated")), False)
-            for s in sessions
-        ) or '<div style="text-align:center;padding:24px;color:var(--text-muted);font-size:13px">No sessions yet</div>'
-        skills = list_active_skills()
-        facts = get_facts(user)
-        ctx_html = (
-            f'<div class="ctx-link" onclick="window.location=\'/memory\'"><span>Memory</span></div>'
-            f'<div class="ctx-link" onclick="window.location=\'/skills\'"><span>Skills</span>'
-            f'<span class="count">{len(skills)}</span></div>'
-            f'<div class="ctx-link" onclick="window.location=\'/memory\'"><span>Facts</span>'
-            f'<span class="count">{len(facts)}</span></div>'
-        )
-        sidebar_foot = (
-            f'<div class="sidebar-foot">'
-            f'<div class="ctx-link" onclick="window.location=\'/settings\'">'
-            f'<span>{icon("gear")} Settings</span>{icon("chevron-right")}</div></div>'
-        )
+        config = load_config()
+        default_model = config.get("model", {}).get("name", "deepseek-v4-flash")
+        thinking = (config.get("model", {}).get("thinking", "high") or "high").lower()
+        available = list_ollama_models()
+        if default_model not in available:
+            available = sorted(set([default_model, *available]))
+        model_opts = "".join(_model_option_html(m, m == default_model) for m in available)
+
         # Returns just the <main> inner fragment (targeted by the New-session
         # button's hx-target="main" hx-swap="innerHTML"), NOT a full layout()
         # document. Swapping a whole <!doctype> document into <body> only
         # worked via browser error-recovery; a fragment is what htmx expects.
-        resp = HTMLResponse(f"""
-        <div class="chat-layout">
-            <div class="drawer-backdrop" onclick="toggleSidebar()"></div>
-            <aside class="sidebar">
-                <div class="sidebar-brand">
-                    <div class="app-name">{icon('cpu-fill')} Cortex</div>
-                    <div class="model-name">New Chat</div>
-                </div>
-                <div class="sidebar-section-label">Sessions
-                    <button class="btn-icon" title="New session" hx-post="/chat/new"
-                            hx-target="main" hx-swap="innerHTML">{icon('plus-lg')}</button>
-                </div>
-                <div class="sidebar-body">{sidebar_items}</div>
-                <div class="sidebar-section-label">Context</div>
-                <div class="sidebar-body" style="padding-top:0">{ctx_html}</div>
-                {sidebar_foot}
-            </aside>
-            <div class="chat-main">
-                <div class="chat-header">
-                    <button class="drawer-toggle" onclick="toggleSidebar()" aria-label="Sessions">{icon('list')}</button>
-                    <div class="sess-head">
-                        <div class="sess-name">New Chat</div>
-                        <div class="sess-status"><span class="status-dot"></span><span class="status-label">New</span></div>
-                    </div>
-                    <div class="mode-wrap">{_mode_pill_html(current_mode)}</div>
-                    <button class="btn-icon" onclick="toggleBrowserPanel()" title="Browser">{icon('window')}</button>
-                </div>
-                <div id="messages" class="chat-messages">
-                    <div class="messages-list">{empty("Send a message to start", "chat-dots")}</div>
-                </div>
-                <div id="browser-panel" class="browser-panel d-none">
-                    <div class="browser-panel-head">
-                        {icon('window')} <span>Browser</span>
-                        <span id="browser-conn-status" style="color:var(--text-muted)">connecting…</span>
-                        <span class="spacer"></span>
-                        <span id="browser-control-badge"><span class="badge badge-success">Agent has control</span></span>
-                        <button class="btn-sm" onclick="browserTakeControl()">Take control</button>
-                        <button class="btn-sm" onclick="browserReturnControl()">Return control</button>
-                        <button class="btn-icon" onclick="toggleBrowserPanel()" title="Close">{icon('x')}</button>
-                    </div>
-                    <img id="browser-frame" alt="Live browser view">
-                </div>
-                <div id="domain-banner" hx-get="/chat/pending" hx-trigger="load, every 3s"
-                     hx-swap="innerHTML"></div>
-                <div id="vault-banner" hx-get="/chat/vault-pending" hx-trigger="load, every 3s"
-                     hx-swap="innerHTML"></div>
-                <div id="approval-banner" hx-get="/chat/approval-pending" hx-trigger="load, every 3s"
-                     hx-swap="innerHTML"></div>
-                <div class="chat-input">
-                    <form class="input-row" hx-post="/chat/send" hx-target=".messages-list"
-                          hx-swap="beforeend" hx-on::after-request="this.elements['text'].value=''">
-                        <input type="text" name="text" placeholder="Message Cortex…" autofocus>
-                        <button type="submit" class="btn-send">{icon('send')} <span class="lbl">Send</span></button>
-                    </form>
-                </div>
-            </div>
-        </div>
-        """)
+        body = _chat_shell_html(user, "", "New Chat", "New Chat", current_mode, thinking,
+                                model_opts, empty("Send a message to start", "chat-dots"))
+        resp = HTMLResponse(body)
         resp.delete_cookie("session_id")
         return resp
 
@@ -489,63 +552,40 @@ def make_router():
             set_session_thinking(user, session_id, tier)
         return HTMLResponse(_thinking_picker_html(tier))
 
-    @r.get("/chat/pending")
-    async def chat_pending(request: Request, user: str = Depends(require_user)):
-        """Poll endpoint — returns pending domain requests as a banner."""
-        session_id = request.cookies.get("session_id", "default")
-        try:
-            resp = httpx.get("http://kernel:8103/pending",
-                             params={"session": session_id}, timeout=3.0)
-            if resp.status_code == 200:
-                pending = resp.json().get("pending", [])
-                if not pending:
-                    return HTMLResponse("")
-                items = "".join(
-                    f"""<span class="pending-domain">
-                        {d}
-                        <form hx-post="/chat/approve-domain" hx-target="#domain-banner"
-                             hx-swap="innerHTML" style="display:inline">
-                            <input type="hidden" name="domain" value="{d}">
-                            <button type="submit" class="btn-approve">Approve</button>
-                        </form>
-                        <form hx-post="/chat/deny-domain" hx-target="#domain-banner"
-                             hx-swap="innerHTML" style="display:inline">
-                            <input type="hidden" name="domain" value="{d}">
-                            <button type="submit" class="btn-deny">Deny</button>
-                        </form>
-                    </span>"""
-                    for d in pending
-                )
-                return HTMLResponse(f"""<div id="domain-banner" class="domain-banner">
-                    <span class="banner-icon">{icon('globe')}</span>
-                    <span class="banner-text">Agent needs access to:</span> {items}
-                </div>""")
-        except Exception:
-            pass
-        return HTMLResponse("")
+    @r.get("/chat/status")
+    async def chat_status(request: Request, user: str = Depends(require_user)):
+        """Single poll endpoint driving all live chat reactivity.
 
-    @r.get("/chat/vault-pending")
-    async def chat_vault_pending(request: Request, user: str = Depends(require_user)):
-        """Poll endpoint — returns pending vault secret requests as a banner."""
-        pending = await list_vault_pending()
-        if not pending:
-            return HTMLResponse("")
-        items = "".join(
-            f"""<span class="pending-domain">
-                <b>{h(r['name'])}</b>{f" — {h(r['reason'])}" if r.get('reason') else ""}
-                <a href="/settings#vault" class="btn-approve" style="text-decoration:none">Add in Settings</a>
-                <form hx-post="/chat/dismiss-vault-request" hx-target="#vault-banner"
-                     hx-swap="innerHTML" style="display:inline">
-                    <input type="hidden" name="id" value="{h(r['id'])}">
-                    <button type="submit" class="btn-deny">Dismiss</button>
-                </form>
-            </span>"""
-            for r in pending
+        Replaces three separate 3s polls (domain/vault/approval banners) and
+        the SSE-open/close-driven stop button. Returns OOB-swap divs only
+        (hx-swap="none" on the trigger div) -- this is the one place both
+        chat_page and the chat_new fragment converge on for "what's
+        happening right now", so reload and hx-boost navigation can no
+        longer disagree about it.
+        """
+        session_id = request.cookies.get("session_id", "default")
+        run_session_id = request.cookies.get("session_id", "")
+        stream_id = runstate.get_running_stream(user, run_session_id) if run_session_id else None
+        running = "true" if stream_id else "false"
+
+        html = (
+            _domain_banner_html(session_id) +
+            await _vault_banner_html() +
+            _approval_banner_html(session_id) +
+            f'<div id="run-state" hx-swap-oob="outerHTML" '
+            f'data-running="{running}" data-stream-id="{h(stream_id or "")}"></div>'
         )
-        return HTMLResponse(f"""<div id="vault-banner" class="domain-banner">
-            <span class="banner-icon">{icon('key')}</span>
-            <span class="banner-text">Cortex needs a secret to build a skill:</span> {items}
-        </div>""")
+        return HTMLResponse(html)
+
+    @r.get("/chat/reconnect")
+    async def chat_reconnect(stream_id: str, user: str = Depends(require_user)):
+        """Return the SSE-connect fragment for an already-running stream.
+
+        Called by app.js when /chat/status reports a run in progress that
+        this tab hasn't connected to yet (e.g. after a reload, or after
+        hx-boost navigating back into a session with a run still going).
+        """
+        return HTMLResponse(_stream_div_html(stream_id))
 
     @r.post("/chat/dismiss-vault-request")
     async def chat_dismiss_vault(request: Request, user: str = Depends(require_user)):
@@ -554,49 +594,6 @@ def make_router():
         if form.get("id"):
             dismiss(form.get("id"))
         return HTMLResponse("")
-
-    @r.get("/chat/approval-pending")
-    async def chat_approval_pending(request: Request, user: str = Depends(require_user)):
-        """Poll endpoint — returns this session's pending ask-once approval requests,
-        plus already-approved capabilities with a Revoke control, as a banner."""
-        from cortex import approvals
-        session_id = request.cookies.get("session_id", "default")
-        pending = approvals.list_pending(session_id)
-        approved = approvals.list_approved(session_id)
-        if not pending and not approved:
-            return HTMLResponse("")
-        pending_items = "".join(
-            f"""<span class="pending-domain">
-                <b>{h(p['capability'])}</b>{f" — {h(p['detail'])}" if p.get('detail') else ""}
-                <form hx-post="/chat/approve-capability" hx-target="#approval-banner"
-                     hx-swap="innerHTML" style="display:inline">
-                    <input type="hidden" name="capability" value="{h(p['capability'])}">
-                    <button type="submit" class="btn-approve">Approve</button>
-                </form>
-                <form hx-post="/chat/deny-capability" hx-target="#approval-banner"
-                     hx-swap="innerHTML" style="display:inline">
-                    <input type="hidden" name="capability" value="{h(p['capability'])}">
-                    <button type="submit" class="btn-deny">Deny</button>
-                </form>
-            </span>"""
-            for p in pending
-        )
-        approved_items = "".join(
-            f"""<span class="pending-domain">
-                <b>{h(c)}</b> — approved
-                <form hx-post="/chat/revoke-capability" hx-target="#approval-banner"
-                     hx-swap="innerHTML" style="display:inline">
-                    <input type="hidden" name="capability" value="{h(c)}">
-                    <button type="submit" class="btn-deny">Revoke</button>
-                </form>
-            </span>"""
-            for c in approved
-        )
-        text = "Agent wants to use:" if pending else "Approved for this session:"
-        return HTMLResponse(f"""<div id="approval-banner" class="domain-banner">
-            <span class="banner-icon">{icon('shield-check')}</span>
-            <span class="banner-text">{text}</span> {pending_items}{approved_items}
-        </div>""")
 
     @r.post("/chat/approve-capability")
     async def chat_approve_capability(request: Request, user: str = Depends(require_user)):
@@ -718,7 +715,6 @@ def make_router():
 
         clear_session_events(user, session_id)
         stream_id = uuid.uuid4().hex[:12]
-        set_session_stream_id(user, session_id, stream_id)
 
         # Sync mode to kernel so the egress proxy knows this session's tier.
         # The mode pill sets it via /chat/mode, but if that POST failed
@@ -736,9 +732,12 @@ def make_router():
         # as a follow-up rather than starting a second concurrent run. The
         # agent loop checks its follow-up queue at run-end and processes any
         # waiting messages as a new turn. This prevents the human-agent-human-
-        # agent anti-pattern where both parties block each other.
+        # agent anti-pattern where both parties block each other. Checked via
+        # runstate (durable, keyed correctly by session_id) rather than the
+        # old has_running_agent, which matched on stream_id by mistake and so
+        # almost never actually caught a concurrent run.
         from cortex.steering import steer
-        is_running = has_running_agent(session_id)
+        is_running = runstate.get_running_stream(user, session_id) is not None
         if is_running:
             steer(session_id, text.strip())
             # Show the user's message so they see it was queued for steering
@@ -759,15 +758,7 @@ def make_router():
         # Return user message + SSE div immediately
         user_msg_html = message(h(text), role="user",
                                 ts=datetime.now(timezone.utc).isoformat())
-        stream_html = f"""<div hx-ext="sse"
-            sse-connect="/chat/stream?stream_id={stream_id}"
-            sse-swap="done" hx-swap="outerHTML">
-            <div sse-swap="tool_start" hx-swap="beforeend"></div>
-            <div sse-swap="tool_end" hx-swap="beforeend"></div>
-            <div class="thinking-indicator">{icon('arrow-repeat')} Cortex is working…</div>
-            <div id="response-stream" sse-swap="response_chunk" hx-swap="beforeend"></div>
-        </div>"""
-        resp = HTMLResponse(user_msg_html + stream_html)
+        resp = HTMLResponse(user_msg_html + _stream_div_html(stream_id))
         resp.set_cookie(key="session_id", value=session_id)
         return resp
 
@@ -786,7 +777,16 @@ def make_router():
             while True:
                 event_type, payload = await queue.get()
                 if event_type == "done":
-                    html = message(payload, role="assistant",
+                    # payload carries its own role -- "assistant" or "error"
+                    # -- so a stopped/failed run renders the same red ERROR
+                    # label live as it does after a reload (chat_page reads
+                    # the same role from the persisted error event). Before
+                    # this, every live "done" was hardcoded to role=assistant
+                    # regardless of outcome, so a live error looked identical
+                    # to a normal reply while a reload showed it correctly --
+                    # exactly the kind of SSE-vs-normal-request inconsistency
+                    # this refactor is about eliminating.
+                    html = message(payload["text"], role=payload.get("role", "assistant"),
                                   ts=datetime.now(timezone.utc).isoformat())
                     yield f"event: done\ndata: {html.replace(chr(10), '')}\n\n"
                     break
@@ -800,14 +800,6 @@ def make_router():
                     yield f"event: response_chunk\ndata: {payload}\n\n"
 
         return StreamingResponse(gen(), media_type="text/event-stream")
-
-    @r.get("/chat/active")
-    async def chat_active(session_id: str = ""):
-        """Return 'true' if a run is currently active for this session, else 'false'."""
-        if not session_id:
-            return "false"
-        active = has_event_queue(session_id)
-        return "true" if active else "false"
 
     @r.post("/chat/steer")
     async def chat_steer(request: Request, user: str = Depends(require_user)):
@@ -828,12 +820,17 @@ def make_router():
 
     @r.post("/chat/stop")
     async def chat_stop(request: Request, user: str = Depends(require_user)):
-        """Force-stop the running agent for this session."""
+        """Force-stop the running agent for this session.
+
+        Sets the stop signal runstate.start_run() handed out when the run
+        began; the run loop races its work against that signal, so this
+        interrupts immediately -- mid-model-call or mid-tool -- not just at
+        the next tool boundary.
+        """
         session_id = request.cookies.get("session_id", "")
         if not session_id:
             return HTMLResponse("")
-        from cortex.steering import set_stopping
-        set_stopping(session_id)
+        runstate.request_stop(session_id)
         return HTMLResponse("")
 
     return r

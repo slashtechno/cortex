@@ -2,6 +2,8 @@
 
 For user docs see README.md; for operations see OPERATIONS.md; for system design see ARCHITECTURE.md; for writing skills see EXTENDING.md.
 
+Cortex's target use case spans from quick asks (morning news) to long unattended runs (a skill that sorts email) to building out small full-size apps — so the one property every change here should protect is that it *just works*: a dropped wifi connection, a laptop going to sleep mid-run, or reloading vs. navigating back into a session should never be something the user has to think about or work around. When touching run state, streaming, or session lifecycle, prefer the boring, durable, recoverable option over the clever one. See "Resilience" below for the concrete mechanisms.
+
 ## Patterns
 
 **Adding a built-in tool:** write a plain function in `agent/tools.py`, add a `ToolSpec` entry, rebuild.
@@ -37,15 +39,16 @@ Cortex is optimized for long, multi-day autonomous workloads. The conversation m
 human-agent-human-agent<couple hours>-agent-agent-human-human-human-agent-agent
 ```
 
-This is implemented via steering (pi-inspired): user messages sent mid-run are queued and injected after the current tool finishes, before the next LLM call. The agent continues from where it was, now responding to the new input — no separate message card, no blocking.
+A message sent mid-run redirects the agent in place — it responds to the new input from where it was, no separate message card, no blocking. And however the run gets there — a redirect, a dropped connection, the user's laptop sleeping — it must always be interruptible: Stop should work immediately, from any point in a run, not just between tool calls. Mechanics for both live in ARCHITECTURE.md's "Agent" section.
 
-- `_STEERING_QUEUE[session_id]` — pending steer messages (checked at every `tool_end`)
-- `_STOP_FLAGS[session_id]` — True to cancel at next `tool_end` check
-- `_process_message` runs as a `while True` loop; steer injects a new HumanMessage into the next iteration
+## Resilience — the product principle
+
+A dropped connection, a page reload, or the machine sleeping mid-run must never leave a session stuck looking "in progress" forever with no way to tell what happened, and must never require the user to notice or work around it. The same rule applies sideways, not just across time: what a live SSE update shows and what a plain page reload shows must be the *same* state rendered two ways, never two different truths. When a design choice trades simplicity for this consistency, take the consistency — it's the property that makes the difference between "an agent" and something people actually trust with real tasks. See ARCHITECTURE.md for how this is implemented today.
 
 ## Gotchas
 
 - SSE data must not contain raw newlines — flatten HTML with `.replace("\n", "")`.
+- The SSE `"done"` event's payload carries its own `role` (`"assistant"` or `"error"`) — don't hardcode a role when rendering it live, or a stopped/failed run will render differently live than it does after a reload.
 - `functools.wraps` required when wrapping skill tool functions — or `_build_tool()` loses the signature and every call fails.
 - Every `ToolSpec` required field must be validated in `_validate_skill_py()` at proposal time.
 - Timestamps are ISO 8601 strings, not epoch floats — `relative_time()` silently misrenders epochs.
@@ -55,3 +58,5 @@ This is implemented via steering (pi-inspired): user messages sent mid-run are q
 - `get_skill_guidance()` is deliberately not cached — must reflect live config edits on the next turn.
 - Artifact `srcdoc` uses `&#10;` not literal `\n` — SSE flattens newlines before sending.
 - `$var` placeholders in SKILL.md use `string.Template`, not `str.format` — literal `{`/`}` in guidance text would break.
+- Chat page markup lives in exactly one place, `_chat_shell_html()` in `web/routes/chat.py` — don't hand-copy chat-header/input markup into a new route; that's exactly how the stop button previously went missing on new chats.
+- Run-state/streaming code (`runstate.py`, `_drain_astream_events`) must stay cancellable — see ARCHITECTURE.md before touching it.

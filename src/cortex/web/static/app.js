@@ -210,35 +210,56 @@ document.addEventListener('keydown', function(e) {
     });
 });
 
-// ── SSE live updates ──────────────────────────────────────────────────────────
+// ── Run state (single source of truth, driven by /chat/status) ────────────────
+// The #chat-status div polls /chat/status every 3s; the response OOB-swaps
+// #run-state with data-running/data-stream-id. Everything that depends on
+// "is a run active right now" -- the stop button, SSE reconnect -- reacts to
+// that one element instead of tracking SSE open/close events directly. This
+// is what makes reload and hx-boost navigation agree: both render the same
+// shell with the same poll div, so both converge on the same state instead
+// of one path resuming a stream and the other never trying to.
 
-// htmx SSE extension dispatches htmx:sseSwap for every incoming SSE event.
-// We use this to handle session_renamed and other live DOM updates.
-document.body.addEventListener('htmx:sseSwap', function(evt) {
-    var detail = evt.detail || {};
-    var eventName = detail.name || '';
-    var data = detail.data || '';
-    if (eventName === 'session_renamed') {
-        // Update sidebar item title
-        var sessionId = (document.cookie.match(/session_id=([^;]+)/) || [])[1] || 'default';
-        var sessionItem = document.getElementById('session-' + sessionId);
-        if (sessionItem) {
-            var titleEl = sessionItem.querySelector('.title');
-            if (titleEl) titleEl.textContent = data;
-        }
-        // Update chat header title
-        var sessName = document.querySelector('.sess-name');
-        if (sessName) sessName.textContent = data;
-    } else if (eventName === 'tool_start') {
-        // Agent started — show the stop button in the header
-        var stopBtn = document.getElementById('header-stop-btn');
-        if (stopBtn) stopBtn.style.display = '';
-    } else if (eventName === 'done') {
-        // Agent finished — hide the stop button; the SSE div is also
-        // replaced by outerHTML swap so the SSE connection closes.
-        var stopBtn = document.getElementById('header-stop-btn');
-        if (stopBtn) stopBtn.style.display = 'none';
-    }
+// htmx polling doesn't wait for one request to finish before firing the
+// next, so two /chat/status responses can land close together. Without this
+// guard, both would pass the "already connected?" check before the first
+// one's fetch().then() actually inserts the reconnect div -- a classic
+// check-then-async-act race that duplicated the SSE connection in testing.
+// Set synchronously, before the fetch, so a near-simultaneous second call
+// sees it immediately.
+var _reconnecting = {};
+
+document.addEventListener('htmx:oobAfterSwap', function(evt) {
+    var el = evt.detail && evt.detail.target;
+    if (!el || el.id !== 'run-state') return;
+
+    var running = el.getAttribute('data-running') === 'true';
+    var streamId = el.getAttribute('data-stream-id') || '';
+
+    var btn = document.getElementById('header-stop-btn');
+    if (btn) btn.style.display = running ? '' : 'none';
+
+    if (!running || !streamId || _reconnecting[streamId]) return;
+    var already = document.querySelector('[sse-connect*="stream_id=' + streamId + '"]');
+    if (already) return;
+
+    // A run is active but this tab has no SSE connection to it yet (e.g. a
+    // reload landed after the run started, or hx-boost navigated back into
+    // a session with a run still going). Fetch the same SSE-connect fragment
+    // chat_send builds and append it, then let htmx wire up its attributes.
+    var container = document.querySelector('.messages-list');
+    if (!container || !container.parentNode) return;
+    _reconnecting[streamId] = true;
+    fetch('/chat/reconnect?stream_id=' + encodeURIComponent(streamId))
+        .then(function(r) { return r.text(); })
+        .then(function(html) {
+            var wrap = document.createElement('div');
+            wrap.innerHTML = html.trim();
+            var div = wrap.firstElementChild;
+            if (!div) return;
+            container.parentNode.insertBefore(div, container.nextSibling);
+            htmx.process(div);
+        })
+        .finally(function() { delete _reconnecting[streamId]; });
 });
 
 // ── Steering / agent status bar ───────────────────────────────────────────────

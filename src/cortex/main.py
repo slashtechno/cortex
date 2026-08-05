@@ -47,6 +47,15 @@ async def lifespan(app: FastAPI):
     names = ", ".join(servers.keys()) or "(none)"
     print(f"[cortex] MCP servers configured: {names}", file=sys.stderr)
 
+    # Reconcile any runs left "running" by a previous process (crash,
+    # redeploy, the machine sleeping) -- a fresh process can't have any live
+    # runs yet, so every marker found here is stale. Must happen before any
+    # request is served, so a page load never race-reads a stale marker.
+    from cortex import runstate
+    orphaned = runstate.reconcile_orphaned_runs()
+    if orphaned:
+        print(f"[cortex] Reconciled {len(orphaned)} orphaned run(s): {', '.join(orphaned)}", file=sys.stderr)
+
     # Start agent loop
     from cortex.agent import AgentLoop
     agent = AgentLoop()

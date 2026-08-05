@@ -166,7 +166,16 @@ def tool_call(name: str, status: str = "done", args=None, result: str = "",
 
     body_html = f'<div class="tc-body">{args_html}{res_line}</div>' if (args_html or res_line) else ""
 
-    id_attr = f' id="{h(uid)}"' if uid else ""
+    # "tc-" prefix: uid is a raw run_id (often a UUID), which can start with a
+    # digit -- an invalid bare CSS id selector. htmx's OOB swap looks elements
+    # up by "#" + id, so an unprefixed digit-leading id throws inside htmx and
+    # silently drops the swap, leaving a tool card stuck on "running..." in
+    # the live view even though the run actually finished (a reload looks
+    # fine regardless, since it re-renders from persisted events, not from
+    # this OOB swap -- which is exactly the kind of live-vs-reload mismatch
+    # this refactor targets elsewhere). Both the loading and done/artifact
+    # cards for the same uid must use the same prefix to match.
+    id_attr = f' id="tc-{h(uid)}"' if uid else ""
     # OOB replacement: a non-loading card with a uid swaps out the loading card
     oob_attr = ' hx-swap-oob="outerHTML"' if (uid and not loading) else ""
     cls = "tool-call" + (" tc-loading" if loading else "")
@@ -214,7 +223,9 @@ def artifact_card(kind: str, content: str, title: str = "", uid: str | None = No
     # browser still treats them as newlines when it parses the attribute.
     srcdoc_attr = h(srcdoc).replace("\r\n", "\n").replace("\n", "&#10;")
 
-    id_attr = f' id="{h(uid)}"' if uid else ""
+    # Same "tc-" prefix as tool_call() -- must match so an artifact result
+    # can OOB-replace the loading card tool_call() rendered for the same uid.
+    id_attr = f' id="tc-{h(uid)}"' if uid else ""
     oob_attr = ' hx-swap-oob="outerHTML"' if uid else ""
     head = f'<div class="tc-head"><span class="tc-name">{h(title or "artifact")}</span></div>'
     return (f'<div class="artifact-card"{id_attr}{oob_attr}>{head}'

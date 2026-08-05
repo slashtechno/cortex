@@ -105,9 +105,31 @@ agent.astream_events(version="v2")
 
 ### SSE streaming
 
-Each run gets a unique `stream_id` so concurrent runs on the same session get independent streams. Events: `tool_start`, `tool_end`, `response_chunk`, `done`.
+Each run gets a unique `stream_id` (random, distinct from `session_id` — a session has many runs over its life) so concurrent runs on the same session get independent streams. Events: `tool_start`, `tool_end`, `response_chunk`, `done`.
 
 Tool calls render as a collapsible accordion (click to expand, only one open at a time).
+
+**SSE and a plain reload must render identical state.** The `"done"` event's payload is `{"text": ..., "role": "assistant" | "error"}`, not a bare string — `chat_stream` renders it with that role, and `chat_page`'s reload path renders the same information by merging `role == "error"` entries from `get_session_events()` (the ephemeral per-turn event log) into the checkpoint-derived message list. Before this, `"done"` always hardcoded `role="assistant"` live, so a stopped or failed run looked like a normal reply in the live view and only showed as a labeled error after a reload — the single biggest source of "SSE and normal requests feel different" complaints. Any new live-only rendering path needs the same treatment: whatever a reload would show for that state, the live path must show too.
+
+### Run state, steering, and stopping (`runstate.py` / `steering.py`)
+
+Two small modules, deliberately kept separate — run *lifecycle* vs. message *content* are different concerns:
+
+- **`steering.py`** owns `_STEERING_QUEUE[session_id]`, pure in-memory (a queued redirect only makes sense for a run still live in this process). `agent/__init__.py`'s `_drain_astream_events()` checks it after every `on_tool_end`; a hit makes the run loop start a new turn with the steer text instead of returning.
+- **`runstate.py`** owns "is this session running, and how do I stop it" — the durable half:
+  - `start_run(user, session_id, stream_id)` writes a marker to `data/memory/sessions/<user>/running.json` and registers an in-process `asyncio.Event` (the stop signal), returned to the caller.
+  - `end_run(...)` clears both, called from `_process_message`'s `finally`.
+  - `get_running_stream(user, session_id)` — the durable, correctly-keyed replacement for the old `has_running_agent()`, which used to check `stream_id.startswith(session_id)` and, because `stream_id` is a random UUID unrelated to `session_id`, almost never actually matched. That bug meant two messages sent close together could start two concurrent LangGraph runs against the same checkpoint thread — a major source of the reactivity bugs this system replaced.
+  - `request_stop(session_id)` sets the Event.
+  - `reconcile_orphaned_runs()`, called once from `main.py`'s `lifespan` before serving any request: every marker left on disk at startup belonged to a run that died with the previous process (crash, redeploy, the machine sleeping) without reaching its own `finally`. Each gets an "Agent run interrupted — server restarted" error event appended to its session log and its ledger task marked failed, so the UI shows what happened instead of looking stuck forever.
+
+**Interrupting a run**: `_process_message`'s loop runs each turn (`_drain_astream_events()`) as its own `asyncio.Task`, raced against `stop_event.wait()` via `asyncio.wait({consume, stop_wait}, return_when=asyncio.FIRST_COMPLETED)`. If the stop event wins, the turn task is cancelled directly — this interrupts mid-model-call or mid-tool, not just at the next tool boundary the way a polled flag would. `_drain_astream_events()` must stay cancellable: no code inside it should swallow `CancelledError` or block without awaiting.
+
+### Frontend reactivity: one poll drives everything
+
+`GET /chat/status` (~3s interval, one `hx-trigger="load, every 3s"` div) is the single source of "what's happening right now" for the whole page — it replaces what used to be three separate polls (domain/vault/approval banners) plus an SSE-open/close listener that tracked the stop button. The response is `hx-swap-oob` fragments only (`hx-swap="none"` on the trigger div): the three banner divs, plus `#run-state` carrying `data-running`/`data-stream-id`. app.js listens for `#run-state`'s OOB swap and (a) toggles the stop button, (b) if a run is active but this tab has no SSE connection yet, fetches `/chat/reconnect?stream_id=...` (same `_stream_div_html()` fragment `chat_send` uses) and injects it via `htmx.process()`.
+
+`chat_page` (full `/chat` load) and `chat_new` (the `/chat/new` fragment for a blank session) both render through one shared `_chat_shell_html()` in `web/routes/chat.py` — previously two hand-copied ~90-line blocks that had drifted (the stop button `id` existed in one and not the other). Because both paths now render identical markup and poll the same endpoint, reload and hx-boost navigation can no longer disagree about run state.
 
 ## Scheduler
 

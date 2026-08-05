@@ -1,4 +1,4 @@
-"""Steering — interrupt queue for Cortex (pi-inspired).
+"""Steering — mid-run redirect queue for Cortex (pi-inspired).
 
 User messages sent while the agent is mid-run are queued as "steering"
 messages and delivered after the current tool finishes, before the next
@@ -9,8 +9,11 @@ Steering delivery is "immediate" mode (pi's default): checked after
 every tool_end event. The agent's context still contains all prior
 messages, so it reasons about the redirect in full context.
 
-Both queues are keyed by session_id so each concurrent session has
-independent state.
+The queue is keyed by session_id and is intentionally pure in-memory: a
+queued steer only makes sense for a run that's still live in this process,
+so there's nothing to persist. For "is a run active" and "stop it", see
+runstate.py -- that's a separate concern (run lifecycle vs. message
+content) and needs to survive a process restart, which this doesn't.
 """
 
 from __future__ import annotations
@@ -21,7 +24,6 @@ from typing import Optional
 # Thread-safe per-session state
 _lock = threading.RLock()
 _STEERING_QUEUE: dict[str, list[str]] = {}   # session_id -> [messages...]
-_STOP_FLAGS: dict[str, bool] = {}             # session_id -> True
 
 
 def _q(session_id: str) -> list:
@@ -56,26 +58,7 @@ def has_queued_steer(session_id: str) -> bool:
         return bool(_STEERING_QUEUE.get(session_id, []))
 
 
-def set_stopping(session_id: str) -> None:
-    """Set the stop flag for a session — next tool_end check will cancel."""
-    with _lock:
-        _STOP_FLAGS[session_id] = True
-
-
-def is_stopping(session_id: str) -> bool:
-    """Return True if set_stopping() was called for this session."""
-    with _lock:
-        return _STOP_FLAGS.get(session_id, False)
-
-
-def clear_stopping(session_id: str) -> None:
-    """Clear the stop flag (e.g. after a cancelled run completes)."""
-    with _lock:
-        _STOP_FLAGS.pop(session_id, None)
-
-
 def clear_steering(session_id: str) -> None:
-    """Clear the steering queue and stop flag for a session."""
+    """Clear the steering queue for a session."""
     with _lock:
         _STEERING_QUEUE.pop(session_id, None)
-        _STOP_FLAGS.pop(session_id, None)
