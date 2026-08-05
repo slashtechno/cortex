@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 import sys
 import time
 from datetime import datetime, timezone
@@ -649,10 +650,17 @@ class AgentLoop:
                             started = tool_ts.pop(run_id, None)
                             dur = (time.monotonic() - started) if started else None
                             args = tool_args.pop(run_id, {})
+                            # Extract any embedded ARTIFACT: reference so the stored
+                            # tool result is a clean marker (not raw HTML with a comment).
+                            stored_result = out_str
+                            if "<!-- ARTIFACT:" in str(tool_output):
+                                m = re.search(r'<!-- ARTIFACT:([^ ]+)', str(tool_output))
+                                if m:
+                                    stored_result = f"ARTIFACT:{m.group(1)}"
                             append_session_event(user, session_id, {
                                 "role": "tool",
                                 "tool_name": name,
-                                "result": out_str,
+                                "result": stored_result,
                                 "ts": datetime.now(timezone.utc).isoformat(),
                             })
                             rendered_artifact = None
@@ -675,10 +683,17 @@ class AgentLoop:
                         started = tool_ts.pop(run_id, None)
                         dur = (time.monotonic() - started) if started else None
                         args = tool_args.pop(run_id, {})
+                        # Extract any embedded ARTIFACT: reference so the stored
+                        # tool result is a clean marker (not raw HTML with a comment).
+                        stored_result = out_str
+                        if "<!-- ARTIFACT:" in str(tool_output):
+                            m = re.search(r'<!-- ARTIFACT:([^ ]+)', str(tool_output))
+                            if m:
+                                stored_result = f"ARTIFACT:{m.group(1)}"
                         append_session_event(user, session_id, {
                             "role": "tool",
                             "tool_name": name,
-                            "result": out_str,
+                            "result": stored_result,
                             "ts": datetime.now(timezone.utc).isoformat(),
                         })
                         rendered_artifact = None
