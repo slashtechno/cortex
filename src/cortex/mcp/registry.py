@@ -17,6 +17,7 @@ _DEFAULT_PATH = Path(__file__).parent / "defaults.toml"
 
 
 def _load_toml(path: Path) -> dict[str, Any]:
+    """Load a TOML file from disk, returning an empty dict if missing."""
     if path.exists():
         with open(path, "rb") as f:
             return tomllib.load(f)
@@ -24,6 +25,7 @@ def _load_toml(path: Path) -> dict[str, Any]:
 
 
 def _save_toml(data: dict[str, Any], path: Path) -> None:
+    """Write a dict to a TOML file."""
     path.parent.mkdir(parents=True, exist_ok=True)
     with open(path, "wb") as f:
         tomli_w.dump(data, f)

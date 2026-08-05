@@ -50,7 +50,19 @@ async def build_mcp_client(mode: str = "dangerous") -> MultiServerMCPClient:
 
 
 async def load_mcp_tools(mode: str = "dangerous") -> list:
-    """Connect to all configured MCP servers and return their LangChain tools."""
+    """Connect to all configured MCP servers and return their LangChain tools.
+
+    Filters servers by permission tier before connecting. Injects vault
+    secrets into server headers. Returns an empty list on any error so a
+    single failing MCP server never blocks the agent from running.
+
+    Args:
+        mode: The current session mode (basic/ask/dangerous). Servers
+              whose permission exceeds this mode are skipped.
+
+    Returns:
+        List of LangChain BaseTool objects from all connected servers.
+    """
     try:
         client = await build_mcp_client(mode)
         tools = await client.get_tools()

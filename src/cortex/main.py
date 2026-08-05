@@ -1,4 +1,13 @@
-"""Cortex main entry point — FastAPI app + background agent loop."""
+"""Cortex main entry point — FastAPI app + background agent loop.
+
+Starts the web server, agent loop, scheduler, and heartbeat on startup.
+Shuts them all down cleanly on exit. The lifespan context manager handles
+initialization order: auth → kernel admin-token registration → MCP registry
+check → agent loop → scheduler → heartbeat.
+
+See ARCHITECTURE.md for the container layout and cortex.kernel_client for
+why the kernel registration must happen before any request is served.
+"""
 
 import asyncio
 import os

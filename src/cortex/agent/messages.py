@@ -1,4 +1,10 @@
-"""UI helpers — convert LangChain checkpoint messages to UI dicts."""
+"""UI helpers — convert LangChain checkpoint messages to UI dicts.
+
+LangGraph stores conversation history as typed LangChain message objects
+(HumanMessage, AIMessage, ToolMessage) inside checkpoints. This module
+converts those into plain dicts the web UI can render, with timestamps
+mapped from checkpoint metadata.
+"""
 
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
@@ -90,13 +96,19 @@ def load_thread_messages(thread_id: str) -> list[dict]:
 
 
 def count_thread_messages(thread_id: str) -> int:
-    """Count user+assistant turns in a thread (for the session index)."""
+    """Count user+assistant turns in a thread (for the session index).
+
+    Excludes tool messages so the count reflects actual conversation turns.
+    """
     msgs = load_thread_messages(thread_id)
     return sum(1 for m in msgs if m["role"] in ("user", "assistant"))
 
 
 def thread_exists(thread_id: str) -> bool:
-    """Check if a thread has any checkpoints."""
+    """Check if a thread has any checkpoints on disk.
+
+    Returns False for threads that were never started or have been deleted.
+    """
     cp = JsonCheckpointer()
     config = {"configurable": {"thread_id": thread_id, "checkpoint_ns": ""}}
     return cp.get_tuple(config) is not None

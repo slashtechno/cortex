@@ -14,6 +14,12 @@ def make_router():
 
     @r.get("/tools")
     async def tools_page(request: Request, user: str = Depends(require_user)):
+        """Render the /tools page showing all available tools.
+
+        Displays built-in tools, skill tools, and MCP tools in a single
+        table with name, permission tier, description, and source badge.
+        Tools are filtered by the current session's mode.
+        """
         tools = await discover_async()
 
         rows = ""

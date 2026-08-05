@@ -4,6 +4,11 @@ Conversation messages are stored by the LangGraph JsonCheckpointer
 (see cortex.agent.checkpointer). This module keeps the session index
 (titles, timestamps) used by the sidebar, plus a per-session event stream
 for live tool-call polling during agent runs, and facts/skills.
+
+Data layout under CORTEX_DATA_DIR/memory/:
+    sessions/<user>/_index.json          — session metadata (title, timestamps, model)
+    sessions/<user>/<id>.events.jsonl    — live tool-call event stream (polled by UI)
+    facts.json                           — durable facts about users
 """
 
 import json
@@ -18,16 +23,19 @@ _MEMORY_DIR = Path(os.environ.get("CORTEX_DATA_DIR", "/app/data")) / "memory"
 # ── Sessions ──────────────────────────────────────────────────────────────────
 
 def _sessions_dir(user: str = "default") -> Path:
+    """Return the directory for a user's session data, creating it if needed."""
     d = _MEMORY_DIR / "sessions" / user
     d.mkdir(parents=True, exist_ok=True)
     return d
 
 
 def _sessions_index_path(user: str) -> Path:
+    """Return the path to a user's session index file."""
     return _sessions_dir(user) / "_index.json"
 
 
 def _load_sessions_index(user: str) -> dict:
+    """Load a user's session index from disk, returning {} if missing."""
     path = _sessions_index_path(user)
     if path.exists():
         return json.loads(path.read_text())
@@ -35,6 +43,7 @@ def _load_sessions_index(user: str) -> dict:
 
 
 def _save_sessions_index(user: str, index: dict) -> None:
+    """Persist a user's session index to disk."""
     _sessions_index_path(user).write_text(json.dumps(index, indent=2))
 
 
@@ -147,6 +156,7 @@ def get_session_model(user: str, session_id: str) -> str | None:
 # ── Live event stream (for polling during agent runs) ──────────────────────────
 
 def _events_path(user: str, session_id: str) -> Path:
+    """Return the path to a session's live event stream file."""
     return _sessions_dir(user) / f"{session_id}.events.jsonl"
 
 
@@ -187,12 +197,14 @@ _FACTS_PATH = _MEMORY_DIR / "facts.json"
 
 
 def _load_facts() -> dict:
+    """Load all facts from disk, returning {} if missing."""
     if _FACTS_PATH.exists():
         return json.loads(_FACTS_PATH.read_text())
     return {}
 
 
 def _save_facts(facts: dict) -> None:
+    """Persist all facts to disk."""
     _FACTS_PATH.parent.mkdir(parents=True, exist_ok=True)
     _FACTS_PATH.write_text(json.dumps(facts, indent=2))
 

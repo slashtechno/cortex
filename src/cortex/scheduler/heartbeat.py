@@ -26,15 +26,27 @@ _DATA_DIR = Path(os.environ.get("CORTEX_DATA_DIR", "/app/data"))
 
 
 class Heartbeat:
-    """Periodic background agent turn."""
+    """Periodic background agent turn for monitoring / unattended operation.
+
+    Runs an isolated agent session every `interval_minutes` minutes. The agent
+    reads /app/data/HEARTBEAT.md (if it exists) for instructions. Disabled by
+    default; enable via config.toml [heartbeat] enabled = true.
+    """
 
     def __init__(self, agent_run_callback, interval_minutes: int = 30, enabled: bool = False):
+        """
+        Args:
+            agent_run_callback: async callable accepting a message dict.
+            interval_minutes:   minutes between heartbeat turns (default 30).
+            enabled:            whether the heartbeat loop starts at all.
+        """
         self._agent_run = agent_run_callback
         self.interval_minutes = interval_minutes
         self.enabled = enabled
         self.running = False
 
     async def run(self) -> None:
+        """Start the heartbeat loop. Returns immediately if not enabled."""
         self.running = True
         if not self.enabled:
             return
@@ -57,6 +69,8 @@ class Heartbeat:
                 await asyncio.sleep(60)
 
     async def _tick(self) -> None:
+        """Run one heartbeat turn: build the prompt, create an isolated session,
+        record the task, and fire the agent callback."""
         # Build the prompt — default or from HEARTBEAT.md
         hb_path = _DATA_DIR / "HEARTBEAT.md"
         if hb_path.exists():

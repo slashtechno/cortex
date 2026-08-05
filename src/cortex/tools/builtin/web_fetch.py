@@ -18,8 +18,19 @@ async def get_secret(name: str) -> str | None:
 async def run(params: dict) -> dict:
     """Fetch a web page using Ollama Cloud's web fetch API.
 
-    Params:
-        url: str — the URL to fetch
+    Fetches the OLLAMA_TOKEN from the vault (authorized as the web_fetch
+    built-in tool) and POSTs the URL to Ollama's hosted page-scraping
+    endpoint. The fetch runs server-side on Ollama's infrastructure, so
+    any IP/location the page reports is Ollama's egress, not the
+    container's or the user's.
+
+    Args:
+        params: Dict with key:
+            url (str): The URL to fetch.
+
+    Returns:
+        Dict with "title", "content", and "links" (up to 20),
+        or {"error": str} on failure.
     """
     url = params.get("url", "")
 

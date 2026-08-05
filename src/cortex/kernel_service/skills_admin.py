@@ -31,6 +31,11 @@ ACTIVE_DIR.mkdir(parents=True, exist_ok=True)
 
 
 def _archive_to_history(name: str, active_dir: Path, suffix: str = "") -> None:
+    """Copy the current active skill directory to history before modifying it.
+
+    Creates a timestamped snapshot under history/<name>/<ts> so previous
+    versions can be reviewed or restored.
+    """
     ts = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
     shutil.copytree(active_dir, HISTORY_DIR / name / f"{ts}{suffix}")
 
@@ -62,6 +67,23 @@ def _add_vault_request(name: str, reason: str) -> str:
 
 
 def approve_skill(proposal_id: str, approver: str) -> dict:
+    """Promote a pending proposal to active/<name>/.
+
+    Reads the proposal from pending/<id>/, copies its files to active/<name>/,
+    computes SHA-256 hashes for every file, writes a manifest.json with the
+    hashes and metadata, archives any previous version to history/, and
+    auto-requests any declared secrets that aren't yet in the vault.
+
+    Args:
+        proposal_id: The pending proposal's directory name.
+        approver: Human-readable name of the approving user.
+
+    Returns:
+        The skill manifest dict.
+
+    Raises:
+        ValueError: If the proposal doesn't exist.
+    """
     proposal_dir = PENDING_DIR / proposal_id
     meta_path = proposal_dir / "proposal.json"
     if not meta_path.exists():
@@ -117,6 +139,14 @@ def approve_skill(proposal_id: str, approver: str) -> dict:
 
 
 def deactivate_skill(name: str) -> bool:
+    """Remove an approved skill from active/, archiving it to history first.
+
+    Args:
+        name: The skill's slug name.
+
+    Returns:
+        True if the skill existed and was deactivated.
+    """
     name = slugify(name)
     active_dir = ACTIVE_DIR / name
     if not active_dir.is_dir():

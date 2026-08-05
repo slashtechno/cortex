@@ -33,6 +33,11 @@ _CHECKPOINT_DIR = _DATA_DIR / "checkpoints"
 
 
 def _thread_path(thread_id: str) -> Path:
+    """Return the JSON file path for a thread's checkpoints.
+
+    Sanitizes thread_id to a safe filename (alphanumeric, dash, underscore)
+    to prevent path traversal or filesystem injection.
+    """
     _CHECKPOINT_DIR.mkdir(parents=True, exist_ok=True)
     # sanitize thread_id to a safe filename
     safe = "".join(c if c.isalnum() or c in "-_" else "_" for c in thread_id)
@@ -40,7 +45,11 @@ def _thread_path(thread_id: str) -> Path:
 
 
 def _load_thread(thread_id: str) -> dict:
-    """Load a thread's checkpoint file. Returns {"checkpoints": [...], "writes": {...}}."""
+    """Load a thread's checkpoint file from disk.
+
+    Returns {"checkpoints": [...], "writes": {...}} — an empty structure
+    if the file doesn't exist or is corrupt.
+    """
     path = _thread_path(thread_id)
     if path.exists():
         try:
@@ -51,6 +60,7 @@ def _load_thread(thread_id: str) -> dict:
 
 
 def _save_thread(thread_id: str, data: dict) -> None:
+    """Persist a thread's checkpoint data to its JSON file."""
     path = _thread_path(thread_id)
     path.write_text(json.dumps(data, indent=2))
 
@@ -70,17 +80,25 @@ class JsonCheckpointer(BaseCheckpointSaver):
     # ── helpers ────────────────────────────────────────────────────────────
 
     def _ns(self, config) -> str:
+        """Extract the checkpoint namespace from a config dict."""
         return config["configurable"].get("checkpoint_ns", "")
 
     def _encode_typed(self, obj) -> list:
-        """dumps_typed -> JSON-safe [type_str, base64_bytes]."""
+        """Serialize an object to a JSON-safe [type_str, data] pair.
+
+        Binary data is base64-encoded with a 'b64:' prefix so it survives
+        JSON serialization without corruption.
+        """
         type_str, data = self.serde.dumps_typed(obj)
         if isinstance(data, bytes):
             return [type_str, "b64:" + base64.b64encode(data).decode()]
         return [type_str, data]
 
     def _decode_typed(self, encoded) -> Any:
-        """Inverse of _encode_typed."""
+        """Deserialize a [type_str, data] pair back to the original object.
+
+        Inverse of _encode_typed. Handles the 'b64:' prefix for binary data.
+        """
         type_str, data = encoded
         if isinstance(data, str) and data.startswith("b64:"):
             data = base64.b64decode(data[4:])
@@ -88,6 +106,7 @@ class JsonCheckpointer(BaseCheckpointSaver):
 
     def _record(self, checkpoint: Checkpoint, metadata: CheckpointMetadata,
                 parent_config: dict | None, pending_writes: list | None) -> dict:
+        """Build a serializable checkpoint record dict."""
         return {
             "checkpoint": self._encode_typed(checkpoint),
             "metadata": self._encode_typed(metadata),
@@ -96,6 +115,7 @@ class JsonCheckpointer(BaseCheckpointSaver):
         }
 
     def _to_tuple(self, thread_id: str, ns: str, rec: dict) -> CheckpointTuple:
+        """Deserialize a stored record back into a CheckpointTuple."""
         checkpoint = self._decode_typed(rec["checkpoint"])
         metadata = self._decode_typed(rec["metadata"])
         cid = checkpoint["id"]
@@ -116,6 +136,12 @@ class JsonCheckpointer(BaseCheckpointSaver):
     # ── sync API ────────────────────────────────────────────────────────────
 
     def put(self, config, checkpoint, metadata, new_versions) -> dict:
+        """Persist a checkpoint to the thread's JSON file.
+
+        Replaces an existing checkpoint with the same id (for idempotency)
+        or appends a new one. Ensures a created_at timestamp is recorded
+        so the UI can show per-message times when reloading a thread.
+        """
         thread_id = config["configurable"]["thread_id"]
         ns = self._ns(config)
         cid = checkpoint["id"]
@@ -141,6 +167,10 @@ class JsonCheckpointer(BaseCheckpointSaver):
         }
 
     def get_tuple(self, config) -> CheckpointTuple | None:
+        """Retrieve a specific checkpoint (by id) or the latest one for a thread.
+
+        Returns None if the thread has no checkpoints.
+        """
         thread_id = config["configurable"]["thread_id"]
         ns = self._ns(config)
         cid = config["configurable"].get("checkpoint_id")
@@ -158,6 +188,11 @@ class JsonCheckpointer(BaseCheckpointSaver):
         return self._to_tuple(thread_id, ns, rec)
 
     def list(self, config=None, *, filter=None, before=None, limit=None) -> Iterator[CheckpointTuple]:
+        """Iterate over checkpoints, newest first.
+
+        If config has no thread_id, lists across all threads (sorted by
+        file mtime). Otherwise lists checkpoints for the given thread.
+        """
         if config is None:
             return
         thread_id = config["configurable"].get("thread_id")
@@ -181,6 +216,11 @@ class JsonCheckpointer(BaseCheckpointSaver):
             count += 1
 
     def put_writes(self, config, writes: Sequence[tuple[str, Any]], task_id: str, task_path: str = "") -> None:
+        """Persist pending writes (tool results) for a checkpoint+task.
+
+        Writes are keyed by (checkpoint_id, task_id) so concurrent tasks
+        within one step don't collide.
+        """
         thread_id = config["configurable"]["thread_id"]
         cid = config["configurable"].get("checkpoint_id")
         data = _load_thread(thread_id)
@@ -215,9 +255,11 @@ class JsonCheckpointer(BaseCheckpointSaver):
     # ── thread management ───────────────────────────────────────────────────
 
     def delete_thread(self, thread_id: str) -> None:
+        """Delete a thread's checkpoint file from disk."""
         path = _thread_path(thread_id)
         if path.exists():
             path.unlink()
 
     async def adelete_thread(self, thread_id: str) -> None:
+        """Async version of delete_thread (delegates to sync)."""
         self.delete_thread(thread_id)

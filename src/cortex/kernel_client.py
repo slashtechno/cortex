@@ -39,8 +39,12 @@ _registered = False
 
 
 async def register() -> None:
-    """Register this process's admin token with kernel. Call once, from
-    main.py's lifespan, before uvicorn starts serving requests."""
+    """Register this process's admin token with kernel.
+
+    Must be called exactly once, from main.py's lifespan startup, before
+    uvicorn starts serving requests. Kernel refuses every registration
+    after the first.
+    """
     global _registered
     if _registered:
         return
@@ -57,7 +61,11 @@ def _headers() -> dict:
 def admin_headers() -> dict:
     """Public accessor for other cortex-side modules (cortex.vault, web routes)
     that need to authenticate their own kernel calls but don't otherwise import
-    this module's admin-only helpers."""
+    this module's admin-only helpers.
+
+    Returns:
+        dict with Authorization: Bearer <token> header.
+    """
     return _headers()
 
 
@@ -81,30 +89,37 @@ async def _get(path: str, params: dict | None = None) -> dict:
 # authorization; see kernel_service/app.py. ──
 
 async def vault_list() -> list[str]:
+    """List all vault secret names (admin-only)."""
     return (await _get("/vault/list"))["names"]
 
 
 async def vault_set(name: str, value: str) -> None:
+    """Set a vault secret (admin-only)."""
     await _post("/vault/set", {"name": name, "value": value})
 
 
 async def vault_delete(name: str) -> bool:
+    """Delete a vault secret (admin-only). Returns True if found."""
     return bool((await _post("/vault/delete", {"name": name})).get("deleted"))
 
 
 async def vault_reveal(name: str) -> str | None:
+    """Reveal a vault secret value (admin-only). Returns None if not found."""
     return (await _get("/vault/reveal", {"name": name})).get("value")
 
 
 # ── Skill approval admin ────────────────────────────────────────────────────
 
 async def skill_approve(proposal_id: str, approver: str) -> dict:
+    """Approve a pending skill proposal via kernel's admin API."""
     return await _post("/skills/approve", {"proposalId": proposal_id, "approver": approver})
 
 
 async def skill_reject(proposal_id: str, reason: str, approver: str) -> dict:
+    """Reject a pending skill proposal via kernel's admin API."""
     return await _post("/skills/reject", {"proposalId": proposal_id, "reason": reason, "approver": approver})
 
 
 async def skill_deactivate(name: str) -> dict:
+    """Deactivate an active skill via kernel's admin API."""
     return await _post("/skills/deactivate", {"name": name})

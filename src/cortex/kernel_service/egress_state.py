@@ -18,6 +18,10 @@ DEFAULT_ALLOWLIST = [
 
 
 def _match_host(hostname: str, pattern: str) -> bool:
+    """Match a hostname against an allowlist pattern.
+
+    Supports exact matches and wildcard prefixes (*.example.com).
+    """
     if pattern.startswith("*."):
         base = pattern[1:]
         return hostname == base or hostname.endswith("." + base)
@@ -25,6 +29,10 @@ def _match_host(hostname: str, pattern: str) -> bool:
 
 
 def load_state() -> dict:
+    """Load the per-session egress state from /tmp.
+
+    Returns an empty dict if the file doesn't exist or is corrupt.
+    """
     if _STATE_FILE.exists():
         try:
             return json.loads(_STATE_FILE.read_text())
@@ -34,6 +42,11 @@ def load_state() -> dict:
 
 
 def save_state(state: dict) -> None:
+    """Persist the per-session egress state to /tmp.
+
+    Best-effort: failures are silently ignored since the state is
+    non-critical (host names, not secrets).
+    """
     try:
         _STATE_FILE.write_text(json.dumps(state, indent=2))
     except Exception:
@@ -41,6 +54,13 @@ def save_state(state: dict) -> None:
 
 
 def is_allowed(session_id: str, hostname: str, mode: str) -> bool:
+    """Check whether a hostname is allowed for a given session and mode.
+
+    In basic mode: only DEFAULT_ALLOWLIST entries are permitted.
+    In dangerous mode: all hosts are permitted.
+    In ask mode: DEFAULT_ALLOWLIST + session-approved domains.
+    Any unrecognized mode value degrades to the ask policy (never dangerous).
+    """
     state = load_state()
     session = state.get(session_id, {"mode": "basic", "domains": [], "pending": []})
     active_mode = mode or session.get("mode", "basic")
@@ -56,6 +76,10 @@ def is_allowed(session_id: str, hostname: str, mode: str) -> bool:
 
 
 def is_pending(session_id: str, hostname: str, mode: str) -> bool:
+    """Check whether a hostname is pending user approval for a session.
+
+    Only meaningful in ask mode; returns False for all other modes.
+    """
     if mode != "ask":
         return False
     state = load_state()

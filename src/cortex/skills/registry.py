@@ -105,6 +105,11 @@ def _parse_skill_md(text: str) -> tuple[dict, str]:
 
 
 def _validate_config_list(config: object, source: str) -> list[dict]:
+    """Validate that config is a list of dicts each with a 'name' key.
+
+    Raises ValueError if the shape is wrong. Used by both SKILL.md frontmatter
+    and REQUIRES parsing to ensure consistent schema enforcement.
+    """
     if not isinstance(config, list) or not all(isinstance(c, dict) and "name" in c for c in config):
         raise ValueError(f"{source} 'config' must be a list of dicts each with a 'name' key")
     return config
@@ -287,6 +292,7 @@ def propose_skill(
 
 
 def list_pending() -> list[dict]:
+    """Return all pending skill proposals, ordered by submission time."""
     out = []
     for d in sorted(PENDING_DIR.iterdir()):
         meta_path = d / "proposal.json"
@@ -296,6 +302,12 @@ def list_pending() -> list[dict]:
 
 
 def get_pending(proposal_id: str) -> dict | None:
+    """Return a single pending proposal with its full file contents.
+
+    For revision proposals (diff_against set), also loads the current active
+    versions of the same files so the /skills UI can render a diff.
+    Returns None if the proposal doesn't exist.
+    """
     proposal_dir = PENDING_DIR / proposal_id
     meta_path = proposal_dir / "proposal.json"
     if not meta_path.exists():
@@ -360,6 +372,7 @@ async def reject_skill(proposal_id: str, reason: str = "", approver: str = "user
 
 
 def list_rejected() -> list[dict]:
+    """Return rejected proposals, most recently rejected first."""
     dirs = sorted(REJECTED_DIR.iterdir(), key=lambda d: d.stat().st_mtime, reverse=True)
     out = []
     for d in dirs:
@@ -372,6 +385,15 @@ def list_rejected() -> list[dict]:
 # ── Active skills ─────────────────────────────────────────────────────────────
 
 def list_active() -> list[dict]:
+    """Return all active (approved) skills with their manifest metadata.
+
+    Each entry includes:
+    - has_warning: True if integrity check failed (file modified after approval)
+    - config_values: current non-secret config values for this skill
+
+    Integrity is checked fresh every call since cortex can't write to active/
+    (read-only mount) and therefore can't persist a cached warning flag.
+    """
     out = []
     for d in sorted(ACTIVE_DIR.iterdir()):
         if not d.is_dir():
@@ -390,6 +412,12 @@ def list_active() -> list[dict]:
 
 
 def read_skill_files(name: str) -> dict | None:
+    """Read the source files (skill.py, SKILL.md) of an active skill.
+
+    Returns {filename: content, ...} or None if the skill doesn't exist.
+    Used by the /skills UI to display active skill source and by the
+    agent's skill_read tool.
+    """
     d = ACTIVE_DIR / _slugify(name)
     if not d.is_dir():
         return None
@@ -416,6 +444,12 @@ async def deactivate_skill(name: str) -> bool:
 
 
 def skill_history(name: str) -> list[dict]:
+    """Return the version history of a skill as a list of snapshots.
+
+    Each entry contains the full contents of skill.py, SKILL.md, and
+    manifest.json at the time of that revision, keyed by timestamp.
+    History is created automatically on every approve/revision/deactivate.
+    """
     base = HISTORY_DIR / _slugify(name)
     if not base.exists():
         return []
@@ -445,6 +479,12 @@ def skill_history(name: str) -> list[dict]:
 # ordinary shared data volume instead.
 
 def read_config(name: str) -> dict:
+    """Read a skill's non-secret config values from disk.
+
+    Config values live outside active/<name>/ (which is read-only from
+    cortex's side) under skills/config/<name>.json. Returns {} if no
+    config has been set yet.
+    """
     p = CONFIG_DIR / f"{_slugify(name)}.json"
     if not p.exists():
         return {}
@@ -455,6 +495,23 @@ def read_config(name: str) -> dict:
 
 
 def write_config(name: str, key: str, value: str) -> dict:
+    """Set a non-secret config value for an active skill.
+
+    Validates that the key is declared in the skill's manifest before
+    writing. Config values are not hashed (like vault secrets), so
+    setting them doesn't require re-review.
+
+    Args:
+        name: The skill's name.
+        key: The config option name (must be declared in the skill's manifest).
+        value: The value to set.
+
+    Returns:
+        The updated config dict.
+
+    Raises:
+        ValueError: If the skill doesn't exist or the key isn't declared.
+    """
     name = _slugify(name)
     manifest_path = ACTIVE_DIR / name / "manifest.json"
     if not manifest_path.exists():
@@ -475,6 +532,10 @@ _cached_specs: list[ToolSpec] | None = None
 
 
 def invalidate_cache() -> None:
+    """Clear the cached skill specs so they're reloaded on the next turn.
+
+    Called from approve_skill/deactivate_skill, the only writers to active/.
+    """
     global _cached_specs
     _cached_specs = None
 
@@ -498,6 +559,12 @@ def _verify_integrity(active_dir: Path, manifest: dict) -> str | None:
 
 
 def _import_skill_tools(name: str, src_path: Path) -> list[ToolSpec]:
+    """Import a skill's skill.py and return its TOOLS list.
+
+    The module is loaded into sys.modules under a synthetic name so
+    multiple skills don't collide. Integrity is verified by the caller
+    before this is called.
+    """
     module_name = f"cortex_skill_{name}"
     spec = importlib.util.spec_from_file_location(module_name, src_path)
     if spec is None or spec.loader is None:
@@ -591,6 +658,8 @@ def get_skill_tools(mode: str = "basic") -> list:
 
 
 def _skill_available_in_mode(manifest: dict, mode: str) -> bool:
+    """Check whether a skill is available in the given mode based on its
+    tools' permissions or its frontmatter permission (prompt-only skills)."""
     tools_meta = manifest.get("tools_meta") or []
     if tools_meta:
         return any(_allowed(t.get("permission", "basic"), mode) for t in tools_meta)

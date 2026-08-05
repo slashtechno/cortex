@@ -15,6 +15,12 @@ def make_router():
 
     @r.get("/memory")
     async def memory_page(request: Request, user: str = Depends(require_user)):
+        """Render the /memory page showing facts and sessions.
+
+        Displays all stored facts (with delete) and all sessions (with
+        delete and navigation links). Sessions are limited to the most
+        recent 50.
+        """
         facts = get_facts(user)
         sessions = list_sessions(user)
 
@@ -84,12 +90,14 @@ def make_router():
 
     @r.post("/memory/delete-session")
     async def delete_sess(request: Request, user: str = Depends(require_user)):
+        """Delete a session and its checkpoints."""
         form = await request.form()
         delete_session(user, form.get("session_id", ""))
         return HTMLResponse("")
 
     @r.post("/memory/delete-fact")
     async def delete_fact_route(request: Request, user: str = Depends(require_user)):
+        """Delete a fact by its id."""
         form = await request.form()
         delete_fact(user, form.get("id", ""))
         return HTMLResponse("")

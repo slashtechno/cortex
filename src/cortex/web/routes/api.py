@@ -12,6 +12,12 @@ def make_router():
 
     @r.post("/api/chat")
     async def api_chat(request: Request):
+        """Programmatic chat endpoint — send a message and get a response.
+
+        Accepts JSON body with "text" (required), "mode" (optional, default
+        "basic"), and "user" (optional, default "api"). Returns the agent's
+        full response dict (not SSE-streamed).
+        """
         body = await request.json()
         return await get_agent()._process_message({
             "user": body.get("user", "api"),
@@ -21,10 +27,16 @@ def make_router():
 
     @r.get("/api/tools")
     async def api_tools():
+        """List all available tools (built-in, skills, MCP) as JSON."""
         return await discover_async()
 
     @r.post("/api/tools/{tool_name}/execute")
     async def api_tool_execute(tool_name: str, request: Request):
+        """Execute a tool by name with the given arguments.
+
+        Accepts JSON body with tool arguments as key-value pairs.
+        Returns {"result": str} on success or {"error": str} on failure.
+        """
         body = {}
         if await request.body():
             body = await request.json()

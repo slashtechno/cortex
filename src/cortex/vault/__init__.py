@@ -4,11 +4,10 @@ tool-facing vault endpoint.
 The vault password and the AES-256-GCM decrypt logic live only in kernel now
 (cortex.kernel_service.vault_crypto, a separate container) — this module
 (and the whole cortex container) never holds the password or the plaintext
-vault file. That matters because
-workspace_exec gives the agent a full shell in this container: if the
-password lived here, `workspace_exec("env")` would leak it and every secret,
-declared or not, would be readable by any tool call. See ARCHITECTURE.md's
-"Trust boundary: cortex vs kernel" section.
+vault file. That matters because workspace_exec gives the agent a full shell
+in this container: if the password lived here, `workspace_exec("env")` would
+leak it and every secret, declared or not, would be readable by any tool call.
+See ARCHITECTURE.md's "Trust boundary: cortex vs kernel" section.
 
 GET /vault?name=X&skill=Y (used here) requires the same bootstrap admin
 token as kernel's other admin routes (see kernel_client.py) — only cortex's
@@ -17,6 +16,11 @@ call this route directly no matter what skill=/mcp=/builtin= it claims.
 On top of that, kernel authorizes the request by checking that skill Y's
 own manifest (which only kernel ever writes) declared secret X in
 requires.secrets. No skill context -> denied by default.
+
+Usage from tool code:
+    key = await cortex.vault.get_secret("MY_API_KEY", skill="my_skill")
+    if not key:
+        return "Error: MY_API_KEY not set. Add it in Settings."
 """
 
 from __future__ import annotations

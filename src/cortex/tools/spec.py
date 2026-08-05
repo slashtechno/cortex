@@ -27,10 +27,21 @@ _current_session: contextvars.ContextVar[str] = contextvars.ContextVar(
 
 
 def set_current_session(session_id: str):
+    """Bind the current agent turn's session id to this context.
+
+    Set once per turn in _process_message; read by tools (browser_*)
+    that need the real session id without exposing it as an
+    LLM-fillable argument.
+    """
     return _current_session.set(session_id)
 
 
 def get_current_session() -> str:
+    """Return the session id driving the current agent turn.
+
+    Falls back to "default" if no turn is active (e.g. during
+    startup or testing).
+    """
     return _current_session.get()
 
 

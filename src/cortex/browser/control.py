@@ -10,12 +10,18 @@ _HELD: dict[str, bool] = {}
 
 
 def take(session_id: str) -> None:
+    """Mark the browser as human-controlled for this session.
+
+    While held, the agent's browser_* tools will be refused.
+    """
     _HELD[session_id] = True
 
 
 def release(session_id: str) -> None:
+    """Return control to the agent for this session."""
     _HELD.pop(session_id, None)
 
 
 def is_held(session_id: str) -> bool:
+    """Return True if a human currently holds the browser lock for this session."""
     return _HELD.get(session_id, False)

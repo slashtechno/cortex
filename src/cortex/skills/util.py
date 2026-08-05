@@ -17,13 +17,46 @@ from datetime import datetime, timezone
 
 
 def sha256(text: str) -> str:
+    """Return the hex SHA-256 digest of a string.
+
+    Used for hash-pinning skill files at approval time. Both cortex and
+    kernel must compute the same digest, so this lives in a shared module
+    rather than being duplicated.
+
+    Args:
+        text: The string content to hash.
+
+    Returns:
+        Hex-encoded SHA-256 digest.
+    """
     return hashlib.sha256(text.encode()).hexdigest()
 
 
 def slugify(name: str) -> str:
+    """Convert a skill name to a safe filesystem slug.
+
+    Lowercases, replaces non-alphanumeric runs with '_', and strips
+    leading/trailing underscores. Falls back to "skill" if the result
+    would be empty.
+
+    Args:
+        name: The skill name to slugify.
+
+    Returns:
+        A filesystem-safe slug string.
+    """
     slug = re.sub(r"[^a-z0-9_]+", "_", (name or "").lower()).strip("_")
     return slug or "skill"
 
 
 def now_iso() -> str:
+    """Return the current UTC time as an ISO 8601 string.
+
+    Used for timestamps in proposal metadata, approval records, and
+    history snapshots. Both cortex and kernel call this, so it's shared
+    to guarantee consistent formatting.
+
+    Returns:
+        Current UTC datetime in ISO 8601 format.
+    """
     return datetime.now(timezone.utc).isoformat()

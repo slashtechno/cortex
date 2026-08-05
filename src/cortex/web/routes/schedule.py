@@ -11,6 +11,10 @@ from cortex.web.routes.deps import require_user
 
 
 def _task_row(t: dict, current_id: str = "") -> str:
+    """Render a single scheduled task as an HTML table row.
+
+    Includes pause/resume, run-now, and delete controls.
+    """
     tid = h(t.get('id', ''))
     disabled = t.get("disabled")
     status = "Paused" if disabled else "Active"
@@ -43,6 +47,7 @@ def make_router():
 
     @r.get("/schedule")
     async def schedule_page(request: Request, user: str = Depends(require_user)):
+        """Render the /schedule page showing all scheduled tasks."""
         tasks = get_tasks()
         rows = "".join(_task_row(t) for t in tasks)
 
@@ -81,6 +86,7 @@ def make_router():
 
     @r.post("/schedule/add")
     async def add(request: Request, user: str = Depends(require_user)):
+        """Add a new scheduled task from the form."""
         form = await request.form()
         add_task({
             "prompt": form.get("prompt", ""),
@@ -91,11 +97,13 @@ def make_router():
 
     @r.delete("/schedule/{task_id}")
     async def delete(request: Request, task_id: str, user: str = Depends(require_user)):
+        """Delete a scheduled task by id."""
         remove_task(task_id)
         return ""
 
     @r.post("/schedule/toggle")
     async def toggle(request: Request, user: str = Depends(require_user)):
+        """Pause or resume a scheduled task."""
         form = await request.form()
         task_id = form.get("id", "")
         action = form.get("action", "")
@@ -111,6 +119,7 @@ def make_router():
 
     @r.post("/schedule/run-now")
     async def run_now_route(request: Request, user: str = Depends(require_user)):
+        """Force a scheduled task to run on the next tick."""
         form = await request.form()
         run_now(form.get("id", ""))
         return HTMLResponse("<span style='color:#3fb950;font-size:12px'>Queued to run</span>")

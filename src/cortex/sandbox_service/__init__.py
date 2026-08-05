@@ -59,6 +59,18 @@ class ExecRequest(BaseModel):
 
 @app.post("/exec")
 async def exec_command(req: ExecRequest) -> dict:
+    """Execute a shell command in the sandbox container.
+
+    The command runs in a subprocess confined to the workspace directory.
+    All outbound traffic is routed through kernel's CONNECT proxy so
+    egress policy is enforced structurally (not via advisory env vars).
+
+    Args:
+        req: ExecRequest with command, cwd, timeout, and session_id.
+
+    Returns:
+        Dict with returncode, stdout, and stderr.
+    """
     _WORKSPACE.mkdir(parents=True, exist_ok=True)
     cwd = (_WORKSPACE / req.cwd.lstrip("/")).resolve()
     if not str(cwd).startswith(str(_WORKSPACE.resolve())):

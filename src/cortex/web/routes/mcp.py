@@ -10,6 +10,10 @@ from cortex.web.routes.deps import require_user
 
 
 def _render_row(name: str, cfg: dict) -> str:
+    """Render a single MCP server as an HTML table row.
+
+    Includes enable/disable toggle and remove button.
+    """
     enabled = cfg.get("enabled", True)
     status = "Disabled" if not enabled else "Connected"
     cls = "badge badge-warning" if not enabled else "badge badge-success"
@@ -46,6 +50,7 @@ def make_router():
 
     @r.get("/mcp")
     async def mcp_page(request: Request, user: str = Depends(require_user)):
+        """Render the /mcp page showing all configured MCP servers."""
         servers = discover_servers()
         rows = "".join(_render_row(name, cfg) for name, cfg in servers.items())
 
@@ -94,6 +99,7 @@ def make_router():
 
     @r.post("/mcp/add")
     async def mcp_add(request: Request, user: str = Depends(require_user)):
+        """Register a new MCP server and test the connection."""
         form = await request.form()
         name = form.get("name", "").strip().replace(".", "_").replace("-", "_")
         url = form.get("url", "").strip()
@@ -121,6 +127,7 @@ def make_router():
 
     @r.post("/mcp/disable")
     async def mcp_disable(request: Request, user: str = Depends(require_user)):
+        """Disable an MCP server (keeps config, stops loading tools)."""
         form = await request.form()
         name = form.get("name", "").strip()
         cfg = get_server_config(name)
@@ -131,6 +138,7 @@ def make_router():
 
     @r.post("/mcp/enable")
     async def mcp_enable(request: Request, user: str = Depends(require_user)):
+        """Re-enable a disabled MCP server."""
         form = await request.form()
         name = form.get("name", "").strip()
         cfg = get_server_config(name)
@@ -141,6 +149,7 @@ def make_router():
 
     @r.post("/mcp/remove")
     async def mcp_remove(request: Request, user: str = Depends(require_user)):
+        """Remove an MCP server configuration."""
         form = await request.form()
         remove_server(form.get("name", "").strip())
         return HTMLResponse("")

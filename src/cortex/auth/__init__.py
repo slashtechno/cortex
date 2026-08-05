@@ -1,4 +1,15 @@
-"""JWT + bcrypt auth. Single user for now, multi-user ready."""
+"""JWT + bcrypt auth. Single user for now, multi-user ready.
+
+The JWT signing secret is generated fresh in process memory on every start
+and never persisted to disk — sessions don't survive a container restart.
+This is intentional: auth.json lives on the same volume workspace_exec can
+read, so a persisted signing secret would let the agent forge a session JWT
+and call any require_user-gated route (skills approve/reject, vault admin)
+as the authenticated human via a single http_request call, no shell exploit
+needed. The cost is sessions don't survive a restart — an acceptable
+trade-off, matching the bootstrap-token pattern used for the kernel admin
+handshake.
+"""
 
 import os
 import json
@@ -37,18 +48,31 @@ def _get_jwt_secret() -> str:
 
 
 def _load_auth() -> dict:
+    """Load auth.json from disk."""
     if _AUTH_PATH.exists():
         return json.loads(_AUTH_PATH.read_text())
     return {}
 
 
 def _save_auth(auth: dict) -> None:
+    """Persist auth.json to disk."""
     _AUTH_PATH.parent.mkdir(parents=True, exist_ok=True)
     _AUTH_PATH.write_text(json.dumps(auth, indent=2))
 
 
 def init(password: str | None = None) -> str:
-    """Initialize auth. Returns the effective password."""
+    """Initialize auth. Returns the effective password.
+
+    If a password is provided, it's hashed and stored. If not, a random
+    one is generated. The generated password is persisted in auth.json so
+    it can be shown to the user on subsequent starts.
+
+    Args:
+        password: Optional explicit password. If None, a random one is generated.
+
+    Returns:
+        The effective password (the one the user should use to log in).
+    """
     auth = _load_auth()
     auth.pop("jwt_secret", None)  # stale field from before the in-memory-only fix; drop it if present
 
@@ -78,7 +102,14 @@ def init(password: str | None = None) -> str:
 
 
 def verify(password: str) -> bool:
-    """Verify a password against the stored hash."""
+    """Verify a password against the stored hash.
+
+    Args:
+        password: The password to verify.
+
+    Returns:
+        True if the password matches the stored hash.
+    """
     auth = _load_auth()
     stored = auth.get("password_hash", "")
     if not stored:
@@ -89,7 +120,11 @@ def verify(password: str) -> bool:
 
 
 def create_token() -> str:
-    """Create a JWT token."""
+    """Create a JWT token for the current session.
+
+    Returns:
+        A signed JWT string valid for 24 hours.
+    """
     if not HAS_JWT:
         raise RuntimeError("PyJWT not installed")
     secret = _get_jwt_secret()
@@ -102,7 +137,14 @@ def create_token() -> str:
 
 
 def verify_token(token: str) -> bool:
-    """Verify a JWT token."""
+    """Verify a JWT token.
+
+    Args:
+        token: The JWT string to verify.
+
+    Returns:
+        True if the token is valid and not expired.
+    """
     if not HAS_JWT:
         return False
     try:

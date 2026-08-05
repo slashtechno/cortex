@@ -18,9 +18,19 @@ async def get_secret(name: str) -> str | None:
 async def run(params: dict) -> dict:
     """Search the web using Ollama Cloud's web search API.
 
-    Params:
-        query: str — search query
-        max_results: int — max results (default 5, max 10)
+    Fetches the OLLAMA_TOKEN from the vault (authorized as the web_search
+    built-in tool) and POSTs the query to Ollama's hosted search endpoint.
+    The search runs server-side on Ollama's infrastructure, not from the
+    container's network.
+
+    Args:
+        params: Dict with keys:
+            query (str): The search query.
+            max_results (int): Max results (default 5, max 10).
+
+    Returns:
+        Dict with "results" (list of result dicts) and "total" (count),
+        or {"error": str} on failure.
     """
     query = params.get("query", "")
     max_results = min(int(params.get("max_results", 5)), 10)

@@ -50,14 +50,22 @@ _event_queues: dict[str, asyncio.Queue] = {}
 
 
 def get_event_queue(session_id: str) -> asyncio.Queue:
-    """Get or create an event queue for a session."""
+    """Get or create an SSE event queue for a session.
+
+    Each run gets its own queue (keyed by stream_id, not session_id) so
+    concurrent runs on the same session produce independent SSE streams.
+    """
     if session_id not in _event_queues:
         _event_queues[session_id] = asyncio.Queue()
     return _event_queues[session_id]
 
 
 def remove_event_queue(session_id: str) -> None:
-    """Remove the event queue for a session."""
+    """Remove the SSE event queue for a session.
+
+    Called from chat_stream's finally block so queues don't accumulate
+    on long-running servers.
+    """
     _event_queues.pop(session_id, None)
 
 
@@ -66,6 +74,11 @@ _checkpointer: JsonCheckpointer | None = None
 
 
 def get_checkpointer() -> JsonCheckpointer:
+    """Return the shared file-backed checkpointer singleton.
+
+    Created once and reused across all sessions/runs so LangGraph state
+    (checkpoints, pending writes) is consistent within one process.
+    """
     global _checkpointer
     if _checkpointer is None:
         _checkpointer = JsonCheckpointer()
@@ -171,7 +184,18 @@ def get_model_context_length(model: str) -> int | None:
 
 
 def output_token_tiers(context_length: int | None) -> list[int]:
-    """Output-token dropdown tiers, capped by the model's context window."""
+    """Return output-token dropdown tiers capped by the model's context window.
+
+    Starts from a fixed set of common tiers (4K-1M) and filters to those
+    that fit within the model's total context window. Always includes the
+    context window itself as the highest tier.
+
+    Args:
+        context_length: Model's total input+output token limit, or None.
+
+    Returns:
+        Sorted list of tier values, e.g. [4096, 8192, 16384, 32768, 65536].
+    """
     base = [4096, 8192, 16384, 32768, 65536, 131072, 262144, 524288, 1048576]
     if context_length:
         base = [t for t in base if t <= context_length]
@@ -202,7 +226,12 @@ def _get_session_http_client(session_id: str) -> httpx.AsyncClient:
 
 
 async def close_session_http_client(session_id: str) -> None:
-    """Best-effort teardown, called from session-delete paths."""
+    """Close a session's cached httpx client (best-effort teardown).
+
+    Called from session-delete paths. ChatOpenAI never closes a
+    caller-supplied http_async_client, so we must close it ourselves
+    to avoid leaking connection pools on a long-running server.
+    """
     client = _session_http_clients.pop(session_id, None)
     if client is not None:
         await client.aclose()
@@ -330,7 +359,13 @@ Current date: {date_str}"""
 # ── Agent Loop ────────────────────────────────────────────────────────────────
 
 class AgentLoop:
-    """The main agent loop using LangChain create_agent."""
+    """The main agent loop using LangChain create_agent.
+
+    Runs a continuous asyncio loop that processes incoming messages
+    (from the chat UI, scheduler, or heartbeat) through a LangGraph
+    agent. Each message streams tool calls and response chunks to the
+    UI via SSE.
+    """
 
     def __init__(self):
         self.running = False
@@ -339,12 +374,23 @@ class AgentLoop:
         self._current_mode = "basic"
 
     def wake(self, message: dict | None = None) -> None:
+        """Wake the agent loop to process a new message.
+
+        If a message dict is provided, it's queued for processing on the
+        next loop iteration. Used by the scheduler and heartbeat to
+        trigger autonomous runs.
+        """
         if message:
             self._pending_messages.append(message)
         self._wake_event.set()
 
     async def run(self) -> None:
-        """Run the agent loop continuously (for scheduler/background tasks)."""
+        """Run the agent loop continuously.
+
+        Polls for pending messages and wakes on new ones via wake().
+        Runs until self.running is set to False (on shutdown).
+        Used by the scheduler, heartbeat, and background tasks.
+        """
         self.running = True
         config = load_config()
         interval = config.get("agent", {}).get("loop_interval_seconds", 5)
@@ -364,7 +410,20 @@ class AgentLoop:
                 pass
 
     async def _process_message(self, message: dict) -> dict[str, Any]:
-        """Process a single message using LangChain create_agent."""
+        """Process a single message through the LangGraph agent.
+
+        Builds the model, gathers tools (built-in + skills + MCP),
+        constructs the system prompt, runs the agent with SSE streaming,
+        and records results in the task ledger.
+
+        Args:
+            message: Dict with keys: user, text, mode, session_id,
+                     stream_id, model (optional per-message override),
+                     task_id (optional, for ledger tracking).
+
+        Returns:
+            Dict with "type" ("response" or "error") and "content".
+        """
         user = message.get("user", "default")
         text = message.get("text", "")
         mode = message.get("mode", "basic")
@@ -530,7 +589,11 @@ class AgentLoop:
         return {"type": "response", "content": final_output}
 
     async def _generate_title(self, text: str, user: str, mode: str, session_id: str = "") -> str | None:
-        """Generate a short title for the session from the first message."""
+        """Generate a short 3-5 word session title from the first user message.
+
+        Uses the LLM to summarize. Falls back to None (no rename) on
+        any error so a title-generation failure never blocks the response.
+        """
         try:
             model = _build_model(session_id=session_id)
             resp = await model.ainvoke([
@@ -552,6 +615,11 @@ _agent_loop: AgentLoop | None = None
 
 
 def get_agent() -> AgentLoop:
+    """Return the module-level AgentLoop singleton.
+
+    Created lazily on first access. Used by web routes and the API
+    to enqueue messages for processing.
+    """
     global _agent_loop
     if _agent_loop is None:
         _agent_loop = AgentLoop()

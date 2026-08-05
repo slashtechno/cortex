@@ -33,6 +33,7 @@ _SCHEDULE_PATH = _DATA_DIR / "schedule.json"
 # ── Persistence ───────────────────────────────────────────────────────────────
 
 def _load() -> list[dict]:
+    """Load the schedule from disk. Returns an empty list if the file doesn't exist or is corrupt."""
     if _SCHEDULE_PATH.exists():
         try:
             return json.loads(_SCHEDULE_PATH.read_text())
@@ -42,15 +43,18 @@ def _load() -> list[dict]:
 
 
 def _save(tasks: list[dict]) -> None:
+    """Persist the schedule to disk."""
     _SCHEDULE_PATH.parent.mkdir(parents=True, exist_ok=True)
     _SCHEDULE_PATH.write_text(json.dumps(tasks, indent=2))
 
 
 def _now() -> str:
+    """Return the current UTC time as an ISO 8601 string."""
     return datetime.now(timezone.utc).isoformat()
 
 
 def _parse_dt(s: str) -> datetime:
+    """Parse an ISO 8601 string into a datetime."""
     return datetime.fromisoformat(s)
 
 
@@ -132,6 +136,7 @@ def remove_task(task_id: str) -> bool:
 
 
 def pause_task(task_id: str) -> None:
+    """Disable a scheduled task so it won't fire until resumed."""
     for t in _load():
         if t.get("id") == task_id:
             t["disabled"] = True
@@ -139,6 +144,7 @@ def pause_task(task_id: str) -> None:
 
 
 def resume_task(task_id: str) -> None:
+    """Re-enable a previously paused task."""
     for t in _load():
         if t.get("id") == task_id:
             t["disabled"] = False
@@ -154,10 +160,12 @@ def run_now(task_id: str) -> None:
 
 
 def get_tasks() -> list[dict]:
+    """Return all scheduled tasks (active and paused)."""
     return _load()
 
 
 def get_task(task_id: str) -> dict | None:
+    """Return a single task by ID, or None if not found."""
     for t in _load():
         if t.get("id") == task_id:
             return t
@@ -167,9 +175,18 @@ def get_task(task_id: str) -> dict | None:
 # ── Scheduler ─────────────────────────────────────────────────────────────────
 
 class Scheduler:
-    """Async scheduler — checks for due jobs every 30 seconds."""
+    """Async scheduler — checks for due jobs every 30 seconds.
+
+    Supports three job kinds:
+        at:     one-shot at an absolute ISO timestamp
+        every:  recurring interval (minutes or duration string)
+        cron:   5-field cron expression
+
+    Also prunes old sessions every ~10 minutes (see _sweep_old_sessions).
+    """
 
     def __init__(self, agent_run_callback):
+        """agent_run_callback is called with a message dict for each due job."""
         self._agent_run = agent_run_callback
         self.running = False
         self._cron_last: dict[str, str] = {}  # task_id -> "Y-m-d H:M"
@@ -209,6 +226,7 @@ class Scheduler:
             print(f"[cortex] Session sweep error: {e}", file=sys.stderr)
 
     async def _tick(self) -> None:
+        """Check all tasks and fire any that are due."""
         tasks = _load()
         now = datetime.now(timezone.utc)
         updated = []
@@ -267,13 +285,15 @@ class Scheduler:
             _save(updated)
 
     async def _trigger(self, task: dict) -> None:
+        """Fire a single task: record it in the ledger and call the agent run callback."""
         session_id = task.get("session_id", "")
         prompt = task.get("prompt", "")
         user = task.get("user", "default")
-        # schedule_create always sets mode explicitly ("dangerous" -- see
-        # agent/tools.py's _schedule_create); this fallback is only for
-        # anomalous/legacy task records with no mode field at all, and
-        # fails safe rather than silently inheriting the permissive default.
+        # schedule_create always sets mode explicitly, frozen from the
+        # calling session's own tier at creation time (see agent/tools.py's
+        # _schedule_create); this fallback is only for anomalous/legacy task
+        # records with no mode field at all, and fails safe (most
+        # restrictive) rather than silently inheriting a permissive default.
         mode = task.get("mode", "basic")
 
         record = {

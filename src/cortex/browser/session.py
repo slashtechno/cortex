@@ -35,6 +35,7 @@ _relays: dict[str, tuple[asyncio.base_events.Server, "asyncio.Task[None]", int]]
 
 
 class BrowserError(RuntimeError):
+    """Raised when the agent-browser CLI returns a non-zero exit or times out."""
     pass
 
 
@@ -49,6 +50,11 @@ def _check_value(value: str, label: str) -> str:
 
 
 async def _relay_pipe(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+    """Bidirectional byte pipe: read from one stream, write to the other.
+
+    Used by _relay_handle to connect the browser's TCP connection to kernel's
+    CONNECT proxy once the session-id header has been injected.
+    """
     try:
         while True:
             chunk = await reader.read(65536)
@@ -137,6 +143,11 @@ def _close_relay(session: str) -> None:
 
 
 async def _run(session: str, *args: str, timeout: int = _DEFAULT_TIMEOUT) -> str:
+    """Shell out to agent-browser with the given args, routing through this
+    session's loopback relay so kernel sees the real session id.
+
+    Returns stdout on success. Raises BrowserError on non-zero exit or timeout.
+    """
     if not _SESSION_RE.match(session):
         raise BrowserError(f"invalid session id: {session!r}")
     port = await _ensure_relay(session)
@@ -168,6 +179,7 @@ async def _run(session: str, *args: str, timeout: int = _DEFAULT_TIMEOUT) -> str
 
 
 async def _run_json(session: str, *args: str, timeout: int = _DEFAULT_TIMEOUT) -> dict:
+    """Like _run but appends --json and parses the output."""
     raw = await _run(session, *args, "--json", timeout=timeout)
     try:
         return json.loads(raw)
@@ -176,14 +188,17 @@ async def _run_json(session: str, *args: str, timeout: int = _DEFAULT_TIMEOUT) -
 
 
 async def open_url(session: str, url: str) -> str:
+    """Navigate the browser to a URL."""
     return await _run(session, "open", "--", _check_value(url, "url"))
 
 
 async def click(session: str, selector: str) -> str:
+    """Click an element identified by CSS selector."""
     return await _run(session, "click", "--", _check_value(selector, "selector"))
 
 
 async def fill(session: str, selector: str, text: str) -> str:
+    """Clear and fill a form field identified by CSS selector."""
     return await _run(session, "fill", "--", _check_value(selector, "selector"), text)
 
 
@@ -193,6 +208,10 @@ async def read(session: str) -> str:
 
 
 async def screenshot_png(session: str, path: str) -> bytes:
+    """Take a screenshot and return the raw PNG bytes.
+
+    The CLI writes the image to `path`; this function reads it back.
+    """
     await _run(session, "screenshot", path, timeout=45)
     with open(path, "rb") as f:
         return f.read()
@@ -217,6 +236,7 @@ async def ensure_stream(session: str) -> dict:
 
 
 async def stream_status(session: str) -> dict:
+    """Return the current streaming status for this session's browser."""
     raw = await _run_json(session, "stream", "status")
     return raw.get("data") or raw
 
@@ -235,10 +255,12 @@ async def mouse_click_at(session: str, x: float, y: float) -> None:
 
 
 async def keyboard_type(session: str, text: str) -> None:
+    """Type text into the currently focused element."""
     await _run(session, "keyboard", "type", "--", text)
 
 
 async def press_key(session: str, key: str) -> None:
+    """Press a single key (e.g. 'Enter', 'Escape') in the browser."""
     await _run(session, "press", "--", _check_value(key, "key"))
 
 

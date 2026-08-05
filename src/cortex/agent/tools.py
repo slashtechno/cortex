@@ -1,4 +1,11 @@
-"""Built-in tools. Each exports its metadata via ToolSpec at the definition site."""
+"""Built-in tools. Each exports its metadata via ToolSpec at the definition site.
+
+Every tool implementation lives here as a private function (_calculator,
+_web_search, etc.) and is registered in the TOOLS list at the bottom of
+this file. The TOOLS list is the single source of truth for what the
+agent can call — the system prompt builder and discovery layer read from
+it dynamically, with no hardcoded tool names anywhere else.
+"""
 
 import os
 
@@ -25,6 +32,17 @@ async def _get_secret(name: str) -> str | None:
 # ── Tool implementations ───────────────────────────────────────────────────────
 
 def _calculator(expression: str) -> str:
+    """Evaluate a mathematical expression safely using AST parsing.
+
+    Delegates to _safe_eval() which only allows numbers, basic operators,
+    parentheses, and a whitelist of math functions/constants.
+
+    Args:
+        expression: Math expression string, e.g. "2 + 2" or "sqrt(144)".
+
+    Returns:
+        Formatted result string, or an error message.
+    """
     if not expression:
         return "Error: expression is required"
     try:
@@ -42,6 +60,15 @@ def _calculator(expression: str) -> str:
 
 
 async def _web_search(query: str, max_results: int = 5) -> str:
+    """Search the web via Ollama Cloud's web search API.
+
+    Args:
+        query: Search query string.
+        max_results: Max results to return (clamped to 10).
+
+    Returns:
+        Formatted search results with title, URL, and snippet per result.
+    """
     if not query:
         return "Error: query is required"
     result = await _web_search_run({"query": query, "max_results": min(max_results, 10)})
@@ -54,6 +81,17 @@ async def _web_search(query: str, max_results: int = 5) -> str:
 
 
 async def _fetch_page(url: str) -> str:
+    """Extract main text content from a web page via Ollama Cloud scraping.
+
+    The page is fetched from Ollama's infrastructure, not the container's
+    network — so IP/location reported is Ollama's egress, not the user's.
+
+    Args:
+        url: The URL to fetch and extract content from.
+
+    Returns:
+        Page title and extracted text content (truncated to 4000 chars).
+    """
     if not url:
         return "Error: url is required"
     result = await _web_fetch_run({"url": url})
@@ -101,6 +139,14 @@ async def _http_request(method: str, url: str, headers: str = "", params: str = 
 
 
 async def _workspace_list(path: str = "/") -> str:
+    """List files and directories in the workspace.
+
+    Args:
+        path: Directory path relative to workspace root.
+
+    Returns:
+        Formatted listing with type (dir/file) and size for files.
+    """
     result = await _workspace_run({"op": "list", "path": path})
     if "error" in result:
         return f"Error: {result['error']}"
@@ -113,6 +159,14 @@ async def _workspace_list(path: str = "/") -> str:
 
 
 async def _workspace_read(path: str) -> str:
+    """Read a file from the workspace.
+
+    Args:
+        path: File path relative to workspace root.
+
+    Returns:
+        File contents as a string.
+    """
     result = await _workspace_run({"op": "read", "path": path})
     if "error" in result:
         return f"Error: {result['error']}"
@@ -120,6 +174,15 @@ async def _workspace_read(path: str) -> str:
 
 
 async def _workspace_write(path: str, content: str) -> str:
+    """Write content to a file in the workspace.
+
+    Args:
+        path: File path relative to workspace root.
+        content: Content to write.
+
+    Returns:
+        Confirmation with byte count.
+    """
     result = await _workspace_run({"op": "write", "path": path, "content": content})
     if "error" in result:
         return f"Error: {result['error']}"
@@ -127,6 +190,20 @@ async def _workspace_write(path: str, content: str) -> str:
 
 
 async def _workspace_exec(command: str, cwd: str = "/", timeout: int = 60) -> str:
+    """Run a shell command in the sandbox container.
+
+    The command executes in the sandbox container (not cortex), which has
+    no network route out except through kernel's CONNECT proxy and no
+    access to vault secrets or the skills active/ directory.
+
+    Args:
+        command: Shell command to execute.
+        cwd: Working directory (relative to workspace root).
+        timeout: Timeout in seconds.
+
+    Returns:
+        Formatted output with exit code, stdout, and stderr.
+    """
     result = await _workspace_run({"op": "exec", "command": command, "cwd": cwd, "timeout": timeout})
     if "error" in result:
         return f"Error: {result['error']}"
@@ -140,6 +217,18 @@ async def _workspace_exec(command: str, cwd: str = "/", timeout: int = 60) -> st
 
 
 async def _background_task(goal: str, session_id: str = "") -> str:
+    """Delegate a sub-task to run autonomously in the background.
+
+    Creates an isolated session and fires an agent turn that runs
+    independently. Results appear in the Tasks page when done.
+
+    Args:
+        goal: The instruction for the background task.
+        session_id: Optional existing session to run in; empty = new session.
+
+    Returns:
+        Confirmation with the background task's stream_id.
+    """
     import asyncio as _asyncio
     import uuid as _uuid
     from cortex.scheduler.ledger import record_task, update_task_status
@@ -170,8 +259,10 @@ async def _background_task(goal: str, session_id: str = "") -> str:
         # escalation. background_task has permission="basic" (callable from
         # any tier), so hardcoding a higher tier here would let a basic-tier
         # session grant itself dangerous-tier access just by delegating to
-        # itself.
-        "mode": get_mode(),
+        # itself. get_mode() defaults to session_id="default" when called
+        # bare -- must pass the real caller's session explicitly, or this
+        # reads the unrelated "default" session's tier instead.
+        "mode": get_mode(get_current_session()),
         "session_id": sid,
         "stream_id": stream_id,
         "task_id": stream_id,
@@ -183,25 +274,41 @@ async def _background_task(goal: str, session_id: str = "") -> str:
 def _schedule_create(prompt: str, kind: str = "every", interval: str = "60m",
                      at: str = "", cron: str = "", name: str = "",
                      session_id: str = "") -> str:
+    """Schedule a task to run later (one-shot, recurring, or cron).
+
+    Args:
+        prompt: The instruction to run when the task fires.
+        kind: 'at' (one-shot), 'every' (recurring interval), or 'cron'.
+        interval: For kind='every' — duration like '10m', '1h', '2d'.
+        at: For kind='at' — ISO timestamp or relative duration like '20m'.
+        cron: For kind='cron' — 5-field cron expression.
+        name: Optional friendly name.
+        session_id: Optional session to run in.
+
+    Returns:
+        Confirmation with the created task ID.
+    """
     from cortex.scheduler import add_task
+    from cortex.mode import get_mode
 
     if not prompt.strip():
         return "Error: prompt is required"
 
+    # Freeze the *calling* session's own tier onto the task now, at creation
+    # time -- not "dangerous" unconditionally. schedule_create itself has
+    # permission="basic" (callable from any tier), so hardcoding a higher
+    # tier here would let a basic/ask-tier session grant a future run
+    # dangerous access just by scheduling it -- the same self-escalation
+    # background_task already guards against by inheriting get_mode().
+    # Scheduled tasks have no live session to read a tier from once they
+    # fire, so this snapshot is the only chance to capture it.
     task = {
         "kind": kind,
         "prompt": prompt,
         "name": name or prompt[:40],
         "session_id": session_id,
         "user": "default",
-        # Scheduled tasks fire later, possibly recurring indefinitely, with
-        # no live session to inherit a tier from -- unlike background_task,
-        # there's no "calling session's current tier" to fall back to by
-        # the time this runs. Hardcoded to dangerous rather than basic for
-        # utility (that's the whole point of scheduling unattended work);
-        # real per-tool allow/ask/deny (planned) will let this be scoped
-        # down later without an all-or-nothing tier choice.
-        "mode": "dangerous",
+        "mode": get_mode(get_current_session()),
     }
     if kind == "every":
         task["interval"] = interval
@@ -213,11 +320,15 @@ def _schedule_create(prompt: str, kind: str = "every", interval: str = "60m",
 
     task_id = add_task(task)
     return (f"Scheduled task '{name or prompt[:40]}' (id={task_id}, kind={kind}). "
-            "The agent will run this autonomously with full (dangerous) access, "
-            "regardless of this session's current tier.")
+            f"It will run autonomously with this session's current tier ({task['mode']}).")
 
 
 def _schedule_list() -> str:
+    """List all scheduled tasks with their status and schedule.
+
+    Returns:
+        Formatted list of tasks, or a message if none exist.
+    """
     from cortex.scheduler import get_tasks
 
     tasks = get_tasks()
@@ -242,6 +353,14 @@ def _schedule_list() -> str:
 
 
 def _schedule_remove(task_id: str) -> str:
+    """Remove a scheduled task by its ID.
+
+    Args:
+        task_id: The task ID (from schedule_list).
+
+    Returns:
+        Confirmation or error message.
+    """
     from cortex.scheduler import remove_task
 
     if remove_task(task_id):
@@ -250,6 +369,21 @@ def _schedule_remove(task_id: str) -> str:
 
 
 def _skill_propose(name: str, summary: str, description: str, prompt: str = "", code: str = "") -> str:
+    """Propose a new skill (prompt and/or code) for human review.
+
+    Writes the proposal to pending/<id>/ on the data volume. The skill
+    is NOT active until a human approves it on the /skills page.
+
+    Args:
+        name: Short snake_case identifier.
+        summary: One-line description for the tool list.
+        description: Full description shown to the agent.
+        prompt: Optional SKILL.md markdown (procedure/workflow).
+        code: Optional skill.py Python source with TOOLS list.
+
+    Returns:
+        Confirmation with the proposal ID, or an error message.
+    """
     from cortex.skills.registry import propose_skill
 
     if not name.strip():
@@ -266,6 +400,11 @@ def _skill_propose(name: str, summary: str, description: str, prompt: str = "", 
 
 
 def _skill_list() -> str:
+    """List active, pending, and recently rejected skills.
+
+    Returns:
+        Formatted multi-section listing.
+    """
     from cortex.skills.registry import list_active, list_pending, list_rejected
 
     lines = ["Active skills:"]
@@ -297,6 +436,14 @@ def _skill_list() -> str:
 
 
 def _skill_read(name: str) -> str:
+    """Read the source files of an active skill.
+
+    Args:
+        name: The skill's name.
+
+    Returns:
+        Full source of skill.py and/or SKILL.md, or an error message.
+    """
     from cortex.skills.registry import read_skill_files
 
     files = read_skill_files(name)
@@ -306,6 +453,20 @@ def _skill_read(name: str) -> str:
 
 
 def _skill_configure(name: str, key: str, value: str) -> str:
+    """Set a non-secret config value for an active skill.
+
+    Config values are runtime data set after approval — not hashed, so
+    no re-review is needed. Unlike secrets, the agent may set these
+    directly without human approval.
+
+    Args:
+        name: The skill's name.
+        key: The config option name (must be declared in REQUIRES).
+        value: The value to set.
+
+    Returns:
+        Confirmation or error message.
+    """
     from cortex.skills.registry import write_config
 
     try:
@@ -316,6 +477,18 @@ def _skill_configure(name: str, key: str, value: str) -> str:
 
 
 async def _vault_request(name: str, reason: str = "") -> str:
+    """Ask the user to add a secret to the vault.
+
+    The agent can never read or set vault secrets directly — this
+    surfaces a banner in the chat UI linking to Settings.
+
+    Args:
+        name: The vault key name, e.g. 'RESEND_API_KEY'.
+        reason: Human-readable explanation of what it's for.
+
+    Returns:
+        Confirmation or a message that the secret is already set.
+    """
     from cortex.vault.requests import add_request
 
     if not name.strip():
@@ -329,6 +502,17 @@ async def _vault_request(name: str, reason: str = "") -> str:
 
 
 def _remember(fact: str) -> str:
+    """Save a durable fact about the user or their preferences.
+
+    Facts are shown to the agent in every future system prompt.
+    Use for durable context, not one-off task state.
+
+    Args:
+        fact: The fact to remember.
+
+    Returns:
+        Confirmation or error message.
+    """
     from cortex.memory import add_fact
 
     if not fact.strip():
@@ -346,9 +530,47 @@ def _browser_control_error() -> str | None:
     return None
 
 
+def _ask_once_gate(capability: str, detail: str = "") -> str | None:
+    """None if this ask-tier capability may run right now, else a message to
+    return to the model instead of running it.
+
+    Only applies in the "ask" tier — basic tier can't reach ask-tier tools at
+    all, and dangerous tier is already full trust with no per-item friction.
+    First call queues a one-time approval request (shown as a banner on
+    /chat); once the human approves, the capability stays approved for the
+    rest of this session — see cortex.approvals for the generalized version
+    of the same request/approve/deny shape domains and vault secrets use.
+    """
+    from cortex.mode import get_mode
+    from cortex import approvals
+
+    session_id = get_current_session()
+    if get_mode(session_id) != "ask":
+        return None
+    if approvals.is_approved(session_id, capability):
+        return None
+    approvals.request(session_id, capability, detail)
+    return (f"Waiting for the user to approve '{capability}' access (see the banner in their chat "
+            "UI). Tell the user you're waiting for their approval, then stop — don't retry until "
+            "they've responded.")
+
+
 async def _browser_open(url: str) -> str:
+    """Open a URL in the supervised browser.
+
+    The browser is visible to the user in a live panel. State (cookies,
+    tabs, scroll position) persists across calls within this chat.
+
+    Args:
+        url: The URL to navigate to.
+
+    Returns:
+        Confirmation or error message.
+    """
     from cortex.browser.session import open_url
 
+    if (err := _ask_once_gate("browser", f"open {url}")):
+        return err
     if (err := _browser_control_error()):
         return err
     if not url.strip():
@@ -361,8 +583,18 @@ async def _browser_open(url: str) -> str:
 
 
 async def _browser_click(selector: str) -> str:
+    """Click an element in the browser by CSS selector.
+
+    Args:
+        selector: CSS selector for the element to click.
+
+    Returns:
+        Confirmation or error message.
+    """
     from cortex.browser.session import click
 
+    if (err := _ask_once_gate("browser", f"click {selector}")):
+        return err
     if (err := _browser_control_error()):
         return err
     if not selector.strip():
@@ -375,8 +607,19 @@ async def _browser_click(selector: str) -> str:
 
 
 async def _browser_type(selector: str, text: str) -> str:
+    """Type text into a browser form field by CSS selector.
+
+    Args:
+        selector: CSS selector for the form field.
+        text: Text to type.
+
+    Returns:
+        Confirmation or error message.
+    """
     from cortex.browser.session import fill
 
+    if (err := _ask_once_gate("browser", f"type into {selector}")):
+        return err
     if (err := _browser_control_error()):
         return err
     if not selector.strip():
@@ -389,8 +632,15 @@ async def _browser_type(selector: str, text: str) -> str:
 
 
 async def _browser_read() -> str:
+    """Read the current browser page's visible text content.
+
+    Returns:
+        Agent-readable text (truncated to 4000 chars), or error.
+    """
     from cortex.browser.session import read
 
+    if (err := _ask_once_gate("browser", "read page")):
+        return err
     if (err := _browser_control_error()):
         return err
     try:
@@ -401,12 +651,19 @@ async def _browser_read() -> str:
 
 
 async def _browser_screenshot() -> str:
+    """Take a screenshot of the current browser page and show it inline.
+
+    Returns:
+        An ARTIFACT: marker string for the SSE handler to render.
+    """
     import base64
     import tempfile
     import os as _os
     from cortex.browser.session import screenshot_png
     from cortex.agent.artifacts import store
 
+    if (err := _ask_once_gate("browser", "screenshot")):
+        return err
     if (err := _browser_control_error()):
         return err
     try:
@@ -426,6 +683,18 @@ _ARTIFACT_KINDS = {"html", "svg", "markdown", "mermaid"}
 
 
 def _render_artifact(kind: str, content: str, title: str = "") -> str:
+    """Show a diagram or HTML/SVG/markdown preview inline in chat.
+
+    Renders in a sandboxed iframe with no access to the user's session.
+
+    Args:
+        kind: 'html' | 'svg' | 'markdown' | 'mermaid'.
+        content: The full content to render.
+        title: Optional short label shown above the preview.
+
+    Returns:
+        An ARTIFACT: marker string for the SSE handler to render.
+    """
     from cortex.agent.artifacts import store
 
     if kind not in _ARTIFACT_KINDS:
@@ -708,10 +977,15 @@ from cortex.tools.spec import (
 )
 
 def get_builtin_specs(mode: str = "basic") -> list[ToolSpec]:
+    """Return built-in ToolSpecs available for the given mode (filtered by permission)."""
     return _spec_get_specs(TOOLS, mode)
 
+
 def get_builtin_tools(mode: str = "basic") -> list:
+    """Return built-in LangChain StructuredTools available for the given mode."""
     return _spec_get_tools(TOOLS, mode)
 
+
 def tool_manifest(mode: str = "basic") -> list[dict]:
+    """Return a serializable manifest of built-in tools for the UI/API."""
     return _spec_manifest(TOOLS, mode)

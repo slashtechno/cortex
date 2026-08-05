@@ -19,10 +19,12 @@ _LEDGER_PATH = Path(os.environ.get("CORTEX_DATA_DIR", "/app/data")) / "tasks_led
 
 
 def _now() -> str:
+    """Return the current UTC time as an ISO 8601 string."""
     return datetime.now(timezone.utc).isoformat()
 
 
 def _load() -> list[dict]:
+    """Load the task ledger from disk. Returns an empty list if the file doesn't exist or is corrupt."""
     if _LEDGER_PATH.exists():
         try:
             return json.loads(_LEDGER_PATH.read_text())
@@ -32,6 +34,7 @@ def _load() -> list[dict]:
 
 
 def _save(tasks: list[dict]) -> None:
+    """Persist the task ledger to disk, keeping only the newest 200 entries."""
     # Keep newest 200 entries to avoid unbounded growth
     _LEDGER_PATH.parent.mkdir(parents=True, exist_ok=True)
     _LEDGER_PATH.write_text(json.dumps(tasks[-200:], indent=2))

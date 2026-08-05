@@ -38,6 +38,11 @@ def _session_from_proxy_auth(value: str) -> str | None:
 
 
 async def _pipe(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+    """Bidirectional byte pipe: read from one stream, write to the other.
+
+    Used to connect the client's TCP connection to the upstream target
+    once the CONNECT tunnel is established.
+    """
     try:
         while True:
             chunk = await reader.read(65536)
@@ -52,6 +57,18 @@ async def _pipe(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> N
 
 
 async def _handle_client(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+    """Handle one CONNECT request from a client.
+
+    Parses the CONNECT target (host:port), reads headers, resolves the
+    session identity (from X-Session-Id or Proxy-Authorization), looks up
+    the session's mode from server-side state, checks the domain allowlist,
+    and either establishes a tunnel or returns a 403.
+
+    Mode is always looked up from server-side session state, never taken
+    from a request header -- a client can claim any X-Session-Id it wants,
+    but it can't set that session's mode to "dangerous" itself (only
+    /set-mode can, and that route requires the admin token).
+    """
     try:
         request_line = await reader.readline()
         if not request_line:
@@ -124,6 +141,11 @@ async def _handle_client(reader: asyncio.StreamReader, writer: asyncio.StreamWri
 
 
 async def serve(port: int) -> None:
+    """Start the CONNECT proxy server on the given port.
+
+    Runs forever, accepting CONNECT requests and forwarding them through
+    the egress allowlist.
+    """
     server = await asyncio.start_server(_handle_client, "0.0.0.0", port)
     print(f"CONNECT proxy on port {port}")
     async with server:

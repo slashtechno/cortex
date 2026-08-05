@@ -38,6 +38,12 @@ def _resolve(path: str) -> Path:
 
 
 def _check_readonly():
+    """Raise PermissionError if the tool is in read-only mode.
+
+    Controlled by the CORTEX_TOOL_READ_ONLY env var (set to "1"
+    in Chat mode). Write operations (write, delete) check this
+    before proceeding.
+    """
     if os.environ.get("CORTEX_TOOL_READ_ONLY", "0") == "1":
         raise PermissionError("Tool is read-only")
 

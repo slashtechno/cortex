@@ -14,6 +14,11 @@ from cortex.kernel_service.connect_proxy import serve as serve_connect_proxy
 
 
 async def main() -> None:
+    """Kernel entry point: runs the CONNECT proxy and FastAPI admin API concurrently.
+
+    Port 8102: CONNECT egress proxy (domain allowlisting).
+    Port 8103: JSON admin/vault/skills API.
+    """
     port = int(os.environ.get("PORT", "8102"))
     config = uvicorn.Config(app, host="0.0.0.0", port=port + 1, log_level="info")
     server = uvicorn.Server(config)

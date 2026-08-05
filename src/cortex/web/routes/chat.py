@@ -97,9 +97,9 @@ def make_router():
 
     @r.get("/chat")
     async def chat_page(request: Request, user: str = Depends(require_user)):
-        current_mode = get_mode()
         session_id = request.query_params.get("session",
                                               request.cookies.get("session_id", ""))
+        current_mode = get_mode(session_id or "default")
         config = load_config()
         default_model = config.get("model", {}).get("name", "deepseek-v4-flash")
         thinking = (config.get("model", {}).get("thinking", "high") or "high").lower()
@@ -208,6 +208,8 @@ def make_router():
                      hx-swap="innerHTML"></div>
                 <div id="vault-banner" hx-get="/chat/vault-pending" hx-trigger="load, every 3s"
                      hx-swap="innerHTML"></div>
+                <div id="approval-banner" hx-get="/chat/approval-pending" hx-trigger="load, every 3s"
+                     hx-swap="innerHTML"></div>
                 <div class="chat-input">
                     <form class="input-row" hx-post="/chat/send" hx-target=".messages-list"
                           hx-swap="beforeend" hx-on::after-request="this.elements['text'].value=''">
@@ -257,7 +259,7 @@ def make_router():
         raw = form.get("mode", "basic")
         tier = raw if raw in ("basic", "ask", "dangerous") else "basic"
         session_id = request.cookies.get("session_id", "default")
-        set_mode(tier)
+        set_mode(session_id, tier)
 
         # Notify kernel of the mode change (async, non-blocking). cortex and
         # kernel share one tier vocabulary now, so this is a direct pass-through
@@ -339,6 +341,81 @@ def make_router():
             dismiss(form.get("id"))
         return HTMLResponse("")
 
+    @r.get("/chat/approval-pending")
+    async def chat_approval_pending(request: Request, user: str = Depends(require_user)):
+        """Poll endpoint — returns this session's pending ask-once approval requests,
+        plus already-approved capabilities with a Revoke control, as a banner."""
+        from cortex import approvals
+        session_id = request.cookies.get("session_id", "default")
+        pending = approvals.list_pending(session_id)
+        approved = approvals.list_approved(session_id)
+        if not pending and not approved:
+            return HTMLResponse("")
+        pending_items = "".join(
+            f"""<span class="pending-domain">
+                <b>{h(p['capability'])}</b>{f" — {h(p['detail'])}" if p.get('detail') else ""}
+                <form hx-post="/chat/approve-capability" hx-target="#approval-banner"
+                     hx-swap="innerHTML" style="display:inline">
+                    <input type="hidden" name="capability" value="{h(p['capability'])}">
+                    <button type="submit" class="btn-approve">Approve</button>
+                </form>
+                <form hx-post="/chat/deny-capability" hx-target="#approval-banner"
+                     hx-swap="innerHTML" style="display:inline">
+                    <input type="hidden" name="capability" value="{h(p['capability'])}">
+                    <button type="submit" class="btn-deny">Deny</button>
+                </form>
+            </span>"""
+            for p in pending
+        )
+        approved_items = "".join(
+            f"""<span class="pending-domain">
+                <b>{h(c)}</b> — approved
+                <form hx-post="/chat/revoke-capability" hx-target="#approval-banner"
+                     hx-swap="innerHTML" style="display:inline">
+                    <input type="hidden" name="capability" value="{h(c)}">
+                    <button type="submit" class="btn-deny">Revoke</button>
+                </form>
+            </span>"""
+            for c in approved
+        )
+        text = "Agent wants to use:" if pending else "Approved for this session:"
+        return HTMLResponse(f"""<div id="approval-banner" class="domain-banner">
+            <span class="banner-icon">{icon('shield-check')}</span>
+            <span class="banner-text">{text}</span> {pending_items}{approved_items}
+        </div>""")
+
+    @r.post("/chat/approve-capability")
+    async def chat_approve_capability(request: Request, user: str = Depends(require_user)):
+        from cortex import approvals
+        form = await request.form()
+        capability = form.get("capability", "")
+        session_id = request.cookies.get("session_id", "default")
+        if capability:
+            approvals.approve(session_id, capability)
+        return HTMLResponse("")
+
+    @r.post("/chat/deny-capability")
+    async def chat_deny_capability(request: Request, user: str = Depends(require_user)):
+        from cortex import approvals
+        form = await request.form()
+        capability = form.get("capability", "")
+        session_id = request.cookies.get("session_id", "default")
+        if capability:
+            approvals.deny(session_id, capability)
+        return HTMLResponse("")
+
+    @r.post("/chat/revoke-capability")
+    async def chat_revoke_capability(request: Request, user: str = Depends(require_user)):
+        """Revoke an already-approved capability mid-session — the next call to it
+        re-prompts, same as if it had never been approved."""
+        from cortex import approvals
+        form = await request.form()
+        capability = form.get("capability", "")
+        session_id = request.cookies.get("session_id", "default")
+        if capability:
+            approvals.revoke(session_id, capability)
+        return HTMLResponse("")
+
     @r.post("/chat/approve-domain")
     async def chat_approve_domain(request: Request, user: str = Depends(require_user)):
         from cortex import kernel_client
@@ -375,7 +452,6 @@ def make_router():
     async def chat_send(request: Request, user: str = Depends(require_user)):
         form = await request.form()
         text = form.get("text", "")
-        mode = get_mode()
         session_id = request.cookies.get("session_id", "")
 
         if not text.strip():
@@ -385,6 +461,7 @@ def make_router():
         existing = get_session(user, session_id) if session_id else None
         if not existing:
             session_id = create_session(user, "New Chat")
+        mode = get_mode(session_id)
 
         # Per-session model override
         model_override = (form.get("model") or "").strip()
