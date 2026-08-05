@@ -255,7 +255,10 @@ def make_router():
     @r.get("/settings/vault/{name}")
     async def settings_vault_reveal(request: Request, name: str, user: str = Depends(require_user)):
         from cortex.web.components import icon
-        val = await kernel_client.vault_reveal(name)
+        try:
+            val = await kernel_client.vault_reveal(name)
+        except Exception as e:
+            return HTMLResponse(f"<span style='color:#f85149'>Vault error: {h(str(e))}</span>")
         if val is None:
             return HTMLResponse("<span style='color:#f85149'>Not found</span>")
         if len(val) <= 8:
@@ -272,7 +275,10 @@ def make_router():
     async def settings_vault_delete(request: Request, user: str = Depends(require_user)):
         form = await request.form()
         if form.get("name"):
-            await kernel_client.vault_delete(form.get("name"))
+            try:
+                await kernel_client.vault_delete(form.get("name"))
+            except Exception:
+                pass
         return HTMLResponse("")
 
     @r.post("/settings/password")

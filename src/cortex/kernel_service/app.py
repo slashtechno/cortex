@@ -29,6 +29,17 @@ app = FastAPI(title="cortex-kernel")
 
 _ADMIN_TOKEN: str | None = None
 
+
+def _load_vault() -> dict[str, str]:
+    """Load the vault, returning a clear 503 if CORTEX_VAULT_PASSWORD is not set
+    or the vault file can't be decrypted (wrong password / corrupt data)."""
+    try:
+        return vault_crypto.load_vault()
+    except RuntimeError as e:
+        raise HTTPException(503, f"Vault unavailable: {e}. Set CORTEX_VAULT_PASSWORD in .env and restart.")
+    except Exception as e:
+        raise HTTPException(503, f"Vault unavailable: {e}. The vault file may be corrupt or the password has changed — delete data/vault.json.enc to reset.")
+
 BUILTIN_SECRET_ALLOWLIST = {
     "web_search": ["OLLAMA_TOKEN"],
     "web_fetch": ["OLLAMA_TOKEN"],
@@ -109,7 +120,12 @@ async def vault_exists(name: str):
     """Unauthenticated existence check (no value returned) -- used by the
     vault_request flow to check "is there anything left to ask for" without
     needing a skill/mcp/builtin caller identity. Leaks only a boolean."""
-    return {"name": name, "exists": vault_crypto.get_secret(name) is not None}
+    try:
+        return {"name": name, "exists": vault_crypto.get_secret(name) is not None}
+    except RuntimeError as e:
+        raise HTTPException(503, f"Vault unavailable: {e}. Set CORTEX_VAULT_PASSWORD in .env and restart.")
+    except Exception as e:
+        raise HTTPException(503, f"Vault unavailable: {e}.")
 
 
 @app.get("/vault")
@@ -128,7 +144,12 @@ async def vault_get(name: str, skill: str = "", mcp: str = "", builtin: str = ""
     _require_admin(authorization)
     if not _secret_authorized(name, skill, mcp, builtin):
         raise HTTPException(403, f"not authorized to read secret '{name}'")
-    value = vault_crypto.get_secret(name)
+    try:
+        value = vault_crypto.get_secret(name)
+    except RuntimeError as e:
+        raise HTTPException(503, f"Vault unavailable: {e}. Set CORTEX_VAULT_PASSWORD in .env and restart.")
+    except Exception as e:
+        raise HTTPException(503, f"Vault unavailable: {e}.")
     if value is None:
         raise HTTPException(404, f"Secret '{name}' not found")
     return {"name": name, "value": value}
@@ -151,14 +172,19 @@ class VaultDelete(BaseModel):
 async def vault_list(authorization: str | None = Header(None)):
     """List all vault secret names (admin-only)."""
     _require_admin(authorization)
-    return {"names": list(vault_crypto.load_vault().keys())}
+    return {"names": list(_load_vault().keys())}
 
 
 @app.post("/vault/set")
 async def vault_set(body: VaultSet, authorization: str | None = Header(None)):
     """Set a vault secret value (admin-only)."""
     _require_admin(authorization)
-    vault_crypto.set_secret(body.name, body.value)
+    try:
+        vault_crypto.set_secret(body.name, body.value)
+    except RuntimeError as e:
+        raise HTTPException(503, f"Vault unavailable: {e}. Set CORTEX_VAULT_PASSWORD in .env and restart.")
+    except Exception as e:
+        raise HTTPException(503, f"Vault unavailable: {e}.")
     return {"ok": True}
 
 
@@ -166,7 +192,12 @@ async def vault_set(body: VaultSet, authorization: str | None = Header(None)):
 async def vault_delete(body: VaultDelete, authorization: str | None = Header(None)):
     """Delete a vault secret by name (admin-only)."""
     _require_admin(authorization)
-    return {"deleted": vault_crypto.delete_secret(body.name)}
+    try:
+        return {"deleted": vault_crypto.delete_secret(body.name)}
+    except RuntimeError as e:
+        raise HTTPException(503, f"Vault unavailable: {e}. Set CORTEX_VAULT_PASSWORD in .env and restart.")
+    except Exception as e:
+        raise HTTPException(503, f"Vault unavailable: {e}.")
 
 
 @app.get("/vault/reveal")
