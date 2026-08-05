@@ -485,6 +485,7 @@ class AgentLoop:
             from cortex.agent.artifacts import get as _get_artifact
             tool_ts: dict[str, float] = {}
             tool_args: dict[str, object] = {}
+            current_run_id = None
             async for event in agent.astream_events(
                 {"messages": [HumanMessage(content=text)]},
                 config=config,
@@ -537,18 +538,34 @@ class AgentLoop:
                         duration=dur, uid=run_id)))
                 elif evt == "on_chat_model_stream":
                     chunk = data.get("chunk")
+                    # A ReAct turn can call the model multiple times (text,
+                    # tool call, text, tool call, ..., final text) before it
+                    # stops -- each is a separate AIMessage with its own
+                    # run_id. Reset the accumulator on a new run_id so
+                    # final_output ends up holding only the LAST message's
+                    # text, not every intermediate "Let me look up..." aside
+                    # concatenated together.
+                    run_id = event.get("run_id")
+                    if run_id != current_run_id:
+                        current_run_id = run_id
+                        final_output = ""
                     if chunk and getattr(chunk, "content", "") and not getattr(chunk, "tool_calls", None):
-                        # accumulate final streamed content
                         final_output += chunk.content
                         # Push response chunk to SSE queue
                         await event_queue.put(("response_chunk", chunk.content))
 
-            # Fetch final output from the checkpointer (last AIMessage)
-            msgs = load_thread_messages(session_id)
-            for m in reversed(msgs):
-                if m["role"] == "assistant":
-                    final_output = m["content"]
-                    break
+            if not final_output.strip():
+                # Defensive fallback only -- the stream should already hold
+                # the final message. Re-reading from the checkpointer here
+                # (rather than as the primary source) used to be able to
+                # race the graph's own final checkpoint write, intermittently
+                # showing a stale or empty message live until a page reload
+                # re-rendered from disk.
+                msgs = load_thread_messages(session_id)
+                for m in reversed(msgs):
+                    if m["role"] == "assistant":
+                        final_output = m["content"]
+                        break
 
             # Touch session timestamp BEFORE sending done (so index is up-to-date)
             touch_session(user, session_id)
