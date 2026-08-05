@@ -63,13 +63,13 @@ services:
     environment:
       CORTEX_DATA_DIR: /app/data
       CORTEX_PASSWORD: ${CORTEX_PASSWORD}
-      CLOAKBROWSER_LICENSE_KEY: ${CLOAKBROWSER_LICENSE_KEY}
-      # Proxy: every mode's traffic is routed through kernel so it can see
-      # (and, for Cowork Full, unconditionally allow) egress per session --
-      # nothing unsets these; that would blind kernel to Cowork Full traffic
-      # entirely, reintroducing the session-collapse bug these vars exist to
-      # avoid. See agent/__init__.py's _build_model and browser/session.py
-      # for how requests carry their real session id through this proxy.
+      # Proxy: every tier's traffic is routed through kernel so it can see
+      # (and, for the dangerous tier, unconditionally allow) egress per
+      # session -- nothing unsets these; that would blind kernel to
+      # dangerous-tier traffic entirely, reintroducing the session-collapse
+      # bug these vars exist to avoid. See agent/__init__.py's _build_model
+      # and browser/session.py for how requests carry their real session id
+      # through this proxy.
       HTTPS_PROXY: http://kernel:8102
       HTTP_PROXY: http://kernel:8102
       NO_PROXY: kernel,sandbox,localhost,127.0.0.1

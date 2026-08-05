@@ -68,13 +68,13 @@ Two separate questions, deliberately kept separate:
 - **Does `sandbox` traffic reach kernel at all?** Structural, always-on, mode-independent, and this is the one that actually matters: `sandbox` runs adversary-controlled shell text (`workspace_exec`), so `HTTPS_PROXY`/`HTTP_PROXY` env vars — which only a *cooperative* client honors — aren't real enforcement (`curl --noproxy '*'`, a raw socket, `nc` all ignore them; confirmed empirically before this fix). `sandbox` sits only on the `internal` network (`internal: true`, no default route to the internet at all); `kernel` is also on `core`, which has a real route out. There is no wire for `sandbox` to reach the internet on except by handing kernel a `CONNECT host:port` — regardless of mode.
 
   `cortex` is a different case: it has real internet access via `core` (same as `kernel`), and today still routes its own LLM inference and browser/fetch-tool traffic through kernel's proxy deliberately (explicit `httpx.Proxy(...)` config, `HTTPS_PROXY`/`HTTP_PROXY`) — but that's a code-level choice cortex's own trusted code makes, not something network topology forces the way it does for `sandbox`. It's contained by "cortex never executes adversary-authored shell commands," not by having no other route.
-- **What does kernel then allow on that one path?** Mode policy, enforced entirely inside `connect_proxy.py` / `egress_state.py`:
+- **What does kernel then allow on that one path?** Tier policy, enforced entirely inside `connect_proxy.py` / `egress_state.py`:
 
-| Mode | Network |
+| Tier | Network |
 |---|---|
-| **Chat** | Proxy allowlist only |
-| **Cowork Ask** | Proxy + per-session user-approved domains |
-| **Cowork Full** | Direct internet (proxy passes everything through, but still transits kernel) |
+| **Basic** | Proxy allowlist only |
+| **Ask** | Proxy + per-session user-approved domains |
+| **Dangerous** | Direct internet (proxy passes everything through, but still transits kernel) |
 
 Session identity reaches kernel two ways, depending on what the client is capable of sending: an explicit `X-Session-Id` header (cortex's own httpx calls, and the browser's per-session loopback relay in `browser/session.py`, since headless Chromium never sends `Proxy-Authorization` even when challenged — confirmed empirically), or `Proxy-Authorization: Basic <session:x>` (curl-like clients, including `sandbox`'s `workspace_exec`, which do send it preemptively). Either way, session id is client-asserted, not a credential — what's actually protected is `mode`, which kernel only ever reads from its own server-side session state, never from a request header.
 
@@ -139,7 +139,7 @@ ToolSpec(
     name="my_tool",
     summary="One-line description for the system prompt.",
     description="Full description shown to the model. Args: arg (type): description",
-    permission="chat",   # "chat" | "cowork" | "full"
+    permission="basic",   # "basic" | "ask" | "dangerous"
     guideline=None,      # optional extra instructions in the system prompt
 )
 ```

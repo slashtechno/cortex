@@ -1,6 +1,6 @@
 # Cortex — Agent Coding Guide
 
-For user docs see README.md; for system design see ARCHITECTURE.md; for writing skills see EXTENDING.md.
+For user docs see README.md; for operations see OPERATIONS.md; for system design see ARCHITECTURE.md; for writing skills see EXTENDING.md.
 
 ## Patterns
 
@@ -14,10 +14,10 @@ from cortex.agent.tools import ToolSpec
 TOOLS = [
     ToolSpec(fn=_my_tool, name="my_tool",
              summary="One-liner.", description="Args: arg (type): desc",
-             permission="chat")
+             permission="basic")
 ]
 ```
-`fn`, `name`, `summary`, `description` required. `permission` defaults to `"chat"`. Use `async def` for I/O.
+`fn`, `name`, `summary`, `description` required. `permission` (`"basic"` | `"ask"` | `"dangerous"`) defaults to `"basic"`. Use `async def` for I/O.
 
 **Skill guidance** — `SKILL.md`: plain markdown injected into the system prompt. Declare config in YAML frontmatter; read with `get_config("skill_name", "key")`.
 

@@ -21,7 +21,7 @@ TOOLS = [
         fn=_my_tool, name="my_tool",
         summary="One-liner for the agent's tool list.",
         description="Full description. Args: arg (type): meaning",
-        permission="chat",   # chat | cowork | full
+        permission="basic",   # basic | ask | dangerous
     )
 ]
 ```
@@ -61,7 +61,7 @@ city = get_config("my_skill", "default_city") or "London"
 **Tool-only** — `hello_skill/skill.py`:
 ```python
 TOOLS = [ToolSpec(fn=lambda n: f"Hello, {n}!", name="greet",
-                   summary="Greet someone.", description="Args: n (str): Name.", permission="chat")]
+                   summary="Greet someone.", description="Args: n (str): Name.", permission="basic")]
 ```
 
 **With guidance + config** — `weather_skill/`:
