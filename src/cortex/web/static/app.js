@@ -210,6 +210,28 @@ document.addEventListener('keydown', function(e) {
     });
 });
 
+// ── SSE live updates ──────────────────────────────────────────────────────────
+
+// htmx SSE extension dispatches htmx:sseSwap for every incoming SSE event.
+// We use this to handle session_renamed and other live DOM updates.
+document.body.addEventListener('htmx:sseSwap', function(evt) {
+    var detail = evt.detail || {};
+    var eventName = detail.name || '';
+    var data = detail.data || '';
+    if (eventName === 'session_renamed') {
+        // Update sidebar item title
+        var sessionId = (document.cookie.match(/session_id=([^;]+)/) || [])[1] || 'default';
+        var sessionItem = document.getElementById('session-' + sessionId);
+        if (sessionItem) {
+            var titleEl = sessionItem.querySelector('.title');
+            if (titleEl) titleEl.textContent = data;
+        }
+        // Update chat header title
+        var sessName = document.querySelector('.sess-name');
+        if (sessName) sessName.textContent = data;
+    }
+});
+
 // ── Steering / agent status bar ───────────────────────────────────────────────
 
 // Stop the running agent for this session

@@ -16,6 +16,7 @@ from cortex.memory import (list_sessions, create_session, rename_session,
                            delete_session, get_session, get_session_events,
                            clear_session_events, touch_session,
                            set_session_model, get_session_model,
+                           set_session_thinking, get_session_thinking,
                            set_session_stream_id, get_session_stream_id)
 from cortex.mode import get_mode, set_mode
 from cortex.config import load as load_config
@@ -119,6 +120,25 @@ def make_router():
         </div>
         <div class="mode-hint">{hint}</div>"""
 
+    def _thinking_picker_html(current_thinking: str) -> str:
+        """Thinking effort picker pill — per-session, mirrors the mode pill pattern."""
+        opts = [
+            ("off", "Off"),
+            ("low", "Low"),
+            ("medium", "Med"),
+            ("high", "High"),
+            ("max", "Max"),
+        ]
+        buttons = "".join(
+            f"""<form hx-post="/chat/thinking" hx-target="#thinking-pill" hx-swap="outerHTML" style="display:contents">
+                <input type="hidden" name="thinking" value="{v}">
+                <button type="button" class="{"active" if current_thinking == v else ""}"
+                        onclick="this.closest('form').requestSubmit()">{l}</button>
+            </form>"""
+            for v, l in opts
+        )
+        return f'<div id="thinking-pill" class="mode-pill">{buttons}</div>'
+
     # ── Routes ────────────────────────────────────────────────────────────────
 
     @r.get("/chat")
@@ -140,9 +160,12 @@ def make_router():
         default_model = config.get("model", {}).get("name", "deepseek-v4-flash")
         thinking = (config.get("model", {}).get("thinking", "high") or "high").lower()
 
-        # Per-session model (set by the chat picker, never global)
+        # Per-session model and thinking (set by the chat picker, never global)
         model_name = (session_id and get_session(user, session_id) and
                       get_session_model(user, session_id)) or default_model
+        current_thinking = (
+            session_id and get_session_thinking(user, session_id)
+        ) or thinking
 
         # Model picker with capability badges
         available = list_ollama_models()
@@ -251,7 +274,7 @@ def make_router():
                         <div class="sess-name">{h(current_title)}</div>
                         <div class="sess-status"><span class="status-dot"></span><span class="status-label">Active</span></div>
                     </div>
-                    <div class="mode-wrap">{_mode_pill_html(current_mode)}</div>
+                    <div class="mode-wrap">{_mode_pill_html(current_mode)}{_thinking_picker_html(current_thinking)}</div>
                     <button class="btn-icon" onclick="toggleBrowserPanel()" title="Browser">{icon('window')}</button>
                 </div>
                 <div id="messages" class="chat-messages">
@@ -450,6 +473,17 @@ def make_router():
             pass
 
         return HTMLResponse(_mode_pill_html(tier))
+
+    @r.post("/chat/thinking")
+    async def chat_thinking(request: Request, user: str = Depends(require_user)):
+        """Set the thinking effort for this session (per-session, not global)."""
+        form = await request.form()
+        raw = form.get("thinking", "high")
+        tier = raw if raw in ("off", "low", "medium", "high", "max") else "high"
+        session_id = request.cookies.get("session_id", "")
+        if session_id:
+            set_session_thinking(user, session_id, tier)
+        return HTMLResponse(_thinking_picker_html(tier))
 
     @r.get("/chat/pending")
     async def chat_pending(request: Request, user: str = Depends(require_user)):
@@ -756,6 +790,8 @@ def make_router():
                     yield f"event: tool_start\ndata: {payload.replace(chr(10), '')}\n\n"
                 elif event_type == "tool_end":
                     yield f"event: tool_end\ndata: {payload.replace(chr(10), '')}\n\n"
+                elif event_type == "session_renamed":
+                    yield f"event: session_renamed\ndata: {payload}\n\n"
                 elif event_type == "response_chunk":
                     yield f"event: response_chunk\ndata: {payload}\n\n"
 

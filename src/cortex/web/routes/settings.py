@@ -164,6 +164,33 @@ def make_router():
                     </form>
                 </div>
             </div>
+            <div class="page-section">
+                <h2>Model Capabilities</h2>
+                <p style="font-size:13px;color:#8b949e;margin:0 0 12px">
+                    Capabilities for all available Ollama Cloud models. Per-session overrides
+                    (model, thinking effort) are set in the chat header, not here.
+                </p>
+                <div class="table-container">
+                    <table>
+                        <thead><tr><th>Model</th><th>Vision</th><th>Context</th><th>Thinking</th></tr></thead>
+                        <tbody>
+                            {"".join(
+                                f"""<tr>
+                                <td><code style="font-size:12px">{h(m)}</code></td>
+                                <td style="color:{'#3fb950' if get_model_capabilities(m).get('vision') else 'var(--text-muted)'}">
+                                    {'Yes' if get_model_capabilities(m).get('vision') else '—'}
+                                </td>
+                                <td>{get_model_capabilities(m).get('context_length', '?') or '?'}</td>
+                                <td style="color:{'#3fb950' if get_model_capabilities(m).get('supports_thinking') else 'var(--text-muted)'}">
+                                    {'Yes' if get_model_capabilities(m).get('supports_thinking') else '—'}
+                                </td>
+                            </tr>"""
+                                for m in available
+                            )}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
             <div class="page-section" id="vault">
                 <h2>Secrets</h2>
                 <p style="font-size:13px;color:#8b949e;margin:0 0 12px">

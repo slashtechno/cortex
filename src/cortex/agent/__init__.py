@@ -364,7 +364,12 @@ def _build_model(model_override: str | None = None, session_id: str = "") -> Cha
     cfg = (load_config() or {}).get("model", {}) or {}
     model = model_override or cfg.get("name") or "deepseek-v4-flash"
     base_url = cfg.get("base_url") or "https://ollama.com/v1"
-    thinking = (cfg.get("thinking") or "high").lower()
+    # Per-session thinking overrides the global config; fall back to global.
+    if session_id:
+        from cortex.memory import get_session_thinking
+        thinking = get_session_thinking(user or "default", session_id) or cfg.get("thinking") or "high"
+    else:
+        thinking = (cfg.get("thinking") or "high").lower()
     max_tokens = int(cfg.get("max_tokens") or 0) or 65536
 
     extra_body: dict = {}
@@ -730,7 +735,8 @@ class AgentLoop:
             # Nothing more to process — run is done
             break
 
-        # Auto-rename session if still default title
+        # Auto-rename session if still default title, and push the new title
+        # to the sidebar via SSE so it appears live without a page reload.
         try:
             from cortex.memory import list_sessions
             sessions = list_sessions(user)
@@ -739,6 +745,9 @@ class AgentLoop:
                     title = await self._generate_title(text, user, mode, session_id)
                     if title:
                         rename_session(user, session_id, title)
+                        # Emit a session_renamed event — JS in app.js listens and
+                        # updates the sidebar title live without a page reload.
+                        await event_queue.put(("session_renamed", title))
                     break
         except Exception:
             pass

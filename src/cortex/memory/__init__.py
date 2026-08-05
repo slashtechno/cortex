@@ -153,6 +153,22 @@ def get_session_model(user: str, session_id: str) -> str | None:
     return index.get(session_id, {}).get("model")
 
 
+def set_session_thinking(user: str, session_id: str, thinking: str) -> bool:
+    """Pin a thinking effort to this session only."""
+    index = _load_sessions_index(user)
+    if session_id in index:
+        index[session_id]["thinking"] = thinking
+        _save_sessions_index(user, index)
+        return True
+    return False
+
+
+def get_session_thinking(user: str, session_id: str) -> str | None:
+    """Return the pinned thinking effort for a session, or None for default."""
+    index = _load_sessions_index(user)
+    return index.get(session_id, {}).get("thinking")
+
+
 def set_session_stream_id(user: str, session_id: str, stream_id: str) -> None:
     """Store the current SSE stream_id for a session (used to reconnect on reload)."""
     index = _load_sessions_index(user)

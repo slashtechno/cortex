@@ -683,15 +683,19 @@ async def _browser_screenshot() -> str:
     b64 = base64.b64encode(png_bytes).decode()
     img_tag = f'<img src="data:image/png;base64,{b64}" style="max-width:100%;display:block">'
     # Always store as artifact FIRST so it survives restarts and reloads.
-    # Both vision and non-vision paths need this; the only difference is what
-    # the model sees in its own turn context (data URI for vision models).
+    # The artifact content IS the rendered img_tag so both vision and non-vision
+    # models end up showing a screenshot artifact on reload. For vision models,
+    # we additionally return the data URI directly so the model can "see" it
+    # in its own context.
     artifact_id = store("html", img_tag, title="Browser screenshot")
 
     current_model = get_current_model()
     if current_model and _supports_vision(current_model):
-        # Vision models: return the data URI so the model can "see" the page.
-        # The user sees the rendered artifact card from the ARTIFACT: stored above.
-        return img_tag
+        # Vision models need the data URI inline so they can actually see the
+        # screenshot in their context. We return it as a comment embedded in
+        # the HTML artifact so the user sees the image in both streaming (the
+        # iframe srcdoc) and on reload (artifact_card looks up the content).
+        return img_tag + f"\n<!-- ARTIFACT:{artifact_id} -->"
     return f"ARTIFACT:{artifact_id} screenshot captured. Use browser_navigate to continue."
 
 
