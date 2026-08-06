@@ -41,8 +41,6 @@ def _load_vault() -> dict[str, str]:
         raise HTTPException(503, f"Vault unavailable: {e}. The vault file may be corrupt or the password has changed — delete data/vault.json.enc to reset.")
 
 BUILTIN_SECRET_ALLOWLIST = {
-    "web_search": ["OLLAMA_TOKEN"],
-    "web_fetch": ["OLLAMA_TOKEN"],
     "agent_core": ["OLLAMA_TOKEN"],  # agent/__init__.py's model client
 }
 

@@ -73,7 +73,8 @@ def _truncate(s: str, n: int) -> str:
     return s if len(s) <= n else s[:n] + "…"
 
 
-__all__ = ["h", "icon", "relative_time", "message", "tool_call", "artifact_card", "empty"]
+__all__ = ["h", "icon", "relative_time", "message", "tool_call", "artifact_card", "empty",
+           "model_option"]
 
 
 def h(content: object) -> str:
@@ -239,6 +240,30 @@ def _fmt_duration(seconds: float) -> str:
     m = int(seconds // 60)
     s = int(seconds % 60)
     return f"{m}m{s:02d}s"
+
+
+def model_option(model_id: str, selected: bool) -> str:
+    """Model <option> with capability badges (vision, context length).
+
+    Used by both the chat picker (routes/chat.py) and the settings model
+    picker (routes/settings.py) -- previously copy-pasted identically in
+    both files, which meant a badge/label change had to be made twice.
+    """
+    from cortex.agent import get_model_capabilities
+    caps = get_model_capabilities(model_id)
+    label = h(model_id)
+    badges = []
+    if caps.get("vision"):
+        badges.append("📷")
+    ctx = caps.get("context_length")
+    if ctx:
+        if ctx >= 1_000_000:
+            badges.append("1M")
+        else:
+            badges.append(f"{ctx // 1000}K")
+    badge_str = f" {' '.join(badges)}" if badges else ""
+    title = f"Vision: {caps.get('vision', False)} | Context: {ctx or '?'} | Thinking: {caps.get('supports_thinking', False)}"
+    return f'<option value="{h(model_id)}"{" selected" if selected else ""} title="{h(title)}">{label}{badge_str}</option>'
 
 
 def empty(text: str = "Nothing here yet.", icon_name: str | None = None) -> str:

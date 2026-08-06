@@ -4,8 +4,8 @@
 
 [server.exa]
 type = "http"
-url = "https://mcp.exa.ai/mcp"
-description = "Exa web search — search the web and fetch page content"
+url = "https://mcp.exa.ai/mcp?tools=web_search_exa,web_fetch_exa,web_search_advanced_exa"
+description = "Exa web search — search the web (with date-range/recency filters via web_search_advanced_exa) and fetch page content. Runs on Exa's free tier."
 secrets = []
 permission = "basic"
 

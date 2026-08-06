@@ -9,6 +9,7 @@ from cortex.config import load as load_config, save as save_config
 from cortex import kernel_client
 from cortex.web.templates import layout, h, _MODE_ACTIVE_CSS, _MODE_HOVER_CSS
 from cortex.web.routes.deps import require_user
+from cortex.web.components import icon, model_option
 
 
 def _fmt_token(t: int) -> str:
@@ -17,27 +18,6 @@ def _fmt_token(t: int) -> str:
     if t >= 1024:
         return f"{t // 1024}K ({t:,})"
     return str(t)
-
-
-def _model_option_html(model_id: str, selected: bool) -> str:
-    """Model <option> with capability badges (vision, context length)."""
-    from cortex.web.templates import h
-    caps = get_model_capabilities(model_id)
-    label = h(model_id)
-    badges = []
-    if caps.get("vision"):
-        badges.append("📷")
-    ctx = caps.get("context_length")
-    if ctx:
-        if ctx >= 1_000_000:
-            badges.append("1M")
-        elif ctx >= 128_000:
-            badges.append(f"{ctx // 1000}K")
-        else:
-            badges.append(f"{ctx // 1000}K")
-    badge_str = f" {' '.join(badges)}" if badges else ""
-    title = f"Vision: {caps.get('vision', False)} | Context: {ctx or '?'} | Thinking: {caps.get('supports_thinking', False)}"
-    return f'<option value="{h(model_id)}"{" selected" if selected else ""} title="{h(title)}">{label}{badge_str}</option>'
 
 
 def make_router():
@@ -58,7 +38,7 @@ def make_router():
                     <span id="vault-val-{h(k)}" class="vault-masked">••••••••</span>
                     <button type="button" class="btn-reveal" hx-get="/settings/vault/{h(k)}"
                             hx-target="#vault-val-{h(k)}" hx-swap="innerHTML" title="Reveal">
-                        <span class="reveal-icon">{__import__('cortex.web.components', fromlist=['icon']).icon('eye')}</span>
+                        <span class="reveal-icon">{icon('eye')}</span>
                     </button>
                 </td>
                 <td style='text-align:right'>
@@ -87,7 +67,7 @@ def make_router():
         if model_name not in available:
             available = sorted(set([model_name, *available]))
         model_opts = "".join(
-            _model_option_html(m, m == model_name)
+            model_option(m, m == model_name)
             for m in available
         )
         thinking_opts = "".join(
@@ -101,7 +81,6 @@ def make_router():
             ]
         )
 
-        from cortex.web.components import icon
         return HTMLResponse(layout("Settings", f"""
         <div class="page-header">
             <h1>Settings</h1>
@@ -267,7 +246,6 @@ def make_router():
 
     @r.post("/settings/vault")
     async def settings_vault(request: Request, user: str = Depends(require_user)):
-        from cortex.web.components import icon
         form = await request.form()
         name = form.get("name", "").strip()
         value = form.get("value", "")
@@ -281,7 +259,6 @@ def make_router():
 
     @r.get("/settings/vault/{name}")
     async def settings_vault_reveal(request: Request, name: str, user: str = Depends(require_user)):
-        from cortex.web.components import icon
         try:
             val = await kernel_client.vault_reveal(name)
         except Exception as e:
@@ -310,7 +287,6 @@ def make_router():
 
     @r.post("/settings/password")
     async def settings_password(request: Request, user: str = Depends(require_user)):
-        from cortex.web.components import icon
         form = await request.form()
         if not verify_password(form.get("current", "")):
             return HTMLResponse(layout("Settings", """

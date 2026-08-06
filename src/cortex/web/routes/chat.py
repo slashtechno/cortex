@@ -8,8 +8,7 @@ import httpx
 from fastapi import Request, Depends
 from fastapi.responses import HTMLResponse, StreamingResponse
 
-from cortex.agent import (get_event_queue, list_ollama_models,
-                          get_model_context_length, get_model_capabilities)
+from cortex.agent import get_event_queue, list_ollama_models
 from cortex.agent.messages import load_thread_messages
 from cortex.memory import (list_sessions, create_session, rename_session,
                            delete_session, get_session, get_session_events,
@@ -23,7 +22,7 @@ from cortex.vault.requests import list_pending as list_vault_pending
 from cortex.skills.registry import list_active as list_active_skills
 from cortex.memory import get_facts
 from cortex.web.templates import layout, h, _MODE_ACTIVE_CSS, _MODE_HOVER_CSS
-from cortex.web.components import message, empty, tool_call, relative_time, icon
+from cortex.web.components import message, empty, tool_call, relative_time, icon, model_option
 from cortex.web.routes.deps import require_user, get_agent
 from cortex import kernel_client
 
@@ -32,25 +31,6 @@ def make_router():
     r = __import__('fastapi').APIRouter()
 
     # ── Helpers ──────────────────────────────────────────────────────────────
-
-    def _model_option_html(model_id: str, selected: bool) -> str:
-        """Model <option> with capability badges (vision, context length)."""
-        caps = get_model_capabilities(model_id)
-        label = h(model_id)
-        badges = []
-        if caps.get("vision"):
-            badges.append("📷")
-        ctx = caps.get("context_length")
-        if ctx:
-            if ctx >= 1_000_000:
-                badges.append("1M")
-            elif ctx >= 128_000:
-                badges.append(f"{ctx // 1000}K")
-            else:
-                badges.append(f"{ctx // 1000}K")
-        badge_str = f" {' '.join(badges)}" if badges else ""
-        title = f"Vision: {caps.get('vision', False)} | Context: {ctx or '?'} | Thinking: {caps.get('supports_thinking', False)}"
-        return f'<option value="{h(model_id)}"{" selected" if selected else ""} title="{h(title)}">{label}{badge_str}</option>'
 
     def _session_item_html(sid: str, title: str, rel: str, active: bool) -> str:
         """Sidebar session row. Extracted so chat_page and chat_rename can't drift."""
@@ -410,7 +390,7 @@ def make_router():
         if model_name not in available:
             available = sorted(set([model_name, *available]))
         model_opts = "".join(
-            _model_option_html(m, m == model_name)
+            model_option(m, m == model_name)
             for m in available
         )
 
@@ -493,7 +473,7 @@ def make_router():
         available = list_ollama_models()
         if default_model not in available:
             available = sorted(set([default_model, *available]))
-        model_opts = "".join(_model_option_html(m, m == default_model) for m in available)
+        model_opts = "".join(model_option(m, m == default_model) for m in available)
 
         # Returns just the <main> inner fragment (targeted by the New-session
         # button's hx-target="main" hx-swap="innerHTML"), NOT a full layout()

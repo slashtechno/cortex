@@ -97,6 +97,12 @@ function hideRenameForm(sid) {
     }
 }
 
+// ── Session id ───────────────────────────────────────────────────────────────
+
+function getSessionId() {
+    return (document.cookie.match(/session_id=([^;]+)/) || [])[1] || 'default';
+}
+
 // ── Mobile sidebar ─────────────────────────────────────────────────────────────
 
 function toggleSidebar() { document.body.classList.toggle('sidebar-open'); }
@@ -133,7 +139,7 @@ function toggleBrowserPanel() {
 }
 
 function connectBrowserStream() {
-    var sessionId = (document.cookie.match(/session_id=([^;]+)/) || [])[1] || 'default';
+    var sessionId = getSessionId();
     var proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
     _browserWs = new WebSocket(proto + '//' + location.host + '/browser/ws?session=' + sessionId);
     _browserWs.binaryType = 'blob';
@@ -160,7 +166,7 @@ function connectBrowserStream() {
 }
 
 function browserTakeControl() {
-    var sessionId = (document.cookie.match(/session_id=([^;]+)/) || [])[1] || 'default';
+    var sessionId = getSessionId();
     var img = document.getElementById('browser-frame');
     if (img) img.classList.add('controllable');
     htmx.ajax('POST', '/browser/take-control', {
@@ -171,7 +177,7 @@ function browserTakeControl() {
 }
 
 function browserReturnControl() {
-    var sessionId = (document.cookie.match(/session_id=([^;]+)/) || [])[1] || 'default';
+    var sessionId = getSessionId();
     var img = document.getElementById('browser-frame');
     if (img) img.classList.remove('controllable');
     htmx.ajax('POST', '/browser/return-control', {
@@ -186,7 +192,7 @@ document.addEventListener('click', function(e) {
     var img = e.target.closest('#browser-frame.controllable');
     if (!img) return;
     var rect = img.getBoundingClientRect();
-    var sessionId = (document.cookie.match(/session_id=([^;]+)/) || [])[1] || 'default';
+    var sessionId = getSessionId();
     var x = (e.clientX - rect.left) * (img.naturalWidth ? img.naturalWidth / rect.width : 1);
     var y = (e.clientY - rect.top) * (img.naturalHeight ? img.naturalHeight / rect.height : 1);
     fetch('/browser/input', {
@@ -201,7 +207,7 @@ document.addEventListener('keydown', function(e) {
     var img = document.getElementById('browser-frame');
     if (!img || !img.classList.contains('controllable')) return;
     if (document.activeElement && ['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
-    var sessionId = (document.cookie.match(/session_id=([^;]+)/) || [])[1] || 'default';
+    var sessionId = getSessionId();
     e.preventDefault();
     fetch('/browser/input', {
         method: 'POST',
@@ -266,7 +272,7 @@ document.addEventListener('htmx:oobAfterSwap', function(evt) {
 
 // Stop the running agent for this session
 function stopAgent() {
-    var sessionId = (document.cookie.match(/session_id=([^;]+)/) || [])[1] || 'default';
+    var sessionId = getSessionId();
     fetch('/chat/stop', {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },

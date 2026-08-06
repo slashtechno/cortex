@@ -382,18 +382,27 @@ def _build_model(model_override: str | None = None, session_id: str = "", user: 
 
 def _build_system_prompt(mode: str, specs: list[ToolSpec], skill_guidance: str = "") -> str:
     """Dynamically build the system prompt from ToolSpecs, mode, and stored
-    facts. Modeled on pi's buildSystemPrompt: a static identity line plus a
-    tool list and guidelines that are derived from the actual `specs` —
-    nothing about the tool set is hardcoded.
+    facts. Modeled on pi's buildSystemPrompt (github.com/badlogic/pi-mono):
+    a one-line identity, a tool list of one-liners, and guidelines — all
+    derived from `specs`, nothing about the tool set hardcoded. Pi omits
+    date/time entirely and relies on tools to ground "now"; Cortex is a
+    personal assistant rather than a coding agent, so getting the date/time
+    and "don't trust your training data" wrong is a direct user-facing
+    failure (stale-year search queries, wrong "today"), not just noise —
+    that's the one deliberate addition over pi's shape.
     """
     # Tool list: one-line summary from each spec.
     tool_lines = [f"- {s.name}: {s.summary}" for s in specs]
     tools_list = "\n".join(tool_lines) if tool_lines else "(none)"
 
-    mode_desc = {
-        "basic": "Basic mode — read-only tools. You can search the web, read pages, call APIs, and read files, but cannot modify the workspace or run commands.",
-        "ask": "Ask mode — read-only tools plus domain-requested access. The user approves writes/commands and new domains.",
-        "dangerous": "Dangerous mode — full access: write files and run commands in the workspace.",
+    now = datetime.now(timezone.utc)
+    date_str = now.strftime("%Y-%m-%d")
+    time_str = now.strftime("%H:%M UTC")
+
+    mode_line = {
+        "basic": "You have read-only tools right now — no writes, no commands.",
+        "ask": "You have read-only tools plus the ability to request write/command access or new domains — the user approves each request.",
+        "dangerous": "You have full access — you can write files and run commands.",
     }.get(mode, "")
 
     facts = get_facts("user")
@@ -403,14 +412,14 @@ def _build_system_prompt(mode: str, specs: list[ToolSpec], skill_guidance: str =
 
     # Guidelines: always-on + per-spec guidelines (exported by each tool).
     guidelines = ["Keep responses concise and helpful.", "Use Markdown formatting."]
+    if mode_line:
+        guidelines.append(mode_line)
     seen = set(guidelines)
     for s in specs:
         if s.guideline and s.guideline not in seen:
             seen.add(s.guideline)
             guidelines.append(s.guideline)
     guidelines_block = "\n".join(f"- {g}" for g in guidelines)
-
-    date_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
 
     # Self-improvement workflow — only relevant once skill_propose is actually
     # available (cowork modes), and describes the *loop* rather than any one
@@ -437,22 +446,13 @@ email, reading a calendar, calling some API — don't fake it or give up: write 
 
     skill_guidance_block = f"\n\nSkill guidance (procedures from your approved skills):\n{skill_guidance}" if skill_guidance else ""
 
-    return f"""You are Cortex, an autonomous AI agent operating inside a container. You help users by answering questions and using tools to search the web, read pages, call APIs, and work with files.
-
-{mode_desc}
-
-Available tools:
-{tools_list}
-
-Guidelines:
-{guidelines_block}
-{skill_block}
-{skill_guidance_block}
-
-What you know about the user:
-{facts_str}
-
-Current date: {date_str}"""
+    sections = [
+        f"""You are a personal assistant running inside an app called Cortex. The current date is {date_str} and the time is {time_str}. Do not rely on your training data for current events, prices, versions, or anything else that changes over time — use your tools to check.""",
+        f"Available tools:\n{tools_list}",
+        f"Guidelines:\n{guidelines_block}{skill_block}{skill_guidance_block}",
+        f"User facts:\n{facts_str}",
+    ]
+    return "\n\n".join(sections)
 
 
 # ── Agent Loop ────────────────────────────────────────────────────────────────

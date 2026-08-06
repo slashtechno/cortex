@@ -1,10 +1,15 @@
 """Built-in tools. Each exports its metadata via ToolSpec at the definition site.
 
 Every tool implementation lives here as a private function (_calculator,
-_web_search, etc.) and is registered in the TOOLS list at the bottom of
+_http_request, etc.) and is registered in the TOOLS list at the bottom of
 this file. The TOOLS list is the single source of truth for what the
 agent can call — the system prompt builder and discovery layer read from
 it dynamically, with no hardcoded tool names anywhere else.
+
+Web search/page-fetch are deliberately NOT built-in tools here — they come
+from the Exa MCP server (cortex/mcp/defaults.toml) instead, so the search
+provider is a config swap, not a code change, and the agent doesn't see two
+overlapping search tools at once.
 """
 
 import os
@@ -13,8 +18,6 @@ from cortex.tools.spec import ToolSpec, get_current_session
 import httpx
 
 from cortex.tools.builtin.calculator import _safe_eval
-from cortex.tools.builtin.web_search import run as _web_search_run
-from cortex.tools.builtin.web_fetch import run as _web_fetch_run
 from cortex.tools.builtin.workspace import run as _workspace_run
 
 _SANDBOX_URL = os.environ.get("SANDBOX_URL", "http://sandbox:8104")
@@ -57,49 +60,6 @@ def _calculator(expression: str) -> str:
         return f"Error: {e}"
     except Exception as e:
         return f"Error: Evaluation error: {e}"
-
-
-async def _web_search(query: str, max_results: int = 5) -> str:
-    """Search the web via Ollama Cloud's web search API.
-
-    Args:
-        query: Search query string.
-        max_results: Max results to return (clamped to 10).
-
-    Returns:
-        Formatted search results with title, URL, and snippet per result.
-    """
-    if not query:
-        return "Error: query is required"
-    result = await _web_search_run({"query": query, "max_results": min(max_results, 10)})
-    if "error" in result:
-        return f"Error: {result['error']}"
-    lines = []
-    for i, r in enumerate(result.get("results", []), 1):
-        lines.append(f"{i}. {r.get('title', '')}\n   {r.get('url', '')}\n   {r.get('content', r.get('snippet', ''))[:200]}")
-    return "\n\n".join(lines) if lines else "No results found."
-
-
-async def _fetch_page(url: str) -> str:
-    """Extract main text content from a web page via Ollama Cloud scraping.
-
-    The page is fetched from Ollama's infrastructure, not the container's
-    network — so IP/location reported is Ollama's egress, not the user's.
-
-    Args:
-        url: The URL to fetch and extract content from.
-
-    Returns:
-        Page title and extracted text content (truncated to 4000 chars).
-    """
-    if not url:
-        return "Error: url is required"
-    result = await _web_fetch_run({"url": url})
-    if "error" in result:
-        return f"Error: {result['error']}"
-    content = result.get("content", "")
-    title = result.get("title", "")
-    return f"Title: {title}\n\n{content[:4000]}"
 
 
 async def _http_request(method: str, url: str, headers: str = "", params: str = "",
@@ -736,24 +696,6 @@ TOOLS: list[ToolSpec] = [
         guideline="Use calculator for arithmetic rather than computing by hand.",
     ),
     ToolSpec(
-        fn=_web_search, name="web_search",
-        summary="Search the web; returns titles, URLs, and snippets.",
-        description="Search the web for real-time information. Returns titles, URLs, and snippets.",
-        permission="basic",
-        guideline="web_search reads web content server-side via Ollama Cloud — not a direct request from the user's machine.",
-    ),
-    ToolSpec(
-        fn=_fetch_page, name="fetch_page",
-        summary="Extract main text + links from a web page (Ollama server-side scraping).",
-        description="Extract the main text content and links from a web page via Ollama Cloud's "
-                    "server-side page scraping. For READING a page's content — not for making direct "
-                    "HTTP requests. The page is fetched from Ollama's infrastructure, so any IP/location "
-                    "the page reports is Ollama's egress, not the container's or the user's. For a direct "
-                    "HTTP request with control over method, headers, params, and body, use http_request.",
-        permission="basic",
-        guideline="fetch_page scrapes a web page server-side via Ollama Cloud — for reading page content, not direct requests.",
-    ),
-    ToolSpec(
         fn=_http_request, name="http_request",
         summary="Make a direct HTTP request from the container (any method, headers, body).",
         description="Make a real HTTP request from the container using httpx. The request originates "
@@ -941,7 +883,7 @@ TOOLS: list[ToolSpec] = [
         permission="ask",
         guideline="The browser is supervised — the user can see and take over what you do in it. "
                   "Use it for things that need real interaction (login flows, complex pages), not as "
-                  "a substitute for web_search/fetch_page on ordinary read-only lookups.",
+                  "a substitute for the web search/page-fetch tools on ordinary read-only lookups.",
     ),
     ToolSpec(
         fn=_browser_click, name="browser_click",
