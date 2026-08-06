@@ -220,7 +220,7 @@ async def _background_task(goal: str, session_id: str = "") -> str:
         "user": get_current_user(),
         "text": goal,
         # Inherit the calling session's own tier -- delegation, not
-        # escalation. background_task is safe=True (callable from any
+        # escalation. background_task has capability=None (callable from any
         # mode), so hardcoding a higher tier here would let a basic-mode
         # session grant itself dangerous-mode access just by delegating to
         # itself. get_mode() defaults to session_id="default" when called
@@ -259,9 +259,9 @@ def _schedule_create(prompt: str, kind: str = "every", interval: str = "60m",
         return "Error: prompt is required"
 
     # Freeze the *calling* session's own tier onto the task now, at creation
-    # time -- not "dangerous" unconditionally. schedule_create itself is
-    # safe=True (callable from any mode), so hardcoding a higher tier here
-    # would let a basic/ask-mode session grant a future run dangerous
+    # time -- not "dangerous" unconditionally. schedule_create itself has
+    # capability=None (callable from any mode), so hardcoding a higher tier
+    # here would let a basic/ask-mode session grant a future run dangerous
     # access just by scheduling it -- the same self-escalation
     # background_task already guards against by inheriting get_mode().
     # Scheduled tasks have no live session to read a tier from once they
@@ -728,7 +728,7 @@ TOOLS: list[ToolSpec] = [
                     "    body: Optional request body (string). For JSON bodies, pass a JSON string and set Content-Type: application/json in headers.\n"
                     "    timeout: Timeout in seconds (default 30, clamped to 5-120).\n\n"
                     "Returns: 'HTTP <status>\\nURL: <final>\\nHeaders: {...}\\n\\n<body truncated to 4000 chars>'.",
-        safe=False,
+        capability="http_request",
         guideline="http_request makes direct HTTP requests from the container's network, not the user's browser.",
     ),
     ToolSpec(
@@ -747,7 +747,7 @@ TOOLS: list[ToolSpec] = [
         summary="Write content to a file in the workspace (ask/dangerous only).",
         description="Write content to a file in the workspace. In ask mode, each call needs the "
                     "user's approval (once, or for the rest of the session) before it runs.",
-        safe=False,
+        capability="workspace_write",
         guideline="Use workspace_write to create or overwrite files in the workspace.",
     ),
     ToolSpec(
@@ -755,7 +755,7 @@ TOOLS: list[ToolSpec] = [
         summary="Run a shell command in the workspace (ask/dangerous only).",
         description="Run a shell command in the workspace. In ask mode, each call needs the user's "
                     "approval (once, or for the rest of the session) before it runs.",
-        safe=False,
+        capability="workspace_exec",
         guideline="Use workspace_exec to run shell commands in the workspace; prefer read tools first.",
     ),
     ToolSpec(
@@ -815,7 +815,7 @@ TOOLS: list[ToolSpec] = [
                     "    description: Full description shown to you as the skill's docstring next time.\n"
                     "    prompt: Optional SKILL.md-style markdown — a procedure or workflow injected "
                     "into your system prompt when this skill applies. May start with a YAML frontmatter "
-                    "block (--- ... ---) setting `permission: chat|cowork|full` and/or a `config:` list "
+                    "block (--- ... ---) setting `permission: basic|ask|dangerous` and/or a `config:` list "
                     "of {name, default, description} — reference a config value in the body with "
                     "`$name`, filled in from that skill's current config (see skill_configure).\n"
                     "    code: Optional full Python source for skill.py. Must define a module-level "
@@ -895,7 +895,7 @@ TOOLS: list[ToolSpec] = [
         description="Navigate the shared browser session to a URL. The browser is visible to the "
                     "user in a live panel — they can watch you drive it and take control at any time. "
                     "State (cookies, tabs, scroll position) persists across calls within this chat.",
-        safe=False, capability="browser",
+        capability="browser",
         guideline="The browser is supervised — the user can see and take over what you do in it. "
                   "Use it for things that need real interaction (login flows, complex pages), not as "
                   "a substitute for the web search/page-fetch tools on ordinary read-only lookups.",
@@ -904,27 +904,27 @@ TOOLS: list[ToolSpec] = [
         fn=_browser_click, name="browser_click",
         summary="Click an element in the browser by CSS selector.",
         description="Click an element in the current browser page by CSS selector.",
-        safe=False, capability="browser",
+        capability="browser",
     ),
     ToolSpec(
         fn=_browser_type, name="browser_type",
         summary="Type text into a browser form field by CSS selector.",
         description="Clear and fill a form field in the current browser page by CSS selector.\n\n"
                     "Args:\n    selector: CSS selector.\n    text: Text to type.",
-        safe=False, capability="browser",
+        capability="browser",
     ),
     ToolSpec(
         fn=_browser_read, name="browser_read",
         summary="Read the current browser page's visible text content.",
         description="Get agent-readable text content of the page currently open in the browser.",
-        safe=False, capability="browser",
+        capability="browser",
     ),
     ToolSpec(
         fn=_browser_screenshot, name="browser_screenshot",
         summary="Take a screenshot of the current browser page and show it inline.",
         description="Capture a screenshot of the current browser page and render it inline in chat "
                     "for the user (via render_artifact).",
-        safe=False, capability="browser",
+        capability="browser",
     ),
     ToolSpec(
         fn=_render_artifact, name="render_artifact",
@@ -953,7 +953,7 @@ from cortex.tools.spec import (
 )
 
 def get_builtin_specs(mode: str = "basic") -> list[ToolSpec]:
-    """Return built-in ToolSpecs available for the given mode (filtered by permission)."""
+    """Return built-in ToolSpecs available for the given mode."""
     return _spec_get_specs(TOOLS, mode)
 
 

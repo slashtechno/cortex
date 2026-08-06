@@ -32,7 +32,7 @@ def discover(session_id: str = "default") -> list[dict]:
 
     Returns a flat list of tool dicts from built-ins, skills, and (if not
     inside an active event loop) MCP servers. Each dict has name, description,
-    permission, and _source fields for the /tools page.
+    safe, and _source fields for the /tools page.
 
     Args:
         session_id: The session to discover tools for (determines mode).
@@ -45,10 +45,10 @@ def discover(session_id: str = "default") -> list[dict]:
     out: list[dict] = []
     for s in get_builtin_specs(TOOLS, mode):
         out.append({"name": s.name, "description": s.description[:200],
-                    "safe": s.safe, "_source": "builtin"})
+                    "safe": s.capability is None, "_source": "builtin"})
     for s in get_skill_specs(mode):
         out.append({"name": s.name, "description": s.description[:200],
-                    "safe": s.safe, "_source": "skill"})
+                    "safe": s.capability is None, "_source": "skill"})
 
     # MCP tools (best-effort; async load in a sync context)
     try:
@@ -84,10 +84,10 @@ async def discover_async(session_id: str = "default") -> list[dict]:
     out: list[dict] = []
     for s in get_builtin_specs(TOOLS, mode):
         out.append({"name": s.name, "description": s.description[:200],
-                    "safe": s.safe, "_source": "builtin"})
+                    "safe": s.capability is None, "_source": "builtin"})
     for s in get_skill_specs(mode):
         out.append({"name": s.name, "description": s.description[:200],
-                    "safe": s.safe, "_source": "skill"})
+                    "safe": s.capability is None, "_source": "skill"})
     try:
         from cortex.agent.mcp import load_mcp_tools
         for t in await load_mcp_tools(mode):

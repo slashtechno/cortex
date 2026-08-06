@@ -35,7 +35,7 @@ secrets and config it needs via a module-level REQUIRES dict:
         "secrets": ["RESEND_API_KEY"],
         "config": [{"name": "from_address", "default": "", "description": "..."}],
     }
-    TOOLS = [ToolSpec(fn=..., name=..., summary=..., description=..., safe=...)]
+    TOOLS = [ToolSpec(fn=..., name=..., summary=..., description=..., capability=...)]
 
 A prompt-only skill (SKILL.md, no skill.py) can declare `config:` in its YAML
 frontmatter instead, and its body is templated with `$name`-style
@@ -82,11 +82,11 @@ for _d in (PENDING_DIR, REJECTED_DIR, HISTORY_DIR, CONFIG_DIR):
 _SECRET_CALL_RE = re.compile(r"_get_secret\(\s*[\"']([A-Za-z0-9_]+)[\"']")
 # SKILL.md frontmatter `permission` gates whether the skill's *prompt
 # guidance text* is injected in a given mode -- a different axis from a
-# tool's safe/capability (see cortex.tools.spec), so it keeps the old
-# three-tier vocabulary rather than collapsing to binary.
+# tool's capability (see cortex.tools.spec), so it keeps the old three-tier
+# vocabulary rather than collapsing to binary.
 _VALID_TIERS = {"basic", "ask", "dangerous"}
 _TIER_RANK = {"basic": 0, "ask": 1, "dangerous": 2}
-_TOOLSPEC_FIELDS = {"fn", "name", "summary", "description", "safe", "capability", "guideline"}
+_TOOLSPEC_FIELDS = {"fn", "name", "summary", "description", "capability", "guideline"}
 _RESERVED_FILES = {"manifest.json"}
 
 
@@ -185,15 +185,15 @@ def _validate_skill_py(code: str) -> dict:
             tool_name = ast.literal_eval(kwargs["name"])
         except Exception:
             raise ValueError("ToolSpec name= must be a string literal")
-        safe = True
-        if "safe" in kwargs:
+        capability = None
+        if "capability" in kwargs:
             try:
-                safe = ast.literal_eval(kwargs["safe"])
+                capability = ast.literal_eval(kwargs["capability"])
             except Exception:
-                raise ValueError("ToolSpec safe= must be a bool literal")
-            if not isinstance(safe, bool):
-                raise ValueError(f"ToolSpec safe= must be a bool, got {safe!r}")
-        tools_meta.append({"name": tool_name, "safe": safe})
+                raise ValueError("ToolSpec capability= must be a string literal or None")
+            if capability is not None and not isinstance(capability, str):
+                raise ValueError(f"ToolSpec capability= must be a string or None, got {capability!r}")
+        tools_meta.append({"name": tool_name, "safe": capability is None})
 
     names = [m["name"] for m in tools_meta]
     if len(names) != len(set(names)):
@@ -658,7 +658,7 @@ def get_skill_specs(mode: str = "basic") -> list[ToolSpec]:
     global _cached_specs
     if _cached_specs is None:
         _cached_specs = _load_all_specs()
-    return [s for s in _cached_specs if _allowed(s.safe, mode)]
+    return [s for s in _cached_specs if _allowed(s.capability, mode)]
 
 
 def get_skill_tools(mode: str = "basic") -> list:
@@ -673,7 +673,7 @@ def _skill_available_in_mode(manifest: dict, mode: str) -> bool:
     tools' safety or its frontmatter permission (prompt-only skills)."""
     tools_meta = manifest.get("tools_meta") or []
     if tools_meta:
-        return any(_allowed(t.get("safe", True), mode) for t in tools_meta)
+        return any(t.get("safe", True) or mode in ("ask", "dangerous") for t in tools_meta)
     return _tier_allowed(manifest.get("frontmatter_permission", "basic"), mode)
 
 

@@ -3,20 +3,32 @@
 This module intentionally imports nothing from agent/ or skills/ so it can be
 imported freely by any part of the codebase without creating circular deps.
 
-Tool axis is binary, not a three-way tier:
-    safe=True   -> "safe to run without asking" (available in every mode,
-                   including basic). Covers pure reads AND mutations whose
-                   effect is inert until something else acts on it (remember,
-                   schedule_create, skill_propose, vault_request) -- not
-                   "read-only" in the literal sense.
-    safe=False  -> has an immediate real-world effect (shell exec, file
-                   write, HTTP, browser). Unavailable in basic. In ask mode,
-                   gated per-call through gate_check() (see cortex.approvals)
-                   until the user approves it (once or for the session). Runs
-                   ungated in dangerous mode.
+Tool axis is a single field, not a three-way tier:
+    capability=None      -> safe to run without asking (available in every
+                             mode, including basic). Covers pure reads AND
+                             mutations whose effect is inert until something
+                             else acts on it (remember, schedule_create,
+                             skill_propose, vault_request) -- not "read-only"
+                             in the literal sense.
+    capability="<name>"  -> has an immediate real-world effect (shell exec,
+                             file write, HTTP, browser). Unavailable in
+                             basic. In ask mode, gated per-call through
+                             gate_check() (see cortex.approvals) under this
+                             capability, until the user approves it (once or
+                             for the session). Runs ungated in dangerous
+                             mode.
+
+"Is this safe?" and "which approval bucket does it need?" used to be two
+separate fields (safe: bool, capability: str | None) -- but they're the same
+fact stated twice: a tool needs approval exactly when it has a bucket to put
+that approval in. safe=True with a capability set was a representable but
+meaningless state. One field makes that state unrepresentable: most unsafe
+tools set capability to their own name (workspace_exec, http_request);
+tools that should be approved together as one unit (the browser_* family)
+share one explicitly (capability="browser").
 
 The chat *mode* (basic/ask/dangerous, see cortex.mode) is the three-way
-concept; the tool itself only ever has this one bit.
+concept; the tool itself only ever has this one field.
 """
 
 from __future__ import annotations
@@ -113,24 +125,23 @@ class ToolSpec:
     name: str
     summary: str                         # one-line description for the system prompt
     description: str                     # full description shown to the model
-    safe: bool = True                    # see module docstring
-    capability: str | None = None        # approval-grouping key for unsafe tools;
-                                          # defaults to `name` if unset. Tools that
-                                          # should be approved together (e.g. the
-                                          # browser_* family) share one explicitly.
+    capability: str | None = None        # None = safe; a string = unsafe, gated
+                                          # under this approval bucket. See module
+                                          # docstring for why this is one field.
     guideline: str | None = None         # optional context-sensitive prompt guideline
 
 
-def _allowed(safe: bool, mode: str) -> bool:
-    """A tool is available in a mode if it's safe, or the mode isn't basic.
-    An unrecognized mode is treated as basic -- the most restrictive, never
-    the most permissive -- so stale or corrupt state fails safe."""
-    return safe or mode in ("ask", "dangerous")
+def _allowed(capability: str | None, mode: str) -> bool:
+    """A tool is available in a mode if it's safe (no capability), or the
+    mode isn't basic. An unrecognized mode is treated as basic -- the most
+    restrictive, never the most permissive -- so stale or corrupt state
+    fails safe."""
+    return capability is None or mode in ("ask", "dangerous")
 
 
 def get_builtin_specs(specs: list[ToolSpec], mode: str) -> list[ToolSpec]:
     """Return the ToolSpecs available for the given mode."""
-    return [s for s in specs if _allowed(s.safe, mode)]
+    return [s for s in specs if _allowed(s.capability, mode)]
 
 
 def format_call(name: str, kwargs: dict) -> str:
@@ -180,8 +191,8 @@ def _build_tool(spec: ToolSpec) -> StructuredTool:
     else:
         tool = StructuredTool.from_function(spec.fn, name=spec.name, description=spec.description)
 
-    if not spec.safe:
-        capability = spec.capability or spec.name
+    if spec.capability is not None:
+        capability = spec.capability
 
         async def _gated(**kwargs):
             msg = gate_check(capability, format_call(spec.name, kwargs))
@@ -200,14 +211,18 @@ def get_builtin_tools(specs: list[ToolSpec], mode: str) -> list[StructuredTool]:
 
 
 def tool_manifest(specs: list[ToolSpec], mode: str = "basic") -> list[dict]:
-    """Serializable manifest (name, summary, description, safe) for UI/API."""
+    """Serializable manifest (name, summary, description, safe) for UI/API.
+
+    Exposes "safe" (a bool) rather than the raw capability string -- UI/API
+    consumers only ever need "does this need approval", not which bucket.
+    """
     return [
         {
             "name": s.name,
             "summary": s.summary,
             "description": s.description,
-            "safe": s.safe,
-            "modes": [m for m in ("basic", "ask", "dangerous") if _allowed(s.safe, m)],
+            "safe": s.capability is None,
+            "modes": [m for m in ("basic", "ask", "dangerous") if _allowed(s.capability, m)],
         }
         for s in specs
     ]
