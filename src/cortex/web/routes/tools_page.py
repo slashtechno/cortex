@@ -36,7 +36,7 @@ def make_router():
             rows += f"""<tr>
                 <td><code style="font-size:12px">{h(t['name'])}</code></td>
                 <td><span class="{cls}">{label}</span></td>
-                <td style="color:#8b949e;font-size:12px">{h(t.get('description', '')[:80])}</td>
+                <td style="color:var(--text-secondary);font-size:12px">{h(t.get('description', '')[:80])}</td>
                 <td><span class="{src_cls}">{h(source)}</span></td>
             </tr>"""
 
@@ -50,7 +50,7 @@ def make_router():
             <div class="table-container">
                 <table>
                     <thead><tr><th>Name</th><th>Mode</th><th>Description</th><th>Source</th></tr></thead>
-                    <tbody>{rows or '<tr><td colspan="4" style="text-align:center;color:#8b949e;padding:32px">No tools available</td></tr>'}</tbody>
+                    <tbody>{rows or '<tr><td colspan="4" style="text-align:center;color:var(--text-secondary);padding:32px">No tools available</td></tr>'}</tbody>
                 </table>
             </div>
         </div>

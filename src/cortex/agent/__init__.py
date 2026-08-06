@@ -726,6 +726,29 @@ class AgentLoop:
                             break
 
                 touch_session(user, session_id)
+
+                # Auto-rename session if still default title, and push the new
+                # title to the sidebar via SSE so it appears live without a
+                # page reload. MUST happen before the "done" put below --
+                # _stream_div_html's sse-close="done" tears down the client's
+                # EventSource the instant "done" arrives, and chat_stream's
+                # gen() also returns right after yielding it, so anything
+                # queued after "done" is queued into a stream nobody is
+                # reading from anymore (see git history: this used to run
+                # after "done" and silently never reached the client).
+                try:
+                    from cortex.memory import list_sessions
+                    sessions = list_sessions(user)
+                    for s in sessions:
+                        if s["id"] == session_id and s.get("title", "").startswith(("New Chat", "Session")):
+                            title = await self._generate_title(text, user, mode, session_id)
+                            if title:
+                                rename_session(user, session_id, title)
+                                await event_queue.put(("session_renamed", {"session_id": session_id, "title": title}))
+                            break
+                except Exception:
+                    pass
+
                 await event_queue.put(("done", {"text": final_output, "role": "assistant"}))
                 _upd(task_id, "succeeded", summary=final_output[:200])
                 break
@@ -745,23 +768,6 @@ class AgentLoop:
         finally:
             remove_event_queue(stream_id)
             runstate.end_run(user, session_id)
-
-        # Auto-rename session if still default title, and push the new title
-        # to the sidebar via SSE so it appears live without a page reload.
-        try:
-            from cortex.memory import list_sessions
-            sessions = list_sessions(user)
-            for s in sessions:
-                if s["id"] == session_id and s.get("title", "").startswith(("New Chat", "Session")):
-                    title = await self._generate_title(text, user, mode, session_id)
-                    if title:
-                        rename_session(user, session_id, title)
-                        # Emit a session_renamed event — JS in app.js listens and
-                        # updates the sidebar title live without a page reload.
-                        await event_queue.put(("session_renamed", title))
-                    break
-        except Exception:
-            pass
 
         return {"type": "response", "content": final_output}
 

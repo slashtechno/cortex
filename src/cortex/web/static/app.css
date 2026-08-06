@@ -288,8 +288,14 @@ form.input-row { margin: 0; }
 .btn-approve { background: var(--accent-green) !important; color: #fff !important; border: 1px solid var(--accent-green) !important; border-radius: var(--radius-control); padding: 2px 8px !important; font-size: 11px !important; cursor: pointer; font-weight: 600; }
 .btn-deny { background: transparent !important; color: var(--text-secondary) !important; border: 1px solid var(--border) !important; border-radius: var(--radius-control); padding: 2px 8px !important; font-size: 11px !important; cursor: pointer; }
 
-/* Empty state */
+/* Empty state -- chat_send appends the first message via hx-swap="beforeend"
+   rather than replacing .messages-list, so the "Send a message to start"
+   placeholder from the initial render is still sitting there once real
+   messages exist. Hiding it via :has() keeps this correct on both the live
+   htmx-append path and a full reload, instead of adding a JS handler that
+   only covers one of them. */
 .empty { text-align: center; padding: 100px 20px; color: var(--text-muted); }
+.messages-list:has(.msg) .empty { display: none; }
 .empty-icon { font-size: 32px; margin-bottom: 12px; opacity: 0.25; color: var(--text-secondary); }
 .empty p { font-size: 13px; margin: 0; }
 

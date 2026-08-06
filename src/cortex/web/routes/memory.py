@@ -30,7 +30,7 @@ def make_router():
         facts_rows = "".join(
             f"""<tr id="fact-{_fact_id(f)}">
                 <td style='max-width:400px;word-break:break-word;font-size:13px'>{h(f.get('fact',''))}</td>
-                <td style='color:#8b949e;font-size:11px;white-space:nowrap'>{h(f.get('ts','')[:10])}</td>
+                <td style='color:var(--text-secondary);font-size:11px;white-space:nowrap'>{h(f.get('ts','')[:10])}</td>
                 <td style='text-align:right'>
                     <form hx-post="/memory/delete-fact" hx-target="#fact-{_fact_id(f)}"
                           hx-swap="delete" style='display:inline'>
@@ -40,14 +40,14 @@ def make_router():
                 </td>
             </tr>"""
             for f in facts
-        ) or '<tr><td colspan="3" style="text-align:center;color:#8b949e;padding:24px">No facts yet</td></tr>'
+        ) or '<tr><td colspan="3" style="text-align:center;color:var(--text-secondary);padding:24px">No facts yet</td></tr>'
 
         sessions_rows = "".join(
             f"""<tr id="session-{s['id']}">
-                <td style='color:#8b949e;font-size:11px;white-space:nowrap'>{h(s.get('updated','')[:16])}</td>
+                <td style='color:var(--text-secondary);font-size:11px;white-space:nowrap'>{h(s.get('updated','')[:16])}</td>
                 <td style='font-size:13px'>
                     <a href='/chat?session={s["id"]}'>{h(s.get('title','Session')[:60])}</a>
-                    <span style='color:#8b949e;font-size:11px;margin-left:8px'>{s.get('message_count',0)} msgs</span>
+                    <span style='color:var(--text-secondary);font-size:11px;margin-left:8px'>{s.get('message_count',0)} msgs</span>
                 </td>
                 <td style='text-align:right'>
                     <form hx-post="/memory/delete-session" hx-target="#session-{s['id']}" hx-swap="delete"
@@ -58,7 +58,7 @@ def make_router():
                 </td>
             </tr>"""
             for s in sessions[:50]
-        ) or '<tr><td colspan="3" style="text-align:center;color:#8b949e;padding:24px">No sessions yet</td></tr>'
+        ) or '<tr><td colspan="3" style="text-align:center;color:var(--text-secondary);padding:24px">No sessions yet</td></tr>'
 
         return HTMLResponse(layout("Memory", f"""
         <div class="page-header">
@@ -68,7 +68,7 @@ def make_router():
         </div>
         <div class="page-content">
             <div class="page-section">
-                <h2>Facts <span style='font-weight:400;color:#8b949e;font-size:13px'>{len(facts)} total</span></h2>
+                <h2>Facts <span style='font-weight:400;color:var(--text-secondary);font-size:13px'>{len(facts)} total</span></h2>
                 <div class="table-container">
                     <table>
                         <thead><tr><th>Fact</th><th>Learned</th><th style='width:80px'></th></tr></thead>
@@ -77,7 +77,7 @@ def make_router():
                 </div>
             </div>
             <div class="page-section">
-                <h2>Sessions <span style='font-weight:400;color:#8b949e;font-size:13px'>{len(sessions)} total</span></h2>
+                <h2>Sessions <span style='font-weight:400;color:var(--text-secondary);font-size:13px'>{len(sessions)} total</span></h2>
                 <div class="table-container">
                     <table>
                         <thead><tr><th>Updated</th><th>Title</th><th style='width:80px'></th></tr></thead>

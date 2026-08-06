@@ -16,23 +16,23 @@ from cortex.web.routes.deps import require_user
 def _diff(old: str, new: str) -> str:
     lines = list(difflib.unified_diff(old.splitlines(), new.splitlines(), lineterm=""))
     if not lines:
-        return "<div style='color:#8b949e;font-size:12px'>(no textual change)</div>"
+        return "<div style='color:var(--text-secondary);font-size:12px'>(no textual change)</div>"
     out = []
     for ln in lines:
         if ln.startswith("+++") or ln.startswith("---"):
             continue
-        color = "#8b949e"
+        color = "var(--text-secondary)"
         if ln.startswith("+"):
             color = "#3fb950"
         elif ln.startswith("-"):
-            color = "#f85149"
+            color = "var(--danger)"
         out.append(f'<span style="color:{color}">{h(ln)}</span>')
     return f'<pre style="font-size:12px;line-height:1.5;overflow-x:auto;background:var(--bg-primary);padding:12px;border-radius:6px;border:1px solid var(--border)">{"\n".join(out)}</pre>'
 
 
 def _source_block(label: str, body: str) -> str:
     return (f'<div style="margin-top:8px">'
-            f'<div style="font-size:11px;color:#8b949e;margin-bottom:4px">{label}</div>'
+            f'<div style="font-size:11px;color:var(--text-secondary);margin-bottom:4px">{label}</div>'
             f'<pre style="font-size:12px;line-height:1.5;overflow-x:auto;background:var(--bg-primary);padding:12px;border-radius:6px;border:1px solid var(--border)">{h(body)}</pre>'
             f'</div>')
 
@@ -43,7 +43,7 @@ def _proposal_files_html(p: dict) -> str:
     if p.get("has_code"):
         code = p.get("active_code") if p.get("diff_against") else ""
         body = _diff(code, p["code"]) if p.get("diff_against") else _source_block("skill.py", p["code"])
-        blocks.append(f'<div style="margin-top:8px"><div style="font-size:11px;color:#8b949e;margin-bottom:4px">skill.py</div>{body}</div>')
+        blocks.append(f'<div style="margin-top:8px"><div style="font-size:11px;color:var(--text-secondary);margin-bottom:4px">skill.py</div>{body}</div>')
     if p.get("has_prompt"):
         prompt = p.get("active_prompt") if p.get("diff_against") else ""
         body = _diff(prompt, p["prompt"]) if p.get("diff_against") else _source_block("SKILL.md", p["prompt"])
@@ -60,7 +60,7 @@ def _requires_html(requires: dict, undeclared: list[str]) -> str:
             {icon('exclamation-triangle')} Code calls _get_secret() for
             <b>{h(', '.join(undeclared))}</b> — not in REQUIRES. Review carefully.
         </div>""")
-    return (f'<div style="color:#8b949e;font-size:11px;margin-top:4px">'
+    return (f'<div style="color:var(--text-secondary);font-size:11px;margin-top:4px">'
             f'secrets: {h(secrets)} · config: {h(config)}</div>{warning}')
 
 
@@ -83,14 +83,14 @@ def _active_row(s: dict) -> str:
                       hx-swap="outerHTML" style="display:flex;gap:6px;align-items:center">
                     <input type="hidden" name="name" value="{h(s['name'])}">
                     <input type="hidden" name="key" value="{h(c['name'])}">
-                    <label style="font-size:11px;color:#8b949e;min-width:110px">{h(c['name'])}</label>
+                    <label style="font-size:11px;color:var(--text-secondary);min-width:110px">{h(c['name'])}</label>
                     <input type="text" name="value" value="{h(val)}"
                            placeholder="{h(c.get('description', ''))}"
                            style="font-size:11px;padding:3px 6px;flex:1">
                     <button type="submit" class="btn-sm">Set</button>
                 </form>
             </div>"""
-        config_html = f'<details style="margin-top:6px"><summary style="cursor:pointer;font-size:11px;color:#8b949e">config ({len(config_schema)})</summary>{rows_html}</details>'
+        config_html = f'<details style="margin-top:6px"><summary style="cursor:pointer;font-size:11px;color:var(--text-secondary)">config ({len(config_schema)})</summary>{rows_html}</details>'
 
     files_html = ""
     files_content = read_skill_files(s["name"]) or {}
@@ -103,10 +103,10 @@ def _active_row(s: dict) -> str:
     return f"""<tr id="active-skill-{h(s['name'])}">
         <td><code style="font-size:12px">{h(s['name'])}</code></td>
         <td>v{s.get('version', 1)}</td>
-        <td style="font-size:11px;color:#8b949e">{h(kind)}</td>
-        <td style="font-size:12px;color:#8b949e">{h(secrets)}{config_html}</td>
+        <td style="font-size:11px;color:var(--text-secondary)">{h(kind)}</td>
+        <td style="font-size:12px;color:var(--text-secondary)">{h(secrets)}{config_html}</td>
         <td>{status}</td>
-        <td style="font-size:12px;color:#8b949e">{h(relative_time(s.get('approved_at')))}</td>
+        <td style="font-size:12px;color:var(--text-secondary)">{h(relative_time(s.get('approved_at')))}</td>
         <td style="white-space:nowrap">
             {files_html}
             <form hx-post="/skills/deactivate" hx-target="#active-skill-{h(s['name'])}" hx-swap="delete"
@@ -140,7 +140,7 @@ def make_router():
                         <code style="font-size:13px;font-weight:600">{h(p['name'])}</code>
                         {' <span class="badge badge-blue">revision</span>' if p.get('diff_against') else ' <span class="badge badge-success">new</span>'}
                         {badges}
-                        <div style="color:#8b949e;font-size:12px;margin-top:4px">{h(p['summary'])}</div>
+                        <div style="color:var(--text-secondary);font-size:12px;margin-top:4px">{h(p['summary'])}</div>
                         {_requires_html(p.get('requires', {}), p.get('undeclared_secrets', []))}
                     </div>
                 </div>
@@ -161,7 +161,7 @@ def make_router():
                 </div>
             </div>"""
         if not pending_html:
-            pending_html = "<div style='color:#8b949e;font-size:13px;padding:12px 0'>No proposals awaiting review.</div>"
+            pending_html = "<div style='color:var(--text-secondary);font-size:13px;padding:12px 0'>No proposals awaiting review.</div>"
 
         active_rows = "".join(_active_row(s) for s in list_active())
 
@@ -169,10 +169,10 @@ def make_router():
         for r in list_rejected()[:20]:
             reason = r.get("reason") or "(no reason given)"
             rejected_html += f"""<div style="padding:8px 0;border-bottom:1px solid var(--border);font-size:12px">
-                <code>{h(r['name'])}</code> — <span style="color:#8b949e">{h(reason)}</span>
+                <code>{h(r['name'])}</code> — <span style="color:var(--text-secondary)">{h(reason)}</span>
             </div>"""
         if not rejected_html:
-            rejected_html = "<div style='color:#8b949e;font-size:13px'>No rejected proposals.</div>"
+            rejected_html = "<div style='color:var(--text-secondary);font-size:13px'>No rejected proposals.</div>"
 
         return HTMLResponse(layout("Skills", f"""
         <div class="page-header">
@@ -191,7 +191,7 @@ def make_router():
                 <div class="table-container">
                     <table>
                         <thead><tr><th>Name</th><th>Ver</th><th>Kind</th><th>Secrets / config</th><th>Status</th><th>Approved</th><th></th></tr></thead>
-                        <tbody>{active_rows or '<tr><td colspan="7" style="text-align:center;color:#8b949e;padding:24px">No active skills — ask Cortex to build one.</td></tr>'}</tbody>
+                        <tbody>{active_rows or '<tr><td colspan="7" style="text-align:center;color:var(--text-secondary);padding:24px">No active skills — ask Cortex to build one.</td></tr>'}</tbody>
                     </table>
                 </div>
             </div>

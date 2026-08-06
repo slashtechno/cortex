@@ -36,7 +36,7 @@ def make_router():
             first_boot = f"""
             <div style="background:#1c2128;border:1px solid #30363d;border-radius:6px;padding:12px 16px;margin-bottom:16px">
                 <div style="font-size:13px;font-weight:600;color:#e6edf3">First boot</div>
-                <div style="font-size:12px;color:#8b949e;margin-top:4px">Your admin password:
+                <div style="font-size:12px;color:var(--text-secondary);margin-top:4px">Your admin password:
                     <code style="background:#161b22;padding:2px 6px;border-radius:4px;font-size:11px">{h(generated_pwd)}</code>
                 </div>
             </div>"""
@@ -46,7 +46,7 @@ def make_router():
             <div style="text-align:center;margin-bottom:32px">
                 <div style="font-size:32px;margin-bottom:8px;color:#1f6feb">{icon('cpu-fill')}</div>
                 <h1 style="font-size:20px;font-weight:600;margin:0 0 4px;color:#c9d1d9">Cortex</h1>
-                <p style="font-size:13px;color:#8b949e;margin:0">Autonomous agent</p>
+                <p style="font-size:13px;color:var(--text-secondary);margin:0">Autonomous agent</p>
             </div>
             {first_boot}
             <div style="background:#161b22;border:1px solid #30363d;border-radius:6px;padding:24px">
@@ -76,9 +76,9 @@ def make_router():
             <div style="text-align:center;margin-bottom:32px">
                 <div style="font-size:32px;margin-bottom:8px;color:#1f6feb">{icon('cpu-fill')}</div>
                 <h1 style="font-size:20px;font-weight:600;margin:0 0 4px;color:#c9d1d9">Cortex</h1>
-                <p style="font-size:13px;color:#8b949e;margin:0">Autonomous agent</p>
+                <p style="font-size:13px;color:var(--text-secondary);margin:0">Autonomous agent</p>
             </div>
-            <div style="background:#3d1c1c;border:1px solid #f8514960;border-radius:4px;padding:12px 16px;margin-bottom:16px;color:#f85149;font-size:13px">
+            <div style="background:#3d1c1c;border:1px solid #f8514960;border-radius:4px;padding:12px 16px;margin-bottom:16px;color:var(--danger);font-size:13px">
                 Invalid password
             </div>
             <div style="background:#161b22;border:1px solid #30363d;border-radius:6px;padding:24px">

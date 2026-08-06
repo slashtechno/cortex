@@ -159,6 +159,10 @@ def make_router():
         leaving already-rendered tool cards permanently in place -- the
         sse-swap="done" div itself just triggers htmx to process that OOB
         payload; hx-swap="none" means it has no swap target of its own.
+
+        session_renamed follows the same "trigger div with hx-swap='none',
+        real update travels as an OOB payload" pattern -- see chat_stream's
+        session_renamed branch for what it actually swaps.
         """
         sid = h(stream_id)
         return f"""<div hx-ext="sse"
@@ -167,6 +171,7 @@ def make_router():
             <div sse-swap="tool_start" hx-swap="beforeend"></div>
             <div sse-swap="tool_end" hx-swap="beforeend"></div>
             <div sse-swap="done" hx-swap="none"></div>
+            <div sse-swap="session_renamed" hx-swap="none"></div>
             <div id="run-status-{sid}">
                 <div class="thinking-indicator">{icon('arrow-repeat')} Cortex is working…</div>
                 <div sse-swap="response_chunk" hx-swap="beforeend"></div>
@@ -202,7 +207,7 @@ def make_router():
                     <button class="btn-icon" title="New session" hx-post="/chat/new"
                             hx-target="main" hx-swap="innerHTML">{icon('plus-lg')}</button>
                 </div>
-                <div class="sidebar-body">{sidebar_items}</div>
+                <div class="sidebar-body" id="sidebar-sessions">{sidebar_items}</div>
                 <div class="sidebar-section-label">Context</div>
                 <div class="sidebar-body" style="padding-top:0">{ctx_html}</div>
                 {sidebar_foot}
@@ -760,12 +765,20 @@ def make_router():
         # Return user message + SSE div immediately
         user_msg_html = message(h(text), role="user",
                                 ts=datetime.now(timezone.utc).isoformat())
-        resp = HTMLResponse(user_msg_html + _stream_div_html(stream_id))
+        # A brand-new session doesn't exist in the sidebar's already-rendered
+        # HTML -- without this OOB swap it stays invisible (not even a "New
+        # Chat" row) until the next full page load, same class of bug as
+        # session_renamed below.
+        sidebar_oob = ""
+        if not existing:
+            sidebar_items, _, _ = _sidebar_bits(user, session_id)
+            sidebar_oob = f'<div id="sidebar-sessions" hx-swap-oob="innerHTML">{sidebar_items}</div>'
+        resp = HTMLResponse(user_msg_html + _stream_div_html(stream_id) + sidebar_oob)
         resp.set_cookie(key="session_id", value=session_id)
         return resp
 
     @r.get("/chat/stream")
-    async def chat_stream(stream_id: str):
+    async def chat_stream(stream_id: str, user: str = Depends(require_user)):
         """SSE endpoint — streams agent tool calls and response chunks in real-time."""
         queue = get_event_queue(stream_id)
 
@@ -802,7 +815,16 @@ def make_router():
                 elif event_type == "tool_end":
                     yield f"event: tool_end\ndata: {payload.replace(chr(10), '')}\n\n"
                 elif event_type == "session_renamed":
-                    yield f"event: session_renamed\ndata: {payload}\n\n"
+                    # payload: {"session_id": ..., "title": ...}. Rebuilds the
+                    # sidebar row through the same _sidebar_bits/_session_item_html
+                    # used everywhere else, so a live rename can't render
+                    # differently than a reload does.
+                    renamed_id = payload["session_id"]
+                    title = payload["title"]
+                    sidebar_items, _, _ = _sidebar_bits(user, renamed_id)
+                    oob = (f'<div class="sess-name" hx-swap-oob="innerHTML:.sess-name">{h(title)}</div>'
+                           f'<div id="sidebar-sessions" hx-swap-oob="innerHTML">{sidebar_items}</div>')
+                    yield f"event: session_renamed\ndata: {oob.replace(chr(10), '')}\n\n"
                 elif event_type == "response_chunk":
                     yield f"event: response_chunk\ndata: {payload}\n\n"
 

@@ -36,7 +36,7 @@ def _task_row(t: dict, current_id: str = "") -> str:
         f'<td style="max-width:300px">{h(t.get("prompt", "")[:80])}</td>'
         f'<td style="white-space:nowrap">{t.get("interval_minutes", 60)} min</td>'
         f'<td><span class="{cls}">{status}</span></td>'
-        f'<td style="color:#8b949e;font-size:11px">{h(t.get("last_run", "never"))[:16]}</td>'
+        f'<td style="color:var(--text-secondary);font-size:11px">{h(t.get("last_run", "never"))[:16]}</td>'
         f'<td style="white-space:nowrap">{btns}</td>'
         f'</tr>'
     )
@@ -61,7 +61,7 @@ def make_router():
                 <div class="table-container">
                     <table>
                         <thead><tr><th>Prompt</th><th>Interval</th><th>Status</th><th>Last run</th><th></th></tr></thead>
-                        <tbody>{rows or '<tr><td colspan="5" style="text-align:center;color:#8b949e;padding:24px">No scheduled tasks yet. Add one below.</td></tr>'}</tbody>
+                        <tbody>{rows or '<tr><td colspan="5" style="text-align:center;color:var(--text-secondary);padding:24px">No scheduled tasks yet. Add one below.</td></tr>'}</tbody>
                     </table>
                 </div>
             </div>
@@ -145,9 +145,9 @@ def make_router():
                 <td style="font-size:14px">{ki}</td>
                 <td><span class="{cls}">{status}</span></td>
                 <td style="max-width:300px">{h(t.get("prompt", t.get("source", ""))[:80])}</td>
-                <td style="color:#8b949e;font-size:11px">{h(t.get("session_id", "")[:8])}</td>
-                <td style="color:#8b949e;font-size:11px">{h(t.get("created", "")[:16])}</td>
-                <td style="color:#8b949e;font-size:11px">{h(t.get("summary", t.get("error", ""))[:100])}</td>
+                <td style="color:var(--text-secondary);font-size:11px">{h(t.get("session_id", "")[:8])}</td>
+                <td style="color:var(--text-secondary);font-size:11px">{h(t.get("created", "")[:16])}</td>
+                <td style="color:var(--text-secondary);font-size:11px">{h(t.get("summary", t.get("error", ""))[:100])}</td>
             </tr>"""
 
         sched_rows = ""
@@ -161,8 +161,8 @@ def make_router():
                          "cron": f"cron {t.get('cron', '?')}"}.get(kind, kind)
             sched_rows += f"""<tr>
                 <td><span class="{cls}">{status}</span></td>
-                <td style="color:#8b949e;font-size:11px">{kind}</td>
-                <td style="color:#8b949e;font-size:11px">{sched_str}</td>
+                <td style="color:var(--text-secondary);font-size:11px">{kind}</td>
+                <td style="color:var(--text-secondary);font-size:11px">{sched_str}</td>
                 <td style="max-width:300px">{h(t.get("prompt", "")[:80])}</td>
             </tr>"""
 
@@ -180,7 +180,7 @@ def make_router():
                 <div class="table-container">
                     <table>
                         <thead><tr><th></th><th>Status</th><th>Task</th><th>Session</th><th>Started</th><th>Result</th></tr></thead>
-                        <tbody>{task_rows or '<tr><td colspan="6" style="text-align:center;color:#8b949e;padding:24px">No background tasks yet.</td></tr>'}</tbody>
+                        <tbody>{task_rows or '<tr><td colspan="6" style="text-align:center;color:var(--text-secondary);padding:24px">No background tasks yet.</td></tr>'}</tbody>
                     </table>
                 </div>
             </div>
@@ -189,7 +189,7 @@ def make_router():
                 <div class="table-container">
                     <table>
                         <thead><tr><th>Status</th><th>Kind</th><th>Schedule</th><th>Prompt</th></tr></thead>
-                        <tbody>{sched_rows or '<tr><td colspan="4" style="text-align:center;color:#8b949e;padding:24px">No scheduled jobs.</td></tr>'}</tbody>
+                        <tbody>{sched_rows or '<tr><td colspan="4" style="text-align:center;color:var(--text-secondary);padding:24px">No scheduled jobs.</td></tr>'}</tbody>
                     </table>
                 </div>
             </div>

@@ -40,7 +40,7 @@ def _render_row(name: str, cfg: dict) -> str:
         <td><code style="font-size:12px">{h(name)}</code></td>
         <td><span class="{cls}">{status}</span></td>
         <td>{tools_cell}</td>
-        <td style="color:#8b949e;font-size:12px">{h(cfg.get('description', ''))}</td>
+        <td style="color:var(--text-secondary);font-size:12px">{h(cfg.get('description', ''))}</td>
         <td style="white-space:nowrap">{toggle} {remove}</td>
     </tr>"""
 
@@ -66,13 +66,13 @@ def make_router():
                 <div class="table-container">
                     <table>
                         <thead><tr><th>Name</th><th>Status</th><th>Tools</th><th>Description</th><th></th></tr></thead>
-                        <tbody>{rows or '<tr><td colspan="5" style="text-align:center;color:#8b949e;padding:24px">No MCP servers configured.</td></tr>'}</tbody>
+                        <tbody>{rows or '<tr><td colspan="5" style="text-align:center;color:var(--text-secondary);padding:24px">No MCP servers configured.</td></tr>'}</tbody>
                     </table>
                 </div>
             </div>
             <div class="page-section">
                 <h2>Add server</h2>
-                <p style="font-size:13px;color:#8b949e;margin:0 0 16px">
+                <p style="font-size:13px;color:var(--text-secondary);margin:0 0 16px">
                     HTTP/remote servers only. Secrets are fetched from the vault.
                 </p>
                 <div class="card-box" style="max-width:600px">

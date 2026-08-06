@@ -104,7 +104,7 @@ def layout(title: str, body: str, user: str | None = None,
         <button id="install-btn" class="btn btn-sm btn-icon" title="Install Cortex app" onclick="installPWA()">
             {icon('download')} <span class="install-label">Install</span>
         </button>
-        <a href="/logout" class="btn btn-sm" style="color:#8b949e">Logout</a>
+        <a href="/logout" class="btn btn-sm" style="color:var(--text-secondary)">Logout</a>
     </div>
 </header>"""
 

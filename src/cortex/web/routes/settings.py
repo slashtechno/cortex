@@ -50,7 +50,7 @@ def make_router():
                 </td>
             </tr>"""
             for k in vault
-        ) or '<tr><td colspan="3" style="text-align:center;color:#8b949e;padding:24px">No secrets stored</td></tr>'
+        ) or '<tr><td colspan="3" style="text-align:center;color:var(--text-secondary);padding:24px">No secrets stored</td></tr>'
 
         model_name = config.get("model", {}).get("name", "deepseek-v4-flash")
         model_thinking = config.get("model", {}).get("thinking", "high")
@@ -145,7 +145,7 @@ def make_router():
             </div>
             <div class="page-section">
                 <h2>Model Capabilities</h2>
-                <p style="font-size:13px;color:#8b949e;margin:0 0 12px">
+                <p style="font-size:13px;color:var(--text-secondary);margin:0 0 12px">
                     Capabilities for all available Ollama Cloud models. Per-session overrides
                     (model, thinking effort) are set in the chat header, not here.
                 </p>
@@ -172,7 +172,7 @@ def make_router():
             </div>
             <div class="page-section" id="vault">
                 <h2>Secrets</h2>
-                <p style="font-size:13px;color:#8b949e;margin:0 0 12px">
+                <p style="font-size:13px;color:var(--text-secondary);margin:0 0 12px">
                     Encrypted at rest. The agent sees them at runtime, never as plain text here.
                 </p>
                 <div id="vault-flash" style="margin-bottom:12px"></div>
@@ -262,9 +262,9 @@ def make_router():
         try:
             val = await kernel_client.vault_reveal(name)
         except Exception as e:
-            return HTMLResponse(f"<span style='color:#f85149'>Vault error: {h(str(e))}</span>")
+            return HTMLResponse(f"<span style='color:var(--danger)'>Vault error: {h(str(e))}</span>")
         if val is None:
-            return HTMLResponse("<span style='color:#f85149'>Not found</span>")
+            return HTMLResponse("<span style='color:var(--danger)'>Not found</span>")
         if len(val) <= 8:
             masked = "•" * len(val)
         else:
@@ -292,7 +292,7 @@ def make_router():
             return HTMLResponse(layout("Settings", """
             <div style="max-width:500px;margin:40px auto;padding:0 16px">
                 <div style="background:#3d1c1c;border:1px solid #f8514960;border-radius:6px;
-                            padding:12px 16px;color:#f85149;font-size:13px">
+                            padding:12px 16px;color:var(--danger);font-size:13px">
                     Current password is incorrect
                 </div>
                 <div style="margin-top:16px"><a href="/settings" class="btn">Back</a></div>
