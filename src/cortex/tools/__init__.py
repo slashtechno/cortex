@@ -15,12 +15,14 @@ def _tool_to_dict(t: BaseTool, source: str) -> dict:
         source: One of "builtin", "skill", or "mcp".
 
     Returns:
-        Dict with name, description, permission, and source.
+        Dict with name, description, safe, and source.
     """
     return {
         "name": t.name,
         "description": (t.description or "")[:200],
-        "permission": getattr(t, "permission", "basic"),
+        # MCP tools have no ToolSpec -- agent.mcp.load_mcp_tools stamps the
+        # computed safe/unsafe classification onto tool.metadata itself.
+        "safe": (t.metadata or {}).get("cortex_safe", False),
         "_source": source,
     }
 
@@ -43,10 +45,10 @@ def discover(session_id: str = "default") -> list[dict]:
     out: list[dict] = []
     for s in get_builtin_specs(TOOLS, mode):
         out.append({"name": s.name, "description": s.description[:200],
-                    "permission": s.permission, "_source": "builtin"})
+                    "safe": s.safe, "_source": "builtin"})
     for s in get_skill_specs(mode):
         out.append({"name": s.name, "description": s.description[:200],
-                    "permission": s.permission, "_source": "skill"})
+                    "safe": s.safe, "_source": "skill"})
 
     # MCP tools (best-effort; async load in a sync context)
     try:
@@ -82,10 +84,10 @@ async def discover_async(session_id: str = "default") -> list[dict]:
     out: list[dict] = []
     for s in get_builtin_specs(TOOLS, mode):
         out.append({"name": s.name, "description": s.description[:200],
-                    "permission": s.permission, "_source": "builtin"})
+                    "safe": s.safe, "_source": "builtin"})
     for s in get_skill_specs(mode):
         out.append({"name": s.name, "description": s.description[:200],
-                    "permission": s.permission, "_source": "skill"})
+                    "safe": s.safe, "_source": "skill"})
     try:
         from cortex.agent.mcp import load_mcp_tools
         for t in await load_mcp_tools(mode):

@@ -35,7 +35,7 @@ secrets and config it needs via a module-level REQUIRES dict:
         "secrets": ["RESEND_API_KEY"],
         "config": [{"name": "from_address", "default": "", "description": "..."}],
     }
-    TOOLS = [ToolSpec(fn=..., name=..., summary=..., description=..., permission=...)]
+    TOOLS = [ToolSpec(fn=..., name=..., summary=..., description=..., safe=...)]
 
 A prompt-only skill (SKILL.md, no skill.py) can declare `config:` in its YAML
 frontmatter instead, and its body is templated with `$name`-style
@@ -80,9 +80,20 @@ for _d in (PENDING_DIR, REJECTED_DIR, HISTORY_DIR, CONFIG_DIR):
     _d.mkdir(parents=True, exist_ok=True)
 
 _SECRET_CALL_RE = re.compile(r"_get_secret\(\s*[\"']([A-Za-z0-9_]+)[\"']")
-_VALID_PERMISSIONS = {"basic", "ask", "dangerous"}
-_TOOLSPEC_FIELDS = {"fn", "name", "summary", "description", "permission", "guideline"}
+# SKILL.md frontmatter `permission` gates whether the skill's *prompt
+# guidance text* is injected in a given mode -- a different axis from a
+# tool's safe/capability (see cortex.tools.spec), so it keeps the old
+# three-tier vocabulary rather than collapsing to binary.
+_VALID_TIERS = {"basic", "ask", "dangerous"}
+_TIER_RANK = {"basic": 0, "ask": 1, "dangerous": 2}
+_TOOLSPEC_FIELDS = {"fn", "name", "summary", "description", "safe", "capability", "guideline"}
 _RESERVED_FILES = {"manifest.json"}
+
+
+def _tier_allowed(permission: str, mode: str) -> bool:
+    """Same fail-safe shape as cortex.tools.spec._allowed, for the
+    three-tier SKILL.md frontmatter permission (not a tool's safe bool)."""
+    return _TIER_RANK.get(mode, 0) >= _TIER_RANK.get(permission, 0)
 
 
 # ── Parsing / validation (static — never executes a proposal) ─────────────────
@@ -119,8 +130,8 @@ def _validate_skill_md(prompt: str) -> dict:
     """AST-free — YAML frontmatter only. Returns {permission, config}."""
     fm, _ = _parse_skill_md(prompt)
     permission = fm.get("permission", "basic")
-    if permission not in _VALID_PERMISSIONS:
-        raise ValueError(f"SKILL.md frontmatter permission must be one of {sorted(_VALID_PERMISSIONS)}, got {permission!r}")
+    if permission not in _VALID_TIERS:
+        raise ValueError(f"SKILL.md frontmatter permission must be one of {sorted(_VALID_TIERS)}, got {permission!r}")
     config = _validate_config_list(fm.get("config", []), "SKILL.md frontmatter") if "config" in fm else []
     return {"permission": permission, "config": config}
 
@@ -174,15 +185,15 @@ def _validate_skill_py(code: str) -> dict:
             tool_name = ast.literal_eval(kwargs["name"])
         except Exception:
             raise ValueError("ToolSpec name= must be a string literal")
-        permission = "basic"
-        if "permission" in kwargs:
+        safe = True
+        if "safe" in kwargs:
             try:
-                permission = ast.literal_eval(kwargs["permission"])
+                safe = ast.literal_eval(kwargs["safe"])
             except Exception:
-                raise ValueError("ToolSpec permission= must be a string literal")
-            if permission not in _VALID_PERMISSIONS:
-                raise ValueError(f"ToolSpec permission must be one of {sorted(_VALID_PERMISSIONS)}, got {permission!r}")
-        tools_meta.append({"name": tool_name, "permission": permission})
+                raise ValueError("ToolSpec safe= must be a bool literal")
+            if not isinstance(safe, bool):
+                raise ValueError(f"ToolSpec safe= must be a bool, got {safe!r}")
+        tools_meta.append({"name": tool_name, "safe": safe})
 
     names = [m["name"] for m in tools_meta]
     if len(names) != len(set(names)):
@@ -647,7 +658,7 @@ def get_skill_specs(mode: str = "basic") -> list[ToolSpec]:
     global _cached_specs
     if _cached_specs is None:
         _cached_specs = _load_all_specs()
-    return [s for s in _cached_specs if _allowed(s.permission, mode)]
+    return [s for s in _cached_specs if _allowed(s.safe, mode)]
 
 
 def get_skill_tools(mode: str = "basic") -> list:
@@ -659,11 +670,11 @@ def get_skill_tools(mode: str = "basic") -> list:
 
 def _skill_available_in_mode(manifest: dict, mode: str) -> bool:
     """Check whether a skill is available in the given mode based on its
-    tools' permissions or its frontmatter permission (prompt-only skills)."""
+    tools' safety or its frontmatter permission (prompt-only skills)."""
     tools_meta = manifest.get("tools_meta") or []
     if tools_meta:
-        return any(_allowed(t.get("permission", "basic"), mode) for t in tools_meta)
-    return _allowed(manifest.get("frontmatter_permission", "basic"), mode)
+        return any(_allowed(t.get("safe", True), mode) for t in tools_meta)
+    return _tier_allowed(manifest.get("frontmatter_permission", "basic"), mode)
 
 
 def get_skill_guidance(mode: str = "basic") -> str:

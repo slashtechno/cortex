@@ -12,12 +12,30 @@ from cortex.web.routes.deps import require_user
 def _render_row(name: str, cfg: dict) -> str:
     """Render a single MCP server as an HTML table row.
 
-    Includes enable/disable toggle and remove button.
+    Includes enable/disable toggle, the default-safe fallback toggle, and
+    remove button.
     """
     enabled = cfg.get("enabled", True)
     status = "Disabled" if not enabled else "Connected"
     cls = "badge badge-warning" if not enabled else "badge badge-success"
     tools_cell = "—" if not enabled else f"<span class='badge badge-success'>Connected</span>"
+
+    default_safe = bool(cfg.get("default_safe", False))
+    # Per-tool readOnlyHint (when a server declares it) overrides this --
+    # see agent/mcp.py's _tool_safe(). This is only the fallback used for
+    # tools the server doesn't annotate.
+    safe_toggle = (
+        f"""<form hx-post="/mcp/set-default-safe" hx-target="#mcp-{h(name)}" hx-swap="outerHTML" style='display:inline'>
+                <input type="hidden" name="name" value="{h(name)}">
+                <input type="hidden" name="default_safe" value="{'0' if default_safe else '1'}">
+                <button type="submit" class="btn-sm" title="Fallback for tools with no declared readOnlyHint">
+                    {'Mark unsafe by default' if default_safe else 'Mark safe by default'}
+                </button>
+            </form>"""
+    )
+    safe_badge = (f'<span class="badge badge-blue" title="Fallback for tools with no per-tool hint">Safe by default</span>'
+                  if default_safe else
+                  f'<span class="badge badge-warning" title="Fallback for tools with no per-tool hint">Needs approval by default</span>')
 
     toggle = (
         f"""<form hx-post="/mcp/disable" hx-target="#mcp-{h(name)}" hx-swap="outerHTML" style='display:inline'>
@@ -40,8 +58,9 @@ def _render_row(name: str, cfg: dict) -> str:
         <td><code style="font-size:12px">{h(name)}</code></td>
         <td><span class="{cls}">{status}</span></td>
         <td>{tools_cell}</td>
+        <td>{safe_badge}</td>
         <td style="color:var(--text-secondary);font-size:12px">{h(cfg.get('description', ''))}</td>
-        <td style="white-space:nowrap">{toggle} {remove}</td>
+        <td style="white-space:nowrap">{toggle} {safe_toggle} {remove}</td>
     </tr>"""
 
 
@@ -58,15 +77,17 @@ def make_router():
         <div class="page-header">
             <h1>MCP Servers</h1>
             <p>Model Context Protocol servers that provide additional tools. Tools are loaded lazily
-            per agent run via langchain-mcp-adapters.</p>
+            per agent run via langchain-mcp-adapters. Safety is per-tool, not per-server -- a server
+            can mix safe and gated tools. Tools that declare their own readOnlyHint are classified
+            automatically; "safe by default" below is only the fallback for tools that don't.</p>
         </div>
         <div class="page-content">
             <div id="mcp-flash" style="margin-bottom:12px"></div>
             <div class="page-section">
                 <div class="table-container">
                     <table>
-                        <thead><tr><th>Name</th><th>Status</th><th>Tools</th><th>Description</th><th></th></tr></thead>
-                        <tbody>{rows or '<tr><td colspan="5" style="text-align:center;color:var(--text-secondary);padding:24px">No MCP servers configured.</td></tr>'}</tbody>
+                        <thead><tr><th>Name</th><th>Status</th><th>Tools</th><th>Default</th><th>Description</th><th></th></tr></thead>
+                        <tbody>{rows or '<tr><td colspan="6" style="text-align:center;color:var(--text-secondary);padding:24px">No MCP servers configured.</td></tr>'}</tbody>
                     </table>
                 </div>
             </div>
@@ -90,6 +111,17 @@ def make_router():
                             <label>Secrets (comma-separated, optional)</label>
                             <input type="text" name="secrets" placeholder="API_KEY">
                         </div>
+                        <div class="form-control">
+                            <label style="display:flex;align-items:center;gap:8px;font-weight:normal">
+                                <input type="checkbox" name="default_safe" value="1" style="width:auto">
+                                Tools are safe to run without asking, by default
+                            </label>
+                            <p style="font-size:12px;color:var(--text-secondary);margin:4px 0 0">
+                                Only used as a fallback for tools this server doesn't mark read-only
+                                itself. Leave unchecked unless you know every tool is a pure read/query
+                                — this is what makes tools usable in basic mode and ungated in ask mode.
+                            </p>
+                        </div>
                         <button type="submit" class="btn btn-primary">Add server</button>
                     </form>
                 </div>
@@ -104,6 +136,7 @@ def make_router():
         name = form.get("name", "").strip().replace(".", "_").replace("-", "_")
         url = form.get("url", "").strip()
         secrets = [s.strip() for s in form.get("secrets", "").split(",") if s.strip()]
+        default_safe = form.get("default_safe") == "1"
 
         if not name or not url:
             return HTMLResponse("<div class='flash flash-error'>Name and URL are required</div>")
@@ -114,6 +147,7 @@ def make_router():
             "description": f"MCP server: {url}",
             "secrets": secrets,
             "url": url,
+            "default_safe": default_safe,
         })
 
         # Test connection
@@ -132,7 +166,7 @@ def make_router():
         name = form.get("name", "").strip()
         cfg = get_server_config(name)
         if not cfg:
-            return HTMLResponse(f"<tr id='mcp-{h(name)}'><td colspan='5'>Server not found</td></tr>")
+            return HTMLResponse(f"<tr id='mcp-{h(name)}'><td colspan='6'>Server not found</td></tr>")
         register_server(name, {**cfg, "enabled": False})
         return HTMLResponse(_render_row(name, {**cfg, "enabled": False}))
 
@@ -143,9 +177,21 @@ def make_router():
         name = form.get("name", "").strip()
         cfg = get_server_config(name)
         if not cfg:
-            return HTMLResponse(f"<tr id='mcp-{h(name)}'><td colspan='5'>Server not found</td></tr>")
+            return HTMLResponse(f"<tr id='mcp-{h(name)}'><td colspan='6'>Server not found</td></tr>")
         register_server(name, {**cfg, "enabled": True})
         return HTMLResponse(_render_row(name, {**cfg, "enabled": True}))
+
+    @r.post("/mcp/set-default-safe")
+    async def mcp_set_default_safe(request: Request, user: str = Depends(require_user)):
+        """Toggle a server's default_safe fallback (used for tools with no declared readOnlyHint)."""
+        form = await request.form()
+        name = form.get("name", "").strip()
+        default_safe = form.get("default_safe") == "1"
+        cfg = get_server_config(name)
+        if not cfg:
+            return HTMLResponse(f"<tr id='mcp-{h(name)}'><td colspan='6'>Server not found</td></tr>")
+        register_server(name, {**cfg, "default_safe": default_safe})
+        return HTMLResponse(_render_row(name, {**cfg, "default_safe": default_safe}))
 
     @r.post("/mcp/remove")
     async def mcp_remove(request: Request, user: str = Depends(require_user)):

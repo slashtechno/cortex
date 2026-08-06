@@ -354,31 +354,51 @@ def make_router():
         return f'<div id="vault-banner"{cls} hx-swap-oob="outerHTML">{inner}</div>'
 
     def _approval_banner_html(session_id: str) -> str:
-        """Pending/approved ask-once capability banner as an OOB-swap div."""
+        """Pending/approved capability banner as an OOB-swap div.
+
+        Each pending request shows the actual tool call (see
+        cortex.tools.spec.format_call) in a monospace block, not just the
+        capability name, so the user can see what they're approving. Every
+        pending item offers "Allow once" (this call only) alongside "Allow
+        all" (the rest of the session) -- see cortex.approvals' two grant
+        shapes. Approved capabilities stay listed with a Revoke button so
+        a session-long grant is easy to undo without starting a new session.
+        """
         from cortex import approvals
         pending = approvals.list_pending(session_id)
         approved = approvals.list_approved(session_id)
         inner = ""
         if pending or approved:
             pending_items = "".join(
-                f"""<span class="pending-domain">
-                    <b>{h(p['capability'])}</b>{f" — {h(p['detail'])}" if p.get('detail') else ""}
-                    <form hx-post="/chat/approve-capability" hx-target="#approval-banner"
-                         hx-swap="innerHTML" style="display:inline">
-                        <input type="hidden" name="capability" value="{h(p['capability'])}">
-                        <button type="submit" class="btn-approve">Approve</button>
-                    </form>
-                    <form hx-post="/chat/deny-capability" hx-target="#approval-banner"
-                         hx-swap="innerHTML" style="display:inline">
-                        <input type="hidden" name="capability" value="{h(p['capability'])}">
-                        <button type="submit" class="btn-deny">Deny</button>
-                    </form>
-                </span>"""
+                f"""<div class="pending-call">
+                    <div class="pending-call-head">
+                        <b>{h(p['capability'])}</b>
+                        <span class="pending-call-time">wants to run</span>
+                    </div>
+                    {f'<pre class="pending-call-detail"><code>{h(p["detail"])}</code></pre>' if p.get('detail') else ""}
+                    <div class="pending-call-actions">
+                        <form hx-post="/chat/approve-once-capability" hx-target="#approval-banner"
+                             hx-swap="innerHTML" style="display:inline">
+                            <input type="hidden" name="capability" value="{h(p['capability'])}">
+                            <button type="submit" class="btn-approve" title="Approve just this one call">Allow once</button>
+                        </form>
+                        <form hx-post="/chat/approve-capability" hx-target="#approval-banner"
+                             hx-swap="innerHTML" style="display:inline">
+                            <input type="hidden" name="capability" value="{h(p['capability'])}">
+                            <button type="submit" class="btn-approve" title="Approve every future call this session">Allow all this session</button>
+                        </form>
+                        <form hx-post="/chat/deny-capability" hx-target="#approval-banner"
+                             hx-swap="innerHTML" style="display:inline">
+                            <input type="hidden" name="capability" value="{h(p['capability'])}">
+                            <button type="submit" class="btn-deny">Deny</button>
+                        </form>
+                    </div>
+                </div>"""
                 for p in pending
             )
             approved_items = "".join(
                 f"""<span class="pending-domain">
-                    <b>{h(c)}</b> — approved
+                    <b>{h(c)}</b> — approved for this session
                     <form hx-post="/chat/revoke-capability" hx-target="#approval-banner"
                          hx-swap="innerHTML" style="display:inline">
                         <input type="hidden" name="capability" value="{h(c)}">
@@ -635,6 +655,47 @@ def make_router():
             dismiss(form.get("id"))
         return HTMLResponse("")
 
+    def _resume_if_blocked_html(session_id: str, capability: str) -> str:
+        """If the agent was blocked waiting for this capability, re-send the
+        last user message so it retries the gated tool call. Returns a
+        hidden auto-submitting form (loaded via hx-trigger="load") if a
+        resume is needed, or "" otherwise.
+
+        Detects "was blocked" by checking if the most recent tool message
+        contains the "Waiting for the user to approve" sentinel that
+        gate_check() returns (the LLM paraphrases it in its own response,
+        so this checks the tool result, not the assistant text).
+        """
+        if not (session_id and capability):
+            return ""
+        try:
+            from cortex.agent.checkpointer import JsonCheckpointer
+            cp = JsonCheckpointer()
+            config = {"configurable": {"thread_id": session_id, "checkpoint_ns": ""}}
+            tup = cp.get_tuple(config)
+            if tup is None:
+                return ""
+            msgs = tup.checkpoint.get("channel_values", {}).get("messages", []) or []
+            last_user_text = None
+            was_blocked = False
+            for m in reversed(msgs):
+                from langchain_core.messages import HumanMessage, ToolMessage
+                if isinstance(m, ToolMessage) and "Waiting for the user to approve" in (m.content or ""):
+                    was_blocked = True
+                elif isinstance(m, HumanMessage) and was_blocked:
+                    last_user_text = m.content
+                    break
+            if was_blocked and last_user_text:
+                from cortex.web.templates import h as _h
+                safe_text = _h(last_user_text)
+                return f"""<form hx-post="/chat/send" hx-target=".messages-list"
+                      hx-swap="beforeend" hx-trigger="load" style="display:none">
+                    <input type="hidden" name="text" value="{safe_text}">
+                </form>"""
+        except Exception:
+            pass
+        return ""
+
     @r.post("/chat/approve-capability")
     async def chat_approve_capability(request: Request, user: str = Depends(require_user)):
         from cortex import approvals
@@ -643,41 +704,17 @@ def make_router():
         session_id = request.cookies.get("session_id", "default")
         if capability:
             approvals.approve(session_id, capability)
+        return HTMLResponse(_resume_if_blocked_html(session_id, capability))
 
-        # Auto-resume: if the agent was blocked waiting for this approval,
-        # re-send the last user message so it retries the tool call.
-        # We detect "was blocked" by checking if the most recent tool
-        # message contains the "Waiting for the user to approve" sentinel
-        # that _ask_once_gate returns (the LLM paraphrases it in its own
-        # response, so we check the tool result, not the assistant text).
-        if session_id and capability:
-            try:
-                from cortex.agent.checkpointer import JsonCheckpointer
-                cp = JsonCheckpointer()
-                config = {"configurable": {"thread_id": session_id, "checkpoint_ns": ""}}
-                tup = cp.get_tuple(config)
-                if tup is not None:
-                    msgs = tup.checkpoint.get("channel_values", {}).get("messages", []) or []
-                    last_user_text = None
-                    was_blocked = False
-                    for m in reversed(msgs):
-                        from langchain_core.messages import HumanMessage, ToolMessage
-                        if isinstance(m, ToolMessage) and "Waiting for the user to approve" in (m.content or ""):
-                            was_blocked = True
-                        elif isinstance(m, HumanMessage) and was_blocked:
-                            last_user_text = m.content
-                            break
-                    if was_blocked and last_user_text:
-                        from cortex.web.templates import h as _h
-                        safe_text = _h(last_user_text)
-                        return HTMLResponse(f"""<form hx-post="/chat/send" hx-target=".messages-list"
-                              hx-swap="beforeend" hx-trigger="load" style="display:none">
-                            <input type="hidden" name="text" value="{safe_text}">
-                        </form>""")
-            except Exception:
-                pass
-
-        return HTMLResponse("")
+    @r.post("/chat/approve-once-capability")
+    async def chat_approve_once_capability(request: Request, user: str = Depends(require_user)):
+        from cortex import approvals
+        form = await request.form()
+        capability = form.get("capability", "")
+        session_id = request.cookies.get("session_id", "default")
+        if capability:
+            approvals.approve_once(session_id, capability)
+        return HTMLResponse(_resume_if_blocked_html(session_id, capability))
 
     @r.post("/chat/deny-capability")
     async def chat_deny_capability(request: Request, user: str = Depends(require_user)):

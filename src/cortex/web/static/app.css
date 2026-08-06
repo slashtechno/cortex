@@ -320,6 +320,27 @@ form.input-row { margin: 0; }
 .btn-approve { background: var(--accent-green) !important; color: #fff !important; border: 1px solid var(--accent-green) !important; border-radius: var(--radius-control); padding: 2px 8px !important; font-size: 11px !important; cursor: pointer; font-weight: 600; }
 .btn-deny { background: transparent !important; color: var(--text-secondary) !important; border: 1px solid var(--border) !important; border-radius: var(--radius-control); padding: 2px 8px !important; font-size: 11px !important; cursor: pointer; }
 
+/* Per-call approval: one full-width block per pending tool call, showing
+   the actual call (name + args) instead of just the capability label. */
+.pending-call {
+    flex: 1 1 100%;
+    background: var(--bg-tertiary); border: 1px solid var(--border);
+    border-radius: var(--radius-control); padding: 8px 10px;
+}
+.pending-call-head {
+    display: flex; align-items: baseline; gap: 6px;
+    font-size: 12px; color: var(--text-primary);
+}
+.pending-call-time { color: var(--text-muted); font-size: 11px; }
+.pending-call-detail {
+    margin: 6px 0; padding: 6px 8px;
+    background: var(--bg-primary); border: 1px solid var(--border);
+    border-radius: var(--radius-control);
+    font-family: var(--mono); font-size: 11px; color: var(--text-primary);
+    white-space: pre-wrap; word-break: break-all;
+}
+.pending-call-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+
 /* Empty state -- chat_send appends the first message via hx-swap="beforeend"
    rather than replacing .messages-list, so the "Send a message to start"
    placeholder from the initial render is still sitting there once real

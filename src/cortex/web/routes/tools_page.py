@@ -17,19 +17,19 @@ def make_router():
         """Render the /tools page showing all available tools.
 
         Displays built-in tools, skill tools, and MCP tools in a single
-        table with name, permission tier, description, and source badge.
-        Tools are filtered by the current session's mode.
+        table with name, safety, description, and source badge. Tools are
+        filtered by the current session's mode.
         """
         tools = await discover_async()
 
         rows = ""
         for t in tools:
-            perm = t.get("permission", "ask")
-            cls, label = {
-                "basic": ("badge badge-blue", f"{icon('lock')} Basic"),
-                "ask": ("badge badge-warning", f"{icon('globe')} Ask"),
-                "dangerous": ("badge badge-danger", f"{icon('robot')} Dangerous"),
-            }.get(perm, ("badge badge-warning", perm))
+            safe = t.get("safe", True)
+            cls, label = (
+                ("badge badge-blue", f"{icon('lock')} Safe")
+                if safe else
+                ("badge badge-warning", f"{icon('globe')} Needs approval")
+            )
             source = t.get("_source", "custom")
             src_cls = {"builtin": "badge badge-success", "mcp": "badge badge-blue",
                        "skill": "badge badge-warning"}.get(source, "")
@@ -43,13 +43,13 @@ def make_router():
         return HTMLResponse(layout("Tools", f"""
         <div class="page-header">
             <h1>Tools</h1>
-            <p>Tools available to the agent. {icon('lock')} Chat tools work in all modes.
-            {icon('robot')} Cowork tools require Cowork mode.</p>
+            <p>Tools available to the agent. {icon('lock')} Safe tools run in every mode.
+            {icon('globe')} Tools that need approval are gated per-call in ask mode, and unrestricted in dangerous mode.</p>
         </div>
         <div class="page-content">
             <div class="table-container">
                 <table>
-                    <thead><tr><th>Name</th><th>Mode</th><th>Description</th><th>Source</th></tr></thead>
+                    <thead><tr><th>Name</th><th>Safety</th><th>Description</th><th>Source</th></tr></thead>
                     <tbody>{rows or '<tr><td colspan="4" style="text-align:center;color:var(--text-secondary);padding:32px">No tools available</td></tr>'}</tbody>
                 </table>
             </div>

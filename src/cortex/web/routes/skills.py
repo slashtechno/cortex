@@ -131,7 +131,8 @@ def make_router():
                 continue
             tools_meta = p.get("tools_meta", [])
             badges = "".join(
-                f'<span class="badge" style="margin-left:4px">{h(t["name"])} · {h(t["permission"])}</span>'
+                f'<span class="badge" style="margin-left:4px">{h(t["name"])} · '
+                f'{"safe" if t.get("safe", True) else "needs approval"}</span>'
                 for t in tools_meta
             )
             pending_html += f"""<div class="card-box" style="max-width:100%;margin:0 0 16px" id="pending-{h(p['id'])}">

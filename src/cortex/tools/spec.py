@@ -3,10 +3,20 @@
 This module intentionally imports nothing from agent/ or skills/ so it can be
 imported freely by any part of the codebase without creating circular deps.
 
-Permission tiers:
-    basic     -> all modes
-    ask       -> ask + dangerous
-    dangerous -> dangerous only
+Tool axis is binary, not a three-way tier:
+    safe=True   -> "safe to run without asking" (available in every mode,
+                   including basic). Covers pure reads AND mutations whose
+                   effect is inert until something else acts on it (remember,
+                   schedule_create, skill_propose, vault_request) -- not
+                   "read-only" in the literal sense.
+    safe=False  -> has an immediate real-world effect (shell exec, file
+                   write, HTTP, browser). Unavailable in basic. In ask mode,
+                   gated per-call through gate_check() (see cortex.approvals)
+                   until the user approves it (once or for the session). Runs
+                   ungated in dangerous mode.
+
+The chat *mode* (basic/ask/dangerous, see cortex.mode) is the three-way
+concept; the tool itself only ever has this one bit.
 """
 
 from __future__ import annotations
@@ -103,33 +113,85 @@ class ToolSpec:
     name: str
     summary: str                         # one-line description for the system prompt
     description: str                     # full description shown to the model
-    permission: str = "basic"           # "basic" | "ask" | "dangerous"
+    safe: bool = True                    # see module docstring
+    capability: str | None = None        # approval-grouping key for unsafe tools;
+                                          # defaults to `name` if unset. Tools that
+                                          # should be approved together (e.g. the
+                                          # browser_* family) share one explicitly.
     guideline: str | None = None         # optional context-sensitive prompt guideline
 
 
-_PERMISSION_RANK = {"basic": 0, "ask": 1, "dangerous": 2}
-
-
-def _allowed(permission: str, mode: str) -> bool:
-    """A tool is available in a mode if the mode is permissive enough for it.
-    An unrecognized mode gets rank 0 (basic) -- the most restrictive, never
+def _allowed(safe: bool, mode: str) -> bool:
+    """A tool is available in a mode if it's safe, or the mode isn't basic.
+    An unrecognized mode is treated as basic -- the most restrictive, never
     the most permissive -- so stale or corrupt state fails safe."""
-    need = _PERMISSION_RANK[permission]
-    have = _PERMISSION_RANK.get(mode, 0)
-    return have >= need
+    return safe or mode in ("ask", "dangerous")
 
 
 def get_builtin_specs(specs: list[ToolSpec], mode: str) -> list[ToolSpec]:
-    """Return the ToolSpecs available for the given mode (filtered by permission)."""
-    return [s for s in specs if _allowed(s.permission, mode)]
+    """Return the ToolSpecs available for the given mode."""
+    return [s for s in specs if _allowed(s.safe, mode)]
+
+
+def format_call(name: str, kwargs: dict) -> str:
+    """Render a tool call as a short human-readable string for approval banners."""
+    parts = ", ".join(f"{k}={v!r}" for k, v in kwargs.items())
+    call = f"{name}({parts})"
+    return call if len(call) <= 300 else call[:297] + "..."
+
+
+def gate_check(capability: str, detail: str = "") -> str | None:
+    """None if `capability` may run right now, else a message to return to
+    the model instead of running it.
+
+    Only applies in the "ask" mode -- basic mode never reaches an unsafe
+    tool at all (see _allowed), and dangerous mode is full trust with no
+    per-call friction. First call queues a one-time approval request (shown
+    as a banner on /chat); the user can approve just that one call or the
+    whole capability for the rest of the session (see cortex.approvals).
+    """
+    from cortex.mode import get_mode
+    from cortex import approvals
+
+    session_id = get_current_session()
+    if get_mode(session_id) != "ask":
+        return None
+    if approvals.is_approved(session_id, capability):
+        return None
+    if approvals.consume_once(session_id, capability):
+        return None
+    approvals.request(session_id, capability, detail)
+    return (f"Waiting for the user to approve '{capability}' access (see the banner in their chat "
+            "UI). Tell the user you're waiting for their approval, then stop — don't retry until "
+            "they've responded.")
 
 
 def _build_tool(spec: ToolSpec) -> StructuredTool:
-    """Wrap a ToolSpec's fn into a LangChain StructuredTool."""
-    if inspect.iscoroutinefunction(spec.fn):
-        return StructuredTool.from_function(spec.fn, name=spec.name,
+    """Wrap a ToolSpec's fn into a LangChain StructuredTool.
+
+    Unsafe tools get their `.coroutine` swapped for a gated wrapper that
+    checks gate_check() before ever calling the real fn -- built once here
+    so individual tool functions don't need to remember to call it.
+    """
+    is_async = inspect.iscoroutinefunction(spec.fn)
+    if is_async:
+        tool = StructuredTool.from_function(spec.fn, name=spec.name,
                                            description=spec.description, coroutine=spec.fn)
-    return StructuredTool.from_function(spec.fn, name=spec.name, description=spec.description)
+    else:
+        tool = StructuredTool.from_function(spec.fn, name=spec.name, description=spec.description)
+
+    if not spec.safe:
+        capability = spec.capability or spec.name
+
+        async def _gated(**kwargs):
+            msg = gate_check(capability, format_call(spec.name, kwargs))
+            if msg is not None:
+                return msg
+            return await spec.fn(**kwargs) if is_async else spec.fn(**kwargs)
+
+        tool.coroutine = _gated
+
+    return tool
 
 
 def get_builtin_tools(specs: list[ToolSpec], mode: str) -> list[StructuredTool]:
@@ -138,14 +200,14 @@ def get_builtin_tools(specs: list[ToolSpec], mode: str) -> list[StructuredTool]:
 
 
 def tool_manifest(specs: list[ToolSpec], mode: str = "basic") -> list[dict]:
-    """Serializable manifest (name, summary, description, permission) for UI/API."""
+    """Serializable manifest (name, summary, description, safe) for UI/API."""
     return [
         {
             "name": s.name,
             "summary": s.summary,
             "description": s.description,
-            "permission": s.permission,
-            "modes": [m for m in ("basic", "ask", "dangerous") if _allowed(s.permission, m)],
+            "safe": s.safe,
+            "modes": [m for m in ("basic", "ask", "dangerous") if _allowed(s.safe, m)],
         }
         for s in specs
     ]

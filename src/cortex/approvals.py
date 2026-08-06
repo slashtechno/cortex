@@ -1,18 +1,24 @@
-"""Generalized per-item ask-once approval for ask-tier tools.
+"""Generalized per-item approval for unsafe (safe=False) tools in ask mode.
 
 The domain-approval flow (kernel's /pending, /approve-domain, /deny-domain)
 and the vault-request flow (cortex.vault.requests) each solved this for one
-specific capability. This module generalizes the same shape -- request once,
-show a banner, human approves/denies, remembered for the session -- for any
-other ask-tier tool that takes a real-world action without one of those two
-existing gates (currently: the browser tools).
+specific capability. This module generalizes the same shape -- request,
+show a banner, human approves/denies -- for any other unsafe tool (see
+cortex.tools.spec's gate_check, called from _build_tool for every tool with
+safe=False).
 
-Approval is per (session, capability) and only meaningful in the "ask" tier:
-basic tier can't reach ask-tier tools at all, and dangerous tier is already
-full trust with no per-item friction (see mode.py's tier vocabulary). Once
-approved, a capability stays approved for the rest of that session -- "ask
-once", not "ask every call" -- mirroring how approving a domain covers every
-future request to it, not just the one that triggered the banner.
+Approval is per (session, capability) and only meaningful in "ask" mode:
+basic mode can't reach unsafe tools at all, and dangerous mode is already
+full trust with no per-call friction (see mode.py's tier vocabulary).
+
+Two grant shapes, both surfaced on the same banner:
+    - approve_once: covers exactly the next call to that capability, then
+      reverts to pending on the call after. For "let me see what this one
+      command does before deciding" or per-call-only workflows.
+    - approve (session): covers every future call to that capability for
+      the rest of the session -- "ask once", not "ask every call". Meant
+      for the common "yes, let it use the browser/shell this session" case.
+      revoke() undoes this mid-session without needing a new session.
 """
 
 from __future__ import annotations
@@ -51,6 +57,24 @@ def is_approved(session_id: str, capability: str) -> bool:
     """Return whether this session has already approved this capability."""
     data = _load()
     return capability in data.get(session_id, {}).get("approved", [])
+
+
+def consume_once(session_id: str, capability: str) -> bool:
+    """If a one-time grant is queued for this capability, use it up and
+    return True. Returns False (and leaves state untouched) otherwise.
+
+    The grant is single-use by construction: the next call after this one
+    finds nothing queued and falls back to a fresh pending request, unlike
+    approve()'s session-long grant.
+    """
+    data = _load()
+    session = data.setdefault(session_id, {"approved": [], "pending": [], "once": []})
+    once = session.setdefault("once", [])
+    if capability not in once:
+        return False
+    once.remove(capability)
+    _save(data)
+    return True
 
 
 def request(session_id: str, capability: str, detail: str = "") -> str:
@@ -94,6 +118,22 @@ def approve(session_id: str, capability: str) -> None:
     session = data.setdefault(session_id, {"approved": [], "pending": []})
     if capability not in session["approved"]:
         session["approved"].append(capability)
+    session["pending"] = [p for p in session["pending"] if p["capability"] != capability]
+    _save(data)
+
+
+def approve_once(session_id: str, capability: str) -> None:
+    """Grant a single-use approval for a capability's next call only.
+
+    Clears any pending request for it (same as approve()) but queues the
+    grant in "once" rather than "approved" -- consume_once() removes it
+    again the moment it's used, so a second call goes back to pending.
+    """
+    data = _load()
+    session = data.setdefault(session_id, {"approved": [], "pending": [], "once": []})
+    once = session.setdefault("once", [])
+    if capability not in once:
+        once.append(capability)
     session["pending"] = [p for p in session["pending"] if p["capability"] != capability]
     _save(data)
 
