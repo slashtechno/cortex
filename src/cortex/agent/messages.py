@@ -11,6 +11,37 @@ from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from cortex.agent.checkpointer import JsonCheckpointer
 
 
+def _display_text(m: HumanMessage) -> str:
+    """What a HumanMessage should show as, on reload -- must match what the
+    live send showed, not the raw model-facing content. An attachment-
+    bearing message's content is a list of blocks that includes the full
+    inlined file text or base64 image data (see web/attachments.py); none
+    of that belongs in the chat bubble, so chat_send stashes the original
+    typed caption in additional_kwargs["caption"] for exactly this reader.
+    Falls back to joining any text-type blocks for list-content messages
+    without that metadata (e.g. a steered follow-up), so a raw Python repr
+    never reaches the page either way.
+    """
+    kw = getattr(m, "additional_kwargs", {}) or {}
+    if "caption" in kw:
+        return kw["caption"]
+    return _full_text(m)
+
+
+def _full_text(m: HumanMessage) -> str:
+    """The full text content of a HumanMessage -- caption plus any inlined
+    file text, unlike _display_text which shows only the caption for an
+    attachment-bearing message. Used for search (session_search needs to
+    find text inside an uploaded file, not just the caption the user typed
+    around it), never for display."""
+    content = m.content
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        return "\n".join(b.get("text", "") for b in content if isinstance(b, dict) and b.get("type") == "text")
+    return str(content)
+
+
 def load_thread_messages(thread_id: str) -> list[dict]:
     """Load all messages for a thread from the latest checkpoint.
 
@@ -77,7 +108,8 @@ def load_thread_messages(thread_id: str) -> list[dict]:
     for j, m in enumerate(messages):
         ts = ts_map.get(j)
         if isinstance(m, HumanMessage):
-            out.append({"role": "user", "content": m.content, "ts": ts})
+            out.append({"role": "user", "content": _display_text(m), "search_text": _full_text(m), "ts": ts,
+                        "attachments": (getattr(m, "additional_kwargs", {}) or {}).get("attachments", [])})
         elif isinstance(m, AIMessage):
             for tc in getattr(m, "tool_calls", []) or []:
                 tcid = tc.get("id")

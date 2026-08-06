@@ -279,3 +279,59 @@ function stopAgent() {
         body: 'session_id=' + encodeURIComponent(sessionId)
     });
 }
+
+// ── Attachments ──────────────────────────────────────────────────────────────
+
+function updateAttachHint(selectEl) {
+    var opt = selectEl.options[selectEl.selectedIndex];
+    var btn = document.querySelector('.btn-attach');
+    if (!btn || !opt) return;
+    btn.title = opt.dataset.vision === '1'
+        ? 'Attach a file'
+        : 'Attach a file (images need a vision-capable model to be seen)';
+}
+
+function _uploadFile(file) {
+    var body = new FormData();
+    body.append('file', file);
+    fetch('/chat/upload', { method: 'POST', body: body })
+        .then(function(r) { return r.text(); })
+        .then(function(html) {
+            var container = document.getElementById('pending-attachments');
+            if (!container) return;
+            var wrap = document.createElement('div');
+            wrap.innerHTML = html.trim();
+            while (wrap.firstChild) {
+                var node = wrap.firstChild;
+                container.appendChild(node);
+                if (node.nodeType === 1) htmx.process(node);
+            }
+        });
+}
+
+// Drag-and-drop onto the composer -- same _uploadFile() path as the
+// paperclip button and paste, so a dropped file goes through the same
+// vision-gating and chip rendering regardless of how it got attached.
+document.addEventListener('dragover', function(e) {
+    if (!e.target.closest('.chat-input')) return;
+    e.preventDefault();
+});
+document.addEventListener('drop', function(e) {
+    var dropZone = e.target.closest('.chat-input');
+    if (!dropZone || !e.dataTransfer || !e.dataTransfer.files.length) return;
+    e.preventDefault();
+    for (var i = 0; i < e.dataTransfer.files.length; i++) _uploadFile(e.dataTransfer.files[i]);
+});
+
+// Clipboard paste of an image (e.g. a screenshot) into the message box.
+document.addEventListener('paste', function(e) {
+    if (!e.target.closest('.input-row')) return;
+    if (!e.clipboardData || !e.clipboardData.items) return;
+    for (var i = 0; i < e.clipboardData.items.length; i++) {
+        var item = e.clipboardData.items[i];
+        if (item.kind === 'file') {
+            var file = item.getAsFile();
+            if (file) { e.preventDefault(); _uploadFile(file); }
+        }
+    }
+});

@@ -91,7 +91,7 @@ def make_router():
         add_task({
             "prompt": form.get("prompt", ""),
             "interval_minutes": int(form.get("interval_minutes", 60)),
-            "user": "default",
+            "user": user,
         })
         return RedirectResponse("/schedule", status_code=303)
 

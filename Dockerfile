@@ -5,7 +5,9 @@ FROM python:3.14-slim
 # `agent-browser install`'s own Chrome-for-Testing download: that download
 # has no Linux ARM64 build, and this image is already ARM64-only (see the
 # Node.js download below) — apt's Chromium works on both.
-RUN apt-get update -qq && apt-get install -y -qq curl xz-utils chromium 2>/dev/null && rm -rf /var/lib/apt/lists/*
+# poppler-utils: pdftotext, used by workspace_exec to extract text from
+# uploaded PDFs server-side rather than adding a Python PDF dependency.
+RUN apt-get update -qq && apt-get install -y -qq curl xz-utils chromium poppler-utils 2>/dev/null && rm -rf /var/lib/apt/lists/*
 RUN pip install uv -q && rm -rf ~/.cache/pip
 ENV AGENT_BROWSER_EXECUTABLE_PATH=/usr/bin/chromium
 

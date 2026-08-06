@@ -27,6 +27,36 @@ _current_session: contextvars.ContextVar[str] = contextvars.ContextVar(
 _current_model: contextvars.ContextVar[str] = contextvars.ContextVar(
     "cortex_current_model", default=""
 )
+# The authenticated user driving the current agent turn -- the real value is
+# always the literal string "user" (get_user() in web/routes/deps.py; this
+# app has no multi-user support), NOT "default". "default" is a distinct,
+# separate bucket key used elsewhere for session_id/mode fallbacks when no
+# turn is active. Tools that write user-scoped data (facts, sessions) must
+# use this, not a hardcoded literal -- see _remember and session_search,
+# which used to hardcode "default" and silently wrote to a bucket nothing
+# ever read from.
+_current_user: contextvars.ContextVar[str] = contextvars.ContextVar(
+    "cortex_current_user", default="default"
+)
+
+
+def set_current_user(user: str):
+    """Bind the current agent turn's authenticated user to this context.
+
+    Set once per turn in _process_message; read by tools that write
+    user-scoped data (remember, session_search) without needing it as an
+    LLM-fillable argument.
+    """
+    return _current_user.set(user)
+
+
+def get_current_user() -> str:
+    """Return the user id driving the current agent turn.
+
+    Falls back to "default" if no turn is active (e.g. during startup or
+    testing) -- same fallback shape as get_current_session().
+    """
+    return _current_user.get()
 
 
 def set_current_session(session_id: str):

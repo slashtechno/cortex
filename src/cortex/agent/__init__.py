@@ -36,7 +36,7 @@ from cortex.memory import (
     touch_session,
 )
 from cortex.agent.checkpointer import JsonCheckpointer
-from cortex.tools.spec import ToolSpec, set_current_session, set_current_model
+from cortex.tools.spec import ToolSpec, set_current_session, set_current_model, set_current_user
 from cortex.agent.tools import get_builtin_specs, get_builtin_tools
 from cortex.agent.mcp import load_mcp_tools
 # Imported lazily inside _process_message, not at module level: cortex.skills.registry
@@ -457,9 +457,9 @@ email, reading a calendar, calling some API — don't fake it or give up: write 
 
 # ── Agent Loop ────────────────────────────────────────────────────────────────
 
-async def _drain_astream_events(agent, current_text: str, config: dict,
+async def _drain_astream_events(agent, current_text: str | list, config: dict,
                                  event_queue: asyncio.Queue, user: str,
-                                 session_id: str) -> tuple[str, str]:
+                                 session_id: str, human_kwargs: dict | None = None) -> tuple[str, str]:
     """Run one ReAct turn through astream_events, streaming tool/response
     events to event_queue as they happen.
 
@@ -483,7 +483,7 @@ async def _drain_astream_events(agent, current_text: str, config: dict,
     final_output = ""
 
     async for event in agent.astream_events(
-        {"messages": [HumanMessage(content=current_text)]},
+        {"messages": [HumanMessage(content=current_text, additional_kwargs=human_kwargs or {})]},
         config=config,
         version="v2",
     ):
@@ -631,6 +631,16 @@ class AgentLoop:
         """
         user = message.get("user", "default")
         text = message.get("text", "")
+        # "content" is what actually goes into the triggering HumanMessage --
+        # a plain string normally, or a multimodal content-block list when
+        # the message has attachments (see web/attachments.py). "text" stays
+        # the plain string throughout for title generation and steering,
+        # which both need real text, not content blocks, to work with.
+        content = message.get("content") or text
+        # Display metadata for load_thread_messages -- only meaningful for
+        # this turn's own HumanMessage, not any later steered one (steering
+        # doesn't carry attachment metadata through, see chat_send).
+        human_kwargs = message.get("human_kwargs") or {}
         mode = message.get("mode", "basic")
         session_id = message.get("session_id", "")
         stream_id = message.get("stream_id", session_id)  # unique per-run SSE key
@@ -641,9 +651,13 @@ class AgentLoop:
             session_id = create_session(user, "New Chat")
 
         self._current_mode = mode
-        # Bind this task's context to the real session id so tools that need
-        # it (browser_*) don't have to expose it as an LLM-fillable arg.
+        # Bind this task's context to the real session id and user so tools
+        # that need them (browser_*, remember, session_search) don't have to
+        # expose them as LLM-fillable args -- or worse, hardcode the wrong
+        # constant (see set_current_user's docstring for why "default" was
+        # a silent bug here).
         set_current_session(session_id)
+        set_current_user(user)
 
         # Mark task as running in the ledger (if this run was recorded)
         task_id = message.get("task_id", stream_id)
@@ -690,13 +704,16 @@ class AgentLoop:
         # against the stop signal so Stop can interrupt at any point —
         # mid-model-call or mid-tool — not just at a tool boundary.
         from cortex import runstate
-        current_text = text
+        current_text = content
         final_output = ""
         stop_event = runstate.start_run(user, session_id, stream_id)
         try:
+            first_turn = True
             while True:
                 consume = asyncio.create_task(_drain_astream_events(
-                    agent, current_text, config, event_queue, user, session_id))
+                    agent, current_text, config, event_queue, user, session_id,
+                    human_kwargs if first_turn else None))
+                first_turn = False
                 stop_wait = asyncio.create_task(stop_event.wait())
                 done, _pending = await asyncio.wait(
                     {consume, stop_wait}, return_when=asyncio.FIRST_COMPLETED)

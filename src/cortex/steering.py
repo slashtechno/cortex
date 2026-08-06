@@ -23,7 +23,7 @@ from typing import Optional
 
 # Thread-safe per-session state
 _lock = threading.RLock()
-_STEERING_QUEUE: dict[str, list[str]] = {}   # session_id -> [messages...]
+_STEERING_QUEUE: dict[str, list] = {}   # session_id -> [messages...] (str or multimodal content-block list)
 
 
 def _q(session_id: str) -> list:
@@ -33,7 +33,7 @@ def _q(session_id: str) -> list:
         return _STEERING_QUEUE[session_id]
 
 
-def steer(session_id: str, text: str) -> None:
+def steer(session_id: str, text) -> None:
     """Queue a steering message for immediate delivery after current tool.
 
     The message is injected as the next LLM call after the currently-running

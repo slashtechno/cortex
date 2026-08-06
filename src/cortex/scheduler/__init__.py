@@ -214,11 +214,18 @@ class Scheduler:
             if not ttl or ttl <= 0:
                 return
             cutoff = datetime.now(timezone.utc) - timedelta(days=ttl)
-            for s in list_sessions("default"):
+            # "user", not "default" -- this app has no multi-user support,
+            # the one real authenticated user is always literally "user"
+            # (see web/routes/deps.py's get_user()). This loop has no agent
+            # turn active to read cortex.tools.spec.get_current_user() from,
+            # so unlike the tool-call sites, it needs the literal directly.
+            # Was "default" before, which meant retention_days pruning had
+            # silently never applied to any real chat session.
+            for s in list_sessions("user"):
                 try:
                     updated = s.get("updated", "")
                     if updated and _parse_dt(updated) < cutoff:
-                        delete_session("default", s["id"])
+                        delete_session("user", s["id"])
                         print(f"[cortex] Pruned session {s['id']}", file=sys.stderr)
                 except Exception:
                     pass
@@ -288,7 +295,11 @@ class Scheduler:
         """Fire a single task: record it in the ledger and call the agent run callback."""
         session_id = task.get("session_id", "")
         prompt = task.get("prompt", "")
-        user = task.get("user", "default")
+        # "user" fallback, not "default" -- see _sweep_old_sessions above for
+        # why "default" is the wrong bucket for any real chat-visible data.
+        # Only hit for legacy task records saved before schedule_create and
+        # /schedule/add started storing the real user correctly.
+        user = task.get("user", "user")
         # schedule_create always sets mode explicitly, frozen from the
         # calling session's own tier at creation time (see agent/tools.py's
         # _schedule_create); this fallback is only for anomalous/legacy task

@@ -14,7 +14,7 @@ overlapping search tools at once.
 
 import os
 
-from cortex.tools.spec import ToolSpec, get_current_session
+from cortex.tools.spec import ToolSpec, get_current_session, get_current_user
 import httpx
 
 from cortex.tools.builtin.calculator import _safe_eval
@@ -197,7 +197,7 @@ async def _background_task(goal: str, session_id: str = "") -> str:
     if not goal.strip():
         return "Error: goal is required"
 
-    sid = session_id or _create_session("default", goal[:40])
+    sid = session_id or _create_session(get_current_user(), goal[:40])
     stream_id = _uuid.uuid4().hex[:12]
     task_record = {
         "id": stream_id,
@@ -213,7 +213,11 @@ async def _background_task(goal: str, session_id: str = "") -> str:
     from cortex.mode import get_mode
     agent = get_agent()
     _asyncio.create_task(agent._process_message({
-        "user": "default",
+        # get_current_user(), not a hardcoded "default" -- same class of bug
+        # as the mode line below: this used to always run background tasks
+        # under the wrong user bucket, so they'd be created but invisible
+        # in the caller's own session list.
+        "user": get_current_user(),
         "text": goal,
         # Inherit the calling session's own tier -- delegation, not
         # escalation. background_task has permission="basic" (callable from
@@ -267,7 +271,7 @@ def _schedule_create(prompt: str, kind: str = "every", interval: str = "60m",
         "prompt": prompt,
         "name": name or prompt[:40],
         "session_id": session_id,
-        "user": "default",
+        "user": get_current_user(),
         "mode": get_mode(get_current_session()),
     }
     if kind == "every":
@@ -477,8 +481,58 @@ def _remember(fact: str) -> str:
 
     if not fact.strip():
         return "Error: fact is required"
-    add_fact("default", fact.strip(), source="agent")
+    add_fact(get_current_user(), fact.strip(), source="agent")
     return f"Remembered: {fact.strip()}"
+
+
+def _session_search(query: str, limit: int = 5) -> str:
+    """Search past conversations by title or content.
+
+    No search index -- this app is single-user and single-operator, so a
+    plain scan over session titles and decoded checkpoint messages is cheap
+    enough; building an index would be speculative infra for a personal-
+    scale data volume. Capped at the 100 most recently updated sessions so
+    a query never has to decode an unbounded amount of history.
+
+    Args:
+        query: Text to search for, case-insensitive.
+        limit: Max matching sessions to return (default 5).
+
+    Returns:
+        Matching sessions with id, title, updated time, and a short snippet
+        of the matching text, or a message if nothing matched.
+    """
+    from cortex.memory import list_sessions
+    from cortex.agent.messages import load_thread_messages
+
+    q = query.strip().lower()
+    if not q:
+        return "Error: query is required"
+
+    sessions = sorted(list_sessions(get_current_user()), key=lambda s: s.get("updated", ""), reverse=True)[:100]
+    matches = []
+    for s in sessions:
+        title = s.get("title", "")
+        if q in title.lower():
+            matches.append((s["id"], title, s.get("updated", ""), title))
+            continue
+        for m in load_thread_messages(s["id"]):
+            # search_text includes inlined attachment content (e.g. an
+            # uploaded file's text); content is the caption-only display
+            # text -- see messages.py's _display_text vs _full_text.
+            content = m.get("search_text") or m.get("content") or ""
+            if isinstance(content, str) and q in content.lower():
+                idx = content.lower().index(q)
+                snippet = content[max(0, idx - 40):idx + len(q) + 40].strip()
+                matches.append((s["id"], title, s.get("updated", ""), f"…{snippet}…"))
+                break
+        if len(matches) >= limit:
+            break
+
+    if not matches:
+        return f"No sessions found matching '{query}'."
+    lines = [f"{sid} — \"{title}\" ({updated})\n   {snippet}" for sid, title, updated, snippet in matches[:limit]]
+    return "\n\n".join(lines)
 
 
 def _browser_control_error() -> str | None:
@@ -872,6 +926,14 @@ TOOLS: list[ToolSpec] = [
         description="Remember a fact for future conversations (e.g. 'user's city is Austin, TX' or "
                     "'user prefers metric units'). Facts are shown to you in every future system "
                     "prompt. Use for durable context, not one-off task state.",
+        permission="basic",
+    ),
+    ToolSpec(
+        fn=_session_search, name="session_search",
+        summary="Search past conversations by title or content.",
+        description="Search prior chat sessions for a keyword or phrase. Returns matching session "
+                    "ids, titles, and a snippet of the matching text. Use when the user references "
+                    "something from an earlier conversation you don't have in this session's context.",
         permission="basic",
     ),
     ToolSpec(

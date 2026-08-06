@@ -74,7 +74,7 @@ def _truncate(s: str, n: int) -> str:
 
 
 __all__ = ["h", "icon", "relative_time", "message", "tool_call", "artifact_card", "empty",
-           "model_option"]
+           "model_option", "attachment_chip"]
 
 
 def h(content: object) -> str:
@@ -263,7 +263,26 @@ def model_option(model_id: str, selected: bool) -> str:
             badges.append(f"{ctx // 1000}K")
     badge_str = f" {' '.join(badges)}" if badges else ""
     title = f"Vision: {caps.get('vision', False)} | Context: {ctx or '?'} | Thinking: {caps.get('supports_thinking', False)}"
-    return f'<option value="{h(model_id)}"{" selected" if selected else ""} title="{h(title)}">{label}{badge_str}</option>'
+    vision_attr = "1" if caps.get("vision") else "0"
+    return (f'<option value="{h(model_id)}"{" selected" if selected else ""} title="{h(title)}" '
+            f'data-vision="{vision_attr}">{label}{badge_str}</option>')
+
+
+_KIND_ICON = {"image": "image", "pdf": "file-earmark-pdf", "text": "file-earmark-code", "other": "file-earmark"}
+
+
+def attachment_chip(attachment_id: str, filename: str, kind: str) -> str:
+    """Pending-attachment chip shown in the composer before send. Removable
+    via hx-post to /chat/upload/remove, hx-swap="delete" on itself -- same
+    pattern as the sidebar's session delete button."""
+    aid = h(attachment_id)
+    return f"""<span class="attach-chip" id="attach-chip-{aid}">
+        {icon(_KIND_ICON.get(kind, "file-earmark"))}
+        <span class="attach-chip-name">{h(filename)}</span>
+        <button type="button" class="attach-chip-remove" title="Remove"
+                hx-post="/chat/upload/remove" hx-vals='{{"id": "{aid}"}}'
+                hx-target="#attach-chip-{aid}" hx-swap="delete">{icon('x')}</button>
+    </span>"""
 
 
 def empty(text: str = "Nothing here yet.", icon_name: str | None = None) -> str:

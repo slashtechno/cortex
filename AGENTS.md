@@ -4,6 +4,8 @@ For user docs see README.md; for operations see OPERATIONS.md; for system design
 
 Cortex's target use case spans from quick asks (morning news) to long unattended runs (a skill that sorts email) to building out small full-size apps — so the one property every change here should protect is that it *just works*: a dropped wifi connection, a laptop going to sleep mid-run, or reloading vs. navigating back into a session should never be something the user has to think about or work around. When touching run state, streaming, or session lifecycle, prefer the boring, durable, recoverable option over the clever one. See "Resilience" below for the concrete mechanisms.
 
+**North star:** OpenClaw's capability breadth, delivered with Pi's minimal-prompting simplicity, on top of Cortex's own structural security/permission model (kernel/sandbox/cortex process isolation, the vault the agent's shell can't reach, human-approval-gated skills — see ARCHITECTURE.md's "Trust boundary" section). Concretely: a new capability earns its place by fitting the existing tool-tier/mode system and reusing what's already there (a basic-tier read, message content instead of a new tool, an existing container boundary) rather than by adding a new kind of trust, a new always-on prompt block, or a softer/convention-level guarantee ("don't install untrusted plugins," "sandboxing off by default"). If a feature can only be added by weakening the process isolation or growing the system prompt, that's a sign to find a smaller version of it, not to ship the big one.
+
 ## Patterns
 
 **Adding a built-in tool:** write a plain function in `agent/tools.py`, add a `ToolSpec` entry, rebuild.
