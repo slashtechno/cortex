@@ -111,6 +111,13 @@ def load_thread_messages(thread_id: str) -> list[dict]:
             out.append({"role": "user", "content": _display_text(m), "search_text": _full_text(m), "ts": ts,
                         "attachments": (getattr(m, "additional_kwargs", {}) or {}).get("attachments", [])})
         elif isinstance(m, AIMessage):
+            # A model that narrates before calling a tool ("I'll now use
+            # browser_open" + the call) puts both in this same AIMessage --
+            # content first, tool_calls second, matching how it generated
+            # them. Render in that order, not calls-then-text, or the card
+            # appears to have run before the sentence describing it.
+            if m.content:
+                out.append({"role": "assistant", "content": m.content, "ts": ts})
             for tc in getattr(m, "tool_calls", []) or []:
                 tcid = tc.get("id")
                 out.append({
@@ -121,8 +128,6 @@ def load_thread_messages(thread_id: str) -> list[dict]:
                     "ts": ts,
                     "duration": _duration(ts, tool_result_ts.get(tcid) if tcid else None),
                 })
-            if m.content:
-                out.append({"role": "assistant", "content": m.content, "ts": ts})
         # ToolMessages are folded into the tool_start entry above; skip them here.
     return out
 

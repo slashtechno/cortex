@@ -42,7 +42,6 @@ from cortex.agent.mcp import load_mcp_tools
 # Imported lazily inside _process_message, not at module level: cortex.skills.registry
 # itself imports from cortex.agent.tools, so importing it here at module scope while
 # this module is still initializing creates a circular import.
-from cortex.agent.messages import load_thread_messages
 
 
 # ── SSE Event Bus ──────────────────────────────────────────────────────────────
@@ -295,6 +294,9 @@ def warm_model_caches() -> None:
 # Cloud models frequently return an empty model_info, which is exactly why
 # the old "cache only on success" path never warmed and re-fetched forever.
 _MODEL_INFO_TTL = 600.0  # 10 min — capabilities are effectively static
+_TURN_TIMEOUT = 600.0  # 10 min — a turn stuck longer than this (hung subprocess,
+# dead socket that never errors) is treated as failed rather than left to hang
+# forever with no error surfaced and nothing shown to the user.
 _model_info_cache: dict = {}  # model -> {"ts": float, "info": dict}
 
 
@@ -784,7 +786,21 @@ class AgentLoop:
                 first_turn = False
                 stop_wait = asyncio.create_task(stop_event.wait())
                 done, _pending = await asyncio.wait(
-                    {consume, stop_wait}, return_when=asyncio.FIRST_COMPLETED)
+                    {consume, stop_wait}, return_when=asyncio.FIRST_COMPLETED,
+                    timeout=_TURN_TIMEOUT)
+
+                if not done:
+                    # Neither the turn nor a stop request completed in time --
+                    # something's hung (stuck subprocess, a dead socket that
+                    # never raises). Cancel and fail loudly instead of
+                    # leaving the run stuck forever with nothing surfaced.
+                    consume.cancel()
+                    stop_wait.cancel()
+                    try:
+                        await consume
+                    except (asyncio.CancelledError, Exception):
+                        pass
+                    raise TimeoutError(f"Turn timed out after {_TURN_TIMEOUT:.0f}s")
 
                 if stop_wait in done:
                     consume.cancel()
@@ -805,11 +821,26 @@ class AgentLoop:
 
                 final_output = payload
                 if not final_output.strip():
-                    msgs = load_thread_messages(session_id)
-                    for m in reversed(msgs):
-                        if m["role"] == "assistant":
-                            final_output = m["content"]
-                            break
+                    # The model ended its turn with no text and no further
+                    # tool call -- a genuine "gave up" completion, not a
+                    # crash (we're on the normal success path). Previously
+                    # this fell back to the last assistant text in the
+                    # thread, which could be this SAME turn's own earlier
+                    # "I will now call X" narration -- re-presenting a plan
+                    # as if it were the answer. Say plainly that nothing
+                    # came back, and persist it so a reload shows the same
+                    # thing live did (an empty AIMessage renders as nothing
+                    # on reload -- see load_thread_messages).
+                    final_output = (
+                        "The model ended this turn without a response or another tool "
+                        "call -- it may not have followed through. Try resending or "
+                        "rephrasing."
+                    )
+                    append_session_event(user, session_id, {
+                        "role": "error",
+                        "content": final_output,
+                        "ts": datetime.now(timezone.utc).isoformat(),
+                    })
 
                 touch_session(user, session_id)
 
