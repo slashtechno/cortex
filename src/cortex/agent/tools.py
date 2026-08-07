@@ -650,7 +650,7 @@ async def _browser_type(selector: str, text: str) -> str:
 
 async def _browser_read() -> str:
     """Read the current browser page's visible text content."""
-    from cortex.browser.session import read
+    from cortex.browser.session import read, list_tabs
 
     if (err := _browser_control_error()):
         return err
@@ -667,6 +667,21 @@ async def _browser_read() -> str:
             )
         return f"Error: {e}"
     if not text.strip() or text.strip() == "(empty page)":
+        # A blank snapshot has two very different causes that need opposite
+        # advice: the page is still settling (retry / screenshot), or no
+        # page was ever opened in this browser incarnation -- still on
+        # about:blank, e.g. right after a sandbox container restart wiped
+        # out whatever was previously loaded. The tab's own URL tells them
+        # apart cheaply, so check it instead of guessing.
+        try:
+            tabs = await list_tabs(get_current_session())
+        except Exception:
+            tabs = []
+        current_url = next((t.get("url", "") for t in tabs if t.get("active")), "")
+        if not tabs or current_url in ("", "about:blank"):
+            return ("(empty page) -- no page is open in this browser session (still on "
+                    "about:blank). This isn't a timing issue -- call browser_open with a "
+                    "URL first.")
         # A blank/empty snapshot doesn't mean an empty page -- confirmed live
         # on a page still settling after a slow navigation: browser_read kept
         # returning "(empty page)" while browser_screenshot, hitting the same
