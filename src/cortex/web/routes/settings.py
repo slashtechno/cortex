@@ -65,13 +65,14 @@ def make_router():
         )
         ctx_display = f"{ctx_len:,}" if ctx_len else "(unknown)"
 
-        # The live catalog dropdown only means anything for Ollama Cloud --
-        # any other base_url gets a plain text field instead, since there's
-        # no catalog API to query and showing Ollama Cloud's model list next
-        # to an unrelated endpoint would just be confusing.
-        available = list_ollama_models() if model_is_ollama_cloud else []
+        # Any Ollama-shaped endpoint (cloud or local) exposes /v1/models, so
+        # try it regardless of which this is -- list_ollama_models returns []
+        # on a genuinely non-Ollama endpoint, and that's the actual signal
+        # for falling back to a free-text field, not the cloud/local split.
+        available = list_ollama_models(model_base_url)
+        has_catalog = bool(available)
         if model_name not in available:
-            available = sorted(set([model_name, *available])) if model_is_ollama_cloud else [model_name]
+            available = sorted(set([model_name, *available]))
         model_opts = "".join(
             model_option(m, m == model_name)
             for m in available
@@ -82,6 +83,14 @@ def make_router():
         classifier_model = classifier_cfg.get("name") or "gemma4:e2b-mlx"
         classifier_timeout = int(classifier_cfg.get("timeout_s") or 20)
         classifier_is_ollama_cloud = is_ollama_cloud(classifier_base_url)
+        classifier_available = list_ollama_models(classifier_base_url)
+        classifier_has_catalog = bool(classifier_available)
+        if classifier_model not in classifier_available:
+            classifier_available = sorted(set([classifier_model, *classifier_available]))
+        classifier_model_opts = "".join(
+            model_option(m, m == classifier_model)
+            for m in classifier_available
+        )
         thinking_opts = "".join(
             f'<option value="{h(v)}"{" selected" if v == model_thinking else ""}>{h(l)}</option>'
             for v, l in [
@@ -123,10 +132,10 @@ def make_router():
                         </div>
                         <div class="form-control">
                             <label>Model</label>
-                            {f'<select name="model_name">{model_opts}</select>' if model_is_ollama_cloud else
+                            {f'<select name="model_name">{model_opts}</select>' if has_catalog else
                               f'<input type="text" name="model_name" value="{h(model_name)}" placeholder="e.g. gemma4:e2b-mlx">'}
                             <p style="font-size:11px;color:var(--text-muted);margin:6px 0 0">
-                                {"Live list from your Ollama Cloud account." if model_is_ollama_cloud else "Exact model id/tag as your endpoint expects it."}
+                                {"Live list from this endpoint." if has_catalog else "Exact model id/tag as your endpoint expects it."}
                             </p>
                         </div>
                         <div class="form-control">
@@ -180,7 +189,8 @@ def make_router():
                         </div>
                         <div class="form-control">
                             <label>Model</label>
-                            <input type="text" name="model_name" value="{h(classifier_model)}" placeholder="e.g. gemma4:e2b-mlx">
+                            {f'<select name="model_name">{classifier_model_opts}</select>' if classifier_has_catalog else
+                              f'<input type="text" name="model_name" value="{h(classifier_model)}" placeholder="e.g. gemma4:e2b-mlx">'}
                         </div>
                         <div class="form-control">
                             <label>Timeout (seconds)</label>

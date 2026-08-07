@@ -185,8 +185,10 @@ def _supports_thinking(model: str) -> bool:
     return any(m.startswith(p) for p in _THINKING_PREFIXES)
 
 
-# Brief in-process cache of the live Ollama Cloud model list.
-_models_cache: dict = {"ts": 0.0, "ids": []}
+# Brief in-process cache of live model lists, keyed by base_url -- local and
+# cloud endpoints have different catalogs, so one flat cache would leak one
+# into the other.
+_models_cache: dict[str, dict] = {}
 
 # Known vision-supporting model prefixes. Used as a fast-path heuristic
 # before falling back to /api/show's model_info. Sourced from Ollama Cloud's
@@ -238,29 +240,33 @@ def get_model_capabilities(model: str) -> dict:
     }
 
 
-def list_ollama_models() -> list[str]:
-    """Return the live list of model ids from Ollama Cloud's /v1/models endpoint.
-
-    Cached for 60s so we don't hit the API on every render. Falls back to a
-    small default set if the call fails.
+def list_ollama_models(base_url: str = "https://ollama.com/v1") -> list[str]:
+    """Return the live list of model ids from `base_url`'s /models endpoint --
+    works against any Ollama-shaped server, local or cloud (both expose the
+    same OpenAI-compatible /v1/models route, confirmed against a real local
+    install). Cached per-base_url for 60s. Falls back to a small default set
+    (cloud only) if the call fails and nothing's cached.
     """
     import time as _t
-    if _t.time() - _models_cache["ts"] < 60 and _models_cache["ids"]:
-        return _models_cache["ids"]
+    cache = _models_cache.setdefault(base_url, {"ts": 0.0, "ids": []})
+    if _t.time() - cache["ts"] < 60 and cache["ids"]:
+        return cache["ids"]
     try:
         r = httpx.get(
-            "https://ollama.com/v1/models",
-            headers={"Authorization": f"Bearer {_get_api_key()}"},
+            f"{base_url.rstrip('/')}/models",
+            headers={"Authorization": f"Bearer {_resolve_model_api_key(base_url)}"},
             timeout=15.0,
         )
         if r.status_code == 200:
             ids = [m.get("id") for m in r.json().get("data", []) if m.get("id")]
             ids.sort()
-            _models_cache.update(ts=_t.time(), ids=ids)
+            cache.update(ts=_t.time(), ids=ids)
             return ids
     except Exception:
         pass
-    return _models_cache["ids"] or ["deepseek-v4-flash", "gpt-oss:120b", "qwen3.5:397b"]
+    if cache["ids"]:
+        return cache["ids"]
+    return ["deepseek-v4-flash", "gpt-oss:120b", "qwen3.5:397b"] if is_ollama_cloud(base_url) else []
 
 
 def warm_model_caches() -> None:
@@ -272,7 +278,9 @@ def warm_model_caches() -> None:
     leaves the caches to warm lazily on first use.
     """
     try:
-        for m in list_ollama_models():
+        from cortex.config import load as load_config
+        base_url = (load_config() or {}).get("model", {}).get("base_url") or "https://ollama.com/v1"
+        for m in list_ollama_models(base_url):
             get_model_capabilities(m)
     except Exception:
         pass

@@ -471,7 +471,7 @@ def make_router():
         ) or thinking
 
         # Model picker with capability badges
-        available = list_ollama_models()
+        available = list_ollama_models(config.get("model", {}).get("base_url") or "https://ollama.com/v1")
         if model_name not in available:
             available = sorted(set([model_name, *available]))
         model_opts = "".join(
@@ -557,7 +557,7 @@ def make_router():
         config = load_config()
         default_model = config.get("model", {}).get("name", "deepseek-v4-flash")
         thinking = (config.get("model", {}).get("thinking", "high") or "high").lower()
-        available = list_ollama_models()
+        available = list_ollama_models(config.get("model", {}).get("base_url") or "https://ollama.com/v1")
         if default_model not in available:
             available = sorted(set([default_model, *available]))
         model_opts = "".join(model_option(m, m == default_model) for m in available)
