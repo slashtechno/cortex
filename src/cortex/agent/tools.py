@@ -583,12 +583,8 @@ async def _browser_open(url: str) -> str:
             # that reads as "nothing happened" (confirmed live: the page
             # had in fact loaded despite this error).
             return (
-                f"Warning: {url} didn't finish loading within the timeout, but the page "
-                "may have navigated successfully anyway -- some sites never fire the "
-                "'page load' event agent-browser waits on (anti-bot checks, background "
-                "polling), even once the content is fully visible. Don't assume this "
-                "failed: call browser_read or browser_screenshot to check what's "
-                "actually on screen before retrying or giving up."
+                f"Warning: {url} timed out loading, but may have navigated anyway. "
+                "Check with browser_read or browser_screenshot before assuming it failed."
             )
         return f"Error: {e}"
     return f"Opened {url}. The user can watch (and take control of) this in the browser panel."
@@ -659,37 +655,23 @@ async def _browser_read() -> str:
     except Exception as e:
         msg = str(e)
         if "timed out" in msg:
-            return (
-                "Warning: reading the page timed out -- a snapshot walks the "
-                "accessibility tree, which can be slower to settle than what's "
-                "already visibly painted. Try browser_screenshot to see the page "
-                "now, or retry browser_read after a moment."
-            )
+            return "Warning: browser_read timed out. Try browser_screenshot, or retry in a moment."
         return f"Error: {e}"
     if not text.strip() or text.strip() == "(empty page)":
-        # A blank snapshot has two very different causes that need opposite
-        # advice: the page is still settling (retry / screenshot), or no
-        # page was ever opened in this browser incarnation -- still on
-        # about:blank, e.g. right after a sandbox container restart wiped
-        # out whatever was previously loaded. The tab's own URL tells them
-        # apart cheaply, so check it instead of guessing.
+        # A blank snapshot has two different causes needing opposite advice:
+        # still settling (retry/screenshot), or no page ever opened in this
+        # browser incarnation -- e.g. right after a sandbox restart. The
+        # active tab's URL tells them apart cheaply (a real page mid-load
+        # still has its target URL; only a never-navigated tab is
+        # about:blank), so check it instead of guessing.
         try:
             tabs = await list_tabs(get_current_session())
         except Exception:
             tabs = []
         current_url = next((t.get("url", "") for t in tabs if t.get("active")), "")
         if not tabs or current_url in ("", "about:blank"):
-            return ("(empty page) -- no page is open in this browser session (still on "
-                    "about:blank). This isn't a timing issue -- call browser_open with a "
-                    "URL first.")
-        # A blank/empty snapshot doesn't mean an empty page -- confirmed live
-        # on a page still settling after a slow navigation: browser_read kept
-        # returning "(empty page)" while browser_screenshot, hitting the same
-        # session, showed a fully visible cookie-consent banner. Don't let
-        # the model treat this as "there's nothing here."
-        return ("(empty page) -- this can mean the accessibility tree isn't ready yet, "
-                "not that the page is actually blank. Cross-check with browser_screenshot "
-                "before concluding there's nothing to interact with.")
+            return "(empty page) -- no page is open (still on about:blank). Call browser_open with a URL first."
+        return "(empty page) -- may not be ready yet, not necessarily blank. Cross-check with browser_screenshot."
     return text[:_MAX_TOOL_OUTPUT]
 
 
@@ -993,8 +975,8 @@ TOOLS: list[ToolSpec] = [
                     "State (cookies, tabs, scroll position) persists across calls within this chat.",
         capability="browser",
         guideline="The browser is supervised — the user can see and take over what you do in it. "
-                  "Use it for things that need real interaction (login flows, complex pages), not as "
-                  "a substitute for the web search/page-fetch tools on ordinary read-only lookups.",
+                  "Use it (not web_search/web_fetch) for anything dynamic or JS-rendered -- "
+                  "web_search/web_fetch only see static HTML and miss content that loads client-side.",
     ),
     ToolSpec(
         fn=_browser_click, name="browser_click",
