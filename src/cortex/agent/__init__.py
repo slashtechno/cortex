@@ -472,7 +472,13 @@ def _build_system_prompt(mode: str, specs: list[ToolSpec], skill_guidance: str =
     facts_str = "\n".join(f"- {_fact_text(f)}" for f in facts) if facts else "(none yet)"
 
     # Guidelines: always-on + per-spec guidelines (exported by each tool).
-    guidelines = ["Keep responses concise and helpful.", "Use Markdown formatting."]
+    guidelines = [
+        "Keep responses concise and helpful.",
+        "Use Markdown formatting.",
+        "If the user names a specific tool or method to use (e.g. \"via a browser\", \"using curl\"), "
+        "use that one directly rather than substituting a different tool that finds similar "
+        "information — only fall back to something else if the named tool actually fails.",
+    ]
     if mode_line:
         guidelines.append(mode_line)
     seen = set(guidelines)

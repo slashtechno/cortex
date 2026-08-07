@@ -573,6 +573,23 @@ async def _browser_open(url: str) -> str:
     try:
         await open_url(get_current_session(), url)
     except Exception as e:
+        msg = str(e)
+        if "timed out" in msg:
+            # agent-browser's `open` waits on the page's `load` event, not
+            # networkidle -- some sites (anti-bot JS challenges, long-poll
+            # analytics) render visible content immediately but never fire
+            # `load`, so this timeout does NOT mean navigation failed. Say
+            # so and give the model a next step instead of a bare failure
+            # that reads as "nothing happened" (confirmed live: the page
+            # had in fact loaded despite this error).
+            return (
+                f"Warning: {url} didn't finish loading within the timeout, but the page "
+                "may have navigated successfully anyway -- some sites never fire the "
+                "'page load' event agent-browser waits on (anti-bot checks, background "
+                "polling), even once the content is fully visible. Don't assume this "
+                "failed: call browser_read or browser_screenshot to check what's "
+                "actually on screen before retrying or giving up."
+            )
         return f"Error: {e}"
     return f"Opened {url}. The user can watch (and take control of) this in the browser panel."
 

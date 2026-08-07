@@ -842,7 +842,6 @@ def make_router():
             effective_model = (load_config() or {}).get("model", {}).get("name") or "deepseek-v4-flash"
         vision = get_model_capabilities(effective_model).get("vision", False)
 
-        clear_session_events(user, session_id)
         stream_id = uuid.uuid4().hex[:12]
 
         # Sync mode to kernel so the egress proxy knows this session's tier.
