@@ -123,21 +123,11 @@ def make_router():
     def _real_browser_toggle_html(session_id: str) -> str:
         """Real-browser toggle -- off by default, explicit opt-in per
         session (see cortex.real_browser's docstring for why this is never
-        auto-detected). Mirrors _mode_pill_html's pattern."""
+        auto-detected). Mirrors _mode_pill_html's pattern. Full explanation
+        lives in the real-browser-modal partial (web/templates/__init__.py),
+        not inline here -- this pill just opens it."""
         from cortex import real_browser
         is_on = real_browser.is_real(session_id)
-        hint = ("Real browser — driving your actual logged-in Chromium-based browser via CDP. "
-                "No domain allowlist, no scoped profile: the risk-gate classifier and "
-                "you watching are the only safeguards. Turn off when done."
-                if is_on else
-                "Isolated browser (default) — the sandboxed, contained Chromium. To use your "
-                "real browser instead: some Chromium-based browsers have a runtime toggle at "
-                "<browser>://inspect/#remote-debugging — check \"Allow remote debugging for "
-                "this browser instance\" (got CDP reachable on port 9222 immediately in "
-                "testing, no relaunch needed), then flip this on. Otherwise, quit the browser "
-                "fully and relaunch with --remote-debugging-port=9222 as a launch argument. "
-                "Verify the debug port is live any time at chrome://inspect/#devices (add "
-                "localhost:9222 under \"Discover network targets\").")
         return f"""<div id="real-browser-toggle" class="mode-pill">
             <form hx-post="/chat/real-browser" hx-target="#real-browser-toggle" hx-swap="outerHTML" style="display:contents">
                 <input type="hidden" name="real" value="{'0' if is_on else '1'}">
@@ -145,8 +135,8 @@ def make_router():
                     {icon('robot')}<span class="lbl"> Real browser: {'On' if is_on else 'Off'}</span>
                 </button>
             </form>
-        </div>
-        <div class="mode-hint">{hint}</div>"""
+            <button type="button" class="btn-icon" title="What is this?" onclick="openModal('real-browser-modal')">{icon('info-circle')}</button>
+        </div>"""
 
     def _thinking_picker_html(current_thinking: str) -> str:
         """Thinking effort picker pill — per-session, mirrors the mode pill pattern."""

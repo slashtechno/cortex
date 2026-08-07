@@ -65,8 +65,16 @@ function openInstallModal(kind) {
     m.classList.add('open');
 }
 
-function closeInstallModal() {
-    var m = document.getElementById('install-modal');
+// Generic modal open/close, used by every modal's backdrop/X (install-modal
+// included -- its body content is set dynamically above, but closing it is
+// the same as any other modal).
+function openModal(id) {
+    var m = document.getElementById(id);
+    if (m) m.classList.add('open');
+}
+
+function closeModal(id) {
+    var m = document.getElementById(id);
     if (m) m.classList.remove('open');
 }
 

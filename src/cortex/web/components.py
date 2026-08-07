@@ -93,6 +93,25 @@ def icon(name: str, cls: str = "") -> str:
     return _ICON_CACHE[key]
 
 
+def modal(id: str, title_icon: str, title: str, body_html: str = "") -> str:
+    """A closeable modal shell -- backdrop + card + head (icon, title, X) +
+    body. `body_html` is static content baked in server-side; pass "" for a
+    modal whose body gets filled by JS at open time (id + '-body' is the
+    hook, see openInstallModal in app.js for that pattern). Close via
+    closeModal('<id>') (app.js) from anywhere, including onclick handlers
+    inside body_html."""
+    return f"""<div id="{id}" class="modal" aria-hidden="true">
+        <div class="modal-backdrop" onclick="closeModal('{id}')"></div>
+        <div class="modal-card" role="dialog" aria-modal="true">
+            <div class="modal-head">
+                <span>{icon(title_icon)} {title}</span>
+                <button class="modal-x" onclick="closeModal('{id}')" aria-label="Close">{icon('x')}</button>
+            </div>
+            <div id="{id}-body" class="modal-body">{body_html}</div>
+        </div>
+    </div>"""
+
+
 def message(content: str, role: str = "user", ts: str | None = None) -> str:
     """Chat message — left-border + label, no card background.
 

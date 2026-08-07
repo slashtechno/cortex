@@ -68,7 +68,7 @@ def layout(title: str, body: str, user: str | None = None,
         mode_active:  Per-mode CSS for active mode-pill button (set by callers).
         mode_hover:   Per-mode CSS for hover mode-pill button (set by callers).
     """
-    from cortex.web.components import icon
+    from cortex.web.components import icon, modal
 
     # Mode-pill overrides injected as a tiny scoped <style> — kept inline
     # because the colour values come from Python strings above.
@@ -133,15 +133,13 @@ def layout(title: str, body: str, user: str | None = None,
 <body hx-boost="true">
     {nav}
     <main>{body}</main>
-    <div id="install-modal" class="modal" aria-hidden="true">
-        <div class="modal-backdrop" onclick="closeInstallModal()"></div>
-        <div class="modal-card" role="dialog" aria-modal="true">
-            <div class="modal-head">
-                <span>{icon('box-arrow-down')} Install Cortex</span>
-                <button class="modal-x" onclick="closeInstallModal()" aria-label="Close">{icon('x')}</button>
-            </div>
-            <div id="install-modal-body" class="modal-body"></div>
-        </div>
-    </div>
+    {modal("install-modal", "box-arrow-down", "Install Cortex")}
+    {modal("real-browser-modal", "robot", "Real browser mode", '''
+        <p>Drives your real logged-in browser via CDP. No allowlist — the risk-gate and
+        you watching are the safeguards.</p>
+        <p>Enable: <code>&lt;browser&gt;://inspect/#remote-debugging</code>, or relaunch
+        with <code>--remote-debugging-port=9222</code>. Verify at
+        <code>chrome://inspect/#devices</code>.</p>
+    ''')}
 </body>
 </html>"""
