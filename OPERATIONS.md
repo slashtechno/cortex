@@ -6,15 +6,17 @@ Configuration, updating, and backup/restore. See [README.md](./README.md) for fi
 
 | Variable | Required | Description |
 |---|---|---|
-| `CORTEX_VAULT_PASSWORD` | Yes | Password for encrypting stored secrets (vault). Held only by `kernel`. Can't be changed after secrets exist without losing them — see below. |
-| `CORTEX_PASSWORD_OVERRIDE` | No | Forces the admin password on every startup, overriding whatever's stored (including a password set via the UI). Leave unset — see below. |
-| `CORTEX_DATA_DIR` | No | Where data lives inside `cortex`/`kernel` (default `/app/data`). Must match the Docker volume mount |
+| `CORTEX_VAULT_PASSWORD` | Yes | Encrypts the vault. Can't be rotated once secrets exist — see below. |
+| `CORTEX_PASSWORD_OVERRIDE` | No | Advanced only — see below. |
+| `CORTEX_DATA_DIR` | No | Data path inside `cortex`/`kernel` (default `/app/data`). Must match the volume mount |
 
-Everything else — the Ollama Cloud token, model choice, thinking effort, session retention — is set from the web UI (Settings) after first boot, not from `.env`.
+Everything else (Ollama token, model, thinking effort, session retention) is set from the web UI after first boot.
 
-**Admin password**: if unset, a random one is generated on first boot (printed to `docker compose logs cortex`) and persisted to `data/auth.json`; change it anytime from **Settings → Password**, which also persists there and survives restarts. `CORTEX_PASSWORD_OVERRIDE` is only for forcing a *specific* password back in on every single startup (scripted provisioning, or you're locked out) — setting it means any password change made from the UI gets silently overwritten back to the override value on the next restart.
+**Admin password**: random on first boot (see `docker compose logs cortex`), changeable anytime via **Settings → Password** — that's the normal path. Two advanced escape hatches:
+- `CORTEX_PASSWORD_OVERRIDE` forces this password on *every* startup, silently undoing UI changes each restart. For scripted deploys, not everyday use.
+- Or add `"password": "..."` to `data/auth.json` and restart — one-time, hashed and deleted on that boot, doesn't keep re-applying.
 
-**Vault password**: unlike the admin password, `CORTEX_VAULT_PASSWORD` has no UI equivalent and can't safely be rotated once secrets exist — it derives the AES key that decrypts `vault.json.enc`, so changing it makes every existing vault entry permanently undecryptable. If you need to rotate it, re-add each vault secret from scratch afterward.
+**Vault password**: no UI equivalent, and can't be rotated once secrets exist — it derives the vault's encryption key, so changing it orphans every stored secret (re-add them after).
 
 ## Global settings (web UI)
 

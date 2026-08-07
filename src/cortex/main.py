@@ -27,11 +27,8 @@ from cortex.scheduler.ledger import record_task
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Start background tasks on startup, clean up on shutdown."""
-    # Initialize auth. CORTEX_PASSWORD_OVERRIDE is optional and only meant for
-    # forcing a known password back in (e.g. locked out, or provisioning a
-    # fresh deploy) -- when set, it wins over whatever's stored in
-    # data/auth.json (including a password set via Settings -> Password) on
-    # every single startup. Leave it unset so a UI-changed password sticks.
+    # CORTEX_PASSWORD_OVERRIDE forces this password on every startup,
+    # overriding Settings -> Password. Leave unset for normal use.
     override = os.environ.get("CORTEX_PASSWORD_OVERRIDE", "")
     effective, was_generated = auth_init(override if override else None)
     if was_generated:

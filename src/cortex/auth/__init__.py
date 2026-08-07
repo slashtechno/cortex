@@ -64,12 +64,13 @@ def init(password: str | None = None) -> tuple[str, bool]:
     """Initialize auth. Returns the effective password and whether it was
     freshly generated this call.
 
-    If a password is provided, it's hashed and stored. If not, a random
-    one is generated the first time, then reused (persisted in auth.json)
-    on every later call so restarts don't churn it.
+    If a password is provided, it's hashed and stored. If not, a plaintext
+    "password" key in auth.json is consumed the same way if present, else a
+    random one is generated the first time and reused on every later call
+    so restarts don't churn it.
 
     Args:
-        password: Optional explicit password. If None, a random one is generated.
+        password: Optional explicit password (e.g. CORTEX_PASSWORD_OVERRIDE).
 
     Returns:
         (effective_password, was_freshly_generated). was_freshly_generated
@@ -82,6 +83,13 @@ def init(password: str | None = None) -> tuple[str, bool]:
     auth = _load_auth()
     auth.pop("jwt_secret", None)  # stale field from before the in-memory-only fix; drop it if present
     was_generated = False
+
+    # One-time manual override: a plaintext "password" key gets hashed in and
+    # deleted on next boot, unlike CORTEX_PASSWORD_OVERRIDE it won't keep
+    # re-applying. An explicit password argument still wins if both are set.
+    manual = auth.pop("password", None)
+    if manual and not password:
+        password = manual
 
     if password:
         if HAS_BCRYPT:
