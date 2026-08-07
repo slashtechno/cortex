@@ -1,40 +1,38 @@
 """Thin async wrapper around the `agent-browser` CLI (npm package, installed
 in the Dockerfile; see agent-browser.dev).
 
-Every call shells out with `--session <cortex_session_id>` — agent-browser
-runs its own background daemon that keeps the actual browser process alive
-between CLI invocations, so state (cookies, scroll position, open tabs)
-persists across tool calls within one chat session without cortex having to
-manage a browser process itself.
-
-This is a real subprocess boundary to an external CLI whose exact flag
-behavior can only be fully verified against a running container (Chrome +
-daemon). Errors from the CLI are surfaced verbatim rather than swallowed, so
-a flag mismatch fails loudly and diagnosably instead of silently no-op'ing.
+Isolated sessions never run the CLI in this container -- they're an RPC to
+`sandbox` (see sandbox_service/browser.py), which is where agent-browser and
+Chromium actually run for that path. That keeps the browser doing the same
+thing `workspace_exec` already does: an agent-chosen action (a URL, in this
+case) executes in the network-isolated container, so containment is
+structural rather than an env var kernel merely hopes the process honors.
+This module's functions keep their exact signatures either way, so callers
+(cortex.tools.browser, web/routes/browser.py) don't know or care which path
+a given session is on.
 
 Real-browser sessions (cortex.real_browser.is_real() -- an explicit
 per-session opt-in, never auto-detected) skip all of the above: instead of
-`--session`, `_run` passes `--cdp <host>:<port>` so agent-browser attaches
-to a Brave instance the user launched themselves on the host (via
-`--remote-debugging-port`), rather than spawning its own isolated Chromium.
-That instance's traffic never passes through this container at all -- it's
-the user's real browser, doing real network I/O on the host -- so it also
-never passes through kernel's egress proxy, unlike every other network path
-in Cortex. There is deliberately no domain allowlist or scoped-profile
-containment on this path (a considered choice, not an oversight -- see
-cortex.real_browser's docstring and ARCHITECTURE.md's trust boundary
-section): the risk-gate classifier (cortex.tools.spec.risk_check) plus
-the user actively watching is the whole safeguard. Because it's one real
-browser, not one per cortex session, two sessions with real-browser mode
-on at once share the same tabs/state -- there's no per-session isolation
-here the way the sandboxed browser has.
+an RPC to sandbox, `_run` shells out locally with `--cdp <host>:<port>` so
+agent-browser attaches to a Brave instance the user launched themselves on
+the host (via `--remote-debugging-port`), rather than spawning its own
+isolated Chromium. That instance's traffic never passes through this
+container OR sandbox at all -- it's the user's real browser, doing real
+network I/O on the host -- so it also never passes through kernel's egress
+proxy, unlike every other network path in Cortex. There is deliberately no
+domain allowlist or scoped-profile containment on this path (a considered
+choice, not an oversight -- see cortex.real_browser's docstring and
+ARCHITECTURE.md's trust boundary section): the risk-gate classifier
+(cortex.tools.spec.risk_check) plus the user actively watching is the whole
+safeguard. This path has to stay local to this container specifically
+because `sandbox` is on the `internal` Docker network only -- it has no
+route to host.docker.internal, only `cortex` does (see docker-compose.yml).
 
 The exact interaction between `--cdp` and agent-browser's normal `--session`
 daemon-tracking model is unverified against a running install (the CLI's
 docs describe them as separate connection modes, not something used
 together) -- if this needs adjustment once actually exercised, that's
-expected, not a sign the approach is wrong; see this module's own note
-above about flag mismatches failing loud by design.
+expected, not a sign the approach is wrong.
 
 To inspect the CDP endpoint directly (independent of this module, e.g. to
 debug a `--cdp` connection issue) -- open chrome://inspect/#remote-debugging
@@ -45,22 +43,18 @@ network targets." See ARCHITECTURE.md's "Real-browser mode" section.
 from __future__ import annotations
 
 import asyncio
+import base64
 import json
 import os
 import re
 import shutil
 
+import httpx
+
 _BIN = shutil.which("agent-browser") or "agent-browser"
 _DEFAULT_TIMEOUT = 30
 _SESSION_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_-]{0,63}$")  # no leading '-' (flag-injection)
-
-# Host:port of kernel's CONNECT proxy that the per-session relay (below)
-# forwards to, once it has stamped the request with the real session id.
-_KERNEL_PROXY_HOST = os.environ.get("KERNEL_PROXY_HOST", "kernel")
-_KERNEL_PROXY_PORT = int(os.environ.get("KERNEL_PROXY_PORT", "8102"))
-
-# session id -> (server, background-serve task, loopback port)
-_relays: dict[str, tuple[asyncio.base_events.Server, "asyncio.Task[None]", int]] = {}
+_SANDBOX_URL = os.environ.get("SANDBOX_URL", "http://sandbox:8104")
 
 
 class BrowserError(RuntimeError):
@@ -78,99 +72,6 @@ def _check_value(value: str, label: str) -> str:
     return value
 
 
-async def _relay_pipe(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
-    """Bidirectional byte pipe: read from one stream, write to the other.
-
-    Used by _relay_handle to connect the browser's TCP connection to kernel's
-    CONNECT proxy once the session-id header has been injected.
-    """
-    try:
-        while True:
-            chunk = await reader.read(65536)
-            if not chunk:
-                break
-            writer.write(chunk)
-            await writer.drain()
-    except (ConnectionResetError, BrokenPipeError):
-        pass
-    finally:
-        writer.close()
-
-
-async def _relay_handle(session: str, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
-    """One CONNECT tunnel: read the browser's request, forward it to kernel
-    with this session's real id stamped on as X-Session-Id (any X-Session-Id
-    the browser itself sent is dropped, not trusted), then pipe bytes.
-
-    Confirmed empirically (10 retries against a 407-challenging stub proxy,
-    both via HTTPS_PROXY env and agent-browser's own --proxy flag) that
-    headless Chromium never answers a proxy's 407 with Proxy-Authorization --
-    so proxy-URL userinfo can't carry session identity here. This loopback
-    relay carries it instead: the browser talks to 127.0.0.1:<port>, which
-    only a process inside this same container's network namespace can ever
-    reach, and the relay is the one thing standing between it and kernel.
-    """
-    try:
-        request_line = await reader.readline()
-        if not request_line:
-            writer.close()
-            return
-        header_lines: list[bytes] = []
-        while True:
-            line = await reader.readline()
-            if not line or line in (b"\r\n", b"\n"):
-                break
-            if not line.lower().startswith(b"x-session-id:"):
-                header_lines.append(line)
-
-        try:
-            upstream_reader, upstream_writer = await asyncio.open_connection(
-                _KERNEL_PROXY_HOST, _KERNEL_PROXY_PORT)
-        except OSError:
-            writer.write(b"HTTP/1.1 502 Bad Gateway\r\n\r\n")
-            await writer.drain()
-            writer.close()
-            return
-
-        upstream_writer.write(request_line)
-        upstream_writer.write(f"X-Session-Id: {session}\r\n".encode())
-        for line in header_lines:
-            upstream_writer.write(line)
-        upstream_writer.write(b"\r\n")
-        await upstream_writer.drain()
-
-        await asyncio.gather(
-            _relay_pipe(reader, upstream_writer),
-            _relay_pipe(upstream_reader, writer),
-            return_exceptions=True,
-        )
-    except Exception:
-        writer.close()
-
-
-async def _ensure_relay(session: str) -> int:
-    """Start (once, cached for the process lifetime) this session's loopback
-    relay and return its port."""
-    existing = _relays.get(session)
-    if existing is not None:
-        return existing[2]
-    server = await asyncio.start_server(
-        lambda r, w: _relay_handle(session, r, w), "127.0.0.1", 0)
-    port = server.sockets[0].getsockname()[1]
-    task = asyncio.ensure_future(server.serve_forever())
-    _relays[session] = (server, task, port)
-    return port
-
-
-def _close_relay(session: str) -> None:
-    existing = _relays.pop(session, None)
-    if existing is None:
-        return
-    server, task, _ = existing
-    task.cancel()
-    server.close()
-
-
 def _real_browser_cdp_target() -> str:
     """host:port of the user's real browser's CDP endpoint, from
     [real_browser] in config.toml. host.docker.internal resolves to the
@@ -184,65 +85,71 @@ def _real_browser_cdp_target() -> str:
     return f"{host}:{port}"
 
 
+async def _run_cdp(session: str, *args: str, timeout: int) -> str:
+    """Real-browser (--cdp) path: local subprocess in this container, see
+    module docstring for why this can't move to sandbox."""
+    cdp_target = _real_browser_cdp_target()
+    # The container's HTTPS_PROXY/HTTP_PROXY (kernel's CONNECT proxy, see
+    # docker-compose.yml) is inherited by every subprocess by default --
+    # must be cleared here, or agent-browser's own connection to the CDP
+    # endpoint gets routed through kernel too, which can't reach
+    # host.docker.internal and isn't the point of this path anyway (see
+    # this module's docstring: real-browser traffic is deliberately
+    # outside kernel's proxy, not accidentally so).
+    env = {**os.environ, "HTTPS_PROXY": "", "HTTP_PROXY": "",
+           "NO_PROXY": f"{cdp_target.split(':')[0]},127.0.0.1,localhost",
+           "no_proxy": f"{cdp_target.split(':')[0]},127.0.0.1,localhost"}
+    proc = await asyncio.create_subprocess_exec(
+        _BIN, "--cdp", cdp_target, *args,
+        stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
+        env=env,
+    )
+    try:
+        out, err = await asyncio.wait_for(proc.communicate(), timeout=timeout)
+    except asyncio.TimeoutError:
+        try:
+            proc.kill()
+        except ProcessLookupError:
+            pass  # already exited between the timeout firing and this call
+        raise BrowserError(f"agent-browser {' '.join(args)} timed out after {timeout}s")
+    if proc.returncode != 0:
+        msg = (err or out).decode(errors="replace").strip()
+        raise BrowserError(msg or f"agent-browser {' '.join(args)} failed (exit {proc.returncode})")
+    return out.decode(errors="replace").strip()
+
+
+async def _run_isolated(session: str, *args: str, timeout: int) -> str:
+    """Isolated-session path: RPC to sandbox_service, which runs agent-browser
+    itself (see sandbox_service/browser.py)."""
+    async with httpx.AsyncClient(timeout=timeout + 10) as client:
+        try:
+            resp = await client.post(f"{_SANDBOX_URL}/browser/run", json={
+                "session_id": session, "args": list(args), "timeout": timeout,
+            })
+        except httpx.TimeoutException:
+            raise BrowserError(f"agent-browser {' '.join(args)} timed out after {timeout}s")
+        except httpx.ConnectError as e:
+            raise BrowserError(f"sandbox unreachable: {e}")
+        resp.raise_for_status()
+        data = resp.json()
+    if "error" in data:
+        raise BrowserError(data["error"])
+    return data.get("stdout", "")
+
+
 async def _run(session: str, *args: str, timeout: int = _DEFAULT_TIMEOUT) -> str:
-    """Shell out to agent-browser with the given args.
+    """Dispatch to the CDP (real-browser) or isolated (sandbox RPC) path.
 
-    Isolated sessions route through this session's loopback relay so kernel
-    sees the real session id (see this module's docstring). Real-browser
-    sessions (cortex.real_browser.is_real()) instead pass --cdp to attach
-    to the user's own already-running Brave -- no relay, no kernel proxy,
-    since that browser's traffic never transits this container at all.
-
-    Returns stdout on success. Raises BrowserError on non-zero exit or timeout.
+    Returns stdout on success. Raises BrowserError on non-zero exit, RPC
+    failure, or timeout.
     """
     if not _SESSION_RE.match(session):
         raise BrowserError(f"invalid session id: {session!r}")
 
     from cortex import real_browser as _real_browser
     if _real_browser.is_real(session):
-        cdp_target = _real_browser_cdp_target()
-        # The container's HTTPS_PROXY/HTTP_PROXY (kernel's CONNECT proxy, see
-        # docker-compose.yml) is inherited by every subprocess by default --
-        # must be cleared here, or agent-browser's own connection to the CDP
-        # endpoint gets routed through kernel too, which can't reach
-        # host.docker.internal and isn't the point of this path anyway (see
-        # this module's docstring: real-browser traffic is deliberately
-        # outside kernel's proxy, not accidentally so).
-        env = {**os.environ, "HTTPS_PROXY": "", "HTTP_PROXY": "",
-               "NO_PROXY": f"{cdp_target.split(':')[0]},127.0.0.1,localhost",
-               "no_proxy": f"{cdp_target.split(':')[0]},127.0.0.1,localhost"}
-        proc = await asyncio.create_subprocess_exec(
-            _BIN, "--cdp", cdp_target, *args,
-            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
-            env=env,
-        )
-    else:
-        port = await _ensure_relay(session)
-        env = {
-            **os.environ,
-            "HTTPS_PROXY": f"http://127.0.0.1:{port}",
-            "HTTP_PROXY": f"http://127.0.0.1:{port}",
-            # The container-wide NO_PROXY includes 127.0.0.1 (for the app's own
-            # traffic) -- inherited verbatim it would make the browser bypass
-            # this relay entirely. Confirmed by checking the running container's
-            # env before writing this.
-            "NO_PROXY": "",
-            "no_proxy": "",
-        }
-        proc = await asyncio.create_subprocess_exec(
-            _BIN, "--session", session, *args,
-            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
-            env=env,
-        )
-    try:
-        out, err = await asyncio.wait_for(proc.communicate(), timeout=timeout)
-    except asyncio.TimeoutError:
-        proc.kill()
-        raise BrowserError(f"agent-browser {' '.join(args)} timed out after {timeout}s")
-    if proc.returncode != 0:
-        msg = (err or out).decode(errors="replace").strip()
-        raise BrowserError(msg or f"agent-browser {' '.join(args)} failed (exit {proc.returncode})")
-    return out.decode(errors="replace").strip()
+        return await _run_cdp(session, *args, timeout=timeout)
+    return await _run_isolated(session, *args, timeout=timeout)
 
 
 async def _run_json(session: str, *args: str, timeout: int = _DEFAULT_TIMEOUT) -> dict:
@@ -283,11 +190,35 @@ async def read(session: str) -> str:
 async def screenshot_png(session: str, path: str) -> bytes:
     """Take a screenshot and return the raw PNG bytes.
 
-    The CLI writes the image to `path`; this function reads it back.
+    Real-browser sessions: the CLI writes the image to `path` in this
+    container and this reads it back, same as before. Isolated sessions:
+    the screenshot is taken and read back inside `sandbox` (its filesystem,
+    not this container's -- `path` is unused there), then handed back
+    base64-encoded over the RPC; `path` only matters for the CDP path.
     """
-    await _run(session, "screenshot", path, timeout=45)
-    with open(path, "rb") as f:
-        return f.read()
+    if not _SESSION_RE.match(session):
+        raise BrowserError(f"invalid session id: {session!r}")
+
+    from cortex import real_browser as _real_browser
+    if _real_browser.is_real(session):
+        await _run_cdp(session, "screenshot", path, timeout=45)
+        with open(path, "rb") as f:
+            return f.read()
+
+    async with httpx.AsyncClient(timeout=55) as client:
+        try:
+            resp = await client.post(f"{_SANDBOX_URL}/browser/screenshot", json={
+                "session_id": session, "timeout": 45,
+            })
+        except httpx.TimeoutException:
+            raise BrowserError("screenshot timed out")
+        except httpx.ConnectError as e:
+            raise BrowserError(f"sandbox unreachable: {e}")
+        resp.raise_for_status()
+        data = resp.json()
+    if "error" in data:
+        raise BrowserError(data["error"])
+    return base64.b64decode(data["data_b64"])
 
 
 async def ensure_stream(session: str) -> dict:
@@ -300,6 +231,11 @@ async def ensure_stream(session: str) -> dict:
     CLI's `--json` output nests everything under a top-level "data" key
     (also confirmed empirically), which this unwraps so callers don't have
     to know that shape.
+
+    For isolated sessions, this port lives inside `sandbox`'s network
+    namespace, not this container's -- callers must connect via
+    sandbox_service's /browser/stream/{session_id} WS bridge, not directly
+    to this port (see web/routes/browser.py).
     """
     status = await stream_status(session)
     if not status.get("enabled"):
@@ -340,9 +276,17 @@ async def press_key(session: str, key: str) -> None:
 async def close(session: str) -> None:
     """Best-effort teardown — never raises, called from session-cleanup paths
     that shouldn't fail just because a browser was never opened."""
-    try:
-        await _run(session, "close", timeout=15)
-    except BrowserError:
-        pass
-    finally:
-        _close_relay(session)
+    if not _SESSION_RE.match(session):
+        return
+    from cortex import real_browser as _real_browser
+    if _real_browser.is_real(session):
+        try:
+            await _run_cdp(session, "close", timeout=15)
+        except BrowserError:
+            pass
+        return
+    async with httpx.AsyncClient(timeout=20) as client:
+        try:
+            await client.post(f"{_SANDBOX_URL}/browser/close", json={"session_id": session})
+        except httpx.HTTPError:
+            pass

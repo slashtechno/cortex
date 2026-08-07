@@ -69,17 +69,20 @@ services:
     environment:
       CORTEX_DATA_DIR: /app/data
       CORTEX_PASSWORD: ${CORTEX_PASSWORD}
-      # Proxy: the isolated sandboxed browser's traffic routes through kernel
-      # so it can see (and, for the dangerous tier, unconditionally allow)
-      # egress per session -- see browser/session.py for how requests carry
-      # their real session id through this proxy. Model inference does NOT
-      # use these (agent/__init__.py's _get_inference_http_client explicitly
-      # bypasses them, trust_env=False) -- see ARCHITECTURE.md's "Trust
-      # boundary" section for why that split is safe. Don't unset these
-      # container-wide; the browser still needs them.
-      HTTPS_PROXY: http://kernel:8102
-      HTTP_PROXY: http://kernel:8102
-      NO_PROXY: kernel,sandbox,localhost,127.0.0.1
+      # No HTTPS_PROXY/HTTP_PROXY here anymore. Every path that used to need
+      # kernel's CONNECT proxy either bypasses it deliberately (model
+      # inference: base_url is admin-configured, not agent-chosen -- see
+      # agent/__init__.py's _get_inference_http_client) or has moved to a
+      # container that still routes through kernel structurally:
+      # workspace_exec/http_request run in `sandbox` (sandbox_service's
+      # /exec and /fetch), and the isolated browser now does too
+      # (sandbox_service/browser.py, see cortex/browser/session.py). Real-
+      # browser (CDP-attach) mode clears its own subprocess's proxy env
+      # explicitly rather than relying on this being set (see
+      # browser/session.py's _run_cdp) since it must NOT go through kernel.
+      # cortex itself never runs adversary-authored shell commands, so it
+      # doesn't need to be network-isolated the way sandbox does -- see this
+      # file's top comment block.
       VAULT_API_URL: http://kernel:8103
       KERNEL_ADMIN_URL: http://kernel:8103
       SANDBOX_URL: http://sandbox:8104

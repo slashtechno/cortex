@@ -20,8 +20,11 @@ import re
 from pathlib import Path
 
 import httpx
-from fastapi import FastAPI
+import websockets
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel
+
+from cortex.sandbox_service import browser as _browser
 
 _WORKSPACE = Path(os.environ.get("SANDBOX_WORKSPACE", "/workspace"))
 _KERNEL_PROXY_HOST = os.environ.get("KERNEL_PROXY_HOST", "kernel")
@@ -137,3 +140,88 @@ async def fetch(req: FetchRequest) -> dict:
         "headers": dict(resp.headers),
         "text": resp.text,
     }
+
+
+# ── Isolated browser (agent-browser CLI + Chromium, both live in this
+# container) -- see sandbox_service/browser.py for the relay that gives
+# kernel a real per-session id, ported from cortex.browser.session. Real-
+# browser (CDP-attach) sessions never reach here; that path stays in
+# cortex, which is the container with a route to host.docker.internal. ──
+
+class BrowserRunRequest(BaseModel):
+    session_id: str
+    args: list[str]
+    timeout: int = 30
+
+
+@app.post("/browser/run")
+async def browser_run(req: BrowserRunRequest) -> dict:
+    return await _browser.run(req.session_id, req.args, timeout=req.timeout)
+
+
+class BrowserScreenshotRequest(BaseModel):
+    session_id: str
+    timeout: int = 45
+
+
+@app.post("/browser/screenshot")
+async def browser_screenshot(req: BrowserScreenshotRequest) -> dict:
+    return await _browser.screenshot(req.session_id, timeout=req.timeout)
+
+
+class BrowserCloseRequest(BaseModel):
+    session_id: str
+
+
+@app.post("/browser/close")
+async def browser_close(req: BrowserCloseRequest) -> dict:
+    await _browser.close_session(req.session_id)
+    return {"ok": True}
+
+
+@app.websocket("/browser/stream/{session_id}")
+async def browser_stream(websocket: WebSocket, session_id: str):
+    """Bridge cortex's WS panel to this session's agent-browser live-stream
+    server. That server binds 127.0.0.1 inside THIS container -- only
+    reachable from a process sharing this container's network namespace,
+    which is exactly what this handler is, so it fetches the port and
+    connects to it directly rather than trusting a port handed in from
+    outside."""
+    if not _browser._SESSION_RE.match(session_id):
+        await websocket.close(code=4400)
+        return
+    await websocket.accept()
+
+    result = await _browser.stream_port(session_id)
+    port = result.get("port")
+    if not port:
+        await websocket.close(code=4404)
+        return
+
+    upstream_url = f"ws://127.0.0.1:{port}"
+    try:
+        async with websockets.connect(upstream_url) as upstream:
+            async def pump_up():
+                async for msg in upstream:
+                    if isinstance(msg, bytes):
+                        await websocket.send_bytes(msg)
+                    else:
+                        await websocket.send_text(msg)
+
+            async def pump_down():
+                while True:
+                    msg = await websocket.receive()
+                    key = "bytes" if msg.get("bytes") is not None else "text"
+                    await upstream.send(msg[key])
+
+            done, pending = await asyncio.wait(
+                [asyncio.ensure_future(pump_up()),
+                 asyncio.ensure_future(pump_down())],
+                return_when=asyncio.FIRST_COMPLETED,
+            )
+            for t in pending:
+                t.cancel()
+    except (WebSocketDisconnect, ConnectionError, OSError):
+        pass
+    except Exception:
+        pass

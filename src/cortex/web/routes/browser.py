@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import os
 import re
 
 import websockets
@@ -11,8 +12,11 @@ from fastapi.responses import HTMLResponse
 from cortex.browser.control import take, release, is_held
 from cortex.browser.session import (ensure_stream, BrowserError,
                                     mouse_click_at, keyboard_type, press_key)
+from cortex.real_browser import is_real as _is_real_browser
 from cortex.web.components import icon
 from cortex.web.routes.deps import require_user
+
+_SANDBOX_URL = os.environ.get("SANDBOX_URL", "http://sandbox:8104")
 
 # Flag-injection guard: session IDs are used in CLI args, so reject any
 # value that could be read as a flag (leading '-') or contain shell chars.
@@ -52,19 +56,33 @@ def make_router():
             return
         await websocket.accept()
 
-        try:
-            status = await ensure_stream(session_id)
-            port = status.get("port") or status.get("streamPort")
-            if not port:
-                await websocket.send_text(json.dumps({"error": "no stream port"}))
+        if _is_real_browser(session_id):
+            # Real-browser mode: agent-browser and its stream server both
+            # run locally in this container (see cortex.browser.session's
+            # module docstring for why this path can't move to sandbox),
+            # so the port ensure_stream returns is reachable at 127.0.0.1
+            # right here.
+            try:
+                status = await ensure_stream(session_id)
+                port = status.get("port") or status.get("streamPort")
+                if not port:
+                    await websocket.send_text(json.dumps({"error": "no stream port"}))
+                    await websocket.close()
+                    return
+            except BrowserError as e:
+                await websocket.send_text(json.dumps({"error": str(e)}))
                 await websocket.close()
                 return
-        except BrowserError as e:
-            await websocket.send_text(json.dumps({"error": str(e)}))
-            await websocket.close()
-            return
+            upstream_url = f"ws://127.0.0.1:{port}"
+        else:
+            # Isolated mode: agent-browser and its stream server run inside
+            # `sandbox`, not here -- connect to sandbox_service's own bridge
+            # endpoint, which resolves the (sandbox-local) port and pipes
+            # bytes on our behalf. See sandbox_service/__init__.py's
+            # /browser/stream/{session_id} route.
+            upstream_url = _SANDBOX_URL.replace("http://", "ws://").replace("https://", "wss://")
+            upstream_url = f"{upstream_url}/browser/stream/{session_id}"
 
-        upstream_url = f"ws://127.0.0.1:{port}"
         try:
             async with websockets.connect(upstream_url) as upstream:
                 async def pump_up():
