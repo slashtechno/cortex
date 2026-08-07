@@ -972,6 +972,9 @@ TOOLS: list[ToolSpec] = [
                     "here. A click that opens a new tab isn't followed automatically; use "
                     "browser_tabs/browser_switch_tab if the page looks unchanged afterward.",
         capability="browser",
+        guideline="A cookie-consent banner, login wall, or other dismissible overlay blocking the "
+                  "content is not a reason to give up -- click through it (browser_read's snapshot "
+                  "shows its buttons/refs) before concluding a page can't be read.",
     ),
     ToolSpec(
         fn=_browser_tabs, name="browser_tabs",

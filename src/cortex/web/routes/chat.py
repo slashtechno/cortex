@@ -98,27 +98,35 @@ def make_router():
             "ask": "Ask — workspace + browser, proxy enforced, approval required",
             "dangerous": "Dangerous — direct internet, unrestricted tools",
         }.get(current_mode, "")
-        return f"""<div id="mode-pill" class="mode-pill">
-            <form hx-post="/chat/mode" hx-target="#mode-pill" hx-swap="outerHTML" style="display:contents">
-                <input type="hidden" name="mode" value="basic">
-                <button type="button" class="{basic_on}" onclick="this.closest('form').requestSubmit()">
-                    {icon('lock')}<span class="lbl"> Basic</span>
-                </button>
-            </form>
-            <form hx-post="/chat/mode" hx-target="#mode-pill" hx-swap="outerHTML" style="display:contents">
-                <input type="hidden" name="mode" value="ask">
-                <button type="button" class="{ask_on}" onclick="this.closest('form').requestSubmit()">
-                    {icon('globe')}<span class="lbl"> Ask</span>
-                </button>
-            </form>
-            <form hx-post="/chat/mode" hx-target="#mode-pill" hx-swap="outerHTML" style="display:contents">
-                <input type="hidden" name="mode" value="dangerous">
-                <button type="button" class="{dangerous_on}" onclick="this.closest('form').requestSubmit()">
-                    {icon('robot')}<span class="lbl"> Dangerous</span>
-                </button>
-            </form>
-        </div>
-        <div class="mode-hint">{hint}</div>"""
+        # id lives on the outer wrapper, not the flex-row .mode-pill div, so
+        # hx-target="#mode-pill" swaps the hint along with the pill instead
+        # of leaving the previous hint behind as an orphaned sibling (which
+        # is what happened when the id and .mode-pill were the same element
+        # -- outerHTML only replaces the targeted node, so every mode change
+        # added a new .mode-hint next to the untouched old one).
+        return f"""<div id="mode-pill">
+            <div class="mode-pill">
+                <form hx-post="/chat/mode" hx-target="#mode-pill" hx-swap="outerHTML" style="display:contents">
+                    <input type="hidden" name="mode" value="basic">
+                    <button type="button" class="{basic_on}" onclick="this.closest('form').requestSubmit()">
+                        {icon('lock')}<span class="lbl"> Basic</span>
+                    </button>
+                </form>
+                <form hx-post="/chat/mode" hx-target="#mode-pill" hx-swap="outerHTML" style="display:contents">
+                    <input type="hidden" name="mode" value="ask">
+                    <button type="button" class="{ask_on}" onclick="this.closest('form').requestSubmit()">
+                        {icon('globe')}<span class="lbl"> Ask</span>
+                    </button>
+                </form>
+                <form hx-post="/chat/mode" hx-target="#mode-pill" hx-swap="outerHTML" style="display:contents">
+                    <input type="hidden" name="mode" value="dangerous">
+                    <button type="button" class="{dangerous_on}" onclick="this.closest('form').requestSubmit()">
+                        {icon('robot')}<span class="lbl"> Dangerous</span>
+                    </button>
+                </form>
+            </div>
+            <div class="mode-hint">{hint}</div>
+        </div>"""
 
     def _real_browser_toggle_html(session_id: str) -> str:
         """Real-browser toggle -- off by default, explicit opt-in per
