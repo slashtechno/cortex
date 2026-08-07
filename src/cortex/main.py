@@ -27,12 +27,16 @@ from cortex.scheduler.ledger import record_task
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Start background tasks on startup, clean up on shutdown."""
-    # Initialize auth
-    password = os.environ.get("CORTEX_PASSWORD", "")
-    effective, was_generated = auth_init(password if password else None)
+    # Initialize auth. CORTEX_PASSWORD_OVERRIDE is optional and only meant for
+    # forcing a known password back in (e.g. locked out, or provisioning a
+    # fresh deploy) -- when set, it wins over whatever's stored in
+    # data/auth.json (including a password set via Settings -> Password) on
+    # every single startup. Leave it unset so a UI-changed password sticks.
+    override = os.environ.get("CORTEX_PASSWORD_OVERRIDE", "")
+    effective, was_generated = auth_init(override if override else None)
     if was_generated:
         print(f"[cortex] Generated admin password: {effective}", file=sys.stderr)
-        print(f"[cortex] Set CORTEX_PASSWORD in .env to use a custom password.", file=sys.stderr)
+        print(f"[cortex] Set CORTEX_PASSWORD_OVERRIDE in .env to force a specific password.", file=sys.stderr)
 
     # Register this process's kernel admin token before serving any request —
     # see kernel_client.py's module docstring for why the ordering matters.

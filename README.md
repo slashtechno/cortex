@@ -12,7 +12,7 @@ cp .env.example .env
 docker compose up -d
 ```
 
-Open http://localhost:18789, log in with the admin password (`docker compose logs cortex 2>&1 | grep "admin password"` if you didn't set `CORTEX_PASSWORD`), then add your Ollama Cloud token under **Settings → Vault** as `OLLAMA_TOKEN`. The agent reads it from the vault at call time, not from `.env`.
+Open http://localhost:18789, log in with the admin password (`docker compose logs cortex 2>&1 | grep "admin password"` — a random one is generated on first boot), then add your Ollama Cloud token under **Settings → Vault** as `OLLAMA_TOKEN`. The agent reads it from the vault at call time, not from `.env`. Change the admin password anytime from **Settings → Password** — see [OPERATIONS.md](./OPERATIONS.md#environment-variables-env) if you need to force a specific password via `.env` instead.
 
 `scripts/bootstrap.sh` does the above in one step.
 

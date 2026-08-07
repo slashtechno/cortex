@@ -103,7 +103,7 @@ def init(password: str | None = None) -> tuple[str, bool]:
     elif auth.get("_generated_password"):
         password = auth["_generated_password"]
     else:
-        password = "(set via CORTEX_PASSWORD env var)"
+        password = "(set via Settings -> Password, or CORTEX_PASSWORD_OVERRIDE env var)"
 
     _save_auth(auth)
     return password, was_generated
