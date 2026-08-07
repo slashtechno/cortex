@@ -841,6 +841,21 @@ class AgentLoop:
 
         except (Exception, asyncio.CancelledError) as e:
             err_msg = f"Agent error: {e}"
+            # A steer queued while this run was mid-tool never gets consumed
+            # if the run dies before its next "did a tool just finish" check
+            # (agent/__init__.py's get_steer call) -- it would otherwise sit
+            # forever in steering.py's in-memory queue with nothing left to
+            # drain it. Surface it as a persisted event instead of losing the
+            # user's text silently (see chat.py's chat_send: it's shown
+            # live in the response, but never written to the checkpoint).
+            from cortex.steering import get_steer
+            while (lost := get_steer(session_id)) is not None:
+                lost_text = lost if isinstance(lost, str) else "(message with attachment)"
+                append_session_event(user, session_id, {
+                    "role": "error",
+                    "content": f"Your message wasn't delivered -- the run failed first: \"{lost_text[:200]}\". Please resend it.",
+                    "ts": datetime.now(timezone.utc).isoformat(),
+                })
             append_session_event(user, session_id, {
                 "role": "error",
                 "content": err_msg,
