@@ -657,7 +657,24 @@ async def _browser_read() -> str:
     try:
         text = await read(get_current_session())
     except Exception as e:
+        msg = str(e)
+        if "timed out" in msg:
+            return (
+                "Warning: reading the page timed out -- a snapshot walks the "
+                "accessibility tree, which can be slower to settle than what's "
+                "already visibly painted. Try browser_screenshot to see the page "
+                "now, or retry browser_read after a moment."
+            )
         return f"Error: {e}"
+    if not text.strip() or text.strip() == "(empty page)":
+        # A blank/empty snapshot doesn't mean an empty page -- confirmed live
+        # on a page still settling after a slow navigation: browser_read kept
+        # returning "(empty page)" while browser_screenshot, hitting the same
+        # session, showed a fully visible cookie-consent banner. Don't let
+        # the model treat this as "there's nothing here."
+        return ("(empty page) -- this can mean the accessibility tree isn't ready yet, "
+                "not that the page is actually blank. Cross-check with browser_screenshot "
+                "before concluding there's nothing to interact with.")
     return text[:_MAX_TOOL_OUTPUT]
 
 
