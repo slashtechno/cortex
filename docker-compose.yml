@@ -54,6 +54,13 @@ services:
     build: .
     networks: [internal, core]
     ports: ["0.0.0.0:18789:18789"]
+    # host.docker.internal already resolves on Docker Desktop/OrbStack by
+    # default; this makes it work on plain Linux too. Only needed for
+    # real-browser mode (see cortex.real_browser) attaching to a browser
+    # running on the host -- everything else in Cortex never talks to the
+    # host directly.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     volumes:
       - ./data:/app/data
       - cortex_skills_active:/app/data/skills/active:ro
@@ -62,13 +69,14 @@ services:
     environment:
       CORTEX_DATA_DIR: /app/data
       CORTEX_PASSWORD: ${CORTEX_PASSWORD}
-      # Proxy: every tier's traffic is routed through kernel so it can see
-      # (and, for the dangerous tier, unconditionally allow) egress per
-      # session -- nothing unsets these; that would blind kernel to
-      # dangerous-tier traffic entirely, reintroducing the session-collapse
-      # bug these vars exist to avoid. See agent/__init__.py's _build_model
-      # and browser/session.py for how requests carry their real session id
-      # through this proxy.
+      # Proxy: the isolated sandboxed browser's traffic routes through kernel
+      # so it can see (and, for the dangerous tier, unconditionally allow)
+      # egress per session -- see browser/session.py for how requests carry
+      # their real session id through this proxy. Model inference does NOT
+      # use these (agent/__init__.py's _get_inference_http_client explicitly
+      # bypasses them, trust_env=False) -- see ARCHITECTURE.md's "Trust
+      # boundary" section for why that split is safe. Don't unset these
+      # container-wide; the browser still needs them.
       HTTPS_PROXY: http://kernel:8102
       HTTP_PROXY: http://kernel:8102
       NO_PROXY: kernel,sandbox,localhost,127.0.0.1

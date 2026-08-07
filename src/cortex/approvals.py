@@ -12,13 +12,23 @@ basic mode can't reach unsafe tools at all, and dangerous mode is already
 full trust with no per-call friction (see mode.py's tier vocabulary).
 
 Two grant shapes, both surfaced on the same banner:
-    - approve_once: covers exactly the next call to that capability, then
-      reverts to pending on the call after. For "let me see what this one
-      command does before deciding" or per-call-only workflows.
+    - approve_once: covers exactly the one pending call the human clicked
+      "Allow once" on -- bound to that call's exact (capability, detail)
+      pair, not just the capability. If a replayed turn reissues a
+      *different* call under the same capability (different args), the
+      grant does not match and the new call goes back to pending instead of
+      silently running on someone else's approval. This matters because
+      approval resumes by replaying the whole turn (see chat.py's
+      _resume_if_blocked_html), not by resuming execution at the exact
+      paused call -- the model is free to reformulate the call on replay,
+      and a capability-only grant would have approved whatever it came up
+      with instead of what the human actually saw.
     - approve (session): covers every future call to that capability for
       the rest of the session -- "ask once", not "ask every call". Meant
       for the common "yes, let it use the browser/shell this session" case.
-      revoke() undoes this mid-session without needing a new session.
+      revoke() undoes this mid-session without needing a new session. This
+      one is intentionally capability-scoped, not call-scoped -- it's a
+      broader trust grant by design.
 """
 
 from __future__ import annotations
@@ -59,9 +69,12 @@ def is_approved(session_id: str, capability: str) -> bool:
     return capability in data.get(session_id, {}).get("approved", [])
 
 
-def consume_once(session_id: str, capability: str) -> bool:
-    """If a one-time grant is queued for this capability, use it up and
-    return True. Returns False (and leaves state untouched) otherwise.
+def consume_once(session_id: str, capability: str, detail: str = "") -> bool:
+    """If a one-time grant is queued for this exact (capability, detail)
+    call, use it up and return True. Returns False (and leaves state
+    untouched) otherwise -- including when a grant exists for the same
+    capability but different detail, which sends a reformulated replay call
+    back to pending rather than letting it ride on someone else's approval.
 
     The grant is single-use by construction: the next call after this one
     finds nothing queued and falls back to a fresh pending request, unlike
@@ -70,33 +83,46 @@ def consume_once(session_id: str, capability: str) -> bool:
     data = _load()
     session = data.setdefault(session_id, {"approved": [], "pending": [], "once": []})
     once = session.setdefault("once", [])
-    if capability not in once:
-        return False
-    once.remove(capability)
-    _save(data)
-    return True
+    for i, grant in enumerate(once):
+        if grant["capability"] == capability and grant["detail"] == detail:
+            once.pop(i)
+            _save(data)
+            return True
+    return False
 
 
-def request(session_id: str, capability: str, detail: str = "") -> str:
+def request(session_id: str, capability: str, detail: str = "", note: str = "") -> str:
     """Queue a one-time approval request for a capability.
 
+    `detail` is the exact call (see cortex.tools.spec.format_call) and is
+    the match key once-grants bind to -- consume_once()/approve_once() key
+    off (capability, detail) exactly, so it must stay identical to what
+    gate_check()/risk_check() will pass on the next attempt. `note` is
+    purely for display (e.g. risk_check's classifier reason) and is never
+    matched against -- it must NOT be folded into `detail`, or a grant
+    approved against "detail+note" would never match a later call that only
+    ever passes the bare `detail`.
+
     Returns the pending request's id, or "" if the capability is already
-    approved (nothing to ask). Calling this again while a request for the
-    same capability is already pending returns the existing id rather than
-    duplicating the banner entry.
+    approved (nothing to ask). Calling this again for the same (capability,
+    detail) pair while it's already pending returns the existing id rather
+    than duplicating the banner entry -- but a different detail under the
+    same capability gets its own separate pending entry, since it's a
+    different call the human hasn't seen yet.
     """
     data = _load()
     session = data.setdefault(session_id, {"approved": [], "pending": []})
     if capability in session["approved"]:
         return ""
     for p in session["pending"]:
-        if p["capability"] == capability:
+        if p["capability"] == capability and p["detail"] == detail:
             return p["id"]
     req_id = uuid.uuid4().hex[:12]
     session["pending"].append({
         "id": req_id,
         "capability": capability,
         "detail": detail,
+        "note": note,
         "requested_at": time.time(),
     })
     _save(data)
@@ -122,27 +148,31 @@ def approve(session_id: str, capability: str) -> None:
     _save(data)
 
 
-def approve_once(session_id: str, capability: str) -> None:
-    """Grant a single-use approval for a capability's next call only.
+def approve_once(session_id: str, req_id: str) -> None:
+    """Grant single-use approval for exactly the pending request `req_id`.
 
-    Clears any pending request for it (same as approve()) but queues the
-    grant in "once" rather than "approved" -- consume_once() removes it
-    again the moment it's used, so a second call goes back to pending.
+    Looks up that request's (capability, detail) and queues a grant bound
+    to that exact pair -- consume_once() only matches this specific call,
+    not any other call under the same capability. No-op if req_id isn't
+    found (already resolved or expired).
     """
     data = _load()
     session = data.setdefault(session_id, {"approved": [], "pending": [], "once": []})
+    match = next((p for p in session["pending"] if p["id"] == req_id), None)
+    if match is None:
+        return
     once = session.setdefault("once", [])
-    if capability not in once:
-        once.append(capability)
-    session["pending"] = [p for p in session["pending"] if p["capability"] != capability]
+    once.append({"capability": match["capability"], "detail": match["detail"]})
+    session["pending"] = [p for p in session["pending"] if p["id"] != req_id]
     _save(data)
 
 
-def deny(session_id: str, capability: str) -> None:
-    """Deny a capability -- clears the pending request without approving it."""
+def deny(session_id: str, req_id: str) -> None:
+    """Deny exactly the pending request `req_id`, leaving any other pending
+    calls (even under the same capability) untouched."""
     data = _load()
     session = data.setdefault(session_id, {"approved": [], "pending": []})
-    session["pending"] = [p for p in session["pending"] if p["capability"] != capability]
+    session["pending"] = [p for p in session["pending"] if p["id"] != req_id]
     _save(data)
 
 

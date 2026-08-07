@@ -18,10 +18,10 @@ from cortex.agent.tools import ToolSpec
 TOOLS = [
     ToolSpec(fn=_my_tool, name="my_tool",
              summary="One-liner.", description="Args: arg (type): desc",
-             permission="basic")
+             capability=None)
 ]
 ```
-`fn`, `name`, `summary`, `description` required. `permission` (`"basic"` | `"ask"` | `"dangerous"`) defaults to `"basic"`. Use `async def` for I/O.
+`fn`, `name`, `summary`, `description` required. `capability` (`None` | a bucket name string) defaults to `None`. `None` means safe -- available in every mode, no approval needed. A string means unsafe -- unavailable in basic mode, gated per-call behind that approval bucket in ask mode (see `cortex.tools.spec`'s module docstring), ungated in dangerous mode. Use `async def` for I/O.
 
 **Skill guidance** — `SKILL.md`: plain markdown injected into the system prompt. Declare config in YAML frontmatter; read with `get_config("skill_name", "key")`.
 

@@ -49,6 +49,13 @@ _current_session: contextvars.ContextVar[str] = contextvars.ContextVar(
 _current_model: contextvars.ContextVar[str] = contextvars.ContextVar(
     "cortex_current_model", default=""
 )
+# The user's message text driving the current turn -- set once per turn in
+# _process_message, read by risk_check() as context for the classifier (see
+# cortex.classifier). Not the full conversation history, deliberately: see
+# risk_check()'s docstring for why more context isn't used here.
+_current_goal: contextvars.ContextVar[str] = contextvars.ContextVar(
+    "cortex_current_goal", default=""
+)
 # The authenticated user driving the current agent turn -- the real value is
 # always the literal string "user" (get_user() in web/routes/deps.py; this
 # app has no multi-user support), NOT "default". "default" is a distinct,
@@ -117,6 +124,19 @@ def get_current_model() -> str:
     return _current_model.get()
 
 
+def set_current_goal(text: str):
+    """Bind the current turn's user message. Set once per turn in
+    _process_message; read by risk_check() to give the classifier context
+    for judging a pending action."""
+    return _current_goal.set(text)
+
+
+def get_current_goal() -> str:
+    """Return the user message driving the current agent turn, or "" if
+    no turn is active."""
+    return _current_goal.get()
+
+
 @dataclass(frozen=True)
 class ToolSpec:
     """Self-describing tool manifest exported at the definition site."""
@@ -169,12 +189,59 @@ def gate_check(capability: str, detail: str = "") -> str | None:
         return None
     if approvals.is_approved(session_id, capability):
         return None
-    if approvals.consume_once(session_id, capability):
+    if approvals.consume_once(session_id, capability, detail):
         return None
     approvals.request(session_id, capability, detail)
     return (f"Waiting for the user to approve '{capability}' access (see the banner in their chat "
             "UI). Tell the user you're waiting for their approval, then stop — don't retry until "
             "they've responded.")
+
+
+async def risk_check(capability: str, detail: str) -> str | None:
+    """None if `capability`'s pending call may run right now, else a
+    message to return to the model instead of running it.
+
+    Distinct from gate_check() and runs *in addition to* it, not instead:
+    gate_check answers "may this session use this capability at all"
+    (session-scoped, ask-mode-only, capability-level trust). This answers
+    "does this one specific call look risky enough that a human should see
+    it before it runs" (call-scoped, runs in dangerous mode too, no
+    session-long trust escape hatch -- every flagged call gets a fresh
+    approval, on purpose, since accumulating trust here is exactly the
+    habituation problem this exists to avoid).
+
+    Two fixed rules, no config matrix (see cortex.real_browser and
+    cortex.classifier's docstrings for why): the isolated sandboxed browser
+    is never checked here (kernel's egress proxy already contains it --
+    see ARCHITECTURE.md's trust boundary section -- so this would only add
+    latency, not safety); the real/CDP-attached browser is always checked,
+    in every mode, because CDP-attach bypasses kernel's proxy entirely and
+    has no other structural containment (a deliberate, informed choice --
+    not an oversight). Every other unsafe capability is checked only in
+    dangerous mode, where gate_check() itself is a no-op by design.
+    """
+    from cortex.mode import get_mode
+    from cortex import approvals, real_browser, classifier
+
+    session_id = get_current_session()
+    if capability == "browser":
+        if not real_browser.is_real(session_id):
+            return None
+    elif get_mode(session_id) != "dangerous":
+        return None
+
+    risk_capability = f"risk:{capability}"
+    if approvals.consume_once(session_id, risk_capability, detail):
+        return None
+
+    flagged, reason = await classifier.classify(get_current_goal(), detail)
+    if not flagged:
+        return None
+
+    approvals.request(session_id, risk_capability, detail, note=f"Flagged as risky: {reason}")
+    return (f"Waiting for the user to approve this specific action, flagged as risky "
+            f"({reason}) -- see the banner in their chat UI. Tell the user you're "
+            "waiting for their approval, then stop -- don't retry until they've responded.")
 
 
 def _build_tool(spec: ToolSpec) -> StructuredTool:
@@ -195,7 +262,11 @@ def _build_tool(spec: ToolSpec) -> StructuredTool:
         capability = spec.capability
 
         async def _gated(**kwargs):
-            msg = gate_check(capability, format_call(spec.name, kwargs))
+            detail = format_call(spec.name, kwargs)
+            msg = gate_check(capability, detail)
+            if msg is not None:
+                return msg
+            msg = await risk_check(capability, detail)
             if msg is not None:
                 return msg
             return await spec.fn(**kwargs) if is_async else spec.fn(**kwargs)

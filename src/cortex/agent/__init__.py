@@ -36,7 +36,7 @@ from cortex.memory import (
     touch_session,
 )
 from cortex.agent.checkpointer import JsonCheckpointer
-from cortex.tools.spec import ToolSpec, set_current_session, set_current_model, set_current_user
+from cortex.tools.spec import ToolSpec, set_current_session, set_current_model, set_current_user, set_current_goal
 from cortex.agent.tools import get_builtin_specs, get_builtin_tools
 from cortex.agent.mcp import load_mcp_tools
 # Imported lazily inside _process_message, not at module level: cortex.skills.registry
@@ -99,7 +99,13 @@ def _get_api_key() -> str:
     """Fetch OLLAMA_TOKEN from the vault API at call time, authorized as the
     agent-core built-in caller (see BUILTIN_SECRET_ALLOWLIST in
     kernel_service/app.py). No env-var fallback -- see cortex.vault's
-    docstring for why that was removed."""
+    docstring for why that was removed.
+
+    Used specifically for calls that always hit ollama.com regardless of
+    the configured [model] base_url (list_ollama_models, get_model_context_length's
+    catalog lookups) -- see _resolve_model_api_key for the base_url-aware
+    resolver _build_model actually uses for inference calls.
+    """
     try:
         resp = httpx.get(
             "http://kernel:8103/vault",
@@ -114,6 +120,55 @@ def _get_api_key() -> str:
     except Exception:
         pass
     return ""
+
+
+def is_ollama_cloud(base_url: str) -> bool:
+    """True if base_url's host is exactly ollama.com or a subdomain of it.
+
+    Hostname-exact, not substring -- "ollama.com" in base_url would also
+    match an attacker-registered host like "ollama.com.evil.net" or
+    "notollama.com.example.com", which would route the real OLLAMA_TOKEN
+    vault credential to a domain that isn't actually Ollama Cloud. Shared
+    by _resolve_model_api_key below and cortex.web.routes.settings (which
+    makes the same "is this Ollama Cloud" decision for the UI and for
+    picking which vault secret name to write to on save)."""
+    from urllib.parse import urlparse
+    host = (urlparse(base_url).hostname or "").lower().rstrip(".")
+    return host == "ollama.com" or host.endswith(".ollama.com")
+
+
+def _resolve_model_api_key(base_url: str) -> str:
+    """API key for the *configured* [model] provider, which may not be
+    Ollama Cloud -- Cortex is meant to work with any OpenAI-compatible
+    endpoint (see config.toml's [model] block), not just ollama.com.
+
+    ollama.com keeps using the real OLLAMA_TOKEN vault secret (_get_api_key).
+    Any other base_url uses the MODEL_API_KEY vault secret if the user has
+    set one (Settings -> Model -> API Key), or a harmless placeholder if
+    not -- most self-hosted/local OpenAI-compatible servers (e.g. local
+    Ollama) don't check auth at all, and the OpenAI client library requires
+    *some* non-empty string regardless.
+
+    cortex.classifier._resolve_api_key mirrors this shape for the same
+    reason (its model config is independently swappable) but authorizes
+    separately since it's a different builtin caller.
+    """
+    if is_ollama_cloud(base_url):
+        return _get_api_key()
+    try:
+        resp = httpx.get(
+            "http://kernel:8103/vault",
+            params={"name": "MODEL_API_KEY", "builtin": "agent_core"},
+            headers=kernel_client.admin_headers(),
+            timeout=10,
+        )
+        if resp.status_code == 200:
+            val = resp.json().get("value")
+            if val:
+                return val
+    except Exception:
+        pass
+    return "unused"
 
 
 # Model families that support reasoning/thinking. Capability metadata derived
@@ -298,37 +353,40 @@ def output_token_tiers(context_length: int | None) -> list[int]:
     return base
 
 
-_KERNEL_PROXY_URL = "http://kernel:8102"
+# Inference never routes through kernel's proxy, unconditionally -- not
+# because cortex is broadly trusted, but because [model]/[classifier]
+# base_url is a fixed, admin-configured endpoint, never an agent-chosen or
+# attacker-influenced URL the way browser_open(url) is. Kernel's proxy
+# exists to gate egress to destinations an agent (possibly steered by
+# adversarial content) picks per-call -- inference was never that, so
+# routing it through kernel bought mode-tier enforcement it never actually
+# needed, at the cost of breaking any endpoint kernel's CONNECT-only proxy
+# can't reach (confirmed: a local Ollama endpoint gets "400 Only CONNECT is
+# supported" back).
+#
+# This is NOT "cortex is exempt from kernel's proxy in general" -- the
+# isolated sandboxed browser (browser_open/click/etc., distinct from
+# real_browser mode) still routes through kernel via browser/session.py's
+# loopback relay, because unlike inference, the URLs it visits ARE
+# agent-chosen and can be attacker-influenced. See FUTURE.md's "move the
+# browser into sandbox" section: dropping cortex's HTTPS_PROXY/HTTP_PROXY
+# entirely is only safe once that migration happens too -- doing it now
+# would silently ungate the one cortex-resident tool that still needs it.
+#
+# One shared client for the whole process (not per-session): with no
+# kernel routing, there's no session identity to stamp via X-Session-Id
+# anymore, so there's nothing session-scoped left to cache or tear down.
+_http_client: httpx.AsyncClient | None = None
 
-# One httpx.AsyncClient per session, reused across turns rather than built
-# fresh each time. ChatOpenAI takes ownership-by-reference of whatever client
-# it's handed (it never closes a caller-supplied http_async_client), so a
-# per-turn client would leak its connection pool to the GC forever on a
-# long-running server -- this cache is what actually closes them, via
-# close_session_http_client() below (called from session teardown).
-_session_http_clients: dict[str, httpx.AsyncClient] = {}
 
-
-def _get_session_http_client(session_id: str) -> httpx.AsyncClient:
-    client = _session_http_clients.get(session_id)
-    if client is None:
-        client = httpx.AsyncClient(
-            proxy=httpx.Proxy(url=_KERNEL_PROXY_URL, headers={"X-Session-Id": session_id}),
-        )
-        _session_http_clients[session_id] = client
-    return client
-
-
-async def close_session_http_client(session_id: str) -> None:
-    """Close a session's cached httpx client (best-effort teardown).
-
-    Called from session-delete paths. ChatOpenAI never closes a
-    caller-supplied http_async_client, so we must close it ourselves
-    to avoid leaking connection pools on a long-running server.
-    """
-    client = _session_http_clients.pop(session_id, None)
-    if client is not None:
-        await client.aclose()
+def _get_inference_http_client() -> httpx.AsyncClient:
+    global _http_client
+    if _http_client is None:
+        # trust_env=False: httpx defaults to honoring HTTP_PROXY/HTTPS_PROXY
+        # from the environment even with no explicit proxy= given here, and
+        # the container always has those set to kernel (docker-compose.yml).
+        _http_client = httpx.AsyncClient(trust_env=False)
+    return _http_client
 
 
 def _build_model(model_override: str | None = None, session_id: str = "", user: str = "default") -> ChatOpenAI:
@@ -339,13 +397,10 @@ def _build_model(model_override: str | None = None, session_id: str = "", user: 
     OpenAI-compatible endpoint via reasoning_effort + extra_body.thinking.type,
     but only for models that support reasoning (see _supports_thinking).
 
-    session_id, when given, is stamped onto every outbound request as
-    X-Session-Id via an explicit httpx client pointed at kernel's CONNECT
-    proxy -- without this, ChatOpenAI builds its own httpx client internally
-    from openai_api_base with no custom headers, so kernel's egress proxy
-    can never see which session a request belongs to and every request
-    collapses into its "default" bucket (confirmed empirically: kernel logs
-    session=default regardless of the session actually driving the turn).
+    Inference always uses the shared, unproxied client (_get_inference_http_client)
+    regardless of base_url -- see that function's docstring for why routing
+    inference through kernel was never actually buying mode-tier enforcement,
+    unlike the isolated browser tools which still do route through kernel.
     """
     cfg = (load_config() or {}).get("model", {}) or {}
     model = model_override or cfg.get("name") or "deepseek-v4-flash"
@@ -364,19 +419,17 @@ def _build_model(model_override: str | None = None, session_id: str = "", user: 
         extra_body["reasoning_effort"] = effort_map.get(thinking, "high")
         extra_body["thinking"] = {"type": "disabled" if thinking == "off" else "enabled"}
 
-    http_client = _get_session_http_client(session_id) if session_id else None
-
     return ChatOpenAI(
         model=model,
         openai_api_base=base_url,
-        openai_api_key=_get_api_key(),
+        openai_api_key=_resolve_model_api_key(base_url),
         temperature=1.0,
         max_tokens=max_tokens,
         # Forwarded as the OpenAI client's extra_body (merged into the request
         # body at the top level). Kept inside extra_body so Ollama's "max"/"none"
         # values aren't rejected by client-side validation.
         extra_body=extra_body,
-        http_async_client=http_client,
+        http_async_client=_get_inference_http_client(),
     )
 
 
@@ -657,6 +710,7 @@ class AgentLoop:
         # constant (see set_current_user's docstring for why "default" was
         # a silent bug here).
         set_current_session(session_id)
+        set_current_goal(content)
         set_current_user(user)
 
         # Mark task as running in the ledger (if this run was recorded)
@@ -732,6 +786,7 @@ class AgentLoop:
                     # A queued steer interrupted this turn after its current
                     # tool finished — start a new turn with the steer text.
                     current_text = payload
+                    set_current_goal(current_text)
                     continue
 
                 final_output = payload

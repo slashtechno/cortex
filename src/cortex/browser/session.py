@@ -11,6 +11,35 @@ This is a real subprocess boundary to an external CLI whose exact flag
 behavior can only be fully verified against a running container (Chrome +
 daemon). Errors from the CLI are surfaced verbatim rather than swallowed, so
 a flag mismatch fails loudly and diagnosably instead of silently no-op'ing.
+
+Real-browser sessions (cortex.real_browser.is_real() -- an explicit
+per-session opt-in, never auto-detected) skip all of the above: instead of
+`--session`, `_run` passes `--cdp <host>:<port>` so agent-browser attaches
+to a Brave instance the user launched themselves on the host (via
+`--remote-debugging-port`), rather than spawning its own isolated Chromium.
+That instance's traffic never passes through this container at all -- it's
+the user's real browser, doing real network I/O on the host -- so it also
+never passes through kernel's egress proxy, unlike every other network path
+in Cortex. There is deliberately no domain allowlist or scoped-profile
+containment on this path (a considered choice, not an oversight -- see
+cortex.real_browser's docstring and ARCHITECTURE.md's trust boundary
+section): the risk-gate classifier (cortex.tools.spec.risk_check) plus
+the user actively watching is the whole safeguard. Because it's one real
+browser, not one per cortex session, two sessions with real-browser mode
+on at once share the same tabs/state -- there's no per-session isolation
+here the way the sandboxed browser has.
+
+The exact interaction between `--cdp` and agent-browser's normal `--session`
+daemon-tracking model is unverified against a running install (the CLI's
+docs describe them as separate connection modes, not something used
+together) -- if this needs adjustment once actually exercised, that's
+expected, not a sign the approach is wrong; see this module's own note
+above about flag mismatches failing loud by design.
+
+To inspect the CDP endpoint directly (independent of this module, e.g. to
+debug a `--cdp` connection issue) -- open chrome://inspect/#remote-debugging
+in any Chromium browser and add the target host:port under "Discover
+network targets." See ARCHITECTURE.md's "Real-browser mode" section.
 """
 
 from __future__ import annotations
@@ -142,31 +171,69 @@ def _close_relay(session: str) -> None:
     server.close()
 
 
+def _real_browser_cdp_target() -> str:
+    """host:port of the user's real browser's CDP endpoint, from
+    [real_browser] in config.toml. host.docker.internal resolves to the
+    Docker host from inside the cortex container (Docker Desktop/OrbStack
+    default; on plain Linux this needs an extra_hosts entry -- see
+    docker-compose.yml)."""
+    from cortex.config import load as load_config
+    cfg = (load_config() or {}).get("real_browser", {}) or {}
+    host = os.environ.get("REAL_BROWSER_CDP_HOST", "host.docker.internal")
+    port = int(cfg.get("cdp_port") or 9222)
+    return f"{host}:{port}"
+
+
 async def _run(session: str, *args: str, timeout: int = _DEFAULT_TIMEOUT) -> str:
-    """Shell out to agent-browser with the given args, routing through this
-    session's loopback relay so kernel sees the real session id.
+    """Shell out to agent-browser with the given args.
+
+    Isolated sessions route through this session's loopback relay so kernel
+    sees the real session id (see this module's docstring). Real-browser
+    sessions (cortex.real_browser.is_real()) instead pass --cdp to attach
+    to the user's own already-running Brave -- no relay, no kernel proxy,
+    since that browser's traffic never transits this container at all.
 
     Returns stdout on success. Raises BrowserError on non-zero exit or timeout.
     """
     if not _SESSION_RE.match(session):
         raise BrowserError(f"invalid session id: {session!r}")
-    port = await _ensure_relay(session)
-    env = {
-        **os.environ,
-        "HTTPS_PROXY": f"http://127.0.0.1:{port}",
-        "HTTP_PROXY": f"http://127.0.0.1:{port}",
-        # The container-wide NO_PROXY includes 127.0.0.1 (for the app's own
-        # traffic) -- inherited verbatim it would make the browser bypass
-        # this relay entirely. Confirmed by checking the running container's
-        # env before writing this.
-        "NO_PROXY": "",
-        "no_proxy": "",
-    }
-    proc = await asyncio.create_subprocess_exec(
-        _BIN, "--session", session, *args,
-        stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
-        env=env,
-    )
+
+    from cortex import real_browser as _real_browser
+    if _real_browser.is_real(session):
+        cdp_target = _real_browser_cdp_target()
+        # The container's HTTPS_PROXY/HTTP_PROXY (kernel's CONNECT proxy, see
+        # docker-compose.yml) is inherited by every subprocess by default --
+        # must be cleared here, or agent-browser's own connection to the CDP
+        # endpoint gets routed through kernel too, which can't reach
+        # host.docker.internal and isn't the point of this path anyway (see
+        # this module's docstring: real-browser traffic is deliberately
+        # outside kernel's proxy, not accidentally so).
+        env = {**os.environ, "HTTPS_PROXY": "", "HTTP_PROXY": "",
+               "NO_PROXY": f"{cdp_target.split(':')[0]},127.0.0.1,localhost",
+               "no_proxy": f"{cdp_target.split(':')[0]},127.0.0.1,localhost"}
+        proc = await asyncio.create_subprocess_exec(
+            _BIN, "--cdp", cdp_target, *args,
+            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
+            env=env,
+        )
+    else:
+        port = await _ensure_relay(session)
+        env = {
+            **os.environ,
+            "HTTPS_PROXY": f"http://127.0.0.1:{port}",
+            "HTTP_PROXY": f"http://127.0.0.1:{port}",
+            # The container-wide NO_PROXY includes 127.0.0.1 (for the app's own
+            # traffic) -- inherited verbatim it would make the browser bypass
+            # this relay entirely. Confirmed by checking the running container's
+            # env before writing this.
+            "NO_PROXY": "",
+            "no_proxy": "",
+        }
+        proc = await asyncio.create_subprocess_exec(
+            _BIN, "--session", session, *args,
+            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
+            env=env,
+        )
     try:
         out, err = await asyncio.wait_for(proc.communicate(), timeout=timeout)
     except asyncio.TimeoutError:

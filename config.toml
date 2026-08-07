@@ -13,6 +13,33 @@ thinking = "high"
 # the model still stops naturally. DeepSeek V4 supports up to 384K output.
 max_tokens = 65536
 
+[real_browser]
+# Port your host browser's --remote-debugging-port is bound to, e.g. launch
+# Brave with:
+#   open -a "Brave Browser" --args --remote-debugging-port=9222
+# before turning on real-browser mode for a session (see the toggle next to
+# the mode pill in /chat). Sessions with it on connect to this one browser
+# via CDP instead of the isolated sandboxed Chromium -- see
+# cortex.real_browser and cortex.browser.session's docstrings for what that
+# does and does NOT protect against.
+cdp_port = 9222
+
+[classifier]
+# Model used by cortex.classifier to judge whether a pending destructive-
+# looking tool call (dangerous mode, or a real-browser action) needs human
+# review before it runs. Independent of [model] on purpose -- this can be
+# small/local/free (default: local Ollama) while the main agent uses
+# something else, and swapping providers later is just editing base_url.
+#
+# For the local-Ollama default to be reachable from inside the cortex
+# container: Ollama binds to 127.0.0.1 only by default, which host-gateway
+# routing (host.docker.internal) can't reach. Run Ollama with
+# OLLAMA_HOST=0.0.0.0 (or restart it with that env var set) so it listens
+# on all interfaces before turning this on.
+name = "gemma4:e2b-mlx"
+base_url = "http://host.docker.internal:11434/v1"
+timeout_s = 20
+
 [auth]
 session_ttl_minutes = 1440
 

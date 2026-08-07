@@ -3,7 +3,7 @@
 from fastapi import Request, Depends
 from fastapi.responses import HTMLResponse, RedirectResponse
 
-from cortex.agent import list_ollama_models, get_model_context_length, output_token_tiers, get_model_capabilities
+from cortex.agent import list_ollama_models, get_model_context_length, output_token_tiers, get_model_capabilities, is_ollama_cloud
 from cortex.auth import verify as verify_password, init as auth_init
 from cortex.config import load as load_config, save as save_config
 from cortex import kernel_client
@@ -53,9 +53,11 @@ def make_router():
         ) or '<tr><td colspan="3" style="text-align:center;color:var(--text-secondary);padding:24px">No secrets stored</td></tr>'
 
         model_name = config.get("model", {}).get("name", "deepseek-v4-flash")
+        model_base_url = config.get("model", {}).get("base_url") or "https://ollama.com/v1"
         model_thinking = config.get("model", {}).get("thinking", "high")
         model_max_tokens = int(config.get("model", {}).get("max_tokens") or 65536)
-        ctx_len = get_model_context_length(model_name)
+        model_is_ollama_cloud = is_ollama_cloud(model_base_url)
+        ctx_len = get_model_context_length(model_name) if model_is_ollama_cloud else None
         token_tiers = output_token_tiers(ctx_len)
         token_opts = "".join(
             f'<option value="{t}"{" selected" if t == model_max_tokens else ""}>{_fmt_token(t)}</option>'
@@ -63,13 +65,23 @@ def make_router():
         )
         ctx_display = f"{ctx_len:,}" if ctx_len else "(unknown)"
 
-        available = list_ollama_models()
+        # The live catalog dropdown only means anything for Ollama Cloud --
+        # any other base_url gets a plain text field instead, since there's
+        # no catalog API to query and showing Ollama Cloud's model list next
+        # to an unrelated endpoint would just be confusing.
+        available = list_ollama_models() if model_is_ollama_cloud else []
         if model_name not in available:
-            available = sorted(set([model_name, *available]))
+            available = sorted(set([model_name, *available])) if model_is_ollama_cloud else [model_name]
         model_opts = "".join(
             model_option(m, m == model_name)
             for m in available
         )
+
+        classifier_cfg = config.get("classifier", {}) or {}
+        classifier_base_url = classifier_cfg.get("base_url") or "http://host.docker.internal:11434/v1"
+        classifier_model = classifier_cfg.get("name") or "gemma4:e2b-mlx"
+        classifier_timeout = int(classifier_cfg.get("timeout_s") or 20)
+        classifier_is_ollama_cloud = is_ollama_cloud(classifier_base_url)
         thinking_opts = "".join(
             f'<option value="{h(v)}"{" selected" if v == model_thinking else ""}>{h(l)}</option>'
             for v, l in [
@@ -92,14 +104,29 @@ def make_router():
                 <div class="card-box" style="max-width:520px;margin:0 auto">
                     <form hx-post="/settings/model" hx-target="body" hx-swap="outerHTML">
                         <div class="form-control">
-                            <label>Provider</label>
-                            <div class="readonly-field">{icon('cloud')} Ollama Cloud · ollama.com</div>
+                            <label>Base URL</label>
+                            <input type="text" name="base_url" value="{h(model_base_url)}"
+                                   placeholder="https://ollama.com/v1">
+                            <p style="font-size:11px;color:var(--text-muted);margin:6px 0 0">
+                                Any OpenAI-compatible endpoint -- Ollama Cloud, a local Ollama
+                                (e.g. http://host.docker.internal:11434/v1), or another provider's
+                                compatible API. {icon('cloud')} {"Ollama Cloud" if model_is_ollama_cloud else "Custom endpoint"}
+                            </p>
+                        </div>
+                        <div class="form-control">
+                            <label>API Key</label>
+                            <input type="password" name="api_key" placeholder="Leave blank to keep unchanged / no auth needed">
+                            <p style="font-size:11px;color:var(--text-muted);margin:6px 0 0">
+                                {"Stored as OLLAMA_TOKEN." if model_is_ollama_cloud else "Stored as MODEL_API_KEY. Most local/self-hosted endpoints don't need one."}
+                                Write-only -- never shown here once saved.
+                            </p>
                         </div>
                         <div class="form-control">
                             <label>Model</label>
-                            <select name="model_name">{model_opts}</select>
+                            {f'<select name="model_name">{model_opts}</select>' if model_is_ollama_cloud else
+                              f'<input type="text" name="model_name" value="{h(model_name)}" placeholder="e.g. gemma4:e2b-mlx">'}
                             <p style="font-size:11px;color:var(--text-muted);margin:6px 0 0">
-                                Live list from your Ollama Cloud account.
+                                {"Live list from your Ollama Cloud account." if model_is_ollama_cloud else "Exact model id/tag as your endpoint expects it."}
                             </p>
                         </div>
                         <div class="form-control">
@@ -118,6 +145,49 @@ def make_router():
                             <select name="max_tokens">{token_opts}</select>
                             <p style="font-size:11px;color:var(--text-muted);margin:6px 0 0">
                                 Output cap per response. Distinct from context window.
+                            </p>
+                        </div>
+                        <button type="submit" class="btn btn-primary">Save</button>
+                    </form>
+                </div>
+            </div>
+            <div class="page-section">
+                <h2>Risk Classifier</h2>
+                <p style="font-size:13px;color:var(--text-secondary);margin:0 0 12px">
+                    Judges whether a pending destructive-looking action (dangerous mode, or a
+                    real-browser action) needs your approval before it runs. Independent of the
+                    main model above on purpose -- this can stay small/local/free while the main
+                    model uses something else entirely. See cortex.classifier's docstring for why
+                    it must never be trusted to auto-approve on its own.
+                </p>
+                <div class="card-box" style="max-width:520px;margin:0 auto">
+                    <form hx-post="/settings/classifier" hx-target="body" hx-swap="outerHTML">
+                        <div class="form-control">
+                            <label>Base URL</label>
+                            <input type="text" name="base_url" value="{h(classifier_base_url)}"
+                                   placeholder="http://host.docker.internal:11434/v1">
+                            <p style="font-size:11px;color:var(--text-muted);margin:6px 0 0">
+                                Any OpenAI-compatible endpoint. {icon('cloud')} {"Ollama Cloud" if classifier_is_ollama_cloud else "Custom endpoint"}
+                            </p>
+                        </div>
+                        <div class="form-control">
+                            <label>API Key</label>
+                            <input type="password" name="api_key" placeholder="Leave blank to keep unchanged / no auth needed">
+                            <p style="font-size:11px;color:var(--text-muted);margin:6px 0 0">
+                                {"Stored as OLLAMA_TOKEN (shared with the main model above)." if classifier_is_ollama_cloud else "Stored as MODEL_API_KEY (shared with the main model above)."}
+                                Write-only -- never shown here once saved.
+                            </p>
+                        </div>
+                        <div class="form-control">
+                            <label>Model</label>
+                            <input type="text" name="model_name" value="{h(classifier_model)}" placeholder="e.g. gemma4:e2b-mlx">
+                        </div>
+                        <div class="form-control">
+                            <label>Timeout (seconds)</label>
+                            <input type="number" name="timeout_s" value="{classifier_timeout}" min="1" max="120">
+                            <p style="font-size:11px;color:var(--text-muted);margin:6px 0 0">
+                                A slow/unreachable classifier fails closed (flags the action) rather
+                                than blocking forever -- see cortex.classifier.classify's docstring.
                             </p>
                         </div>
                         <button type="submit" class="btn btn-primary">Save</button>
@@ -222,8 +292,21 @@ def make_router():
         form = await request.form()
         config = load_config()
         config.setdefault("model", {})
+        base_url = (form.get("base_url") or "https://ollama.com/v1").strip()
+        config["model"]["base_url"] = base_url
         config["model"]["name"] = form.get("model_name", "deepseek-v4-flash")
         config["model"]["thinking"] = form.get("thinking", "high")
+        # Blank means "leave whatever's already stored" -- this field never
+        # shows an existing value (write-only, like the Secrets table's
+        # masked rows), so blank can't be distinguished from "no change
+        # intended" vs "clear it"; treat it as the former.
+        api_key = (form.get("api_key") or "").strip()
+        if api_key:
+            secret_name = "OLLAMA_TOKEN" if is_ollama_cloud(base_url) else "MODEL_API_KEY"
+            try:
+                await kernel_client.vault_set(secret_name, api_key)
+            except Exception:
+                pass
         try:
             mt = int(form.get("max_tokens", 65536))
             ctx = get_model_context_length(config["model"]["name"])
@@ -232,6 +315,32 @@ def make_router():
             config["model"]["max_tokens"] = mt
         except (TypeError, ValueError):
             config["model"]["max_tokens"] = 65536
+        save_config(config)
+        return RedirectResponse("/settings", status_code=303)
+
+    @r.post("/settings/classifier")
+    async def settings_classifier(request: Request, user: str = Depends(require_user)):
+        form = await request.form()
+        config = load_config()
+        config.setdefault("classifier", {})
+        base_url = (form.get("base_url") or "http://host.docker.internal:11434/v1").strip()
+        config["classifier"]["base_url"] = base_url
+        config["classifier"]["name"] = form.get("model_name", "gemma4:e2b-mlx")
+        try:
+            config["classifier"]["timeout_s"] = max(1, min(120, int(form.get("timeout_s", 20))))
+        except (TypeError, ValueError):
+            config["classifier"]["timeout_s"] = 20
+        # Same vault secret names and same blank-means-unchanged semantics
+        # as /settings/model -- both share OLLAMA_TOKEN/MODEL_API_KEY by
+        # base_url, not separate per-purpose secrets, since they're the
+        # same kind of credential for the same kind of endpoint.
+        api_key = (form.get("api_key") or "").strip()
+        if api_key:
+            secret_name = "OLLAMA_TOKEN" if is_ollama_cloud(base_url) else "MODEL_API_KEY"
+            try:
+                await kernel_client.vault_set(secret_name, api_key)
+            except Exception:
+                pass
         save_config(config)
         return RedirectResponse("/settings", status_code=303)
 

@@ -120,6 +120,32 @@ def make_router():
         </div>
         <div class="mode-hint">{hint}</div>"""
 
+    def _real_browser_toggle_html(session_id: str) -> str:
+        """Real-browser toggle -- off by default, explicit opt-in per
+        session (see cortex.real_browser's docstring for why this is never
+        auto-detected). Mirrors _mode_pill_html's pattern."""
+        from cortex import real_browser
+        is_on = real_browser.is_real(session_id)
+        hint = ("Real browser — driving your actual logged-in Brave via CDP. "
+                "No domain allowlist, no scoped profile: the risk-gate classifier and "
+                "you watching are the only safeguards. Turn off when done."
+                if is_on else
+                "Isolated browser (default) — the sandboxed, contained Chromium. To use your "
+                "real Brave instead: quit Brave if it's running, then launch it with "
+                "`open -a \"Brave Browser\" --args --remote-debugging-port=9222` (macOS), "
+                "then flip this on. Verify the debug port is live any time at "
+                "chrome://inspect/#remote-debugging (add localhost:9222 under "
+                "\"Discover network targets\").")
+        return f"""<div id="real-browser-toggle" class="mode-pill">
+            <form hx-post="/chat/real-browser" hx-target="#real-browser-toggle" hx-swap="outerHTML" style="display:contents">
+                <input type="hidden" name="real" value="{'0' if is_on else '1'}">
+                <button type="button" class="{'active' if is_on else ''}" onclick="this.closest('form').requestSubmit()">
+                    {icon('robot')}<span class="lbl"> Real browser: {'On' if is_on else 'Off'}</span>
+                </button>
+            </form>
+        </div>
+        <div class="mode-hint">{hint}</div>"""
+
     def _thinking_picker_html(current_thinking: str) -> str:
         """Thinking effort picker pill — per-session, mirrors the mode pill pattern."""
         opts = [
@@ -240,7 +266,7 @@ def make_router():
                         <div class="sess-name">{h(title)}</div>
                         <div class="sess-status"><span class="status-dot"></span><span class="status-label">{status_label}</span></div>
                     </div>
-                    <div class="mode-wrap">{_mode_pill_html(current_mode)}{_thinking_picker_html(current_thinking)}</div>
+                    <div class="mode-wrap">{_mode_pill_html(current_mode)}{_thinking_picker_html(current_thinking)}{_real_browser_toggle_html(session_id)}</div>
                     <button class="btn-icon btn-stop-header" id="header-stop-btn" style="display:none"
                             onclick="stopAgent()" title="Stop agent" aria-label="Stop agent">
                         {icon('stop-fill')}
@@ -358,11 +384,19 @@ def make_router():
 
         Each pending request shows the actual tool call (see
         cortex.tools.spec.format_call) in a monospace block, not just the
-        capability name, so the user can see what they're approving. Every
-        pending item offers "Allow once" (this call only) alongside "Allow
+        capability name, so the user can see what they're approving. Most
+        pending items offer "Allow once" (this call only) alongside "Allow
         all" (the rest of the session) -- see cortex.approvals' two grant
         shapes. Approved capabilities stay listed with a Revoke button so
         a session-long grant is easy to undo without starting a new session.
+
+        Pending items whose capability is prefixed "risk:" (see
+        cortex.tools.spec.risk_check) are a different kind of request --
+        the classifier flagged one specific call as risky, and there is no
+        session-long grant for these by design (every flagged call gets a
+        fresh look, on purpose -- see risk_check's docstring). Those get
+        "Allow once" and "Deny" only, no "Allow all this session" button,
+        and their prefix is stripped for display.
         """
         from cortex import approvals
         pending = approvals.list_pending(session_id)
@@ -372,23 +406,26 @@ def make_router():
             pending_items = "".join(
                 f"""<div class="pending-call">
                     <div class="pending-call-head">
-                        <b>{h(p['capability'])}</b>
-                        <span class="pending-call-time">wants to run</span>
+                        <b>{h(p['capability'].removeprefix('risk:'))}</b>
+                        <span class="pending-call-time">{"flagged as risky — wants to run" if p['capability'].startswith('risk:') else "wants to run"}</span>
                     </div>
                     {f'<pre class="pending-call-detail"><code>{h(p["detail"])}</code></pre>' if p.get('detail') else ""}
+                    {f'<div class="pending-call-note">{h(p["note"])}</div>' if p.get('note') else ""}
                     <div class="pending-call-actions">
                         <form hx-post="/chat/approve-once-capability" hx-target="#approval-banner"
                              hx-swap="innerHTML" style="display:inline">
+                            <input type="hidden" name="id" value="{h(p['id'])}">
                             <input type="hidden" name="capability" value="{h(p['capability'])}">
                             <button type="submit" class="btn-approve" title="Approve just this one call">Allow once</button>
                         </form>
-                        <form hx-post="/chat/approve-capability" hx-target="#approval-banner"
+                        {"" if p['capability'].startswith('risk:') else f'''<form hx-post="/chat/approve-capability" hx-target="#approval-banner"
                              hx-swap="innerHTML" style="display:inline">
                             <input type="hidden" name="capability" value="{h(p['capability'])}">
                             <button type="submit" class="btn-approve" title="Approve every future call this session">Allow all this session</button>
-                        </form>
+                        </form>'''}
                         <form hx-post="/chat/deny-capability" hx-target="#approval-banner"
                              hx-swap="innerHTML" style="display:inline">
+                            <input type="hidden" name="id" value="{h(p['id'])}">
                             <input type="hidden" name="capability" value="{h(p['capability'])}">
                             <button type="submit" class="btn-deny">Deny</button>
                         </form>
@@ -601,6 +638,16 @@ def make_router():
 
         return HTMLResponse(_mode_pill_html(tier))
 
+    @r.post("/chat/real-browser")
+    async def chat_real_browser(request: Request, user: str = Depends(require_user)):
+        """Toggle real-browser mode for this session (see cortex.real_browser)."""
+        from cortex import real_browser
+        form = await request.form()
+        want_on = form.get("real", "0") == "1"
+        session_id = request.cookies.get("session_id", "default")
+        real_browser.set_real(session_id, want_on)
+        return HTMLResponse(_real_browser_toggle_html(session_id))
+
     @r.post("/chat/thinking")
     async def chat_thinking(request: Request, user: str = Depends(require_user)):
         """Set the thinking effort for this session (per-session, not global)."""
@@ -710,20 +757,21 @@ def make_router():
     async def chat_approve_once_capability(request: Request, user: str = Depends(require_user)):
         from cortex import approvals
         form = await request.form()
+        req_id = form.get("id", "")
         capability = form.get("capability", "")
         session_id = request.cookies.get("session_id", "default")
-        if capability:
-            approvals.approve_once(session_id, capability)
+        if req_id:
+            approvals.approve_once(session_id, req_id)
         return HTMLResponse(_resume_if_blocked_html(session_id, capability))
 
     @r.post("/chat/deny-capability")
     async def chat_deny_capability(request: Request, user: str = Depends(require_user)):
         from cortex import approvals
         form = await request.form()
-        capability = form.get("capability", "")
+        req_id = form.get("id", "")
         session_id = request.cookies.get("session_id", "default")
-        if capability:
-            approvals.deny(session_id, capability)
+        if req_id:
+            approvals.deny(session_id, req_id)
         return HTMLResponse("")
 
     @r.post("/chat/revoke-capability")
