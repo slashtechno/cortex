@@ -187,24 +187,27 @@ async def open_url(session: str, url: str) -> str:
 
 
 async def click(session: str, selector: str) -> str:
-    """Click an element identified by CSS selector."""
+    """Click by CSS selector, XPath, or '@eN' ref (all three native)."""
     return await _run(session, "click", "--", _check_value(selector, "selector"))
 
 
 async def fill(session: str, selector: str, text: str) -> str:
-    """Clear and fill a form field identified by CSS selector."""
+    """Clear and fill by CSS selector, XPath, or '@eN' ref (all three native)."""
     return await _run(session, "fill", "--", _check_value(selector, "selector"), text)
 
 
 async def read(session: str) -> str:
-    """Agent-readable text content of the current page.
+    """Accessibility-tree snapshot of the current page (agent-browser v0.27
+    renamed `read` to `snapshot`). --compact drops empty structural noise
+    only, not content."""
+    return await _run(session, "snapshot", "--compact", timeout=45)
 
-    agent-browser v0.27 renamed the old `read` subcommand to `snapshot`
-    (accessibility tree with refs). The `read` subcommand no longer exists
-    and returns "Error: Unknown command: read" — so we call `snapshot`
-    instead, which is the correct replacement.
-    """
-    return await _run(session, "snapshot", timeout=45)
+
+async def read_interactive(session: str) -> str:
+    """Compact, interactive-elements-only snapshot -- for a fresh set of
+    refs when an earlier one has gone stale (see agent/tools.py's
+    _stale_ref_error)."""
+    return await _run(session, "snapshot", "--compact", "--interactive", timeout=45)
 
 
 async def screenshot_png(session: str, path: str) -> bytes:
@@ -268,6 +271,21 @@ async def stream_status(session: str) -> dict:
     """Return the current streaming status for this session's browser."""
     raw = await _run_json(session, "stream", "status")
     return raw.get("data") or raw
+
+
+async def list_tabs(session: str) -> list[dict]:
+    """List this session's open tabs -- {active, label, tabId, title, url,
+    type} per tab. agent-browser doesn't auto-follow a click that opens a
+    new tab, so this (+ switch_tab) is how a caller finds and follows one."""
+    raw = await _run_json(session, "tab", "list")
+    data = raw.get("data") or raw
+    return data.get("tabs", [])
+
+
+async def switch_tab(session: str, tab_id: str) -> str:
+    """Make `tab_id` (an id like 't2', or a label, from list_tabs) this
+    session's current tab -- subsequent click/read/etc. calls act on it."""
+    return await _run(session, "tab", _check_value(tab_id, "tab_id"))
 
 
 async def mouse_click_at(session: str, x: float, y: float) -> None:

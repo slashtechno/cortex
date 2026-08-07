@@ -569,15 +569,22 @@ async def _browser_open(url: str) -> str:
     return f"Opened {url}. The user can watch (and take control of) this in the browser panel."
 
 
+async def _stale_ref_error(base: str, selector: str) -> str:
+    """A ref-based selector failed -- refs go stale fast on re-rendering
+    pages (confirmed live against Gmail's inbox list), so append a fresh
+    snapshot rather than making the caller take a whole extra turn."""
+    if not selector.strip().startswith("@"):
+        return base
+    from cortex.browser.session import read_interactive
+    try:
+        fresh = await read_interactive(get_current_session())
+    except Exception:
+        return base
+    return f"{base}\n\n'{selector}' is stale. Fresh refs:\n{fresh[:3000]}"
+
+
 async def _browser_click(selector: str) -> str:
-    """Click an element in the browser by CSS selector.
-
-    Args:
-        selector: CSS selector for the element to click.
-
-    Returns:
-        Confirmation or error message.
-    """
+    """Click an element in the browser by CSS selector, XPath, or ref."""
     from cortex.browser.session import click
 
     if (err := _browser_control_error()):
@@ -587,20 +594,12 @@ async def _browser_click(selector: str) -> str:
     try:
         await click(get_current_session(), selector)
     except Exception as e:
-        return f"Error: {e}"
+        return await _stale_ref_error(f"Error: {e}", selector)
     return f"Clicked {selector}."
 
 
 async def _browser_type(selector: str, text: str) -> str:
-    """Type text into a browser form field by CSS selector.
-
-    Args:
-        selector: CSS selector for the form field.
-        text: Text to type.
-
-    Returns:
-        Confirmation or error message.
-    """
+    """Type text into a browser form field by CSS selector, XPath, or ref."""
     from cortex.browser.session import fill
 
     if (err := _browser_control_error()):
@@ -610,7 +609,7 @@ async def _browser_type(selector: str, text: str) -> str:
     try:
         await fill(get_current_session(), selector, text)
     except Exception as e:
-        return f"Error: {e}"
+        return await _stale_ref_error(f"Error: {e}", selector)
     return f"Typed into {selector}."
 
 
@@ -629,6 +628,40 @@ async def _browser_read() -> str:
     except Exception as e:
         return f"Error: {e}"
     return text[:4000]
+
+
+async def _browser_tabs() -> str:
+    """List the browser's open tabs."""
+    from cortex.browser.session import list_tabs
+
+    if (err := _browser_control_error()):
+        return err
+    try:
+        tabs = await list_tabs(get_current_session())
+    except Exception as e:
+        return f"Error: {e}"
+    if not tabs:
+        return "No tabs open."
+    lines = []
+    for t in tabs:
+        marker = "* " if t.get("active") else "  "
+        lines.append(f"{marker}{t.get('tabId')}: {t.get('title') or '(no title)'} -- {t.get('url')}")
+    return "\n".join(lines)
+
+
+async def _browser_switch_tab(tab_id: str) -> str:
+    """Switch the browser's active tab -- tab_id from browser_tabs."""
+    from cortex.browser.session import switch_tab
+
+    if (err := _browser_control_error()):
+        return err
+    if not tab_id.strip():
+        return "Error: tab_id is required"
+    try:
+        await switch_tab(get_current_session(), tab_id)
+    except Exception as e:
+        return f"Error: {e}"
+    return f"Switched to tab {tab_id}."
 
 
 async def _browser_screenshot() -> str:
@@ -902,21 +935,42 @@ TOOLS: list[ToolSpec] = [
     ),
     ToolSpec(
         fn=_browser_click, name="browser_click",
-        summary="Click an element in the browser by CSS selector.",
-        description="Click an element in the current browser page by CSS selector.",
+        summary="Click an element in the browser by CSS selector, XPath, or ref.",
+        description="Click an element in the current browser page. `selector`: CSS selector, "
+                    "XPath, or a ref from browser_read's output -- '[ref=e12]' there becomes '@e12' "
+                    "here. A click that opens a new tab isn't followed automatically; use "
+                    "browser_tabs/browser_switch_tab if the page looks unchanged afterward.",
+        capability="browser",
+    ),
+    ToolSpec(
+        fn=_browser_tabs, name="browser_tabs",
+        summary="List the browser's open tabs.",
+        description="List open tabs (id, active, title, url). Use after a click that might have "
+                    "opened a new tab, then browser_switch_tab to follow it.",
+        capability="browser",
+    ),
+    ToolSpec(
+        fn=_browser_switch_tab, name="browser_switch_tab",
+        summary="Switch the browser's active tab.",
+        description="Make a tab (id from browser_tabs) the active one for subsequent browser_* calls.",
         capability="browser",
     ),
     ToolSpec(
         fn=_browser_type, name="browser_type",
-        summary="Type text into a browser form field by CSS selector.",
-        description="Clear and fill a form field in the current browser page by CSS selector.\n\n"
-                    "Args:\n    selector: CSS selector.\n    text: Text to type.",
+        summary="Type text into a browser form field by CSS selector, XPath, or ref.",
+        description="Clear and fill a form field. `selector`: CSS selector, XPath, or a ref from "
+                    "browser_read's output (see browser_click).\n\n"
+                    "Args:\n    selector: CSS selector, XPath, or '@ref'.\n    text: Text to type.",
         capability="browser",
     ),
     ToolSpec(
         fn=_browser_read, name="browser_read",
-        summary="Read the current browser page's visible text content.",
-        description="Get agent-readable text content of the page currently open in the browser.",
+        summary="Read the current browser page's structure, including refs for clicking/typing.",
+        description="Get an accessibility-tree snapshot of the page currently open in the browser "
+                    "-- text content, roles, and a 'ref=eN' identifier on each interactive element. "
+                    "Pass those refs (as '@eN') directly to browser_click/browser_type to act on a "
+                    "specific element -- this is the reliable way to target one row/link/button "
+                    "among many on a dynamic page, rather than guessing a CSS selector.",
         capability="browser",
     ),
     ToolSpec(
