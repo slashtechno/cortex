@@ -191,6 +191,28 @@ async def click(session: str, selector: str) -> str:
     return await _run(session, "click", "--", _check_value(selector, "selector"))
 
 
+async def get_box(session: str, selector: str) -> tuple[float, float, float, float] | None:
+    """Bounding box (x, y, width, height) of an element, or None if it
+    can't be resolved. `click`'s own ref resolution can fail on an element
+    that resolves fine here (confirmed live: a real, visible cookie-consent
+    button -- likely shadow-DOM-based) -- see agent/tools.py's
+    _browser_click for the coordinate-click fallback this enables."""
+    try:
+        raw = await _run(session, "get", "box", _check_value(selector, "selector"))
+    except BrowserError:
+        return None
+    values: dict[str, float] = {}
+    for line in raw.splitlines():
+        key, _, val = line.partition(":")
+        try:
+            values[key.strip()] = float(val.strip())
+        except ValueError:
+            continue
+    if {"x", "y", "width", "height"} <= values.keys():
+        return values["x"], values["y"], values["width"], values["height"]
+    return None
+
+
 async def fill(session: str, selector: str, text: str) -> str:
     """Clear and fill by CSS selector, XPath, or '@eN' ref (all three native)."""
     return await _run(session, "fill", "--", _check_value(selector, "selector"), text)
@@ -292,11 +314,12 @@ async def mouse_click_at(session: str, x: float, y: float) -> None:
     """Simulate a click at viewport coordinates (move + down + up) — used to
     forward a human's click on the streamed frame, where there's no CSS
     selector, only a pixel position."""
-    # x/y are floats coerced with str(), not raw user text — no flag-injection
-    # surface (a float can't start with an unescaped "-" that argparse-style
-    # CLIs would misread as a flag name; agent-browser accepts negative coords
-    # as plain numeric args here).
-    await _run(session, "mouse", "move", str(x), str(y))
+    # round() to plain ints, not str(x)/str(y) -- confirmed live that
+    # agent-browser's `mouse move` silently fails ("Missing arguments") on
+    # a decimal-point float string like "456.0", even though nothing in its
+    # own --help says integers-only; whole-number strings work fine. A
+    # rounded pixel position is precise enough for a click target anyway.
+    await _run(session, "mouse", "move", str(round(x)), str(round(y)))
     await _run(session, "mouse", "down")
     await _run(session, "mouse", "up")
 

@@ -22,6 +22,14 @@ from cortex.tools.builtin.workspace import run as _workspace_run
 
 _SANDBOX_URL = os.environ.get("SANDBOX_URL", "http://sandbox:8104")
 
+# Shared cap on how much raw text a single tool result hands back to the
+# model -- keeps one tool call from blowing the context budget on a large
+# page/response. 16000 chars (~4000 tokens) is generous enough for a real
+# page's content (confirmed against a live Hetzner listing that needed
+# ~15000 chars to reach its actual price table, past the nav/menu chrome)
+# without being unbounded.
+_MAX_TOOL_OUTPUT = 16000
+
 
 async def _get_secret(name: str) -> str | None:
     """Fetch a secret, scoped to whichever skill is currently executing (if any).
@@ -94,7 +102,7 @@ async def _http_request(method: str, url: str, headers: str = "", params: str = 
         data = resp.json()
     if "error" in data:
         return f"Error: {data['error']}"
-    text = data["text"][:4000]
+    text = data["text"][:_MAX_TOOL_OUTPUT]
     return f"HTTP {data['status_code']} {data['reason_phrase']}\nURL: {data['url']}\nHeaders: {data['headers']}\n\n{text}"
 
 
@@ -580,12 +588,17 @@ async def _stale_ref_error(base: str, selector: str) -> str:
         fresh = await read_interactive(get_current_session())
     except Exception:
         return base
-    return f"{base}\n\n'{selector}' is stale. Fresh refs:\n{fresh[:3000]}"
+    return f"{base}\n\n'{selector}' is stale. Fresh refs:\n{fresh[:_MAX_TOOL_OUTPUT]}"
 
 
 async def _browser_click(selector: str) -> str:
-    """Click an element in the browser by CSS selector, XPath, or ref."""
-    from cortex.browser.session import click
+    """Click an element in the browser by CSS selector, XPath, or ref.
+
+    On a failed ref click, falls back to a coordinate click at the
+    element's bounding box -- confirmed live that a real, visible element
+    (a cookie-consent button, likely shadow-DOM-based) can resolve fine for
+    get_box/get_html but still fail click's own DOM resolution."""
+    from cortex.browser.session import click, get_box, mouse_click_at
 
     if (err := _browser_control_error()):
         return err
@@ -594,6 +607,11 @@ async def _browser_click(selector: str) -> str:
     try:
         await click(get_current_session(), selector)
     except Exception as e:
+        box = await get_box(get_current_session(), selector)
+        if box:
+            x, y, w, h = box
+            await mouse_click_at(get_current_session(), x + w / 2, y + h / 2)
+            return f"Clicked {selector} (via coordinates -- its normal click target failed to resolve)."
         return await _stale_ref_error(f"Error: {e}", selector)
     return f"Clicked {selector}."
 
@@ -614,11 +632,7 @@ async def _browser_type(selector: str, text: str) -> str:
 
 
 async def _browser_read() -> str:
-    """Read the current browser page's visible text content.
-
-    Returns:
-        Agent-readable text (truncated to 4000 chars), or error.
-    """
+    """Read the current browser page's visible text content."""
     from cortex.browser.session import read
 
     if (err := _browser_control_error()):
@@ -627,7 +641,7 @@ async def _browser_read() -> str:
         text = await read(get_current_session())
     except Exception as e:
         return f"Error: {e}"
-    return text[:4000]
+    return text[:_MAX_TOOL_OUTPUT]
 
 
 async def _browser_tabs() -> str:
