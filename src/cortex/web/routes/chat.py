@@ -126,16 +126,18 @@ def make_router():
         auto-detected). Mirrors _mode_pill_html's pattern."""
         from cortex import real_browser
         is_on = real_browser.is_real(session_id)
-        hint = ("Real browser — driving your actual logged-in Brave via CDP. "
+        hint = ("Real browser — driving your actual logged-in Chromium-based browser via CDP. "
                 "No domain allowlist, no scoped profile: the risk-gate classifier and "
                 "you watching are the only safeguards. Turn off when done."
                 if is_on else
                 "Isolated browser (default) — the sandboxed, contained Chromium. To use your "
-                "real Brave instead: quit Brave if it's running, then launch it with "
-                "`open -a \"Brave Browser\" --args --remote-debugging-port=9222` (macOS), "
-                "then flip this on. Verify the debug port is live any time at "
-                "chrome://inspect/#remote-debugging (add localhost:9222 under "
-                "\"Discover network targets\").")
+                "real browser instead: some Chromium-based browsers have a runtime toggle at "
+                "<browser>://inspect/#remote-debugging — check \"Allow remote debugging for "
+                "this browser instance\" (got CDP reachable on port 9222 immediately in "
+                "testing, no relaunch needed), then flip this on. Otherwise, quit the browser "
+                "fully and relaunch with --remote-debugging-port=9222 as a launch argument. "
+                "Verify the debug port is live any time at chrome://inspect/#devices (add "
+                "localhost:9222 under \"Discover network targets\").")
         return f"""<div id="real-browser-toggle" class="mode-pill">
             <form hx-post="/chat/real-browser" hx-target="#real-browser-toggle" hx-swap="outerHTML" style="display:contents">
                 <input type="hidden" name="real" value="{'0' if is_on else '1'}">

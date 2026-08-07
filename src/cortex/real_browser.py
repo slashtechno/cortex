@@ -1,6 +1,6 @@
 """Per-session opt-in flag: does this session's browser tools drive the
-user's real, logged-in Brave (via CDP-attach) instead of the isolated
-sandboxed Chromium agent-browser normally launches?
+user's real, logged-in Chromium-based browser (via CDP-attach) instead of
+the isolated sandboxed Chromium agent-browser normally launches?
 
 Explicit and per-session on purpose -- never auto-detected from whether a
 CDP endpoint happens to be reachable. Read by cortex.browser.session (which

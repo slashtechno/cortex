@@ -14,13 +14,17 @@ thinking = "high"
 max_tokens = 65536
 
 [real_browser]
-# Port your host browser's --remote-debugging-port is bound to, e.g. launch
-# Brave with:
-#   open -a "Brave Browser" --args --remote-debugging-port=9222
-# before turning on real-browser mode for a session (see the toggle next to
-# the mode pill in /chat). Sessions with it on connect to this one browser
-# via CDP instead of the isolated sandboxed Chromium -- see
-# cortex.real_browser and cortex.browser.session's docstrings for what that
+# Port your host browser's remote-debugging port is bound to. Some
+# Chromium-based browsers: visit <browser>://inspect/#remote-debugging and
+# check "Allow remote debugging for this browser instance" -- got CDP
+# reachable on 9222 immediately in testing, no relaunch needed. Otherwise:
+# quit the browser fully and relaunch with, e.g.:
+#   open -a "<Browser>" --args --remote-debugging-port=9222
+# (an already-running instance ignores new launch args) before turning on
+# real-browser mode for a session (see the toggle next to the mode pill in
+# /chat). Sessions with it on connect to this one browser via CDP instead
+# of the isolated sandboxed Chromium -- see cortex.real_browser and
+# cortex.browser.session's docstrings for what that
 # does and does NOT protect against.
 cdp_port = 9222
 

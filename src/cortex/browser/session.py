@@ -13,9 +13,11 @@ a given session is on.
 
 Real-browser sessions (cortex.real_browser.is_real() -- an explicit
 per-session opt-in, never auto-detected) skip all of the above: instead of
-an RPC to sandbox, `_run` shells out locally with `--cdp <host>:<port>` so
-agent-browser attaches to a Brave instance the user launched themselves on
-the host (via `--remote-debugging-port`), rather than spawning its own
+an RPC to sandbox, `_run` shells out locally with `--cdp <url>` (built from
+[real_browser] config -- see `_run_cdp`) so agent-browser attaches to a
+Chromium-based browser the user launched themselves on the host (via
+`--remote-debugging-port`, or a runtime remote-debugging toggle some
+browsers expose), rather than spawning its own
 isolated Chromium. That instance's traffic never passes through this
 container OR sandbox at all -- it's the user's real browser, doing real
 network I/O on the host -- so it also never passes through kernel's egress
@@ -48,6 +50,7 @@ import json
 import os
 import re
 import shutil
+import socket
 
 import httpx
 
@@ -89,6 +92,23 @@ async def _run_cdp(session: str, *args: str, timeout: int) -> str:
     """Real-browser (--cdp) path: local subprocess in this container, see
     module docstring for why this can't move to sandbox."""
     cdp_target = _real_browser_cdp_target()
+    # agent-browser's --cdp flag only accepts a bare port (implying
+    # localhost) or a full ws://.../http://... URL -- NOT "host:port"
+    # (confirmed empirically: "host.docker.internal:9222" is rejected with
+    # "Invalid CDP target ... Use ws://, http://, or a port number").
+    #
+    # Chromium's DevTools HTTP server also rejects requests whose Host
+    # header isn't an IP literal or "localhost" (its own anti-DNS-rebinding
+    # check) -- confirmed empirically: a request with Host: host.docker.
+    # internal gets a 500, the identical request with Host: <its resolved
+    # IP> gets 200. agent-browser sets its Host header from the URL it's
+    # given, so the hostname must be resolved to an IP here first.
+    cdp_host, _, cdp_port = cdp_target.rpartition(":")
+    try:
+        cdp_host = socket.gethostbyname(cdp_host)
+    except socket.gaierror:
+        pass  # already an IP, or unresolvable -- let agent-browser's own error surface
+    cdp_url = f"http://{cdp_host}:{cdp_port}"
     # The container's HTTPS_PROXY/HTTP_PROXY (kernel's CONNECT proxy, see
     # docker-compose.yml) is inherited by every subprocess by default --
     # must be cleared here, or agent-browser's own connection to the CDP
@@ -100,7 +120,7 @@ async def _run_cdp(session: str, *args: str, timeout: int) -> str:
            "NO_PROXY": f"{cdp_target.split(':')[0]},127.0.0.1,localhost",
            "no_proxy": f"{cdp_target.split(':')[0]},127.0.0.1,localhost"}
     proc = await asyncio.create_subprocess_exec(
-        _BIN, "--cdp", cdp_target, *args,
+        _BIN, "--cdp", cdp_url, *args,
         stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
         env=env,
     )

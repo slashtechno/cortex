@@ -7,7 +7,7 @@ isolated-session path (loopback relay included -- headless Chromium never
 answers a proxy's 407 with Proxy-Authorization, confirmed empirically, so
 the session-in-proxy-userinfo trick `/exec` and `/fetch` use doesn't work
 here; a per-session relay stamps the real session id on instead). Real-
-browser (CDP-attach-to-the-user's-own-Brave) sessions are NOT handled here
+browser (CDP-attach-to-the-user's-own-Chromium-based-browser) sessions are NOT handled here
 -- `sandbox` has no route to `host.docker.internal` (it's on the `internal`
 network only), so that path stays in `cortex`, which already has the host
 route it needs. See docker-compose.yml and cortex.browser.session.
