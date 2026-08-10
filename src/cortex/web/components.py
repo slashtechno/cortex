@@ -264,7 +264,7 @@ def _fmt_duration(seconds: float) -> str:
 def model_option(model_id: str, selected: bool) -> str:
     """Model <option> with capability badges (vision, context length).
 
-    Used by both the chat picker (routes/chat.py) and the settings model
+    Used by both the chat picker (routes/chat/page.py) and the settings model
     picker (routes/settings.py) -- previously copy-pasted identically in
     both files, which meant a badge/label change had to be made twice.
     """

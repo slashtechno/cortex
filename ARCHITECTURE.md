@@ -133,7 +133,7 @@ Two small modules, deliberately kept separate — run *lifecycle* vs. message *c
 
 `GET /chat/status` (~3s interval, one `hx-trigger="load, every 3s"` div) is the single source of "what's happening right now" for the whole page — it replaces what used to be three separate polls (domain/vault/approval banners) plus an SSE-open/close listener that tracked the stop button. The response is `hx-swap-oob` fragments only (`hx-swap="none"` on the trigger div): the three banner divs, plus `#run-state` carrying `data-running`/`data-stream-id`. app.js listens for `#run-state`'s OOB swap and (a) toggles the stop button, (b) if a run is active but this tab has no SSE connection yet, fetches `/chat/reconnect?stream_id=...` (same `_stream_div_html()` fragment `chat_send` uses) and injects it via `htmx.process()`.
 
-`chat_page` (full `/chat` load) and `chat_new` (the `/chat/new` fragment for a blank session) both render through one shared `_chat_shell_html()` in `web/routes/chat.py` — previously two hand-copied ~90-line blocks that had drifted (the stop button `id` existed in one and not the other). Because both paths now render identical markup and poll the same endpoint, reload and hx-boost navigation can no longer disagree about run state.
+`chat_page` (full `/chat` load) and `chat_new` (the `/chat/new` fragment for a blank session) both render through one shared `_chat_shell_html()` in `web/routes/chat/partials.py` — previously two hand-copied ~90-line blocks that had drifted (the stop button `id` existed in one and not the other). Because both paths now render identical markup and poll the same endpoint, reload and hx-boost navigation can no longer disagree about run state.
 
 ## Scheduler
 

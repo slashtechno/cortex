@@ -60,5 +60,5 @@ A dropped connection, a page reload, or the machine sleeping mid-run must never 
 - `get_skill_guidance()` is deliberately not cached — must reflect live config edits on the next turn.
 - Artifact `srcdoc` uses `&#10;` not literal `\n` — SSE flattens newlines before sending.
 - `$var` placeholders in SKILL.md use `string.Template`, not `str.format` — literal `{`/`}` in guidance text would break.
-- Chat page markup lives in exactly one place, `_chat_shell_html()` in `web/routes/chat.py` — don't hand-copy chat-header/input markup into a new route; that's exactly how the stop button previously went missing on new chats.
+- Chat page markup lives in exactly one place, `_chat_shell_html()` in `web/routes/chat/partials.py` — don't hand-copy chat-header/input markup into a new route; that's exactly how the stop button previously went missing on new chats.
 - Run-state/streaming code (`runstate.py`, `_drain_astream_events`) must stay cancellable — see ARCHITECTURE.md before touching it.
