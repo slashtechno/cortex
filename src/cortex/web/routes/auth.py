@@ -71,7 +71,7 @@ def make_router():
             resp = RedirectResponse("/chat", status_code=303)
             resp.set_cookie("token", token, httponly=True, max_age=86400, samesite="lax")
             return resp
-        return HTMLResponse(layout("Login", """
+        return HTMLResponse(layout("Login", f"""
         <div style="max-width:380px;margin:100px auto;padding:0 16px">
             <div style="text-align:center;margin-bottom:32px">
                 <div style="font-size:32px;margin-bottom:8px;color:#1f6feb">{icon('cpu-fill')}</div>

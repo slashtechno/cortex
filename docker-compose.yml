@@ -44,6 +44,18 @@
 #
 # Secrets: tools fetch from kernel's vault API at call time, never from
 # container env vars (cortex holds none of the sensitive ones — see above).
+#
+# `name:` pins the Compose project identity to this file instead of letting
+# it default to the checkout directory's basename. Without this, two
+# checkouts of this repo in differently-pathed but identically-named
+# directories (e.g. two clones both named "cortex") silently collide on
+# container/network/volume names -- whichever one you last ran `docker
+# compose up` from takes over the other's containers in place, swapping in
+# its own data/password with zero signal anything changed. Pinned to the
+# same value ("cortex") this project already resolves to by default, so
+# existing volumes (cortex_skills_active, sandbox_workspace) keep working
+# unchanged -- do not rename this without a volume migration.
+name: cortex
 
 volumes:
   cortex_skills_active:

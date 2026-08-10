@@ -42,6 +42,18 @@ interval_minutes = 30
 retention_days = 30   # auto-prune sessions older than this
 ```
 
+## Apply an `.env` change
+
+Same rule as below applies here, and it's easy to miss since no code changed: editing `.env`
+(e.g. `CORTEX_PASSWORD_OVERRIDE`) only takes effect once the container is *recreated*, not just
+restarted — `docker compose restart` reuses the container as-is and won't pick up the new value.
+Recreating `cortex` alone to pick up the change breaks the kernel admin-token handshake the same
+way a code-change rebuild does (see below) — recreate both together:
+
+```bash
+docker compose up -d --force-recreate cortex kernel
+```
+
 ## Rebuild after a code change
 
 All three services share one image, so a rebuild affects all of them:
