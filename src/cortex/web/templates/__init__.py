@@ -37,7 +37,7 @@ _APP_JS_V = _asset_v("app.js")
 # Python runtime — CSS custom properties can't be used in
 # button[style*="..."] attribute selectors.
 _MODE_ACTIVE_CSS = (
-    "background: #1f6feb !important; color: #ffffff !important; font-weight: 600 !important;"
+    "background: #f0eee6 !important; color: #14141a !important; font-weight: 600 !important;"
 )
 _MODE_HOVER_CSS = (
     "background: rgba(255,255,255,0.06) !important; color: #c9d1d9 !important;"

@@ -109,6 +109,7 @@ code, pre { font-family: var(--mono); }
 .sidebar-brand { padding: 14px 16px 12px; border-bottom: 1px solid var(--border); }
 .sidebar-brand .app-name { font-size: 14px; font-weight: 600; color: var(--text-primary); display: flex; align-items: center; gap: 7px; letter-spacing: -0.01em; }
 .sidebar-brand .app-name .brand-mark { color: var(--ink-bright); }
+.login-mark svg { width: 100%; height: 100%; }
 .sidebar-brand .model-name { font-size: 12px; color: var(--text-secondary); margin-top: 3px; margin-left: 22px; font-family: var(--mono); }
 
 .sidebar-section-label {
@@ -395,7 +396,7 @@ form.input-row { margin: 0; }
 .prose li { margin: 2px 0; }
 .prose h1, .prose h2, .prose h3 { margin: 12px 0 6px; color: var(--text-primary); }
 .prose h1 { font-size: 17px; } .prose h2 { font-size: 15px; } .prose h3 { font-size: 14px; }
-.prose blockquote { border-left: 3px solid var(--accent-blue); padding-left: 12px; margin: 8px 0; color: var(--text-secondary); }
+.prose blockquote { border-left: 3px solid var(--ink-bright); padding-left: 12px; margin: 8px 0; color: var(--text-secondary); }
 .prose table { width: 100%; border-collapse: collapse; margin: 8px 0; font-size: 12px; }
 .prose th, .prose td { border: 1px solid var(--border); padding: 5px 9px; text-align: left; }
 .prose th { background: var(--bg-tertiary); font-weight: 600; }
@@ -427,7 +428,7 @@ tr:hover td { background: var(--bg-elevated); }
 .page-section h2 { font-size: 15px; font-weight: 600; margin: 0 0 12px; padding-bottom: 7px; border-bottom: 1px solid var(--border); }
 .card-box { background: var(--bg-elevated); border: 1px solid var(--border); border-radius: var(--radius-card); padding: 18px; max-width: 520px; margin: 0 auto; box-shadow: var(--shadow-1); }
 .readonly-field { font-size: 13px; color: var(--text-secondary); background: var(--bg-primary); border: 1px solid var(--border); border-radius: var(--radius-control); padding: 7px 11px; display: flex; align-items: center; gap: 7px; }
-.readonly-field .bi { color: var(--accent-blue); }
+.readonly-field .bi { color: var(--ink-bright); }
 
 /* Agent status bar (steering / follow-up queue indicator) */
 .status-bar {
@@ -521,7 +522,7 @@ html[data-color-mode="dark"] .Header-link:hover { color: var(--text-primary) !im
 
 /* Thinking badge */
 .think-badge { font-size: 10px; color: var(--text-secondary); background: var(--bg-elevated); border: 1px solid var(--border); border-radius: 20px; padding: 0 6px; margin-left: 2px; display: inline-flex; align-items: center; gap: 3px; vertical-align: middle; }
-.think-badge .bi { font-size: 10px; color: var(--accent-blue); }
+.think-badge .bi { font-size: 10px; color: var(--ink-bright); }
 .think-badge.off { color: var(--text-muted); }
 .think-badge.off .bi { color: var(--text-muted); }
 
@@ -529,7 +530,7 @@ html[data-color-mode="dark"] .Header-link:hover { color: var(--text-primary) !im
 .btn-icon { display: inline-flex; align-items: center; gap: 5px; background: transparent; border: 1px solid var(--border); color: var(--text-secondary); }
 .btn-icon:hover { background: var(--bg-elevated); color: var(--text-primary); }
 #install-btn { opacity: 0.65; }
-#install-btn.ready { opacity: 1; border-color: var(--accent-blue); color: var(--accent-blue); }
+#install-btn.ready { opacity: 1; border-color: var(--ink-bright); color: var(--ink-bright); }
 
 /* Mobile sidebar drawer */
 .drawer-toggle { display: none; width: 32px; height: 32px; align-items: center; justify-content: center; background: none; border: none; color: var(--text-secondary); cursor: pointer; border-radius: var(--radius-control); }
@@ -543,14 +544,14 @@ html[data-color-mode="dark"] .Header-link:hover { color: var(--text-primary) !im
 .modal-backdrop { position: absolute; inset: 0; background: rgba(1,4,9,0.7); }
 .modal-card { position: relative; max-width: 420px; margin: 80px auto 0; background: var(--bg-elevated); border: 1px solid var(--border); border-radius: var(--radius-card); box-shadow: 0 12px 32px rgba(0,0,0,.5); }
 .modal-head { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; border-bottom: 1px solid var(--border); font-size: 14px; font-weight: 600; color: var(--text-primary); }
-.modal-head .bi { color: var(--accent-blue); margin-right: 6px; }
+.modal-head .bi { color: var(--ink-bright); margin-right: 6px; }
 .modal-x { background: none; border: none; color: var(--text-muted); cursor: pointer; font-size: 16px; padding: 2px 6px; border-radius: var(--radius-control); }
 .modal-x:hover { color: var(--text-primary); background: var(--bg-tertiary); }
 .modal-body { padding: 16px; font-size: 13px; color: var(--text-primary); }
 .modal-body p { margin: 0 0 10px; }
 .ios-steps { margin: 0; padding-left: 20px; }
 .ios-steps li { margin: 8px 0; line-height: 1.5; }
-.ios-icon { color: var(--accent-blue); margin: 0 2px; font-size: 14px; }
+.ios-icon { color: var(--ink-bright); margin: 0 2px; font-size: 14px; }
 
 /* Respect the user's motion preference -- the pulse (status dot), msgIn
    (new message/tool-card entrance), and spin (thinking/loading indicators)

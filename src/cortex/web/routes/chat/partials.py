@@ -12,23 +12,7 @@ from cortex.memory import list_sessions, create_session, get_session, get_facts
 from cortex.vault.requests import list_pending as list_vault_pending
 from cortex.skills.registry import list_active as list_active_skills
 from cortex.web.templates import h
-from cortex.web.components import icon, relative_time
-
-# Sidebar brand mark -- a node graph standing in for "cortex" (a network of
-# connected units), replacing the generic bootstrap cpu-fill icon every
-# other dev tool's dashboard also happens to use. currentColor so it follows
-# .app-name's text color (see app.css) rather than needing its own token.
-_BRAND_MARK = (
-    '<svg class="brand-mark" viewBox="0 0 24 24" fill="none" width="16" height="16" '
-    'style="vertical-align:-3px">'
-    '<circle cx="12" cy="5.5" r="1.8" fill="currentColor"/>'
-    '<circle cx="5.5" cy="13" r="1.8" fill="currentColor" fill-opacity="0.75"/>'
-    '<circle cx="18.5" cy="13" r="1.8" fill="currentColor" fill-opacity="0.75"/>'
-    '<circle cx="12" cy="19" r="1.4" fill="currentColor" fill-opacity="0.5"/>'
-    '<path d="M12 7.3 L5.5 11.2 M12 7.3 L18.5 11.2 M7 14.6 L11 17.5 M17 14.6 L13 17.5" '
-    'stroke="currentColor" stroke-width="1" stroke-opacity="0.4" stroke-linecap="round"/>'
-    '</svg>'
-)
+from cortex.web.components import icon, relative_time, BRAND_MARK
 
 
 def _ensure_session(user: str, session_id: str) -> tuple[str, bool]:
@@ -259,7 +243,7 @@ def _chat_shell_html(user: str, session_id: str, title: str, brand_line: str,
         <div class="drawer-backdrop" onclick="toggleSidebar()"></div>
         <aside class="sidebar">
             <div class="sidebar-brand">
-                <div class="app-name">{_BRAND_MARK} Cortex</div>
+                <div class="app-name">{BRAND_MARK} Cortex</div>
                 <div class="model-name">{brand_line}</div>
             </div>
             <div class="sidebar-section-label">Sessions

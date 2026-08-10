@@ -9,7 +9,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 
 from cortex.auth import verify as verify_password, create_token, clear_generated_password_display
 from cortex.web.templates import layout, h, _MODE_ACTIVE_CSS, _MODE_HOVER_CSS
-from cortex.web.components import icon
+from cortex.web.components import icon, BRAND_MARK
 from cortex.web.routes.deps import get_user
 
 
@@ -44,7 +44,7 @@ def make_router():
         return HTMLResponse(layout("Login", f"""
         <div style="max-width:380px;margin:100px auto;padding:0 16px">
             <div style="text-align:center;margin-bottom:32px">
-                <div style="font-size:32px;margin-bottom:8px;color:#1f6feb">{icon('cpu-fill')}</div>
+                <div style="width:32px;height:32px;margin:0 auto 8px;color:#f0eee6" class="login-mark">{BRAND_MARK}</div>
                 <h1 style="font-size:20px;font-weight:600;margin:0 0 4px;color:#c9d1d9">Cortex</h1>
                 <p style="font-size:13px;color:var(--text-secondary);margin:0">Autonomous agent</p>
             </div>
@@ -74,7 +74,7 @@ def make_router():
         return HTMLResponse(layout("Login", f"""
         <div style="max-width:380px;margin:100px auto;padding:0 16px">
             <div style="text-align:center;margin-bottom:32px">
-                <div style="font-size:32px;margin-bottom:8px;color:#1f6feb">{icon('cpu-fill')}</div>
+                <div style="width:32px;height:32px;margin:0 auto 8px;color:#f0eee6" class="login-mark">{BRAND_MARK}</div>
                 <h1 style="font-size:20px;font-weight:600;margin:0 0 4px;color:#c9d1d9">Cortex</h1>
                 <p style="font-size:13px;color:var(--text-secondary);margin:0">Autonomous agent</p>
             </div>

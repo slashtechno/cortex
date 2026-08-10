@@ -18,6 +18,24 @@ _ALLOWED_TAGS = {"p", "br", "strong", "em", "code", "pre", "ul", "ol", "li", "a"
                  "h1", "h2", "h3", "h4", "h5", "h6", "blockquote", "hr",
                  "table", "thead", "tbody", "tr", "th", "td"}
 
+# App-wide brand mark -- a node graph standing in for "cortex" (a network of
+# connected units), used on the sidebar and the login page in place of the
+# generic bootstrap cpu-fill icon every other dev-tool dashboard also uses.
+# currentColor so it follows whatever text color wraps it -- see app.css's
+# --ink-bright token, the one place color is used for "this is Cortex" brand
+# identity rather than decoration or a functional affordance.
+BRAND_MARK = (
+    '<svg class="brand-mark" viewBox="0 0 24 24" fill="none" width="16" height="16" '
+    'style="vertical-align:-3px">'
+    '<circle cx="12" cy="5.5" r="1.8" fill="currentColor"/>'
+    '<circle cx="5.5" cy="13" r="1.8" fill="currentColor" fill-opacity="0.75"/>'
+    '<circle cx="18.5" cy="13" r="1.8" fill="currentColor" fill-opacity="0.75"/>'
+    '<circle cx="12" cy="19" r="1.4" fill="currentColor" fill-opacity="0.5"/>'
+    '<path d="M12 7.3 L5.5 11.2 M12 7.3 L18.5 11.2 M7 14.6 L11 17.5 M17 14.6 L13 17.5" '
+    'stroke="currentColor" stroke-width="1" stroke-opacity="0.4" stroke-linecap="round"/>'
+    '</svg>'
+)
+
 
 def _render_markdown(text: str) -> str:
     """Render markdown to safe HTML."""
