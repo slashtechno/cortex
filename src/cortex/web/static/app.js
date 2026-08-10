@@ -134,6 +134,24 @@ document.addEventListener('click', function(e) {
     card.classList.toggle('open');
 });
 
+// ── Chat header "more" popover (thinking effort, real browser toggle) ──────────
+// Tucked behind one icon button instead of always-visible pills -- these
+// are changed rarely, unlike the mode pill (safety tier), which stays in
+// the header at all times. See Apple HIG's progressive-disclosure
+// principle: common path visible, advanced options one level deeper.
+
+function toggleHeaderMore() {
+    var p = document.getElementById('header-more-panel');
+    if (p) p.classList.toggle('open');
+}
+
+document.addEventListener('click', function(e) {
+    var panel = document.getElementById('header-more-panel');
+    if (!panel || !panel.classList.contains('open')) return;
+    if (e.target.closest('.header-more-wrap')) return;
+    panel.classList.remove('open');
+});
+
 // ── Browser panel ─────────────────────────────────────────────────────────────
 
 var _browserWs = null;

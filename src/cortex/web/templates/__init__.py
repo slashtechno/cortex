@@ -40,53 +40,80 @@ def h(content: object) -> str:
     return escape(str(content))
 
 
-def _nav_item(href: str, label: str, icon_name: str, active: bool) -> str:
-    from cortex.web.components import icon as _icon
-    cls = "Header-link active" if active else "Header-link"
-    return (f'<a href="{href}" class="{cls}">{_icon(icon_name, "ic-nav")} '
+# Hand-drawn per-item nav icons (not bootstrap-icons' generic glyphs) --
+# each shape is meaningfully tied to its page, not a placeholder (star for
+# skills, plain circle for schedule, etc. were flagged and replaced).
+_RAIL_ICONS = {
+    "chat": '<path d="M4 5.5A2.5 2.5 0 016.5 3h11A2.5 2.5 0 0120 5.5v8A2.5 2.5 0 0117.5 16H9l-4 4v-4h-.5A2.5 2.5 0 012 13.5v-8z"/>',
+    "tasks": '<path d="M4 6l1.6 1.6L8.5 4.5"/><line x1="11" y1="6" x2="20" y2="6"/><path d="M4 13l1.6 1.6L8.5 11.5"/><line x1="11" y1="13" x2="20" y2="13"/><path d="M4 20l1.6 1.6L8.5 18.5"/><line x1="11" y1="20" x2="20" y2="20"/>',
+    "tools": '<path d="M14.7 6.3a1 1 0 010 1.4l-9 9a1 1 0 01-1.4 0l-1-1a1 1 0 010-1.4l9-9a1 1 0 011.4 0zM13 5l1.5-3 1.5 3 3 1.5-3 1.5-1.5 3-1.5-3-3-1.5z"/><circle cx="18" cy="18" r="2"/>',
+    "skills": '<path d="M12 3l1.8 4.6L18 9l-4.2 1.4L12 15l-1.8-4.6L6 9l4.2-1.4L12 3z"/><path d="M19 14l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8.8-2z"/>',
+    "memory": '<ellipse cx="12" cy="5.5" rx="7" ry="2.5"/><path d="M5 5.5v6c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5v-6"/><path d="M5 11.5v6c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5v-6"/>',
+    "schedule": '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2"/><path d="M9 2h6"/>',
+    "mcp": '<rect x="3" y="8.5" width="8" height="7" rx="3.5"/><rect x="13" y="8.5" width="8" height="7" rx="3.5"/><line x1="9.5" y1="12" x2="14.5" y2="12"/>',
+    "settings": '<circle cx="12" cy="12" r="3"/><path d="M19.4 13.5a1.7 1.7 0 000-3l-1-.2a6.9 6.9 0 00-.7-1.7l.6-.9a1.7 1.7 0 00-2.4-2.4l-.9.6a6.9 6.9 0 00-1.7-.7l-.2-1a1.7 1.7 0 00-3 0l-.2 1a6.9 6.9 0 00-1.7.7l-.9-.6a1.7 1.7 0 00-2.4 2.4l.6.9a6.9 6.9 0 00-.7 1.7l-1 .2a1.7 1.7 0 000 3l1 .2c.15.6.4 1.17.7 1.7l-.6.9a1.7 1.7 0 002.4 2.4l.9-.6c.53.3 1.1.55 1.7.7l.2 1a1.7 1.7 0 003 0l.2-1c.6-.15 1.17-.4 1.7-.7l.9.6a1.7 1.7 0 002.4-2.4l-.6-.9c.3-.53.55-1.1.7-1.7z"/>',
+}
+
+
+def _rail_svg(name: str) -> str:
+    return (f'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" '
+            f'stroke-linecap="round" stroke-linejoin="round">{_RAIL_ICONS[name]}</svg>')
+
+
+def _rail_link(href: str, label: str, icon_key: str, active: bool) -> str:
+    cls = "rail-link active" if active else "rail-link"
+    return (f'<a href="{href}" class="{cls}">{_rail_svg(icon_key)} '
             f'<span class="nav-text">{label}</span></a>')
 
 
-def layout(title: str, body: str, user: str | None = None) -> str:
+def layout(title: str, body: str, user: str | None = None, sidebar_extra: str = "") -> str:
     """
     Render the full HTML page shell.
 
     Args:
-        title:      Page title (shown in browser tab).
-        body:       HTML content for the <main> element.
-        user:       Logged-in username, or None for login page.
+        title:         Page title (shown in browser tab).
+        body:          HTML content for the <main> element.
+        user:          Logged-in username, or None for login page.
+        sidebar_extra: Extra content appended below the nav, inside the
+                        SAME sidebar column -- currently only the chat
+                        page's session list/context links. Passing this in
+                        (rather than the chat page rendering its own
+                        second sidebar next to the nav) is what keeps this
+                        a single Notion/Linear-style sidebar instead of two
+                        panels glued together side by side.
     """
-    from cortex.web.components import icon, modal
+    from cortex.web.components import icon, modal, BRAND_MARK
 
-    nav = ""
+    rail = ""
     if user:
         active_page = title.lower()
         nav_items = [
-            ("/chat", "Chat", "chat-left-text", "chat" in active_page),
-            ("/tasks", "Tasks", "list-task", active_page == "tasks"),
+            ("/chat", "Chat", "chat", "chat" in active_page),
+            ("/tasks", "Tasks", "tasks", active_page == "tasks"),
             ("/tools", "Tools", "tools", active_page == "tools"),
-            ("/skills", "Skills", "magic", active_page == "skills"),
-            ("/memory", "Memory", "database", active_page == "memory"),
-            ("/schedule", "Schedule", "clock-history", active_page == "schedule"),
-            ("/mcp", "MCP", "plugin", active_page == "mcp"),
-            ("/settings", "Settings", "gear", active_page == "settings"),
+            ("/skills", "Skills", "skills", active_page == "skills"),
+            ("/memory", "Memory", "memory", active_page == "memory"),
+            ("/schedule", "Schedule", "schedule", active_page == "schedule"),
+            ("/mcp", "MCP", "mcp", active_page == "mcp"),
+            ("/settings", "Settings", "settings", active_page == "settings"),
         ]
-        nav_links = "".join(_nav_item(*it) for it in nav_items)
-        nav = f"""
-<header class="Header">
-    <div class="Header-item" style="margin-right:16px">
-        <strong style="font-size:14px;font-weight:600;letter-spacing:-0.3px;color:#c9d1d9">Cortex</strong>
-    </div>
-    <nav class="Header-nav" style="flex:1;display:flex;align-items:center;gap:2px">
-        {nav_links}
-    </nav>
-    <div class="Header-item" style="display:flex;align-items:center;gap:6px">
-        <button id="install-btn" class="btn btn-sm btn-icon" title="Install Cortex app" onclick="installPWA()">
-            {icon('download')} <span class="install-label">Install</span>
+        nav_links = "".join(_rail_link(*it) for it in nav_items)
+        extra = (f'<div class="rail-divider"></div><div class="rail-extra">{sidebar_extra}</div>'
+                 if sidebar_extra else '<div class="rail-spacer"></div>')
+        # Single-user, self-hosted -- no account switcher or avatar here on
+        # purpose, just the one action ("log out") that actually exists.
+        rail = f"""
+<aside class="rail">
+    <div class="rail-brand">{BRAND_MARK}<span class="rail-brand-name">Cortex</span></div>
+    <nav class="rail-nav">{nav_links}</nav>
+    {extra}
+    <div class="rail-foot">
+        <button id="install-btn" class="rail-link" title="Install Cortex app" onclick="installPWA()">
+            {icon('download')} <span class="nav-text install-label">Install</span>
         </button>
-        <a href="/logout" class="btn btn-sm" style="color:var(--text-secondary)">Logout</a>
+        <a href="/logout" class="rail-link">{icon('box-arrow-right')} <span class="nav-text">Log out</span></a>
     </div>
-</header>"""
+</aside>"""
 
     return f"""<!DOCTYPE html>
 <html lang="en" data-color-mode="dark" data-dark-theme="dark">
@@ -110,8 +137,10 @@ def layout(title: str, body: str, user: str | None = None) -> str:
     <script src="/static/app.js?v={_APP_JS_V}" defer></script>
 </head>
 <body hx-boost="true">
-    {nav}
-    <main>{body}</main>
+    <div class="app-shell">
+        {rail}
+        <main class="shell-main">{body}</main>
+    </div>
     {modal("install-modal", "box-arrow-down", "Install Cortex")}
     {modal("real-browser-modal", "robot", "Real browser mode", '''
         <p>Drives your real logged-in browser via CDP. No allowlist — the risk-gate and

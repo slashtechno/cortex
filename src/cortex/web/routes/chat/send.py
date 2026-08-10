@@ -224,7 +224,7 @@ def make_router():
                     # differently than a reload does.
                     renamed_id = payload["session_id"]
                     title = payload["title"]
-                    sidebar_items, _, _ = _sidebar_bits(user, renamed_id)
+                    sidebar_items = _sidebar_bits(user, renamed_id)
                     oob = (f'<div class="sess-name" hx-swap-oob="innerHTML:.sess-name">{h(title)}</div>'
                            f'<div id="sidebar-sessions" hx-swap-oob="innerHTML">{sidebar_items}</div>')
                     yield f"event: session_renamed\ndata: {oob.replace(chr(10), '')}\n\n"

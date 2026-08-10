@@ -23,9 +23,9 @@ from cortex.web.routes.deps import require_user
 from cortex import kernel_client
 
 from .partials import (_session_item_html, _mode_pill_html, _real_browser_toggle_html,
-                       _thinking_picker_html, _sidebar_bits, _stream_div_html,
-                       _chat_shell_html, _domain_banner_html, _vault_banner_html,
-                       _approval_banner_html)
+                       _thinking_picker_html, _sidebar_bits, _rail_sessions_html,
+                       _stream_div_html, _chat_shell_html, _domain_banner_html,
+                       _vault_banner_html, _approval_banner_html)
 
 
 def make_router():
@@ -125,7 +125,8 @@ def make_router():
         brand_line = f'{h(model_name)} <span class="think-badge">{icon("brain")} {h(thinking)}</span>'
         body = _chat_shell_html(user, session_id, current_title, brand_line,
                                 current_mode, current_thinking, model_opts, messages_html)
-        resp = HTMLResponse(layout("Chat", body, user=user))
+        sidebar_extra = _rail_sessions_html(user, session_id)
+        resp = HTMLResponse(layout("Chat", body, user=user, sidebar_extra=sidebar_extra))
         if session_id:
             resp.set_cookie(key="session_id", value=session_id)
         return resp

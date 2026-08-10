@@ -8,11 +8,10 @@ Imported by chat/page.py, chat/send.py, and chat/approvals.py.
 
 import httpx
 
-from cortex.memory import list_sessions, create_session, get_session, get_facts
+from cortex.memory import list_sessions, create_session, get_session
 from cortex.vault.requests import list_pending as list_vault_pending
-from cortex.skills.registry import list_active as list_active_skills
 from cortex.web.templates import h
-from cortex.web.components import icon, relative_time, BRAND_MARK
+from cortex.web.components import icon, relative_time
 
 
 def _ensure_session(user: str, session_id: str) -> tuple[str, bool]:
@@ -33,7 +32,7 @@ def _sidebar_oob(user: str, session_id: str) -> str:
     used whenever a response might be the first one a new session's
     sidebar row needs to appear live for (see _stream_div_html's
     session_renamed branch for the other caller of this same shape)."""
-    sidebar_items, _, _ = _sidebar_bits(user, session_id)
+    sidebar_items = _sidebar_bits(user, session_id)
     return f'<div id="sidebar-sessions" hx-swap-oob="innerHTML">{sidebar_items}</div>'
 
 
@@ -81,39 +80,39 @@ def _mode_pill_html(current_mode: str) -> str:
     basic_on = "active tier-basic" if current_mode == "basic" else ""
     ask_on = "active tier-ask" if current_mode == "ask" else ""
     dangerous_on = "active tier-dangerous" if current_mode == "dangerous" else ""
-    hint = {
+    hints = {
         "basic": "Basic — web search, fetch, calculator only",
         "ask": "Ask — workspace + browser, proxy enforced, approval required",
         "dangerous": "Dangerous — direct internet, unrestricted tools",
-    }.get(current_mode, "")
-    # id lives on the outer wrapper, not the flex-row .mode-pill div, so
-    # hx-target="#mode-pill" swaps the hint along with the pill instead
-    # of leaving the previous hint behind as an orphaned sibling (which
-    # is what happened when the id and .mode-pill were the same element
-    # -- outerHTML only replaces the targeted node, so every mode change
-    # added a new .mode-hint next to the untouched old one).
+    }
+    # Per-button title tooltips replace the old always-visible hint line
+    # below the pill -- a label that has to explain the control on every
+    # render is a sign the control itself isn't communicating enough
+    # (Apple HIG: "if you need a label to explain a control, the mapping
+    # is weak"). id lives on the outer wrapper, not the flex-row
+    # .mode-pill div, so hx-target="#mode-pill" replaces this whole thing
+    # cleanly on every mode change.
     return f"""<div id="mode-pill">
         <div class="mode-pill">
             <form hx-post="/chat/mode" hx-target="#mode-pill" hx-swap="outerHTML" style="display:contents">
                 <input type="hidden" name="mode" value="basic">
-                <button type="button" class="{basic_on}" onclick="this.closest('form').requestSubmit()">
+                <button type="button" class="{basic_on}" title="{hints['basic']}" onclick="this.closest('form').requestSubmit()">
                     {icon('lock')}<span class="lbl"> Basic</span>
                 </button>
             </form>
             <form hx-post="/chat/mode" hx-target="#mode-pill" hx-swap="outerHTML" style="display:contents">
                 <input type="hidden" name="mode" value="ask">
-                <button type="button" class="{ask_on}" onclick="this.closest('form').requestSubmit()">
+                <button type="button" class="{ask_on}" title="{hints['ask']}" onclick="this.closest('form').requestSubmit()">
                     {icon('globe')}<span class="lbl"> Ask</span>
                 </button>
             </form>
             <form hx-post="/chat/mode" hx-target="#mode-pill" hx-swap="outerHTML" style="display:contents">
                 <input type="hidden" name="mode" value="dangerous">
-                <button type="button" class="{dangerous_on}" onclick="this.closest('form').requestSubmit()">
+                <button type="button" class="{dangerous_on}" title="{hints['dangerous']}" onclick="this.closest('form').requestSubmit()">
                     {icon('robot')}<span class="lbl"> Dangerous</span>
                 </button>
             </form>
         </div>
-        <div class="mode-hint">{hint}</div>
     </div>"""
 
 
@@ -156,30 +155,33 @@ def _thinking_picker_html(current_thinking: str) -> str:
     return f'<div id="thinking-pill" class="mode-pill">{buttons}</div>'
 
 
-def _sidebar_bits(user: str, session_id: str) -> tuple[str, str, str]:
-    """(sidebar_items, ctx_html, sidebar_foot) — identical computation for
-    chat_page and chat_new, so it's shared instead of copy-pasted."""
+def _sidebar_bits(user: str, session_id: str) -> str:
+    """sidebar_items — identical computation for chat_page and chat_new,
+    so it's shared instead of copy-pasted."""
     sessions = list_sessions(user)
-    sidebar_items = "".join(
+    return "".join(
         _session_item_html(s["id"], s["title"], relative_time(s.get("updated")),
                            s["id"] == session_id)
         for s in sessions
     ) or '<div style="text-align:center;padding:24px;color:var(--text-muted);font-size:13px">No sessions yet</div>'
-    skills = list_active_skills()
-    facts = get_facts(user)
-    ctx_html = (
-        f'<div class="ctx-link" onclick="window.location=\'/memory\'"><span>Memory</span></div>'
-        f'<div class="ctx-link" onclick="window.location=\'/skills\'"><span>Skills</span>'
-        f'<span class="count">{len(skills)}</span></div>'
-        f'<div class="ctx-link" onclick="window.location=\'/memory\'"><span>Facts</span>'
-        f'<span class="count">{len(facts)}</span></div>'
-    )
-    sidebar_foot = (
-        f'<div class="sidebar-foot">'
-        f'<div class="ctx-link" onclick="window.location=\'/settings\'">'
-        f'<span>{icon("gear")} Settings</span>{icon("chevron-right")}</div></div>'
-    )
-    return sidebar_items, ctx_html, sidebar_foot
+
+
+def _rail_sessions_html(user: str, session_id: str) -> str:
+    """The chat page's `sidebar_extra` for layout()'s single nav column.
+
+    Just Sessions -- no "Context" (Memory/Skills/Facts) shortcut section
+    anymore. Those already have full nav entries right above this, and
+    sessions are the thing actually worth scrolling through here; a
+    shortcut section competing for the same flex space was squeezing the
+    session list down to 2 visible rows.
+    """
+    sidebar_items = _sidebar_bits(user, session_id)
+    return f"""<div class="sidebar-section-label">Sessions
+        <button class="btn-icon" title="New session" hx-post="/chat/new"
+                hx-target="main" hx-swap="innerHTML"
+                hx-push-url="/chat">{icon('plus-lg')}</button>
+    </div>
+    <div class="sidebar-body" id="sidebar-sessions">{sidebar_items}</div>"""
 
 
 def _stream_div_html(stream_id: str) -> str:
@@ -236,34 +238,25 @@ def _chat_shell_html(user: str, session_id: str, title: str, brand_line: str,
     Chat page markup lives in exactly one place, here — don't hand-copy
     chat-header/input markup into a new route (see AGENTS.md's Gotchas).
     """
-    sidebar_items, ctx_html, sidebar_foot = _sidebar_bits(user, session_id)
     status_label = "Active" if session_id else "New"
     return f"""
     <div class="chat-layout">
         <div class="drawer-backdrop" onclick="toggleSidebar()"></div>
-        <aside class="sidebar">
-            <div class="sidebar-brand">
-                <div class="app-name">{BRAND_MARK} Cortex</div>
-                <div class="model-name">{brand_line}</div>
-            </div>
-            <div class="sidebar-section-label">Sessions
-                <button class="btn-icon" title="New session" hx-post="/chat/new"
-                        hx-target="main" hx-swap="innerHTML"
-                        hx-push-url="/chat">{icon('plus-lg')}</button>
-            </div>
-            <div class="sidebar-body" id="sidebar-sessions">{sidebar_items}</div>
-            <div class="sidebar-section-label">Context</div>
-            <div class="sidebar-body" style="padding-top:0">{ctx_html}</div>
-            {sidebar_foot}
-        </aside>
         <div class="chat-main">
             <div class="chat-header">
                 <button class="drawer-toggle" onclick="toggleSidebar()" aria-label="Sessions">{icon('list')}</button>
                 <div class="sess-head">
                     <div class="sess-name">{h(title)}</div>
-                    <div class="sess-status"><span class="status-dot"></span><span class="status-label">{status_label}</span></div>
+                    <div class="sess-status"><span class="status-dot"></span><span class="status-label">{status_label}</span><span class="sess-model">{brand_line}</span></div>
                 </div>
-                <div class="mode-wrap">{_mode_pill_html(current_mode)}{_thinking_picker_html(current_thinking)}{_real_browser_toggle_html(session_id)}</div>
+                <div class="mode-wrap">{_mode_pill_html(current_mode)}</div>
+                <div class="header-more-wrap">
+                    <button class="btn-icon" onclick="toggleHeaderMore()" title="Thinking effort, real browser">{icon('sliders')}</button>
+                    <div class="header-more-panel" id="header-more-panel">
+                        {_thinking_picker_html(current_thinking)}
+                        {_real_browser_toggle_html(session_id)}
+                    </div>
+                </div>
                 <button class="btn-icon btn-stop-header" id="header-stop-btn" style="display:none"
                         onclick="stopAgent()" title="Stop agent" aria-label="Stop agent">
                     {icon('stop-fill')}
