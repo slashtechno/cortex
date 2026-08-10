@@ -56,6 +56,25 @@ import httpx
 
 _BIN = shutil.which("agent-browser") or "agent-browser"
 _DEFAULT_TIMEOUT = 30
+# agent-browser's `open` waits on the page's `load` event with no CLI flag to
+# ask for anything looser (confirmed: `agent-browser open --help` exposes no
+# wait-strategy option, and the compiled binary isn't introspectable further).
+# Some sites (ad/analytics-heavy, long-polling) never fire `load` cleanly, so
+# `open` eats the full timeout even though the page is actually usable much
+# sooner -- confirmed live: browser_read succeeded in 0.2s immediately after
+# an `open` timeout on such a site, meaning the page was ready well before
+# the 30s mark. agent-browser's browser is a persistent process the CLI just
+# talks to, not something tied to this specific `open` invocation's
+# lifetime -- confirmed live (BUGS.md #8): navigation kept happening in the
+# background regardless of whether our CLI wrapper was still waiting on it,
+# which is why cutting this timeout doesn't lose in-flight navigations.
+# `open` is no longer the readiness gate at all -- agent/tools.py's
+# _browser_read now retries internally with backoff and is the actual
+# "wait until ready" primitive (mirrors Playwright MCP's pattern of
+# separating navigate from wait-for-content). This just needs to be long
+# enough for agent-browser to accept the navigation command, not for the
+# page to fully settle.
+_OPEN_TIMEOUT = 6
 _SESSION_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_-]{0,63}$")  # no leading '-' (flag-injection)
 _SANDBOX_URL = os.environ.get("SANDBOX_URL", "http://sandbox:8104")
 
@@ -183,7 +202,7 @@ async def _run_json(session: str, *args: str, timeout: int = _DEFAULT_TIMEOUT) -
 
 async def open_url(session: str, url: str) -> str:
     """Navigate the browser to a URL."""
-    return await _run(session, "open", "--", _check_value(url, "url"))
+    return await _run(session, "open", "--", _check_value(url, "url"), timeout=_OPEN_TIMEOUT)
 
 
 async def click(session: str, selector: str) -> str:

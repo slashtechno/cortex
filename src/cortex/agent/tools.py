@@ -217,7 +217,7 @@ async def _background_task(goal: str, session_id: str = "") -> str:
     }
     record_task(task_record)
 
-    from cortex.agent import get_agent
+    from cortex.agent.loop import get_agent
     from cortex.mode import get_mode
     agent = get_agent()
     _asyncio.create_task(agent._process_message({
@@ -645,19 +645,49 @@ async def _browser_type(selector: str, text: str) -> str:
 
 
 async def _browser_read() -> str:
-    """Read the current browser page's visible text content."""
+    """Read the current browser page's visible text content.
+
+    Retries internally on an empty-but-navigated page before returning to
+    the model -- browser_open's own subprocess timeout was cut down
+    (browser/session.py's _OPEN_TIMEOUT) on the finding that agent-browser's
+    persistent browser keeps navigating in the background regardless of
+    whether our CLI wrapper is still waiting on it, so browser_read (not
+    browser_open) is now the actual readiness gate: a short mechanical
+    retry-with-backoff here is cheaper and more reliable than counting on
+    the model to notice an empty result and decide to call this again. See
+    BUGS.md #8 and claude-plans -- this mirrors Playwright MCP's pattern of
+    treating "wait for content" as its own concern, not something a
+    navigate call blocks on.
+    """
+    import asyncio as _asyncio
     from cortex.browser.session import read, list_tabs
 
     if (err := _browser_control_error()):
         return err
-    try:
-        text = await read(get_current_session())
-    except Exception as e:
-        msg = str(e)
-        if "timed out" in msg:
-            return "Warning: browser_read timed out. Try browser_screenshot, or retry in a moment."
-        return f"Error: {e}"
-    if not text.strip() or text.strip() == "(empty page)":
+
+    # Only an empty/still-settling result is worth retrying -- a genuine
+    # RPC error (sandbox unreachable, agent-browser crashed) should surface
+    # immediately with its real message, not get silently swallowed into a
+    # misleading "(empty page)" after retrying something that was never
+    # going to succeed.
+    text = None
+    for attempt, delay in enumerate((0, 1.0, 2.0)):
+        if delay:
+            await _asyncio.sleep(delay)
+        try:
+            raw = (await read(get_current_session())).strip()
+        except Exception as e:
+            msg = str(e)
+            if "timed out" in msg and attempt < 2:
+                continue  # a timed-out snapshot is itself a "still settling" signal -- retry
+            if "timed out" in msg:
+                return "Warning: browser_read timed out. Try browser_screenshot, or retry in a moment."
+            return f"Error: {e}"
+        if raw and raw != "(empty page)":
+            text = raw
+            break
+
+    if text is None:
         # A blank snapshot has two different causes needing opposite advice:
         # still settling (retry/screenshot), or no page ever opened in this
         # browser incarnation -- e.g. right after a sandbox restart. The
@@ -671,7 +701,8 @@ async def _browser_read() -> str:
         current_url = next((t.get("url", "") for t in tabs if t.get("active")), "")
         if not tabs or current_url in ("", "about:blank"):
             return "(empty page) -- no page is open (still on about:blank). Call browser_open with a URL first."
-        return "(empty page) -- may not be ready yet, not necessarily blank. Cross-check with browser_screenshot."
+        return ("(empty page) -- still not ready after retrying for ~3s. Try browser_screenshot, "
+                "or call browser_read again after a moment.")
     return text[:_MAX_TOOL_OUTPUT]
 
 
@@ -725,7 +756,7 @@ async def _browser_screenshot() -> str:
     import os as _os
     from cortex.browser.session import screenshot_png
     from cortex.agent.artifacts import store
-    from cortex.agent import _supports_vision
+    from cortex.agent.models import _supports_vision
     from cortex.tools.spec import get_current_model
 
     if (err := _browser_control_error()):
@@ -976,7 +1007,14 @@ TOOLS: list[ToolSpec] = [
         capability="browser",
         guideline="The browser is supervised — the user can see and take over what you do in it. "
                   "Use it (not web_search/web_fetch) for anything dynamic or JS-rendered -- "
-                  "web_search/web_fetch only see static HTML and miss content that loads client-side.",
+                  "web_search/web_fetch only see static HTML and miss content that loads client-side. "
+                  "This call often returns a 'timed out, but may have navigated anyway' warning on "
+                  "sites that don't fire a clean page-load signal -- that's expected, not a failure; "
+                  "always follow with browser_read regardless (it retries internally and is the real "
+                  "readiness check, not this call). "
+                  "After opening a page, dismiss cookie-consent banners and similar low-risk overlays "
+                  "immediately and proactively (browser_click) before reading -- don't wait to be asked, "
+                  "and don't just report that one might be covering content.",
     ),
     ToolSpec(
         fn=_browser_click, name="browser_click",
