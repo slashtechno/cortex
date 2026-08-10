@@ -6,7 +6,7 @@ from fastapi import Request, Depends
 from fastapi.responses import HTMLResponse
 
 from cortex.memory import get_facts, list_sessions, delete_session, delete_fact
-from cortex.web.templates import layout, h, _MODE_ACTIVE_CSS, _MODE_HOVER_CSS
+from cortex.web.templates import layout, h
 from cortex.web.routes.deps import require_user
 
 
@@ -86,7 +86,7 @@ def make_router():
                 </div>
             </div>
         </div>
-        """, mode_active=_MODE_ACTIVE_CSS, mode_hover=_MODE_HOVER_CSS, user=user))
+        """, user=user))
 
     @r.post("/memory/delete-session")
     async def delete_sess(request: Request, user: str = Depends(require_user)):

@@ -4,7 +4,7 @@ from fastapi import Request, Depends
 from fastapi.responses import HTMLResponse
 
 from cortex.tools import discover_async
-from cortex.web.templates import layout, h, _MODE_ACTIVE_CSS, _MODE_HOVER_CSS
+from cortex.web.templates import layout, h
 from cortex.web.components import icon
 from cortex.web.routes.deps import require_user
 
@@ -54,7 +54,7 @@ def make_router():
                 </table>
             </div>
         </div>
-        """, mode_active=_MODE_ACTIVE_CSS, mode_hover=_MODE_HOVER_CSS, user=user))
+        """, user=user))
 
     return r
 

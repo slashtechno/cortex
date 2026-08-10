@@ -1,11 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
-  <rect width="512" height="512" rx="96" fill="#0d1117"/>
-  <rect x="6" y="6" width="500" height="500" rx="92" fill="none" stroke="#30363d" stroke-width="2"/>
-  <!-- stylized "C" / cortex node -->
-  <circle cx="256" cy="256" r="120" fill="none" stroke="#1f6feb" stroke-width="40"/>
-  <circle cx="256" cy="256" r="40" fill="#1f6feb"/>
-  <circle cx="256" cy="96" r="18" fill="#238636"/>
-  <circle cx="416" cy="256" r="18" fill="#1f6feb"/>
-  <circle cx="256" cy="416" r="18" fill="#238636"/>
-  <circle cx="96" cy="256" r="18" fill="#1f6feb"/>
+  <rect width="512" height="512" rx="96" fill="#0a0a0b"/>
+  <rect x="6" y="6" width="500" height="500" rx="92" fill="none" stroke="#28282c" stroke-width="2"/>
+  <!-- same node-graph mark used in the sidebar/login brand mark -->
+  <g stroke="#c17a4a" stroke-width="14" stroke-opacity="0.55" stroke-linecap="round">
+    <path d="M256 152 L138 236 M256 152 L374 236 M172 306 L232 358 M340 306 L280 358"/>
+  </g>
+  <circle cx="256" cy="152" r="42" fill="#c17a4a"/>
+  <circle cx="138" cy="236" r="42" fill="#c17a4a" fill-opacity="0.85"/>
+  <circle cx="374" cy="236" r="42" fill="#c17a4a" fill-opacity="0.85"/>
+  <circle cx="256" cy="382" r="32" fill="#c17a4a" fill-opacity="0.65"/>
 </svg>

@@ -1,9 +1,10 @@
 """HTML layout — the shell every page renders inside.
 
-CSS lives in web/static/app.css, JS in web/static/app.js.
-Dynamic CSS (mode-pill active/hover colours) is injected per-request
-since the colour values are computed in Python (hex colours can't go in
-f-string CSS).
+CSS lives in web/static/app.css, JS in web/static/app.js. Every page
+should theme through app.css's :root custom properties -- a color that
+also needs restating here, in a route file, or anywhere else outside that
+one file is a maintenance trap (see git history: the mode-pill active
+color drifted out of sync with app.css exactly this way once already).
 """
 
 from html import escape
@@ -32,16 +33,6 @@ def _asset_v(name: str) -> str:
 _APP_CSS_V = _asset_v("app.css")
 _APP_JS_V = _asset_v("app.js")
 
-# Pre-computed CSS for mode-pill buttons.  These must be in the HTML (not
-# loaded from app.css) because the values are hex colours determined at
-# Python runtime — CSS custom properties can't be used in
-# button[style*="..."] attribute selectors.
-_MODE_ACTIVE_CSS = (
-    "background: #f0eee6 !important; color: #14141a !important; font-weight: 600 !important;"
-)
-_MODE_HOVER_CSS = (
-    "background: rgba(255,255,255,0.06) !important; color: #c9d1d9 !important;"
-)
 
 
 def h(content: object) -> str:
@@ -56,8 +47,7 @@ def _nav_item(href: str, label: str, icon_name: str, active: bool) -> str:
             f'<span class="nav-text">{label}</span></a>')
 
 
-def layout(title: str, body: str, user: str | None = None,
-           mode_active: str = "", mode_hover: str = "") -> str:
+def layout(title: str, body: str, user: str | None = None) -> str:
     """
     Render the full HTML page shell.
 
@@ -65,18 +55,8 @@ def layout(title: str, body: str, user: str | None = None,
         title:      Page title (shown in browser tab).
         body:       HTML content for the <main> element.
         user:       Logged-in username, or None for login page.
-        mode_active:  Per-mode CSS for active mode-pill button (set by callers).
-        mode_hover:   Per-mode CSS for hover mode-pill button (set by callers).
     """
     from cortex.web.components import icon, modal
-
-    # Mode-pill overrides injected as a tiny scoped <style> — kept inline
-    # because the colour values come from Python strings above.
-    _mode_pill_css = f"""
-<style>
-.mode-pill button.active {{ {mode_active} }}
-.mode-pill button:hover:not(.active) {{ {mode_hover} }}
-</style>"""
 
     nav = ""
     if user:
@@ -128,7 +108,6 @@ def layout(title: str, body: str, user: str | None = None,
     <script src="/static/vendor/htmx.min.js" defer></script>
     <script src="/static/vendor/htmx-ext-sse.js" defer></script>
     <script src="/static/app.js?v={_APP_JS_V}" defer></script>
-    {_mode_pill_css}
 </head>
 <body hx-boost="true">
     {nav}

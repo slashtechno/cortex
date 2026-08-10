@@ -5,7 +5,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 
 from cortex.scheduler import (add_task, remove_task, pause_task, resume_task, run_now, get_tasks)
 from cortex.scheduler.ledger import get_ledger, get_active_tasks
-from cortex.web.templates import layout, h, _MODE_ACTIVE_CSS, _MODE_HOVER_CSS
+from cortex.web.templates import layout, h
 from cortex.web.components import icon, relative_time
 from cortex.web.routes.deps import require_user
 
@@ -82,7 +82,7 @@ def make_router():
                 </div>
             </div>
         </div>
-        """, mode_active=_MODE_ACTIVE_CSS, mode_hover=_MODE_HOVER_CSS, user=user))
+        """, user=user))
 
     @r.post("/schedule/add")
     async def add(request: Request, user: str = Depends(require_user)):
@@ -194,7 +194,7 @@ def make_router():
                 </div>
             </div>
         </div>
-        """, mode_active=_MODE_ACTIVE_CSS, mode_hover=_MODE_HOVER_CSS, user=user))
+        """, user=user))
 
     return r
 

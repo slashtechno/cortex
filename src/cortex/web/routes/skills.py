@@ -8,7 +8,7 @@ from fastapi.responses import HTMLResponse
 from cortex.skills.registry import (list_active, list_pending, list_rejected,
                                    get_pending, approve_skill, reject_skill,
                                    deactivate_skill, write_config, read_skill_files)
-from cortex.web.templates import layout, h, _MODE_ACTIVE_CSS, _MODE_HOVER_CSS
+from cortex.web.templates import layout, h
 from cortex.web.components import icon, relative_time
 from cortex.web.routes.deps import require_user
 
@@ -201,7 +201,7 @@ def make_router():
                 {rejected_html}
             </div>
         </div>
-        """, mode_active=_MODE_ACTIVE_CSS, mode_hover=_MODE_HOVER_CSS, user=user))
+        """, user=user))
 
     @r.post("/skills/approve")
     async def approve(request: Request, user: str = Depends(require_user)):

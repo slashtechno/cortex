@@ -5,7 +5,7 @@ from fastapi.responses import HTMLResponse
 
 from cortex.mcp.registry import (discover_servers, register_server,
                                remove_server, get_server_config)
-from cortex.web.templates import layout, h, _MODE_ACTIVE_CSS, _MODE_HOVER_CSS
+from cortex.web.templates import layout, h
 from cortex.web.routes.deps import require_user
 
 
@@ -127,7 +127,7 @@ def make_router():
                 </div>
             </div>
         </div>
-        """, mode_active=_MODE_ACTIVE_CSS, mode_hover=_MODE_HOVER_CSS, user=user))
+        """, user=user))
 
     @r.post("/mcp/add")
     async def mcp_add(request: Request, user: str = Depends(require_user)):

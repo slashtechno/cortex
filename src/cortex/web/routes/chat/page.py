@@ -17,7 +17,7 @@ from cortex.memory import (list_sessions, rename_session, delete_session,
 from cortex.mode import get_mode, set_mode
 from cortex import runstate
 from cortex.config import load as load_config
-from cortex.web.templates import layout, h, _MODE_ACTIVE_CSS, _MODE_HOVER_CSS
+from cortex.web.templates import layout, h
 from cortex.web.components import message, empty, tool_call, relative_time, icon, model_option
 from cortex.web.routes.deps import require_user
 from cortex import kernel_client
@@ -125,8 +125,7 @@ def make_router():
         brand_line = f'{h(model_name)} <span class="think-badge">{icon("brain")} {h(thinking)}</span>'
         body = _chat_shell_html(user, session_id, current_title, brand_line,
                                 current_mode, current_thinking, model_opts, messages_html)
-        resp = HTMLResponse(layout("Chat", body, mode_active=_MODE_ACTIVE_CSS,
-                                   mode_hover=_MODE_HOVER_CSS, user=user))
+        resp = HTMLResponse(layout("Chat", body, user=user))
         if session_id:
             resp.set_cookie(key="session_id", value=session_id)
         return resp

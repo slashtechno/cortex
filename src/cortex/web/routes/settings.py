@@ -7,7 +7,7 @@ from cortex.agent import list_ollama_models, get_model_context_length, output_to
 from cortex.auth import verify as verify_password, init as auth_init
 from cortex.config import load as load_config, save as save_config
 from cortex import kernel_client
-from cortex.web.templates import layout, h, _MODE_ACTIVE_CSS, _MODE_HOVER_CSS
+from cortex.web.templates import layout, h
 from cortex.web.routes.deps import require_user
 from cortex.web.components import icon, model_option
 
@@ -295,7 +295,7 @@ def make_router():
                 </div>
             </div>
         </div>
-        """, mode_active=_MODE_ACTIVE_CSS, mode_hover=_MODE_HOVER_CSS, user=user))
+        """, user=user))
 
     @r.post("/settings/model")
     async def settings_model(request: Request, user: str = Depends(require_user)):
@@ -416,7 +416,7 @@ def make_router():
                 </div>
                 <div style="margin-top:16px"><a href="/settings" class="btn">Back</a></div>
             </div>
-            """, mode_active=_MODE_ACTIVE_CSS, mode_hover=_MODE_HOVER_CSS))
+            """))
         if form.get("new_password"):
             auth_init(form.get("new_password"))
         return RedirectResponse("/settings", status_code=303)
