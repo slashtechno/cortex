@@ -17,6 +17,21 @@
     --accent-green-hover: #2ea043;
     --danger: #f85149;
     --warning: #d29922;
+    /* Monochrome "brand" accent for chat-identity elements (agent role
+       color, tool names, active session rail, status dot, brand mark) --
+       deliberately NOT a signature hue. See dev notes: picking a colored
+       accent for these repeatedly read as "trying to have a brand color"
+       rather than a precise engineering tool; color is reserved below for
+       things that actually mean something (tier semantics). --accent-blue
+       above is kept as-is for plain interactive affordances (links, form
+       focus rings) where color-as-affordance is a real usability signal,
+       not decoration. */
+    --ink-bright: #f0eee6;
+    --tier-basic: #6b7280;
+    --tier-ask: #7a9cc4;
+    --tier-dangerous: #f85149;
+    --shadow-1: 0 1px 2px rgba(0,0,0,0.35);
+    --shadow-2: 0 6px 20px rgba(0,0,0,0.35);
     --radius-card: 6px;
     --radius-control: 4px;
     --mono: "Menlo", "SFMono-Regular", Consolas, "Liberation Mono", monospace;
@@ -92,8 +107,8 @@ code, pre { font-family: var(--mono); }
     overflow: hidden;
 }
 .sidebar-brand { padding: 14px 16px 12px; border-bottom: 1px solid var(--border); }
-.sidebar-brand .app-name { font-size: 14px; font-weight: 600; color: var(--text-primary); display: flex; align-items: center; gap: 7px; }
-.sidebar-brand .app-name .bi { font-size: 15px; color: var(--accent-blue); }
+.sidebar-brand .app-name { font-size: 14px; font-weight: 600; color: var(--text-primary); display: flex; align-items: center; gap: 7px; letter-spacing: -0.01em; }
+.sidebar-brand .app-name .brand-mark { color: var(--ink-bright); }
 .sidebar-brand .model-name { font-size: 12px; color: var(--text-secondary); margin-top: 3px; margin-left: 22px; font-family: var(--mono); }
 
 .sidebar-section-label {
@@ -121,7 +136,7 @@ code, pre { font-family: var(--mono); }
     color: inherit; text-decoration: none;
 }
 .session-item:hover { background: var(--bg-elevated); text-decoration: none; color: inherit; }
-.session-item.active { background: var(--bg-elevated); border-left-color: var(--accent-blue); }
+.session-item.active { background: var(--bg-elevated); border-left-color: var(--ink-bright); }
 .session-item .title { font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text-primary); }
 .session-item .meta { font-size: 11px; color: var(--text-secondary); margin-top: 2px; margin-right: auto; }
 .session-item-actions { display: flex; align-items: center; gap: 2px; margin-top: 4px; }
@@ -147,7 +162,7 @@ code, pre { font-family: var(--mono); }
 }
 .chat-header .sess-name { font-size: 12px; font-weight: 600; color: var(--text-primary); }
 .chat-header .sess-status { display: flex; align-items: center; gap: 5px; margin-top: 2px; }
-.chat-header .status-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent-blue); box-shadow: 0 0 0 0 rgba(31,111,235,.5); animation: pulse 2s infinite; }
+.chat-header .status-dot { width: 8px; height: 8px; border-radius: 50%; background: #3fb950; box-shadow: 0 0 0 0 rgba(63,185,80,.5); animation: pulse 2s infinite; }
 .chat-header .status-label { font-size: 10px; color: var(--text-secondary); }
 .chat-header .mode-wrap { margin-left: auto; }
 @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(31,111,235,.5); } 70% { box-shadow: 0 0 0 5px rgba(31,111,235,0); } 100% { box-shadow: 0 0 0 0 rgba(31,111,235,0); } }
@@ -158,16 +173,16 @@ code, pre { font-family: var(--mono); }
 .msg { display: flex; flex-direction: column; margin-bottom: 16px; padding-left: 16px; border-left: 2px solid var(--border); animation: msgIn .15s ease-out; }
 @keyframes msgIn { from { opacity:0; transform:translateY(4px); } to { opacity:1; transform:translateY(0); } }
 .msg-user { border-left-color: var(--text-muted); }
-.msg-agent { border-left-color: var(--accent-blue); }
+.msg-agent { border-left-color: var(--ink-bright); }
 .msg-error { border-left-color: var(--danger); }
 .msg-tool { border-left-color: var(--text-muted); }
 .msg-label { font-size: 11px; font-weight: 600; margin-bottom: 4px; }
 .msg-user .msg-label { color: var(--text-muted); }
-.msg-agent .msg-label { color: var(--accent-blue); }
+.msg-agent .msg-label { color: var(--ink-bright); }
 .msg-error .msg-label { color: var(--danger); }
 .msg-tool .msg-label { color: var(--text-secondary); }
 .msg-text { font-size: 13px; line-height: 1.5; color: var(--text-primary); word-wrap: break-word; }
-.msg-time { font-size: 10px; color: var(--text-secondary); margin-top: 5px; }
+.msg-time { font-size: 10px; color: var(--text-secondary); margin-top: 5px; font-variant-numeric: tabular-nums; }
 .msg-error .msg-text { color: var(--danger); }
 
 /* Tool calls */
@@ -176,16 +191,17 @@ code, pre { font-family: var(--mono); }
     background: var(--bg-elevated); border: 1px solid var(--border);
     border-radius: var(--radius-control);
     font-family: var(--mono); max-width: 640px; overflow: hidden;
-    transition: border-color .12s;
+    transition: border-color .12s, box-shadow .12s;
+    box-shadow: var(--shadow-1);
 }
-.tool-call:hover { border-color: #444c56; }
+.tool-call:hover { border-color: #444c56; box-shadow: var(--shadow-2); }
 .tc-head {
     display: flex; align-items: center; gap: 8px;
     padding: 6px 12px; cursor: pointer; user-select: none;
 }
 .tc-head:hover { background: var(--bg-tertiary); }
-.tc-name { font-size: 11px; font-weight: 600; color: var(--accent-blue); }
-.tc-stat { margin-left: auto; font-size: 10px; color: var(--text-secondary); }
+.tc-name { font-size: 11px; font-weight: 600; color: var(--ink-bright); }
+.tc-stat { margin-left: auto; font-size: 10px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 .tc-loading .tc-stat { color: var(--text-muted); }
 .tc-body { display: none; padding: 0 12px 9px; }
 .tool-call.open .tc-body { display: block; animation: msgIn .12s ease-out; }
@@ -245,7 +261,15 @@ form.input-row { margin: 0; }
     display: inline-flex; align-items: center; gap: 4px;
 }
 .mode-pill button .bi { font-size: 11px; }
-.mode-pill button.active { background: #1f6feb !important; color: #ffffff !important; font-weight: 600 !important; }
+/* Default active state (thinking-effort picker, real-browser toggle --
+   anything in a .mode-pill without a tier-N class) stays monochrome. The
+   actual mode pill's tier-basic/tier-ask/tier-dangerous classes below
+   override this with color that means something (least-to-most privilege),
+   not a uniform "this is selected" blue regardless of which tier it is. */
+.mode-pill button.active { background: var(--ink-bright) !important; color: #14141a !important; font-weight: 600 !important; }
+.mode-pill button.tier-basic.active { background: var(--tier-basic) !important; color: #fff !important; }
+.mode-pill button.tier-ask.active { background: var(--tier-ask) !important; color: #0d1420 !important; }
+.mode-pill button.tier-dangerous.active { background: var(--tier-dangerous) !important; color: #fff !important; }
 .mode-pill button:hover:not(.active) { background: rgba(255,255,255,0.06) !important; color: #c9d1d9 !important; }
 .mode-pill button:active { transform: scale(0.95); }
 .chat-input input[type="text"] {
@@ -401,7 +425,7 @@ tr:hover td { background: var(--bg-elevated); }
 .page-content { padding: 18px 32px; max-width: 960px; margin: 0 auto; }
 .page-section { margin-bottom: 28px; }
 .page-section h2 { font-size: 15px; font-weight: 600; margin: 0 0 12px; padding-bottom: 7px; border-bottom: 1px solid var(--border); }
-.card-box { background: var(--bg-elevated); border: 1px solid var(--border); border-radius: var(--radius-card); padding: 18px; max-width: 520px; margin: 0 auto; }
+.card-box { background: var(--bg-elevated); border: 1px solid var(--border); border-radius: var(--radius-card); padding: 18px; max-width: 520px; margin: 0 auto; box-shadow: var(--shadow-1); }
 .readonly-field { font-size: 13px; color: var(--text-secondary); background: var(--bg-primary); border: 1px solid var(--border); border-radius: var(--radius-control); padding: 7px 11px; display: flex; align-items: center; gap: 7px; }
 .readonly-field .bi { color: var(--accent-blue); }
 
@@ -541,7 +565,7 @@ html[data-color-mode="dark"] .Header-link:hover { color: var(--text-primary) !im
         transition-duration: 0.01ms !important;
         scroll-behavior: auto !important;
     }
-    .chat-header .status-dot { animation: none; box-shadow: 0 0 0 0 rgba(31,111,235,.5); }
+    .chat-header .status-dot { animation: none; box-shadow: 0 0 0 0 rgba(63,185,80,.5); }
     .thinking-indicator .bi { animation: none; opacity: 0.6; }
     .btn:active, .mode-pill button:active, .chat-input .btn-send:active { transform: none; }
 }
