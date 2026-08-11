@@ -47,6 +47,7 @@ can fetch them, via _get_secret() at call time.
 from __future__ import annotations
 
 import ast
+import asyncio
 import importlib.util
 import inspect
 import json
@@ -487,10 +488,14 @@ async def approve_skill(proposal_id: str, approver: str = "user") -> dict:
         manifest = await kernel_client.skill_approve(proposal_id, approver)
     except Exception as e:
         raise ValueError(f"kernel refused approval: {e}")
-    # Best-effort, synchronous -- so the very next turn's import already
-    # succeeds instead of needing one failed attempt first (see the
-    # ModuleNotFoundError retry in _load_all_specs for that fallback).
-    _sync_skill_deps()
+    # Best-effort, and awaited (not fire-and-forget) so the very next turn's
+    # import already succeeds instead of needing one failed attempt first
+    # (see the ModuleNotFoundError retry in _load_all_specs for that
+    # fallback) -- but off-thread, since it shells out to `uv` with up to a
+    # ~3 minute timeout and this is an async route handler: run it inline on
+    # the event loop and every other request (including this one's own page
+    # reload) freezes for the whole install.
+    await asyncio.to_thread(_sync_skill_deps)
     invalidate_cache()
     return manifest
 
@@ -587,8 +592,9 @@ async def deactivate_skill(name: str) -> bool:
     result = await kernel_client.skill_deactivate(name)
     # The deactivated skill's dir is already gone from active/ by now, so
     # this reconcile naturally excludes it from the dependency union --
-    # prunes anything only it needed.
-    _sync_skill_deps()
+    # prunes anything only it needed. Off-thread for the same reason as
+    # approve_skill -- see the comment there.
+    await asyncio.to_thread(_sync_skill_deps)
     invalidate_cache()
     return bool(result.get("ok"))
 
