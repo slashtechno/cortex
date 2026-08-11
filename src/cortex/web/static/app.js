@@ -395,3 +395,70 @@ function toggleRename(sessionId) {
     edit.style.display = editing ? 'none' : 'flex';
     if (!editing) edit.querySelector('input[name=title]').focus();
 }
+
+// ── Monaco (skills.py review/edit) ──────────────────────────────────────────
+// Vendored at static/vendor/monaco-editor -- its ~5MB bundle is only fetched
+// the first time a .monaco-mount is actually mounted (not on page load), and
+// the browser caches it after that. A <textarea> is the real source of
+// truth for every mount: read-only ones just display it; editable ones
+// (data-eager, has a name= so it's an actual <form> field) get every
+// keystroke written back into it via onDidChangeModelContent, so the
+// textarea is what a submit actually sends -- Monaco never becomes a second
+// source of truth the server has to reconcile.
+var _monacoReady = null;
+function _loadMonaco() {
+    if (!_monacoReady) _monacoReady = new Promise(function(resolve) {
+        var s = document.createElement('script');
+        s.src = '/static/vendor/monaco-editor/min/vs/loader.js';
+        s.onload = function() {
+            require.config({ paths: { vs: '/static/vendor/monaco-editor/min/vs' } });
+            require(['vs/editor/editor.main'], resolve);
+        };
+        document.head.appendChild(s);
+    });
+    return _monacoReady;
+}
+
+function mountMonaco(mount) {
+    if (mount.dataset.mounted) return;
+    mount.dataset.mounted = '1';
+    var src = mount.querySelector('.monaco-src');
+    var modified = mount.querySelector('.monaco-modified');
+    var target = document.createElement('div');
+    target.style.height = src.style.height;
+    mount.appendChild(target);
+    _loadMonaco().then(function() {
+        src.style.display = 'none';
+        if (modified) {
+            modified.style.display = 'none';
+            var diffEd = monaco.editor.createDiffEditor(target, {
+                readOnly: true, automaticLayout: true, theme: 'vs-dark', renderSideBySide: false
+            });
+            diffEd.setModel({
+                original: monaco.editor.createModel(src.value, mount.dataset.lang),
+                modified: monaco.editor.createModel(modified.value, mount.dataset.lang)
+            });
+        } else {
+            var ed = monaco.editor.create(target, {
+                value: src.value, language: mount.dataset.lang, readOnly: mount.dataset.readonly === 'true',
+                automaticLayout: true, theme: 'vs-dark', minimap: { enabled: false }
+            });
+            ed.onDidChangeModelContent(function() { src.value = ed.getValue(); });
+        }
+    });
+}
+
+// Lazy panels (review diffs/source behind an accordion <details>): mount
+// only once actually opened, so viewing a proposal without expanding a file
+// never fetches Monaco at all.
+document.addEventListener('toggle', function(e) {
+    if (e.target.tagName !== 'DETAILS' || !e.target.open) return;
+    var mount = e.target.querySelector('.monaco-mount');
+    if (mount) mountMonaco(mount);
+}, true);
+
+// Eager mounts (edit forms): mount as soon as they land in the DOM, on
+// initial page load or after an htmx swap alike -- htmx:load covers both.
+document.body.addEventListener('htmx:load', function(e) {
+    e.target.querySelectorAll('.monaco-mount[data-eager]').forEach(mountMonaco);
+});

@@ -31,3 +31,9 @@ def get_config(key: str, default: str | None = None) -> str | None:
     Returns:
         The config value as a string, or the default if unset.
     """
+    from cortex.skills.registry import read_config
+
+    name = _current_skill.get()
+    if not name:
+        return default
+    return read_config(name).get(key, default)

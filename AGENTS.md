@@ -23,9 +23,9 @@ TOOLS = [
 ```
 `fn`, `name`, `summary`, `description` required. `capability` (`None` | a bucket name string) defaults to `None`. `None` means safe -- available in every mode, no approval needed. A string means unsafe -- unavailable in basic mode, gated per-call behind that approval bucket in ask mode (see `cortex.tools.spec`'s module docstring), ungated in dangerous mode. Use `async def` for I/O.
 
-**Skill guidance** — `SKILL.md`: plain markdown injected into the system prompt. Declare config in YAML frontmatter; read with `get_config("skill_name", "key")`.
+**Skill guidance** — `SKILL.md`: plain markdown injected into the system prompt. Declare config in YAML frontmatter; read with `get_config("key")` (the calling skill's own name is resolved automatically via contextvar, not passed in — see `cortex.skills.runtime`).
 
-**Secrets in skills:** declare in `REQUIRES = {"secrets": ["KEY"]}` and fetch at call time with `cortex.vault.get_secret("KEY")`. Never store secrets in variables, files, or skill code.
+**Secrets in skills:** declare in `REQUIRES = {"secrets": ["KEY"]}` and fetch at call time with `await _get_secret("KEY")` (`from cortex.agent.tools import _get_secret`). Never store secrets in variables, files, or skill code.
 
 **Circular import guard:** `agent/__init__` imports `skills/registry` lazily inside `_process_message` — not at module scope.
 

@@ -495,6 +495,46 @@ form.input-row { margin: 0; }
 .prose th, .prose td { border: 1px solid var(--border); padding: 5px 9px; text-align: left; }
 .prose th { background: var(--bg-tertiary); font-weight: 600; }
 
+/* Fenced code-block syntax highlighting (Pygments, via markdown's codehilite
+   extension in components.py's _render_markdown). Token colors only -- the
+   box itself (background/border/radius/padding) is .prose pre above; a
+   generated Pygments stylesheet would otherwise also emit its own `pre {
+   line-height }` and a `.codehilite { background }` that fight those rules,
+   so those are dropped and every rule below is scoped under .codehilite. */
+.codehilite pre { line-height: 125%; }
+.codehilite .c { color: #959077 } /* Comment */
+.codehilite .err { color: #ED007E; background-color: #1E0010 } /* Error */
+.codehilite .esc { color: #F8F8F2 } /* Escape */
+.codehilite .g { color: #F8F8F2 } /* Generic */
+.codehilite .k { color: #66D9EF } /* Keyword */
+.codehilite .l { color: #AE81FF } /* Literal */
+.codehilite .n { color: #F8F8F2 } /* Name */
+.codehilite .o { color: #FF4689 } /* Operator */
+.codehilite .x { color: #F8F8F2 } /* Other */
+.codehilite .p { color: #F8F8F2 } /* Punctuation */
+.codehilite .ch, .codehilite .cm, .codehilite .cp, .codehilite .cpf,
+.codehilite .c1, .codehilite .cs, .codehilite .gu { color: #959077 } /* Comment.* */
+.codehilite .gd { color: #FF4689 } /* Generic.Deleted */
+.codehilite .ge { color: #F8F8F2; font-style: italic } /* Generic.Emph */
+.codehilite .ges { color: #F8F8F2; font-weight: bold; font-style: italic } /* Generic.EmphStrong */
+.codehilite .gr, .codehilite .gh, .codehilite .gt, .codehilite .x { color: #F8F8F2 } /* Generic.* */
+.codehilite .gi { color: #A6E22E } /* Generic.Inserted */
+.codehilite .go { color: #66D9EF } /* Generic.Output */
+.codehilite .gp { color: #FF4689; font-weight: bold } /* Generic.Prompt */
+.codehilite .gs { color: #F8F8F2; font-weight: bold } /* Generic.Strong */
+.codehilite .kc, .codehilite .kd, .codehilite .kp, .codehilite .kr,
+.codehilite .kt { color: #66D9EF } /* Keyword.* */
+.codehilite .kn, .codehilite .ow { color: #FF4689 } /* Keyword.Namespace / Operator.Word */
+.codehilite .ld, .codehilite .s, .codehilite .sa, .codehilite .sb, .codehilite .sc,
+.codehilite .dl, .codehilite .sd, .codehilite .s2, .codehilite .sh, .codehilite .si,
+.codehilite .sx, .codehilite .sr, .codehilite .s1, .codehilite .ss { color: #E6DB74 } /* Literal.String.* */
+.codehilite .m, .codehilite .l, .codehilite .mb, .codehilite .mf, .codehilite .mh,
+.codehilite .mi, .codehilite .mo, .codehilite .se, .codehilite .il { color: #AE81FF } /* Literal.Number.* */
+.codehilite .na, .codehilite .nc, .codehilite .nd, .codehilite .ne,
+.codehilite .nf, .codehilite .nx, .codehilite .fm { color: #A6E22E } /* Name.Class/Function/Decorator */
+.codehilite .no { color: #66D9EF } /* Name.Constant */
+.codehilite .nt { color: #FF4689 } /* Name.Tag */
+
 /* Form elements -- one height/padding/radius/focus-ring scale for every
    input and select on every page (Settings, Schedule, MCP, ...). This is
    the single definition that "inconsistently sized boring inputs" traced

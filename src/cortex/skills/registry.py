@@ -338,6 +338,71 @@ def propose_skill(
     return proposal_id
 
 
+def edit_pending(proposal_id: str, prompt: str = "", code: str = "") -> dict:
+    """Human-edit a pending proposal's own files, before it's approved.
+
+    Only pending/ is writable this way -- once a proposal is approved its
+    files are hash-pinned in active/ and a hand-edit there is treated as
+    tampering (see _verify_integrity / "integrity error" in list_active()),
+    by design. Editing a not-yet-reviewed proposal is the opposite case: it
+    was never trusted yet, so re-validating and rewriting it in place is
+    exactly propose_skill()'s own logic, applied to an existing id instead
+    of minting a new one -- id/name/summary/description/diff_against/
+    proposer/proposed_at all stay put; only the reviewable content and its
+    derived metadata (tools_meta/requires/undeclared_secrets) change.
+
+    Raises ValueError on the same conditions propose_skill() would (missing
+    proposal, both fields blank, malformed skill.py/SKILL.md).
+    """
+    proposal_dir = _safe_id_dir(PENDING_DIR, proposal_id)
+    meta_path = proposal_dir / "proposal.json" if proposal_dir else None
+    if not meta_path or not meta_path.exists():
+        raise ValueError(f"No pending proposal {proposal_id}")
+    meta = json.loads(meta_path.read_text())
+
+    prompt, code = prompt.strip(), code.strip()
+    if not prompt and not code:
+        raise ValueError("at least one of prompt (SKILL.md text) or code (skill.py) is required")
+
+    requires = {"secrets": [], "config": []}
+    tools_meta = []
+    undeclared = []
+    frontmatter_permission = "basic"
+
+    if code:
+        parsed = _validate_skill_py(code)
+        tools_meta = parsed["tools_meta"]
+        requires = parsed["requires"]
+        undeclared = parsed["undeclared_secrets"]
+
+    if prompt:
+        parsed_md = _validate_skill_md(prompt)
+        frontmatter_permission = parsed_md["permission"]
+        existing = {c["name"] for c in requires["config"]}
+        requires["config"] = requires["config"] + [c for c in parsed_md["config"] if c["name"] not in existing]
+
+    code_path, prompt_path = proposal_dir / "skill.py", proposal_dir / "SKILL.md"
+    if code:
+        code_path.write_text(code)
+    elif code_path.exists():
+        code_path.unlink()
+    if prompt:
+        prompt_path.write_text(prompt)
+    elif prompt_path.exists():
+        prompt_path.unlink()
+
+    meta.update({
+        "has_prompt": bool(prompt),
+        "has_code": bool(code),
+        "frontmatter_permission": frontmatter_permission,
+        "tools_meta": tools_meta,
+        "requires": requires,
+        "undeclared_secrets": undeclared,
+    })
+    meta_path.write_text(json.dumps(meta, indent=2))
+    return meta
+
+
 def list_pending() -> list[dict]:
     """Return all pending skill proposals, ordered by submission time."""
     out = []

@@ -186,13 +186,18 @@ def make_router():
                 <div class="card-box">
                     <form hx-post="/settings/model" hx-target="body" hx-swap="outerHTML">
                         <div class="form-control">
-                            <label>Base URL</label>
+                            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+                                <label style="margin:0">Base URL</label>
+                                <span class="badge{' badge-blue' if model_is_ollama_cloud else ''}">
+                                    {icon('cloud')} {"Ollama Cloud" if model_is_ollama_cloud else "Custom endpoint"}
+                                </span>
+                            </div>
                             <input type="text" name="base_url" value="{h(model_base_url)}"
                                    placeholder="https://ollama.com/v1">
                             <p style="font-size:11px;color:var(--text-muted);margin:6px 0 0">
                                 Any OpenAI-compatible endpoint -- Ollama Cloud, a local Ollama
                                 (e.g. http://host.docker.internal:11434/v1), or another provider's
-                                compatible API. {icon('cloud')} {"Ollama Cloud" if model_is_ollama_cloud else "Custom endpoint"}
+                                compatible API.
                             </p>
                         </div>
                         <div class="form-control">
@@ -246,12 +251,16 @@ def make_router():
                 <div class="card-box">
                     <form hx-post="/settings/classifier" hx-target="body" hx-swap="outerHTML">
                         <div class="form-control">
-                            <label>Base URL</label>
+                            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+                                <label style="margin:0">Base URL</label>
+                                <span class="badge{' badge-blue' if classifier_is_ollama_cloud else ''}">
+                                    {icon('cloud')} {"Ollama Cloud" if classifier_is_ollama_cloud else "Custom endpoint"}
+                                </span>
+                            </div>
                             <input type="text" name="base_url" value="{h(classifier_base_url)}"
                                    placeholder="http://host.docker.internal:11434/v1">
                             <p style="font-size:11px;color:var(--text-muted);margin:6px 0 0">
                                 Any OpenAI-compatible endpoint -- uses the same LLM_API_KEY as Model above.
-                                {icon('cloud')} {"Ollama Cloud" if classifier_is_ollama_cloud else "Custom endpoint"}
                             </p>
                         </div>
                         <div class="form-control">

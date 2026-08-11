@@ -1,14 +1,12 @@
 """Skills routes — approve, reject, deactivate, configure skills."""
 
-import difflib
-
 from fastapi import Request, Depends
 from fastapi.responses import HTMLResponse
 
 from cortex.skills.registry import (list_active, list_pending, list_rejected,
                                    get_pending, approve_skill, reject_skill,
                                    deactivate_skill, write_config, read_skill_files,
-                                   delete_pending)
+                                   delete_pending, edit_pending)
 from cortex.web.templates import layout, h
 from cortex.web.components import icon, relative_time, btn
 from cortex.web.routes.deps import require_user
@@ -16,41 +14,62 @@ from cortex import kernel_client
 from cortex.vault import exists as secret_exists
 
 
-def _diff(old: str, new: str) -> str:
-    lines = list(difflib.unified_diff(old.splitlines(), new.splitlines(), lineterm=""))
-    if not lines:
-        return "<div style='color:var(--text-secondary);font-size:12px'>(no textual change)</div>"
-    out = []
-    for ln in lines:
-        if ln.startswith("+++") or ln.startswith("---"):
-            continue
-        color = "var(--text-secondary)"
-        if ln.startswith("+"):
-            color = "#3fb950"
-        elif ln.startswith("-"):
-            color = "var(--danger)"
-        out.append(f'<span style="color:{color}">{h(ln)}</span>')
-    return f'<pre style="font-size:12px;line-height:1.5;overflow-x:auto;background:var(--bg-primary);padding:12px;border-radius:6px;border:1px solid var(--border)">{"\n".join(out)}</pre>'
+# Monaco (vendored at static/vendor/monaco-editor, see app.js's mountMonaco)
+# is the one place this page renders *and* edits skill.py/SKILL.md source,
+# instead of a hand-rolled Pygments-highlighted <pre> for viewing plus a
+# separate plain <textarea> for editing -- one component, both jobs, and it
+# gets diffing (its own diff editor) for free instead of a hand-rolled
+# differ. A <textarea> is still the actual DOM node Monaco mounts onto and
+# the actual form field a submit sends -- Monaco is a visual/editing layer
+# that keeps that textarea's value in sync (readonly views just leave it
+# alone), so the page still works with JS disabled or before the ~5MB bundle
+# has loaded, just as a plain textarea.
+def _monaco_box(mount_id: str, lang: str, code: str, *, modified: str | None = None,
+                 readonly: bool = True, lazy: bool = True, name: str | None = None,
+                 height: int = 280) -> str:
+    name_attr = f' name="{h(name)}"' if name else ""
+    ta_style = f"width:100%;height:{height}px;font-family:var(--mono);font-size:12px;resize:vertical"
+    ta = f'<textarea id="{h(mount_id)}-src" class="monaco-src"{name_attr} style="{ta_style}">{h(code)}</textarea>'
+    mod_ta = (f'<textarea id="{h(mount_id)}-mod" class="monaco-modified" style="display:none">{h(modified)}</textarea>'
+              if modified is not None else "")
+    return (f'<div class="monaco-mount" id="{h(mount_id)}" data-lang="{h(lang)}" '
+            f'data-readonly="{"true" if readonly else "false"}"{"" if lazy else " data-eager"} '
+            f'style="margin-top:6px">{ta}{mod_ta}</div>')
 
 
-def _source_block(label: str, body: str) -> str:
-    return (f'<div style="margin-top:8px">'
-            f'<div style="font-size:11px;color:var(--text-secondary);margin-bottom:4px">{label}</div>'
-            f'<pre style="font-size:12px;line-height:1.5;overflow-x:auto;background:var(--bg-primary);padding:12px;border-radius:6px;border:1px solid var(--border)">{h(body)}</pre>'
-            f'</div>')
+def _file_block(label: str, body_html: str, group: str, open_default: bool) -> str:
+    """One file as an accordion entry: `name=group` makes sibling <details>
+    mutually exclusive (native HTML, no JS) -- opening SKILL.md closes
+    skill.py and vice versa, at most one file's Monaco instance mounted (and
+    its bundle fetched) at a time."""
+    return (f'<details name="{h(group)}"{" open" if open_default else ""} style="margin-top:10px">'
+            f'<summary style="cursor:pointer;font-size:11px;color:var(--text-secondary)">{h(label)}</summary>'
+            f'<div style="margin-top:6px">{body_html}</div>'
+            f'</details>')
 
 
 def _proposal_files_html(p: dict) -> str:
-    """Render a proposal's files as diffs (for revisions) or plain source (new)."""
+    """Render a proposal's files as diffs (for revisions) or plain source (new),
+    as an accordion group scoped to this proposal's id. skill.py opens by
+    default (the security-relevant half of the review); SKILL.md starts
+    collapsed. Each panel is `lazy` (Monaco isn't fetched/mounted until its
+    <details> is actually opened) -- except whichever one starts open: a
+    browser only fires 'toggle' on a state *change*, never for `open` already
+    present at initial render, so that one is mounted eagerly instead or it'd
+    never get a toggle event to lazy-mount on and would sit there as a
+    plain, unhighlighted <textarea> forever."""
+    group = f"pending-{p['id']}"
+    code_open = True
+    prompt_open = not p.get("has_code")
     blocks = []
     if p.get("has_code"):
-        code = p.get("active_code") if p.get("diff_against") else ""
-        body = _diff(code, p["code"]) if p.get("diff_against") else _source_block("skill.py", p["code"])
-        blocks.append(f'<div style="margin-top:8px"><div style="font-size:11px;color:var(--text-secondary);margin-bottom:4px">skill.py</div>{body}</div>')
+        body = _monaco_box(f"{group}-code", "python", p.get("active_code", "") if p.get("diff_against") else p["code"],
+                            modified=p["code"] if p.get("diff_against") else None, lazy=not code_open)
+        blocks.append(_file_block("skill.py", body, group, open_default=code_open))
     if p.get("has_prompt"):
-        prompt = p.get("active_prompt") if p.get("diff_against") else ""
-        body = _diff(prompt, p["prompt"]) if p.get("diff_against") else _source_block("SKILL.md", p["prompt"])
-        blocks.append(body)
+        body = _monaco_box(f"{group}-prompt", "markdown", p.get("active_prompt", "") if p.get("diff_against") else p["prompt"],
+                            modified=p["prompt"] if p.get("diff_against") else None, lazy=not prompt_open)
+        blocks.append(_file_block("SKILL.md", body, group, open_default=prompt_open))
     return "".join(blocks)
 
 
@@ -128,8 +147,10 @@ async def _active_row(s: dict) -> str:
     files_content = read_skill_files(s["name"]) or {}
     for fname in ("skill.py", "SKILL.md"):
         if fname in s.get("files", {}):
-            files_html += f"""<details style="display:inline;margin-left:8px"><summary style="cursor:pointer;font-size:12px;display:inline">{fname}</summary>
-                <pre style="font-size:11px;overflow-x:auto;max-width:480px;background:var(--bg-primary);padding:8px;border-radius:6px;border:1px solid var(--border)">{h(files_content.get(fname, ''))}</pre>
+            lang = "python" if fname == "skill.py" else "markdown"
+            mount_id = f"active-{h(s['name'])}-{lang}"
+            files_html += f"""<details style="margin-left:8px;margin-top:4px"><summary style="cursor:pointer;font-size:12px">{fname}</summary>
+                {_monaco_box(mount_id, lang, files_content.get(fname, ''), height=200)}
             </details>"""
 
     return f"""<tr id="active-skill-{h(s['name'])}">
@@ -151,54 +172,105 @@ async def _active_row(s: dict) -> str:
     </tr>"""
 
 
+def _pending_card_html(p: dict) -> str:
+    """The normal (non-editing) view of one pending proposal. Also used to
+    re-render the card after a save/cancel from edit mode -- both routes
+    just call get_pending() again and hand the fresh dict back here, so the
+    view is always derived from the same on-disk state edit_pending() wrote,
+    never from what the edit form happened to hold client-side."""
+    tools_meta = p.get("tools_meta", [])
+    badges = "".join(
+        f'<span class="badge" style="margin-left:4px">{h(t["name"])} · '
+        f'{"safe" if t.get("safe", True) else "needs approval"}</span>'
+        for t in tools_meta
+    )
+    return f"""<div class="card-box" style="max-width:100%;margin:0 0 16px" id="pending-{h(p['id'])}">
+        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px">
+            <code style="font-size:13px;font-weight:600">{h(p['name'])}</code>
+            {' <span class="badge badge-blue">revision</span>' if p.get('diff_against') else ' <span class="badge badge-success">new</span>'}
+            {badges}
+        </div>
+        <div style="color:var(--text-secondary);font-size:12px;margin-top:8px">{h(p['summary'])}</div>
+        {_requires_html(p.get('requires', {}), p.get('undeclared_secrets', []))}
+        <div style="margin-top:12px;padding-top:12px;border-top:1px solid var(--border)">
+            {_proposal_files_html(p)}
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;margin-top:14px">
+            <form hx-post="/skills/approve" hx-target="#pending-{h(p['id'])}"
+                  hx-swap="outerHTML" style="display:inline">
+                <input type="hidden" name="id" value="{h(p['id'])}">
+                {btn('Approve', variant='primary', type='submit')}
+            </form>
+            <div style="display:flex;align-items:center;gap:8px;margin-left:auto">
+                {btn('Edit', type='button', size='sm', **{
+                    'hx-get': f'/skills/edit-pending?id={p["id"]}',
+                    'hx-target': f'#pending-{h(p["id"])}', 'hx-swap': 'outerHTML',
+                })}
+                <form hx-post="/skills/reject" hx-target="#pending-{h(p['id'])}"
+                      hx-swap="outerHTML" style="display:flex;gap:6px;align-items:center">
+                    <input type="hidden" name="id" value="{h(p['id'])}">
+                    <input type="text" name="reason" placeholder="Reason (optional)"
+                           style="font-size:12px;padding:4px 8px;width:160px">
+                    {btn('Reject', variant='danger', type='submit', size='sm')}
+                </form>
+                <form hx-post="/skills/delete-pending" hx-target="#pending-{h(p['id'])}"
+                      hx-swap="outerHTML" hx-confirm="Delete this proposal? Unlike Reject, it won't be kept in Rejected history."
+                      style="display:inline">
+                    <input type="hidden" name="id" value="{h(p['id'])}">
+                    {btn('Delete', type='submit', size='sm', title="Remove without recording a reason (e.g. a stale duplicate)")}
+                </form>
+            </div>
+        </div>
+    </div>"""
+
+
+def _pending_edit_form_html(p: dict, error: str = "") -> str:
+    """Editable view of one pending proposal -- see edit_pending()'s
+    docstring for why only pending/ (never active/) is editable this way.
+    Monaco instances here mount immediately (data-eager, not behind a lazy
+    <details>) since the whole point of this view is to edit them."""
+    error_html = f'<div class="flash flash-error" style="margin-bottom:10px">{h(error)}</div>' if error else ""
+    fields = []
+    if p.get("has_code") or not p.get("has_prompt"):
+        fields.append(f"""<div style="margin-top:10px">
+            <div style="font-size:11px;color:var(--text-secondary);margin-bottom:4px">skill.py</div>
+            {_monaco_box(f"edit-{p['id']}-code", "python", p.get("code", ""), readonly=False, lazy=False, name="code", height=320)}
+        </div>""")
+    if p.get("has_prompt") or not p.get("has_code"):
+        fields.append(f"""<div style="margin-top:10px">
+            <div style="font-size:11px;color:var(--text-secondary);margin-bottom:4px">SKILL.md</div>
+            {_monaco_box(f"edit-{p['id']}-prompt", "markdown", p.get("prompt", ""), readonly=False, lazy=False, name="prompt", height=320)}
+        </div>""")
+    return f"""<div class="card-box" style="max-width:100%;margin:0 0 16px" id="pending-{h(p['id'])}">
+        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px">
+            <code style="font-size:13px;font-weight:600">{h(p['name'])}</code>
+            <span class="badge" style="margin-left:4px">editing</span>
+        </div>
+        {error_html}
+        <form hx-post="/skills/edit-pending" hx-target="#pending-{h(p['id'])}" hx-swap="outerHTML">
+            <input type="hidden" name="id" value="{h(p['id'])}">
+            {"".join(fields)}
+            <div style="display:flex;gap:8px;margin-top:14px">
+                {btn('Save', variant='primary', type='submit')}
+                {btn('Cancel', type='button', size='', **{
+                    'hx-get': f'/skills/pending-card?id={p["id"]}',
+                    'hx-target': f'#pending-{h(p["id"])}', 'hx-swap': 'outerHTML',
+                })}
+            </div>
+        </form>
+    </div>"""
+
+
 def make_router():
     r = __import__('fastapi').APIRouter()
 
     @r.get("/skills")
     async def skills_page(request: Request, user: str = Depends(require_user)):
-        pending_html = ""
-        for stub in list_pending():
-            p = get_pending(stub["id"])
-            if p is None:
-                continue
-            tools_meta = p.get("tools_meta", [])
-            badges = "".join(
-                f'<span class="badge" style="margin-left:4px">{h(t["name"])} · '
-                f'{"safe" if t.get("safe", True) else "needs approval"}</span>'
-                for t in tools_meta
-            )
-            pending_html += f"""<div class="card-box" style="max-width:100%;margin:0 0 16px" id="pending-{h(p['id'])}">
-                <div style="display:flex;justify-content:space-between;align-items:start;gap:12px">
-                    <div>
-                        <code style="font-size:13px;font-weight:600">{h(p['name'])}</code>
-                        {' <span class="badge badge-blue">revision</span>' if p.get('diff_against') else ' <span class="badge badge-success">new</span>'}
-                        {badges}
-                        <div style="color:var(--text-secondary);font-size:12px;margin-top:4px">{h(p['summary'])}</div>
-                        {_requires_html(p.get('requires', {}), p.get('undeclared_secrets', []))}
-                    </div>
-                </div>
-                {_proposal_files_html(p)}
-                <div style="display:flex;gap:8px;margin-top:12px">
-                    <form hx-post="/skills/approve" hx-target="#pending-{h(p['id'])}"
-                          hx-swap="outerHTML" style="display:inline">
-                        <input type="hidden" name="id" value="{h(p['id'])}">
-                        {btn('Approve', variant='primary', type='submit')}
-                    </form>
-                    <form hx-post="/skills/reject" hx-target="#pending-{h(p['id'])}"
-                          hx-swap="outerHTML" style="display:inline;display:flex;gap:6px">
-                        <input type="hidden" name="id" value="{h(p['id'])}">
-                        <input type="text" name="reason" placeholder="Reason (optional)"
-                               style="font-size:12px;padding:4px 8px">
-                        {btn('Reject', variant='danger', type='submit', size='sm')}
-                    </form>
-                    <form hx-post="/skills/delete-pending" hx-target="#pending-{h(p['id'])}"
-                          hx-swap="outerHTML" hx-confirm="Delete this proposal? Unlike Reject, it won't be kept in Rejected history."
-                          style="display:inline">
-                        <input type="hidden" name="id" value="{h(p['id'])}">
-                        {btn('Delete', type='submit', size='sm', title="Remove without recording a reason (e.g. a stale duplicate)")}
-                    </form>
-                </div>
-            </div>"""
+        pending_html = "".join(
+            _pending_card_html(p)
+            for p in (get_pending(stub["id"]) for stub in list_pending())
+            if p is not None
+        )
         if not pending_html:
             pending_html = "<div style='color:var(--text-secondary);font-size:13px;padding:12px 0'>No proposals awaiting review.</div>"
 
@@ -258,6 +330,44 @@ def make_router():
         except ValueError as e:
             return HTMLResponse(f"<div class='flash flash-error'>{h(str(e))}</div>")
         return HTMLResponse("<div class='flash'>Rejected.</div>")
+
+    @r.get("/skills/pending-card")
+    async def pending_card(request: Request, user: str = Depends(require_user)):
+        """Re-render one pending card in its normal (non-editing) view --
+        used by the edit form's Cancel button."""
+        p = get_pending(request.query_params.get("id", ""))
+        if p is None:
+            return HTMLResponse("")
+        return HTMLResponse(_pending_card_html(p))
+
+    @r.get("/skills/edit-pending")
+    async def edit_pending_form(request: Request, user: str = Depends(require_user)):
+        p = get_pending(request.query_params.get("id", ""))
+        if p is None:
+            return HTMLResponse("")
+        return HTMLResponse(_pending_edit_form_html(p))
+
+    @r.post("/skills/edit-pending")
+    async def edit_pending_route(request: Request, user: str = Depends(require_user)):
+        form = await request.form()
+        proposal_id = form.get("id", "")
+        try:
+            edit_pending(proposal_id, prompt=form.get("prompt", ""), code=form.get("code", ""))
+        except ValueError as e:
+            p = get_pending(proposal_id)
+            if p is None:
+                return HTMLResponse(f"<div class='flash flash-error'>{h(str(e))}</div>")
+            # Re-show the edit form with what was actually typed (not the
+            # last-saved disk state) so a validation error doesn't discard
+            # the edit -- rebuild from the submitted form values, not
+            # get_pending()'s (unchanged) on-disk copy.
+            p = {**p, "code": form.get("code", ""), "prompt": form.get("prompt", ""),
+                 "has_code": bool(form.get("code", "").strip()), "has_prompt": bool(form.get("prompt", "").strip())}
+            return HTMLResponse(_pending_edit_form_html(p, error=str(e)))
+        p = get_pending(proposal_id)
+        if p is None:
+            return HTMLResponse("")
+        return HTMLResponse(_pending_card_html(p))
 
     @r.post("/skills/delete-pending")
     async def delete_pending_route(request: Request, user: str = Depends(require_user)):

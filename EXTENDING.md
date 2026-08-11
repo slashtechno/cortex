@@ -21,7 +21,8 @@ TOOLS = [
         fn=_my_tool, name="my_tool",
         summary="One-liner for the agent's tool list.",
         description="Full description. Args: arg (type): meaning",
-        permission="basic",   # basic | ask | dangerous
+        capability=None,   # None = safe, always available; a string = unsafe,
+                           # gated behind that approval bucket in ask mode
     )
 ]
 ```
@@ -30,18 +31,24 @@ TOOLS = [
 
 Fetch secrets at call time:
 ```python
+from cortex.agent.tools import _get_secret
+
 async def my_tool(...) -> str:
-    key = await cortex.vault.get_secret("MY_API_KEY")
+    key = await _get_secret("MY_API_KEY")
     if not key:
         return "Error: MY_API_KEY not set. Add it in Settings → Vault."
 ```
 
 ## `SKILL.md`
 
-Guidance injected into the system prompt. Example frontmatter for config:
+Guidance injected into the system prompt. Frontmatter also declares
+`permission: basic | ask | dangerous` (which tier can trigger this
+guidance at all -- separate from a `skill.py` tool's own per-call
+`capability=` gating above) and `config:`:
 
 ```
 ---
+permission: basic
 config:
   default_city: ""
 ---
@@ -50,10 +57,10 @@ config:
 Use this when [trigger]. Use $default_city as the default.
 ```
 
-Read config in tool code:
+Read config in tool code (the skill's own name is resolved automatically, not passed in):
 ```python
 from cortex.skills.runtime import get_config
-city = get_config("my_skill", "default_city") or "London"
+city = get_config("default_city", "London")
 ```
 
 ## Complete examples
@@ -61,7 +68,7 @@ city = get_config("my_skill", "default_city") or "London"
 **Tool-only** — `hello_skill/skill.py`:
 ```python
 TOOLS = [ToolSpec(fn=lambda n: f"Hello, {n}!", name="greet",
-                   summary="Greet someone.", description="Args: n (str): Name.", permission="basic")]
+                   summary="Greet someone.", description="Args: n (str): Name.", capability=None)]
 ```
 
 **With guidance + config** — `weather_skill/`:
