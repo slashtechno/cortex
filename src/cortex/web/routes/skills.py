@@ -172,6 +172,12 @@ async def _active_row(s: dict) -> str:
     </tr>"""
 
 
+async def _active_rows_html() -> str:
+    rows = "".join([await _active_row(s) for s in list_active()])
+    return rows or ('<tr><td colspan="7" style="text-align:center;color:var(--text-secondary);'
+                     'padding:24px">No active skills — ask Cortex to build one.</td></tr>')
+
+
 def _pending_card_html(p: dict) -> str:
     """The normal (non-editing) view of one pending proposal. Also used to
     re-render the card after a save/cancel from edit mode -- both routes
@@ -274,7 +280,7 @@ def make_router():
         if not pending_html:
             pending_html = "<div style='color:var(--text-secondary);font-size:13px;padding:12px 0'>No proposals awaiting review.</div>"
 
-        active_rows = "".join([await _active_row(s) for s in list_active()])
+        active_rows = await _active_rows_html()
 
         rejected_html = ""
         for r in list_rejected()[:20]:
@@ -302,7 +308,7 @@ def make_router():
                 <div class="table-container">
                     <table>
                         <thead><tr><th>Name</th><th>Ver</th><th>Kind</th><th>Secrets / config</th><th>Status</th><th>Approved</th><th></th></tr></thead>
-                        <tbody>{active_rows or '<tr><td colspan="7" style="text-align:center;color:var(--text-secondary);padding:24px">No active skills — ask Cortex to build one.</td></tr>'}</tbody>
+                        <tbody id="active-skills-body">{active_rows}</tbody>
                     </table>
                 </div>
             </div>
@@ -320,7 +326,11 @@ def make_router():
             await approve_skill(form.get("id", ""), approver=user)
         except ValueError as e:
             return HTMLResponse(f"<div class='flash flash-error'>{h(str(e))}</div>")
-        return HTMLResponse("<div class='flash flash-success'>Approved — live next turn.</div>")
+        active_rows = await _active_rows_html()
+        return HTMLResponse(
+            "<div class='flash flash-success'>Approved — live next turn.</div>"
+            f'<tbody id="active-skills-body" hx-swap-oob="outerHTML">{active_rows}</tbody>'
+        )
 
     @r.post("/skills/reject")
     async def reject(request: Request, user: str = Depends(require_user)):
