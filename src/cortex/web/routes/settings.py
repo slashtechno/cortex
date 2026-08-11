@@ -159,9 +159,8 @@ def make_router():
                     {_vault_badge(k)}
                 </td>
                 <td>
-                    <span id="vault-val-{h(k)}" class="vault-masked">••••••••</span>
-                    <button type="button" class="btn-reveal" hx-get="/settings/vault/{h(k)}"
-                            hx-target="#vault-val-{h(k)}" hx-swap="innerHTML" title="Reveal">
+                    <span id="vault-val-{h(k)}" class="vault-masked" data-state="hidden">••••••••</span>
+                    <button type="button" class="btn-reveal" data-vault-name="{h(k)}" onclick="vaultToggleReveal(this)" title="Reveal">
                         <span class="reveal-icon">{icon('eye')}</span>
                     </button>
                 </td>
@@ -545,8 +544,8 @@ def make_router():
         else:
             masked = val[:4] + "•" * (len(val) - 8) + val[-4:]
         return HTMLResponse(
-            f"""<code style='font-size:12px;color:#3fb950'>{h(masked)}</code>
-            <button type="button" onclick="this.previousElementSibling.textContent='{h(val)}';this.remove()"
+            f"""<code style='font-size:12px;color:#3fb950' data-full="{h(val)}">{h(masked)}</code>
+            <button type="button" onclick="vaultShowAll(this)"
                     style='padding:0 4px;font-size:11px'>Show all</button>"""
         )
 

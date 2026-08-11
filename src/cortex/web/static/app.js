@@ -324,6 +324,51 @@ document.body.addEventListener('htmx:afterSwap', function(e) {
     if (nearBottom) _scrollMessagesToBottom(messages);
 });
 
+// ── Vault secret reveal toggle ──────────────────────────────────────────────
+
+// The eye button cycles hidden dots <-> the partial-mask+"Show all" fragment
+// fetched from the server, caching that fragment so repeat clicks don't hit
+// the network. State lives on the span's data-state attribute (not just
+// "was this ever revealed") because the inline "Show all" button mutates it
+// to 'full' out from under us -- without that, pressing the eye after "Show
+// all" would just silently re-render the same fragment again instead of
+// hiding the now-fully-revealed value.
+function vaultToggleReveal(btn) {
+    var name = btn.getAttribute('data-vault-name');
+    var span = document.getElementById('vault-val-' + name);
+    if (!span) return;
+    var state = span.getAttribute('data-state') || 'hidden';
+    if (state === 'hidden') {
+        var cached = span.getAttribute('data-partial-html');
+        if (cached) {
+            span.innerHTML = cached;
+            span.setAttribute('data-state', 'partial');
+            return;
+        }
+        fetch('/settings/vault/' + encodeURIComponent(name))
+            .then(function(r) { return r.text(); })
+            .then(function(html) {
+                span.innerHTML = html;
+                span.setAttribute('data-partial-html', html);
+                span.setAttribute('data-state', 'partial');
+            });
+    } else {
+        span.textContent = '••••••••';
+        span.setAttribute('data-state', 'hidden');
+    }
+}
+
+// Reads the full value back out of a data attribute rather than being
+// generated as a JS string literal per-secret -- a secret value containing
+// a quote would otherwise break out of an inline onclick's JS context.
+function vaultShowAll(btn) {
+    var code = btn.previousElementSibling;
+    var span = btn.parentElement;
+    code.textContent = code.getAttribute('data-full');
+    span.setAttribute('data-state', 'full');
+    btn.remove();
+}
+
 // ── Steering / agent status bar ───────────────────────────────────────────────
 
 // Stop the running agent for this session
