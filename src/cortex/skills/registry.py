@@ -886,6 +886,19 @@ def _bind_skill_context(name: str, spec: ToolSpec) -> ToolSpec:
             if inspect.isawaitable(result):
                 result = await result
             return result
+        except SystemExit as e:
+            # A third-party dependency calling sys.exit() on failure (e.g.
+            # spacy's run_command does this when a subprocess it shells out
+            # to fails) raises SystemExit, which is a BaseException -- every
+            # layer above here (langgraph's tool_node, langchain's tool
+            # base) only catches Exception, so left alone this unwinds
+            # straight through the ASGI stack and kills the whole cortex
+            # process, taking down every other session with it. Reviewed
+            # human-approved skill code is still untrusted at the "it can
+            # misbehave" level (see module docstring); a broken skill tool
+            # must fail as an ordinary tool error the agent can see and
+            # report, never a process crash.
+            raise RuntimeError(f"skill '{name}' tool exited via sys.exit({e.code})") from e
         finally:
             _current_skill.reset(token)
 
