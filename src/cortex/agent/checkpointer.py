@@ -114,11 +114,29 @@ class JsonCheckpointer(BaseCheckpointSaver):
             "pending_writes": pending_writes or [],
         }
 
-    def _to_tuple(self, thread_id: str, ns: str, rec: dict) -> CheckpointTuple:
-        """Deserialize a stored record back into a CheckpointTuple."""
+    def _to_tuple(self, thread_id: str, ns: str, rec: dict, writes: dict | None = None) -> CheckpointTuple:
+        """Deserialize a stored record back into a CheckpointTuple.
+
+        `writes` is the thread file's top-level "writes" map (keyed
+        "<checkpoint_id>:<task_id>"), NOT `rec["pending_writes"]` -- put()
+        always records that field as [] and put_writes() persists writes
+        into the separate top-level map instead (see put_writes' docstring),
+        so pending_writes must be reconstructed from there. Before this,
+        get_tuple() only ever read the always-empty rec field, so a paused
+        run's pending tool writes (e.g. langgraph interrupt() state) never
+        came back on reload -- this is what actually surfaces them.
+        """
         checkpoint = self._decode_typed(rec["checkpoint"])
         metadata = self._decode_typed(rec["metadata"])
         cid = checkpoint["id"]
+        pending_writes = []
+        prefix = f"{cid}:"
+        for key, entries in (writes or {}).items():
+            if not key.startswith(prefix):
+                continue
+            task_id = key[len(prefix):]
+            for channel, encoded in entries:
+                pending_writes.append((task_id, channel, self._decode_typed(encoded)))
         return CheckpointTuple(
             config={
                 "configurable": {
@@ -130,7 +148,7 @@ class JsonCheckpointer(BaseCheckpointSaver):
             checkpoint=checkpoint,
             metadata=metadata,
             parent_config=rec.get("parent_config"),
-            pending_writes=list(rec.get("pending_writes", [])),
+            pending_writes=pending_writes,
         )
 
     # ── sync API ────────────────────────────────────────────────────────────
@@ -178,14 +196,15 @@ class JsonCheckpointer(BaseCheckpointSaver):
         checkpoints = data.get("checkpoints", [])
         if not checkpoints:
             return None
+        writes = data.get("writes", {})
         if cid:
             for rec in checkpoints:
                 if rec.get("id") == cid:
-                    return self._to_tuple(thread_id, ns, rec)
+                    return self._to_tuple(thread_id, ns, rec, writes)
             return None
         # latest
         rec = checkpoints[-1]
-        return self._to_tuple(thread_id, ns, rec)
+        return self._to_tuple(thread_id, ns, rec, writes)
 
     def list(self, config=None, *, filter=None, before=None, limit=None) -> Iterator[CheckpointTuple]:
         """Iterate over checkpoints, newest first.

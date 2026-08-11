@@ -13,7 +13,7 @@ Tool axis is a single field, not a three-way tier:
     capability="<name>"  -> has an immediate real-world effect (shell exec,
                              file write, HTTP, browser). Unavailable in
                              basic. In ask mode, gated per-call through
-                             gate_check() (see cortex.approvals) under this
+                             interrupt() via the _gated wrapper (see cortex.tools.spec._build_tool) under this
                              capability, until the user approves it (once or
                              for the session). Runs ungated in dangerous
                              mode.
@@ -50,9 +50,9 @@ _current_model: contextvars.ContextVar[str] = contextvars.ContextVar(
     "cortex_current_model", default=""
 )
 # The user's message text driving the current turn -- set once per turn in
-# _process_message, read by risk_check() as context for the classifier (see
+# _process_message, read by _risky() as context for the classifier (see
 # cortex.classifier). Not the full conversation history, deliberately: see
-# risk_check()'s docstring for why more context isn't used here.
+# _risky()'s docstring for why more context isn't used here.
 _current_goal: contextvars.ContextVar[str] = contextvars.ContextVar(
     "cortex_current_goal", default=""
 )
@@ -126,7 +126,7 @@ def get_current_model() -> str:
 
 def set_current_goal(text: str):
     """Bind the current turn's user message. Set once per turn in
-    _process_message; read by risk_check() to give the classifier context
+    _process_message; read by _risky() to give the classifier context
     for judging a pending action."""
     return _current_goal.set(text)
 
@@ -171,44 +171,46 @@ def format_call(name: str, kwargs: dict) -> str:
     return call if len(call) <= 300 else call[:297] + "..."
 
 
-def gate_check(capability: str, detail: str = "") -> str | None:
-    """None if `capability` may run right now, else a message to return to
-    the model instead of running it.
-
-    Only applies in the "ask" mode -- basic mode never reaches an unsafe
-    tool at all (see _allowed), and dangerous mode is full trust with no
-    per-call friction. First call queues a one-time approval request (shown
-    as a banner on /chat); the user can approve just that one call or the
-    whole capability for the rest of the session (see cortex.approvals).
-    """
+def _needs_capability_check(capability: str) -> bool:
+    """True if `capability` needs the human to approve this session's use of
+    it at all -- basic mode never reaches an unsafe tool (see _allowed),
+    dangerous mode is full trust with no per-call friction, and a capability
+    already approved this session (cortex.approvals.approve) needs no
+    further asking."""
     from cortex.mode import get_mode
     from cortex import approvals
 
     session_id = get_current_session()
     if get_mode(session_id) != "ask":
-        return None
-    if approvals.is_approved(session_id, capability):
-        return None
-    if approvals.consume_once(session_id, capability, detail):
-        return None
-    approvals.request(session_id, capability, detail)
-    return (f"Waiting for the user to approve '{capability}' access (see the banner in their chat "
-            "UI). Tell the user you're waiting for their approval, then stop — don't retry until "
-            "they've responded.")
+        return False
+    return not approvals.is_approved(session_id, capability)
 
 
-async def risk_check(capability: str, detail: str) -> str | None:
-    """None if `capability`'s pending call may run right now, else a
-    message to return to the model instead of running it.
+# Classifier verdicts are cached briefly per (session, capability, detail):
+# langgraph's interrupt() re-executes a tool node's code from the top on
+# every resume, up to the interrupt point (see cortex.agent.loop's "blocked"
+# handling) -- without this, a call flagged once would re-invoke the LLM
+# classifier on every resume of ANY sibling interrupt in the same turn, and
+# a classifier that's marginal could flip its verdict between calls,
+# nondeterministically skipping the interrupt it already raised once. This
+# is a pure cache (not a decision store like the old once-grant) -- losing
+# it on restart just means one extra classify() call, never a correctness
+# issue.
+_RISK_CACHE_TTL = 5 * 60
+_risk_cache: dict[tuple[str, str, str], tuple[bool, str, float]] = {}
 
-    Distinct from gate_check() and runs *in addition to* it, not instead:
-    gate_check answers "may this session use this capability at all"
+
+async def _risky(capability: str, detail: str) -> tuple[bool, str]:
+    """(True, reason) if this specific call looks risky enough that a human
+    should see it before it runs, else (False, "").
+
+    Distinct from _needs_capability_check() and checked *in addition to* it,
+    not instead: that answers "may this session use this capability at all"
     (session-scoped, ask-mode-only, capability-level trust). This answers
-    "does this one specific call look risky enough that a human should see
-    it before it runs" (call-scoped, runs in dangerous mode too, no
-    session-long trust escape hatch -- every flagged call gets a fresh
-    approval, on purpose, since accumulating trust here is exactly the
-    habituation problem this exists to avoid).
+    "does this one specific call look risky" (call-scoped, runs in
+    dangerous mode too, no session-long trust escape hatch -- every flagged
+    call gets a fresh approval, on purpose, since accumulating trust here is
+    exactly the habituation problem this exists to avoid).
 
     Two fixed rules, no config matrix (see cortex.real_browser and
     cortex.classifier's docstrings for why): the isolated sandboxed browser
@@ -218,38 +220,39 @@ async def risk_check(capability: str, detail: str) -> str | None:
     in every mode, because CDP-attach bypasses kernel's proxy entirely and
     has no other structural containment (a deliberate, informed choice --
     not an oversight). Every other unsafe capability is checked only in
-    dangerous mode, where gate_check() itself is a no-op by design.
+    dangerous mode, where _needs_capability_check() itself is always False.
     """
+    import time
     from cortex.mode import get_mode
-    from cortex import approvals, real_browser, classifier
+    from cortex import real_browser, classifier
 
     session_id = get_current_session()
     if capability == "browser":
         if not real_browser.is_real(session_id):
-            return None
+            return False, ""
     elif get_mode(session_id) != "dangerous":
-        return None
+        return False, ""
 
-    risk_capability = f"risk:{capability}"
-    if approvals.consume_once(session_id, risk_capability, detail):
-        return None
+    key = (session_id, capability, detail)
+    cached = _risk_cache.get(key)
+    now = time.time()
+    if cached is not None and now - cached[2] < _RISK_CACHE_TTL:
+        return cached[0], cached[1]
 
     flagged, reason = await classifier.classify(get_current_goal(), detail)
-    if not flagged:
-        return None
-
-    approvals.request(session_id, risk_capability, detail, note=f"Flagged as risky: {reason}")
-    return (f"Waiting for the user to approve this specific action, flagged as risky "
-            f"({reason}) -- see the banner in their chat UI. Tell the user you're "
-            "waiting for their approval, then stop -- don't retry until they've responded.")
+    _risk_cache[key] = (flagged, reason, now)
+    return flagged, reason
 
 
 def _build_tool(spec: ToolSpec) -> StructuredTool:
     """Wrap a ToolSpec's fn into a LangChain StructuredTool.
 
     Unsafe tools get their `.coroutine` swapped for a gated wrapper that
-    checks gate_check() before ever calling the real fn -- built once here
-    so individual tool functions don't need to remember to call it.
+    pauses the graph via langgraph's interrupt() before ever calling the
+    real fn -- built once here so individual tool functions don't need to
+    remember to call it. See cortex.agent.loop's "blocked" handling for how
+    a paused interrupt surfaces to the UI, and cortex.approvals' module
+    docstring for why approval state itself no longer lives here.
     """
     is_async = inspect.iscoroutinefunction(spec.fn)
     if is_async:
@@ -262,13 +265,21 @@ def _build_tool(spec: ToolSpec) -> StructuredTool:
         capability = spec.capability
 
         async def _gated(**kwargs):
+            from langgraph.types import interrupt
+
             detail = format_call(spec.name, kwargs)
-            msg = gate_check(capability, detail)
-            if msg is not None:
-                return msg
-            msg = await risk_check(capability, detail)
-            if msg is not None:
-                return msg
+            needs_capability = _needs_capability_check(capability)
+            risky, reason = (False, "") if needs_capability else await _risky(capability, detail)
+            if needs_capability or risky:
+                payload = {
+                    "capability": f"risk:{capability}" if risky and not needs_capability else capability,
+                    "detail": detail,
+                    "note": f"Flagged as risky: {reason}" if risky and not needs_capability else "",
+                }
+                decision = interrupt(payload)
+                if decision != "approved":
+                    return (f"Access to '{capability}' was denied for this call. Do not retry it "
+                            "-- try another approach or ask the user.")
             return await spec.fn(**kwargs) if is_async else spec.fn(**kwargs)
 
         tool.coroutine = _gated

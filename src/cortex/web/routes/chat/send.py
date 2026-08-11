@@ -109,8 +109,18 @@ def make_router():
             # Show the user's message so they see it was queued for steering
             user_msg_html = message(h(text) + attach_html, role="user",
                                     ts=datetime.now(timezone.utc).isoformat())
-            waiting_html = f'<div class="thinking-indicator">{icon("arrow-repeat")} Queued — agent will respond shortly…</div>'
-            return HTMLResponse(user_msg_html + waiting_html)
+            # OOB into the persistent #queued-indicator container (declared
+            # once in _chat_shell_html) rather than appending into
+            # .messages-list -- an appended div has no id and nothing ever
+            # removes it, so it used to sit in the transcript forever, even
+            # after the queued message was long since delivered (see
+            # streaming.py's steer_consumed event, which clears this same
+            # container back to empty once the running turn actually
+            # dequeues it).
+            queued_oob = (f'<div id="queued-indicator" hx-swap-oob="outerHTML">'
+                          f'<div class="thinking-indicator">{icon("arrow-repeat")} Queued — agent will respond shortly…</div>'
+                          f'</div>')
+            return HTMLResponse(user_msg_html + queued_oob)
 
         clear_session_events(user, session_id)
 
@@ -230,6 +240,13 @@ def make_router():
                     yield f"event: session_renamed\ndata: {oob.replace(chr(10), '')}\n\n"
                 elif event_type == "response_chunk":
                     yield f"event: response_chunk\ndata: {payload}\n\n"
+                elif event_type == "steer_consumed":
+                    # Clears the #queued-indicator container chat_send OOB-set
+                    # when this steer was queued (see that branch's comment) --
+                    # fires once the running turn actually dequeues the
+                    # message, not just once it was sent.
+                    oob = '<div id="queued-indicator" hx-swap-oob="outerHTML"></div>'
+                    yield f"event: steer_consumed\ndata: {oob.replace(chr(10), '')}\n\n"
 
         return StreamingResponse(gen(), media_type="text/event-stream")
 

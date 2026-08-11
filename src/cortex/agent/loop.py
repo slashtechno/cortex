@@ -97,7 +97,11 @@ class AgentLoop:
         Args:
             message: Dict with keys: user, text, mode, session_id,
                      stream_id, model (optional per-message override),
-                     task_id (optional, for ledger tracking).
+                     task_id (optional, for ledger tracking), resume
+                     (optional -- {interrupt_id: "approved"|"denied"},
+                     continues a turn paused on a gated tool's interrupt()
+                     instead of starting a new one from `text`; see
+                     web/routes/chat/approvals.py).
 
         Returns:
             Dict with "type" ("response" or "error") and "content".
@@ -180,14 +184,17 @@ class AgentLoop:
         from cortex import runstate
         current_text = content
         final_output = ""
+        resume = message.get("resume")
         stop_event = runstate.start_run(user, session_id, stream_id)
         try:
             first_turn = True
             while True:
                 consume = asyncio.create_task(_drain_astream_events(
                     agent, current_text, config, event_queue, user, session_id,
-                    human_kwargs if first_turn else None))
+                    human_kwargs if first_turn else None,
+                    resume=resume if first_turn else None))
                 first_turn = False
+                resume = None
                 stop_wait = asyncio.create_task(stop_event.wait())
                 done, _pending = await asyncio.wait(
                     {consume, stop_wait}, return_when=asyncio.FIRST_COMPLETED,
@@ -222,6 +229,31 @@ class AgentLoop:
                     current_text = payload
                     set_current_goal(current_text)
                     continue
+
+                if kind == "blocked":
+                    # One or more gated tool calls paused the graph on
+                    # interrupt() (see cortex.tools.spec._build_tool) --
+                    # record each as a pending display entry, keyed by the
+                    # interrupt's own id so the approve/deny routes can
+                    # resume it directly (see cortex.approvals' module
+                    # docstring). The turn ends here, same as it always has
+                    # when waiting on a human decision -- runstate.end_run()
+                    # still fires in the finally below, so the session reads
+                    # as idle, not running, while the banner is up.
+                    from cortex import approvals
+                    caps = []
+                    for i in payload:
+                        approvals.request(session_id, i.id, i.value.get("capability", ""),
+                                          i.value.get("detail", ""), i.value.get("note", ""))
+                        caps.append(i.value.get("capability", "").removeprefix("risk:"))
+                    final_output = (
+                        f"Waiting for the user to approve {', '.join(caps)} access "
+                        "(see the banner in their chat UI)."
+                    )
+                    touch_session(user, session_id)
+                    await event_queue.put(("done", {"text": final_output, "role": "assistant"}))
+                    _upd(task_id, "succeeded", summary=final_output[:200])
+                    break
 
                 final_output = payload
                 if not final_output.strip():

@@ -213,6 +213,7 @@ def _stream_div_html(stream_id: str) -> str:
         <div sse-swap="tool_end" hx-swap="beforeend"></div>
         <div sse-swap="done" hx-swap="none"></div>
         <div sse-swap="session_renamed" hx-swap="none"></div>
+        <div sse-swap="steer_consumed" hx-swap="none"></div>
         <div id="run-status-{sid}">
             <div class="thinking-indicator">{icon('arrow-repeat')} Cortex is working…</div>
             <div class="stream-text" sse-swap="response_chunk" hx-swap="beforeend"></div>
@@ -284,6 +285,7 @@ def _chat_shell_html(user: str, session_id: str, title: str, brand_line: str,
             <div id="domain-banner"></div>
             <div id="vault-banner"></div>
             <div id="approval-banner"></div>
+            <div id="queued-indicator"></div>
             <div class="chat-input">
                 <div id="agent-status-bar" class="status-bar" style="display:none">
                     <span class="status-steering-hint">Queued input waiting — agent finishing current task</span>
@@ -398,22 +400,58 @@ async def _vault_banner_html() -> str:
     return f'<div id="vault-banner"{cls} hx-swap-oob="outerHTML">{inner}</div>'
 
 
+def _pending_call_actions(p: dict) -> str:
+    """Allow-once/Allow-all/Deny buttons for one undecided pending entry --
+    see _approval_banner_html's docstring for what each does."""
+    return f"""<div class="pending-call-actions">
+                    <form hx-post="/chat/approve-once-capability" hx-target=".messages-list"
+                         hx-swap="beforeend" style="display:inline">
+                        <input type="hidden" name="id" value="{h(p['id'])}">
+                        <input type="hidden" name="capability" value="{h(p['capability'])}">
+                        <button type="submit" class="btn-approve" title="Approve just this one call">Allow once</button>
+                    </form>
+                    {"" if p['capability'].startswith('risk:') else f'''<form hx-post="/chat/approve-capability" hx-target=".messages-list"
+                         hx-swap="beforeend" style="display:inline">
+                        <input type="hidden" name="id" value="{h(p['id'])}">
+                        <input type="hidden" name="capability" value="{h(p['capability'])}">
+                        <button type="submit" class="btn-approve" title="Approve every future call this session">Allow all this session</button>
+                    </form>'''}
+                    <form hx-post="/chat/deny-capability" hx-target=".messages-list"
+                         hx-swap="beforeend" style="display:inline">
+                        <input type="hidden" name="id" value="{h(p['id'])}">
+                        <input type="hidden" name="capability" value="{h(p['capability'])}">
+                        <button type="submit" class="btn-deny">Deny</button>
+                    </form>
+                </div>"""
+
+
 def _approval_banner_html(session_id: str) -> str:
     """Pending/approved capability banner as an OOB-swap div.
 
     Each pending request shows the actual tool call (see
     cortex.tools.spec.format_call) in a monospace block, not just the
     capability name, so the user can see what they're approving. Most
-    pending items offer "Allow once" (this call only) alongside "Allow
-    all" (the rest of the session) -- see cortex.approvals' two grant
-    shapes. Approved capabilities stay listed with a Revoke button so
+    pending items offer "Allow once" (resumes just this paused call, via
+    langgraph's Command(resume=)) alongside "Allow all" (adds a
+    session-long grant in cortex.approvals AND decides this call
+    "approved"). Approved capabilities stay listed with a Revoke button so
     a session-long grant is easy to undo without starting a new session.
 
+    When a turn pauses on several interrupts at once, clicking one card's
+    button only *records* that decision (cortex.approvals.set_decision) --
+    it doesn't resume by itself. The resume fires once every pending card
+    for the session has a decision (cortex.approvals.pop_decided, driven
+    from cortex.web.routes.chat.approvals' _decide_and_maybe_resume); until
+    then a decided card shows a plain status line instead of its buttons
+    (see the "waiting on the other pending item(s)" branch below). See
+    cortex.approvals' module docstring for why resuming per-click instead
+    isn't safe here.
+
     Pending items whose capability is prefixed "risk:" (see
-    cortex.tools.spec.risk_check) are a different kind of request --
-    the classifier flagged one specific call as risky, and there is no
+    cortex.tools.spec._risky) are a different kind of request -- the
+    classifier flagged one specific call as risky, and there is no
     session-long grant for these by design (every flagged call gets a
-    fresh look, on purpose -- see risk_check's docstring). Those get
+    fresh look, on purpose -- see _risky's docstring). Those get
     "Allow once" and "Deny" only, no "Allow all this session" button,
     and their prefix is stripped for display.
     """
@@ -430,25 +468,9 @@ def _approval_banner_html(session_id: str) -> str:
                 </div>
                 {f'<pre class="pending-call-detail"><code>{h(p["detail"])}</code></pre>' if p.get('detail') else ""}
                 {f'<div class="pending-call-note">{h(p["note"])}</div>' if p.get('note') else ""}
-                <div class="pending-call-actions">
-                    <form hx-post="/chat/approve-once-capability" hx-target="#approval-banner"
-                         hx-swap="innerHTML" style="display:inline">
-                        <input type="hidden" name="id" value="{h(p['id'])}">
-                        <input type="hidden" name="capability" value="{h(p['capability'])}">
-                        <button type="submit" class="btn-approve" title="Approve just this one call">Allow once</button>
-                    </form>
-                    {"" if p['capability'].startswith('risk:') else f'''<form hx-post="/chat/approve-capability" hx-target="#approval-banner"
-                         hx-swap="innerHTML" style="display:inline">
-                        <input type="hidden" name="capability" value="{h(p['capability'])}">
-                        <button type="submit" class="btn-approve" title="Approve every future call this session">Allow all this session</button>
-                    </form>'''}
-                    <form hx-post="/chat/deny-capability" hx-target="#approval-banner"
-                         hx-swap="innerHTML" style="display:inline">
-                        <input type="hidden" name="id" value="{h(p['id'])}">
-                        <input type="hidden" name="capability" value="{h(p['capability'])}">
-                        <button type="submit" class="btn-deny">Deny</button>
-                    </form>
-                </div>
+                {_pending_call_actions(p) if not p.get('decision') else
+                 f'<div class="pending-call-decided">{"Approved" if p["decision"] == "approved" else "Denied"} — '
+                 f'waiting on the other pending item(s) below before it runs.</div>'}
             </div>"""
             for p in pending
         )
@@ -472,13 +494,17 @@ def _approval_banner_html(session_id: str) -> str:
 
 def _has_pending_approvals(session_id: str) -> bool:
     """True if this session still has any unresolved capability or domain
-    approval request. One agent turn can flag several tool calls at once
-    (each _gated wrapper requests independently, see cortex.approvals'
-    docstring), which renders as several banner cards -- resuming after
-    the *first* one resolves fires the agent again while a sibling call is
-    still blocked, producing a redundant second "Continue" round-trip once
-    that one is finally handled too. Gating the resume on this instead of
-    "was anything blocked" makes it wait for the whole turn to clear."""
+    approval request.
+
+    Only domain approvals still resume via this heuristic -- capability
+    approvals now resume directly through langgraph's interrupt()/
+    Command(resume=) (see cortex.web.routes.chat.approvals'
+    _decide_and_maybe_resume), which resolves each pending call
+    independently at the graph level with no need to poll "is anything else
+    still pending" first. This still checks capability pending entries too
+    (via approvals.list_pending), though, so a domain resume correctly
+    waits for a sibling capability approval from the same turn to resolve
+    first."""
     if not session_id:
         return False
     from cortex import approvals
@@ -494,60 +520,13 @@ def _has_pending_approvals(session_id: str) -> bool:
     return False
 
 
-def _resume_if_blocked_html(session_id: str, capability: str) -> str:
-    """If the agent was blocked waiting for this capability -- and no other
-    approval from the same turn is still pending -- nudge it to retry the
-    gated tool call. Returns a hidden auto-submitting form (loaded via
-    hx-trigger="load") if a resume is needed, or "" otherwise.
-
-    Detects "was blocked" by checking if the most recent tool message
-    contains the "Waiting for the user to approve" sentinel that
-    gate_check() returns (the LLM paraphrases it in its own response,
-    so this checks the tool result, not the assistant text). See
-    _has_pending_approvals for why resuming also waits for sibling
-    approvals in the same turn to resolve first.
-
-    Used to replay the human's *original* message verbatim as a brand-new
-    turn. That looked broken two ways: live, the same request visibly
-    reappeared a second time in the transcript (hx-swap="beforeend" onto
-    .messages-list renders chat_send's own user-bubble again); on reload,
-    load_thread_messages persists it as a second, identical HumanMessage in
-    the actual LangGraph history, not just a rendering quirk. Sending a
-    short fixed continuation phrase instead of the replayed original text
-    fixes both -- it reads sensibly as its own turn ("you approved, so I
-    nudged it to continue") whether seen live or after a reload, rather
-    than looking like the user typed the same thing twice.
-    """
-    if not (session_id and capability):
-        return ""
-    try:
-        from cortex.agent.checkpointer import JsonCheckpointer
-        cp = JsonCheckpointer()
-        config = {"configurable": {"thread_id": session_id, "checkpoint_ns": ""}}
-        tup = cp.get_tuple(config)
-        if tup is None:
-            return ""
-        msgs = tup.checkpoint.get("channel_values", {}).get("messages", []) or []
-        from langchain_core.messages import HumanMessage, ToolMessage
-        was_blocked = False
-        for m in reversed(msgs):
-            if isinstance(m, ToolMessage) and "Waiting for the user to approve" in (m.content or ""):
-                was_blocked = True
-                break
-            if isinstance(m, HumanMessage):
-                break
-        if was_blocked and not _has_pending_approvals(session_id):
-            return _resume_nudge_html()
-    except Exception:
-        pass
-    return ""
-
-
 def _resume_nudge_html() -> str:
     """Hidden auto-submitting form (hx-trigger="load") that nudges the agent
-    to continue after an approval, without replaying the human's original
-    message (see _resume_if_blocked_html's docstring for why that duplicated
-    both the live transcript and the persisted history)."""
+    to continue after a domain approval, without replaying the human's
+    original message -- that used to duplicate it both live (a second
+    identical user-bubble) and on reload (a second identical persisted
+    HumanMessage). Domain-only now; capability approvals resume directly
+    via interrupt()/Command(resume=), see _decide_and_maybe_resume."""
     return """<form hx-post="/chat/send" hx-target=".messages-list"
           hx-swap="beforeend" hx-trigger="load" style="display:none">
         <input type="hidden" name="text" value="Continue — access approved.">
@@ -561,11 +540,11 @@ def _resume_domain_approved_html(session_id: str) -> str:
 
     Domain blocks happen at the kernel network layer (a raw
     "403 Domain pending approval" HTTP response through the CONNECT proxy,
-    see kernel_service/connect_proxy.py), not through gate_check() -- so
-    there's no fixed sentinel string in the tool result to detect "was
-    blocked" the way _resume_if_blocked_html does for capabilities, and
-    whatever tool made the request (curl, browser, fetch) wraps that raw
-    HTTP error in its own wording. The domain-approval banner only ever
+    see kernel_service/connect_proxy.py), outside the LangGraph tool node
+    entirely -- interrupt() has no pausable point to hook into there (the
+    tool call already completed, with an error, by the time the graph sees
+    it), so unlike capabilities this still resumes via the synthetic-nudge
+    path rather than Command(resume=). The domain-approval banner only ever
     renders for a domain kernel actually reported pending for this session
     (see _domain_banner_html), so reaching this handler at all is already
     sufficient evidence a resume is warranted for *this* domain -- the

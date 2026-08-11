@@ -8,15 +8,18 @@ import asyncio
 import re
 import time
 from datetime import datetime, timezone
+from typing import Any
 
 from langchain_core.messages import HumanMessage
+from langgraph.types import Command
 
 from cortex.memory import append_session_event
 
 
 async def _drain_astream_events(agent, current_text: str | list, config: dict,
                                  event_queue: asyncio.Queue, user: str,
-                                 session_id: str, human_kwargs: dict | None = None) -> tuple[str, str]:
+                                 session_id: str, human_kwargs: dict | None = None,
+                                 resume: dict | None = None) -> tuple[str, Any]:
     """Run one ReAct turn through astream_events, streaming tool/response
     events to event_queue as they happen.
 
@@ -25,10 +28,18 @@ async def _drain_astream_events(agent, current_text: str | list, config: dict,
     between tool calls. Must stay cancellable: don't add work here that
     swallows CancelledError or blocks without awaiting.
 
-    Returns ("done", final_output) if the turn completed normally, or
+    `resume`, when given, replaces the normal new-HumanMessage input with
+    Command(resume=resume) -- continuing a turn paused on a gated tool's
+    interrupt() call (see cortex.tools.spec._build_tool) rather than
+    starting a new one. `current_text`/`human_kwargs` are ignored in that
+    case.
+
+    Returns ("done", final_output) if the turn completed normally,
     ("steer", steer_message) if a queued steer message interrupted it after
     the current tool finished — the caller should start a new turn with
-    that text.
+    that text — or ("blocked", interrupts) if the graph paused again on one
+    or more new interrupt() calls, where `interrupts` is the list of
+    langgraph Interrupt objects still pending.
     """
     from cortex.web.components import tool_call as _tool_call, artifact_card as _artifact_card
     from cortex.agent.artifacts import get as _get_artifact
@@ -36,11 +47,17 @@ async def _drain_astream_events(agent, current_text: str | list, config: dict,
 
     tool_ts: dict[str, float] = {}
     tool_args: dict[str, object] = {}
+    tool_names: dict[str, str] = {}
     current_run_id = None
     final_output = ""
 
+    graph_input = (
+        Command(resume=resume) if resume is not None
+        else {"messages": [HumanMessage(content=current_text, additional_kwargs=human_kwargs or {})]}
+    )
+
     async for event in agent.astream_events(
-        {"messages": [HumanMessage(content=current_text, additional_kwargs=human_kwargs or {})]},
+        graph_input,
         config=config,
         version="v2",
     ):
@@ -54,6 +71,7 @@ async def _drain_astream_events(agent, current_text: str | list, config: dict,
             args = tool_input if isinstance(tool_input, dict) else {"input": str(tool_input)}
             tool_ts[run_id] = time.monotonic()
             tool_args[run_id] = args
+            tool_names[run_id] = name
             append_session_event(user, session_id, {
                 "role": "tool_start",
                 "tool_name": name,
@@ -78,6 +96,7 @@ async def _drain_astream_events(agent, current_text: str | list, config: dict,
             started = tool_ts.pop(run_id, None)
             dur = (time.monotonic() - started) if started else None
             args = tool_args.pop(run_id, {})
+            tool_names.pop(run_id, None)
             # Extract any embedded ARTIFACT: reference so the stored
             # tool result is a clean marker (not raw HTML with a comment).
             stored_result = out_str
@@ -106,6 +125,10 @@ async def _drain_astream_events(agent, current_text: str | list, config: dict,
             # a queued steer can redirect before the next LLM call.
             steer_msg = get_steer(session_id)
             if steer_msg:
+                # Tell the UI its "Queued — agent will respond shortly…"
+                # indicator is stale now -- see chat/send.py's steer_consumed
+                # handler, which OOB-clears #queued-indicator on this event.
+                await event_queue.put(("steer_consumed", ""))
                 return ("steer", steer_msg)
         elif evt == "on_chat_model_stream":
             chunk = data.get("chunk")
@@ -116,5 +139,42 @@ async def _drain_astream_events(agent, current_text: str | list, config: dict,
             if chunk and getattr(chunk, "content", "") and not getattr(chunk, "tool_calls", None):
                 final_output += chunk.content
                 await event_queue.put(("response_chunk", chunk.content))
+
+    # astream_events has no dedicated event for "the graph paused on
+    # interrupt()" -- it just stops yielding for this step. Query it via a
+    # no-op ainvoke(None, ...) rather than aget_state(): when a parallel
+    # step has two gated tool calls and only one gets resumed, LangGraph
+    # replays BOTH tasks this invocation (see cortex.tools.spec's
+    # _build_tool), but the *resolved* one's task.interrupts entry (what
+    # aget_state().tasks exposes) stays stale -- still showing its original,
+    # already-consumed Interrupt -- until the whole parallel step formally
+    # advances, which it can't until every sibling resolves too. Reading
+    # that stale field re-recorded an already-approved call as pending
+    # again (confirmed live: it re-executed correctly but reappeared in the
+    # banner). ainvoke(None, config) doesn't replay anything -- it's a pure
+    # read of the graph's current, accurate `__interrupt__` output, exactly
+    # what a fresh ainvoke() call would report right now.
+    result = await agent.ainvoke(None, config=config)
+    if result.get("__interrupt__"):
+        interrupts = result["__interrupt__"]
+        if interrupts:
+            # Any run_id still in tool_ts started (on_tool_start fired) but
+            # never finished (on_tool_end never fired -- interrupt() paused
+            # the call mid-execution, it never returned). Left alone, that
+            # loading card sits on "running…" forever in the live view even
+            # though the run has genuinely stopped -- a reload looks fine
+            # regardless (load_thread_messages rebuilds from the persisted
+            # checkpoint, which only ever has the one eventual ToolMessage),
+            # but this is exactly the live-vs-reload mismatch this app
+            # otherwise guards against. OOB-close it out here instead.
+            for run_id, name in list(tool_names.items()):
+                args = tool_args.pop(run_id, {})
+                tool_ts.pop(run_id, None)
+                tool_names.pop(run_id, None)
+                await event_queue.put(("tool_end", _tool_call(
+                    name, args=args,
+                    result="Waiting for your approval — see the banner above.",
+                    uid=run_id)))
+            return ("blocked", interrupts)
 
     return ("done", final_output)

@@ -6,7 +6,7 @@ Explicit and per-session on purpose -- never auto-detected from whether a
 CDP endpoint happens to be reachable. Read by cortex.browser.session (which
 endpoint to connect to) and cortex.tools.spec's risk-gate (the sandboxed
 browser is never risk-checked; the real one always is, in every mode --
-see risk_check()'s docstring for why).
+see _risky()'s docstring for why).
 
 Same persisted-dict-keyed-by-session-id shape as cortex.mode, kept as its
 own small store rather than folded into mode.py since it's an orthogonal

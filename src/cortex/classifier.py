@@ -12,7 +12,7 @@ itself be adversarial -- a crafted web page could try to steer this
 classifier the same way it'd try to steer the agent. Its only legitimate
 job is routing toward a human, never away from one: a "not flagged"
 verdict just means "nothing more happens than would have anyway" (the
-call still goes through whatever gate_check() already requires), it must
+call still goes through whatever _needs_capability_check() already requires), it must
 never be read as "safe, skip review." Any failure mode -- timeout,
 non-2xx response, unparseable output -- returns flagged=True. A classifier
 that fails open is worse than no classifier at all.

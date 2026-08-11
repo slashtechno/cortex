@@ -20,7 +20,7 @@ from typing import Any
 from langchain_mcp_adapters.client import MultiServerMCPClient
 
 from cortex.mcp.registry import discover_servers
-from cortex.tools.spec import format_call, gate_check
+from cortex.tools.spec import format_call, _needs_capability_check
 from cortex.vault import get_secret
 
 
@@ -68,15 +68,23 @@ def _gate_mcp_tool(tool, capability: str) -> None:
     """Swap an unsafe MCP tool's coroutine for a gated wrapper, in place.
 
     Mirrors cortex.tools.spec._build_tool's gating for built-in/skill tools
-    -- MCP tools have no ToolSpec to attach safe=False to, so the wrapping
-    happens here instead, keyed per (server, tool) rather than per ToolSpec.
+    (pausing via langgraph's interrupt() rather than returning a "please
+    wait" string -- see that function's docstring) -- MCP tools have no
+    ToolSpec to attach safe=False to, so the wrapping happens here instead,
+    keyed per (server, tool) rather than per ToolSpec. No risk-classifier
+    check here, matching the pre-migration behavior -- only built-in tools
+    with an explicit capability get that second check.
     """
     orig_coroutine = tool.coroutine
 
     async def _gated(**kwargs):
-        msg = gate_check(capability, format_call(tool.name, kwargs))
-        if msg is not None:
-            return msg
+        if _needs_capability_check(capability):
+            from langgraph.types import interrupt
+            detail = format_call(tool.name, kwargs)
+            decision = interrupt({"capability": capability, "detail": detail, "note": ""})
+            if decision != "approved":
+                return (f"Access to '{capability}' was denied for this call. Do not retry it "
+                        "-- try another approach or ask the user.")
         return await orig_coroutine(**kwargs)
 
     tool.coroutine = _gated
@@ -87,7 +95,7 @@ async def load_mcp_tools(mode: str = "dangerous") -> list:
     filtered and gated per-tool for the given mode.
 
     Basic mode drops every unsafe tool. Ask mode keeps them but wraps each
-    in gate_check() under a per-(server, tool) capability, so approving one
+    via interrupt() under a per-(server, tool) capability, so approving one
     tool doesn't silently approve the rest of the server. Dangerous mode
     keeps everything ungated. Returns an empty list on any error so a
     single failing MCP server never blocks the agent from running.

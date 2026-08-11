@@ -25,7 +25,7 @@ proxy, unlike every other network path in Cortex. There is deliberately no
 domain allowlist or scoped-profile containment on this path (a considered
 choice, not an oversight -- see cortex.real_browser's docstring and
 ARCHITECTURE.md's trust boundary section): the risk-gate classifier
-(cortex.tools.spec.risk_check) plus the user actively watching is the whole
+(cortex.tools.spec._risky) plus the user actively watching is the whole
 safeguard. This path has to stay local to this container specifically
 because `sandbox` is on the `internal` Docker network only -- it has no
 route to host.docker.internal, only `cortex` does (see docker-compose.yml).

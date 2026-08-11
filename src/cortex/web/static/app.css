@@ -462,6 +462,9 @@ form.input-row { margin: 0; }
     margin: 0 0 6px; font-size: 11px; color: var(--warning);
 }
 .pending-call-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.pending-call-decided {
+    font-size: 11px; color: var(--text-muted); font-style: italic;
+}
 
 /* Empty state -- chat_send appends the first message via hx-swap="beforeend"
    rather than replacing .messages-list, so the "Send a message to start"

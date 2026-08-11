@@ -4,6 +4,9 @@ Split out of the old flat chat.py (Phase 2, see
 claude-plans/vectorized-purring-turtle.md).
 """
 
+import asyncio
+import uuid
+
 import httpx
 from fastapi import APIRouter, Request, Depends
 from fastapi.responses import HTMLResponse
@@ -11,7 +14,50 @@ from fastapi.responses import HTMLResponse
 from cortex.web.routes.deps import require_user
 from cortex import kernel_client
 
-from .partials import _resume_if_blocked_html, _resume_domain_approved_html
+from .partials import _resume_domain_approved_html, _stream_div_html
+
+
+def _decide_and_maybe_resume(session_id: str, user: str, req_id: str, decision: str) -> str:
+    """Record `decision` on the pending entry `req_id`; if that was the last
+    undecided entry for this session, fire ONE background turn resuming
+    every decided interrupt at once and return the same SSE-connect
+    fragment chat_send returns for a brand-new turn. Otherwise just
+    re-render the banner showing this card as decided-but-waiting.
+
+    One agent turn can pause on several interrupts at once (independent
+    gated calls in a parallel tool step). LangGraph resolves that step as
+    one unit -- Command(resume=...) for only some of them replays every
+    task in the step and leaves it half-open, which live-tested as a stale
+    re-added pending entry and, worse, is a real concurrency hazard if two
+    approve/deny clicks fire their own resume against the same thread
+    close together (langgraph doesn't support concurrent invocation of one
+    thread). Deciding every pending card before resuming, once, avoids
+    both -- see cortex.approvals.pop_decided's docstring for why this is
+    also race-safe against two near-simultaneous clicks.
+    """
+    from cortex import approvals
+    from cortex.web.routes.deps import get_agent
+    from cortex.mode import get_mode
+    from .partials import _approval_banner_html
+
+    approvals.set_decision(session_id, req_id, decision)
+    resume_map = approvals.pop_decided(session_id)
+    if not resume_map:
+        return _approval_banner_html(session_id)
+
+    stream_id = uuid.uuid4().hex[:12]
+    mode = get_mode(session_id)
+    asyncio.create_task(get_agent()._process_message({
+        "user": user, "session_id": session_id, "stream_id": stream_id,
+        "mode": mode, "resume": resume_map,
+    }))
+    # Main response (_stream_div_html) targets .messages-list, same as a
+    # brand-new turn from chat_send -- the resumed tool calls and whatever
+    # follows them belong in the transcript, not inside the banner. The
+    # banner itself updates via this OOB swap (it already emits its own
+    # hx-swap-oob="outerHTML" wrapper) so the just-resolved cards disappear
+    # immediately rather than waiting on the next poll.
+    return _stream_div_html(stream_id) + _approval_banner_html(session_id)
 
 
 def make_router():
@@ -21,37 +67,32 @@ def make_router():
     async def chat_approve_capability(request: Request, user: str = Depends(require_user)):
         from cortex import approvals
         form = await request.form()
+        req_id = form.get("id", "")
         capability = form.get("capability", "")
         session_id = request.cookies.get("session_id", "default")
         if capability:
             approvals.approve(session_id, capability)
-        return HTMLResponse(_resume_if_blocked_html(session_id, capability))
+        if not req_id:
+            return HTMLResponse("")
+        return HTMLResponse(_decide_and_maybe_resume(session_id, user, req_id, "approved"))
 
     @r.post("/chat/approve-once-capability")
     async def chat_approve_once_capability(request: Request, user: str = Depends(require_user)):
-        from cortex import approvals
         form = await request.form()
         req_id = form.get("id", "")
-        capability = form.get("capability", "")
         session_id = request.cookies.get("session_id", "default")
-        if req_id:
-            approvals.approve_once(session_id, req_id)
-        return HTMLResponse(_resume_if_blocked_html(session_id, capability))
+        if not req_id:
+            return HTMLResponse("")
+        return HTMLResponse(_decide_and_maybe_resume(session_id, user, req_id, "approved"))
 
     @r.post("/chat/deny-capability")
     async def chat_deny_capability(request: Request, user: str = Depends(require_user)):
-        from cortex import approvals
         form = await request.form()
         req_id = form.get("id", "")
-        capability = form.get("capability", "")
         session_id = request.cookies.get("session_id", "default")
-        if req_id:
-            approvals.deny(session_id, req_id)
-        # A denial still resolves the turn's block same as an approval would
-        # -- if it was the last pending item, the agent needs the nudge to
-        # see the denial and move on, not sit stalled until the user types
-        # something new. See _has_pending_approvals for the same-turn gate.
-        return HTMLResponse(_resume_if_blocked_html(session_id, capability))
+        if not req_id:
+            return HTMLResponse("")
+        return HTMLResponse(_decide_and_maybe_resume(session_id, user, req_id, "denied"))
 
     @r.post("/chat/revoke-capability")
     async def chat_revoke_capability(request: Request, user: str = Depends(require_user)):
@@ -78,12 +119,11 @@ def make_router():
                        headers=kernel_client.admin_headers(), timeout=3.0)
         except Exception:
             pass
-        # Capability approval auto-resumes a blocked agent (see
-        # _resume_if_blocked_html); domain approval used to just clear the
-        # banner and silently leave the agent stalled -- same-looking
-        # banner, inconsistent behavior. Domain blocks don't share
-        # gate_check's sentinel (see _resume_domain_approved_html's
-        # docstring), so this resumes unconditionally instead of detecting.
+        # Capability approval auto-resumes a blocked agent directly (see
+        # _decide_and_maybe_resume); domain approval can't hook into
+        # interrupt() the same way (see _resume_domain_approved_html's
+        # docstring), so this still resumes unconditionally via the
+        # synthetic-nudge path instead.
         return HTMLResponse(_resume_domain_approved_html(session_id))
 
     @r.post("/chat/deny-domain")
