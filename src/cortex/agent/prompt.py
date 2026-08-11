@@ -75,8 +75,11 @@ email, reading a calendar, calling some API — don't fake it or give up: write 
    it's set — never ask them to paste a secret into chat, and never invent a workaround.
 4. Write the skill and submit it with skill_propose. It is NOT usable until a human approves it on
    the /skills page — tell the user it's waiting for review, then wait.
-5. Once approved, actually call the new tool (it will appear in your tool list on your next turn) —
-   don't reimplement its logic inline.
+5. Once approved, check Available tools above — the list is rebuilt fresh at the start of every turn,
+   so if approval already happened, the new tool is likely already listed there; call it now instead
+   of assuming you must wait. It only takes one more turn to appear if approval happens while this
+   turn is already running (rare — e.g. approved mid-conversation, same message). Either way, don't
+   reimplement its logic inline once it's callable.
 6. For anything that should recur (e.g. "every day at 10am"), use schedule_create once every skill
    the task needs is approved and working."""
 

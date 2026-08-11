@@ -196,7 +196,7 @@ def _stream_div_html(stream_id: str) -> str:
     rendered (loading cards, done cards, and anything OOB-swapped into
     them like artifact_card()) was silently deleted the instant the run
     finished, live, with no reload. "done" now only OOB-replaces
-    #run-status-<stream_id> (the thinking indicator + streamed text),
+    #run-status-<stream_id> (the streamed text + trailing thinking indicator),
     leaving already-rendered tool cards permanently in place -- the
     sse-swap="done" div itself just triggers htmx to process that OOB
     payload; hx-swap="none" means it has no swap target of its own.
@@ -215,8 +215,8 @@ def _stream_div_html(stream_id: str) -> str:
         <div sse-swap="session_renamed" hx-swap="none"></div>
         <div sse-swap="steer_consumed" hx-swap="none"></div>
         <div id="run-status-{sid}">
-            <div class="thinking-indicator">{icon('arrow-repeat')} Cortex is working…</div>
             <div class="stream-text" sse-swap="response_chunk" hx-swap="beforeend"></div>
+            <div class="thinking-indicator">{icon('arrow-repeat')} Cortex is working…</div>
         </div>
     </div>"""
 
