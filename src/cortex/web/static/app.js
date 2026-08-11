@@ -277,9 +277,14 @@ document.addEventListener('htmx:oobAfterSwap', function(evt) {
     // A run is active but this tab has no SSE connection to it yet (e.g. a
     // reload landed after the run started, or hx-boost navigated back into
     // a session with a run still going). Fetch the same SSE-connect fragment
-    // chat_send builds and append it, then let htmx wire up its attributes.
+    // chat_send builds and append it INSIDE .messages-list -- same target
+    // chat_send's own hx-target=".messages-list" hx-swap="beforeend" uses --
+    // so tool cards streamed in after a reconnect get the same layout/quote
+    // styling as ones appended by a normal send. Appending it as a sibling
+    // after .messages-list instead used to leave reconnected tool cards
+    // rendered outside that container, visibly unindented/misaligned.
     var container = document.querySelector('.messages-list');
-    if (!container || !container.parentNode) return;
+    if (!container) return;
     _reconnecting[streamId] = true;
     fetch('/chat/reconnect?stream_id=' + encodeURIComponent(streamId))
         .then(function(r) { return r.text(); })
@@ -288,7 +293,7 @@ document.addEventListener('htmx:oobAfterSwap', function(evt) {
             wrap.innerHTML = html.trim();
             var div = wrap.firstElementChild;
             if (!div) return;
-            container.parentNode.insertBefore(div, container.nextSibling);
+            container.appendChild(div);
             htmx.process(div);
         })
         .finally(function() { delete _reconnecting[streamId]; });

@@ -25,7 +25,7 @@ from cortex import kernel_client
 from .partials import (_session_item_html, _mode_pill_html, _real_browser_toggle_html,
                        _thinking_picker_html, _sidebar_bits, _rail_sessions_html,
                        _stream_div_html, _chat_shell_html, _domain_banner_html,
-                       _vault_banner_html, _approval_banner_html)
+                       _vault_banner_html, _approval_banner_html, _sidebar_oob)
 
 
 def make_router():
@@ -156,7 +156,10 @@ def make_router():
         # worked via browser error-recovery; a fragment is what htmx expects.
         body = _chat_shell_html(user, "", "New Chat", "New Chat", current_mode, thinking,
                                 model_opts, empty("Send a message to start", "chat-dots"))
-        resp = HTMLResponse(body)
+        # Sidebar OOB refresh with session_id="" so no row is left showing
+        # "active" -- without this the previously-open session's row keeps
+        # its .active class since this response only swaps <main>.
+        resp = HTMLResponse(body + _sidebar_oob(user, ""))
         resp.delete_cookie("session_id")
         return resp
 
