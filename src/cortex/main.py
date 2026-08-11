@@ -122,6 +122,18 @@ async def lifespan(app: FastAPI):
 # Create the app with lifespan
 app = FastAPI(title="Cortex", lifespan=lifespan)
 
+
+@app.middleware("http")
+async def _security_headers(request: Request, call_next):
+    """Baseline hardening headers, safe regardless of deployment shape (no
+    TLS termination assumed -- that's on whatever you put in front of this,
+    e.g. a reverse proxy)."""
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "same-origin"
+    return response
+
 # Mount static files with a split cache policy.
 #
 # Plain StaticFiles emits ETag + Last-Modified (so reloads get a cheap 304)

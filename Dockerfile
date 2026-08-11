@@ -25,13 +25,21 @@ WORKDIR /app
 # `docker logs` by an arbitrary, unpredictable amount.
 ENV PYTHONUNBUFFERED=1
 
-# Copy project files
-COPY pyproject.toml .
+# Dependencies first, app code after -- a source-only change (the common
+# case) doesn't invalidate this layer, so `docker compose build` skips
+# straight to the cheap `uv sync` below instead of re-resolving/re-fetching
+# every dependency. --frozen refuses to silently re-resolve if uv.lock is
+# out of date with pyproject.toml (e.g. a dependency added without running
+# `uv add`/`uv lock`) -- fail the build loudly there rather than shipping
+# whatever versions happened to resolve at build time.
+COPY pyproject.toml uv.lock .
+RUN uv sync --frozen --no-install-project
+
 COPY src/ src/
 COPY config.toml .
+RUN uv sync --frozen
 
-# Install the package and all deps
-RUN uv pip install --system -e . -q
+ENV PATH="/app/.venv/bin:$PATH"
 
 # Expose web UI
 EXPOSE 18789

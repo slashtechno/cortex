@@ -24,10 +24,12 @@ dependencies = [
     "websockets>=13,<14",
     "pyyaml>=6,<7",
     "pygments>=2.18,<3",
+    "pyotp>=2.9,<3",
 ]
 
 [project.scripts]
 cortex = "cortex.main:run"
+cortex-totp = "cortex.totp_cli:main"
 
 [build-system]
 requires = ["hatchling"]

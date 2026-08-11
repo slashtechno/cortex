@@ -5,6 +5,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 
 from cortex.agent import list_ollama_models, get_model_context_length, output_token_tiers, get_model_capabilities, is_ollama_cloud
 from cortex.auth import verify as verify_password, init as auth_init
+from cortex.auth import totp as totp_auth
 from cortex.config import load as load_config, save as save_config
 from cortex import kernel_client
 from cortex.web.templates import layout, h
@@ -48,6 +49,87 @@ def _declared_secrets() -> dict[str, list[dict]]:
         for name in p.get("requires", {}).get("secrets", []):
             out.setdefault(name, []).append({"skill": p["name"], "status": "pending review"})
     return out
+
+
+def _totp_section_html(pending_secret: str | None = None, error: str = "",
+                       recovery_codes: list[str] | None = None) -> str:
+    """Renders one of four states: just-confirmed (showing recovery codes
+    once), enabled, pending confirmation (QR-less -- shows the otpauth://
+    URI + raw secret for manual entry, avoiding a new QR-image dependency),
+    or disabled."""
+    error_html = (f'<div style="color:var(--danger);font-size:12px;margin-bottom:8px">{h(error)}</div>'
+                  if error else '')
+
+    if recovery_codes:
+        codes_html = "<br>".join(h(c) for c in recovery_codes)
+        return f"""
+        <div style="background:#1c2128;border:1px solid #30363d;border-radius:6px;padding:12px 16px;margin-bottom:12px">
+            <div style="font-size:13px;font-weight:600;color:#e6edf3">2FA enabled</div>
+            <div style="font-size:12px;color:var(--text-secondary);margin-top:4px">
+                Save these recovery codes now -- each works once, in place of an
+                authenticator code, if you lose access to your device. They will
+                not be shown again.
+            </div>
+            <code style="display:block;margin-top:8px;font-size:12px;line-height:1.8">{codes_html}</code>
+        </div>
+        <button type="button" class="btn btn-primary" hx-get="/settings/totp-refresh" hx-target="#totp-box"
+                hx-swap="innerHTML">Done</button>
+        """
+
+    if pending_secret:
+        uri = totp_auth.provisioning_uri(pending_secret)
+        return f"""
+        {error_html}
+        <p style="font-size:12px;color:var(--text-secondary)">
+            Add this to an authenticator app (1Password, Google/Microsoft Authenticator, etc.) --
+            paste the setup link if it supports that, or add manually with this secret. Or skip the
+            app: <code>docker compose exec cortex cortex-totp</code> prints live codes from a
+            terminal.
+        </p>
+        <div class="form-control">
+            <label>Secret</label>
+            <code style="font-size:12px;word-break:break-all">{h(pending_secret)}</code>
+        </div>
+        <div class="form-control">
+            <label>Setup link</label>
+            <code style="font-size:11px;word-break:break-all">{h(uri)}</code>
+        </div>
+        <form hx-post="/settings/totp-confirm" hx-target="#totp-box" hx-swap="innerHTML">
+            <div class="form-control">
+                <label>Enter the 6-digit code to confirm</label>
+                <input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" required>
+            </div>
+            <button type="submit" class="btn btn-primary">Confirm & enable</button>
+        </form>
+        """
+
+    enabled, remaining = totp_auth.status()
+    if enabled:
+        return f"""
+        {error_html}
+        <p style="font-size:12px;color:var(--text-secondary)">
+            Enabled -- required on every login, alongside your password.
+            {remaining} recovery code(s) remaining.
+        </p>
+        <form hx-post="/settings/totp-disable" hx-target="#totp-box" hx-swap="innerHTML">
+            <div class="form-control">
+                <label>Current password (to confirm)</label>
+                <input type="password" name="current" required>
+            </div>
+            <button type="submit" class="btn" style="color:var(--danger);border-color:var(--danger)">Disable 2FA</button>
+        </form>
+        """
+
+    return f"""
+    {error_html}
+    <p style="font-size:12px;color:var(--text-secondary)">
+        Not enabled. Strongly recommended if this instance is reachable from
+        the internet at all -- login currently only needs the password.
+    </p>
+    <form hx-post="/settings/totp-enable" hx-target="#totp-box" hx-swap="innerHTML">
+        <button type="submit" class="btn btn-primary">Set up 2FA</button>
+    </form>
+    """
 
 
 def make_router():
@@ -381,6 +463,12 @@ def make_router():
                     </form>
                 </div>
             </div>
+            <div class="page-section">
+                <h2>Two-factor authentication</h2>
+                <div class="card-box" id="totp-box">
+                    {_totp_section_html()}
+                </div>
+            </div>
         </div>
         """, user=user))
 
@@ -500,6 +588,41 @@ def make_router():
         if form.get("new_password"):
             auth_init(form.get("new_password"))
         return RedirectResponse("/settings", status_code=303)
+
+    @r.post("/settings/totp-enable")
+    async def settings_totp_enable(request: Request, user: str = Depends(require_user)):
+        form = await request.form()
+        # Re-rolling an already-enabled secret needs the current password --
+        # otherwise anyone who merely holds a session cookie could silently
+        # regenerate it (pending_secret() would flip totp_enabled to False
+        # immediately, dropping 2FA enforcement until re-confirmed). First-
+        # time setup (not yet enabled) doesn't need this extra check.
+        reroll_ok = verify_password(form.get("current", ""))
+        secret = totp_auth.pending_secret(reroll_password_ok=reroll_ok)
+        if secret is None:
+            return HTMLResponse(_totp_section_html(error="Enter your current password to reset 2FA"))
+        return HTMLResponse(_totp_section_html(pending_secret=secret))
+
+    @r.post("/settings/totp-confirm")
+    async def settings_totp_confirm(request: Request, user: str = Depends(require_user)):
+        form = await request.form()
+        codes = totp_auth.confirm(form.get("code", ""))
+        if codes:
+            return HTMLResponse(_totp_section_html(recovery_codes=codes))
+        secret = totp_auth.pending_secret()
+        return HTMLResponse(_totp_section_html(pending_secret=secret, error="Incorrect code -- try again"))
+
+    @r.get("/settings/totp-refresh")
+    async def settings_totp_refresh(request: Request, user: str = Depends(require_user)):
+        return HTMLResponse(_totp_section_html())
+
+    @r.post("/settings/totp-disable")
+    async def settings_totp_disable(request: Request, user: str = Depends(require_user)):
+        form = await request.form()
+        if not verify_password(form.get("current", "")):
+            return HTMLResponse(_totp_section_html(error="Current password is incorrect"))
+        totp_auth.disable(password_ok=True)
+        return HTMLResponse(_totp_section_html())
 
     return r
 

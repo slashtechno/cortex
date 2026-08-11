@@ -8,6 +8,7 @@ Configuration, updating, and backup/restore. See [README.md](./README.md) for fi
 |---|---|---|
 | `CORTEX_VAULT_PASSWORD` | Yes | Encrypts the vault. Can't be rotated once secrets exist — see below. |
 | `CORTEX_PASSWORD_OVERRIDE` | No | Advanced only — see below. |
+| `CORTEX_JWT_SECRET_OVERRIDE` | No | Advanced only — see below. |
 | `CORTEX_DATA_DIR` | No | Data path inside `cortex`/`kernel` (default `/app/data`). Must match the volume mount |
 
 Everything else (Ollama token, model, thinking effort, session retention) is set from the web UI after first boot.
@@ -15,6 +16,12 @@ Everything else (Ollama token, model, thinking effort, session retention) is set
 **Admin password**: random on first boot (see `docker compose logs cortex`), changeable anytime via **Settings → Password** — that's the normal path. Two advanced escape hatches:
 - `CORTEX_PASSWORD_OVERRIDE` forces this password on *every* startup, silently undoing UI changes each restart. For scripted deploys, not everyday use.
 - Or add `"password": "..."` to `data/auth.json` and restart — one-time, hashed and deleted on that boot, doesn't keep re-applying.
+
+**Two-factor auth**: off by default; turn on via **Settings → Two-factor authentication**. Once enabled, every login needs an authenticator code (or a one-time recovery code, shown once at setup) in addition to the password — no exceptions for LAN/local access. Check "remember this browser" at the prompt to skip it on that browser for 30 days.
+
+Don't want a phone app for this? `cortex-totp` (installed alongside the `cortex` command) prints the live code for this instance, refreshing with a countdown until Ctrl+C — `docker compose exec cortex cortex-totp`. It reads `auth.json` directly, which is no new exposure: anyone who can read that file already has the password hash and JWT secret too.
+
+**Session signing secret**: generated once and persisted to `data/auth.json` (`jwt_secret`) — normal restarts reuse it, so logins survive a restart/redeploy. `CORTEX_JWT_SECRET_OVERRIDE` forces a specific one on *every* startup instead (same semantics as `CORTEX_PASSWORD_OVERRIDE` above) — only for scripted deploys that need to inject or rotate it explicitly; rotating it invalidates every existing session.
 
 **Vault password**: no UI equivalent, and can't be rotated once secrets exist — it derives the vault's encryption key, so changing it orphans every stored secret (re-add them after).
 
