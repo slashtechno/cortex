@@ -19,7 +19,8 @@ from cortex.memory import append_session_event
 async def _drain_astream_events(agent, current_text: str | list, config: dict,
                                  event_queue: asyncio.Queue, user: str,
                                  session_id: str, human_kwargs: dict | None = None,
-                                 resume: dict | None = None) -> tuple[str, Any]:
+                                 resume: dict | None = None,
+                                 continue_run: bool = False) -> tuple[str, Any]:
     """Run one ReAct turn through astream_events, streaming tool/response
     events to event_queue as they happen.
 
@@ -33,6 +34,24 @@ async def _drain_astream_events(agent, current_text: str | list, config: dict,
     interrupt() call (see cortex.tools.spec._build_tool) rather than
     starting a new one. `current_text`/`human_kwargs` are ignored in that
     case.
+
+    `continue_run`, when true (and `resume` is None), passes `None` as the
+    graph input instead of a new HumanMessage or a Command(resume=...) --
+    LangGraph's convention for "continue this thread from its last
+    checkpoint, no new input." Used to resume a run whose process died
+    mid-turn (see runstate.reconcile_orphaned_runs / web/routes/chat/send.py's
+    `continue` form field), as distinct from a gated-tool interrupt (which
+    needs an actual decision value, not a bare continue) or the "model gave
+    up" empty-completion case (which has no pending graph work at all --
+    see the post-loop ainvoke(None) comment below for why a bare continue
+    against a *terminal* checkpoint is already proven safe: it's exactly
+    what that probe does after every ordinary turn). Because durability
+    defaults to "async" here (checkpoints commit while the *next* step
+    runs, not before), whatever step was genuinely in flight when the
+    process died did not finish checkpointing -- continuing re-executes
+    that step from its start rather than resuming mid-step. For a tool
+    call, that means at-least-once execution, not exactly-once; callers
+    that surface this to a human (the "Resume" button) say so plainly.
 
     Returns ("done", final_output) if the turn completed normally,
     ("steer", steer_message) if a queued steer message interrupted it after
@@ -53,6 +72,7 @@ async def _drain_astream_events(agent, current_text: str | list, config: dict,
 
     graph_input = (
         Command(resume=resume) if resume is not None
+        else None if continue_run
         else {"messages": [HumanMessage(content=current_text, additional_kwargs=human_kwargs or {})]}
     )
 

@@ -77,6 +77,18 @@ def get_running_stream(user: str, session_id: str) -> Optional[str]:
     return _load(user).get(session_id, {}).get("stream_id")
 
 
+def get_stop_event(session_id: str) -> Optional[asyncio.Event]:
+    """Return the in-process stop signal already claimed for this session, if any.
+
+    Lets a caller that pre-claims a run via start_run() (see chat_send's
+    check-then-claim) hand the same Event through to the code that actually
+    races it against stop, instead of that code calling start_run() again --
+    which would silently replace the Event object and drop a request_stop()
+    that raced in between the two calls.
+    """
+    return _stop_events.get(session_id)
+
+
 def request_stop(session_id: str) -> None:
     """Signal the running agent for this session to stop, if any.
 
@@ -118,9 +130,32 @@ def reconcile_orphaned_runs() -> list[str]:
         if not running:
             continue
         for session_id, info in running.items():
+            # Marked "resumable" (not just a generic error) so the UI offers
+            # a real "Resume" button (see web/components/chat.py) that
+            # continues the LangGraph thread from its last checkpoint via
+            # /chat/send's `continue` field, instead of the "Retry" button's
+            # synthetic new-message nudge -- which is the right action for
+            # the *other* error source (empty-completion, a genuinely
+            # terminal turn with nothing to resume) but a no-op-shaped lie
+            # for this one, where real graph state may still be pending.
+            # Deliberately NOT auto-resumed here at startup: this is
+            # dangerous/ask-tier tool-call territory, and resuming unwatched
+            # is exactly the autonomy this app gates behind a human -- the
+            # user must click Resume. Whatever step was genuinely in flight
+            # when the process died didn't finish checkpointing (durability
+            # defaults to "async" -- see _drain_astream_events), so Resume
+            # re-executes that step from its start rather than picking up
+            # mid-step; said plainly here since it's a real, not hypothetical,
+            # at-least-once risk (e.g. a re-run shell command or re-sent
+            # upload).
             append_session_event(user, session_id, {
                 "role": "error",
-                "content": "Agent run interrupted — server restarted",
+                "resumable": True,
+                "content": ("Agent run interrupted — server restarted. You can resume it "
+                            "from where it stopped, but note: whatever step was actively "
+                            "running when the server restarted (e.g. a tool call) will "
+                            "run again from the start, since it hadn't finished saving "
+                            "its progress yet."),
                 "ts": datetime.now(timezone.utc).isoformat(),
             })
             stream_id = info.get("stream_id")

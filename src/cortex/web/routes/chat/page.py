@@ -118,7 +118,8 @@ def make_router():
             from cortex.memory import get_session_events
             for ev in get_session_events(user, session_id):
                 if ev.get("role") == "error":
-                    messages_html += message(ev.get("content", ""), role="error")
+                    messages_html += message(ev.get("content", ""), role="error",
+                                             resumable=ev.get("resumable", False))
         if not messages_html:
             messages_html = empty("Send a message to start", "chat-dots")
 

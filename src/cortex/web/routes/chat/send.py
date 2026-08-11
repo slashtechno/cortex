@@ -35,6 +35,12 @@ def make_router():
     async def chat_send(request: Request, user: str = Depends(require_user)):
         form = await request.form()
         text = form.get("text", "")
+        # Set by the "Resume" button on a resumable error (see
+        # runstate.reconcile_orphaned_runs / web/components/chat.py) --
+        # continues the crashed run's LangGraph thread from its last
+        # checkpoint instead of sending new text. No caption to type, so
+        # this is exempt from the empty-send rejection below.
+        continue_run = form.get("continue") == "1"
         session_id = request.cookies.get("session_id", "")
 
         # Pending attachments were uploaded (and possibly created this very
@@ -43,7 +49,7 @@ def make_router():
         # is a normal thing to want ("look at this"), so only reject truly
         # empty sends.
         pending = attachments.list_pending(session_id) if session_id else []
-        if not text.strip() and not pending:
+        if not text.strip() and not pending and not continue_run:
             return ""
 
         session_id, created = _ensure_session(user, session_id)
@@ -104,6 +110,12 @@ def make_router():
 
         from cortex.steering import steer
         is_running = runstate.get_running_stream(user, session_id) is not None
+        if is_running and continue_run:
+            # Shouldn't normally happen -- Resume only appears on a session
+            # runstate has already marked not-running -- but if it does
+            # (e.g. two tabs), there's nothing to steer with (no new text),
+            # so just no-op rather than queuing an empty nudge.
+            return ""
         if is_running:
             steer(session_id, content)
             # Show the user's message so they see it was queued for steering
@@ -124,16 +136,33 @@ def make_router():
 
         clear_session_events(user, session_id)
 
+        # Claim the run synchronously, right here, with no `await` between
+        # this and the is_running check above -- asyncio only switches
+        # coroutines at an await point, so this pair is effectively atomic
+        # against a second concurrent /chat/send for the same session (e.g.
+        # a fast double-click on a Retry button). Without this, the actual
+        # runstate.start_run() call happened later, deep inside
+        # agent._process_message's background task, after model/tool setup
+        # -- a window wide enough for two rapid clicks to both observe
+        # is_running=False and both spawn a full concurrent run. loop.py
+        # reuses this same claim via runstate.get_stop_event() instead of
+        # claiming again.
+        runstate.start_run(user, session_id, stream_id)
+
         # Start agent in background
         agent = get_agent()
         asyncio.create_task(agent._process_message({
             "user": user, "text": title_seed, "content": content, "human_kwargs": human_kwargs,
             "mode": mode, "session_id": session_id, "stream_id": stream_id,
+            "continue": continue_run,
         }))
 
-        # Return user message + SSE div immediately
-        user_msg_html = message(h(text) + attach_html, role="user",
-                                ts=datetime.now(timezone.utc).isoformat())
+        # A continue has no new user text -- there's nothing to show a "YOU:"
+        # bubble for, only the resumed run's own stream div (the old
+        # resumable-error bubble that triggered this is already gone,
+        # cleared above along with the rest of this session's events).
+        user_msg_html = "" if continue_run else message(
+            h(text) + attach_html, role="user", ts=datetime.now(timezone.utc).isoformat())
         # A brand-new session doesn't exist in the sidebar's already-rendered
         # HTML -- without this OOB swap it stays invisible (not even a "New
         # Chat" row) until the next full page load, same class of bug as

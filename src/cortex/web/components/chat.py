@@ -15,11 +15,13 @@ def _fmt_ts(ts: str | None) -> str:
     return s[:5] if len(s) >= 5 else s
 
 
-def message(content: str, role: str = "user", ts: str | None = None) -> str:
+def message(content: str, role: str = "user", ts: str | None = None,
+            resumable: bool = False) -> str:
     """Chat message — left-border + label, no card background.
 
     role: "user" | "assistant" | "tool" | "error"
     ts:   optional ISO timestamp; rendered as 10px 'HH:MM' below the text.
+    resumable: only meaningful for role="error" -- see the branch below.
     """
     cls = {
         "user": "msg msg-user",
@@ -34,14 +36,39 @@ def message(content: str, role: str = "user", ts: str | None = None) -> str:
         "error": "ERROR",
     }.get(role, role.upper())
 
-    if role == "error":
+    if role == "error" and resumable:
+        # A crashed-mid-turn run (runstate.reconcile_orphaned_runs) may still
+        # have real, resumable LangGraph checkpoint state -- unlike the
+        # "Retry" case below (a cleanly-terminal turn where a checkpoint
+        # continue would be a no-op), so this posts `continue=1` instead of
+        # a synthetic new message. See agent/streaming.py's `continue_run`
+        # docstring for the at-least-once re-execution caveat (also spelled
+        # out in `content` itself, set by reconcile_orphaned_runs).
+        body = (f'<div class="msg-text">{h(content)}</div>'
+                '<form class="msg-retry" hx-post="/chat/send" hx-target=".messages-list" hx-swap="beforeend"'
+                ' onsubmit="this.querySelector(\'button\').disabled=true;'
+                ' this.querySelector(\'button\').textContent=\'Resuming…\'">'
+                '<input type="hidden" name="continue" value="1">'
+                '<button type="submit" class="btn-sm">'
+                f'{icon("arrow-repeat")} Resume</button></form>')
+    elif role == "error":
         # A retry re-nudges the agent (same silent-continue mechanism as
         # approval resume, see chat/partials._resume_nudge_html) rather than
         # making the user retype whatever they originally asked -- an
         # interruption (server restart, dropped connection) isn't something
         # they should have to remember and re-explain.
+        # One-shot: server-side, chat_send now closes the check-then-claim
+        # race (see its comment) so a double-click can no longer spawn two
+        # concurrent runs -- but the button itself stayed clickable forever
+        # (hx-swap="beforeend" only appends the new turn; nothing ever
+        # touched the old button), so every extra click still queued another
+        # "Retry — continue..." steer nudge and another duplicate "YOU:"
+        # bubble. Disable it in the same tick as the click, before htmx even
+        # issues the request, so a second click has nothing to act on.
         body = (f'<div class="msg-text">{h(content)}</div>'
-                '<form class="msg-retry" hx-post="/chat/send" hx-target=".messages-list" hx-swap="beforeend">'
+                '<form class="msg-retry" hx-post="/chat/send" hx-target=".messages-list" hx-swap="beforeend"'
+                ' onsubmit="this.querySelector(\'button\').disabled=true;'
+                ' this.querySelector(\'button\').textContent=\'Retrying…\'">'
                 '<input type="hidden" name="text" value="Retry — continue from where you left off.">'
                 '<button type="submit" class="btn-sm">'
                 f'{icon("arrow-repeat")} Retry</button></form>')

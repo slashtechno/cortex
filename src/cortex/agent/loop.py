@@ -101,7 +101,13 @@ class AgentLoop:
                      (optional -- {interrupt_id: "approved"|"denied"},
                      continues a turn paused on a gated tool's interrupt()
                      instead of starting a new one from `text`; see
-                     web/routes/chat/approvals.py).
+                     web/routes/chat/approvals.py), continue (optional --
+                     bool, resumes a run whose process died mid-turn from
+                     its last LangGraph checkpoint with no new input,
+                     instead of starting a new turn from `text`; see
+                     web/routes/chat/send.py's `continue` form field and
+                     _drain_astream_events' docstring for the at-least-once
+                     re-execution caveat this implies).
 
         Returns:
             Dict with "type" ("response" or "error") and "content".
@@ -185,16 +191,27 @@ class AgentLoop:
         current_text = content
         final_output = ""
         resume = message.get("resume")
-        stop_event = runstate.start_run(user, session_id, stream_id)
+        continue_run = message.get("continue", False)
+        # chat_send pre-claims the run synchronously (check-then-claim with
+        # no await between, closing the double-submit race -- see its
+        # comment) before scheduling this coroutine; reuse that same stop
+        # Event rather than calling start_run() again, which would replace
+        # it and silently drop a request_stop() that raced in between. Other
+        # callers of _process_message (background_task, scheduled runs)
+        # haven't pre-claimed, so fall back to claiming here as before.
+        stop_event = runstate.get_stop_event(session_id) or runstate.start_run(
+            user, session_id, stream_id)
         try:
             first_turn = True
             while True:
                 consume = asyncio.create_task(_drain_astream_events(
                     agent, current_text, config, event_queue, user, session_id,
                     human_kwargs if first_turn else None,
-                    resume=resume if first_turn else None))
+                    resume=resume if first_turn else None,
+                    continue_run=continue_run if first_turn else False))
                 first_turn = False
                 resume = None
+                continue_run = False
                 stop_wait = asyncio.create_task(stop_event.wait())
                 done, _pending = await asyncio.wait(
                     {consume, stop_wait}, return_when=asyncio.FIRST_COMPLETED,
