@@ -316,35 +316,59 @@ def _chat_shell_html(user: str, session_id: str, title: str, brand_line: str,
 
 
 def _domain_banner_html(session_id: str) -> str:
-    """Pending kernel domain-approval banner as an OOB-swap div. Always
-    returns a full replacement (even when empty) so a resolved approval
-    actually clears the banner on the next poll instead of leaving stale
-    content -- an OOB swap only touches ids present in the response."""
+    """Pending + approved kernel domain-approval banner as an OOB-swap div.
+
+    Mirrors _approval_banner_html's shape for capabilities: pending
+    requests get Approve/Deny, and domains already approved this session
+    stay listed with a Revoke button so a session-long domain grant is
+    visible and reversible the same way a capability grant is -- domains
+    used to only ever show up while pending, then vanish from the UI
+    forever the instant they were approved.
+
+    Always returns a full replacement (even when empty) so a resolved
+    approval actually clears the banner on the next poll instead of
+    leaving stale content -- an OOB swap only touches ids present in the
+    response."""
     inner = ""
     try:
-        resp = httpx.get("http://kernel:8103/pending",
+        resp = httpx.get("http://kernel:8103/allowed",
                          params={"session": session_id}, timeout=3.0)
+        pending, extra = [], []
         if resp.status_code == 200:
-            pending = resp.json().get("pending", [])
-            if pending:
-                items = "".join(
-                    f"""<span class="pending-domain">
-                        {d}
-                        <form hx-post="/chat/approve-domain" hx-target="#domain-banner"
-                             hx-swap="innerHTML" style="display:inline">
-                            <input type="hidden" name="domain" value="{d}">
-                            <button type="submit" class="btn-approve">Approve</button>
-                        </form>
-                        <form hx-post="/chat/deny-domain" hx-target="#domain-banner"
-                             hx-swap="innerHTML" style="display:inline">
-                            <input type="hidden" name="domain" value="{d}">
-                            <button type="submit" class="btn-deny">Deny</button>
-                        </form>
-                    </span>"""
-                    for d in pending
-                )
-                inner = (f'<span class="banner-icon">{icon("globe")}</span>'
-                         f'<span class="banner-text">Agent needs access to:</span> {items}')
+            data = resp.json()
+            pending = data.get("pending", [])
+            extra = data.get("extra", [])
+        if pending or extra:
+            pending_items = "".join(
+                f"""<span class="pending-domain">
+                    {h(d)}
+                    <form hx-post="/chat/approve-domain" hx-target="#domain-banner"
+                         hx-swap="innerHTML" style="display:inline">
+                        <input type="hidden" name="domain" value="{h(d)}">
+                        <button type="submit" class="btn-approve">Approve</button>
+                    </form>
+                    <form hx-post="/chat/deny-domain" hx-target="#domain-banner"
+                         hx-swap="innerHTML" style="display:inline">
+                        <input type="hidden" name="domain" value="{h(d)}">
+                        <button type="submit" class="btn-deny">Deny</button>
+                    </form>
+                </span>"""
+                for d in pending
+            )
+            approved_items = "".join(
+                f"""<span class="pending-domain">
+                    <b>{h(d)}</b> — approved for this session
+                    <form hx-post="/chat/revoke-domain" hx-target="#domain-banner"
+                         hx-swap="innerHTML" style="display:inline">
+                        <input type="hidden" name="domain" value="{h(d)}">
+                        <button type="submit" class="btn-deny">Revoke</button>
+                    </form>
+                </span>"""
+                for d in extra
+            )
+            text = "Agent needs access to:" if pending else "Approved for this session:"
+            inner = (f'<span class="banner-icon">{icon("globe")}</span>'
+                     f'<span class="banner-text">{text}</span> {pending_items}{approved_items}')
     except Exception:
         pass
     cls = ' class="domain-banner"' if inner else ""
@@ -446,15 +470,42 @@ def _approval_banner_html(session_id: str) -> str:
     return f'<div id="approval-banner"{cls} hx-swap-oob="outerHTML">{inner}</div>'
 
 
+def _has_pending_approvals(session_id: str) -> bool:
+    """True if this session still has any unresolved capability or domain
+    approval request. One agent turn can flag several tool calls at once
+    (each _gated wrapper requests independently, see cortex.approvals'
+    docstring), which renders as several banner cards -- resuming after
+    the *first* one resolves fires the agent again while a sibling call is
+    still blocked, producing a redundant second "Continue" round-trip once
+    that one is finally handled too. Gating the resume on this instead of
+    "was anything blocked" makes it wait for the whole turn to clear."""
+    if not session_id:
+        return False
+    from cortex import approvals
+    if approvals.list_pending(session_id):
+        return True
+    try:
+        resp = httpx.get("http://kernel:8103/pending",
+                         params={"session": session_id}, timeout=3.0)
+        if resp.status_code == 200 and resp.json().get("pending"):
+            return True
+    except Exception:
+        pass
+    return False
+
+
 def _resume_if_blocked_html(session_id: str, capability: str) -> str:
-    """If the agent was blocked waiting for this capability, nudge it to
-    retry the gated tool call. Returns a hidden auto-submitting form
-    (loaded via hx-trigger="load") if a resume is needed, or "" otherwise.
+    """If the agent was blocked waiting for this capability -- and no other
+    approval from the same turn is still pending -- nudge it to retry the
+    gated tool call. Returns a hidden auto-submitting form (loaded via
+    hx-trigger="load") if a resume is needed, or "" otherwise.
 
     Detects "was blocked" by checking if the most recent tool message
     contains the "Waiting for the user to approve" sentinel that
     gate_check() returns (the LLM paraphrases it in its own response,
-    so this checks the tool result, not the assistant text).
+    so this checks the tool result, not the assistant text). See
+    _has_pending_approvals for why resuming also waits for sibling
+    approvals in the same turn to resolve first.
 
     Used to replay the human's *original* message verbatim as a brand-new
     turn. That looked broken two ways: live, the same request visibly
@@ -485,7 +536,7 @@ def _resume_if_blocked_html(session_id: str, capability: str) -> str:
                 break
             if isinstance(m, HumanMessage):
                 break
-        if was_blocked:
+        if was_blocked and not _has_pending_approvals(session_id):
             return _resume_nudge_html()
     except Exception:
         pass
@@ -504,7 +555,9 @@ def _resume_nudge_html() -> str:
 
 
 def _resume_domain_approved_html(session_id: str) -> str:
-    """Unconditionally nudge the agent after a domain approval.
+    """Nudge the agent after a domain approval/denial resolves, unless a
+    sibling approval from the same turn (another domain, or a capability)
+    is still pending.
 
     Domain blocks happen at the kernel network layer (a raw
     "403 Domain pending approval" HTTP response through the CONNECT proxy,
@@ -515,8 +568,10 @@ def _resume_domain_approved_html(session_id: str) -> str:
     HTTP error in its own wording. The domain-approval banner only ever
     renders for a domain kernel actually reported pending for this session
     (see _domain_banner_html), so reaching this handler at all is already
-    sufficient evidence a resume is warranted -- no detection needed.
+    sufficient evidence a resume is warranted for *this* domain -- the
+    remaining question is whether anything else from the same turn is
+    still blocked, which _has_pending_approvals answers.
     """
-    if not session_id:
+    if not session_id or _has_pending_approvals(session_id):
         return ""
     return _resume_nudge_html()

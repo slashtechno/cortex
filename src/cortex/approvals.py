@@ -42,6 +42,13 @@ from pathlib import Path
 _DATA_DIR = Path(os.environ.get("CORTEX_DATA_DIR", "/app/data"))
 _PATH = _DATA_DIR / "approvals.json"
 
+# A one-time grant the model never comes back to redeem (e.g. it changed its
+# mind, or the replayed call came out differently) would otherwise sit in
+# "once" forever as an unused standing grant for that exact call. Pruned
+# lazily on the next consume_once() for the session, not via a background
+# sweep -- cheap and sufficient since nothing reads "once" outside that path.
+_ONCE_TTL_SECONDS = 30 * 60
+
 
 def _load() -> dict:
     """Load per-session approval state from disk.
@@ -78,16 +85,24 @@ def consume_once(session_id: str, capability: str, detail: str = "") -> bool:
 
     The grant is single-use by construction: the next call after this one
     finds nothing queued and falls back to a fresh pending request, unlike
-    approve()'s session-long grant.
+    approve()'s session-long grant. Also prunes any grant in this session
+    older than _ONCE_TTL_SECONDS that was never redeemed, so a call the
+    model never retried doesn't sit around as a live standing grant.
     """
     data = _load()
     session = data.setdefault(session_id, {"approved": [], "pending": [], "once": []})
     once = session.setdefault("once", [])
+    now = time.time()
+    fresh = [g for g in once if now - g.get("granted_at", now) < _ONCE_TTL_SECONDS]
+    pruned = len(fresh) != len(once)
+    once[:] = fresh
     for i, grant in enumerate(once):
         if grant["capability"] == capability and grant["detail"] == detail:
             once.pop(i)
             _save(data)
             return True
+    if pruned:
+        _save(data)
     return False
 
 
@@ -162,7 +177,7 @@ def approve_once(session_id: str, req_id: str) -> None:
     if match is None:
         return
     once = session.setdefault("once", [])
-    once.append({"capability": match["capability"], "detail": match["detail"]})
+    once.append({"capability": match["capability"], "detail": match["detail"], "granted_at": time.time()})
     session["pending"] = [p for p in session["pending"] if p["id"] != req_id]
     _save(data)
 

@@ -43,10 +43,15 @@ def make_router():
         from cortex import approvals
         form = await request.form()
         req_id = form.get("id", "")
+        capability = form.get("capability", "")
         session_id = request.cookies.get("session_id", "default")
         if req_id:
             approvals.deny(session_id, req_id)
-        return HTMLResponse("")
+        # A denial still resolves the turn's block same as an approval would
+        # -- if it was the last pending item, the agent needs the nudge to
+        # see the denial and move on, not sit stalled until the user types
+        # something new. See _has_pending_approvals for the same-turn gate.
+        return HTMLResponse(_resume_if_blocked_html(session_id, capability))
 
     @r.post("/chat/revoke-capability")
     async def chat_revoke_capability(request: Request, user: str = Depends(require_user)):
@@ -90,6 +95,23 @@ def make_router():
             return HTMLResponse("")
         try:
             httpx.post("http://kernel:8103/deny-domain",
+                       json={"sessionId": session_id, "domain": domain},
+                       headers=kernel_client.admin_headers(), timeout=3.0)
+        except Exception:
+            pass
+        return HTMLResponse(_resume_domain_approved_html(session_id))
+
+    @r.post("/chat/revoke-domain")
+    async def chat_revoke_domain(request: Request, user: str = Depends(require_user)):
+        """Revoke an already-approved domain mid-session -- the next request
+        to it re-prompts, same as if it had never been approved."""
+        form = await request.form()
+        domain = form.get("domain", "")
+        session_id = request.cookies.get("session_id", "default")
+        if not domain:
+            return HTMLResponse("")
+        try:
+            httpx.post("http://kernel:8103/remove-domain",
                        json={"sessionId": session_id, "domain": domain},
                        headers=kernel_client.admin_headers(), timeout=3.0)
         except Exception:
