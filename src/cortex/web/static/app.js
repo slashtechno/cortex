@@ -361,3 +361,37 @@ document.addEventListener('paste', function(e) {
         }
     }
 });
+
+// Memory page: table multi-select + bulk delete (shared by sessions and
+// facts, keyed by a "prefix" -- e.g. updateBulkBar('sessions') expects
+// .session-select checkboxes, #sessions-bulk-bar, #sessions-selected-count,
+// #sessions-select-all; updateBulkBar('fact') the same with "fact-select"
+// etc. One implementation instead of a near-duplicate per table.
+function updateBulkBar(prefix) {
+    var checked = document.querySelectorAll('.' + prefix + '-select:checked');
+    var bar = document.getElementById(prefix + '-bulk-bar');
+    var count = document.getElementById(prefix + '-selected-count');
+    if (!bar || !count) return;
+    if (checked.length > 0) {
+        bar.style.display = 'flex';
+        count.textContent = checked.length + ' selected';
+    } else {
+        bar.style.display = 'none';
+    }
+    var all = document.getElementById(prefix + '-select-all');
+    var total = document.querySelectorAll('.' + prefix + '-select').length;
+    if (all) all.checked = total > 0 && checked.length === total;
+}
+function toggleAllRows(prefix, master) {
+    document.querySelectorAll('.' + prefix + '-select').forEach(function(cb) { cb.checked = master.checked; });
+    updateBulkBar(prefix);
+}
+function toggleRename(sessionId) {
+    var view = document.getElementById('title-view-' + sessionId);
+    var edit = document.getElementById('title-edit-' + sessionId);
+    if (!view || !edit) return;
+    var editing = edit.style.display !== 'none';
+    view.style.display = editing ? '' : 'none';
+    edit.style.display = editing ? 'none' : 'flex';
+    if (!editing) edit.querySelector('input[name=title]').focus();
+}

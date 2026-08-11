@@ -232,6 +232,31 @@ def add_fact(user: str, fact: str, source: str = "agent") -> None:
     _save_facts(facts)
 
 
+def update_fact(user: str, old_text: str, new_fact: str) -> bool:
+    """Replace an existing fact's text in place (same id, fresh timestamp).
+
+    Matches the first fact whose text case-insensitively contains
+    `old_text` -- the agent doesn't see fact ids (they're not exposed in
+    the system prompt's plain bullet list), only the fact text itself, so
+    matching has to work off text the agent actually has. Returns False
+    (no-op) if nothing matches; callers should fall back to add_fact in
+    that case rather than silently losing the update.
+    """
+    facts = _load_facts()
+    if user not in facts:
+        return False
+    needle = old_text.strip().lower()
+    if not needle:
+        return False
+    for f in facts[user]:
+        if needle in f.get("fact", "").lower():
+            f["fact"] = new_fact
+            f["ts"] = datetime.now(timezone.utc).isoformat()
+            _save_facts(facts)
+            return True
+    return False
+
+
 def delete_fact(user: str, fact_id: str) -> bool:
     """Delete a fact by its ID. Returns True if found."""
     facts = _load_facts()

@@ -7,10 +7,13 @@ from fastapi.responses import HTMLResponse
 
 from cortex.skills.registry import (list_active, list_pending, list_rejected,
                                    get_pending, approve_skill, reject_skill,
-                                   deactivate_skill, write_config, read_skill_files)
+                                   deactivate_skill, write_config, read_skill_files,
+                                   delete_pending)
 from cortex.web.templates import layout, h
-from cortex.web.components import icon, relative_time
+from cortex.web.components import icon, relative_time, btn
 from cortex.web.routes.deps import require_user
+from cortex import kernel_client
+from cortex.vault import exists as secret_exists
 
 
 def _diff(old: str, new: str) -> str:
@@ -64,12 +67,41 @@ def _requires_html(requires: dict, undeclared: list[str]) -> str:
             f'secrets: {h(secrets)} · config: {h(config)}</div>{warning}')
 
 
-def _active_row(s: dict) -> str:
+async def _active_row(s: dict) -> str:
     requires = s.get("requires", {})
-    secrets = ", ".join(requires.get("secrets", [])) or "—"
+    secret_names = requires.get("secrets", [])
     kind = " + ".join(f for f in ("skill.py", "SKILL.md") if f in s.get("files", {})) or "—"
     status = ('<span class="badge badge-danger" title="integrity check failed">integrity error</span>'
               if s.get("has_warning") else '<span class="badge badge-success">loaded</span>')
+
+    # Declared secrets used to be shown only as a bare comma-joined list here
+    # (no set/unset status, no way to act on it) -- the only place to actually
+    # add one was a generic name/value form on Settings' vault page, reached
+    # only via an ephemeral chat banner when the agent happened to ask. This
+    # collapsible mirrors the config block below it: each declared secret
+    # gets a status badge and, if missing, an inline form right where the
+    # skill that needs it lives.
+    secrets_html = "—"
+    if secret_names:
+        set_state = {name: await secret_exists(name) for name in secret_names}
+        rows_html = ""
+        for name in secret_names:
+            is_set = set_state[name]
+            badge = ('<span class="badge badge-success" style="font-size:10px">set</span>' if is_set
+                     else '<span class="badge badge-danger" style="font-size:10px">missing</span>')
+            form_html = "" if is_set else f"""<form hx-post="/skills/set-secret" hx-target="#active-skill-{h(s['name'])}"
+                      hx-swap="outerHTML" style="display:flex;gap:6px;align-items:center;margin-top:4px">
+                    <input type="hidden" name="skill_name" value="{h(s['name'])}">
+                    <input type="hidden" name="name" value="{h(name)}">
+                    <input type="password" name="value" placeholder="value" autocomplete="off"
+                           style="font-size:11px;padding:3px 6px;flex:1">
+                    {btn('Set', type='submit', size='sm')}
+                </form>"""
+            rows_html += f"""<div style="margin-top:6px">
+                <label style="font-size:11px;color:var(--text-secondary)">{h(name)} {badge}</label>
+                {form_html}
+            </div>"""
+        secrets_html = f'<details style="margin-top:6px"><summary style="cursor:pointer;font-size:11px;color:var(--text-secondary)">secrets ({len(secret_names)})</summary>{rows_html}</details>'
 
     config_html = ""
     config_schema = requires.get("config", [])
@@ -87,7 +119,7 @@ def _active_row(s: dict) -> str:
                     <input type="text" name="value" value="{h(val)}"
                            placeholder="{h(c.get('description', ''))}"
                            style="font-size:11px;padding:3px 6px;flex:1">
-                    <button type="submit" class="btn-sm">Set</button>
+                    {btn('Set', type='submit', size='sm')}
                 </form>
             </div>"""
         config_html = f'<details style="margin-top:6px"><summary style="cursor:pointer;font-size:11px;color:var(--text-secondary)">config ({len(config_schema)})</summary>{rows_html}</details>'
@@ -104,7 +136,7 @@ def _active_row(s: dict) -> str:
         <td><code style="font-size:12px">{h(s['name'])}</code></td>
         <td>v{s.get('version', 1)}</td>
         <td style="font-size:11px;color:var(--text-secondary)">{h(kind)}</td>
-        <td style="font-size:12px;color:var(--text-secondary)">{h(secrets)}{config_html}</td>
+        <td style="font-size:12px;color:var(--text-secondary)">{secrets_html}{config_html}</td>
         <td>{status}</td>
         <td style="font-size:12px;color:var(--text-secondary)">{h(relative_time(s.get('approved_at')))}</td>
         <td style="white-space:nowrap">
@@ -113,7 +145,7 @@ def _active_row(s: dict) -> str:
                   hx-confirm="Deactivate {h(s['name'])}? The agent can propose it again."
                   style="display:inline;margin-left:8px">
                 <input type="hidden" name="name" value="{h(s['name'])}">
-                <button type="submit" class="btn-destroy btn-sm">Deactivate</button>
+                {btn('Deactivate', variant='danger', type='submit', size='sm')}
             </form>
         </td>
     </tr>"""
@@ -150,21 +182,27 @@ def make_router():
                     <form hx-post="/skills/approve" hx-target="#pending-{h(p['id'])}"
                           hx-swap="outerHTML" style="display:inline">
                         <input type="hidden" name="id" value="{h(p['id'])}">
-                        <button type="submit" class="btn btn-primary">Approve</button>
+                        {btn('Approve', variant='primary', type='submit')}
                     </form>
                     <form hx-post="/skills/reject" hx-target="#pending-{h(p['id'])}"
                           hx-swap="outerHTML" style="display:inline;display:flex;gap:6px">
                         <input type="hidden" name="id" value="{h(p['id'])}">
                         <input type="text" name="reason" placeholder="Reason (optional)"
                                style="font-size:12px;padding:4px 8px">
-                        <button type="submit" class="btn-destroy btn-sm">Reject</button>
+                        {btn('Reject', variant='danger', type='submit', size='sm')}
+                    </form>
+                    <form hx-post="/skills/delete-pending" hx-target="#pending-{h(p['id'])}"
+                          hx-swap="outerHTML" hx-confirm="Delete this proposal? Unlike Reject, it won't be kept in Rejected history."
+                          style="display:inline">
+                        <input type="hidden" name="id" value="{h(p['id'])}">
+                        {btn('Delete', type='submit', size='sm', title="Remove without recording a reason (e.g. a stale duplicate)")}
                     </form>
                 </div>
             </div>"""
         if not pending_html:
             pending_html = "<div style='color:var(--text-secondary);font-size:13px;padding:12px 0'>No proposals awaiting review.</div>"
 
-        active_rows = "".join(_active_row(s) for s in list_active())
+        active_rows = "".join([await _active_row(s) for s in list_active()])
 
         rejected_html = ""
         for r in list_rejected()[:20]:
@@ -221,6 +259,16 @@ def make_router():
             return HTMLResponse(f"<div class='flash flash-error'>{h(str(e))}</div>")
         return HTMLResponse("<div class='flash'>Rejected.</div>")
 
+    @r.post("/skills/delete-pending")
+    async def delete_pending_route(request: Request, user: str = Depends(require_user)):
+        """Remove a pending proposal outright -- no reason recorded, not kept
+        in Rejected (see delete_pending's docstring for why that's the point:
+        a stale duplicate or a proposal the agent superseded doesn't deserve
+        the same audit trail as an actual reviewed-and-declined one)."""
+        form = await request.form()
+        delete_pending(form.get("id", ""))
+        return HTMLResponse("")
+
     @r.post("/skills/deactivate")
     async def deactivate(request: Request, user: str = Depends(require_user)):
         form = await request.form()
@@ -236,7 +284,24 @@ def make_router():
             return HTMLResponse(f"<div class='flash flash-error'>{h(str(e))}</div>")
         for s in list_active():
             if s["name"] == form.get("name"):
-                return HTMLResponse(_active_row(s))
+                return HTMLResponse(await _active_row(s))
+        return HTMLResponse("")
+
+    @r.post("/skills/set-secret")
+    async def set_secret(request: Request, user: str = Depends(require_user)):
+        """Set a secret declared by a skill, inline from the Skills page --
+        the vault write itself is identical to Settings' generic vault form,
+        just reached from where the requirement actually shows up instead of
+        only via an ephemeral chat banner."""
+        form = await request.form()
+        skill_name = form.get("skill_name", "")
+        name = form.get("name", "")
+        value = form.get("value", "")
+        if name and value:
+            await kernel_client.vault_set(name, value)
+        for s in list_active():
+            if s["name"] == skill_name:
+                return HTMLResponse(await _active_row(s))
         return HTMLResponse("")
 
     return r

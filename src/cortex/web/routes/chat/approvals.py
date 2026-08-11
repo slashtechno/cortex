@@ -11,7 +11,7 @@ from fastapi.responses import HTMLResponse
 from cortex.web.routes.deps import require_user
 from cortex import kernel_client
 
-from .partials import _resume_if_blocked_html
+from .partials import _resume_if_blocked_html, _resume_domain_approved_html
 
 
 def make_router():
@@ -73,7 +73,13 @@ def make_router():
                        headers=kernel_client.admin_headers(), timeout=3.0)
         except Exception:
             pass
-        return HTMLResponse("")
+        # Capability approval auto-resumes a blocked agent (see
+        # _resume_if_blocked_html); domain approval used to just clear the
+        # banner and silently leave the agent stalled -- same-looking
+        # banner, inconsistent behavior. Domain blocks don't share
+        # gate_check's sentinel (see _resume_domain_approved_html's
+        # docstring), so this resumes unconditionally instead of detecting.
+        return HTMLResponse(_resume_domain_approved_html(session_id))
 
     @r.post("/chat/deny-domain")
     async def chat_deny_domain(request: Request, user: str = Depends(require_user)):

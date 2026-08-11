@@ -10,6 +10,16 @@ from cortex import kernel_client
 from cortex.web.templates import layout, h
 from cortex.web.routes.deps import require_user
 from cortex.web.components import icon, model_option
+from cortex.skills.registry import list_active as _list_active_skills, list_pending as _list_pending_skills, get_pending as _get_pending_skill
+
+
+# Secrets Cortex itself declares and uses -- not tied to any skill, so
+# _declared_secrets() (skill-manifest-driven) would never know about them.
+# Without this, a legitimate, expected secret like LLM_API_KEY would carry
+# the same "not declared" badge as an orphaned leftover from a deleted
+# skill, which is misleading: one means "investigate, this might be safe to
+# remove," the other means "this is exactly what's supposed to be here."
+CORE_SECRETS = {"LLM_API_KEY"}
 
 
 def _fmt_token(t: int) -> str:
@@ -18,6 +28,26 @@ def _fmt_token(t: int) -> str:
     if t >= 1024:
         return f"{t // 1024}K ({t:,})"
     return str(t)
+
+
+def _declared_secrets() -> dict[str, list[dict]]:
+    """Every secret name any skill (active or pending review) declares,
+    mapped to the skill(s) that declare it. Aggregating this here -- rather
+    than only showing it inline on the Skills page -- is what makes Settings
+    the one place that actually answers "what secrets does this app need,"
+    instead of that only being discoverable via an ephemeral chat banner or
+    by reading each skill's own row one at a time."""
+    out: dict[str, list[dict]] = {}
+    for s in _list_active_skills():
+        for name in s.get("requires", {}).get("secrets", []):
+            out.setdefault(name, []).append({"skill": s["name"], "status": "active"})
+    for stub in _list_pending_skills():
+        p = _get_pending_skill(stub["id"])
+        if not p:
+            continue
+        for name in p.get("requires", {}).get("secrets", []):
+            out.setdefault(name, []).append({"skill": p["name"], "status": "pending review"})
+    return out
 
 
 def make_router():
@@ -31,9 +61,21 @@ def make_router():
         except Exception:
             vault = []
 
+        declared = _declared_secrets()
+
+        def _vault_badge(name: str) -> str:
+            if name in CORE_SECRETS:
+                return '<span class="badge badge-blue" style="margin-left:6px;font-size:10px" title="Used by Cortex itself, not tied to any skill.">core</span>'
+            if name in declared:
+                return ''
+            return ('<span class="badge" style="margin-left:6px;font-size:10px" '
+                    'title="No active or pending skill declares this secret. It may still be in use elsewhere -- check before deleting.">not declared</span>')
+
         vault_rows = "".join(
-            f"""<tr id="vault-row-{h(k)}">
-                <td><code style='font-size:12px'>{h(k)}</code></td>
+            f"""<tr id="vault-row-{h(k)}" class="hover-row">
+                <td><code style='font-size:12px'>{h(k)}</code>
+                    {_vault_badge(k)}
+                </td>
                 <td>
                     <span id="vault-val-{h(k)}" class="vault-masked">••••••••</span>
                     <button type="button" class="btn-reveal" hx-get="/settings/vault/{h(k)}"
@@ -45,12 +87,43 @@ def make_router():
                     <form hx-post="/settings/vault-delete" hx-target="#vault-row-{h(k)}" hx-swap="delete"
                           hx-confirm="Delete '{h(k)}'? Cannot be undone." style='display:inline'>
                         <input type="hidden" name="name" value="{h(k)}">
-                        <button type="submit" class="btn-destroy btn-sm">Delete</button>
+                        <button type="submit" class="btn-icon-session row-action" title="Delete secret">{icon('trash')}</button>
                     </form>
                 </td>
             </tr>"""
             for k in vault
         ) or '<tr><td colspan="3" style="text-align:center;color:var(--text-secondary);padding:24px">No secrets stored</td></tr>'
+
+        # Declared-but-missing secrets: the actionable subset of `declared`
+        # (already-set ones show as ordinary rows above with no extra call
+        # to action needed). Collapsed by default so a healthy vault with
+        # nothing outstanding doesn't clutter the page -- this replaces the
+        # old "only ever surfaced as an ephemeral chat banner" flow.
+        missing = {name: skills for name, skills in declared.items() if name not in vault}
+        if missing:
+            missing_rows = "".join(
+                f"""<div class="secret-need">
+                    <div class="secret-need-info">
+                        <span class="secret-need-name">{h(name)}</span>
+                        <span class="secret-need-source">needed by {', '.join(f"{h(d['skill'])} ({h(d['status'])})" for d in skills)}</span>
+                    </div>
+                    <form class="secret-need-form" hx-post="/settings/vault" hx-target="#vault-flash" hx-swap="innerHTML"
+                          hx-on::after-request="if(event.detail.successful) this.reset()">
+                        <input type="hidden" name="name" value="{h(name)}">
+                        <input type="password" name="value" placeholder="value" autocomplete="off">
+                        <button type="submit" class="btn-sm">Set</button>
+                    </form>
+                </div>"""
+                for name, skills in missing.items()
+            )
+            declared_missing_html = f"""<details class="secret-need-list" open>
+                <summary style="cursor:pointer;font-size:13px;color:var(--text-secondary);padding:10px 14px">
+                    Needed by skills, not yet set ({len(missing)})
+                </summary>
+                {missing_rows}
+            </details>"""
+        else:
+            declared_missing_html = ""
 
         model_name = config.get("model", {}).get("name", "deepseek-v4-flash")
         model_base_url = config.get("model", {}).get("base_url") or "https://ollama.com/v1"
@@ -107,10 +180,10 @@ def make_router():
             <h1>Settings</h1>
             <p>Model, secrets, and account settings.</p>
         </div>
-        <div class="page-content">
+        <div class="page-content" style="max-width:720px">
             <div class="page-section">
                 <h2>Model</h2>
-                <div class="card-box" style="max-width:520px;margin:0 auto">
+                <div class="card-box">
                     <form hx-post="/settings/model" hx-target="body" hx-swap="outerHTML">
                         <div class="form-control">
                             <label>Base URL</label>
@@ -126,7 +199,7 @@ def make_router():
                             <label>API Key</label>
                             <input type="password" name="api_key" placeholder="Leave blank to keep unchanged / no auth needed">
                             <p style="font-size:11px;color:var(--text-muted);margin:6px 0 0">
-                                {"Stored as OLLAMA_TOKEN." if model_is_ollama_cloud else "Stored as MODEL_API_KEY. Most local/self-hosted endpoints don't need one."}
+                                Stored as LLM_API_KEY. {"" if model_is_ollama_cloud else "Most local/self-hosted endpoints don't need one."}
                                 Write-only -- never shown here once saved.
                             </p>
                         </div>
@@ -163,28 +236,22 @@ def make_router():
             <div class="page-section">
                 <h2>Risk Classifier</h2>
                 <p style="font-size:13px;color:var(--text-secondary);margin:0 0 12px">
-                    Judges whether a pending destructive-looking action (dangerous mode, or a
-                    real-browser action) needs your approval before it runs. Independent of the
-                    main model above on purpose -- this can stay small/local/free while the main
-                    model uses something else entirely. See cortex.classifier's docstring for why
-                    it must never be trusted to auto-approve on its own.
+                    Screens actions that would otherwise run with no approval (dangerous mode, or a
+                    real-browser action) and pauses only the ones that look risky or irreversible --
+                    everything else proceeds automatically. Independent of the main model above, so
+                    it can stay small/local/free. It's a judgment call, not a guarantee: anything it
+                    can't confidently clear (including a timeout or bad response) gets flagged
+                    rather than let through.
                 </p>
-                <div class="card-box" style="max-width:520px;margin:0 auto">
+                <div class="card-box">
                     <form hx-post="/settings/classifier" hx-target="body" hx-swap="outerHTML">
                         <div class="form-control">
                             <label>Base URL</label>
                             <input type="text" name="base_url" value="{h(classifier_base_url)}"
                                    placeholder="http://host.docker.internal:11434/v1">
                             <p style="font-size:11px;color:var(--text-muted);margin:6px 0 0">
-                                Any OpenAI-compatible endpoint. {icon('cloud')} {"Ollama Cloud" if classifier_is_ollama_cloud else "Custom endpoint"}
-                            </p>
-                        </div>
-                        <div class="form-control">
-                            <label>API Key</label>
-                            <input type="password" name="api_key" placeholder="Leave blank to keep unchanged / no auth needed">
-                            <p style="font-size:11px;color:var(--text-muted);margin:6px 0 0">
-                                {"Stored as OLLAMA_TOKEN (shared with the main model above)." if classifier_is_ollama_cloud else "Stored as MODEL_API_KEY (shared with the main model above)."}
-                                Write-only -- never shown here once saved.
+                                Any OpenAI-compatible endpoint -- uses the same LLM_API_KEY as Model above.
+                                {icon('cloud')} {"Ollama Cloud" if classifier_is_ollama_cloud else "Custom endpoint"}
                             </p>
                         </div>
                         <div class="form-control">
@@ -196,8 +263,8 @@ def make_router():
                             <label>Timeout (seconds)</label>
                             <input type="number" name="timeout_s" value="{classifier_timeout}" min="1" max="120">
                             <p style="font-size:11px;color:var(--text-muted);margin:6px 0 0">
-                                A slow/unreachable classifier fails closed (flags the action) rather
-                                than blocking forever -- see cortex.classifier.classify's docstring.
+                                If the classifier doesn't respond in time, the action is flagged for
+                                your review rather than silently allowed.
                             </p>
                         </div>
                         <button type="submit" class="btn btn-primary">Save</button>
@@ -206,7 +273,7 @@ def make_router():
             </div>
             <div class="page-section">
                 <h2>Defaults</h2>
-                <div class="card-box" style="max-width:520px;margin:0 auto">
+                <div class="card-box">
                     <form hx-post="/settings/defaults" hx-target="body" hx-swap="outerHTML">
                         <div class="form-control">
                             <label>Default mode for new sessions</label>
@@ -256,21 +323,23 @@ def make_router():
                     Encrypted at rest. The agent sees them at runtime, never as plain text here.
                 </p>
                 <div id="vault-flash" style="margin-bottom:12px"></div>
+                {declared_missing_html}
                 <div class="table-container" style="margin-bottom:16px">
                     <table>
                         <thead><tr><th>Name</th><th>Value</th><th style='width:80px'></th></tr></thead>
                         <tbody>{vault_rows}</tbody>
                     </table>
                 </div>
-                <div class="card-box" style="max-width:500px">
+                <div class="card-box">
                     <h3 style='margin:0 0 12px;font-size:14px;font-weight:600'>Add secret</h3>
                     <form hx-post="/settings/vault" hx-target="#vault-flash" hx-swap="innerHTML"
-                          hx-on::after-request="if(event.detail.successful) this.reset()">
-                        <div class="form-control">
+                          hx-on::after-request="if(event.detail.successful) this.reset()"
+                          style="display:flex;gap:12px;align-items:flex-end">
+                        <div class="form-control" style="margin:0;flex:1">
                             <label>Name</label>
                             <input type="text" name="name" placeholder="API_TOKEN" required>
                         </div>
-                        <div class="form-control">
+                        <div class="form-control" style="margin:0;flex:1">
                             <label>Value</label>
                             <input type="password" name="value" required>
                         </div>
@@ -279,8 +348,19 @@ def make_router():
                 </div>
             </div>
             <div class="page-section">
+                <h2>Advanced</h2>
+                <div style="display:flex;gap:10px;max-width:520px;margin:0 auto">
+                    <a href="/tools" class="card-box" style="margin:0;flex:1;text-decoration:none;color:inherit;display:flex;align-items:center;gap:10px">
+                        {icon('tools')} <span style="font-size:13px;font-weight:600">Tools</span>
+                    </a>
+                    <a href="/mcp" class="card-box" style="margin:0;flex:1;text-decoration:none;color:inherit;display:flex;align-items:center;gap:10px">
+                        {icon('diagram-3')} <span style="font-size:13px;font-weight:600">MCP</span>
+                    </a>
+                </div>
+            </div>
+            <div class="page-section">
                 <h2>Password</h2>
-                <div class="card-box" style="max-width:500px">
+                <div class="card-box">
                     <form hx-post="/settings/password" hx-target="body" hx-swap="outerHTML">
                         <div class="form-control">
                             <label>Current password</label>
@@ -312,9 +392,8 @@ def make_router():
         # intended" vs "clear it"; treat it as the former.
         api_key = (form.get("api_key") or "").strip()
         if api_key:
-            secret_name = "OLLAMA_TOKEN" if is_ollama_cloud(base_url) else "MODEL_API_KEY"
             try:
-                await kernel_client.vault_set(secret_name, api_key)
+                await kernel_client.vault_set("LLM_API_KEY", api_key)
             except Exception:
                 pass
         try:
@@ -340,17 +419,11 @@ def make_router():
             config["classifier"]["timeout_s"] = max(1, min(120, int(form.get("timeout_s", 20))))
         except (TypeError, ValueError):
             config["classifier"]["timeout_s"] = 20
-        # Same vault secret names and same blank-means-unchanged semantics
-        # as /settings/model -- both share OLLAMA_TOKEN/MODEL_API_KEY by
-        # base_url, not separate per-purpose secrets, since they're the
-        # same kind of credential for the same kind of endpoint.
-        api_key = (form.get("api_key") or "").strip()
-        if api_key:
-            secret_name = "OLLAMA_TOKEN" if is_ollama_cloud(base_url) else "MODEL_API_KEY"
-            try:
-                await kernel_client.vault_set(secret_name, api_key)
-            except Exception:
-                pass
+        # No separate API key here -- the classifier shares LLM_API_KEY with
+        # the main model (set once, in the Model section above). A second
+        # "API Key" field on this form implied you could set them
+        # differently, which was never actually true once both read the
+        # same vault secret.
         save_config(config)
         return RedirectResponse("/settings", status_code=303)
 

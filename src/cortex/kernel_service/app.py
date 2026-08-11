@@ -41,12 +41,12 @@ def _load_vault() -> dict[str, str]:
         raise HTTPException(503, f"Vault unavailable: {e}. The vault file may be corrupt or the password has changed — delete data/vault.json.enc to reset.")
 
 BUILTIN_SECRET_ALLOWLIST = {
-    # OLLAMA_TOKEN: used whenever [model]/[classifier] base_url is
-    # ollama.com (agent/__init__.py's _get_api_key, cortex.classifier).
-    # MODEL_API_KEY: used for any other OpenAI-compatible [model] base_url
-    # (agent/__init__.py's _resolve_model_api_key) -- optional, most
-    # self-hosted/local endpoints don't check auth at all.
-    "agent_core": ["OLLAMA_TOKEN", "MODEL_API_KEY"],
+    # LLM_API_KEY: the one credential for whatever [model]/[classifier]
+    # base_url is configured -- Ollama Cloud, a local Ollama, or any other
+    # OpenAI-compatible endpoint (agent/models.py's _resolve_model_api_key,
+    # cortex.classifier). Optional for most self-hosted/local endpoints,
+    # which don't check auth at all.
+    "agent_core": ["LLM_API_KEY"],
 }
 
 

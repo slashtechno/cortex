@@ -158,7 +158,7 @@ class AgentLoop:
             model_choice = get_session_model(user, session_id)
         model = _build_model(model_choice, session_id=session_id, user=user)
         set_current_model(model_choice or "")
-        instructions = _build_system_prompt(mode, specs, skill_guidance)
+        instructions = _build_system_prompt(mode, specs, skill_guidance, user)
 
         agent = create_agent(
             model=model,

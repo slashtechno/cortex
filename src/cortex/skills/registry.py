@@ -274,6 +274,20 @@ def propose_skill(
         requires["config"] = requires["config"] + [c for c in parsed_md["config"] if c["name"] not in existing]
 
     slug = _slugify(name)
+
+    # A second proposal for a name that already has one pending supersedes
+    # it rather than sitting alongside it -- propose_skill used to always
+    # mint a fresh id with no link to an earlier pending proposal of the
+    # same name, so re-proposing (fixing a validation error, taking a
+    # different approach after user feedback) silently left the old attempt
+    # stuck in "Pending review" forever, undiffed, indistinguishable from a
+    # deliberate second skill. Diffing against a *pending* sibling isn't
+    # meaningful the way diff_against (below) is for an *active* skill, so
+    # this just removes the stale one outright instead.
+    for stub in list_pending():
+        if stub.get("name") == slug:
+            shutil.rmtree(PENDING_DIR / stub["id"], ignore_errors=True)
+
     proposal_id = f"{slug}-{uuid.uuid4().hex[:8]}"
     proposal_dir = PENDING_DIR / proposal_id
     proposal_dir.mkdir(parents=True, exist_ok=True)
@@ -310,6 +324,22 @@ def list_pending() -> list[dict]:
         if meta_path.exists():
             out.append(json.loads(meta_path.read_text()))
     return out
+
+
+def delete_pending(proposal_id: str) -> bool:
+    """Delete a pending proposal outright -- no archive, unlike reject_skill.
+
+    A duplicate/mistaken/superseded proposal doesn't need reject_skill's
+    audit trail (a reason, a permanent row in "Rejected") -- it was never
+    live, never seen by anyone but the person deleting it. Used by both the
+    /skills UI's "Delete" action and skill_withdraw (the agent withdrawing
+    its own not-yet-reviewed proposal). Returns False if it doesn't exist.
+    """
+    proposal_dir = PENDING_DIR / proposal_id
+    if not proposal_dir.is_dir():
+        return False
+    shutil.rmtree(proposal_dir, ignore_errors=True)
+    return True
 
 
 def get_pending(proposal_id: str) -> dict | None:

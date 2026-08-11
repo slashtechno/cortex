@@ -371,6 +371,35 @@ def _skill_propose(name: str, summary: str, description: str, prompt: str = "", 
             f"Tell the user a skill is waiting for review.")
 
 
+def _skill_withdraw(name: str) -> str:
+    """Withdraw one of your own pending (not-yet-approved) skill proposals.
+
+    Only ever touches pending/ -- there is no way to delete or edit an
+    active skill from here (review-then-hash-pin is the security boundary;
+    see registry.py's module docstring). Use this when a proposal is
+    outdated (you're replacing it with a better approach) or was a mistake
+    -- otherwise a stale duplicate just sits in "Pending review" forever
+    with no way for the human to tell it apart from one still worth
+    reviewing.
+
+    Args:
+        name: The skill's name (matches by slug, not proposal id).
+
+    Returns:
+        Confirmation, or an error if nothing pending matches.
+    """
+    from cortex.skills.registry import list_pending, delete_pending
+    from cortex.skills.util import slugify
+
+    slug = slugify(name)
+    matches = [p for p in list_pending() if p.get("name") == slug]
+    if not matches:
+        return f"Error: no pending proposal named '{name}' (use skill_list to see what's pending)."
+    for p in matches:
+        delete_pending(p["id"])
+    return f"Withdrew {len(matches)} pending proposal(s) named '{name}'."
+
+
 def _skill_list() -> str:
     """List active, pending, and recently rejected skills.
 
@@ -491,6 +520,31 @@ def _remember(fact: str) -> str:
         return "Error: fact is required"
     add_fact(get_current_user(), fact.strip(), source="agent")
     return f"Remembered: {fact.strip()}"
+
+
+def _update_fact(old_fact: str, new_fact: str) -> str:
+    """Replace a stale remembered fact with a corrected one.
+
+    Args:
+        old_fact: Text that identifies the existing fact to replace (a
+            distinctive word or phrase from it is enough — matched
+            case-insensitively as a substring, not required to be exact).
+        new_fact: The corrected fact text.
+
+    Returns:
+        Confirmation, or a note that nothing matched (falls back to
+        remembering new_fact as a new fact so the correction isn't lost).
+    """
+    from cortex.memory import update_fact, add_fact
+
+    if not old_fact.strip() or not new_fact.strip():
+        return "Error: both old_fact and new_fact are required"
+    user = get_current_user()
+    if update_fact(user, old_fact.strip(), new_fact.strip()):
+        return f"Updated fact to: {new_fact.strip()}"
+    add_fact(user, new_fact.strip(), source="agent")
+    return (f"No existing fact matched '{old_fact.strip()}' -- remembered "
+            f"'{new_fact.strip()}' as a new fact instead.")
 
 
 def _session_search(query: str, limit: int = 5) -> str:
@@ -940,11 +994,23 @@ TOOLS: list[ToolSpec] = [
                     "declared secret not already in the vault is automatically requested from the user "
                     "(same as calling vault_request yourself).\n\n"
                     "If you're proposing a change to an existing skill (same name), it's reviewed as a "
-                    "diff against the current approved version.",
+                    "diff against the current approved version. Proposing again under a name that "
+                    "already has a pending (not-yet-reviewed) proposal replaces that pending proposal, "
+                    "it doesn't create a second one waiting alongside it.",
         guideline="When you need a capability you don't have, write it as a skill via skill_propose "
                   "rather than trying to fake it inline — a pure workflow/procedure can be a prompt-only "
                   "skill, a new capability needs code. After proposing, tell the user a skill is "
                   "waiting for their review.",
+    ),
+    ToolSpec(
+        fn=_skill_withdraw, name="skill_withdraw",
+        summary="Withdraw one of your own pending (not-yet-approved) skill proposals.",
+        description="Remove a pending proposal you no longer want reviewed — e.g. you're replacing it "
+                    "with a different approach, or it was a mistake. Only ever touches pending "
+                    "proposals; there is no way to remove an already-approved skill from here (that "
+                    "requires a human, via /skills' Deactivate).\n\n"
+                    "Args:\n"
+                    "    name: The skill's name.",
     ),
     ToolSpec(
         fn=_skill_list, name="skill_list",
@@ -989,7 +1055,19 @@ TOOLS: list[ToolSpec] = [
         summary="Save a durable fact about the user or their preferences.",
         description="Remember a fact for future conversations (e.g. 'user's city is Austin, TX' or "
                     "'user prefers metric units'). Facts are shown to you in every future system "
-                    "prompt. Use for durable context, not one-off task state.",
+                    "prompt. Use for durable context, not one-off task state. If you're correcting or "
+                    "replacing something already remembered, use update_fact instead so it doesn't "
+                    "just pile up as a second, contradictory fact.",
+    ),
+    ToolSpec(
+        fn=_update_fact, name="update_fact",
+        summary="Replace a stale remembered fact with a corrected one.",
+        description="Correct a previously remembered fact that's changed or turned out wrong (e.g. "
+                    "the user moved cities, finished a project you had noted as in-progress). Matches "
+                    "an existing fact by a distinctive substring of its text and replaces it; if "
+                    "nothing matches, remembers new_fact as a new fact instead so the correction isn't "
+                    "lost. Prefer this over remember when you're correcting something already known, "
+                    "so facts don't accumulate duplicates/contradictions over time.",
     ),
     ToolSpec(
         fn=_session_search, name="session_search",

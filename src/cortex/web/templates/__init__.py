@@ -87,15 +87,18 @@ def layout(title: str, body: str, user: str | None = None, sidebar_extra: str = 
     rail = ""
     if user:
         active_page = title.lower()
+        # Tools and MCP are config surfaces touched occasionally, not daily-use
+        # like Sessions -- they live under Settings (see settings.py's
+        # "Advanced" section) rather than competing for space in this rail.
+        # Still their own full pages/routes, just reached from Settings
+        # instead of the primary nav.
         nav_items = [
             ("/chat", "Chat", "chat", "chat" in active_page),
             ("/tasks", "Tasks", "tasks", active_page == "tasks"),
-            ("/tools", "Tools", "tools", active_page == "tools"),
             ("/skills", "Skills", "skills", active_page == "skills"),
             ("/memory", "Memory", "memory", active_page == "memory"),
             ("/schedule", "Schedule", "schedule", active_page == "schedule"),
-            ("/mcp", "MCP", "mcp", active_page == "mcp"),
-            ("/settings", "Settings", "settings", active_page == "settings"),
+            ("/settings", "Settings", "settings", active_page in ("settings", "tools", "mcp")),
         ]
         nav_links = "".join(_rail_link(*it) for it in nav_items)
         extra = (f'<div class="rail-divider"></div><div class="rail-extra">{sidebar_extra}</div>'

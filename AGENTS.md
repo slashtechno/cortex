@@ -47,6 +47,18 @@ A message sent mid-run redirects the agent in place — it responds to the new i
 
 A dropped connection, a page reload, or the machine sleeping mid-run must never leave a session stuck looking "in progress" forever with no way to tell what happened, and must never require the user to notice or work around it. The same rule applies sideways, not just across time: what a live SSE update shows and what a plain page reload shows must be the *same* state rendered two ways, never two different truths. When a design choice trades simplicity for this consistency, take the consistency — it's the property that makes the difference between "an agent" and something people actually trust with real tasks. See ARCHITECTURE.md for how this is implemented today.
 
+## UI copy — no self-justification
+
+User-facing text states what a thing is or does, never why it was designed that way. "Config surfaces you'll touch occasionally, not every day — kept out of the main nav on purpose" is the wrong shape: no polished product (Notion, Linear) explains or defends its own IA/design decisions to the end user in the UI itself — that reasoning belongs in a code comment or commit message, not a `<p>` tag. If a sentence sounds like it's defending a choice against a hypothetical objection, cut the justification and keep only the fact, or cut the sentence entirely.
+
+Also never point a user at source: "see cortex.classifier.classify's docstring" is dev-only language that leaked into a `<p>` tag no user will ever read the way it was written for. If the explanation is worth giving, give it in plain language inline; don't cite where the real explanation lives.
+
+Before writing *any* UI copy that describes behavior (what auto-runs, what needs approval, what fails open vs. closed), read the function it describes — don't restate a docstring's phrasing from memory or adapt nearby prose without checking it against the actual code path. "It never auto-approves on its own, only flags for your review" was written this way and was backwards: `risk_check()` in `tools/spec.py` returns `None` (lets the call through with zero human involvement) for anything the classifier does *not* flag — auto-letting-through the unflagged majority is the entire point (fewer interruptions, not more). Getting this specific kind of claim wrong is worse than a typo: a user reads it to decide how much to trust the system unattended.
+
+## Thoroughness — fix the pattern, not the named instances
+
+When a user points out a problem on N specific things (e.g. "Risk Classifier and Model are too narrow"), check every other instance of that same pattern in the same scope before calling it done — don't stop at the ones named. Defaults and Password had the identical width bug as Model and Classifier; only fixing the two examples the user happened to name and leaving the other two in the exact same broken state is not a partial fix, it's the same bug reported back a turn later. The instances named in feedback are *examples* pointing at a pattern, not an exhaustive spec — treat them that way, or the user ends up doing the QA pass that should have been done before calling a fix complete.
+
 ## Gotchas
 
 - SSE data must not contain raw newlines — flatten HTML with `.replace("\n", "")`.

@@ -215,7 +215,7 @@ def _stream_div_html(stream_id: str) -> str:
         <div sse-swap="session_renamed" hx-swap="none"></div>
         <div id="run-status-{sid}">
             <div class="thinking-indicator">{icon('arrow-repeat')} Cortex is working…</div>
-            <div sse-swap="response_chunk" hx-swap="beforeend"></div>
+            <div class="stream-text" sse-swap="response_chunk" hx-swap="beforeend"></div>
         </div>
     </div>"""
 
@@ -238,7 +238,7 @@ def _chat_shell_html(user: str, session_id: str, title: str, brand_line: str,
     Chat page markup lives in exactly one place, here — don't hand-copy
     chat-header/input markup into a new route (see AGENTS.md's Gotchas).
     """
-    status_label = "Active" if session_id else "New"
+    status_label = "active" if session_id else "new"
     return f"""
     <div class="chat-layout">
         <div class="drawer-backdrop" onclick="toggleSidebar()"></div>
@@ -246,9 +246,10 @@ def _chat_shell_html(user: str, session_id: str, title: str, brand_line: str,
             <div class="chat-header">
                 <button class="drawer-toggle" onclick="toggleSidebar()" aria-label="Sessions">{icon('list')}</button>
                 <div class="sess-head">
-                    <div class="sess-name">{h(title)}</div>
-                    <div class="sess-status"><span class="status-dot"></span><span class="status-label">{status_label}</span><span class="sess-model">{brand_line}</span></div>
+                    <span class="crumb-prefix">Chat /</span>
+                    <span class="sess-name">{h(title)}</span>
                 </div>
+                <div class="sess-status"><span class="status-dot"></span><span class="status-label">{status_label}</span><span class="sess-model">· {brand_line}</span></div>
                 <div class="mode-wrap">{_mode_pill_html(current_mode)}</div>
                 <div class="header-more-wrap">
                     <button class="btn-icon" onclick="toggleHeaderMore()" title="Thinking effort, real browser">{icon('sliders')}</button>
@@ -446,15 +447,25 @@ def _approval_banner_html(session_id: str) -> str:
 
 
 def _resume_if_blocked_html(session_id: str, capability: str) -> str:
-    """If the agent was blocked waiting for this capability, re-send the
-    last user message so it retries the gated tool call. Returns a
-    hidden auto-submitting form (loaded via hx-trigger="load") if a
-    resume is needed, or "" otherwise.
+    """If the agent was blocked waiting for this capability, nudge it to
+    retry the gated tool call. Returns a hidden auto-submitting form
+    (loaded via hx-trigger="load") if a resume is needed, or "" otherwise.
 
     Detects "was blocked" by checking if the most recent tool message
     contains the "Waiting for the user to approve" sentinel that
     gate_check() returns (the LLM paraphrases it in its own response,
     so this checks the tool result, not the assistant text).
+
+    Used to replay the human's *original* message verbatim as a brand-new
+    turn. That looked broken two ways: live, the same request visibly
+    reappeared a second time in the transcript (hx-swap="beforeend" onto
+    .messages-list renders chat_send's own user-bubble again); on reload,
+    load_thread_messages persists it as a second, identical HumanMessage in
+    the actual LangGraph history, not just a rendering quirk. Sending a
+    short fixed continuation phrase instead of the replayed original text
+    fixes both -- it reads sensibly as its own turn ("you approved, so I
+    nudged it to continue") whether seen live or after a reload, rather
+    than looking like the user typed the same thing twice.
     """
     if not (session_id and capability):
         return ""
@@ -466,22 +477,46 @@ def _resume_if_blocked_html(session_id: str, capability: str) -> str:
         if tup is None:
             return ""
         msgs = tup.checkpoint.get("channel_values", {}).get("messages", []) or []
-        last_user_text = None
+        from langchain_core.messages import HumanMessage, ToolMessage
         was_blocked = False
         for m in reversed(msgs):
-            from langchain_core.messages import HumanMessage, ToolMessage
             if isinstance(m, ToolMessage) and "Waiting for the user to approve" in (m.content or ""):
                 was_blocked = True
-            elif isinstance(m, HumanMessage) and was_blocked:
-                last_user_text = m.content
                 break
-        if was_blocked and last_user_text:
-            from cortex.web.templates import h as _h
-            safe_text = _h(last_user_text)
-            return f"""<form hx-post="/chat/send" hx-target=".messages-list"
-                  hx-swap="beforeend" hx-trigger="load" style="display:none">
-                <input type="hidden" name="text" value="{safe_text}">
-            </form>"""
+            if isinstance(m, HumanMessage):
+                break
+        if was_blocked:
+            return _resume_nudge_html()
     except Exception:
         pass
     return ""
+
+
+def _resume_nudge_html() -> str:
+    """Hidden auto-submitting form (hx-trigger="load") that nudges the agent
+    to continue after an approval, without replaying the human's original
+    message (see _resume_if_blocked_html's docstring for why that duplicated
+    both the live transcript and the persisted history)."""
+    return """<form hx-post="/chat/send" hx-target=".messages-list"
+          hx-swap="beforeend" hx-trigger="load" style="display:none">
+        <input type="hidden" name="text" value="Continue — access approved.">
+    </form>"""
+
+
+def _resume_domain_approved_html(session_id: str) -> str:
+    """Unconditionally nudge the agent after a domain approval.
+
+    Domain blocks happen at the kernel network layer (a raw
+    "403 Domain pending approval" HTTP response through the CONNECT proxy,
+    see kernel_service/connect_proxy.py), not through gate_check() -- so
+    there's no fixed sentinel string in the tool result to detect "was
+    blocked" the way _resume_if_blocked_html does for capabilities, and
+    whatever tool made the request (curl, browser, fetch) wraps that raw
+    HTTP error in its own wording. The domain-approval banner only ever
+    renders for a domain kernel actually reported pending for this session
+    (see _domain_banner_html), so reaching this handler at all is already
+    sufficient evidence a resume is warranted -- no detection needed.
+    """
+    if not session_id:
+        return ""
+    return _resume_nudge_html()

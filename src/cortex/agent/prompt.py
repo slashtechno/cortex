@@ -10,7 +10,7 @@ from cortex.memory import get_facts
 from cortex.tools.spec import ToolSpec
 
 
-def _build_system_prompt(mode: str, specs: list[ToolSpec], skill_guidance: str = "") -> str:
+def _build_system_prompt(mode: str, specs: list[ToolSpec], skill_guidance: str = "", user: str = "user") -> str:
     """Dynamically build the system prompt from ToolSpecs, mode, and stored
     facts. Modeled on pi's buildSystemPrompt (github.com/badlogic/pi-mono):
     a one-line identity, a tool list of one-liners, and guidelines — all
@@ -35,7 +35,7 @@ def _build_system_prompt(mode: str, specs: list[ToolSpec], skill_guidance: str =
         "dangerous": "You have full access — you can write files and run commands.",
     }.get(mode, "")
 
-    facts = get_facts("user")
+    facts = get_facts(user)
     def _fact_text(f):
         return f.get("fact") if isinstance(f, dict) else f
     facts_str = "\n".join(f"- {_fact_text(f)}" for f in facts) if facts else "(none yet)"

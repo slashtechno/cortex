@@ -15,21 +15,26 @@ from cortex import kernel_client
 from cortex.config import load as load_config
 
 
-def _get_api_key() -> str:
-    """Fetch OLLAMA_TOKEN from the vault API at call time, authorized as the
+def _get_llm_api_key() -> str:
+    """Fetch LLM_API_KEY from the vault API at call time, authorized as the
     agent-core built-in caller (see BUILTIN_SECRET_ALLOWLIST in
     kernel_service/app.py). No env-var fallback -- see cortex.vault's
     docstring for why that was removed.
 
-    Used specifically for calls that always hit ollama.com regardless of
-    the configured [model] base_url (list_ollama_models, get_model_context_length's
-    catalog lookups) -- see _resolve_model_api_key for the base_url-aware
-    resolver _build_model actually uses for inference calls.
+    One credential for whatever [model] endpoint is configured -- Ollama
+    Cloud, a local Ollama, or any other OpenAI-compatible provider (see
+    config.toml's [model] block). Used both for inference calls
+    (_resolve_model_api_key) and, guarded by is_ollama_cloud, for the
+    Ollama-Cloud-specific capability probe in _fetch_model_info below --
+    that guard matters: without it, a key meant for some other provider
+    would get sent as a Bearer token to ollama.com whenever the configured
+    endpoint isn't Ollama Cloud, which is a cross-provider credential leak,
+    not just a wrong-looking auth failure.
     """
     try:
         resp = httpx.get(
             "http://kernel:8103/vault",
-            params={"name": "OLLAMA_TOKEN", "builtin": "agent_core"},
+            params={"name": "LLM_API_KEY", "builtin": "agent_core"},
             headers=kernel_client.admin_headers(),
             timeout=10,
         )
@@ -47,48 +52,29 @@ def is_ollama_cloud(base_url: str) -> bool:
 
     Hostname-exact, not substring -- "ollama.com" in base_url would also
     match an attacker-registered host like "ollama.com.evil.net" or
-    "notollama.com.example.com", which would route the real OLLAMA_TOKEN
-    vault credential to a domain that isn't actually Ollama Cloud. Shared
-    by _resolve_model_api_key below and cortex.web.routes.settings (which
-    makes the same "is this Ollama Cloud" decision for the UI and for
-    picking which vault secret name to write to on save)."""
+    "notollama.com.example.com". Used to gate whether LLM_API_KEY is safe
+    to send to ollama.com's capability-probe endpoint (see
+    _get_llm_api_key), and by cortex.web.routes.settings for the UI's
+    "Ollama Cloud" vs "custom endpoint" hint text."""
     from urllib.parse import urlparse
     host = (urlparse(base_url).hostname or "").lower().rstrip(".")
     return host == "ollama.com" or host.endswith(".ollama.com")
 
 
 def _resolve_model_api_key(base_url: str) -> str:
-    """API key for the *configured* [model] provider, which may not be
-    Ollama Cloud -- Cortex is meant to work with any OpenAI-compatible
-    endpoint (see config.toml's [model] block), not just ollama.com.
+    """API key for the configured [model] provider -- one vault secret
+    (LLM_API_KEY) regardless of which OpenAI-compatible endpoint that is.
 
-    ollama.com keeps using the real OLLAMA_TOKEN vault secret (_get_api_key).
-    Any other base_url uses the MODEL_API_KEY vault secret if the user has
-    set one (Settings -> Model -> API Key), or a harmless placeholder if
-    not -- most self-hosted/local OpenAI-compatible servers (e.g. local
-    Ollama) don't check auth at all, and the OpenAI client library requires
-    *some* non-empty string regardless.
+    Falls back to a harmless placeholder if unset -- most self-hosted/local
+    servers (e.g. local Ollama) don't check auth at all, and the OpenAI
+    client library requires *some* non-empty string regardless.
 
-    cortex.classifier._resolve_api_key mirrors this shape for the same
-    reason (its model config is independently swappable) but authorizes
-    separately since it's a different builtin caller.
+    cortex.classifier._resolve_api_key delegates here directly (not a
+    parallel implementation) so the classifier and the main agent can't
+    drift on how they resolve a provider's API key.
     """
-    if is_ollama_cloud(base_url):
-        return _get_api_key()
-    try:
-        resp = httpx.get(
-            "http://kernel:8103/vault",
-            params={"name": "MODEL_API_KEY", "builtin": "agent_core"},
-            headers=kernel_client.admin_headers(),
-            timeout=10,
-        )
-        if resp.status_code == 200:
-            val = resp.json().get("value")
-            if val:
-                return val
-    except Exception:
-        pass
-    return "unused"
+    key = _get_llm_api_key()
+    return key or "unused"
 
 
 # Model families that support reasoning/thinking. Capability metadata derived
@@ -222,6 +208,14 @@ def _fetch_model_info(model: str) -> dict:
     One network call per model per _MODEL_INFO_TTL window. Failures and
     empty responses are cached too, so an unhelpful model doesn't get
     re-probed on every page render. Returns {} when unknown.
+
+    Only attaches LLM_API_KEY as a Bearer token when the *configured*
+    [model] endpoint is actually Ollama Cloud -- since that one vault
+    secret now covers whatever provider is configured, sending it
+    unconditionally to ollama.com would leak a different provider's
+    credential to Ollama's servers whenever [model] points elsewhere.
+    Called with no auth in that case; ollama.com's public catalog entries
+    don't require it.
     """
     if not model:
         return {}
@@ -230,9 +224,20 @@ def _fetch_model_info(model: str) -> dict:
         return hit["info"]
     info: dict = {}
     try:
+        configured_base_url = (load_config() or {}).get("model", {}).get("base_url") or "https://ollama.com/v1"
+        headers = {}
+        if is_ollama_cloud(configured_base_url):
+            key = _get_llm_api_key()
+            # An empty key must NOT become "Bearer " (trailing space, no
+            # token) -- that's an illegal header value that raises
+            # httpx.LocalProtocolError, which then looked identical to a
+            # real network failure (caught below, negative-cached for
+            # _MODEL_INFO_TTL) instead of just... not authenticating.
+            if key:
+                headers = {"Authorization": f"Bearer {key}"}
         r = httpx.post(
             "https://ollama.com/api/show",
-            headers={"Authorization": f"Bearer {_get_api_key()}"},
+            headers=headers,
             json={"name": model},
             timeout=15.0,
         )
