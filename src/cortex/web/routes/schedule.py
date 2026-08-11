@@ -63,22 +63,19 @@ def make_router():
                         <thead><tr><th>Prompt</th><th>Interval</th><th>Status</th><th>Last run</th><th></th></tr></thead>
                         <tbody>{rows or '<tr><td colspan="5" style="text-align:center;color:var(--text-secondary);padding:24px">No scheduled tasks yet. Add one below.</td></tr>'}</tbody>
                     </table>
-                </div>
-            </div>
-            <div class="page-section">
-                <h2>Add task</h2>
-                <div class="card-box" style="max-width:500px">
-                    <form hx-post="/schedule/add" hx-target="body" hx-swap="outerHTML">
-                        <div class="form-control">
-                            <label>Prompt</label>
-                            <input type="text" name="prompt" placeholder="Check my todos" required>
-                        </div>
-                        <div class="form-control">
-                            <label>Interval (minutes)</label>
-                            <input type="number" name="interval_minutes" value="60" min="1" style="max-width:120px">
-                        </div>
-                        <button type="submit" class="btn btn-primary">Add task</button>
-                    </form>
+                    <div class="table-add-row table-add-row-inline">
+                        <form hx-post="/schedule/add" hx-target="body" hx-swap="outerHTML">
+                            <div class="form-control">
+                                <label>Prompt</label>
+                                <input type="text" name="prompt" placeholder="Check my todos" required>
+                            </div>
+                            <div class="form-control" style="flex:0 0 140px">
+                                <label>Interval (minutes)</label>
+                                <input type="number" name="interval_minutes" value="60" min="1">
+                            </div>
+                            <button type="submit" class="btn btn-primary">Add task</button>
+                        </form>
+                    </div>
                 </div>
             </div>
         </div>

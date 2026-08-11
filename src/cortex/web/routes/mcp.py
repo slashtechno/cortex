@@ -89,41 +89,38 @@ def make_router():
                         <thead><tr><th>Name</th><th>Status</th><th>Tools</th><th>Default</th><th>Description</th><th></th></tr></thead>
                         <tbody>{rows or '<tr><td colspan="6" style="text-align:center;color:var(--text-secondary);padding:24px">No MCP servers configured.</td></tr>'}</tbody>
                     </table>
-                </div>
-            </div>
-            <div class="page-section">
-                <h2>Add server</h2>
-                <p style="font-size:13px;color:var(--text-secondary);margin:0 0 16px">
-                    HTTP/remote servers only. Secrets are fetched from the vault.
-                </p>
-                <div class="card-box" style="max-width:600px">
-                    <form hx-post="/mcp/add" hx-target="#mcp-flash" hx-swap="innerHTML"
-                          hx-on::after-request="if(event.detail.successful) this.reset()">
-                        <div class="form-control">
-                            <label>Name</label>
-                            <input type="text" name="name" placeholder="my_server" required>
-                        </div>
-                        <div class="form-control">
-                            <label>Server URL</label>
-                            <input type="text" name="url" placeholder="https://mcp.example.com/mcp" required>
-                        </div>
-                        <div class="form-control">
-                            <label>Secrets (comma-separated, optional)</label>
-                            <input type="text" name="secrets" placeholder="API_KEY">
-                        </div>
-                        <div class="form-control">
-                            <label style="display:flex;align-items:center;gap:8px;font-weight:normal">
-                                <input type="checkbox" name="default_safe" value="1" style="width:auto">
-                                Tools are safe to run without asking, by default
-                            </label>
-                            <p style="font-size:12px;color:var(--text-secondary);margin:4px 0 0">
-                                Only used as a fallback for tools this server doesn't mark read-only
-                                itself. Leave unchecked unless you know every tool is a pure read/query
-                                — this is what makes tools usable in basic mode and ungated in ask mode.
-                            </p>
-                        </div>
-                        <button type="submit" class="btn btn-primary">Add server</button>
-                    </form>
+                    <div class="table-add-row">
+                        <p style="font-size:12px;color:var(--text-secondary);margin:0 0 12px">
+                            Add server -- HTTP/remote only. Secrets are fetched from the vault.
+                        </p>
+                        <form hx-post="/mcp/add" hx-target="#mcp-flash" hx-swap="innerHTML"
+                              hx-on::after-request="if(event.detail.successful) this.reset()">
+                            <div class="form-control">
+                                <label>Name</label>
+                                <input type="text" name="name" placeholder="my_server" required>
+                            </div>
+                            <div class="form-control">
+                                <label>Server URL</label>
+                                <input type="text" name="url" placeholder="https://mcp.example.com/mcp" required>
+                            </div>
+                            <div class="form-control">
+                                <label>Secrets (comma-separated, optional)</label>
+                                <input type="text" name="secrets" placeholder="API_KEY">
+                            </div>
+                            <div class="form-control">
+                                <label style="display:flex;align-items:center;gap:8px;font-weight:normal">
+                                    <input type="checkbox" name="default_safe" value="1" style="width:auto">
+                                    Tools are safe to run without asking, by default
+                                </label>
+                                <p style="font-size:12px;color:var(--text-secondary);margin:4px 0 0">
+                                    Only used as a fallback for tools this server doesn't mark read-only
+                                    itself. Leave unchecked unless you know every tool is a pure read/query
+                                    — this is what makes tools usable in basic mode and ungated in ask mode.
+                                </p>
+                            </div>
+                            <button type="submit" class="btn btn-primary">Add server</button>
+                        </form>
+                    </div>
                 </div>
             </div>
         </div>

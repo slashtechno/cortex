@@ -90,6 +90,26 @@ _TOOLSPEC_FIELDS = {"fn", "name", "summary", "description", "capability", "guide
 _RESERVED_FILES = {"manifest.json"}
 
 
+def _safe_id_dir(base: Path, id_: str) -> Path | None:
+    """Resolve base/id_ and confirm the result is still inside base, or
+    return None. Every function that joins an externally-facing id
+    (proposal_id from a web form, an agent tool arg) onto PENDING_DIR or
+    REJECTED_DIR goes through this instead of a bare `/` join -- an id
+    containing path traversal segments (e.g. "../../etc") would otherwise
+    resolve outside the intended data directory before a delete/copy/read,
+    and that validation needs to live in exactly one place to actually be
+    reliable, not be re-derived (or forgotten) at each call site.
+    """
+    if not id_ or not isinstance(id_, str):
+        return None
+    candidate = (base / id_).resolve()
+    try:
+        candidate.relative_to(base.resolve())
+    except ValueError:
+        return None
+    return candidate
+
+
 def _tier_allowed(permission: str, mode: str) -> bool:
     """Same fail-safe shape as cortex.tools.spec._allowed, for the
     three-tier SKILL.md frontmatter permission (not a tool's safe bool)."""
@@ -286,7 +306,9 @@ def propose_skill(
     # this just removes the stale one outright instead.
     for stub in list_pending():
         if stub.get("name") == slug:
-            shutil.rmtree(PENDING_DIR / stub["id"], ignore_errors=True)
+            old_dir = _safe_id_dir(PENDING_DIR, stub["id"])
+            if old_dir:
+                shutil.rmtree(old_dir, ignore_errors=True)
 
     proposal_id = f"{slug}-{uuid.uuid4().hex[:8]}"
     proposal_dir = PENDING_DIR / proposal_id
@@ -333,10 +355,11 @@ def delete_pending(proposal_id: str) -> bool:
     audit trail (a reason, a permanent row in "Rejected") -- it was never
     live, never seen by anyone but the person deleting it. Used by both the
     /skills UI's "Delete" action and skill_withdraw (the agent withdrawing
-    its own not-yet-reviewed proposal). Returns False if it doesn't exist.
+    its own not-yet-reviewed proposal). Returns False if it doesn't exist
+    (or proposal_id doesn't resolve inside pending/ -- see _safe_id_dir).
     """
-    proposal_dir = PENDING_DIR / proposal_id
-    if not proposal_dir.is_dir():
+    proposal_dir = _safe_id_dir(PENDING_DIR, proposal_id)
+    if not proposal_dir or not proposal_dir.is_dir():
         return False
     shutil.rmtree(proposal_dir, ignore_errors=True)
     return True
@@ -347,9 +370,12 @@ def get_pending(proposal_id: str) -> dict | None:
 
     For revision proposals (diff_against set), also loads the current active
     versions of the same files so the /skills UI can render a diff.
-    Returns None if the proposal doesn't exist.
+    Returns None if the proposal doesn't exist (or proposal_id doesn't
+    resolve inside pending/ -- see _safe_id_dir).
     """
-    proposal_dir = PENDING_DIR / proposal_id
+    proposal_dir = _safe_id_dir(PENDING_DIR, proposal_id)
+    if proposal_dir is None:
+        return None
     meta_path = proposal_dir / "proposal.json"
     if not meta_path.exists():
         return None
@@ -396,16 +422,18 @@ async def reject_skill(proposal_id: str, reason: str = "", approver: str = "user
     """Rejected proposals are inert (never imported), so unlike approve/
     deactivate this doesn't need to go through kernel — cortex already has
     read-write access to both pending/ and rejected/ on the shared volume."""
-    proposal_dir = PENDING_DIR / proposal_id
-    meta_path = proposal_dir / "proposal.json"
-    if not meta_path.exists():
+    proposal_dir = _safe_id_dir(PENDING_DIR, proposal_id)
+    meta_path = proposal_dir / "proposal.json" if proposal_dir else None
+    if not meta_path or not meta_path.exists():
         raise ValueError(f"No pending proposal {proposal_id}")
     meta = json.loads(meta_path.read_text())
     meta["rejected_at"] = _now_iso()
     meta["rejected_by"] = approver
     meta["reason"] = reason
 
-    rejected_dir = REJECTED_DIR / proposal_id
+    rejected_dir = _safe_id_dir(REJECTED_DIR, proposal_id)
+    if rejected_dir is None:
+        raise ValueError(f"Invalid proposal id {proposal_id}")
     shutil.rmtree(rejected_dir, ignore_errors=True)
     shutil.copytree(proposal_dir, rejected_dir)
     (rejected_dir / "proposal.json").write_text(json.dumps(meta, indent=2))

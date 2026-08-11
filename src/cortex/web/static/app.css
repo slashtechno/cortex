@@ -513,6 +513,20 @@ form.input-row { margin: 0; }
 
 /* Tables */
 .table-container { border: 1px solid var(--border); border-radius: var(--radius-card); overflow: hidden; }
+/* An "add a row" form lives inside the SAME table-container as a footer,
+   not as a separate card below it -- two visually distinct bordered boxes
+   stacked on top of each other reads as "two different widgets" no matter
+   how carefully their widths are matched; one container with a divider
+   reads as one section, the way Notion/Airtable present adding a row. */
+.table-add-row { padding: 14px 16px; border-top: 1px solid var(--border); background: var(--bg-elevated); }
+.table-add-row .form-control:last-of-type { margin-bottom: 12px; }
+/* Opt-in for simple 2-3 short-field forms (Schedule, Settings' Add secret)
+   -- fields sit in one row instead of stacking. Forms with more fields or
+   an explanatory paragraph (MCP's Add server) stay stacked, the default. */
+.table-add-row-inline form { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; }
+.table-add-row-inline .form-control { margin: 0; flex: 1 1 160px; min-width: 0; }
+.table-add-row-inline .form-control label { font-size: 11px; margin-bottom: 4px; }
+.table-add-row-inline .btn, .table-add-row-inline .btn-primary { flex-shrink: 0; }
 /* Sessions bulk-action bar (Memory page) -- appears once >=1 row is
    checked, sits below the table rather than replacing the section header
    so it doesn't shift other content when it toggles. */
@@ -600,6 +614,13 @@ tr:hover td { background: var(--bg-elevated); }
    use instead of serving any of them. If a card genuinely wants to be
    narrower than its container (a simple one-field form, a login card),
    wrap it in a container with that width instead of fighting this class. */
+/* No width opinion of its own -- fills whatever container it's in, same
+   as the .table-container right above it in every "table, then an add-item
+   form below it" section (Schedule, MCP, Settings' Secrets). That's the
+   actual rule: a form sits at the same width as the data it's adding to,
+   not some separately-chosen "form width" that happens to differ from its
+   own table -- two different widths in the same section is the bug, not a
+   feature to standardize on its own terms. */
 .card-box { background: var(--bg-elevated); border: 1px solid var(--border); border-radius: var(--radius-card); padding: 18px; margin: 0 0 14px; box-shadow: var(--shadow-1); }
 .card-box:last-child { margin-bottom: 0; }
 .readonly-field { font-size: 13px; color: var(--text-secondary); background: var(--bg-primary); border: 1px solid var(--border); border-radius: var(--radius-control); padding: 7px 11px; display: flex; align-items: center; gap: 7px; }

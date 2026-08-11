@@ -324,27 +324,25 @@ def make_router():
                 </p>
                 <div id="vault-flash" style="margin-bottom:12px"></div>
                 {declared_missing_html}
-                <div class="table-container" style="margin-bottom:16px">
+                <div class="table-container">
                     <table>
                         <thead><tr><th>Name</th><th>Value</th><th style='width:80px'></th></tr></thead>
                         <tbody>{vault_rows}</tbody>
                     </table>
-                </div>
-                <div class="card-box">
-                    <h3 style='margin:0 0 12px;font-size:14px;font-weight:600'>Add secret</h3>
-                    <form hx-post="/settings/vault" hx-target="#vault-flash" hx-swap="innerHTML"
-                          hx-on::after-request="if(event.detail.successful) this.reset()"
-                          style="display:flex;gap:12px;align-items:flex-end">
-                        <div class="form-control" style="margin:0;flex:1">
-                            <label>Name</label>
-                            <input type="text" name="name" placeholder="API_TOKEN" required>
-                        </div>
-                        <div class="form-control" style="margin:0;flex:1">
-                            <label>Value</label>
-                            <input type="password" name="value" required>
-                        </div>
-                        <button type="submit" class="btn btn-primary">Save secret</button>
-                    </form>
+                    <div class="table-add-row table-add-row-inline">
+                        <form hx-post="/settings/vault" hx-target="#vault-flash" hx-swap="innerHTML"
+                              hx-on::after-request="if(event.detail.successful) this.reset()">
+                            <div class="form-control">
+                                <label>Name</label>
+                                <input type="text" name="name" placeholder="API_TOKEN" required>
+                            </div>
+                            <div class="form-control">
+                                <label>Value</label>
+                                <input type="password" name="value" required>
+                            </div>
+                            <button type="submit" class="btn btn-primary">Save secret</button>
+                        </form>
+                    </div>
                 </div>
             </div>
             <div class="page-section">
