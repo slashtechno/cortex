@@ -40,7 +40,7 @@ def _login_form_html(error: str = "", generated_pwd: str = "", need_totp: bool =
 
     totp_field = ""
     if need_totp:
-        totp_field = """
+        totp_field = f"""
         <div class="form-control">
             <label>Authenticator code (or recovery code)</label>
             <input type="text" name="totp" autocomplete="one-time-code"

@@ -299,6 +299,31 @@ document.addEventListener('htmx:oobAfterSwap', function(evt) {
         .finally(function() { delete _reconnecting[streamId]; });
 });
 
+// ── Auto-scroll chat to bottom ─────────────────────────────────────────────
+
+function _scrollMessagesToBottom(el) {
+    el.scrollTop = el.scrollHeight;
+}
+
+// Opening a chat -- full page load or an hx-boost nav into <main> -- should
+// land at the bottom of the conversation. htmx:load fires for both cases
+// (see the monaco eager-mount comment below), so one handler covers them.
+document.body.addEventListener('htmx:load', function(e) {
+    var messages = e.target.id === 'messages' ? e.target :
+        (e.target.querySelector && e.target.querySelector('#messages'));
+    if (messages) _scrollMessagesToBottom(messages);
+});
+
+// Content appended into an open chat (a sent message, a streamed tool card,
+// an SSE reconnect) should keep the view pinned to the bottom too -- but
+// only if the user hasn't scrolled up to read earlier history.
+document.body.addEventListener('htmx:afterSwap', function(e) {
+    var messages = document.getElementById('messages');
+    if (!messages || !messages.contains(e.target)) return;
+    var nearBottom = messages.scrollHeight - messages.scrollTop - messages.clientHeight < 150;
+    if (nearBottom) _scrollMessagesToBottom(messages);
+});
+
 // ── Steering / agent status bar ───────────────────────────────────────────────
 
 // Stop the running agent for this session

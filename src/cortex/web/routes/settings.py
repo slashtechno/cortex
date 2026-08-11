@@ -237,7 +237,6 @@ def make_router():
         classifier_base_url = classifier_cfg.get("base_url") or "http://host.docker.internal:11434/v1"
         classifier_model = classifier_cfg.get("name") or "gemma4:e2b-mlx"
         classifier_timeout = int(classifier_cfg.get("timeout_s") or 20)
-        classifier_is_ollama_cloud = is_ollama_cloud(classifier_base_url)
         classifier_available = list_ollama_models(classifier_base_url)
         classifier_has_catalog = bool(classifier_available)
         if classifier_model not in classifier_available:
@@ -268,12 +267,7 @@ def make_router():
                 <div class="card-box">
                     <form hx-post="/settings/model" hx-target="body" hx-swap="outerHTML">
                         <div class="form-control">
-                            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
-                                <label style="margin:0">Base URL</label>
-                                <span class="badge{' badge-blue' if model_is_ollama_cloud else ''}">
-                                    {icon('cloud')} {"Ollama Cloud" if model_is_ollama_cloud else "Custom endpoint"}
-                                </span>
-                            </div>
+                            <label>Base URL</label>
                             <input type="text" name="base_url" value="{h(model_base_url)}"
                                    placeholder="https://ollama.com/v1">
                             <p style="font-size:11px;color:var(--text-muted);margin:6px 0 0">
@@ -286,8 +280,7 @@ def make_router():
                             <label>API Key</label>
                             <input type="password" name="api_key" placeholder="Leave blank to keep unchanged / no auth needed">
                             <p style="font-size:11px;color:var(--text-muted);margin:6px 0 0">
-                                Stored as LLM_API_KEY. {"" if model_is_ollama_cloud else "Most local/self-hosted endpoints don't need one."}
-                                Write-only -- never shown here once saved.
+                                Stored as LLM_API_KEY. Write-only -- never shown here once saved.
                             </p>
                         </div>
                         <div class="form-control">
@@ -333,12 +326,7 @@ def make_router():
                 <div class="card-box">
                     <form hx-post="/settings/classifier" hx-target="body" hx-swap="outerHTML">
                         <div class="form-control">
-                            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
-                                <label style="margin:0">Base URL</label>
-                                <span class="badge{' badge-blue' if classifier_is_ollama_cloud else ''}">
-                                    {icon('cloud')} {"Ollama Cloud" if classifier_is_ollama_cloud else "Custom endpoint"}
-                                </span>
-                            </div>
+                            <label>Base URL</label>
                             <input type="text" name="base_url" value="{h(classifier_base_url)}"
                                    placeholder="http://host.docker.internal:11434/v1">
                             <p style="font-size:11px;color:var(--text-muted);margin:6px 0 0">

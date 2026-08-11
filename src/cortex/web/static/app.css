@@ -568,6 +568,7 @@ form.input-row { margin: 0; }
    an explanatory paragraph (MCP's Add server) stay stacked, the default. */
 .table-add-row-inline form { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; }
 .table-add-row-inline .form-control { margin: 0; flex: 1 1 160px; min-width: 0; }
+.table-add-row-inline .form-control:last-of-type { margin-bottom: 0; }
 .table-add-row-inline .form-control label { font-size: 11px; margin-bottom: 4px; }
 .table-add-row-inline .btn, .table-add-row-inline .btn-primary { flex-shrink: 0; }
 /* Sessions bulk-action bar (Memory page) -- appears once >=1 row is
