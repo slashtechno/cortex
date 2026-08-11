@@ -54,7 +54,10 @@ import os
 import re
 import shutil
 import string
+import subprocess
 import sys
+import sysconfig
+import tempfile
 import uuid
 from dataclasses import replace as _dc_replace
 from pathlib import Path
@@ -69,6 +72,11 @@ ACTIVE_DIR = SKILLS_DIR / "active"
 PENDING_DIR = SKILLS_DIR / "pending"
 REJECTED_DIR = SKILLS_DIR / "rejected"
 HISTORY_DIR = SKILLS_DIR / "history"
+# Dedicated venv for skills' PEP 723 third-party dependencies (numpy etc.),
+# kept entirely separate from cortex's own venv (sys.prefix) -- see
+# _sync_skill_deps for why: it needs to be safe to exact-sync/prune, which
+# would be destructive against the venv this process itself runs from.
+SKILLS_VENV_DIR = SKILLS_DIR / "venv"
 CONFIG_DIR = SKILLS_DIR / "config"
 
 # ACTIVE_DIR is a separate volume, mounted read-only here and read-write only
@@ -479,6 +487,10 @@ async def approve_skill(proposal_id: str, approver: str = "user") -> dict:
         manifest = await kernel_client.skill_approve(proposal_id, approver)
     except Exception as e:
         raise ValueError(f"kernel refused approval: {e}")
+    # Best-effort, synchronous -- so the very next turn's import already
+    # succeeds instead of needing one failed attempt first (see the
+    # ModuleNotFoundError retry in _load_all_specs for that fallback).
+    _sync_skill_deps()
     invalidate_cache()
     return manifest
 
@@ -573,6 +585,10 @@ async def deactivate_skill(name: str) -> bool:
     if not (ACTIVE_DIR / name).is_dir():
         return False
     result = await kernel_client.skill_deactivate(name)
+    # The deactivated skill's dir is already gone from active/ by now, so
+    # this reconcile naturally excludes it from the dependency union --
+    # prunes anything only it needed.
+    _sync_skill_deps()
     invalidate_cache()
     return bool(result.get("ok"))
 
@@ -692,6 +708,141 @@ def _verify_integrity(active_dir: Path, manifest: dict) -> str | None:
     return None
 
 
+# PEP 723 inline script metadata (https://peps.python.org/pep-0723/) --
+# lets a skill.py declare third-party packages it needs (numpy, whatever)
+# right in the file a human already reviewed and hash-pinned at approval,
+# instead of requiring every possible skill dependency to already be
+# preinstalled in cortex's own venv:
+#
+#   # /// script
+#   # dependencies = ["numpy"]
+#   # ///
+#
+# Reading and installing that block is delegated entirely to `uv` rather
+# than hand-rolled here -- it's uv's own metadata format with a real
+# parser/resolver behind it already; re-deriving that (regex + TOML subset
+# rules, dependency resolution) would just be a second, driftable copy of
+# the same logic. Dependencies get installed into a dedicated venv
+# (SKILLS_VENV_DIR), never into cortex's own -- see _sync_skill_deps.
+
+
+def _skills_venv_site_packages() -> Path:
+    """Where SKILLS_VENV_DIR's site-packages will be once it exists --
+    derived from cortex's own known-good layout (sysconfig) rather than
+    hardcoding a python-version-specific path, since SKILLS_VENV_DIR is
+    always built from this same interpreter (see _ensure_skills_venv)."""
+    suffix = sysconfig.get_path("purelib")[len(sys.prefix):]
+    return Path(str(SKILLS_VENV_DIR) + suffix)
+
+
+def _ensure_skills_venv() -> None:
+    """Create SKILLS_VENV_DIR if it doesn't exist yet, seeded from THIS
+    process's own interpreter (sys.executable) so its site-packages are
+    binary-compatible when spliced onto this process's sys.path (compiled
+    extensions like numpy are ABI-sensitive to the exact Python build)."""
+    if (SKILLS_VENV_DIR / "pyvenv.cfg").exists():
+        return
+    try:
+        subprocess.run(
+            ["uv", "venv", str(SKILLS_VENV_DIR), "--python", sys.executable],
+            check=True, capture_output=True, timeout=60, text=True,
+        )
+    except Exception as e:
+        detail = e.stderr if isinstance(e, subprocess.CalledProcessError) else str(e)
+        print(f"[skills] failed to create skills venv: {detail}", file=sys.stderr)
+
+
+def _activate_skills_venv() -> None:
+    """Add SKILLS_VENV_DIR's site-packages to sys.path (idempotent) so a
+    skill.py's imports of packages installed there can resolve. Must run
+    before any skill.py import is attempted."""
+    _ensure_skills_venv()
+    site_packages = str(_skills_venv_site_packages())
+    if site_packages not in sys.path:
+        sys.path.append(site_packages)
+
+
+def _skill_dependencies_via_uv(src_path: Path) -> list[str]:
+    """Read a skill.py's declared PEP 723 dependencies via uv's own
+    parser/resolver, not a hand-rolled one.
+
+    NOTE: `uv workspace metadata --script` is EXPERIMENTAL as of uv 0.12
+    (may change without warning; gated behind --preview-features
+    workspace-metadata). Accepted deliberately -- PEP 723 tooling is an
+    actively developed uv feature likely headed for stabilization, not
+    something obscure. Best-effort: a parse failure or schema change just
+    means this skill contributes nothing to this reconcile's dependency
+    union (logged, not raised) -- worst case is a stale/missing package
+    for one skill until the next successful sync, not a crash."""
+    try:
+        result = subprocess.run(
+            ["uv", "workspace", "metadata", "--script", str(src_path),
+             "--preview-features", "workspace-metadata"],
+            check=True, capture_output=True, timeout=60, text=True,
+        )
+        data = json.loads(result.stdout)
+        for node in data.get("resolution", {}).values():
+            if isinstance(node, dict) and node.get("kind") == "script":
+                return sorted({
+                    dep["id"].split("==")[0].split("@")[0]
+                    for dep in node.get("dependencies", [])
+                    if isinstance(dep, dict) and "id" in dep
+                })
+        return []
+    except Exception as e:
+        detail = e.stderr if isinstance(e, subprocess.CalledProcessError) else str(e)
+        print(f"[skills] failed to read dependencies for {src_path.parent.name}: {detail}", file=sys.stderr)
+        return []
+
+
+def _sync_skill_deps() -> None:
+    """Reconcile SKILLS_VENV_DIR to exactly what the currently active
+    skillset needs, combined -- installs anything newly required and
+    uninstalls anything no longer declared by ANY active skill (e.g.
+    after a deactivation, or a skill.py edit that dropped a dependency).
+    Safe to exact-sync (uv's default, no --inexact) because this venv is
+    used for nothing but skill dependencies -- contrast _ensure_skills_venv
+    which only ever creates it, never prunes it.
+
+    `uv sync --script` only sees one script's declared deps at a time, so
+    syncing skill B's script right after skill A's would prune away A's
+    packages -- unioning every active skill's deps into one synthetic
+    combined script first, then syncing THAT, keeps the exact-sync/prune
+    behavior but scoped to the whole skillset instead of one skill.
+
+    Best-effort; called after approve/deactivate and as a self-heal retry
+    on a skill's ModuleNotFoundError in _load_all_specs."""
+    _ensure_skills_venv()
+    all_deps: set[str] = set()
+    for active_dir in sorted(ACTIVE_DIR.iterdir()):
+        if not active_dir.is_dir():
+            continue
+        skill_py = active_dir / "skill.py"
+        if skill_py.exists():
+            all_deps.update(_skill_dependencies_via_uv(skill_py))
+    combined = "# /// script\n# dependencies = " + json.dumps(sorted(all_deps)) + "\n# ///\n"
+    fd, combined_path = tempfile.mkstemp(suffix=".py")
+    try:
+        with os.fdopen(fd, "w") as f:
+            f.write(combined)
+        # --active (not --python): --python would have uv resolve/cache a
+        # SEPARATE managed "script environment" keyed off the interpreter,
+        # not sync into SKILLS_VENV_DIR itself -- confirmed the hard way
+        # (uv logs "Creating script environment at: ~/.cache/uv/..." and
+        # SKILLS_VENV_DIR stays untouched). --active targets whatever
+        # VIRTUAL_ENV points to, so pass that explicitly.
+        env = {**os.environ, "VIRTUAL_ENV": str(SKILLS_VENV_DIR)}
+        subprocess.run(
+            ["uv", "sync", "--script", combined_path, "--active"],
+            check=True, capture_output=True, timeout=180, text=True, env=env,
+        )
+    except Exception as e:
+        detail = e.stderr if isinstance(e, subprocess.CalledProcessError) else str(e)
+        print(f"[skills] failed to sync combined skill dependencies {sorted(all_deps)}: {detail}", file=sys.stderr)
+    finally:
+        os.unlink(combined_path)
+
+
 def _import_skill_tools(name: str, src_path: Path) -> list[ToolSpec]:
     """Import a skill's skill.py and return its TOOLS list.
 
@@ -739,6 +890,8 @@ def _load_all_specs() -> list[ToolSpec]:
     """Import every active skill's TOOLS, verifying its pinned hashes first.
     Prompt-only skills (no skill.py) contribute no ToolSpecs here — see
     get_skill_guidance() for their SKILL.md text."""
+    _activate_skills_venv()
+    resynced = False  # at most one _sync_skill_deps() retry per call, not per skill
     specs: list[ToolSpec] = []
     for active_dir in sorted(ACTIVE_DIR.iterdir()):
         if not active_dir.is_dir():
@@ -762,8 +915,23 @@ def _load_all_specs() -> list[ToolSpec]:
             continue
         if "skill.py" not in manifest.get("files", {}):
             continue
+        skill_py = active_dir / "skill.py"
         try:
-            tool_specs = _import_skill_tools(name, active_dir / "skill.py")
+            tool_specs = _import_skill_tools(name, skill_py)
+        except ModuleNotFoundError:
+            # Likely a missing PEP 723 dependency that wasn't synced yet
+            # (e.g. approved before this mechanism existed, or approval-time
+            # sync failed transiently) -- resync once per call (not once per
+            # skill; it's a full reconcile of the whole active skillset, see
+            # _sync_skill_deps), then retry every skill hit so far in order.
+            if not resynced:
+                _sync_skill_deps()
+                resynced = True
+            try:
+                tool_specs = _import_skill_tools(name, skill_py)
+            except Exception as e:
+                print(f"[skills] {name}: failed to import: {e}", file=sys.stderr)
+                continue
         except Exception as e:
             print(f"[skills] {name}: failed to import: {e}", file=sys.stderr)
             continue

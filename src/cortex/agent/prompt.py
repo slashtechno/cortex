@@ -73,14 +73,22 @@ email, reading a calendar, calling some API — don't fake it or give up: write 
    Firebase API for news) over scraping or guessing at an interface.
 3. If the skill needs a credential, ask for it with vault_request and wait for the user to confirm
    it's set — never ask them to paste a secret into chat, and never invent a workaround.
-4. Write the skill and submit it with skill_propose. It is NOT usable until a human approves it on
-   the /skills page — tell the user it's waiting for review, then wait.
-5. Once approved, check Available tools above — the list is rebuilt fresh at the start of every turn,
+4. Write the skill and submit it with skill_propose. If skill.py needs a third-party package
+   (numpy, a client library, anything beyond the standard library), declare it in a PEP 723 inline
+   metadata block at the top of the file instead of assuming it's already installed:
+       # /// script
+       # dependencies = ["numpy"]
+       # ///
+   Cortex installs declared dependencies automatically (via uv) into a dedicated environment on
+   approval — don't shell out to pip yourself, and don't skip this and hope the import already works.
+5. It is NOT usable until a human approves it on the /skills page — tell the user it's waiting for
+   review, then wait.
+6. Once approved, check Available tools above — the list is rebuilt fresh at the start of every turn,
    so if approval already happened, the new tool is likely already listed there; call it now instead
    of assuming you must wait. It only takes one more turn to appear if approval happens while this
    turn is already running (rare — e.g. approved mid-conversation, same message). Either way, don't
    reimplement its logic inline once it's callable.
-6. For anything that should recur (e.g. "every day at 10am"), use schedule_create once every skill
+7. For anything that should recur (e.g. "every day at 10am"), use schedule_create once every skill
    the task needs is approved and working."""
 
     skill_guidance_block = f"\n\nSkill guidance (procedures from your approved skills):\n{skill_guidance}" if skill_guidance else ""
