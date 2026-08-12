@@ -244,6 +244,29 @@ async def _risky(capability: str, detail: str) -> tuple[bool, str]:
     return flagged, reason
 
 
+async def _call_fn(spec: ToolSpec, is_async: bool, kwargs: dict) -> Any:
+    """Invoke spec.fn, converting a bare SystemExit into a normal exception.
+
+    Some third-party libraries call sys.exit() when a helper meant to be a
+    CLI entry point gets used as a plain library call instead (e.g. spacy's
+    downloader does this on a failed subprocess) -- SystemExit is a
+    BaseException, so left alone it skips every `except Exception` in
+    langgraph/langchain's tool-call chain and unwinds straight through the
+    ASGI stack, killing the whole cortex process (every session, not just
+    the one that triggered it) instead of surfacing as one failed tool
+    call. This is the single point every tool -- builtin or skill -- is
+    actually invoked through (see module docstring), so guarding here
+    covers both uniformly instead of relying on each call site to do it.
+    """
+    try:
+        result = spec.fn(**kwargs)
+        if is_async:
+            result = await result
+        return result
+    except SystemExit as e:
+        raise RuntimeError(f"tool '{spec.name}' exited via sys.exit({e.code})") from e
+
+
 def _build_tool(spec: ToolSpec) -> StructuredTool:
     """Wrap a ToolSpec's fn into a LangChain StructuredTool.
 
@@ -255,11 +278,12 @@ def _build_tool(spec: ToolSpec) -> StructuredTool:
     docstring for why approval state itself no longer lives here.
     """
     is_async = inspect.iscoroutinefunction(spec.fn)
-    if is_async:
-        tool = StructuredTool.from_function(spec.fn, name=spec.name,
-                                           description=spec.description, coroutine=spec.fn)
-    else:
-        tool = StructuredTool.from_function(spec.fn, name=spec.name, description=spec.description)
+
+    async def _run(**kwargs):
+        return await _call_fn(spec, is_async, kwargs)
+
+    tool = StructuredTool.from_function(spec.fn, name=spec.name,
+                                       description=spec.description, coroutine=_run)
 
     if spec.capability is not None:
         capability = spec.capability
@@ -280,7 +304,7 @@ def _build_tool(spec: ToolSpec) -> StructuredTool:
                 if decision != "approved":
                     return (f"Access to '{capability}' was denied for this call. Do not retry it "
                             "-- try another approach or ask the user.")
-            return await spec.fn(**kwargs) if is_async else spec.fn(**kwargs)
+            return await _call_fn(spec, is_async, kwargs)
 
         tool.coroutine = _gated
 
