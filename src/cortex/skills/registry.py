@@ -760,12 +760,30 @@ def _ensure_skills_venv() -> None:
 
 def _activate_skills_venv() -> None:
     """Add SKILLS_VENV_DIR's site-packages to sys.path (idempotent) so a
-    skill.py's imports of packages installed there can resolve. Must run
-    before any skill.py import is attempted."""
+    skill.py's imports of packages installed there can resolve, and its
+    bin/ to PATH so a skill that shells out to a bare command name (e.g.
+    a CLI installed alongside a declared dependency, like
+    `huggingface-cli`) can find it. Must run before any skill.py import
+    is attempted.
+
+    Does NOT make skill.py's own dependencies resolve for anything that
+    invokes sys.executable directly (e.g. some libraries' "pip install
+    the missing model" fallbacks) -- sys.executable is always cortex's
+    own interpreter here, since skills are imported in-process via
+    importlib rather than run as a subprocess of the skills venv's
+    python. That class of failure has to be prevented by the skill
+    declaring everything it needs as a real dependency instead."""
     _ensure_skills_venv()
     site_packages = str(_skills_venv_site_packages())
     if site_packages not in sys.path:
         sys.path.append(site_packages)
+    bin_dir = str(SKILLS_VENV_DIR / "bin")
+    path_dirs = os.environ.get("PATH", "").split(os.pathsep)
+    if bin_dir not in path_dirs:
+        # Appended, not prepended -- a bare `python`/`python3` on PATH
+        # inside skill code should still resolve to cortex's own
+        # interpreter, not silently shadow it with the skills venv's.
+        os.environ["PATH"] = os.pathsep.join([*path_dirs, bin_dir])
 
 
 def _skill_dependencies_via_uv(src_path: Path) -> list[str]:
