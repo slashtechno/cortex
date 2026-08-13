@@ -10,11 +10,117 @@ import { Button } from "../components/ui/button.tsx";
 import { Input } from "../components/ui/input.tsx";
 import { Card, CardContent } from "../components/ui/card.tsx";
 import { Paperclip } from "lucide-react";
+import { cn } from "../lib/cn.ts";
 
 const API_URL = import.meta.env.VITE_API_URL ?? "";
 
+const MODES = [
+  { id: "basic", label: "basic", hint: "safe tools only" },
+  { id: "ask", label: "ask", hint: "per-capability approval" },
+  { id: "dangerous", label: "dangerous", hint: "full trust, no per-call friction" },
+] as const;
+
 interface PendingAttachment extends BubbleAttachment {
   id: string;
+}
+
+// Mode/provider/model for THIS session, right where the conversation is —
+// the only other place to change them (Settings) requires navigating away
+// with no indication from chat that they're even changeable there.
+// Editable only while IDLE/FINISHED, matching db/sessions.ts's
+// updateSessionSettings restriction (mid-run changes would desync the model
+// call from the permission checks already in flight for it).
+function ChatControls({
+  sessionId,
+  session,
+}: {
+  sessionId: string;
+  session: { status: string; mode: string; provider: string; model: string };
+}) {
+  const [providers, setProviders] = useState<{ id: string; label?: string }[]>([]);
+  const [model, setModel] = useState(session.model);
+  const [saved, setSaved] = useState(true);
+  const [error, setError] = useState("");
+  const editable = session.status === "IDLE" || session.status === "FINISHED";
+
+  useEffect(() => {
+    api.providers.$get().then(async (r) => setProviders((await r.json()).providers));
+  }, []);
+
+  useEffect(() => {
+    setModel(session.model);
+    setSaved(true);
+  }, [session.model]);
+
+  async function changeMode(next: string) {
+    setError("");
+    const res = await api.sessions[":id"].settings.$patch({
+      param: { id: sessionId },
+      json: { mode: next as "basic" | "ask" | "dangerous" },
+    });
+    if (!res.ok) setError((await res.json()).error ?? "failed to change mode");
+  }
+
+  async function changeProvider(next: string) {
+    setError("");
+    const res = await api.sessions[":id"].settings.$patch({ param: { id: sessionId }, json: { provider: next } });
+    if (!res.ok) setError((await res.json()).error ?? "failed to change provider");
+  }
+
+  async function saveModel() {
+    if (!model.trim()) return;
+    setError("");
+    const res = await api.sessions[":id"].settings.$patch({ param: { id: sessionId }, json: { model: model.trim() } });
+    if (res.ok) setSaved(true);
+    else setError((await res.json()).error ?? "failed to change model");
+  }
+
+  return (
+    <div className="mb-3 flex flex-wrap items-center gap-2 text-xs">
+      <div className="flex gap-1" title={editable ? "" : "Only changeable while idle or finished"}>
+        {MODES.map((m) => (
+          <button
+            key={m.id}
+            disabled={!editable}
+            onClick={() => changeMode(m.id)}
+            title={m.hint}
+            className={cn(
+              "rounded-md border px-2 py-1",
+              session.mode === m.id ? "border-primary bg-primary/15 text-foreground" : "border-border text-muted-foreground",
+              editable ? "hover:bg-muted" : "opacity-60"
+            )}
+          >
+            {m.label}
+          </button>
+        ))}
+      </div>
+      <select
+        value={session.provider}
+        disabled={!editable}
+        onChange={(e) => changeProvider(e.target.value)}
+        className="rounded-md border border-border bg-transparent px-2 py-1 disabled:opacity-60"
+      >
+        {providers.map((p) => (
+          <option key={p.id} value={p.id}>
+            {p.label || p.id}
+          </option>
+        ))}
+      </select>
+      <input
+        value={model}
+        disabled={!editable}
+        onChange={(e) => {
+          setModel(e.target.value);
+          setSaved(false);
+        }}
+        onBlur={() => !saved && saveModel()}
+        onKeyDown={(e) => e.key === "Enter" && !saved && saveModel()}
+        placeholder="model id"
+        className="w-40 rounded-md border border-border bg-transparent px-2 py-1 disabled:opacity-60"
+      />
+      {error && <span className="text-destructive">{error}</span>}
+    </div>
+  );
 }
 
 export default function Chat() {
@@ -117,6 +223,8 @@ export default function Chat() {
         <h1 className="text-xl font-semibold">Cortex</h1>
         {session && <StatusBadge status={session.status} />}
       </div>
+
+      {sessionId && session && <ChatControls sessionId={sessionId} session={session} />}
 
       <ChatList activeSessionId={sessionId} />
 

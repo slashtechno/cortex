@@ -33,3 +33,74 @@
 
   --radius: 0.5rem;
 }
+
+/* Minimal chat-bubble markdown styling (react-markdown output) — no
+   @tailwindcss/typography dependency, just enough for the model's actual
+   output shapes (headings, lists, code, links, bold/italic) to be legible
+   instead of raw asterisks/backticks. Scoped to .markdown so it never
+   leaks into the rest of the app. */
+.markdown> :first-child {
+  margin-top: 0;
+}
+.markdown> :last-child {
+  margin-bottom: 0;
+}
+.markdown p {
+  margin: 0.5em 0;
+}
+.markdown ul, .markdown ol {
+  margin: 0.5em 0;
+  padding-left: 1.25em;
+}
+.markdown ul {
+  list-style: disc;
+}
+.markdown ol {
+  list-style: decimal;
+}
+.markdown li {
+  margin: 0.15em 0;
+}
+.markdown h1, .markdown h2, .markdown h3, .markdown h4 {
+  margin: 0.6em 0 0.3em;
+  font-weight: 600;
+  line-height: 1.25;
+}
+.markdown h1 { font-size: 1.15em; }
+.markdown h2 { font-size: 1.1em; }
+.markdown h3, .markdown h4 { font-size: 1em; }
+.markdown code {
+  background: color-mix(in oklch, currentColor 12%, transparent);
+  border-radius: 0.25em;
+  padding: 0.1em 0.35em;
+  font-size: 0.9em;
+}
+.markdown pre {
+  background: color-mix(in oklch, currentColor 8%, transparent);
+  border-radius: var(--radius);
+  padding: 0.6em 0.8em;
+  overflow-x: auto;
+  margin: 0.5em 0;
+}
+.markdown pre code {
+  background: none;
+  padding: 0;
+}
+.markdown a {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.markdown blockquote {
+  border-left: 2px solid currentColor;
+  opacity: 0.85;
+  margin: 0.5em 0;
+  padding-left: 0.75em;
+}
+.markdown table {
+  border-collapse: collapse;
+  margin: 0.5em 0;
+}
+.markdown th, .markdown td {
+  border: 1px solid color-mix(in oklch, currentColor 25%, transparent);
+  padding: 0.25em 0.5em;
+}

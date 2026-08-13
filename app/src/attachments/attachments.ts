@@ -45,6 +45,23 @@ export function classify(filename: string): AttachmentKind {
   return "other";
 }
 
+// For serving a file's bytes back (routes/chat.ts's GET /attachments/*).
+// Deliberately narrow: raster images get their real image/* type (safe —
+// can't carry executable script), but text/pdf/other ALWAYS get a inert
+// type regardless of extension, even for extensions this app itself
+// classifies as "text" (.html, .svg's-not-here-but-.xml-is, etc) — the
+// browser must never be left to sniff an uploaded file's bytes and decide
+// to render it as HTML, or an uploaded .html/.svg "text file" becomes
+// stored XSS the moment someone opens its raw URL directly.
+export function mimeTypeFor(filename: string, kind: AttachmentKind): string {
+  if (kind === "image") {
+    return IMAGE_EXT_MIME[extname(filename).toLowerCase()] ?? "application/octet-stream";
+  }
+  if (kind === "pdf") return "application/pdf";
+  if (kind === "text") return "text/plain; charset=utf-8";
+  return "application/octet-stream";
+}
+
 // filename is attacker-controlled (whatever the uploading browser sends) —
 // strip any path components (basename) then whitelist characters, the same
 // two-layer shape as skills/safeName.ts's identifier check and

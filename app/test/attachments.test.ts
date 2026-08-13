@@ -131,6 +131,23 @@ test("upload, list, remove, and send with an attachment end to end", async () =>
   const getRes = await authedFetch(`/api/attachments/${meta.relPath}`);
   expect(getRes.status).toBe(200);
   expect(await getRes.text()).toBe("hello from a test");
+  // SECURITY: a served file must never come back as a browser-executable
+  // type the raw URL could be opened as, regardless of what's in it —
+  // fixed content-type, nosniff, and (for non-images) forced download.
+  expect(getRes.headers.get("content-type")).toBe("text/plain; charset=utf-8");
+  expect(getRes.headers.get("x-content-type-options")).toBe("nosniff");
+  expect(getRes.headers.get("content-disposition")).toContain("attachment");
+
+  // An uploaded .html file must come back as text/plain + attachment, not
+  // text/html — classify()'s "text" kind covers .html, and this route must
+  // not let the extension pick the served Content-Type.
+  const htmlForm = new FormData();
+  htmlForm.append("file", new Blob(["<script>alert(1)</script>"], { type: "text/html" }), "evil.html");
+  const htmlUploadRes = await authedFetch(`/api/sessions/${session.id}/upload`, { method: "POST", body: htmlForm });
+  const htmlMeta = await htmlUploadRes.json();
+  const htmlGetRes = await authedFetch(`/api/attachments/${htmlMeta.relPath}`);
+  expect(htmlGetRes.headers.get("content-type")).toBe("text/plain; charset=utf-8");
+  expect(htmlGetRes.headers.get("content-disposition")).toContain("attachment");
 
   // Path traversal past uploads/ must 404, not serve arbitrary workspace files.
   const escapeRes = await authedFetch(`/api/attachments/../config.toml`);

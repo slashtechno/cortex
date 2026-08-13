@@ -1,3 +1,5 @@
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 import { cn } from "../lib/cn.ts";
 
 const API_URL = import.meta.env.VITE_API_URL ?? "";
@@ -25,7 +27,12 @@ export function MessageBubble({ role, text, streaming, attachments }: Bubble) {
         streaming && "opacity-70"
       )}
     >
-      {text}
+      {/* react-markdown never renders raw HTML from the source text (no
+          rehype-raw plugin) — model/user text can't inject markup this way,
+          only markdown syntax renders as its corresponding element. */}
+      <div className="markdown">
+        <ReactMarkdown remarkPlugins={[remarkGfm]}>{text}</ReactMarkdown>
+      </div>
       {attachments && attachments.length > 0 && (
         <div className="mt-2 flex flex-wrap gap-2">
           {attachments.map((a) =>

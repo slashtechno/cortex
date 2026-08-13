@@ -9,7 +9,7 @@ import { requestStop } from "../run/abort.ts";
 import { checkPermission } from "../permissions/modes.ts";
 import { loadAllApprovedSkills } from "../skills/registry.ts";
 import { loadConfig } from "../config/load.ts";
-import { saveUpload, listPending, removePending, popPending, classify } from "../attachments/attachments.ts";
+import { saveUpload, listPending, removePending, popPending, classify, mimeTypeFor } from "../attachments/attachments.ts";
 import { supportsVision } from "../models/capabilities.ts";
 
 const WORKSPACE_PATH = process.env.CORTEX_WORKSPACE_PATH ?? "data/workspace";
@@ -81,6 +81,14 @@ chatRoutes.delete("/sessions/:id/upload/:attachmentId", async (c) => {
 // history, or opening a non-previewable attachment). Scoped to exactly the
 // uploads/ subtree — this is NOT a general workspace file browser, and
 // normalize() + a prefix check block ".." escaping past it.
+//
+// Content-Type is derived from `kind`, NEVER left for the browser to sniff
+// from bytes or trust from the filename's extension — an uploaded .html or
+// .svg (classified "text"/"other" by attachments.ts, never "image") must
+// never come back as text/html or image/svg+xml, or opening its raw URL
+// directly executes it as stored XSS. nosniff backstops that even for the
+// one MIME type we DO declare, and non-image kinds get an attachment
+// disposition so navigating to the URL downloads instead of rendering.
 chatRoutes.get("/attachments/:path{.+}", async (c) => {
   const relPath = normalize(c.req.param("path") ?? "");
   const uploadsRoot = join(WORKSPACE_PATH, "uploads") + sep;
@@ -88,7 +96,16 @@ chatRoutes.get("/attachments/:path{.+}", async (c) => {
   if (!absPath.startsWith(uploadsRoot)) return c.notFound();
   try {
     const bytes = await readFile(absPath);
-    return new Response(bytes);
+    const filename = absPath.split("/").pop() ?? "file";
+    const kind = classify(filename);
+    const headers: Record<string, string> = {
+      "Content-Type": mimeTypeFor(filename, kind),
+      "X-Content-Type-Options": "nosniff",
+    };
+    if (kind !== "image") {
+      headers["Content-Disposition"] = `attachment; filename="${filename.replace(/"/g, "")}"`;
+    }
+    return new Response(bytes, { headers });
   } catch {
     return c.notFound();
   }
