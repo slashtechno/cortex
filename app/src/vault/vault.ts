@@ -55,6 +55,22 @@ export async function setVaultSecret(key: string, value: string): Promise<void> 
   cache = secrets;
 }
 
+// Returns false without writing if the key didn't exist — callers use that
+// to 404 instead of a silent no-op success.
+export async function deleteVaultSecret(key: string): Promise<boolean> {
+  const secrets = await load();
+  if (!(key in secrets)) return false;
+  const { [key]: _removed, ...rest } = secrets;
+
+  await mkdir(dirname(VAULT_PATH), { recursive: true });
+  const tmp = `${VAULT_PATH}.tmp`;
+  await writeFile(tmp, encrypt(rest, password()));
+  await chmod(tmp, 0o600);
+  await rename(tmp, VAULT_PATH);
+  cache = rest;
+  return true;
+}
+
 export function reloadVault(): void {
   cache = null;
 }

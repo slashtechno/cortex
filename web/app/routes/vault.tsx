@@ -26,6 +26,12 @@ export default function Vault() {
     await refresh();
   }
 
+  async function remove(k: string) {
+    if (!confirm(`Delete secret "${k}"? Any provider or skill relying on it will stop working.`)) return;
+    await api.vault[":key"].$delete({ param: { key: k } });
+    await refresh();
+  }
+
   return (
     <PageShell>
       <PageTitle>Vault</PageTitle>
@@ -43,8 +49,11 @@ export default function Vault() {
         <h2 className="mb-1 text-sm font-semibold">Stored keys</h2>
         <ul className="text-sm">
           {keys.map((k) => (
-            <li key={k}>
+            <li key={k} className="flex items-center gap-2 py-0.5">
               <code className="text-xs">{k}</code>
+              <button className="text-xs text-destructive hover:underline" onClick={() => remove(k)}>
+                delete
+              </button>
             </li>
           ))}
         </ul>

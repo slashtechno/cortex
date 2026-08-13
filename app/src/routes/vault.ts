@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { listVaultKeys, setVaultSecret } from "../vault/vault.ts";
+import { listVaultKeys, setVaultSecret, deleteVaultSecret } from "../vault/vault.ts";
 
 export const vaultRoutes = new Hono();
 
@@ -11,5 +11,11 @@ vaultRoutes.post("/vault", async (c) => {
   const { key, value } = await c.req.json<{ key: string; value: string }>();
   if (!key || !value) return c.json({ error: "key and value required" }, 400);
   await setVaultSecret(key, value);
+  return c.json({ ok: true });
+});
+
+vaultRoutes.delete("/vault/:key", async (c) => {
+  const removed = await deleteVaultSecret(c.req.param("key"));
+  if (!removed) return c.notFound();
   return c.json({ ok: true });
 });

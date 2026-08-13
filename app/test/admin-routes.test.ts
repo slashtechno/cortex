@@ -168,4 +168,12 @@ test("vault: set a secret, list keys, never leak the value over GET", async () =
   const body = await keysRes.text();
   expect(JSON.parse(body).keys).toContain("TEST_KEY_FROM_ROUTE");
   expect(body).not.toContain("some-value"); // SECURITY: value must never appear in the response
+
+  const deleteRes = await authedFetch("/api/vault/TEST_KEY_FROM_ROUTE", { method: "DELETE" });
+  expect(deleteRes.status).toBe(200);
+  const afterDelete = await (await authedFetch("/api/vault")).json();
+  expect(afterDelete.keys).not.toContain("TEST_KEY_FROM_ROUTE");
+
+  const missingRes = await authedFetch("/api/vault/TEST_KEY_FROM_ROUTE", { method: "DELETE" });
+  expect(missingRes.status).toBe(404);
 });
