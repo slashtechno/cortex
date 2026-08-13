@@ -1,0 +1,63 @@
+// Capability-bucket + classifier pipeline. Ported faithfully from
+// src/cortex/tools/spec.py's _needs_capability_check / _risky — including a
+// nuance easy to get wrong by re-deriving from memory instead of the source:
+// the classifier is checked ONLY when the capability-approval gate does NOT
+// already require asking (i.e. it's a backstop for cases with no per-call
+// friction otherwise), and for any capability other than "browser" it only
+// fires in dangerous mode. In ask mode, once a bucket is approved for the
+// session, further calls in that bucket get no additional classifier
+// scrutiny — the one approval-ask IS the friction for ask mode; the
+// classifier's job is specifically to backstop dangerous mode (which has
+// none) and the always-checked real-browser path (which bypasses every
+// other structural containment).
+import { getSession } from "../db/sessions.ts";
+import { isCapabilityApproved } from "../db/approvals.ts";
+import { getSnapshot } from "../db/events.ts";
+import { classify } from "../classifier/classify.ts";
+import type { PermissionCheck } from "../run/loop.ts";
+
+// TODO(Phase 9/real-browser wiring): real_browser.py's per-session toggle
+// isn't ported yet. Stubbed false — matches the safe default (isolated
+// browser, not the always-classifier-checked real/CDP path) until that
+// module exists.
+async function isRealBrowserActive(_sessionId: string): Promise<boolean> {
+  return false;
+}
+
+function formatCall(toolName: string, args: unknown): string {
+  const call = `${toolName}(${JSON.stringify(args)})`;
+  return call.length <= 300 ? call : call.slice(0, 297) + "...";
+}
+
+function getGoal(sessionId: string): string {
+  const first = getSnapshot(sessionId).find((e) => e.payload.type === "user.message");
+  return first ? (first.payload as { text: string }).text : "";
+}
+
+export const checkPermission: PermissionCheck = async (sessionId, call) => {
+  if (call.capability === null) return { allowed: true };
+
+  const session = getSession(sessionId);
+  if (!session) return { allowed: false };
+  const mode = session.mode;
+
+  if (mode === "basic") return { allowed: false }; // safety net; tool filtering should already exclude this
+
+  const needsCapabilityCheck = mode === "ask" && !isCapabilityApproved(sessionId, call.capability);
+
+  let risky = false;
+  if (!needsCapabilityCheck) {
+    const detail = formatCall(call.toolName, call.args);
+    if (call.capability === "browser") {
+      if (await isRealBrowserActive(sessionId)) {
+        const result = await classify(getGoal(sessionId), detail);
+        risky = result.flagged;
+      }
+    } else if (mode === "dangerous") {
+      const result = await classify(getGoal(sessionId), detail);
+      risky = result.flagged;
+    }
+  }
+
+  return { allowed: !(needsCapabilityCheck || risky) };
+};

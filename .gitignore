@@ -4,11 +4,9 @@
 # Data (state, memory, vault)
 data/
 
-# Python
-__pycache__/
-*.pyc
-.uv/
-.venv/
+# Node/Bun
+node_modules/
+web/build/
 
 # OS
 .DS_Store

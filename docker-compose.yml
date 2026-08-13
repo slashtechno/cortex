@@ -1,133 +1,70 @@
-# Cortex — full-stack autonomous agent
+# Cortex's TS/Bun stack — three containers: `app` (API/vault/event log,
+# never runs agent-authored shell), `exec` (root, unrestricted internet, zero
+# secrets), and `web` (Caddy — serves the SPA build and reverse-proxies
+# /api/* to `app`, so the browser only ever talks to one origin and the auth
+# cookie stays first-party). See claude-plans/wise-napping-island.md for the
+# app/exec trust boundary this was originally planned around.
 #
-# Three services, the first two from the same image with different commands:
-#   cortex  — the web UI + agent loop. Parses adversarial content all day
-#             (web pages, MCP responses, search results) and is the larger,
-#             messier process, so nothing that must stay outside the agent's
-#             control lives here: no vault password, no write access to
-#             data/skills/active/, and (as of the `sandbox` split below) no
-#             real shell either.
-#   kernel  — the trust root. Holds CORTEX_VAULT_PASSWORD, decrypts the
-#             vault, and is the only writer to data/skills/active/ (a
-#             separate volume, mounted read-only in cortex). Its whole job is
-#             check-token / check-manifest / decrypt / respond — a small
-#             fixed-shape API that never touches arbitrary internet content,
-#             which is what justifies holding the vault key here instead of
-#             in cortex. See ARCHITECTURE.md's "Trust boundary" section.
-#   sandbox — runs every raw, agent-directed shell command (workspace_exec).
-#             Root inside it is fine: no app source, no cortex_data volume,
-#             no vault/admin-token access. This is what actually neutralizes
-#             "LLM gets prompt-injected into a bad action" -- the agent's
-#             only lever is picking a tool off a fixed menu, and the one
-#             tool that ran arbitrary text as commands no longer touches
-#             anything sensitive if it's subverted.
-#
-# Two networks, not three -- `internal` (internal: true, no route to the
-# outside world) holds cortex + kernel + sandbox, for everything that's
-# purely inter-service (vault, admin, skills, sandbox exec/browse RPCs,
-# kernel's CONNECT proxy). `core` is a normal bridge holding only cortex +
-# kernel, for: the published port (Docker won't publish ports for a
-# container that's *exclusively* on an `internal: true` network), and real
-# internet access for both.
-#
-# `sandbox` is the ONLY service isolated from the internet -- it's on
-# `internal` alone, so it is physically incapable of reaching out except
-# by handing kernel a CONNECT host:port over `internal`. That's the
-# safeguard that actually matters: `sandbox` runs adversary-controlled
-# shell text (workspace_exec), so HTTPS_PROXY/HTTP_PROXY env vars aren't
-# real enforcement there -- they're hints a cooperative client honors, and
-# `curl --noproxy '*'` / a raw socket / `nc` simply ignore them (confirmed
-# empirically). `cortex`, by contrast, is a normal container: it never
-# runs adversary-authored shell commands, so it doesn't need to be network-
-# isolated the way sandbox does -- it gets real internet access over
-# `core` like any other trusted process.
-#
-# Secrets: tools fetch from kernel's vault API at call time, never from
-# container env vars (cortex holds none of the sensitive ones — see above).
-#
-# `name:` pins the Compose project identity to this file instead of letting
-# it default to the checkout directory's basename. Without this, two
-# checkouts of this repo in differently-pathed but identically-named
-# directories (e.g. two clones both named "cortex") silently collide on
-# container/network/volume names -- whichever one you last ran `docker
-# compose up` from takes over the other's containers in place, swapping in
-# its own data/password with zero signal anything changed. Pinned to the
-# same value ("cortex") this project already resolves to by default, so
-# existing volumes (cortex_skills_active, sandbox_workspace) keep working
-# unchanged -- do not rename this without a volume migration.
-name: cortex
+# ONE plain bridge network, all services on it; `app` and `exec` both have
+# real internet access. This is deliberate, not an oversight: the old
+# 3-container design
+# network-isolated its exec-equivalent (`sandbox`) because it held nothing
+# but ran adversary-directed shell — cutting its route out was the actual
+# safeguard. This design instead keeps DATA secrets entirely out of `exec`
+# (no vault, no API keys — see Dockerfile.exec), which is what makes it safe
+# to give `exec` full, ordinary internet access for apt/npm/pip. Accepted
+# trade, with a named tripwire: the moment any DATA secret needs to enter
+# `exec`, this network posture has to be revisited. EXEC_TOKEN below is the
+# one exception, and isn't that kind of secret — see exec/src/index.ts.
+name: cortex-ts
 
 volumes:
-  cortex_skills_active:
-  sandbox_workspace:
+  ts_workspace:
 
 services:
-  cortex:
-    build: .
-    networks: [internal, core]
-    ports: ["0.0.0.0:18789:18789"]
-    # host.docker.internal already resolves on Docker Desktop/OrbStack by
-    # default; this makes it work on plain Linux too. Only needed for
-    # real-browser mode (see cortex.real_browser) attaching to a browser
-    # running on the host -- everything else in Cortex never talks to the
-    # host directly.
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile.app
+    ports: ["0.0.0.0:18790:8102"] # distinct from the old stack's 18789
     volumes:
-      - ./data:/app/data
-      - cortex_skills_active:/app/data/skills/active:ro
-      - sandbox_workspace:/app/data/workspace
-      - ./.env:/app/.env:ro
+      - ./data:/repo/data
+      - ts_workspace:/repo/data/workspace
+      - ./.env:/repo/.env:ro
     environment:
-      CORTEX_DATA_DIR: /app/data
-      CORTEX_PASSWORD_OVERRIDE: ${CORTEX_PASSWORD_OVERRIDE}
-      # No HTTPS_PROXY/HTTP_PROXY here anymore. Every path that used to need
-      # kernel's CONNECT proxy either bypasses it deliberately (model
-      # inference: base_url is admin-configured, not agent-chosen -- see
-      # agent/__init__.py's _get_inference_http_client) or has moved to a
-      # container that still routes through kernel structurally:
-      # workspace_exec/http_request run in `sandbox` (sandbox_service's
-      # /exec and /fetch), and the isolated browser now does too
-      # (sandbox_service/browser.py, see cortex/browser/session.py). Real-
-      # browser (CDP-attach) mode clears its own subprocess's proxy env
-      # explicitly rather than relying on this being set (see
-      # browser/session.py's _run_cdp) since it must NOT go through kernel.
-      # cortex itself never runs adversary-authored shell commands, so it
-      # doesn't need to be network-isolated the way sandbox does -- see this
-      # file's top comment block.
-      VAULT_API_URL: http://kernel:8103
-      KERNEL_ADMIN_URL: http://kernel:8103
-      SANDBOX_URL: http://sandbox:8104
-    depends_on: [kernel, sandbox]
+      CORTEX_DB_PATH: /repo/data/cortex.db
+      EXEC_URL: http://exec:8104
+      # Passed as a single explicit var (not the .env bind-mount above) so
+      # `exec` — see below — only ever receives this one value, never
+      # CORTEX_VAULT_PASSWORD or CORTEX_PASSWORD_OVERRIDE alongside it.
+      EXEC_TOKEN: ${EXEC_TOKEN:?set EXEC_TOKEN in .env — e.g. openssl rand -hex 32}
+      # Caddy (the `web` service) is the only thing in front of `app` here,
+      # and it sets X-Forwarded-For correctly — see auth/middleware.ts for
+      # why this must NOT be set in a deployment without a real proxy.
+      CORTEX_TRUST_PROXY: "1"
+    depends_on: [exec]
     restart: unless-stopped
 
-  kernel:
-    build: .
-    command: ["python", "-m", "cortex.kernel_service"]
-    networks: [internal, core]
+  exec:
+    build:
+      context: .
+      dockerfile: Dockerfile.exec
     volumes:
-      - ./data:/app/data
-      - cortex_skills_active:/app/data/skills/active
+      - ts_workspace:/workspace
     environment:
-      CORTEX_DATA_DIR: /app/data
-      CORTEX_VAULT_PASSWORD: ${CORTEX_VAULT_PASSWORD}
-      PORT: "8102"
-    restart: unless-stopped
-
-  sandbox:
-    build: .
-    command: ["python", "-m", "cortex.sandbox_service"]
-    networks: [internal]
-    volumes:
-      - sandbox_workspace:/workspace
-    environment:
-      SANDBOX_WORKSPACE: /workspace
       PORT: "8104"
+      # Same value as `app`'s, via compose's own ${VAR} substitution from the
+      # root .env — NOT the bind-mount app uses, which would also hand this
+      # container the vault password and login override. This is the one
+      # exception to "zero secrets in exec": see exec/src/index.ts for why
+      # it isn't that kind of secret.
+      EXEC_TOKEN: ${EXEC_TOKEN:?set EXEC_TOKEN in .env — e.g. openssl rand -hex 32}
     restart: unless-stopped
 
-networks:
-  internal:
-    name: cortex_internal
-    internal: true
-  core:
-    name: cortex_core
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile.web
+    ports: ["0.0.0.0:18791:8103"]
+    depends_on: [app]
+    restart: unless-stopped

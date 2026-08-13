@@ -1,0 +1,16 @@
+{
+  "compilerOptions": {
+    "target": "ESNext",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "strict": true,
+    "types": ["vite/client"],
+    "rootDirs": [".", "./.react-router/types"],
+    "paths": {
+      "@cortex/app": ["../app/src/index.ts"],
+      "@cortex/shared": ["../shared/src/types.ts"]
+    }
+  },
+  "include": ["app", ".react-router/types/**/*"]
+}

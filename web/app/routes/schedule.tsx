@@ -1,0 +1,107 @@
+import { useEffect, useState } from "react";
+import { api } from "../lib/api.ts";
+import { PageShell, PageTitle } from "../components/PageShell.tsx";
+import { Table, THead, TBody, TR, TH, TD } from "../components/ui/table.tsx";
+import { Button } from "../components/ui/button.tsx";
+import { Input } from "../components/ui/input.tsx";
+import { Badge } from "../components/ui/badge.tsx";
+
+interface Job {
+  id: string;
+  name: string;
+  cron: string;
+  goal: string;
+  enabled: boolean;
+  lastRunAt: string | null;
+  nextRunAt: string | null;
+}
+
+export default function Schedule() {
+  const [jobs, setJobs] = useState<Job[]>([]);
+  const [name, setName] = useState("");
+  const [cron, setCron] = useState("0 8 * * *");
+  const [goal, setGoal] = useState("");
+
+  async function refresh() {
+    const res = await api.jobs.$get();
+    setJobs(await res.json());
+  }
+
+  useEffect(() => {
+    refresh();
+  }, []);
+
+  async function createJob() {
+    if (!name.trim() || !goal.trim()) return;
+    const res = await api.jobs.$post({ json: { name, cron, goal } });
+    if (!res.ok) {
+      const body = await res.json();
+      alert(body.error ?? "failed to create job");
+      return;
+    }
+    setName("");
+    setGoal("");
+    await refresh();
+  }
+
+  async function toggle(job: Job) {
+    await api.jobs[":id"].$patch({ param: { id: job.id }, json: { enabled: !job.enabled } });
+    await refresh();
+  }
+
+  async function remove(id: string) {
+    await api.jobs[":id"].$delete({ param: { id } });
+    await refresh();
+  }
+
+  return (
+    <PageShell>
+      <PageTitle>Schedule</PageTitle>
+
+      <div className="mb-6 flex max-w-md flex-col gap-2">
+        <Input placeholder="Name (e.g. morning-news)" value={name} onChange={(e) => setName(e.target.value)} />
+        <Input placeholder="Cron (e.g. 0 8 * * *)" value={cron} onChange={(e) => setCron(e.target.value)} />
+        <Input placeholder="Goal / prompt" value={goal} onChange={(e) => setGoal(e.target.value)} />
+        <Button onClick={createJob} className="self-start">
+          Create job
+        </Button>
+      </div>
+
+      <Table>
+        <THead>
+          <TR>
+            <TH>Name</TH>
+            <TH>Cron</TH>
+            <TH>Next run</TH>
+            <TH>Enabled</TH>
+            <TH />
+          </TR>
+        </THead>
+        <TBody>
+          {jobs.map((j) => (
+            <TR key={j.id}>
+              <TD className="font-medium">{j.name}</TD>
+              <TD>
+                <code className="text-xs">{j.cron}</code>
+              </TD>
+              <TD className="text-muted-foreground">{j.nextRunAt ?? "—"}</TD>
+              <TD>
+                <Badge variant={j.enabled ? "success" : "default"}>{j.enabled ? "yes" : "no"}</Badge>
+              </TD>
+              <TD>
+                <div className="flex gap-2">
+                  <Button size="sm" variant="outline" onClick={() => toggle(j)}>
+                    {j.enabled ? "Disable" : "Enable"}
+                  </Button>
+                  <Button size="sm" variant="destructive" onClick={() => remove(j.id)}>
+                    Delete
+                  </Button>
+                </div>
+              </TD>
+            </TR>
+          ))}
+        </TBody>
+      </Table>
+    </PageShell>
+  );
+}

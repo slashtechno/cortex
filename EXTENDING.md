@@ -1,81 +1,98 @@
 # Extending Cortex
 
-Skills are how Cortex grows new abilities at runtime. The agent proposes one, you approve it on `/skills`, it's live immediately.
+Skills are how Cortex grows new abilities at runtime. The agent proposes one, you approve it on `/skills`, it's live on the very next message.
 
 ## Anatomy
 
-A skill is a directory on the data volume. It needs at least one of:
+A skill is a directory (not a single file — so a skill with real logic isn't forced into one file). It needs at least:
 
 | File | Purpose |
 |---|---|
-| `skill.py` | Python tools the agent can call |
+| `index.ts` | Exports `TOOLS` (and `REQUIRES.secrets` if it needs vault access) |
 | `SKILL.md` | Guidance text for the agent's system prompt |
 
-## `skill.py`
+Supporting `.ts` modules can sit alongside `index.ts` freely — `index.ts` just needs to export `TOOLS`.
 
-```python
-from cortex.agent.tools import ToolSpec
+## `index.ts`
 
-TOOLS = [
-    ToolSpec(
-        fn=_my_tool, name="my_tool",
-        summary="One-liner for the agent's tool list.",
-        description="Full description. Args: arg (type): meaning",
-        capability=None,   # None = safe, always available; a string = unsafe,
-                           # gated behind that approval bucket in ask mode
-    )
-]
+```ts
+export const REQUIRES = { secrets: ["MY_API_KEY"] };
+
+export const TOOLS = [
+  {
+    name: "my_tool",
+    description: "One-liner for the agent's tool list. Args: arg (string): meaning.",
+    inputSchema: { type: "object", properties: { arg: { type: "string" } }, required: ["arg"] },
+    capability: null, // null = safe, always available; a string = gated bucket in ask mode
+    execute: async ({ arg }) => {
+      // ...
+    },
+  },
+];
 ```
 
-`fn`, `name`, `summary`, `description` are required. Use `async def` for HTTP/file I/O.
+`name`, `description`, `inputSchema`, `execute` are required on every tool. `capability` defaults to `null`.
 
-Fetch secrets at call time:
-```python
-from cortex.agent.tools import _get_secret
+Fetch secrets at call time, never at module load:
 
-async def my_tool(...) -> str:
-    key = await _get_secret("MY_API_KEY")
-    if not key:
-        return "Error: MY_API_KEY not set. Add it in Settings → Vault."
+```ts
+import { getSecret } from "../../../app/src/skills/getSecret.ts";
+
+async function myTool({ arg }) {
+  const key = await getSecret("MY_API_KEY");
+  if (!key) return "Error: MY_API_KEY not set. Add it in Vault.";
+  // ...
+}
 ```
+
+`getSecret()` only returns a value for names listed in this skill's own `REQUIRES.secrets` — an undeclared name is denied even if it exists in the vault, and the function itself is only callable from already-loaded, approved skill code (never from the model directly).
 
 ## `SKILL.md`
 
-Guidance injected into the system prompt. Frontmatter also declares
-`permission: basic | ask | dangerous` (which tier can trigger this
-guidance at all -- separate from a `skill.py` tool's own per-call
-`capability=` gating above) and `config:`:
+Guidance injected into the system prompt for sessions in a mode that can use this skill's tools:
 
-```
----
-permission: basic
-config:
-  default_city: ""
----
+```markdown
 # My Skill
 
-Use this when [trigger]. Use $default_city as the default.
+Use this when [trigger]. Explain any nuance the tool descriptions alone don't cover.
 ```
 
-Read config in tool code (the skill's own name is resolved automatically, not passed in):
-```python
-from cortex.skills.runtime import get_config
-city = get_config("default_city", "London")
+## MCP-backed skills
+
+Core ships only an MCP client primitive (`app/src/mcp/client.ts`, `toolAdapter.ts`); connector wiring (Notion, Google Calendar, Gmail read-only, etc.) is a skill built on top of it, not core code. See `scripts/scaffold-notion-skill.ts` for a worked example — the pattern there: declare the MCP server's URL/token as `REQUIRES.secrets`, resolve tools lazily behind a stable proxy tool (so the skill doesn't need the remote server reachable just to load at boot), and gate the resulting tools behind a capability bucket since the remote server has no notion of Cortex's safe/unsafe distinction.
+
+## Complete example — tool-only
+
+```
+hello_skill/
+└── index.ts
 ```
 
-## Complete examples
-
-**Tool-only** — `hello_skill/skill.py`:
-```python
-TOOLS = [ToolSpec(fn=lambda n: f"Hello, {n}!", name="greet",
-                   summary="Greet someone.", description="Args: n (str): Name.", capability=None)]
+```ts
+export const TOOLS = [
+  {
+    name: "greet",
+    description: "Greet someone. Args: name (string).",
+    inputSchema: { type: "object", properties: { name: { type: "string" } } },
+    capability: null,
+    execute: async ({ name }) => `Hello, ${name}!`,
+  },
+];
 ```
 
-**With guidance + config** — `weather_skill/`:
+## Complete example — guidance + secret
+
 ```
 weather_skill/
 ├── SKILL.md   # "Use this when the user asks about weather. Ask for a city if not given."
-└── skill.py   # get_weather tool + get_config("default_city")
+└── index.ts   # get_weather tool, REQUIRES = { secrets: ["WEATHER_API_KEY"] }
 ```
+
+## Lifecycle
+
+1. **Propose** — the agent (or you, by hand) writes files to `data/skills-proposed/<name>/`.
+2. **Review** — `/skills` shows the full source and a diff against any existing approved version, highlighting new `getSecret()` calls.
+3. **Approve** — the whole tree is hashed; the hash and declared `REQUIRES.secrets` are recorded; the tree moves to `data/skills/<name>/`.
+4. **Load** — on boot (and on every subsequent load), the on-disk tree is re-hashed and compared against the recorded hash. A mismatch — including a hand-edited file after approval — refuses to load the skill rather than silently running edited code.
 
 For security rules and gotchas, see AGENTS.md.

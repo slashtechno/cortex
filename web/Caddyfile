@@ -1,0 +1,23 @@
+# Serves the built SPA and reverse-proxies the API — one origin from the
+# browser's point of view, so the auth cookie stays first-party even though
+# `web` and `app` are still separate containers. New backend route prefixes
+# don't need anything added here: everything under /api/* is proxied,
+# unconditionally, by prefix — see app/src/index.ts for why routes live
+# under /api (frontend route names like /skills and /vault would otherwise
+# collide with backend route prefixes of the same name).
+:8103 {
+	handle /api/* {
+		reverse_proxy app:8102 {
+			# SSE streams (session event tail) must flush every write
+			# immediately, not buffer — the default flush interval would
+			# hold events back until the buffer fills.
+			flush_interval -1
+		}
+	}
+
+	handle {
+		root * /srv
+		try_files {path} /index.html
+		file_server
+	}
+}

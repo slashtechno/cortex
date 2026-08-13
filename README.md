@@ -1,8 +1,10 @@
 # Cortex
 
-A full-stack autonomous agent. Give it a goal and it works autonomously in the background — searching the web, reading/writing files, running commands, scheduling itself to wake up later. You review the results.
+A personal, single-user autonomous agent. Give it a goal and it works in the background — searching the web, reading/writing files, running commands, scheduling itself to wake up later — you review the results.
 
-Built on LangChain v1 + LangGraph, JSON-file memory, MCP tool integration, SSE streaming, and a GitHub Primer dark HTMX UI. Runs as three containers (`cortex`, `kernel`, `sandbox`) split along a trust boundary — see [ARCHITECTURE.md](./ARCHITECTURE.md) for why.
+TypeScript + Bun end to end: Hono API, React Router SPA frontend, SQLite (event-sourced) storage, and the Vercel AI SDK for model calls. Runs as three containers/processes split along a trust boundary — `app` (holds secrets, never runs agent-authored shell), `exec` (root, full internet, zero secrets), and `web` (Caddy — serves the built frontend and reverse-proxies `/api/*` to `app`, so the browser only ever talks to one origin) — see [ARCHITECTURE.md](./ARCHITECTURE.md) for why.
+
+This is a from-scratch rewrite of an earlier Python/FastAPI/LangGraph version of Cortex. That version has been decommissioned — this is the only stack now.
 
 ## Run
 
@@ -12,23 +14,21 @@ cp .env.example .env
 docker compose up -d
 ```
 
-Open http://localhost:18789 and log in with the generated admin password (`docker compose logs cortex 2>&1 | grep "admin password"`; changeable later from Settings → Password). Then add your Ollama Cloud token under **Settings → Vault** as `OLLAMA_TOKEN` — the agent reads it from there at call time, not from `.env`.
+Open http://localhost:18791 and log in with the generated password (`docker compose logs app 2>&1 | grep "generated one"`; changeable later from Settings). Then add your Ollama Cloud token under **Vault** as `OLLAMA_TOKEN` — the agent reads it from there at call time, not from `.env`.
 
-`scripts/bootstrap.sh` does the above in one step.
+## Modes
 
-## Tiers
+Each chat session has its own mode, changeable from Settings:
 
-The pill in the chat header switches a session between three tiers:
-
-| Tier | Tools | Network |
+| Mode | Tools | Approvals |
 |---|---|---|
-| Basic | read-only | proxy allowlist |
-| Ask | all, gated — new domains and ungated tools need one-time approval | proxy + approved domains |
-| Dangerous | all, unrestricted | direct internet |
+| Basic | safe (`capability: null`) only | none — unsafe tools aren't even exposed |
+| Ask | all, gated — a capability needs one-time approval per session before its tools run | banner pauses the run until you decide |
+| Dangerous | all, unrestricted | a risk classifier still pauses genuinely irreversible actions (money, real messages, account security, exfiltration) |
 
 ## Docs
 
-- [ARCHITECTURE.md](./ARCHITECTURE.md) — containers, trust boundary, agent loop, skill system
+- [ARCHITECTURE.md](./ARCHITECTURE.md) — containers, event log, agent loop, permissions, skill system
 - [EXTENDING.md](./EXTENDING.md) — writing skills
 - [AGENTS.md](./AGENTS.md) — coding patterns and gotchas for working on Cortex itself
 - [OPERATIONS.md](./OPERATIONS.md) — configuration, updating, backup/restore

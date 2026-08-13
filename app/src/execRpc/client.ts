@@ -1,0 +1,66 @@
+const EXEC_URL = process.env.EXEC_URL ?? "http://exec:8104";
+
+// exec accepts arbitrary shell commands from whoever can reach it — this
+// authenticates app as the only legitimate caller. Read lazily (not at
+// module top level) so tests that never call into exec don't need it set.
+function authHeader(): Record<string, string> {
+  const token = process.env.EXEC_TOKEN;
+  if (!token) throw new Error("EXEC_TOKEN not set — required to call exec");
+  return { Authorization: `Bearer ${token}` };
+}
+
+export interface ExecChunk {
+  stream: "stdout" | "stderr";
+  chunk: string;
+}
+export interface ExecExit {
+  exitCode: number;
+}
+
+// App-side client for exec's narrow RPC. `signal` is threaded from the run's
+// own AbortController (see app/src/run/abort.ts) — aborting it cancels this
+// fetch, which exec's kill-on-disconnect handler turns into an actual
+// process kill on its side.
+export async function* runInExec(
+  command: string[],
+  opts: { cwd?: string; signal?: AbortSignal } = {}
+): AsyncGenerator<ExecChunk | ExecExit> {
+  const res = await fetch(`${EXEC_URL}/run`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...authHeader() },
+    body: JSON.stringify({ command, cwd: opts.cwd }),
+    signal: opts.signal,
+  });
+  if (!res.ok || !res.body) {
+    throw new Error(`exec RPC failed: ${res.status} ${await res.text().catch(() => "")}`);
+  }
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buf = "";
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buf += decoder.decode(value, { stream: true });
+    const frames = buf.split("\n\n");
+    buf = frames.pop() ?? "";
+    for (const frame of frames) {
+      const dataLine = frame.split("\n").find((l) => l.startsWith("data:"));
+      if (!dataLine) continue;
+      yield JSON.parse(dataLine.slice(5).trim());
+    }
+  }
+}
+
+export async function spawnInExec(
+  command: string[],
+  opts: { cwd?: string } = {}
+): Promise<{ id: string; pid: number }> {
+  const res = await fetch(`${EXEC_URL}/spawn`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...authHeader() },
+    body: JSON.stringify({ command, cwd: opts.cwd }),
+  });
+  if (!res.ok) throw new Error(`exec spawn failed: ${res.status}`);
+  return res.json();
+}

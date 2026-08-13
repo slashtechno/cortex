@@ -1,0 +1,113 @@
+// Exercises the settings/skills/scheduler/vault routes end to end against a
+// real in-process server — no mocks. Shared DB/auth/vault fixture (see
+// app/test/setup.ts) — every assertion below scopes to records this file
+// itself created, since the DB is shared with every other test file.
+import { afterAll, beforeAll, expect, test } from "bun:test";
+
+const { default: app } = await import("../src/index.ts");
+const { proposeSkill } = await import("../src/skills/propose.ts");
+
+const server = Bun.serve({ port: 0, fetch: app.fetch, idleTimeout: 0 });
+const base = `http://localhost:${server.port}`;
+const IP = "10.0.0.2";
+
+function extractCookie(res: Response, name: string): string | undefined {
+  const raw = res.headers.getSetCookie?.() ?? [res.headers.get("set-cookie") ?? ""];
+  for (const c of raw) if (c.startsWith(`${name}=`)) return c.split(";")[0];
+  return undefined;
+}
+
+let cookie: string;
+
+beforeAll(async () => {
+  const login = await fetch(`${base}/api/auth/login`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Forwarded-For": IP },
+    body: JSON.stringify({ password: "testpass123" }),
+  });
+  cookie = extractCookie(login, "cortex_session")!;
+  expect(cookie).toBeTruthy();
+});
+
+afterAll(() => {
+  server.stop(true);
+});
+
+function authedFetch(path: string, init: RequestInit = {}) {
+  return fetch(`${base}${path}`, { ...init, headers: { ...init.headers, Cookie: cookie } });
+}
+
+test("settings: create a session and patch its mode", async () => {
+  const providers = await (await authedFetch("/api/providers")).json();
+  expect(providers.providers).toContain("ollama-cloud");
+
+  const sessionRes = await authedFetch("/api/sessions", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: "{}",
+  });
+  const session = await sessionRes.json();
+  expect(session.mode).toBe("basic");
+
+  const patched = await (
+    await authedFetch(`/api/sessions/${session.id}/settings`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ mode: "ask" }),
+    })
+  ).json();
+  expect(patched.mode).toBe("ask");
+});
+
+test("skills: propose, list, read files, approve", async () => {
+  await proposeSkill("admin-route-test-skill", { "index.ts": "export const TOOLS = [];", "SKILL.md": "test" });
+
+  const skills = await (await authedFetch("/api/skills")).json();
+  expect(skills.map((s: any) => [s.name, s.status])).toContainEqual(["admin-route-test-skill", "proposed"]);
+
+  const files = await (
+    await authedFetch("/api/skills/admin-route-test-skill/files?status=proposed")
+  ).json();
+  expect(Object.keys(files).sort()).toEqual(["SKILL.md", "index.ts"]);
+
+  const approveRes = await authedFetch("/api/skills/admin-route-test-skill/approve", { method: "POST" });
+  expect(approveRes.status).toBe(200);
+  expect((await approveRes.json()).approved).toBe(true);
+});
+
+test("scheduler: create, list, disable, delete a job", async () => {
+  const jobRes = await authedFetch("/api/jobs", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name: "admin-route-test-job", cron: "0 9 * * *", goal: "do a thing" }),
+  });
+  const job = await jobRes.json();
+  expect(job.id).toBeTruthy();
+
+  const jobs = await (await authedFetch("/api/jobs")).json();
+  expect(jobs.some((j: any) => j.id === job.id)).toBe(true);
+
+  const disableRes = await authedFetch(`/api/jobs/${job.id}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ enabled: false }),
+  });
+  expect(disableRes.status).toBe(200);
+
+  const deleteRes = await authedFetch(`/api/jobs/${job.id}`, { method: "DELETE" });
+  expect(deleteRes.status).toBe(200);
+});
+
+test("vault: set a secret, list keys, never leak the value over GET", async () => {
+  const setRes = await authedFetch("/api/vault", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ key: "TEST_KEY_FROM_ROUTE", value: "some-value" }),
+  });
+  expect(setRes.status).toBe(200);
+
+  const keysRes = await authedFetch("/api/vault");
+  const body = await keysRes.text();
+  expect(JSON.parse(body).keys).toContain("TEST_KEY_FROM_ROUTE");
+  expect(body).not.toContain("some-value"); // SECURITY: value must never appear in the response
+});

@@ -1,0 +1,35 @@
+@import "tailwindcss";
+
+/* Warm charcoal + copper/teal — deliberately not another violet-on-slate AI
+   product. Everything routes through these tokens, so a future light-mode
+   variant (or a toggle) is new values here, never a component rewrite. */
+@theme {
+  --color-background: oklch(0.17 0.016 55);
+  --color-foreground: oklch(0.94 0.012 60);
+
+  --color-card: oklch(0.215 0.018 55);
+  --color-card-foreground: oklch(0.94 0.012 60);
+
+  --color-border: oklch(0.31 0.02 55);
+
+  --color-muted: oklch(0.25 0.02 55);
+  --color-muted-foreground: oklch(0.66 0.02 55);
+
+  /* Copper — the brand accent, warm and unmistakably not generic blue/purple. */
+  --color-primary: oklch(0.72 0.15 55);
+  --color-primary-foreground: oklch(0.16 0.02 55);
+
+  /* Cool teal, deliberately contrasting with the copper primary for visual
+     interest (user bubbles, active-nav highlight, etc). */
+  --color-accent: oklch(0.32 0.07 195);
+  --color-accent-foreground: oklch(0.88 0.03 195);
+
+  --color-destructive: oklch(0.6 0.19 30);
+  --color-destructive-foreground: oklch(0.97 0.01 55);
+
+  --color-success: oklch(0.68 0.13 165);
+  --color-warning: oklch(0.78 0.14 80);
+  --color-danger: oklch(0.62 0.19 30);
+
+  --radius: 0.5rem;
+}

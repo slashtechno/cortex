@@ -1,0 +1,20 @@
+# exec — root, unrestricted internet, zero secrets, workspace-only mount.
+# Accepted trade: no network-level egress guard here (see
+# claude-plans/wise-napping-island.md) — safe specifically because this
+# container never holds anything worth stealing. Deliberately NOT run as an
+# unprivileged user: root is fine as long as the box stays empty of secrets.
+FROM oven/bun:1 AS base
+WORKDIR /repo
+
+COPY package.json bun.lock* ./
+COPY app/package.json app/
+COPY exec/package.json exec/
+COPY web/package.json web/
+COPY shared/package.json shared/
+RUN bun install --frozen-lockfile || bun install
+
+COPY exec exec
+
+WORKDIR /repo/exec
+EXPOSE 8104
+CMD ["bun", "run", "src/server.ts"]

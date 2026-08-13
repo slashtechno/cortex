@@ -1,0 +1,82 @@
+import { getSession } from "../db/sessions.ts";
+import { getSnapshot, appendEvent } from "../db/events.ts";
+import { recordCapabilityApproval } from "../db/approvals.ts";
+import { startRun } from "./startRun.ts";
+import type { ToolDef, PermissionCheck } from "./loop.ts";
+import type { ApprovalRequestedEvent } from "@cortex/shared";
+
+export interface Decision {
+  callId: string;
+  approved: boolean;
+  scope: "once" | "session";
+}
+
+// The human's approve/deny decision, appended as an event on the same log a
+// crash-mid-pause would replay from — not a side file. Executes the
+// originally-gated call (if approved), records session-scope approvals so
+// the rest of the session's calls in that bucket auto-allow, then re-enters
+// startRun — the SAME entrypoint chat/scheduler/heartbeat use, no special
+// "resume" code path duplicating the run loop.
+export async function decideApproval(
+  sessionId: string,
+  decision: Decision,
+  opts: { tools: ToolDef[]; checkPermission?: PermissionCheck }
+): Promise<void> {
+  const session = getSession(sessionId);
+  if (!session) throw new Error(`Unknown session ${sessionId}`);
+  if (session.status !== "WAITING_FOR_CONFIRMATION") {
+    throw new Error(`Session ${sessionId} is not waiting for confirmation (status: ${session.status})`);
+  }
+
+  const request = getSnapshot(sessionId)
+    .reverse()
+    .find(
+      (e): e is typeof e & { payload: ApprovalRequestedEvent } =>
+        e.payload.type === "approval.requested" && e.payload.callId === decision.callId
+    );
+  if (!request) throw new Error(`No pending approval.requested event for call ${decision.callId}`);
+
+  appendEvent(sessionId, {
+    type: "approval.decided",
+    callId: decision.callId,
+    approved: decision.approved,
+    scope: decision.scope,
+  });
+
+  if (decision.approved && decision.scope === "session") {
+    recordCapabilityApproval(sessionId, request.payload.capability);
+  }
+
+  if (!decision.approved) {
+    appendEvent(sessionId, {
+      type: "tool.result",
+      callId: decision.callId,
+      result: { error: "denied by user" },
+      isError: true,
+    });
+  } else {
+    const def = opts.tools.find((t) => t.name === request.payload.toolName);
+    if (!def) {
+      appendEvent(sessionId, {
+        type: "tool.result",
+        callId: decision.callId,
+        result: { error: `Unknown tool: ${request.payload.toolName}` },
+        isError: true,
+      });
+    } else {
+      try {
+        const output = await def.execute(request.payload.args);
+        appendEvent(sessionId, { type: "tool.result", callId: decision.callId, result: output, isError: false });
+      } catch (err) {
+        appendEvent(sessionId, {
+          type: "tool.result",
+          callId: decision.callId,
+          result: { error: err instanceof Error ? err.message : String(err) },
+          isError: true,
+        });
+      }
+    }
+  }
+
+  await startRun(sessionId, opts);
+}

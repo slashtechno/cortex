@@ -1,0 +1,28 @@
+{
+  "name": "cortex",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "app",
+    "exec",
+    "web",
+    "shared"
+  ],
+  "scripts": {
+    "test": "bun test"
+  },
+  "devDependencies": {
+    "bun-types": "^1.3.14",
+    "typescript": "^5.7.0"
+  },
+  "dependencies": {
+    "@ai-sdk/openai-compatible": "^3.0.25",
+    "@modelcontextprotocol/sdk": "^1.30.0",
+    "ai": "^7.0.55",
+    "cron-parser": "^5.7.0",
+    "hono": "^4.13.0",
+    "otpauth": "^9.5.1",
+    "smol-toml": "^1.7.1",
+    "zod": "^4.4.3"
+  }
+}
