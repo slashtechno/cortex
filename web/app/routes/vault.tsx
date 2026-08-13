@@ -34,8 +34,9 @@ export default function Vault() {
         decrypted only inside the app process for skill/model use.
       </p>
       <p className="mb-6 text-sm text-muted-foreground">
-        Your model provider's API key goes under <code className="text-xs">LLM_API_KEY</code> —
-        used for whichever provider is configured in Settings, Ollama Cloud included.
+        Each model provider (see Settings) names the exact key it reads from here — Ollama Cloud's
+        default entry uses <code className="text-xs">LLM_API_KEY</code>. Check a provider's row in
+        Settings for the name it expects before adding a key.
       </p>
 
       <section className="mb-6">

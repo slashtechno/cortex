@@ -133,7 +133,7 @@ export async function classify(goal: string, action: string): Promise<ClassifyRe
 
   let content: string;
   try {
-    const apiKey = await resolveApiKey(baseUrl);
+    const apiKey = await resolveApiKey(cfg.api_key_secret);
     const res = await fetch(`${baseUrl}/chat/completions`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },

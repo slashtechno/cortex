@@ -31,18 +31,21 @@ interface ProviderEntry {
   id: string;
   base_url: string;
   label?: string;
+  api_key_secret?: string;
 }
 
 // Every OpenAI-compatible endpoint the agent can call, config.toml-backed
 // (see models/registry.ts). Ollama Cloud isn't special-cased — it's just
 // the entry that ships by default; adding one here writes a new
 // [providers.<id>] table into data/config.toml via PUT /providers/:id.
-// All providers share the one LLM_API_KEY vault secret — see /vault.
+// Each provider names its OWN vault secret (api_key_secret) — they don't
+// share a credential, since one provider's key isn't valid for another.
 function ProvidersSection() {
   const [providers, setProviders] = useState<ProviderEntry[]>([]);
   const [id, setId] = useState("");
   const [baseUrl, setBaseUrl] = useState("");
   const [label, setLabel] = useState("");
+  const [apiKeySecret, setApiKeySecret] = useState("");
   const [error, setError] = useState("");
 
   async function refresh() {
@@ -55,16 +58,17 @@ function ProvidersSection() {
   }, []);
 
   async function save() {
-    if (!id.trim() || !baseUrl.trim()) return;
+    if (!id.trim() || !baseUrl.trim() || !apiKeySecret.trim()) return;
     setError("");
     const res = await api.providers[":id"].$put({
       param: { id: id.trim() },
-      json: { base_url: baseUrl.trim(), label: label.trim() || undefined },
+      json: { base_url: baseUrl.trim(), label: label.trim() || undefined, api_key_secret: apiKeySecret.trim() },
     });
     if (res.ok) {
       setId("");
       setBaseUrl("");
       setLabel("");
+      setApiKeySecret("");
       await refresh();
     } else {
       const body = await res.json();
@@ -76,6 +80,7 @@ function ProvidersSection() {
     setId(p.id);
     setBaseUrl(p.base_url);
     setLabel(p.label ?? "");
+    setApiKeySecret(p.api_key_secret ?? "");
   }
 
   // 404s for a provider that only exists in the base config.toml (e.g. the
@@ -96,7 +101,8 @@ function ProvidersSection() {
       <h2 className="mb-1 text-sm font-semibold">Providers</h2>
       <p className="mb-2 text-xs text-muted-foreground">
         Every OpenAI-compatible endpoint the agent can use — Ollama Cloud is just the default,
-        not a special case. All providers share the LLM_API_KEY secret set on the Vault page.
+        not a special case. Each provider names its own Vault secret; add that key on the Vault
+        page under the exact name given here.
       </p>
       <ul className="mb-3 text-sm">
         {providers.map((p) => (
@@ -104,7 +110,9 @@ function ProvidersSection() {
             <button className="text-left hover:underline" onClick={() => edit(p)}>
               <span className="font-medium">{p.label || p.id}</span>{" "}
               <code className="text-xs text-muted-foreground">{p.id}</code>{" "}
-              <span className="text-xs text-muted-foreground">— {p.base_url}</span>
+              <span className="text-xs text-muted-foreground">
+                — {p.base_url} — key: <code>{p.api_key_secret || "—"}</code>
+              </span>
             </button>
             <button
               className="text-xs text-destructive hover:underline"
@@ -120,6 +128,11 @@ function ProvidersSection() {
       <div className="flex max-w-md flex-col gap-2">
         <Input placeholder="id (e.g. openrouter)" value={id} onChange={(e) => setId(e.target.value)} />
         <Input placeholder="Base URL (e.g. https://openrouter.ai/api/v1)" value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} />
+        <Input
+          placeholder="Vault secret name (e.g. OPENROUTER_API_KEY)"
+          value={apiKeySecret}
+          onChange={(e) => setApiKeySecret(e.target.value)}
+        />
         <Input placeholder="Label (optional, e.g. OpenRouter)" value={label} onChange={(e) => setLabel(e.target.value)} />
         <Button size="sm" onClick={save} className="self-start">
           {providers.some((p) => p.id === id.trim()) ? "Update provider" : "Add provider"}

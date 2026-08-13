@@ -65,7 +65,11 @@ test("providers: add, edit, delete via data/config.toml overrides", async () => 
   const putRes = await authedFetch("/api/providers/admin-route-test-provider", {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ base_url: "https://example.test/v1", label: "Test Provider" }),
+    body: JSON.stringify({
+      base_url: "https://example.test/v1",
+      label: "Test Provider",
+      api_key_secret: "ADMIN_ROUTE_TEST_PROVIDER_KEY",
+    }),
   });
   expect(putRes.status).toBe(200);
   let providers = (await putRes.json()).providers;
@@ -73,24 +77,34 @@ test("providers: add, edit, delete via data/config.toml overrides", async () => 
     id: "admin-route-test-provider",
     base_url: "https://example.test/v1",
     label: "Test Provider",
+    api_key_secret: "ADMIN_ROUTE_TEST_PROVIDER_KEY",
   });
 
   const editRes = await authedFetch("/api/providers/admin-route-test-provider", {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ base_url: "https://example.test/v2" }),
+    body: JSON.stringify({ base_url: "https://example.test/v2", api_key_secret: "ADMIN_ROUTE_TEST_PROVIDER_KEY" }),
   });
   providers = (await editRes.json()).providers;
   expect(providers.find((p: any) => p.id === "admin-route-test-provider").base_url).toBe(
     "https://example.test/v2"
   );
 
-  const badRes = await authedFetch("/api/providers/admin-route-test-provider-2", {
+  const badUrlRes = await authedFetch("/api/providers/admin-route-test-provider-2", {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ base_url: "not-a-url" }),
+    body: JSON.stringify({ base_url: "not-a-url", api_key_secret: "X" }),
   });
-  expect(badRes.status).toBe(400);
+  expect(badUrlRes.status).toBe(400);
+
+  // Providers don't share a credential — omitting api_key_secret must 400,
+  // not silently fall back to some default key.
+  const noKeyRes = await authedFetch("/api/providers/admin-route-test-provider-3", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ base_url: "https://example.test/v3" }),
+  });
+  expect(noKeyRes.status).toBe(400);
 
   // The shipped default lives only in the base config.toml, not the
   // override — deleting it here should 404, not silently no-op.

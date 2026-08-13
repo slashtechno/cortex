@@ -11,6 +11,11 @@ export interface ClassifierConfig {
   name?: string;
   base_url?: string;
   timeout_s?: number;
+  // Vault secret name for this endpoint's key. Optional — the classifier's
+  // default base_url is a local, unauthenticated Ollama, so resolveApiKey
+  // falls back to a harmless placeholder when this is unset. Set it if
+  // base_url points somewhere that actually checks auth (e.g. ollama.com).
+  api_key_secret?: string;
 }
 
 export interface CortexConfig {
@@ -21,8 +26,11 @@ export interface CortexConfig {
   auth?: { session_ttl_minutes?: number; default_mode?: "basic" | "ask" | "dangerous" };
   // [providers.<id>] tables — see models/registry.ts. base config.toml
   // ships "ollama-cloud" as the only entry; data/config.toml can add more
-  // or override it via routes/settings.ts's PATCH /providers.
-  providers?: Record<string, { base_url: string; label?: string }>;
+  // or override it via routes/settings.ts's PUT /providers/:id. Each
+  // provider names its OWN vault secret (api_key_secret) — providers are
+  // not special-cased against each other, but they also don't share one
+  // credential, since two providers' keys are never interchangeable.
+  providers?: Record<string, { base_url: string; label?: string; api_key_secret?: string }>;
   [section: string]: unknown;
 }
 

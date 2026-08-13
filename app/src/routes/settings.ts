@@ -13,14 +13,21 @@ settingsRoutes.get("/providers", async (c) => c.json({ providers: await listProv
 // directly from data/config.toml if one needs to go away.
 settingsRoutes.put("/providers/:id", async (c) => {
   const id = c.req.param("id");
-  const body = await c.req.json<{ base_url?: string; label?: string }>();
+  const body = await c.req.json<{ base_url?: string; label?: string; api_key_secret?: string }>();
   if (!body.base_url) return c.json({ error: "base_url required" }, 400);
   try {
     new URL(body.base_url);
   } catch {
     return c.json({ error: "base_url must be a valid URL" }, 400);
   }
-  await updateConfigOverride({ providers: { [id]: { base_url: body.base_url, label: body.label } } });
+  // Required, not just optional metadata — resolveModel refuses to call a
+  // provider with no api_key_secret configured (see models/registry.ts).
+  // Providers don't share a credential, so there's no sane default to fall
+  // back to here the way there is for the classifier's optional one.
+  if (!body.api_key_secret?.trim()) return c.json({ error: "api_key_secret required" }, 400);
+  await updateConfigOverride({
+    providers: { [id]: { base_url: body.base_url, label: body.label, api_key_secret: body.api_key_secret.trim() } },
+  });
   return c.json({ providers: await listProviders() });
 });
 

@@ -14,7 +14,7 @@ cp .env.example .env
 docker compose up -d
 ```
 
-Open http://localhost:18791 and log in with the generated password (`docker compose logs app 2>&1 | grep "generated one"`; changeable later from Settings). Then add your provider's API key under **Vault** as `LLM_API_KEY` — the agent reads it from there at call time, not from `.env`. (Ollama Cloud is the default provider, but isn't special-cased — any OpenAI-compatible endpoint works the same way.)
+Open http://localhost:18791 and log in with the generated password (`docker compose logs app 2>&1 | grep "generated one"`; changeable later from Settings). Then add your provider's API key under **Vault**, under the key name that provider's Settings entry specifies (the default Ollama Cloud provider uses `LLM_API_KEY`) — the agent reads it from there at call time, not from `.env`. Ollama Cloud isn't special-cased; any OpenAI-compatible endpoint works the same way, each with its own key name (see **Settings** → Providers).
 
 ## Modes
 

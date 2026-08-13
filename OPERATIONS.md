@@ -27,7 +27,7 @@ Everything else (LLM API key, model, scheduler jobs) is set from the web UI afte
 
 - **Settings → mode**: per-session basic/ask/dangerous (see README.md's mode table)
 - **Settings → providers**: available model providers
-- **Vault**: stored secrets (`LLM_API_KEY` and anything a skill later requests) — key names only are ever shown; values never round-trip back to the browser
+- **Vault**: stored secrets (each provider's own API key — `LLM_API_KEY` by default for Ollama Cloud, see Settings → Providers for others — plus anything a skill later requests) — key names only are ever shown; values never round-trip back to the browser
 - **Skills**: review/approve/reject proposed skills
 - **Schedule**: cron jobs
 
