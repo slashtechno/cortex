@@ -1,22 +1,35 @@
-import { Outlet, Scripts, ScrollRestoration } from "react-router";
+import type { ReactNode } from "react";
+import { Links, Meta, Outlet, Scripts, ScrollRestoration } from "react-router";
 import { AuthGate } from "./components/AuthGate.tsx";
 import "./app.css";
 
-export default function Root() {
+// <Links/> is what actually injects the collected stylesheet <link> tags
+// (from this file's `import "./app.css"` and any route's `links()` export)
+// into the built HTML — the import alone only makes Vite bundle the CSS,
+// it doesn't wire up a tag to load it.
+export function Layout({ children }: { children: ReactNode }) {
   return (
     <html lang="en">
       <head>
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <title>Cortex</title>
+        <Meta />
+        <Links />
       </head>
       <body className="bg-background text-foreground antialiased">
-        <AuthGate>
-          <Outlet />
-        </AuthGate>
+        {children}
         <ScrollRestoration />
         <Scripts />
       </body>
     </html>
+  );
+}
+
+export default function Root() {
+  return (
+    <AuthGate>
+      <Outlet />
+    </AuthGate>
   );
 }

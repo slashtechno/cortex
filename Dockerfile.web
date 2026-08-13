@@ -1,3 +1,4 @@
+# syntax=docker/dockerfile:1
 # web — static SPA build served by Caddy, which also reverse-proxies /api/*
 # to `app`. Deliberately its own container, not folded into `app`'s Hono
 # server (keeps API and static serving decoupled) — but Caddy, not a custom
@@ -11,7 +12,8 @@ COPY app/package.json app/
 COPY exec/package.json exec/
 COPY web/package.json web/
 COPY shared/package.json shared/
-RUN bun install --frozen-lockfile || bun install
+RUN --mount=type=cache,target=/root/.bun/install/cache \
+    bun install --frozen-lockfile || bun install
 
 COPY shared shared
 COPY web web

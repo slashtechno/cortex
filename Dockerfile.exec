@@ -1,3 +1,4 @@
+# syntax=docker/dockerfile:1
 # exec — root, unrestricted internet, zero secrets, workspace-only mount.
 # Accepted trade: no network-level egress guard here (see
 # claude-plans/wise-napping-island.md) — safe specifically because this
@@ -11,7 +12,8 @@ COPY app/package.json app/
 COPY exec/package.json exec/
 COPY web/package.json web/
 COPY shared/package.json shared/
-RUN bun install --frozen-lockfile || bun install
+RUN --mount=type=cache,target=/root/.bun/install/cache \
+    bun install --frozen-lockfile || bun install
 
 COPY exec exec
 

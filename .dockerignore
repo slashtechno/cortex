@@ -1,0 +1,21 @@
+# Applies to every Dockerfile's build context (all COPY/build invocations
+# run from the repo root) — without this, every build sends node_modules,
+# data/ (438MB: the real vault, DB, and checkpoints), and .git as part of
+# the context on every single build, even for a one-line source change.
+node_modules
+**/node_modules
+
+data/
+web/build/
+.git/
+
+*.log
+.DS_Store
+.env
+.env.*
+!.env.example
+
+app/test/
+exec/test/
+claude-plans/
+.claude/
