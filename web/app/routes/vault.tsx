@@ -33,6 +33,10 @@ export default function Vault() {
         Secret values are never shown here or sent to this page — only key names. Values are
         decrypted only inside the app process for skill/model use.
       </p>
+      <p className="mb-6 text-sm text-muted-foreground">
+        Your model provider's API key goes under <code className="text-xs">LLM_API_KEY</code> —
+        used for whichever provider is configured in Settings, Ollama Cloud included.
+      </p>
 
       <section className="mb-6">
         <h2 className="mb-1 text-sm font-semibold">Stored keys</h2>

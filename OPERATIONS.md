@@ -11,7 +11,7 @@ Configuration, updating, and backup/restore for the TypeScript/Bun stack. See [R
 | `CORTEX_COOKIE_SECURE` | No | Set to `1` once served over HTTPS — see below. |
 | `CORTEX_TRUST_PROXY` | No | Set to `1` only when a trusted reverse proxy sits in front of `app` and sets `X-Forwarded-For` itself (already set for `app` in `docker-compose.yml`, since `web`'s Caddy is that proxy). Without it, login rate limiting uses the real TCP connection instead of a header a client could otherwise spoof to dodge the limit entirely. |
 
-Everything else (Ollama token, model, scheduler jobs) is set from the web UI after first boot.
+Everything else (LLM API key, model, scheduler jobs) is set from the web UI after first boot.
 
 **Login password**: random on first boot (`docker compose logs app`), changeable anytime from Settings — that's the normal path. `CORTEX_PASSWORD_OVERRIDE` forces this password on *every* startup instead, silently undoing UI changes each restart — for scripted deploys, not everyday use. A one-time alternative: add `"password": "..."` directly to `data/auth.json` and restart — hashed and deleted on that boot, doesn't keep re-applying.
 
@@ -27,7 +27,7 @@ Everything else (Ollama token, model, scheduler jobs) is set from the web UI aft
 
 - **Settings → mode**: per-session basic/ask/dangerous (see README.md's mode table)
 - **Settings → providers**: available model providers
-- **Vault**: stored secrets (`OLLAMA_TOKEN` and anything a skill later requests) — key names only are ever shown; values never round-trip back to the browser
+- **Vault**: stored secrets (`LLM_API_KEY` and anything a skill later requests) — key names only are ever shown; values never round-trip back to the browser
 - **Skills**: review/approve/reject proposed skills
 - **Schedule**: cron jobs
 
