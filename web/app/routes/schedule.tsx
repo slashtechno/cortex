@@ -61,6 +61,10 @@ export default function Schedule() {
       <div className="mb-6 flex max-w-md flex-col gap-2">
         <Input placeholder="Name (e.g. morning-news)" value={name} onChange={(e) => setName(e.target.value)} />
         <Input placeholder="Cron (e.g. 0 8 * * *)" value={cron} onChange={(e) => setCron(e.target.value)} />
+        <p className="text-xs text-muted-foreground">
+          Standard 5-field cron (minute hour day month weekday), evaluated in the server's clock —
+          UTC in the default Docker setup, not your browser's local time.
+        </p>
         <Input placeholder="Goal / prompt" value={goal} onChange={(e) => setGoal(e.target.value)} />
         <Button onClick={createJob} className="self-start">
           Create job

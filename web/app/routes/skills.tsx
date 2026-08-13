@@ -54,6 +54,12 @@ export default function Skills() {
   return (
     <PageShell>
       <PageTitle>Skills</PageTitle>
+      <p className="mb-3 text-sm text-muted-foreground">
+        Agent-authored tools land here as <code className="text-xs">proposed</code> for review before
+        they can run. Approving hashes the skill's files — any later change to an approved skill's
+        files fails that integrity check at load time. Required secrets (if any) still need setting
+        under <code className="text-xs">Vault</code>.
+      </p>
       <Table>
         <THead>
           <TR>
