@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { Links, Meta, Outlet, Scripts, ScrollRestoration } from "react-router";
 import { AuthGate } from "./components/AuthGate.tsx";
 import "./app.css";
@@ -14,6 +14,13 @@ export function Layout({ children }: { children: ReactNode }) {
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <title>Cortex</title>
+        {/* vite-plugin-pwa's injectRegister:"auto" only patches an HTML file
+            Vite itself transforms — react-router build generates index.html
+            through its own SPA-mode step (same reason <Links/> above has to
+            be explicit), so the manifest link and SW registration below are
+            wired by hand instead of relying on that auto-injection. */}
+        <link rel="manifest" href="/manifest.webmanifest" />
+        <meta name="theme-color" content="#0d1117" />
         <Meta />
         <Links />
       </head>
@@ -27,6 +34,10 @@ export function Layout({ children }: { children: ReactNode }) {
 }
 
 export default function Root() {
+  useEffect(() => {
+    import("virtual:pwa-register").then(({ registerSW }) => registerSW({ immediate: true }));
+  }, []);
+
   return (
     <AuthGate>
       <Outlet />
