@@ -49,6 +49,10 @@ services:
       CORTEX_CONFIG_OVERRIDE_PATH: /repo/data/config.toml
       CORTEX_SKILLS_PROPOSED_DIR: /repo/data/skills-proposed
       CORTEX_SKILLS_ACTIVE_DIR: /repo/data/skills
+      # /repo/data/workspace, not /repo/data (see the ts_workspace mount
+      # below) — the SAME volume exec sees at /workspace, so an uploaded
+      # file (attachments/attachments.ts) is visible to both containers.
+      CORTEX_WORKSPACE_PATH: /repo/data/workspace
       EXEC_URL: http://exec:8104
       # Passed as a single explicit var (not the .env bind-mount above) so
       # `exec` — see below — only ever receives this one value, never

@@ -7,6 +7,11 @@
 FROM oven/bun:1 AS base
 WORKDIR /repo
 
+# poppler-utils: pdftotext, run here (not a new Node/Bun dependency) for
+# app/src/attachments/pdf.ts's PDF-attachment text extraction.
+RUN apt-get update && apt-get install -y --no-install-recommends poppler-utils \
+    && rm -rf /var/lib/apt/lists/*
+
 COPY package.json bun.lock* ./
 COPY app/package.json app/
 COPY exec/package.json exec/

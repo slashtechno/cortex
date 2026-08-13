@@ -1,4 +1,6 @@
 import { Hono } from "hono";
+import { readFile } from "node:fs/promises";
+import { join, sep, normalize } from "node:path";
 import { createSession, listSessions, getSession, setTitleIfUnset } from "../db/sessions.ts";
 import { appendEvent } from "../db/events.ts";
 import { startRun } from "../run/startRun.ts";
@@ -7,6 +9,10 @@ import { requestStop } from "../run/abort.ts";
 import { checkPermission } from "../permissions/modes.ts";
 import { loadAllApprovedSkills } from "../skills/registry.ts";
 import { loadConfig } from "../config/load.ts";
+import { saveUpload, listPending, removePending, popPending, classify } from "../attachments/attachments.ts";
+import { supportsVision } from "../models/capabilities.ts";
+
+const WORKSPACE_PATH = process.env.CORTEX_WORKSPACE_PATH ?? "data/workspace";
 
 export const chatRoutes = new Hono();
 
@@ -35,6 +41,59 @@ chatRoutes.post("/sessions", async (c) => {
   return c.json(session);
 });
 
+// Attach a file to the message about to be sent. Runs in every mode tier
+// the same way — see attachments.ts's module docstring for why this isn't
+// gated behind any tool-permission tier (it's the human attaching a file,
+// not the agent choosing to write one).
+chatRoutes.post("/sessions/:id/upload", async (c) => {
+  const id = c.req.param("id");
+  const session = getSession(id);
+  if (!session) return c.notFound();
+
+  const body = await c.req.parseBody();
+  const file = body.file;
+  if (!(file instanceof File)) return c.json({ error: "file required" }, 400);
+
+  // Server-side defense in depth for images — the composer already disables
+  // image attach for non-vision models, but paste/drop can bypass a
+  // client-side-only check.
+  if (classify(file.name) === "image" && !supportsVision(session.model)) {
+    return c.json({ error: `"${file.name}" can't be attached — the current model doesn't support images.` }, 400);
+  }
+
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  try {
+    const meta = await saveUpload(id, file.name, bytes);
+    return c.json(meta);
+  } catch (err) {
+    return c.json({ error: err instanceof Error ? err.message : String(err) }, 400);
+  }
+});
+
+chatRoutes.get("/sessions/:id/upload", (c) => c.json(listPending(c.req.param("id"))));
+
+chatRoutes.delete("/sessions/:id/upload/:attachmentId", async (c) => {
+  await removePending(c.req.param("id"), c.req.param("attachmentId"));
+  return c.json({ ok: true });
+});
+
+// Serves a previously-uploaded file's bytes back (thumbnails in chat
+// history, or opening a non-previewable attachment). Scoped to exactly the
+// uploads/ subtree — this is NOT a general workspace file browser, and
+// normalize() + a prefix check block ".." escaping past it.
+chatRoutes.get("/attachments/:path{.+}", async (c) => {
+  const relPath = normalize(c.req.param("path") ?? "");
+  const uploadsRoot = join(WORKSPACE_PATH, "uploads") + sep;
+  const absPath = join(WORKSPACE_PATH, relPath);
+  if (!absPath.startsWith(uploadsRoot)) return c.notFound();
+  try {
+    const bytes = await readFile(absPath);
+    return new Response(bytes);
+  } catch {
+    return c.notFound();
+  }
+});
+
 // Send a message and kick off a run. Returns immediately (202) — the caller
 // observes progress via the SSE stream, never this response body. If a run
 // is already active for this session, the message is just appended as a
@@ -44,7 +103,14 @@ chatRoutes.post("/sessions/:id/messages", async (c) => {
   const session = getSession(id);
   if (!session) return c.notFound();
   const { text } = await c.req.json<{ text?: string }>();
-  if (typeof text !== "string" || !text) return c.json({ error: "text is required" }, 400);
+
+  // An attachment-only send with no caption is a normal thing to want
+  // ("look at this") — only reject a truly empty send.
+  const attachments = popPending(id);
+  if ((typeof text !== "string" || !text.trim()) && attachments.length === 0) {
+    return c.json({ error: "text or an attachment is required" }, 400);
+  }
+  const messageText = typeof text === "string" ? text : "";
 
   if (session.status === "WAITING_FOR_CONFIRMATION") {
     // Don't call startRun() here — it would force status back to RUNNING out
@@ -54,8 +120,10 @@ chatRoutes.post("/sessions/:id/messages", async (c) => {
     return c.json({ error: "session is awaiting approval; resolve it before sending a new message" }, 409);
   }
 
-  appendEvent(id, { type: "user.message", text });
-  setTitleIfUnset(id, text);
+  appendEvent(id, { type: "user.message", text: messageText, attachments: attachments.length ? attachments : undefined });
+  // An attachment-only send needs something other than an empty string to
+  // title the session — filenames are the only signal available.
+  setTitleIfUnset(id, messageText.trim() || attachments.map((a) => a.filename).join(", "));
 
   if (session.status === "RUNNING") {
     return c.json({ queued: true }, 202); // steering — picked up at the next step boundary

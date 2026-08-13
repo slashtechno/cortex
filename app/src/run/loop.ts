@@ -41,6 +41,7 @@ function toAiSdkTools(tools: ToolDef[]): ToolSet {
 
 export interface RunLoopOptions {
   model: LanguageModel;
+  modelId: string;
   tools: ToolDef[];
   signal: AbortSignal;
   checkPermission?: PermissionCheck;
@@ -60,7 +61,7 @@ export async function runLoop(sessionId: string, opts: RunLoopOptions): Promise<
       return;
     }
 
-    const messages = buildMessages(sessionId);
+    const messages = await buildMessages(sessionId, opts.modelId);
     const result = streamText({
       model: opts.model,
       messages,

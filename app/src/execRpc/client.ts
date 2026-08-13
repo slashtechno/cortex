@@ -1,4 +1,12 @@
-const EXEC_URL = process.env.EXEC_URL ?? "http://exec:8104";
+// Read lazily (not at module top level), same reasoning as authHeader()
+// below: whichever test file's import graph reaches this module FIRST would
+// otherwise pin its process.env.EXEC_URL for every later file that imports
+// it too (see app/test/setup.ts's header comment) — exec-rpc.test.ts sets
+// its own EXEC_URL before calling in, so a module-load-time read can miss it
+// entirely when another file imports this module first.
+function execUrl(): string {
+  return process.env.EXEC_URL ?? "http://exec:8104";
+}
 
 // exec accepts arbitrary shell commands from whoever can reach it — this
 // authenticates app as the only legitimate caller. Read lazily (not at
@@ -25,7 +33,7 @@ export async function* runInExec(
   command: string[],
   opts: { cwd?: string; signal?: AbortSignal } = {}
 ): AsyncGenerator<ExecChunk | ExecExit> {
-  const res = await fetch(`${EXEC_URL}/run`, {
+  const res = await fetch(`${execUrl()}/run`, {
     method: "POST",
     headers: { "Content-Type": "application/json", ...authHeader() },
     body: JSON.stringify({ command, cwd: opts.cwd }),
@@ -56,7 +64,7 @@ export async function spawnInExec(
   command: string[],
   opts: { cwd?: string } = {}
 ): Promise<{ id: string; pid: number }> {
-  const res = await fetch(`${EXEC_URL}/spawn`, {
+  const res = await fetch(`${execUrl()}/spawn`, {
     method: "POST",
     headers: { "Content-Type": "application/json", ...authHeader() },
     body: JSON.stringify({ command, cwd: opts.cwd }),

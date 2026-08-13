@@ -1,12 +1,22 @@
 import { cn } from "../lib/cn.ts";
 
+const API_URL = import.meta.env.VITE_API_URL ?? "";
+
+export interface BubbleAttachment {
+  filename: string;
+  relPath: string;
+  kind: "image" | "pdf" | "text" | "other";
+  size: number;
+}
+
 export interface Bubble {
   role: "user" | "assistant";
   text: string;
   streaming?: boolean;
+  attachments?: BubbleAttachment[];
 }
 
-export function MessageBubble({ role, text, streaming }: Bubble) {
+export function MessageBubble({ role, text, streaming, attachments }: Bubble) {
   return (
     <div
       className={cn(
@@ -16,6 +26,27 @@ export function MessageBubble({ role, text, streaming }: Bubble) {
       )}
     >
       {text}
+      {attachments && attachments.length > 0 && (
+        <div className="mt-2 flex flex-wrap gap-2">
+          {attachments.map((a) =>
+            a.kind === "image" ? (
+              <img
+                key={a.relPath}
+                src={`${API_URL}/api/attachments/${a.relPath}`}
+                alt={a.filename}
+                className="h-24 w-24 rounded-md border border-border object-cover"
+              />
+            ) : (
+              <span
+                key={a.relPath}
+                className="rounded-md border border-border bg-background/50 px-2 py-1 text-xs text-muted-foreground"
+              >
+                {a.filename}
+              </span>
+            )
+          )}
+        </div>
+      )}
     </div>
   );
 }

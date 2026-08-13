@@ -28,8 +28,25 @@ export type RunTrigger = z.infer<typeof RunTrigger>;
 const base = <T extends z.ZodRawShape>(type: string, shape: T) =>
   z.object({ type: z.literal(type), ...shape });
 
+export const AttachmentKind = z.enum(["image", "pdf", "text", "other"]);
+export type AttachmentKind = z.infer<typeof AttachmentKind>;
+
+// Just enough to re-derive the model content block at replay time (see
+// app/src/run/messages.ts) — never the file's bytes. relPath is workspace-
+// relative (shared volume, see app/src/attachments/attachments.ts).
+export const AttachmentMeta = z.object({
+  filename: z.string(),
+  relPath: z.string(),
+  kind: AttachmentKind,
+  size: z.number(),
+});
+export type AttachmentMeta = z.infer<typeof AttachmentMeta>;
+
 export const UserMessageEvent = base("user.message", {
   text: z.string(),
+  // Optional: absent on every user.message recorded before this field
+  // existed, and on messages sent with no attachment.
+  attachments: z.array(AttachmentMeta).optional(),
 });
 
 export const AssistantDeltaEvent = base("assistant.delta", {
