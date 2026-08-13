@@ -13,16 +13,99 @@ const MODES = [
 ] as const;
 
 export default function Settings() {
-  const [searchParams] = useSearchParams();
-  const sessionId = searchParams.get("session");
   const [providers, setProviders] = useState<string[]>([]);
-  const [mode, setMode] = useState<string>("basic");
-  const [status, setStatus] = useState<string>("");
-  const [error, setError] = useState<string>("");
 
   useEffect(() => {
     api.providers.$get().then(async (r) => setProviders((await r.json()).providers));
   }, []);
+
+  return (
+    <PageShell>
+      <PageTitle>Settings</PageTitle>
+
+      <DefaultModeSection />
+      <SessionModeSection />
+
+      <section className="mb-6">
+        <h2 className="mb-1 text-sm font-semibold">Providers</h2>
+        <ul className="text-sm text-muted-foreground">
+          {providers.map((p) => (
+            <li key={p}>{p}</li>
+          ))}
+        </ul>
+      </section>
+
+      <TotpSection />
+    </PageShell>
+  );
+}
+
+// Applies to every NEW session (chat, scheduled, heartbeat) — see
+// config/load.ts's default_mode and routes/chat.ts's session-create.
+// Independent of any open chat session, so it's usable from a cold /settings
+// visit, not gated behind having clicked into a chat first.
+function DefaultModeSection() {
+  const [mode, setMode] = useState<string | null>(null);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    api.config.$get().then(async (r) => setMode((await r.json()).auth?.default_mode ?? "basic"));
+  }, []);
+
+  async function changeDefault(next: string) {
+    setError("");
+    const res = await api.config.$patch({
+      json: { default_mode: next as "basic" | "ask" | "dangerous" },
+    });
+    if (res.ok) {
+      setMode((await res.json()).auth?.default_mode ?? next);
+    } else {
+      const body = await res.json();
+      setError(body.error ?? "failed to change default mode");
+    }
+  }
+
+  return (
+    <section className="mb-6">
+      <h2 className="mb-1 text-sm font-semibold">Default mode</h2>
+      <p className="mb-2 text-xs text-muted-foreground">Applied to every new session — chat, scheduled, or heartbeat.</p>
+      <div className="mb-3 flex gap-2">
+        {MODES.map((m) => (
+          <Button
+            key={m.id}
+            disabled={mode === null}
+            variant={mode === m.id ? "default" : "outline"}
+            size="sm"
+            onClick={() => changeDefault(m.id)}
+            title={m.hint}
+          >
+            {m.label}
+          </Button>
+        ))}
+      </div>
+      {error && <p className={cn("text-sm text-destructive")}>{error}</p>}
+    </section>
+  );
+}
+
+// Overrides the mode for one already-running/open session — only meaningful
+// with a session open, unlike the default above.
+function SessionModeSection() {
+  const [searchParams] = useSearchParams();
+  const sessionId = searchParams.get("session");
+  const [mode, setMode] = useState<string | null>(null);
+  const [status, setStatus] = useState<string>("");
+  const [error, setError] = useState<string>("");
+
+  useEffect(() => {
+    if (!sessionId) return;
+    api.sessions[":id"].$get({ param: { id: sessionId } }).then(async (r) => {
+      if (!r.ok) return;
+      const session = await r.json();
+      setMode(session.mode);
+      setStatus(session.status);
+    });
+  }, [sessionId]);
 
   async function changeMode(next: string) {
     if (!sessionId) return;
@@ -42,45 +125,34 @@ export default function Settings() {
   }
 
   return (
-    <PageShell>
-      <PageTitle>Settings</PageTitle>
-      {!sessionId && <p className="text-sm text-muted-foreground">Open a chat session first to change its settings.</p>}
-
-      <section className="mb-6">
-        <h2 className="mb-1 text-sm font-semibold">Mode</h2>
-        <div className="mb-3 flex gap-2">
-          {MODES.map((m) => (
-            <Button
-              key={m.id}
-              disabled={!sessionId}
-              variant={mode === m.id ? "default" : "outline"}
-              size="sm"
-              onClick={() => changeMode(m.id)}
-              title={m.hint}
-            >
-              {m.label}
-            </Button>
-          ))}
-        </div>
-        {status && (
-          <div className="flex items-center gap-2 text-xs text-muted-foreground">
-            current session status <StatusBadge status={status} />
+    <section className="mb-6">
+      <h2 className="mb-1 text-sm font-semibold">Current session mode</h2>
+      {!sessionId && <p className="text-sm text-muted-foreground">Open a chat session first to override its mode.</p>}
+      {sessionId && (
+        <>
+          <div className="mb-3 flex gap-2">
+            {MODES.map((m) => (
+              <Button
+                key={m.id}
+                disabled={mode === null}
+                variant={mode === m.id ? "default" : "outline"}
+                size="sm"
+                onClick={() => changeMode(m.id)}
+                title={m.hint}
+              >
+                {m.label}
+              </Button>
+            ))}
           </div>
-        )}
-        {error && <p className={cn("text-sm text-destructive")}>{error}</p>}
-      </section>
-
-      <section className="mb-6">
-        <h2 className="mb-1 text-sm font-semibold">Providers</h2>
-        <ul className="text-sm text-muted-foreground">
-          {providers.map((p) => (
-            <li key={p}>{p}</li>
-          ))}
-        </ul>
-      </section>
-
-      <TotpSection />
-    </PageShell>
+          {status && (
+            <div className="flex items-center gap-2 text-xs text-muted-foreground">
+              current session status <StatusBadge status={status} />
+            </div>
+          )}
+        </>
+      )}
+      {error && <p className={cn("text-sm text-destructive")}>{error}</p>}
+    </section>
   );
 }
 

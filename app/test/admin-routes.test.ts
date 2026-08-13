@@ -41,10 +41,12 @@ test("settings: create a session and patch its mode", async () => {
   const providers = await (await authedFetch("/api/providers")).json();
   expect(providers.providers).toContain("ollama-cloud");
 
+  // Explicit mode so this doesn't depend on data/config.toml's real
+  // auth.default_mode (the repo's actual runtime override, not test-isolated).
   const sessionRes = await authedFetch("/api/sessions", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: "{}",
+    body: JSON.stringify({ mode: "basic" }),
   });
   const session = await sessionRes.json();
   expect(session.mode).toBe("basic");

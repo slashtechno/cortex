@@ -22,8 +22,9 @@ async function fireHeartbeat(opts: { tools: ToolDef[]; checkPermission?: Permiss
   const cfg = await loadConfig();
   const provider = cfg.model?.provider ?? "ollama-cloud";
   const model = cfg.model?.name ?? "deepseek-v4-flash";
+  const mode = cfg.auth?.default_mode ?? "basic";
 
-  const session = createSession({ provider, model, trigger: "heartbeat", title: "Heartbeat" });
+  const session = createSession({ provider, model, mode, trigger: "heartbeat", title: "Heartbeat" });
   appendEvent(session.id, { type: "user.message", text: goal });
   await startRun(session.id, opts);
 }

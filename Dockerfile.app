@@ -18,6 +18,7 @@ RUN --mount=type=cache,target=/root/.bun/install/cache \
 
 COPY shared shared
 COPY app app
+COPY config.toml .
 
 WORKDIR /repo/app
 EXPOSE 8102

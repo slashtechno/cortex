@@ -30,9 +30,25 @@ services:
     volumes:
       - ./data:/repo/data
       - ts_workspace:/repo/data/workspace
-      - ./.env:/repo/.env:ro
+      # CMD runs from /repo/app (Dockerfile.app's WORKDIR), and Bun only
+      # auto-loads .env from its cwd — not parent directories — so this has
+      # to land at /repo/app/.env, not /repo/.env, or CORTEX_VAULT_PASSWORD/
+      # CORTEX_PASSWORD_OVERRIDE are silently never read.
+      - ./.env:/repo/app/.env:ro
     environment:
+      # Every one of these defaults to a `data/`-relative path (see
+      # auth/store.ts, vault/vault.ts, config/load.ts, skills/*.ts) which
+      # resolves against cwd — /repo/app, not the ./data bind mount above.
+      # Left unset, auth.json/vault.json.enc/config.toml overrides/proposed
+      # skills all get silently written into the container's ephemeral
+      # layer instead of the persisted volume, and vanish on every restart.
       CORTEX_DB_PATH: /repo/data/cortex.db
+      CORTEX_AUTH_PATH: /repo/data/auth.json
+      CORTEX_VAULT_PATH: /repo/data/vault.json.enc
+      CORTEX_CONFIG_PATH: /repo/config.toml
+      CORTEX_CONFIG_OVERRIDE_PATH: /repo/data/config.toml
+      CORTEX_SKILLS_PROPOSED_DIR: /repo/data/skills-proposed
+      CORTEX_SKILLS_ACTIVE_DIR: /repo/data/skills
       EXEC_URL: http://exec:8104
       # Passed as a single explicit var (not the .env bind-mount above) so
       # `exec` — see below — only ever receives this one value, never

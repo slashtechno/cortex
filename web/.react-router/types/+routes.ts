@@ -29,7 +29,7 @@ type Pages = {
 };
 
 type RouteFiles = {
-  "root.tsx": {
+  "root.js": {
     id: "root";
     page: "/" | "/settings" | "/skills" | "/schedule" | "/vault";
   };
@@ -56,7 +56,7 @@ type RouteFiles = {
 };
 
 type RouteModules = {
-  "root": typeof import("./app/root.tsx");
+  "root": typeof import("./app/root.js");
   "routes/chat": typeof import("./app/routes/chat.tsx");
   "routes/settings": typeof import("./app/routes/settings.tsx");
   "routes/skills": typeof import("./app/routes/skills.tsx");

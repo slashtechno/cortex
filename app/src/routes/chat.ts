@@ -20,12 +20,17 @@ async function currentTools() {
 
 chatRoutes.get("/sessions", (c) => c.json(listSessions()));
 
+chatRoutes.get("/sessions/:id", (c) => {
+  const session = getSession(c.req.param("id"));
+  return session ? c.json(session) : c.notFound();
+});
+
 chatRoutes.post("/sessions", async (c) => {
   const body = await c.req.json().catch(() => ({}));
   const cfg = await loadConfig();
   const provider = body.provider ?? cfg.model?.provider ?? "ollama-cloud";
   const model = body.model ?? cfg.model?.name ?? "deepseek-v4-flash";
-  const mode = body.mode ?? cfg.default_mode ?? "basic";
+  const mode = body.mode ?? cfg.auth?.default_mode ?? "basic";
   const session = createSession({ provider, model, mode, trigger: "chat", title: body.title });
   return c.json(session);
 });

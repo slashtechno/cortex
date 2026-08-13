@@ -11,8 +11,9 @@ async function runJob(job: Job, opts: { tools: ToolDef[]; checkPermission?: Perm
   const cfg = await loadConfig();
   const provider = job.provider ?? cfg.model?.provider ?? "ollama-cloud";
   const model = job.model ?? cfg.model?.name ?? "deepseek-v4-flash";
+  const mode = cfg.auth?.default_mode ?? "basic";
 
-  const session = createSession({ provider, model, trigger: "scheduled", title: job.name });
+  const session = createSession({ provider, model, mode, trigger: "scheduled", title: job.name });
   appendEvent(session.id, { type: "user.message", text: job.goal });
   markRun(job.id);
   await startRun(session.id, opts);
