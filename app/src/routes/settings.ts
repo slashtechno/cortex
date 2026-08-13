@@ -1,11 +1,38 @@
 import { Hono } from "hono";
 import { getSession, updateSessionSettings } from "../db/sessions.ts";
 import { listProviders } from "../models/registry.ts";
-import { loadConfig, updateConfigOverride } from "../config/load.ts";
+import { loadConfig, updateConfigOverride, deleteConfigOverrideKey } from "../config/load.ts";
 
 export const settingsRoutes = new Hono();
 
-settingsRoutes.get("/providers", (c) => c.json({ providers: listProviders() }));
+settingsRoutes.get("/providers", async (c) => c.json({ providers: await listProviders() }));
+
+// Add or edit one provider entry — id doubles as the config.toml table key,
+// so this both creates a new provider and edits an existing one (same id
+// overwrites). No delete endpoint yet; remove the [providers.<id>] table
+// directly from data/config.toml if one needs to go away.
+settingsRoutes.put("/providers/:id", async (c) => {
+  const id = c.req.param("id");
+  const body = await c.req.json<{ base_url?: string; label?: string }>();
+  if (!body.base_url) return c.json({ error: "base_url required" }, 400);
+  try {
+    new URL(body.base_url);
+  } catch {
+    return c.json({ error: "base_url must be a valid URL" }, 400);
+  }
+  await updateConfigOverride({ providers: { [id]: { base_url: body.base_url, label: body.label } } });
+  return c.json({ providers: await listProviders() });
+});
+
+// Only removes providers added/overridden in data/config.toml — a provider
+// that only exists in the base config.toml (e.g. the shipped "ollama-cloud"
+// default) has nothing to delete there, so this 404s for it instead of
+// silently no-op'ing.
+settingsRoutes.delete("/providers/:id", async (c) => {
+  const removed = await deleteConfigOverrideKey("providers", c.req.param("id"));
+  if (!removed) return c.json({ error: "not found in data/config.toml overrides" }, 404);
+  return c.json({ providers: await listProviders() });
+});
 
 settingsRoutes.get("/config", async (c) => c.json(await loadConfig()));
 

@@ -19,6 +19,10 @@ export interface CortexConfig {
   // Lives under the [auth] table in config.toml/data/config.toml (see the
   // comment above default_mode there) — not a top-level key.
   auth?: { session_ttl_minutes?: number; default_mode?: "basic" | "ask" | "dangerous" };
+  // [providers.<id>] tables — see models/registry.ts. base config.toml
+  // ships "ollama-cloud" as the only entry; data/config.toml can add more
+  // or override it via routes/settings.ts's PATCH /providers.
+  providers?: Record<string, { base_url: string; label?: string }>;
   [section: string]: unknown;
 }
 
@@ -77,4 +81,26 @@ export async function updateConfigOverride(patch: Record<string, unknown>): Prom
 
   cached = null; // next loadConfig() re-reads and re-merges with the base file
   return loadConfig();
+}
+
+// Removes one key from a section of the override file only (e.g. one
+// [providers.<id>] table). Returns false without writing if the key isn't
+// present in the override — callers use that to distinguish "removed" from
+// "this key only exists in the base config.toml and can't be deleted here".
+export async function deleteConfigOverrideKey(section: string, key: string): Promise<boolean> {
+  const existing = await readTomlIfExists(OVERRIDE_CONFIG_PATH);
+  const sectionValue = existing[section];
+  if (typeof sectionValue !== "object" || sectionValue === null || !(key in sectionValue)) {
+    return false;
+  }
+  const { [key]: _removed, ...rest } = sectionValue as Record<string, unknown>;
+  const merged = { ...existing, [section]: rest };
+
+  await mkdir(dirname(OVERRIDE_CONFIG_PATH), { recursive: true });
+  const tmp = `${OVERRIDE_CONFIG_PATH}.tmp`;
+  await writeFile(tmp, stringify(merged));
+  await rename(tmp, OVERRIDE_CONFIG_PATH);
+
+  cached = null;
+  return true;
 }

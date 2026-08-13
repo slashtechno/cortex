@@ -4,7 +4,6 @@
 [model]
 provider = "ollama-cloud"
 name = "deepseek-v4-flash"
-base_url = "https://ollama.com/v1"
 # Reasoning effort for thinking-capable models (off | low | medium | high | max).
 # "off" disables thinking (reasoning_effort=none + thinking.type=disabled).
 # Ignored for models that don't support reasoning.
@@ -12,6 +11,16 @@ thinking = "high"
 # Max output tokens per response. Generous headroom for reasoning + long answers;
 # the model still stops naturally. DeepSeek V4 supports up to 384K output.
 max_tokens = 65536
+
+# Every OpenAI-compatible endpoint the agent can talk to, keyed by the id
+# [model].provider (or a session's `provider` field) references. Ollama
+# Cloud isn't special-cased — it's just the one entry that ships by default;
+# add more here or in data/config.toml (see routes/settings.ts's
+# PATCH /providers, or edit either file directly). All providers share the
+# one LLM_API_KEY vault secret (see models/resolveApiKey.ts).
+[providers.ollama-cloud]
+label = "Ollama Cloud"
+base_url = "https://ollama.com/v1"
 
 [real_browser]
 # Port your host browser's remote-debugging port is bound to. Some

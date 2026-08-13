@@ -39,7 +39,7 @@ function authedFetch(path: string, init: RequestInit = {}) {
 
 test("settings: create a session and patch its mode", async () => {
   const providers = await (await authedFetch("/api/providers")).json();
-  expect(providers.providers).toContain("ollama-cloud");
+  expect(providers.providers.map((p: { id: string }) => p.id)).toContain("ollama-cloud");
 
   // Explicit mode so this doesn't depend on data/config.toml's real
   // auth.default_mode (the repo's actual runtime override, not test-isolated).
@@ -59,6 +59,48 @@ test("settings: create a session and patch its mode", async () => {
     })
   ).json();
   expect(patched.mode).toBe("ask");
+});
+
+test("providers: add, edit, delete via data/config.toml overrides", async () => {
+  const putRes = await authedFetch("/api/providers/admin-route-test-provider", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ base_url: "https://example.test/v1", label: "Test Provider" }),
+  });
+  expect(putRes.status).toBe(200);
+  let providers = (await putRes.json()).providers;
+  expect(providers).toContainEqual({
+    id: "admin-route-test-provider",
+    base_url: "https://example.test/v1",
+    label: "Test Provider",
+  });
+
+  const editRes = await authedFetch("/api/providers/admin-route-test-provider", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ base_url: "https://example.test/v2" }),
+  });
+  providers = (await editRes.json()).providers;
+  expect(providers.find((p: any) => p.id === "admin-route-test-provider").base_url).toBe(
+    "https://example.test/v2"
+  );
+
+  const badRes = await authedFetch("/api/providers/admin-route-test-provider-2", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ base_url: "not-a-url" }),
+  });
+  expect(badRes.status).toBe(400);
+
+  // The shipped default lives only in the base config.toml, not the
+  // override — deleting it here should 404, not silently no-op.
+  const undeletableRes = await authedFetch("/api/providers/ollama-cloud", { method: "DELETE" });
+  expect(undeletableRes.status).toBe(404);
+
+  const deleteRes = await authedFetch("/api/providers/admin-route-test-provider", { method: "DELETE" });
+  expect(deleteRes.status).toBe(200);
+  providers = (await deleteRes.json()).providers;
+  expect(providers.some((p: any) => p.id === "admin-route-test-provider")).toBe(false);
 });
 
 test("skills: propose, list, read files, approve", async () => {
