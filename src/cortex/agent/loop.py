@@ -178,7 +178,10 @@ class AgentLoop:
         )
 
         # Run with streaming events to capture tool calls
-        config = {"configurable": {"thread_id": session_id, "checkpoint_ns": ""}}
+        config = {
+            "configurable": {"thread_id": session_id, "checkpoint_ns": ""},
+            "recursion_limit": 100,
+        }
 
         # Get SSE event queue for live streaming (unique per run)
         event_queue = get_event_queue(stream_id)
