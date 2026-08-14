@@ -79,6 +79,12 @@ max_tool_retries = 3
 # Bun.serve's bind address/port — PORT/HOST env vars (if set) win over
 # these, matching every other CORTEX_* setting's env-overrides-config
 # convention (see server.ts).
+#
+# Under the shipped docker-compose.yml: changing `port` here breaks the
+# stack unless web/Caddyfile's `reverse_proxy app:8102` is updated to
+# match — Caddy's proxy target is hardcoded, not config-driven. Leave this
+# at 8102 for that topology; it's only safe to change when running `app`
+# standalone (bare `bun run`, or a custom reverse-proxy setup you control).
 host = "0.0.0.0"
 port = 8102
 
