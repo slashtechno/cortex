@@ -22,7 +22,7 @@ export function Nav() {
   }
 
   return (
-    <nav className="flex items-center justify-between border-b border-border px-4 py-2">
+    <nav className="sticky top-0 z-10 flex items-center justify-between border-b border-border bg-background px-4 py-2">
       <div className="flex gap-1">
         {LINKS.map((link) => (
           <Link

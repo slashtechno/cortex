@@ -226,7 +226,16 @@ export default function Chat() {
   const [pendingAttachments, setPendingAttachments] = useState<PendingAttachment[]>([]);
   const [attachError, setAttachError] = useState("");
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const [showBrowserPanel, setShowBrowserPanel] = useState(false);
   const { session, events } = useSessionEvents(sessionId);
+
+  // Only offer the live-view toggle once this session has actually driven a
+  // browser — otherwise it's a button that opens onto nothing (agent-browser
+  // has never launched, so there'd be no page to show).
+  const hasUsedBrowser = useMemo(
+    () => events.some((e) => e.payload.type === "tool.call" && (e.payload.toolName as string)?.startsWith("browser_")),
+    [events]
+  );
 
   // No eager session creation on mount — a bare `/` visit used to POST a
   // new session immediately, so every reload of `/` (not just every
@@ -336,6 +345,15 @@ export default function Chat() {
       </div>
 
       {sessionId && session && <ChatControls sessionId={sessionId} session={session} />}
+
+      {sessionId && hasUsedBrowser && !(pendingApproval?.capability === "browser_takeover") && (
+        <div className="mb-3">
+          <Button size="sm" variant="outline" onClick={() => setShowBrowserPanel((v) => !v)}>
+            {showBrowserPanel ? "Hide browser" : "View browser"}
+          </Button>
+          {showBrowserPanel && <BrowserTakeoverPanel sessionId={sessionId} />}
+        </div>
+      )}
 
       <ChatList activeSessionId={sessionId} />
 
