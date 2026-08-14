@@ -14,9 +14,17 @@ export interface McpServerEntry {
   id: string;
   url: string;
   description?: string;
-  // Vault secret names whose values become Authorization/`X-<NAME>` headers
-  // at connect time — never stored, never sent to the UI.
+  // Vault secret names whose values are sent as headers at connect time —
+  // never stored, never sent to the UI.
   secrets?: string[];
+  // Per-secret header name override, keyed by secret name. A secret with no
+  // entry here defaults to `Authorization: Bearer <value>` — the MCP
+  // authorization spec's actual convention (OAuth 2.1 bearer tokens), and
+  // what most real servers (Notion, etc.) expect. Only set this for the
+  // minority that want something else (Exa wants `x-api-key`, for example)
+  // — the human configuring the server is the one who knows, this is never
+  // guessed from the secret's name.
+  secretHeaders?: Record<string, string>;
   enabled: boolean;
   // Fallback capability for tools this server doesn't declare readOnlyHint
   // for itself. false (needs approval) unless explicitly marked otherwise —
@@ -32,6 +40,7 @@ export async function listMcpServers(): Promise<McpServerEntry[]> {
     url: cfg.url ?? "",
     description: cfg.description,
     secrets: cfg.secrets ?? [],
+    secretHeaders: cfg.secretHeaders ?? {},
     enabled: cfg.enabled !== false,
     defaultSafe: cfg.defaultSafe === true,
   }));
@@ -39,7 +48,14 @@ export async function listMcpServers(): Promise<McpServerEntry[]> {
 
 export async function upsertMcpServer(
   id: string,
-  entry: { url: string; description?: string; secrets?: string[]; enabled?: boolean; defaultSafe?: boolean }
+  entry: {
+    url: string;
+    description?: string;
+    secrets?: string[];
+    secretHeaders?: Record<string, string>;
+    enabled?: boolean;
+    defaultSafe?: boolean;
+  }
 ): Promise<void> {
   await updateConfigOverride({
     mcp_servers: {
@@ -47,6 +63,7 @@ export async function upsertMcpServer(
         url: entry.url,
         description: entry.description,
         secrets: entry.secrets ?? [],
+        secretHeaders: entry.secretHeaders ?? {},
         enabled: entry.enabled ?? true,
         defaultSafe: entry.defaultSafe ?? false,
       },
@@ -58,20 +75,24 @@ export async function removeMcpServer(id: string): Promise<boolean> {
   return deleteConfigOverrideKey("mcp_servers", id);
 }
 
-// Resolves each declared secret name to a header. Convention: the secret
-// named "X" becomes header "Authorization: Bearer <value>" if named exactly
-// "AUTHORIZATION" or ending in "_TOKEN"/"_KEY", else "X-<NAME>: <value>" —
-// good enough for the common bearer-token case without inventing per-server
-// config just for header naming.
-async function resolveHeaders(secretNames: string[]): Promise<Record<string, string>> {
+// Resolves each declared secret name to a header — defaults to
+// `Authorization: Bearer <value>` (see McpServerEntry.secretHeaders), an
+// explicit override wins when set. Exported so routes/mcp.ts's "test
+// connection" action resolves headers exactly the same way a real run
+// would.
+export async function resolveHeaders(
+  secretNames: string[],
+  secretHeaders?: Record<string, string>
+): Promise<Record<string, string>> {
   const headers: Record<string, string> = {};
   for (const name of secretNames) {
     const value = await getVaultSecret(name);
     if (!value) continue;
-    if (/_TOKEN$|_KEY$|^AUTHORIZATION$/i.test(name)) {
-      headers.Authorization = `Bearer ${value}`;
+    const headerName = secretHeaders?.[name];
+    if (headerName) {
+      headers[headerName] = value;
     } else {
-      headers[`X-${name.replace(/_/g, "-")}`] = value;
+      headers.Authorization = `Bearer ${value}`;
     }
   }
   return headers;
@@ -81,7 +102,7 @@ async function resolveHeaders(secretNames: string[]): Promise<Record<string, str
 // one unreachable MCP server must not take down every session's tool list.
 async function loadServerTools(entry: McpServerEntry): Promise<ToolDef[]> {
   await assertSafeMcpUrl(entry.url);
-  const headers = await resolveHeaders(entry.secrets ?? []);
+  const headers = await resolveHeaders(entry.secrets ?? [], entry.secretHeaders);
   const client = await connectMcpServer({ url: entry.url, headers: Object.keys(headers).length ? headers : undefined });
   const tools = await listMcpTools(client);
   // No per-tool readOnlyHint plumbing yet (MCP SDK's tool objects don't

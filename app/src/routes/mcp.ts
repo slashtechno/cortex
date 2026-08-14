@@ -1,8 +1,7 @@
 import { Hono } from "hono";
-import { listMcpServers, upsertMcpServer, removeMcpServer } from "../mcp/registry.ts";
+import { listMcpServers, upsertMcpServer, removeMcpServer, resolveHeaders } from "../mcp/registry.ts";
 import { connectMcpServer, listMcpTools } from "../mcp/client.ts";
 import { assertSafeMcpUrl, UnsafeMcpUrlError } from "../mcp/urlSafety.ts";
-import { getVaultSecret } from "../vault/vault.ts";
 
 export const mcpRoutes = new Hono();
 
@@ -16,6 +15,7 @@ mcpRoutes.put("/mcp/servers/:id", async (c) => {
     url?: string;
     description?: string;
     secrets?: string[];
+    secretHeaders?: Record<string, string>;
     enabled?: boolean;
     defaultSafe?: boolean;
   }>();
@@ -29,6 +29,7 @@ mcpRoutes.put("/mcp/servers/:id", async (c) => {
     url: body.url,
     description: body.description,
     secrets: body.secrets ?? [],
+    secretHeaders: body.secretHeaders ?? {},
     enabled: body.enabled ?? true,
     defaultSafe: body.defaultSafe ?? false,
   });
@@ -49,11 +50,7 @@ mcpRoutes.post("/mcp/servers/:id/test", async (c) => {
   if (!server) return c.notFound();
   try {
     await assertSafeMcpUrl(server.url);
-    const headers: Record<string, string> = {};
-    for (const name of server.secrets ?? []) {
-      const value = await getVaultSecret(name);
-      if (value) headers[/_TOKEN$|_KEY$|^AUTHORIZATION$/i.test(name) ? "Authorization" : `X-${name}`] = value;
-    }
+    const headers = await resolveHeaders(server.secrets ?? [], server.secretHeaders);
     const client = await connectMcpServer({ url: server.url, headers: Object.keys(headers).length ? headers : undefined });
     const tools = await listMcpTools(client);
     return c.json({ ok: true, toolCount: tools.length, tools: tools.map((t) => t.name) });

@@ -2,7 +2,8 @@
 // page and routes/mcp.ts sit on top of. Shared DB/auth/vault fixture.
 import { expect, test } from "bun:test";
 
-const { listMcpServers, upsertMcpServer, removeMcpServer } = await import("../src/mcp/registry.ts");
+const { listMcpServers, upsertMcpServer, removeMcpServer, resolveHeaders } = await import("../src/mcp/registry.ts");
+const { setVaultSecret } = await import("../src/vault/vault.ts");
 
 test("upsert/list/remove round-trip", async () => {
   await upsertMcpServer("test_server", { url: "https://mcp.example.com/mcp", secrets: ["EXAMPLE_TOKEN"] });
@@ -21,4 +22,21 @@ test("upsert/list/remove round-trip", async () => {
 
 test("removing an unknown server returns false", async () => {
   expect(await removeMcpServer("does_not_exist")).toBe(false);
+});
+
+test("resolveHeaders defaults every secret to Authorization: Bearer", async () => {
+  await setVaultSecret("MCP_TEST_KEY", "sk-abc123");
+  const headers = await resolveHeaders(["MCP_TEST_KEY"]);
+  expect(headers).toEqual({ Authorization: "Bearer sk-abc123" });
+});
+
+test("resolveHeaders uses the explicit override header when set", async () => {
+  await setVaultSecret("MCP_TEST_EXA", "exa-key-456");
+  const headers = await resolveHeaders(["MCP_TEST_EXA"], { MCP_TEST_EXA: "x-api-key" });
+  expect(headers).toEqual({ "x-api-key": "exa-key-456" });
+});
+
+test("resolveHeaders skips secrets with no value in the vault", async () => {
+  const headers = await resolveHeaders(["MCP_TEST_MISSING"]);
+  expect(headers).toEqual({});
 });
