@@ -45,10 +45,33 @@ function ChatControls({
 }) {
   const [providers, setProviders] = useState<{ id: string; label?: string }[]>([]);
   const [models, setModels] = useState<ModelOption[]>([]);
+
+  // mode/provider/model/realBrowserEnabled are tracked LOCALLY, not read
+  // straight from the `session` prop — db/sessions.ts's updateSessionSettings,
+  // setRealBrowserEnabled, and setHeartbeat all write the DB row directly
+  // with no event appended, so useSessionEvents' SSE stream (which only
+  // learns about session.status_changed) never picks up the change. Without
+  // this, every one of these controls would need a hard reload to reflect
+  // its own edit — caught via real browser testing on the real-browser
+  // toggle specifically, but it applies to mode/provider/model too. Synced
+  // from the prop only on session switch/reload (keyed on sessionId, not on
+  // `session` itself — that object gets a new reference on every unrelated
+  // status change too).
+  const [mode, setMode] = useState(session.mode);
+  const [provider, setProvider] = useState(session.provider);
   const [model, setModel] = useState(session.model);
+  const [realBrowserEnabled, setRealBrowserEnabledState] = useState(session.realBrowserEnabled);
   const [saved, setSaved] = useState(true);
   const [error, setError] = useState("");
   const editable = session.status === "IDLE" || session.status === "FINISHED";
+
+  useEffect(() => {
+    setMode(session.mode);
+    setProvider(session.provider);
+    setModel(session.model);
+    setRealBrowserEnabledState(session.realBrowserEnabled);
+    setSaved(true);
+  }, [sessionId]);
 
   useEffect(() => {
     api.providers.$get().then(async (r) => setProviders((await r.json()).providers));
@@ -59,15 +82,10 @@ function ChatControls({
   // free-text entry rather than an empty, unusable dropdown.
   useEffect(() => {
     setModels([]);
-    api.providers[":id"].models.$get({ param: { id: session.provider } }).then(async (r) => {
+    api.providers[":id"].models.$get({ param: { id: provider } }).then(async (r) => {
       if (r.ok) setModels((await r.json()).models);
     });
-  }, [session.provider]);
-
-  useEffect(() => {
-    setModel(session.model);
-    setSaved(true);
-  }, [session.model]);
+  }, [provider]);
 
   async function changeMode(next: string) {
     setError("");
@@ -75,30 +93,35 @@ function ChatControls({
       param: { id: sessionId },
       json: { mode: next as "basic" | "ask" | "dangerous" },
     });
-    if (!res.ok) setError((await res.json()).error ?? "failed to change mode");
+    if (res.ok) setMode((await res.json()).mode);
+    else setError((await res.json()).error ?? "failed to change mode");
   }
 
   async function changeProvider(next: string) {
     setError("");
     const res = await api.sessions[":id"].settings.$patch({ param: { id: sessionId }, json: { provider: next } });
-    if (!res.ok) setError((await res.json()).error ?? "failed to change provider");
+    if (res.ok) setProvider((await res.json()).provider);
+    else setError((await res.json()).error ?? "failed to change provider");
   }
 
   async function saveModel(next: string) {
     if (!next.trim()) return;
     setError("");
     const res = await api.sessions[":id"].settings.$patch({ param: { id: sessionId }, json: { model: next.trim() } });
-    if (res.ok) setSaved(true);
-    else setError((await res.json()).error ?? "failed to change model");
+    if (res.ok) {
+      setModel((await res.json()).model);
+      setSaved(true);
+    } else setError((await res.json()).error ?? "failed to change model");
   }
 
   async function toggleRealBrowser() {
     setError("");
     const res = await api.sessions[":id"]["real-browser"].$patch({
       param: { id: sessionId },
-      json: { enabled: !session.realBrowserEnabled },
+      json: { enabled: !realBrowserEnabled },
     });
-    if (!res.ok) setError((await res.json()).error ?? "failed to toggle real-browser mode");
+    if (res.ok) setRealBrowserEnabledState((await res.json()).realBrowserEnabled);
+    else setError((await res.json()).error ?? "failed to toggle real-browser mode");
   }
 
   const currentModelOption = models.find((m) => m.id === model);
@@ -114,7 +137,7 @@ function ChatControls({
             title={m.hint}
             className={cn(
               "rounded-md border px-2 py-1",
-              session.mode === m.id ? "border-primary bg-primary/15 text-foreground" : "border-border text-muted-foreground",
+              mode === m.id ? "border-primary bg-primary/15 text-foreground" : "border-border text-muted-foreground",
               editable ? "hover:bg-muted" : "opacity-60"
             )}
           >
@@ -123,7 +146,7 @@ function ChatControls({
         ))}
       </div>
       <select
-        value={session.provider}
+        value={provider}
         disabled={!editable}
         onChange={(e) => changeProvider(e.target.value)}
         className="rounded-md border border-border bg-transparent px-2 py-1 disabled:opacity-60"
@@ -178,12 +201,12 @@ function ChatControls({
         title="Real-browser mode: attaches to your own logged-in browser via CDP instead of running the agent's tools without one. Always risk-checked."
         className={cn(
           "rounded-md border px-2 py-1",
-          session.realBrowserEnabled
+          realBrowserEnabled
             ? "border-primary bg-primary/15 text-foreground"
             : "border-border text-muted-foreground hover:bg-muted"
         )}
       >
-        real browser: {session.realBrowserEnabled ? "on" : "off"}
+        real browser: {realBrowserEnabled ? "on" : "off"}
       </button>
 
       {error && <span className="text-destructive">{error}</span>}
@@ -204,13 +227,18 @@ export default function Chat() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const { session, events } = useSessionEvents(sessionId);
 
-  useEffect(() => {
-    if (sessionId) return;
-    api.sessions.$post({ json: {} }).then(async (res) => {
-      const created = await res.json();
-      setSearchParams({ session: created.id }, { replace: true });
-    });
-  }, [sessionId]);
+  // No eager session creation on mount — a bare `/` visit used to POST a
+  // new session immediately, so every reload of `/` (not just every
+  // deliberate "New chat") minted another empty, permanent row. A session
+  // is now only created lazily, the moment there's an actual reason for one
+  // (sending a message or attaching a file) — see ensureSessionId() below.
+  async function ensureSessionId(): Promise<string> {
+    if (sessionId) return sessionId;
+    const res = await api.sessions.$post({ json: {} });
+    const created = await res.json();
+    setSearchParams({ session: created.id }, { replace: true });
+    return created.id;
+  }
 
   const bubbles = useMemo(() => {
     const out: Bubble[] = [];
@@ -240,19 +268,20 @@ export default function Chat() {
   }, [events, session?.status]);
 
   async function send() {
-    if (!sessionId || (!input.trim() && pendingAttachments.length === 0)) return;
+    if (!input.trim() && pendingAttachments.length === 0) return;
     const text = input;
     setInput("");
     setPendingAttachments([]); // server pops its own pending list on send
-    await api.sessions[":id"].messages.$post({ param: { id: sessionId }, json: { text } });
+    const id = await ensureSessionId();
+    await api.sessions[":id"].messages.$post({ param: { id }, json: { text } });
   }
 
   async function attach(file: File) {
-    if (!sessionId) return;
     setAttachError("");
+    const id = await ensureSessionId();
     const form = new FormData();
     form.append("file", file);
-    const res = await fetch(`${API_URL}/api/sessions/${sessionId}/upload`, {
+    const res = await fetch(`${API_URL}/api/sessions/${id}/upload`, {
       method: "POST",
       credentials: "include",
       body: form,
@@ -351,7 +380,7 @@ export default function Chat() {
         <Button
           variant="outline"
           onClick={() => fileInputRef.current?.click()}
-          disabled={!!pendingApproval || !sessionId}
+          disabled={!!pendingApproval}
           title="Attach a file"
         >
           <Paperclip className="h-4 w-4" />

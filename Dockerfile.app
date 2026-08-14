@@ -20,6 +20,15 @@ COPY shared shared
 COPY app app
 COPY config.toml .
 
+# agent-browser: the CLI real-browser mode shells out to (see
+# app/src/browser/agentBrowser.ts's module docstring) — a real npm package
+# (agent-browser.dev), installed globally so it's on PATH regardless of
+# WORKDIR. Not needed for anything else the agent does; only browser_* tool
+# calls fail without it, and they already degrade to a clear error message
+# (not a crash) when it's missing.
+RUN --mount=type=cache,target=/root/.bun/install/cache \
+    bun install --global agent-browser
+
 WORKDIR /repo/app
 
 # Fixed, deployment-invariant given this image's own COPY layout above —
