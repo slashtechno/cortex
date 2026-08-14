@@ -4,6 +4,7 @@ import { buildMessageContent } from "../attachments/attachments.ts";
 import { supportsVision } from "../models/capabilities.ts";
 import { getModelCapabilities } from "../models/discovery.ts";
 import { loadConfig } from "../config/load.ts";
+import type { ToolDef } from "./loop.ts";
 
 // Char-count / 4 — a standard rough token estimate, not a real tokenizer.
 // Good enough for a trim boundary (which only needs to be "roughly right,
@@ -64,14 +65,23 @@ export function trimHistoryToBudget(messages: ModelMessage[], tokenBudget: numbe
   });
 }
 
-// Reserves room for the response (config's max_tokens, but never more than
-// half the window — a misconfigured max_tokens >= contextWindow must not
-// produce a negative/zero budget that silently trims history to nothing)
-// plus a fixed overhead margin for the system prompt and tool definitions,
-// which aren't counted here but do consume real context.
-const OVERHEAD_TOKENS = 2000;
+// There is no system prompt in this codebase (loop.ts's streamText call has
+// no `system` field) — the only invisible-to-trimHistoryToBudget cost is
+// the tool definitions themselves (name + description + JSON Schema),
+// which the AI SDK sends on every turn regardless of history length, and
+// which varies a lot by mode (dangerous mode's tool set is much larger than
+// basic's). Estimated the same char-count/4 way as everything else here,
+// over name+description (the dominant, cheaply-available part) plus a
+// flat per-tool allowance for the JSON-Schema wrapper (field names,
+// braces, the schema itself) that the description text doesn't capture.
+const SCHEMA_OVERHEAD_CHARS_PER_TOOL = 150;
 
-async function resolveTokenBudget(providerId: string, modelId: string): Promise<number | null> {
+function estimateToolOverheadTokens(tools: ToolDef[]): number {
+  const descriptionChars = tools.reduce((sum, t) => sum + t.name.length + t.description.length, 0);
+  return Math.ceil((descriptionChars + tools.length * SCHEMA_OVERHEAD_CHARS_PER_TOOL) / 4);
+}
+
+async function resolveTokenBudget(providerId: string, modelId: string, tools: ToolDef[]): Promise<number | null> {
   const { contextLength } = await getModelCapabilities(providerId, modelId);
   if (contextLength === null) {
     const key = `${providerId}:${modelId}`;
@@ -89,7 +99,7 @@ async function resolveTokenBudget(providerId: string, modelId: string): Promise<
   const cfg = await loadConfig();
   const maxTokens = cfg.model?.max_tokens ?? 4096;
   const reserve = Math.min(maxTokens, Math.floor(contextLength / 2));
-  const budget = contextLength - reserve - OVERHEAD_TOKENS;
+  const budget = contextLength - reserve - estimateToolOverheadTokens(tools);
 
   if (budget <= 0) {
     const key = `${providerId}:${modelId}`;
@@ -151,7 +161,12 @@ function buildToolResultOutput(toolName: string, result: unknown, vision: boolea
 // restores them. Deliberate: this only stores the workspace path per
 // attachment (see shared/src/events.ts's AttachmentMeta), not base64 bytes,
 // so there's no frozen copy to fall back to even if we wanted one.
-export async function buildMessages(sessionId: string, providerId: string, modelId: string): Promise<ModelMessage[]> {
+export async function buildMessages(
+  sessionId: string,
+  providerId: string,
+  modelId: string,
+  tools: ToolDef[] = []
+): Promise<ModelMessage[]> {
   const events = getSnapshot(sessionId);
   const messages: ModelMessage[] = [];
   const toolNameByCallId = new Map<string, string>();
@@ -240,6 +255,6 @@ export async function buildMessages(sessionId: string, providerId: string, model
   // rejects new user messages (see chat.ts) until the call resolves.
   await flushDeferred();
 
-  const tokenBudget = await resolveTokenBudget(providerId, modelId);
+  const tokenBudget = await resolveTokenBudget(providerId, modelId, tools);
   return trimHistoryToBudget(messages, tokenBudget);
 }

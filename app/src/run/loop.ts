@@ -96,7 +96,7 @@ export async function runLoop(sessionId: string, opts: RunLoopOptions): Promise<
         return;
       }
 
-      const messages = await buildMessages(sessionId, opts.providerId, opts.modelId);
+      const messages = await buildMessages(sessionId, opts.providerId, opts.modelId, opts.tools);
       const result = streamText({
         model: opts.model,
         messages,
