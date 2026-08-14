@@ -80,20 +80,30 @@ export async function removeMcpServer(id: string): Promise<boolean> {
 // explicit override wins when set. Exported so routes/mcp.ts's "test
 // connection" action resolves headers exactly the same way a real run
 // would.
+//
+// Throws on collision (two secrets resolving to the same header) rather
+// than letting one silently overwrite the other — a server declared with
+// two un-overridden secrets would otherwise send only the second one's
+// value with no error, which is a miserable thing to debug against a
+// remote server that just returns 401.
 export async function resolveHeaders(
   secretNames: string[],
   secretHeaders?: Record<string, string>
 ): Promise<Record<string, string>> {
   const headers: Record<string, string> = {};
+  const sourceByHeader: Record<string, string> = {};
   for (const name of secretNames) {
     const value = await getVaultSecret(name);
     if (!value) continue;
-    const headerName = secretHeaders?.[name];
-    if (headerName) {
-      headers[headerName] = value;
-    } else {
-      headers.Authorization = `Bearer ${value}`;
+    const headerName = secretHeaders?.[name] ?? "Authorization";
+    const existingSource = sourceByHeader[headerName];
+    if (existingSource) {
+      throw new Error(
+        `MCP secrets "${existingSource}" and "${name}" both resolve to the "${headerName}" header — give one of them a different header override.`
+      );
     }
+    sourceByHeader[headerName] = name;
+    headers[headerName] = headerName === "Authorization" ? `Bearer ${value}` : value;
   }
   return headers;
 }

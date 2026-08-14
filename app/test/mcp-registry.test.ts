@@ -40,3 +40,9 @@ test("resolveHeaders skips secrets with no value in the vault", async () => {
   const headers = await resolveHeaders(["MCP_TEST_MISSING"]);
   expect(headers).toEqual({});
 });
+
+test("resolveHeaders throws instead of silently dropping a colliding secret", async () => {
+  await setVaultSecret("MCP_TEST_A", "value-a");
+  await setVaultSecret("MCP_TEST_B", "value-b");
+  await expect(resolveHeaders(["MCP_TEST_A", "MCP_TEST_B"])).rejects.toThrow(/both resolve to the "Authorization" header/);
+});

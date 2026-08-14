@@ -130,22 +130,14 @@ export default function Mcp() {
     <PageShell wide>
       <PageTitle>MCP Servers</PageTitle>
       <p className="mb-2 text-sm text-muted-foreground">
-        Model Context Protocol servers, HTTP/remote only. Tools are loaded fresh every run — a server
-        added here reaches the agent on the very next message, no restart. Safety is per-server here
-        (no per-tool readOnlyHint plumbing yet): "safe by default" makes every tool from that server
-        available without approval, so only check it for a server you trust completely.
+        HTTP/remote only. Tools reload every run — a server added here reaches the agent on the next
+        message, no restart. "Safe by default" runs every tool from that server without approval, so
+        only check it for a server you trust completely.
       </p>
-      <div className="mb-6 rounded-md border border-border bg-muted/30 p-3 text-sm text-muted-foreground">
-        <p>
-          <strong className="text-foreground">Why secrets?</strong> Most remote MCP servers require a
-          key to identify you, the same way an API would. Every secret you list is sent as{" "}
-          <code className="text-xs">Authorization: Bearer &lt;value&gt;</code> on each request — the
-          standard the MCP spec itself defines, and what most servers (Notion, etc.) expect. Set the
-          value inline in the Secrets column below. A few servers (Exa, for one) want a different
-          header instead, like <code className="text-xs">x-api-key</code> — click "customize" on that
-          secret to override it.
-        </p>
-      </div>
+      <p className="mb-6 text-sm text-muted-foreground">
+        Needs a key? Declare it as a secret below — sent as{" "}
+        <code className="text-xs">Authorization: Bearer</code> unless you customize the header.
+      </p>
 
       {servers === null && <p className="text-sm text-muted-foreground">Loading…</p>}
 
@@ -240,10 +232,7 @@ export default function Mcp() {
               onChange={(e) => setSecrets(e.target.value)}
             />
             <p className="mt-1 text-xs text-muted-foreground">
-              Only if this server needs a key — sent as{" "}
-              <code className="text-xs">Authorization: Bearer &lt;value&gt;</code> by default. Set the
-              value (and a custom header, if the server wants one instead of Bearer) inline in the
-              table above once the server is added.
+              Only if this server needs a key — just names for now, set values in the table above.
             </p>
           </div>
           <Input placeholder="Description (optional)" value={description} onChange={(e) => setDescription(e.target.value)} />
