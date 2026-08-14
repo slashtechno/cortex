@@ -243,23 +243,36 @@ export default function Chat() {
 
   const bubbles = useMemo(() => {
     const out: Bubble[] = [];
+    const toolIndexByCallId = new Map<string, number>();
     let pendingDelta = "";
+    const flushDelta = () => {
+      if (!pendingDelta) return;
+      out.push({ role: "assistant", text: pendingDelta, streaming: true });
+      pendingDelta = "";
+    };
     for (const event of events) {
       const p = event.payload;
       if (p.type === "user.message") {
-        if (pendingDelta) {
-          out.push({ role: "assistant", text: pendingDelta, streaming: true });
-          pendingDelta = "";
-        }
+        flushDelta();
         out.push({ role: "user", text: p.text as string, attachments: p.attachments as BubbleAttachment[] | undefined });
       } else if (p.type === "assistant.delta") {
         pendingDelta += p.text as string;
       } else if (p.type === "assistant.message") {
-        out.push({ role: "assistant", text: p.text as string });
         pendingDelta = "";
+        out.push({ role: "assistant", text: p.text as string });
+      } else if (p.type === "tool.call") {
+        flushDelta();
+        toolIndexByCallId.set(p.callId as string, out.length);
+        out.push({ role: "tool", callId: p.callId as string, toolName: p.toolName as string, args: p.args, status: "running" });
+      } else if (p.type === "tool.result") {
+        const idx = toolIndexByCallId.get(p.callId as string);
+        if (idx !== undefined) {
+          const existing = out[idx] as Extract<Bubble, { role: "tool" }>;
+          out[idx] = { ...existing, result: p.result, isError: p.isError as boolean, status: "done" };
+        }
       }
     }
-    if (pendingDelta) out.push({ role: "assistant", text: pendingDelta, streaming: true });
+    flushDelta();
     return out;
   }, [events]);
 

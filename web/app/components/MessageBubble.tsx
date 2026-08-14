@@ -11,14 +11,73 @@ export interface BubbleAttachment {
   size: number;
 }
 
-export interface Bubble {
+export interface ToolBubble {
+  role: "tool";
+  callId: string;
+  toolName: string;
+  args: unknown;
+  result?: unknown;
+  isError?: boolean;
+  status: "running" | "done";
+}
+
+export interface MessageBubbleData {
   role: "user" | "assistant";
   text: string;
   streaming?: boolean;
   attachments?: BubbleAttachment[];
 }
 
-export function MessageBubble({ role, text, streaming, attachments }: Bubble) {
+export type Bubble = MessageBubbleData | ToolBubble;
+
+function formatValue(v: unknown): string {
+  if (v === undefined) return "";
+  if (typeof v === "string") return v;
+  try {
+    return JSON.stringify(v, null, 2);
+  } catch {
+    return String(v);
+  }
+}
+
+// Every tool call/result gets its own bubble — CHECKLIST.md's "every tool
+// call's result is visible, not just the last one" requirement. Collapsed
+// by default (<details>) since args/results can be large (full page
+// snapshots, screenshots) and most of the time the reader only needs to
+// confirm a call happened, not read its payload.
+export function ToolCallBubble({ toolName, args, result, isError, status }: ToolBubble) {
+  return (
+    <div
+      className={cn(
+        "max-w-[80%] self-start rounded-lg border px-3 py-2 text-xs",
+        isError ? "border-destructive/40 bg-destructive/10" : "border-border bg-muted/50"
+      )}
+    >
+      <details>
+        <summary className="cursor-pointer select-none font-mono text-muted-foreground">
+          {status === "running" ? "⋯" : isError ? "✗" : "✓"} {toolName}
+          {formatValue(args) && <span className="ml-1 font-normal opacity-70">{formatValue(args).slice(0, 80)}</span>}
+        </summary>
+        <div className="mt-1 space-y-1">
+          {formatValue(args) && (
+            <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-all rounded bg-background/50 p-1.5">
+              {formatValue(args)}
+            </pre>
+          )}
+          {status === "done" && (
+            <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-all rounded bg-background/50 p-1.5">
+              {formatValue(result)}
+            </pre>
+          )}
+        </div>
+      </details>
+    </div>
+  );
+}
+
+export function MessageBubble(b: Bubble) {
+  if (b.role === "tool") return <ToolCallBubble {...b} />;
+  const { role, text, streaming, attachments } = b;
   return (
     <div
       className={cn(

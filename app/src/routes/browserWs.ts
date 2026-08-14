@@ -54,7 +54,7 @@ browserWsRoutes.get(
           return;
         }
         try {
-          const status = await ensureStream(browserModeFor(sessionId));
+          const status = await ensureStream(sessionId, browserModeFor(sessionId));
           const port = status.port;
           if (!port) {
             ws.send(JSON.stringify({ error: "agent-browser did not report a stream port" }));

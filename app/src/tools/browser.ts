@@ -33,7 +33,7 @@ export const browserTools: ToolDef[] = [
     capability: "browser",
     execute: async (args: unknown) => {
       const { url } = openSchema.parse(args);
-      await agentBrowser.openUrl(currentMode(), url);
+      await agentBrowser.openUrl(currentSessionId(), currentMode(), url);
       return { status: "ok", url };
     },
   },
@@ -43,7 +43,7 @@ export const browserTools: ToolDef[] = [
     inputSchema: z.object({}),
     capability: "browser",
     execute: async () => {
-      return { snapshot: await agentBrowser.snapshot(currentMode()) };
+      return { snapshot: await agentBrowser.snapshot(currentSessionId(), currentMode()) };
     },
   },
   {
@@ -53,7 +53,7 @@ export const browserTools: ToolDef[] = [
     capability: "browser",
     execute: async (args: unknown) => {
       const { selector } = clickSchema.parse(args);
-      await agentBrowser.click(currentMode(), selector);
+      await agentBrowser.click(currentSessionId(), currentMode(), selector);
       return { status: "ok" };
     },
   },
@@ -64,7 +64,7 @@ export const browserTools: ToolDef[] = [
     capability: "browser",
     execute: async (args: unknown) => {
       const { selector, text } = fillSchema.parse(args);
-      await agentBrowser.fill(currentMode(), selector, text);
+      await agentBrowser.fill(currentSessionId(), currentMode(), selector, text);
       return { status: "ok" };
     },
   },
@@ -74,7 +74,7 @@ export const browserTools: ToolDef[] = [
     inputSchema: z.object({}),
     capability: "browser",
     execute: async () => {
-      const png = await agentBrowser.screenshotPng(currentMode());
+      const png = await agentBrowser.screenshotPng(currentSessionId(), currentMode());
       return { mimeType: "image/png", base64: Buffer.from(png).toString("base64") };
     },
   },

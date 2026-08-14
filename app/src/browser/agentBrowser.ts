@@ -42,9 +42,22 @@ async function cdpTarget(): Promise<string> {
 
 export type BrowserMode = "real" | "isolated";
 
-async function run(mode: BrowserMode, args: string[], opts: { timeoutMs?: number } = {}): Promise<string> {
+// agent-browser runs one shared daemon per container; without --session
+// every caller drives the SAME default tab. Scoping it to the Cortex
+// session id keeps concurrent chats (isolated or real) from clobbering each
+// other's page/navigation state — caught live: a second session's
+// browser_read returned the FIRST session's page content before this fix.
+async function run(
+  sessionId: string,
+  mode: BrowserMode,
+  args: string[],
+  opts: { timeoutMs?: number } = {}
+): Promise<string> {
   const modeArgs = mode === "real" ? ["--cdp", await cdpTarget()] : [];
-  const proc = Bun.spawn([BIN, ...modeArgs, ...args], { stdout: "pipe", stderr: "pipe" });
+  const proc = Bun.spawn([BIN, "--session", `cortex-${sessionId}`, ...modeArgs, ...args], {
+    stdout: "pipe",
+    stderr: "pipe",
+  });
 
   const timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const timer = setTimeout(() => proc.kill(), timeoutMs);
@@ -70,11 +83,12 @@ async function run(mode: BrowserMode, args: string[], opts: { timeoutMs?: number
 }
 
 async function runJson(
+  sessionId: string,
   mode: BrowserMode,
   args: string[],
   opts: { timeoutMs?: number } = {}
 ): Promise<Record<string, unknown>> {
-  const raw = await run(mode, [...args, "--json"], opts);
+  const raw = await run(sessionId, mode, [...args, "--json"], opts);
   try {
     const parsed = JSON.parse(raw);
     return (parsed.data ?? parsed) as Record<string, unknown>;
@@ -83,27 +97,27 @@ async function runJson(
   }
 }
 
-export async function openUrl(mode: BrowserMode, url: string): Promise<string> {
-  return run(mode, ["open", "--", checkValue(url, "url")], { timeoutMs: 6_000 });
+export async function openUrl(sessionId: string, mode: BrowserMode, url: string): Promise<string> {
+  return run(sessionId, mode, ["open", "--", checkValue(url, "url")], { timeoutMs: 6_000 });
 }
 
-export async function click(mode: BrowserMode, selector: string): Promise<string> {
-  return run(mode, ["click", "--", checkValue(selector, "selector")]);
+export async function click(sessionId: string, mode: BrowserMode, selector: string): Promise<string> {
+  return run(sessionId, mode, ["click", "--", checkValue(selector, "selector")]);
 }
 
-export async function fill(mode: BrowserMode, selector: string, text: string): Promise<string> {
-  return run(mode, ["fill", "--", checkValue(selector, "selector"), text]);
+export async function fill(sessionId: string, mode: BrowserMode, selector: string, text: string): Promise<string> {
+  return run(sessionId, mode, ["fill", "--", checkValue(selector, "selector"), text]);
 }
 
 // Accessibility-tree snapshot of the current page — the "what's on screen"
 // primitive the model reads before deciding a selector to click/fill.
-export async function snapshot(mode: BrowserMode): Promise<string> {
-  return run(mode, ["snapshot", "--compact"], { timeoutMs: 45_000 });
+export async function snapshot(sessionId: string, mode: BrowserMode): Promise<string> {
+  return run(sessionId, mode, ["snapshot", "--compact"], { timeoutMs: 45_000 });
 }
 
-export async function screenshotPng(mode: BrowserMode): Promise<Uint8Array> {
+export async function screenshotPng(sessionId: string, mode: BrowserMode): Promise<Uint8Array> {
   const path = `/tmp/cortex-browser-screenshot-${crypto.randomUUID()}.png`;
-  await run(mode, ["screenshot", path], { timeoutMs: 45_000 });
+  await run(sessionId, mode, ["screenshot", path], { timeoutMs: 45_000 });
   const file = Bun.file(path);
   const bytes = new Uint8Array(await file.arrayBuffer());
   await file.delete().catch(() => {});
@@ -114,12 +128,12 @@ export async function screenshotPng(mode: BrowserMode): Promise<Uint8Array> {
 // agent-browser streams by default once enabled, so this checks status
 // first and only calls `enable` if genuinely off (calling `enable` twice
 // errors "already enabled").
-export async function ensureStream(mode: BrowserMode): Promise<{ port?: number; enabled?: boolean }> {
-  const status = await streamStatus(mode);
+export async function ensureStream(sessionId: string, mode: BrowserMode): Promise<{ port?: number; enabled?: boolean }> {
+  const status = await streamStatus(sessionId, mode);
   if (status.enabled) return status;
-  return runJson(mode, ["stream", "enable"]);
+  return runJson(sessionId, mode, ["stream", "enable"]);
 }
 
-export async function streamStatus(mode: BrowserMode): Promise<{ port?: number; enabled?: boolean }> {
-  return runJson(mode, ["stream", "status"]);
+export async function streamStatus(sessionId: string, mode: BrowserMode): Promise<{ port?: number; enabled?: boolean }> {
+  return runJson(sessionId, mode, ["stream", "status"]);
 }
