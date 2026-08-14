@@ -6,7 +6,8 @@
 // every session, not private like session_files_*, and invisible to the user. session_files_*
 // is per-session and user-visible. render_artifact is no file at all.
 import { z } from "zod";
-import { mkdir, readFile, writeFile, readdir, stat, rm, type Dirent } from "node:fs/promises";
+import { mkdir, readFile, writeFile, readdir, stat, rm } from "node:fs/promises";
+import type { Dirent } from "node:fs";
 import { resolve, relative, join } from "node:path";
 import type { ToolDef } from "../run/loop.ts";
 import { runInExec } from "../execRpc/client.ts";

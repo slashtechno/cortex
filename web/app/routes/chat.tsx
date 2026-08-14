@@ -9,7 +9,7 @@ import { ChatList } from "../components/ChatList.tsx";
 import { BrowserTakeoverPanel } from "../components/BrowserTakeoverPanel.tsx";
 import { FilesPanel } from "../components/FilesPanel.tsx";
 import { Button } from "../components/ui/button.tsx";
-import { Input } from "../components/ui/input.tsx";
+import { Textarea } from "../components/ui/textarea.tsx";
 import { Card, CardContent } from "../components/ui/card.tsx";
 import { Paperclip, Settings2, Eye, FolderOpen } from "lucide-react";
 import { cn } from "../lib/cn.ts";
@@ -244,6 +244,7 @@ export default function Chat() {
   const [pendingAttachments, setPendingAttachments] = useState<PendingAttachment[]>([]);
   const [attachError, setAttachError] = useState("");
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
   const [showBrowserPanel, setShowBrowserPanel] = useState(false);
   const [showFilesPanel, setShowFilesPanel] = useState(false);
   const { session, events } = useSessionEvents(sessionId);
@@ -354,6 +355,13 @@ export default function Chat() {
   useEffect(() => {
     if (stickToBottomRef.current) scrollToBottom();
   }, [bubbles]);
+
+  useLayoutEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight}px`;
+  }, [input]);
 
   async function send() {
     if (!input.trim() && pendingAttachments.length === 0) return;
@@ -520,7 +528,7 @@ export default function Chat() {
             )}
             {attachError && <p className="mb-2 text-sm text-destructive">{attachError}</p>}
 
-            <div className="flex gap-2">
+            <div className="flex items-end gap-2">
               <input
                 ref={fileInputRef}
                 type="file"
@@ -539,10 +547,16 @@ export default function Chat() {
               >
                 <Paperclip className="h-4 w-4" />
               </Button>
-              <Input
+              <Textarea
+                ref={inputRef}
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && send()}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.shiftKey) {
+                    e.preventDefault();
+                    send();
+                  }
+                }}
                 placeholder={pendingApproval ? "Resolve the pending approval first…" : "Message cortex…"}
                 disabled={!!pendingApproval}
               />

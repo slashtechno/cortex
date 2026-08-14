@@ -81,6 +81,7 @@ export const ApprovalRequestedEvent = base("approval.requested", {
   toolName: z.string(),
   args: z.unknown(),
 });
+export type ApprovalRequestedEvent = z.infer<typeof ApprovalRequestedEvent>;
 
 export const ApprovalDecidedEvent = base("approval.decided", {
   callId: z.string(),
