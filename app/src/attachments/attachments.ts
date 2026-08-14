@@ -1,25 +1,26 @@
 // Chat message attachments — upload, classify, and inline into the
 // triggering user message. Ported from src/cortex/web/attachments.py.
 //
-// Uploads land in the ts_workspace volume already shared between app and
-// exec (docker-compose.yml), under uploads/<sessionId>/ — mounted at
-// CORTEX_WORKSPACE_PATH here, /workspace in exec. That's deliberate: it's
-// the human attaching a file, not the agent choosing to write one, so it
-// isn't gated behind any tool-permission tier. Landing in the shared
-// workspace also means the file survives a basic -> ask/dangerous mode
-// switch mid-conversation with zero migration.
+// Uploads land in the session's app-only data dir (sessionData/store.ts),
+// under uploads/ — NOT the ts_workspace volume shared with exec. That's
+// deliberate: a human-uploaded file shouldn't be silently exec-reachable by
+// the agent just because it was attached to a message; the agent has to
+// explicitly session_files_export it into the workspace to compute on it
+// (tools/sessionFiles.ts). It isn't gated behind any tool-permission tier
+// here either way — this is the human attaching a file, not the agent
+// choosing to write one.
 //
 // Pending attachments (uploaded, not yet sent) live in an in-memory map,
 // not on disk — same durability as an unsent draft in any other chat app;
 // losing them on a process restart is an acceptable trade for not inventing
 // a second storage format for state that's supposed to be transient anyway.
 import { mkdir, readFile, writeFile, unlink } from "node:fs/promises";
-import { dirname, join, extname, basename } from "node:path";
+import { dirname, extname, basename } from "node:path";
 import { randomUUID } from "node:crypto";
 import type { AttachmentKind, AttachmentMeta } from "@cortex/shared";
 import { extractPdfText } from "./pdf.ts";
+import { resolveInSessionDir } from "../sessionData/store.ts";
 
-const WORKSPACE_PATH = process.env.CORTEX_WORKSPACE_PATH ?? "data/workspace";
 const UPLOADS_DIR = "uploads";
 
 const IMAGE_EXT_MIME: Record<string, string> = {
@@ -89,8 +90,11 @@ export async function saveUpload(
   }
   const safe = safeFilename(filename);
   const id = randomUUID().slice(0, 8);
-  const relPath = `${UPLOADS_DIR}/${sessionId}/${id}_${safe}`;
-  const absPath = join(WORKSPACE_PATH, relPath);
+  // Relative to this session's own data dir (sessionData/store.ts) — the
+  // directory itself is what scopes this to sessionId, so the path doesn't
+  // need to repeat it the way the old workspace-shared layout did.
+  const relPath = `${UPLOADS_DIR}/${id}_${safe}`;
+  const absPath = resolveInSessionDir(sessionId, relPath);
 
   await mkdir(dirname(absPath), { recursive: true });
   await writeFile(absPath, data);
@@ -113,7 +117,7 @@ export async function removePending(sessionId: string, attachmentId: string): Pr
   const match = list.find((m) => m.id === attachmentId);
   if (!match) return;
   pending.set(sessionId, list.filter((m) => m.id !== attachmentId));
-  await unlink(join(WORKSPACE_PATH, match.relPath)).catch(() => {});
+  await unlink(resolveInSessionDir(sessionId, match.relPath)).catch(() => {});
 }
 
 // Takes and clears the pending list — called once per send so an attachment
@@ -138,6 +142,7 @@ export type MessageContent =
 // basic-mode chat gets full image vision and inlined document text with no
 // tool involved at all.
 export async function buildMessageContent(
+  sessionId: string,
   text: string,
   attachments: AttachmentMeta[],
   vision: boolean
@@ -148,7 +153,7 @@ export async function buildMessageContent(
   if (text) blocks.push({ type: "text", text });
 
   for (const a of attachments) {
-    const absPath = join(WORKSPACE_PATH, a.relPath);
+    const absPath = resolveInSessionDir(sessionId, a.relPath);
     if (a.kind === "image") {
       if (vision) {
         const mediaType = IMAGE_EXT_MIME[extname(a.filename).toLowerCase()] ?? "application/octet-stream";
@@ -164,11 +169,11 @@ export async function buildMessageContent(
         // check, and the model may have changed since this was sent.
         blocks.push({
           type: "text",
-          text: `[Attached image '${a.filename}' could not be shown — the current model doesn't support vision. It's saved in the workspace at ${a.relPath} if you need to process it as a file instead.]`,
+          text: `[Attached image '${a.filename}' could not be shown — the current model doesn't support vision. It's saved in the session's files at ${a.relPath} if you need to process it as a file instead.]`,
         });
       }
     } else if (a.kind === "pdf") {
-      const extracted = await extractPdfText(a.relPath).catch(
+      const extracted = await extractPdfText(sessionId, a.relPath).catch(
         (err) => `[Could not extract text from PDF: ${(err as Error).message.slice(0, 200)}]`
       );
       blocks.push({ type: "text", text: `[Contents of ${a.filename}]\n${extracted.slice(0, MAX_INLINE_CHARS)}` });
@@ -182,7 +187,7 @@ export async function buildMessageContent(
     } else {
       blocks.push({
         type: "text",
-        text: `[Attached file '${a.filename}' saved to the workspace at ${a.relPath} — no preview available for this file type.]`,
+        text: `[Attached file '${a.filename}' saved to the session's files at ${a.relPath} — no preview available for this file type.]`,
       });
     }
   }

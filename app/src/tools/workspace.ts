@@ -5,6 +5,21 @@
 // the rewrite plan's naming (tools name their capability after themselves).
 // See claude-plans/wise-napping-island.md and the old
 // src/cortex/tools/builtin/workspace.py this is ported from.
+//
+// THREE distinct file surfaces exist and this is only one of them — see
+// tools/sessionFiles.ts's module docstring for the full picture:
+//   - workspace_* (here): data/workspace, mounted into `exec`. Scratch space
+//     for code the agent runs — invisible to the user, no UI, not what
+//     "save this for the user" means. Also GLOBAL, not per-session: every
+//     session and the exec container share this ONE directory, so a file
+//     workspace_write puts here is readable by every other session's
+//     workspace_read too. That's the opposite of session_files_*, which is
+//     private to the session that created it.
+//   - session_files_* (sessionFiles.ts): data/session-data/<sessionId>/,
+//     app-only. Persistent, user-visible files (uploads + anything the
+//     agent explicitly saves) shown in the session's files panel.
+//   - render_artifact (artifacts.ts): no file at all — a one-off inline
+//     preview in the chat itself.
 import { z } from "zod";
 import { mkdir, readFile, writeFile, readdir, stat, rm, type Dirent } from "node:fs/promises";
 import { resolve, relative, join } from "node:path";
@@ -46,7 +61,10 @@ const execSchema = z.object({ command: z.string(), timeout: z.number().optional(
 export const workspaceTools: ToolDef[] = [
   {
     name: "workspace_read",
-    description: "Read a text file from the shared workspace. Args: path (string, relative to the workspace root).",
+    description:
+      "Read a text file from the code execution sandbox — scratch space for workspace_exec, NOT visible to the " +
+      "user and NOT where saved/persistent files live (use session_files_read for those). Args: path (string, " +
+      "relative to the workspace root).",
     inputSchema: readSchema,
     capability: null,
     execute: async (args: unknown) => {
@@ -58,7 +76,8 @@ export const workspaceTools: ToolDef[] = [
   {
     name: "workspace_list",
     description:
-      "List files and directories under a workspace path. Args: path (string, relative to the workspace root; \"\" for the root).",
+      "List files and directories in the code execution sandbox (NOT the user-visible session files — use " +
+      "session_files_list for those). Args: path (string, relative to the workspace root; \"\" for the root).",
     inputSchema: listSchema,
     capability: null,
     execute: async (args: unknown) => {
@@ -78,7 +97,13 @@ export const workspaceTools: ToolDef[] = [
   },
   {
     name: "workspace_write",
-    description: "Write (creating or overwriting) a text file in the shared workspace. Args: path (string), content (string).",
+    description:
+      "Write (creating or overwriting) a text file in the code execution sandbox — for scripts, intermediate " +
+      "data, or anything else workspace_exec needs to run against. The user never sees this file and it is NOT " +
+      "how you save something for them — for that, use session_files_write instead (optionally with " +
+      "display:true to also show it in chat). This directory is also shared by every session, not private to " +
+      "this one — don't put anything here you wouldn't want a different conversation to read or overwrite. " +
+      "Args: path (string), content (string).",
     inputSchema: writeSchema,
     capability: "workspace_exec",
     execute: async (args: unknown) => {
@@ -91,7 +116,10 @@ export const workspaceTools: ToolDef[] = [
   },
   {
     name: "workspace_delete",
-    description: "Delete a file or directory (recursively) in the shared workspace. Args: path (string).",
+    description:
+      "Delete a file or directory (recursively) in the code execution sandbox (NOT session files — use " +
+      "session_files_delete for those). This directory is shared by every session, so this can delete another " +
+      "session's files too — only delete paths you created or were explicitly told to remove. Args: path (string).",
     inputSchema: deleteSchema,
     capability: "workspace_exec",
     execute: async (args: unknown) => {
@@ -104,7 +132,10 @@ export const workspaceTools: ToolDef[] = [
   {
     name: "workspace_exec",
     description:
-      "Run a shell command in an isolated container with the workspace as its cwd, network access, and no secrets. Args: command (string), timeout (number, seconds, optional, default 60).",
+      "Run a shell command in an isolated container with the code execution sandbox (workspace_read/write's " +
+      "directory, NOT the user's session files) as its cwd, network access, and no secrets. To run a command " +
+      "against a file the user uploaded or you saved with session_files_write, first session_files_export it " +
+      "in here. Args: command (string), timeout (number, seconds, optional, default 60).",
     inputSchema: execSchema,
     capability: "workspace_exec",
     execute: async (args: unknown) => {

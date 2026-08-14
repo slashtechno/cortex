@@ -42,6 +42,20 @@ CREATE TABLE IF NOT EXISTS capability_approvals (
   PRIMARY KEY (session_id, capability)
 );
 
+-- Full-text index over chat message text, for the search_chats tool
+-- (tools/chatSearch.ts) — real tokenized/ranked search across every
+-- session's history, not a LIKE scan. Kept in sync by appendEvent
+-- (db/events.ts) inserting alongside the events row itself, since only
+-- user.message/assistant.message payloads have indexable text and parsing
+-- that out belongs in TS, not a SQL trigger reaching into JSON. FTS5 ships
+-- built into Bun's bundled SQLite — no extra dependency.
+CREATE VIRTUAL TABLE IF NOT EXISTS events_fts USING fts5(
+  session_id UNINDEXED,
+  seq UNINDEXED,
+  text,
+  tokenize = 'porter unicode61'
+);
+
 CREATE TABLE IF NOT EXISTS jobs (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,

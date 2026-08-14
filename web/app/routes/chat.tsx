@@ -4,13 +4,14 @@ import { api } from "../lib/api.ts";
 import { useSessionEvents } from "../lib/useSessionEvents.ts";
 import { PageShell } from "../components/PageShell.tsx";
 import { StatusBadge } from "../components/StatusBadge.tsx";
-import { MessageBubble, type Bubble, type BubbleAttachment } from "../components/MessageBubble.tsx";
+import { MessageBubble, type Bubble, type BubbleAttachment, type ArtifactBubble } from "../components/MessageBubble.tsx";
 import { ChatList } from "../components/ChatList.tsx";
 import { BrowserTakeoverPanel } from "../components/BrowserTakeoverPanel.tsx";
+import { FilesPanel } from "../components/FilesPanel.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Input } from "../components/ui/input.tsx";
 import { Card, CardContent } from "../components/ui/card.tsx";
-import { Paperclip, Settings2, Eye } from "lucide-react";
+import { Paperclip, Settings2, Eye, FolderOpen } from "lucide-react";
 import { cn } from "../lib/cn.ts";
 
 const API_URL = import.meta.env.VITE_API_URL ?? "";
@@ -265,6 +266,7 @@ export default function Chat() {
   const [attachError, setAttachError] = useState("");
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [showBrowserPanel, setShowBrowserPanel] = useState(false);
+  const [showFilesPanel, setShowFilesPanel] = useState(false);
   const { session, events } = useSessionEvents(sessionId);
 
   // Only offer the live-view toggle once this session has actually driven a
@@ -317,6 +319,15 @@ export default function Chat() {
           const existing = out[idx] as Extract<Bubble, { role: "tool" }>;
           out[idx] = { ...existing, result: p.result, isError: p.isError as boolean, status: "done" };
         }
+      } else if (p.type === "artifact") {
+        flushDelta();
+        out.push({
+          role: "artifact",
+          kind: p.kind as ArtifactBubble["kind"],
+          title: p.title as string | undefined,
+          content: p.content as string | undefined,
+          path: p.path as string | undefined,
+        });
       }
     }
     flushDelta();
@@ -444,6 +455,12 @@ export default function Chat() {
                   {showBrowserPanel ? "Hide browser" : "View browser"}
                 </Button>
               )}
+              {sessionId && (
+                <Button size="sm" variant="outline" onClick={() => setShowFilesPanel((v) => !v)} className="gap-2">
+                  <FolderOpen className="h-3.5 w-3.5" />
+                  {showFilesPanel ? "Hide files" : "Files"}
+                </Button>
+              )}
               {sessionId && session && <ChatControls sessionId={sessionId} session={session} />}
             </div>
           </div>
@@ -460,6 +477,12 @@ export default function Chat() {
             </div>
           )}
 
+          {showFilesPanel && sessionId && (
+            <div className="mb-3 shrink-0 rounded-lg border border-border">
+              <FilesPanel sessionId={sessionId} refreshKey={events.length} />
+            </div>
+          )}
+
           {/* The only element that scrolls — messages fill all remaining
               height, composer stays pinned below it. See the auto-scroll
               effects above: lands on the latest message on open/switch,
@@ -472,7 +495,7 @@ export default function Chat() {
               </div>
             )}
             {bubbles.map((b, i) => (
-              <MessageBubble key={i} {...b} />
+              <MessageBubble key={i} {...b} sessionId={sessionId ?? ""} />
             ))}
           </div>
 

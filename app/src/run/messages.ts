@@ -129,7 +129,7 @@ export async function buildMessages(sessionId: string, providerId: string, model
     switch (p.type) {
       case "user.message": {
         const content = p.attachments?.length
-          ? await buildMessageContent(p.text, p.attachments, vision)
+          ? await buildMessageContent(sessionId, p.text, p.attachments, vision)
           : p.text;
         messages.push({ role: "user", content } as ModelMessage);
         break;

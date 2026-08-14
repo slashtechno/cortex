@@ -9,11 +9,24 @@ import { browserTools } from "./browser.ts";
 import { processTools } from "./processes.ts";
 import { scheduleTaskTool } from "./scheduleTask.ts";
 import { setHeartbeatTool } from "./heartbeat.ts";
+import { sessionFilesTools } from "./sessionFiles.ts";
+import { artifactTools } from "./artifacts.ts";
+import { crossSessionTools } from "./crossSession.ts";
 import { loadAllApprovedSkills } from "../skills/registry.ts";
 import { loadAllMcpTools } from "../mcp/registry.ts";
 
 export function builtinTools(): ToolDef[] {
-  return [...workspaceTools, proposeSkillTool, ...browserTools, ...processTools, scheduleTaskTool, setHeartbeatTool];
+  return [
+    ...workspaceTools,
+    proposeSkillTool,
+    ...browserTools,
+    ...processTools,
+    scheduleTaskTool,
+    setHeartbeatTool,
+    ...sessionFilesTools,
+    ...artifactTools,
+    ...crossSessionTools,
+  ];
 }
 
 export interface AssembledTools {

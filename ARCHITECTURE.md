@@ -14,7 +14,7 @@ Three separate processes/containers, each with one job:
 
 | Service | Holds | Runs agent-authored code? | Network |
 |---|---|---|---|
-| `app` | vault, event log (SQLite), model calls, MCP client, scheduler, auth | No — never executes arbitrary shell | Normal internet (model calls, MCP) |
+| `app` | vault, event log (SQLite), session files (`data/session-data/`), model calls, MCP client, scheduler, auth | No — never executes arbitrary shell | Normal internet (model calls, MCP) |
 | `exec` | nothing — zero secrets | Yes — every `workspace_exec` shell command | Full, unrestricted internet, root |
 | `web` | the built static SPA | No | Caddy: serves static files, reverse-proxies `/api/*` to `app` |
 
@@ -51,6 +51,7 @@ The `web` image build has one quirk worth documenting: `Dockerfile.web` installs
 ```sql
 sessions              -- id, status, mode, provider, model, trigger
 events                -- (session_id, seq) → type, payload, ts — append-only
+events_fts            -- FTS5 index over user.message/assistant.message text — search_chats tool
 capability_approvals  -- session-scoped "this bucket is approved" grants
 jobs                  -- scheduler
 skills                -- proposed/approved/deactivated, dir_hash, required_secrets
@@ -69,6 +70,22 @@ The old system's worst bug class was live SSE state and a plain page reload disa
 - **Reconcile-on-reconnect**: the client subscribes to the live SSE stream first (buffering, not rendering), *then* fetches a snapshot, *then* replays buffered events with `seq > watermark`, deduped by `seq`. No gap, no double-render, regardless of interleaving. `Last-Event-ID` carries the per-session `seq` so a reconnect resumes exactly where it left off (`app/src/routes/sse.ts`, `web/app/lib/useSessionEvents.ts`).
 - **Boot-time recovery** (`app/src/run/recovery.ts`): any session found `RUNNING` at startup has no live process behind it — it's reconciled to `ERROR` via a `session.interrupted` event, never silently resumed. A human has to click Resume.
 - **`WAITING_FOR_CONFIRMATION` needs no recovery step at all** — the pending tool call is already a durable event, not a side file. This is the actual fix for the old system's interrupt-race bug (a crash landing between a pause firing and the approval banner registering used to surface as a generic error): there's no window where the pause exists only in memory.
+
+## Files: three surfaces, deliberately not one
+
+Three different things all look like "the agent saves a file," and conflating them either leaks data across sessions, hands the exec sandbox something it was never meant to touch, or clutters a user-visible list with scratch data. Each has its own tool prefix specifically so the model's tool list itself carries the distinction, not just a paragraph of prose it might not read:
+
+| Surface | Where | Scope | Visible to user? | Tools |
+|---|---|---|---|---|
+| **Code execution sandbox** | `data/workspace`, mounted into `exec` at `/workspace` (the `ts_workspace` Docker volume) | **Global** — one directory shared by every session and by `exec` itself | No — no UI, not what "save this for the user" means | `workspace_read/write/list/delete/exec` (`app/src/tools/workspace.ts`) |
+| **Session files** | `data/session-data/<sessionId>/`, app-only (bind-mounted into `app`, never into `exec`) | Per-session, private to the session that created it | Yes — the session's files panel; uploads and agent-written files together | `session_files_read/write/list/delete`, plus `session_files_export`/`import` as the explicit bridge to the sandbox above |
+| **Inline artifact** | Nowhere on disk — an `artifact` event in the session's own event log | Per-session, ephemeral (exists only as chat history) | Yes — a card in the chat stream, but **not** in the files panel and not reopenable except by scrolling back | `render_artifact` (content-carrying) and `session_files_write`'s `display:true` (file-backed — same card, but the file also persists) |
+
+The workspace being *global* (not per-session) is the trap most worth naming: a script one session writes with `workspace_write` is readable — and `workspace_delete`-able — by every other session's `workspace_*` calls too, since there's no session subdirectory involved at all. Session files have no such hazard; `sessionData/store.ts`'s `resolveInSessionDir` scopes every path to one session's own directory and rejects any `..` escape, the same guard shape `workspace.ts`'s `resolveInWorkspace` uses for its own (global) root.
+
+Cross-session reach exists, but only as an explicit, gated exception: `session_files_read_other_session` / `session_files_list_other_session` / `search_chats` (full-text over `events_fts`) are read-only, capability-gated under `session_data_cross` through the same ask/dangerous approval pipeline as everything else (see "Permissions" below) — basic mode doesn't expose them at all.
+
+Attachments a human uploads (`app/src/attachments/attachments.ts`, `POST /sessions/:id/upload`) land directly in session files (`uploads/` subpath) — the same surface the agent's `session_files_*` tools operate on, not a separate mechanism. PDF text extraction still has to happen in `exec` (only that container has `poppler-utils`), so it copies the file into the workspace under a random temp name, runs `pdftotext`, and deletes the temp copy — the upload itself never lives in the exec-shared volume.
 
 ## Agent loop
 

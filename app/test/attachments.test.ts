@@ -34,18 +34,21 @@ test("safeFilename strips path components and disallowed characters", () => {
   expect(safeFilename("")).toBe("file");
 });
 
+const SESSION_DATA_PATH = process.env.CORTEX_SESSION_DATA_PATH!;
+
 test("buildMessageContent: no attachments passes text through unchanged", async () => {
-  const content = await buildMessageContent("hello", [], true);
+  const content = await buildMessageContent("unit-test-session", "hello", [], true);
   expect(content).toBe("hello");
 });
 
 test("buildMessageContent: image with vision=true embeds an image block", async () => {
-  const dir = "/tmp/cortex-test-shared-workspace/uploads/unit-test";
+  const dir = join(SESSION_DATA_PATH, "unit-test", "uploads");
   await mkdir(dir, { recursive: true });
-  const relPath = "uploads/unit-test/abc123_pixel.png";
-  await writeFile(join("/tmp/cortex-test-shared-workspace", relPath), Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+  const relPath = "uploads/abc123_pixel.png";
+  await writeFile(join(SESSION_DATA_PATH, "unit-test", relPath), Buffer.from([0x89, 0x50, 0x4e, 0x47]));
 
   const content = await buildMessageContent(
+    "unit-test",
     "look at this",
     [{ filename: "pixel.png", relPath, kind: "image", size: 4 }],
     true
@@ -59,8 +62,9 @@ test("buildMessageContent: image with vision=true embeds an image block", async 
 
 test("buildMessageContent: image with vision=false falls back to a text note, never an image block", async () => {
   const content = await buildMessageContent(
+    "unit-test",
     "",
-    [{ filename: "pixel.png", relPath: "uploads/unit-test/abc123_pixel.png", kind: "image", size: 4 }],
+    [{ filename: "pixel.png", relPath: "uploads/abc123_pixel.png", kind: "image", size: 4 }],
     false
   );
   const blocks = content as any[];
@@ -69,12 +73,13 @@ test("buildMessageContent: image with vision=false falls back to a text note, ne
 });
 
 test("buildMessageContent: text file is inlined with a [Contents of ...] header", async () => {
-  const dir = "/tmp/cortex-test-shared-workspace/uploads/unit-test-2";
+  const dir = join(SESSION_DATA_PATH, "unit-test-2", "uploads");
   await mkdir(dir, { recursive: true });
-  const relPath = "uploads/unit-test-2/def456_notes.md";
-  await writeFile(join("/tmp/cortex-test-shared-workspace", relPath), "# hello world");
+  const relPath = "uploads/def456_notes.md";
+  await writeFile(join(SESSION_DATA_PATH, "unit-test-2", relPath), "# hello world");
 
   const content = await buildMessageContent(
+    "unit-test-2",
     "",
     [{ filename: "notes.md", relPath, kind: "text", size: 13 }],
     false
@@ -128,7 +133,7 @@ test("upload, list, remove, and send with an attachment end to end", async () =>
   expect((await listRes.json()).length).toBe(1);
 
   // Serve the uploaded bytes back.
-  const getRes = await authedFetch(`/api/attachments/${meta.relPath}`);
+  const getRes = await authedFetch(`/api/sessions/${session.id}/files/${meta.relPath}`);
   expect(getRes.status).toBe(200);
   expect(await getRes.text()).toBe("hello from a test");
   // SECURITY: a served file must never come back as a browser-executable
@@ -145,12 +150,12 @@ test("upload, list, remove, and send with an attachment end to end", async () =>
   htmlForm.append("file", new Blob(["<script>alert(1)</script>"], { type: "text/html" }), "evil.html");
   const htmlUploadRes = await authedFetch(`/api/sessions/${session.id}/upload`, { method: "POST", body: htmlForm });
   const htmlMeta = await htmlUploadRes.json();
-  const htmlGetRes = await authedFetch(`/api/attachments/${htmlMeta.relPath}`);
+  const htmlGetRes = await authedFetch(`/api/sessions/${session.id}/files/${htmlMeta.relPath}`);
   expect(htmlGetRes.headers.get("content-type")).toBe("text/plain; charset=utf-8");
   expect(htmlGetRes.headers.get("content-disposition")).toContain("attachment");
 
-  // Path traversal past uploads/ must 404, not serve arbitrary workspace files.
-  const escapeRes = await authedFetch(`/api/attachments/../config.toml`);
+  // Path traversal past the session's data dir must 404, not serve arbitrary files.
+  const escapeRes = await authedFetch(`/api/sessions/${session.id}/files/../../config.toml`);
   expect(escapeRes.status).toBe(404);
 
   // A second upload, removed before send — must not appear in the sent message.

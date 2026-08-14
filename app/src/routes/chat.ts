@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { readFile } from "node:fs/promises";
-import { join, sep, normalize } from "node:path";
+import { normalize } from "node:path";
 import {
   createSession,
   listSessions,
@@ -20,8 +20,7 @@ import { assembleTools, filterToolsForMode } from "../tools/index.ts";
 import { loadConfig } from "../config/load.ts";
 import { saveUpload, listPending, removePending, popPending, classify, mimeTypeFor } from "../attachments/attachments.ts";
 import { supportsVision } from "../models/capabilities.ts";
-
-const WORKSPACE_PATH = process.env.CORTEX_WORKSPACE_PATH ?? "data/workspace";
+import { resolveInSessionDir, listSessionFiles } from "../sessionData/store.ts";
 
 export const chatRoutes = new Hono();
 
@@ -132,10 +131,21 @@ chatRoutes.delete("/sessions/:id/upload/:attachmentId", async (c) => {
   return c.json({ ok: true });
 });
 
-// Serves a previously-uploaded file's bytes back (thumbnails in chat
-// history, or opening a non-previewable attachment). Scoped to exactly the
-// uploads/ subtree — this is NOT a general workspace file browser, and
-// normalize() + a prefix check block ".." escaping past it.
+// Lists every file in a session's data dir — both human uploads and
+// agent-created files (session_files_write/render_artifact's path variant)
+// — for the web UI's files panel (see @cortex/shared's SessionFileMeta).
+chatRoutes.get("/sessions/:id/files", async (c) => {
+  const id = c.req.param("id");
+  if (!getSession(id)) return c.notFound();
+  return c.json(await listSessionFiles(id));
+});
+
+// Serves a session file's bytes back (thumbnails/previews in chat history
+// and the files panel, or downloading a non-previewable file). Scoped to
+// exactly this session's data dir — resolveInSessionDir's escape guard
+// (sessionData/store.ts) is the same one every session_files_* tool call
+// goes through, so a request that would escape the dir 404s instead of
+// reading outside it.
 //
 // Content-Type is derived from `kind`, NEVER left for the browser to sniff
 // from bytes or trust from the filename's extension — an uploaded .html or
@@ -144,11 +154,18 @@ chatRoutes.delete("/sessions/:id/upload/:attachmentId", async (c) => {
 // directly executes it as stored XSS. nosniff backstops that even for the
 // one MIME type we DO declare, and non-image kinds get an attachment
 // disposition so navigating to the URL downloads instead of rendering.
-chatRoutes.get("/attachments/:path{.+}", async (c) => {
-  const relPath = normalize(c.req.param("path") ?? "");
-  const uploadsRoot = join(WORKSPACE_PATH, "uploads") + sep;
-  const absPath = join(WORKSPACE_PATH, relPath);
-  if (!absPath.startsWith(uploadsRoot)) return c.notFound();
+// (Agent-authored HTML/SVG artifacts get real inline rendering, but only
+// inside the sandboxed srcDoc iframe the web UI builds client-side — never
+// through this route, which stays inert for every kind.)
+chatRoutes.get("/sessions/:id/files/:path{.+}", async (c) => {
+  const id = c.req.param("id");
+  if (!getSession(id)) return c.notFound();
+  let absPath: string;
+  try {
+    absPath = resolveInSessionDir(id, normalize(c.req.param("path") ?? ""));
+  } catch {
+    return c.notFound();
+  }
   try {
     const bytes = await readFile(absPath);
     const filename = absPath.split("/").pop() ?? "file";

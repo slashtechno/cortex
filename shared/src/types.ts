@@ -1,4 +1,4 @@
-import type { SessionMode, SessionStatus, RunTrigger } from "./events.ts";
+import type { SessionMode, SessionStatus, RunTrigger, AttachmentKind } from "./events.ts";
 
 export interface Session {
   id: string;
@@ -55,6 +55,17 @@ export function rowToSession(row: SessionRow): Session {
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
+}
+
+// One entry per file under a session's data dir (data/session-data/<sessionId>/)
+// — both human uploads and agent-written files live there and are listed
+// together, since the files panel doesn't distinguish who created a file.
+export interface SessionFileMeta {
+  path: string; // relative to the session's data dir, e.g. "uploads/report.pdf" or "logo.svg"
+  kind: AttachmentKind;
+  size: number;
+  createdBy: "user" | "agent";
+  updatedAt: string;
 }
 
 export * from "./events.ts";

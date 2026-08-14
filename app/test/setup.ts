@@ -34,6 +34,7 @@ process.env.CORTEX_TRUST_PROXY = "1"; // every login-performing test spoofs its 
 process.env.CORTEX_SKILLS_PROPOSED_DIR = "data/.test-skills-proposed";
 process.env.CORTEX_SKILLS_ACTIVE_DIR = "data/.test-skills-active";
 process.env.CORTEX_WORKSPACE_PATH = "/tmp/cortex-test-shared-workspace";
+process.env.CORTEX_SESSION_DATA_PATH = "/tmp/cortex-test-shared-session-data";
 
 // A file-based marker would persist across separate `bun test` invocations
 // (stale /tmp state from a prior run), skipping the wipe and quietly
@@ -51,6 +52,7 @@ if (!process.env.CORTEX_TEST_INITIALIZED) {
     rm(process.env.CORTEX_SKILLS_PROPOSED_DIR!, { recursive: true, force: true }),
     rm(process.env.CORTEX_SKILLS_ACTIVE_DIR!, { recursive: true, force: true }),
     rm(process.env.CORTEX_WORKSPACE_PATH!, { recursive: true, force: true }),
+    rm(process.env.CORTEX_SESSION_DATA_PATH!, { recursive: true, force: true }),
   ]);
 
   const { migrate } = await import("../src/db/client.ts");

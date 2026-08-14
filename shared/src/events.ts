@@ -25,7 +25,12 @@ export type SessionMode = z.infer<typeof SessionMode>;
 export const RunTrigger = z.enum(["chat", "scheduled", "heartbeat"]);
 export type RunTrigger = z.infer<typeof RunTrigger>;
 
-const base = <T extends z.ZodRawShape>(type: string, shape: T) =>
+// Type is a generic parameter (not `string`), so z.literal captures the
+// actual literal instead of widening it — without this, every payload's
+// `type` field infers as plain `string`, and switching on `EventPayload["type"]`
+// anywhere (run/messages.ts, run/resume.ts, db/events.ts) fails to narrow
+// the union at all.
+const base = <Type extends string, T extends z.ZodRawShape>(type: Type, shape: T) =>
   z.object({ type: z.literal(type), ...shape });
 
 export const AttachmentKind = z.enum(["image", "pdf", "text", "other"]);
@@ -102,6 +107,25 @@ export const ErrorEvent = base("error", {
   message: z.string(),
 });
 
+export const ArtifactKind = z.enum(["mermaid", "html", "svg", "markdown"]);
+export type ArtifactKind = z.infer<typeof ArtifactKind>;
+
+// Two ways an artifact reaches this event: `content` is inline (render_artifact
+// — mermaid/small previews that don't need a durable file, delivered over the
+// same event log/SSE tail as every other message) or `path` is a reference to
+// a file already written under the session's data dir (session_files_write's
+// display:true — the event just points at it, the panel/card fetches bytes
+// via the session-files serving route). Exactly one is set; enforced by the
+// two call sites (tools/artifacts.ts, tools/sessionFiles.ts), not by this
+// schema, the same way attachments' optional fields aren't cross-validated
+// here either.
+export const ArtifactEvent = base("artifact", {
+  kind: ArtifactKind,
+  title: z.string().optional(),
+  content: z.string().optional(),
+  path: z.string().optional(),
+});
+
 export const EventPayload = z.discriminatedUnion("type", [
   UserMessageEvent,
   AssistantDeltaEvent,
@@ -114,6 +138,7 @@ export const EventPayload = z.discriminatedUnion("type", [
   SessionInterruptedEvent,
   ProcessSpawnedEvent,
   ErrorEvent,
+  ArtifactEvent,
 ]);
 export type EventPayload = z.infer<typeof EventPayload>;
 export type EventType = EventPayload["type"];

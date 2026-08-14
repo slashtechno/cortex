@@ -1,6 +1,7 @@
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { cn } from "../lib/cn.ts";
+import { ArtifactCard, type ArtifactData } from "./ArtifactCard.tsx";
 
 const API_URL = import.meta.env.VITE_API_URL ?? "";
 
@@ -28,7 +29,11 @@ export interface MessageBubbleData {
   attachments?: BubbleAttachment[];
 }
 
-export type Bubble = MessageBubbleData | ToolBubble;
+export interface ArtifactBubble extends ArtifactData {
+  role: "artifact";
+}
+
+export type Bubble = MessageBubbleData | ToolBubble | ArtifactBubble;
 
 function formatValue(v: unknown): string {
   if (v === undefined) return "";
@@ -75,9 +80,10 @@ export function ToolCallBubble({ toolName, args, result, isError, status }: Tool
   );
 }
 
-export function MessageBubble(b: Bubble) {
+export function MessageBubble(b: Bubble & { sessionId: string }) {
   if (b.role === "tool") return <ToolCallBubble {...b} />;
-  const { role, text, streaming, attachments } = b;
+  if (b.role === "artifact") return <ArtifactCard {...b} />;
+  const { role, text, streaming, attachments, sessionId } = b;
   return (
     <div
       className={cn(
@@ -98,7 +104,7 @@ export function MessageBubble(b: Bubble) {
             a.kind === "image" ? (
               <img
                 key={a.relPath}
-                src={`${API_URL}/api/attachments/${a.relPath}`}
+                src={`${API_URL}/api/sessions/${sessionId}/files/${a.relPath}`}
                 alt={a.filename}
                 className="h-24 w-24 rounded-md border border-border object-cover"
               />
