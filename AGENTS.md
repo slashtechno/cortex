@@ -2,7 +2,21 @@
 
 For user docs see README.md; for operations see OPERATIONS.md; for system design see ARCHITECTURE.md; for writing skills see EXTENDING.md.
 
-Cortex's target use case spans from quick asks to long unattended runs (a skill that sorts email) to building out small full-stack apps — so the one property every change here should protect is that it *just works*: a dropped wifi connection, a laptop going to sleep mid-run, or reloading vs. navigating back into a session should never be something the user has to think about or work around. When touching run state, streaming, or session lifecycle, prefer the boring, durable, recoverable option over the clever one — the event log is the mechanism, see ARCHITECTURE.md's "Storage" and "Agent loop" sections.
+Cortex is meant to sit at the intersection of the life-automation reach of tools like
+OpenClaw, the simplicity of Pi, and the polish/thought-out safety of a SaaS product.
+Concretely, day to day it should be able to: organize the user's inbox, make
+modifications to their Notion, do research, and write small full-stack apps needed for
+something short-lived (e.g. a week). That's the yardstick for scope decisions — a
+feature or a piece of complexity earns its place by serving one of those flows under
+that "simple like Pi, safe/polished like SaaS" framing, not by chasing generality for
+its own sake. This spans from quick asks to long unattended runs (a skill that sorts
+email is the standing example) to building out small full-stack apps — so the one
+property every change here should protect is that it *just works*: a dropped wifi
+connection, a laptop going to sleep mid-run, or reloading vs. navigating back into a
+session should never be something the user has to think about or work around. When
+touching run state, streaming, or session lifecycle, prefer the boring, durable,
+recoverable option over the clever one — the event log is the mechanism, see
+ARCHITECTURE.md's "Storage" and "Agent loop" sections.
 
 **North star:** broad capability, delivered with minimal always-on prompting, on top of Cortex's own structural security/permission model (the `app`/`exec` process split, the vault the agent's shell can't reach, human-approval-gated skills — see ARCHITECTURE.md's "Containers" and "Permissions" sections). Concretely: a new capability earns its place by fitting the existing capability-bucket/mode system and reusing what's already there (a `capability: null` read, message content instead of a new tool, an existing container boundary) rather than by adding a new kind of trust, a new always-on prompt block, or a softer/convention-level guarantee. If a feature can only be added by weakening the process isolation or growing the system prompt, that's a sign to find a smaller version of it, not to ship the big one. Core also stays deliberately minimal — the agent grows its own capability via skills (see EXTENDING.md) rather than everything shipping built-in.
 
