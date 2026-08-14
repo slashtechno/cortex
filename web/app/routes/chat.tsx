@@ -351,7 +351,9 @@ export default function Chat() {
           <Button size="sm" variant="outline" onClick={() => setShowBrowserPanel((v) => !v)}>
             {showBrowserPanel ? "Hide browser" : "View browser"}
           </Button>
-          {showBrowserPanel && <BrowserTakeoverPanel sessionId={sessionId} />}
+          {showBrowserPanel && (
+            <BrowserTakeoverPanel sessionId={sessionId} interactive={session?.status !== "RUNNING"} />
+          )}
         </div>
       )}
 
@@ -370,7 +372,7 @@ export default function Chat() {
               The agent needs you to take over the browser:{" "}
               <strong>{(pendingApproval.args as { reason?: string })?.reason ?? "manual step required"}</strong>
             </span>
-            {sessionId && <BrowserTakeoverPanel sessionId={sessionId} />}
+            {sessionId && <BrowserTakeoverPanel sessionId={sessionId} interactive />}
             <div className="flex justify-end">
               <Button size="sm" onClick={() => decide(true)}>
                 Done — continue

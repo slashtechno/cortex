@@ -81,10 +81,13 @@ export const browserTools: ToolDef[] = [
   {
     name: "browser_request_takeover",
     description:
-      "Pause and hand control of the browser to the session owner — for a CAPTCHA, a login wall, 2FA, or anything else " +
-      "only a human can complete. In real-browser mode they act directly in their own browser; otherwise the chat page " +
-      "shows a live view of the agent's isolated browser they can click/type into. Call browser_read again after they " +
-      "resume to see the resulting page state. Args: reason (string) — shown to the human, e.g. \"CAPTCHA on checkout\".",
+      "Pause and hand control of the browser to the session owner. Use this proactively, not as a last resort: a " +
+      "CAPTCHA, a login wall, 2FA, a payment step, or any point where only a human can complete an action or should " +
+      "make the call before you proceed (e.g. confirming a purchase, picking between ambiguous options) — call this " +
+      "instead of guessing or giving up. In real-browser mode they act directly in their own browser; otherwise the " +
+      "chat page shows a live view of your isolated browser they can click/type into. The run stays paused until " +
+      "they resume it, at which point you get control back — call browser_read again to see what changed before " +
+      "continuing. Args: reason (string) — shown to the human, e.g. \"CAPTCHA on checkout\" or \"confirm before I place this order\".",
     inputSchema: takeoverSchema,
     capability: "browser_takeover",
     execute: async (args: unknown) => {

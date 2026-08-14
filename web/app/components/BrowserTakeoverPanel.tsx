@@ -1,4 +1,4 @@
-// Live view + remote control for browser_request_takeover. Connects to
+// Live view + remote control for the agent's browser. Connects to
 // routes/browserWs.ts (cookie-authenticated, same-origin), which proxies
 // agent-browser's own stream protocol (see agent-browser's
 // references/streaming.md): the server pushes base64-JPEG `frame` messages,
@@ -6,6 +6,7 @@
 // works for both browser modes (real or this session's isolated Chromium),
 // since browserModeFor decides which one server-side.
 import { useEffect, useRef, useState } from "react";
+import { cn } from "../lib/cn.ts";
 
 const API_URL = import.meta.env.VITE_API_URL ?? "";
 
@@ -14,10 +15,17 @@ interface FrameMeta {
   deviceHeight: number;
 }
 
-export function BrowserTakeoverPanel({ sessionId }: { sessionId: string }) {
+// `interactive` gates click/keyboard forwarding — false while the agent is
+// actively RUNNING, so a human click doesn't land in the middle of the
+// agent's own click/fill sequence and desync selectors from what's on
+// screen. True during a paused takeover (WAITING_FOR_CONFIRMATION) or any
+// time the run isn't actively driving, so "just look" always works but
+// "drive" only works when nothing else is.
+export function BrowserTakeoverPanel({ sessionId, interactive }: { sessionId: string; interactive: boolean }) {
   const [frameUrl, setFrameUrl] = useState<string | null>(null);
   const [meta, setMeta] = useState<FrameMeta | null>(null);
   const [status, setStatus] = useState<"connecting" | "live" | "error">("connecting");
+  const [focused, setFocused] = useState(false);
   const wsRef = useRef<WebSocket | null>(null);
   const imgRef = useRef<HTMLImageElement>(null);
 
@@ -67,6 +75,7 @@ export function BrowserTakeoverPanel({ sessionId }: { sessionId: string }) {
   }
 
   function handleClick(e: React.MouseEvent<HTMLImageElement>) {
+    if (!interactive) return;
     const coords = toDeviceCoords(e);
     if (!coords) return;
     send({ type: "input_mouse", eventType: "mousePressed", button: "left", clickCount: 1, ...coords });
@@ -74,6 +83,14 @@ export function BrowserTakeoverPanel({ sessionId }: { sessionId: string }) {
   }
 
   function handleKeyDown(e: React.KeyboardEvent<HTMLDivElement>) {
+    if (!interactive) return;
+    // Esc releases keyboard capture instead of forwarding it — otherwise
+    // there'd be no way to tab away from the panel once focused, since every
+    // other key is intentionally captured (that's the point of the lock).
+    if (e.key === "Escape") {
+      (e.target as HTMLElement).blur();
+      return;
+    }
     e.preventDefault();
     send({ type: "input_keyboard", eventType: "keyDown", key: e.key, text: e.key.length === 1 ? e.key : "" });
     send({ type: "input_keyboard", eventType: "keyUp", key: e.key, text: e.key.length === 1 ? e.key : "" });
@@ -83,19 +100,38 @@ export function BrowserTakeoverPanel({ sessionId }: { sessionId: string }) {
     <div className="mb-3 flex flex-col gap-2 rounded-md border border-border p-3">
       <div className="text-sm text-muted-foreground">
         {status === "connecting" && "Connecting to the browser…"}
-        {status === "live" && "Click into the page below, then type. Real-browser sessions can also just switch to their own browser window."}
+        {status === "live" && !interactive && "View only — the agent is actively driving this browser right now."}
+        {status === "live" &&
+          interactive &&
+          (focused
+            ? "🔒 Keyboard captured — typing goes to the page. Press Esc to release."
+            : "Click into the page below to click/type into it.")}
         {status === "error" && "Live view unavailable — check it's still enabled from the browser toggle above."}
       </div>
       {frameUrl && (
-        // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
-        <div tabIndex={0} onKeyDown={handleKeyDown} className="outline-none focus:ring-2 focus:ring-primary">
+        <div
+          tabIndex={interactive ? 0 : -1}
+          onKeyDown={handleKeyDown}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
+          className={cn(
+            "relative outline-none rounded",
+            interactive && focused && "ring-2 ring-primary",
+            interactive && !focused && "ring-1 ring-border"
+          )}
+        >
           <img
             ref={imgRef}
             src={frameUrl}
             onClick={handleClick}
             alt="Live browser view"
-            className="w-full cursor-pointer rounded border border-border"
+            className={cn("w-full rounded border border-border", interactive ? "cursor-pointer" : "cursor-default")}
           />
+          {interactive && !focused && (
+            <div className="pointer-events-none absolute inset-0 flex items-center justify-center rounded bg-background/40">
+              <span className="rounded bg-background px-2 py-1 text-xs font-medium shadow">Click to interact</span>
+            </div>
+          )}
         </div>
       )}
     </div>

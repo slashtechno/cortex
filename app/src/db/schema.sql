@@ -69,6 +69,18 @@ CREATE TABLE IF NOT EXISTS skills (
   approved_at TEXT
 );
 
+-- Rejection history, distinct from an outright delete of a pending proposal
+-- (skills/approve.ts's deletePendingSkill): a reject records WHY, so a
+-- later re-proposal of the same name has context for what to fix. Not
+-- foreign-keyed to `skills` — the row there is gone once rejected (freeing
+-- the name for re-proposal), this is a standalone audit log.
+CREATE TABLE IF NOT EXISTS skill_rejections (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  reason TEXT,
+  rejected_at TEXT NOT NULL
+);
+
 -- Opaque bearer tokens for cookie auth. Replaces the old system's persisted
 -- JWT secret + "purpose" claim trick entirely: with a real table, a session
 -- is just a row, "remember this browser" is a second row kind instead of a
