@@ -8,8 +8,31 @@ import { cn } from "../lib/cn.ts";
 // pages (chat, settings, vault) stay narrower for readability. Padding
 // scales down on small screens instead of eating a fixed 24px on both
 // sides of a 390px viewport.
-export function PageShell({ children, wide = false }: { children: React.ReactNode; wide?: boolean }) {
-  return <div className={cn("mx-auto p-3 sm:p-6", wide ? "max-w-6xl" : "max-w-4xl")}>{children}</div>;
+// `fill` opts a page into height-awareness instead of natural document flow
+// — it makes this shell (and, via AuthGate, its containing viewport slot) a
+// column that's exactly as tall as the space below Nav, so a page like chat
+// can pin its own composer to the bottom and give only the message list an
+// internal scrollbar, instead of the whole page scrolling.
+export function PageShell({
+  children,
+  wide = false,
+  fill = false,
+}: {
+  children: React.ReactNode;
+  wide?: boolean;
+  fill?: boolean;
+}) {
+  return (
+    <div
+      className={cn(
+        "mx-auto p-3 sm:p-6",
+        wide ? "max-w-6xl" : "max-w-4xl",
+        fill && "flex h-full min-h-0 flex-col"
+      )}
+    >
+      {children}
+    </div>
+  );
 }
 
 export function PageTitle({ children }: { children: React.ReactNode }) {

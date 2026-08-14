@@ -49,12 +49,12 @@ export function ToolCallBubble({ toolName, args, result, isError, status }: Tool
   return (
     <div
       className={cn(
-        "max-w-[80%] self-start rounded-lg border px-3 py-2 text-xs",
+        "max-w-[80%] self-start rounded-xl border px-3 py-2 text-xs",
         isError ? "border-destructive/40 bg-destructive/10" : "border-border bg-muted/50"
       )}
     >
       <details>
-        <summary className="cursor-pointer select-none font-mono text-muted-foreground">
+        <summary className="cursor-pointer select-none break-all font-mono text-muted-foreground">
           {status === "running" ? "⋯" : isError ? "✗" : "✓"} {toolName}
           {formatValue(args) && <span className="ml-1 font-normal opacity-70">{formatValue(args).slice(0, 80)}</span>}
         </summary>
@@ -81,7 +81,7 @@ export function MessageBubble(b: Bubble) {
   return (
     <div
       className={cn(
-        "max-w-[80%] rounded-lg px-3 py-2 text-sm",
+        "max-w-[80%] rounded-2xl px-4 py-2.5 text-sm shadow-sm transition-opacity",
         role === "user" ? "self-end bg-accent text-accent-foreground" : "self-start bg-muted text-foreground",
         streaming && "opacity-70"
       )}

@@ -27,10 +27,15 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
   if (status === "anon") return <LoginForm onSuccess={check} />;
 
   return (
-    <>
+    // Full-height column: Nav takes its natural size, the route below gets
+    // exactly the remaining viewport height and scrolls internally. Most
+    // routes don't care (their content just scrolls inside this div instead
+    // of the body — no visible difference); chat.tsx is the one that relies
+    // on this to pin its composer to the bottom instead of the page bottom.
+    <div className="flex h-dvh flex-col overflow-hidden">
       <Nav />
-      {children}
-    </>
+      <div className="min-h-0 flex-1 overflow-y-auto">{children}</div>
+    </div>
   );
 }
 
