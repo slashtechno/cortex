@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
+import QRCode from "qrcode";
 import { api } from "../lib/api.ts";
 import { PageShell, PageTitle } from "../components/PageShell.tsx";
 import { StatusBadge } from "../components/StatusBadge.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Input } from "../components/ui/input.tsx";
+import { SecretField } from "../components/SecretField.tsx";
 import { cn } from "../lib/cn.ts";
 
 const MODES = [
@@ -43,6 +45,7 @@ interface ProviderEntry {
 // share a credential, since one provider's key isn't valid for another.
 function ProvidersSection() {
   const [providers, setProviders] = useState<ProviderEntry[]>([]);
+  const [vaultKeys, setVaultKeys] = useState<string[]>([]);
   const [id, setId] = useState("");
   const [baseUrl, setBaseUrl] = useState("");
   const [label, setLabel] = useState("");
@@ -54,8 +57,14 @@ function ProvidersSection() {
     setProviders((await res.json()).providers);
   }
 
+  async function refreshVaultKeys() {
+    const res = await api.vault.$get();
+    setVaultKeys((await res.json()).keys);
+  }
+
   useEffect(() => {
     refresh();
+    refreshVaultKeys();
   }, []);
 
   async function save() {
@@ -102,19 +111,19 @@ function ProvidersSection() {
       <h2 className="mb-1 text-sm font-semibold">Providers</h2>
       <p className="mb-2 text-xs text-muted-foreground">
         Every OpenAI-compatible endpoint the agent can use — Ollama Cloud is just the default,
-        not a special case. Each provider names its own Vault secret; add that key on the Vault
-        page under the exact name given here.
+        not a special case. Each provider names its own Vault secret, settable inline below.
       </p>
-      <ul className="mb-3 text-sm">
+      <ul className="mb-3 flex flex-col gap-1.5 text-sm">
         {providers.map((p) => (
-          <li key={p.id} className="flex items-center gap-2 py-0.5">
+          <li key={p.id} className="flex flex-wrap items-center gap-2 py-0.5">
             <button className="text-left hover:underline" onClick={() => edit(p)}>
               <span className="font-medium">{p.label || p.id}</span>{" "}
               <code className="text-xs text-muted-foreground">{p.id}</code>{" "}
-              <span className="text-xs text-muted-foreground">
-                — {p.base_url} — key: <code>{p.api_key_secret || "—"}</code>
-              </span>
+              <span className="text-xs text-muted-foreground">— {p.base_url}</span>
             </button>
+            {p.api_key_secret && (
+              <SecretField name={p.api_key_secret} set={vaultKeys.includes(p.api_key_secret)} onSaved={refreshVaultKeys} />
+            )}
             <button
               className="text-xs text-destructive hover:underline"
               onClick={() => remove(p.id)}
@@ -325,6 +334,7 @@ function TotpSection() {
   const [enabled, setEnabled] = useState(false);
   const [remaining, setRemaining] = useState(0);
   const [setup, setSetup] = useState<{ secret: string; uri: string } | null>(null);
+  const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
   const [recoveryCodes, setRecoveryCodes] = useState<string[] | null>(null);
@@ -342,6 +352,14 @@ function TotpSection() {
   useEffect(() => {
     refresh();
   }, []);
+
+  useEffect(() => {
+    if (!setup) {
+      setQrDataUrl(null);
+      return;
+    }
+    QRCode.toDataURL(setup.uri, { margin: 1, width: 200 }).then(setQrDataUrl);
+  }, [setup]);
 
   async function startSetup() {
     setError("");
@@ -401,7 +419,13 @@ function TotpSection() {
 
       {setup && (
         <div className="flex flex-col gap-2">
-          <p className="break-all text-xs text-muted-foreground">{setup.uri}</p>
+          {qrDataUrl && (
+            <img src={qrDataUrl} alt="Scan with your authenticator app" className="h-40 w-40 rounded-md border border-border" />
+          )}
+          <p className="text-xs text-muted-foreground">
+            Scan with your authenticator app, or enter this key manually:{" "}
+            <code className="break-all">{setup.secret}</code>
+          </p>
           <input
             className="h-9 rounded-md border border-border bg-transparent px-3 text-sm"
             placeholder="Enter 6-digit code from your authenticator app"

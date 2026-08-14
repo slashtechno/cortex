@@ -31,23 +31,9 @@ export async function approveSkill(name: string): Promise<void> {
   ).run(dirHash, JSON.stringify(requiredSecrets), now, name);
 }
 
-// Reject WITH a reason, recorded to skill_rejections for later reference —
-// distinct from deletePendingSkill below, which is silent and keeps no
-// trace. Use this when the reason matters to whoever re-proposes the skill.
-export async function rejectSkill(name: string, reason?: string): Promise<void> {
-  assertSafeSkillName(name);
-  db.query("INSERT INTO skill_rejections (name, reason, rejected_at) VALUES (?, ?, ?)").run(
-    name,
-    reason ?? null,
-    new Date().toISOString()
-  );
-  await rm(join(PROPOSED_DIR, name), { recursive: true, force: true });
-  db.query("DELETE FROM skills WHERE name = ? AND status = 'proposed'").run(name);
-}
-
-// Outright delete of a pending proposal — no reason, no history. For a
-// proposal that's simply unwanted (duplicate, abandoned, wrong direction),
-// where recording a rejection reason would just be noise.
+// Rejects/deletes a pending proposal. No history is kept — this is a
+// single-user personal app, not a team tool where "who rejected what and
+// why" needs an audit trail.
 export async function deletePendingSkill(name: string): Promise<void> {
   assertSafeSkillName(name);
   await rm(join(PROPOSED_DIR, name), { recursive: true, force: true });

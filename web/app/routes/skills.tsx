@@ -5,6 +5,7 @@ import { Table, THead, TBody, TR, TH, TD } from "../components/ui/table.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Badge } from "../components/ui/badge.tsx";
 import { Card, CardContent } from "../components/ui/card.tsx";
+import { SecretField } from "../components/SecretField.tsx";
 
 interface SkillEntry {
   name: string;
@@ -12,12 +13,6 @@ interface SkillEntry {
   requiredSecrets: string[];
   proposedAt: string;
   approvedAt: string | null;
-}
-
-interface RejectionEntry {
-  name: string;
-  reason: string | null;
-  rejectedAt: string;
 }
 
 const STATUS_VARIANT: Record<string, "success" | "warning" | "default"> = {
@@ -28,8 +23,7 @@ const STATUS_VARIANT: Record<string, "success" | "warning" | "default"> = {
 
 export default function Skills() {
   const [skills, setSkills] = useState<SkillEntry[]>([]);
-  const [rejections, setRejections] = useState<RejectionEntry[]>([]);
-  const [showRejections, setShowRejections] = useState(false);
+  const [vaultKeys, setVaultKeys] = useState<string[]>([]);
   const [openFiles, setOpenFiles] = useState<Record<string, string> | null>(null);
   const [openName, setOpenName] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
@@ -41,13 +35,14 @@ export default function Skills() {
     setSkills(await res.json());
   }
 
-  async function refreshRejections() {
-    const res = await api.skills.rejected.$get();
-    setRejections(await res.json());
+  async function refreshVaultKeys() {
+    const res = await api.vault.$get();
+    setVaultKeys((await res.json()).keys);
   }
 
   useEffect(() => {
     refresh();
+    refreshVaultKeys();
   }, []);
 
   async function viewFiles(name: string, status: string) {
@@ -69,15 +64,8 @@ export default function Skills() {
     await refresh();
   }
 
-  async function reject(name: string) {
-    const reason = window.prompt(`Why is "${name}" being rejected? (kept for reference on re-proposal)`) ?? undefined;
-    await api.skills[":name"].reject.$post({ param: { name }, json: { reason } });
-    await refresh();
-    if (showRejections) await refreshRejections();
-  }
-
   async function deleteProposal(name: string) {
-    if (!window.confirm(`Delete the pending proposal "${name}"? This won't be kept anywhere — use Reject instead if you want a reason on record.`)) return;
+    if (!window.confirm(`Reject the pending proposal "${name}"? This can't be undone.`)) return;
     const res = await api.skills[":name"].$delete({ param: { name } });
     if (!res.ok) alert((await res.json()).error ?? "delete failed");
     await refresh();
@@ -109,13 +97,12 @@ export default function Skills() {
   }
 
   return (
-    <PageShell>
+    <PageShell wide>
       <PageTitle>Skills</PageTitle>
       <p className="mb-3 text-sm text-muted-foreground">
         Agent-authored tools land here as <code className="text-xs">proposed</code> for review before
         they can run. Approving hashes the skill's files — any later change to an approved skill's
-        files fails that integrity check at load time. Required secrets (if any) still need setting
-        under <code className="text-xs">Vault</code>.
+        files fails that integrity check at load time. Required secrets can be set inline below.
       </p>
       <Table>
         <THead>
@@ -133,7 +120,22 @@ export default function Skills() {
               <TD>
                 <Badge variant={STATUS_VARIANT[s.status] ?? "default"}>{s.status}</Badge>
               </TD>
-              <TD className="text-muted-foreground">{s.requiredSecrets.join(", ") || "—"}</TD>
+              <TD>
+                {s.requiredSecrets.length === 0 ? (
+                  <span className="text-muted-foreground">—</span>
+                ) : (
+                  <div className="flex flex-col gap-1">
+                    {s.requiredSecrets.map((secretName) => (
+                      <SecretField
+                        key={secretName}
+                        name={secretName}
+                        set={vaultKeys.includes(secretName)}
+                        onSaved={refreshVaultKeys}
+                      />
+                    ))}
+                  </div>
+                )}
+              </TD>
               <TD>
                 <div className="flex flex-wrap gap-2">
                   <Button size="sm" variant="outline" onClick={() => viewFiles(s.name, s.status)}>
@@ -144,11 +146,8 @@ export default function Skills() {
                       <Button size="sm" onClick={() => approve(s.name)}>
                         Approve
                       </Button>
-                      <Button size="sm" variant="destructive" onClick={() => reject(s.name)}>
+                      <Button size="sm" variant="destructive" onClick={() => deleteProposal(s.name)}>
                         Reject
-                      </Button>
-                      <Button size="sm" variant="ghost" onClick={() => deleteProposal(s.name)}>
-                        Delete
                       </Button>
                     </>
                   )}
@@ -168,39 +167,6 @@ export default function Skills() {
           ))}
         </TBody>
       </Table>
-
-      <div className="mt-4">
-        <Button
-          size="sm"
-          variant="ghost"
-          onClick={async () => {
-            const next = !showRejections;
-            setShowRejections(next);
-            if (next) await refreshRejections();
-          }}
-        >
-          {showRejections ? "Hide" : "Show"} recently rejected
-        </Button>
-        {showRejections && (
-          <Card className="mt-2">
-            <CardContent className="pt-4">
-              {rejections.length === 0 ? (
-                <p className="text-sm text-muted-foreground">No rejections recorded.</p>
-              ) : (
-                <ul className="flex flex-col gap-2 text-sm">
-                  {rejections.map((r, i) => (
-                    <li key={i} className="border-b border-border pb-2 last:border-0">
-                      <span className="font-medium">{r.name}</span>{" "}
-                      <span className="text-xs text-muted-foreground">{new Date(r.rejectedAt).toLocaleString()}</span>
-                      {r.reason && <div className="text-muted-foreground">{r.reason}</div>}
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </CardContent>
-          </Card>
-        )}
-      </div>
 
       {openFiles && (
         <Card className="mt-4">

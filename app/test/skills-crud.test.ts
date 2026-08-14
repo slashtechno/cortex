@@ -6,10 +6,10 @@ import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 const { proposeSkill, editPendingSkill } = await import("../src/skills/propose.ts");
-const { approveSkill, rejectSkill, deletePendingSkill, deactivateSkill, reactivateSkill } = await import(
+const { approveSkill, deletePendingSkill, deactivateSkill, reactivateSkill } = await import(
   "../src/skills/approve.ts"
 );
-const { listSkills, listRejections } = await import("../src/skills/list.ts");
+const { listSkills } = await import("../src/skills/list.ts");
 const { loadSkill } = await import("../src/skills/registry.ts");
 
 const MINIMAL_INDEX_TS = `
@@ -19,22 +19,11 @@ export const TOOLS = [
 ];
 `.trim();
 
-test("rejectSkill records a reason in skill_rejections and removes the proposal", async () => {
-  await proposeSkill("crud-reject", { "index.ts": MINIMAL_INDEX_TS });
-  await rejectSkill("crud-reject", "not what I asked for");
-
-  expect(listSkills().find((s) => s.name === "crud-reject")).toBeUndefined();
-  const rejections = listRejections();
-  const mine = rejections.find((r) => r.name === "crud-reject");
-  expect(mine?.reason).toBe("not what I asked for");
-});
-
-test("deletePendingSkill removes the proposal without recording a rejection", async () => {
+test("deletePendingSkill removes the proposal", async () => {
   await proposeSkill("crud-delete", { "index.ts": MINIMAL_INDEX_TS });
   await deletePendingSkill("crud-delete");
 
   expect(listSkills().find((s) => s.name === "crud-delete")).toBeUndefined();
-  expect(listRejections().find((r) => r.name === "crud-delete")).toBeUndefined();
 });
 
 test("editPendingSkill replaces a proposal's files, including dropping a removed one", async () => {

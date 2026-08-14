@@ -1,20 +1,12 @@
 import { Hono } from "hono";
-import { listSkills, listRejections } from "../skills/list.ts";
+import { listSkills } from "../skills/list.ts";
 import { readSkillFiles } from "../skills/readFiles.ts";
 import { editPendingSkill } from "../skills/propose.ts";
-import {
-  approveSkill,
-  rejectSkill,
-  deletePendingSkill,
-  deactivateSkill,
-  reactivateSkill,
-} from "../skills/approve.ts";
+import { approveSkill, deletePendingSkill, deactivateSkill, reactivateSkill } from "../skills/approve.ts";
 
 export const skillsRoutes = new Hono();
 
 skillsRoutes.get("/skills", (c) => c.json(listSkills()));
-
-skillsRoutes.get("/skills/rejected", (c) => c.json(listRejections()));
 
 skillsRoutes.get("/skills/:name/files", async (c) => {
   const name = c.req.param("name");
@@ -46,14 +38,6 @@ skillsRoutes.post("/skills/:name/approve", async (c) => {
   } catch (err) {
     return c.json({ error: err instanceof Error ? err.message : String(err) }, 400);
   }
-});
-
-// Reject WITH a reason, kept in the skill_rejections audit trail — see
-// deletePendingSkill below for the silent, no-history alternative.
-skillsRoutes.post("/skills/:name/reject", async (c) => {
-  const body = await c.req.json<{ reason?: string }>().catch(() => ({}));
-  await rejectSkill(c.req.param("name"), body.reason);
-  return c.json({ rejected: true });
 });
 
 skillsRoutes.delete("/skills/:name", async (c) => {

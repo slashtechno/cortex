@@ -76,7 +76,7 @@ export default function Schedule() {
   }
 
   return (
-    <PageShell>
+    <PageShell wide>
       <PageTitle>Schedule</PageTitle>
 
       <div className="mb-6 flex max-w-md flex-col gap-2">

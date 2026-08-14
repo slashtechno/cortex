@@ -1,10 +1,15 @@
 import * as React from "react";
+import { cn } from "../lib/cn.ts";
 
 // The one place page width/padding is defined — every route uses this
 // instead of repeating its own inline maxWidth/margin/padding, so a layout
-// change is one edit, not five.
-export function PageShell({ children }: { children: React.ReactNode }) {
-  return <div className="mx-auto max-w-3xl p-6">{children}</div>;
+// change is one edit, not five. `wide` is for table-heavy pages (MCP,
+// skills, schedule) where a 3xl cap left most of the screen empty; prose
+// pages (chat, settings, vault) stay narrower for readability. Padding
+// scales down on small screens instead of eating a fixed 24px on both
+// sides of a 390px viewport.
+export function PageShell({ children, wide = false }: { children: React.ReactNode; wide?: boolean }) {
+  return <div className={cn("mx-auto p-3 sm:p-6", wide ? "max-w-6xl" : "max-w-4xl")}>{children}</div>;
 }
 
 export function PageTitle({ children }: { children: React.ReactNode }) {

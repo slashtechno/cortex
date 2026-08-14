@@ -22,14 +22,14 @@ export function Nav() {
   }
 
   return (
-    <nav className="sticky top-0 z-10 flex items-center justify-between border-b border-border bg-background px-4 py-2">
-      <div className="flex gap-1">
+    <nav className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 border-b border-border bg-background px-3 py-2 sm:px-4">
+      <div className="flex flex-wrap gap-1">
         {LINKS.map((link) => (
           <Link
             key={link.to}
             to={link.withSession && session ? `${link.to}?session=${session}` : link.to}
             className={cn(
-              "rounded-md px-3 py-1.5 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
+              "rounded-md px-2 py-1.5 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground sm:px-3"
             )}
           >
             {link.label}
@@ -38,7 +38,7 @@ export function Nav() {
       </div>
       <button
         onClick={logout}
-        className="rounded-md px-3 py-1.5 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
+        className="rounded-md px-2 py-1.5 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground sm:px-3"
       >
         Sign out
       </button>

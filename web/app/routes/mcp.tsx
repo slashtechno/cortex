@@ -5,6 +5,7 @@ import { Badge } from "../components/ui/badge.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Input } from "../components/ui/input.tsx";
 import { Table, THead, TBody, TR, TH, TD } from "../components/ui/table.tsx";
+import { SecretField } from "../components/SecretField.tsx";
 
 interface McpServerEntry {
   id: string;
@@ -16,10 +17,12 @@ interface McpServerEntry {
 }
 
 // Core ships only the MCP client primitive (app/src/mcp/client.ts) —
-// this page is the config surface that points it at a server. Secrets are
-// named here, not entered — the actual values live in Vault.
+// this page is the config surface that points it at a server. Secret
+// VALUES are set inline via SecretField, but still live only in Vault's
+// encrypted store — this page just writes to it under the declared name.
 export default function Mcp() {
   const [servers, setServers] = useState<McpServerEntry[] | null>(null);
+  const [vaultKeys, setVaultKeys] = useState<string[]>([]);
   const [id, setId] = useState("");
   const [url, setUrl] = useState("");
   const [secrets, setSecrets] = useState("");
@@ -33,8 +36,14 @@ export default function Mcp() {
     setServers((await res.json()).servers);
   }
 
+  async function refreshVaultKeys() {
+    const res = await api.vault.$get();
+    setVaultKeys((await res.json()).keys);
+  }
+
   useEffect(() => {
     refresh();
+    refreshVaultKeys();
   }, []);
 
   async function save() {
@@ -95,13 +104,16 @@ export default function Mcp() {
   }
 
   return (
-    <PageShell>
+    <PageShell wide>
       <PageTitle>MCP Servers</PageTitle>
       <p className="mb-6 text-sm text-muted-foreground">
         Model Context Protocol servers, HTTP/remote only. Tools are loaded fresh every run — a server
         added here reaches the agent on the very next message, no restart. Safety is per-server here
         (no per-tool readOnlyHint plumbing yet): "safe by default" makes every tool from that server
-        available without approval, so only check it for a server you trust completely.
+        available without approval, so only check it for a server you trust completely. Secrets, if
+        named, are sent as an auth header (<code className="text-xs">Authorization</code> or{" "}
+        <code className="text-xs">X-&lt;name&gt;</code>) on every request to that server — most remote
+        MCP servers require one to identify you.
       </p>
 
       {servers === null && <p className="text-sm text-muted-foreground">Loading…</p>}
@@ -112,6 +124,7 @@ export default function Mcp() {
             <TR>
               <TH>ID</TH>
               <TH>URL</TH>
+              <TH>Secrets</TH>
               <TH>Status</TH>
               <TH>Default</TH>
               <TH>Test</TH>
@@ -121,7 +134,7 @@ export default function Mcp() {
           <TBody>
             {servers.length === 0 && (
               <TR>
-                <TD colSpan={6} className="text-center text-muted-foreground">
+                <TD colSpan={7} className="text-center text-muted-foreground">
                   No MCP servers configured.
                 </TD>
               </TR>
@@ -132,6 +145,22 @@ export default function Mcp() {
                   <code className="text-xs">{s.id}</code>
                 </TD>
                 <TD className="max-w-xs truncate text-xs text-muted-foreground">{s.url}</TD>
+                <TD>
+                  {!s.secrets || s.secrets.length === 0 ? (
+                    <span className="text-muted-foreground">—</span>
+                  ) : (
+                    <div className="flex flex-col gap-1">
+                      {s.secrets.map((secretName) => (
+                        <SecretField
+                          key={secretName}
+                          name={secretName}
+                          set={vaultKeys.includes(secretName)}
+                          onSaved={refreshVaultKeys}
+                        />
+                      ))}
+                    </div>
+                  )}
+                </TD>
                 <TD>
                   <Badge variant={s.enabled ? "success" : "default"}>{s.enabled ? "enabled" : "disabled"}</Badge>
                 </TD>

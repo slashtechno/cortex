@@ -8,23 +8,6 @@ export interface SkillListEntry {
   approvedAt: string | null;
 }
 
-export interface SkillRejectionEntry {
-  name: string;
-  reason: string | null;
-  rejectedAt: string;
-}
-
-// Most-recent-first, capped — an audit trail for context on why a name was
-// rejected, not an unbounded log (see schema.sql's skill_rejections).
-export function listRejections(limit = 20): SkillRejectionEntry[] {
-  const rows = db
-    .query<{ name: string; reason: string | null; rejected_at: string }, [number]>(
-      "SELECT name, reason, rejected_at FROM skill_rejections ORDER BY rejected_at DESC LIMIT ?"
-    )
-    .all(limit);
-  return rows.map((r) => ({ name: r.name, reason: r.reason, rejectedAt: r.rejected_at }));
-}
-
 export function listSkills(): SkillListEntry[] {
   const rows = db
     .query<
