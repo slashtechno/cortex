@@ -15,11 +15,10 @@ const proposeSkillSchema = z.object({
 export const proposeSkillTool: ToolDef = {
   name: "propose_skill",
   description:
-    "Propose a new skill (a durable tool the agent can use in future turns, once a human approves it). " +
-    "Args: name (string, e.g. \"weather_lookup\"), files (object mapping relative file path to file " +
-    "content — must include \"index.ts\" exporting TOOLS, an array of {name, description, inputSchema " +
-    "(JSON Schema), capability (string or null), execute} — and REQUIRES = { secrets: [...] } if it " +
-    "needs a vault secret via getSecret(). See EXTENDING.md for the full shape.",
+    "Propose a new skill (a durable tool usable in future turns, once a human approves it). Args: name " +
+    "(string, e.g. \"weather_lookup\"), files (object mapping relative path to content — must include " +
+    "\"index.ts\" exporting TOOLS, an array of {name, description, inputSchema, capability, execute}, plus " +
+    "REQUIRES = { secrets: [...] } if it needs a vault secret via getSecret(). See EXTENDING.md for the full shape.",
   inputSchema: proposeSkillSchema,
   capability: null,
   execute: async (args: unknown) => {

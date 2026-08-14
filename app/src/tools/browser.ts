@@ -27,8 +27,8 @@ export const browserTools: ToolDef[] = [
   {
     name: "browser_open",
     description:
-      "Navigate to a URL in a browser. Uses this session's own isolated browser by default (no login state); " +
-      "if real-browser mode is enabled for this session, uses your real logged-in browser instead. Args: url (string).",
+      "Navigate to a URL. Uses this session's own isolated browser by default (no login state), or your real " +
+      "logged-in browser if real-browser mode is enabled. Args: url (string).",
     inputSchema: openSchema,
     capability: "browser",
     execute: async (args: unknown) => {
@@ -71,8 +71,8 @@ export const browserTools: ToolDef[] = [
   {
     name: "browser_screenshot",
     description:
-      "Take a screenshot of the current page. Returns base64-encoded PNG bytes. If you have no vision support, " +
-      "use browser_read for page text instead, or browser_request_takeover if a human needs to look.",
+      "Screenshot the current page (base64 PNG). Without vision support, use browser_read for page text " +
+      "instead, or browser_request_takeover if a human needs to look.",
     inputSchema: z.object({}),
     capability: "browser",
     execute: async () => {
@@ -83,13 +83,10 @@ export const browserTools: ToolDef[] = [
   {
     name: "browser_request_takeover",
     description:
-      "Pause and hand control of the browser to the session owner. Use this proactively, not as a last resort: a " +
-      "CAPTCHA, a login wall, 2FA, a payment step, or any point where only a human can complete an action or should " +
-      "make the call before you proceed (e.g. confirming a purchase, picking between ambiguous options) — call this " +
-      "instead of guessing or giving up. In real-browser mode they act directly in their own browser; otherwise the " +
-      "chat page shows a live view of your isolated browser they can click/type into. The run stays paused until " +
-      "they resume it, at which point you get control back — call browser_read again to see what changed before " +
-      "continuing. Args: reason (string) — shown to the human, e.g. \"CAPTCHA on checkout\" or \"confirm before I place this order\".",
+      "Pause and hand the browser to the session owner — for a CAPTCHA, login wall, 2FA, payment step, or " +
+      "anything only a human can do or should decide. Use proactively, not as a last resort. The run stays " +
+      "paused until they resume it; call browser_read again afterward to see what changed. Args: reason " +
+      "(string) — shown to the human, e.g. \"CAPTCHA on checkout\".",
     inputSchema: takeoverSchema,
     capability: "browser_takeover",
     execute: async (args: unknown) => {

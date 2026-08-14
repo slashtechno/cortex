@@ -28,6 +28,7 @@ import {
   exportToWorkspace,
   importFromWorkspace,
 } from "../sessionData/store.ts";
+import { WORKSPACE_PATH } from "./workspace.ts";
 
 // Only these extensions have a rich inline render (see render_artifact and
 // the web UI's artifact card) — display:true on any other file still writes
@@ -41,8 +42,6 @@ const DISPLAYABLE_KIND: Record<string, ArtifactKind> = {
   ".mmd": "mermaid",
 };
 
-const WORKSPACE_PATH = process.env.CORTEX_WORKSPACE_PATH ?? "data/workspace";
-
 const readSchema = z.object({ path: z.string() });
 const writeSchema = z.object({ path: z.string(), content: z.string(), display: z.boolean().default(false) });
 const deleteSchema = z.object({ path: z.string() });
@@ -53,9 +52,9 @@ export const sessionFilesTools: ToolDef[] = [
   {
     name: "session_files_read",
     description:
-      "Read a text file from THIS session's own data directory — the persistent, user-visible files area " +
-      "(uploads the user attached, or files you've previously written here). This is NOT the code execution " +
-      "sandbox (see workspace_read/workspace_exec for that). Args: path (string, relative to the session's data dir).",
+      "Read a text file from THIS session's own persistent, user-visible data directory (uploads or files " +
+      "you've written here — use workspace_read for the code execution sandbox instead). Args: path (string, " +
+      "relative to the session's data dir).",
     inputSchema: readSchema,
     capability: null,
     execute: async (args: unknown) => {
@@ -66,8 +65,8 @@ export const sessionFilesTools: ToolDef[] = [
   {
     name: "session_files_list",
     description:
-      "List every file in THIS session's own data directory — uploads and files you've written here. " +
-      "This is NOT a listing of the code execution sandbox (see workspace_list for that).",
+      "List every file in THIS session's own data directory — uploads and files you've written here (use " +
+      "workspace_list for the code execution sandbox instead).",
     inputSchema: listSchema,
     capability: null,
     execute: async () => ({ files: await listSessionFiles(currentSessionId()) }),
@@ -75,13 +74,9 @@ export const sessionFilesTools: ToolDef[] = [
   {
     name: "session_files_write",
     description:
-      "Write (creating or overwriting) a text file in THIS session's own data directory — the persistent, " +
-      "user-visible files area shown in the session's files panel. Use this for something the user should be " +
-      "able to find again later (an SVG, a script, a document). NOT for scratch files needed only to compute " +
-      "something (use workspace_write + workspace_exec for that), and NOT for a disposable preview that " +
-      "doesn't need to persist (use render_artifact for that instead). Args: path (string), content (string), " +
-      "display (boolean, default false — set true to also show this file as a card in the chat right now, in " +
-      "addition to it appearing in the files panel either way).",
+      "Write a file in THIS session's own persistent files panel — for something the user should be able to " +
+      "find again later. Use workspace_write for scratch files, render_artifact for a disposable preview. " +
+      "Args: path (string), content (string), display (boolean, default false — also show it as a chat card now).",
     inputSchema: writeSchema,
     capability: "session_files_write",
     execute: async (args: unknown) => {
@@ -98,8 +93,8 @@ export const sessionFilesTools: ToolDef[] = [
   {
     name: "session_files_delete",
     description:
-      "Delete a file in THIS session's own data directory — the persistent, user-visible files area (NOT the " +
-      "code execution sandbox; see workspace_delete for that). Args: path (string).",
+      "Delete a file in THIS session's own persistent files area (use workspace_delete for the code " +
+      "execution sandbox instead). Args: path (string).",
     inputSchema: deleteSchema,
     capability: "session_files_write",
     execute: async (args: unknown) => {
@@ -111,10 +106,9 @@ export const sessionFilesTools: ToolDef[] = [
   {
     name: "session_files_export",
     description:
-      "Copy a file from THIS session's data directory INTO the code execution sandbox (workspace), so " +
-      "workspace_exec can run a script against it — e.g. an uploaded spreadsheet you need to process. The " +
-      "session copy is left in place; a matching copy lands in the workspace at workspacePath (default: the " +
-      "same relative path). Args: path (string, in the session's data dir), workspacePath (string, optional).",
+      "Copy a file from THIS session's data directory into the code execution sandbox, so workspace_exec can " +
+      "run against it (e.g. an uploaded spreadsheet). Session copy stays in place. Args: path (string, in the " +
+      "session's data dir), workspacePath (string, optional, defaults to the same relative path).",
     inputSchema: bridgeSchema,
     capability: "workspace_exec",
     execute: async (args: unknown) => {
@@ -127,10 +121,10 @@ export const sessionFilesTools: ToolDef[] = [
   {
     name: "session_files_import",
     description:
-      "Copy a file FROM the code execution sandbox (workspace) INTO THIS session's own data directory, so it " +
-      "shows up in the files panel and survives even if the workspace is later cleared — e.g. a result file a " +
-      "workspace_exec script produced. Args: path (string, in the session's data dir — the destination), " +
-      "workspacePath (string, optional, defaults to the same relative path in the workspace — the source).",
+      "Copy a file from the code execution sandbox into THIS session's own data directory, so it shows up in " +
+      "the files panel and survives if the workspace is later cleared (e.g. a result a workspace_exec script " +
+      "produced). Args: path (string, destination in the session's data dir), workspacePath (string, " +
+      "optional, source in the workspace, defaults to the same relative path).",
     inputSchema: bridgeSchema,
     capability: "session_files_write",
     execute: async (args: unknown) => {

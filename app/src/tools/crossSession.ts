@@ -30,8 +30,8 @@ export const crossSessionTools: ToolDef[] = [
   {
     name: "session_files_list_other_session",
     description:
-      "List the files in ANOTHER session's data directory (read-only) — use to check what a different " +
-      "conversation has before asking to read a specific file from it. Args: sessionId (string).",
+      "List the files in ANOTHER session's data directory (read-only) — check what it has before reading a " +
+      "specific file from it. Args: sessionId (string).",
     inputSchema: listOtherSchema,
     capability: CAPABILITY,
     execute: async (args: unknown) => {

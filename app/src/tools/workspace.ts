@@ -26,12 +26,17 @@ import { resolve, relative, join } from "node:path";
 import type { ToolDef } from "../run/loop.ts";
 import { runInExec } from "../execRpc/client.ts";
 
-const WORKSPACE_PATH = process.env.CORTEX_WORKSPACE_PATH ?? "data/workspace";
+// Exported so every other reader of this directory (sessionFiles.ts's
+// export/import bridge, attachments/pdf.ts) shares one root instead of each
+// redeclaring the same env-var-with-default.
+export const WORKSPACE_PATH = process.env.CORTEX_WORKSPACE_PATH ?? "data/workspace";
 
 // Resolves a path within the workspace, rejecting any escape attempt (e.g.
 // "../../etc/passwd") the same way skills/safeName.ts guards skill names —
-// untrusted, model-chosen input joined onto a base directory.
-function resolveInWorkspace(path: string): string {
+// untrusted, model-chosen input joined onto a base directory. Exported so
+// other workspace-reading tools (e.g. artifacts.ts's render_image) share
+// the same guard instead of re-resolving the path themselves.
+export function resolveInWorkspace(path: string): string {
   const base = resolve(WORKSPACE_PATH);
   const full = resolve(base, path.replace(/^\/+/, ""));
   if (full !== base && !full.startsWith(base + "/")) {
@@ -62,9 +67,8 @@ export const workspaceTools: ToolDef[] = [
   {
     name: "workspace_read",
     description:
-      "Read a text file from the code execution sandbox — scratch space for workspace_exec, NOT visible to the " +
-      "user and NOT where saved/persistent files live (use session_files_read for those). Args: path (string, " +
-      "relative to the workspace root).",
+      "Read a text file from the code execution sandbox (scratch space for workspace_exec — not visible to " +
+      "the user; use session_files_read for persistent files). Args: path (string, relative to the workspace root).",
     inputSchema: readSchema,
     capability: null,
     execute: async (args: unknown) => {
@@ -76,8 +80,8 @@ export const workspaceTools: ToolDef[] = [
   {
     name: "workspace_list",
     description:
-      "List files and directories in the code execution sandbox (NOT the user-visible session files — use " +
-      "session_files_list for those). Args: path (string, relative to the workspace root; \"\" for the root).",
+      "List files and directories in the code execution sandbox (use session_files_list for user-visible " +
+      "session files instead). Args: path (string, relative to the workspace root; \"\" for the root).",
     inputSchema: listSchema,
     capability: null,
     execute: async (args: unknown) => {
@@ -98,12 +102,10 @@ export const workspaceTools: ToolDef[] = [
   {
     name: "workspace_write",
     description:
-      "Write (creating or overwriting) a text file in the code execution sandbox — for scripts, intermediate " +
-      "data, or anything else workspace_exec needs to run against. The user never sees this file and it is NOT " +
-      "how you save something for them — for that, use session_files_write instead (optionally with " +
-      "display:true to also show it in chat). This directory is also shared by every session, not private to " +
-      "this one — don't put anything here you wouldn't want a different conversation to read or overwrite. " +
-      "Args: path (string), content (string).",
+      "Write (creating or overwriting) a text file in the code execution sandbox — scratch space for " +
+      "workspace_exec, not how you save something for the user (use session_files_write for that). Shared by " +
+      "every session, not private to this one — don't put anything here you wouldn't want another " +
+      "conversation to read or overwrite. Args: path (string), content (string).",
     inputSchema: writeSchema,
     capability: "workspace_exec",
     execute: async (args: unknown) => {
@@ -117,9 +119,9 @@ export const workspaceTools: ToolDef[] = [
   {
     name: "workspace_delete",
     description:
-      "Delete a file or directory (recursively) in the code execution sandbox (NOT session files — use " +
-      "session_files_delete for those). This directory is shared by every session, so this can delete another " +
-      "session's files too — only delete paths you created or were explicitly told to remove. Args: path (string).",
+      "Delete a file or directory (recursively) in the code execution sandbox (use session_files_delete for " +
+      "session files instead). Shared by every session, so this can delete another session's files too — only " +
+      "delete paths you created or were told to remove. Args: path (string).",
     inputSchema: deleteSchema,
     capability: "workspace_exec",
     execute: async (args: unknown) => {
@@ -132,10 +134,11 @@ export const workspaceTools: ToolDef[] = [
   {
     name: "workspace_exec",
     description:
-      "Run a shell command in an isolated container with the code execution sandbox (workspace_read/write's " +
-      "directory, NOT the user's session files) as its cwd, network access, and no secrets. To run a command " +
-      "against a file the user uploaded or you saved with session_files_write, first session_files_export it " +
-      "in here. Args: command (string), timeout (number, seconds, optional, default 60).",
+      "Run a shell command in an isolated container. cwd is the same directory workspace_read/write/list " +
+      "see (NOT session files) — write output there directly, not to /tmp, or workspace_read won't find it. " +
+      "node is available; python3 and common CLI tools (e.g. xxd) are not — check with `which` first. Has " +
+      "network access, no secrets. To operate on an uploaded/session file, session_files_export it in here " +
+      "first. Args: command (string), timeout (number, seconds, optional, default 60).",
     inputSchema: execSchema,
     capability: "workspace_exec",
     execute: async (args: unknown) => {

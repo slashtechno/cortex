@@ -81,8 +81,15 @@ export function ArtifactCard({ kind, title, content, path, sessionId }: Artifact
   // distinction here, not just in the tool descriptions, is deliberate —
   // the user should be able to tell "can I find this again later?" at a
   // glance, not just infer it from which tool the agent happened to use.
+  // shrink-0 is load-bearing, not decorative: overflow-hidden on a flex item
+  // drops its content-based automatic min-height (spec'd as min-height:0
+  // instead of min-height:auto), so without shrink-0 the flex column above
+  // is free to compress this card to ~0px whenever it judges space tight —
+  // no error, no console warning, just a silently empty card. Any other
+  // flex item that pairs overflow-hidden with real content needs the same
+  // shrink-0 escape hatch.
   return (
-    <div className="max-w-[80%] self-start overflow-hidden rounded-lg border border-border bg-muted/30 shadow-sm">
+    <div className="max-w-[80%] shrink-0 self-start overflow-hidden rounded-lg border border-border bg-muted/30 shadow-sm">
       {(title || path) && (
         <div className="flex items-center justify-between gap-2 border-b border-border bg-muted/60 px-3 py-1.5 text-xs font-medium text-muted-foreground">
           <span className="truncate">{title ?? path}</span>

@@ -23,7 +23,7 @@ import { resolveInSessionDir } from "../sessionData/store.ts";
 
 const UPLOADS_DIR = "uploads";
 
-const IMAGE_EXT_MIME: Record<string, string> = {
+export const IMAGE_EXT_MIME: Record<string, string> = {
   ".jpg": "image/jpeg",
   ".jpeg": "image/jpeg",
   ".png": "image/png",

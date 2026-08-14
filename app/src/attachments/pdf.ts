@@ -11,8 +11,8 @@
 import { randomUUID } from "node:crypto";
 import { exportToWorkspace } from "../sessionData/store.ts";
 import { runInExec } from "../execRpc/client.ts";
+import { WORKSPACE_PATH } from "../tools/workspace.ts";
 
-const WORKSPACE_PATH = process.env.CORTEX_WORKSPACE_PATH ?? "data/workspace";
 const TMP_DIR = ".attachment-pdf-tmp";
 
 export async function extractPdfText(sessionId: string, relPath: string): Promise<string> {

@@ -19,8 +19,7 @@ export async function approveSkill(name: string): Promise<void> {
   const proposedDir = join(PROPOSED_DIR, name);
   const activeDir = join(ACTIVE_DIR, name);
 
-  const dirHash = await hashDirectory(proposedDir);
-  const mod = await importSkillModule(proposedDir);
+  const [dirHash, mod] = await Promise.all([hashDirectory(proposedDir), importSkillModule(proposedDir)]);
   const requiredSecrets = mod.REQUIRES?.secrets ?? [];
   requiredSecrets.forEach(assertNotReservedSecretKey);
 
