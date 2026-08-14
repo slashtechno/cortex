@@ -25,7 +25,10 @@ export function useSessionEvents(sessionId: string | null) {
   const eventsBySeq = useRef<Map<number, SessionEvent>>(new Map());
 
   useEffect(() => {
-    if (!sessionId) return;
+    if (!sessionId) {
+      setSnapshot({ session: null, events: [] });
+      return;
+    }
     let cancelled = false;
     let cursor = 0;
     eventsBySeq.current = new Map();
