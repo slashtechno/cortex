@@ -18,8 +18,14 @@ export function TR({ className, ...props }: React.HTMLAttributes<HTMLTableRowEle
   return <tr className={cn("border-b border-border last:border-0", className)} {...props} />;
 }
 export function TH({ className, ...props }: React.ThHTMLAttributes<HTMLTableCellElement>) {
-  return <th className={cn("py-2 pr-4 font-medium text-muted-foreground", className)} {...props} />;
+  return <th className={cn("py-2 pr-4 text-left font-medium text-muted-foreground", className)} {...props} />;
 }
+// break-words: table cells don't clip overflow by default — an unbroken
+// token (an id, a hash) wider than its column bleeds into the next cell
+// instead of wrapping, especially under table-fixed's rigid column widths.
+// align-top keeps a row sane once one cell wraps to multiple lines while
+// its siblings stay single-line. Callers that want single-line ellipsis
+// instead (e.g. a URL column) override with their own `truncate`.
 export function TD({ className, ...props }: React.TdHTMLAttributes<HTMLTableCellElement>) {
-  return <td className={cn("py-2 pr-4", className)} {...props} />;
+  return <td className={cn("break-words py-2 pr-4 align-top", className)} {...props} />;
 }

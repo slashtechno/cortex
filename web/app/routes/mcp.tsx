@@ -152,7 +152,7 @@ export default function Mcp() {
       {servers && (
         <Table className="table-fixed">
           <colgroup>
-            <col className="w-28" />
+            <col className="w-36" />
             <col />
             <col className="w-56" />
             <col className="w-24" />
