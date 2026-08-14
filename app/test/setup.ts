@@ -19,12 +19,17 @@ export const CORTEX_AUTH_PATH = "/tmp/cortex-test-shared-auth.json";
 export const CORTEX_VAULT_PATH = "/tmp/cortex-test-shared-vault.enc";
 export const CORTEX_VAULT_PASSWORD = "test-shared-vault-password";
 export const CORTEX_PASSWORD_OVERRIDE = "testpass123";
+// Fake but well-formed — only used to build MCP OAuth redirect_uris (see
+// mcp/oauth.ts's requirePublicOrigin) in tests that never actually redirect
+// a browser anywhere.
+export const CORTEX_PUBLIC_URL = "http://cortex.test";
 
 process.env.CORTEX_DB_PATH = CORTEX_DB_PATH;
 process.env.CORTEX_AUTH_PATH = CORTEX_AUTH_PATH;
 process.env.CORTEX_VAULT_PATH = CORTEX_VAULT_PATH;
 process.env.CORTEX_VAULT_PASSWORD = CORTEX_VAULT_PASSWORD;
 process.env.CORTEX_PASSWORD_OVERRIDE = CORTEX_PASSWORD_OVERRIDE;
+process.env.CORTEX_PUBLIC_URL = CORTEX_PUBLIC_URL;
 process.env.CORTEX_TRUST_PROXY = "1"; // every login-performing test spoofs its own X-Forwarded-For
 process.env.CORTEX_SKILLS_PROPOSED_DIR = "data/.test-skills-proposed";
 process.env.CORTEX_SKILLS_ACTIVE_DIR = "data/.test-skills-active";

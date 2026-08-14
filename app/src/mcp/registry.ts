@@ -6,6 +6,7 @@
 import { loadConfig, updateConfigOverride, deleteConfigOverrideKey } from "../config/load.ts";
 import { getVaultSecret } from "../vault/vault.ts";
 import { connectMcpServer, listMcpTools } from "./client.ts";
+import { CortexOAuthClientProvider } from "./oauth.ts";
 import { mcpToolsToToolDefs } from "./toolAdapter.ts";
 import { assertSafeMcpUrl } from "./urlSafety.ts";
 import type { ToolDef } from "../run/loop.ts";
@@ -25,6 +26,13 @@ export interface McpServerEntry {
   // — the human configuring the server is the one who knows, this is never
   // guessed from the secret's name.
   secretHeaders?: Record<string, string>;
+  // "headers" (default): static Vault secrets sent as headers, resolved by
+  // resolveHeaders() below. "oauth": the MCP authorization spec's real flow
+  // (OAuth 2.1 authorization code + PKCE, see mcp/oauth.ts) — secrets/
+  // secretHeaders are ignored for connecting when this is set, since the
+  // access token IS the auth and it's not something a human pastes into
+  // Vault by hand.
+  authMode?: "headers" | "oauth";
   enabled: boolean;
   // Fallback capability for tools this server doesn't declare readOnlyHint
   // for itself. false (needs approval) unless explicitly marked otherwise —
@@ -41,6 +49,7 @@ export async function listMcpServers(): Promise<McpServerEntry[]> {
     description: cfg.description,
     secrets: cfg.secrets ?? [],
     secretHeaders: cfg.secretHeaders ?? {},
+    authMode: cfg.authMode === "oauth" ? "oauth" : "headers",
     enabled: cfg.enabled !== false,
     defaultSafe: cfg.defaultSafe === true,
   }));
@@ -53,10 +62,24 @@ export async function upsertMcpServer(
     description?: string;
     secrets?: string[];
     secretHeaders?: Record<string, string>;
+    authMode?: "headers" | "oauth";
     enabled?: boolean;
     defaultSafe?: boolean;
   }
 ): Promise<void> {
+  // authMode defaults to the server's EXISTING value when the caller omits
+  // it, not to "headers" — updateConfigOverride shallow-merges per top-
+  // level section (mcp_servers), but this whole [id] table gets replaced
+  // wholesale, so an omitted authMode here isn't "leave it alone" for
+  // free. Getting this wrong would silently flip an OAuth-connected server
+  // back to (empty) header auth on any edit that doesn't happen to round-
+  // trip authMode — e.g. a future call site, or a curl PUT — while its
+  // token blob sits unused in Vault; the server then just stops
+  // authenticating, with nothing in this function to explain why. enabled/
+  // defaultSafe don't need this because "default to false/true" is a safe
+  // default; "default to headers" is not, since it discards a working
+  // OAuth connection instead of merely being conservative.
+  const existing = (await listMcpServers()).find((s) => s.id === id);
   await updateConfigOverride({
     mcp_servers: {
       [id]: {
@@ -64,6 +87,7 @@ export async function upsertMcpServer(
         description: entry.description,
         secrets: entry.secrets ?? [],
         secretHeaders: entry.secretHeaders ?? {},
+        authMode: entry.authMode ?? existing?.authMode ?? "headers",
         enabled: entry.enabled ?? true,
         defaultSafe: entry.defaultSafe ?? false,
       },
@@ -108,12 +132,27 @@ export async function resolveHeaders(
   return headers;
 }
 
+async function headersFor(entry: McpServerEntry): Promise<Record<string, string> | undefined> {
+  const headers = await resolveHeaders(entry.secrets ?? [], entry.secretHeaders);
+  return Object.keys(headers).length ? headers : undefined;
+}
+
 // Connects to one enabled server and adapts its tools, tolerating failure —
 // one unreachable MCP server must not take down every session's tool list.
 async function loadServerTools(entry: McpServerEntry): Promise<ToolDef[]> {
   await assertSafeMcpUrl(entry.url);
-  const headers = await resolveHeaders(entry.secrets ?? [], entry.secretHeaders);
-  const client = await connectMcpServer({ url: entry.url, headers: Object.keys(headers).length ? headers : undefined });
+  // interactive: false — a background tool-load (run start, scheduler
+  // tick, heartbeat) must never kick off a *new* OAuth authorization flow
+  // itself, only use/refresh an already-connected one. See oauth.ts's
+  // CortexOAuthClientProvider docstring for why: only routes/mcp.ts's
+  // /oauth/start endpoint is allowed to do that.
+  const client =
+    entry.authMode === "oauth"
+      ? await connectMcpServer({ url: entry.url, authProvider: new CortexOAuthClientProvider(entry.id, false) })
+      : await connectMcpServer({
+          url: entry.url,
+          headers: await headersFor(entry),
+        });
   const tools = await listMcpTools(client);
   // No per-tool readOnlyHint plumbing yet (MCP SDK's tool objects don't
   // surface it uniformly across servers) — defaultSafe is the whole

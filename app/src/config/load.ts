@@ -48,7 +48,15 @@ export interface CortexConfig {
   // ships no connectors, only the client primitive these configs point at.
   mcp_servers?: Record<
     string,
-    { url: string; description?: string; secrets?: string[]; enabled?: boolean; defaultSafe?: boolean }
+    {
+      url: string;
+      description?: string;
+      secrets?: string[];
+      secretHeaders?: Record<string, string>;
+      authMode?: "headers" | "oauth";
+      enabled?: boolean;
+      defaultSafe?: boolean;
+    }
   >;
   [section: string]: unknown;
 }

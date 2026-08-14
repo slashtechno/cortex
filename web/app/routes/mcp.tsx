@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router";
 import { api } from "../lib/api.ts";
 import { PageShell, PageTitle } from "../components/PageShell.tsx";
 import { Badge } from "../components/ui/badge.tsx";
@@ -13,6 +14,10 @@ interface McpServerEntry {
   description?: string;
   secrets?: string[];
   secretHeaders?: Record<string, string>;
+  // "headers" (default) or "oauth" — see OAuthSection below. Persisted per
+  // server, not a one-off toggle in this component's state, since it
+  // changes what mcp/registry.ts's loadServerTools sends on connect.
+  authMode?: "headers" | "oauth";
   enabled: boolean;
   defaultSafe: boolean;
 }
@@ -28,16 +33,31 @@ const DEFAULT_HEADER = "Authorization";
 export default function Mcp() {
   const [servers, setServers] = useState<McpServerEntry[] | null>(null);
   const [vaultKeys, setVaultKeys] = useState<string[]>([]);
+  const [oauthStatus, setOauthStatus] = useState<Record<string, boolean>>({});
   const [id, setId] = useState("");
   const [url, setUrl] = useState("");
   const [description, setDescription] = useState("");
   const [defaultSafe, setDefaultSafe] = useState(false);
   const [error, setError] = useState("");
   const [testResults, setTestResults] = useState<Record<string, string>>({});
+  const [searchParams, setSearchParams] = useSearchParams();
 
   async function refresh() {
     const res = await api.mcp.servers.$get();
-    setServers((await res.json()).servers);
+    const list: McpServerEntry[] = (await res.json()).servers;
+    setServers(list);
+    await refreshOauthStatus(list);
+  }
+
+  async function refreshOauthStatus(list: McpServerEntry[]) {
+    const oauthServers = list.filter((s) => s.authMode === "oauth");
+    const entries = await Promise.all(
+      oauthServers.map(async (s) => {
+        const res = await api.mcp.servers[":id"].oauth.status.$get({ param: { id: s.id } });
+        return [s.id, res.ok ? (await res.json()).connected : false] as const;
+      })
+    );
+    setOauthStatus(Object.fromEntries(entries));
   }
 
   async function refreshVaultKeys() {
@@ -49,6 +69,26 @@ export default function Mcp() {
     refresh();
     refreshVaultKeys();
   }, []);
+
+  // The remote authorization server redirects back here (via app's own
+  // /api/mcp/oauth/callback/:id) with ?oauth=connected|error&server=...
+  // after the user approves/denies — see routes/mcp.ts. Surface it once,
+  // then strip the params so a page refresh doesn't re-show a stale result.
+  const oauthCallbackResult = searchParams.get("oauth");
+  const oauthCallbackServer = searchParams.get("server");
+  const oauthCallbackMessage = searchParams.get("message");
+  useEffect(() => {
+    if (!oauthCallbackResult) return;
+    refresh();
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      next.delete("oauth");
+      next.delete("server");
+      next.delete("message");
+      return next;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [oauthCallbackResult]);
 
   async function save() {
     if (!id.trim() || !url.trim()) return;
@@ -76,6 +116,7 @@ export default function Mcp() {
         description: s.description,
         secrets: s.secrets,
         secretHeaders: s.secretHeaders,
+        authMode: s.authMode,
         defaultSafe: s.defaultSafe,
         enabled: s.enabled,
         ...updates,
@@ -86,6 +127,10 @@ export default function Mcp() {
 
   function toggleEnabled(s: McpServerEntry) {
     return put(s, { enabled: !s.enabled });
+  }
+
+  function setAuthMode(s: McpServerEntry, authMode: "headers" | "oauth") {
+    return put(s, { authMode });
   }
 
   // One row = one header this server needs. Adding a second header for a
@@ -141,6 +186,14 @@ export default function Mcp() {
         only check it for a server you trust completely.
       </p>
 
+      {oauthCallbackResult && (
+        <p className={`mb-4 text-sm ${oauthCallbackResult === "connected" ? "text-success" : "text-destructive"}`}>
+          {oauthCallbackResult === "connected"
+            ? `Connected "${oauthCallbackServer}" via OAuth.`
+            : `OAuth connection to "${oauthCallbackServer}" failed${oauthCallbackMessage ? `: ${oauthCallbackMessage}` : "."}`}
+        </p>
+      )}
+
       {servers === null && <p className="text-sm text-muted-foreground">Loading…</p>}
 
       {servers && (
@@ -158,10 +211,10 @@ export default function Mcp() {
             <TR>
               <TH>ID</TH>
               <TH>URL</TH>
-              <TH title="One row per header this server needs on every request">Auth headers</TH>
+              <TH title="Manual: one row per header this server needs. OAuth: the MCP authorization spec's login flow.">Auth</TH>
               <TH>Status</TH>
               <TH>Default</TH>
-              <TH>Test</TH>
+              <TH>Test connection</TH>
               <TH></TH>
             </TR>
           </THead>
@@ -181,18 +234,36 @@ export default function Mcp() {
                 <TD className="truncate text-xs text-muted-foreground">{s.url}</TD>
                 <TD>
                   <div className="flex flex-col gap-2">
-                    {(s.secrets ?? []).map((secretName) => (
-                      <SecretRow
-                        key={secretName}
-                        headerName={s.secretHeaders?.[secretName] ?? DEFAULT_HEADER}
-                        secretName={secretName}
-                        valueSet={vaultKeys.includes(secretName)}
-                        onValueSaved={refreshVaultKeys}
-                        onHeaderChange={(h) => updateSecretHeader(s, secretName, h)}
-                        onRemove={() => removeSecretRow(s, secretName)}
+                    <select
+                      value={s.authMode ?? "headers"}
+                      onChange={(e) => setAuthMode(s, e.target.value as "headers" | "oauth")}
+                      className="w-fit rounded border border-border bg-transparent text-[11px] text-muted-foreground"
+                    >
+                      <option value="headers">manual headers</option>
+                      <option value="oauth">OAuth</option>
+                    </select>
+                    {(s.authMode ?? "headers") === "oauth" ? (
+                      <OAuthSection
+                        serverId={s.id}
+                        connected={oauthStatus[s.id] ?? false}
+                        onChanged={() => refreshOauthStatus(servers)}
                       />
-                    ))}
-                    <AddSecretRow onAdd={(header, name) => addSecretRow(s, header, name)} />
+                    ) : (
+                      <>
+                        {(s.secrets ?? []).map((secretName) => (
+                          <SecretRow
+                            key={secretName}
+                            headerName={s.secretHeaders?.[secretName] ?? DEFAULT_HEADER}
+                            secretName={secretName}
+                            valueSet={vaultKeys.includes(secretName)}
+                            onValueSaved={refreshVaultKeys}
+                            onHeaderChange={(h) => updateSecretHeader(s, secretName, h)}
+                            onRemove={() => removeSecretRow(s, secretName)}
+                          />
+                        ))}
+                        <AddSecretRow onAdd={(header, name) => addSecretRow(s, header, name)} />
+                      </>
+                    )}
                   </div>
                 </TD>
                 <TD>
@@ -202,7 +273,7 @@ export default function Mcp() {
                   <Badge variant={s.defaultSafe ? "success" : "warning"}>{s.defaultSafe ? "safe" : "needs approval"}</Badge>
                 </TD>
                 <TD className="text-xs text-muted-foreground">
-                  <button className="hover:underline" onClick={() => test(s.id)}>
+                  <button className="underline" onClick={() => test(s.id)}>
                     test
                   </button>
                   {testResults[s.id] && <div className="mt-0.5">{testResults[s.id]}</div>}
@@ -239,6 +310,63 @@ export default function Mcp() {
         {error && <p className="mt-2 text-sm text-destructive">{error}</p>}
       </section>
     </PageShell>
+  );
+}
+
+// "Connect via OAuth" plus its own connected/not-connected status — the
+// OAuth counterpart to the manual header rows above, for a server that
+// requires the MCP authorization spec's real login flow (OAuth 2.1 +
+// PKCE) instead of a static Vault secret. See routes/mcp.ts's
+// /mcp/servers/:id/oauth/* endpoints and mcp/oauth.ts.
+function OAuthSection({ serverId, connected, onChanged }: { serverId: string; connected: boolean; onChanged: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function connect() {
+    setBusy(true);
+    setError("");
+    const res = await api.mcp.servers[":id"].oauth.start.$post({ param: { id: serverId } });
+    const body = await res.json();
+    setBusy(false);
+    if ("authorizationUrl" in body && body.authorizationUrl) {
+      // Real top-level navigation, not a fetch — the user has to
+      // interactively consent on the remote server; that server then
+      // redirects back to app's /mcp/oauth/callback/:id, which lands us
+      // back on this page (see the oauth= query param handling above).
+      window.location.href = body.authorizationUrl;
+      return;
+    }
+    if ("connected" in body && body.connected) {
+      onChanged();
+      return;
+    }
+    setError("error" in body ? body.error : "failed to start OAuth");
+  }
+
+  async function disconnect() {
+    setBusy(true);
+    await api.mcp.servers[":id"].oauth.disconnect.$post({ param: { id: serverId } });
+    setBusy(false);
+    onChanged();
+  }
+
+  return (
+    <div className="flex flex-col gap-1.5 rounded-md border border-border p-1.5">
+      <Badge variant={connected ? "success" : "warning"} className="w-fit">
+        {connected ? "connected" : "not connected"}
+      </Badge>
+      <div className="flex flex-wrap gap-2 text-xs">
+        <button className="hover:underline" onClick={connect} disabled={busy}>
+          {connected ? "reconnect" : "connect via OAuth"}
+        </button>
+        {connected && (
+          <button className="text-destructive hover:underline" onClick={disconnect} disabled={busy}>
+            disconnect
+          </button>
+        )}
+      </div>
+      {error && <p className="text-destructive">{error}</p>}
+    </div>
   );
 }
 
