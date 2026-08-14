@@ -1,12 +1,16 @@
-// Live-view proxy for real-browser mode: the frontend opens one WebSocket to
-// this app (cookie-authenticated, same-origin, like every other /api route),
-// and this pipes bytes to/from agent-browser's own local stream server —
-// the client never needs to know that port or reach it directly.
+// Live-view proxy: the frontend opens one WebSocket to this app
+// (cookie-authenticated, same-origin, like every other /api route), and
+// this pipes bytes to/from agent-browser's own local stream server — the
+// client never needs to know that port or reach it directly. Works for
+// either browser mode (browserModeFor) — real-browser sessions can use it
+// too, but it's mainly what powers browser_request_takeover's live view +
+// remote click/type for the isolated-Chromium case, where the human has no
+// other way to see or touch the agent's browser.
 import { Hono } from "hono";
 import { upgradeWebSocket } from "hono/bun";
 import type { WSContext } from "hono/ws";
 import { getSession } from "../db/sessions.ts";
-import { isRealBrowserActive } from "../permissions/modes.ts";
+import { browserModeFor } from "../permissions/modes.ts";
 import { ensureStream } from "../browser/agentBrowser.ts";
 
 export const browserWsRoutes = new Hono();
@@ -44,13 +48,13 @@ browserWsRoutes.get(
     return {
       onOpen: async (_evt, ws: WSContext) => {
         const session = getSession(sessionId);
-        if (!session || !isRealBrowserActive(sessionId)) {
-          ws.send(JSON.stringify({ error: "real-browser mode is not enabled for this session" }));
-          ws.close(1008, "not enabled");
+        if (!session) {
+          ws.send(JSON.stringify({ error: "unknown session" }));
+          ws.close(1008, "not found");
           return;
         }
         try {
-          const status = await ensureStream();
+          const status = await ensureStream(browserModeFor(sessionId));
           const port = status.port;
           if (!port) {
             ws.send(JSON.stringify({ error: "agent-browser did not report a stream port" }));

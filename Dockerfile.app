@@ -20,14 +20,20 @@ COPY shared shared
 COPY app app
 COPY config.toml .
 
-# agent-browser: the CLI real-browser mode shells out to (see
+# agent-browser: the CLI browser_* tools shell out to (see
 # app/src/browser/agentBrowser.ts's module docstring) — a real npm package
 # (agent-browser.dev), installed globally so it's on PATH regardless of
-# WORKDIR. Not needed for anything else the agent does; only browser_* tool
-# calls fail without it, and they already degrade to a clear error message
-# (not a crash) when it's missing.
+# WORKDIR. Two modes: real-browser sessions pass --cdp to attach to the
+# user's own Chrome; every other session uses agent-browser's own isolated
+# Chromium. `agent-browser install`'s bundled "Chrome for Testing" download
+# has no Linux ARM64 build, so this installs Debian's `chromium` package
+# instead and points agent-browser at it via AGENT_BROWSER_EXECUTABLE_PATH
+# (see agent-browser --help) — works on both amd64 and arm64 hosts.
 RUN --mount=type=cache,target=/root/.bun/install/cache \
     bun install --global agent-browser
+RUN apt-get update && apt-get install -y --no-install-recommends chromium && \
+    rm -rf /var/lib/apt/lists/*
+ENV AGENT_BROWSER_EXECUTABLE_PATH=/usr/bin/chromium
 
 WORKDIR /repo/app
 

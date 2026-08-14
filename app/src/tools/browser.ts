@@ -1,39 +1,39 @@
-// Real-browser tool family — CDP-attach to the user's own logged-in
-// browser. Explicit per-session opt-in (permissions/modes.ts's
-// isRealBrowserActive); listed for every session (like every other tool)
-// but refuses to execute with a clear message if this session hasn't
-// enabled it, rather than being invisible-until-enabled — the model should
-// be able to tell the user "enable real-browser mode to do this" instead of
-// silently having no browser tools to reach for.
+// Browser tool family. Two modes, chosen per call from this session's
+// real-browser toggle (permissions/modes.ts's isRealBrowserActive):
+//   - real-browser on: attaches over CDP to the user's own logged-in
+//     browser (explicit opt-in, always risk-checked — see modes.ts).
+//   - real-browser off (the default): drives agent-browser's own isolated,
+//     throwaway Chromium instead. No access to the user's cookies/logins,
+//     so it needs no opt-in beyond the normal "browser" capability gate
+//     every other gated tool already goes through.
+// Same tool names either way — the model doesn't need to know which
+// browser it's driving, only the session owner's toggle decides.
 import { z } from "zod";
 import type { ToolDef } from "../run/loop.ts";
 import { currentSessionId } from "../run/context.ts";
-import { isRealBrowserActive } from "../permissions/modes.ts";
+import { browserModeFor } from "../permissions/modes.ts";
 import * as agentBrowser from "../browser/agentBrowser.ts";
 
-function assertEnabled(): void {
-  if (!isRealBrowserActive(currentSessionId())) {
-    throw new Error(
-      "Real-browser mode is not enabled for this session. Enable it from the chat page's browser panel first — " +
-        "it attaches to your own logged-in browser via CDP, so it needs your explicit opt-in."
-    );
-  }
+function currentMode() {
+  return browserModeFor(currentSessionId());
 }
 
 const openSchema = z.object({ url: z.string() });
 const clickSchema = z.object({ selector: z.string() });
 const fillSchema = z.object({ selector: z.string(), text: z.string() });
+const takeoverSchema = z.object({ reason: z.string() });
 
 export const browserTools: ToolDef[] = [
   {
     name: "browser_open",
-    description: "Navigate the real browser to a URL. Requires real-browser mode enabled for this session. Args: url (string).",
+    description:
+      "Navigate to a URL in a browser. Uses this session's own isolated browser by default (no login state); " +
+      "if real-browser mode is enabled for this session, uses your real logged-in browser instead. Args: url (string).",
     inputSchema: openSchema,
     capability: "browser",
     execute: async (args: unknown) => {
-      assertEnabled();
       const { url } = openSchema.parse(args);
-      await agentBrowser.openUrl(url);
+      await agentBrowser.openUrl(currentMode(), url);
       return { status: "ok", url };
     },
   },
@@ -43,8 +43,7 @@ export const browserTools: ToolDef[] = [
     inputSchema: z.object({}),
     capability: "browser",
     execute: async () => {
-      assertEnabled();
-      return { snapshot: await agentBrowser.snapshot() };
+      return { snapshot: await agentBrowser.snapshot(currentMode()) };
     },
   },
   {
@@ -53,9 +52,8 @@ export const browserTools: ToolDef[] = [
     inputSchema: clickSchema,
     capability: "browser",
     execute: async (args: unknown) => {
-      assertEnabled();
       const { selector } = clickSchema.parse(args);
-      await agentBrowser.click(selector);
+      await agentBrowser.click(currentMode(), selector);
       return { status: "ok" };
     },
   },
@@ -65,9 +63,8 @@ export const browserTools: ToolDef[] = [
     inputSchema: fillSchema,
     capability: "browser",
     execute: async (args: unknown) => {
-      assertEnabled();
       const { selector, text } = fillSchema.parse(args);
-      await agentBrowser.fill(selector, text);
+      await agentBrowser.fill(currentMode(), selector, text);
       return { status: "ok" };
     },
   },
@@ -77,9 +74,22 @@ export const browserTools: ToolDef[] = [
     inputSchema: z.object({}),
     capability: "browser",
     execute: async () => {
-      assertEnabled();
-      const png = await agentBrowser.screenshotPng();
+      const png = await agentBrowser.screenshotPng(currentMode());
       return { mimeType: "image/png", base64: Buffer.from(png).toString("base64") };
+    },
+  },
+  {
+    name: "browser_request_takeover",
+    description:
+      "Pause and hand control of the browser to the session owner — for a CAPTCHA, a login wall, 2FA, or anything else " +
+      "only a human can complete. In real-browser mode they act directly in their own browser; otherwise the chat page " +
+      "shows a live view of the agent's isolated browser they can click/type into. Call browser_read again after they " +
+      "resume to see the resulting page state. Args: reason (string) — shown to the human, e.g. \"CAPTCHA on checkout\".",
+    inputSchema: takeoverSchema,
+    capability: "browser_takeover",
+    execute: async (args: unknown) => {
+      takeoverSchema.parse(args);
+      return { status: "resumed" };
     },
   },
 ];

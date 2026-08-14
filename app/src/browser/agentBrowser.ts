@@ -1,11 +1,19 @@
 // Thin wrapper around the `agent-browser` CLI (npm package — must be on
-// PATH inside the `app` container; see Dockerfile.app). Design decision
-// (from the rewrite-planning session, not re-derived here): real-browser
-// mode is a subprocess `app` shells out to directly — attaching over CDP to
-// a Chromium-based browser the user launched with remote debugging enabled
-// on the host — never routed through `exec` (exec is for agent-authored
-// code with no secrets; the vault and this session's trust decisions live
-// in `app`). This is the ONLY tool family that runs a local subprocess
+// PATH inside the `app` container; see Dockerfile.app). Two distinct
+// modes, chosen per call by the caller (tools/browser.ts) based on whether
+// the session has real-browser mode on:
+//   - real (--cdp <url>): attaches over CDP to a Chromium-based browser the
+//     user launched with remote debugging enabled on the host. Explicit
+//     per-session opt-in, always risk-checked (permissions/modes.ts) — it
+//     reaches the user's own logged-in browser, so every action is
+//     effectively the user's own action.
+//   - isolated (no --cdp): agent-browser launches and drives its own
+//     throwaway Chromium instance (baked into the image — see
+//     Dockerfile.app). No access to the user's cookies/logins; ordinary
+//     capability-gated tool behavior, same as workspace_exec.
+// Neither mode is routed through `exec` (exec is for agent-authored shell
+// with no secrets; the vault and this session's trust decisions live in
+// `app`). This is the ONLY tool family that runs a local subprocess
 // instead of going through exec's RPC — a deliberate, narrow exception, not
 // a precedent for adding more.
 import { loadConfig } from "../config/load.ts";
@@ -32,9 +40,11 @@ async function cdpTarget(): Promise<string> {
   return `http://${host}:${port}`;
 }
 
-async function run(args: string[], opts: { timeoutMs?: number } = {}): Promise<string> {
-  const cdpUrl = await cdpTarget();
-  const proc = Bun.spawn([BIN, "--cdp", cdpUrl, ...args], { stdout: "pipe", stderr: "pipe" });
+export type BrowserMode = "real" | "isolated";
+
+async function run(mode: BrowserMode, args: string[], opts: { timeoutMs?: number } = {}): Promise<string> {
+  const modeArgs = mode === "real" ? ["--cdp", await cdpTarget()] : [];
+  const proc = Bun.spawn([BIN, ...modeArgs, ...args], { stdout: "pipe", stderr: "pipe" });
 
   const timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const timer = setTimeout(() => proc.kill(), timeoutMs);
@@ -59,8 +69,12 @@ async function run(args: string[], opts: { timeoutMs?: number } = {}): Promise<s
   }
 }
 
-async function runJson(args: string[], opts: { timeoutMs?: number } = {}): Promise<Record<string, unknown>> {
-  const raw = await run([...args, "--json"], opts);
+async function runJson(
+  mode: BrowserMode,
+  args: string[],
+  opts: { timeoutMs?: number } = {}
+): Promise<Record<string, unknown>> {
+  const raw = await run(mode, [...args, "--json"], opts);
   try {
     const parsed = JSON.parse(raw);
     return (parsed.data ?? parsed) as Record<string, unknown>;
@@ -69,27 +83,27 @@ async function runJson(args: string[], opts: { timeoutMs?: number } = {}): Promi
   }
 }
 
-export async function openUrl(url: string): Promise<string> {
-  return run(["open", "--", checkValue(url, "url")], { timeoutMs: 6_000 });
+export async function openUrl(mode: BrowserMode, url: string): Promise<string> {
+  return run(mode, ["open", "--", checkValue(url, "url")], { timeoutMs: 6_000 });
 }
 
-export async function click(selector: string): Promise<string> {
-  return run(["click", "--", checkValue(selector, "selector")]);
+export async function click(mode: BrowserMode, selector: string): Promise<string> {
+  return run(mode, ["click", "--", checkValue(selector, "selector")]);
 }
 
-export async function fill(selector: string, text: string): Promise<string> {
-  return run(["fill", "--", checkValue(selector, "selector"), text]);
+export async function fill(mode: BrowserMode, selector: string, text: string): Promise<string> {
+  return run(mode, ["fill", "--", checkValue(selector, "selector"), text]);
 }
 
 // Accessibility-tree snapshot of the current page — the "what's on screen"
 // primitive the model reads before deciding a selector to click/fill.
-export async function snapshot(): Promise<string> {
-  return run(["snapshot", "--compact"], { timeoutMs: 45_000 });
+export async function snapshot(mode: BrowserMode): Promise<string> {
+  return run(mode, ["snapshot", "--compact"], { timeoutMs: 45_000 });
 }
 
-export async function screenshotPng(): Promise<Uint8Array> {
+export async function screenshotPng(mode: BrowserMode): Promise<Uint8Array> {
   const path = `/tmp/cortex-browser-screenshot-${crypto.randomUUID()}.png`;
-  await run(["screenshot", path], { timeoutMs: 45_000 });
+  await run(mode, ["screenshot", path], { timeoutMs: 45_000 });
   const file = Bun.file(path);
   const bytes = new Uint8Array(await file.arrayBuffer());
   await file.delete().catch(() => {});
@@ -100,12 +114,12 @@ export async function screenshotPng(): Promise<Uint8Array> {
 // agent-browser streams by default once enabled, so this checks status
 // first and only calls `enable` if genuinely off (calling `enable` twice
 // errors "already enabled").
-export async function ensureStream(): Promise<{ port?: number; enabled?: boolean }> {
-  const status = await streamStatus();
+export async function ensureStream(mode: BrowserMode): Promise<{ port?: number; enabled?: boolean }> {
+  const status = await streamStatus(mode);
   if (status.enabled) return status;
-  return runJson(["stream", "enable"]);
+  return runJson(mode, ["stream", "enable"]);
 }
 
-export async function streamStatus(): Promise<{ port?: number; enabled?: boolean }> {
-  return runJson(["stream", "status"]);
+export async function streamStatus(mode: BrowserMode): Promise<{ port?: number; enabled?: boolean }> {
+  return runJson(mode, ["stream", "status"]);
 }

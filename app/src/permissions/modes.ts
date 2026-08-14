@@ -26,6 +26,15 @@ export function isRealBrowserActive(sessionId: string): boolean {
   return getSession(sessionId)?.realBrowserEnabled ?? false;
 }
 
+// Which agent-browser instance this session's browser_* tools (and the
+// live-view WS relay) should drive — real (CDP-attached) or this session's
+// own isolated Chromium. Shared by tools/browser.ts and routes/browserWs.ts
+// so both agree on the same session's browser without duplicating the
+// isRealBrowserActive check.
+export function browserModeFor(sessionId: string): "real" | "isolated" {
+  return isRealBrowserActive(sessionId) ? "real" : "isolated";
+}
+
 function formatCall(toolName: string, args: unknown): string {
   const call = `${toolName}(${JSON.stringify(args)})`;
   return call.length <= 300 ? call : call.slice(0, 297) + "...";
@@ -44,6 +53,13 @@ export const checkPermission: PermissionCheck = async (sessionId, call) => {
   const mode = session.mode;
 
   if (mode === "basic") return { allowed: false }; // safety net; tool filtering should already exclude this
+
+  // browser_request_takeover always pauses — a CAPTCHA/2FA/login wall needs
+  // an actual human action, not a trust decision, so neither a prior
+  // session-scope approval of this bucket nor dangerous mode's "no other
+  // friction" default should skip the pause the way they do for every
+  // other capability.
+  if (call.capability === "browser_takeover") return { allowed: false };
 
   const needsCapabilityCheck = mode === "ask" && !isCapabilityApproved(sessionId, call.capability);
 

@@ -6,6 +6,7 @@ import { PageShell } from "../components/PageShell.tsx";
 import { StatusBadge } from "../components/StatusBadge.tsx";
 import { MessageBubble, type Bubble, type BubbleAttachment } from "../components/MessageBubble.tsx";
 import { ChatList } from "../components/ChatList.tsx";
+import { BrowserTakeoverPanel } from "../components/BrowserTakeoverPanel.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Input } from "../components/ui/input.tsx";
 import { Card, CardContent } from "../components/ui/card.tsx";
@@ -198,7 +199,7 @@ function ChatControls({
 
       <button
         onClick={toggleRealBrowser}
-        title="Real-browser mode: attaches to your own logged-in browser via CDP instead of running the agent's tools without one. Always risk-checked."
+        title="Off: the agent uses its own isolated, throwaway browser (no logins). On: attaches to your own logged-in browser via CDP instead — always risk-checked."
         className={cn(
           "rounded-md border px-2 py-1",
           realBrowserEnabled
@@ -331,7 +332,24 @@ export default function Chat() {
         ))}
       </div>
 
-      {pendingApproval && (
+      {pendingApproval && pendingApproval.capability === "browser_takeover" && (
+        <Card className="mb-3 border-amber-300 bg-amber-50">
+          <CardContent className="flex flex-col gap-3 pt-4">
+            <span className="text-sm">
+              The agent needs you to take over the browser:{" "}
+              <strong>{(pendingApproval.args as { reason?: string })?.reason ?? "manual step required"}</strong>
+            </span>
+            {sessionId && <BrowserTakeoverPanel sessionId={sessionId} />}
+            <div className="flex justify-end">
+              <Button size="sm" onClick={() => decide(true)}>
+                Done — continue
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {pendingApproval && pendingApproval.capability !== "browser_takeover" && (
         <Card className="mb-3 border-amber-300 bg-amber-50">
           <CardContent className="flex items-center justify-between pt-4">
             <span className="text-sm">

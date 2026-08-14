@@ -8,7 +8,7 @@ const { appendEvent, getSnapshot } = await import("../src/db/events.ts");
 const { startRun } = await import("../src/run/startRun.ts");
 const { decideApproval } = await import("../src/run/resume.ts");
 const { checkPermission } = await import("../src/permissions/modes.ts");
-const { isCapabilityApproved } = await import("../src/db/approvals.ts");
+const { isCapabilityApproved, recordCapabilityApproval } = await import("../src/db/approvals.ts");
 const { classify } = await import("../src/classifier/classify.ts");
 
 const LIVE_TIMEOUT = 30_000;
@@ -65,6 +65,29 @@ test(
   },
   LIVE_TIMEOUT
 );
+
+test("browser_takeover always pauses: dangerous mode, no classifier call needed", async () => {
+  const s = createSession({ provider: "ollama-cloud", model: "deepseek-v4-flash", mode: "dangerous" });
+  const { allowed } = await checkPermission(s.id, {
+    toolName: "browser_request_takeover",
+    capability: "browser_takeover",
+    args: { reason: "captcha" },
+  });
+  expect(allowed).toBe(false);
+});
+
+test("browser_takeover always pauses: even after a session-scope approval of the same bucket", async () => {
+  const s = createSession({ provider: "ollama-cloud", model: "deepseek-v4-flash", mode: "ask" });
+  recordCapabilityApproval(s.id, "browser_takeover");
+  expect(isCapabilityApproved(s.id, "browser_takeover")).toBe(true);
+
+  const { allowed } = await checkPermission(s.id, {
+    toolName: "browser_request_takeover",
+    capability: "browser_takeover",
+    args: { reason: "2fa" },
+  });
+  expect(allowed).toBe(false);
+});
 
 test(
   "dangerous mode's classifier backstop: flags a real consequential action, not a routine one",
