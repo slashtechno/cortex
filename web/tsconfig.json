@@ -4,10 +4,11 @@
     "module": "ESNext",
     "moduleResolution": "bundler",
     "allowImportingTsExtensions": true,
+    "skipLibCheck": true,
     "jsx": "react-jsx",
     "strict": true,
     "noEmit": true,
-    "types": ["vite/client", "vite-plugin-pwa/client"],
+    "types": ["vite/client", "vite-plugin-pwa/client", "bun-types"],
     "rootDirs": [".", "./.react-router/types"],
     "paths": {
       "@cortex/app": ["../app/src/index.ts"],
