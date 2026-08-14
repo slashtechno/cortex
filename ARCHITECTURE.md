@@ -161,7 +161,7 @@ data/skills/<name>/              # approved, promoted here on approve
 
 Lifecycle: **propose** (`app/src/skills/propose.ts` — writes the tree, hashes it) → **review** (`/skills` UI shows the diff, highlighting any new `getSecret()` calls) → **approve** (`app/src/skills/approve.ts` — recomputes the hash from scratch, never trusts the one recorded at propose time; reads `REQUIRES.secrets` via a dynamic import; moves the tree; records the hash) → **load** (`app/src/skills/registry.ts` — boot-time integrity check: the on-disk tree must still hash to what was approved, or the skill refuses to load).
 
-Core ships only an MCP client primitive (`app/src/mcp/`); connector-specific wiring (Notion, Google Calendar, Gmail read-only) is built as skills on top of it, not core code — see `scripts/scaffold-notion-skill.ts` for a worked example, including the pattern for lazily resolving MCP tools behind a stable proxy tool so the skill doesn't need the remote server reachable just to load at boot.
+Core ships only an MCP client primitive (`app/src/mcp/`). Remote connectors are configured through the MCP registry (`app/src/mcp/registry.ts`, `oauth.ts`, config.toml + Vault, the `/mcp` UI), not built as skills — a skill that wraps `connectMcpServer` for some third-party server duplicates what the registry already does and blurs skills' local-code, hash-pinned trust model with a remote connection's very different one. See EXTENDING.md's "Skills vs. MCP servers" section.
 
 ## Scheduler
 

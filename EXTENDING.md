@@ -57,9 +57,9 @@ Guidance injected into the system prompt for sessions in a mode that can use thi
 Use this when [trigger]. Explain any nuance the tool descriptions alone don't cover.
 ```
 
-## MCP-backed skills
+## Skills vs. MCP servers
 
-Core ships only an MCP client primitive (`app/src/mcp/client.ts`, `toolAdapter.ts`); connector wiring (Notion, Google Calendar, Gmail read-only, etc.) is a skill built on top of it, not core code. See `scripts/scaffold-notion-skill.ts` for a worked example — the pattern there: declare the MCP server's URL/token as `REQUIRES.secrets`, resolve tools lazily behind a stable proxy tool (so the skill doesn't need the remote server reachable just to load at boot), and gate the resulting tools behind a capability bucket since the remote server has no notion of Cortex's safe/unsafe distinction.
+These are two separate extension mechanisms — don't blur them. A **skill** is locally-authored TypeScript that goes through propose → review → hash-pinned approve (`app/src/skills/`); it's for logic that lives in this repo. An **MCP server** is a remote connector configured through the registry (`app/src/mcp/registry.ts`, `oauth.ts`, `config.toml` + Vault, the `/mcp` UI) — `mcpToolsToToolDefs` already turns its tools into `ToolDef`s natively, with OAuth (including PKCE + dynamic client registration, for servers that support it) or a static Vault-secret header as the two auth modes. A skill that just wraps `connectMcpServer` for some remote server is not a supported pattern — it duplicates what the registry does, gets a weaker capability model (one bucket for every tool the server exposes, versus MCP's own gating), and gives the skill-review flow a whole new mixed-trust case ("is this proposal really just local code, or does it reach out to a third party?") that it wasn't designed to catch.
 
 ## Complete example — tool-only
 

@@ -4,6 +4,7 @@ import { db } from "../db/client.ts";
 import { hashDirectory } from "./hash.ts";
 import { importSkillModule } from "./registry.ts";
 import { assertSafeSkillName } from "./safeName.ts";
+import { assertNotReservedSecretKey } from "./getSecret.ts";
 
 const PROPOSED_DIR = process.env.CORTEX_SKILLS_PROPOSED_DIR ?? "data/skills-proposed";
 const ACTIVE_DIR = process.env.CORTEX_SKILLS_ACTIVE_DIR ?? "data/skills";
@@ -21,6 +22,7 @@ export async function approveSkill(name: string): Promise<void> {
   const dirHash = await hashDirectory(proposedDir);
   const mod = await importSkillModule(proposedDir);
   const requiredSecrets = mod.REQUIRES?.secrets ?? [];
+  requiredSecrets.forEach(assertNotReservedSecretKey);
 
   await cp(proposedDir, activeDir, { recursive: true });
   await rm(proposedDir, { recursive: true, force: true });
