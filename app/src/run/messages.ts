@@ -124,7 +124,20 @@ export async function buildMessages(sessionId: string, providerId: string, model
   const toolNameByCallId = new Map<string, string>();
   const vision = await supportsVision(providerId, modelId);
 
-  for (const event of events) {
+  // A steering user.message can be appended to the event log WHILE a tool
+  // call is still executing (or paused for approval) — the HTTP handler and
+  // the run loop's await on execute()/approval race independently, so the
+  // log can read tool.call(X) -> user.message -> tool.result(X). Replayed
+  // verbatim that puts a user message between an open tool-call and its
+  // result, which the AI SDK's prompt converter hard-rejects
+  // (AI_MissingToolResultsError) regardless of the result showing up later
+  // in the array. Defer any non-tool event seen while calls are still
+  // outstanding until every open call has resolved, so the emitted order
+  // always keeps each tool-call adjacent to its result.
+  const pendingCallIds = new Set<string>();
+  const deferred: (typeof events)[number][] = [];
+
+  const processEvent = async (event: (typeof events)[number]) => {
     const p = event.payload;
     switch (p.type) {
       case "user.message": {
@@ -162,7 +175,37 @@ export async function buildMessages(sessionId: string, providerId: string, model
       default:
         break; // approval.*, session.*, process.*, error — not part of model context
     }
+  };
+
+  const flushDeferred = async () => {
+    const toReplay = deferred.splice(0, deferred.length);
+    for (const event of toReplay) await processEvent(event);
+  };
+
+  for (const event of events) {
+    const p = event.payload;
+    if (p.type === "tool.call") {
+      pendingCallIds.add(p.callId);
+      await processEvent(event);
+    } else if (p.type === "tool.result") {
+      pendingCallIds.delete(p.callId);
+      await processEvent(event);
+      if (pendingCallIds.size === 0) await flushDeferred();
+    } else if (pendingCallIds.size > 0) {
+      // A call is still open (mid-execution or awaiting approval) — hold
+      // this event back so it can't land between the tool-call and its
+      // eventual result.
+      deferred.push(event);
+    } else {
+      await processEvent(event);
+    }
   }
+  // Flush stragglers left behind by a call that's still genuinely open at
+  // the end of the log (e.g. paused for approval) — better than silently
+  // dropping the message from context; the SDK-invalid case this guards
+  // against normally can't occur here since a session paused for approval
+  // rejects new user messages (see chat.ts) until the call resolves.
+  await flushDeferred();
 
   const tokenBudget = await resolveTokenBudget(providerId, modelId);
   return trimHistoryToBudget(messages, tokenBudget);

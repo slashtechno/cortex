@@ -8,7 +8,9 @@
 import { expect, test } from "bun:test";
 import type { ModelMessage } from "ai";
 
-const { trimHistoryToBudget } = await import("../src/run/messages.ts");
+const { trimHistoryToBudget, buildMessages } = await import("../src/run/messages.ts");
+const { createSession } = await import("../src/db/sessions.ts");
+const { appendEvent } = await import("../src/db/events.ts");
 
 function userMsg(text: string): ModelMessage {
   return { role: "user", content: text };
@@ -83,4 +85,37 @@ test("a genuinely pending tool-call (no result anywhere in the log) is never dro
   const lastMessage = trimmed.at(-1);
   expect(Array.isArray(lastMessage?.content)).toBe(true);
   expect((lastMessage!.content as any[])[0]).toMatchObject({ type: "tool-call", toolCallId: "pending-call" });
+});
+
+test("a steering message that lands mid-tool-call in the event log is reordered after the tool result, not left dangling between them", async () => {
+  // Reproduces the exact seq order seen in a crashed session: tool.call is
+  // appended, then a user.message races in (sent while the tool was still
+  // executing / awaiting approval), then the tool.result finally lands.
+  // Replayed verbatim this puts a "user" message between an open tool-call
+  // and its result — AI SDK's convertToLanguageModelPrompt hard-rejects
+  // that shape with AI_MissingToolResultsError regardless of the result
+  // showing up later in the array.
+  const s = createSession({ provider: "unconfigured-test-provider", model: "test-model" });
+  appendEvent(s.id, { type: "user.message", text: "do something" });
+  appendEvent(s.id, { type: "tool.call", callId: "call-1", toolName: "tool_a", args: {}, capability: null });
+  appendEvent(s.id, { type: "user.message", text: "steering message sent mid tool-call" });
+  appendEvent(s.id, { type: "tool.result", callId: "call-1", result: "ok", isError: false });
+
+  const messages = await buildMessages(s.id, "unconfigured-test-provider", "test-model");
+
+  const roles = messages.map((m) => m.role);
+  const toolCallIndex = messages.findIndex(
+    (m) => Array.isArray(m.content) && m.content.some((p: any) => p.type === "tool-call")
+  );
+  const toolResultIndex = messages.findIndex(
+    (m) => Array.isArray(m.content) && m.content.some((p: any) => p.type === "tool-result")
+  );
+  const steeringIndex = messages.findIndex((m) => m.role === "user" && m.content === "steering message sent mid tool-call");
+
+  // The tool-call must be immediately followed by its own tool-result — no
+  // other message (user or otherwise) may sit between them.
+  expect(roles[toolCallIndex + 1]).toBe("tool");
+  expect(toolResultIndex).toBe(toolCallIndex + 1);
+  // The steering message survives, just deferred to after the pair resolves.
+  expect(steeringIndex).toBeGreaterThan(toolResultIndex);
 });
