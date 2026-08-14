@@ -30,10 +30,8 @@ authRoutes.get("/auth/status", async (c) => {
   return c.json({
     totpEnabled,
     generatedPassword: generatedPassword ?? null,
-    // Surfaced so Settings can warn: a change made here gets silently
-    // overwritten on the next boot if this env var is still set (see
-    // password.ts's changePassword docstring) — not a secret itself, just
-    // whether it's set.
+    // Surfaced so Settings can warn: a change here gets silently overwritten on the next
+    // boot if this env var is still set.
     passwordOverrideActive: !!process.env.CORTEX_PASSWORD_OVERRIDE,
   });
 });
@@ -75,7 +73,7 @@ authRoutes.post("/auth/login", async (c) => {
         return c.json({ error: "invalid or missing TOTP code" }, 401);
       }
       if (body.remember) {
-        const trust = createToken("trust");
+        const trust = await createToken("trust");
         setCookie(c, TRUST_COOKIE, trust.token, cookieOptions(30 * 24 * 60 * 60));
       }
     }
@@ -84,7 +82,7 @@ authRoutes.post("/auth/login", async (c) => {
   clearFailedAttempts(ip);
   await clearGeneratedPasswordDisplay();
 
-  const session = createToken("session");
+  const session = await createToken("session");
   setCookie(c, SESSION_COOKIE, session.token, cookieOptions(24 * 60 * 60));
   return c.json({ ok: true });
 });

@@ -1,14 +1,12 @@
 import type { ModelMessage } from "ai";
 import { getSnapshot } from "../db/events.ts";
 import { buildMessageContent } from "../attachments/attachments.ts";
-import { supportsVision } from "../models/capabilities.ts";
-import { getModelCapabilities } from "../models/discovery.ts";
+import { getModelCapabilities, supportsVision } from "../models/discovery.ts";
 import { loadConfig } from "../config/load.ts";
 import type { ToolDef } from "./loop.ts";
 
-// Char-count / 4 — a standard rough token estimate, not a real tokenizer.
-// Good enough for a trim boundary (which only needs to be "roughly right,
-// erring toward keeping less"), not worth a tokenizer dependency for.
+// Char-count / 4 — rough estimate, good enough for a trim boundary, not worth
+// a real tokenizer dependency.
 function estimateTokens(message: ModelMessage): number {
   const text = typeof message.content === "string" ? message.content : JSON.stringify(message.content);
   return Math.ceil(text.length / 4);
@@ -17,28 +15,18 @@ function estimateTokens(message: ModelMessage): number {
 const loggedUnknownContext = new Set<string>();
 const loggedBadBudget = new Set<string>();
 
-// Keeps the most recent messages that fit within tokenBudget, then repairs
-// the one way trimming from the head can leave a dangling tool-call/tool-
-// result pair: a "tool" result message surviving the cut while its
-// originating "assistant" tool-call message got trimmed away — either half
-// present without the other is a hard API error for most providers, not a
-// soft degradation.
-//
-// The reverse (a surviving tool-call with no result) is NOT trimming
-// damage and must never be dropped: tool.call always precedes tool.result
-// in the event log, and trimming only cuts from the head, so a call that
-// survives the slice already had its result (if any) survive too — UNLESS
-// the call is still genuinely pending (e.g. mid-approval), which is exactly
-// the state the next model turn needs to see, not have stripped.
+// Keeps the most recent messages that fit within tokenBudget, then repairs the
+// one way head-trimming can break history: a tool-result surviving the cut while
+// its originating tool-call got trimmed away is a hard API error for most
+// providers. The reverse (surviving call, no result) is never dropped — that's
+// either an already-complete pair or a genuinely pending call the next turn needs.
 export function trimHistoryToBudget(messages: ModelMessage[], tokenBudget: number | null): ModelMessage[] {
-  if (tokenBudget === null) return messages; // unknown context window — don't guess, don't trim
+  if (tokenBudget === null) return messages;
 
   if (messages.length === 0) return messages;
 
-  // Always keeps at least the single most recent message, even if it alone
-  // exceeds tokenBudget — an empty history is a worse failure than a
-  // slightly-over-budget one, and the most recent message is often a
-  // genuinely pending tool-call the next turn needs to see regardless.
+  // Always keeps at least the most recent message, even over budget — an empty
+  // history is worse than a slightly-over-budget one.
   let used = 0;
   let cutIndex = messages.length - 1;
   for (let i = messages.length - 1; i >= 0; i--) {
@@ -65,15 +53,10 @@ export function trimHistoryToBudget(messages: ModelMessage[], tokenBudget: numbe
   });
 }
 
-// There is no system prompt in this codebase (loop.ts's streamText call has
-// no `system` field) — the only invisible-to-trimHistoryToBudget cost is
-// the tool definitions themselves (name + description + JSON Schema),
-// which the AI SDK sends on every turn regardless of history length, and
-// which varies a lot by mode (dangerous mode's tool set is much larger than
-// basic's). Estimated the same char-count/4 way as everything else here,
-// over name+description (the dominant, cheaply-available part) plus a
-// flat per-tool allowance for the JSON-Schema wrapper (field names,
-// braces, the schema itself) that the description text doesn't capture.
+// Estimates the per-turn cost of tool definitions (sent on every turn
+// regardless of history length, and varying a lot by mode) since there's no
+// system prompt to otherwise account for it. 150 is a flat per-tool allowance
+// for the JSON-Schema wrapper that the description text alone doesn't capture.
 const SCHEMA_OVERHEAD_CHARS_PER_TOOL = 150;
 
 function estimateToolOverheadTokens(tools: ToolDef[]): number {
@@ -115,19 +98,12 @@ async function resolveTokenBudget(providerId: string, modelId: string, tools: To
   return budget;
 }
 
-// Screenshot bytes must never reach the model as JSON-stringified text —
-// that's exactly how a model that can't see a CAPTCHA it just
-// "photographed" ends up trying to retype the base64 back out verbatim
-// instead of recognizing it needs a human (see browser_request_takeover).
-// Checked by tool name, not by structurally duck-typing the result shape:
-// browser_screenshot (tools/browser.ts) is the only tool that returns
-// {mimeType, base64} today, and the caller already has the tool name to
-// hand — no need for a separate reusable type-guard for a hypothetical
-// second tool with the same shape. Tool results aren't routed through
-// vision content blocks yet (unlike user-message attachments, see
-// buildMessageContent below), so even when `vision` is true the bytes still
-// get stripped here — but the placeholder text must say so honestly instead
-// of claiming the model has no vision support when it actually does.
+// Screenshot bytes must never reach the model as JSON-stringified text — that's
+// how a model ends up trying to retype a base64 CAPTCHA image back out instead
+// of asking a human (browser_request_takeover). Checked by tool name since
+// browser_screenshot is the only tool returning {mimeType, base64} today. Tool
+// results aren't routed through vision content blocks yet, so bytes are stripped
+// even when `vision` is true — the placeholder must say so honestly.
 function buildToolResultOutput(toolName: string, result: unknown, vision: boolean) {
   if (toolName !== "browser_screenshot" || typeof result !== "object" || result === null) {
     return { type: "json" as const, value: result as any };
@@ -147,20 +123,12 @@ function buildToolResultOutput(toolName: string, result: unknown, vision: boolea
   };
 }
 
-// Reconstructs model-ready message history from the event log. Only
-// consumes durable events (user.message, assistant.message, tool.call,
-// tool.result) — assistant.delta events are transient streaming chunks for
-// the live UI and are never replayed into model context (the corresponding
-// assistant.message is the authoritative final text).
+// Reconstructs model-ready message history from the event log. Only durable
+// events are replayed — assistant.delta chunks are transient streaming UI state.
 //
-// modelId decides, on EVERY call, whether a user.message's attachments
-// re-render as vision content blocks — unlike the old Python app (which
-// froze that decision once at send time), switching from a vision model to
-// a text-only one mid-conversation makes previously-sent images fall back
-// to the "not shown" text note on the next turn, and switching back
-// restores them. Deliberate: this only stores the workspace path per
-// attachment (see shared/src/events.ts's AttachmentMeta), not base64 bytes,
-// so there's no frozen copy to fall back to even if we wanted one.
+// modelId decides, on every call, whether attachments re-render as vision content
+// blocks: switching models mid-conversation changes whether previously-sent images
+// show up, since only the workspace path is stored, never base64 bytes.
 export async function buildMessages(
   sessionId: string,
   providerId: string,
@@ -172,16 +140,11 @@ export async function buildMessages(
   const toolNameByCallId = new Map<string, string>();
   const vision = await supportsVision(providerId, modelId);
 
-  // A steering user.message can be appended to the event log WHILE a tool
-  // call is still executing (or paused for approval) — the HTTP handler and
-  // the run loop's await on execute()/approval race independently, so the
-  // log can read tool.call(X) -> user.message -> tool.result(X). Replayed
-  // verbatim that puts a user message between an open tool-call and its
-  // result, which the AI SDK's prompt converter hard-rejects
-  // (AI_MissingToolResultsError) regardless of the result showing up later
-  // in the array. Defer any non-tool event seen while calls are still
-  // outstanding until every open call has resolved, so the emitted order
-  // always keeps each tool-call adjacent to its result.
+  // A steering user.message can land mid-tool-call (tool.call(X) -> user.message ->
+  // tool.result(X)) since the HTTP handler and the run loop race independently.
+  // Replayed verbatim that puts a message between an open call and its result,
+  // which the AI SDK's prompt converter hard-rejects. Defer any non-tool event
+  // seen while calls are outstanding until they've all resolved.
   const pendingCallIds = new Set<string>();
   const deferred: (typeof events)[number][] = [];
 
@@ -240,19 +203,13 @@ export async function buildMessages(
       await processEvent(event);
       if (pendingCallIds.size === 0) await flushDeferred();
     } else if (pendingCallIds.size > 0) {
-      // A call is still open (mid-execution or awaiting approval) — hold
-      // this event back so it can't land between the tool-call and its
-      // eventual result.
       deferred.push(event);
     } else {
       await processEvent(event);
     }
   }
-  // Flush stragglers left behind by a call that's still genuinely open at
-  // the end of the log (e.g. paused for approval) — better than silently
-  // dropping the message from context; the SDK-invalid case this guards
-  // against normally can't occur here since a session paused for approval
-  // rejects new user messages (see chat.ts) until the call resolves.
+  // Flushes stragglers left by a call still open at the end of the log (e.g.
+  // paused for approval) rather than silently dropping them from context.
   await flushDeferred();
 
   const tokenBudget = await resolveTokenBudget(providerId, modelId, tools);

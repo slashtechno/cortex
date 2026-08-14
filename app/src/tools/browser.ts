@@ -1,13 +1,5 @@
-// Browser tool family. Two modes, chosen per call from this session's
-// real-browser toggle (permissions/modes.ts's isRealBrowserActive):
-//   - real-browser on: attaches over CDP to the user's own logged-in
-//     browser (explicit opt-in, always risk-checked — see modes.ts).
-//   - real-browser off (the default): drives agent-browser's own isolated,
-//     throwaway Chromium instead. No access to the user's cookies/logins,
-//     so it needs no opt-in beyond the normal "browser" capability gate
-//     every other gated tool already goes through.
-// Same tool names either way — the model doesn't need to know which
-// browser it's driving, only the session owner's toggle decides.
+// Same tool names drive either an isolated throwaway Chromium (default) or, if the session's
+// real-browser toggle is on, the user's own logged-in browser over CDP (permissions/modes.ts).
 import { z } from "zod";
 import type { ToolDef } from "../run/loop.ts";
 import { currentSessionId } from "../run/context.ts";

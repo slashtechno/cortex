@@ -1,19 +1,11 @@
-// session_files_* — CRUD on THIS session's own app-only data dir
-// (data/session-data/<sessionId>/, see sessionData/store.ts), plus the two
-// bridge tools into the exec-shared workspace. This is deliberately NOT
-// named workspace_* and its descriptions cross-reference workspace.ts's
-// tools explicitly: the two directories serve different purposes
-// (persistent, user-visible files here vs. an ephemeral code-execution
-// sandbox there) and a model that confuses them either leaks an upload into
-// the exec sandbox unintentionally or expects a file it wrote here to be
-// runnable, neither of which is true without an explicit export/import.
+// session_files_* — CRUD on THIS session's own app-only data dir (sessionData/store.ts),
+// plus two bridge tools into the exec-shared workspace. Deliberately not named workspace_*:
+// persistent user-visible files here vs. an ephemeral code-execution sandbox there are
+// different things, and confusing them either leaks an upload into exec unintentionally or
+// expects a file written here to be runnable without an explicit export/import.
 //
-// Third surface, not this file: render_artifact (artifacts.ts) is for
-// content that doesn't need to be a file at all — it never touches this
-// directory or the files panel, it's a one-off inline preview in the chat.
-// session_files_write's own display:true is the file-backed equivalent —
-// same chat-card rendering, but the file also persists and shows up in the
-// files panel, which render_artifact's content never does.
+// render_artifact (artifacts.ts) is the third surface: a one-off inline preview that never
+// touches this directory. session_files_write's display:true is the file-backed equivalent.
 import { z } from "zod";
 import { extname, basename } from "node:path";
 import type { ToolDef } from "../run/loop.ts";
@@ -30,10 +22,8 @@ import {
 } from "../sessionData/store.ts";
 import { WORKSPACE_PATH } from "./workspace.ts";
 
-// Only these extensions have a rich inline render (see render_artifact and
-// the web UI's artifact card) — display:true on any other file still writes
-// it (it always shows up in the files panel regardless), it just doesn't
-// get a chat card, since there's no renderer for e.g. a .csv or a .zip.
+// Only these extensions have a rich inline render — display:true on any other file still
+// writes it, it just gets no chat card since there's no renderer for e.g. a .csv or .zip.
 const DISPLAYABLE_KIND: Record<string, ArtifactKind> = {
   ".svg": "svg",
   ".html": "html",

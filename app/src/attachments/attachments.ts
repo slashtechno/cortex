@@ -1,19 +1,11 @@
-// Chat message attachments — upload, classify, and inline into the
-// triggering user message. Ported from src/cortex/web/attachments.py.
+// Chat message attachments — upload, classify, and inline into the triggering user message.
 //
-// Uploads land in the session's app-only data dir (sessionData/store.ts),
-// under uploads/ — NOT the ts_workspace volume shared with exec. That's
-// deliberate: a human-uploaded file shouldn't be silently exec-reachable by
-// the agent just because it was attached to a message; the agent has to
-// explicitly session_files_export it into the workspace to compute on it
-// (tools/sessionFiles.ts). It isn't gated behind any tool-permission tier
-// here either way — this is the human attaching a file, not the agent
-// choosing to write one.
+// Uploads land in the session's app-only data dir, under uploads/ — NOT the workspace volume
+// shared with exec. A human-uploaded file shouldn't be silently exec-reachable just because
+// it was attached; the agent must explicitly session_files_export it to compute on it.
 //
-// Pending attachments (uploaded, not yet sent) live in an in-memory map,
-// not on disk — same durability as an unsent draft in any other chat app;
-// losing them on a process restart is an acceptable trade for not inventing
-// a second storage format for state that's supposed to be transient anyway.
+// Pending attachments (uploaded, not yet sent) live in an in-memory map, not on disk — same
+// durability as an unsent draft in any chat app; losing them on restart is an acceptable trade.
 import { mkdir, readFile, writeFile, unlink } from "node:fs/promises";
 import { dirname, extname, basename } from "node:path";
 import { randomUUID } from "node:crypto";
@@ -46,14 +38,9 @@ export function classify(filename: string): AttachmentKind {
   return "other";
 }
 
-// For serving a file's bytes back (routes/chat.ts's GET /attachments/*).
-// Deliberately narrow: raster images get their real image/* type (safe —
-// can't carry executable script), but text/pdf/other ALWAYS get a inert
-// type regardless of extension, even for extensions this app itself
-// classifies as "text" (.html, .svg's-not-here-but-.xml-is, etc) — the
-// browser must never be left to sniff an uploaded file's bytes and decide
-// to render it as HTML, or an uploaded .html/.svg "text file" becomes
-// stored XSS the moment someone opens its raw URL directly.
+// For serving a file's bytes back. text/pdf/other always get an inert type regardless of
+// extension — the browser must never sniff an uploaded file's bytes and render it as HTML,
+// or an uploaded .html "text file" becomes stored XSS the moment its raw URL is opened.
 export function mimeTypeFor(filename: string, kind: AttachmentKind): string {
   if (kind === "image") {
     return IMAGE_EXT_MIME[extname(filename).toLowerCase()] ?? "application/octet-stream";
@@ -63,11 +50,7 @@ export function mimeTypeFor(filename: string, kind: AttachmentKind): string {
   return "application/octet-stream";
 }
 
-// filename is attacker-controlled (whatever the uploading browser sends) —
-// strip any path components (basename) then whitelist characters, the same
-// two-layer shape as skills/safeName.ts's identifier check and
-// skills/propose.ts's relative()-escape check, just for filenames instead
-// of skill names/paths.
+// filename is attacker-controlled — strip any path components then whitelist characters.
 export function safeFilename(filename: string): string {
   const name = basename(filename).replace(/[^A-Za-z0-9._-]/g, "_") || "file";
   return name.slice(0, 200);
@@ -90,9 +73,7 @@ export async function saveUpload(
   }
   const safe = safeFilename(filename);
   const id = randomUUID().slice(0, 8);
-  // Relative to this session's own data dir (sessionData/store.ts) — the
-  // directory itself is what scopes this to sessionId, so the path doesn't
-  // need to repeat it the way the old workspace-shared layout did.
+  // Relative to this session's own data dir — the directory itself scopes this to sessionId.
   const relPath = `${UPLOADS_DIR}/${id}_${safe}`;
   const absPath = resolveInSessionDir(sessionId, relPath);
 
@@ -135,12 +116,8 @@ export type MessageContent =
       | { type: "image"; image: string; mediaType: string }
     >;
 
-// Builds the user message content for a send — a plain string when there's
-// no attachment (unchanged from before this feature existed), or a content-
-// parts array otherwise. Runs the same way in every mode tier, since this is
-// content the human attached, not a tool call the agent chose to make: a
-// basic-mode chat gets full image vision and inlined document text with no
-// tool involved at all.
+// A plain string when there's no attachment, or a content-parts array otherwise. Runs the
+// same way in every mode tier since this is content the human attached, not an agent tool call.
 export async function buildMessageContent(
   sessionId: string,
   text: string,

@@ -13,25 +13,17 @@ import { Input } from "../components/ui/input.tsx";
 import { Card, CardContent } from "../components/ui/card.tsx";
 import { Paperclip, Settings2, Eye, FolderOpen } from "lucide-react";
 import { cn } from "../lib/cn.ts";
+import { MODES } from "../lib/modes.ts";
 
 const API_URL = import.meta.env.VITE_API_URL ?? "";
-
-const MODES = [
-  { id: "basic", label: "basic", hint: "safe tools only" },
-  { id: "ask", label: "ask", hint: "per-capability approval" },
-  { id: "dangerous", label: "dangerous", hint: "full trust, no per-call friction" },
-] as const;
 
 interface PendingAttachment extends BubbleAttachment {
   id: string;
 }
 
-// Mode/provider/model for THIS session, right where the conversation is —
-// the only other place to change them (Settings) requires navigating away
-// with no indication from chat that they're even changeable there.
-// Editable only while IDLE/FINISHED, matching db/sessions.ts's
-// updateSessionSettings restriction (mid-run changes would desync the model
-// call from the permission checks already in flight for it).
+// Mode/provider/model for THIS session. Editable only while IDLE/FINISHED,
+// matching db/sessions.ts's updateSessionSettings restriction — mid-run
+// changes would desync the model call from in-flight permission checks.
 interface ModelOption {
   id: string;
   vision: boolean | null;
@@ -47,10 +39,7 @@ function ChatControls({
 }) {
   const [providers, setProviders] = useState<{ id: string; label?: string }[]>([]);
   const [models, setModels] = useState<ModelOption[]>([]);
-  // Collapsed by default — mode/provider/model/real-browser are set once per
-  // session, not touched per message, so they don't deserve permanent
-  // on-screen real estate. A compact summary stays visible (see the trigger
-  // button below); the full controls only appear in the popover.
+  // Collapsed by default — set once per session, not touched per message.
   const [open, setOpen] = useState(false);
   const popoverRef = useRef<HTMLDivElement>(null);
 
@@ -63,17 +52,11 @@ function ChatControls({
     return () => document.removeEventListener("pointerdown", onPointerDown);
   }, [open]);
 
-  // mode/provider/model/realBrowserEnabled are tracked LOCALLY, not read
-  // straight from the `session` prop — db/sessions.ts's updateSessionSettings,
-  // setRealBrowserEnabled, and setHeartbeat all write the DB row directly
-  // with no event appended, so useSessionEvents' SSE stream (which only
-  // learns about session.status_changed) never picks up the change. Without
-  // this, every one of these controls would need a hard reload to reflect
-  // its own edit — caught via real browser testing on the real-browser
-  // toggle specifically, but it applies to mode/provider/model too. Synced
-  // from the prop only on session switch/reload (keyed on sessionId, not on
-  // `session` itself — that object gets a new reference on every unrelated
-  // status change too).
+  // Tracked LOCALLY, not read straight from `session`: those settings writes
+  // hit the DB directly with no event appended, so the SSE stream (which only
+  // learns about session.status_changed) never picks up the change. Synced
+  // from the prop only on session switch/reload (keyed on sessionId, not
+  // `session` itself, which gets a new reference on every status change).
   const [mode, setMode] = useState(session.mode);
   const [provider, setProvider] = useState(session.provider);
   const [model, setModel] = useState(session.model);
@@ -94,9 +77,7 @@ function ChatControls({
     api.providers.$get().then(async (r) => setProviders((await r.json()).providers));
   }, []);
 
-  // Best-effort — see settings.ts's GET /providers/:id/models. Empty means
-  // this provider doesn't expose /v1/models; the picker below falls back to
-  // free-text entry rather than an empty, unusable dropdown.
+  // Empty means this provider doesn't expose /v1/models; falls back to free-text entry.
   useEffect(() => {
     setModels([]);
     api.providers[":id"].models.$get({ param: { id: provider } }).then(async (r) => {
@@ -256,9 +237,7 @@ function ChatControls({
 
 export default function Chat() {
   // Session id lives in the URL (?session=...) — a reload must reattach to
-  // the SAME session and render the identical state via useSessionEvents'
-  // reconcile, not spin up a fresh one. A chat app that loses its session on
-  // reload defeats the entire point of this rewrite.
+  // the SAME session, not spin up a fresh one.
   const [searchParams, setSearchParams] = useSearchParams();
   const sessionId = searchParams.get("session");
   const [input, setInput] = useState("");
@@ -269,19 +248,14 @@ export default function Chat() {
   const [showFilesPanel, setShowFilesPanel] = useState(false);
   const { session, events } = useSessionEvents(sessionId);
 
-  // Only offer the live-view toggle once this session has actually driven a
-  // browser — otherwise it's a button that opens onto nothing (agent-browser
-  // has never launched, so there'd be no page to show).
+  // Only offer the live-view toggle once this session has actually driven a browser.
   const hasUsedBrowser = useMemo(
     () => events.some((e) => e.payload.type === "tool.call" && (e.payload.toolName as string)?.startsWith("browser_")),
     [events]
   );
 
-  // No eager session creation on mount — a bare `/` visit used to POST a
-  // new session immediately, so every reload of `/` (not just every
-  // deliberate "New chat") minted another empty, permanent row. A session
-  // is now only created lazily, the moment there's an actual reason for one
-  // (sending a message or attaching a file) — see ensureSessionId() below.
+  // No eager session creation on mount — a session is created lazily, only
+  // when there's an actual reason for one (sending a message or attaching a file).
   async function ensureSessionId(): Promise<string> {
     if (sessionId) return sessionId;
     const res = await api.sessions.$post({ json: {} });
@@ -290,10 +264,11 @@ export default function Chat() {
     return created.id;
   }
 
-  const bubbles = useMemo(() => {
+  const { bubbles, filesRefreshKey } = useMemo(() => {
     const out: Bubble[] = [];
     const toolIndexByCallId = new Map<string, number>();
     let pendingDelta = "";
+    let filesRefreshKey = 0;
     const flushDelta = () => {
       if (!pendingDelta) return;
       out.push({ role: "assistant", text: pendingDelta, streaming: true });
@@ -314,12 +289,14 @@ export default function Chat() {
         toolIndexByCallId.set(p.callId as string, out.length);
         out.push({ role: "tool", callId: p.callId as string, toolName: p.toolName as string, args: p.args, status: "running" });
       } else if (p.type === "tool.result") {
+        filesRefreshKey++;
         const idx = toolIndexByCallId.get(p.callId as string);
         if (idx !== undefined) {
           const existing = out[idx] as Extract<Bubble, { role: "tool" }>;
           out[idx] = { ...existing, result: p.result, isError: p.isError as boolean, status: "done" };
         }
       } else if (p.type === "artifact") {
+        filesRefreshKey++;
         flushDelta();
         out.push({
           role: "artifact",
@@ -331,27 +308,24 @@ export default function Chat() {
       }
     }
     flushDelta();
-    return out;
+    return { bubbles: out, filesRefreshKey };
   }, [events]);
 
   const pendingApproval = useMemo(() => {
     if (session?.status !== "WAITING_FOR_CONFIRMATION") return null;
-    return [...events].reverse().find((e) => e.payload.type === "approval.requested")?.payload;
+    for (let i = events.length - 1; i >= 0; i--) {
+      if (events[i].payload.type === "approval.requested") return events[i].payload;
+    }
+    return undefined;
   }, [events, session?.status]);
 
-  // Auto-scroll: land on the latest message immediately when a chat is
-  // opened/switched (nobody wants to land mid-history on an old chat and
-  // have to hunt for the bottom), then keep following new messages/deltas
-  // as they stream in — but only while the user hasn't scrolled up to read
-  // earlier history, so a long streaming reply doesn't yank them back down.
+  // Auto-scroll: land on the latest message on open/switch, then keep
+  // following new content unless the user has scrolled up to read history.
   const scrollRef = useRef<HTMLDivElement>(null);
   const stickToBottomRef = useRef(true);
-  // A programmatic `scrollTop = scrollHeight` assignment below still fires a
-  // native "scroll" event, same as a real user gesture — without this flag,
-  // handleScroll reads that event and can measure a stale scrollHeight (the
-  // DOM hasn't grown from the NEXT streamed-in bubble yet), computes a gap
-  // > 96px, and permanently flips stickToBottomRef false, silently breaking
-  // auto-scroll for the rest of the session. Set right before we scroll
+  // A programmatic scrollTop assignment still fires a native "scroll" event;
+  // without this flag handleScroll can read a stale scrollHeight and
+  // permanently flip stickToBottomRef false. Set right before we scroll
   // ourselves; handleScroll consumes and ignores exactly one such event.
   const ignoreNextScrollRef = useRef(false);
 
@@ -433,13 +407,7 @@ export default function Chat() {
   return (
     <PageShell wide fill>
       <div className="flex min-h-0 flex-1 gap-4">
-        {/* Persistent sidebar — switching chats no longer means scrolling
-            past a list stacked above the conversation. Stretches to the
-            full height of the row via flex, so it (and the message list
-            next to it) fill exactly the space below Nav — no page-level
-            scrollbar, just this column's own. Only shown once there's
-            actually room for a permanent column; mobile gets the original
-            toggle-panel below instead (see ChatList's "panel" variant). */}
+        {/* Persistent sidebar, lg:+ only — mobile gets the toggle-panel below (ChatList's "panel" variant). */}
         <aside className="hidden w-56 shrink-0 border-r border-border pr-4 lg:flex lg:flex-col xl:w-64">
           <ChatList activeSessionId={sessionId} variant="sidebar" />
         </aside>
@@ -465,8 +433,7 @@ export default function Chat() {
             </div>
           </div>
 
-          {/* Mobile chat switcher — the sidebar above is lg:+ only, so
-              narrow viewports get the collapsible panel instead. */}
+          {/* Mobile chat switcher — the sidebar above is lg:+ only. */}
           <div className="shrink-0 lg:hidden">
             <ChatList activeSessionId={sessionId} variant="panel" />
           </div>
@@ -479,15 +446,11 @@ export default function Chat() {
 
           {showFilesPanel && sessionId && (
             <div className="mb-3 shrink-0 rounded-lg border border-border">
-              <FilesPanel sessionId={sessionId} refreshKey={events.length} />
+              <FilesPanel sessionId={sessionId} refreshKey={filesRefreshKey} />
             </div>
           )}
 
-          {/* The only element that scrolls — messages fill all remaining
-              height, composer stays pinned below it. See the auto-scroll
-              effects above: lands on the latest message on open/switch,
-              then keeps following new content unless the user has
-              scrolled up. */}
+          {/* The only element that scrolls — composer stays pinned below it. */}
           <div ref={scrollRef} onScroll={handleScroll} className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto py-3">
             {bubbles.length === 0 && (
               <div className="flex flex-1 items-center justify-center">

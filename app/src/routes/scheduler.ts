@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { createJob, listJobs, setEnabled, updateJob, deleteJob } from "../scheduler/jobs.ts";
+import { createJob, listJobs, updateJob, deleteJob } from "../scheduler/jobs.ts";
 
 export const schedulerRoutes = new Hono();
 
@@ -25,12 +25,7 @@ schedulerRoutes.patch("/jobs/:id", async (c) => {
     mode?: "basic" | "ask" | "dangerous";
   }>();
   try {
-    // enabled is handled separately (setEnabled) so the common "just flip
-    // the toggle" case doesn't need to round-trip every other field back
-    // through updateJob's merge.
-    if (body.enabled !== undefined) setEnabled(c.req.param("id"), body.enabled);
-    const { enabled: _enabled, ...rest } = body;
-    if (Object.keys(rest).length > 0) updateJob(c.req.param("id"), rest);
+    if (Object.keys(body).length > 0) updateJob(c.req.param("id"), body);
     return c.json({ ok: true });
   } catch (err) {
     return c.json({ error: err instanceof Error ? err.message : String(err) }, 400);

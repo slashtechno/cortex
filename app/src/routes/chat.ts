@@ -19,7 +19,7 @@ import { checkPermission } from "../permissions/modes.ts";
 import { assembleTools, filterToolsForMode } from "../tools/index.ts";
 import { loadConfig } from "../config/load.ts";
 import { saveUpload, listPending, removePending, popPending, classify, mimeTypeFor } from "../attachments/attachments.ts";
-import { supportsVision } from "../models/capabilities.ts";
+import { supportsVision } from "../models/discovery.ts";
 import { resolveInSessionDir, listSessionFiles } from "../sessionData/store.ts";
 
 export const chatRoutes = new Hono();
@@ -58,10 +58,8 @@ chatRoutes.delete("/sessions/:id", (c) => {
   return c.json({ deleted: true });
 });
 
-// Explicit per-session opt-in for real-browser mode — see permissions/
-// modes.ts's isRealBrowserActive and browser/agentBrowser.ts's module
-// docstring for why this is a deliberate, narrow "attach to the user's own
-// browser" exception rather than something auto-detected.
+// Explicit per-session opt-in for real-browser mode — a deliberate, narrow "attach to the
+// user's own browser" exception rather than something auto-detected.
 chatRoutes.patch("/sessions/:id/real-browser", async (c) => {
   const id = c.req.param("id");
   if (!getSession(id)) return c.notFound();
@@ -70,9 +68,7 @@ chatRoutes.patch("/sessions/:id/real-browser", async (c) => {
   return c.json(setRealBrowserEnabled(id, enabled));
 });
 
-// Human-facing equivalent of the set_heartbeat tool — same underlying
-// setHeartbeat() call, reachable from the chat UI without the agent's
-// involvement.
+// Human-facing equivalent of the set_heartbeat tool, reachable without the agent's involvement.
 chatRoutes.patch("/sessions/:id/heartbeat", async (c) => {
   const id = c.req.param("id");
   if (!getSession(id)) return c.notFound();
@@ -95,10 +91,8 @@ chatRoutes.post("/sessions", async (c) => {
   return c.json(session);
 });
 
-// Attach a file to the message about to be sent. Runs in every mode tier
-// the same way — see attachments.ts's module docstring for why this isn't
-// gated behind any tool-permission tier (it's the human attaching a file,
-// not the agent choosing to write one).
+// Attach a file to the message about to be sent. Not gated behind any tool-permission tier —
+// it's the human attaching a file, not the agent choosing to write one.
 chatRoutes.post("/sessions/:id/upload", async (c) => {
   const id = c.req.param("id");
   const session = getSession(id);
@@ -131,32 +125,22 @@ chatRoutes.delete("/sessions/:id/upload/:attachmentId", async (c) => {
   return c.json({ ok: true });
 });
 
-// Lists every file in a session's data dir — both human uploads and
-// agent-created files (session_files_write/render_artifact's path variant)
-// — for the web UI's files panel (see @cortex/shared's SessionFileMeta).
+// Lists every file in a session's data dir — human uploads and agent-created files — for
+// the web UI's files panel.
 chatRoutes.get("/sessions/:id/files", async (c) => {
   const id = c.req.param("id");
   if (!getSession(id)) return c.notFound();
   return c.json(await listSessionFiles(id));
 });
 
-// Serves a session file's bytes back (thumbnails/previews in chat history
-// and the files panel, or downloading a non-previewable file). Scoped to
-// exactly this session's data dir — resolveInSessionDir's escape guard
-// (sessionData/store.ts) is the same one every session_files_* tool call
-// goes through, so a request that would escape the dir 404s instead of
-// reading outside it.
+// Serves a session file's bytes back. Scoped to exactly this session's data dir —
+// resolveInSessionDir's escape guard is the same one every session_files_* tool call goes
+// through, so an escaping request 404s instead of reading outside it.
 //
-// Content-Type is derived from `kind`, NEVER left for the browser to sniff
-// from bytes or trust from the filename's extension — an uploaded .html or
-// .svg (classified "text"/"other" by attachments.ts, never "image") must
-// never come back as text/html or image/svg+xml, or opening its raw URL
-// directly executes it as stored XSS. nosniff backstops that even for the
-// one MIME type we DO declare, and non-image kinds get an attachment
-// disposition so navigating to the URL downloads instead of rendering.
-// (Agent-authored HTML/SVG artifacts get real inline rendering, but only
-// inside the sandboxed srcDoc iframe the web UI builds client-side — never
-// through this route, which stays inert for every kind.)
+// Content-Type is derived from `kind`, never left for the browser to sniff or trust from the
+// filename's extension — an uploaded .html/.svg must never come back as text/html or
+// image/svg+xml, or opening its raw URL directly executes it as stored XSS. nosniff backstops
+// that, and non-image kinds get an attachment disposition so the URL downloads, not renders.
 chatRoutes.get("/sessions/:id/files/:path{.+}", async (c) => {
   const id = c.req.param("id");
   if (!getSession(id)) return c.notFound();
@@ -183,10 +167,9 @@ chatRoutes.get("/sessions/:id/files/:path{.+}", async (c) => {
   }
 });
 
-// Send a message and kick off a run. Returns immediately (202) — the caller
-// observes progress via the SSE stream, never this response body. If a run
-// is already active for this session, the message is just appended as a
-// steer (see run/steering.ts) rather than starting a second run.
+// Send a message and kick off a run. Returns immediately (202) — the caller observes
+// progress via the SSE stream. If a run is already active, the message is appended as a
+// steer instead of starting a second run.
 chatRoutes.post("/sessions/:id/messages", async (c) => {
   const id = c.req.param("id");
   const session = getSession(id);

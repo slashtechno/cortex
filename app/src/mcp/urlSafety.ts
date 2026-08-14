@@ -1,10 +1,6 @@
-// SSRF guard for MCP server URLs — a user-configured URL is naturally
-// server-side-fetched (that's what an MCP server connection is), which
-// makes it a classic SSRF vector: pointing it at 127.0.0.1, a Docker-
-// internal service, or a cloud metadata endpoint instead of a real MCP
-// server. Checked at both connect time (mcp/registry.ts) and the test
-// endpoint (routes/mcp.ts) — not just the one a human is more likely to
-// notice a bad response from.
+// SSRF guard for MCP server URLs — a server-side-fetched, user-configured URL is a classic
+// SSRF vector (127.0.0.1, a Docker-internal service, a cloud metadata endpoint). Checked at
+// both connect time (mcp/registry.ts) and the test endpoint (routes/mcp.ts).
 import { lookup } from "node:dns/promises";
 import { isIPv4, isIPv6 } from "node:net";
 

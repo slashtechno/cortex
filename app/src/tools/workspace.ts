@@ -1,41 +1,22 @@
-// Built-in workspace tools — the agent's first real capability. Read/list
-// stay local to `app` (already confined by _resolve() below, no reason to
-// hop through exec for them); write/delete/exec are the ones with a
-// real-world effect and share the "workspace_exec" capability bucket per
-// the rewrite plan's naming (tools name their capability after themselves).
-// See claude-plans/wise-napping-island.md and the old
-// src/cortex/tools/builtin/workspace.py this is ported from.
+// Built-in workspace tools. Read/list stay local to `app` (confined by resolveInWorkspace
+// below); write/delete/exec have a real-world effect and share the "workspace_exec" bucket.
 //
-// THREE distinct file surfaces exist and this is only one of them — see
-// tools/sessionFiles.ts's module docstring for the full picture:
-//   - workspace_* (here): data/workspace, mounted into `exec`. Scratch space
-//     for code the agent runs — invisible to the user, no UI, not what
-//     "save this for the user" means. Also GLOBAL, not per-session: every
-//     session and the exec container share this ONE directory, so a file
-//     workspace_write puts here is readable by every other session's
-//     workspace_read too. That's the opposite of session_files_*, which is
-//     private to the session that created it.
-//   - session_files_* (sessionFiles.ts): data/session-data/<sessionId>/,
-//     app-only. Persistent, user-visible files (uploads + anything the
-//     agent explicitly saves) shown in the session's files panel.
-//   - render_artifact (artifacts.ts): no file at all — a one-off inline
-//     preview in the chat itself.
+// This is one of three file surfaces (see tools/sessionFiles.ts for the full picture):
+// workspace_* (here) is data/workspace, mounted into `exec` — GLOBAL scratch space shared by
+// every session, not private like session_files_*, and invisible to the user. session_files_*
+// is per-session and user-visible. render_artifact is no file at all.
 import { z } from "zod";
 import { mkdir, readFile, writeFile, readdir, stat, rm, type Dirent } from "node:fs/promises";
 import { resolve, relative, join } from "node:path";
 import type { ToolDef } from "../run/loop.ts";
 import { runInExec } from "../execRpc/client.ts";
 
-// Exported so every other reader of this directory (sessionFiles.ts's
-// export/import bridge, attachments/pdf.ts) shares one root instead of each
-// redeclaring the same env-var-with-default.
+// Exported so other readers of this directory (sessionFiles.ts, attachments/pdf.ts) share
+// one root instead of each redeclaring the same env-var-with-default.
 export const WORKSPACE_PATH = process.env.CORTEX_WORKSPACE_PATH ?? "data/workspace";
 
-// Resolves a path within the workspace, rejecting any escape attempt (e.g.
-// "../../etc/passwd") the same way skills/safeName.ts guards skill names —
-// untrusted, model-chosen input joined onto a base directory. Exported so
-// other workspace-reading tools (e.g. artifacts.ts's render_image) share
-// the same guard instead of re-resolving the path themselves.
+// Rejects any escape attempt (e.g. "../../etc/passwd") since path is untrusted, model-chosen
+// input. Exported so other tools (e.g. render_image) share this guard instead of reimplementing it.
 export function resolveInWorkspace(path: string): string {
   const base = resolve(WORKSPACE_PATH);
   const full = resolve(base, path.replace(/^\/+/, ""));
@@ -169,6 +150,4 @@ export const workspaceTools: ToolDef[] = [
   },
 ];
 
-// Exported for tests / callers that want the plain shell-exec behavior
-// without going through the ToolDef wrapper above.
 export { runShellInExec };

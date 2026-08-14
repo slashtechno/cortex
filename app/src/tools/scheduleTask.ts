@@ -1,9 +1,5 @@
-// Lets the agent create a recurring job itself, not just a human via the
-// Schedule page — createJob (scheduler/jobs.ts) already existed but had no
-// tool wired to it, same "exists, unreachable" gap as propose_skill had.
-// Gated (own capability bucket, not null): granting yourself unsupervised
-// recurring runs is a real-world effect worth one approval, same reasoning
-// as workspace_exec.
+// Gated (own capability bucket, not null): granting yourself unsupervised recurring
+// runs is a real-world effect worth one approval, same reasoning as workspace_exec.
 import { z } from "zod";
 import type { ToolDef } from "../run/loop.ts";
 import { currentSessionId } from "../run/context.ts";

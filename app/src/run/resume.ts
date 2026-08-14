@@ -2,8 +2,7 @@ import { getSession } from "../db/sessions.ts";
 import { getSnapshot, appendEvent } from "../db/events.ts";
 import { recordCapabilityApproval } from "../db/approvals.ts";
 import { startRun } from "./startRun.ts";
-import { runWithSession } from "./context.ts";
-import { executeWithRetry, type ToolDef, type PermissionCheck } from "./loop.ts";
+import { runToolAndRecordResult, type ToolDef, type PermissionCheck } from "./loop.ts";
 import { loadConfig } from "../config/load.ts";
 import { failRun } from "./failRun.ts";
 import type { ApprovalRequestedEvent } from "@cortex/shared";
@@ -14,12 +13,9 @@ export interface Decision {
   scope: "once" | "session";
 }
 
-// The human's approve/deny decision, appended as an event on the same log a
-// crash-mid-pause would replay from — not a side file. Executes the
-// originally-gated call (if approved), records session-scope approvals so
-// the rest of the session's calls in that bucket auto-allow, then re-enters
-// startRun — the SAME entrypoint chat/scheduler/heartbeat use, no special
-// "resume" code path duplicating the run loop.
+// Records the decision on the same durable event log a crash-mid-pause replays
+// from, executes the gated call if approved, then re-enters startRun — the same
+// entrypoint chat/scheduler/heartbeat use, no separate resume code path.
 export async function decideApproval(
   sessionId: string,
   decision: Decision,
@@ -39,15 +35,9 @@ export async function decideApproval(
     );
   if (!request) throw new Error(`No pending approval.requested event for call ${decision.callId}`);
 
-  // Guarded from here on: decideApproval is only ever invoked fire-and-
-  // forget (chat.ts's POST /approvals route does `.catch(err =>
-  // console.error(...))`, same as startRun), so anything that throws past
-  // this point would otherwise leave the session stuck at
-  // WAITING_FOR_CONFIRMATION forever — server-side log only, no error event,
-  // no status change ever reaching the client via SSE. The two throws above
-  // are request-validation errors (unknown session, no pending approval),
-  // not writes, so they're left alone — nothing needs recording for a
-  // request that never got this far.
+  // Guarded from here on: this is invoked fire-and-forget, so anything throwing
+  // past this point would otherwise leave the session stuck at
+  // WAITING_FOR_CONFIRMATION forever with no error ever reaching the client.
   try {
     appendEvent(sessionId, {
       type: "approval.decided",
@@ -78,19 +68,7 @@ export async function decideApproval(
         });
       } else {
         const maxToolRetries = (await loadConfig()).agent?.max_tool_retries ?? 3;
-        const { output, error } = await runWithSession(sessionId, () =>
-          executeWithRetry(def, request.payload.args, maxToolRetries)
-        );
-        if (error === undefined) {
-          appendEvent(sessionId, { type: "tool.result", callId: decision.callId, result: output, isError: false });
-        } else {
-          appendEvent(sessionId, {
-            type: "tool.result",
-            callId: decision.callId,
-            result: { error: error instanceof Error ? error.message : String(error) },
-            isError: true,
-          });
-        }
+        await runToolAndRecordResult(sessionId, def, request.payload.args, decision.callId, maxToolRetries);
       }
     }
 

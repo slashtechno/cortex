@@ -5,10 +5,8 @@ export interface SkillContext {
   requiredSecrets: string[];
 }
 
-// Tracks which skill's code is currently executing, without every skill tool
-// needing to pass its own name explicitly — the calling skill is resolved
-// from this context, same shape as the old Python system's contextvar
-// approach (get_skill_guidance et al).
+// Tracks which skill's code is currently executing without every skill tool
+// needing to pass its own name explicitly.
 export const skillContext = new AsyncLocalStorage<SkillContext>();
 
 export function currentSkill(): SkillContext {

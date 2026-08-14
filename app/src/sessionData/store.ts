@@ -1,11 +1,7 @@
 // Per-session file storage — app-only, NEVER mounted into the exec
-// container (unlike data/workspace, which is the ts_workspace volume shared
-// with exec for workspace_exec). This is where human uploads and
-// agent-created artifacts (SVGs, scripts, downloaded images) live, browsable
-// via the web UI's files panel and readable/writable by the agent through
-// tools/sessionFiles.ts. Keeping it out of the exec-shared volume is the
-// actual trust boundary: files here are visible to the user and app only
-// until explicitly exported into the workspace (session_files_export).
+// container (unlike data/workspace, the ts_workspace volume shared with
+// exec). This is the actual trust boundary: files here stay visible to the
+// user and app only until explicitly exported into the workspace (session_files_export).
 //
 // Path-escape guard follows the same shape as workspace.ts's
 // resolveInWorkspace and skills/safeName.ts's assertSafeSkillName — model-

@@ -12,10 +12,9 @@ export interface SkillModule {
   REQUIRES?: { secrets?: string[] };
 }
 
-// Bun caches ES module imports by resolved URL, which would silently serve a
-// stale module on re-approval/re-load within one process. A cache-busting
-// query param forces a fresh evaluation each call — correctness over import
-// caching here, since skill loading isn't a hot path.
+// Cache-busting query param forces a fresh evaluation each call — Bun caches ES
+// module imports by resolved URL, which would otherwise serve a stale module on
+// re-approval within one process.
 export async function importSkillModule(dir: string): Promise<SkillModule> {
   const entry = resolve(join(dir, "index.ts"));
   const mod = await import(`${entry}?t=${Date.now()}-${Math.random()}`);
@@ -30,11 +29,9 @@ interface SkillRow {
   required_secrets: string;
 }
 
-// Load-time integrity check: does this approved skill's ON-DISK content
-// still match the tree hash recorded at approval time? A hand-edit after
-// approval fails this and the skill is refused, never silently loaded with
-// stale trust. Separate call site from modes.ts's capability gating on
-// purpose — see permissions/skillIntegrity.ts's docstring.
+// Load-time integrity check against the tree hash recorded at approval; a
+// hand-edit after approval fails this and the skill is refused. Separate from
+// modes.ts's capability gating, which runs at invoke time, not load time.
 export async function loadSkill(name: string): Promise<ToolDef[]> {
   assertSafeSkillName(name);
   const row = db

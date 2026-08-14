@@ -1,15 +1,8 @@
-// Best-effort model discovery/capability detection. Two things this can
-// learn that config/prefix-heuristics can't: what models a provider
-// actually has right now (for the model picker), and a model's real context
-// window and vision support, without a hand-maintained prefix list going
-// stale the moment a new model ships. Capabilities come from models.dev
-// (https://models.dev/api.json) — an open, community-maintained catalog
-// covering effectively every provider/model, keyed by the same provider ids
-// as opencode/pi and (not coincidentally) this project's own config.toml
-// (e.g. "ollama-cloud"). A provider not in that catalog (self-hosted,
-// unlisted) just means "unknown" here, not an error — messages.ts skips
-// history trimming when the context window is unknown, rather than
-// guessing, and supportsVision() treats unknown the same as "no".
+// Best-effort model discovery/capability detection. Capabilities come from models.dev
+// (https://models.dev/api.json), keyed by the same provider ids as this project's own
+// config.toml. A provider not in that catalog just means "unknown" here, not an error —
+// messages.ts skips history trimming when the context window is unknown, and
+// supportsVision() treats unknown the same as "no".
 import { loadConfig } from "../config/load.ts";
 import { resolveApiKey } from "./resolveApiKey.ts";
 
@@ -36,16 +29,11 @@ type ModelsDevCatalog = Record<string, ModelsDevProvider>;
 
 const MODELS_DEV_URL = "https://models.dev/api.json";
 
-// Caches both success AND failure per (providerId) / (providerId, modelId)
-// — buildMessages() runs on every loop iteration, so an uncached failed
-// probe would be a network round trip on every single turn forever.
+// Caches both success and failure — buildMessages() runs every loop iteration, so an
+// uncached failed probe would be a network round trip on every single turn forever.
 const modelListCache = new Map<string, ModelListing[]>();
 const capabilitiesCache = new Map<string, ModelCapabilities>();
 
-// Fetched once per process lifetime — 185 providers' worth of models is a
-// few MB, not worth re-fetching on every capability lookup. An unreachable
-// models.dev degrades every lookup to "unknown" for this process's life,
-// same posture as any other cache-the-failure-too path here.
 let modelsDevCatalog: Promise<ModelsDevCatalog> | null = null;
 function fetchModelsDevCatalog(): Promise<ModelsDevCatalog> {
   if (!modelsDevCatalog) {
@@ -55,14 +43,9 @@ function fetchModelsDevCatalog(): Promise<ModelsDevCatalog> {
         return res.json() as Promise<ModelsDevCatalog>;
       })
       .catch(() => {
-        // Don't memoize a failure for the process lifetime — only a
-        // successful fetch is worth permanently caching. A transient
-        // network hiccup (e.g. racing container network readiness at
-        // startup) would otherwise permanently disable vision/context-
-        // window detection for every provider and model, not just the one
-        // caller that hit it, until the process restarts. Clearing lets the
-        // NEXT lookup retry instead of replaying the same empty catalog
-        // forever.
+        // Don't memoize a failure permanently — a transient network hiccup would otherwise
+        // disable vision/context-window detection process-wide until restart. Clearing lets
+        // the next lookup retry instead of replaying the same empty catalog forever.
         modelsDevCatalog = null;
         return {};
       });
@@ -70,29 +53,16 @@ function fetchModelsDevCatalog(): Promise<ModelsDevCatalog> {
   return modelsDevCatalog;
 }
 
-// Fire off the fetch at module load rather than waiting for the first real
-// caller — this module is imported well before the server accepts requests
-// (via chat routes -> run/messages.ts), so by the time any turn actually
-// needs capability data the multi-MB download is usually already resolved
-// instead of landing on that turn's critical path. Unawaited on purpose:
-// nothing here needs the result yet, and getModelCapabilities()/listModels()
-// still correctly await the same in-flight promise if it hasn't resolved.
+// Fired at module load, unawaited — by the time a turn actually needs capability data the
+// multi-MB download is usually already resolved instead of landing on that turn's critical path.
 void fetchModelsDevCatalog();
 
-// Resolved provider is cached per providerId (not per providerId:modelId,
-// like capabilitiesCache below) — every model under the same provider would
-// otherwise repeat the same linear scan over ~185 catalog entries. Only a
-// FOUND provider is cached; a miss is never memoized, since a miss can mean
-// "genuinely not in the catalog" or "the catalog fetch itself failed and
-// returned {}" (see fetchModelsDevCatalog's retry-on-failure comment) —
-// caching that ambiguity as permanent would defeat the retry.
+// Cached per providerId only; a miss is never memoized since it can mean "genuinely not in
+// the catalog" or "the catalog fetch itself failed" — caching that ambiguity would defeat the retry.
 const providerCache = new Map<string, ModelsDevProvider>();
 
-// Matches on base_url first, not providerId — config.toml's provider keys
-// are user-chosen and can be renamed away from the shipped "ollama-cloud"
-// default without the underlying endpoint changing, so the URL is the more
-// durable identity. Falls back to a direct providerId match for anyone
-// whose config key happens to equal the catalog's provider id.
+// Matches on base_url first since config.toml's provider keys are user-renamable; falls back
+// to a direct providerId match for anyone whose config key equals the catalog's provider id.
 async function findModelsDevProvider(providerId: string, baseUrl: string | undefined): Promise<ModelsDevProvider | null> {
   const cached = providerCache.get(providerId);
   if (cached) return cached;
@@ -107,12 +77,9 @@ async function findModelsDevProvider(providerId: string, baseUrl: string | undef
       }
     }
   }
-  // providerId fallback: only trust it when the catalog entry's own `api`
-  // URL is unknown or actually matches this provider's configured base_url.
-  // Without this guard, a user-chosen config.toml provider id that happens
-  // to collide with an unrelated models.dev provider id (e.g. naming a
-  // self-hosted server "openai") would silently borrow that unrelated
-  // provider's vision/context-length data.
+  // Only trust the providerId fallback when the catalog entry's `api` URL is unknown or
+  // matches base_url — otherwise a config.toml id colliding with an unrelated models.dev
+  // id (e.g. naming a self-hosted server "openai") would silently borrow its data.
   const byId = catalog[providerId];
   if (byId && (!byId.api || !normalized || byId.api.replace(/\/+$/, "") === normalized)) {
     providerCache.set(providerId, byId);
@@ -127,9 +94,7 @@ async function authHeaders(providerId: string): Promise<Record<string, string>> 
   return { Authorization: `Bearer ${apiKey}` };
 }
 
-// OpenAI-compatible /v1/models — part of the standard surface every
-// provider here already implements (it's how AI SDK's provider works at
-// all), so this works for any provider.
+// OpenAI-compatible /v1/models — every provider here already implements this surface.
 export async function listModels(providerId: string): Promise<ModelListing[]> {
   const cached = modelListCache.get(providerId);
   if (cached) return cached;
@@ -176,4 +141,10 @@ export async function getModelCapabilities(providerId: string, modelId: string):
 
   capabilitiesCache.set(cacheKey, result);
   return result;
+}
+
+// The single entry point for "does this model accept image input". No hardcoded
+// prefix-list fallback: undetected genuinely means "no vision" here, not "guess."
+export async function supportsVision(providerId: string, model: string): Promise<boolean> {
+  return (await getModelCapabilities(providerId, model)).vision === true;
 }

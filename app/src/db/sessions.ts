@@ -115,11 +115,8 @@ export function listHeartbeatDueSessions(now = new Date()): Session[] {
     });
 }
 
-// config.toml's [sessions] retention_days was a documented-but-unwired key
-// (FUTURE.md: "data/cortex.db grows unbounded until this exists") — this is
-// that sweep, called once at boot (index.ts) after orphaned-run reconcile
-// so a session that was legitimately RUNNING across a restart never gets
-// swept mid-reconcile. Reuses deleteSession's child-table-first order.
+// Called once at boot, after orphaned-run reconcile, so a session legitimately
+// RUNNING across a restart never gets swept mid-reconcile.
 export function pruneSessionsOlderThan(days: number): number {
   const cutoff = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
   const stale = db.query<{ id: string }, [string]>("SELECT id FROM sessions WHERE updated_at < ?").all(cutoff);

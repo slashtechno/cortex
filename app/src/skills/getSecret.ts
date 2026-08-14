@@ -1,16 +1,10 @@
 import { currentSkill } from "./context.ts";
 import { getVaultSecret } from "../vault/vault.ts";
 
-// Vault key prefixes owned by other subsystems, not by the human pasting
-// named secrets in via Settings → Vault. mcp/oauth.ts stores live OAuth
-// state (access/refresh tokens, and for DCR servers a client_secret) under
-// `mcp_oauth_state:<id>` and says outright that only the *key name* showing
-// up on the Vault page is an accepted cosmetic leak — the value was never
-// meant to be readable by anything else. Without this guard, a skill could
-// declare REQUIRES.secrets: ["mcp_oauth_state:<id>"] and getSecret() below
-// would hand it a live token blob same as any named secret, since it only
-// checks "did the skill declare it" — a boundary a human skimming a REQUIRES
-// list at review time could easily miss the significance of.
+// Vault key prefixes owned by other subsystems (e.g. mcp/oauth.ts's live OAuth
+// state), not by named secrets a human pastes in via Settings → Vault. Without
+// this guard, a skill could declare one as a required secret and getSecret()
+// would hand it a live token blob, since it only checks "did the skill declare it".
 const RESERVED_SECRET_PREFIXES = ["mcp_oauth_state:"];
 
 export function assertNotReservedSecretKey(key: string): void {
@@ -22,10 +16,9 @@ export function assertNotReservedSecretKey(key: string): void {
   }
 }
 
-// Never a model-callable tool — this is an API available ONLY to already-
-// approved skill code running inside app, imported directly by a skill's own
-// .ts modules. Secret values must never re-enter model context or the events
-// table; nothing in this file writes to either.
+// Never a model-callable tool — available only to already-approved skill code,
+// imported directly by a skill's own modules. Values must never re-enter model
+// context or the events table; nothing in this file writes to either.
 export async function getSecret(key: string): Promise<string> {
   const skill = currentSkill();
   if (!skill.requiredSecrets.includes(key)) {

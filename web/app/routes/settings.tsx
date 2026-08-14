@@ -8,12 +8,7 @@ import { Button } from "../components/ui/button.tsx";
 import { Input } from "../components/ui/input.tsx";
 import { SecretField } from "../components/SecretField.tsx";
 import { cn } from "../lib/cn.ts";
-
-const MODES = [
-  { id: "basic", label: "basic", hint: "safe tools only" },
-  { id: "ask", label: "ask", hint: "per-capability approval" },
-  { id: "dangerous", label: "dangerous", hint: "full trust, no per-call friction" },
-] as const;
+import { MODES } from "../lib/modes.ts";
 
 export default function Settings() {
   return (
@@ -37,12 +32,8 @@ interface ProviderEntry {
   api_key_secret?: string;
 }
 
-// Every OpenAI-compatible endpoint the agent can call, config.toml-backed
-// (see models/registry.ts). Ollama Cloud isn't special-cased — it's just
-// the entry that ships by default; adding one here writes a new
-// [providers.<id>] table into data/config.toml via PUT /providers/:id.
-// Each provider names its OWN vault secret (api_key_secret) — they don't
-// share a credential, since one provider's key isn't valid for another.
+// Every OpenAI-compatible endpoint the agent can call, config.toml-backed.
+// Each provider names its own vault secret — credentials aren't shared.
 function ProvidersSection() {
   const [providers, setProviders] = useState<ProviderEntry[]>([]);
   const [vaultKeys, setVaultKeys] = useState<string[]>([]);
@@ -153,10 +144,8 @@ function ProvidersSection() {
   );
 }
 
-// Applies to every NEW session (chat, scheduled, heartbeat) — see
-// config/load.ts's default_mode and routes/chat.ts's session-create.
-// Independent of any open chat session, so it's usable from a cold /settings
-// visit, not gated behind having clicked into a chat first.
+// Applies to every NEW session (chat, scheduled, heartbeat) — independent of
+// any open chat session, so it's usable from a cold /settings visit.
 function DefaultModeSection() {
   const [mode, setMode] = useState<string | null>(null);
   const [error, setError] = useState("");

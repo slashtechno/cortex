@@ -1,11 +1,6 @@
-// Live-view proxy: the frontend opens one WebSocket to this app
-// (cookie-authenticated, same-origin, like every other /api route), and
-// this pipes bytes to/from agent-browser's own local stream server — the
-// client never needs to know that port or reach it directly. Works for
-// either browser mode (browserModeFor) — real-browser sessions can use it
-// too, but it's mainly what powers browser_request_takeover's live view +
-// remote click/type for the isolated-Chromium case, where the human has no
-// other way to see or touch the agent's browser.
+// Live-view proxy: the frontend opens one WebSocket to this app, cookie-authenticated, and
+// this pipes bytes to/from agent-browser's own local stream server so the client never needs
+// to know that port. Mainly powers browser_request_takeover's live view + remote click/type.
 import { Hono } from "hono";
 import { upgradeWebSocket } from "hono/bun";
 import type { WSContext } from "hono/ws";
@@ -15,15 +10,9 @@ import { ensureStream } from "../browser/agentBrowser.ts";
 
 export const browserWsRoutes = new Hono();
 
-// CSWSH guard: browsers don't apply same-origin policy to the WS handshake
-// itself (unlike fetch/XHR), so a page on any other origin could open this
-// socket and ride the visitor's cookie — this is the video feed of the
-// user's own logged-in browser, worth the same check auth/store.ts's
-// session cookie otherwise only gets from SameSite. Allowed if the request
-// is same-origin (Origin's host == Host — the prod/Caddy shape) OR if
-// Origin matches WEB_ORIGIN (the dev shape: web on :5173, app on :8102,
-// intentionally cross-origin — same env var index.ts's CORS middleware
-// already uses for exactly this split).
+// CSWSH guard: browsers don't apply same-origin policy to the WS handshake itself, so a page
+// on any other origin could open this socket and ride the visitor's cookie. Allowed if
+// same-origin (prod/Caddy shape) or Origin matches WEB_ORIGIN (dev's cross-origin :5173/:8102 split).
 browserWsRoutes.use("/browser/ws", async (c, next) => {
   const origin = c.req.header("origin");
   const host = c.req.header("host");
@@ -75,9 +64,7 @@ browserWsRoutes.get(
         }
       },
       onMessage: (evt) => {
-        // Pass through control messages (clicks/keys/coordinates) the
-        // frontend viewer sends — agent-browser's stream protocol owns
-        // their shape, this is a transparent proxy on purpose.
+        // Transparent proxy on purpose — agent-browser's stream protocol owns the message shape.
         if (upstream?.readyState === WebSocket.OPEN) upstream.send(evt.data as string | ArrayBuffer);
       },
       onClose: () => {

@@ -29,23 +29,17 @@ if (reconciled.length) {
 
 const cfg = await loadConfig();
 
-// [sessions] retention_days was a documented-but-unwired config key
-// (data/cortex.db grew unbounded until this existed) — runs after the
-// reconcile above so a session that was legitimately RUNNING across this
-// restart is never swept mid-reconcile.
+// retention_days was previously unwired (data/cortex.db grew unbounded) — runs
+// after the reconcile above so a legitimately RUNNING session isn't swept mid-reconcile.
 const retentionDays = cfg.sessions?.retention_days;
 if (retentionDays && retentionDays > 0) {
   const pruned = pruneSessionsOlderThan(retentionDays);
   if (pruned) console.log(`Pruned ${pruned} session(s) older than ${retentionDays} days.`);
 }
 
-// Scheduler/heartbeat were previously defined but never started — no code
-// path called them, so cron jobs and per-session heartbeats silently never
-// fired. Re-resolve tools per tick/beat (not once at boot) so a newly-
-// approved skill or newly-added MCP server reaches scheduled/heartbeat runs
-// the same way it already reaches the next chat message. [schedule].enabled
-// gates both — heartbeats ride the same tick loop's on/off switch as cron
-// jobs, since both are "does autonomous background work fire at all."
+// Scheduler/heartbeat were previously defined but never started. Tools are
+// re-resolved per tick/beat (not once at boot) so a newly-approved skill or
+// MCP server reaches scheduled runs immediately; schedule.enabled gates both.
 if (cfg.schedule?.enabled !== false) {
   const getTools = async (mode: "basic" | "ask" | "dangerous") =>
     filterToolsForMode((await assembleTools()).tools, mode);
@@ -54,14 +48,10 @@ if (cfg.schedule?.enabled !== false) {
   startHeartbeat({ tools: getTools, checkPermission }, intervalMs);
 }
 
-// Everything except the two routes needed to actually log in requires a
-// valid session cookie — deny by default, allowlist the exception, not the
-// other way around. This includes the SSE stream (it leaks conversation
-// content) since browsers attach cookies to same-site EventSource/fetch
-// requests automatically.
-// c.req.path reflects the full incoming URL, not the path relative to the
-// /api mount below — Hono only strips the mount prefix for route matching,
-// not for c.req.path — so these need the prefix too.
+// Everything except the two login routes requires a valid session cookie —
+// deny by default, allowlist the exception. c.req.path reflects the full
+// incoming URL (Hono doesn't strip the /api mount prefix from it), so these
+// paths need the prefix too.
 const PUBLIC_PATHS = new Set(["/api/auth/status", "/api/auth/login"]);
 
 // Mounted under /api (see below) so a reverse proxy (Caddy in front of

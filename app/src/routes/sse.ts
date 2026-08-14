@@ -5,11 +5,9 @@ import { getSnapshot, tailEvents, latestSeq } from "../db/events.ts";
 
 export const sseRoutes = new Hono();
 
-// Snapshot endpoint — used by the client's reconcile-on-reconnect sequence:
-// subscribe to the live stream first (buffered, not rendered), THEN fetch
-// this snapshot, THEN replay buffered live events with seq > watermark,
-// deduped by seq. That ordering (not this endpoint alone) is what closes the
-// race between "snapshot taken" and "live subscription established."
+// Used by the client's reconcile-on-reconnect sequence: subscribe to the live stream first
+// (buffered), THEN fetch this snapshot, THEN replay buffered events with seq > watermark,
+// deduped by seq — that ordering closes the race between snapshot and live subscription.
 sseRoutes.get("/sessions/:id", (c) => {
   const id = c.req.param("id");
   const session = getSession(id);
@@ -17,10 +15,8 @@ sseRoutes.get("/sessions/:id", (c) => {
   return c.json({ session, events: getSnapshot(id) });
 });
 
-// Dumb tail of the events table with a resumable cursor. `Last-Event-ID`
-// carries the per-session `seq` (not a global rowid) — a reconnect just
-// resumes the tail from where it left off, honored via the header AND a
-// `?since=` query param fallback for the initial connection.
+// Tail of the events table with a resumable cursor. `Last-Event-ID` carries the per-session
+// `seq` — a reconnect resumes the tail from where it left off.
 sseRoutes.get("/sessions/:id/stream", (c) => {
   const id = c.req.param("id");
   const lastEventId = c.req.header("Last-Event-ID");

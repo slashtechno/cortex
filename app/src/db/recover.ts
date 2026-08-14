@@ -1,31 +1,14 @@
 import { Database } from "bun:sqlite";
 import { copyFileSync, existsSync, renameSync, rmSync } from "node:fs";
 
-// Self-healing for corruption class observed in practice: a runaway
-// generation loop fired several thousand rapid appendEvent() writes, and
-// under Docker Desktop's bind-mount filesystem (gRPC-FUSE/VirtioFS on
-// macOS) that write pressure against a WAL-mode db produced real on-disk
-// corruption — every subsequent write then threw SQLITE_CORRUPT, which
-// unwound runLoop before it could ever set the session to ERROR (see
-// loop.ts's catch block: its own appendEvent(..., "error") is a write too,
-// and a corrupt db fails that write exactly the same way).
-//
-// Recovery here means recovery, not "delete and start over": it shells out
-// to the sqlite3 CLI's `.recover` — a page-by-page walk that salvages every
-// row it can still read, even from a file bun:sqlite's own driver refuses
-// to open — rebuilds a fresh file from that output, and only falls back to
-// quarantine-and-start-fresh if the salvage itself fails. The corrupt
-// original is always preserved on disk either way; this never deletes data
-// itself, it just doesn't let a broken file block the app from starting.
-// `thorough` picks between two very different costs. The boot-time gate
-// (recoverIfCorrupt below) runs on EVERY process start, healthy or not, so
-// it defaults to `quick_check` — it skips integrity_check's extra index and
-// foreign-key cross-verification, but still walks every page and catches
-// the actual failure mode this exists for (page-level/structural damage
-// from torn writes), at a fraction of the I/O cost. Verifying a freshly
-// rebuilt file after recovery (salvageViaRecoverCli below) is a rare,
-// already-slow path where thoroughness is worth the extra cost, so that
-// call site asks for the full `integrity_check` instead.
+// Guards against real on-disk corruption seen under Docker Desktop's bind-mount
+// filesystem (gRPC-FUSE/VirtioFS) when a runaway loop fires rapid WAL writes;
+// once SQLITE_CORRUPT hits, even the error-path appendEvent() write fails the
+// same way, so recovery has to happen before client.ts opens its connection.
+// Salvages via the sqlite3 CLI rather than deleting; the corrupt original is
+// always preserved on disk. `thorough=false` (quick_check) is for the boot-time
+// gate that runs on every start; `thorough=true` (integrity_check) is only for
+// verifying a freshly rebuilt file, a rare already-slow path.
 function isHealthy(dbPath: string, thorough = false): boolean {
   try {
     const check = new Database(dbPath, { readonly: true });
@@ -37,10 +20,8 @@ function isHealthy(dbPath: string, thorough = false): boolean {
       check.close();
     }
   } catch (err) {
-    // Any failure to open/query counts as unhealthy (including a genuine
-    // SQLITE_CORRUPT) — logged so a transient cause (a lock/permission
-    // error, say) is at least distinguishable after the fact from a real
-    // corruption, even though both trigger the same recovery attempt below.
+    // Any open/query failure counts as unhealthy; logged so a transient cause
+    // is distinguishable from real corruption after the fact.
     console.error(`[db] health check on ${dbPath} failed:`, err);
     return false;
   }
@@ -56,33 +37,21 @@ function runSqliteCli(args: string[], stdin?: string): string {
   return proc.stdout.toString();
 }
 
-// `.recover` walks pages directly and emits INSERTs for every row it can
-// still place into a table matching the live schema — including rows
-// events_fts's own shadow tables would otherwise choke on, since those are
-// exactly the kind of high-churn structure most likely to be the actual
-// corruption site. Deliberately does NOT try to salvage events_fts itself:
-// it's a derived search index (populated alongside `events`, see
-// db/schema.sql), so the correct outcome for it is "gone, migrate()
-// recreates it empty" rather than trusting whatever `.recover` reconstructs
-// from a shadow table that may itself be the damaged part. A stale/missing
-// search index is a search-quality inconvenience, not data loss.
+// `.recover` walks pages directly, salvaging rows into tables matching the live
+// schema. Deliberately skips events_fts: it's a derived search index that may
+// itself be the damaged shadow table, so the correct outcome is "gone,
+// migrate() recreates it empty" rather than trusting a reconstruction from it.
 function salvageViaRecoverCli(dbPath: string, tmpPath: string): void {
   const recoverSql = runSqliteCli([dbPath, ".recover"]);
   runSqliteCli([tmpPath], recoverSql);
 
   const rebuilt = new Database(tmpPath);
   try {
-    // lost_and_found: rows .recover could read but not confidently place in
-    // a real table (ambiguous field counts from unrelated pages) — dropped
-    // rather than guessed into place. events_fts: dropped and left for
-    // migrate() to recreate empty, per the comment above.
+    // lost_and_found holds rows .recover couldn't confidently place in a real table.
     rebuilt.exec("DROP TABLE IF EXISTS lost_and_found; DROP TABLE IF EXISTS events_fts;");
   } finally {
     rebuilt.close();
   }
-  // Reuses the same check-and-compare logic isHealthy() already has, just
-  // asking for the thorough variant — this runs once, on the freshly
-  // rebuilt file, not on every boot, so the extra cost is worth paying here.
   if (!isHealthy(tmpPath, true)) {
     throw new Error("recovered database still fails integrity_check");
   }
@@ -93,9 +62,8 @@ function discardSidecarFiles(dbPath: string): void {
   rmSync(`${dbPath}-shm`, { force: true });
 }
 
-// Runs before client.ts opens its persistent connection.
 export function recoverIfCorrupt(dbPath: string): void {
-  if (!existsSync(dbPath)) return; // fresh install — nothing to check
+  if (!existsSync(dbPath)) return;
   if (isHealthy(dbPath)) return;
 
   console.error(`[db] ${dbPath} failed integrity_check — attempting automatic recovery.`);
@@ -106,13 +74,9 @@ export function recoverIfCorrupt(dbPath: string): void {
   rmSync(tmpPath, { force: true });
   try {
     salvageViaRecoverCli(dbPath, tmpPath);
-    // rename() atomically replaces dbPath in one filesystem operation on
-    // POSIX (same filesystem) — deliberately NOT rmSync(dbPath) followed by
-    // renameSync(tmpPath, dbPath): that ordering has a window, if the
-    // process dies between the two calls, where dbPath doesn't exist at
-    // all. The next boot's existsSync(dbPath) check would then read that as
-    // "fresh install" and silently start empty, discarding the
-    // already-fully-recovered data sitting untouched in tmpPath.
+    // Atomic rename, not rmSync+renameSync: a crash between those two calls would
+    // leave dbPath missing, and the next boot would read that as "fresh install"
+    // and silently discard the recovered data sitting in tmpPath.
     renameSync(tmpPath, dbPath);
     discardSidecarFiles(dbPath);
     console.error(
@@ -122,12 +86,8 @@ export function recoverIfCorrupt(dbPath: string): void {
     );
   } catch (err) {
     rmSync(tmpPath, { force: true });
-    // Salvage genuinely failed (missing sqlite3 binary, file too damaged to
-    // walk at all, etc.) — starting corrupt is not an option (every write
-    // would keep throwing and wedge every session, not just the ones that
-    // used to exist), so fall back to the one thing guaranteed to work.
-    // This is the ONLY path that loses data, and only when recovery itself
-    // was impossible, not as the default outcome.
+    // Only reached if salvage itself failed; starting corrupt isn't an option since
+    // every write would keep throwing, so this is the only path that loses data.
     rmSync(dbPath, { force: true });
     discardSidecarFiles(dbPath);
     console.error(

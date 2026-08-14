@@ -1,11 +1,5 @@
-// Cross-session tools — reading another session's files or searching across
-// every session's chat history. Both are read-only by design (see the
-// design discussion this was approved from): writing into a session the
-// current conversation didn't create is a much sharper edge than reading
-// from one, and nothing in the approved use cases needs it. Gated by the
-// same generic capability-approval pipeline every other bucket uses
-// (permissions/modes.ts) — basic mode excludes these tools entirely, ask
-// mode pauses once per session, dangerous mode auto-allows.
+// Cross-session tools are read-only by design — writing into a session the current
+// conversation didn't create is a much sharper edge than reading from one.
 import { z } from "zod";
 import type { ToolDef } from "../run/loop.ts";
 import { getSession } from "../db/sessions.ts";
@@ -18,10 +12,8 @@ const readOtherSchema = z.object({ sessionId: z.string(), path: z.string() });
 const listOtherSchema = z.object({ sessionId: z.string() });
 const searchSchema = z.object({ query: z.string().min(1), limit: z.number().int().positive().max(50).default(20) });
 
-// getSession(id) is checked BEFORE the target id ever reaches
-// resolveInSessionDir — a well-formed but nonexistent session id must not
-// be usable to probe or create a directory on disk just by being a
-// syntactically valid path segment.
+// Checked before the id reaches resolveInSessionDir — a nonexistent id must not be usable
+// to probe or create a directory on disk just by being a syntactically valid path segment.
 function requireSession(sessionId: string) {
   if (!getSession(sessionId)) throw new Error(`No such session: ${sessionId}`);
 }

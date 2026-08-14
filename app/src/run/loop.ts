@@ -3,7 +3,6 @@ import { ZodError, type z } from "zod";
 import { appendEvent } from "../db/events.ts";
 import { setStatus } from "../db/sessions.ts";
 import { buildMessages } from "./messages.ts";
-import { pickUpSteering } from "./steering.ts";
 import { runWithSession } from "./context.ts";
 import { loadConfig } from "../config/load.ts";
 import { failRun } from "./failRun.ts";
@@ -19,10 +18,8 @@ export interface ToolDef {
   execute: (args: unknown) => Promise<unknown>;
 }
 
-// Permission check seam — Phase 5 replaces this with the real classifier +
-// capability-bucket pipeline. Default here (always allow) exists ONLY so
-// Phase 4's loop mechanics can be built and tested independently; nothing in
-// Phase 4 depends on this staying permissive.
+// Permission check seam; the default (always allow) exists only so loop mechanics
+// can be built/tested independently of the real classifier + capability pipeline.
 export type PermissionCheck = (
   sessionId: string,
   toolCall: { toolName: string; capability: string | null; args: unknown }
@@ -30,11 +27,8 @@ export type PermissionCheck = (
 
 const defaultPermissionCheck: PermissionCheck = async () => ({ allowed: true });
 
-// [agent].max_tool_retries — covers transient failures (a flaky MCP server,
-// a momentary exec hiccup), not tool calls that fail because the request
-// itself is wrong: a ZodError means the model's own args didn't match the
-// schema, which will fail identically on every retry, so those are never
-// retried regardless of the configured count.
+// Retries transient failures only; a ZodError means the model's args didn't match
+// the schema and will fail identically every time, so it's never retried.
 export async function executeWithRetry(
   def: ToolDef,
   args: unknown,
@@ -53,13 +47,34 @@ export async function executeWithRetry(
   return { error: lastError };
 }
 
+// Shared by loop.ts's normal-turn tool calls and resume.ts's post-approval
+// tool call, which otherwise duplicated this exactly — keeping it in one
+// place means the tool.result event shape can't drift between the two.
+export async function runToolAndRecordResult(
+  sessionId: string,
+  def: ToolDef,
+  args: unknown,
+  callId: string,
+  maxToolRetries: number
+): Promise<void> {
+  const { output, error } = await runWithSession(sessionId, () => executeWithRetry(def, args, maxToolRetries));
+  if (error === undefined) {
+    appendEvent(sessionId, { type: "tool.result", callId, result: output, isError: false });
+  } else {
+    appendEvent(sessionId, {
+      type: "tool.result",
+      callId,
+      result: { error: error instanceof Error ? error.message : String(error) },
+      isError: true,
+    });
+  }
+}
+
 function toAiSdkTools(tools: ToolDef[]): ToolSet {
   const out: ToolSet = {};
   for (const t of tools) {
-    // Deliberately no `execute` here — tool calls are intercepted and run
-    // manually below so permission gating can pause BEFORE execution. AI
-    // SDK only used for "one model call + tool defs" per the plan; the loop
-    // itself, not AI SDK's own multi-step machinery, drives continuation.
+    // No `execute` here — tool calls are intercepted and run manually below so
+    // permission gating can pause before execution.
     out[t.name] = aiTool({ description: t.description, inputSchema: t.inputSchema });
   }
   return out;
@@ -80,15 +95,8 @@ export async function runLoop(sessionId: string, opts: RunLoopOptions): Promise<
   const aiSdkTools = toAiSdkTools(opts.tools);
   const maxToolRetries = (await loadConfig()).agent?.max_tool_retries ?? 3;
 
-  let steeringWatermark = 0;
-
-  // One guard around the whole loop, not one per call site: every
-  // appendEvent/setStatus below this point is a DB write that can fail the
-  // same way the error-recording writes can (see failRun's comment) — a
-  // per-site try/catch would need to be repeated at every one of them and
-  // reliably miss the next one added later. Whatever throws — buildMessages,
-  // the model stream, a tool call, or any of the appendEvent/setStatus calls
-  // themselves — funnels through the same failRun() path.
+  // One guard around the whole loop rather than per call site: everything that
+  // can throw funnels through the same failRun() path.
   try {
     while (true) {
       if (opts.signal.aborted) {
@@ -118,11 +126,8 @@ export async function runLoop(sessionId: string, opts: RunLoopOptions): Promise<
         }
       }
 
-      // AI SDK's fullStream can end silently on abort (no thrown error)
-      // rather than surfacing an AbortError, so the abort must be checked
-      // here too — otherwise an early-enough abort reads as "legitimately
-      // empty response" and the run finishes clean instead of reporting the
-      // stop. Not something the catch below can see, since nothing threw.
+      // fullStream can end silently on abort with nothing thrown, so this must be
+      // checked explicitly — the catch below won't see it.
       if (opts.signal.aborted) {
         failRun(sessionId, "User stopped");
         return;
@@ -137,17 +142,9 @@ export async function runLoop(sessionId: string, opts: RunLoopOptions): Promise<
         return;
       }
 
-      // Gated tool calls execute serially — at most one WAITING_FOR_CONFIRMATION
-      // outstanding per session, sidestepping the parallel-approval replay
-      // hazard by construction (see the plan's Phase 5 notes). Ungated calls
-      // in the same batch run immediately, in order, no extra round trip —
-      // the common case (e.g. editing several files in one turn) stays fully
-      // parallel. Only the tail AFTER a gated call is left unprocessed: it
-      // hasn't been decided on yet, so logging it now would either execute
-      // something ungated-and-later or fabricate a second pending approval
-      // (the "at most one" invariant above). That tail is dropped with a
-      // logged warning — not lost silently — and the model gets asked again
-      // next turn for anything it still needs.
+      // Gated calls execute serially: at most one WAITING_FOR_CONFIRMATION per
+      // session. Ungated calls in the batch run immediately in order; the tail
+      // after a gated call is dropped (logged, not silent) and re-requested next turn.
       for (const call of toolCalls) {
         const def = toolsByName.get(call.toolName);
         if (!def) {
@@ -196,27 +193,8 @@ export async function runLoop(sessionId: string, opts: RunLoopOptions): Promise<
           return; // pause the run — resume() re-enters runLoop after a decision
         }
 
-        const { output, error } = await runWithSession(sessionId, () =>
-          executeWithRetry(def, call.input, maxToolRetries)
-        );
-        if (error === undefined) {
-          appendEvent(sessionId, { type: "tool.result", callId: call.toolCallId, result: output, isError: false });
-        } else {
-          appendEvent(sessionId, {
-            type: "tool.result",
-            callId: call.toolCallId,
-            result: { error: error instanceof Error ? error.message : String(error) },
-            isError: true,
-          });
-        }
+        await runToolAndRecordResult(sessionId, def, call.input, call.toolCallId, maxToolRetries);
       }
-
-      // Steering pickup at this step boundary — a message sent mid-run is
-      // already in the event log by the time buildMessages() runs on the
-      // next iteration, so this call's real job is just advancing the
-      // watermark for observability; no separate injection needed.
-      const { newWatermark } = pickUpSteering(sessionId, steeringWatermark);
-      steeringWatermark = newWatermark;
     }
   } catch (err) {
     if (opts.signal.aborted) {

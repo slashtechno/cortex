@@ -1,7 +1,5 @@
-// Core primitive per the plan: connect to an MCP server, list its tools,
-// call a tool. This is ALL that's core — the actual Notion/Calendar/Gmail
-// wiring are skills built on top of this, not core code (minimal-built-in-
-// surface principle).
+// Core primitive: connect to an MCP server, list its tools, call a tool. Notion/Calendar/Gmail
+// wiring are skills built on top of this, not core code.
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import type { OAuthClientProvider } from "@modelcontextprotocol/sdk/client/auth.js";
@@ -9,11 +7,8 @@ import type { OAuthClientProvider } from "@modelcontextprotocol/sdk/client/auth.
 export interface McpServerConfig {
   url: string;
   headers?: Record<string, string>;
-  // Mutually exclusive with headers — set for servers configured with
-  // authMode "oauth" (see mcp/registry.ts, mcp/oauth.ts). When present, the
-  // transport sends the provider's stored access token as the Authorization
-  // header itself and transparently refreshes it on expiry; static headers
-  // don't apply to an OAuth-authenticated server.
+  // Mutually exclusive with headers — for authMode "oauth" servers (mcp/registry.ts,
+  // mcp/oauth.ts), the transport sends the stored access token itself and refreshes on expiry.
   authProvider?: OAuthClientProvider;
 }
 
@@ -33,12 +28,8 @@ export async function connectMcpServer(config: McpServerConfig): Promise<Client>
   return client;
 }
 
-// Completes an in-flight OAuth authorization-code exchange for one server
-// (routes/mcp.ts's GET /mcp/oauth/callback/:id) — a thinner path than
-// connectMcpServer's full client.connect(): finishAuth() just exchanges the
-// code for tokens and saves them via the provider, it doesn't open an MCP
-// session. The next real connectMcpServer() call for this server picks up
-// the saved tokens itself.
+// Thinner than connectMcpServer's full client.connect(): just exchanges the code for tokens
+// and saves them via the provider, without opening an MCP session.
 export async function finishMcpOAuth(url: string, authProvider: OAuthClientProvider, authorizationCode: string): Promise<void> {
   const transport = new StreamableHTTPClientTransport(new URL(url), { authProvider });
   await transport.finishAuth(authorizationCode);

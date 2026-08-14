@@ -1,7 +1,5 @@
-// Full-text search over every session's chat history, backed by the
-// events_fts virtual table (schema.sql) kept in sync by appendEvent
-// (events.ts). Real tokenized/ranked search — not a LIKE scan — using
-// SQLite's built-in FTS5 module (bundled in Bun's sqlite, no dependency).
+// Full-text search over chat history via the events_fts virtual table (FTS5),
+// kept in sync by appendEvent.
 import { db } from "./client.ts";
 import { getSession } from "./sessions.ts";
 
@@ -12,11 +10,9 @@ export interface ChatSearchResult {
   snippet: string;
 }
 
-// User-supplied query text isn't safe to hand straight to MATCH — FTS5's
-// query syntax treats *, ", -, AND/OR/NOT etc. as operators, so a query
-// containing them can throw a syntax error or silently mean something the
-// user didn't intend. Reducing to an OR of quoted plain-word phrases keeps
-// every character except the quote itself inert.
+// Raw query text isn't safe for MATCH — FTS5 treats *, ", -, AND/OR/NOT as
+// operators — so this reduces to an OR of quoted plain-word phrases, keeping
+// everything but the quote character inert.
 function buildMatchQuery(raw: string): string | null {
   const tokens = raw
     .split(/\s+/)

@@ -1,8 +1,5 @@
-// The outlive-the-turn primitive's bookkeeping (ARCHITECTURE.md's "The
-// outlive-the-turn primitive" section): exec/src/run.ts's runDetached()
-// already returns a handle immediately, but nothing wrote it anywhere — the
-// `processes` table and `process.spawned` event existed only in schema.sql
-// and the plan. This is that missing write path.
+// Bookkeeping for the outlive-the-turn primitive (ARCHITECTURE.md) — the write
+// path for exec/src/run.ts's runDetached() handles.
 import { db } from "./client.ts";
 
 export interface ProcessRecord {

@@ -43,10 +43,8 @@ export async function listVaultKeys(): Promise<string[]> {
 export async function setVaultSecret(key: string, value: string): Promise<void> {
   const secrets = await load();
   secrets[key] = value;
-  // Atomic (temp + rename), same pattern as auth/store.ts's saveAuth — a
-  // direct writeFile() truncates the existing blob in place, so a crash or
-  // OOM mid-write leaves a file whose GCM tag can never validate again and
-  // every secret in it is unrecoverable, with no on-disk backup.
+  // Atomic (temp + rename) — a direct writeFile() truncates in place, so a crash mid-write
+  // leaves a file whose GCM tag can never validate again, with every secret unrecoverable.
   await mkdir(dirname(VAULT_PATH), { recursive: true });
   const tmp = `${VAULT_PATH}.tmp`;
   await writeFile(tmp, encrypt(secrets, password()));

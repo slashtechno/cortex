@@ -14,11 +14,8 @@ export async function isEnabled(): Promise<boolean> {
   return Boolean(auth.totp_secret) && Boolean(auth.totp_enabled);
 }
 
-// Returns the not-yet-confirmed secret, generating a fresh one if none is
-// pending. If TOTP is already enabled, re-rolling requires
-// `passwordReverified=true` (caller must have already re-verified the
-// current password) — without that, returns undefined rather than silently
-// handing a fresh secret to anyone merely holding a session cookie.
+// If TOTP is already enabled, re-rolling requires passwordReverified=true — without that,
+// returns undefined rather than silently handing a fresh secret to anyone holding a cookie.
 export async function pendingSecret(passwordReverified = false): Promise<string | undefined> {
   const auth = await loadAuth();
   if (auth.totp_secret && !auth.totp_enabled) return auth.totp_secret;

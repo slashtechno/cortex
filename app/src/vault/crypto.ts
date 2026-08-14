@@ -1,9 +1,5 @@
-// Exact format ported from src/cortex/kernel_service/vault_crypto.py, verified
-// against the live data/vault.json.enc before this was written (see
-// claude-plans/wise-napping-island.md's Context section): PBKDF2-HMAC-SHA256,
-// 600,000 iterations (OWASP 2023 minimum), 32-byte derived key, AES-256-GCM.
-// Blob layout: 16-byte salt || 12-byte nonce || ciphertext (auth tag appended
-// by node:crypto's GCM implementation, same as Python cryptography's AESGCM).
+// PBKDF2-HMAC-SHA256, 600,000 iterations (OWASP 2023 minimum), 32-byte derived key,
+// AES-256-GCM. Blob layout: 16-byte salt || 12-byte nonce || ciphertext || auth tag.
 import { pbkdf2Sync, randomBytes, createCipheriv, createDecipheriv } from "node:crypto";
 
 const ITERATIONS = 600_000;

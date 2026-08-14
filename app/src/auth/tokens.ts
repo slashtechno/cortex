@@ -1,23 +1,26 @@
-// Opaque bearer tokens backed by SQLite (auth_sessions), not JWT. With a
-// real database there's no reason to reach for a signed, stateless token
-// format: a session is a row, revocation is a DELETE, and "remember this
-// browser" is a second row kind instead of a second token format sharing
-// one signing secret. Only the token's sha256 is ever persisted.
+// Opaque bearer tokens backed by SQLite (auth_sessions), not JWT — a session is a row,
+// revocation is a DELETE. Only the token's sha256 is ever persisted.
 import { createHash, randomBytes } from "node:crypto";
 import { db } from "../db/client.ts";
+import { loadConfig } from "../config/load.ts";
 
 export type TokenKind = "session" | "trust";
 
-const SESSION_TTL_MS = 24 * 60 * 60 * 1000; // 24h, matches the old system
+const DEFAULT_SESSION_TTL_MS = 24 * 60 * 60 * 1000; // 24h, matches the old system
 const TRUST_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
 
 function hash(token: string): string {
   return createHash("sha256").update(token).digest("hex");
 }
 
-export function createToken(kind: TokenKind): { token: string; expiresAt: string } {
+async function sessionTtlMs(): Promise<number> {
+  const minutes = (await loadConfig()).auth?.session_ttl_minutes;
+  return minutes ? minutes * 60 * 1000 : DEFAULT_SESSION_TTL_MS;
+}
+
+export async function createToken(kind: TokenKind): Promise<{ token: string; expiresAt: string }> {
   const token = randomBytes(32).toString("base64url");
-  const ttl = kind === "session" ? SESSION_TTL_MS : TRUST_TTL_MS;
+  const ttl = kind === "session" ? await sessionTtlMs() : TRUST_TTL_MS;
   const now = new Date();
   const expiresAt = new Date(now.getTime() + ttl).toISOString();
   db.query(

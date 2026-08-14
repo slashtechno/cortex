@@ -1,5 +1,5 @@
 // Unit coverage for the vision-capability heuristic and attachment content-
-// block building (models/capabilities.ts, attachments/attachments.ts), plus
+// block building (models/discovery.ts, attachments/attachments.ts), plus
 // the upload/list/remove/send routes end to end against a real in-process
 // server. No PDF case here — pdftotext runs in `exec`, which isn't up during
 // `bun test`; app/src/attachments/pdf.ts is exercised manually against the
@@ -8,7 +8,7 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
-const { supportsVision } = await import("../src/models/capabilities.ts");
+const { supportsVision } = await import("../src/models/discovery.ts");
 const { classify, safeFilename, buildMessageContent } = await import("../src/attachments/attachments.ts");
 const { default: app } = await import("../src/index.ts");
 

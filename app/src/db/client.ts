@@ -6,26 +6,15 @@ import { recoverIfCorrupt } from "./recover.ts";
 
 const DB_PATH = process.env.CORTEX_DB_PATH ?? "data/cortex.db";
 
-// Runs before the persistent connection below ever opens the file for real
-// use — see recover.ts for why this exists and what it does.
 recoverIfCorrupt(DB_PATH);
 
-// Single persistent connection for the process lifetime — single-writer
-// discipline: only this process's app code ever opens this file for write.
+// Single persistent connection for the process lifetime — single-writer discipline.
 export const db = new Database(DB_PATH, { create: true });
-// DELETE (rollback journal), not WAL: WAL requires shared-memory mmap
-// coordination between connections, which doesn't survive Docker Desktop's
-// bind-mount translation layer (gRPC-FUSE/VirtioFS) reliably — this
-// corrupted the db in production, see
-// claude-plans/sqlite-corruption-incident-research.md. DELETE mode's only
-// filesystem dependency is POSIX advisory locking, which does survive that
-// layer. Cost is readers blocking during a write, acceptable given this
-// process already enforces single-writer discipline.
-// `PRAGMA journal_mode` reports the resulting mode as a row rather than
-// throwing when it can't switch (e.g. another connection still has the file
-// open) — db.exec() would silently discard that report, so use db.query()
-// and verify it, otherwise a failed switch leaves WAL mode active with no
-// error anywhere, quietly reintroducing the corruption risk above.
+// DELETE, not WAL: WAL's shared-memory mmap coordination doesn't survive Docker
+// Desktop's bind-mount layer (gRPC-FUSE/VirtioFS) reliably and corrupted the db in
+// production; DELETE's only dependency is POSIX advisory locking, which does
+// survive it. Uses db.query() (not exec()) to verify the switch actually took,
+// since a silently failed switch would leave WAL active with no error anywhere.
 const journalMode = db.query<{ journal_mode: string }, []>("PRAGMA journal_mode = DELETE;").get();
 if (journalMode?.journal_mode !== "delete") {
   console.error(
@@ -43,10 +32,8 @@ export function migrate(): void {
   addColumnIfMissing();
 }
 
-// schema.sql only runs CREATE TABLE IF NOT EXISTS, so a column added there
-// after a database already exists needs its own idempotent ALTER — no
-// migration-numbering system exists yet (see FUTURE.md), so this stays a
-// short, explicit list rather than a framework for one column.
+// schema.sql only runs CREATE TABLE IF NOT EXISTS, so columns added after a
+// database already exists need their own idempotent ALTER here.
 function addColumnIfMissing(): void {
   const sessionColumns = db.query<{ name: string }, []>("PRAGMA table_info(sessions)").all();
   if (!sessionColumns.some((c) => c.name === "real_browser_enabled")) {

@@ -46,7 +46,7 @@ The `web` image build has one quirk worth documenting: `Dockerfile.web` installs
 
 ## Storage: one SQLite file, event-sourced
 
-`data/cortex.db` (`bun:sqlite`, WAL mode) is the single source of truth for everything that changes during a run. No per-session JSON files, no per-turn checkpoint files.
+`data/cortex.db` (`bun:sqlite`, DELETE/rollback-journal mode — not WAL, since WAL's shared-memory mmap coordination doesn't survive Docker Desktop's bind-mount translation layer reliably) is the single source of truth for everything that changes during a run. No per-session JSON files, no per-turn checkpoint files.
 
 ```sql
 sessions              -- id, status, mode, provider, model, trigger
@@ -109,7 +109,7 @@ runLoop() — app/src/run/loop.ts
 assistant.message / session.status_changed events appended
 ```
 
-**Steering**: a message sent while a run is already `RUNNING` doesn't queue separately — `pickUpSteering()` (`app/src/run/steering.ts`) just reads `user.message` events appended since a watermark `seq`. The event log itself is the queue.
+**Steering**: a message sent while a run is already `RUNNING` doesn't queue separately — `buildMessages()` (`app/src/run/messages.ts`) replays every `user.message` event from the log on each run-loop iteration, so a message appended mid-run is just there the next time context gets rebuilt. The event log itself is the queue.
 
 **Stopping**: `app/src/run/abort.ts` keeps a process-local `Map<sessionId, AbortController>` — deliberately *not* persisted, since an abort signal only makes sense for a run still live in this process. `runLoop()` checks `signal.aborted` explicitly after the stream-consuming loop finishes (not only in a catch block) — the AI SDK's `fullStream` can end silently on an early abort with nothing thrown, which would otherwise misread as "the model legitimately said nothing" instead of a stop.
 

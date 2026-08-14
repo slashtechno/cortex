@@ -1,7 +1,5 @@
-// Process-local only, deliberately NOT persisted — abort only means something
-// to the process holding the live run (same reasoning as the old Python
-// system's runstate.py in-memory _stop_events). If the process restarts,
-// there's no live run to abort anyway; recovery.ts handles that case instead.
+// Process-local only, deliberately not persisted — if the process restarts there's
+// no live run to abort anyway; recovery.ts handles that case instead.
 const controllers = new Map<string, AbortController>();
 
 export function registerRun(sessionId: string): AbortController {

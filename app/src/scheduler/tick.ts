@@ -13,10 +13,7 @@ async function runJob(job: Job, opts: { tools: ToolSource; checkPermission?: Per
   const cfg = await loadConfig();
   const provider = job.provider ?? cfg.model?.provider ?? "ollama-cloud";
   const model = job.model ?? cfg.model?.name ?? "deepseek-v4-flash";
-  // The job's OWN mode, recorded at creation time — not the current global
-  // default. An agent-created job must keep running at the mode its
-  // creating session had, not whatever config.auth.default_mode happens to
-  // be by the time the cron fires (see db/schema.sql's jobs.mode comment).
+  // The job's OWN mode, recorded at creation time, not the current global default.
   const mode = job.mode;
 
   const session = createSession({ provider, model, mode, trigger: "scheduled", title: job.name });

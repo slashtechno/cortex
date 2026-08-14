@@ -17,12 +17,23 @@ interface SessionSnapshot {
 
 // Reconcile-on-reconnect: subscribe to the live stream first (buffered, not
 // rendered), THEN fetch a snapshot, THEN replay buffered events with
-// seq > watermark, deduped by seq. This is what guarantees a live view and a
-// page reload always render the identical state — the actual fix for
-// cortex's worst historical bug class (SSE/reload desync).
+// seq > watermark, deduped by seq — guarantees live view and reload render
+// identical state.
+// Inserts assuming `arr` is already seq-sorted — O(1) append except for rare
+// out-of-order frames.
+function insertSorted(arr: SessionEvent[], event: SessionEvent) {
+  let i = arr.length;
+  while (i > 0 && arr[i - 1].seq > event.seq) i--;
+  arr.splice(i, 0, event);
+}
+
 export function useSessionEvents(sessionId: string | null) {
   const [snapshot, setSnapshot] = useState<SessionSnapshot>({ session: null, events: [] });
-  const eventsBySeq = useRef<Map<number, SessionEvent>>(new Map());
+  const seenSeqs = useRef<Set<number>>(new Set());
+  const sortedEvents = useRef<SessionEvent[]>([]);
+  // Latest session.status_changed event seen so far, tracked incrementally
+  // instead of re-scanning the whole event list backward on every frame.
+  const latestStatusEvent = useRef<SessionEvent | null>(null);
 
   useEffect(() => {
     if (!sessionId) {
@@ -31,25 +42,32 @@ export function useSessionEvents(sessionId: string | null) {
     }
     let cancelled = false;
     let cursor = 0;
-    eventsBySeq.current = new Map();
+    seenSeqs.current = new Set();
+    sortedEvents.current = [];
+    latestStatusEvent.current = null;
+
+    function ingest(event: SessionEvent) {
+      if (seenSeqs.current.has(event.seq)) return;
+      seenSeqs.current.add(event.seq);
+      insertSorted(sortedEvents.current, event);
+      if (
+        event.payload.type === "session.status_changed" &&
+        (!latestStatusEvent.current || event.seq > latestStatusEvent.current.seq)
+      ) {
+        latestStatusEvent.current = event;
+      }
+    }
 
     function applyAndRender() {
-      const events = [...eventsBySeq.current.values()].sort((a, b) => a.seq - b.seq);
       // Derive live status from the latest session.status_changed event, not
-      // just the snapshot fetched at connect time — otherwise the displayed
-      // status goes stale the moment a run actually starts/finishes, even
-      // though the underlying session state is correctly up to date. Caught
-      // via real browser testing: header kept showing IDLE after a run had
-      // already reached FINISHED.
-      const latestStatusEvent = [...events]
-        .reverse()
-        .find((e) => e.payload.type === "session.status_changed");
+      // just the connect-time snapshot, or the header goes stale mid-run.
+      const statusEvent = latestStatusEvent.current;
       setSnapshot((prev) => ({
         session:
-          prev.session && latestStatusEvent
-            ? { ...prev.session, status: latestStatusEvent.payload.to as string }
+          prev.session && statusEvent
+            ? { ...prev.session, status: statusEvent.payload.to as string }
             : prev.session,
-        events,
+        events: [...sortedEvents.current],
       }));
     }
 
@@ -72,32 +90,26 @@ export function useSessionEvents(sessionId: string | null) {
           const dataLine = frame.split("\n").find((l) => l.startsWith("data:"));
           if (!dataLine) continue;
           const event = JSON.parse(dataLine.slice(5).trim()) as SessionEvent;
-          if (!eventsBySeq.current.has(event.seq)) {
-            eventsBySeq.current.set(event.seq, event);
-            cursor = Math.max(cursor, event.seq);
-          }
+          ingest(event);
+          cursor = Math.max(cursor, event.seq);
         }
         applyAndRender();
       }
-      // Stream ended (network blip, server restart) — reconnect from the
-      // last seq we actually saw, same reconcile sequence as initial connect.
+      // Stream ended (network blip, server restart) — reconnect from the last seq seen.
       if (!cancelled) {
         setTimeout(() => connectAndReconcile(cursor), 1000);
       }
     }
 
     async function connectAndReconcile(resumeFrom: number) {
-      // Start the live stream first (it buffers into eventsBySeq as frames
-      // arrive) — don't await it, let it run concurrently with the snapshot
-      // fetch below, which is what closes the snapshot/live race.
+      // Start the live stream first (it buffers frames) without awaiting it,
+      // so it runs concurrently with the snapshot fetch below.
       const streamPromise = connectStream(resumeFrom);
 
       const res = await fetch(`${API_URL}/api/sessions/${sessionId}`, { credentials: "include" });
       if (cancelled) return;
       const data = (await res.json()) as SessionSnapshot;
-      for (const event of data.events) {
-        if (!eventsBySeq.current.has(event.seq)) eventsBySeq.current.set(event.seq, event);
-      }
+      for (const event of data.events) ingest(event);
       setSnapshot((prev) => ({ ...prev, session: data.session }));
       applyAndRender();
 

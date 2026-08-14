@@ -35,9 +35,7 @@ function SessionRow({
     >
       <button onClick={onSelect} className="flex min-w-0 flex-1 items-center gap-2 text-left">
         <span className="truncate">{s.title ?? new Date(s.updatedAt).toLocaleString()}</span>
-        {/* FINISHED is the overwhelming common case for past chats — a badge
-            on every single row just repeats the same green pill down the
-            list, so it's only shown for statuses worth flagging. */}
+        {/* FINISHED is the common case — only flag statuses worth flagging. */}
         {s.status !== "FINISHED" && <StatusBadge status={s.status} />}
       </button>
       <span className="ml-1 hidden shrink-0 gap-1 text-xs text-muted-foreground group-hover:flex">
@@ -52,15 +50,9 @@ function SessionRow({
   );
 }
 
-// The backend already tracked every session as a first-class row with its
-// own event log (see db/sessions.ts) — this was the one piece missing on
-// the frontend: a way to actually reach a past conversation instead of
-// pasting its id into the URL.
-//
-// Two render modes: "sidebar" (desktop — persistent column next to the
-// conversation, always populated) and "panel" (mobile — the original
-// toggle-button-reveals-a-list behavior, used where there isn't room for a
-// permanent column). Both share the same fetch/rename/delete logic below.
+// Two render modes: "sidebar" (desktop, persistent column) and "panel"
+// (mobile, toggle-button-reveals-a-list). Both share the fetch/rename/delete
+// logic below.
 export function ChatList({
   activeSessionId,
   variant = "panel",
@@ -77,16 +69,12 @@ export function ChatList({
     if (res.ok) setSessions(await res.json());
   }
 
-  useEffect(() => {
-    if (variant === "sidebar" || open) refresh();
-  }, [open, variant]);
-
   // Sidebar is always mounted, so it needs to notice new/renamed sessions on
   // its own — refresh whenever the active session changes (covers lazy
   // session creation on first send, and switching chats elsewhere).
   useEffect(() => {
-    if (variant === "sidebar") refresh();
-  }, [variant, activeSessionId]);
+    if (variant === "sidebar" || open) refresh();
+  }, [variant, open, activeSessionId]);
 
   async function newChat() {
     const res = await api.sessions.$post({ json: {} });

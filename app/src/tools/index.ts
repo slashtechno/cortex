@@ -1,7 +1,5 @@
-// Single place that assembles every tool the agent can see for a run:
-// built-in (workspace, propose_skill), skill-authored (approved), and MCP
-// (configured servers). routes/chat.ts, the scheduler, and heartbeat all
-// pull from here so there's one tool list, not three.
+// Single place that assembles every tool the agent can see for a run — built-in,
+// skill-authored, and MCP — so routes/chat.ts, the scheduler, and heartbeat share one list.
 import type { ToolDef } from "../run/loop.ts";
 import { workspaceTools } from "./workspace.ts";
 import { proposeSkillTool } from "./proposeSkill.ts";
@@ -44,11 +42,8 @@ export async function assembleTools(): Promise<AssembledTools> {
   return { tools: [...builtinTools(), ...skillTools, ...mcpTools], mcpErrors };
 }
 
-// CHECKLIST.md section E: "a tool with a non-null capability is not even
-// present in the model's tool list" in basic mode — not just refused when
-// called. permissions/modes.ts's checkPermission denies basic-mode calls to
-// gated tools as a safety net assuming this filtering already happened
-// upstream; this is that upstream filter.
+// In basic mode a gated tool must be absent from the model's tool list, not just refused when
+// called — checkPermission's basic-mode denial is a safety net assuming this ran first.
 export function filterToolsForMode(tools: ToolDef[], mode: "basic" | "ask" | "dangerous"): ToolDef[] {
   return mode === "basic" ? tools.filter((t) => t.capability === null) : tools;
 }
@@ -60,8 +55,7 @@ export interface ToolDescription {
   source: "builtin" | "skill" | "mcp";
 }
 
-// For the Tools page — the same assembly as assembleTools() above, labeled
-// with where each tool came from, since a ToolDef alone doesn't carry that.
+// For the Tools page — same assembly as assembleTools(), labeled with each tool's source.
 export async function describeAllTools(): Promise<ToolDescription[]> {
   const out: ToolDescription[] = [];
   for (const t of builtinTools()) {

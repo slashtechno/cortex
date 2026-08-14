@@ -31,12 +31,8 @@ export async function proposeSkill(name: string, files: Record<string, string>):
   ).run(name, dirHash, now);
 }
 
-// Edit a pending proposal before approving it — the review UI's "fix this
-// before I approve it" path, rather than reject-and-ask-the-agent-to-retry.
-// Full replace, not a patch: the given files become the WHOLE proposed
-// directory, so a file dropped from the edit form is actually removed, not
-// left behind stale. Guarded to proposed-only so this can't be used to
-// silently reset an approved/deactivated skill back to 'proposed'.
+// Full replace, not a patch: given files become the whole proposed directory, so a
+// file dropped from the edit form is actually removed rather than left stale.
 export async function editPendingSkill(name: string, files: Record<string, string>): Promise<void> {
   assertSafeSkillName(name);
   const row = db.query<{ status: string }, [string]>("SELECT status FROM skills WHERE name = ?").get(name);

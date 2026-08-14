@@ -85,17 +85,10 @@ mcpRoutes.get("/mcp/servers/:id/oauth/status", async (c) => {
   return c.json({ connected: await isMcpOAuthConnected(server.id) });
 });
 
-// Starts (or, for an already-connected server whose access token merely
-// expired, transparently refreshes) the OAuth authorization-code flow.
-// Returns the authorization URL for the BROWSER to navigate to directly —
-// this can't be a fetch-and-follow, since the user has to interactively
-// consent on the remote server; the frontend does `window.location.href =
-// authorizationUrl`. That server then redirects back to this app's own
-// /mcp/oauth/callback/:id (below), a real top-level navigation, which is
-// why the redirect_uri has to be an app-owned route in the first place —
-// only `app` can reach Vault to save the resulting tokens (see
-// ARCHITECTURE.md's trust boundary), and Caddy already proxies /api/*
-// straight through with nothing route-specific to add there.
+// Starts (or transparently refreshes) the OAuth authorization-code flow. Returns the
+// authorization URL for the BROWSER to navigate to directly — this can't be a fetch-and-follow
+// since the user has to interactively consent on the remote server, which then redirects back
+// to this app's own /mcp/oauth/callback/:id, a real top-level navigation.
 mcpRoutes.post("/mcp/servers/:id/oauth/start", async (c) => {
   const id = c.req.param("id");
   const servers = await listMcpServers();
@@ -122,13 +115,10 @@ mcpRoutes.post("/mcp/servers/:id/oauth/start", async (c) => {
   }
 });
 
-// The remote authorization server redirects the user's browser here after
-// they approve or deny. This is a same-site top-level GET navigation, so
-// the session cookie still comes along (SameSite=Lax) — index.ts's default
-// requireAuth is enough to keep a logged-out browser out, but the `state`
-// check below is the actual CSRF defense: it's what stops a *logged-in*
-// user's browser from completing a flow it didn't start (e.g. a crafted
-// callback link with someone else's authorization code).
+// The remote authorization server redirects the user's browser here after they approve or
+// deny. requireAuth keeps a logged-out browser out, but the `state` check below is the
+// actual CSRF defense — it stops a *logged-in* user's browser completing a flow it didn't
+// start (e.g. a crafted callback link with someone else's authorization code).
 mcpRoutes.get("/mcp/oauth/callback/:id", async (c) => {
   const id = c.req.param("id");
   const code = c.req.query("code");
@@ -144,11 +134,8 @@ mcpRoutes.get("/mcp/oauth/callback/:id", async (c) => {
   const back = (status: "connected" | "error", message?: string) => {
     const qs = new URLSearchParams({ oauth: status, server: id });
     if (message) qs.set("message", message);
-    // Absolute, not relative — this route is served by `app`, but the page
-    // the user should land on is the SPA `web` serves; both share one
-    // public origin behind Caddy (see web/Caddyfile), so a relative
-    // redirect would only resolve correctly by accident in prod and never
-    // in dev (app and web run on different ports there).
+    // Absolute, not relative — the page to land on is the SPA `web` serves, which shares one
+    // public origin behind Caddy in prod but runs on a different port in dev.
     return c.redirect(`${origin ?? ""}/mcp?${qs.toString()}`);
   };
 

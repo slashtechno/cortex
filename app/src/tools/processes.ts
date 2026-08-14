@@ -1,10 +1,5 @@
-// The outlive-the-turn primitive, exposed to the agent. exec's /spawn RPC
-// and the `processes` table/`process.spawned` event both existed already
-// (execRpc/client.ts, schema.sql) but nothing wrote to the table or called
-// spawn from a tool the model could reach — same "exists, unreachable" gap
-// as workspace_exec and propose_skill had. Naming/TTL/reverse-proxying a
-// spawned process stay explicitly out of scope (ARCHITECTURE.md) — this is
-// only the bare primitive: spawn, list, kill.
+// The outlive-the-turn primitive, exposed to the agent. Naming/TTL/reverse-proxying a
+// spawned process stay out of scope (ARCHITECTURE.md) — this is only spawn, list, kill.
 import { z } from "zod";
 import type { ToolDef } from "../run/loop.ts";
 import { currentSessionId } from "../run/context.ts";

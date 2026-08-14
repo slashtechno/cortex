@@ -1,7 +1,5 @@
-// In-memory only, not persisted — a restart clearing the counters is an
-// acceptable reset for a brute-force guard, and this is exactly the kind of
-// state that shouldn't survive on disk. Keyed by client IP, capped in size
-// so a spoofed-IP flood can't grow this map unboundedly.
+// In-memory only — a restart clearing counters is an acceptable reset for a brute-force
+// guard. Keyed by client IP, capped in size so a spoofed-IP flood can't grow this unboundedly.
 const MAX_TRACKED_IPS = 1000;
 const WINDOW_MS = 15 * 60 * 1000;
 const MAX_ATTEMPTS = 5;
@@ -13,11 +11,8 @@ export function rateLimited(ip: string): number {
   const now = Date.now();
   const existing = failedAttempts.get(ip);
   const attempts = (existing ?? []).filter((t) => now - t < WINDOW_MS);
-  // Only write back to the map when there's something to track — an empty
-  // window for an IP with no prior failures shouldn't mint a new entry.
-  // Without this, every distinct (or X-Forwarded-For-spoofed, when
-  // CORTEX_TRUST_PROXY=1) IP hitting /auth/login grows the map regardless of
-  // MAX_TRACKED_IPS, since that cap is only enforced in recordFailedAttempt.
+  // Only write back when there's something to track, or every distinct/spoofed IP hitting
+  // /auth/login would grow the map regardless of MAX_TRACKED_IPS (enforced only below).
   if (attempts.length > 0) {
     failedAttempts.set(ip, attempts);
   } else if (existing) {
