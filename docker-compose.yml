@@ -26,7 +26,12 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.app
-    ports: ["0.0.0.0:18790:8102"] # distinct from the old stack's 18789
+    # No host port mapping — `web` (Caddy) is the only intended entry point
+    # (see the header comment: "the browser only ever talks to one origin
+    # and the auth cookie stays first-party"). Publishing this too let
+    # anything on the host bypass Caddy and hit the API directly, with no
+    # reverse-proxy in front of it. Other services on the `cortex-ts`
+    # network can still reach it at http://app:8102 without a host mapping.
     volumes:
       - ./data:/repo/data
       - ts_workspace:/repo/data/workspace
@@ -70,6 +75,6 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.web
-    ports: ["0.0.0.0:18791:8103"]
+    ports: ["0.0.0.0:8791:8103"]
     depends_on: [app]
     restart: unless-stopped
