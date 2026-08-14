@@ -2,6 +2,8 @@ import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { migrate } from "./db/client.ts";
 import { reconcileOrphanedRuns } from "./run/recovery.ts";
+import { pruneSessionsOlderThan } from "./db/sessions.ts";
+import { loadConfig } from "./config/load.ts";
 import { authRoutes, bootstrapAuth } from "./routes/auth.ts";
 import { requireAuth } from "./auth/middleware.ts";
 import { sseRoutes } from "./routes/sse.ts";
@@ -10,12 +12,46 @@ import { settingsRoutes } from "./routes/settings.ts";
 import { skillsRoutes } from "./routes/skills.ts";
 import { schedulerRoutes } from "./routes/scheduler.ts";
 import { vaultRoutes } from "./routes/vault.ts";
+import { mcpRoutes } from "./routes/mcp.ts";
+import { toolsRoutes } from "./routes/tools.ts";
+import { browserWsRoutes } from "./routes/browserWs.ts";
+import { assembleTools, filterToolsForMode } from "./tools/index.ts";
+import { checkPermission } from "./permissions/modes.ts";
+import { startSchedulerTick } from "./scheduler/tick.ts";
+import { startHeartbeat } from "./scheduler/heartbeat.ts";
 
 migrate();
 await bootstrapAuth();
 const { reconciled } = reconcileOrphanedRuns();
 if (reconciled.length) {
   console.log(`Reconciled ${reconciled.length} orphaned RUNNING session(s) to ERROR.`);
+}
+
+const cfg = await loadConfig();
+
+// [sessions] retention_days was a documented-but-unwired config key
+// (data/cortex.db grew unbounded until this existed) — runs after the
+// reconcile above so a session that was legitimately RUNNING across this
+// restart is never swept mid-reconcile.
+const retentionDays = cfg.sessions?.retention_days;
+if (retentionDays && retentionDays > 0) {
+  const pruned = pruneSessionsOlderThan(retentionDays);
+  if (pruned) console.log(`Pruned ${pruned} session(s) older than ${retentionDays} days.`);
+}
+
+// Scheduler/heartbeat were previously defined but never started — no code
+// path called them, so cron jobs and per-session heartbeats silently never
+// fired. Re-resolve tools per tick/beat (not once at boot) so a newly-
+// approved skill or newly-added MCP server reaches scheduled/heartbeat runs
+// the same way it already reaches the next chat message. [schedule].enabled
+// gates both — heartbeats ride the same tick loop's on/off switch as cron
+// jobs, since both are "does autonomous background work fire at all."
+if (cfg.schedule?.enabled !== false) {
+  const getTools = async (mode: "basic" | "ask" | "dangerous") =>
+    filterToolsForMode((await assembleTools()).tools, mode);
+  const intervalMs = (cfg.agent?.loop_interval_seconds ?? 5) * 1000;
+  startSchedulerTick({ tools: getTools, checkPermission }, intervalMs);
+  startHeartbeat({ tools: getTools, checkPermission }, intervalMs);
 }
 
 // Everything except the two routes needed to actually log in requires a
@@ -41,7 +77,10 @@ const api = new Hono()
   .route("/", settingsRoutes)
   .route("/", skillsRoutes)
   .route("/", schedulerRoutes)
-  .route("/", vaultRoutes);
+  .route("/", vaultRoutes)
+  .route("/", mcpRoutes)
+  .route("/", toolsRoutes)
+  .route("/", browserWsRoutes);
 
 const app = new Hono()
   .use("/*", cors({ origin: process.env.WEB_ORIGIN ?? "http://localhost:5173", credentials: true }))

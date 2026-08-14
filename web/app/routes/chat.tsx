@@ -30,14 +30,21 @@ interface PendingAttachment extends BubbleAttachment {
 // Editable only while IDLE/FINISHED, matching db/sessions.ts's
 // updateSessionSettings restriction (mid-run changes would desync the model
 // call from the permission checks already in flight for it).
+interface ModelOption {
+  id: string;
+  vision: boolean | null;
+  contextLength: number | null;
+}
+
 function ChatControls({
   sessionId,
   session,
 }: {
   sessionId: string;
-  session: { status: string; mode: string; provider: string; model: string };
+  session: { status: string; mode: string; provider: string; model: string; realBrowserEnabled: boolean };
 }) {
   const [providers, setProviders] = useState<{ id: string; label?: string }[]>([]);
+  const [models, setModels] = useState<ModelOption[]>([]);
   const [model, setModel] = useState(session.model);
   const [saved, setSaved] = useState(true);
   const [error, setError] = useState("");
@@ -46,6 +53,16 @@ function ChatControls({
   useEffect(() => {
     api.providers.$get().then(async (r) => setProviders((await r.json()).providers));
   }, []);
+
+  // Best-effort — see settings.ts's GET /providers/:id/models. Empty means
+  // this provider doesn't expose /v1/models; the picker below falls back to
+  // free-text entry rather than an empty, unusable dropdown.
+  useEffect(() => {
+    setModels([]);
+    api.providers[":id"].models.$get({ param: { id: session.provider } }).then(async (r) => {
+      if (r.ok) setModels((await r.json()).models);
+    });
+  }, [session.provider]);
 
   useEffect(() => {
     setModel(session.model);
@@ -67,13 +84,24 @@ function ChatControls({
     if (!res.ok) setError((await res.json()).error ?? "failed to change provider");
   }
 
-  async function saveModel() {
-    if (!model.trim()) return;
+  async function saveModel(next: string) {
+    if (!next.trim()) return;
     setError("");
-    const res = await api.sessions[":id"].settings.$patch({ param: { id: sessionId }, json: { model: model.trim() } });
+    const res = await api.sessions[":id"].settings.$patch({ param: { id: sessionId }, json: { model: next.trim() } });
     if (res.ok) setSaved(true);
     else setError((await res.json()).error ?? "failed to change model");
   }
+
+  async function toggleRealBrowser() {
+    setError("");
+    const res = await api.sessions[":id"]["real-browser"].$patch({
+      param: { id: sessionId },
+      json: { enabled: !session.realBrowserEnabled },
+    });
+    if (!res.ok) setError((await res.json()).error ?? "failed to toggle real-browser mode");
+  }
+
+  const currentModelOption = models.find((m) => m.id === model);
 
   return (
     <div className="mb-3 flex flex-wrap items-center gap-2 text-xs">
@@ -106,18 +134,58 @@ function ChatControls({
           </option>
         ))}
       </select>
-      <input
-        value={model}
-        disabled={!editable}
-        onChange={(e) => {
-          setModel(e.target.value);
-          setSaved(false);
-        }}
-        onBlur={() => !saved && saveModel()}
-        onKeyDown={(e) => e.key === "Enter" && !saved && saveModel()}
-        placeholder="model id"
-        className="w-40 rounded-md border border-border bg-transparent px-2 py-1 disabled:opacity-60"
-      />
+
+      {models.length > 0 ? (
+        <select
+          value={model}
+          disabled={!editable}
+          onChange={(e) => {
+            setModel(e.target.value);
+            saveModel(e.target.value);
+          }}
+          className="rounded-md border border-border bg-transparent px-2 py-1 disabled:opacity-60"
+        >
+          {!currentModelOption && <option value={model}>{model}</option>}
+          {models.map((m) => (
+            <option key={m.id} value={m.id}>
+              {m.id}
+              {m.vision ? " (vision)" : ""}
+            </option>
+          ))}
+        </select>
+      ) : (
+        <input
+          value={model}
+          disabled={!editable}
+          onChange={(e) => {
+            setModel(e.target.value);
+            setSaved(false);
+          }}
+          onBlur={() => !saved && saveModel(model)}
+          onKeyDown={(e) => e.key === "Enter" && !saved && saveModel(model)}
+          placeholder="model id"
+          className="w-40 rounded-md border border-border bg-transparent px-2 py-1 disabled:opacity-60"
+        />
+      )}
+      {currentModelOption?.contextLength && (
+        <span className="text-muted-foreground" title="Detected context window">
+          {Math.round(currentModelOption.contextLength / 1000)}k ctx
+        </span>
+      )}
+
+      <button
+        onClick={toggleRealBrowser}
+        title="Real-browser mode: attaches to your own logged-in browser via CDP instead of running the agent's tools without one. Always risk-checked."
+        className={cn(
+          "rounded-md border px-2 py-1",
+          session.realBrowserEnabled
+            ? "border-primary bg-primary/15 text-foreground"
+            : "border-border text-muted-foreground hover:bg-muted"
+        )}
+      >
+        real browser: {session.realBrowserEnabled ? "on" : "off"}
+      </button>
+
       {error && <span className="text-destructive">{error}</span>}
     </div>
   );

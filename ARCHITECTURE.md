@@ -148,11 +148,17 @@ Core ships only an MCP client primitive (`app/src/mcp/`); connector-specific wir
 
 ## Scheduler
 
-`jobs` table, cron expressions parsed via `cron-parser`. A tick loop (`app/src/scheduler/tick.ts`) checks for due jobs and fires `startRun(sessionId, "scheduled")` — the exact same entrypoint chat uses. A heartbeat (`app/src/scheduler/heartbeat.ts`) reads `data/HEARTBEAT.md` if present and fires `trigger: "heartbeat"` runs on a configured interval, in an isolated session so it doesn't pollute the main chat.
+`jobs` table, cron expressions parsed via `cron-parser`. A tick loop (`app/src/scheduler/tick.ts`) checks for due jobs and fires `startRun(sessionId, "scheduled")` — the exact same entrypoint chat uses. Jobs can be created by a human (Schedule page) or by the agent itself (the `schedule_task` tool, `app/src/tools/scheduleTask.ts`); an agent-created job is pinned to the creating session's mode at creation time (`jobs.mode`), so it can never later run at a looser mode than the session that made it.
+
+Heartbeat (`app/src/scheduler/heartbeat.ts`) is per-session, not a single global mechanism: any session can enable it (from the chat UI, or by calling the `set_heartbeat` tool mid-conversation) to get a periodic "continue autonomously" turn injected into its OWN event log, on its own interval — the agent wakes with full memory of what it was doing, unlike a scheduled job's fresh session. A status guard skips a due beat if the session is `RUNNING` or `WAITING_FOR_CONFIRMATION` (a timer must never yank a session out of either — the exact interrupt-race class this rewrite exists to kill).
+
+## Context window / history trimming
+
+`run/messages.ts`'s `buildMessages()` reconstructs model context from the event log on every run-loop iteration and trims it to fit the model's own context window — not a fixed message count. `models/discovery.ts` queries the provider's native API for the real context length and vision support (verified against Ollama Cloud's `/api/show`: `capabilities` array + an architecture-prefixed `model_info` key ending in `.context_length`); undetected providers get no guess — trimming is skipped entirely rather than assuming a window size, and vision support reads as `false` rather than falling back to a hardcoded model-name prefix list (that list existed once, went stale, and was removed). Trimming keeps the most recent messages that fit within the budget (context window minus a reserve for `[model].max_tokens` output minus a fixed overhead margin), then repairs the one way cutting from the head can leave a dangling id: a surviving `tool` result whose `tool-call` got trimmed away is dropped too — the reverse (a surviving call with no result) is never touched, since that's a genuinely pending call, not trimming damage.
 
 ## The outlive-the-turn primitive
 
-Some agent work (a small full-stack app's dev server, for instance) needs to keep running after the turn that started it ends. `exec`'s `POST /spawn` records a PID + command as a `process.spawned` event and returns immediately — that's the entire primitive. Naming, TTL, and reverse-proxying a spawned process are deliberately **not built**; they're left for a future self-authored skill, since core stays minimal by design (see AGENTS.md's north star).
+Some agent work (a small full-stack app's dev server, for instance) needs to keep running after the turn that started it ends. `exec`'s `POST /spawn` records a PID + command and returns immediately; the agent-facing side is `spawn_process`/`list_processes`/`kill_process` (`app/src/tools/processes.ts`), which write the `processes` table row and `process.spawned` event and call exec's `/kill/:id` to stop one. Naming, TTL, and reverse-proxying a spawned process are deliberately **not built**; they're left for a future self-authored skill, since core stays minimal by design (see AGENTS.md's north star).
 
 ## Harness
 

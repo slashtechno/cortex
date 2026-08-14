@@ -6,4 +6,6 @@ export default [
   route("skills", "routes/skills.tsx"),
   route("schedule", "routes/schedule.tsx"),
   route("vault", "routes/vault.tsx"),
+  route("tools", "routes/tools.tsx"),
+  route("mcp", "routes/mcp.tsx"),
 ] satisfies RouteConfig;

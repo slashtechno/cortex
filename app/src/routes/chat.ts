@@ -1,13 +1,22 @@
 import { Hono } from "hono";
 import { readFile } from "node:fs/promises";
 import { join, sep, normalize } from "node:path";
-import { createSession, listSessions, getSession, setTitleIfUnset } from "../db/sessions.ts";
+import {
+  createSession,
+  listSessions,
+  getSession,
+  setTitleIfUnset,
+  renameSession,
+  deleteSession,
+  setRealBrowserEnabled,
+  setHeartbeat,
+} from "../db/sessions.ts";
 import { appendEvent } from "../db/events.ts";
 import { startRun } from "../run/startRun.ts";
 import { decideApproval } from "../run/resume.ts";
 import { requestStop } from "../run/abort.ts";
 import { checkPermission } from "../permissions/modes.ts";
-import { loadAllApprovedSkills } from "../skills/registry.ts";
+import { assembleTools, filterToolsForMode } from "../tools/index.ts";
 import { loadConfig } from "../config/load.ts";
 import { saveUpload, listPending, removePending, popPending, classify, mimeTypeFor } from "../attachments/attachments.ts";
 import { supportsVision } from "../models/capabilities.ts";
@@ -16,9 +25,9 @@ const WORKSPACE_PATH = process.env.CORTEX_WORKSPACE_PATH ?? "data/workspace";
 
 export const chatRoutes = new Hono();
 
-async function currentTools() {
+async function currentTools(mode: "basic" | "ask" | "dangerous") {
   try {
-    return await loadAllApprovedSkills();
+    return filterToolsForMode((await assembleTools()).tools, mode);
   } catch {
     return [];
   }
@@ -29,6 +38,52 @@ chatRoutes.get("/sessions", (c) => c.json(listSessions()));
 chatRoutes.get("/sessions/:id", (c) => {
   const session = getSession(c.req.param("id"));
   return session ? c.json(session) : c.notFound();
+});
+
+chatRoutes.patch("/sessions/:id/title", async (c) => {
+  const id = c.req.param("id");
+  if (!getSession(id)) return c.notFound();
+  const { title } = await c.req.json<{ title?: string }>();
+  if (!title?.trim()) return c.json({ error: "title required" }, 400);
+  try {
+    return c.json(renameSession(id, title));
+  } catch (err) {
+    return c.json({ error: err instanceof Error ? err.message : String(err) }, 400);
+  }
+});
+
+chatRoutes.delete("/sessions/:id", (c) => {
+  const id = c.req.param("id");
+  if (!getSession(id)) return c.notFound();
+  deleteSession(id);
+  return c.json({ deleted: true });
+});
+
+// Explicit per-session opt-in for real-browser mode — see permissions/
+// modes.ts's isRealBrowserActive and browser/agentBrowser.ts's module
+// docstring for why this is a deliberate, narrow "attach to the user's own
+// browser" exception rather than something auto-detected.
+chatRoutes.patch("/sessions/:id/real-browser", async (c) => {
+  const id = c.req.param("id");
+  if (!getSession(id)) return c.notFound();
+  const { enabled } = await c.req.json<{ enabled?: boolean }>();
+  if (typeof enabled !== "boolean") return c.json({ error: "enabled (boolean) required" }, 400);
+  return c.json(setRealBrowserEnabled(id, enabled));
+});
+
+// Human-facing equivalent of the set_heartbeat tool — same underlying
+// setHeartbeat() call, reachable from the chat UI without the agent's
+// involvement.
+chatRoutes.patch("/sessions/:id/heartbeat", async (c) => {
+  const id = c.req.param("id");
+  if (!getSession(id)) return c.notFound();
+  const { enabled, intervalMinutes } = await c.req.json<{ enabled?: boolean; intervalMinutes?: number }>();
+  if (typeof enabled !== "boolean") return c.json({ error: "enabled (boolean) required" }, 400);
+  try {
+    return c.json(setHeartbeat(id, { enabled, intervalMinutes }));
+  } catch (err) {
+    return c.json({ error: err instanceof Error ? err.message : String(err) }, 400);
+  }
 });
 
 chatRoutes.post("/sessions", async (c) => {
@@ -57,7 +112,7 @@ chatRoutes.post("/sessions/:id/upload", async (c) => {
   // Server-side defense in depth for images — the composer already disables
   // image attach for non-vision models, but paste/drop can bypass a
   // client-side-only check.
-  if (classify(file.name) === "image" && !supportsVision(session.model)) {
+  if (classify(file.name) === "image" && !(await supportsVision(session.provider, session.model))) {
     return c.json({ error: `"${file.name}" can't be attached — the current model doesn't support images.` }, 400);
   }
 
@@ -146,7 +201,7 @@ chatRoutes.post("/sessions/:id/messages", async (c) => {
     return c.json({ queued: true }, 202); // steering — picked up at the next step boundary
   }
 
-  const tools = await currentTools();
+  const tools = await currentTools(session.mode);
   startRun(id, { tools, checkPermission }).catch((err) => console.error("run error:", err));
   return c.json({ started: true }, 202);
 });
@@ -160,7 +215,9 @@ chatRoutes.post("/sessions/:id/approvals/:callId", async (c) => {
   const id = c.req.param("id");
   const callId = c.req.param("callId");
   const { approved, scope } = await c.req.json<{ approved: boolean; scope: "once" | "session" }>();
-  const tools = await currentTools();
+  const session = getSession(id);
+  if (!session) return c.notFound();
+  const tools = await currentTools(session.mode);
   decideApproval(id, { callId, approved, scope }, { tools, checkPermission }).catch((err) =>
     console.error("resume error:", err)
   );

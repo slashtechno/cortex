@@ -4,6 +4,7 @@
     "module": "ESNext",
     "moduleResolution": "bundler",
     "strict": true,
+    "noEmit": true,
     "types": ["bun-types"],
     "paths": {
       "@cortex/shared": ["../shared/src/types.ts"]

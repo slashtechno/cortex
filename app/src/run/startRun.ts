@@ -22,6 +22,7 @@ export async function startRun(
   try {
     await runLoop(sessionId, {
       model,
+      providerId: session.provider,
       modelId: session.model,
       tools: opts.tools,
       signal: controller.signal,

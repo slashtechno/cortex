@@ -72,3 +72,13 @@ export async function spawnInExec(
   if (!res.ok) throw new Error(`exec spawn failed: ${res.status}`);
   return res.json();
 }
+
+export async function killInExec(id: string): Promise<boolean> {
+  const res = await fetch(`${execUrl()}/kill/${encodeURIComponent(id)}`, {
+    method: "POST",
+    headers: authHeader(),
+  });
+  if (!res.ok) throw new Error(`exec kill failed: ${res.status}`);
+  const body = (await res.json()) as { killed: boolean };
+  return body.killed;
+}

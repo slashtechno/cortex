@@ -6,6 +6,8 @@ const LINKS = [
   { to: "/", label: "Chat", withSession: true },
   { to: "/settings", label: "Settings", withSession: true },
   { to: "/skills", label: "Skills", withSession: false },
+  { to: "/tools", label: "Tools", withSession: false },
+  { to: "/mcp", label: "MCP", withSession: false },
   { to: "/schedule", label: "Schedule", withSession: false },
   { to: "/vault", label: "Vault", withSession: false },
 ];

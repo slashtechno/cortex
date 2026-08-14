@@ -1,48 +1,56 @@
-import { readFile } from "node:fs/promises";
-import { createSession } from "../db/sessions.ts";
+// Per-session heartbeat: a session with heartbeat_enabled=1 gets a
+// "continue autonomously" turn injected on its own interval, staying in
+// THAT session's event log — the agent wakes with full memory of what it
+// was doing, unlike the old design (a single global data/HEARTBEAT.md
+// spawning a fresh, disconnected session every beat, which is a strictly
+// weaker version of a scheduled job — see tools/scheduleTask.ts for that
+// primitive done properly). Enable it either from the chat UI or by calling
+// the set_heartbeat tool (tools/heartbeat.ts) mid-conversation.
+import { getSession, listHeartbeatDueSessions, markHeartbeatFired } from "../db/sessions.ts";
 import { appendEvent } from "../db/events.ts";
 import { startRun } from "../run/startRun.ts";
-import { loadConfig } from "../config/load.ts";
 import type { ToolDef, PermissionCheck } from "../run/loop.ts";
 
-const HEARTBEAT_MD_PATH = process.env.CORTEX_HEARTBEAT_MD_PATH ?? "data/HEARTBEAT.md";
+type ToolSource = ToolDef[] | ((mode: "basic" | "ask" | "dangerous") => Promise<ToolDef[]>);
 
-// Same startRun() as chat/scheduled, tagged trigger:"heartbeat" — an
-// isolated autonomous session fired on a plain interval (not a cron table
-// entry; config-driven, same shape as the old system's [heartbeat] block).
-async function fireHeartbeat(opts: { tools: ToolDef[]; checkPermission?: PermissionCheck }) {
-  let goal: string;
-  try {
-    goal = (await readFile(HEARTBEAT_MD_PATH, "utf-8")).trim();
-  } catch {
-    return; // no HEARTBEAT.md — nothing to do this tick, not an error
-  }
-  if (!goal) return;
+// Exported for the status-guard regression test (app/test/heartbeat.test.ts)
+// — not meant to be called directly outside startHeartbeat's tick.
+export async function fireOneHeartbeat(sessionId: string, opts: { tools: ToolSource; checkPermission?: PermissionCheck }) {
+  const session = getSession(sessionId);
+  if (!session) return;
 
-  const cfg = await loadConfig();
-  const provider = cfg.model?.provider ?? "ollama-cloud";
-  const model = cfg.model?.name ?? "deepseek-v4-flash";
-  const mode = cfg.auth?.default_mode ?? "basic";
+  // Status guard: a beat firing from a timer must never yank a session out
+  // of WAITING_FOR_CONFIRMATION (would corrupt a pending approval — the
+  // exact interrupt-race class this whole event-sourced rewrite exists to
+  // kill) or RUNNING (would double-drive the loop). Skip silently; the next
+  // tick tries again.
+  if (session.status === "RUNNING" || session.status === "WAITING_FOR_CONFIRMATION") return;
 
-  const session = createSession({ provider, model, mode, trigger: "heartbeat", title: "Heartbeat" });
-  appendEvent(session.id, { type: "user.message", text: goal });
-  await startRun(session.id, opts);
+  // No event-count ceiling here — run/messages.ts's buildMessages() now
+  // trims to the model's actual detected context window on every call, so
+  // an ever-beating session degrades to "sees less old history," not
+  // "silently refuses to fire."
+  markHeartbeatFired(sessionId);
+  appendEvent(sessionId, {
+    type: "user.message",
+    text: "[heartbeat] Continue autonomously on whatever you were doing, or check in on anything you're tracking.",
+  });
+  const tools = typeof opts.tools === "function" ? await opts.tools(session.mode) : opts.tools;
+  await startRun(sessionId, { tools, checkPermission: opts.checkPermission });
 }
 
-let heartbeatHandle: ReturnType<typeof setInterval> | null = null;
+let tickHandle: ReturnType<typeof setInterval> | null = null;
 
-export async function startHeartbeat(opts: { tools: ToolDef[]; checkPermission?: PermissionCheck }) {
-  if (heartbeatHandle) return;
-  const cfg = await loadConfig();
-  const hb = (cfg as any).heartbeat ?? {};
-  if (!hb.enabled) return;
-  const intervalMs = (hb.interval_minutes ?? 30) * 60_000;
-  heartbeatHandle = setInterval(() => {
-    fireHeartbeat(opts).catch((err) => console.error("heartbeat error:", err));
+export function startHeartbeat(opts: { tools: ToolSource; checkPermission?: PermissionCheck }, intervalMs = 60_000) {
+  if (tickHandle) return;
+  tickHandle = setInterval(() => {
+    for (const session of listHeartbeatDueSessions()) {
+      fireOneHeartbeat(session.id, opts).catch((err) => console.error(`heartbeat error (session ${session.id}):`, err));
+    }
   }, intervalMs);
 }
 
 export function stopHeartbeat() {
-  if (heartbeatHandle) clearInterval(heartbeatHandle);
-  heartbeatHandle = null;
+  if (tickHandle) clearInterval(tickHandle);
+  tickHandle = null;
 }

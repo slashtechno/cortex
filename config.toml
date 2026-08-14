@@ -32,11 +32,10 @@ api_key_secret = "LLM_API_KEY"
 # quit the browser fully and relaunch with, e.g.:
 #   open -a "<Browser>" --args --remote-debugging-port=9222
 # (an already-running instance ignores new launch args) before turning on
-# real-browser mode for a session (see the toggle next to the mode pill in
-# /chat). Sessions with it on connect to this one browser via CDP instead
-# of the isolated sandboxed Chromium -- see cortex.real_browser and
-# cortex.browser.session's docstrings for what that
-# does and does NOT protect against.
+# real-browser mode for a session (see the "real browser: off/on" toggle on
+# the chat page, next to the mode pills). Sessions with it on connect to
+# this one browser via CDP -- always risk-checked regardless of mode (see
+# permissions/modes.ts's isRealBrowserActive and browser/agentBrowser.ts).
 cdp_port = 9222
 
 [classifier]
@@ -65,22 +64,32 @@ session_ttl_minutes = 1440
 default_mode = "basic"
 
 [agent]
+# How often the scheduler checks for due cron jobs and per-session
+# heartbeats (scheduler/tick.ts, scheduler/heartbeat.ts). Lower = jobs fire
+# closer to their exact scheduled time, at the cost of a DB query this often.
 loop_interval_seconds = 5
+# A tool call that throws is retried this many times (with a short backoff)
+# before its failure is reported to the model — covers transient failures
+# (a flaky MCP server, a momentary exec hiccup), not tool calls that fail
+# because the request itself is wrong (those fail the same on every retry,
+# so run/loop.ts doesn't retry validation/logic errors, only the call).
 max_tool_retries = 3
 
 [web]
+# Bun.serve's bind address/port — PORT/HOST env vars (if set) win over
+# these, matching every other CORTEX_* setting's env-overrides-config
+# convention (see server.ts).
 host = "0.0.0.0"
-port = 18789
+port = 8102
 
 [schedule]
+# Turns off BOTH the cron-job tick and per-session heartbeats — the
+# `jobs`/heartbeat DB state is untouched either way, so re-enabling picks up
+# exactly where it left off, no re-creation needed.
 enabled = true
 
-[heartbeat]
-enabled = false
-interval_minutes = 30
-
 [sessions]
+# Sessions (and their events/processes) older than this are pruned at boot
+# (db/sessions.ts's pruneSessionsOlderThan, called from index.ts). Unset or
+# 0 disables pruning.
 retention_days = 30
-
-[egress]
-mode = "allowlist"

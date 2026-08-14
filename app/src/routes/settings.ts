@@ -1,11 +1,25 @@
 import { Hono } from "hono";
 import { getSession, updateSessionSettings } from "../db/sessions.ts";
 import { listProviders } from "../models/registry.ts";
+import { listModels, getModelCapabilities } from "../models/discovery.ts";
 import { loadConfig, updateConfigOverride, deleteConfigOverrideKey } from "../config/load.ts";
 
 export const settingsRoutes = new Hono();
 
 settingsRoutes.get("/providers", async (c) => c.json({ providers: await listProviders() }));
+
+// Best-effort model listing + capability detection for the chat page's
+// model picker (see models/discovery.ts) — empty `models` means this
+// provider doesn't expose /v1/models (or isn't reachable right now); the
+// picker falls back to free-text entry in that case, not an error.
+settingsRoutes.get("/providers/:id/models", async (c) => {
+  const providerId = c.req.param("id");
+  const models = await listModels(providerId);
+  const withCapabilities = await Promise.all(
+    models.map(async (m) => ({ id: m.id, ...(await getModelCapabilities(providerId, m.id)) }))
+  );
+  return c.json({ models: withCapabilities });
+});
 
 // Add or edit one provider entry — id doubles as the config.toml table key,
 // so this both creates a new provider and edits an existing one (same id

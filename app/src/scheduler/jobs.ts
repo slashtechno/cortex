@@ -9,6 +9,7 @@ export interface Job {
   goal: string;
   provider: string | null;
   model: string | null;
+  mode: "basic" | "ask" | "dangerous";
   enabled: boolean;
   lastRunAt: string | null;
   nextRunAt: string | null;
@@ -22,6 +23,7 @@ interface JobRow {
   goal: string;
   provider: string | null;
   model: string | null;
+  mode: string;
   enabled: number;
   last_run_at: string | null;
   next_run_at: string | null;
@@ -36,6 +38,7 @@ function rowToJob(row: JobRow): Job {
     goal: row.goal,
     provider: row.provider,
     model: row.model,
+    mode: row.mode as Job["mode"],
     enabled: row.enabled === 1,
     lastRunAt: row.last_run_at,
     nextRunAt: row.next_run_at,
@@ -53,14 +56,25 @@ export function createJob(opts: {
   goal: string;
   provider?: string;
   model?: string;
+  mode?: "basic" | "ask" | "dangerous";
 }): Job {
   const id = randomUUID();
   const now = new Date().toISOString();
   const nextRunAt = computeNextRunAt(opts.cron);
   db.query(
-    `INSERT INTO jobs (id, name, cron, goal, provider, model, enabled, last_run_at, next_run_at, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, 1, NULL, ?, ?)`
-  ).run(id, opts.name, opts.cron, opts.goal, opts.provider ?? null, opts.model ?? null, nextRunAt, now);
+    `INSERT INTO jobs (id, name, cron, goal, provider, model, mode, enabled, last_run_at, next_run_at, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, 1, NULL, ?, ?)`
+  ).run(
+    id,
+    opts.name,
+    opts.cron,
+    opts.goal,
+    opts.provider ?? null,
+    opts.model ?? null,
+    opts.mode ?? "basic",
+    nextRunAt,
+    now
+  );
   return getJob(id)!;
 }
 

@@ -16,12 +16,14 @@ import { getSnapshot } from "../db/events.ts";
 import { classify } from "../classifier/classify.ts";
 import type { PermissionCheck } from "../run/loop.ts";
 
-// TODO(Phase 9/real-browser wiring): real_browser.py's per-session toggle
-// isn't ported yet. Stubbed false — matches the safe default (isolated
-// browser, not the always-classifier-checked real/CDP path) until that
-// module exists.
-async function isRealBrowserActive(_sessionId: string): Promise<boolean> {
-  return false;
+// Explicit per-session opt-in (never auto-detected) — toggled via
+// PATCH /sessions/:id/real-browser (routes/chat.ts), read from the
+// `real_browser_enabled` column (db/sessions.ts). Exported so
+// tools/browser.ts can refuse browser_* calls with a clear message when a
+// session hasn't opted in, instead of leaving it to fail deep inside the
+// CDP subprocess wrapper.
+export function isRealBrowserActive(sessionId: string): boolean {
+  return getSession(sessionId)?.realBrowserEnabled ?? false;
 }
 
 function formatCall(toolName: string, args: unknown): string {

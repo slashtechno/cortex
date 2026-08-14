@@ -19,11 +19,24 @@ export interface ClassifierConfig {
 }
 
 export interface CortexConfig {
-  model?: { provider?: string; name?: string; base_url?: string };
+  model?: { provider?: string; name?: string; base_url?: string; thinking?: string; max_tokens?: number };
   classifier?: ClassifierConfig;
   // Lives under the [auth] table in config.toml/data/config.toml (see the
   // comment above default_mode there) — not a top-level key.
   auth?: { session_ttl_minutes?: number; default_mode?: "basic" | "ask" | "dangerous" };
+  // Real-browser mode's CDP target — see browser/agentBrowser.ts.
+  real_browser?: { cdp_host?: string; cdp_port?: number };
+  // Scheduler tick interval + tool-call retry count — see scheduler/tick.ts,
+  // scheduler/heartbeat.ts, run/loop.ts.
+  agent?: { loop_interval_seconds?: number; max_tool_retries?: number };
+  // Bun.serve's bind address/port — see server.ts. PORT/HOST env vars win
+  // over these when set.
+  web?: { host?: string; port?: number };
+  // Turns off both the scheduler tick and per-session heartbeats — see index.ts.
+  schedule?: { enabled?: boolean };
+  // Boot-time sweep of old sessions — see db/sessions.ts's pruneSessionsOlderThan.
+  // Unset/0 disables pruning entirely.
+  sessions?: { retention_days?: number };
   // [providers.<id>] tables — see models/registry.ts. base config.toml
   // ships "ollama-cloud" as the only entry; data/config.toml can add more
   // or override it via routes/settings.ts's PUT /providers/:id. Each
@@ -31,6 +44,12 @@ export interface CortexConfig {
   // not special-cased against each other, but they also don't share one
   // credential, since two providers' keys are never interchangeable.
   providers?: Record<string, { base_url: string; label?: string; api_key_secret?: string }>;
+  // [mcp_servers.<id>] tables — see mcp/registry.ts. Empty by default; core
+  // ships no connectors, only the client primitive these configs point at.
+  mcp_servers?: Record<
+    string,
+    { url: string; description?: string; secrets?: string[]; enabled?: boolean; defaultSafe?: boolean }
+  >;
   [section: string]: unknown;
 }
 

@@ -12,13 +12,13 @@ const { supportsVision } = await import("../src/models/capabilities.ts");
 const { classify, safeFilename, buildMessageContent } = await import("../src/attachments/attachments.ts");
 const { default: app } = await import("../src/index.ts");
 
-test("supportsVision matches known vision-capable model prefixes, case-insensitively", () => {
-  expect(supportsVision("gpt-4o")).toBe(true);
-  expect(supportsVision("GPT-4O-mini")).toBe(true);
-  expect(supportsVision("claude-3.5-sonnet")).toBe(true);
-  expect(supportsVision("qwen2.5-vl-7b")).toBe(true);
-  expect(supportsVision("deepseek-v4-flash")).toBe(false);
-  expect(supportsVision("")).toBe(false);
+test("supportsVision is honestly false, not guessed, when a provider has no detectable capabilities", async () => {
+  // "nonexistent-provider" has no [providers.*] entry, so discovery.ts's
+  // getModelCapabilities can't even attempt a probe. No prefix-list
+  // fallback here on purpose — a static "known vision models" list goes
+  // stale the moment a new model ships, so undetected means "no", not "guess."
+  expect(await supportsVision("nonexistent-provider", "gpt-4o")).toBe(false);
+  expect(await supportsVision("nonexistent-provider", "deepseek-v4-flash")).toBe(false);
 });
 
 test("classify sorts by extension", () => {

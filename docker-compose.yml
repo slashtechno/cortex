@@ -36,32 +36,15 @@ services:
       # CORTEX_PASSWORD_OVERRIDE are silently never read.
       - ./.env:/repo/app/.env:ro
     environment:
-      # Every one of these defaults to a `data/`-relative path (see
-      # auth/store.ts, vault/vault.ts, config/load.ts, skills/*.ts) which
-      # resolves against cwd — /repo/app, not the ./data bind mount above.
-      # Left unset, auth.json/vault.json.enc/config.toml overrides/proposed
-      # skills all get silently written into the container's ephemeral
-      # layer instead of the persisted volume, and vanish on every restart.
-      CORTEX_DB_PATH: /repo/data/cortex.db
-      CORTEX_AUTH_PATH: /repo/data/auth.json
-      CORTEX_VAULT_PATH: /repo/data/vault.json.enc
-      CORTEX_CONFIG_PATH: /repo/config.toml
-      CORTEX_CONFIG_OVERRIDE_PATH: /repo/data/config.toml
-      CORTEX_SKILLS_PROPOSED_DIR: /repo/data/skills-proposed
-      CORTEX_SKILLS_ACTIVE_DIR: /repo/data/skills
-      # /repo/data/workspace, not /repo/data (see the ts_workspace mount
-      # below) — the SAME volume exec sees at /workspace, so an uploaded
-      # file (attachments/attachments.ts) is visible to both containers.
-      CORTEX_WORKSPACE_PATH: /repo/data/workspace
-      EXEC_URL: http://exec:8104
+      # Every CORTEX_*_PATH/EXEC_URL/CORTEX_TRUST_PROXY default now lives in
+      # Dockerfile.app as ENV — they're fixed given this image's own COPY
+      # layout, so compose only needs to override what's actually
+      # host-specific: this one real secret.
+      #
       # Passed as a single explicit var (not the .env bind-mount above) so
       # `exec` — see below — only ever receives this one value, never
       # CORTEX_VAULT_PASSWORD or CORTEX_PASSWORD_OVERRIDE alongside it.
       EXEC_TOKEN: ${EXEC_TOKEN:?set EXEC_TOKEN in .env — e.g. openssl rand -hex 32}
-      # Caddy (the `web` service) is the only thing in front of `app` here,
-      # and it sets X-Forwarded-For correctly — see auth/middleware.ts for
-      # why this must NOT be set in a deployment without a real proxy.
-      CORTEX_TRUST_PROXY: "1"
     depends_on: [exec]
     restart: unless-stopped
 
@@ -72,7 +55,9 @@ services:
     volumes:
       - ts_workspace:/workspace
     environment:
-      PORT: "8104"
+      # PORT defaults to 8104 in exec/src/server.ts already, matching this
+      # image's EXPOSE — nothing to override there.
+      #
       # Same value as `app`'s, via compose's own ${VAR} substitution from the
       # root .env — NOT the bind-mount app uses, which would also hand this
       # container the vault password and login override. This is the one

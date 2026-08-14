@@ -21,5 +21,32 @@ COPY app app
 COPY config.toml .
 
 WORKDIR /repo/app
+
+# Fixed, deployment-invariant given this image's own COPY layout above —
+# every one of these is always /repo/data/... or http://exec:8104 in any
+# deployment using this Dockerfile with docker-compose.yml's topology, so
+# baking them here means compose.yml only needs to override what's actually
+# host-specific (EXEC_TOKEN, the ./data and ./.env bind mounts). A
+# deployment with a genuinely different layout can still override any of
+# these via compose.yml's environment: block, same as before.
+ENV CORTEX_DB_PATH=/repo/data/cortex.db \
+    CORTEX_AUTH_PATH=/repo/data/auth.json \
+    CORTEX_VAULT_PATH=/repo/data/vault.json.enc \
+    CORTEX_CONFIG_PATH=/repo/config.toml \
+    CORTEX_CONFIG_OVERRIDE_PATH=/repo/data/config.toml \
+    CORTEX_SKILLS_PROPOSED_DIR=/repo/data/skills-proposed \
+    CORTEX_SKILLS_ACTIVE_DIR=/repo/data/skills \
+    CORTEX_WORKSPACE_PATH=/repo/data/workspace \
+    EXEC_URL=http://exec:8104
+
+# CORTEX_TRUST_PROXY trusts X-Forwarded-For for rate-limiting/audit purposes
+# (auth/middleware.ts) — correct ONLY behind a real reverse proxy that sets
+# it honestly, which docker-compose.yml's `web` (Caddy) does. Baked here
+# because this image is only ever built for that topology; a deployment
+# that exposes `app` directly to untrusted clients MUST override this to
+# unset/0 in its own compose.yml, or a client can spoof its own source IP
+# past the rate limiter.
+ENV CORTEX_TRUST_PROXY=1
+
 EXPOSE 8102
 CMD ["bun", "run", "src/server.ts"]

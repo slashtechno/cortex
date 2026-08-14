@@ -9,6 +9,15 @@ CREATE TABLE IF NOT EXISTS sessions (
   provider TEXT NOT NULL,
   model TEXT NOT NULL,
   trigger TEXT NOT NULL DEFAULT 'chat' CHECK (trigger IN ('chat','scheduled','heartbeat')),
+  real_browser_enabled INTEGER NOT NULL DEFAULT 0,
+  -- Per-session heartbeat (replaces the old single global HEARTBEAT.md
+  -- mechanism — see scheduler/heartbeat.ts's module docstring): when
+  -- enabled, this session's OWN autonomous continuation fires on this
+  -- interval, staying in this session's event log (full memory of what it
+  -- was doing) rather than spawning a fresh disconnected session each beat.
+  heartbeat_enabled INTEGER NOT NULL DEFAULT 0,
+  heartbeat_interval_minutes INTEGER NOT NULL DEFAULT 30,
+  heartbeat_last_fired_at TEXT,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
@@ -40,6 +49,11 @@ CREATE TABLE IF NOT EXISTS jobs (
   goal TEXT NOT NULL,
   provider TEXT,
   model TEXT,
+  -- Agent-created jobs (schedule_task tool) inherit the CREATING session's
+  -- mode, recorded here at creation time — a job must not run unsupervised
+  -- at whatever config.auth.default_mode happens to be later (see tools/
+  -- scheduleTask.ts). Human-created jobs (Schedule page) default to basic.
+  mode TEXT NOT NULL DEFAULT 'basic' CHECK (mode IN ('basic','ask','dangerous')),
   enabled INTEGER NOT NULL DEFAULT 1,
   last_run_at TEXT,
   next_run_at TEXT,

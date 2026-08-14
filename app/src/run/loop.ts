@@ -1,9 +1,11 @@
 import { streamText, tool as aiTool, type LanguageModel, type ToolSet, type Schema } from "ai";
-import type { z } from "zod";
+import { ZodError, type z } from "zod";
 import { appendEvent } from "../db/events.ts";
 import { setStatus } from "../db/sessions.ts";
 import { buildMessages } from "./messages.ts";
 import { pickUpSteering } from "./steering.ts";
+import { runWithSession } from "./context.ts";
+import { loadConfig } from "../config/load.ts";
 
 export interface ToolDef {
   name: string;
@@ -27,6 +29,29 @@ export type PermissionCheck = (
 
 const defaultPermissionCheck: PermissionCheck = async () => ({ allowed: true });
 
+// [agent].max_tool_retries — covers transient failures (a flaky MCP server,
+// a momentary exec hiccup), not tool calls that fail because the request
+// itself is wrong: a ZodError means the model's own args didn't match the
+// schema, which will fail identically on every retry, so those are never
+// retried regardless of the configured count.
+export async function executeWithRetry(
+  def: ToolDef,
+  args: unknown,
+  maxRetries: number
+): Promise<{ output?: unknown; error?: unknown }> {
+  let lastError: unknown;
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    try {
+      return { output: await def.execute(args) };
+    } catch (err) {
+      lastError = err;
+      if (err instanceof ZodError || attempt === maxRetries) break;
+      await new Promise((resolve) => setTimeout(resolve, 200 * (attempt + 1)));
+    }
+  }
+  return { error: lastError };
+}
+
 function toAiSdkTools(tools: ToolDef[]): ToolSet {
   const out: ToolSet = {};
   for (const t of tools) {
@@ -41,6 +66,7 @@ function toAiSdkTools(tools: ToolDef[]): ToolSet {
 
 export interface RunLoopOptions {
   model: LanguageModel;
+  providerId: string;
   modelId: string;
   tools: ToolDef[];
   signal: AbortSignal;
@@ -51,6 +77,7 @@ export async function runLoop(sessionId: string, opts: RunLoopOptions): Promise<
   const checkPermission = opts.checkPermission ?? defaultPermissionCheck;
   const toolsByName = new Map(opts.tools.map((t) => [t.name, t]));
   const aiSdkTools = toAiSdkTools(opts.tools);
+  const maxToolRetries = (await loadConfig()).agent?.max_tool_retries ?? 3;
 
   let steeringWatermark = 0;
 
@@ -61,7 +88,7 @@ export async function runLoop(sessionId: string, opts: RunLoopOptions): Promise<
       return;
     }
 
-    const messages = await buildMessages(sessionId, opts.modelId);
+    const messages = await buildMessages(sessionId, opts.providerId, opts.modelId);
     const result = streamText({
       model: opts.model,
       messages,
@@ -176,14 +203,16 @@ export async function runLoop(sessionId: string, opts: RunLoopOptions): Promise<
         return; // pause the run — resume() re-enters runLoop after a decision
       }
 
-      try {
-        const output = await def.execute(call.input);
+      const { output, error } = await runWithSession(sessionId, () =>
+        executeWithRetry(def, call.input, maxToolRetries)
+      );
+      if (error === undefined) {
         appendEvent(sessionId, { type: "tool.result", callId: call.toolCallId, result: output, isError: false });
-      } catch (err) {
+      } else {
         appendEvent(sessionId, {
           type: "tool.result",
           callId: call.toolCallId,
-          result: { error: err instanceof Error ? err.message : String(err) },
+          result: { error: error instanceof Error ? error.message : String(error) },
           isError: true,
         });
       }

@@ -2,7 +2,9 @@ import { getSession } from "../db/sessions.ts";
 import { getSnapshot, appendEvent } from "../db/events.ts";
 import { recordCapabilityApproval } from "../db/approvals.ts";
 import { startRun } from "./startRun.ts";
-import type { ToolDef, PermissionCheck } from "./loop.ts";
+import { runWithSession } from "./context.ts";
+import { executeWithRetry, type ToolDef, type PermissionCheck } from "./loop.ts";
+import { loadConfig } from "../config/load.ts";
 import type { ApprovalRequestedEvent } from "@cortex/shared";
 
 export interface Decision {
@@ -64,14 +66,17 @@ export async function decideApproval(
         isError: true,
       });
     } else {
-      try {
-        const output = await def.execute(request.payload.args);
+      const maxToolRetries = (await loadConfig()).agent?.max_tool_retries ?? 3;
+      const { output, error } = await runWithSession(sessionId, () =>
+        executeWithRetry(def, request.payload.args, maxToolRetries)
+      );
+      if (error === undefined) {
         appendEvent(sessionId, { type: "tool.result", callId: decision.callId, result: output, isError: false });
-      } catch (err) {
+      } else {
         appendEvent(sessionId, {
           type: "tool.result",
           callId: decision.callId,
-          result: { error: err instanceof Error ? err.message : String(err) },
+          result: { error: error instanceof Error ? error.message : String(error) },
           isError: true,
         });
       }

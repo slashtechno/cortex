@@ -26,12 +26,18 @@ type Pages = {
   "/vault": {
     params: {};
   };
+  "/tools": {
+    params: {};
+  };
+  "/mcp": {
+    params: {};
+  };
 };
 
 type RouteFiles = {
-  "root.js": {
+  "root.tsx": {
     id: "root";
-    page: "/" | "/settings" | "/skills" | "/schedule" | "/vault";
+    page: "/" | "/settings" | "/skills" | "/schedule" | "/vault" | "/tools" | "/mcp";
   };
   "routes/chat.tsx": {
     id: "routes/chat";
@@ -53,13 +59,23 @@ type RouteFiles = {
     id: "routes/vault";
     page: "/vault";
   };
+  "routes/tools.tsx": {
+    id: "routes/tools";
+    page: "/tools";
+  };
+  "routes/mcp.tsx": {
+    id: "routes/mcp";
+    page: "/mcp";
+  };
 };
 
 type RouteModules = {
-  "root": typeof import("./app/root.js");
+  "root": typeof import("./app/root.tsx");
   "routes/chat": typeof import("./app/routes/chat.tsx");
   "routes/settings": typeof import("./app/routes/settings.tsx");
   "routes/skills": typeof import("./app/routes/skills.tsx");
   "routes/schedule": typeof import("./app/routes/schedule.tsx");
   "routes/vault": typeof import("./app/routes/vault.tsx");
+  "routes/tools": typeof import("./app/routes/tools.tsx");
+  "routes/mcp": typeof import("./app/routes/mcp.tsx");
 };

@@ -67,6 +67,90 @@ export function setTitleIfUnset(sessionId: string, text: string): void {
   db.query("UPDATE sessions SET title = ? WHERE id = ?").run(title, sessionId);
 }
 
+// Explicit per-session opt-in, never auto-detected — see permissions/
+// modes.ts's isRealBrowserActive, which is the only reader of this column
+// that matters (it decides whether browser capability calls are always
+// risk-checked). Toggleable any time, unlike mode/provider/model, since
+// flipping it doesn't desync anything already in flight.
+export function setRealBrowserEnabled(sessionId: string, enabled: boolean): Session {
+  const current = getSession(sessionId);
+  if (!current) throw new Error(`Unknown session ${sessionId}`);
+  db.query("UPDATE sessions SET real_browser_enabled = ?, updated_at = ? WHERE id = ?").run(
+    enabled ? 1 : 0,
+    new Date().toISOString(),
+    sessionId
+  );
+  return getSession(sessionId)!;
+}
+
+export function setHeartbeat(sessionId: string, opts: { enabled: boolean; intervalMinutes?: number }): Session {
+  const current = getSession(sessionId);
+  if (!current) throw new Error(`Unknown session ${sessionId}`);
+  const intervalMinutes = opts.intervalMinutes ?? current.heartbeatIntervalMinutes;
+  if (intervalMinutes < 1) throw new Error("intervalMinutes must be at least 1");
+  db.query(
+    "UPDATE sessions SET heartbeat_enabled = ?, heartbeat_interval_minutes = ?, updated_at = ? WHERE id = ?"
+  ).run(opts.enabled ? 1 : 0, intervalMinutes, new Date().toISOString(), sessionId);
+  return getSession(sessionId)!;
+}
+
+export function markHeartbeatFired(sessionId: string, firedAt = new Date()): void {
+  db.query("UPDATE sessions SET heartbeat_last_fired_at = ? WHERE id = ?").run(firedAt.toISOString(), sessionId);
+}
+
+// Sessions whose heartbeat is enabled and due — never fired yet, or the
+// interval has elapsed since the last beat. Status filtering (skip
+// RUNNING/WAITING_FOR_CONFIRMATION) happens in the caller, not here, since
+// that's a run-safety concern, not a query concern.
+export function listHeartbeatDueSessions(now = new Date()): Session[] {
+  const rows = db
+    .query<SessionRow, []>("SELECT * FROM sessions WHERE heartbeat_enabled = 1")
+    .all();
+  return rows
+    .map(rowToSession)
+    .filter((s: Session) => {
+      if (!s.heartbeatLastFiredAt) return true;
+      const dueAt = new Date(s.heartbeatLastFiredAt).getTime() + s.heartbeatIntervalMinutes * 60_000;
+      return now.getTime() >= dueAt;
+    });
+}
+
+// config.toml's [sessions] retention_days was a documented-but-unwired key
+// (FUTURE.md: "data/cortex.db grows unbounded until this exists") — this is
+// that sweep, called once at boot (index.ts) after orphaned-run reconcile
+// so a session that was legitimately RUNNING across a restart never gets
+// swept mid-reconcile. Reuses deleteSession's child-table-first order.
+export function pruneSessionsOlderThan(days: number): number {
+  const cutoff = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
+  const stale = db.query<{ id: string }, [string]>("SELECT id FROM sessions WHERE updated_at < ?").all(cutoff);
+  for (const { id } of stale) deleteSession(id);
+  return stale.length;
+}
+
+export function renameSession(sessionId: string, title: string): Session {
+  const current = getSession(sessionId);
+  if (!current) throw new Error(`Unknown session ${sessionId}`);
+  const trimmed = title.trim().slice(0, 200);
+  if (!trimmed) throw new Error("title required");
+  db.query("UPDATE sessions SET title = ?, updated_at = ? WHERE id = ?").run(
+    trimmed,
+    new Date().toISOString(),
+    sessionId
+  );
+  return getSession(sessionId)!;
+}
+
+// Events/approvals/processes are deleted first — foreign_keys is ON
+// (db/client.ts) and none of these declare ON DELETE CASCADE, so deleting
+// the session row first would fail with a constraint error while child
+// rows still exist.
+export function deleteSession(sessionId: string): void {
+  db.query("DELETE FROM capability_approvals WHERE session_id = ?").run(sessionId);
+  db.query("DELETE FROM events WHERE session_id = ?").run(sessionId);
+  db.query("DELETE FROM processes WHERE session_id = ?").run(sessionId);
+  db.query("DELETE FROM sessions WHERE id = ?").run(sessionId);
+}
+
 // Only permitted while a session is IDLE or FINISHED — changing the
 // provider/model/mode out from under a RUNNING or WAITING_FOR_CONFIRMATION
 // run would desync the model call from the classifier/permission checks

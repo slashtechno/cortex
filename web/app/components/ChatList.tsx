@@ -37,6 +37,20 @@ export function ChatList({ activeSessionId }: { activeSessionId: string | null }
     navigate(`/?session=${created.id}`);
   }
 
+  async function rename(s: SessionSummary) {
+    const next = prompt("Rename chat", s.title ?? "");
+    if (next === null || !next.trim()) return;
+    await api.sessions[":id"].title.$patch({ param: { id: s.id }, json: { title: next.trim() } });
+    await refresh();
+  }
+
+  async function remove(s: SessionSummary) {
+    if (!confirm(`Delete "${s.title ?? "this chat"}"? This can't be undone.`)) return;
+    await api.sessions[":id"].$delete({ param: { id: s.id } });
+    await refresh();
+    if (s.id === activeSessionId) navigate("/");
+  }
+
   return (
     <div className="mb-4">
       <div className="flex gap-2">
@@ -52,20 +66,32 @@ export function ChatList({ activeSessionId }: { activeSessionId: string | null }
         <div className="mt-2 flex max-h-64 flex-col gap-1 overflow-y-auto rounded-md border border-border p-1">
           {sessions.length === 0 && <p className="p-2 text-sm text-muted-foreground">No chats yet.</p>}
           {sessions.map((s) => (
-            <button
+            <div
               key={s.id}
-              onClick={() => {
-                setOpen(false);
-                navigate(`/?session=${s.id}`);
-              }}
               className={cn(
-                "flex items-center justify-between rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted",
+                "group flex items-center justify-between rounded-md px-2 py-1.5 text-sm hover:bg-muted",
                 s.id === activeSessionId && "bg-muted"
               )}
             >
-              <span className="truncate">{s.title ?? new Date(s.updatedAt).toLocaleString()}</span>
-              <StatusBadge status={s.status} />
-            </button>
+              <button
+                onClick={() => {
+                  setOpen(false);
+                  navigate(`/?session=${s.id}`);
+                }}
+                className="flex min-w-0 flex-1 items-center gap-2 text-left"
+              >
+                <span className="truncate">{s.title ?? new Date(s.updatedAt).toLocaleString()}</span>
+                <StatusBadge status={s.status} />
+              </button>
+              <span className="ml-1 hidden shrink-0 gap-1 text-xs text-muted-foreground group-hover:flex">
+                <button onClick={() => rename(s)} className="px-1 hover:underline" title="Rename">
+                  rename
+                </button>
+                <button onClick={() => remove(s)} className="px-1 text-destructive hover:underline" title="Delete">
+                  delete
+                </button>
+              </span>
+            </div>
           ))}
         </div>
       )}

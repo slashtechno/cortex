@@ -5,6 +5,7 @@
     "moduleResolution": "bundler",
     "jsx": "react-jsx",
     "strict": true,
+    "noEmit": true,
     "types": ["vite/client", "vite-plugin-pwa/client"],
     "rootDirs": [".", "./.react-router/types"],
     "paths": {
