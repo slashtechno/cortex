@@ -111,6 +111,33 @@ export function setEnabled(id: string, enabled: boolean): void {
   db.query("UPDATE jobs SET enabled = ? WHERE id = ?").run(enabled ? 1 : 0, id);
 }
 
+// Full edit — previously only `enabled` could change after creation, so
+// fixing a typo'd cron expression or a goal that needed refining meant
+// delete-and-recreate (losing last_run_at/created_at). Cron changes
+// recompute next_run_at from now, same as createJob; every other field
+// left undefined keeps its current value.
+export function updateJob(
+  id: string,
+  updates: Partial<{
+    name: string;
+    cron: string;
+    goal: string;
+    provider: string | null;
+    model: string | null;
+    mode: "basic" | "ask" | "dangerous";
+  }>
+): Job {
+  const job = getJob(id);
+  if (!job) throw new Error(`Unknown job ${id}`);
+
+  const merged = { ...job, ...updates };
+  const nextRunAt = updates.cron ? computeNextRunAt(updates.cron) : job.nextRunAt;
+  db.query(
+    `UPDATE jobs SET name = ?, cron = ?, goal = ?, provider = ?, model = ?, mode = ?, next_run_at = ? WHERE id = ?`
+  ).run(merged.name, merged.cron, merged.goal, merged.provider, merged.model, merged.mode, nextRunAt, id);
+  return getJob(id)!;
+}
+
 export function deleteJob(id: string): void {
   db.query("DELETE FROM jobs WHERE id = ?").run(id);
 }

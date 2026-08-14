@@ -22,6 +22,7 @@ export default function Settings() {
       <SessionModeSection />
       <ProvidersSection />
 
+      <PasswordSection />
       <TotpSection />
     </PageShell>
   );
@@ -255,6 +256,67 @@ function SessionModeSection() {
         </>
       )}
       {error && <p className={cn("text-sm text-destructive")}>{error}</p>}
+    </section>
+  );
+}
+
+function PasswordSection() {
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [overrideActive, setOverrideActive] = useState(false);
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState(false);
+
+  useEffect(() => {
+    api.auth.status
+      .$get()
+      .then((res) => res.json())
+      .then((data) => setOverrideActive(data.passwordOverrideActive))
+      .catch(() => {});
+  }, []);
+
+  async function submit() {
+    setError("");
+    setSuccess(false);
+    const res = await api.auth.password.$post({ json: { currentPassword, newPassword } });
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      setError("error" in body && typeof body.error === "string" ? body.error : "failed to change password");
+      return;
+    }
+    setCurrentPassword("");
+    setNewPassword("");
+    setSuccess(true);
+  }
+
+  return (
+    <section className="mb-6">
+      <h2 className="mb-1 text-sm font-semibold">Password</h2>
+      {overrideActive && (
+        <p className="mb-2 text-xs text-warning">
+          CORTEX_PASSWORD_OVERRIDE is set in your environment — it reapplies on every restart, so a change here will
+          be overwritten the next time the app boots unless you remove it from .env.
+        </p>
+      )}
+      <div className="flex max-w-sm flex-col gap-2">
+        <Input
+          type="password"
+          placeholder="Current password"
+          value={currentPassword}
+          onChange={(e) => setCurrentPassword(e.target.value)}
+        />
+        <Input
+          type="password"
+          placeholder="New password (min. 8 characters)"
+          value={newPassword}
+          onChange={(e) => setNewPassword(e.target.value)}
+        />
+        <Button size="sm" onClick={submit} disabled={!currentPassword || !newPassword} className="self-start">
+          Change password
+        </Button>
+        {success && <p className="text-sm text-success">Password changed.</p>}
+        {error && <p className="text-sm text-destructive">{error}</p>}
+      </div>
     </section>
   );
 }

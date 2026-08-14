@@ -65,6 +65,23 @@ export async function verifyPassword(password: string): Promise<boolean> {
   return Bun.password.verify(password, auth.password_hash);
 }
 
+// The README-promised "changeable later from Settings" path — never existed
+// as a route before this. Writes password_hash directly (not through
+// initAuth's `explicitPassword` param) since that param is meant for the
+// CORTEX_PASSWORD_OVERRIDE env var, which re-applies on every boot; routing
+// a Settings change through it would just get silently overwritten on the
+// next restart if that env var is still set. See routes/auth.ts's
+// /auth/password for the override-still-set warning surfaced to the UI.
+export async function changePassword(currentPassword: string, newPassword: string): Promise<void> {
+  if (!(await verifyPassword(currentPassword))) throw new Error("current password is incorrect");
+  if (newPassword.length < 8) throw new Error("new password must be at least 8 characters");
+
+  const auth = await loadAuth();
+  auth.password_hash = await Bun.password.hash(newPassword);
+  delete auth._generated_password;
+  await saveAuth(auth);
+}
+
 // Exposed so the login page can show the freshly-generated password without
 // a second auth.json read racing initAuth()'s write.
 export async function pendingGeneratedPassword(): Promise<string | undefined> {

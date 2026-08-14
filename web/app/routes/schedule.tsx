@@ -21,6 +21,8 @@ export default function Schedule() {
   const [name, setName] = useState("");
   const [cron, setCron] = useState("0 8 * * *");
   const [goal, setGoal] = useState("");
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   async function refresh() {
     const res = await api.jobs.$get();
@@ -31,16 +33,34 @@ export default function Schedule() {
     refresh();
   }, []);
 
-  async function createJob() {
+  function resetForm() {
+    setEditingId(null);
+    setName("");
+    setCron("0 8 * * *");
+    setGoal("");
+    setError(null);
+  }
+
+  function startEdit(job: Job) {
+    setEditingId(job.id);
+    setName(job.name);
+    setCron(job.cron);
+    setGoal(job.goal);
+    setError(null);
+  }
+
+  async function submit() {
     if (!name.trim() || !goal.trim()) return;
-    const res = await api.jobs.$post({ json: { name, cron, goal } });
+    setError(null);
+    const res = editingId
+      ? await api.jobs[":id"].$patch({ param: { id: editingId }, json: { name, cron, goal } })
+      : await api.jobs.$post({ json: { name, cron, goal } });
     if (!res.ok) {
       const body = await res.json();
-      alert(body.error ?? "failed to create job");
+      setError(body.error ?? `failed to ${editingId ? "save" : "create"} job`);
       return;
     }
-    setName("");
-    setGoal("");
+    resetForm();
     await refresh();
   }
 
@@ -50,6 +70,7 @@ export default function Schedule() {
   }
 
   async function remove(id: string) {
+    if (editingId === id) resetForm();
     await api.jobs[":id"].$delete({ param: { id } });
     await refresh();
   }
@@ -66,9 +87,17 @@ export default function Schedule() {
           UTC in the default Docker setup, not your browser's local time.
         </p>
         <Input placeholder="Goal / prompt" value={goal} onChange={(e) => setGoal(e.target.value)} />
-        <Button onClick={createJob} className="self-start">
-          Create job
-        </Button>
+        {error && <p className="text-xs text-destructive">{error}</p>}
+        <div className="flex gap-2">
+          <Button onClick={submit} className="self-start">
+            {editingId ? "Save changes" : "Create job"}
+          </Button>
+          {editingId && (
+            <Button variant="ghost" onClick={resetForm} className="self-start">
+              Cancel
+            </Button>
+          )}
+        </div>
       </div>
 
       <Table>
@@ -94,6 +123,9 @@ export default function Schedule() {
               </TD>
               <TD>
                 <div className="flex gap-2">
+                  <Button size="sm" variant="outline" onClick={() => startEdit(j)}>
+                    Edit
+                  </Button>
                   <Button size="sm" variant="outline" onClick={() => toggle(j)}>
                     {j.enabled ? "Disable" : "Enable"}
                   </Button>

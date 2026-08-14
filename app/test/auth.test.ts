@@ -179,6 +179,64 @@ test("logout revokes the session cookie", async () => {
   expect(afterLogout.status).toBe(401);
 });
 
+test("password change rejects the wrong current password", async () => {
+  const login = await fetch(`${base}/api/auth/login`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Forwarded-For": IP },
+    body: JSON.stringify({ password: "testpass123", code: totp.generate() }),
+  });
+  const cookie = extractCookie(login, "cortex_session")!;
+
+  const res = await fetch(`${base}/api/auth/password`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Cookie: cookie },
+    body: JSON.stringify({ currentPassword: "wrong", newPassword: "newpass456" }),
+  });
+  expect(res.status).toBe(400);
+});
+
+test("password change with the correct current password takes effect immediately, then is restored", async () => {
+  const login = await fetch(`${base}/api/auth/login`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Forwarded-For": IP },
+    body: JSON.stringify({ password: "testpass123", code: totp.generate() }),
+  });
+  const cookie = extractCookie(login, "cortex_session")!;
+
+  const changeRes = await fetch(`${base}/api/auth/password`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Cookie: cookie },
+    body: JSON.stringify({ currentPassword: "testpass123", newPassword: "newpass456" }),
+  });
+  expect(changeRes.ok).toBe(true);
+
+  // Old password no longer works...
+  const oldLogin = await fetch(`${base}/api/auth/login`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Forwarded-For": IP },
+    body: JSON.stringify({ password: "testpass123", code: totp.generate() }),
+  });
+  expect(oldLogin.status).toBe(401);
+
+  // ...new one does.
+  const newLogin = await fetch(`${base}/api/auth/login`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Forwarded-For": IP },
+    body: JSON.stringify({ password: "newpass456", code: totp.generate() }),
+  });
+  expect(newLogin.ok).toBe(true);
+  const newCookie = extractCookie(newLogin, "cortex_session")!;
+
+  // Restore — every other test file in this shared-DB fixture (setup.ts)
+  // assumes "testpass123" still works after this file runs.
+  const restoreRes = await fetch(`${base}/api/auth/password`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Cookie: newCookie },
+    body: JSON.stringify({ currentPassword: "newpass456", newPassword: "testpass123" }),
+  });
+  expect(restoreRes.ok).toBe(true);
+});
+
 test("rate limiting is per-IP: 6th failed attempt in the window is blocked, other IPs unaffected", async () => {
   for (let i = 0; i < 5; i++) {
     await fetch(`${base}/api/auth/login`, {

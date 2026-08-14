@@ -1,6 +1,12 @@
 import { Hono } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
-import { initAuth, verifyPassword, clearGeneratedPasswordDisplay, pendingGeneratedPassword } from "../auth/password.ts";
+import {
+  initAuth,
+  verifyPassword,
+  changePassword,
+  clearGeneratedPasswordDisplay,
+  pendingGeneratedPassword,
+} from "../auth/password.ts";
 import * as totp from "../auth/totp.ts";
 import { clientIp, cookieOptions, requireAuth, SESSION_COOKIE, TRUST_COOKIE } from "../auth/middleware.ts";
 import { clearFailedAttempts, rateLimited, recordFailedAttempt } from "../auth/rateLimit.ts";
@@ -21,7 +27,26 @@ export async function bootstrapAuth() {
 authRoutes.get("/auth/status", async (c) => {
   const totpEnabled = await totp.isEnabled();
   const generatedPassword = await pendingGeneratedPassword();
-  return c.json({ totpEnabled, generatedPassword: generatedPassword ?? null });
+  return c.json({
+    totpEnabled,
+    generatedPassword: generatedPassword ?? null,
+    // Surfaced so Settings can warn: a change made here gets silently
+    // overwritten on the next boot if this env var is still set (see
+    // password.ts's changePassword docstring) — not a secret itself, just
+    // whether it's set.
+    passwordOverrideActive: !!process.env.CORTEX_PASSWORD_OVERRIDE,
+  });
+});
+
+authRoutes.post("/auth/password", requireAuth, async (c) => {
+  const { currentPassword, newPassword } = await c.req.json<{ currentPassword?: string; newPassword?: string }>();
+  if (!currentPassword || !newPassword) return c.json({ error: "currentPassword and newPassword are required" }, 400);
+  try {
+    await changePassword(currentPassword, newPassword);
+    return c.json({ ok: true });
+  } catch (err) {
+    return c.json({ error: err instanceof Error ? err.message : String(err) }, 400);
+  }
 });
 
 authRoutes.post("/auth/login", async (c) => {

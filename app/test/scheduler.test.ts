@@ -3,7 +3,7 @@
 // DB/auth/vault fixture (see app/test/setup.ts).
 import { expect, test } from "bun:test";
 
-const { createJob, listDueJobs, getJob } = await import("../src/scheduler/jobs.ts");
+const { createJob, listDueJobs, getJob, updateJob, deleteJob } = await import("../src/scheduler/jobs.ts");
 const { runDueJobs } = await import("../src/scheduler/tick.ts");
 const { listSessions } = await import("../src/db/sessions.ts");
 const { db } = await import("../src/db/client.ts");
@@ -36,3 +36,31 @@ test(
   },
   30_000
 );
+
+test("updateJob edits name/goal without touching cron-derived next_run_at", () => {
+  const job = createJob({ name: "old-name", cron: "0 8 * * *", goal: "old goal" });
+  const before = job.nextRunAt;
+
+  const updated = updateJob(job.id, { name: "new-name", goal: "new goal" });
+  expect(updated.name).toBe("new-name");
+  expect(updated.goal).toBe("new goal");
+  expect(updated.cron).toBe("0 8 * * *"); // untouched field preserved
+  expect(updated.nextRunAt).toBe(before); // cron didn't change, so neither should this
+
+  deleteJob(job.id);
+});
+
+test("updateJob recomputes next_run_at when cron changes", () => {
+  const job = createJob({ name: "cron-change", cron: "0 8 * * *", goal: "goal" });
+  const before = job.nextRunAt;
+
+  const updated = updateJob(job.id, { cron: "0 0 1 1 *" }); // next Jan 1st — very unlikely to match "before"
+  expect(updated.cron).toBe("0 0 1 1 *");
+  expect(updated.nextRunAt).not.toBe(before);
+
+  deleteJob(job.id);
+});
+
+test("updateJob throws for an unknown job id", () => {
+  expect(() => updateJob("does-not-exist", { name: "x" })).toThrow(/Unknown job/);
+});
