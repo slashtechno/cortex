@@ -17,6 +17,10 @@ export default defineConfig({
     VitePWA({
       registerType: "autoUpdate",
       injectRegister: "auto",
+      // manifest.icons are precached automatically; these public/ files
+      // aren't referenced from the manifest or any JS import, so Workbox
+      // needs to be told about them explicitly to precache them too.
+      includeAssets: ["favicon.ico", "favicon-16.png", "favicon-32.png", "apple-touch-icon.png"],
       manifest: {
         name: "Cortex",
         short_name: "Cortex",
@@ -25,12 +29,15 @@ export default defineConfig({
         scope: "/",
         display: "standalone",
         orientation: "any",
-        background_color: "#0d1117",
-        theme_color: "#0d1117",
+        background_color: "#150e09",
+        theme_color: "#150e09",
+        // icon-{192,512}.png, icon-512-maskable.png, apple-touch-icon.png,
+        // and favicon-{16,32}.png/favicon.ico are all generated from
+        // icon.svg / icon-maskable.svg — see `bun run generate-icons`.
         icons: [
           { src: "/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
           { src: "/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
-          { src: "/icon-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
+          { src: "/icon-512-maskable.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
           { src: "/icon.svg", sizes: "any", type: "image/svg+xml", purpose: "any" },
         ],
       },

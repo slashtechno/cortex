@@ -20,7 +20,13 @@ export function Layout({ children }: { children: ReactNode }) {
             be explicit), so the manifest link and SW registration below are
             wired by hand instead of relying on that auto-injection. */}
         <link rel="manifest" href="/manifest.webmanifest" />
-        <meta name="theme-color" content="#0d1117" />
+        <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+        <link rel="icon" href="/favicon.ico" sizes="32x32" />
+        <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+        <meta name="theme-color" content="#150e09" />
+        <meta name="apple-mobile-web-app-title" content="Cortex" />
+        <meta name="apple-mobile-web-app-capable" content="yes" />
+        <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
         <Meta />
         <Links />
       </head>
