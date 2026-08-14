@@ -18,13 +18,26 @@ export function reconcileOrphanedRuns(): { reconciled: string[] } {
     .query<SessionRow, []>("SELECT * FROM sessions WHERE status = 'RUNNING'")
     .all();
 
+  const reconciled: string[] = [];
   for (const row of running) {
-    appendEvent(row.id, {
-      type: "session.interrupted",
-      reason: "server restarted mid-run",
-    });
-    setStatus(row.id, "ERROR");
+    // Guarded per-row, not around the whole loop: this runs once at boot,
+    // before the server accepts any requests, so an unguarded throw here
+    // would crash the entire process before it ever starts — taking down
+    // every session, not just the one row whose write failed. One bad row
+    // (or a DB that's still broken despite client.ts's recovery pass
+    // running first) is logged and skipped so every other orphaned session
+    // still gets reconciled and the app still comes up.
+    try {
+      appendEvent(row.id, {
+        type: "session.interrupted",
+        reason: "server restarted mid-run",
+      });
+      setStatus(row.id, "ERROR");
+      reconciled.push(row.id);
+    } catch (err) {
+      console.error(`Failed to reconcile orphaned session ${row.id}:`, err);
+    }
   }
 
-  return { reconciled: running.map((r) => r.id) };
+  return { reconciled };
 }

@@ -1,4 +1,6 @@
-PRAGMA journal_mode = WAL;
+-- journal_mode is set once in client.ts, not here — schema.sql runs on
+-- every migrate() call, and repeating the pragma here would silently
+-- override client.ts's DELETE-mode choice back to WAL.
 
 CREATE TABLE IF NOT EXISTS sessions (
   id TEXT PRIMARY KEY,

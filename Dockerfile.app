@@ -31,7 +31,10 @@ COPY config.toml .
 # (see agent-browser --help) — works on both amd64 and arm64 hosts.
 RUN --mount=type=cache,target=/root/.bun/install/cache \
     bun install --global agent-browser
-RUN apt-get update && apt-get install -y --no-install-recommends chromium && \
+# sqlite3: the CLI's `.recover` command, used by db/recover.ts to salvage a
+# corrupted database at boot — not exposed through bun:sqlite's C API, only
+# the shell tool.
+RUN apt-get update && apt-get install -y --no-install-recommends chromium sqlite3 && \
     rm -rf /var/lib/apt/lists/*
 ENV AGENT_BROWSER_EXECUTABLE_PATH=/usr/bin/chromium
 

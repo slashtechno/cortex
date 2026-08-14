@@ -28,9 +28,14 @@ export const artifactTools: ToolDef[] = [
       "message. Use this for content that's disposable (a mermaid diagram turned from prose, a quick preview) " +
       "rather than something the user should be able to find again later (use session_files_write with " +
       "display:true for that instead — same inline card, but it also persists as a real file). HTML/SVG " +
-      "render in a sandboxed iframe with no access to the session. Args: kind ('html' | 'svg' | 'markdown' | " +
-      "'mermaid'), content (string — the full content, e.g. a complete HTML document), title (string, " +
-      "optional, shown above the preview).",
+      "render in a sandboxed, network-isolated iframe with NO access to the session, the workspace, or any " +
+      "authenticated/external request — an <img src=\"...\"> pointing at a workspace path, a session file, or " +
+      "an external URL will silently fail to load (an external URL may also be blocked by the source site's " +
+      "own hotlink protection even when it works standalone). The ONLY reliable way to include an image is to " +
+      "read its bytes yourself (workspace_read/session_files_read) and inline them as a base64 data URI — " +
+      "e.g. <img src=\"data:image/png;base64,...\">. Args: kind ('html' | 'svg' | 'markdown' | 'mermaid'), " +
+      "content (string — the full content, e.g. a complete HTML document), title (string, optional, shown " +
+      "above the preview).",
     inputSchema: schema,
     capability: null,
     execute: async (args: unknown) => {

@@ -70,7 +70,9 @@ export const browserTools: ToolDef[] = [
   },
   {
     name: "browser_screenshot",
-    description: "Take a screenshot of the current page. Returns base64-encoded PNG bytes.",
+    description:
+      "Take a screenshot of the current page. Returns base64-encoded PNG bytes. If you have no vision support, " +
+      "use browser_read for page text instead, or browser_request_takeover if a human needs to look.",
     inputSchema: z.object({}),
     capability: "browser",
     execute: async () => {

@@ -79,7 +79,8 @@ async function resolveTokenBudget(providerId: string, modelId: string): Promise<
       loggedUnknownContext.add(key);
       console.warn(
         `Model "${modelId}" (provider "${providerId}"): context window not detected — history trimming ` +
-          `disabled for this model. Only Ollama's native API exposes this; other providers replay full history.`
+          `disabled for this model. It isn't listed in models.dev's catalog under this provider; other ` +
+          `providers/models replay full history.`
       );
     }
     return null;
@@ -102,6 +103,38 @@ async function resolveTokenBudget(providerId: string, modelId: string): Promise<
     return null;
   }
   return budget;
+}
+
+// Screenshot bytes must never reach the model as JSON-stringified text —
+// that's exactly how a model that can't see a CAPTCHA it just
+// "photographed" ends up trying to retype the base64 back out verbatim
+// instead of recognizing it needs a human (see browser_request_takeover).
+// Checked by tool name, not by structurally duck-typing the result shape:
+// browser_screenshot (tools/browser.ts) is the only tool that returns
+// {mimeType, base64} today, and the caller already has the tool name to
+// hand — no need for a separate reusable type-guard for a hypothetical
+// second tool with the same shape. Tool results aren't routed through
+// vision content blocks yet (unlike user-message attachments, see
+// buildMessageContent below), so even when `vision` is true the bytes still
+// get stripped here — but the placeholder text must say so honestly instead
+// of claiming the model has no vision support when it actually does.
+function buildToolResultOutput(toolName: string, result: unknown, vision: boolean) {
+  if (toolName !== "browser_screenshot" || typeof result !== "object" || result === null) {
+    return { type: "json" as const, value: result as any };
+  }
+  const base64 = (result as Record<string, unknown>).base64;
+  if (typeof base64 !== "string") return { type: "json" as const, value: result as any };
+
+  const note = vision
+    ? `[${base64.length} base64 chars omitted — tool results aren't routed through vision content blocks yet, ` +
+      `only message attachments are. Use browser_read for the page's text content.]`
+    : `[${base64.length} base64 chars omitted — this model has no vision support and can't see images. ` +
+      `Use browser_read for the page's text content, or browser_request_takeover if a human needs to look.]`;
+
+  return {
+    type: "json" as const,
+    value: { ...(result as Record<string, unknown>), base64: note },
+  };
 }
 
 // Reconstructs model-ready message history from the event log. Only
@@ -167,7 +200,7 @@ export async function buildMessages(sessionId: string, providerId: string, model
               type: "tool-result",
               toolCallId: p.callId,
               toolName: toolNameByCallId.get(p.callId) ?? "",
-              output: { type: "json", value: p.result as any },
+              output: buildToolResultOutput(toolNameByCallId.get(p.callId) ?? "", p.result, vision),
             },
           ],
         });

@@ -6,6 +6,7 @@ import { buildMessages } from "./messages.ts";
 import { pickUpSteering } from "./steering.ts";
 import { runWithSession } from "./context.ts";
 import { loadConfig } from "../config/load.ts";
+import { failRun } from "./failRun.ts";
 
 export interface ToolDef {
   name: string;
@@ -81,25 +82,31 @@ export async function runLoop(sessionId: string, opts: RunLoopOptions): Promise<
 
   let steeringWatermark = 0;
 
-  while (true) {
-    if (opts.signal.aborted) {
-      appendEvent(sessionId, { type: "error", message: "User stopped" });
-      setStatus(sessionId, "ERROR");
-      return;
-    }
+  // One guard around the whole loop, not one per call site: every
+  // appendEvent/setStatus below this point is a DB write that can fail the
+  // same way the error-recording writes can (see failRun's comment) — a
+  // per-site try/catch would need to be repeated at every one of them and
+  // reliably miss the next one added later. Whatever throws — buildMessages,
+  // the model stream, a tool call, or any of the appendEvent/setStatus calls
+  // themselves — funnels through the same failRun() path.
+  try {
+    while (true) {
+      if (opts.signal.aborted) {
+        failRun(sessionId, "User stopped");
+        return;
+      }
 
-    const messages = await buildMessages(sessionId, opts.providerId, opts.modelId);
-    const result = streamText({
-      model: opts.model,
-      messages,
-      tools: aiSdkTools,
-      abortSignal: opts.signal,
-    });
+      const messages = await buildMessages(sessionId, opts.providerId, opts.modelId);
+      const result = streamText({
+        model: opts.model,
+        messages,
+        tools: aiSdkTools,
+        abortSignal: opts.signal,
+      });
 
-    let text = "";
-    const toolCalls: { toolCallId: string; toolName: string; input: unknown }[] = [];
+      let text = "";
+      const toolCalls: { toolCallId: string; toolName: string; input: unknown }[] = [];
 
-    try {
       for await (const chunk of result.fullStream) {
         if (chunk.type === "text-delta") {
           text += chunk.text;
@@ -110,119 +117,112 @@ export async function runLoop(sessionId: string, opts: RunLoopOptions): Promise<
           throw chunk.error;
         }
       }
-    } catch (err) {
+
+      // AI SDK's fullStream can end silently on abort (no thrown error)
+      // rather than surfacing an AbortError, so the abort must be checked
+      // here too — otherwise an early-enough abort reads as "legitimately
+      // empty response" and the run finishes clean instead of reporting the
+      // stop. Not something the catch below can see, since nothing threw.
       if (opts.signal.aborted) {
-        appendEvent(sessionId, { type: "error", message: "User stopped" });
-        setStatus(sessionId, "ERROR");
+        failRun(sessionId, "User stopped");
         return;
       }
-      appendEvent(sessionId, {
-        type: "error",
-        message: err instanceof Error ? err.message : String(err),
-      });
-      setStatus(sessionId, "ERROR");
-      return;
-    }
 
-    // AI SDK's fullStream can end silently on abort (no thrown error) rather
-    // than surfacing an AbortError, so the abort must be checked here too,
-    // not just in the catch block above — otherwise an early-enough abort
-    // reads as "legitimately empty response" and the run finishes clean
-    // instead of reporting the stop.
-    if (opts.signal.aborted) {
-      appendEvent(sessionId, { type: "error", message: "User stopped" });
-      setStatus(sessionId, "ERROR");
-      return;
-    }
-
-    if (text) {
-      appendEvent(sessionId, { type: "assistant.message", text });
-    }
-
-    if (toolCalls.length === 0) {
-      setStatus(sessionId, "FINISHED");
-      return;
-    }
-
-    // Gated tool calls execute serially — at most one WAITING_FOR_CONFIRMATION
-    // outstanding per session, sidestepping the parallel-approval replay
-    // hazard by construction (see the plan's Phase 5 notes). Ungated calls
-    // in the same batch run immediately, in order, no extra round trip —
-    // the common case (e.g. editing several files in one turn) stays fully
-    // parallel. Only the tail AFTER a gated call is left unprocessed: it
-    // hasn't been decided on yet, so logging it now would either execute
-    // something ungated-and-later or fabricate a second pending approval
-    // (the "at most one" invariant above). That tail is dropped with a
-    // logged warning — not lost silently — and the model gets asked again
-    // next turn for anything it still needs.
-    for (const call of toolCalls) {
-      const def = toolsByName.get(call.toolName);
-      if (!def) {
-        appendEvent(sessionId, {
-          type: "tool.result",
-          callId: call.toolCallId,
-          result: { error: `Unknown tool: ${call.toolName}` },
-          isError: true,
-        });
-        continue;
+      if (text) {
+        appendEvent(sessionId, { type: "assistant.message", text });
       }
 
-      appendEvent(sessionId, {
-        type: "tool.call",
-        callId: call.toolCallId,
-        toolName: call.toolName,
-        args: call.input,
-        capability: def.capability,
-      });
+      if (toolCalls.length === 0) {
+        setStatus(sessionId, "FINISHED");
+        return;
+      }
 
-      const { allowed } = await checkPermission(sessionId, {
-        toolName: call.toolName,
-        capability: def.capability,
-        args: call.input,
-      });
+      // Gated tool calls execute serially — at most one WAITING_FOR_CONFIRMATION
+      // outstanding per session, sidestepping the parallel-approval replay
+      // hazard by construction (see the plan's Phase 5 notes). Ungated calls
+      // in the same batch run immediately, in order, no extra round trip —
+      // the common case (e.g. editing several files in one turn) stays fully
+      // parallel. Only the tail AFTER a gated call is left unprocessed: it
+      // hasn't been decided on yet, so logging it now would either execute
+      // something ungated-and-later or fabricate a second pending approval
+      // (the "at most one" invariant above). That tail is dropped with a
+      // logged warning — not lost silently — and the model gets asked again
+      // next turn for anything it still needs.
+      for (const call of toolCalls) {
+        const def = toolsByName.get(call.toolName);
+        if (!def) {
+          appendEvent(sessionId, {
+            type: "tool.result",
+            callId: call.toolCallId,
+            result: { error: `Unknown tool: ${call.toolName}` },
+            isError: true,
+          });
+          continue;
+        }
 
-      if (!allowed) {
         appendEvent(sessionId, {
-          type: "approval.requested",
+          type: "tool.call",
           callId: call.toolCallId,
-          capability: def.capability ?? "unknown",
           toolName: call.toolName,
+          args: call.input,
+          capability: def.capability,
+        });
+
+        const { allowed } = await checkPermission(sessionId, {
+          toolName: call.toolName,
+          capability: def.capability,
           args: call.input,
         });
 
-        const dropped = toolCalls.slice(toolCalls.indexOf(call) + 1);
-        if (dropped.length) {
-          console.warn(
-            `Session ${sessionId}: pausing for approval of "${call.toolName}"; ` +
-              `${dropped.map((c) => c.toolName).join(", ")} from the same turn will not run ` +
-              `and must be re-requested after the decision.`
-          );
+        if (!allowed) {
+          appendEvent(sessionId, {
+            type: "approval.requested",
+            callId: call.toolCallId,
+            capability: def.capability ?? "unknown",
+            toolName: call.toolName,
+            args: call.input,
+          });
+
+          const dropped = toolCalls.slice(toolCalls.indexOf(call) + 1);
+          if (dropped.length) {
+            console.warn(
+              `Session ${sessionId}: pausing for approval of "${call.toolName}"; ` +
+                `${dropped.map((c) => c.toolName).join(", ")} from the same turn will not run ` +
+                `and must be re-requested after the decision.`
+            );
+          }
+
+          setStatus(sessionId, "WAITING_FOR_CONFIRMATION");
+          return; // pause the run — resume() re-enters runLoop after a decision
         }
 
-        setStatus(sessionId, "WAITING_FOR_CONFIRMATION");
-        return; // pause the run — resume() re-enters runLoop after a decision
+        const { output, error } = await runWithSession(sessionId, () =>
+          executeWithRetry(def, call.input, maxToolRetries)
+        );
+        if (error === undefined) {
+          appendEvent(sessionId, { type: "tool.result", callId: call.toolCallId, result: output, isError: false });
+        } else {
+          appendEvent(sessionId, {
+            type: "tool.result",
+            callId: call.toolCallId,
+            result: { error: error instanceof Error ? error.message : String(error) },
+            isError: true,
+          });
+        }
       }
 
-      const { output, error } = await runWithSession(sessionId, () =>
-        executeWithRetry(def, call.input, maxToolRetries)
-      );
-      if (error === undefined) {
-        appendEvent(sessionId, { type: "tool.result", callId: call.toolCallId, result: output, isError: false });
-      } else {
-        appendEvent(sessionId, {
-          type: "tool.result",
-          callId: call.toolCallId,
-          result: { error: error instanceof Error ? error.message : String(error) },
-          isError: true,
-        });
-      }
+      // Steering pickup at this step boundary — a message sent mid-run is
+      // already in the event log by the time buildMessages() runs on the
+      // next iteration, so this call's real job is just advancing the
+      // watermark for observability; no separate injection needed.
+      const { newWatermark } = pickUpSteering(sessionId, steeringWatermark);
+      steeringWatermark = newWatermark;
     }
-
-    // Steering pickup at this step boundary — a message sent mid-run is
-    // already in the event log by the time buildMessages() runs on the next
-    // iteration, so this call's real job is just advancing the watermark for
-    // observability; no separate injection needed.
-    const { newWatermark } = pickUpSteering(sessionId, steeringWatermark);
-    steeringWatermark = newWatermark;
+  } catch (err) {
+    if (opts.signal.aborted) {
+      failRun(sessionId, "User stopped");
+    } else {
+      failRun(sessionId, err instanceof Error ? err.message : String(err));
+    }
   }
 }
