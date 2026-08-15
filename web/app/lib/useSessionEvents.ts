@@ -42,11 +42,18 @@ export function useSessionEvents(sessionId: string | null) {
     }
     let cancelled = false;
     let cursor = 0;
+    let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
+    // Aborting the in-flight fetch is what actually stops the old session's
+    // stream when we switch chats — without it, a late frame from the previous
+    // session can still ingest into the shared refs below and clobber the new
+    // session's rendered state (the "URL changed but UI didn't" bug).
+    const controller = new AbortController();
     seenSeqs.current = new Set();
     sortedEvents.current = [];
     latestStatusEvent.current = null;
 
     function ingest(event: SessionEvent) {
+      if (cancelled) return;
       if (seenSeqs.current.has(event.seq)) return;
       seenSeqs.current.add(event.seq);
       insertSorted(sortedEvents.current, event);
@@ -59,6 +66,7 @@ export function useSessionEvents(sessionId: string | null) {
     }
 
     function applyAndRender() {
+      if (cancelled) return;
       // Derive live status from the latest session.status_changed event, not
       // just the connect-time snapshot, or the header goes stale mid-run.
       const statusEvent = latestStatusEvent.current;
@@ -72,16 +80,31 @@ export function useSessionEvents(sessionId: string | null) {
     }
 
     async function connectStream(since: number) {
-      const res = await fetch(`${API_URL}/api/sessions/${sessionId}/stream?since=${since}`, {
-        headers: { Accept: "text/event-stream" },
-        credentials: "include",
-      });
+      let res: Response;
+      try {
+        res = await fetch(`${API_URL}/api/sessions/${sessionId}/stream?since=${since}`, {
+          headers: { Accept: "text/event-stream" },
+          credentials: "include",
+          signal: controller.signal,
+        });
+      } catch {
+        // Aborted on cleanup, or a network error. Either way this session's
+        // work is done — don't schedule a reconnect for a session we've left.
+        return;
+      }
       if (cancelled || !res.body) return;
       const reader = res.body.getReader();
       const decoder = new TextDecoder();
       let buf = "";
       while (!cancelled) {
-        const { value, done } = await reader.read();
+        let value: Uint8Array | undefined;
+        let done = false;
+        try {
+          ({ value, done } = await reader.read());
+        } catch {
+          // Aborted on cleanup — stop without reconnecting.
+          break;
+        }
         if (done) break;
         buf += decoder.decode(value, { stream: true });
         const frames = buf.split("\n\n");
@@ -95,9 +118,10 @@ export function useSessionEvents(sessionId: string | null) {
         }
         applyAndRender();
       }
-      // Stream ended (network blip, server restart) — reconnect from the last seq seen.
+      // Stream ended (network blip, server restart) — reconnect from the last
+      // seq seen, but only if we haven't been cancelled (switched chats).
       if (!cancelled) {
-        setTimeout(() => connectAndReconcile(cursor), 1000);
+        reconnectTimer = setTimeout(() => connectAndReconcile(cursor), 1000);
       }
     }
 
@@ -106,7 +130,15 @@ export function useSessionEvents(sessionId: string | null) {
       // so it runs concurrently with the snapshot fetch below.
       const streamPromise = connectStream(resumeFrom);
 
-      const res = await fetch(`${API_URL}/api/sessions/${sessionId}`, { credentials: "include" });
+      let res: Response;
+      try {
+        res = await fetch(`${API_URL}/api/sessions/${sessionId}`, {
+          credentials: "include",
+          signal: controller.signal,
+        });
+      } catch {
+        return;
+      }
       if (cancelled) return;
       const data = (await res.json()) as SessionSnapshot;
       for (const event of data.events) ingest(event);
@@ -119,6 +151,8 @@ export function useSessionEvents(sessionId: string | null) {
     connectAndReconcile(0);
     return () => {
       cancelled = true;
+      if (reconnectTimer) clearTimeout(reconnectTimer);
+      controller.abort();
     };
   }, [sessionId]);
 
