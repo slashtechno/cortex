@@ -10,6 +10,7 @@ import { setHeartbeatTool } from "./heartbeat.ts";
 import { sessionFilesTools } from "./sessionFiles.ts";
 import { artifactTools } from "./artifacts.ts";
 import { crossSessionTools } from "./crossSession.ts";
+import { mathTools } from "./math.ts";
 import { loadAllApprovedSkills } from "../skills/registry.ts";
 import { loadAllMcpTools } from "../mcp/registry.ts";
 
@@ -24,6 +25,7 @@ export function builtinTools(): ToolDef[] {
     ...sessionFilesTools,
     ...artifactTools,
     ...crossSessionTools,
+    ...mathTools,
   ];
 }
 
