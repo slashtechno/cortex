@@ -47,9 +47,11 @@ export default function Skills() {
   }, []);
 
   async function viewFiles(name: string, status: string) {
+    // Deactivated skills' files still live in the active dir (same as approved) —
+    // only a genuinely pending proposal reads from the proposed dir.
     const res = await api.skills[":name"].files.$get({
       param: { name },
-      query: { status: status === "approved" ? "approved" : "proposed" },
+      query: { status: status === "proposed" ? "proposed" : "approved" },
     });
     const files = (await res.json()) as Record<string, string>;
     setOpenFiles(files);
