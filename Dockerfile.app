@@ -18,7 +18,7 @@ RUN --mount=type=cache,target=/root/.bun/install/cache \
 
 COPY shared shared
 COPY app app
-COPY config.toml .
+COPY config.toml EXTENDING.md .
 
 # agent-browser: the CLI browser_* tools shell out to (see
 # app/src/browser/agentBrowser.ts's module docstring) — a real npm package
