@@ -30,7 +30,7 @@ Everything else (LLM API key, model, scheduler jobs) is set from the web UI afte
 - **Settings → providers**: available model providers
 - **Vault**: stored secrets (each provider's own API key — `LLM_API_KEY` by default for Ollama Cloud, see Settings → Providers for others — plus anything a skill later requests) — key names only are ever shown; values never round-trip back to the browser
 - **Vault → Exec env vars**: separate from the above — forwarded into every `workspace_exec`/`spawn_process` shell call, so use only for low-value credentials (e.g. a scopeless GitHub PAT for rate-limit relief)
-- **Skills**: review/approve/reject proposed skills
+- **Skills**: review/approve/reject proposed skills; deactivate/reactivate, edit, or permanently delete approved ones (edit and delete require deactivating first)
 - **Schedule**: cron jobs
 
 ## GitHub access (MCP)
