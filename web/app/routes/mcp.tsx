@@ -23,6 +23,10 @@ interface McpServerEntry {
   defaultSafe: boolean;
   // Ships with Cortex (github, exa) — disable-able but the "remove" button is hidden.
   builtin: boolean;
+  // Exposes this server's tools to the model as `${id}_${toolName}` instead of its own bare
+  // tool names — guards against two servers exposing the same tool name and one silently
+  // shadowing the other. On by default for github, off for everything else.
+  prefixToolNames: boolean;
 }
 
 const DEFAULT_HEADER = "Authorization";
@@ -124,6 +128,7 @@ export default function Mcp() {
         authMode: s.authMode,
         defaultSafe: s.defaultSafe,
         enabled: s.enabled,
+        prefixToolNames: s.prefixToolNames,
         ...updates,
       },
     });
@@ -132,6 +137,10 @@ export default function Mcp() {
 
   function toggleEnabled(s: McpServerEntry) {
     return put(s, { enabled: !s.enabled });
+  }
+
+  function togglePrefixToolNames(s: McpServerEntry) {
+    return put(s, { prefixToolNames: !s.prefixToolNames });
   }
 
   function setAuthMode(s: McpServerEntry, authMode: "headers" | "oauth") {
@@ -234,13 +243,22 @@ export default function Mcp() {
             {servers.map((s) => (
               <TR key={s.id}>
                 <TD>
-                  <div className="flex items-center gap-1.5">
-                    <code className="text-xs">{s.id}</code>
-                    {s.builtin && (
-                      <Badge variant="default" className="text-[10px]">
-                        built-in
-                      </Badge>
-                    )}
+                  <div className="flex flex-col gap-1">
+                    <div className="flex items-center gap-1.5">
+                      <code className="text-xs">{s.id}</code>
+                      {s.builtin && (
+                        <Badge variant="default" className="text-[10px]">
+                          built-in
+                        </Badge>
+                      )}
+                    </div>
+                    <label
+                      className="flex items-center gap-1.5 text-[11px] text-muted-foreground"
+                      title={`Expose tools as "${s.id}_toolName" instead of the server's own names — avoids colliding with another server's tool of the same name.`}
+                    >
+                      <input type="checkbox" checked={s.prefixToolNames} onChange={() => togglePrefixToolNames(s)} />
+                      prefix tool names
+                    </label>
                   </div>
                 </TD>
                 <TD className="truncate text-xs text-muted-foreground">{s.url}</TD>

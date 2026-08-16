@@ -28,6 +28,7 @@ const upsertServerSchema = z.object({
   authMode: z.enum(["headers", "oauth", "github-device"]).optional(),
   enabled: z.boolean().optional(),
   defaultSafe: z.boolean().optional(),
+  prefixToolNames: z.boolean().optional(),
 });
 
 // Chained (not `x.get(...)` statements) — Hono's RPC client only infers
@@ -53,6 +54,7 @@ export const mcpRoutes = new Hono()
       authMode: body.authMode,
       enabled: body.enabled ?? true,
       defaultSafe: body.defaultSafe ?? false,
+      prefixToolNames: body.prefixToolNames,
     });
     return c.json({ servers: await listMcpServers() });
   })

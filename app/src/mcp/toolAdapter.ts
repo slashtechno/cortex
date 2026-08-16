@@ -9,10 +9,12 @@ import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
 export function mcpToolsToToolDefs(
   client: Client,
   tools: McpToolInfo[],
-  opts: { capability?: string | null } = {}
+  opts: { capability?: string | null; namePrefix?: string } = {}
 ): ToolDef[] {
   return tools.map((t) => ({
-    name: t.name,
+    // The prefix is exposed-name only — execute() below always calls the MCP server with
+    // t.name, the server's own unprefixed name, since that's the only name it recognizes.
+    name: opts.namePrefix ? `${opts.namePrefix}_${t.name}` : t.name,
     description: t.description,
     inputSchema: jsonSchema(t.inputSchema as Record<string, unknown>),
     capability: opts.capability ?? null,

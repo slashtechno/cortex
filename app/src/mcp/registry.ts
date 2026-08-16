@@ -33,6 +33,10 @@ export interface McpServerEntry {
   // Ships with Cortex — visible/editable but not deletable from the MCP page (only disable-able).
   // See removeMcpServer().
   builtin: boolean;
+  // Exposes this server's tools to the model as `${id}_${toolName}` instead of the server's own
+  // bare tool names — opt-in per server, off by default. Guards against two servers exposing
+  // the same tool name and silently shadowing one another (assembleTools() does no dedup).
+  prefixToolNames: boolean;
 }
 
 // Servers every install starts with — no setup required to appear on the MCP page, only to
@@ -48,6 +52,9 @@ const BUILTIN_SERVERS: Record<string, Omit<McpServerEntry, "id" | "builtin">> = 
     authMode: "github-device",
     enabled: true,
     defaultSafe: true,
+    // GitHub's tool names (search_issues, get_pull_request, ...) are generic enough to plausibly
+    // collide with another server's — on by default, unlike every other server here.
+    prefixToolNames: true,
   },
   exa: {
     url: "https://mcp.exa.ai/mcp",
@@ -57,6 +64,7 @@ const BUILTIN_SERVERS: Record<string, Omit<McpServerEntry, "id" | "builtin">> = 
     authMode: "headers",
     enabled: true,
     defaultSafe: true,
+    prefixToolNames: false,
   },
 };
 
@@ -77,6 +85,7 @@ export async function listMcpServers(): Promise<McpServerEntry[]> {
       enabled: cfg.enabled ?? builtinDefaults?.enabled ?? true,
       defaultSafe: cfg.defaultSafe ?? builtinDefaults?.defaultSafe ?? false,
       builtin: !!builtinDefaults,
+      prefixToolNames: cfg.prefixToolNames ?? builtinDefaults?.prefixToolNames ?? false,
     };
   });
 }
@@ -91,13 +100,14 @@ export async function upsertMcpServer(
     authMode?: "headers" | "oauth" | "github-device";
     enabled?: boolean;
     defaultSafe?: boolean;
+    prefixToolNames?: boolean;
   }
 ): Promise<void> {
-  // authMode defaults to the server's EXISTING value, not "headers" — this whole [id] table
-  // gets replaced wholesale on update, so an omitted authMode would otherwise silently flip
-  // an OAuth-connected server back to header auth, leaving its token blob unused in Vault
-  // with the server just failing to authenticate. enabled/defaultSafe don't need this since
-  // their own defaults are already safe/conservative.
+  // authMode/prefixToolNames default to the server's EXISTING value, not a fixed fallback —
+  // this whole [id] table gets replaced wholesale on update, so an omitted field would
+  // otherwise silently reset it (flipping an OAuth-connected server back to header auth, or
+  // turning off a builtin's tool-name prefixing) on any edit that doesn't explicitly resend
+  // it. enabled/defaultSafe don't need this since their own fixed defaults are conservative.
   const existing = (await listMcpServers()).find((s) => s.id === id);
   await updateConfigOverride({
     mcp_servers: {
@@ -109,6 +119,7 @@ export async function upsertMcpServer(
         authMode: entry.authMode ?? existing?.authMode ?? "headers",
         enabled: entry.enabled ?? true,
         defaultSafe: entry.defaultSafe ?? false,
+        prefixToolNames: entry.prefixToolNames ?? existing?.prefixToolNames ?? false,
       },
     },
   });
@@ -177,7 +188,10 @@ async function loadServerTools(entry: McpServerEntry): Promise<ToolDef[]> {
   }
   const tools = await listMcpTools(client);
   // No per-tool readOnlyHint plumbing yet — defaultSafe is the whole fallback for now.
-  return mcpToolsToToolDefs(client, tools, { capability: entry.defaultSafe ? null : `mcp:${entry.id}` });
+  return mcpToolsToToolDefs(client, tools, {
+    capability: entry.defaultSafe ? null : `mcp:${entry.id}`,
+    namePrefix: entry.prefixToolNames ? entry.id : undefined,
+  });
 }
 
 export interface McpToolLoadResult {

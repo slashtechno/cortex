@@ -57,6 +57,7 @@ export interface CortexConfig {
       authMode?: "headers" | "oauth" | "github-device";
       enabled?: boolean;
       defaultSafe?: boolean;
+      prefixToolNames?: boolean;
     }
   >;
   // GitHub device-flow OAuth (mcp/githubDeviceAuth.ts) — client_id is public,
