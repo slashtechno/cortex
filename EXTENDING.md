@@ -4,12 +4,12 @@ Skills are how Cortex grows new abilities at runtime. The agent proposes one, yo
 
 ## Anatomy
 
-A skill is a directory (not a single file — so a skill with real logic isn't forced into one file). It needs at least:
+A skill is a directory (not a single file — so a skill with real logic isn't forced into one file).
 
-| File | Purpose |
-|---|---|
-| `index.ts` | Exports `TOOLS` (and `REQUIRES.secrets` if it needs vault access) |
-| `SKILL.md` | Usage notes for the agent — see below |
+| File | Required? | Purpose |
+|---|---|---|
+| `index.ts` | Required | Exports `TOOLS` (and `REQUIRES.secrets` if it needs vault access) |
+| `SKILL.md` | Optional | Usage notes for the agent — see below |
 
 Supporting `.ts` modules can sit alongside `index.ts` freely — `index.ts` just needs to export `TOOLS`.
 
@@ -50,6 +50,8 @@ async function myTool({ arg }) {
 `getSecret()` only returns a value for names listed in this skill's own `REQUIRES.secrets` — an undeclared name is denied even if it exists in the vault, and the function itself is only callable from already-loaded, approved skill code (never from the model directly).
 
 ## `SKILL.md`
+
+Optional. Add one when a tool's `description` alone won't cover what the agent needs to use it well — a skill whose tool descriptions are already self-sufficient doesn't need one.
 
 Progressive disclosure, same as Anthropic's Agent Skills convention: a tool's own `description` (always sent with every run) is the cheap "discovery" layer, and `SKILL.md` is the "activation" layer — the agent fetches it on demand, via the built-in `read_skill_notes` tool, only when a tool's description alone isn't enough. When a skill has a `SKILL.md`, `loadSkill()` appends a pointer to `read_skill_notes` onto each of its tools' descriptions automatically, so you don't need to write that pointer yourself. It's also shown to the human reviewer on `/skills`.
 

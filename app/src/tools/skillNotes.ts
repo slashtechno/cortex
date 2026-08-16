@@ -29,8 +29,11 @@ export const readSkillNotesTool: ToolDef = {
     if (!row) throw new Error(`Skill "${name}" is not approved`);
     try {
       return await readFile(join(ACTIVE_DIR, name, "SKILL.md"), "utf8");
-    } catch {
-      return `Skill "${name}" has no SKILL.md.`;
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === "ENOENT") {
+        throw new Error(`Skill "${name}" has no SKILL.md`);
+      }
+      throw err;
     }
   },
 };
