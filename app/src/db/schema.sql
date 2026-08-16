@@ -71,6 +71,9 @@ CREATE TABLE IF NOT EXISTS jobs (
   -- scheduleTask.ts). Human-created jobs (Schedule page) default to basic.
   mode TEXT NOT NULL DEFAULT 'basic' CHECK (mode IN ('basic','ask','dangerous')),
   enabled INTEGER NOT NULL DEFAULT 1,
+  -- A one-shot job deletes itself after its single run (see tick.ts's runJob)
+  -- instead of advancing next_run_at forward like a recurring job does.
+  run_once INTEGER NOT NULL DEFAULT 0,
   last_run_at TEXT,
   next_run_at TEXT,
   created_at TEXT NOT NULL

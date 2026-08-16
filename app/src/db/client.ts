@@ -48,6 +48,9 @@ function addColumnIfMissing(): void {
   if (!jobColumns.some((c) => c.name === "mode")) {
     db.exec("ALTER TABLE jobs ADD COLUMN mode TEXT NOT NULL DEFAULT 'basic'");
   }
+  if (!jobColumns.some((c) => c.name === "run_once")) {
+    db.exec("ALTER TABLE jobs ADD COLUMN run_once INTEGER NOT NULL DEFAULT 0");
+  }
   const skillColumns = db.query<{ name: string }, []>("PRAGMA table_info(skills)").all();
   if (!skillColumns.some((c) => c.name === "optional_secrets")) {
     db.exec("ALTER TABLE skills ADD COLUMN optional_secrets TEXT NOT NULL DEFAULT '[]'");

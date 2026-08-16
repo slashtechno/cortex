@@ -64,6 +64,25 @@ test("triggerJob throws for an unknown job id", async () => {
   await expect(triggerJob("does-not-exist", { tools: [] })).rejects.toThrow(/Unknown job/);
 });
 
+test(
+  "a run_once job deletes itself instead of advancing next_run_at",
+  async () => {
+    const job = createJob({ name: "one-shot", cron: "0 8 * * *", goal: "Reply with exactly: one-shot works", runOnce: true });
+    expect(job.runOnce).toBe(true);
+
+    const sessionId = await triggerJob(job.id, { tools: [] });
+    // Deleted synchronously before the run even starts (see tick.ts's runJob) — no polling needed.
+    expect(getJob(job.id)).toBeNull();
+
+    const { getSession } = await import("../src/db/sessions.ts");
+    for (let i = 0; i < 60 && getSession(sessionId)?.status !== "FINISHED"; i++) {
+      await new Promise((r) => setTimeout(r, 500));
+    }
+    expect(getSession(sessionId)?.status).toBe("FINISHED");
+  },
+  30_000
+);
+
 test("updateJob edits name/goal without touching cron-derived next_run_at", () => {
   const job = createJob({ name: "old-name", cron: "0 8 * * *", goal: "old goal" });
   const before = job.nextRunAt;

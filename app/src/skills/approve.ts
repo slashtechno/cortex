@@ -10,14 +10,12 @@ import { assertNotReservedSecretKey } from "./getSecret.ts";
 const PROPOSED_DIR = process.env.CORTEX_SKILLS_PROPOSED_DIR ?? "data/skills-proposed";
 const ACTIVE_DIR = process.env.CORTEX_SKILLS_ACTIVE_DIR ?? "data/skills";
 
-// Recomputes the hash rather than trusting the one recorded at propose time —
-// that's what proves nothing changed between review and approval.
-export async function approveSkill(name: string): Promise<void> {
-  assertSafeSkillName(name);
-  const proposedDir = join(PROPOSED_DIR, name);
-  const activeDir = join(ACTIVE_DIR, name);
-
-  const [dirHash, mod] = await Promise.all([hashDirectory(proposedDir), importSkillModule(proposedDir)]);
+// Shared by approveSkill and editDeactivatedSkill — any path that can leave a skill
+// loadable again (approval, or an edit that recomputes the hash reactivateSkill trusts)
+// has to run this first, or a broken inputSchema surfaces as a crash at load time
+// instead of a rejected save.
+async function validateSkillModule(dir: string, name: string) {
+  const mod = await importSkillModule(dir);
   const requiredSecrets = mod.REQUIRES?.secrets ?? [];
   const optionalSecrets = mod.REQUIRES?.optionalSecrets ?? [];
   requiredSecrets.forEach(assertNotReservedSecretKey);
@@ -39,7 +37,26 @@ export async function approveSkill(name: string): Promise<void> {
       throw new Error(`Skill "${name}" tool "${t.name}" has an invalid inputSchema: ${(e as Error).message}`);
     }
   }
+  return { requiredSecrets, optionalSecrets };
+}
 
+// Recomputes the hash rather than trusting the one recorded at propose time —
+// that's what proves nothing changed between review and approval.
+export async function approveSkill(name: string): Promise<void> {
+  assertSafeSkillName(name);
+  const proposedDir = join(PROPOSED_DIR, name);
+  const activeDir = join(ACTIVE_DIR, name);
+
+  const [dirHash, { requiredSecrets, optionalSecrets }] = await Promise.all([
+    hashDirectory(proposedDir),
+    validateSkillModule(proposedDir, name),
+  ]);
+
+  // rm before cp: cp(..., {recursive:true}) MERGES into an existing directory rather than
+  // replacing it, so a stale file left over from a previous approval of this same name would
+  // survive alongside the new ones — on-disk contents would then no longer match dirHash,
+  // which was computed over proposedDir alone.
+  await rm(activeDir, { recursive: true, force: true });
   await cp(proposedDir, activeDir, { recursive: true });
   await rm(proposedDir, { recursive: true, force: true });
 
@@ -71,23 +88,39 @@ export async function deactivateSkill(name: string): Promise<void> {
 // reasoning that gates edits to proposed skills. Full replace, not a patch, matching
 // editPendingSkill. Recomputes dir_hash so a later reactivateSkill's integrity check
 // verifies against the new content, not what was approved originally.
+//
+// Staged under PROPOSED_DIR and validated there BEFORE touching the live directory: writing
+// straight into activeDir and validating after would leave broken content on disk with the DB
+// still holding the old (valid) dir_hash on a rejected edit — a mismatch that fails the next
+// reactivateSkill's integrity check instead of just failing this save.
 export async function editDeactivatedSkill(name: string, files: Record<string, string>): Promise<void> {
   assertSafeSkillName(name);
   const row = db.query<{ status: string }, [string]>("SELECT status FROM skills WHERE name = ?").get(name);
   if (!row || row.status !== "deactivated") throw new Error(`Skill "${name}" is not deactivated`);
 
-  const dir = join(ACTIVE_DIR, name);
-  await rm(dir, { recursive: true, force: true });
-  for (const [relPath, content] of Object.entries(files)) {
-    const full = join(dir, relPath);
-    if (relative(dir, full).startsWith("..")) {
-      throw new Error(`Invalid file path in skill: ${JSON.stringify(relPath)}`);
+  const stagingDir = join(PROPOSED_DIR, `__edit__${name}`);
+  await rm(stagingDir, { recursive: true, force: true });
+  try {
+    for (const [relPath, content] of Object.entries(files)) {
+      const full = join(stagingDir, relPath);
+      if (relative(stagingDir, full).startsWith("..")) {
+        throw new Error(`Invalid file path in skill: ${JSON.stringify(relPath)}`);
+      }
+      await mkdir(dirname(full), { recursive: true });
+      await writeFile(full, content, "utf-8");
     }
-    await mkdir(dirname(full), { recursive: true });
-    await writeFile(full, content, "utf-8");
+    // Same validation approveSkill runs — recomputing dir_hash below is what makes this edit
+    // reactivatable, so a broken inputSchema has to be caught here, not left to crash at load time.
+    await validateSkillModule(stagingDir, name);
+    const dirHash = await hashDirectory(stagingDir);
+
+    const activeDir = join(ACTIVE_DIR, name);
+    await rm(activeDir, { recursive: true, force: true });
+    await cp(stagingDir, activeDir, { recursive: true });
+    db.query("UPDATE skills SET dir_hash=? WHERE name=?").run(dirHash, name);
+  } finally {
+    await rm(stagingDir, { recursive: true, force: true });
   }
-  const dirHash = await hashDirectory(dir);
-  db.query("UPDATE skills SET dir_hash=? WHERE name=?").run(dirHash, name);
 }
 
 // Permanent delete, only for skills already taken off the load path — deactivate first
@@ -95,9 +128,16 @@ export async function editDeactivatedSkill(name: string, files: Record<string, s
 // matching deletePendingSkill's reasoning.
 export async function deleteDeactivatedSkill(name: string): Promise<void> {
   assertSafeSkillName(name);
-  const result = db.query("DELETE FROM skills WHERE name = ? AND status = 'deactivated'").run(name);
-  if (result.changes === 0) throw new Error(`Skill "${name}" is not deactivated`);
+  const row = db.query<{ status: string }, [string]>("SELECT status FROM skills WHERE name = ?").get(name);
+  if (!row || row.status !== "deactivated") throw new Error(`Skill "${name}" is not deactivated`);
+
+  // Directory removed before the row: if rm fails partway, a later re-approval of the same
+  // name would otherwise find leftover files, cp(...,{recursive:true}) MERGE into them, and
+  // approveSkill's freshly-computed dirHash would stop matching on-disk content. Losing the DB
+  // row while files remain (the opposite failure) just means listSkills() won't show a skill
+  // that's still on disk — recoverable by re-approving the same name — not silent corruption.
   await rm(join(ACTIVE_DIR, name), { recursive: true, force: true });
+  db.query("DELETE FROM skills WHERE name = ? AND status = 'deactivated'").run(name);
 }
 
 // Re-verifies the on-disk hash rather than trusting the one recorded at approval —

@@ -87,10 +87,10 @@ export const chatRoutes = new Hono()
       return c.json({ error: err instanceof Error ? err.message : String(err) }, 400);
     }
   })
-  .delete("/sessions/:id", (c) => {
+  .delete("/sessions/:id", async (c) => {
     const id = c.req.param("id");
     if (!getSession(id)) return c.notFound();
-    deleteSession(id);
+    await deleteSession(id);
     return c.json({ deleted: true });
   })
   // Explicit per-session opt-in for real-browser mode — a deliberate, narrow "attach to the

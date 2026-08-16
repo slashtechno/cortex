@@ -6,7 +6,7 @@ import { proposeSkillTool, readSkillGuideTool } from "./proposeSkill.ts";
 import { readSkillNotesTool } from "./skillNotes.ts";
 import { browserTools } from "./browser.ts";
 import { processTools } from "./processes.ts";
-import { scheduleTaskTool } from "./scheduleTask.ts";
+import { scheduleTaskTools } from "./scheduleTask.ts";
 import { setHeartbeatTool } from "./heartbeat.ts";
 import { sessionFilesTools } from "./sessionFiles.ts";
 import { artifactTools } from "./artifacts.ts";
@@ -24,7 +24,7 @@ export function builtinTools(): ToolDef[] {
     readSkillNotesTool,
     ...browserTools,
     ...processTools,
-    scheduleTaskTool,
+    ...scheduleTaskTools,
     setHeartbeatTool,
     ...sessionFilesTools,
     ...artifactTools,

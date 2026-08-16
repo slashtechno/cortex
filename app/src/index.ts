@@ -34,7 +34,7 @@ const cfg = await loadConfig();
 // after the reconcile above so a legitimately RUNNING session isn't swept mid-reconcile.
 const retentionDays = cfg.sessions?.retention_days;
 if (retentionDays && retentionDays > 0) {
-  const pruned = pruneSessionsOlderThan(retentionDays);
+  const pruned = await pruneSessionsOlderThan(retentionDays);
   if (pruned) console.log(`Pruned ${pruned} session(s) older than ${retentionDays} days.`);
 }
 

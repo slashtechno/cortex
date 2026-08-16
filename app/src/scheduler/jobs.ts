@@ -11,6 +11,7 @@ export interface Job {
   model: string | null;
   mode: "basic" | "ask" | "dangerous";
   enabled: boolean;
+  runOnce: boolean;
   lastRunAt: string | null;
   nextRunAt: string | null;
   createdAt: string;
@@ -25,6 +26,7 @@ interface JobRow {
   model: string | null;
   mode: string;
   enabled: number;
+  run_once: number;
   last_run_at: string | null;
   next_run_at: string | null;
   created_at: string;
@@ -40,6 +42,7 @@ function rowToJob(row: JobRow): Job {
     model: row.model,
     mode: row.mode as Job["mode"],
     enabled: row.enabled === 1,
+    runOnce: row.run_once === 1,
     lastRunAt: row.last_run_at,
     nextRunAt: row.next_run_at,
     createdAt: row.created_at,
@@ -57,13 +60,14 @@ export function createJob(opts: {
   provider?: string;
   model?: string;
   mode?: "basic" | "ask" | "dangerous";
+  runOnce?: boolean;
 }): Job {
   const id = randomUUID();
   const now = new Date().toISOString();
   const nextRunAt = computeNextRunAt(opts.cron);
   db.query(
-    `INSERT INTO jobs (id, name, cron, goal, provider, model, mode, enabled, last_run_at, next_run_at, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, 1, NULL, ?, ?)`
+    `INSERT INTO jobs (id, name, cron, goal, provider, model, mode, enabled, run_once, last_run_at, next_run_at, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, NULL, ?, ?)`
   ).run(
     id,
     opts.name,
@@ -72,6 +76,7 @@ export function createJob(opts: {
     opts.provider ?? null,
     opts.model ?? null,
     opts.mode ?? "basic",
+    opts.runOnce ? 1 : 0,
     nextRunAt,
     now
   );
@@ -109,6 +114,9 @@ export function markRun(id: string, ranAt = new Date()): void {
 
 // Cron changes recompute next_run_at from now, same as createJob; every other field left
 // undefined keeps its current value.
+// runOnce is deliberately absent from `updates` — it's a creation-time-only choice. Letting
+// an update silently flip a live recurring job into one that deletes itself on its next fire
+// is a bigger surprise than the feature is worth; create a new one-shot job instead.
 export function updateJob(
   id: string,
   updates: Partial<{
@@ -127,7 +135,7 @@ export function updateJob(
   const merged = { ...job, ...updates };
   const nextRunAt = updates.cron ? computeNextRunAt(updates.cron) : job.nextRunAt;
   db.query(
-    `UPDATE jobs SET name = ?, cron = ?, goal = ?, provider = ?, model = ?, mode = ?, enabled = ?, next_run_at = ? WHERE id = ?`
+    `UPDATE jobs SET name = ?, cron = ?, goal = ?, provider = ?, model = ?, mode = ?, enabled = ?, run_once = ?, next_run_at = ? WHERE id = ?`
   ).run(
     merged.name,
     merged.cron,
@@ -136,12 +144,15 @@ export function updateJob(
     merged.model,
     merged.mode,
     merged.enabled ? 1 : 0,
+    merged.runOnce ? 1 : 0,
     nextRunAt,
     id
   );
   return getJob(id)!;
 }
 
-export function deleteJob(id: string): void {
-  db.query("DELETE FROM jobs WHERE id = ?").run(id);
+// Returns whether a job actually existed, so a caller (e.g. the agent-facing
+// delete_scheduled_task tool) can tell a real delete from a silent no-op on a bad id.
+export function deleteJob(id: string): boolean {
+  return db.query("DELETE FROM jobs WHERE id = ?").run(id).changes > 0;
 }

@@ -36,7 +36,15 @@ function ChatControls({
   session,
 }: {
   sessionId: string;
-  session: { status: string; mode: string; provider: string; model: string; realBrowserEnabled: boolean };
+  session: {
+    status: string;
+    mode: string;
+    provider: string;
+    model: string;
+    realBrowserEnabled: boolean;
+    heartbeatEnabled: boolean;
+    heartbeatIntervalMinutes: number;
+  };
 }) {
   const [providers, setProviders] = useState<{ id: string; label?: string }[]>([]);
   const [models, setModels] = useState<ModelOption[]>([]);
@@ -62,6 +70,8 @@ function ChatControls({
   const [provider, setProvider] = useState(session.provider);
   const [model, setModel] = useState(session.model);
   const [realBrowserEnabled, setRealBrowserEnabledState] = useState(session.realBrowserEnabled);
+  const [heartbeatEnabled, setHeartbeatEnabledState] = useState(session.heartbeatEnabled);
+  const [heartbeatIntervalMinutes, setHeartbeatIntervalMinutesState] = useState(session.heartbeatIntervalMinutes);
   const [saved, setSaved] = useState(true);
   const [error, setError] = useState("");
   const editable = session.status === "IDLE" || session.status === "FINISHED";
@@ -71,6 +81,8 @@ function ChatControls({
     setProvider(session.provider);
     setModel(session.model);
     setRealBrowserEnabledState(session.realBrowserEnabled);
+    setHeartbeatEnabledState(session.heartbeatEnabled);
+    setHeartbeatIntervalMinutesState(session.heartbeatIntervalMinutes);
     setSaved(true);
   }, [sessionId]);
 
@@ -127,6 +139,28 @@ function ChatControls({
     else setError(body.error ?? "failed to toggle real-browser mode");
   }
 
+  async function toggleHeartbeat() {
+    setError("");
+    const res = await api.sessions[":id"].heartbeat.$patch({
+      param: { id: sessionId },
+      json: { enabled: !heartbeatEnabled, intervalMinutes: heartbeatIntervalMinutes },
+    });
+    const body = (await res.json()) as { heartbeatEnabled: boolean; heartbeatIntervalMinutes: number } | { error: string };
+    if ("heartbeatEnabled" in body) setHeartbeatEnabledState(body.heartbeatEnabled);
+    else setError(body.error ?? "failed to toggle heartbeat");
+  }
+
+  async function saveHeartbeatInterval(minutes: number) {
+    setError("");
+    const res = await api.sessions[":id"].heartbeat.$patch({
+      param: { id: sessionId },
+      json: { enabled: heartbeatEnabled, intervalMinutes: minutes },
+    });
+    const body = (await res.json()) as { heartbeatIntervalMinutes: number } | { error: string };
+    if ("heartbeatIntervalMinutes" in body) setHeartbeatIntervalMinutesState(body.heartbeatIntervalMinutes);
+    else setError(body.error ?? "failed to change heartbeat interval");
+  }
+
   const currentModelOption = models.find((m) => m.id === model);
 
   return (
@@ -142,6 +176,7 @@ function ChatControls({
         <span className="truncate text-xs font-normal">
           {mode} · {model}
           {realBrowserEnabled && " · real browser"}
+          {heartbeatEnabled && " · heartbeat"}
         </span>
       </Button>
 
@@ -232,6 +267,36 @@ function ChatControls({
               real browser: {realBrowserEnabled ? "on" : "off"}
             </button>
             <RealBrowserHelp />
+
+            <div className="flex items-center gap-1">
+              <button
+                onClick={toggleHeartbeat}
+                title="Wakes this conversation on an interval, continuing it with full history. Skipped while a run is in progress or waiting on your approval."
+                className={cn(
+                  "flex-1 rounded-md border px-2 py-1 text-left",
+                  heartbeatEnabled
+                    ? "border-primary bg-primary/15 text-foreground"
+                    : "border-border text-muted-foreground hover:bg-muted"
+                )}
+              >
+                heartbeat: {heartbeatEnabled ? `on, every ${heartbeatIntervalMinutes}m` : "off"}
+              </button>
+              {heartbeatEnabled && (
+                <input
+                  type="number"
+                  min={1}
+                  value={heartbeatIntervalMinutes}
+                  onChange={(e) => setHeartbeatIntervalMinutesState(Number(e.target.value))}
+                  onBlur={(e) => saveHeartbeatInterval(Number(e.target.value))}
+                  className="w-14 rounded-md border border-border bg-transparent px-1 py-1 text-center"
+                  title="Interval in minutes"
+                />
+              )}
+            </div>
+            <p className="text-muted-foreground">
+              Heartbeat continues THIS conversation on an interval. Scheduled tasks (Schedule page)
+              start a brand-new conversation each time instead.
+            </p>
 
             {error && <span className="text-destructive">{error}</span>}
           </div>

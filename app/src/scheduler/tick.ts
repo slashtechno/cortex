@@ -2,7 +2,7 @@ import { createSession } from "../db/sessions.ts";
 import { appendEvent } from "../db/events.ts";
 import { startRun } from "../run/startRun.ts";
 import { loadConfig } from "../config/load.ts";
-import { listDueJobs, markRun, getJob, type Job } from "./jobs.ts";
+import { listDueJobs, markRun, deleteJob, getJob, type Job } from "./jobs.ts";
 import type { ToolDef, PermissionCheck } from "../run/loop.ts";
 
 // Fires the SAME startRun() chat uses, tagged trigger:"scheduled" — one run
@@ -21,7 +21,11 @@ async function runJob(
 
   const session = createSession({ provider, model, mode, trigger: "scheduled", title: job.name });
   appendEvent(session.id, { type: "user.message", text: job.goal });
-  markRun(job.id);
+  // A one-shot job never reappears in listDueJobs — deleted before the run starts, same as
+  // markRun advancing next_run_at forward before the run starts for a recurring job, so a
+  // long-running job can't be picked up again mid-run.
+  if (job.runOnce) deleteJob(job.id);
+  else markRun(job.id);
   const tools = typeof opts.tools === "function" ? await opts.tools(mode) : opts.tools;
   const done = startRun(session.id, { tools, checkPermission: opts.checkPermission });
   return { sessionId: session.id, done };

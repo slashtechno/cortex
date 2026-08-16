@@ -2,6 +2,8 @@ import { db } from "./client.ts";
 import { appendEvent } from "./events.ts";
 import { rowToSession, type Session, type SessionRow, type SessionStatus } from "@cortex/shared";
 import { randomUUID } from "node:crypto";
+import { rm } from "node:fs/promises";
+import { sessionDir } from "../sessionData/store.ts";
 
 export function createSession(opts: {
   provider: string;
@@ -117,10 +119,10 @@ export function listHeartbeatDueSessions(now = new Date()): Session[] {
 
 // Called once at boot, after orphaned-run reconcile, so a session legitimately
 // RUNNING across a restart never gets swept mid-reconcile.
-export function pruneSessionsOlderThan(days: number): number {
+export async function pruneSessionsOlderThan(days: number): Promise<number> {
   const cutoff = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
   const stale = db.query<{ id: string }, [string]>("SELECT id FROM sessions WHERE updated_at < ?").all(cutoff);
-  for (const { id } of stale) deleteSession(id);
+  for (const { id } of stale) await deleteSession(id);
   return stale.length;
 }
 
@@ -140,12 +142,15 @@ export function renameSession(sessionId: string, title: string): Session {
 // Events/approvals/processes are deleted first — foreign_keys is ON
 // (db/client.ts) and none of these declare ON DELETE CASCADE, so deleting
 // the session row first would fail with a constraint error while child
-// rows still exist.
-export function deleteSession(sessionId: string): void {
+// rows still exist. The on-disk session data dir (uploads, artifacts) has no
+// DB row of its own to cascade from, so it's removed explicitly here too —
+// otherwise it silently outlives the session it belongs to.
+export async function deleteSession(sessionId: string): Promise<void> {
   db.query("DELETE FROM capability_approvals WHERE session_id = ?").run(sessionId);
   db.query("DELETE FROM events WHERE session_id = ?").run(sessionId);
   db.query("DELETE FROM processes WHERE session_id = ?").run(sessionId);
   db.query("DELETE FROM sessions WHERE id = ?").run(sessionId);
+  await rm(sessionDir(sessionId), { recursive: true, force: true });
 }
 
 // Only permitted while a session is IDLE or FINISHED — changing the

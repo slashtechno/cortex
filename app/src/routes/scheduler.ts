@@ -12,6 +12,7 @@ const createJobSchema = z.object({
   goal: z.string(),
   provider: z.string().optional(),
   model: z.string().optional(),
+  runOnce: z.boolean().optional(),
 });
 
 const updateJobSchema = z.object({
