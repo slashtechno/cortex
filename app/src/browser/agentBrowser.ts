@@ -16,6 +16,7 @@
 // `app`). This is the ONLY tool family that runs a local subprocess
 // instead of going through exec's RPC — a deliberate, narrow exception, not
 // a precedent for adding more.
+import { lookup } from "node:dns/promises";
 import { loadConfig } from "../config/load.ts";
 
 export class BrowserError extends Error {}
@@ -32,12 +33,14 @@ function checkValue(value: string, label: string): string {
   return value;
 }
 
+// CDP's Host-header check only accepts "localhost" or a bare IP, so resolve hostnames (e.g. host.docker.internal) first.
 async function cdpTarget(): Promise<string> {
   const cfg = await loadConfig();
   const rb = (cfg as { real_browser?: { cdp_host?: string; cdp_port?: number } }).real_browser ?? {};
   const host = rb.cdp_host ?? "127.0.0.1";
   const port = rb.cdp_port ?? 9222;
-  return `http://${host}:${port}`;
+  const resolved = host === "localhost" || /^[\d.:]+$/.test(host) ? host : (await lookup(host)).address;
+  return `http://${resolved}:${port}`;
 }
 
 export type BrowserMode = "real" | "isolated";

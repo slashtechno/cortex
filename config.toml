@@ -25,17 +25,8 @@ base_url = "https://ollama.com/v1"
 api_key_secret = "LLM_API_KEY"
 
 [real_browser]
-# Port your host browser's remote-debugging port is bound to. Some
-# Chromium-based browsers: visit <browser>://inspect/#remote-debugging and
-# check "Allow remote debugging for this browser instance" -- got CDP
-# reachable on 9222 immediately in testing, no relaunch needed. Otherwise:
-# quit the browser fully and relaunch with, e.g.:
-#   open -a "<Browser>" --args --remote-debugging-port=9222
-# (an already-running instance ignores new launch args) before turning on
-# real-browser mode for a session (see the "real browser: off/on" toggle on
-# the chat page, next to the mode pills). Sessions with it on connect to
-# this one browser via CDP -- always risk-checked regardless of mode (see
-# permissions/modes.ts's isRealBrowserActive and browser/agentBrowser.ts).
+# Host browser's remote-debugging port; setup steps are in the chat page's real-browser info popover.
+# Via docker-compose, set cdp_host = "host.docker.internal" in data/config.toml (127.0.0.1 is the app container's own loopback).
 cdp_port = 9222
 
 [classifier]

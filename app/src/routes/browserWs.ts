@@ -38,7 +38,7 @@ browserWsRoutes.get(
       onOpen: async (_evt, ws: WSContext) => {
         const session = getSession(sessionId);
         if (!session) {
-          ws.send(JSON.stringify({ error: "unknown session" }));
+          ws.send(JSON.stringify({ type: "error", error: "unknown session" }));
           ws.close(1008, "not found");
           return;
         }
@@ -46,7 +46,7 @@ browserWsRoutes.get(
           const status = await ensureStream(sessionId, browserModeFor(sessionId));
           const port = status.port;
           if (!port) {
-            ws.send(JSON.stringify({ error: "agent-browser did not report a stream port" }));
+            ws.send(JSON.stringify({ type: "error", error: "agent-browser did not report a stream port" }));
             ws.close(1011, "no stream port");
             return;
           }
@@ -55,11 +55,11 @@ browserWsRoutes.get(
           upstream.onmessage = (evt) => ws.send(evt.data as string | ArrayBuffer);
           upstream.onclose = () => ws.close();
           upstream.onerror = () => {
-            ws.send(JSON.stringify({ error: "upstream browser stream connection failed" }));
+            ws.send(JSON.stringify({ type: "error", error: "upstream browser stream connection failed" }));
             ws.close(1011, "upstream error");
           };
         } catch (err) {
-          ws.send(JSON.stringify({ error: err instanceof Error ? err.message : String(err) }));
+          ws.send(JSON.stringify({ type: "error", error: err instanceof Error ? err.message : String(err) }));
           ws.close(1011, "stream setup failed");
         }
       },

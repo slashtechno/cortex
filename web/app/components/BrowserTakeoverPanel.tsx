@@ -25,6 +25,7 @@ export function BrowserTakeoverPanel({ sessionId, interactive }: { sessionId: st
   const [frameUrl, setFrameUrl] = useState<string | null>(null);
   const [meta, setMeta] = useState<FrameMeta | null>(null);
   const [status, setStatus] = useState<"connecting" | "live" | "error">("connecting");
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [focused, setFocused] = useState(false);
   const wsRef = useRef<WebSocket | null>(null);
   const imgRef = useRef<HTMLImageElement>(null);
@@ -34,8 +35,12 @@ export function BrowserTakeoverPanel({ sessionId, interactive }: { sessionId: st
     const wsUrl = base.replace(/^http/, "ws") + `/api/browser/ws?session=${sessionId}`;
     const ws = new WebSocket(wsUrl);
     wsRef.current = ws;
+    setErrorMessage(null);
 
-    ws.onopen = () => setStatus("live");
+    ws.onopen = () => {
+      setErrorMessage(null);
+      setStatus("live");
+    };
     ws.onerror = () => setStatus("error");
     ws.onclose = () => setStatus("error");
     ws.onmessage = (evt) => {
@@ -47,6 +52,7 @@ export function BrowserTakeoverPanel({ sessionId, interactive }: { sessionId: st
         return;
       }
       if (msg.type === "error") {
+        setErrorMessage(typeof msg.error === "string" ? msg.error : null);
         setStatus("error");
         return;
       }
@@ -106,7 +112,7 @@ export function BrowserTakeoverPanel({ sessionId, interactive }: { sessionId: st
           (focused
             ? "🔒 Keyboard captured — typing goes to the page. Press Esc to release."
             : "Click into the page below to click/type into it.")}
-        {status === "error" && "Live view unavailable — check it's still enabled from the browser toggle above."}
+        {status === "error" && (errorMessage ?? "Live view disconnected.")}
       </div>
       {frameUrl && (
         <div

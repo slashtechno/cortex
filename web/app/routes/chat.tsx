@@ -7,6 +7,7 @@ import { StatusBadge } from "../components/StatusBadge.tsx";
 import { MessageBubble, type Bubble, type BubbleAttachment, type ArtifactBubble } from "../components/MessageBubble.tsx";
 import { ChatList } from "../components/ChatList.tsx";
 import { BrowserTakeoverPanel } from "../components/BrowserTakeoverPanel.tsx";
+import { RealBrowserHelp } from "../components/RealBrowserHelp.tsx";
 import { FilesPanel } from "../components/FilesPanel.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Textarea } from "../components/ui/textarea.tsx";
@@ -226,6 +227,7 @@ function ChatControls({
             >
               real browser: {realBrowserEnabled ? "on" : "off"}
             </button>
+            <RealBrowserHelp />
 
             {error && <span className="text-destructive">{error}</span>}
           </div>
