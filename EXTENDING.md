@@ -9,20 +9,22 @@ A skill is a directory (not a single file — so a skill with real logic isn't f
 | File | Purpose |
 |---|---|
 | `index.ts` | Exports `TOOLS` (and `REQUIRES.secrets` if it needs vault access) |
-| `SKILL.md` | Guidance text for the agent's system prompt |
+| `SKILL.md` | Guidance text shown alongside the source on `/skills` — helps a human reviewer judge what the skill is for |
 
 Supporting `.ts` modules can sit alongside `index.ts` freely — `index.ts` just needs to export `TOOLS`.
 
 ## `index.ts`
 
 ```ts
+import { z } from "zod";
+
 export const REQUIRES = { secrets: ["MY_API_KEY"] };
 
 export const TOOLS = [
   {
     name: "my_tool",
     description: "One-liner for the agent's tool list. Args: arg (string): meaning.",
-    inputSchema: { type: "object", properties: { arg: { type: "string" } }, required: ["arg"] },
+    inputSchema: z.object({ arg: z.string() }),
     capability: null, // null = safe, always available; a string = gated bucket in ask mode
     execute: async ({ arg }) => {
       // ...
@@ -31,7 +33,7 @@ export const TOOLS = [
 ];
 ```
 
-`name`, `description`, `inputSchema`, `execute` are required on every tool. `capability` defaults to `null`.
+`name`, `description`, `inputSchema`, `capability`, `execute` are all required on every tool — `capability` isn't optional, it must be explicitly `null` (safe) or a bucket name string (gated).
 
 Fetch secrets at call time, never at module load:
 
@@ -49,7 +51,7 @@ async function myTool({ arg }) {
 
 ## `SKILL.md`
 
-Guidance injected into the system prompt for sessions in a mode that can use this skill's tools:
+Not read by the running agent — it's shown on `/skills` alongside the source, for the human reviewer deciding whether to approve. Explain what the skill is for and any nuance the tool descriptions alone don't cover:
 
 ```markdown
 # My Skill
@@ -69,11 +71,13 @@ hello_skill/
 ```
 
 ```ts
+import { z } from "zod";
+
 export const TOOLS = [
   {
     name: "greet",
     description: "Greet someone. Args: name (string).",
-    inputSchema: { type: "object", properties: { name: { type: "string" } } },
+    inputSchema: z.object({ name: z.string() }),
     capability: null,
     execute: async ({ name }) => `Hello, ${name}!`,
   },

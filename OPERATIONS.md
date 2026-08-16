@@ -7,9 +7,10 @@ Configuration, updating, and backup/restore for the TypeScript/Bun stack. See [R
 | Variable | Required | Description |
 |---|---|---|
 | `CORTEX_VAULT_PASSWORD` | Yes | Encrypts the vault. Can't be rotated once secrets exist — see below. |
+| `EXEC_TOKEN` | Yes | Shared bearer token between `app` and `exec` — both containers refuse to start without it (`docker-compose.yml`'s `${EXEC_TOKEN:?...}`). Generate with `openssl rand -hex 32`. |
 | `CORTEX_PASSWORD_OVERRIDE` | No | Forces the login password on every startup — see below. |
 | `CORTEX_COOKIE_SECURE` | No | Set to `1` once served over HTTPS — see below. |
-| `CORTEX_TRUST_PROXY` | No | Set to `1` only when a trusted reverse proxy sits in front of `app` and sets `X-Forwarded-For` itself (already set for `app` in `docker-compose.yml`, since `web`'s Caddy is that proxy). Without it, login rate limiting uses the real TCP connection instead of a header a client could otherwise spoof to dodge the limit entirely. |
+| `CORTEX_TRUST_PROXY` | No | Set to `1` only when a trusted reverse proxy sits in front of `app` and sets `X-Forwarded-For` itself (`Dockerfile.app` sets this to `1` by default, since the shipped topology always puts `web`'s Caddy in front of `app`). Without it, login rate limiting uses the real TCP connection instead of a header a client could otherwise spoof to dodge the limit entirely. |
 
 Everything else (LLM API key, model, scheduler jobs) is set from the web UI after first boot.
 
@@ -48,15 +49,22 @@ provider = "ollama-cloud"
 name = "..."
 base_url = "..."
 
-default_mode = "basic"
+[auth]
+default_mode = "basic"  # default tool-access tier for new sessions
 ```
 
 ## Apply an `.env` change
 
-Editing `.env` (e.g. `CORTEX_PASSWORD_OVERRIDE`) only takes effect once the `app` container is *recreated*, not just restarted — `docker compose restart` reuses the container as-is and won't pick up the new value:
+`.env` is bind-mounted into `app` and re-read at process startup, so most changes (e.g. `CORTEX_PASSWORD_OVERRIDE`) take effect on a plain restart:
 
 ```bash
-docker compose up -d --force-recreate app
+docker compose restart app
+```
+
+`EXEC_TOKEN` is the exception — it's substituted into `docker-compose.yml`'s `environment:` block at container-*creation* time, not read from the mounted file, so changing it needs a recreate:
+
+```bash
+docker compose up -d --force-recreate app exec
 ```
 
 ## Rebuild after a code change
@@ -94,7 +102,7 @@ data/
 ├── vault.json.enc         # encrypted secrets
 ├── skills/                 # approved skill source
 ├── skills-proposed/         # pending review
-└── HEARTBEAT.md              # heartbeat instructions (optional)
+└── session-data/             # per-session files (uploads + agent-written), app-only
 ```
 
 ```bash

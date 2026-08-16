@@ -10,7 +10,7 @@ This is a from-scratch rewrite of an earlier Python/FastAPI/LangGraph version of
 
 ```bash
 cp .env.example .env
-# set CORTEX_VAULT_PASSWORD in .env — the only required var
+# set CORTEX_VAULT_PASSWORD and EXEC_TOKEN in .env — both required
 docker compose up -d
 ```
 

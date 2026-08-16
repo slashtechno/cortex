@@ -1,5 +1,6 @@
 import { cp, rm } from "node:fs/promises";
 import { join } from "node:path";
+import { asSchema } from "ai";
 import { db } from "../db/client.ts";
 import { hashDirectory } from "./hash.ts";
 import { importSkillModule } from "./registry.ts";
@@ -19,6 +20,17 @@ export async function approveSkill(name: string): Promise<void> {
   const [dirHash, mod] = await Promise.all([hashDirectory(proposedDir), importSkillModule(proposedDir)]);
   const requiredSecrets = mod.REQUIRES?.secrets ?? [];
   requiredSecrets.forEach(assertNotReservedSecretKey);
+
+  // Runs each tool's inputSchema through the same conversion the run loop uses
+  // (ai's asSchema) so a schema that would crash a live session — e.g. a plain
+  // JSON Schema object instead of a Zod schema — is rejected here instead.
+  for (const t of mod.TOOLS) {
+    try {
+      asSchema(t.inputSchema);
+    } catch (e) {
+      throw new Error(`Skill "${name}" tool "${t.name}" has an invalid inputSchema: ${(e as Error).message}`);
+    }
+  }
 
   await cp(proposedDir, activeDir, { recursive: true });
   await rm(proposedDir, { recursive: true, force: true });

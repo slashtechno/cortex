@@ -24,32 +24,13 @@ ARCHITECTURE.md's "Storage" and "Agent loop" sections.
 
 **Adding a built-in tool**: write a `ToolDef` (`app/src/run/loop.ts`'s interface — `name`, `description`, `inputSchema`, `capability`, `execute`) and register it wherever tools are gathered for a run.
 
-**Skill anatomy**: a directory under `data/skills-proposed/<name>/`, needing at least `index.ts`:
+**Skill anatomy**: a directory under `data/skills-proposed/<name>/`, `index.ts` exporting `TOOLS` (and `REQUIRES.secrets` if needed) — see EXTENDING.md's "Anatomy" and "`index.ts`" sections for the shape and a worked example. `capability: null` means safe — available in every mode, no approval needed. A bucket name string means unsafe — unavailable in basic mode, gated per-call behind that approval bucket in ask mode, ungated (but still classifier-backstopped) in dangerous mode. See ARCHITECTURE.md's "Permissions" section for the exact pipeline.
 
-```ts
-// index.ts
-export const REQUIRES = { secrets: ["MY_API_KEY"] };
-
-export const TOOLS = [
-  {
-    name: "my_tool",
-    description: "One-liner + args description for the model.",
-    inputSchema: { type: "object", properties: { arg: { type: "string" } } },
-    capability: null, // null = safe, always available; a string = gated bucket
-    execute: async ({ arg }) => { /* ... */ },
-  },
-];
-```
-
-`capability: null` means safe — available in every mode, no approval needed. A bucket name string means unsafe — unavailable in basic mode, gated per-call behind that approval bucket in ask mode, ungated (but still classifier-backstopped) in dangerous mode. See ARCHITECTURE.md's "Permissions" section for the exact pipeline. Use `async` for I/O; nothing here needs an event-loop workaround the way Python's sync/async split did.
-
-**Skill guidance**: `SKILL.md` — plain markdown, read by the registry alongside `TOOLS`.
-
-**Secrets in skills**: declare in `REQUIRES = { secrets: ["KEY"] }`, fetch at call time via `getSecret("KEY")` (`app/src/skills/getSecret.ts`) — denied if the name wasn't declared, even if it exists in the vault. Never store a secret value in a variable that outlives the call, a file, or return it in a tool's result (results become durable `tool.result` events).
+**Secrets in skills**: declare in `REQUIRES = { secrets: ["KEY"] }`, fetch at call time via `getSecret("KEY")` — denied if the name wasn't declared, even if it exists in the vault (see EXTENDING.md). Never store a secret value in a variable that outlives the call, a file, or return it in a tool's result — results become durable `tool.result` events.
 
 **Per-session model/provider**: `PATCH /api/sessions/:id/settings`, not a global config write — only permitted while the session is `IDLE` or `FINISHED` (`app/src/db/sessions.ts`'s `updateSessionSettings`). Picking a model in one conversation never affects another.
 
-**Task/run distinction**: `sessions.trigger` (`chat | scheduled | heartbeat`) tags *why* a run started; it doesn't change the run shape — `startRun()` is the one entrypoint for all three, deliberately, so there's one code path to keep correct instead of three.
+**Task/run distinction**: `sessions.trigger` (`chat | scheduled | heartbeat`) tags *why* a run started, not *how* — see ARCHITECTURE.md's "Agent loop" for why `startRun()` is the one entrypoint for all three.
 
 ## Conversation model — multi-day, interruptible sessions
 
@@ -84,12 +65,14 @@ When a user points out a problem on N specific things, check every other instanc
 - Gated tool calls execute **serially** — at most one `WAITING_FOR_CONFIRMATION` per session. Don't build a UI or test assuming two pending approvals can coexist.
 - The risk classifier is a **backstop**, not a check on every `ask`-mode call — it only fires for `mode === "dangerous"` or the `browser` capability when real-browser mode is active. Re-derive this from `app/src/permissions/modes.ts`'s comment before changing it, not from memory.
 - `checkPermission` fails closed: any classifier error/timeout must resolve to "not allowed," never "allowed."
-- A corrupt/unrecognized session `mode` must degrade to the configured default, never to `dangerous`.
+- Session `mode` is enum-checked at the database layer (`schema.sql`'s `CHECK (mode IN ('basic','ask','dangerous'))`) — an invalid value fails the write outright rather than getting silently coerced to something looser. An unspecified mode at session creation falls back to `config.auth.default_mode`, then `'basic'` — never `'dangerous'`.
 - `RUNNING` with no live process on boot → reconciled to `ERROR`, never silently resumed (`run/recovery.ts`). `WAITING_FOR_CONFIRMATION` needs no boot-time reconciliation at all — if you find yourself adding one, something upstream is wrong.
 - Secret values must never enter model context or land in the `events` table — `getSecret()` is only reachable from already-approved skill code via `AsyncLocalStorage`, never model-callable.
 - `exec` never mounts `data/` — nothing that lives there (vault, `auth.json`, the SQLite DB) is reachable from agent-directed shell. Don't add a mount that changes this without revisiting the "no egress guard" trade-off in ARCHITECTURE.md.
 - Skill integrity is checked against a **freshly recomputed** hash at both approve time and load time — never trust a hash value passed in or recorded earlier in the same flow.
+- `streamText()` is called with no `system` message anywhere in `run/loop.ts` — there is currently no system prompt at all. `SKILL.md` is likewise never read by name from `app/src`; it only reaches the `/skills` review UI's generic directory listing, for a human, not the model.
 - `Bun.serve`'s default `idleTimeout` (10s) kills long-lived SSE connections the moment they go quiet between events — both `app` and `exec`'s servers set `idleTimeout: 0` deliberately; don't remove it.
 - Cookies are `HttpOnly` + `SameSite=Lax`. In production `web` (Caddy) proxies `/api/*` to `app` same-origin, so this is transparent. In dev, `web`'s Vite server talks to `app` directly and really is cross-origin — every `fetch`/`hc()` call still needs `credentials: "include"` there or the session cookie won't be sent.
 - All backend routes live under `/api/*` (`app/src/index.ts`), specifically so Caddy can route by prefix without colliding with same-named frontend SPA routes (`/skills`, `/vault`). Adding a new top-level route means it's reachable at `/api/<name>`, not `/<name>` — the frontend client already accounts for this (`web/app/lib/api.ts`'s `.api` unwrap), but a raw `fetch()` or test script hitting the route directly needs the prefix.
 - `clientIp()` (`app/src/auth/middleware.ts`) trusts `X-Forwarded-For` only when `CORTEX_TRUST_PROXY=1` is set — don't set it in a deployment without a real, trusted reverse proxy in front of `app`, or an attacker can spoof the header per-request and dodge the login rate limiter entirely.
+- Real-browser mode's `cdpTarget()` (`app/src/browser/agentBrowser.ts`) has to DNS-resolve `real_browser.cdp_host` to a bare IP before connecting — Chrome/Chromium's CDP HTTP endpoint rejects any request whose `Host` header isn't `localhost` or a literal IP, which a hostname like `host.docker.internal` isn't.

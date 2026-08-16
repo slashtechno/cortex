@@ -2,7 +2,7 @@
 // skill-authored, and MCP — so routes/chat.ts, the scheduler, and heartbeat share one list.
 import type { ToolDef } from "../run/loop.ts";
 import { workspaceTools } from "./workspace.ts";
-import { proposeSkillTool } from "./proposeSkill.ts";
+import { proposeSkillTool, readSkillGuideTool } from "./proposeSkill.ts";
 import { browserTools } from "./browser.ts";
 import { processTools } from "./processes.ts";
 import { scheduleTaskTool } from "./scheduleTask.ts";
@@ -19,6 +19,7 @@ export function builtinTools(): ToolDef[] {
   return [
     ...workspaceTools,
     proposeSkillTool,
+    readSkillGuideTool,
     ...browserTools,
     ...processTools,
     scheduleTaskTool,
