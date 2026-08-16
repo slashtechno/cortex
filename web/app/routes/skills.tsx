@@ -72,6 +72,17 @@ export default function Skills() {
     await refresh();
   }
 
+  async function deleteSkill(name: string) {
+    if (!window.confirm(`Permanently delete "${name}"? This can't be undone.`)) return;
+    const res = await api.skills[":name"].$delete({ param: { name } });
+    if (!res.ok) {
+      alert(((await res.json()) as { error?: string }).error ?? "delete failed");
+      return;
+    }
+    if (openName === name) setOpenFiles(null);
+    await refresh();
+  }
+
   async function deactivate(name: string) {
     const res = await api.skills[":name"].deactivate.$post({ param: { name } });
     if (!res.ok) alert(((await res.json()) as { error?: string }).error ?? "deactivate failed");
@@ -168,9 +179,14 @@ export default function Skills() {
                     </Button>
                   )}
                   {s.status === "deactivated" && (
-                    <Button size="sm" onClick={() => reactivate(s.name)}>
-                      Reactivate
-                    </Button>
+                    <>
+                      <Button size="sm" onClick={() => reactivate(s.name)}>
+                        Reactivate
+                      </Button>
+                      <Button size="sm" variant="destructive" onClick={() => deleteSkill(s.name)}>
+                        Delete
+                      </Button>
+                    </>
                   )}
                 </div>
               </TD>
@@ -185,7 +201,8 @@ export default function Skills() {
             <div className="mb-2 flex items-center justify-between">
               <h3 className="font-semibold">{openName}</h3>
               <div className="flex gap-2">
-                {skills.find((s) => s.name === openName)?.status === "proposed" && !editing && (
+                {["proposed", "deactivated"].includes(skills.find((s) => s.name === openName)?.status ?? "") &&
+                  !editing && (
                   <Button size="sm" variant="outline" onClick={() => setEditing(true)}>
                     Edit
                   </Button>

@@ -2,14 +2,17 @@ import { createSession } from "../db/sessions.ts";
 import { appendEvent } from "../db/events.ts";
 import { startRun } from "../run/startRun.ts";
 import { loadConfig } from "../config/load.ts";
-import { listDueJobs, markRun, type Job } from "./jobs.ts";
+import { listDueJobs, markRun, getJob, type Job } from "./jobs.ts";
 import type { ToolDef, PermissionCheck } from "../run/loop.ts";
 
 // Fires the SAME startRun() chat uses, tagged trigger:"scheduled" — one run
 // shape, not a separate scheduled-run code path (named DRY requirement).
 type ToolSource = ToolDef[] | ((mode: "basic" | "ask" | "dangerous") => Promise<ToolDef[]>);
 
-async function runJob(job: Job, opts: { tools: ToolSource; checkPermission?: PermissionCheck }) {
+async function runJob(
+  job: Job,
+  opts: { tools: ToolSource; checkPermission?: PermissionCheck }
+): Promise<{ sessionId: string; done: Promise<void> }> {
   const cfg = await loadConfig();
   const provider = job.provider ?? cfg.model?.provider ?? "ollama-cloud";
   const model = job.model ?? cfg.model?.name ?? "deepseek-v4-flash";
@@ -20,17 +23,33 @@ async function runJob(job: Job, opts: { tools: ToolSource; checkPermission?: Per
   appendEvent(session.id, { type: "user.message", text: job.goal });
   markRun(job.id);
   const tools = typeof opts.tools === "function" ? await opts.tools(mode) : opts.tools;
-  await startRun(session.id, { tools, checkPermission: opts.checkPermission });
+  const done = startRun(session.id, { tools, checkPermission: opts.checkPermission });
+  return { sessionId: session.id, done };
 }
 
 export async function runDueJobs(opts: { tools: ToolSource; checkPermission?: PermissionCheck }): Promise<string[]> {
   const due = listDueJobs();
-  const ranSessionIds: string[] = [];
+  const ranJobIds: string[] = [];
   for (const job of due) {
-    await runJob(job, opts);
-    ranSessionIds.push(job.id);
+    const { done } = await runJob(job, opts);
+    await done;
+    ranJobIds.push(job.id);
   }
-  return ranSessionIds;
+  return ranJobIds;
+}
+
+// Manual "run now" trigger — same startRun() as the tick and chat, but fire-and-forget:
+// the caller gets the session id back immediately and follows the run via SSE, instead
+// of the HTTP request blocking for the whole run like the tick's sequential await does.
+export async function triggerJob(
+  id: string,
+  opts: { tools: ToolSource; checkPermission?: PermissionCheck }
+): Promise<string> {
+  const job = getJob(id);
+  if (!job) throw new Error(`Unknown job "${id}"`);
+  const { sessionId, done } = await runJob(job, opts);
+  done.catch((err) => console.error("job run error:", err));
+  return sessionId;
 }
 
 let tickHandle: ReturnType<typeof setInterval> | null = null;

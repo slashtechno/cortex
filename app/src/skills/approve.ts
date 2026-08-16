@@ -1,5 +1,5 @@
-import { cp, rm } from "node:fs/promises";
-import { join } from "node:path";
+import { cp, mkdir, rm, writeFile } from "node:fs/promises";
+import { dirname, join, relative } from "node:path";
 import { asSchema } from "ai";
 import { db } from "../db/client.ts";
 import { hashDirectory } from "./hash.ts";
@@ -64,6 +64,40 @@ export async function deactivateSkill(name: string): Promise<void> {
   assertSafeSkillName(name);
   const result = db.query("UPDATE skills SET status='deactivated' WHERE name = ? AND status = 'approved'").run(name);
   if (result.changes === 0) throw new Error(`Skill "${name}" is not approved`);
+}
+
+// Deactivated skills aren't loaded (loadAllApprovedSkills only selects status='approved'),
+// so hand-editing one in place can't reach a live run — same "review before it's live"
+// reasoning that gates edits to proposed skills. Full replace, not a patch, matching
+// editPendingSkill. Recomputes dir_hash so a later reactivateSkill's integrity check
+// verifies against the new content, not what was approved originally.
+export async function editDeactivatedSkill(name: string, files: Record<string, string>): Promise<void> {
+  assertSafeSkillName(name);
+  const row = db.query<{ status: string }, [string]>("SELECT status FROM skills WHERE name = ?").get(name);
+  if (!row || row.status !== "deactivated") throw new Error(`Skill "${name}" is not deactivated`);
+
+  const dir = join(ACTIVE_DIR, name);
+  await rm(dir, { recursive: true, force: true });
+  for (const [relPath, content] of Object.entries(files)) {
+    const full = join(dir, relPath);
+    if (relative(dir, full).startsWith("..")) {
+      throw new Error(`Invalid file path in skill: ${JSON.stringify(relPath)}`);
+    }
+    await mkdir(dirname(full), { recursive: true });
+    await writeFile(full, content, "utf-8");
+  }
+  const dirHash = await hashDirectory(dir);
+  db.query("UPDATE skills SET dir_hash=? WHERE name=?").run(dirHash, name);
+}
+
+// Permanent delete, only for skills already taken off the load path — deactivate first
+// is the confirmation step, same as reject/delete is proposed-only. No history kept,
+// matching deletePendingSkill's reasoning.
+export async function deleteDeactivatedSkill(name: string): Promise<void> {
+  assertSafeSkillName(name);
+  const result = db.query("DELETE FROM skills WHERE name = ? AND status = 'deactivated'").run(name);
+  if (result.changes === 0) throw new Error(`Skill "${name}" is not deactivated`);
+  await rm(join(ACTIVE_DIR, name), { recursive: true, force: true });
 }
 
 // Re-verifies the on-disk hash rather than trusting the one recorded at approval —

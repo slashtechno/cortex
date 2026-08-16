@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useNavigate } from "react-router";
 import { api } from "../lib/api.ts";
 import { PageShell, PageTitle } from "../components/PageShell.tsx";
 import { Table, THead, TBody, TR, TH, TD } from "../components/ui/table.tsx";
@@ -17,6 +18,7 @@ interface Job {
 }
 
 export default function Schedule() {
+  const navigate = useNavigate();
   const [jobs, setJobs] = useState<Job[]>([]);
   const [name, setName] = useState("");
   const [cron, setCron] = useState("0 8 * * *");
@@ -75,6 +77,16 @@ export default function Schedule() {
     await refresh();
   }
 
+  async function runNow(id: string) {
+    const res = await api.jobs[":id"].run.$post({ param: { id } });
+    if (!res.ok) {
+      alert(((await res.json()) as { error?: string }).error ?? "failed to run job");
+      return;
+    }
+    const { sessionId } = (await res.json()) as { sessionId: string };
+    navigate(`/?session=${sessionId}`);
+  }
+
   return (
     <PageShell wide>
       <PageTitle>Schedule</PageTitle>
@@ -123,6 +135,9 @@ export default function Schedule() {
               </TD>
               <TD>
                 <div className="flex gap-2">
+                  <Button size="sm" variant="outline" onClick={() => runNow(j.id)}>
+                    Run now
+                  </Button>
                   <Button size="sm" variant="outline" onClick={() => startEdit(j)}>
                     Edit
                   </Button>

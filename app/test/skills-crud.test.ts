@@ -6,9 +6,14 @@ import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 const { proposeSkill, editPendingSkill } = await import("../src/skills/propose.ts");
-const { approveSkill, deletePendingSkill, deactivateSkill, reactivateSkill } = await import(
-  "../src/skills/approve.ts"
-);
+const {
+  approveSkill,
+  deletePendingSkill,
+  deactivateSkill,
+  reactivateSkill,
+  editDeactivatedSkill,
+  deleteDeactivatedSkill,
+} = await import("../src/skills/approve.ts");
 const { listSkills } = await import("../src/skills/list.ts");
 const { loadSkill } = await import("../src/skills/registry.ts");
 
@@ -62,4 +67,43 @@ test("reactivateSkill fails closed if the on-disk skill was hand-edited while de
 
   await writeFile(join(process.env.CORTEX_SKILLS_ACTIVE_DIR!, "crud-tamper", "index.ts"), MINIMAL_INDEX_TS + "\n// tampered");
   await expect(reactivateSkill("crud-tamper")).rejects.toThrow(/integrity check/);
+});
+
+test("editDeactivatedSkill replaces a deactivated skill's files and updates its hash so reactivate accepts it", async () => {
+  await proposeSkill("crud-edit-deactivated", { "index.ts": MINIMAL_INDEX_TS, "extra.txt": "will be dropped" });
+  await approveSkill("crud-edit-deactivated");
+  await deactivateSkill("crud-edit-deactivated");
+
+  await editDeactivatedSkill("crud-edit-deactivated", { "index.ts": MINIMAL_INDEX_TS });
+
+  const { readSkillFiles } = await import("../src/skills/readFiles.ts");
+  const files = await readSkillFiles("crud-edit-deactivated", "approved");
+  expect(Object.keys(files)).toEqual(["index.ts"]);
+
+  await reactivateSkill("crud-edit-deactivated");
+  expect(listSkills().find((s) => s.name === "crud-edit-deactivated")?.status).toBe("approved");
+});
+
+test("editDeactivatedSkill refuses to edit a skill that isn't deactivated", async () => {
+  await proposeSkill("crud-edit-active", { "index.ts": MINIMAL_INDEX_TS });
+  await approveSkill("crud-edit-active");
+  await expect(editDeactivatedSkill("crud-edit-active", { "index.ts": MINIMAL_INDEX_TS })).rejects.toThrow(
+    /not deactivated/
+  );
+});
+
+test("deleteDeactivatedSkill permanently removes a deactivated skill", async () => {
+  await proposeSkill("crud-delete-deactivated", { "index.ts": MINIMAL_INDEX_TS });
+  await approveSkill("crud-delete-deactivated");
+  await deactivateSkill("crud-delete-deactivated");
+
+  await deleteDeactivatedSkill("crud-delete-deactivated");
+  expect(listSkills().find((s) => s.name === "crud-delete-deactivated")).toBeUndefined();
+  await expect(loadSkill("crud-delete-deactivated")).rejects.toThrow();
+});
+
+test("deleteDeactivatedSkill refuses to delete a skill that isn't deactivated", async () => {
+  await proposeSkill("crud-delete-active", { "index.ts": MINIMAL_INDEX_TS });
+  await approveSkill("crud-delete-active");
+  await expect(deleteDeactivatedSkill("crud-delete-active")).rejects.toThrow(/not deactivated/);
 });

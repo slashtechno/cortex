@@ -1,6 +1,9 @@
 import { Hono } from "hono";
 import { z } from "zod";
 import { createJob, listJobs, updateJob, deleteJob } from "../scheduler/jobs.ts";
+import { triggerJob } from "../scheduler/tick.ts";
+import { assembleTools, filterToolsForMode } from "../tools/index.ts";
+import { checkPermission } from "../permissions/modes.ts";
 import { jsonBody } from "./validate.ts";
 
 const createJobSchema = z.object({
@@ -45,4 +48,18 @@ export const schedulerRoutes = new Hono()
   .delete("/jobs/:id", (c) => {
     deleteJob(c.req.param("id"));
     return c.json({ ok: true });
+  })
+  // Runs the job immediately, outside its cron schedule — same startRun() the
+  // tick uses. Returns the new session id right away; the run itself streams
+  // over SSE like any other session.
+  .post("/jobs/:id/run", async (c) => {
+    try {
+      const sessionId = await triggerJob(c.req.param("id"), {
+        tools: async (mode) => filterToolsForMode((await assembleTools()).tools, mode),
+        checkPermission,
+      });
+      return c.json({ sessionId }, 202);
+    } catch (err) {
+      return c.json({ error: err instanceof Error ? err.message : String(err) }, 400);
+    }
   });

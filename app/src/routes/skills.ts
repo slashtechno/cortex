@@ -4,7 +4,15 @@ import { z } from "zod";
 import { listSkills } from "../skills/list.ts";
 import { readSkillFiles } from "../skills/readFiles.ts";
 import { editPendingSkill } from "../skills/propose.ts";
-import { approveSkill, deletePendingSkill, deactivateSkill, reactivateSkill } from "../skills/approve.ts";
+import {
+  approveSkill,
+  deletePendingSkill,
+  deactivateSkill,
+  reactivateSkill,
+  editDeactivatedSkill,
+  deleteDeactivatedSkill,
+} from "../skills/approve.ts";
+import { db } from "../db/client.ts";
 import { jsonBody } from "./validate.ts";
 
 const editFilesSchema = z.object({ files: z.record(z.string(), z.string()) });
@@ -29,13 +37,16 @@ export const skillsRoutes = new Hono()
       }
     }
   )
-  // Edit a pending proposal's files before approving — full replace of the
-  // proposed directory (see editPendingSkill's docstring). Proposed-only,
-  // enforced inside editPendingSkill itself.
+  // Edit a skill's files — proposed (before approval) or deactivated (taken off the
+  // load path already). Never approved: an approved skill's hash is what the
+  // integrity check trusts, so editing it live would need re-approval anyway.
   .put("/skills/:name/files", jsonBody(editFilesSchema), async (c) => {
+    const name = c.req.param("name");
     const body = c.req.valid("json");
+    const row = db.query<{ status: string }, [string]>("SELECT status FROM skills WHERE name = ?").get(name);
     try {
-      await editPendingSkill(c.req.param("name"), body.files);
+      if (row?.status === "deactivated") await editDeactivatedSkill(name, body.files);
+      else await editPendingSkill(name, body.files);
       return c.json({ edited: true });
     } catch (err) {
       return c.json({ error: err instanceof Error ? err.message : String(err) }, 400);
@@ -49,9 +60,14 @@ export const skillsRoutes = new Hono()
       return c.json({ error: err instanceof Error ? err.message : String(err) }, 400);
     }
   })
+  // Rejects a pending proposal, or permanently deletes a skill already deactivated —
+  // an approved skill has to be deactivated first (see deleteDeactivatedSkill).
   .delete("/skills/:name", async (c) => {
+    const name = c.req.param("name");
+    const row = db.query<{ status: string }, [string]>("SELECT status FROM skills WHERE name = ?").get(name);
     try {
-      await deletePendingSkill(c.req.param("name"));
+      if (row?.status === "deactivated") await deleteDeactivatedSkill(name);
+      else await deletePendingSkill(name);
       return c.json({ deleted: true });
     } catch (err) {
       return c.json({ error: err instanceof Error ? err.message : String(err) }, 400);

@@ -4,7 +4,7 @@
 import { expect, test } from "bun:test";
 
 const { createJob, listDueJobs, getJob, updateJob, deleteJob } = await import("../src/scheduler/jobs.ts");
-const { runDueJobs } = await import("../src/scheduler/tick.ts");
+const { runDueJobs, triggerJob } = await import("../src/scheduler/tick.ts");
 const { listSessions } = await import("../src/db/sessions.ts");
 const { db } = await import("../src/db/client.ts");
 
@@ -36,6 +36,33 @@ test(
   },
   30_000
 );
+
+test(
+  "triggerJob runs a job immediately regardless of its cron schedule, without blocking on the run",
+  async () => {
+    const job = createJob({ name: "run-now-job", cron: "0 8 * * *", goal: "Reply with exactly: run now works" });
+    expect(listDueJobs().some((j) => j.id === job.id)).toBe(false); // not due yet — triggerJob ignores that
+
+    const before = Date.now();
+    const sessionId = await triggerJob(job.id, { tools: [] });
+    expect(Date.now() - before).toBeLessThan(2_000); // returns right away, doesn't wait for the run to finish
+
+    const afterTrigger = getJob(job.id)!;
+    expect(afterTrigger.lastRunAt).not.toBeNull();
+
+    const { getSession } = await import("../src/db/sessions.ts");
+    for (let i = 0; i < 60 && getSession(sessionId)?.status !== "FINISHED"; i++) {
+      await new Promise((r) => setTimeout(r, 500));
+    }
+    expect(getSession(sessionId)?.status).toBe("FINISHED");
+    expect(getSession(sessionId)?.trigger).toBe("scheduled");
+  },
+  30_000
+);
+
+test("triggerJob throws for an unknown job id", async () => {
+  await expect(triggerJob("does-not-exist", { tools: [] })).rejects.toThrow(/Unknown job/);
+});
 
 test("updateJob edits name/goal without touching cron-derived next_run_at", () => {
   const job = createJob({ name: "old-name", cron: "0 8 * * *", goal: "old goal" });
