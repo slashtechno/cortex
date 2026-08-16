@@ -5,13 +5,16 @@ import { runForeground, runDetached, kill } from "./run.ts";
 
 // Narrow RPC surface: submit a command, get output back (streamed). This is
 // the ONLY thing app talks to in this container. Root, unrestricted network,
-// zero DATA secrets in env — see claude-plans/wise-napping-island.md for why
-// that trade is accepted (nothing valuable in this box to steal). EXEC_TOKEN
-// below is not that kind of secret: stealing it doesn't expose any data,
-// it just lets its holder call an RPC that's already unauthenticated by
-// design intent — it exists to stop anything OTHER than `app` on the same
-// docker network (or this port getting published by mistake) from directing
+// no secrets baked into this process's own env — see claude-plans/wise-napping-island.md
+// for why that trade is accepted. EXEC_TOKEN below is not a data secret: stealing it
+// doesn't expose any data, it just lets its holder call an RPC that's already
+// unauthenticated by design intent — it exists to stop anything OTHER than `app` on the
+// same docker network (or this port getting published by mistake) from directing
 // arbitrary command execution here.
+//
+// /run and /spawn's optional `env` IS a real secret pathway (app/src/vault/execEnv.ts) —
+// forwarded per-call, never written here, so a shell command that runs `env`/`printenv`
+// is the actual exposure, not this file. See execEnv.ts and vault.tsx for the trade.
 const EXEC_TOKEN = process.env.EXEC_TOKEN;
 if (!EXEC_TOKEN) {
   throw new Error(
@@ -38,7 +41,7 @@ app.use("/*", async (c, next) => {
 });
 
 app.post("/run", async (c) => {
-  const { command, cwd } = await c.req.json<{ command: string[]; cwd?: string }>();
+  const { command, cwd, env } = await c.req.json<{ command: string[]; cwd?: string; env?: Record<string, string> }>();
   if (!Array.isArray(command) || command.length === 0) {
     return c.json({ error: "command must be a non-empty array" }, 400);
   }
@@ -51,7 +54,7 @@ app.post("/run", async (c) => {
 
   return streamSSE(c, async (stream) => {
     try {
-      for await (const chunk of runForeground({ command, cwd }, controller.signal)) {
+      for await (const chunk of runForeground({ command, cwd, env }, controller.signal)) {
         await stream.writeSSE({
           event: "exitCode" in chunk ? "exit" : chunk.stream,
           data: JSON.stringify(chunk),
@@ -68,8 +71,11 @@ app.post("/run", async (c) => {
 
 // Outlive-the-turn primitive: returns immediately, process keeps running.
 app.post("/spawn", async (c) => {
-  const { command, cwd } = await c.req.json<{ command: string[]; cwd?: string }>();
-  const handle = runDetached({ command, cwd });
+  const { command, cwd, env } = await c.req.json<{ command: string[]; cwd?: string; env?: Record<string, string> }>();
+  if (!Array.isArray(command) || command.length === 0) {
+    return c.json({ error: "command must be a non-empty array" }, 400);
+  }
+  const handle = runDetached({ command, cwd, env });
   return c.json(handle);
 });
 

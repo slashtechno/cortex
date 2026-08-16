@@ -6,6 +6,7 @@ import { currentSessionId } from "../run/context.ts";
 import { spawnInExec, killInExec } from "../execRpc/client.ts";
 import { recordProcess, listProcesses, markProcessEnded } from "../db/processes.ts";
 import { appendEvent } from "../db/events.ts";
+import { resolveExecEnv } from "../vault/execEnv.ts";
 
 const spawnSchema = z.object({ command: z.string() });
 const killSchema = z.object({ id: z.string() });
@@ -22,7 +23,7 @@ export const processTools: ToolDef[] = [
     execute: async (args: unknown) => {
       const { command } = spawnSchema.parse(args);
       const sessionId = currentSessionId();
-      const handle = await spawnInExec(["/bin/sh", "-c", command], { cwd: "/workspace" });
+      const handle = await spawnInExec(["/bin/sh", "-c", command], { cwd: "/workspace", env: await resolveExecEnv() });
       recordProcess(sessionId, handle.id, handle.pid, command);
       appendEvent(sessionId, { type: "process.spawned", processId: handle.id, pid: handle.pid, command });
       return { id: handle.id, pid: handle.pid, status: "started" };

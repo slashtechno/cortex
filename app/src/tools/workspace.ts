@@ -12,6 +12,7 @@ import { resolve, relative, join } from "node:path";
 import type { ToolDef } from "../run/loop.ts";
 import { runInExec } from "../execRpc/client.ts";
 import { currentAbortSignal } from "../run/context.ts";
+import { resolveExecEnv } from "../vault/execEnv.ts";
 
 // Exported so other readers of this directory (sessionFiles.ts, attachments/pdf.ts) share
 // one root instead of each redeclaring the same env-var-with-default.
@@ -26,18 +27,6 @@ export function resolveInWorkspace(path: string): string {
     throw new Error(`Path "${path}" escapes the workspace`);
   }
   return full;
-}
-
-async function runShellInExec(command: string): Promise<{ stdout: string; stderr: string; exitCode: number }> {
-  let stdout = "";
-  let stderr = "";
-  let exitCode = 0;
-  for await (const chunk of runInExec(["/bin/sh", "-c", command], { cwd: "/workspace" })) {
-    if ("exitCode" in chunk) exitCode = chunk.exitCode;
-    else if (chunk.stream === "stdout") stdout += chunk.chunk;
-    else stderr += chunk.chunk;
-  }
-  return { stdout, stderr, exitCode };
 }
 
 const readSchema = z.object({ path: z.string() });
@@ -119,9 +108,11 @@ export const workspaceTools: ToolDef[] = [
     description:
       "Run a shell command in an isolated container. cwd is the same directory workspace_read/write/list " +
       "see (NOT session files) — write output there directly, not to /tmp, or workspace_read won't find it. " +
-      "node is available; python3 and common CLI tools (e.g. xxd) are not — check with `which` first. Has " +
-      "network access, no secrets. To operate on an uploaded/session file, session_files_export it in here " +
-      "first. Args: command (string), timeout (number, seconds, optional, default 60).",
+      "node is available; check with `which` before assuming any other tool is. Has network access. Any exec " +
+      "env vars configured in Vault are set for this command — use list_exec_env to see names (never run " +
+      "`env`/`printenv` to check, since that prints values into this session's log). To operate on an " +
+      "uploaded/session file, session_files_export it in here first. " +
+      "Args: command (string), timeout (number, seconds, optional, default 60).",
     inputSchema: execSchema,
     capability: "workspace_exec",
     execute: async (args: unknown) => {
@@ -141,6 +132,7 @@ export const workspaceTools: ToolDef[] = [
         for await (const chunk of runInExec(["/bin/sh", "-c", command], {
           cwd: "/workspace",
           signal: controller.signal,
+          env: await resolveExecEnv(),
         })) {
           if ("exitCode" in chunk) exitCode = chunk.exitCode;
           else if (chunk.stream === "stdout") stdout += chunk.chunk;
@@ -158,5 +150,3 @@ export const workspaceTools: ToolDef[] = [
     },
   },
 ];
-
-export { runShellInExec };

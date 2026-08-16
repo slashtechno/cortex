@@ -31,12 +31,12 @@ export interface ExecExit {
 // process kill on its side.
 export async function* runInExec(
   command: string[],
-  opts: { cwd?: string; signal?: AbortSignal } = {}
+  opts: { cwd?: string; signal?: AbortSignal; env?: Record<string, string> } = {}
 ): AsyncGenerator<ExecChunk | ExecExit> {
   const res = await fetch(`${execUrl()}/run`, {
     method: "POST",
     headers: { "Content-Type": "application/json", ...authHeader() },
-    body: JSON.stringify({ command, cwd: opts.cwd }),
+    body: JSON.stringify({ command, cwd: opts.cwd, env: opts.env }),
     signal: opts.signal,
   });
   if (!res.ok || !res.body) {
@@ -62,12 +62,12 @@ export async function* runInExec(
 
 export async function spawnInExec(
   command: string[],
-  opts: { cwd?: string } = {}
+  opts: { cwd?: string; env?: Record<string, string> } = {}
 ): Promise<{ id: string; pid: number }> {
   const res = await fetch(`${execUrl()}/spawn`, {
     method: "POST",
     headers: { "Content-Type": "application/json", ...authHeader() },
-    body: JSON.stringify({ command, cwd: opts.cwd }),
+    body: JSON.stringify({ command, cwd: opts.cwd, env: opts.env }),
   });
   if (!res.ok) throw new Error(`exec spawn failed: ${res.status}`);
   return res.json();

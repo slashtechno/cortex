@@ -78,6 +78,13 @@ test("getSecret() denies a secret the skill didn't declare in REQUIRES.secrets",
   await expect(badTool.execute({})).rejects.toThrow(/did not declare/);
 });
 
+test("assertNotReservedSecretKey rejects exec_env: and mcp_oauth_state: prefixes", async () => {
+  const { assertNotReservedSecretKey } = await import("../src/skills/getSecret.ts");
+  expect(() => assertNotReservedSecretKey("exec_env:GITHUB_TOKEN")).toThrow(/reserved/);
+  expect(() => assertNotReservedSecretKey("mcp_oauth_state:github")).toThrow(/reserved/);
+  expect(() => assertNotReservedSecretKey("GITHUB_TOKEN")).not.toThrow();
+});
+
 test("loadAllApprovedSkills aggregates tools across every approved skill", async () => {
   const all = await loadAllApprovedSkills();
   expect(all.length).toBeGreaterThan(0);

@@ -177,3 +177,24 @@ test("vault: set a secret, list keys, never leak the value over GET", async () =
   const missingRes = await authedFetch("/api/vault/TEST_KEY_FROM_ROUTE", { method: "DELETE" });
   expect(missingRes.status).toBe(404);
 });
+
+test("exec-env: set/list/delete via its own route, and /api/vault never lists an exec_env: key", async () => {
+  const setRes = await authedFetch("/api/exec-env", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ key: "TEST_EXEC_VAR", value: "some-value" }),
+  });
+  expect(setRes.status).toBe(200);
+
+  const execKeys = await (await authedFetch("/api/exec-env")).json();
+  expect(execKeys.keys).toContain("TEST_EXEC_VAR");
+
+  const vaultKeys = await (await authedFetch("/api/vault")).json();
+  expect(vaultKeys.keys).not.toContain("exec_env:TEST_EXEC_VAR");
+  expect(vaultKeys.keys).not.toContain("TEST_EXEC_VAR");
+
+  const deleteRes = await authedFetch("/api/exec-env/TEST_EXEC_VAR", { method: "DELETE" });
+  expect(deleteRes.status).toBe(200);
+  const afterDelete = await (await authedFetch("/api/exec-env")).json();
+  expect(afterDelete.keys).not.toContain("TEST_EXEC_VAR");
+});

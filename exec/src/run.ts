@@ -5,6 +5,9 @@ export interface RunOptions {
   command: string[];
   cwd?: string;
   detach?: boolean; // true = the outlive-the-turn primitive; returns immediately
+  // Extra env vars merged over this process's own — how app forwards exec-env-vars
+  // (see app/src/vault/execEnv.ts) per call, never baked into the container itself.
+  env?: Record<string, string>;
 }
 
 export interface RunHandle {
@@ -24,6 +27,7 @@ export async function* runForeground(
     cwd: opts.cwd ?? "/workspace",
     stdout: "pipe",
     stderr: "pipe",
+    env: opts.env ? { ...process.env, ...opts.env } : undefined,
   });
 
   const onAbort = () => proc.kill();
@@ -72,6 +76,7 @@ export function runDetached(opts: RunOptions): RunHandle {
     cwd: opts.cwd ?? "/workspace",
     stdout: "ignore",
     stderr: "ignore",
+    env: opts.env ? { ...process.env, ...opts.env } : undefined,
   });
   register(id, proc);
   proc.exited.then(() => unregister(id));

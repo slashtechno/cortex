@@ -12,6 +12,7 @@ import { settingsRoutes } from "./routes/settings.ts";
 import { skillsRoutes } from "./routes/skills.ts";
 import { schedulerRoutes } from "./routes/scheduler.ts";
 import { vaultRoutes } from "./routes/vault.ts";
+import { execEnvRoutes } from "./routes/execEnv.ts";
 import { mcpRoutes } from "./routes/mcp.ts";
 import { toolsRoutes } from "./routes/tools.ts";
 import { browserWsRoutes } from "./routes/browserWs.ts";
@@ -68,6 +69,7 @@ const api = new Hono()
   .route("/", skillsRoutes)
   .route("/", schedulerRoutes)
   .route("/", vaultRoutes)
+  .route("/", execEnvRoutes)
   .route("/", mcpRoutes)
   .route("/", toolsRoutes)
   .route("/", browserWsRoutes);

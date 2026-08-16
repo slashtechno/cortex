@@ -28,8 +28,13 @@ Everything else (LLM API key, model, scheduler jobs) is set from the web UI afte
 - **Settings → mode**: per-session basic/ask/dangerous (see README.md's mode table)
 - **Settings → providers**: available model providers
 - **Vault**: stored secrets (each provider's own API key — `LLM_API_KEY` by default for Ollama Cloud, see Settings → Providers for others — plus anything a skill later requests) — key names only are ever shown; values never round-trip back to the browser
+- **Vault → Exec env vars**: separate from the above — forwarded into every `workspace_exec`/`spawn_process` shell call, so use only for low-value credentials (e.g. a scopeless GitHub PAT for rate-limit relief)
 - **Skills**: review/approve/reject proposed skills
 - **Schedule**: cron jobs
+
+## GitHub access (MCP)
+
+For browsing repos/issues/PRs without hitting GitHub's 60/hr unauthenticated rate limit: connect GitHub's remote MCP server rather than adding a token — MCP → add server, URL `https://api.githubcopilot.com/mcp/readonly` (the `/readonly` suffix restricts every exposed tool to read access, no PR/issue write tools reachable regardless of token scope), auth mode `oauth`. Connecting walks through GitHub's normal OAuth consent; the resulting token is stored the same way any other MCP server's OAuth state is (Vault, `mcp_oauth_state:` prefix), never in Exec env vars.
 
 ## `config.toml` (advanced)
 

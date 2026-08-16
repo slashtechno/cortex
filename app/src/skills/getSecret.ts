@@ -5,7 +5,7 @@ import { getVaultSecret } from "../vault/vault.ts";
 // state), not by named secrets a human pastes in via Settings → Vault. Without
 // this guard, a skill could declare one as a required secret and getSecret()
 // would hand it a live token blob, since it only checks "did the skill declare it".
-const RESERVED_SECRET_PREFIXES = ["mcp_oauth_state:"];
+const RESERVED_SECRET_PREFIXES = ["mcp_oauth_state:", "exec_env:"];
 
 export function assertNotReservedSecretKey(key: string): void {
   const prefix = RESERVED_SECRET_PREFIXES.find((p) => key.startsWith(p));

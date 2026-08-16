@@ -10,12 +10,16 @@
 # 3-container design
 # network-isolated its exec-equivalent (`sandbox`) because it held nothing
 # but ran adversary-directed shell — cutting its route out was the actual
-# safeguard. This design instead keeps DATA secrets entirely out of `exec`
-# (no vault, no API keys — see Dockerfile.exec), which is what makes it safe
-# to give `exec` full, ordinary internet access for apt/npm/pip. Accepted
-# trade, with a named tripwire: the moment any DATA secret needs to enter
-# `exec`, this network posture has to be revisited. EXEC_TOKEN below is the
-# one exception, and isn't that kind of secret — see exec/src/index.ts.
+# safeguard. This design instead keeps `exec` free of secrets baked into the
+# container itself (no vault mount, nothing in this file's env besides
+# EXEC_TOKEN), which is what makes it safe to give `exec` full, ordinary
+# internet access for apt/npm/pip. EXEC_TOKEN below isn't a data secret —
+# see exec/src/index.ts.
+#
+# Exec env vars (Vault UI, app/src/vault/execEnv.ts) ARE data secrets forwarded into
+# this container, deliberately, per workspace_exec/spawn_process call — the accepted
+# trade named above, exercised: use only for low-value credentials, since any shell
+# command here can read and exfiltrate them (no egress guard).
 name: cortex-ts
 
 volumes:
@@ -66,8 +70,9 @@ services:
       # Same value as `app`'s, via compose's own ${VAR} substitution from the
       # root .env — NOT the bind-mount app uses, which would also hand this
       # container the vault password and login override. This is the one
-      # exception to "zero secrets in exec": see exec/src/index.ts for why
-      # it isn't that kind of secret.
+      # secret baked into this container's own env at boot; exec env vars
+      # (see the header comment above) are a separate, per-call mechanism,
+      # not set here — see exec/src/index.ts for why EXEC_TOKEN isn't a data secret.
       EXEC_TOKEN: ${EXEC_TOKEN:?set EXEC_TOKEN in .env — e.g. openssl rand -hex 32}
     restart: unless-stopped
 

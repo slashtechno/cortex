@@ -1,16 +1,22 @@
 # syntax=docker/dockerfile:1
-# exec — root, unrestricted internet, zero secrets, workspace-only mount.
-# Accepted trade: no network-level egress guard here (see
-# claude-plans/wise-napping-island.md) — safe specifically because this
-# container never holds anything worth stealing. Deliberately NOT run as an
-# unprivileged user: root is fine as long as the box stays empty of secrets.
+# exec — root, unrestricted internet, workspace-only mount. Nothing is baked into this
+# image or container env besides EXEC_TOKEN (see docker-compose.yml). Accepted trade: no
+# network-level egress guard here (see claude-plans/wise-napping-island.md) — historically
+# safe because this container held nothing worth stealing; now qualified by exec env vars
+# (app/src/vault/execEnv.ts), forwarded per shell command deliberately, low-value
+# credentials only. Deliberately NOT run as an unprivileged user: root is fine given that trade.
 FROM oven/bun:1 AS base
 WORKDIR /repo
 
 # poppler-utils: pdftotext, run here (not a new Node/Bun dependency) for
 # app/src/attachments/pdf.ts's PDF-attachment text extraction.
-RUN apt-get update && apt-get install -y --no-install-recommends poppler-utils \
+# curl/wget: fetching files/APIs from agent-directed shell commands.
+RUN apt-get update && apt-get install -y --no-install-recommends poppler-utils curl wget ca-certificates \
     && rm -rf /var/lib/apt/lists/*
+
+# uv: Python package/project management for agent-directed shell commands.
+RUN curl -LsSf https://astral.sh/uv/install.sh | sh && \
+    mv /root/.local/bin/uv /root/.local/bin/uvx /usr/local/bin/
 
 COPY package.json bun.lock* ./
 COPY app/package.json app/
