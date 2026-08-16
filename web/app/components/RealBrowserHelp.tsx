@@ -86,7 +86,7 @@ export function RealBrowserHelp() {
               (CDP) — not supported for Firefox or Safari here.
             </p>
             {unsupported && (
-              <p className="mb-3 text-amber-600 dark:text-amber-400">
+              <p className="mb-3 text-warning">
                 This page is loaded in {unsupported} — fine for viewing Cortex, but the browser you enable CDP on
                 needs to be Chromium-based instead.
               </p>

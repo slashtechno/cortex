@@ -476,7 +476,7 @@ export default function Chat() {
               the composer stay visible without scrolling the conversation. */}
           <div className={cn("shrink-0", hasPendingApprovalCard ? "pt-1" : "border-t border-border pt-3")}>
             {pendingApproval && pendingApproval.capability === "browser_takeover" && (
-              <Card className="mb-3 border-amber-300 bg-amber-50">
+              <Card className="mb-3 border-warning/40 bg-warning/10">
                 <CardContent className="flex flex-col gap-3 pt-4">
                   <span className="text-sm">
                     The agent needs you to take over the browser:{" "}
@@ -493,7 +493,7 @@ export default function Chat() {
             )}
 
             {pendingApproval && pendingApproval.capability !== "browser_takeover" && (
-              <Card className="mb-3 border-amber-300 bg-amber-50">
+              <Card className="mb-3 border-warning/40 bg-warning/10">
                 <CardContent className="flex items-center justify-between pt-4">
                   <span className="text-sm">
                     Approve <strong>{pendingApproval.toolName as string}</strong>?
