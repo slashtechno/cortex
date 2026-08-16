@@ -152,7 +152,7 @@ A **skill** is the single unit for everything the agent grows for itself at runt
 
 ```
 data/skills-proposed/<name>/    # agent-authored, awaiting review
-├── SKILL.md                     # guidance text for the human reviewer, not read by the running agent
+├── SKILL.md                     # agent-facing usage notes, fetched on demand — see EXTENDING.md
 ├── index.ts                     # exports TOOLS, REQUIRES.secrets
 └── ...supporting .ts modules
 

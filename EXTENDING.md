@@ -9,7 +9,7 @@ A skill is a directory (not a single file — so a skill with real logic isn't f
 | File | Purpose |
 |---|---|
 | `index.ts` | Exports `TOOLS` (and `REQUIRES.secrets` if it needs vault access) |
-| `SKILL.md` | Guidance text shown alongside the source on `/skills` — helps a human reviewer judge what the skill is for |
+| `SKILL.md` | Usage notes for the agent — see below |
 
 Supporting `.ts` modules can sit alongside `index.ts` freely — `index.ts` just needs to export `TOOLS`.
 
@@ -51,7 +51,7 @@ async function myTool({ arg }) {
 
 ## `SKILL.md`
 
-Not read by the running agent — it's shown on `/skills` alongside the source, for the human reviewer deciding whether to approve. Explain what the skill is for and any nuance the tool descriptions alone don't cover:
+Progressive disclosure, same as Anthropic's Agent Skills convention: a tool's own `description` (always sent with every run) is the cheap "discovery" layer, and `SKILL.md` is the "activation" layer — the agent fetches it on demand, via the built-in `read_skill_notes` tool, only when a tool's description alone isn't enough. When a skill has a `SKILL.md`, `loadSkill()` appends a pointer to `read_skill_notes` onto each of its tools' descriptions automatically, so you don't need to write that pointer yourself. It's also shown to the human reviewer on `/skills`.
 
 ```markdown
 # My Skill

@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { db } from "../db/client.ts";
 import { hashDirectory } from "./hash.ts";
@@ -49,12 +50,23 @@ export async function loadSkill(name: string): Promise<ToolDef[]> {
 
   const requiredSecrets: string[] = JSON.parse(row.required_secrets);
   const mod = await importSkillModule(dir);
+  const hasNotes = await readFile(join(dir, "SKILL.md"), "utf8").then(
+    () => true,
+    () => false
+  );
 
   // Wrap each tool's execute() to run inside this skill's AsyncLocalStorage
   // context, so getSecret() calls inside the skill's own code resolve
   // "which skill is this" without the skill having to pass its own name.
+  // Wrap description too, when a SKILL.md exists: that's the always-on
+  // "discovery" half of progressive disclosure (every tool's name+description
+  // is already sent with every run), pointing at read_skill_notes for the
+  // "activation" half — the full SKILL.md body, fetched only when needed.
   return mod.TOOLS.map((tool) => ({
     ...tool,
+    description: hasNotes
+      ? `${tool.description} For usage notes on this skill, call read_skill_notes({ name: ${JSON.stringify(name)} }).`
+      : tool.description,
     execute: (args: unknown) =>
       skillContext.run({ name, requiredSecrets }, () => tool.execute(args)),
   }));
