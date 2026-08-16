@@ -11,6 +11,7 @@ import type { Dirent } from "node:fs";
 import { resolve, relative, join } from "node:path";
 import type { ToolDef } from "../run/loop.ts";
 import { runInExec } from "../execRpc/client.ts";
+import { currentAbortSignal } from "../run/context.ts";
 
 // Exported so other readers of this directory (sessionFiles.ts, attachments/pdf.ts) share
 // one root instead of each redeclaring the same env-var-with-default.
@@ -128,6 +129,11 @@ export const workspaceTools: ToolDef[] = [
       const ms = (timeout ?? 60) * 1000;
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), ms);
+      // Also cancel on Stop, not just this call's own timeout — otherwise a
+      // long-running command keeps the run un-stoppable until it times out.
+      const runSignal = currentAbortSignal();
+      const onRunAbort = () => controller.abort();
+      runSignal?.addEventListener("abort", onRunAbort);
       try {
         let stdout = "";
         let stderr = "";
@@ -142,10 +148,12 @@ export const workspaceTools: ToolDef[] = [
         }
         return { stdout, stderr, exitCode };
       } catch (err) {
+        if (runSignal?.aborted) throw err;
         if (controller.signal.aborted) return { stdout: "", stderr: "Command timed out", exitCode: -1 };
         throw err;
       } finally {
         clearTimeout(timer);
+        runSignal?.removeEventListener("abort", onRunAbort);
       }
     },
   },

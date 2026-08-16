@@ -3,7 +3,7 @@ import { ZodError, type z } from "zod";
 import { appendEvent } from "../db/events.ts";
 import { setStatus } from "../db/sessions.ts";
 import { buildMessages } from "./messages.ts";
-import { runWithSession } from "./context.ts";
+import { runWithSession, currentAbortSignal } from "./context.ts";
 import { loadConfig } from "../config/load.ts";
 import { failRun } from "./failRun.ts";
 
@@ -40,7 +40,7 @@ export async function executeWithRetry(
       return { output: await def.execute(args) };
     } catch (err) {
       lastError = err;
-      if (err instanceof ZodError || attempt === maxRetries) break;
+      if (err instanceof ZodError || attempt === maxRetries || currentAbortSignal()?.aborted) break;
       await new Promise((resolve) => setTimeout(resolve, 200 * (attempt + 1)));
     }
   }
@@ -55,9 +55,10 @@ export async function runToolAndRecordResult(
   def: ToolDef,
   args: unknown,
   callId: string,
-  maxToolRetries: number
+  maxToolRetries: number,
+  signal?: AbortSignal
 ): Promise<void> {
-  const { output, error } = await runWithSession(sessionId, () => executeWithRetry(def, args, maxToolRetries));
+  const { output, error } = await runWithSession(sessionId, () => executeWithRetry(def, args, maxToolRetries), signal);
   if (error === undefined) {
     appendEvent(sessionId, { type: "tool.result", callId, result: output, isError: false });
   } else {
@@ -193,7 +194,7 @@ export async function runLoop(sessionId: string, opts: RunLoopOptions): Promise<
           return; // pause the run — resume() re-enters runLoop after a decision
         }
 
-        await runToolAndRecordResult(sessionId, def, call.input, call.toolCallId, maxToolRetries);
+        await runToolAndRecordResult(sessionId, def, call.input, call.toolCallId, maxToolRetries, opts.signal);
       }
     }
   } catch (err) {

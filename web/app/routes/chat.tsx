@@ -401,7 +401,10 @@ export default function Chat() {
 
   async function stop() {
     if (!sessionId) return;
-    await api.sessions[":id"].stop.$post({ param: { id: sessionId } });
+    setAttachError("");
+    const res = await api.sessions[":id"].stop.$post({ param: { id: sessionId } });
+    const { stopped } = await res.json();
+    if (!stopped) setAttachError("Stop failed — no run in progress for this session.");
   }
 
   async function decide(approved: boolean) {
