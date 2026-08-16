@@ -1,6 +1,14 @@
--- journal_mode is set once in client.ts, not here — schema.sql runs on
--- every migrate() call, and repeating the pragma here would silently
--- override client.ts's DELETE-mode choice back to WAL.
+-- migrate:up
+
+-- journal_mode is set once in client.ts, not here — this migration runs on
+-- every boot (dbmate no-ops if already applied), and repeating the pragma
+-- here would silently override client.ts's DELETE-mode choice back to WAL.
+
+-- Consolidates what used to be schema.sql plus every hand-written ALTER TABLE
+-- this schema accumulated over time (client.ts's old addColumnIfMissing) —
+-- CREATE TABLE IF NOT EXISTS with the full final column set is a no-op
+-- against an existing database that already has these columns, so this one
+-- migration correctly bootstraps both a fresh install and an existing one.
 
 CREATE TABLE IF NOT EXISTS sessions (
   id TEXT PRIMARY KEY,
@@ -110,3 +118,5 @@ CREATE TABLE IF NOT EXISTS processes (
   started_at TEXT NOT NULL,
   ended_at TEXT
 );
+
+-- migrate:down

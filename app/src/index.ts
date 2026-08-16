@@ -1,6 +1,5 @@
 import { Hono } from "hono";
 import { cors } from "hono/cors";
-import { migrate } from "./db/client.ts";
 import { reconcileOrphanedRuns } from "./run/recovery.ts";
 import { pruneSessionsOlderThan } from "./db/sessions.ts";
 import { loadConfig } from "./config/load.ts";
@@ -21,7 +20,8 @@ import { checkPermission } from "./permissions/modes.ts";
 import { startSchedulerTick } from "./scheduler/tick.ts";
 import { startHeartbeat } from "./scheduler/heartbeat.ts";
 
-migrate();
+// db/client.ts runs its migrations as a module-load side effect (before this
+// file's first import even finishes resolving) — no explicit call needed.
 await bootstrapAuth();
 const { reconciled } = reconcileOrphanedRuns();
 if (reconciled.length) {

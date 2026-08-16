@@ -21,6 +21,7 @@
     "@modelcontextprotocol/sdk": "^1.30.0",
     "ai": "^7.0.55",
     "cron-parser": "^5.7.0",
+    "dbmate": "^2.35.0",
     "hono": "^4.13.0",
     "otpauth": "^9.5.1",
     "smol-toml": "^1.7.1",

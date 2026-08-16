@@ -55,8 +55,10 @@ if (!process.env.CORTEX_TEST_INITIALIZED) {
     rm(process.env.CORTEX_SESSION_DATA_PATH!, { recursive: true, force: true }),
   ]);
 
-  const { migrate } = await import("../src/db/client.ts");
-  migrate();
+  // Migrations run as a module-load side effect (see db/client.ts) — this
+  // dynamic import is what times that to run AFTER the rm() cleanup above,
+  // same as it did when this called an explicit migrate() function.
+  await import("../src/db/client.ts");
 
   // Seed the test vault with a real LLM_API_KEY (read from the real vault,
   // read-only) so live model-call tests work, without ever pointing any

@@ -39,8 +39,9 @@ function runSqliteCli(args: string[], stdin?: string): string {
 
 // `.recover` walks pages directly, salvaging rows into tables matching the live
 // schema. Deliberately skips events_fts: it's a derived search index that may
-// itself be the damaged shadow table, so the correct outcome is "gone,
-// migrate() recreates it empty" rather than trusting a reconstruction from it.
+// itself be the damaged shadow table, so the correct outcome is "gone, the
+// migration that runs right after this recreates it empty" rather than
+// trusting a reconstruction from it.
 function salvageViaRecoverCli(dbPath: string, tmpPath: string): void {
   const recoverSql = runSqliteCli([dbPath, ".recover"]);
   runSqliteCli([tmpPath], recoverSql);
@@ -82,7 +83,7 @@ export function recoverIfCorrupt(dbPath: string): void {
     console.error(
       `[db] Recovery succeeded via sqlite3 .recover — session history preserved. ` +
         `Original corrupt file kept at ${backupPath}. The full-text search index was dropped and will rebuild empty; ` +
-        `migrate() recreates it, but past messages won't be findable via search until re-indexed.`,
+        `the migration that runs on every boot recreates it, but past messages won't be findable via search until re-indexed.`,
     );
   } catch (err) {
     rmSync(tmpPath, { force: true });

@@ -63,6 +63,8 @@ auth_sessions         -- opaque session/trust token hashes
 
 Config (`config.toml`, `data/config.toml` override) and the MCP registry (`mcp_servers.toml`) stay flat TOML files — human/agent-editable, git-diffable, deliberately not in the database. Skill *source* also stays on disk (`data/skills/`, `data/skills-proposed/`); the `skills` table only tracks status/hash/metadata.
 
+Schema lives entirely in `app/src/db/migrations/` (plain SQL, [dbmate](https://github.com/amacneil/dbmate) — no ORM). `db/client.ts` shells out to `dbmate up` as a module-load side effect, before opening its own connection, on every boot; dbmate tracks applied migrations in its own `schema_migrations` table and no-ops the rest, so this is safe to run every time, fresh install or not.
+
 ### Why event-sourcing
 
 The old system's worst bug class was live SSE state and a plain page reload disagreeing about what happened — because they were reconstructed by two different code paths (an in-memory event bus vs. a LangGraph checkpoint). With one durable event log, both paths read the exact same rows:
