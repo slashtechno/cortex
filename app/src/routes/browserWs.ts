@@ -8,29 +8,29 @@ import { getSession } from "../db/sessions.ts";
 import { browserModeFor } from "../permissions/modes.ts";
 import { ensureStream } from "../browser/agentBrowser.ts";
 
-export const browserWsRoutes = new Hono();
-
-// CSWSH guard: browsers don't apply same-origin policy to the WS handshake itself, so a page
-// on any other origin could open this socket and ride the visitor's cookie. Allowed if
-// same-origin (prod/Caddy shape) or Origin matches WEB_ORIGIN (dev's cross-origin :5173/:8102 split).
-browserWsRoutes.use("/browser/ws", async (c, next) => {
-  const origin = c.req.header("origin");
-  const host = c.req.header("host");
-  if (!origin || !host) return c.text("origin not allowed", 403);
-  let originHost: string;
-  try {
-    originHost = new URL(origin).host;
-  } catch {
-    return c.text("origin not allowed", 403);
-  }
-  const devOrigin = process.env.WEB_ORIGIN ?? "http://localhost:5173";
-  if (originHost !== host && origin !== devOrigin) return c.text("origin not allowed", 403);
-  await next();
-});
-
-browserWsRoutes.get(
-  "/browser/ws",
-  upgradeWebSocket((c) => {
+// Chained (not `x.get(...)` statements) — Hono's RPC client only infers
+// types for routes registered in one continuous expression like this.
+export const browserWsRoutes = new Hono()
+  // CSWSH guard: browsers don't apply same-origin policy to the WS handshake itself, so a page
+  // on any other origin could open this socket and ride the visitor's cookie. Allowed if
+  // same-origin (prod/Caddy shape) or Origin matches WEB_ORIGIN (dev's cross-origin :5173/:8102 split).
+  .use("/browser/ws", async (c, next) => {
+    const origin = c.req.header("origin");
+    const host = c.req.header("host");
+    if (!origin || !host) return c.text("origin not allowed", 403);
+    let originHost: string;
+    try {
+      originHost = new URL(origin).host;
+    } catch {
+      return c.text("origin not allowed", 403);
+    }
+    const devOrigin = process.env.WEB_ORIGIN ?? "http://localhost:5173";
+    if (originHost !== host && origin !== devOrigin) return c.text("origin not allowed", 403);
+    await next();
+  })
+  .get(
+    "/browser/ws",
+    upgradeWebSocket((c) => {
     const sessionId = c.req.query("session") ?? "";
     let upstream: WebSocket | null = null;
 
@@ -73,4 +73,4 @@ browserWsRoutes.get(
       },
     };
   })
-);
+  );

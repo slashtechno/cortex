@@ -92,25 +92,28 @@ function ChatControls({
       param: { id: sessionId },
       json: { mode: next as "basic" | "ask" | "dangerous" },
     });
-    if (res.ok) setMode((await res.json()).mode);
-    else setError((await res.json()).error ?? "failed to change mode");
+    const body = (await res.json()) as { mode: string } | { error: string };
+    if ("mode" in body) setMode(body.mode);
+    else setError(body.error ?? "failed to change mode");
   }
 
   async function changeProvider(next: string) {
     setError("");
     const res = await api.sessions[":id"].settings.$patch({ param: { id: sessionId }, json: { provider: next } });
-    if (res.ok) setProvider((await res.json()).provider);
-    else setError((await res.json()).error ?? "failed to change provider");
+    const body = (await res.json()) as { provider: string } | { error: string };
+    if ("provider" in body) setProvider(body.provider);
+    else setError(body.error ?? "failed to change provider");
   }
 
   async function saveModel(next: string) {
     if (!next.trim()) return;
     setError("");
     const res = await api.sessions[":id"].settings.$patch({ param: { id: sessionId }, json: { model: next.trim() } });
-    if (res.ok) {
-      setModel((await res.json()).model);
+    const body = (await res.json()) as { model: string } | { error: string };
+    if ("model" in body) {
+      setModel(body.model);
       setSaved(true);
-    } else setError((await res.json()).error ?? "failed to change model");
+    } else setError(body.error ?? "failed to change model");
   }
 
   async function toggleRealBrowser() {
@@ -119,8 +122,9 @@ function ChatControls({
       param: { id: sessionId },
       json: { enabled: !realBrowserEnabled },
     });
-    if (res.ok) setRealBrowserEnabledState((await res.json()).realBrowserEnabled);
-    else setError((await res.json()).error ?? "failed to toggle real-browser mode");
+    const body = (await res.json()) as { realBrowserEnabled: boolean } | { error: string };
+    if ("realBrowserEnabled" in body) setRealBrowserEnabledState(body.realBrowserEnabled);
+    else setError(body.error ?? "failed to toggle real-browser mode");
   }
 
   const currentModelOption = models.find((m) => m.id === model);

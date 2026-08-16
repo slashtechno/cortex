@@ -1,10 +1,11 @@
 // Persisted MCP server configuration — config.toml-backed, same pattern as
 // models/registry.ts's providers. Core ships only the client primitive
-// (client.ts, toolAdapter.ts); this is the config surface on top of it.
+// (client.ts, toolAdapter.ts); BUILTIN_SERVERS below plus this file is the
+// config surface on top of it.
 import { loadConfig, updateConfigOverride, deleteConfigOverrideKey } from "../config/load.ts";
 import { getVaultSecret } from "../vault/vault.ts";
 import { connectMcpServer, listMcpTools } from "./client.ts";
-import { CortexOAuthClientProvider } from "./oauth.ts";
+import { CortexOAuthClientProvider, getStoredAccessToken } from "./oauth.ts";
 import { mcpToolsToToolDefs } from "./toolAdapter.ts";
 import { assertSafeMcpUrl } from "./urlSafety.ts";
 import type { ToolDef } from "../run/loop.ts";
@@ -22,26 +23,62 @@ export interface McpServerEntry {
   // "headers" (default): static Vault secrets sent as headers, resolved by resolveHeaders()
   // below. "oauth": OAuth 2.1 authorization code + PKCE (mcp/oauth.ts) — secrets/secretHeaders
   // are ignored for connecting when this is set, since the access token IS the auth.
-  authMode?: "headers" | "oauth";
+  // "github-device": GitHub's device flow (mcp/githubDeviceAuth.ts) — same idea as "oauth"
+  // but a poll-based connect instead of a browser redirect; still just a bearer token in the end.
+  authMode?: "headers" | "oauth" | "github-device";
   enabled: boolean;
   // Fallback capability for tools this server doesn't declare readOnlyHint for itself —
   // defaults closed (needs approval) unless explicitly marked otherwise.
   defaultSafe: boolean;
+  // Ships with Cortex — visible/editable but not deletable from the MCP page (only disable-able).
+  // See removeMcpServer().
+  builtin: boolean;
 }
+
+// Servers every install starts with — no setup required to appear on the MCP page, only to
+// actually connect (GitHub: click "Connect" for device flow; Exa: works with no key at all,
+// add EXA_API_KEY as a secret for higher rate limits). config.mcp_servers can override any
+// field (including disabling one) but can't remove the row — that's the whole point.
+const BUILTIN_SERVERS: Record<string, Omit<McpServerEntry, "id" | "builtin">> = {
+  github: {
+    url: "https://api.githubcopilot.com/mcp/readonly",
+    description: "GitHub — issues, PRs, code search (read-only).",
+    secrets: [],
+    secretHeaders: {},
+    authMode: "github-device",
+    enabled: true,
+    defaultSafe: true,
+  },
+  exa: {
+    url: "https://mcp.exa.ai/mcp",
+    description: "Exa — web search and content retrieval.",
+    secrets: [],
+    secretHeaders: { EXA_API_KEY: "x-api-key" },
+    authMode: "headers",
+    enabled: true,
+    defaultSafe: true,
+  },
+};
 
 export async function listMcpServers(): Promise<McpServerEntry[]> {
   const config = await loadConfig();
-  const servers = (config.mcp_servers ?? {}) as Record<string, Partial<McpServerEntry>>;
-  return Object.entries(servers).map(([id, cfg]) => ({
-    id,
-    url: cfg.url ?? "",
-    description: cfg.description,
-    secrets: cfg.secrets ?? [],
-    secretHeaders: cfg.secretHeaders ?? {},
-    authMode: cfg.authMode === "oauth" ? "oauth" : "headers",
-    enabled: cfg.enabled !== false,
-    defaultSafe: cfg.defaultSafe === true,
-  }));
+  const configured = (config.mcp_servers ?? {}) as Record<string, Partial<McpServerEntry>>;
+  const ids = new Set([...Object.keys(BUILTIN_SERVERS), ...Object.keys(configured)]);
+  return [...ids].map((id) => {
+    const builtinDefaults = BUILTIN_SERVERS[id];
+    const cfg = configured[id] ?? {};
+    return {
+      id,
+      url: cfg.url ?? builtinDefaults?.url ?? "",
+      description: cfg.description ?? builtinDefaults?.description,
+      secrets: cfg.secrets ?? builtinDefaults?.secrets ?? [],
+      secretHeaders: cfg.secretHeaders ?? builtinDefaults?.secretHeaders ?? {},
+      authMode: cfg.authMode ?? builtinDefaults?.authMode ?? "headers",
+      enabled: cfg.enabled ?? builtinDefaults?.enabled ?? true,
+      defaultSafe: cfg.defaultSafe ?? builtinDefaults?.defaultSafe ?? false,
+      builtin: !!builtinDefaults,
+    };
+  });
 }
 
 export async function upsertMcpServer(
@@ -51,7 +88,7 @@ export async function upsertMcpServer(
     description?: string;
     secrets?: string[];
     secretHeaders?: Record<string, string>;
-    authMode?: "headers" | "oauth";
+    authMode?: "headers" | "oauth" | "github-device";
     enabled?: boolean;
     defaultSafe?: boolean;
   }
@@ -77,8 +114,15 @@ export async function upsertMcpServer(
   });
 }
 
+// Builtins can be disabled (upsertMcpServer with enabled: false) but never fully removed —
+// returns false the same way "not found" does, routes/mcp.ts tells the two apart for its error message.
 export async function removeMcpServer(id: string): Promise<boolean> {
+  if (id in BUILTIN_SERVERS) return false;
   return deleteConfigOverrideKey("mcp_servers", id);
+}
+
+export function isBuiltinMcpServer(id: string): boolean {
+  return id in BUILTIN_SERVERS;
 }
 
 // Exported so routes/mcp.ts's "test connection" action resolves headers exactly the same way
@@ -115,15 +159,22 @@ async function headersFor(entry: McpServerEntry): Promise<Record<string, string>
 // one unreachable MCP server must not take down every session's tool list.
 async function loadServerTools(entry: McpServerEntry): Promise<ToolDef[]> {
   await assertSafeMcpUrl(entry.url);
-  // interactive: false — a background tool-load must never kick off a *new* OAuth flow
-  // itself, only use/refresh an already-connected one (see oauth.ts).
-  const client =
-    entry.authMode === "oauth"
-      ? await connectMcpServer({ url: entry.url, authProvider: new CortexOAuthClientProvider(entry.id, false) })
-      : await connectMcpServer({
-          url: entry.url,
-          headers: await headersFor(entry),
-        });
+  let client;
+  if (entry.authMode === "oauth") {
+    // interactive: false — a background tool-load must never kick off a *new* OAuth flow
+    // itself, only use/refresh an already-connected one (see oauth.ts).
+    client = await connectMcpServer({ url: entry.url, authProvider: new CortexOAuthClientProvider(entry.id, false) });
+  } else if (entry.authMode === "github-device") {
+    // A plain bearer token by this point — connectMcpServer never touches the MCP SDK's
+    // auth()/DCR path for this mode, since GitHub's own authorization server doesn't support it.
+    const token = await getStoredAccessToken(entry.id);
+    if (!token) {
+      throw new Error(`MCP server "${entry.id}" is not connected — connect it via device flow from the MCP page.`);
+    }
+    client = await connectMcpServer({ url: entry.url, headers: { Authorization: `Bearer ${token}` } });
+  } else {
+    client = await connectMcpServer({ url: entry.url, headers: await headersFor(entry) });
+  }
   const tools = await listMcpTools(client);
   // No per-tool readOnlyHint plumbing yet — defaultSafe is the whole fallback for now.
   return mcpToolsToToolDefs(client, tools, { capability: entry.defaultSafe ? null : `mcp:${entry.id}` });

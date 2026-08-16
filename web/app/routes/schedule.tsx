@@ -56,7 +56,7 @@ export default function Schedule() {
       ? await api.jobs[":id"].$patch({ param: { id: editingId }, json: { name, cron, goal } })
       : await api.jobs.$post({ json: { name, cron, goal } });
     if (!res.ok) {
-      const body = await res.json();
+      const body = (await res.json()) as { error?: string };
       setError(body.error ?? `failed to ${editingId ? "save" : "create"} job`);
       return;
     }

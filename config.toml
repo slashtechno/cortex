@@ -24,6 +24,12 @@ label = "Ollama Cloud"
 base_url = "https://ollama.com/v1"
 api_key_secret = "LLM_API_KEY"
 
+# Device-flow OAuth for the built-in GitHub MCP server (mcp/registry.ts's
+# BUILTIN_SERVERS, mcp/githubDeviceAuth.ts). client_id is public, not a
+# secret — override in data/config.toml to point at your own GitHub App.
+[github]
+oauth_client_id = "Ov23liFu5zrGIx9GXeyj"
+
 [real_browser]
 # Host browser's remote-debugging port; setup steps are in the chat page's real-browser info popover.
 # Via docker-compose, set cdp_host = "host.docker.internal" in data/config.toml (127.0.0.1 is the app container's own loopback).

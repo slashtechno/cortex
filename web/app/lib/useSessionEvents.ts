@@ -11,7 +11,7 @@ export interface SessionEvent {
 }
 
 interface SessionSnapshot {
-  session: { id: string; status: string; mode: string; provider: string; model: string } | null;
+  session: { id: string; status: string; mode: string; provider: string; model: string; realBrowserEnabled: boolean } | null;
   events: SessionEvent[];
 }
 

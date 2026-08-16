@@ -11,6 +11,7 @@ interface SkillEntry {
   name: string;
   status: string;
   requiredSecrets: string[];
+  optionalSecrets: string[];
   proposedAt: string;
   approvedAt: string | null;
 }
@@ -50,7 +51,7 @@ export default function Skills() {
       param: { name },
       query: { status: status === "approved" ? "approved" : "proposed" },
     });
-    const files = await res.json();
+    const files = (await res.json()) as Record<string, string>;
     setOpenFiles(files);
     setDraftFiles(files);
     setOpenName(name);
@@ -60,26 +61,26 @@ export default function Skills() {
 
   async function approve(name: string) {
     const res = await api.skills[":name"].approve.$post({ param: { name } });
-    if (!res.ok) alert((await res.json()).error ?? "approve failed");
+    if (!res.ok) alert(((await res.json()) as { error?: string }).error ?? "approve failed");
     await refresh();
   }
 
   async function deleteProposal(name: string) {
     if (!window.confirm(`Reject the pending proposal "${name}"? This can't be undone.`)) return;
     const res = await api.skills[":name"].$delete({ param: { name } });
-    if (!res.ok) alert((await res.json()).error ?? "delete failed");
+    if (!res.ok) alert(((await res.json()) as { error?: string }).error ?? "delete failed");
     await refresh();
   }
 
   async function deactivate(name: string) {
     const res = await api.skills[":name"].deactivate.$post({ param: { name } });
-    if (!res.ok) alert((await res.json()).error ?? "deactivate failed");
+    if (!res.ok) alert(((await res.json()) as { error?: string }).error ?? "deactivate failed");
     await refresh();
   }
 
   async function reactivate(name: string) {
     const res = await api.skills[":name"].reactivate.$post({ param: { name } });
-    if (!res.ok) alert((await res.json()).error ?? "reactivate failed");
+    if (!res.ok) alert(((await res.json()) as { error?: string }).error ?? "reactivate failed");
     await refresh();
   }
 
@@ -88,7 +89,7 @@ export default function Skills() {
     setError(null);
     const res = await api.skills[":name"].files.$put({ param: { name: openName }, json: { files: draftFiles } });
     if (!res.ok) {
-      setError((await res.json()).error ?? "save failed");
+      setError(((await res.json()) as { error?: string }).error ?? "save failed");
       return;
     }
     setOpenFiles(draftFiles);
@@ -102,14 +103,15 @@ export default function Skills() {
       <p className="mb-3 text-sm text-muted-foreground">
         Agent-authored tools land here as <code className="text-xs">proposed</code> for review before
         they can run. Approving hashes the skill's files — any later change to an approved skill's
-        files fails that integrity check at load time. Required secrets can be set inline below.
+        files fails that integrity check at load time. Secrets can be set inline below; required
+        ones must be set for the skill to work, optional ones don't need to be.
       </p>
       <Table>
         <THead>
           <TR>
             <TH>Name</TH>
             <TH>Status</TH>
-            <TH>Required secrets</TH>
+            <TH>Secrets</TH>
             <TH />
           </TR>
         </THead>
@@ -121,7 +123,7 @@ export default function Skills() {
                 <Badge variant={STATUS_VARIANT[s.status] ?? "default"}>{s.status}</Badge>
               </TD>
               <TD>
-                {s.requiredSecrets.length === 0 ? (
+                {s.requiredSecrets.length === 0 && s.optionalSecrets.length === 0 ? (
                   <span className="text-muted-foreground">—</span>
                 ) : (
                   <div className="flex flex-col gap-1">
@@ -130,6 +132,15 @@ export default function Skills() {
                         key={secretName}
                         name={secretName}
                         set={vaultKeys.includes(secretName)}
+                        onSaved={refreshVaultKeys}
+                      />
+                    ))}
+                    {s.optionalSecrets.map((secretName) => (
+                      <SecretField
+                        key={secretName}
+                        name={secretName}
+                        set={vaultKeys.includes(secretName)}
+                        optional
                         onSaved={refreshVaultKeys}
                       />
                     ))}

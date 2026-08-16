@@ -72,7 +72,7 @@ function ProvidersSection() {
       setApiKeySecret("");
       await refresh();
     } else {
-      const body = await res.json();
+      const body = (await res.json()) as { error?: string };
       setError(body.error ?? "failed to save provider");
     }
   }
@@ -92,7 +92,7 @@ function ProvidersSection() {
     if (res.ok) {
       await refresh();
     } else {
-      const body = await res.json();
+      const body = (await res.json()) as { error?: string };
       setError(body.error ?? "failed to delete provider");
     }
   }
@@ -160,9 +160,10 @@ function DefaultModeSection() {
       json: { default_mode: next as "basic" | "ask" | "dangerous" },
     });
     if (res.ok) {
-      setMode((await res.json()).auth?.default_mode ?? next);
+      const updated = (await res.json()) as { auth?: { default_mode?: string } };
+      setMode(updated.auth?.default_mode ?? next);
     } else {
-      const body = await res.json();
+      const body = (await res.json()) as { error?: string };
       setError(body.error ?? "failed to change default mode");
     }
   }
@@ -203,7 +204,7 @@ function SessionModeSection() {
     if (!sessionId) return;
     api.sessions[":id"].$get({ param: { id: sessionId } }).then(async (r) => {
       if (!r.ok) return;
-      const session = await r.json();
+      const session = (await r.json()) as { mode: string; status: string };
       setMode(session.mode);
       setStatus(session.status);
     });
@@ -217,11 +218,11 @@ function SessionModeSection() {
       json: { mode: next as "basic" | "ask" | "dangerous" },
     });
     if (res.ok) {
-      const updated = await res.json();
+      const updated = (await res.json()) as { mode: string; status: string };
       setMode(updated.mode);
       setStatus(updated.status);
     } else {
-      const body = await res.json();
+      const body = (await res.json()) as { error?: string };
       setError(body.error ?? "failed to change mode");
     }
   }

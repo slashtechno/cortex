@@ -44,8 +44,9 @@ export interface CortexConfig {
   // not special-cased against each other, but they also don't share one
   // credential, since two providers' keys are never interchangeable.
   providers?: Record<string, { base_url: string; label?: string; api_key_secret?: string }>;
-  // [mcp_servers.<id>] tables — see mcp/registry.ts. Empty by default; core
-  // ships no connectors, only the client primitive these configs point at.
+  // [mcp_servers.<id>] tables — see mcp/registry.ts. User-added servers merge
+  // in here; github/exa are always present too (mcp/registry.ts's
+  // BUILTIN_SERVERS), so this file only needs to override their defaults.
   mcp_servers?: Record<
     string,
     {
@@ -53,11 +54,15 @@ export interface CortexConfig {
       description?: string;
       secrets?: string[];
       secretHeaders?: Record<string, string>;
-      authMode?: "headers" | "oauth";
+      authMode?: "headers" | "oauth" | "github-device";
       enabled?: boolean;
       defaultSafe?: boolean;
     }
   >;
+  // GitHub device-flow OAuth (mcp/githubDeviceAuth.ts) — client_id is public,
+  // safe to ship in repo-root config.toml, same as providers' base_url.
+  // oauth_scope defaults to "repo read:org read:user" when unset.
+  github?: { oauth_client_id?: string; oauth_scope?: string };
   [section: string]: unknown;
 }
 

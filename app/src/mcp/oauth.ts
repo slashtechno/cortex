@@ -19,6 +19,11 @@ interface StoredOAuthState {
   tokens?: OAuthTokens;
   pendingCodeVerifier?: string;
   pendingState?: string;
+  // GitHub device flow (githubDeviceAuth.ts) — a poll-based alternative to
+  // the redirect-based fields above, same vault blob/tokens shape.
+  pendingDeviceCode?: string;
+  pendingDeviceInterval?: number;
+  pendingDeviceExpiresAt?: number;
 }
 
 async function loadState(serverId: string): Promise<StoredOAuthState> {
@@ -167,6 +172,47 @@ export async function clearPendingOAuthFlow(serverId: string): Promise<void> {
 
 export async function isMcpOAuthConnected(serverId: string): Promise<boolean> {
   return !!(await loadState(serverId)).tokens?.access_token;
+}
+
+export async function getStoredAccessToken(serverId: string): Promise<string | undefined> {
+  return (await loadState(serverId)).tokens?.access_token;
+}
+
+export async function saveDeviceFlowPending(
+  serverId: string,
+  pending: { deviceCode: string; interval: number; expiresInSeconds: number }
+): Promise<void> {
+  const stored = await loadState(serverId);
+  stored.pendingDeviceCode = pending.deviceCode;
+  stored.pendingDeviceInterval = pending.interval;
+  stored.pendingDeviceExpiresAt = Date.now() + pending.expiresInSeconds * 1000;
+  await saveState(serverId, stored);
+}
+
+export async function getDeviceFlowPending(
+  serverId: string
+): Promise<{ deviceCode: string; interval: number } | undefined> {
+  const stored = await loadState(serverId);
+  if (!stored.pendingDeviceCode || !stored.pendingDeviceExpiresAt) return undefined;
+  if (Date.now() > stored.pendingDeviceExpiresAt) return undefined;
+  return { deviceCode: stored.pendingDeviceCode, interval: stored.pendingDeviceInterval ?? 5 };
+}
+
+export async function saveDeviceFlowTokens(serverId: string, tokens: OAuthTokens): Promise<void> {
+  const stored = await loadState(serverId);
+  stored.tokens = tokens;
+  delete stored.pendingDeviceCode;
+  delete stored.pendingDeviceInterval;
+  delete stored.pendingDeviceExpiresAt;
+  await saveState(serverId, stored);
+}
+
+export async function clearDeviceFlowPending(serverId: string): Promise<void> {
+  const stored = await loadState(serverId);
+  delete stored.pendingDeviceCode;
+  delete stored.pendingDeviceInterval;
+  delete stored.pendingDeviceExpiresAt;
+  await saveState(serverId, stored);
 }
 
 // No revocation call to the authorization server — most MCP-oriented ASes don't advertise a

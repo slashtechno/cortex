@@ -35,7 +35,9 @@ Everything else (LLM API key, model, scheduler jobs) is set from the web UI afte
 
 ## GitHub access (MCP)
 
-For browsing repos/issues/PRs without hitting GitHub's 60/hr unauthenticated rate limit: connect GitHub's remote MCP server rather than adding a token — MCP → add server, URL `https://api.githubcopilot.com/mcp/readonly` (the `/readonly` suffix restricts every exposed tool to read access, no PR/issue write tools reachable regardless of token scope), auth mode `oauth`. Connecting walks through GitHub's normal OAuth consent; the resulting token is stored the same way any other MCP server's OAuth state is (Vault, `mcp_oauth_state:` prefix), never in Exec env vars.
+GitHub ships built-in on the MCP page (`app/src/mcp/registry.ts`'s `BUILTIN_SERVERS`) — no server to add, just click "connect via device code." That drives GitHub's OAuth device flow (`app/src/mcp/githubDeviceAuth.ts`): you get a short code, enter it at github.com, done. The URL is `https://api.githubcopilot.com/mcp/readonly` (the `/readonly` suffix restricts every exposed tool to read access, no PR/issue write tools reachable regardless of token scope). The resulting token is stored the same way any other MCP server's OAuth state is (Vault, `mcp_oauth_state:` prefix), never in Exec env vars.
+
+Device flow uses a shared, public `client_id` (`[github].oauth_client_id` in `config.toml`, overridable via `CORTEX_GITHUB_OAUTH_CLIENT_ID`) pointing at a GitHub App — **read access isn't guaranteed by the MCP URL alone**. GitHub Apps ignore the OAuth `scope` parameter entirely; actual access is whatever the App's own **Repository permissions** are set to on github.com (Developer settings → GitHub Apps → Permissions & events). If the consent screen you see lists write access (code, issues, PRs, webhooks, deploy keys, ...), that App's permissions need to be set to Read-only there — this repo's code can't narrow it for you. Existing connections need to reconnect (device flow again) after a permissions change.
 
 ## `config.toml` (advanced)
 

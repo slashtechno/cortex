@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import { api } from "../lib/api.ts";
 import { PageShell, PageTitle } from "../components/PageShell.tsx";
@@ -14,12 +14,15 @@ interface McpServerEntry {
   description?: string;
   secrets?: string[];
   secretHeaders?: Record<string, string>;
-  // "headers" (default) or "oauth" — see OAuthSection below. Persisted per
-  // server, not a one-off toggle in this component's state, since it
+  // "headers" (default), "oauth" (OAuthSection), or "github-device"
+  // (DeviceFlowSection, GitHub only) — see those components below. Persisted
+  // per server, not a one-off toggle in this component's state, since it
   // changes what mcp/registry.ts's loadServerTools sends on connect.
-  authMode?: "headers" | "oauth";
+  authMode?: "headers" | "oauth" | "github-device";
   enabled: boolean;
   defaultSafe: boolean;
+  // Ships with Cortex (github, exa) — disable-able but the "remove" button is hidden.
+  builtin: boolean;
 }
 
 const DEFAULT_HEADER = "Authorization";
@@ -50,11 +53,12 @@ export default function Mcp() {
   }
 
   async function refreshOauthStatus(list: McpServerEntry[]) {
-    const oauthServers = list.filter((s) => s.authMode === "oauth");
+    const oauthServers = list.filter((s) => s.authMode === "oauth" || s.authMode === "github-device");
     const entries = await Promise.all(
       oauthServers.map(async (s) => {
         const res = await api.mcp.servers[":id"].oauth.status.$get({ param: { id: s.id } });
-        return [s.id, res.ok ? (await res.json()).connected : false] as const;
+        const body = (await res.json()) as { connected: boolean };
+        return [s.id, res.ok ? body.connected : false] as const;
       })
     );
     setOauthStatus(Object.fromEntries(entries));
@@ -104,7 +108,8 @@ export default function Mcp() {
       setDefaultSafe(false);
       await refresh();
     } else {
-      setError((await res.json()).error ?? "failed to save server");
+      const body = (await res.json()) as { error?: string };
+      setError(body.error ?? "failed to save server");
     }
   }
 
@@ -170,7 +175,7 @@ export default function Mcp() {
   async function test(serverId: string) {
     setTestResults((r) => ({ ...r, [serverId]: "testing…" }));
     const res = await api.mcp.servers[":id"].test.$post({ param: { id: serverId } });
-    const body = await res.json();
+    const body = (await res.json()) as { ok: true; toolCount: number } | { ok: false; error: string } | { error: string };
     setTestResults((r) => ({
       ...r,
       [serverId]: res.ok && "ok" in body && body.ok ? `connected — ${body.toolCount} tool(s)` : ("error" in body ? body.error : "failed"),
@@ -229,39 +234,56 @@ export default function Mcp() {
             {servers.map((s) => (
               <TR key={s.id}>
                 <TD>
-                  <code className="text-xs">{s.id}</code>
+                  <div className="flex items-center gap-1.5">
+                    <code className="text-xs">{s.id}</code>
+                    {s.builtin && (
+                      <Badge variant="default" className="text-[10px]">
+                        built-in
+                      </Badge>
+                    )}
+                  </div>
                 </TD>
                 <TD className="truncate text-xs text-muted-foreground">{s.url}</TD>
                 <TD>
                   <div className="flex flex-col gap-2">
-                    <select
-                      value={s.authMode ?? "headers"}
-                      onChange={(e) => setAuthMode(s, e.target.value as "headers" | "oauth")}
-                      className="w-fit rounded border border-border bg-transparent text-[11px] text-muted-foreground"
-                    >
-                      <option value="headers">manual headers</option>
-                      <option value="oauth">OAuth</option>
-                    </select>
-                    {(s.authMode ?? "headers") === "oauth" ? (
-                      <OAuthSection
+                    {s.authMode === "github-device" ? (
+                      <DeviceFlowSection
                         serverId={s.id}
                         connected={oauthStatus[s.id] ?? false}
                         onChanged={() => refreshOauthStatus(servers)}
                       />
                     ) : (
                       <>
-                        {(s.secrets ?? []).map((secretName) => (
-                          <SecretRow
-                            key={secretName}
-                            headerName={s.secretHeaders?.[secretName] ?? DEFAULT_HEADER}
-                            secretName={secretName}
-                            valueSet={vaultKeys.includes(secretName)}
-                            onValueSaved={refreshVaultKeys}
-                            onHeaderChange={(h) => updateSecretHeader(s, secretName, h)}
-                            onRemove={() => removeSecretRow(s, secretName)}
+                        <select
+                          value={s.authMode ?? "headers"}
+                          onChange={(e) => setAuthMode(s, e.target.value as "headers" | "oauth")}
+                          className="w-fit rounded border border-border bg-transparent text-[11px] text-muted-foreground"
+                        >
+                          <option value="headers">manual headers</option>
+                          <option value="oauth">OAuth</option>
+                        </select>
+                        {(s.authMode ?? "headers") === "oauth" ? (
+                          <OAuthSection
+                            serverId={s.id}
+                            connected={oauthStatus[s.id] ?? false}
+                            onChanged={() => refreshOauthStatus(servers)}
                           />
-                        ))}
-                        <AddSecretRow onAdd={(header, name) => addSecretRow(s, header, name)} />
+                        ) : (
+                          <>
+                            {(s.secrets ?? []).map((secretName) => (
+                              <SecretRow
+                                key={secretName}
+                                headerName={s.secretHeaders?.[secretName] ?? DEFAULT_HEADER}
+                                secretName={secretName}
+                                valueSet={vaultKeys.includes(secretName)}
+                                onValueSaved={refreshVaultKeys}
+                                onHeaderChange={(h) => updateSecretHeader(s, secretName, h)}
+                                onRemove={() => removeSecretRow(s, secretName)}
+                              />
+                            ))}
+                            <AddSecretRow onAdd={(header, name) => addSecretRow(s, header, name)} />
+                          </>
+                        )}
                       </>
                     )}
                   </div>
@@ -282,9 +304,11 @@ export default function Mcp() {
                   <button className="mr-2 hover:underline" onClick={() => toggleEnabled(s)}>
                     {s.enabled ? "disable" : "enable"}
                   </button>
-                  <button className="text-destructive hover:underline" onClick={() => remove(s.id)}>
-                    remove
-                  </button>
+                  {!s.builtin && (
+                    <button className="text-destructive hover:underline" onClick={() => remove(s.id)}>
+                      remove
+                    </button>
+                  )}
                 </TD>
               </TR>
             ))}
@@ -326,7 +350,7 @@ function OAuthSection({ serverId, connected, onChanged }: { serverId: string; co
     setBusy(true);
     setError("");
     const res = await api.mcp.servers[":id"].oauth.start.$post({ param: { id: serverId } });
-    const body = await res.json();
+    const body = (await res.json()) as { authorizationUrl?: string } | { connected?: boolean } | { error?: string };
     setBusy(false);
     if ("authorizationUrl" in body && body.authorizationUrl) {
       // Real top-level navigation, not a fetch — the user has to
@@ -340,7 +364,7 @@ function OAuthSection({ serverId, connected, onChanged }: { serverId: string; co
       onChanged();
       return;
     }
-    setError("error" in body ? body.error : "failed to start OAuth");
+    setError("error" in body ? (body.error ?? "failed to start OAuth") : "failed to start OAuth");
   }
 
   async function disconnect() {
@@ -358,6 +382,101 @@ function OAuthSection({ serverId, connected, onChanged }: { serverId: string; co
       <div className="flex flex-wrap gap-2 text-xs">
         <button className="hover:underline" onClick={connect} disabled={busy}>
           {connected ? "reconnect" : "connect via OAuth"}
+        </button>
+        {connected && (
+          <button className="text-destructive hover:underline" onClick={disconnect} disabled={busy}>
+            disconnect
+          </button>
+        )}
+      </div>
+      {error && <p className="text-destructive">{error}</p>}
+    </div>
+  );
+}
+
+// GitHub's device-flow counterpart to OAuthSection above — poll-based instead of a browser
+// redirect (github.com doesn't support the MCP spec's dynamic client registration, so the
+// authorization-code flow OAuthSection drives can't be used for it; see mcp/githubDeviceAuth.ts).
+function DeviceFlowSection({ serverId, connected, onChanged }: { serverId: string; connected: boolean; onChanged: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [device, setDevice] = useState<{ userCode: string; verificationUri: string; verificationUriComplete?: string } | null>(null);
+  const pollRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => () => stopPolling(), []);
+
+  function stopPolling() {
+    if (pollRef.current) clearTimeout(pollRef.current);
+    pollRef.current = null;
+  }
+
+  async function poll(intervalSeconds: number) {
+    const res = await api.mcp.servers[":id"].oauth.device.poll.$post({ param: { id: serverId } });
+    const body = (await res.json()) as
+      | { status: "connected" }
+      | { status: "pending"; intervalSeconds?: number }
+      | { status: "error"; error: string };
+    if (body.status === "connected") {
+      stopPolling();
+      setDevice(null);
+      setBusy(false);
+      onChanged();
+      return;
+    }
+    if (body.status === "error") {
+      stopPolling();
+      setDevice(null);
+      setBusy(false);
+      setError(body.error ?? "device flow failed");
+      return;
+    }
+    pollRef.current = setTimeout(() => poll(body.intervalSeconds ?? intervalSeconds), (body.intervalSeconds ?? intervalSeconds) * 1000);
+  }
+
+  async function connect() {
+    setBusy(true);
+    setError("");
+    const res = await api.mcp.servers[":id"].oauth.device.start.$post({ param: { id: serverId } });
+    const body = (await res.json()) as
+      | { userCode: string; verificationUri: string; verificationUriComplete?: string; intervalSeconds: number }
+      | { error: string };
+    if (!res.ok || "error" in body) {
+      setBusy(false);
+      setError("error" in body ? body.error : "failed to start device flow");
+      return;
+    }
+    setDevice({ userCode: body.userCode, verificationUri: body.verificationUri, verificationUriComplete: body.verificationUriComplete });
+    pollRef.current = setTimeout(() => poll(body.intervalSeconds), body.intervalSeconds * 1000);
+  }
+
+  async function disconnect() {
+    setBusy(true);
+    await api.mcp.servers[":id"].oauth.disconnect.$post({ param: { id: serverId } });
+    setBusy(false);
+    onChanged();
+  }
+
+  return (
+    <div className="flex flex-col gap-1.5 rounded-md border border-border p-1.5">
+      <Badge variant={connected ? "success" : "warning"} className="w-fit">
+        {connected ? "connected" : "not connected"}
+      </Badge>
+      {device && (
+        <p className="text-xs">
+          Enter code <code className="font-semibold">{device.userCode}</code> at{" "}
+          <a
+            className="underline"
+            href={device.verificationUriComplete ?? device.verificationUri}
+            target="_blank"
+            rel="noreferrer"
+          >
+            {device.verificationUri}
+          </a>
+        </p>
+      )}
+      <div className="flex flex-wrap gap-2 text-xs">
+        <button className="hover:underline" onClick={connect} disabled={busy}>
+          {connected ? "reconnect" : "connect via device code"}
         </button>
         {connected && (
           <button className="text-destructive hover:underline" onClick={disconnect} disabled={busy}>
