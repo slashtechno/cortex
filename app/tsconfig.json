@@ -11,5 +11,6 @@
     "paths": {
       "@cortex/shared": ["../shared/src/types.ts"]
     }
-  }
+  },
+  "exclude": ["data"]
 }

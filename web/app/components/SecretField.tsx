@@ -10,7 +10,17 @@ import { Input } from "./ui/input.tsx";
 // the friction the old Python UI didn't have. Never displays the value
 // itself (that pillar stays: values only ever decrypted in app's memory,
 // see vault.tsx) — just presence, and a way to set/overwrite it.
-export function SecretField({ name, set, onSaved }: { name: string; set: boolean; onSaved: () => void }) {
+export function SecretField({
+  name,
+  set,
+  optional,
+  onSaved,
+}: {
+  name: string;
+  set: boolean;
+  optional?: boolean;
+  onSaved: () => void;
+}) {
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState("");
   const [saving, setSaving] = useState(false);
@@ -28,7 +38,8 @@ export function SecretField({ name, set, onSaved }: { name: string; set: boolean
   return (
     <span className="inline-flex flex-wrap items-center gap-1.5">
       <code className="text-xs">{name}</code>
-      <Badge variant={set ? "success" : "warning"}>{set ? "set" : "not set"}</Badge>
+      <Badge variant={set ? "success" : optional ? "default" : "warning"}>{set ? "set" : "not set"}</Badge>
+      {optional && <Badge variant="default">optional</Badge>}
       {!editing && (
         <button className="text-xs text-muted-foreground hover:underline" onClick={() => setEditing(true)}>
           {set ? "update" : "set"}

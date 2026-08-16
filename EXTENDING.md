@@ -8,7 +8,7 @@ A skill is a directory (not a single file — so a skill with real logic isn't f
 
 | File | Required? | Purpose |
 |---|---|---|
-| `index.ts` | Required | Exports `TOOLS` (and `REQUIRES.secrets` if it needs vault access) |
+| `index.ts` | Required | Exports `TOOLS` (and `REQUIRES.secrets`/`REQUIRES.optionalSecrets` if it needs vault access) |
 | `SKILL.md` | Optional | Usage notes for the agent — see below |
 
 Supporting `.ts` modules can sit alongside `index.ts` freely — `index.ts` just needs to export `TOOLS`.
@@ -42,12 +42,28 @@ import { getSecret } from "../../../app/src/skills/getSecret.ts";
 
 async function myTool({ arg }) {
   const key = await getSecret("MY_API_KEY");
-  if (!key) return "Error: MY_API_KEY not set. Add it in Vault.";
   // ...
 }
 ```
 
-`getSecret()` only returns a value for names listed in this skill's own `REQUIRES.secrets` — an undeclared name is denied even if it exists in the vault, and the function itself is only callable from already-loaded, approved skill code (never from the model directly).
+`REQUIRES.secrets` are required: `getSecret()` throws if the name isn't set in the vault, so use it for a secret the skill can't function without. `REQUIRES.optionalSecrets` are optional: read them with `getOptionalSecret()`, which returns `undefined` instead of throwing when unset, for a secret the skill should degrade gracefully without:
+
+```ts
+import { getSecret, getOptionalSecret } from "../../../app/src/skills/getSecret.ts";
+
+export const REQUIRES = { secrets: ["MY_API_KEY"], optionalSecrets: ["MY_OPTIONAL_KEY"] };
+
+async function myTool({ arg }) {
+  const key = await getSecret("MY_API_KEY"); // throws if unset
+  const extra = await getOptionalSecret("MY_OPTIONAL_KEY"); // undefined if unset
+  if (extra) {
+    // enable the optional behavior
+  }
+  // ...
+}
+```
+
+Both functions only return a value for names listed in this skill's own `REQUIRES.secrets`/`REQUIRES.optionalSecrets` — an undeclared name is denied even if it exists in the vault, and calling `getSecret()` on a name declared only in `optionalSecrets` is also denied (use `getOptionalSecret()` for it instead). Neither function is callable from the model directly — only from already-loaded, approved skill code. The `/skills` page shows required and optional secrets separately, so a human reviewer can tell at a glance which ones actually block the skill from working.
 
 ## `SKILL.md`
 

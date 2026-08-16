@@ -25,8 +25,8 @@ export async function proposeSkill(name: string, files: Record<string, string>):
   const dirHash = await hashDirectory(dir);
   const now = new Date().toISOString();
   db.query(
-    `INSERT INTO skills (name, status, dir_hash, required_secrets, proposed_at)
-     VALUES (?, 'proposed', ?, '[]', ?)
+    `INSERT INTO skills (name, status, dir_hash, required_secrets, optional_secrets, proposed_at)
+     VALUES (?, 'proposed', ?, '[]', '[]', ?)
      ON CONFLICT(name) DO UPDATE SET status='proposed', dir_hash=excluded.dir_hash, proposed_at=excluded.proposed_at`
   ).run(name, dirHash, now);
 }

@@ -19,7 +19,15 @@ export async function approveSkill(name: string): Promise<void> {
 
   const [dirHash, mod] = await Promise.all([hashDirectory(proposedDir), importSkillModule(proposedDir)]);
   const requiredSecrets = mod.REQUIRES?.secrets ?? [];
+  const optionalSecrets = mod.REQUIRES?.optionalSecrets ?? [];
   requiredSecrets.forEach(assertNotReservedSecretKey);
+  optionalSecrets.forEach(assertNotReservedSecretKey);
+  const overlap = requiredSecrets.filter((s) => optionalSecrets.includes(s));
+  if (overlap.length > 0) {
+    throw new Error(
+      `Skill "${name}" declares ${overlap.map((s) => `"${s}"`).join(", ")} in both REQUIRES.secrets and REQUIRES.optionalSecrets — pick one.`
+    );
+  }
 
   // Runs each tool's inputSchema through the same conversion the run loop uses
   // (ai's asSchema) so a schema that would crash a live session — e.g. a plain
@@ -37,8 +45,8 @@ export async function approveSkill(name: string): Promise<void> {
 
   const now = new Date().toISOString();
   db.query(
-    `UPDATE skills SET status='approved', dir_hash=?, required_secrets=?, approved_at=? WHERE name=?`
-  ).run(dirHash, JSON.stringify(requiredSecrets), now, name);
+    `UPDATE skills SET status='approved', dir_hash=?, required_secrets=?, optional_secrets=?, approved_at=? WHERE name=?`
+  ).run(dirHash, JSON.stringify(requiredSecrets), JSON.stringify(optionalSecrets), now, name);
 }
 
 // Rejects/deletes a pending proposal. No history is kept — this is a

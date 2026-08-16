@@ -10,7 +10,9 @@ const ACTIVE_DIR = process.env.CORTEX_SKILLS_ACTIVE_DIR ?? "data/skills";
 
 export interface SkillModule {
   TOOLS: ToolDef[];
-  REQUIRES?: { secrets?: string[] };
+  // secrets: the skill can't function without these — getSecret() throws if unset.
+  // optionalSecrets: the skill should degrade gracefully without these — read via getOptionalSecret().
+  REQUIRES?: { secrets?: string[]; optionalSecrets?: string[] };
 }
 
 // Cache-busting query param forces a fresh evaluation each call — Bun caches ES
@@ -28,6 +30,7 @@ interface SkillRow {
   status: string;
   dir_hash: string;
   required_secrets: string;
+  optional_secrets: string;
 }
 
 // Load-time integrity check against the tree hash recorded at approval; a
@@ -49,6 +52,7 @@ export async function loadSkill(name: string): Promise<ToolDef[]> {
   }
 
   const requiredSecrets: string[] = JSON.parse(row.required_secrets);
+  const optionalSecrets: string[] = JSON.parse(row.optional_secrets);
   const mod = await importSkillModule(dir);
   const hasNotes = await readFile(join(dir, "SKILL.md"), "utf8").then(
     () => true,
@@ -68,7 +72,7 @@ export async function loadSkill(name: string): Promise<ToolDef[]> {
       ? `${tool.description} For usage notes on this skill, call read_skill_notes({ name: ${JSON.stringify(name)} }).`
       : tool.description,
     execute: (args: unknown) =>
-      skillContext.run({ name, requiredSecrets }, () => tool.execute(args)),
+      skillContext.run({ name, requiredSecrets, optionalSecrets }, () => tool.execute(args)),
   }));
 }
 

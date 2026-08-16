@@ -19,7 +19,8 @@ export const proposeSkillTool: ToolDef = {
     "Propose a new skill (a durable tool usable in future turns, once a human approves it). Args: name " +
     "(string, e.g. \"weather_lookup\"), files (object mapping relative path to content — must include " +
     "\"index.ts\" exporting TOOLS, an array of {name, description, inputSchema, capability, execute}, plus " +
-    "REQUIRES = { secrets: [...] } if it needs a vault secret via getSecret(). Call read_skill_guide first — " +
+    "REQUIRES = { secrets: [...], optionalSecrets: [...] } if it needs vault secrets — secrets via getSecret() " +
+    "(throws if unset), optionalSecrets via getOptionalSecret() (returns undefined if unset). Call read_skill_guide first — " +
     "it returns the full authoring spec, including the exact inputSchema shape.",
   inputSchema: proposeSkillSchema,
   capability: null,

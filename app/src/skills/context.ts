@@ -3,6 +3,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 export interface SkillContext {
   name: string;
   requiredSecrets: string[];
+  optionalSecrets: string[];
 }
 
 // Tracks which skill's code is currently executing without every skill tool

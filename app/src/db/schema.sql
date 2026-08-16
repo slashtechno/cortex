@@ -81,6 +81,7 @@ CREATE TABLE IF NOT EXISTS skills (
   status TEXT NOT NULL CHECK (status IN ('proposed','approved','deactivated')),
   dir_hash TEXT NOT NULL,
   required_secrets TEXT NOT NULL DEFAULT '[]',
+  optional_secrets TEXT NOT NULL DEFAULT '[]',
   proposed_at TEXT NOT NULL,
   approved_at TEXT
 );

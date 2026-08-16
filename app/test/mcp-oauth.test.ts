@@ -146,7 +146,7 @@ test("full OAuth flow: discovery, DCR, PKCE authorize URL, code exchange, and re
 
   const fakeAS = Bun.serve({
     port: 0,
-    fetch: async (req) => {
+    fetch: async (req): Promise<Response> => {
       const url = new URL(req.url);
       if (url.pathname === "/.well-known/oauth-protected-resource") {
         return new Response("not found", { status: 404 });
@@ -284,7 +284,7 @@ test("non-interactive provider refuses to start a new authorization flow (no tok
   const provider = new CortexOAuthClientProvider("fake_as_server_2", false);
   const fakeAS = Bun.serve({
     port: 0,
-    fetch: (req) => {
+    fetch: (req): Response | Promise<Response> => {
       const url = new URL(req.url);
       if (url.pathname === "/.well-known/oauth-protected-resource") return new Response("not found", { status: 404 });
       if (url.pathname === "/.well-known/oauth-authorization-server") {

@@ -54,12 +54,13 @@ test("a tiny budget landing mid multi-tool-call turn drops the orphaned tool-res
   const trimmed = trimHistoryToBudget(messages, 40);
 
   const survivingCallIds = new Set(
-    trimmed.flatMap((m) => (Array.isArray(m.content) ? m.content : []))
+    trimmed
+      .flatMap((m) => (Array.isArray(m.content) ? (m.content as any[]) : []))
       .filter((p: any) => p.type === "tool-call")
       .map((p: any) => p.toolCallId)
   );
   const survivingResultIds = trimmed
-    .flatMap((m) => (Array.isArray(m.content) ? m.content : []))
+    .flatMap((m) => (Array.isArray(m.content) ? (m.content as any[]) : []))
     .filter((p: any) => p.type === "tool-result")
     .map((p: any) => p.toolCallId);
 
