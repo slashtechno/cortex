@@ -147,6 +147,14 @@ export async function runLoop(sessionId: string, opts: RunLoopOptions): Promise<
       // session. Ungated calls in the batch run immediately in order; the tail
       // after a gated call is dropped (logged, not silent) and re-requested next turn.
       for (const call of toolCalls) {
+        // A turn can produce several tool calls back-to-back with no streamText
+        // call in between — the top-of-while(true) check alone would miss a
+        // Stop that lands mid-batch, so re-check here too.
+        if (opts.signal.aborted) {
+          failRun(sessionId, "User stopped");
+          return;
+        }
+
         const def = toolsByName.get(call.toolName);
         if (!def) {
           appendEvent(sessionId, {
