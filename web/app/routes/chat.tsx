@@ -440,9 +440,12 @@ export default function Chat() {
     let pendingDelta = "";
     let pendingDeltaSeq: number | undefined;
     let filesRefreshKey = 0;
-    // seq of the last user.message seen — every bubble pushed after it belongs to "the last
-    // turn" and gets a retry target of that seq, regardless of how many tool calls it took.
-    let lastUserMessageSeq: number | undefined;
+    // seq of the most recent user.message seen so far — every bubble pushed after it belongs to
+    // that turn and retries against it, the same way edit works on any past user message, not
+    // just the last one. (Previously this only tracked the LAST user.message in the whole
+    // conversation, so retry silently only worked on the trailing turn — inconsistent with edit,
+    // and confusing when an earlier turn needed a redo.)
+    let currentTurnAnchorSeq: number | undefined;
     const flushDelta = (fallbackSeq: number) => {
       if (!pendingDelta) return;
       out.push({ role: "assistant", text: pendingDelta, streaming: true, seq: pendingDeltaSeq ?? fallbackSeq });
@@ -453,7 +456,7 @@ export default function Chat() {
       const p = event.payload;
       if (p.type === "user.message") {
         flushDelta(event.seq);
-        lastUserMessageSeq = event.seq;
+        currentTurnAnchorSeq = event.seq;
         out.push({
           role: "user",
           text: p.text as string,
@@ -468,7 +471,13 @@ export default function Chat() {
       } else if (p.type === "assistant.message") {
         pendingDelta = "";
         pendingDeltaSeq = undefined;
-        out.push({ role: "assistant", text: p.text as string, seq: event.seq });
+        out.push({
+          role: "assistant",
+          text: p.text as string,
+          seq: event.seq,
+          retryTargetSeq: canEditOrRetry ? currentTurnAnchorSeq : undefined,
+          onRetry: retryFrom,
+        });
       } else if (p.type === "tool.call") {
         flushDelta(event.seq);
         toolIndexByCallId.set(p.callId as string, out.length);
@@ -479,6 +488,8 @@ export default function Chat() {
           args: p.args,
           status: "running",
           seq: event.seq,
+          retryTargetSeq: canEditOrRetry ? currentTurnAnchorSeq : undefined,
+          onRetry: retryFrom,
         });
       } else if (p.type === "tool.result") {
         filesRefreshKey++;
@@ -502,16 +513,6 @@ export default function Chat() {
     }
     flushDelta(events[events.length - 1]?.seq ?? 0);
 
-    // Only the trailing turn is retryable, and only once the session has settled — retrying
-    // mid-run would race the very run it's trying to redo.
-    if (canEditOrRetry && lastUserMessageSeq !== undefined) {
-      for (const b of out) {
-        if (b.seq > lastUserMessageSeq && (b.role === "assistant" || b.role === "tool")) {
-          b.retryTargetSeq = lastUserMessageSeq;
-          b.onRetry = retryFrom;
-        }
-      }
-    }
     return { bubbles: out, filesRefreshKey };
   }, [events, canEditOrRetry, sessionId]);
 
