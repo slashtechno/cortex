@@ -23,6 +23,15 @@ export const CORTEX_PASSWORD_OVERRIDE = "testpass123";
 // mcp/oauth.ts's requirePublicOrigin) in tests that never actually redirect
 // a browser anywhere.
 export const CORTEX_PUBLIC_URL = "http://cortex.test";
+// config/load.ts merges repo-root config.toml (shipped default, host-reachable — its
+// [classifier].provider is "ollama-cloud") with data/config.toml (gitignored, a developer's own
+// runtime override — e.g. pointed at a local Ollama reachable only from inside Docker via
+// host.docker.internal). Left unset, tests would silently pick up whatever a given machine's
+// data/config.toml happens to say and fail closed (flagged: true) the moment that override isn't
+// reachable from the bare host `bun test` runs on. Pointed at a path that never exists, so the
+// override layer is always empty and every machine tests the same shipped defaults — the same
+// isolation already applied to CORTEX_DB_PATH etc. above, just missing for config until now.
+export const CORTEX_CONFIG_OVERRIDE_PATH = "/tmp/cortex-test-shared-config-override.toml";
 
 process.env.CORTEX_DB_PATH = CORTEX_DB_PATH;
 process.env.CORTEX_AUTH_PATH = CORTEX_AUTH_PATH;
@@ -30,6 +39,7 @@ process.env.CORTEX_VAULT_PATH = CORTEX_VAULT_PATH;
 process.env.CORTEX_VAULT_PASSWORD = CORTEX_VAULT_PASSWORD;
 process.env.CORTEX_PASSWORD_OVERRIDE = CORTEX_PASSWORD_OVERRIDE;
 process.env.CORTEX_PUBLIC_URL = CORTEX_PUBLIC_URL;
+process.env.CORTEX_CONFIG_OVERRIDE_PATH = CORTEX_CONFIG_OVERRIDE_PATH;
 process.env.CORTEX_TRUST_PROXY = "1"; // every login-performing test spoofs its own X-Forwarded-For
 process.env.CORTEX_SKILLS_PROPOSED_DIR = "data/.test-skills-proposed";
 process.env.CORTEX_SKILLS_ACTIVE_DIR = "data/.test-skills-active";
