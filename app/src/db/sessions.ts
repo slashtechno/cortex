@@ -1,5 +1,5 @@
 import { db } from "./client.ts";
-import { appendEvent } from "./events.ts";
+import { appendEvent, deleteFtsRows } from "./events.ts";
 import { rowToSession, type Session, type SessionRow, type SessionStatus } from "@cortex/shared";
 import { randomUUID } from "node:crypto";
 import { rm } from "node:fs/promises";
@@ -153,6 +153,7 @@ export function renameSession(sessionId: string, title: string): Session {
 // otherwise it silently outlives the session it belongs to.
 export async function deleteSession(sessionId: string): Promise<void> {
   db.query("DELETE FROM capability_approvals WHERE session_id = ?").run(sessionId);
+  deleteFtsRows(sessionId, null); // events_fts has no FK to events — leaks forever if skipped
   db.query("DELETE FROM events WHERE session_id = ?").run(sessionId);
   db.query("DELETE FROM processes WHERE session_id = ?").run(sessionId);
   db.query("DELETE FROM sessions WHERE id = ?").run(sessionId);
@@ -196,4 +197,29 @@ export function updateSessionSettings(
     sessionId
   );
   return getSession(sessionId)!;
+}
+
+// Pure pointer flip, no events touched — see routes/chat.ts's /undo and /redo. `seq: null`
+// resolves a pending undo (either a redo, or the next committed edit/retry finalizing it).
+export function setRevertedToSeq(sessionId: string, seq: number | null): void {
+  db.query("UPDATE sessions SET reverted_to_seq = ?, updated_at = ? WHERE id = ?").run(
+    seq,
+    new Date().toISOString(),
+    sessionId
+  );
+}
+
+// One-time cleanup for rows that predate two fixes: dead assistant.delta rows in sessions that
+// aren't currently RUNNING (skip RUNNING to avoid racing an in-flight stream's own per-turn
+// cleanup in run/loop.ts), and events_fts rows orphaned by the deleteSession bug fixed alongside
+// this. Idempotent — a no-op once both are clean. Called once at boot (see index.ts).
+export function backfillEventCleanup(): { deltasDeleted: number; ftsOrphansDeleted: number } {
+  const deltas = db
+    .query(
+      `DELETE FROM events WHERE type = 'assistant.delta'
+       AND session_id IN (SELECT id FROM sessions WHERE status != 'RUNNING')`
+    )
+    .run();
+  const ftsOrphans = db.query("DELETE FROM events_fts WHERE session_id NOT IN (SELECT id FROM sessions)").run();
+  return { deltasDeleted: deltas.changes ?? 0, ftsOrphansDeleted: ftsOrphans.changes ?? 0 };
 }

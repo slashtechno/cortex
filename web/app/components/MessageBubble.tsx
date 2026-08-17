@@ -1,3 +1,4 @@
+import { useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { cn } from "../lib/cn.ts";
@@ -12,7 +13,18 @@ export interface BubbleAttachment {
   size: number;
 }
 
-export interface ToolBubble {
+// Every bubble carries the seq of its originating event — used both as a stable React key
+// (fixes index-keyed bubbles misattributing local state across renders) and as the target for
+// edit/retry, which address a specific event, not a list position.
+interface BubbleBase {
+  seq: number;
+  // Non-null on any bubble belonging to the last turn — the seq of the user.message that
+  // started it. Retry always targets that seq, regardless of which bubble in the turn is clicked.
+  retryTargetSeq?: number | null;
+  onRetry?: (targetSeq: number) => void;
+}
+
+export interface ToolBubble extends BubbleBase {
   role: "tool";
   callId: string;
   toolName: string;
@@ -22,14 +34,17 @@ export interface ToolBubble {
   status: "running" | "done";
 }
 
-export interface MessageBubbleData {
+export interface MessageBubbleData extends BubbleBase {
   role: "user" | "assistant";
   text: string;
   streaming?: boolean;
   attachments?: BubbleAttachment[];
+  // Only meaningful for role: "user" — whether the session's status allows editing right now.
+  editable?: boolean;
+  onEdit?: (seq: number, text: string) => void;
 }
 
-export interface ArtifactBubble extends ArtifactData {
+export interface ArtifactBubble extends ArtifactData, BubbleBase {
   role: "artifact";
 }
 
@@ -50,15 +65,30 @@ function formatValue(v: unknown): string {
 // by default (<details>) since args/results can be large (full page
 // snapshots, screenshots) and most of the time the reader only needs to
 // confirm a call happened, not read its payload.
-export function ToolCallBubble({ toolName, args, result, isError, status }: ToolBubble) {
+// Hover-revealed, icon-only — matches ToolCallBubble's own "collapsed until you ask" ethos, so
+// an unused retry affordance doesn't add visual weight to every bubble in the last turn.
+function RetryButton({ targetSeq, onRetry }: { targetSeq: number; onRetry: (seq: number) => void }) {
+  return (
+    <button
+      type="button"
+      title="Retry from here"
+      onClick={() => onRetry(targetSeq)}
+      className="opacity-0 transition-opacity group-hover:opacity-100 text-muted-foreground hover:text-foreground"
+    >
+      ↻
+    </button>
+  );
+}
+
+export function ToolCallBubble({ toolName, args, result, isError, status, retryTargetSeq, onRetry }: ToolBubble) {
   return (
     <div
       className={cn(
-        "max-w-[80%] self-start rounded-xl border px-3 py-2 text-xs",
+        "group flex max-w-[80%] items-start gap-1.5 self-start rounded-xl border px-3 py-2 text-xs",
         isError ? "border-destructive/40 bg-destructive/10" : "border-border bg-muted/50"
       )}
     >
-      <details>
+      <details className="flex-1">
         <summary className="cursor-pointer select-none break-all font-mono text-muted-foreground">
           {status === "running" ? "⋯" : isError ? "✗" : "✓"} {toolName}
           {formatValue(args) && <span className="ml-1 font-normal opacity-70">{formatValue(args).slice(0, 80)}</span>}
@@ -76,6 +106,7 @@ export function ToolCallBubble({ toolName, args, result, isError, status }: Tool
           )}
         </div>
       </details>
+      {retryTargetSeq != null && onRetry && <RetryButton targetSeq={retryTargetSeq} onRetry={onRetry} />}
     </div>
   );
 }
@@ -83,22 +114,75 @@ export function ToolCallBubble({ toolName, args, result, isError, status }: Tool
 export function MessageBubble(b: Bubble & { sessionId: string }) {
   if (b.role === "tool") return <ToolCallBubble {...b} />;
   if (b.role === "artifact") return <ArtifactCard {...b} />;
-  const { role, text, streaming, attachments, sessionId } = b;
+  const { role, text, streaming, attachments, sessionId, seq, editable, onEdit, retryTargetSeq, onRetry } = b;
+  const [drafting, setDrafting] = useState(false);
+  const [draft, setDraft] = useState(text);
+
+  if (drafting) {
+    return (
+      <div className="flex max-w-[80%] flex-col gap-1 self-end">
+        <textarea
+          autoFocus
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") {
+              setDraft(text);
+              setDrafting(false);
+            } else if (e.key === "Enter" && !e.shiftKey) {
+              e.preventDefault();
+              setDrafting(false);
+              if (draft.trim() && draft !== text) onEdit?.(seq, draft);
+            }
+          }}
+          className="min-h-[3rem] w-full rounded-2xl border border-border bg-background px-4 py-2.5 text-sm"
+        />
+        <div className="flex justify-end gap-2 text-xs text-muted-foreground">
+          <button
+            type="button"
+            onClick={() => {
+              setDraft(text);
+              setDrafting(false);
+            }}
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            className="font-medium text-foreground"
+            onClick={() => {
+              setDrafting(false);
+              if (draft.trim() && draft !== text) onEdit?.(seq, draft);
+            }}
+          >
+            Save & resend
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div
       className={cn(
-        "max-w-[80%] rounded-2xl px-4 py-2.5 text-sm shadow-sm transition-opacity",
-        role === "user" ? "self-end bg-accent text-accent-foreground" : "self-start bg-muted text-foreground",
-        streaming && "opacity-70"
+        "group flex max-w-[80%] items-start gap-1.5",
+        role === "user" ? "self-end flex-row-reverse" : "self-start"
       )}
     >
-      {/* react-markdown never renders raw HTML from the source text (no
-          rehype-raw plugin) — model/user text can't inject markup this way,
-          only markdown syntax renders as its corresponding element. */}
-      <div className="markdown">
-        <ReactMarkdown remarkPlugins={[remarkGfm]}>{text}</ReactMarkdown>
-      </div>
-      {attachments && attachments.length > 0 && (
+      <div
+        className={cn(
+          "rounded-2xl px-4 py-2.5 text-sm shadow-sm transition-opacity",
+          role === "user" ? "bg-accent text-accent-foreground" : "bg-muted text-foreground",
+          streaming && "opacity-70"
+        )}
+      >
+        {/* react-markdown never renders raw HTML from the source text (no
+            rehype-raw plugin) — model/user text can't inject markup this way,
+            only markdown syntax renders as its corresponding element. */}
+        <div className="markdown">
+          <ReactMarkdown remarkPlugins={[remarkGfm]}>{text}</ReactMarkdown>
+        </div>
+        {attachments && attachments.length > 0 && (
         <div className="mt-2 flex flex-wrap gap-2">
           {attachments.map((a) =>
             a.kind === "image" ? (
@@ -118,6 +202,20 @@ export function MessageBubble(b: Bubble & { sessionId: string }) {
             )
           )}
         </div>
+        )}
+      </div>
+      {role === "user" && editable && onEdit && (
+        <button
+          type="button"
+          title="Edit and resend"
+          onClick={() => setDrafting(true)}
+          className="opacity-0 transition-opacity group-hover:opacity-100 text-muted-foreground hover:text-foreground"
+        >
+          ✎
+        </button>
+      )}
+      {role === "assistant" && retryTargetSeq != null && onRetry && (
+        <RetryButton targetSeq={retryTargetSeq} onRetry={onRetry} />
       )}
     </div>
   );

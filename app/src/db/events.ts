@@ -40,6 +40,37 @@ export function appendEvent(sessionId: string, payload: EventPayload): Event {
   return { sessionId, seq, ts, payload };
 }
 
+// Shared by deleteSession (whole-session cleanup, afterSeq: null) and truncateEventsAfter
+// (partial cleanup) so the two events_fts DELETEs can't drift apart — events_fts has no FK/
+// trigger tying it to events, so nothing else keeps it in sync.
+export function deleteFtsRows(sessionId: string, afterSeq: number | null): void {
+  if (afterSeq === null) {
+    db.query("DELETE FROM events_fts WHERE session_id = ?").run(sessionId);
+  } else {
+    db.query("DELETE FROM events_fts WHERE session_id = ? AND seq > ?").run(sessionId, afterSeq);
+  }
+}
+
+// seq means "last event to keep" — matches tailEvents' seq > sinceSeq convention. Used by the
+// edit/retry route (routes/chat.ts) to discard a superseded tail before re-running.
+export function truncateEventsAfter(sessionId: string, seq: number): void {
+  db.transaction(() => {
+    deleteFtsRows(sessionId, seq);
+    db.query("DELETE FROM events WHERE session_id = ? AND seq > ?").run(sessionId, seq);
+  })();
+}
+
+// assistant.delta rows exist only so a reconnecting SSE client (routes/sse.ts) can replay an
+// in-flight stream — buildMessages() never reads them back once the turn's assistant.message
+// has landed. Deleted eagerly, turn by turn, rather than left to accumulate — they were 91% of
+// all event rows in a live DB despite being pure streaming artifacts.
+export function deleteDeltaRange(sessionId: string, fromSeq: number, toSeq: number): void {
+  if (fromSeq > toSeq) return; // no deltas this turn (e.g. reasoning-only or tool-only turn)
+  db.query(
+    "DELETE FROM events WHERE session_id = ? AND seq BETWEEN ? AND ? AND type = 'assistant.delta'"
+  ).run(sessionId, fromSeq, toSeq);
+}
+
 export function tailEvents(sessionId: string, sinceSeq: number): Event[] {
   const rows = db
     .query<EventRow, [string, number]>(

@@ -1,8 +1,11 @@
 import type { ModelMessage } from "ai";
+import { readFile } from "node:fs/promises";
 import { getSnapshot } from "../db/events.ts";
+import { getSession } from "../db/sessions.ts";
 import { buildMessageContent } from "../attachments/attachments.ts";
 import { getModelCapabilities, supportsVision } from "../models/discovery.ts";
 import { loadConfig } from "../config/load.ts";
+import { resolveInSessionDir } from "../sessionData/store.ts";
 import type { ToolDef } from "./loop.ts";
 
 // Char-count / 4 — rough estimate, good enough for a trim boundary, not worth
@@ -98,29 +101,37 @@ async function resolveTokenBudget(providerId: string, modelId: string, tools: To
   return budget;
 }
 
-// Screenshot bytes must never reach the model as JSON-stringified text — that's
-// how a model ends up trying to retype a base64 CAPTCHA image back out instead
-// of asking a human (browser_request_takeover). Checked by tool name since
-// browser_screenshot is the only tool returning {mimeType, base64} today. Tool
-// results aren't routed through vision content blocks yet, so bytes are stripped
-// even when `vision` is true — the placeholder must say so honestly.
-function buildToolResultOutput(toolName: string, result: unknown, vision: boolean) {
+// browser_screenshot stores its PNG on disk (see tools/browser.ts) and returns a relPath
+// instead of inline base64 — read the bytes back here, at context-build time, rather than
+// persist them. Checked by tool name since browser_screenshot is the only tool returning
+// {mimeType, relPath} today.
+async function buildToolResultOutput(sessionId: string, toolName: string, result: unknown, vision: boolean) {
   if (toolName !== "browser_screenshot" || typeof result !== "object" || result === null) {
     return { type: "json" as const, value: result as any };
   }
-  const base64 = (result as Record<string, unknown>).base64;
-  if (typeof base64 !== "string") return { type: "json" as const, value: result as any };
+  const relPath = (result as Record<string, unknown>).relPath;
+  if (typeof relPath !== "string") return { type: "json" as const, value: result as any };
 
-  const note = vision
-    ? `[${base64.length} base64 chars omitted — tool results aren't routed through vision content blocks yet, ` +
-      `only message attachments are. Use browser_read for the page's text content.]`
-    : `[${base64.length} base64 chars omitted — this model has no vision support and can't see images. ` +
-      `Use browser_read for the page's text content, or browser_request_takeover if a human needs to look.]`;
+  if (!vision) {
+    return {
+      type: "json" as const,
+      value: {
+        ...(result as Record<string, unknown>),
+        relPath: "[screenshot omitted — this model has no vision support and can't see images. " +
+          "Use browser_read for the page's text content, or browser_request_takeover if a human needs to look.]",
+      },
+    };
+  }
 
-  return {
-    type: "json" as const,
-    value: { ...(result as Record<string, unknown>), base64: note },
-  };
+  try {
+    const bytes = await readFile(resolveInSessionDir(sessionId, relPath));
+    return {
+      type: "content" as const,
+      value: [{ type: "file" as const, data: { type: "data" as const, data: bytes }, mediaType: "image/png" }],
+    };
+  } catch {
+    return { type: "json" as const, value: { error: "screenshot file missing" } };
+  }
 }
 
 // Reconstructs model-ready message history from the event log. Only durable
@@ -135,7 +146,8 @@ export async function buildMessages(
   modelId: string,
   tools: ToolDef[] = []
 ): Promise<ModelMessage[]> {
-  const events = getSnapshot(sessionId);
+  const revertedToSeq = getSession(sessionId)?.revertedToSeq ?? null;
+  const events = getSnapshot(sessionId).filter((e) => revertedToSeq === null || e.seq <= revertedToSeq);
   const messages: ModelMessage[] = [];
   const toolNameByCallId = new Map<string, string>();
   const vision = await supportsVision(providerId, modelId);
@@ -178,7 +190,7 @@ export async function buildMessages(
               type: "tool-result",
               toolCallId: p.callId,
               toolName: toolNameByCallId.get(p.callId) ?? "",
-              output: buildToolResultOutput(toolNameByCallId.get(p.callId) ?? "", p.result, vision),
+              output: await buildToolResultOutput(sessionId, toolNameByCallId.get(p.callId) ?? "", p.result, vision),
             },
           ],
         });

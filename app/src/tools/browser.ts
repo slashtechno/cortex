@@ -1,10 +1,12 @@
 // Same tool names drive either an isolated throwaway Chromium (default) or, if the session's
 // real-browser toggle is on, the user's own logged-in browser over CDP (permissions/modes.ts).
 import { z } from "zod";
+import { randomUUID } from "node:crypto";
 import type { ToolDef } from "../run/loop.ts";
 import { currentSessionId } from "../run/context.ts";
 import { browserModeFor } from "../permissions/modes.ts";
 import * as agentBrowser from "../browser/agentBrowser.ts";
+import { writeSessionFile } from "../sessionData/store.ts";
 
 function currentMode() {
   return browserModeFor(currentSessionId());
@@ -63,13 +65,16 @@ export const browserTools: ToolDef[] = [
   {
     name: "browser_screenshot",
     description:
-      "Screenshot the current page (base64 PNG). Without vision support, use browser_read for page text " +
+      "Screenshot the current page. Without vision support, use browser_read for page text " +
       "instead, or browser_request_takeover if a human needs to look.",
     inputSchema: z.object({}),
     capability: "browser",
     execute: async () => {
-      const png = await agentBrowser.screenshotPng(currentSessionId(), currentMode());
-      return { mimeType: "image/png", base64: Buffer.from(png).toString("base64") };
+      const sessionId = currentSessionId();
+      const png = await agentBrowser.screenshotPng(sessionId, currentMode());
+      const relPath = `screenshots/${randomUUID()}.png`;
+      await writeSessionFile(sessionId, relPath, Buffer.from(png));
+      return { mimeType: "image/png", relPath };
     },
   },
   {

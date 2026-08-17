@@ -1,6 +1,6 @@
 import { streamText, tool as aiTool, type LanguageModel, type ToolSet, type Schema } from "ai";
 import { ZodError, type z } from "zod";
-import { appendEvent } from "../db/events.ts";
+import { appendEvent, deleteDeltaRange } from "../db/events.ts";
 import { setStatus } from "../db/sessions.ts";
 import { buildMessages } from "./messages.ts";
 import { runWithSession, currentAbortSignal } from "./context.ts";
@@ -119,12 +119,16 @@ export async function runLoop(sessionId: string, opts: RunLoopOptions): Promise<
       });
 
       let text = "";
+      let firstDeltaSeq: number | undefined;
+      let lastDeltaSeq: number | undefined;
       const toolCalls: { toolCallId: string; toolName: string; input: unknown }[] = [];
 
       for await (const chunk of result.fullStream) {
         if (chunk.type === "text-delta") {
           text += chunk.text;
-          appendEvent(sessionId, { type: "assistant.delta", text: chunk.text });
+          const deltaEvent = appendEvent(sessionId, { type: "assistant.delta", text: chunk.text });
+          firstDeltaSeq ??= deltaEvent.seq;
+          lastDeltaSeq = deltaEvent.seq;
         } else if (chunk.type === "tool-call") {
           toolCalls.push({ toolCallId: chunk.toolCallId, toolName: chunk.toolName, input: chunk.input });
         } else if (chunk.type === "error") {
@@ -141,6 +145,11 @@ export async function runLoop(sessionId: string, opts: RunLoopOptions): Promise<
 
       if (text) {
         appendEvent(sessionId, { type: "assistant.message", text });
+        // buildMessages() never replays assistant.delta once the turn's assistant.message has
+        // landed (see messages.ts) — safe to drop immediately rather than let them accumulate.
+        if (firstDeltaSeq !== undefined && lastDeltaSeq !== undefined) {
+          deleteDeltaRange(sessionId, firstDeltaSeq, lastDeltaSeq);
+        }
       }
 
       if (toolCalls.length === 0) {

@@ -383,7 +383,11 @@ export default function Chat() {
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const [showBrowserPanel, setShowBrowserPanel] = useState(false);
   const [showFilesPanel, setShowFilesPanel] = useState(false);
-  const { session, events } = useSessionEvents(sessionId);
+  // Bumped after an edit/retry/undo/redo POST resolves, to force a full snapshot re-fetch —
+  // useSessionEvents is dedup-only and never shrinks its event list on its own.
+  const [resetKey, setResetKey] = useState(0);
+  const { session, events } = useSessionEvents(sessionId, resetKey);
+  const editable = session?.status === "IDLE" || session?.status === "FINISHED";
 
   // Only offer the live-view toggle once this session has actually driven a browser.
   const hasUsedBrowser = useMemo(
@@ -401,30 +405,64 @@ export default function Chat() {
     return created.id;
   }
 
+  async function editMessage(seq: number, text: string) {
+    if (!sessionId) return;
+    await api.sessions[":id"].messages[":seq"].retry.$post({ param: { id: sessionId, seq: String(seq) }, json: { text } });
+    setResetKey((k) => k + 1);
+  }
+
+  async function retryFrom(seq: number) {
+    if (!sessionId) return;
+    await api.sessions[":id"].messages[":seq"].retry.$post({ param: { id: sessionId, seq: String(seq) }, json: {} });
+    setResetKey((k) => k + 1);
+  }
+
   const { bubbles, filesRefreshKey } = useMemo(() => {
     const out: Bubble[] = [];
     const toolIndexByCallId = new Map<string, number>();
     let pendingDelta = "";
+    let pendingDeltaSeq: number | undefined;
     let filesRefreshKey = 0;
-    const flushDelta = () => {
+    // seq of the last user.message seen — every bubble pushed after it belongs to "the last
+    // turn" and gets a retry target of that seq, regardless of how many tool calls it took.
+    let lastUserMessageSeq: number | undefined;
+    const flushDelta = (fallbackSeq: number) => {
       if (!pendingDelta) return;
-      out.push({ role: "assistant", text: pendingDelta, streaming: true });
+      out.push({ role: "assistant", text: pendingDelta, streaming: true, seq: pendingDeltaSeq ?? fallbackSeq });
       pendingDelta = "";
+      pendingDeltaSeq = undefined;
     };
     for (const event of events) {
       const p = event.payload;
       if (p.type === "user.message") {
-        flushDelta();
-        out.push({ role: "user", text: p.text as string, attachments: p.attachments as BubbleAttachment[] | undefined });
+        flushDelta(event.seq);
+        lastUserMessageSeq = event.seq;
+        out.push({
+          role: "user",
+          text: p.text as string,
+          attachments: p.attachments as BubbleAttachment[] | undefined,
+          seq: event.seq,
+          editable,
+          onEdit: editMessage,
+        });
       } else if (p.type === "assistant.delta") {
+        pendingDeltaSeq ??= event.seq;
         pendingDelta += p.text as string;
       } else if (p.type === "assistant.message") {
         pendingDelta = "";
-        out.push({ role: "assistant", text: p.text as string });
+        pendingDeltaSeq = undefined;
+        out.push({ role: "assistant", text: p.text as string, seq: event.seq });
       } else if (p.type === "tool.call") {
-        flushDelta();
+        flushDelta(event.seq);
         toolIndexByCallId.set(p.callId as string, out.length);
-        out.push({ role: "tool", callId: p.callId as string, toolName: p.toolName as string, args: p.args, status: "running" });
+        out.push({
+          role: "tool",
+          callId: p.callId as string,
+          toolName: p.toolName as string,
+          args: p.args,
+          status: "running",
+          seq: event.seq,
+        });
       } else if (p.type === "tool.result") {
         filesRefreshKey++;
         const idx = toolIndexByCallId.get(p.callId as string);
@@ -434,19 +472,31 @@ export default function Chat() {
         }
       } else if (p.type === "artifact") {
         filesRefreshKey++;
-        flushDelta();
+        flushDelta(event.seq);
         out.push({
           role: "artifact",
           kind: p.kind as ArtifactBubble["kind"],
           title: p.title as string | undefined,
           content: p.content as string | undefined,
           path: p.path as string | undefined,
+          seq: event.seq,
         });
       }
     }
-    flushDelta();
+    flushDelta(events[events.length - 1]?.seq ?? 0);
+
+    // Only the trailing turn is retryable, and only once the session has settled — retrying
+    // mid-run would race the very run it's trying to redo.
+    if (editable && lastUserMessageSeq !== undefined) {
+      for (const b of out) {
+        if (b.seq > lastUserMessageSeq && (b.role === "assistant" || b.role === "tool")) {
+          b.retryTargetSeq = lastUserMessageSeq;
+          b.onRetry = retryFrom;
+        }
+      }
+    }
     return { bubbles: out, filesRefreshKey };
-  }, [events]);
+  }, [events, editable, sessionId]);
 
   const pendingApproval = useMemo(() => {
     if (session?.status !== "WAITING_FOR_CONFIRMATION") return null;
@@ -533,6 +583,25 @@ export default function Chat() {
     await api.sessions[":id"].upload[":attachmentId"].$delete({ param: { id: sessionId, attachmentId: id } });
   }
 
+  // Undo hides (doesn't delete) the last message and its reply, repopulating the composer so
+  // it can be fixed and resent — sending anything new, or an edit/retry elsewhere, silently
+  // finalizes the discard server-side (see routes/chat.ts's /retry). Redo just un-hides it.
+  async function undo() {
+    if (!sessionId) return;
+    const res = await api.sessions[":id"].undo.$post({ param: { id: sessionId } });
+    const body = (await res.json()) as { text: string } | { error: string };
+    if ("text" in body) {
+      setInput(body.text);
+      setResetKey((k) => k + 1);
+    }
+  }
+
+  async function redo() {
+    if (!sessionId) return;
+    await api.sessions[":id"].redo.$post({ param: { id: sessionId } });
+    setResetKey((k) => k + 1);
+  }
+
   async function stop() {
     if (!sessionId) return;
     setAttachError("");
@@ -604,8 +673,8 @@ export default function Chat() {
                 <p className="text-sm text-muted-foreground">Send a message to start this chat.</p>
               </div>
             )}
-            {bubbles.map((b, i) => (
-              <MessageBubble key={i} {...b} sessionId={sessionId ?? ""} />
+            {bubbles.map((b) => (
+              <MessageBubble key={b.seq} {...b} sessionId={sessionId ?? ""} />
             ))}
           </div>
 
@@ -710,6 +779,16 @@ export default function Chat() {
               {session?.status === "RUNNING" && (
                 <Button variant="destructive" onClick={stop}>
                   Stop
+                </Button>
+              )}
+              {editable && session?.revertedToSeq != null && (
+                <Button variant="outline" onClick={redo} title="Restore the message this undid">
+                  Redo
+                </Button>
+              )}
+              {editable && session?.revertedToSeq == null && bubbles.some((b) => b.role === "user") && (
+                <Button variant="outline" onClick={undo} title="Undo the last message so you can fix and resend it">
+                  Undo
                 </Button>
               )}
             </div>

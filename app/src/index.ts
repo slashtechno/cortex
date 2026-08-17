@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { reconcileOrphanedRuns } from "./run/recovery.ts";
-import { pruneSessionsOlderThan } from "./db/sessions.ts";
+import { pruneSessionsOlderThan, backfillEventCleanup } from "./db/sessions.ts";
 import { loadConfig } from "./config/load.ts";
 import { authRoutes, bootstrapAuth } from "./routes/auth.ts";
 import { requireAuth } from "./auth/middleware.ts";
@@ -36,6 +36,13 @@ const retentionDays = cfg.sessions?.retention_days;
 if (retentionDays && retentionDays > 0) {
   const pruned = await pruneSessionsOlderThan(retentionDays);
   if (pruned) console.log(`Pruned ${pruned} session(s) older than ${retentionDays} days.`);
+}
+
+const { deltasDeleted, ftsOrphansDeleted } = backfillEventCleanup();
+if (deltasDeleted || ftsOrphansDeleted) {
+  console.log(
+    `Backfill: removed ${deltasDeleted} stale assistant.delta row(s), ${ftsOrphansDeleted} orphaned events_fts row(s).`
+  );
 }
 
 // Scheduler/heartbeat were previously defined but never started. Tools are

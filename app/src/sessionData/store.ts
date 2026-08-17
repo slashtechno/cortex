@@ -34,10 +34,14 @@ export async function readSessionFile(sessionId: string, path: string): Promise<
   return readFile(resolveInSessionDir(sessionId, path), "utf-8");
 }
 
-export async function writeSessionFile(sessionId: string, path: string, content: string): Promise<SessionFileMeta> {
+export async function writeSessionFile(
+  sessionId: string,
+  path: string,
+  content: string | Uint8Array
+): Promise<SessionFileMeta> {
   const full = resolveInSessionDir(sessionId, path);
   await mkdir(dirname(full), { recursive: true });
-  await writeFile(full, content, "utf-8");
+  await writeFile(full, content, typeof content === "string" ? "utf-8" : undefined);
   const s = await stat(full);
   return { path, kind: classify(basename(path)), size: s.size, createdBy: "agent", updatedAt: new Date(s.mtimeMs).toISOString() };
 }

@@ -21,6 +21,9 @@ export interface Session {
   heartbeatEnabled: boolean;
   heartbeatIntervalMinutes: number;
   heartbeatLastFiredAt: string | null;
+  // Set by POST /sessions/:id/undo, cleared by /redo or by the next committed edit/retry —
+  // "last event to keep visible" while a single-level undo is pending. null = nothing pending.
+  revertedToSeq: number | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -39,6 +42,7 @@ export interface SessionRow {
   heartbeat_enabled: number;
   heartbeat_interval_minutes: number;
   heartbeat_last_fired_at: string | null;
+  reverted_to_seq: number | null;
   created_at: string;
   updated_at: string;
 }
@@ -58,6 +62,7 @@ export function rowToSession(row: SessionRow): Session {
     heartbeatEnabled: row.heartbeat_enabled === 1,
     heartbeatIntervalMinutes: row.heartbeat_interval_minutes,
     heartbeatLastFiredAt: row.heartbeat_last_fired_at,
+    revertedToSeq: row.reverted_to_seq,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
