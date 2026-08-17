@@ -383,15 +383,15 @@ export default function Chat() {
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const [showBrowserPanel, setShowBrowserPanel] = useState(false);
   const [showFilesPanel, setShowFilesPanel] = useState(false);
-  // Bumped after an edit/retry/undo/redo POST resolves, to force a full snapshot re-fetch —
-  // useSessionEvents is dedup-only and never shrinks its event list on its own.
+  // Bumped after an edit/retry POST resolves, to force a full snapshot re-fetch — useSessionEvents
+  // is dedup-only and never shrinks its event list on its own.
   const [resetKey, setResetKey] = useState(0);
-  // Belt-and-suspenders client-side guard against a fast double-click firing two edit/retry/
-  // undo/redo requests before the first one's response lands — the real fix is server-side
-  // (startRun.ts's isRunning check), this just avoids a wasted, silently-dropped second request.
+  // Belt-and-suspenders client-side guard against a fast double-click firing two edit/retry
+  // requests before the first one's response lands — the real fix is server-side (startRun.ts's
+  // isRunning check), this just avoids a wasted, silently-dropped second request.
   const mutationInFlightRef = useRef(false);
   const { session, events } = useSessionEvents(sessionId, resetKey);
-  // Matches routes/chat.ts's /retry, /undo, /redo guard exactly (blocks only RUNNING and
+  // Matches routes/chat.ts's /retry guard exactly (blocks only RUNNING and
   // WAITING_FOR_CONFIRMATION) — deliberately NOT the narrower IDLE/FINISHED gate ChatControls
   // uses for settings, since recovering from ERROR is the primary reason this exists.
   const canEditOrRetry = !!session && session.status !== "RUNNING" && session.status !== "WAITING_FOR_CONFIRMATION";
@@ -600,34 +600,6 @@ export default function Chat() {
     await api.sessions[":id"].upload[":attachmentId"].$delete({ param: { id: sessionId, attachmentId: id } });
   }
 
-  // Undo hides (doesn't delete) the last message and its reply, repopulating the composer so
-  // it can be fixed and resent — sending anything new, or an edit/retry elsewhere, silently
-  // finalizes the discard server-side (see routes/chat.ts's /retry). Redo just un-hides it.
-  async function undo() {
-    if (!sessionId || mutationInFlightRef.current) return;
-    mutationInFlightRef.current = true;
-    try {
-      const res = await api.sessions[":id"].undo.$post({ param: { id: sessionId } });
-      const body = (await res.json()) as { text: string } | { error: string };
-      if ("text" in body) {
-        setInput(body.text);
-        setResetKey((k) => k + 1);
-      }
-    } finally {
-      mutationInFlightRef.current = false;
-    }
-  }
-
-  async function redo() {
-    if (!sessionId || mutationInFlightRef.current) return;
-    mutationInFlightRef.current = true;
-    try {
-      await api.sessions[":id"].redo.$post({ param: { id: sessionId } });
-      setResetKey((k) => k + 1);
-    } finally {
-      mutationInFlightRef.current = false;
-    }
-  }
 
   async function stop() {
     if (!sessionId) return;
@@ -806,16 +778,6 @@ export default function Chat() {
               {session?.status === "RUNNING" && (
                 <Button variant="destructive" onClick={stop}>
                   Stop
-                </Button>
-              )}
-              {canEditOrRetry && session?.revertedToSeq != null && (
-                <Button variant="outline" onClick={redo} title="Restore the message this undid">
-                  Redo
-                </Button>
-              )}
-              {canEditOrRetry && session?.revertedToSeq == null && bubbles.some((b) => b.role === "user") && (
-                <Button variant="outline" onClick={undo} title="Undo the last message so you can fix and resend it">
-                  Undo
                 </Button>
               )}
             </div>

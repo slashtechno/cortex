@@ -1,8 +1,10 @@
-// truncateEventsAfter, the events_fts leak fix, single-level undo/redo, and delta cleanup —
-// see claude-plans/come-up-with-a-sunny-lynx.md for the design.
+// truncateEventsAfter, the events_fts leak fix, and delta cleanup — see claude-plans/
+// come-up-with-a-sunny-lynx.md for the design. Soft undo/redo (a reverted_to_seq column) was
+// tried and then deliberately removed in favor of this simpler, purely destructive truncate —
+// same primitive whether you're editing the last message or one from ten turns ago.
 import { afterAll, beforeAll, expect, test } from "bun:test";
 
-const { createSession, getSession, setRevertedToSeq, backfillEventCleanup } = await import("../src/db/sessions.ts");
+const { createSession, backfillEventCleanup } = await import("../src/db/sessions.ts");
 const { appendEvent, getSnapshot, truncateEventsAfter, deleteDeltaRange } = await import("../src/db/events.ts");
 const { db } = await import("../src/db/client.ts");
 const { startRun } = await import("../src/run/startRun.ts");
@@ -57,23 +59,6 @@ test("truncateEventsAfter drops everything past the anchor, including its FTS ro
   expect(ftsRowCount(session.id)).toBe(1);
 });
 
-test("undo hides the tail without deleting it; redo restores it", () => {
-  const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4-flash" });
-  const anchor = appendEvent(session.id, { type: "user.message", text: "hello" });
-  appendEvent(session.id, { type: "assistant.message", text: "hi there" });
-
-  const before = getSnapshot(session.id).length; // includes createSession's own status_changed event
-
-  setRevertedToSeq(session.id, anchor.seq);
-  expect(getSession(session.id)!.revertedToSeq).toBe(anchor.seq);
-  // Physically still there — undo is a pointer, not a delete.
-  expect(getSnapshot(session.id)).toHaveLength(before);
-
-  setRevertedToSeq(session.id, null);
-  expect(getSession(session.id)!.revertedToSeq).toBeNull();
-  expect(getSnapshot(session.id)).toHaveLength(before);
-});
-
 test("deleteDeltaRange removes only assistant.delta rows in range, leaving the message intact", () => {
   const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4-flash" });
   appendEvent(session.id, { type: "user.message", text: "go" });
@@ -103,9 +88,9 @@ test("backfillEventCleanup removes stale deltas from non-RUNNING sessions but le
 });
 
 // Route-level: the guard/branching logic in routes/chat.ts (anchor validation, edit-vs-retry,
-// status guards, undo resolving on commit) isn't exercised by the unit tests above. startRun is
-// fire-and-forget (routes return 202 before it resolves), so these assert the synchronous
-// truncate/append/pointer-flip the route does itself, not the live model call it kicks off.
+// status guards) isn't exercised by the unit tests above. startRun is fire-and-forget (routes
+// return 202 before it resolves), so these assert the synchronous truncate/append the route
+// does itself, not the live model call it kicks off.
 {
   const { default: app } = await import("../src/index.ts");
   const server = Bun.serve({ port: 0, fetch: app.fetch, idleTimeout: 0 });
@@ -164,6 +149,26 @@ test("backfillEventCleanup removes stale deltas from non-RUNNING sessions but le
     expect(remaining.some((e) => e.payload.type === "assistant.message")).toBe(false);
   });
 
+  test("route: editing a message from earlier in the conversation, not just the last one, works", async () => {
+    const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4-flash" });
+    const first = appendEvent(session.id, { type: "user.message", text: "first turn" });
+    appendEvent(session.id, { type: "assistant.message", text: "reply to first" });
+    appendEvent(session.id, { type: "user.message", text: "second turn" });
+    appendEvent(session.id, { type: "assistant.message", text: "reply to second" });
+
+    const res = await authedFetch(`/api/sessions/${session.id}/messages/${first.seq}/retry`, {
+      method: "POST",
+      body: JSON.stringify({ text: "edited first turn" }),
+    });
+    expect(res.status).toBe(202);
+
+    const remaining = getSnapshot(session.id);
+    const userMessages = remaining.filter((e) => e.payload.type === "user.message");
+    expect(userMessages).toHaveLength(1);
+    expect(userMessages[0]!.payload).toMatchObject({ text: "edited first turn" });
+    expect(remaining.some((e) => e.payload.type === "assistant.message")).toBe(false);
+  });
+
   test("route: rejects a seq that isn't a user.message", async () => {
     const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4-flash" });
     const reply = appendEvent(session.id, { type: "assistant.message", text: "not a user message" });
@@ -173,51 +178,5 @@ test("backfillEventCleanup removes stale deltas from non-RUNNING sessions but le
       body: JSON.stringify({}),
     });
     expect(res.status).toBe(400);
-  });
-
-  test("route: undo hides the last message without deleting it, and returns its text", async () => {
-    const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4-flash" });
-    const anchor = appendEvent(session.id, { type: "user.message", text: "undo me" });
-    appendEvent(session.id, { type: "assistant.message", text: "reply" });
-
-    const res = await authedFetch(`/api/sessions/${session.id}/undo`, { method: "POST" });
-    expect(res.status).toBe(200);
-    const body = (await res.json()) as { text: string; seq: number };
-    expect(body.text).toBe("undo me");
-    expect(body.seq).toBe(anchor.seq);
-
-    expect(getSession(session.id)!.revertedToSeq).toBe(anchor.seq - 1);
-    expect(getSnapshot(session.id).some((e) => e.payload.type === "assistant.message")).toBe(true); // still there
-  });
-
-  test("route: redo clears a pending undo; redoing with nothing pending 400s", async () => {
-    const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4-flash" });
-    appendEvent(session.id, { type: "user.message", text: "hi" });
-
-    const nothingPending = await authedFetch(`/api/sessions/${session.id}/redo`, { method: "POST" });
-    expect(nothingPending.status).toBe(400);
-
-    await authedFetch(`/api/sessions/${session.id}/undo`, { method: "POST" });
-    expect(getSession(session.id)!.revertedToSeq).not.toBeNull();
-
-    const redoRes = await authedFetch(`/api/sessions/${session.id}/redo`, { method: "POST" });
-    expect(redoRes.status).toBe(200);
-    expect(getSession(session.id)!.revertedToSeq).toBeNull();
-  });
-
-  test("route: a committed retry resolves (clears) a pending undo on the same session", async () => {
-    const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4-flash" });
-    const anchor = appendEvent(session.id, { type: "user.message", text: "first draft" });
-    appendEvent(session.id, { type: "assistant.message", text: "reply" });
-
-    await authedFetch(`/api/sessions/${session.id}/undo`, { method: "POST" });
-    expect(getSession(session.id)!.revertedToSeq).not.toBeNull();
-
-    const res = await authedFetch(`/api/sessions/${session.id}/messages/${anchor.seq}/retry`, {
-      method: "POST",
-      body: JSON.stringify({ text: "final draft" }),
-    });
-    expect(res.status).toBe(202);
-    expect(getSession(session.id)!.revertedToSeq).toBeNull();
   });
 }

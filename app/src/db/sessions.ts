@@ -199,16 +199,6 @@ export function updateSessionSettings(
   return getSession(sessionId)!;
 }
 
-// Pure pointer flip, no events touched — see routes/chat.ts's /undo and /redo. `seq: null`
-// resolves a pending undo (either a redo, or the next committed edit/retry finalizing it).
-export function setRevertedToSeq(sessionId: string, seq: number | null): void {
-  db.query("UPDATE sessions SET reverted_to_seq = ?, updated_at = ? WHERE id = ?").run(
-    seq,
-    new Date().toISOString(),
-    sessionId
-  );
-}
-
 // One-time cleanup for rows that predate two fixes: dead assistant.delta rows in sessions that
 // aren't currently RUNNING (skip RUNNING to avoid racing an in-flight stream's own per-turn
 // cleanup in run/loop.ts), and events_fts rows orphaned by the deleteSession bug fixed alongside

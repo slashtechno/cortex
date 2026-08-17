@@ -21,7 +21,6 @@ interface SessionSnapshot {
     realBrowserEnabled: boolean;
     heartbeatEnabled: boolean;
     heartbeatIntervalMinutes: number;
-    revertedToSeq: number | null;
   } | null;
   events: SessionEvent[];
 }
@@ -38,7 +37,7 @@ function insertSorted(arr: SessionEvent[], event: SessionEvent) {
   arr.splice(i, 0, event);
 }
 
-// resetKey: bump it (e.g. after an edit/retry/undo/redo POST resolves) to force a full
+// resetKey: bump it (e.g. after an edit/retry POST resolves) to force a full
 // snapshot re-fetch — the same reconcile-on-reconnect path a session switch already runs.
 // ingest() is dedup-only and never shrinks sortedEvents, so a server-side truncate needs this
 // rather than incremental removal to become visible.

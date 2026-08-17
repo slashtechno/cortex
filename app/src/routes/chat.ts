@@ -13,7 +13,6 @@ import {
   deleteSession,
   setRealBrowserEnabled,
   setHeartbeat,
-  setRevertedToSeq,
 } from "../db/sessions.ts";
 import { appendEvent, getSnapshot, truncateEventsAfter } from "../db/events.ts";
 import { startRun } from "../run/startRun.ts";
@@ -252,8 +251,7 @@ export const chatRoutes = new Hono()
   // Edit-and-resend or plain retry, both as "truncate to just after this seq, optionally append
   // new user text, call startRun again" — the same "adjust durable events, re-enter startRun"
   // shape decideApproval already uses to resume a paused run. `seq` must belong to a
-  // user.message event. Also resolves any pending undo (see /undo below) on this session,
-  // since committing to a real edit/retry supersedes whatever was pending.
+  // user.message event, anywhere in the conversation — truncation doesn't care how far back.
   .post("/sessions/:id/messages/:seq/retry", jsonBody(messageTextSchema), async (c) => {
     const id = c.req.param("id");
     const seq = Number(c.req.param("seq"));
@@ -269,8 +267,6 @@ export const chatRoutes = new Hono()
       return c.json({ error: "seq must reference a user message" }, 400);
     }
 
-    if (session.revertedToSeq !== null) setRevertedToSeq(id, null);
-
     const { text } = c.req.valid("json");
     if (typeof text === "string" && text.trim()) {
       // Edit: replace the anchor message itself, keep its attachments.
@@ -284,31 +280,6 @@ export const chatRoutes = new Hono()
     const tools = await currentTools(session.mode);
     startRun(id, { tools, checkPermission }).catch((err) => console.error("run error:", err));
     return c.json({ started: true }, 202);
-  })
-  // Hides (does not delete) the tail after the last user message, so it can be redone. Purely a
-  // pointer flip — see setRevertedToSeq. The composer repopulates from the returned text.
-  .post("/sessions/:id/undo", async (c) => {
-    const id = c.req.param("id");
-    const session = getSession(id);
-    if (!session) return c.notFound();
-    if (session.status === "RUNNING" || session.status === "WAITING_FOR_CONFIRMATION") {
-      return c.json({ error: `cannot undo while session is ${session.status}` }, 409);
-    }
-    const lastUserMessage = [...getSnapshot(id)].reverse().find((e) => e.payload.type === "user.message");
-    if (!lastUserMessage || lastUserMessage.payload.type !== "user.message") {
-      return c.json({ error: "nothing to undo" }, 400);
-    }
-    setRevertedToSeq(id, lastUserMessage.seq - 1);
-    return c.json({ text: lastUserMessage.payload.text, seq: lastUserMessage.seq });
-  })
-  // Un-hides the tail a prior /undo hid. Nothing physically changes.
-  .post("/sessions/:id/redo", async (c) => {
-    const id = c.req.param("id");
-    const session = getSession(id);
-    if (!session) return c.notFound();
-    if (session.revertedToSeq === null) return c.json({ error: "nothing to redo" }, 400);
-    setRevertedToSeq(id, null);
-    return c.json({ ok: true });
   })
   .post("/sessions/:id/stop", (c) => {
     const ok = requestStop(c.req.param("id"));

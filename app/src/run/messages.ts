@@ -1,7 +1,6 @@
 import type { ModelMessage } from "ai";
 import { readFile } from "node:fs/promises";
 import { getSnapshot } from "../db/events.ts";
-import { getSession } from "../db/sessions.ts";
 import { buildMessageContent } from "../attachments/attachments.ts";
 import { getModelCapabilities, supportsVision } from "../models/discovery.ts";
 import { loadConfig } from "../config/load.ts";
@@ -146,8 +145,7 @@ export async function buildMessages(
   modelId: string,
   tools: ToolDef[] = []
 ): Promise<ModelMessage[]> {
-  const revertedToSeq = getSession(sessionId)?.revertedToSeq ?? null;
-  const events = getSnapshot(sessionId).filter((e) => revertedToSeq === null || e.seq <= revertedToSeq);
+  const events = getSnapshot(sessionId);
   const messages: ModelMessage[] = [];
   const toolNameByCallId = new Map<string, string>();
   const vision = await supportsVision(providerId, modelId);
