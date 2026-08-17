@@ -4,10 +4,6 @@
 [model]
 provider = "ollama-cloud"
 name = "deepseek-v4-flash"
-# Reasoning effort for thinking-capable models (off | low | medium | high | max).
-# "off" disables thinking (reasoning_effort=none + thinking.type=disabled).
-# Ignored for models that don't support reasoning.
-thinking = "high"
 # Max output tokens per response. Generous headroom for reasoning + long answers;
 # the model still stops naturally. DeepSeek V4 supports up to 384K output.
 max_tokens = 65536

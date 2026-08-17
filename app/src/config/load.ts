@@ -20,7 +20,7 @@ export interface ClassifierConfig {
 }
 
 export interface CortexConfig {
-  model?: { provider?: string; name?: string; base_url?: string; thinking?: string; max_tokens?: number };
+  model?: { provider?: string; name?: string; max_tokens?: number };
   classifier?: ClassifierConfig;
   // Lives under the [auth] table in config.toml/data/config.toml (see the
   // comment above default_mode there) — not a top-level key.
