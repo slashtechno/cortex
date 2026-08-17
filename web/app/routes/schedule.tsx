@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { api } from "../lib/api.ts";
 import { PageShell, PageTitle } from "../components/PageShell.tsx";
 import { Table, THead, TBody, TR, TH, TD } from "../components/ui/table.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Input } from "../components/ui/input.tsx";
+import { Textarea } from "../components/ui/textarea.tsx";
 import { Badge } from "../components/ui/badge.tsx";
 
 interface Job {
@@ -33,6 +34,14 @@ export default function Schedule() {
   const [runOnce, setRunOnce] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const goalRef = useRef<HTMLTextAreaElement>(null);
+
+  useLayoutEffect(() => {
+    const el = goalRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight}px`;
+  }, [goal]);
 
   async function refresh() {
     const res = await api.jobs.$get();
@@ -137,7 +146,12 @@ export default function Schedule() {
           Standard 5-field cron (minute hour day month weekday), evaluated in the server's clock —
           UTC in the default Docker setup, not your browser's local time.
         </p>
-        <Input placeholder="Goal / prompt" value={goal} onChange={(e) => setGoal(e.target.value)} />
+        <Textarea
+          ref={goalRef}
+          placeholder="Goal / prompt"
+          value={goal}
+          onChange={(e) => setGoal(e.target.value)}
+        />
         {!editingId && (
           <label className="flex items-center gap-2 text-xs text-muted-foreground">
             <input type="checkbox" checked={runOnce} onChange={(e) => setRunOnce(e.target.checked)} />
