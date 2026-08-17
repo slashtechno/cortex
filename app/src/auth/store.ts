@@ -4,7 +4,7 @@
 // nothing agent-directed can read or forge it.
 import { mkdir, readFile, rename, writeFile, chmod } from "node:fs/promises";
 import { dirname } from "node:path";
-import { repoPath } from "../config/paths.ts";
+import { dataPath } from "../config/paths.ts";
 
 export interface AuthStore {
   // One-time manual override: set this key by hand (or have an older
@@ -18,7 +18,7 @@ export interface AuthStore {
   recovery_code_hashes?: string[];
 }
 
-const AUTH_PATH = process.env.CORTEX_AUTH_PATH ?? repoPath("data/auth.json");
+const AUTH_PATH = dataPath("CORTEX_AUTH_PATH", "auth.json");
 
 export async function loadAuth(): Promise<AuthStore> {
   try {

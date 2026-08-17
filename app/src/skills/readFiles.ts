@@ -1,10 +1,10 @@
 import { readdir, readFile } from "node:fs/promises";
 import { join, relative } from "node:path";
 import { assertSafeSkillName } from "./safeName.ts";
-import { repoPath } from "../config/paths.ts";
+import { dataPath } from "../config/paths.ts";
 
-const PROPOSED_DIR = process.env.CORTEX_SKILLS_PROPOSED_DIR ?? repoPath("data/skills-proposed");
-const ACTIVE_DIR = process.env.CORTEX_SKILLS_ACTIVE_DIR ?? repoPath("data/skills");
+const PROPOSED_DIR = dataPath("CORTEX_SKILLS_PROPOSED_DIR", "skills-proposed");
+const ACTIVE_DIR = dataPath("CORTEX_SKILLS_ACTIVE_DIR", "skills");
 
 // Review UI needs to see the whole directory, not just index.ts — a
 // multi-file skill's diff has to cover every supporting module (see

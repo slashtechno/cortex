@@ -13,11 +13,11 @@ import type { ToolDef } from "../run/loop.ts";
 import { runInExec } from "../execRpc/client.ts";
 import { currentAbortSignal } from "../run/context.ts";
 import { resolveExecEnv } from "../vault/execEnv.ts";
-import { repoPath } from "../config/paths.ts";
+import { dataPath } from "../config/paths.ts";
 
 // Exported so other readers of this directory (sessionFiles.ts, attachments/pdf.ts) share
 // one root instead of each redeclaring the same env-var-with-default.
-export const WORKSPACE_PATH = process.env.CORTEX_WORKSPACE_PATH ?? repoPath("data/workspace");
+export const WORKSPACE_PATH = dataPath("CORTEX_WORKSPACE_PATH", "workspace");
 
 // Rejects any escape attempt (e.g. "../../etc/passwd") since path is untrusted, model-chosen
 // input. Exported so other tools (e.g. render_image) share this guard instead of reimplementing it.

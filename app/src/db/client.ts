@@ -1,9 +1,9 @@
 import { Database } from "bun:sqlite";
 import { recoverIfCorrupt } from "./recover.ts";
 import { runMigrations } from "./migrate.ts";
-import { repoPath } from "../config/paths.ts";
+import { dataPath } from "../config/paths.ts";
 
-const DB_PATH = process.env.CORTEX_DB_PATH ?? repoPath("data/cortex.db");
+const DB_PATH = dataPath("CORTEX_DB_PATH", "cortex.db");
 
 recoverIfCorrupt(DB_PATH);
 // Runs BEFORE the connection below opens the file — dbmate operates on the

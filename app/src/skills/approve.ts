@@ -6,10 +6,10 @@ import { hashDirectory } from "./hash.ts";
 import { importSkillModule } from "./registry.ts";
 import { assertSafeSkillName } from "./safeName.ts";
 import { assertNotReservedSecretKey } from "./getSecret.ts";
-import { repoPath } from "../config/paths.ts";
+import { dataPath } from "../config/paths.ts";
 
-const PROPOSED_DIR = process.env.CORTEX_SKILLS_PROPOSED_DIR ?? repoPath("data/skills-proposed");
-const ACTIVE_DIR = process.env.CORTEX_SKILLS_ACTIVE_DIR ?? repoPath("data/skills");
+const PROPOSED_DIR = dataPath("CORTEX_SKILLS_PROPOSED_DIR", "skills-proposed");
+const ACTIVE_DIR = dataPath("CORTEX_SKILLS_ACTIVE_DIR", "skills");
 
 // Shared by approveSkill and editDeactivatedSkill — any path that can leave a skill
 // loadable again (approval, or an edit that recomputes the hash reactivateSkill trusts)
