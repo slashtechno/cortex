@@ -10,8 +10,9 @@ import { mkdir, readFile, writeFile, readdir, stat, rm, copyFile } from "node:fs
 import { resolve, relative, join, dirname, basename } from "node:path";
 import type { AttachmentKind, SessionFileMeta } from "@cortex/shared";
 import { classify } from "../attachments/attachments.ts";
+import { repoPath } from "../config/paths.ts";
 
-const SESSION_DATA_PATH = process.env.CORTEX_SESSION_DATA_PATH ?? "data/session-data";
+const SESSION_DATA_PATH = process.env.CORTEX_SESSION_DATA_PATH ?? repoPath("data/session-data");
 
 export function sessionDir(sessionId: string): string {
   return resolve(SESSION_DATA_PATH, sessionId);

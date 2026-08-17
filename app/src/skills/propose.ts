@@ -3,8 +3,9 @@ import { dirname, join, relative } from "node:path";
 import { db } from "../db/client.ts";
 import { hashDirectory } from "./hash.ts";
 import { assertSafeSkillName } from "./safeName.ts";
+import { repoPath } from "../config/paths.ts";
 
-const PROPOSED_DIR = process.env.CORTEX_SKILLS_PROPOSED_DIR ?? "data/skills-proposed";
+const PROPOSED_DIR = process.env.CORTEX_SKILLS_PROPOSED_DIR ?? repoPath("data/skills-proposed");
 
 // Agent-authored writes land here, never directly in the approved skills
 // directory — propose/review/approve is the whole point (see approve.ts).

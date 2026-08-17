@@ -6,6 +6,7 @@
 import { parse, stringify } from "smol-toml";
 import { readFile, writeFile, rename, mkdir } from "node:fs/promises";
 import { dirname } from "node:path";
+import { repoPath } from "./paths.ts";
 
 export interface ClassifierConfig {
   name?: string;
@@ -67,8 +68,8 @@ export interface CortexConfig {
   [section: string]: unknown;
 }
 
-const REPO_CONFIG_PATH = process.env.CORTEX_CONFIG_PATH ?? "config.toml";
-const OVERRIDE_CONFIG_PATH = process.env.CORTEX_CONFIG_OVERRIDE_PATH ?? "data/config.toml";
+const REPO_CONFIG_PATH = process.env.CORTEX_CONFIG_PATH ?? repoPath("config.toml");
+const OVERRIDE_CONFIG_PATH = process.env.CORTEX_CONFIG_OVERRIDE_PATH ?? repoPath("data/config.toml");
 
 async function readTomlIfExists(path: string): Promise<Record<string, unknown>> {
   try {

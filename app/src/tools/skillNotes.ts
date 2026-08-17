@@ -4,8 +4,9 @@ import { z } from "zod";
 import type { ToolDef } from "../run/loop.ts";
 import { db } from "../db/client.ts";
 import { assertSafeSkillName } from "../skills/safeName.ts";
+import { repoPath } from "../config/paths.ts";
 
-const ACTIVE_DIR = process.env.CORTEX_SKILLS_ACTIVE_DIR ?? "data/skills";
+const ACTIVE_DIR = process.env.CORTEX_SKILLS_ACTIVE_DIR ?? repoPath("data/skills");
 
 const readSkillNotesSchema = z.object({
   name: z.string().describe("The skill's name, e.g. \"morning_summary\"."),

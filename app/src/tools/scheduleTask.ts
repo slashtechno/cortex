@@ -1,13 +1,14 @@
 // capability: null, not gated — mirrors propose_skill exactly. A proposed task can't fire and
 // can't be triggered on demand (tick.ts's triggerJob checks status === 'approved') until a
 // human reviews and approves it on the Schedule page, so drafting one is as safe as drafting a
-// skill proposal. Approve/reject/deactivate/reactivate/permanent-delete are human-only, reached
-// through routes/scheduler.ts, never agent tools — same split as skills' approve.ts.
+// skill proposal. propose_job_update extends this to existing tasks, same way re-proposing an
+// existing skill name does. Approve/reject/deactivate/reactivate/permanent-delete are human-only,
+// reached through routes/scheduler.ts, never agent tools — same split as skills' approve.ts.
 import { z } from "zod";
 import type { ToolDef } from "../run/loop.ts";
 import { currentSessionId } from "../run/context.ts";
 import { getSession } from "../db/sessions.ts";
-import { proposeJob, listJobs } from "../scheduler/jobs.ts";
+import { proposeJob, proposeJobUpdate, listJobs } from "../scheduler/jobs.ts";
 
 const proposeScheduledTaskSchema = z.object({
   name: z.string(),
@@ -54,4 +55,30 @@ export const listScheduledTasksTool: ToolDef = {
   execute: async () => ({ jobs: listJobs() }),
 };
 
-export const scheduleTaskTools: ToolDef[] = [proposeScheduledTaskTool, listScheduledTasksTool];
+const proposeJobUpdateSchema = z.object({
+  id: z.string(),
+  name: z.string().optional(),
+  cron: z.string().optional(),
+  goal: z.string().optional(),
+  runOnce: z.boolean().optional(),
+});
+
+export const proposeJobUpdateTool: ToolDef = {
+  name: "propose_job_update",
+  description:
+    "Propose changes to an EXISTING scheduled task (use list_scheduled_tasks to find its id) for human " +
+    "review. Only the given fields change; omit a field to leave it as-is. An approved task drops " +
+    "straight back to pending review and stops firing the moment this is called — it will not run again " +
+    "until a human re-approves it. Rejecting the proposal deletes the task entirely, old version " +
+    "included, not just the pending edit — reject only if the task should be gone for good. Args: id " +
+    "(string, required), name/cron/goal (string, optional), runOnce (boolean, optional).",
+  inputSchema: proposeJobUpdateSchema,
+  capability: null,
+  execute: async (args: unknown) => {
+    const { id, ...updates } = proposeJobUpdateSchema.parse(args);
+    const job = proposeJobUpdate(id, updates);
+    return { id: job.id, name: job.name, status: job.status };
+  },
+};
+
+export const scheduleTaskTools: ToolDef[] = [proposeScheduledTaskTool, listScheduledTasksTool, proposeJobUpdateTool];

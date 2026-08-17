@@ -5,8 +5,9 @@ import { hashDirectory } from "./hash.ts";
 import { skillContext } from "./context.ts";
 import { assertSafeSkillName } from "./safeName.ts";
 import type { ToolDef } from "../run/loop.ts";
+import { repoPath } from "../config/paths.ts";
 
-const ACTIVE_DIR = process.env.CORTEX_SKILLS_ACTIVE_DIR ?? "data/skills";
+const ACTIVE_DIR = process.env.CORTEX_SKILLS_ACTIVE_DIR ?? repoPath("data/skills");
 
 export interface SkillModule {
   TOOLS: ToolDef[];

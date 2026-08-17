@@ -55,6 +55,7 @@ ENV CORTEX_DB_PATH=/repo/data/cortex.db \
     CORTEX_SKILLS_PROPOSED_DIR=/repo/data/skills-proposed \
     CORTEX_SKILLS_ACTIVE_DIR=/repo/data/skills \
     CORTEX_WORKSPACE_PATH=/repo/data/workspace \
+    CORTEX_SESSION_DATA_PATH=/repo/data/session-data \
     EXEC_URL=http://exec:8104
 
 # CORTEX_TRUST_PROXY trusts X-Forwarded-For for rate-limiting/audit purposes

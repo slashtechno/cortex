@@ -1,8 +1,9 @@
 import { readFile, writeFile, rename, chmod, mkdir } from "node:fs/promises";
 import { dirname } from "node:path";
 import { encrypt, decrypt } from "./crypto.ts";
+import { repoPath } from "../config/paths.ts";
 
-const VAULT_PATH = process.env.CORTEX_VAULT_PATH ?? "data/vault.json.enc";
+const VAULT_PATH = process.env.CORTEX_VAULT_PATH ?? repoPath("data/vault.json.enc");
 
 // Decrypted only in this process's memory, never written to disk decrypted,
 // never logged to the events table. Loaded lazily and cached — re-read via

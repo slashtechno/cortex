@@ -67,22 +67,29 @@ function insertJob(opts: NewJobOpts, status: Job["status"]): Job {
   const id = randomUUID();
   const now = new Date().toISOString();
   const nextRunAt = computeNextRunAt(opts.cron);
-  db.query(
-    `INSERT INTO jobs (id, name, cron, goal, provider, model, mode, status, run_once, last_run_at, next_run_at, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)`
-  ).run(
-    id,
-    opts.name,
-    opts.cron,
-    opts.goal,
-    opts.provider ?? null,
-    opts.model ?? null,
-    opts.mode ?? "basic",
-    status,
-    opts.runOnce ? 1 : 0,
-    nextRunAt,
-    now
-  );
+  try {
+    db.query(
+      `INSERT INTO jobs (id, name, cron, goal, provider, model, mode, status, run_once, last_run_at, next_run_at, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)`
+    ).run(
+      id,
+      opts.name,
+      opts.cron,
+      opts.goal,
+      opts.provider ?? null,
+      opts.model ?? null,
+      opts.mode ?? "basic",
+      status,
+      opts.runOnce ? 1 : 0,
+      nextRunAt,
+      now
+    );
+  } catch (err) {
+    if (err instanceof Error && err.message.includes("UNIQUE constraint failed: jobs.name")) {
+      throw new Error(`A job named "${opts.name}" already exists — edit or propose an update to it instead of creating a new one.`);
+    }
+    throw err;
+  }
   return getJob(id)!;
 }
 
@@ -162,6 +169,35 @@ export function updateJob(
     nextRunAt,
     id
   );
+  return getJob(id)!;
+}
+
+// Agent-facing counterpart to updateJob, mirroring skills' propose-in-place (propose.ts's
+// proposeSkill re-proposing an existing name): drops the job straight back to 'proposed', taking
+// it out of listDueJobs immediately, not just once approved — an approved job's schedule pauses
+// the moment an update is proposed for it. Same fields propose_scheduled_task can set (not
+// provider/model/mode — those stay whatever the job already has). Same "no history kept"
+// tradeoff as skills too: rejecting this via rejectProposedJob deletes the row outright, old
+// values included, not just the pending edit.
+export function proposeJobUpdate(
+  id: string,
+  updates: Partial<{ name: string; cron: string; goal: string; runOnce: boolean }>
+): Job {
+  const job = getJob(id);
+  if (!job) throw new Error(`Unknown job ${id}`);
+
+  const merged = { ...job, ...updates };
+  const nextRunAt = updates.cron ? computeNextRunAt(updates.cron) : job.nextRunAt;
+  try {
+    db.query(
+      `UPDATE jobs SET name = ?, cron = ?, goal = ?, run_once = ?, status = 'proposed', next_run_at = ? WHERE id = ?`
+    ).run(merged.name, merged.cron, merged.goal, merged.runOnce ? 1 : 0, nextRunAt, id);
+  } catch (err) {
+    if (err instanceof Error && err.message.includes("UNIQUE constraint failed: jobs.name")) {
+      throw new Error(`A job named "${merged.name}" already exists.`);
+    }
+    throw err;
+  }
   return getJob(id)!;
 }
 
