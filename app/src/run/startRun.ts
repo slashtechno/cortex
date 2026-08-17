@@ -1,6 +1,6 @@
 import { getSession, setStatus } from "../db/sessions.ts";
 import { resolveModel } from "../models/registry.ts";
-import { registerRun, unregisterRun } from "./abort.ts";
+import { registerRun, unregisterRun, isRunning } from "./abort.ts";
 import { runLoop, type ToolDef, type PermissionCheck } from "./loop.ts";
 
 // THE single entrypoint used by chat, the scheduler, and the heartbeat alike
@@ -11,15 +11,25 @@ export async function startRun(
   sessionId: string,
   opts: { tools: ToolDef[]; checkPermission?: PermissionCheck }
 ): Promise<void> {
-  const session = getSession(sessionId);
-  if (!session) throw new Error(`Unknown session ${sessionId}`);
-
-  if (session.status !== "RUNNING") setStatus(sessionId, "RUNNING");
-
-  const model = await resolveModel(session.provider, session.model);
+  // Two callers racing in (e.g. a fast double-click on retry, or a scheduled trigger landing
+  // mid-run) previously could both read session.status before either set it to RUNNING, and
+  // both proceed into runLoop concurrently — two replies to the same message, interleaved in
+  // the same event log. isRunning/registerRun is process-local and synchronous, so checking and
+  // registering back-to-back with no `await` between them closes that window: whichever call
+  // reaches this line first wins, the other throws immediately instead of racing into runLoop.
+  if (isRunning(sessionId)) {
+    throw new Error(`A run is already active for session ${sessionId}`);
+  }
   const controller = registerRun(sessionId);
 
   try {
+    const session = getSession(sessionId);
+    if (!session) throw new Error(`Unknown session ${sessionId}`);
+
+    if (session.status !== "RUNNING") setStatus(sessionId, "RUNNING");
+
+    const model = await resolveModel(session.provider, session.model);
+
     await runLoop(sessionId, {
       model,
       providerId: session.provider,

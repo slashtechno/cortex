@@ -5,6 +5,32 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 const { createSession, getSession, setRevertedToSeq, backfillEventCleanup } = await import("../src/db/sessions.ts");
 const { appendEvent, getSnapshot, truncateEventsAfter, deleteDeltaRange } = await import("../src/db/events.ts");
 const { db } = await import("../src/db/client.ts");
+const { startRun } = await import("../src/run/startRun.ts");
+
+// Regression test for a real production bug: a double-click on the retry button (or any other
+// two near-simultaneous callers) could both read session.status before either set it to
+// RUNNING, then both proceed into runLoop concurrently — two replies interleaved in the same
+// event log, neither deleted. startRun.ts now checks the process-local isRunning() registry
+// before doing anything else, synchronously with registerRun(), closing that window.
+test(
+  "startRun refuses a second concurrent call for the same session",
+  async () => {
+    const s = createSession({ provider: "ollama-cloud", model: "deepseek-v4-flash" });
+    appendEvent(s.id, { type: "user.message", text: "Reply with exactly: loop works" });
+
+    // Both calls are made in the same synchronous tick — the second's isRunning() check runs
+    // before the first has any chance to unregister, since nothing awaits between them.
+    const results = await Promise.allSettled([startRun(s.id, { tools: [] }), startRun(s.id, { tools: [] })]);
+
+    const rejected = results.filter((r) => r.status === "rejected");
+    expect(rejected).toHaveLength(1);
+    expect((rejected[0] as PromiseRejectedResult).reason?.message).toMatch(/already active/);
+
+    const assistantMessages = getSnapshot(s.id).filter((e) => e.payload.type === "assistant.message");
+    expect(assistantMessages).toHaveLength(1);
+  },
+  30_000
+);
 
 function ftsRowCount(sessionId: string): number {
   const { count } = db
