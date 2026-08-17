@@ -387,7 +387,10 @@ export default function Chat() {
   // useSessionEvents is dedup-only and never shrinks its event list on its own.
   const [resetKey, setResetKey] = useState(0);
   const { session, events } = useSessionEvents(sessionId, resetKey);
-  const editable = session?.status === "IDLE" || session?.status === "FINISHED";
+  // Matches routes/chat.ts's /retry, /undo, /redo guard exactly (blocks only RUNNING and
+  // WAITING_FOR_CONFIRMATION) — deliberately NOT the narrower IDLE/FINISHED gate ChatControls
+  // uses for settings, since recovering from ERROR is the primary reason this exists.
+  const canEditOrRetry = !!session && session.status !== "RUNNING" && session.status !== "WAITING_FOR_CONFIRMATION";
 
   // Only offer the live-view toggle once this session has actually driven a browser.
   const hasUsedBrowser = useMemo(
@@ -442,7 +445,7 @@ export default function Chat() {
           text: p.text as string,
           attachments: p.attachments as BubbleAttachment[] | undefined,
           seq: event.seq,
-          editable,
+          editable: canEditOrRetry,
           onEdit: editMessage,
         });
       } else if (p.type === "assistant.delta") {
@@ -487,7 +490,7 @@ export default function Chat() {
 
     // Only the trailing turn is retryable, and only once the session has settled — retrying
     // mid-run would race the very run it's trying to redo.
-    if (editable && lastUserMessageSeq !== undefined) {
+    if (canEditOrRetry && lastUserMessageSeq !== undefined) {
       for (const b of out) {
         if (b.seq > lastUserMessageSeq && (b.role === "assistant" || b.role === "tool")) {
           b.retryTargetSeq = lastUserMessageSeq;
@@ -496,7 +499,7 @@ export default function Chat() {
       }
     }
     return { bubbles: out, filesRefreshKey };
-  }, [events, editable, sessionId]);
+  }, [events, canEditOrRetry, sessionId]);
 
   const pendingApproval = useMemo(() => {
     if (session?.status !== "WAITING_FOR_CONFIRMATION") return null;
@@ -781,12 +784,12 @@ export default function Chat() {
                   Stop
                 </Button>
               )}
-              {editable && session?.revertedToSeq != null && (
+              {canEditOrRetry && session?.revertedToSeq != null && (
                 <Button variant="outline" onClick={redo} title="Restore the message this undid">
                   Redo
                 </Button>
               )}
-              {editable && session?.revertedToSeq == null && bubbles.some((b) => b.role === "user") && (
+              {canEditOrRetry && session?.revertedToSeq == null && bubbles.some((b) => b.role === "user") && (
                 <Button variant="outline" onClick={undo} title="Undo the last message so you can fix and resend it">
                   Undo
                 </Button>
