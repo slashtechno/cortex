@@ -39,12 +39,12 @@ cdp_port = 9222
 # Model used by cortex.classifier to judge whether a pending destructive-
 # looking tool call (dangerous mode, or a real-browser action) needs human
 # review before it runs. Independent of [model] on purpose -- this can be
-# small/cheap while the main agent uses something else, and swapping
-# providers later is just editing base_url. Defaults to Ollama Cloud, same
-# provider as [providers.ollama-cloud] above, so it shares that vault key.
+# small/cheap while the main agent uses something else. `provider` references
+# a [providers.<id>] table above (same field a session's own `provider`
+# references) instead of carrying its own base_url/api_key_secret -- swapping
+# where the classifier calls is just pointing it at a different provider id.
+provider = "ollama-cloud"
 name = "gemma4:31b-cloud"
-base_url = "https://ollama.com/v1"
-api_key_secret = "LLM_API_KEY"
 timeout_s = 20
 
 [auth]

@@ -114,19 +114,23 @@ export interface ClassifyResult {
 }
 
 export async function classify(goal: string, action: string): Promise<ClassifyResult> {
-  const cfg = (await loadConfig()).classifier;
-  // config.toml ships a [classifier] section with these set — same as [model]/
-  // [providers.*], there's no separate in-code default to drift out of sync with it.
-  if (!cfg?.name || !cfg.base_url || !cfg.timeout_s) {
+  const full = await loadConfig();
+  const cfg = full.classifier;
+  // config.toml ships a [classifier] section with these set — same as [model]/[providers.*],
+  // there's no separate in-code default to drift out of sync with it. provider references a
+  // [providers.<id>] table (see ClassifierConfig's comment) instead of carrying its own
+  // base_url/api_key_secret, so there's only ever one copy of "where do I call, with what key."
+  const provider = cfg?.provider ? full.providers?.[cfg.provider] : undefined;
+  if (!cfg?.name || !cfg.provider || !cfg.timeout_s || !provider) {
     return { flagged: true, reason: "classifier not configured, failing closed" };
   }
   const model = cfg.name;
-  const baseUrl = cfg.base_url.replace(/\/$/, "");
+  const baseUrl = provider.base_url.replace(/\/$/, "");
   const timeoutMs = cfg.timeout_s * 1000;
 
   let content: string;
   try {
-    const apiKey = await resolveApiKey(cfg.api_key_secret);
+    const apiKey = await resolveApiKey(provider.api_key_secret);
     const res = await fetch(`${baseUrl}/chat/completions`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },

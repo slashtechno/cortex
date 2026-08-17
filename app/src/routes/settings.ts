@@ -12,7 +12,15 @@ const upsertProviderSchema = z.object({
   api_key_secret: z.string().optional(),
 });
 
-const patchConfigSchema = z.object({ default_mode: z.enum(["basic", "ask", "dangerous"]).optional() });
+const patchConfigSchema = z.object({
+  default_mode: z.enum(["basic", "ask", "dangerous"]).optional(),
+  model: z.object({ provider: z.string().optional(), name: z.string().optional() }).optional(),
+  classifier: z.object({
+    provider: z.string().optional(),
+    name: z.string().optional(),
+    timeout_s: z.number().optional(),
+  }).optional(),
+});
 
 const sessionSettingsSchema = z.object({
   mode: z.enum(["basic", "ask", "dangerous"]).optional(),
@@ -61,11 +69,19 @@ export const settingsRoutes = new Hono()
     return c.json({ providers: await listProviders() });
   })
   .get("/config", async (c) => c.json(await loadConfig()))
-  // Only default_mode is writable here — model/classifier config stays a config.toml-only edit.
+  // default_mode, model (the default provider/model new sessions inherit — see
+  // routes/chat.ts's POST /sessions and scheduler/tick.ts's runJob), and/or classifier (the
+  // risk classifier's own provider/model — app/src/classifier/classify.ts).
   .patch("/config", jsonBody(patchConfigSchema), async (c) => {
     const body = c.req.valid("json");
-    if (!body.default_mode) return c.json({ error: "default_mode required" }, 400);
-    const updated = await updateConfigOverride({ auth: { default_mode: body.default_mode } });
+    if (!body.default_mode && !body.model && !body.classifier) {
+      return c.json({ error: "default_mode, model, or classifier required" }, 400);
+    }
+    const patch: Record<string, unknown> = {};
+    if (body.default_mode) patch.auth = { default_mode: body.default_mode };
+    if (body.model) patch.model = body.model;
+    if (body.classifier) patch.classifier = body.classifier;
+    const updated = await updateConfigOverride(patch);
     return c.json(updated);
   })
   .patch("/sessions/:id/settings", jsonBody(sessionSettingsSchema), async (c) => {

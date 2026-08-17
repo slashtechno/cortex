@@ -28,6 +28,8 @@ Everything else (LLM API key, model, scheduler jobs) is set from the web UI afte
 
 - **Settings → mode**: per-session basic/ask/dangerous (see README.md's mode table)
 - **Settings → providers**: available model providers
+- **Settings → default model**: the provider/model every new session (chat, scheduled, heartbeat) starts with, unless overridden per-session
+- **Settings → classifier**: the provider/model the dangerous-mode risk classifier uses — independent of the default model, shares the same provider list
 - **Vault**: stored secrets (each provider's own API key — `LLM_API_KEY` by default for Ollama Cloud, see Settings → Providers for others — plus anything a skill later requests) — key names only are ever shown; values never round-trip back to the browser
 - **Vault → Exec env vars**: separate from the above — forwarded into every `workspace_exec`/`spawn_process` shell call, so use only for low-value credentials (e.g. a scopeless GitHub PAT for rate-limit relief)
 - **Skills**: review/approve/reject proposed skills; deactivate/reactivate, edit, or permanently delete approved ones (edit and delete require deactivating first)
@@ -48,8 +50,8 @@ Lives at the repo root, seeded as a default; `data/config.toml` holds runtime ov
 provider = "ollama-cloud"
 
 [classifier]
+provider = "ollama-cloud"  # references a [providers.<id>] table, like [model]'s provider does
 name = "..."
-base_url = "..."
 
 [auth]
 default_mode = "basic"  # default tool-access tier for new sessions

@@ -9,14 +9,14 @@ import { dirname } from "node:path";
 import { repoPath } from "./paths.ts";
 
 export interface ClassifierConfig {
+  // References a [providers.<id>] table (see CortexConfig.providers below) — the classifier
+  // is just another model call, so it shares a provider's base_url/api_key_secret instead of
+  // carrying its own copy that could drift out of sync with it. Independent of [model] on
+  // purpose: `name` here can be a smaller/cheaper model than the main agent uses, from the
+  // same or a different provider.
+  provider?: string;
   name?: string;
-  base_url?: string;
   timeout_s?: number;
-  // Vault secret name for this endpoint's key. Optional — resolveApiKey falls
-  // back to a harmless placeholder when unset, for base_urls that don't check
-  // auth (e.g. a local, unauthenticated Ollama). The shipped default points at
-  // Ollama Cloud, which does check auth, so config.toml sets this.
-  api_key_secret?: string;
 }
 
 export interface CortexConfig {
