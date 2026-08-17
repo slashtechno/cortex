@@ -269,12 +269,15 @@ export const chatRoutes = new Hono()
 
     const { text } = c.req.valid("json");
     if (typeof text === "string" && text.trim()) {
-      // Edit: replace the anchor message itself, keep its attachments.
-      truncateEventsAfter(id, seq - 1);
+      // Edit: replace the anchor message itself, keep its attachments — the old row referencing
+      // them is being truncated away too, so their files must be excluded from cleanup or the
+      // re-appended message below would point at bytes that no longer exist.
+      const keepRelPaths = (anchor.payload.attachments ?? []).map((a) => a.relPath);
+      await truncateEventsAfter(id, seq - 1, { keepRelPaths });
       appendEvent(id, { type: "user.message", text, attachments: anchor.payload.attachments });
     } else {
       // Plain retry: keep the anchor message, drop everything after it.
-      truncateEventsAfter(id, seq);
+      await truncateEventsAfter(id, seq);
     }
 
     const tools = await currentTools(session.mode);

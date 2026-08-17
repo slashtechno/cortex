@@ -8,6 +8,40 @@ const { createSession, backfillEventCleanup } = await import("../src/db/sessions
 const { appendEvent, getSnapshot, truncateEventsAfter, deleteDeltaRange } = await import("../src/db/events.ts");
 const { db } = await import("../src/db/client.ts");
 const { startRun } = await import("../src/run/startRun.ts");
+const { writeSessionFile, resolveInSessionDir } = await import("../src/sessionData/store.ts");
+const { stat } = await import("node:fs/promises");
+
+test("truncateEventsAfter deletes attachment files that were only referenced by the discarded tail", async () => {
+  const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4-flash" });
+  const anchor = appendEvent(session.id, { type: "user.message", text: "first" });
+  await writeSessionFile(session.id, "uploads/doomed.txt", "will be orphaned");
+  appendEvent(session.id, {
+    type: "user.message",
+    text: "second, with an attachment",
+    attachments: [{ filename: "doomed.txt", relPath: "uploads/doomed.txt", kind: "text", size: 17 }],
+  });
+
+  await truncateEventsAfter(session.id, anchor.seq);
+
+  await expect(stat(resolveInSessionDir(session.id, "uploads/doomed.txt"))).rejects.toThrow();
+});
+
+test("truncateEventsAfter's keepRelPaths preserves a file the caller is about to re-reference", async () => {
+  const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4-flash" });
+  const anchor = appendEvent(session.id, { type: "user.message", text: "first" });
+  await writeSessionFile(session.id, "uploads/keepme.txt", "should survive");
+  appendEvent(session.id, {
+    type: "user.message",
+    text: "with an attachment, later edited",
+    attachments: [{ filename: "keepme.txt", relPath: "uploads/keepme.txt", kind: "text", size: 15 }],
+  });
+
+  // Simulates the edit route's own call shape: truncate through the anchor itself, but tell it
+  // to spare the file the new (not-yet-appended) message will still point at.
+  await truncateEventsAfter(session.id, anchor.seq - 1, { keepRelPaths: ["uploads/keepme.txt"] });
+
+  await expect(stat(resolveInSessionDir(session.id, "uploads/keepme.txt"))).resolves.toBeDefined();
+});
 
 // Regression test for a real production bug: a double-click on the retry button (or any other
 // two near-simultaneous callers) could both read session.status before either set it to
@@ -41,7 +75,7 @@ function ftsRowCount(sessionId: string): number {
   return count;
 }
 
-test("truncateEventsAfter drops everything past the anchor, including its FTS rows", () => {
+test("truncateEventsAfter drops everything past the anchor, including its FTS rows", async () => {
   const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4-flash" });
   const anchor = appendEvent(session.id, { type: "user.message", text: "first" });
   appendEvent(session.id, { type: "assistant.message", text: "reply one" });
@@ -49,7 +83,7 @@ test("truncateEventsAfter drops everything past the anchor, including its FTS ro
 
   expect(ftsRowCount(session.id)).toBe(3); // two user.message + one assistant.message
 
-  truncateEventsAfter(session.id, anchor.seq);
+  await truncateEventsAfter(session.id, anchor.seq);
 
   // createSession itself appends a session.status_changed event before the anchor — truncate
   // keeps everything up to and including the anchor, so that survives too.

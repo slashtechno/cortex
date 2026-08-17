@@ -1,5 +1,6 @@
 import { db } from "./client.ts";
 import type { Event, EventPayload, EventRow } from "@cortex/shared";
+import { deleteSessionFile } from "../sessionData/store.ts";
 
 function rowToEvent(row: EventRow): Event {
   return {
@@ -52,12 +53,34 @@ export function deleteFtsRows(sessionId: string, afterSeq: number | null): void 
 }
 
 // seq means "last event to keep" — matches tailEvents' seq > sinceSeq convention. Used by the
-// edit/retry route (routes/chat.ts) to discard a superseded tail before re-running.
-export function truncateEventsAfter(sessionId: string, seq: number): void {
+// edit/retry route (routes/chat.ts) to discard a superseded tail before re-running. Also cleans
+// up any uploaded-attachment files the discarded user.message events referenced — those live on
+// disk under the session dir, not in the events table, so deleting the row alone would leave
+// them orphaned until the whole session eventually ages out via retention_days.
+//
+// keepRelPaths: an edit that replaces the anchor message itself truncates through the anchor
+// (so its old row is gone) but re-appends a fresh user.message reusing the SAME attachment
+// files — those must survive even though the row that first referenced them didn't.
+export async function truncateEventsAfter(
+  sessionId: string,
+  seq: number,
+  opts?: { keepRelPaths?: string[] }
+): Promise<void> {
+  const keep = new Set(opts?.keepRelPaths ?? []);
+  const removed = db
+    .query<EventRow, [string, number]>("SELECT * FROM events WHERE session_id = ? AND seq > ?")
+    .all(sessionId, seq)
+    .map(rowToEvent);
+
   db.transaction(() => {
     deleteFtsRows(sessionId, seq);
     db.query("DELETE FROM events WHERE session_id = ? AND seq > ?").run(sessionId, seq);
   })();
+
+  const relPaths = removed
+    .flatMap((e) => (e.payload.type === "user.message" ? (e.payload.attachments ?? []).map((a) => a.relPath) : []))
+    .filter((relPath) => !keep.has(relPath));
+  await Promise.all(relPaths.map((relPath) => deleteSessionFile(sessionId, relPath)));
 }
 
 // assistant.delta rows exist only so a reconnecting SSE client (routes/sse.ts) can replay an
