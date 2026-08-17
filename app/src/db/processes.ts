@@ -39,9 +39,12 @@ export function recordProcess(sessionId: string, execId: string, pid: number, co
   return { id: execId, sessionId, pid, command, startedAt: now, endedAt: null };
 }
 
+// started_at has millisecond resolution -- two processes starting in the same millisecond would
+// tie under it alone, leaving SQLite's tie-break unspecified. rowid is monotonic per insert
+// (processes isn't a WITHOUT ROWID table), so it's a reliable secondary sort with no timing dependence.
 export function listProcesses(sessionId: string): ProcessRecord[] {
   return db
-    .query<ProcessRow, [string]>("SELECT * FROM processes WHERE session_id = ? ORDER BY started_at DESC")
+    .query<ProcessRow, [string]>("SELECT * FROM processes WHERE session_id = ? ORDER BY started_at DESC, rowid DESC")
     .all(sessionId)
     .map(rowToProcess);
 }

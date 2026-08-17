@@ -113,8 +113,11 @@ export function getJob(id: string): Job | null {
 // Newest first — same as listSkills' proposed_at DESC — so a fresh proposal is the first thing
 // the Schedule page shows instead of buried below every existing job, which would undercut the
 // whole point of a review gate the human might not otherwise notice.
+// created_at has millisecond resolution -- two inserts landing in the same millisecond would tie
+// under created_at alone, leaving SQLite's tie-break unspecified. rowid is monotonic per insert
+// (jobs isn't a WITHOUT ROWID table), so it's a reliable secondary sort with no timing dependence.
 export function listJobs(): Job[] {
-  return db.query<JobRow, []>("SELECT * FROM jobs ORDER BY created_at DESC").all().map(rowToJob);
+  return db.query<JobRow, []>("SELECT * FROM jobs ORDER BY created_at DESC, rowid DESC").all().map(rowToJob);
 }
 
 export function listDueJobs(now = new Date()): Job[] {

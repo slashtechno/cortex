@@ -22,7 +22,12 @@ export function listSkills(): SkillListEntry[] {
       },
       []
     >(
-      "SELECT name, status, required_secrets, optional_secrets, proposed_at, approved_at FROM skills ORDER BY proposed_at DESC"
+      // proposed_at has millisecond resolution -- two proposals landing in the same millisecond
+      // would tie under it alone, leaving SQLite's tie-break unspecified. rowid removes the
+      // timing dependence (skills isn't a WITHOUT ROWID table); it won't move on an existing
+      // skill's re-proposal (ON CONFLICT DO UPDATE keeps the original rowid), an acceptable,
+      // deterministic imperfection versus depending on clock resolution.
+      "SELECT name, status, required_secrets, optional_secrets, proposed_at, approved_at FROM skills ORDER BY proposed_at DESC, rowid DESC"
     )
     .all();
   return rows.map((r) => ({

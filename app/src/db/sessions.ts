@@ -38,9 +38,13 @@ export function getSession(id: string): Session | null {
   return row ? rowToSession(row) : null;
 }
 
+// updated_at has millisecond resolution -- two writes landing in the same millisecond would tie
+// under it alone, leaving SQLite's tie-break unspecified. rowid (reflects insertion, not update,
+// order -- an imperfect but deterministic tie-break, and the only one on rows sharing a
+// millisecond) removes the timing dependence; sessions isn't a WITHOUT ROWID table.
 export function listSessions(): Session[] {
   const rows = db
-    .query<SessionRow, []>("SELECT * FROM sessions ORDER BY updated_at DESC")
+    .query<SessionRow, []>("SELECT * FROM sessions ORDER BY updated_at DESC, rowid DESC")
     .all();
   return rows.map(rowToSession);
 }
