@@ -6,6 +6,9 @@ import { expect, test } from "bun:test";
 
 const { builtinTools, describeAllTools, assembleTools, filterToolsForMode } = await import("../src/tools/index.ts");
 const { workspaceTools } = await import("../src/tools/workspace.ts");
+const { readSkillFilesTool } = await import("../src/tools/proposeSkill.ts");
+const { proposeSkill } = await import("../src/skills/propose.ts");
+const { approveSkill, deactivateSkill, deleteDeactivatedSkill } = await import("../src/skills/approve.ts");
 
 test("builtin tools include workspace read/write/list/delete/exec and propose_skill", () => {
   const names = builtinTools().map((t) => t.name);
@@ -59,4 +62,26 @@ test("ask/dangerous modes see every tool, including gated ones", () => {
     const filtered = filterToolsForMode(builtinTools(), mode);
     expect(filtered.map((t) => t.name)).toEqual(expect.arrayContaining(["workspace_exec"]));
   }
+});
+
+test("read_skill_files reads a proposed skill's files, then the same skill's files once approved", async () => {
+  const files = {
+    "index.ts": "export const TOOLS = [];\n",
+    "notes.md": "some supporting content",
+  };
+  await proposeSkill("read-files-test-skill", files);
+
+  const proposed = (await readSkillFilesTool.execute({ name: "read-files-test-skill" })) as Record<string, string>;
+  expect(proposed).toEqual(files);
+
+  await approveSkill("read-files-test-skill");
+  const approved = (await readSkillFilesTool.execute({ name: "read-files-test-skill" })) as Record<string, string>;
+  expect(approved).toEqual(files);
+
+  await deactivateSkill("read-files-test-skill");
+  await deleteDeactivatedSkill("read-files-test-skill");
+});
+
+test("read_skill_files rejects an unknown skill name", async () => {
+  await expect(readSkillFilesTool.execute({ name: "does-not-exist-skill" })).rejects.toThrow(/does not exist/);
 });
