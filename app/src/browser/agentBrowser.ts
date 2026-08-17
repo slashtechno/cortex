@@ -103,16 +103,20 @@ async function runJson(
   }
 }
 
+// checkValue() alone is the flag-injection guard — a leading "-" is rejected before the value
+// ever reaches the CLI. A "--" separator was tried too, but agent-browser's own arg parser
+// doesn't honor GNU-style "--" end-of-options: for click/fill it took "--" itself as the
+// selector, which is why every click was failing with "Element not found: --".
 export async function openUrl(sessionId: string, mode: BrowserMode, url: string): Promise<string> {
-  return run(sessionId, mode, ["open", "--", checkValue(url, "url")], { timeoutMs: 6_000 });
+  return run(sessionId, mode, ["open", checkValue(url, "url")], { timeoutMs: 6_000 });
 }
 
 export async function click(sessionId: string, mode: BrowserMode, selector: string): Promise<string> {
-  return run(sessionId, mode, ["click", "--", checkValue(selector, "selector")]);
+  return run(sessionId, mode, ["click", checkValue(selector, "selector")]);
 }
 
 export async function fill(sessionId: string, mode: BrowserMode, selector: string, text: string): Promise<string> {
-  return run(sessionId, mode, ["fill", "--", checkValue(selector, "selector"), text]);
+  return run(sessionId, mode, ["fill", checkValue(selector, "selector"), checkValue(text, "text")]);
 }
 
 // Accessibility-tree snapshot of the current page — the "what's on screen"
