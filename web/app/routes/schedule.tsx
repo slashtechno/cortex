@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { api } from "../lib/api.ts";
 import { PageShell, PageTitle } from "../components/PageShell.tsx";
@@ -33,6 +33,7 @@ export default function Schedule() {
   const [goal, setGoal] = useState("");
   const [runOnce, setRunOnce] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [viewingId, setViewingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const goalRef = useRef<HTMLTextAreaElement>(null);
 
@@ -183,59 +184,75 @@ export default function Schedule() {
         </THead>
         <TBody>
           {jobs.map((j) => (
-            <TR key={j.id}>
-              <TD className="font-medium">{j.name}</TD>
-              <TD>
-                <code className="text-xs">{j.cron}</code>
-              </TD>
-              <TD className="text-muted-foreground">{j.status === "proposed" ? "—" : (j.nextRunAt ?? "—")}</TD>
-              <TD>
-                <div className="flex flex-wrap gap-1">
-                  <Badge variant={STATUS_VARIANT[j.status] ?? "default"}>{j.status}</Badge>
-                  {j.runOnce && <Badge variant="warning">once</Badge>}
-                </div>
-              </TD>
-              <TD>
-                <div className="flex flex-wrap gap-2">
-                  {j.status === "proposed" && (
-                    <>
-                      <Button size="sm" onClick={() => approve(j.id)}>
-                        Approve
-                      </Button>
-                      <Button size="sm" variant="destructive" onClick={() => reject(j.id)}>
-                        Reject
-                      </Button>
-                    </>
-                  )}
-                  {j.status === "approved" && (
-                    <>
-                      <Button size="sm" variant="outline" onClick={() => runNow(j.id)}>
-                        Run now
-                      </Button>
-                      <Button size="sm" variant="outline" onClick={() => startEdit(j)}>
-                        Edit
-                      </Button>
-                      <Button size="sm" variant="destructive" onClick={() => deactivate(j.id)}>
-                        Deactivate
-                      </Button>
-                    </>
-                  )}
-                  {j.status === "deactivated" && (
-                    <>
-                      <Button size="sm" variant="outline" onClick={() => startEdit(j)}>
-                        Edit
-                      </Button>
-                      <Button size="sm" onClick={() => reactivate(j.id)}>
-                        Reactivate
-                      </Button>
-                      <Button size="sm" variant="destructive" onClick={() => remove(j.id)}>
-                        Delete
-                      </Button>
-                    </>
-                  )}
-                </div>
-              </TD>
-            </TR>
+            <Fragment key={j.id}>
+              <TR>
+                <TD className="font-medium">{j.name}</TD>
+                <TD>
+                  <code className="text-xs">{j.cron}</code>
+                </TD>
+                <TD className="text-muted-foreground">{j.status === "proposed" ? "—" : (j.nextRunAt ?? "—")}</TD>
+                <TD>
+                  <div className="flex flex-wrap gap-1">
+                    <Badge variant={STATUS_VARIANT[j.status] ?? "default"}>{j.status}</Badge>
+                    {j.runOnce && <Badge variant="warning">once</Badge>}
+                  </div>
+                </TD>
+                <TD>
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setViewingId(viewingId === j.id ? null : j.id)}
+                    >
+                      {viewingId === j.id ? "Hide" : "View"}
+                    </Button>
+                    {j.status === "proposed" && (
+                      <>
+                        <Button size="sm" onClick={() => approve(j.id)}>
+                          Approve
+                        </Button>
+                        <Button size="sm" variant="destructive" onClick={() => reject(j.id)}>
+                          Reject
+                        </Button>
+                      </>
+                    )}
+                    {j.status === "approved" && (
+                      <>
+                        <Button size="sm" variant="outline" onClick={() => runNow(j.id)}>
+                          Run now
+                        </Button>
+                        <Button size="sm" variant="outline" onClick={() => startEdit(j)}>
+                          Edit
+                        </Button>
+                        <Button size="sm" variant="destructive" onClick={() => deactivate(j.id)}>
+                          Deactivate
+                        </Button>
+                      </>
+                    )}
+                    {j.status === "deactivated" && (
+                      <>
+                        <Button size="sm" variant="outline" onClick={() => startEdit(j)}>
+                          Edit
+                        </Button>
+                        <Button size="sm" onClick={() => reactivate(j.id)}>
+                          Reactivate
+                        </Button>
+                        <Button size="sm" variant="destructive" onClick={() => remove(j.id)}>
+                          Delete
+                        </Button>
+                      </>
+                    )}
+                  </div>
+                </TD>
+              </TR>
+              {viewingId === j.id && (
+                <TR>
+                  <TD colSpan={5} className="bg-muted/30">
+                    <div className="whitespace-pre-wrap text-sm">{j.goal}</div>
+                  </TD>
+                </TR>
+              )}
+            </Fragment>
           ))}
         </TBody>
       </Table>
