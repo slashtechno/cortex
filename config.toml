@@ -4,6 +4,11 @@
 [model]
 provider = "ollama-cloud"
 name = "deepseek-v4-flash"
+# Reasoning effort, passed straight through to the model call when set. Valid values are
+# per-model, not a fixed enum -- Settings -> Default model shows the actual options models.dev
+# reports for whichever model is selected (models/discovery.ts's ModelCapabilities). Unset (or a
+# model that doesn't support reasoning) just omits the option from the call.
+reasoning_effort = "high"
 # Max output tokens per response. Generous headroom for reasoning + long answers;
 # the model still stops naturally. DeepSeek V4 supports up to 384K output.
 max_tokens = 65536

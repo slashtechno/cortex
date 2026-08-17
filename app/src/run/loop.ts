@@ -88,6 +88,10 @@ export interface RunLoopOptions {
   tools: ToolDef[];
   signal: AbortSignal;
   checkPermission?: PermissionCheck;
+  // Passed straight through to @ai-sdk/openai-compatible's reasoningEffort chat option — valid
+  // values are per-model (see models/discovery.ts's ModelCapabilities.reasoningEffortOptions),
+  // so this isn't validated here. Undefined/unsupported by the model: the provider just ignores it.
+  reasoningEffort?: string;
 }
 
 export async function runLoop(sessionId: string, opts: RunLoopOptions): Promise<void> {
@@ -111,6 +115,7 @@ export async function runLoop(sessionId: string, opts: RunLoopOptions): Promise<
         messages,
         tools: aiSdkTools,
         abortSignal: opts.signal,
+        providerOptions: opts.reasoningEffort ? { openaiCompatible: { reasoningEffort: opts.reasoningEffort } } : undefined,
       });
 
       let text = "";

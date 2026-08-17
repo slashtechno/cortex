@@ -9,6 +9,11 @@ import { resolveApiKey } from "./resolveApiKey.ts";
 export interface ModelCapabilities {
   vision: boolean | null; // null = undetected, not "false"
   contextLength: number | null;
+  reasoning: boolean | null; // null = undetected, not "false"
+  // Valid values for this model's reasoning effort, e.g. ["low","medium","high"] — varies per
+  // model (models.dev's own catalog shows some models only support ["high","max"]), so this is
+  // never a fixed enum. Empty when reasoning is unsupported/undetected.
+  reasoningEffortOptions: string[];
 }
 
 export interface ModelListing {
@@ -18,6 +23,8 @@ export interface ModelListing {
 interface ModelsDevModel {
   modalities?: { input?: string[] };
   limit?: { context?: number };
+  reasoning?: boolean;
+  reasoning_options?: { type?: string; values?: string[] }[];
 }
 
 interface ModelsDevProvider {
@@ -122,7 +129,7 @@ export async function getModelCapabilities(providerId: string, modelId: string):
   const cached = capabilitiesCache.get(cacheKey);
   if (cached) return cached;
 
-  const unknown: ModelCapabilities = { vision: null, contextLength: null };
+  const unknown: ModelCapabilities = { vision: null, contextLength: null, reasoning: null, reasoningEffortOptions: [] };
   const cfg = await loadConfig();
   const baseUrl = cfg.providers?.[providerId]?.base_url;
   if (!baseUrl) {
@@ -136,6 +143,10 @@ export async function getModelCapabilities(providerId: string, modelId: string):
     ? {
         vision: model.modalities?.input ? model.modalities.input.includes("image") : null,
         contextLength: typeof model.limit?.context === "number" ? model.limit.context : null,
+        reasoning: typeof model.reasoning === "boolean" ? model.reasoning : null,
+        reasoningEffortOptions: [
+          ...new Set((model.reasoning_options ?? []).filter((o) => o.type === "effort").flatMap((o) => o.values ?? [])),
+        ],
       }
     : unknown;
 

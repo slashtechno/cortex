@@ -14,7 +14,13 @@ const upsertProviderSchema = z.object({
 
 const patchConfigSchema = z.object({
   default_mode: z.enum(["basic", "ask", "dangerous"]).optional(),
-  model: z.object({ provider: z.string().optional(), name: z.string().optional() }).optional(),
+  model: z
+    .object({
+      provider: z.string().optional(),
+      name: z.string().optional(),
+      reasoning_effort: z.string().nullable().optional(),
+    })
+    .optional(),
   classifier: z.object({
     provider: z.string().optional(),
     name: z.string().optional(),
@@ -26,6 +32,7 @@ const sessionSettingsSchema = z.object({
   mode: z.enum(["basic", "ask", "dangerous"]).optional(),
   provider: z.string().optional(),
   model: z.string().optional(),
+  reasoningEffort: z.string().nullable().optional(),
 });
 
 // Chained (not `x.get(...)` statements) — Hono's RPC client only infers
@@ -79,7 +86,18 @@ export const settingsRoutes = new Hono()
     }
     const patch: Record<string, unknown> = {};
     if (body.default_mode) patch.auth = { default_mode: body.default_mode };
-    if (body.model) patch.model = body.model;
+    if (body.model) {
+      patch.model = body.model;
+      // TOML has no null -- smol-toml's stringify() silently OMITS a null field instead of
+      // writing it, so a null here would vanish on write and the base config.toml's own value
+      // would win again on the next read. "" is a real TOML string that survives a write/reparse
+      // round trip, so it's the sentinel for "explicitly cleared" (readers treat "" as absent).
+      // Only touched when the field was actually sent -- omitting it here (like provider/name
+      // when unset) must leave the existing override value alone, not overwrite it with undefined.
+      if ("reasoning_effort" in body.model && body.model.reasoning_effort === null) {
+        (patch.model as { reasoning_effort: string }).reasoning_effort = "";
+      }
+    }
     if (body.classifier) patch.classifier = body.classifier;
     const updated = await updateConfigOverride(patch);
     return c.json(updated);

@@ -20,7 +20,7 @@ import { decideApproval } from "../run/resume.ts";
 import { requestStop } from "../run/abort.ts";
 import { checkPermission } from "../permissions/modes.ts";
 import { assembleTools, filterToolsForMode } from "../tools/index.ts";
-import { loadConfig } from "../config/load.ts";
+import { loadConfig, requireDefaultModel } from "../config/load.ts";
 import { saveUpload, listPending, removePending, popPending, classify, mimeTypeFor } from "../attachments/attachments.ts";
 import { supportsVision } from "../models/discovery.ts";
 import { resolveInSessionDir, listSessionFiles } from "../sessionData/store.ts";
@@ -32,6 +32,7 @@ const sessionCreateSchema = z.object({
   provider: z.string().optional(),
   model: z.string().optional(),
   mode: z.enum(["basic", "ask", "dangerous"]).optional(),
+  reasoningEffort: z.string().optional(),
   title: z.string().optional(),
 });
 const messageTextSchema = z.object({ text: z.string().optional() });
@@ -120,10 +121,21 @@ export const chatRoutes = new Hono()
     async (c) => {
       const body = c.req.valid("json");
       const cfg = await loadConfig();
-      const provider = body.provider ?? cfg.model?.provider ?? "ollama-cloud";
-      const model = body.model ?? cfg.model?.name ?? "deepseek-v4-flash";
+      const defaults = requireDefaultModel(cfg);
+      const provider = body.provider ?? defaults.provider;
+      const model = body.model ?? defaults.name;
       const mode = body.mode ?? cfg.auth?.default_mode ?? "basic";
-      const session = createSession({ provider, model, mode, trigger: "chat", title: body.title });
+      // "" is config.toml's "explicitly cleared" sentinel (see routes/settings.ts) -- `||`, not
+      // `??`, so it collapses to null instead of getting stored verbatim in the session's own column.
+      const reasoningEffort = body.reasoningEffort ?? cfg.model?.reasoning_effort ?? undefined;
+      const session = createSession({
+        provider,
+        model,
+        mode,
+        reasoningEffort: reasoningEffort || null,
+        trigger: "chat",
+        title: body.title,
+      });
       return c.json(session);
     }
   )

@@ -156,6 +156,8 @@ interface ModelOption {
   id: string;
   vision: boolean | null;
   contextLength: number | null;
+  reasoning: boolean | null;
+  reasoningEffortOptions: string[];
 }
 
 // Shared by DefaultModelSection and ClassifierSection — both are "pick a provider + a model for
@@ -186,7 +188,7 @@ function useProviderModelSetting(configKey: "model" | "classifier") {
     });
   }, [provider]);
 
-  async function save(next: { provider?: string; name?: string; timeout_s?: number }) {
+  async function save(next: { provider?: string; name?: string; timeout_s?: number; reasoning_effort?: string | null }) {
     setError("");
     const res = await api.config.$patch({ json: { [configKey]: next } });
     if (res.ok) {
@@ -274,6 +276,16 @@ function ProviderModelPicker({
 // config.model. A session's own picker (top of an open chat) only changes THAT session.
 function DefaultModelSection() {
   const { providers, models, provider, model, error, save } = useProviderModelSetting("model");
+  const [reasoningEffort, setReasoningEffort] = useState<string | null>(null);
+
+  useEffect(() => {
+    api.config.$get().then(async (r) => {
+      const cfg = (await r.json()) as { model?: { reasoning_effort?: string } };
+      setReasoningEffort(cfg.model?.reasoning_effort ?? null);
+    });
+  }, []);
+
+  const currentModelOption = models.find((m) => m.id === model);
 
   return (
     <section className="mb-6">
@@ -291,6 +303,23 @@ function DefaultModelSection() {
           onChangeProvider={(id) => save({ provider: id })}
           onChangeModel={(id) => save({ name: id })}
         />
+        {currentModelOption?.reasoning && currentModelOption.reasoningEffortOptions.length > 0 && (
+          <select
+            value={reasoningEffort ?? ""}
+            onChange={async (e) => {
+              const next = e.target.value || null;
+              if (await save({ reasoning_effort: next })) setReasoningEffort(next);
+            }}
+            className="w-full rounded-md border border-border bg-transparent px-2 py-1 text-sm"
+          >
+            <option value="">Reasoning effort: unset</option>
+            {currentModelOption.reasoningEffortOptions.map((o) => (
+              <option key={o} value={o}>
+                Reasoning effort: {o}
+              </option>
+            ))}
+          </select>
+        )}
       </div>
       {error && <p className="mt-2 text-sm text-destructive">{error}</p>}
     </section>

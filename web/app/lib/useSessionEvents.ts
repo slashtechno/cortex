@@ -17,6 +17,7 @@ interface SessionSnapshot {
     mode: string;
     provider: string;
     model: string;
+    reasoningEffort: string | null;
     realBrowserEnabled: boolean;
     heartbeatEnabled: boolean;
     heartbeatIntervalMinutes: number;

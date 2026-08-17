@@ -9,20 +9,22 @@ export function createSession(opts: {
   provider: string;
   model: string;
   mode?: "basic" | "ask" | "dangerous";
+  reasoningEffort?: string | null;
   trigger?: "chat" | "scheduled" | "heartbeat";
   title?: string;
 }): Session {
   const id = randomUUID();
   const now = new Date().toISOString();
   db.query(
-    `INSERT INTO sessions (id, user, title, status, mode, provider, model, trigger, created_at, updated_at)
-     VALUES (?, 'default', ?, 'IDLE', ?, ?, ?, ?, ?, ?)`
+    `INSERT INTO sessions (id, user, title, status, mode, provider, model, reasoning_effort, trigger, created_at, updated_at)
+     VALUES (?, 'default', ?, 'IDLE', ?, ?, ?, ?, ?, ?, ?)`
   ).run(
     id,
     opts.title ?? null,
     opts.mode ?? "basic",
     opts.provider,
     opts.model,
+    opts.reasoningEffort ?? null,
     opts.trigger ?? "chat",
     now,
     now
@@ -159,7 +161,12 @@ export async function deleteSession(sessionId: string): Promise<void> {
 // already in flight for it.
 export function updateSessionSettings(
   sessionId: string,
-  changes: { mode?: "basic" | "ask" | "dangerous"; provider?: string; model?: string }
+  changes: {
+    mode?: "basic" | "ask" | "dangerous";
+    provider?: string;
+    model?: string;
+    reasoningEffort?: string | null;
+  }
 ): Session {
   const current = getSession(sessionId);
   if (!current) throw new Error(`Unknown session ${sessionId}`);
@@ -167,10 +174,13 @@ export function updateSessionSettings(
     throw new Error(`Cannot change settings while session is ${current.status}`);
   }
   const now = new Date().toISOString();
-  db.query("UPDATE sessions SET mode = ?, provider = ?, model = ?, updated_at = ? WHERE id = ?").run(
+  db.query(
+    "UPDATE sessions SET mode = ?, provider = ?, model = ?, reasoning_effort = ?, updated_at = ? WHERE id = ?"
+  ).run(
     changes.mode ?? current.mode,
     changes.provider ?? current.provider,
     changes.model ?? current.model,
+    changes.reasoningEffort !== undefined ? changes.reasoningEffort : current.reasoningEffort,
     now,
     sessionId
   );

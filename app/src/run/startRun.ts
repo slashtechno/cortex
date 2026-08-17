@@ -27,6 +27,7 @@ export async function startRun(
       tools: opts.tools,
       signal: controller.signal,
       checkPermission: opts.checkPermission,
+      reasoningEffort: session.reasoningEffort ?? undefined,
     });
   } finally {
     unregisterRun(sessionId);

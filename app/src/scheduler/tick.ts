@@ -1,7 +1,7 @@
 import { createSession } from "../db/sessions.ts";
 import { appendEvent } from "../db/events.ts";
 import { startRun } from "../run/startRun.ts";
-import { loadConfig } from "../config/load.ts";
+import { loadConfig, requireDefaultModel } from "../config/load.ts";
 import { listDueJobs, markRun, deleteJob, getJob, type Job } from "./jobs.ts";
 import type { ToolDef, PermissionCheck } from "../run/loop.ts";
 
@@ -14,12 +14,17 @@ async function runJob(
   opts: { tools: ToolSource; checkPermission?: PermissionCheck }
 ): Promise<{ sessionId: string; done: Promise<void> }> {
   const cfg = await loadConfig();
-  const provider = job.provider ?? cfg.model?.provider ?? "ollama-cloud";
-  const model = job.model ?? cfg.model?.name ?? "deepseek-v4-flash";
+  const defaults = requireDefaultModel(cfg);
+  const provider = job.provider ?? defaults.provider;
+  const model = job.model ?? defaults.name;
   // The job's OWN mode, recorded at creation time, not the current global default.
   const mode = job.mode;
+  // Not snapshotted per-job (unlike mode/provider/model) — always the current default, since
+  // there's no propose_scheduled_task arg or Schedule page field for it yet. "" is config.toml's
+  // "explicitly cleared" sentinel (see routes/settings.ts) -- collapses to null via `||`.
+  const reasoningEffort = cfg.model?.reasoning_effort || null;
 
-  const session = createSession({ provider, model, mode, trigger: "scheduled", title: job.name });
+  const session = createSession({ provider, model, mode, reasoningEffort, trigger: "scheduled", title: job.name });
   appendEvent(session.id, { type: "user.message", text: job.goal });
   // A one-shot job never reappears in listDueJobs — deleted before the run starts, same as
   // markRun advancing next_run_at forward before the run starts for a recurring job, so a

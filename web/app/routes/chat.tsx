@@ -29,6 +29,8 @@ interface ModelOption {
   id: string;
   vision: boolean | null;
   contextLength: number | null;
+  reasoning: boolean | null;
+  reasoningEffortOptions: string[];
 }
 
 function ChatControls({
@@ -41,6 +43,7 @@ function ChatControls({
     mode: string;
     provider: string;
     model: string;
+    reasoningEffort: string | null;
     realBrowserEnabled: boolean;
     heartbeatEnabled: boolean;
     heartbeatIntervalMinutes: number;
@@ -69,6 +72,7 @@ function ChatControls({
   const [mode, setMode] = useState(session.mode);
   const [provider, setProvider] = useState(session.provider);
   const [model, setModel] = useState(session.model);
+  const [reasoningEffort, setReasoningEffort] = useState(session.reasoningEffort);
   const [realBrowserEnabled, setRealBrowserEnabledState] = useState(session.realBrowserEnabled);
   const [heartbeatEnabled, setHeartbeatEnabledState] = useState(session.heartbeatEnabled);
   const [heartbeatIntervalMinutes, setHeartbeatIntervalMinutesState] = useState(session.heartbeatIntervalMinutes);
@@ -80,6 +84,7 @@ function ChatControls({
     setMode(session.mode);
     setProvider(session.provider);
     setModel(session.model);
+    setReasoningEffort(session.reasoningEffort);
     setRealBrowserEnabledState(session.realBrowserEnabled);
     setHeartbeatEnabledState(session.heartbeatEnabled);
     setHeartbeatIntervalMinutesState(session.heartbeatIntervalMinutes);
@@ -126,6 +131,17 @@ function ChatControls({
       setModel(body.model);
       setSaved(true);
     } else setError(body.error ?? "failed to change model");
+  }
+
+  async function changeReasoningEffort(next: string | null) {
+    setError("");
+    const res = await api.sessions[":id"].settings.$patch({
+      param: { id: sessionId },
+      json: { reasoningEffort: next },
+    });
+    const body = (await res.json()) as { reasoningEffort: string | null } | { error: string };
+    if ("reasoningEffort" in body) setReasoningEffort(body.reasoningEffort);
+    else setError(body.error ?? "failed to change reasoning effort");
   }
 
   async function toggleRealBrowser() {
@@ -252,6 +268,22 @@ function ChatControls({
               <span className="text-muted-foreground" title="Detected context window">
                 {Math.round(currentModelOption.contextLength / 1000)}k ctx
               </span>
+            )}
+
+            {currentModelOption?.reasoning && currentModelOption.reasoningEffortOptions.length > 0 && (
+              <select
+                value={reasoningEffort ?? ""}
+                disabled={!editable}
+                onChange={(e) => changeReasoningEffort(e.target.value || null)}
+                className="w-full rounded-md border border-border bg-transparent px-2 py-1 disabled:opacity-60"
+              >
+                <option value="">Reasoning effort: unset</option>
+                {currentModelOption.reasoningEffortOptions.map((o) => (
+                  <option key={o} value={o}>
+                    Reasoning effort: {o}
+                  </option>
+                ))}
+              </select>
             )}
 
             <button

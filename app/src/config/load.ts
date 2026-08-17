@@ -20,7 +20,10 @@ export interface ClassifierConfig {
 }
 
 export interface CortexConfig {
-  model?: { provider?: string; name?: string; max_tokens?: number };
+  // reasoning_effort: "" (not absent) means "explicitly cleared" via Settings -> Default model --
+  // TOML has no null, so an empty string is the sentinel that actually survives a write/reparse
+  // round trip (routes/settings.ts's PATCH /config). Readers treat "" the same as unset.
+  model?: { provider?: string; name?: string; max_tokens?: number; reasoning_effort?: string };
   classifier?: ClassifierConfig;
   // Lives under the [auth] table in config.toml/data/config.toml (see the
   // comment above default_mode there) — not a top-level key.
@@ -99,6 +102,17 @@ export async function loadConfig(): Promise<CortexConfig> {
 
   cached = merged as CortexConfig;
   return cached;
+}
+
+// config.toml ships [model].provider/name unconditionally -- no separate hardcoded default in
+// callers to drift out of sync with it (same reasoning as classifier.ts's own config check).
+// Shared by routes/chat.ts's POST /sessions and scheduler/tick.ts's runJob, which both used to
+// carry their own copy of "ollama-cloud"/"deepseek-v4-flash" as a fallback.
+export function requireDefaultModel(cfg: CortexConfig): { provider: string; name: string } {
+  if (!cfg.model?.provider || !cfg.model?.name) {
+    throw new Error("model.provider and model.name must be set in config.toml");
+  }
+  return { provider: cfg.model.provider, name: cfg.model.name };
 }
 
 // Writes to the override file only (repo-root config.toml ships defaults and

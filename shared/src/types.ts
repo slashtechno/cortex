@@ -8,6 +8,10 @@ export interface Session {
   mode: SessionMode;
   provider: string;
   model: string;
+  // Passed straight through to the model call (see run/loop.ts) when set — valid values are
+  // per-model (models/discovery.ts's ModelCapabilities.reasoningEffortOptions), so not an enum
+  // here. null means "don't send a reasoning-effort option at all."
+  reasoningEffort: string | null;
   trigger: RunTrigger;
   // Explicit per-session opt-in for real-browser mode (CDP attach to the
   // user's own logged-in browser) — never auto-detected. See
@@ -29,6 +33,7 @@ export interface SessionRow {
   mode: string;
   provider: string;
   model: string;
+  reasoning_effort: string | null;
   trigger: string;
   real_browser_enabled: number;
   heartbeat_enabled: number;
@@ -47,6 +52,7 @@ export function rowToSession(row: SessionRow): Session {
     mode: row.mode as SessionMode,
     provider: row.provider,
     model: row.model,
+    reasoningEffort: row.reasoning_effort,
     trigger: row.trigger as RunTrigger,
     realBrowserEnabled: row.real_browser_enabled === 1,
     heartbeatEnabled: row.heartbeat_enabled === 1,
