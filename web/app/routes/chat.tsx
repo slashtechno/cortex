@@ -36,6 +36,7 @@ interface ModelOption {
 function ChatControls({
   sessionId,
   session,
+  initialOpen,
 }: {
   sessionId: string;
   session: {
@@ -49,11 +50,16 @@ function ChatControls({
     heartbeatEnabled: boolean;
     heartbeatIntervalMinutes: number;
   };
+  initialOpen?: boolean;
 }) {
   const [providers, setProviders] = useState<{ id: string; label?: string }[]>([]);
   const [models, setModels] = useState<ModelOption[]>([]);
   // Collapsed by default — set once per session, not touched per message.
-  const [open, setOpen] = useState(false);
+  // initialOpen carries the user straight into the popover when this session
+  // was just created for the sole purpose of setting its options (see the
+  // pre-session "Settings" button below) — otherwise they'd click one button
+  // to create the session, then land on a *different*, still-collapsed one.
+  const [open, setOpen] = useState(initialOpen ?? false);
   const popoverRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -390,6 +396,9 @@ export default function Chat() {
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const [showBrowserPanel, setShowBrowserPanel] = useState(false);
   const [showFilesPanel, setShowFilesPanel] = useState(false);
+  // Set right before the pre-session "Settings" button creates a session
+  // purely so ChatControls has something to open — see ensureSessionId.
+  const [openControlsOnCreate, setOpenControlsOnCreate] = useState(false);
   // Bumped after an edit/retry POST resolves, to force a full snapshot re-fetch — useSessionEvents
   // is dedup-only and never shrinks its event list on its own.
   const [resetKey, setResetKey] = useState(0);
@@ -652,7 +661,24 @@ export default function Chat() {
                   {showFilesPanel ? "Hide files" : "Files"}
                 </Button>
               )}
-              {sessionId && session && <ChatControls sessionId={sessionId} session={session} />}
+              {sessionId && session && (
+                <ChatControls sessionId={sessionId} session={session} initialOpen={openControlsOnCreate} />
+              )}
+              {!sessionId && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="gap-2"
+                  title="Mode, provider, model & browser settings for this chat"
+                  onClick={async () => {
+                    setOpenControlsOnCreate(true);
+                    await ensureSessionId();
+                  }}
+                >
+                  <Settings2 className="h-3.5 w-3.5" />
+                  Settings
+                </Button>
+              )}
             </div>
           </div>
 
