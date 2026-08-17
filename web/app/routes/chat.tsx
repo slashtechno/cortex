@@ -39,6 +39,7 @@ function ChatControls({
 }: {
   sessionId: string;
   session: {
+    id: string;
     status: string;
     mode: string;
     provider: string;
@@ -82,6 +83,12 @@ function ChatControls({
   const editable = session.status === "IDLE" || session.status === "FINISHED";
 
   useEffect(() => {
+    // `session` can still be the PREVIOUS session's object for a render or two
+    // after `sessionId` (the URL param) changes — useSessionEvents resolves the
+    // new snapshot asynchronously. Guard on session.id matching sessionId, and
+    // re-run (via the session.id dep) once the correct snapshot lands, or this
+    // copies the old session's settings into local state and never corrects it.
+    if (session.id !== sessionId) return;
     setMode(session.mode);
     setProvider(session.provider);
     setModel(session.model);
@@ -91,7 +98,7 @@ function ChatControls({
     setHeartbeatEnabledState(session.heartbeatEnabled);
     setHeartbeatIntervalMinutesState(session.heartbeatIntervalMinutes);
     setSaved(true);
-  }, [sessionId]);
+  }, [sessionId, session.id]);
 
   useEffect(() => {
     api.providers.$get().then(async (r) => setProviders((await r.json()).providers));
