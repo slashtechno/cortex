@@ -22,9 +22,10 @@ export function browserModeFor(sessionId: string): "real" | "isolated" {
   return isRealBrowserActive(sessionId) ? "real" : "isolated";
 }
 
-function formatCall(toolName: string, args: unknown): string {
+function formatCall(toolName: string, description: string, args: unknown): string {
   const call = `${toolName}(${JSON.stringify(args)})`;
-  return call.length <= 300 ? call : call.slice(0, 297) + "...";
+  const truncated = call.length <= 300 ? call : call.slice(0, 297) + "...";
+  return `${truncated}\nTool description: ${description}`;
 }
 
 function getGoal(sessionId: string): string {
@@ -48,18 +49,21 @@ export const checkPermission: PermissionCheck = async (sessionId, call) => {
   const needsCapabilityCheck = mode === "ask" && !isCapabilityApproved(sessionId, call.capability);
 
   let risky = false;
+  let reason: string | undefined;
   if (!needsCapabilityCheck) {
-    const detail = formatCall(call.toolName, call.args);
+    const detail = formatCall(call.toolName, call.description, call.args);
     if (call.capability === "browser") {
       if (await isRealBrowserActive(sessionId)) {
         const result = await classify(getGoal(sessionId), detail);
         risky = result.flagged;
+        reason = result.reason;
       }
     } else if (mode === "dangerous") {
       const result = await classify(getGoal(sessionId), detail);
       risky = result.flagged;
+      reason = result.reason;
     }
   }
 
-  return { allowed: !(needsCapabilityCheck || risky) };
+  return { allowed: !(needsCapabilityCheck || risky), reason: risky ? reason : undefined };
 };

@@ -22,8 +22,8 @@ export interface ToolDef {
 // can be built/tested independently of the real classifier + capability pipeline.
 export type PermissionCheck = (
   sessionId: string,
-  toolCall: { toolName: string; capability: string | null; args: unknown }
-) => Promise<{ allowed: boolean }>;
+  toolCall: { toolName: string; description: string; capability: string | null; args: unknown }
+) => Promise<{ allowed: boolean; reason?: string }>;
 
 const defaultPermissionCheck: PermissionCheck = async () => ({ allowed: true });
 
@@ -174,8 +174,9 @@ export async function runLoop(sessionId: string, opts: RunLoopOptions): Promise<
           capability: def.capability,
         });
 
-        const { allowed } = await checkPermission(sessionId, {
+        const { allowed, reason } = await checkPermission(sessionId, {
           toolName: call.toolName,
+          description: def.description,
           capability: def.capability,
           args: call.input,
         });
@@ -187,6 +188,7 @@ export async function runLoop(sessionId: string, opts: RunLoopOptions): Promise<
             capability: def.capability ?? "unknown",
             toolName: call.toolName,
             args: call.input,
+            reason,
           });
 
           const dropped = toolCalls.slice(toolCalls.indexOf(call) + 1);

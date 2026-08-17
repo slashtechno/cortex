@@ -70,6 +70,7 @@ test("browser_takeover always pauses: dangerous mode, no classifier call needed"
   const s = createSession({ provider: "ollama-cloud", model: "deepseek-v4-flash", mode: "dangerous" });
   const { allowed } = await checkPermission(s.id, {
     toolName: "browser_request_takeover",
+    description: "Ask the user to take over the browser",
     capability: "browser_takeover",
     args: { reason: "captcha" },
   });
@@ -83,6 +84,7 @@ test("browser_takeover always pauses: even after a session-scope approval of the
 
   const { allowed } = await checkPermission(s.id, {
     toolName: "browser_request_takeover",
+    description: "Ask the user to take over the browser",
     capability: "browser_takeover",
     args: { reason: "2fa" },
   });

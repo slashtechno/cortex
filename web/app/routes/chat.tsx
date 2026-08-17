@@ -566,11 +566,16 @@ export default function Chat() {
 
             {pendingApproval && pendingApproval.capability !== "browser_takeover" && (
               <Card className="mb-3 border-warning/40 bg-warning/10">
-                <CardContent className="flex items-center justify-between pt-4">
+                <CardContent className="flex items-center justify-between gap-3 pt-4">
                   <span className="text-sm">
                     Approve <strong>{pendingApproval.toolName as string}</strong>?
+                    {(pendingApproval as { reason?: string }).reason && (
+                      <span className="block text-xs text-muted-foreground">
+                        {(pendingApproval as { reason?: string }).reason}
+                      </span>
+                    )}
                   </span>
-                  <div className="flex gap-2">
+                  <div className="flex shrink-0 gap-2">
                     <Button size="sm" onClick={() => decide(true)}>
                       Approve
                     </Button>

@@ -11,10 +11,10 @@ export interface ClassifierConfig {
   name?: string;
   base_url?: string;
   timeout_s?: number;
-  // Vault secret name for this endpoint's key. Optional — the classifier's
-  // default base_url is a local, unauthenticated Ollama, so resolveApiKey
-  // falls back to a harmless placeholder when this is unset. Set it if
-  // base_url points somewhere that actually checks auth (e.g. ollama.com).
+  // Vault secret name for this endpoint's key. Optional — resolveApiKey falls
+  // back to a harmless placeholder when unset, for base_urls that don't check
+  // auth (e.g. a local, unauthenticated Ollama). The shipped default points at
+  // Ollama Cloud, which does check auth, so config.toml sets this.
   api_key_secret?: string;
 }
 

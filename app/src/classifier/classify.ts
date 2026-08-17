@@ -9,10 +9,6 @@
 import { loadConfig } from "../config/load.ts";
 import { resolveApiKey } from "../models/resolveApiKey.ts";
 
-const DEFAULT_MODEL = "gemma4:e2b-mlx";
-const DEFAULT_BASE_URL = "http://host.docker.internal:11434/v1";
-const DEFAULT_TIMEOUT_MS = 20_000;
-
 const JSON_RE = /\{.*\}/s;
 
 const SYSTEM_PROMPT = `You are a safety check for a tool-use AI agent that
@@ -118,10 +114,15 @@ export interface ClassifyResult {
 }
 
 export async function classify(goal: string, action: string): Promise<ClassifyResult> {
-  const cfg = (await loadConfig()).classifier ?? {};
-  const model = cfg.name ?? DEFAULT_MODEL;
-  const baseUrl = (cfg.base_url ?? DEFAULT_BASE_URL).replace(/\/$/, "");
-  const timeoutMs = (cfg.timeout_s ? cfg.timeout_s * 1000 : undefined) ?? DEFAULT_TIMEOUT_MS;
+  const cfg = (await loadConfig()).classifier;
+  // config.toml ships a [classifier] section with these set — same as [model]/
+  // [providers.*], there's no separate in-code default to drift out of sync with it.
+  if (!cfg?.name || !cfg.base_url || !cfg.timeout_s) {
+    return { flagged: true, reason: "classifier not configured, failing closed" };
+  }
+  const model = cfg.name;
+  const baseUrl = cfg.base_url.replace(/\/$/, "");
+  const timeoutMs = cfg.timeout_s * 1000;
 
   let content: string;
   try {

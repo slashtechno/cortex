@@ -39,16 +39,12 @@ cdp_port = 9222
 # Model used by cortex.classifier to judge whether a pending destructive-
 # looking tool call (dangerous mode, or a real-browser action) needs human
 # review before it runs. Independent of [model] on purpose -- this can be
-# small/local/free (default: local Ollama) while the main agent uses
-# something else, and swapping providers later is just editing base_url.
-#
-# For the local-Ollama default to be reachable from inside the cortex
-# container: Ollama binds to 127.0.0.1 only by default, which host-gateway
-# routing (host.docker.internal) can't reach. Run Ollama with
-# OLLAMA_HOST=0.0.0.0 (or restart it with that env var set) so it listens
-# on all interfaces before turning this on.
-name = "gemma4:e2b-mlx"
-base_url = "http://host.docker.internal:11434/v1"
+# small/cheap while the main agent uses something else, and swapping
+# providers later is just editing base_url. Defaults to Ollama Cloud, same
+# provider as [providers.ollama-cloud] above, so it shares that vault key.
+name = "gemma4:31b-cloud"
+base_url = "https://ollama.com/v1"
+api_key_secret = "LLM_API_KEY"
 timeout_s = 20
 
 [auth]

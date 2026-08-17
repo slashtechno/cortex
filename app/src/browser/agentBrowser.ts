@@ -37,10 +37,13 @@ function checkValue(value: string, label: string): string {
 async function cdpTarget(): Promise<string> {
   const cfg = await loadConfig();
   const rb = (cfg as { real_browser?: { cdp_host?: string; cdp_port?: number } }).real_browser ?? {};
+  // cdp_host has no shipped default (config.toml deliberately leaves it for docker-compose
+  // users to set) so "127.0.0.1" here is a real fallback, not config.toml's own value going
+  // stale. cdp_port DOES ship a default (config.toml) — no separate hardcoded copy of it here.
   const host = rb.cdp_host ?? "127.0.0.1";
-  const port = rb.cdp_port ?? 9222;
+  if (!rb.cdp_port) throw new BrowserError("real_browser.cdp_port is not configured");
   const resolved = host === "localhost" || /^[\d.:]+$/.test(host) ? host : (await lookup(host)).address;
-  return `http://${resolved}:${port}`;
+  return `http://${resolved}:${rb.cdp_port}`;
 }
 
 export type BrowserMode = "real" | "isolated";

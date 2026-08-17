@@ -80,6 +80,9 @@ export const ApprovalRequestedEvent = base("approval.requested", {
   capability: z.string(),
   toolName: z.string(),
   args: z.unknown(),
+  // Absent on approvals gated purely by mode/unapproved-capability (no classifier ran) and on
+  // every event recorded before this field existed.
+  reason: z.string().optional(),
 });
 export type ApprovalRequestedEvent = z.infer<typeof ApprovalRequestedEvent>;
 

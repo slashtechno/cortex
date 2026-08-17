@@ -6,16 +6,18 @@ import { loadConfig } from "../config/load.ts";
 
 export type TokenKind = "session" | "trust";
 
-const DEFAULT_SESSION_TTL_MS = 24 * 60 * 60 * 1000; // 24h, matches the old system
 const TRUST_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
 
 function hash(token: string): string {
   return createHash("sha256").update(token).digest("hex");
 }
 
+// config.toml ships [auth].session_ttl_minutes unconditionally — no separate
+// in-code default to drift out of sync with it (see config/load.ts).
 async function sessionTtlMs(): Promise<number> {
   const minutes = (await loadConfig()).auth?.session_ttl_minutes;
-  return minutes ? minutes * 60 * 1000 : DEFAULT_SESSION_TTL_MS;
+  if (!minutes) throw new Error("auth.session_ttl_minutes is not configured");
+  return minutes * 60 * 1000;
 }
 
 export async function createToken(kind: TokenKind): Promise<{ token: string; expiresAt: string }> {
