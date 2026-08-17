@@ -124,6 +124,12 @@ export async function listModels(providerId: string): Promise<ModelListing[]> {
   }
 }
 
+// Call whenever a provider's config changes (add/edit/delete) — otherwise a previously
+// cached empty result (e.g. from a base_url typo) would outlive the fix until process restart.
+export function invalidateModelListCache(providerId: string): void {
+  modelListCache.delete(providerId);
+}
+
 export async function getModelCapabilities(providerId: string, modelId: string): Promise<ModelCapabilities> {
   const cacheKey = `${providerId}:${modelId}`;
   const cached = capabilitiesCache.get(cacheKey);

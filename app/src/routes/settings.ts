@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { getSession, updateSessionSettings } from "../db/sessions.ts";
 import { listProviders } from "../models/registry.ts";
-import { listModels, getModelCapabilities } from "../models/discovery.ts";
+import { listModels, getModelCapabilities, invalidateModelListCache } from "../models/discovery.ts";
 import { loadConfig, updateConfigOverride, deleteConfigOverrideKey } from "../config/load.ts";
 import { jsonBody } from "./validate.ts";
 
@@ -66,13 +66,16 @@ export const settingsRoutes = new Hono()
     await updateConfigOverride({
       providers: { [id]: { base_url: body.base_url, label: body.label, api_key_secret: body.api_key_secret.trim() } },
     });
+    invalidateModelListCache(id);
     return c.json({ providers: await listProviders() });
   })
   // Only removes providers added/overridden in data/config.toml — a provider that only exists
   // in the base config.toml has nothing to delete there, so this 404s instead of no-op'ing.
   .delete("/providers/:id", async (c) => {
-    const removed = await deleteConfigOverrideKey("providers", c.req.param("id"));
+    const id = c.req.param("id");
+    const removed = await deleteConfigOverrideKey("providers", id);
     if (!removed) return c.json({ error: "not found in data/config.toml overrides" }, 404);
+    invalidateModelListCache(id);
     return c.json({ providers: await listProviders() });
   })
   .get("/config", async (c) => c.json(await loadConfig()))

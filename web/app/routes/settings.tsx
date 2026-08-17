@@ -277,6 +277,7 @@ function ProviderModelPicker({
 function DefaultModelSection() {
   const { providers, models, provider, model, error, save } = useProviderModelSetting("model");
   const [reasoningEffort, setReasoningEffort] = useState<string | null>(null);
+  const [effortDraft, setEffortDraft] = useState("");
 
   useEffect(() => {
     api.config.$get().then(async (r) => {
@@ -285,7 +286,13 @@ function DefaultModelSection() {
     });
   }, []);
 
+  useEffect(() => setEffortDraft(reasoningEffort ?? ""), [reasoningEffort]);
+
   const currentModelOption = models.find((m) => m.id === model);
+  const commitEffortDraft = async () => {
+    const next = effortDraft.trim() || null;
+    if (next !== reasoningEffort && (await save({ reasoning_effort: next }))) setReasoningEffort(next);
+  };
 
   return (
     <section className="mb-6">
@@ -303,23 +310,39 @@ function DefaultModelSection() {
           onChangeProvider={(id) => save({ provider: id })}
           onChangeModel={(id) => save({ name: id })}
         />
-        {currentModelOption?.reasoning && currentModelOption.reasoningEffortOptions.length > 0 && (
-          <select
-            value={reasoningEffort ?? ""}
-            onChange={async (e) => {
-              const next = e.target.value || null;
-              if (await save({ reasoning_effort: next })) setReasoningEffort(next);
-            }}
-            className="w-full rounded-md border border-border bg-transparent px-2 py-1 text-sm"
-          >
-            <option value="">Reasoning effort: unset</option>
-            {currentModelOption.reasoningEffortOptions.map((o) => (
-              <option key={o} value={o}>
-                Reasoning effort: {o}
-              </option>
-            ))}
-          </select>
-        )}
+        {currentModelOption?.reasoning !== false &&
+          (currentModelOption && currentModelOption.reasoningEffortOptions.length > 0 ? (
+            <select
+              value={reasoningEffort ?? ""}
+              onChange={async (e) => {
+                const next = e.target.value || null;
+                if (await save({ reasoning_effort: next })) setReasoningEffort(next);
+              }}
+              className="w-full rounded-md border border-border bg-transparent px-2 py-1 text-sm"
+            >
+              <option value="">Reasoning effort: unset</option>
+              {currentModelOption.reasoningEffortOptions.map((o) => (
+                <option key={o} value={o}>
+                  Reasoning effort: {o}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <div className="flex flex-col gap-1">
+              <Input
+                placeholder="reasoning effort (e.g. low/medium/high) — leave blank to unset"
+                value={effortDraft}
+                onChange={(e) => setEffortDraft(e.target.value)}
+                onBlur={commitEffortDraft}
+                onKeyDown={(e) => e.key === "Enter" && commitEffortDraft()}
+              />
+              <p className="text-xs text-muted-foreground">
+                Capabilities for this model aren't in models.dev's catalog, so valid values (if
+                any) aren't known here — check the model provider's own docs. Clear the field to
+                fall back to the model's default behavior.
+              </p>
+            </div>
+          ))}
       </div>
       {error && <p className="mt-2 text-sm text-destructive">{error}</p>}
     </section>

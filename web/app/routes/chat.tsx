@@ -73,6 +73,7 @@ function ChatControls({
   const [provider, setProvider] = useState(session.provider);
   const [model, setModel] = useState(session.model);
   const [reasoningEffort, setReasoningEffort] = useState(session.reasoningEffort);
+  const [effortDraft, setEffortDraft] = useState(session.reasoningEffort ?? "");
   const [realBrowserEnabled, setRealBrowserEnabledState] = useState(session.realBrowserEnabled);
   const [heartbeatEnabled, setHeartbeatEnabledState] = useState(session.heartbeatEnabled);
   const [heartbeatIntervalMinutes, setHeartbeatIntervalMinutesState] = useState(session.heartbeatIntervalMinutes);
@@ -85,6 +86,7 @@ function ChatControls({
     setProvider(session.provider);
     setModel(session.model);
     setReasoningEffort(session.reasoningEffort);
+    setEffortDraft(session.reasoningEffort ?? "");
     setRealBrowserEnabledState(session.realBrowserEnabled);
     setHeartbeatEnabledState(session.heartbeatEnabled);
     setHeartbeatIntervalMinutesState(session.heartbeatIntervalMinutes);
@@ -114,21 +116,29 @@ function ChatControls({
     else setError(body.error ?? "failed to change mode");
   }
 
+  // Switching provider/model clears any stale reasoning effort server-side (db/sessions.ts's
+  // updateSessionSettings) — synced back here too so the picker doesn't keep showing a value
+  // that's no longer actually applied.
   async function changeProvider(next: string) {
     setError("");
     const res = await api.sessions[":id"].settings.$patch({ param: { id: sessionId }, json: { provider: next } });
-    const body = (await res.json()) as { provider: string } | { error: string };
-    if ("provider" in body) setProvider(body.provider);
-    else setError(body.error ?? "failed to change provider");
+    const body = (await res.json()) as { provider: string; reasoningEffort: string | null } | { error: string };
+    if ("provider" in body) {
+      setProvider(body.provider);
+      setReasoningEffort(body.reasoningEffort);
+      setEffortDraft(body.reasoningEffort ?? "");
+    } else setError(body.error ?? "failed to change provider");
   }
 
   async function saveModel(next: string) {
     if (!next.trim()) return;
     setError("");
     const res = await api.sessions[":id"].settings.$patch({ param: { id: sessionId }, json: { model: next.trim() } });
-    const body = (await res.json()) as { model: string } | { error: string };
+    const body = (await res.json()) as { model: string; reasoningEffort: string | null } | { error: string };
     if ("model" in body) {
       setModel(body.model);
+      setReasoningEffort(body.reasoningEffort);
+      setEffortDraft(body.reasoningEffort ?? "");
       setSaved(true);
     } else setError(body.error ?? "failed to change model");
   }
@@ -140,8 +150,10 @@ function ChatControls({
       json: { reasoningEffort: next },
     });
     const body = (await res.json()) as { reasoningEffort: string | null } | { error: string };
-    if ("reasoningEffort" in body) setReasoningEffort(body.reasoningEffort);
-    else setError(body.error ?? "failed to change reasoning effort");
+    if ("reasoningEffort" in body) {
+      setReasoningEffort(body.reasoningEffort);
+      setEffortDraft(body.reasoningEffort ?? "");
+    } else setError(body.error ?? "failed to change reasoning effort");
   }
 
   async function toggleRealBrowser() {
@@ -270,21 +282,42 @@ function ChatControls({
               </span>
             )}
 
-            {currentModelOption?.reasoning && currentModelOption.reasoningEffortOptions.length > 0 && (
-              <select
-                value={reasoningEffort ?? ""}
-                disabled={!editable}
-                onChange={(e) => changeReasoningEffort(e.target.value || null)}
-                className="w-full rounded-md border border-border bg-transparent px-2 py-1 disabled:opacity-60"
-              >
-                <option value="">Reasoning effort: unset</option>
-                {currentModelOption.reasoningEffortOptions.map((o) => (
-                  <option key={o} value={o}>
-                    Reasoning effort: {o}
-                  </option>
-                ))}
-              </select>
-            )}
+            {currentModelOption?.reasoning !== false &&
+              (currentModelOption && currentModelOption.reasoningEffortOptions.length > 0 ? (
+                <select
+                  value={reasoningEffort ?? ""}
+                  disabled={!editable}
+                  onChange={(e) => changeReasoningEffort(e.target.value || null)}
+                  className="w-full rounded-md border border-border bg-transparent px-2 py-1 disabled:opacity-60"
+                >
+                  <option value="">Reasoning effort: unset</option>
+                  {currentModelOption.reasoningEffortOptions.map((o) => (
+                    <option key={o} value={o}>
+                      Reasoning effort: {o}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <div className="flex flex-col gap-1">
+                  <input
+                    value={effortDraft}
+                    disabled={!editable}
+                    onChange={(e) => setEffortDraft(e.target.value)}
+                    onBlur={() => effortDraft !== (reasoningEffort ?? "") && changeReasoningEffort(effortDraft.trim() || null)}
+                    onKeyDown={(e) =>
+                      e.key === "Enter" &&
+                      effortDraft !== (reasoningEffort ?? "") &&
+                      changeReasoningEffort(effortDraft.trim() || null)
+                    }
+                    placeholder="reasoning effort (e.g. low/medium/high) — blank to unset"
+                    className="w-full rounded-md border border-border bg-transparent px-2 py-1 disabled:opacity-60"
+                  />
+                  <span className="text-muted-foreground">
+                    Not in models.dev's catalog — valid values, if any, aren't known here. Clear to
+                    fall back to the model's default.
+                  </span>
+                </div>
+              ))}
 
             <button
               onClick={toggleRealBrowser}

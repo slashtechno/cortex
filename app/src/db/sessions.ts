@@ -177,6 +177,13 @@ export function updateSessionSettings(
   if (current.status === "RUNNING" || current.status === "WAITING_FOR_CONFIRMATION") {
     throw new Error(`Cannot change settings while session is ${current.status}`);
   }
+  // A provider/model switch invalidates any reasoning effort carried over from the old model —
+  // it's model-specific (see models/discovery.ts's ModelCapabilities) and sending a stale value
+  // to a model that doesn't support it is a hard API error, not a no-op. Cleared unless the same
+  // request also sets an explicit new value for the model being switched to.
+  const switchingModel = changes.provider !== undefined || changes.model !== undefined;
+  const reasoningEffort =
+    changes.reasoningEffort !== undefined ? changes.reasoningEffort : switchingModel ? null : current.reasoningEffort;
   const now = new Date().toISOString();
   db.query(
     "UPDATE sessions SET mode = ?, provider = ?, model = ?, reasoning_effort = ?, updated_at = ? WHERE id = ?"
@@ -184,7 +191,7 @@ export function updateSessionSettings(
     changes.mode ?? current.mode,
     changes.provider ?? current.provider,
     changes.model ?? current.model,
-    changes.reasoningEffort !== undefined ? changes.reasoningEffort : current.reasoningEffort,
+    reasoningEffort,
     now,
     sessionId
   );
