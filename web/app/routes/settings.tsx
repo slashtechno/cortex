@@ -454,12 +454,16 @@ function SessionModeSection() {
 
   useEffect(() => {
     if (!sessionId) return;
+    let cancelled = false;
     api.sessions[":id"].$get({ param: { id: sessionId } }).then(async (r) => {
-      if (!r.ok) return;
+      if (cancelled || !r.ok) return;
       const session = (await r.json()) as { mode: string; status: string };
       setMode(session.mode);
       setStatus(session.status);
     });
+    return () => {
+      cancelled = true;
+    };
   }, [sessionId]);
 
   async function changeMode(next: string) {
