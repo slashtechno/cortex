@@ -133,7 +133,7 @@ test("skills: propose, list, read files, approve", async () => {
   expect((await approveRes.json()).approved).toBe(true);
 });
 
-test("scheduler: create, list, disable, delete a job", async () => {
+test("scheduler: create, list, deactivate, delete a job", async () => {
   const jobRes = await authedFetch("/api/jobs", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -141,16 +141,17 @@ test("scheduler: create, list, disable, delete a job", async () => {
   });
   const job = await jobRes.json();
   expect(job.id).toBeTruthy();
+  expect(job.status).toBe("approved"); // creating through this form IS the approval
 
   const jobs = await (await authedFetch("/api/jobs")).json();
   expect(jobs.some((j: any) => j.id === job.id)).toBe(true);
 
-  const disableRes = await authedFetch(`/api/jobs/${job.id}`, {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ enabled: false }),
-  });
-  expect(disableRes.status).toBe(200);
+  // An approved job can't be deleted directly — deactivate first.
+  const deleteWhileLiveRes = await authedFetch(`/api/jobs/${job.id}`, { method: "DELETE" });
+  expect(deleteWhileLiveRes.status).toBe(400);
+
+  const deactivateRes = await authedFetch(`/api/jobs/${job.id}/deactivate`, { method: "POST" });
+  expect(deactivateRes.status).toBe(200);
 
   const deleteRes = await authedFetch(`/api/jobs/${job.id}`, { method: "DELETE" });
   expect(deleteRes.status).toBe(200);

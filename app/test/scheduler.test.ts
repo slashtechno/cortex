@@ -3,7 +3,20 @@
 // DB/auth/vault fixture (see app/test/setup.ts).
 import { expect, test } from "bun:test";
 
-const { createJob, listDueJobs, getJob, updateJob, deleteJob } = await import("../src/scheduler/jobs.ts");
+const {
+  proposeJob,
+  createApprovedJob,
+  listJobs,
+  listDueJobs,
+  getJob,
+  updateJob,
+  approveJob,
+  rejectProposedJob,
+  deactivateJob,
+  reactivateJob,
+  deleteDeactivatedJob,
+  deleteJob,
+} = await import("../src/scheduler/jobs.ts");
 const { runDueJobs, triggerJob } = await import("../src/scheduler/tick.ts");
 const { listSessions } = await import("../src/db/sessions.ts");
 const { db } = await import("../src/db/client.ts");
@@ -11,7 +24,7 @@ const { db } = await import("../src/db/client.ts");
 test(
   "a due job runs through the same startRun() chat/scheduler/heartbeat share, tagged 'scheduled'",
   async () => {
-    const job = createJob({ name: "morning-news", cron: "0 8 * * *", goal: "Reply with exactly: scheduler works" });
+    const job = createApprovedJob({ name: "morning-news", cron: "0 8 * * *", goal: "Reply with exactly: scheduler works" });
     expect(new Date(job.nextRunAt!).getTime()).toBeGreaterThan(Date.now());
     expect(listDueJobs().some((j) => j.id === job.id)).toBe(false); // not due yet
 
@@ -38,9 +51,9 @@ test(
 );
 
 test(
-  "triggerJob runs a job immediately regardless of its cron schedule, without blocking on the run",
+  "triggerJob runs an approved job immediately regardless of its cron schedule, without blocking on the run",
   async () => {
-    const job = createJob({ name: "run-now-job", cron: "0 8 * * *", goal: "Reply with exactly: run now works" });
+    const job = createApprovedJob({ name: "run-now-job", cron: "0 8 * * *", goal: "Reply with exactly: run now works" });
     expect(listDueJobs().some((j) => j.id === job.id)).toBe(false); // not due yet — triggerJob ignores that
 
     const before = Date.now();
@@ -64,10 +77,21 @@ test("triggerJob throws for an unknown job id", async () => {
   await expect(triggerJob("does-not-exist", { tools: [] })).rejects.toThrow(/Unknown job/);
 });
 
+test("triggerJob refuses a job still awaiting review — approval isn't a formality it can skip", async () => {
+  const job = proposeJob({ name: "still-pending", cron: "0 8 * * *", goal: "goal" });
+  await expect(triggerJob(job.id, { tools: [] })).rejects.toThrow(/not approved/);
+  deleteJob(job.id);
+});
+
 test(
   "a run_once job deletes itself instead of advancing next_run_at",
   async () => {
-    const job = createJob({ name: "one-shot", cron: "0 8 * * *", goal: "Reply with exactly: one-shot works", runOnce: true });
+    const job = createApprovedJob({
+      name: "one-shot",
+      cron: "0 8 * * *",
+      goal: "Reply with exactly: one-shot works",
+      runOnce: true,
+    });
     expect(job.runOnce).toBe(true);
 
     const sessionId = await triggerJob(job.id, { tools: [] });
@@ -83,8 +107,66 @@ test(
   30_000
 );
 
+test("proposeJob lands 'proposed'; approveJob makes it live and recomputes next_run_at from now", () => {
+  const job = proposeJob({ name: "agent-proposed", cron: "0 8 * * *", goal: "goal" });
+  expect(job.status).toBe("proposed");
+  expect(listDueJobs().some((j) => j.id === job.id)).toBe(false); // proposed jobs never appear here
+
+  const approved = approveJob(job.id);
+  expect(approved.status).toBe("approved");
+  expect(new Date(approved.nextRunAt!).getTime()).toBeGreaterThan(Date.now());
+
+  deleteJob(job.id);
+});
+
+test("createApprovedJob lands 'approved' directly — a human filling the form IS the approval", () => {
+  const job = createApprovedJob({ name: "human-created", cron: "0 8 * * *", goal: "goal" });
+  expect(job.status).toBe("approved");
+  deleteJob(job.id);
+});
+
+test("approveJob refuses a job that isn't a pending proposal", () => {
+  const job = createApprovedJob({ name: "already-approved", cron: "0 8 * * *", goal: "goal" });
+  expect(() => approveJob(job.id)).toThrow(/not a pending proposal/);
+  deleteJob(job.id);
+});
+
+test("rejectProposedJob removes the proposal; refuses anything not still pending", () => {
+  const job = proposeJob({ name: "to-reject", cron: "0 8 * * *", goal: "goal" });
+  rejectProposedJob(job.id);
+  expect(getJob(job.id)).toBeNull();
+
+  const approved = createApprovedJob({ name: "not-a-proposal", cron: "0 8 * * *", goal: "goal" });
+  expect(() => rejectProposedJob(approved.id)).toThrow(/not a pending proposal/);
+  deleteJob(approved.id);
+});
+
+test("deactivateJob stops it firing; reactivateJob restores it and recomputes next_run_at", () => {
+  const job = createApprovedJob({ name: "to-deactivate", cron: "0 8 * * *", goal: "goal" });
+
+  const deactivated = deactivateJob(job.id);
+  expect(deactivated.status).toBe("deactivated");
+  expect(listDueJobs().some((j) => j.id === job.id)).toBe(false);
+  expect(() => deactivateJob(job.id)).toThrow(/not approved/); // already deactivated
+
+  const reactivated = reactivateJob(job.id);
+  expect(reactivated.status).toBe("approved");
+  expect(() => reactivateJob(job.id)).toThrow(/not deactivated/); // already approved
+
+  deleteJob(job.id);
+});
+
+test("deleteDeactivatedJob permanently removes a deactivated job; refuses anything still live", () => {
+  const job = createApprovedJob({ name: "to-delete", cron: "0 8 * * *", goal: "goal" });
+  expect(() => deleteDeactivatedJob(job.id)).toThrow(/not deactivated/);
+
+  deactivateJob(job.id);
+  deleteDeactivatedJob(job.id);
+  expect(getJob(job.id)).toBeNull();
+});
+
 test("updateJob edits name/goal without touching cron-derived next_run_at", () => {
-  const job = createJob({ name: "old-name", cron: "0 8 * * *", goal: "old goal" });
+  const job = createApprovedJob({ name: "old-name", cron: "0 8 * * *", goal: "old goal" });
   const before = job.nextRunAt;
 
   const updated = updateJob(job.id, { name: "new-name", goal: "new goal" });
@@ -97,7 +179,7 @@ test("updateJob edits name/goal without touching cron-derived next_run_at", () =
 });
 
 test("updateJob recomputes next_run_at when cron changes", () => {
-  const job = createJob({ name: "cron-change", cron: "0 8 * * *", goal: "goal" });
+  const job = createApprovedJob({ name: "cron-change", cron: "0 8 * * *", goal: "goal" });
   const before = job.nextRunAt;
 
   const updated = updateJob(job.id, { cron: "0 0 1 1 *" }); // next Jan 1st — very unlikely to match "before"
@@ -109,4 +191,17 @@ test("updateJob recomputes next_run_at when cron changes", () => {
 
 test("updateJob throws for an unknown job id", () => {
   expect(() => updateJob("does-not-exist", { name: "x" })).toThrow(/Unknown job/);
+});
+
+test("listJobs orders newest first, so a fresh proposal isn't buried below existing jobs", () => {
+  const older = createApprovedJob({ name: "older-job", cron: "0 8 * * *", goal: "goal" });
+  const newer = proposeJob({ name: "newer-proposal", cron: "0 8 * * *", goal: "goal" });
+
+  const jobs = listJobs();
+  const olderIndex = jobs.findIndex((j) => j.id === older.id);
+  const newerIndex = jobs.findIndex((j) => j.id === newer.id);
+  expect(newerIndex).toBeLessThan(olderIndex);
+
+  deleteJob(older.id);
+  deleteJob(newer.id);
 });

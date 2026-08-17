@@ -12,11 +12,17 @@ interface Job {
   name: string;
   cron: string;
   goal: string;
-  enabled: boolean;
+  status: "proposed" | "approved" | "deactivated";
   runOnce: boolean;
   lastRunAt: string | null;
   nextRunAt: string | null;
 }
+
+const STATUS_VARIANT: Record<string, "success" | "warning" | "default"> = {
+  approved: "success",
+  proposed: "warning",
+  deactivated: "default",
+};
 
 export default function Schedule() {
   const navigate = useNavigate();
@@ -71,14 +77,36 @@ export default function Schedule() {
     await refresh();
   }
 
-  async function toggle(job: Job) {
-    await api.jobs[":id"].$patch({ param: { id: job.id }, json: { enabled: !job.enabled } });
+  async function approve(id: string) {
+    const res = await api.jobs[":id"].approve.$post({ param: { id } });
+    if (!res.ok) alert(((await res.json()) as { error?: string }).error ?? "approve failed");
+    await refresh();
+  }
+
+  async function reject(id: string) {
+    if (!window.confirm("Reject this pending proposal? This can't be undone.")) return;
+    const res = await api.jobs[":id"].$delete({ param: { id } });
+    if (!res.ok) alert(((await res.json()) as { error?: string }).error ?? "reject failed");
+    await refresh();
+  }
+
+  async function deactivate(id: string) {
+    const res = await api.jobs[":id"].deactivate.$post({ param: { id } });
+    if (!res.ok) alert(((await res.json()) as { error?: string }).error ?? "deactivate failed");
+    await refresh();
+  }
+
+  async function reactivate(id: string) {
+    const res = await api.jobs[":id"].reactivate.$post({ param: { id } });
+    if (!res.ok) alert(((await res.json()) as { error?: string }).error ?? "reactivate failed");
     await refresh();
   }
 
   async function remove(id: string) {
+    if (!window.confirm("Permanently delete this task? This can't be undone.")) return;
     if (editingId === id) resetForm();
-    await api.jobs[":id"].$delete({ param: { id } });
+    const res = await api.jobs[":id"].$delete({ param: { id } });
+    if (!res.ok) alert(((await res.json()) as { error?: string }).error ?? "delete failed");
     await refresh();
   }
 
@@ -98,6 +126,8 @@ export default function Schedule() {
       <p className="mb-3 text-sm text-muted-foreground">
         Each run here starts a brand-new session with no memory of previous runs — for a task that
         should keep working in one ongoing conversation instead, use that chat's heartbeat toggle.
+        Agent-proposed tasks land here as <code className="text-xs">proposed</code> and can't fire
+        until approved; creating one yourself through the form below approves it immediately.
       </p>
 
       <div className="mb-6 flex max-w-md flex-col gap-2">
@@ -117,7 +147,7 @@ export default function Schedule() {
         {error && <p className="text-xs text-destructive">{error}</p>}
         <div className="flex gap-2">
           <Button onClick={submit} className="self-start">
-            {editingId ? "Save changes" : "Create job"}
+            {editingId ? "Save changes" : "Create task"}
           </Button>
           {editingId && (
             <Button variant="ghost" onClick={resetForm} className="self-start">
@@ -133,7 +163,7 @@ export default function Schedule() {
             <TH>Name</TH>
             <TH>Cron</TH>
             <TH>Next run</TH>
-            <TH>Enabled</TH>
+            <TH>Status</TH>
             <TH />
           </TR>
         </THead>
@@ -144,27 +174,51 @@ export default function Schedule() {
               <TD>
                 <code className="text-xs">{j.cron}</code>
               </TD>
-              <TD className="text-muted-foreground">{j.nextRunAt ?? "—"}</TD>
+              <TD className="text-muted-foreground">{j.status === "proposed" ? "—" : (j.nextRunAt ?? "—")}</TD>
               <TD>
                 <div className="flex flex-wrap gap-1">
-                  <Badge variant={j.enabled ? "success" : "default"}>{j.enabled ? "yes" : "no"}</Badge>
+                  <Badge variant={STATUS_VARIANT[j.status] ?? "default"}>{j.status}</Badge>
                   {j.runOnce && <Badge variant="warning">once</Badge>}
                 </div>
               </TD>
               <TD>
-                <div className="flex gap-2">
-                  <Button size="sm" variant="outline" onClick={() => runNow(j.id)}>
-                    Run now
-                  </Button>
-                  <Button size="sm" variant="outline" onClick={() => startEdit(j)}>
-                    Edit
-                  </Button>
-                  <Button size="sm" variant="outline" onClick={() => toggle(j)}>
-                    {j.enabled ? "Disable" : "Enable"}
-                  </Button>
-                  <Button size="sm" variant="destructive" onClick={() => remove(j.id)}>
-                    Delete
-                  </Button>
+                <div className="flex flex-wrap gap-2">
+                  {j.status === "proposed" && (
+                    <>
+                      <Button size="sm" onClick={() => approve(j.id)}>
+                        Approve
+                      </Button>
+                      <Button size="sm" variant="destructive" onClick={() => reject(j.id)}>
+                        Reject
+                      </Button>
+                    </>
+                  )}
+                  {j.status === "approved" && (
+                    <>
+                      <Button size="sm" variant="outline" onClick={() => runNow(j.id)}>
+                        Run now
+                      </Button>
+                      <Button size="sm" variant="outline" onClick={() => startEdit(j)}>
+                        Edit
+                      </Button>
+                      <Button size="sm" variant="destructive" onClick={() => deactivate(j.id)}>
+                        Deactivate
+                      </Button>
+                    </>
+                  )}
+                  {j.status === "deactivated" && (
+                    <>
+                      <Button size="sm" variant="outline" onClick={() => startEdit(j)}>
+                        Edit
+                      </Button>
+                      <Button size="sm" onClick={() => reactivate(j.id)}>
+                        Reactivate
+                      </Button>
+                      <Button size="sm" variant="destructive" onClick={() => remove(j.id)}>
+                        Delete
+                      </Button>
+                    </>
+                  )}
                 </div>
               </TD>
             </TR>

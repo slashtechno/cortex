@@ -51,6 +51,9 @@ export async function triggerJob(
 ): Promise<string> {
   const job = getJob(id);
   if (!job) throw new Error(`Unknown job "${id}"`);
+  // A proposed job hasn't been reviewed yet — running it on demand would defeat the entire
+  // point of the review step, same as it can't fire on its own schedule either.
+  if (job.status !== "approved") throw new Error(`Job "${id}" is not approved`);
   const { sessionId, done } = await runJob(job, opts);
   done.catch((err) => console.error("job run error:", err));
   return sessionId;

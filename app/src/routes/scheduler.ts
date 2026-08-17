@@ -1,6 +1,16 @@
 import { Hono } from "hono";
 import { z } from "zod";
-import { createJob, listJobs, updateJob, deleteJob } from "../scheduler/jobs.ts";
+import {
+  listJobs,
+  getJob,
+  createApprovedJob,
+  updateJob,
+  approveJob,
+  rejectProposedJob,
+  deactivateJob,
+  reactivateJob,
+  deleteDeactivatedJob,
+} from "../scheduler/jobs.ts";
 import { triggerJob } from "../scheduler/tick.ts";
 import { assembleTools, filterToolsForMode } from "../tools/index.ts";
 import { checkPermission } from "../permissions/modes.ts";
@@ -16,7 +26,6 @@ const createJobSchema = z.object({
 });
 
 const updateJobSchema = z.object({
-  enabled: z.boolean().optional(),
   name: z.string().optional(),
   cron: z.string().optional(),
   goal: z.string().optional(),
@@ -29,30 +38,72 @@ const updateJobSchema = z.object({
 // types for routes registered in one continuous expression like this.
 export const schedulerRoutes = new Hono()
   .get("/jobs", (c) => c.json(listJobs()))
+  // A human filling in this form IS the approval — lands 'approved' directly, same zero-friction
+  // creation as before. Only propose_scheduled_task (the agent tool) lands 'proposed'.
   .post("/jobs", jsonBody(createJobSchema), async (c) => {
     const body = c.req.valid("json");
     try {
-      return c.json(createJob(body));
+      return c.json(createApprovedJob(body));
     } catch (err) {
       return c.json({ error: err instanceof Error ? err.message : String(err) }, 400);
     }
   })
+  // A still-pending proposal isn't editable — reject it and create the one you actually want
+  // instead (one less review-state to reason about; see jobs.ts's module comment).
   .patch("/jobs/:id", jsonBody(updateJobSchema), async (c) => {
+    const id = c.req.param("id");
+    const job = getJob(id);
+    if (!job) return c.notFound();
+    if (job.status === "proposed") {
+      return c.json({ error: "This task is still a pending proposal — approve or reject it, don't edit it." }, 400);
+    }
     const body = c.req.valid("json");
     try {
-      if (Object.keys(body).length > 0) updateJob(c.req.param("id"), body);
+      if (Object.keys(body).length > 0) updateJob(id, body);
       return c.json({ ok: true });
     } catch (err) {
       return c.json({ error: err instanceof Error ? err.message : String(err) }, 400);
     }
   })
-  .delete("/jobs/:id", (c) => {
-    deleteJob(c.req.param("id"));
-    return c.json({ ok: true });
+  .post("/jobs/:id/approve", (c) => {
+    try {
+      return c.json(approveJob(c.req.param("id")));
+    } catch (err) {
+      return c.json({ error: err instanceof Error ? err.message : String(err) }, 400);
+    }
   })
-  // Runs the job immediately, outside its cron schedule — same startRun() the
-  // tick uses. Returns the new session id right away; the run itself streams
-  // over SSE like any other session.
+  // Rejects a pending proposal, or permanently deletes a job already deactivated — an approved
+  // job has to be deactivated first (see deleteDeactivatedJob).
+  .delete("/jobs/:id", (c) => {
+    const id = c.req.param("id");
+    const job = getJob(id);
+    if (!job) return c.notFound();
+    try {
+      if (job.status === "proposed") rejectProposedJob(id);
+      else if (job.status === "deactivated") deleteDeactivatedJob(id);
+      else return c.json({ error: "This task is approved and live — deactivate it before deleting." }, 400);
+      return c.json({ ok: true });
+    } catch (err) {
+      return c.json({ error: err instanceof Error ? err.message : String(err) }, 400);
+    }
+  })
+  .post("/jobs/:id/deactivate", (c) => {
+    try {
+      return c.json(deactivateJob(c.req.param("id")));
+    } catch (err) {
+      return c.json({ error: err instanceof Error ? err.message : String(err) }, 400);
+    }
+  })
+  .post("/jobs/:id/reactivate", (c) => {
+    try {
+      return c.json(reactivateJob(c.req.param("id")));
+    } catch (err) {
+      return c.json({ error: err instanceof Error ? err.message : String(err) }, 400);
+    }
+  })
+  // Runs an approved job immediately, outside its cron schedule — same startRun() the tick uses.
+  // Returns the new session id right away; the run itself streams over SSE like any other
+  // session. Refuses a still-pending proposal (triggerJob checks status itself).
   .post("/jobs/:id/run", async (c) => {
     try {
       const sessionId = await triggerJob(c.req.param("id"), {
