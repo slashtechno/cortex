@@ -1,9 +1,28 @@
-import { createSession } from "../db/sessions.ts";
-import { appendEvent } from "../db/events.ts";
+import { createSession, getSession } from "../db/sessions.ts";
+import { appendEvent, getSnapshot } from "../db/events.ts";
 import { startRun } from "../run/startRun.ts";
 import { loadConfig, requireDefaultModel } from "../config/load.ts";
-import { listDueJobs, markRun, deleteJob, getJob, type Job } from "./jobs.ts";
+import { listDueJobs, markRun, rescheduleSooner, deleteJob, getJob, type Job } from "./jobs.ts";
 import type { ToolDef, PermissionCheck } from "../run/loop.ts";
+
+// A run that failed on a transient/network-shaped error (the model call's own retries already
+// exhausted their ~few-minute backoff — see run/loop.ts) gets one same-day retry instead of
+// waiting for the job's normal cron cadence. A non-retryable failure (bad prompt, tool error,
+// auth) wouldn't be fixed by trying again, so it's left alone.
+const RETRY_DELAY_MS = 30 * 60 * 1000;
+
+// Exported for direct unit testing without a real network failure to trigger it.
+export function retryLaterIfTransientFailure(job: Job, sessionId: string): void {
+  if (job.runOnce) return; // already deleted itself before the run started
+  const session = getSession(sessionId);
+  if (session?.status !== "ERROR") return;
+  const lastError = getSnapshot(sessionId)
+    .filter((e) => e.payload.type === "error")
+    .at(-1);
+  if (lastError?.payload.type === "error" && lastError.payload.retryable) {
+    rescheduleSooner(job.id, RETRY_DELAY_MS);
+  }
+}
 
 // Fires the SAME startRun() chat uses, tagged trigger:"scheduled" — one run
 // shape, not a separate scheduled-run code path (named DRY requirement).
@@ -40,8 +59,9 @@ export async function runDueJobs(opts: { tools: ToolSource; checkPermission?: Pe
   const due = listDueJobs();
   const ranJobIds: string[] = [];
   for (const job of due) {
-    const { done } = await runJob(job, opts);
+    const { sessionId, done } = await runJob(job, opts);
     await done;
+    retryLaterIfTransientFailure(job, sessionId);
     ranJobIds.push(job.id);
   }
   return ranJobIds;

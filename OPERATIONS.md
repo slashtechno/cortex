@@ -57,6 +57,10 @@ name = "..."
 default_mode = "basic"  # default tool-access tier for new sessions
 ```
 
+## Resilience to network blips (running on a laptop)
+
+`[agent].max_model_retries` in `config.toml` (default 6) controls how long a run's model call retries through a network blip before giving up — see ARCHITECTURE.md's "Resilience to network blips" for the full mechanism (this plus the scheduler's own same-day retry for recurring jobs).
+
 ## Apply an `.env` change
 
 `.env` is bind-mounted into `app` and re-read at process startup, so most changes (e.g. `CORTEX_PASSWORD_OVERRIDE`) take effect on a plain restart:

@@ -31,8 +31,10 @@ export interface CortexConfig {
   // Real-browser mode's CDP target — see browser/agentBrowser.ts.
   real_browser?: { cdp_host?: string; cdp_port?: number };
   // Scheduler tick interval + tool-call retry count — see scheduler/tick.ts,
-  // scheduler/heartbeat.ts, run/loop.ts.
-  agent?: { loop_interval_seconds?: number; max_tool_retries?: number };
+  // scheduler/heartbeat.ts, run/loop.ts. max_model_retries bounds the AI SDK's own
+  // exponential-backoff retries on the model call itself (network/5xx/429 only —
+  // see run/loop.ts's streamText() call and ARCHITECTURE.md's resilience notes).
+  agent?: { loop_interval_seconds?: number; max_tool_retries?: number; max_model_retries?: number };
   // Bun.serve's bind address/port — see server.ts. PORT/HOST env vars win
   // over these when set.
   web?: { host?: string; port?: number };

@@ -392,6 +392,7 @@ export default function Chat() {
   const [input, setInput] = useState("");
   const [pendingAttachments, setPendingAttachments] = useState<PendingAttachment[]>([]);
   const [attachError, setAttachError] = useState("");
+  const [retryError, setRetryError] = useState("");
   const fileInputRef = useRef<HTMLInputElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const [showBrowserPanel, setShowBrowserPanel] = useState(false);
@@ -428,26 +429,28 @@ export default function Chat() {
     return created.id;
   }
 
-  async function editMessage(seq: number, text: string) {
+  async function sendRetry(seq: number, json: { text?: string }) {
     if (!sessionId || mutationInFlightRef.current) return;
     mutationInFlightRef.current = true;
+    setRetryError("");
     try {
-      await api.sessions[":id"].messages[":seq"].retry.$post({ param: { id: sessionId, seq: String(seq) }, json: { text } });
-      setResetKey((k) => k + 1);
+      const res = await api.sessions[":id"].messages[":seq"].retry.$post({ param: { id: sessionId, seq: String(seq) }, json });
+      const body = (await res.json()) as { started: true } | { error: string };
+      if ("error" in body) setRetryError(body.error);
+      else setResetKey((k) => k + 1);
+    } catch {
+      setRetryError("failed to retry — check your connection");
     } finally {
       mutationInFlightRef.current = false;
     }
   }
 
+  async function editMessage(seq: number, text: string) {
+    await sendRetry(seq, { text });
+  }
+
   async function retryFrom(seq: number) {
-    if (!sessionId || mutationInFlightRef.current) return;
-    mutationInFlightRef.current = true;
-    try {
-      await api.sessions[":id"].messages[":seq"].retry.$post({ param: { id: sessionId, seq: String(seq) }, json: {} });
-      setResetKey((k) => k + 1);
-    } finally {
-      mutationInFlightRef.current = false;
-    }
+    await sendRetry(seq, {});
   }
 
   const { bubbles, filesRefreshKey } = useMemo(() => {
@@ -773,6 +776,7 @@ export default function Chat() {
               </div>
             )}
             {attachError && <p className="mb-2 text-sm text-destructive">{attachError}</p>}
+            {retryError && <p className="mb-2 text-sm text-destructive">{retryError}</p>}
 
             <div className="flex items-end gap-2">
               <input

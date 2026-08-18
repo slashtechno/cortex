@@ -140,6 +140,18 @@ export function markRun(id: string, ranAt = new Date()): void {
   );
 }
 
+// Pulls a recurring job's next fire in, never pushes it out — only called after a run ends in
+// a retryable ERROR (see tick.ts), so a job whose cron is already more frequent than `delayMs`
+// (e.g. every 15 min) just keeps its existing sooner next_run_at instead of being slowed down.
+export function rescheduleSooner(id: string, delayMs: number, from = new Date()): void {
+  const job = getJob(id);
+  if (!job || !job.nextRunAt) return;
+  const candidate = new Date(from.getTime() + delayMs).toISOString();
+  if (candidate < job.nextRunAt) {
+    db.query("UPDATE jobs SET next_run_at = ? WHERE id = ?").run(candidate, id);
+  }
+}
+
 // Cron changes recompute next_run_at from now, same as createApprovedJob; every other field
 // left undefined keeps its current value. Status transitions go through the dedicated
 // approve/reject/deactivate/reactivate functions below, not through here.

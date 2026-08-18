@@ -109,6 +109,10 @@ export const ProcessSpawnedEvent = base("process.spawned", {
 
 export const ErrorEvent = base("error", {
   message: z.string(),
+  // True for a transient/network-shaped failure the model call's own retries already gave up
+  // on (AI_APICallError.isRetryable) — lets the scheduler decide whether a same-day retry is
+  // worth attempting, vs. a real failure (bad prompt, auth, tool error) retrying won't fix.
+  retryable: z.boolean().optional(),
 });
 
 export const ArtifactKind = z.enum(["mermaid", "html", "svg", "markdown"]);

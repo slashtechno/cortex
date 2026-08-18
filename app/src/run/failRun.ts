@@ -5,9 +5,9 @@ import { setStatus } from "../db/sessions.ts";
 // escaping exception would otherwise leave the session stuck with no error event
 // or status change ever reaching the client. Recording the failure is itself a
 // guarded write since the underlying failure is sometimes the DB itself.
-export function failRun(sessionId: string, message: string): void {
+export function failRun(sessionId: string, message: string, retryable?: boolean): void {
   try {
-    appendEvent(sessionId, { type: "error", message });
+    appendEvent(sessionId, { type: "error", message, retryable });
     setStatus(sessionId, "ERROR");
   } catch (err) {
     console.error(

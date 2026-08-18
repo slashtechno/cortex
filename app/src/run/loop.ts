@@ -1,4 +1,4 @@
-import { streamText, tool as aiTool, type LanguageModel, type ToolSet, type Schema } from "ai";
+import { streamText, tool as aiTool, APICallError, RetryError, type LanguageModel, type ToolSet, type Schema } from "ai";
 import { ZodError, type z } from "zod";
 import { appendEvent, deleteDeltaRange } from "../db/events.ts";
 import { setStatus } from "../db/sessions.ts";
@@ -98,7 +98,9 @@ export async function runLoop(sessionId: string, opts: RunLoopOptions): Promise<
   const checkPermission = opts.checkPermission ?? defaultPermissionCheck;
   const toolsByName = new Map(opts.tools.map((t) => [t.name, t]));
   const aiSdkTools = toAiSdkTools(opts.tools);
-  const maxToolRetries = (await loadConfig()).agent?.max_tool_retries ?? 3;
+  const agentConfig = (await loadConfig()).agent;
+  const maxToolRetries = agentConfig?.max_tool_retries ?? 3;
+  const maxModelRetries = agentConfig?.max_model_retries ?? 6;
 
   // One guard around the whole loop rather than per call site: everything that
   // can throw funnels through the same failRun() path.
@@ -115,6 +117,7 @@ export async function runLoop(sessionId: string, opts: RunLoopOptions): Promise<
         messages,
         tools: aiSdkTools,
         abortSignal: opts.signal,
+        maxRetries: maxModelRetries,
         providerOptions: opts.reasoningEffort ? { openaiCompatible: { reasoningEffort: opts.reasoningEffort } } : undefined,
       });
 
@@ -225,7 +228,18 @@ export async function runLoop(sessionId: string, opts: RunLoopOptions): Promise<
     if (opts.signal.aborted) {
       failRun(sessionId, "User stopped");
     } else {
-      failRun(sessionId, err instanceof Error ? err.message : String(err));
+      failRun(sessionId, err instanceof Error ? err.message : String(err), classifyRetryable(err));
     }
   }
+}
+
+// streamText's own retry wrapper wraps the real cause in a RetryError once it gives up
+// ("Failed after N attempts: ...") — reason "maxRetriesExceeded" only happens after every
+// attempt hit an isRetryable error (see @ai-sdk's _retryWithExponentialBackoff), so it's the
+// signal to use directly rather than re-deriving it from the wrapped .lastError. Exported for
+// direct unit testing — constructing a real streamText failure end-to-end isn't practical here.
+export function classifyRetryable(err: unknown): boolean | undefined {
+  if (RetryError.isInstance(err)) return err.reason === "maxRetriesExceeded";
+  if (APICallError.isInstance(err)) return err.isRetryable;
+  return undefined;
 }

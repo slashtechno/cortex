@@ -16,9 +16,11 @@ const {
   reactivateJob,
   deleteDeactivatedJob,
   deleteJob,
+  rescheduleSooner,
 } = await import("../src/scheduler/jobs.ts");
-const { runDueJobs, triggerJob } = await import("../src/scheduler/tick.ts");
-const { listSessions } = await import("../src/db/sessions.ts");
+const { runDueJobs, triggerJob, retryLaterIfTransientFailure } = await import("../src/scheduler/tick.ts");
+const { listSessions, createSession, setStatus } = await import("../src/db/sessions.ts");
+const { appendEvent } = await import("../src/db/events.ts");
 const { db } = await import("../src/db/client.ts");
 
 test(
@@ -204,4 +206,59 @@ test("listJobs orders newest first, so a fresh proposal isn't buried below exist
 
   deleteJob(older.id);
   deleteJob(newer.id);
+});
+
+test("rescheduleSooner pulls next_run_at in, but never pushes it out", () => {
+  const job = createApprovedJob({ name: "reschedule-target", cron: "0 8 * * *", goal: "goal" });
+  const farFuture = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+  db.query("UPDATE jobs SET next_run_at = ? WHERE id = ?").run(farFuture, job.id);
+
+  rescheduleSooner(job.id, 30 * 60 * 1000); // 30 min from now — earlier than tomorrow
+  expect(getJob(job.id)!.nextRunAt).not.toBe(farFuture);
+  expect(new Date(getJob(job.id)!.nextRunAt!).getTime()).toBeLessThan(new Date(farFuture).getTime());
+
+  const pulledIn = getJob(job.id)!.nextRunAt!;
+  rescheduleSooner(job.id, 24 * 60 * 60 * 1000); // 24h from now — later than the already-pulled-in time
+  expect(getJob(job.id)!.nextRunAt).toBe(pulledIn); // unchanged, never pushed later
+
+  deleteJob(job.id);
+});
+
+test("retryLaterIfTransientFailure reschedules a recurring job sooner only on a retryable ERROR", () => {
+  const job = createApprovedJob({ name: "transient-failure-job", cron: "0 8 * * *", goal: "goal" });
+  const originalNextRunAt = getJob(job.id)!.nextRunAt!;
+
+  const s = createSession({ provider: "ollama-cloud", model: "deepseek-v4-flash" });
+  setStatus(s.id, "ERROR");
+  appendEvent(s.id, { type: "error", message: "network blip", retryable: true });
+
+  retryLaterIfTransientFailure(job, s.id);
+  expect(new Date(getJob(job.id)!.nextRunAt!).getTime()).toBeLessThan(new Date(originalNextRunAt).getTime());
+
+  deleteJob(job.id);
+});
+
+test("retryLaterIfTransientFailure leaves next_run_at untouched for a non-retryable ERROR", () => {
+  const job = createApprovedJob({ name: "non-retryable-failure-job", cron: "0 8 * * *", goal: "goal" });
+  const originalNextRunAt = getJob(job.id)!.nextRunAt!;
+
+  const s = createSession({ provider: "ollama-cloud", model: "deepseek-v4-flash" });
+  setStatus(s.id, "ERROR");
+  appendEvent(s.id, { type: "error", message: "bad prompt", retryable: false });
+
+  retryLaterIfTransientFailure(job, s.id);
+  expect(getJob(job.id)!.nextRunAt).toBe(originalNextRunAt);
+
+  deleteJob(job.id);
+});
+
+test("retryLaterIfTransientFailure never touches a one-shot job — it already deleted itself", () => {
+  const job = createApprovedJob({ name: "one-shot-job", cron: "0 8 * * *", goal: "goal", runOnce: true });
+
+  const s = createSession({ provider: "ollama-cloud", model: "deepseek-v4-flash" });
+  setStatus(s.id, "ERROR");
+  appendEvent(s.id, { type: "error", message: "network blip", retryable: true });
+
+  expect(() => retryLaterIfTransientFailure(job, s.id)).not.toThrow();
+  deleteJob(job.id);
 });
