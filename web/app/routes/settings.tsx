@@ -361,8 +361,11 @@ function DefaultModelSection() {
   );
 }
 
-// The provider/model the dangerous-mode risk classifier calls (app/src/classifier/classify.ts) —
-// independent of the default model above, but shares the same provider list/credentials.
+// The provider/model backing every "small, cheap auxiliary call" — the dangerous-mode risk
+// classifier (app/src/classifier/classify.ts) and session title generation
+// (app/src/sessions/generateTitle.ts) both call through app/src/classifier/auxModel.ts, sharing
+// this one config instead of each needing its own. Independent of the default model above, but
+// shares the same provider list/credentials.
 function ClassifierSection() {
   const { providers, models, provider, model, error, save } = useProviderModelSetting("classifier");
   const [timeoutS, setTimeoutS] = useState<number | null>(null);
@@ -381,7 +384,7 @@ function ClassifierSection() {
   return (
     <FormSection
       title="Classifier"
-      description="Provider and model the dangerous-mode risk classifier uses to judge whether a pending tool call needs human review before it runs. Independent of the default model above — this can be smaller/cheaper."
+      description="Provider and model used for small, cheap background calls: judging whether a pending tool call needs human review in dangerous mode, and generating a short title for each new chat. Independent of the default model above — this can be smaller/cheaper."
       error={error}
     >
       <div className="flex max-w-md flex-col gap-2">
