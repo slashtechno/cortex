@@ -65,14 +65,30 @@ export function setStatus(sessionId: string, status: SessionStatus): void {
   appendEvent(sessionId, { type: "session.status_changed", from: current.status, to: status });
 }
 
-// Auto-titling: the first user message becomes the session's title, so the
-// chat list (see routes/chat.ts) shows something a human can recognize
-// instead of a bare UUID + timestamp. No-op once a title is already set.
-export function setTitleIfUnset(sessionId: string, text: string): void {
+function truncatedTitle(text: string): string {
+  return text.length > 60 ? `${text.slice(0, 60)}…` : text;
+}
+
+// Auto-titling: the first user message becomes the session's title (truncated), so the
+// chat list (see routes/chat.ts) shows something a human can recognize instead of a bare
+// UUID + timestamp. No-op once a title is already set. Returns the title it wrote (or null
+// if it was a no-op) so callers can later replace it with an AI-generated one — see
+// setAiTitleIfUnchanged below, which only overwrites if the title still matches this.
+export function setTitleIfUnset(sessionId: string, text: string): string | null {
   const current = getSession(sessionId);
-  if (!current || current.title) return;
-  const title = text.length > 60 ? `${text.slice(0, 60)}…` : text;
+  if (!current || current.title) return null;
+  const title = truncatedTitle(text);
   db.query("UPDATE sessions SET title = ? WHERE id = ?").run(title, sessionId);
+  return title;
+}
+
+// Overwrites the truncated auto-title with an AI-generated one, but only if the title is
+// still exactly the truncated fallback setTitleIfUnset wrote — guards against clobbering a
+// manual rename that happened while the (async, non-blocking) title generation was in flight.
+export function setAiTitleIfUnchanged(sessionId: string, fallbackTitle: string, aiTitle: string): void {
+  const current = getSession(sessionId);
+  if (!current || current.title !== fallbackTitle) return;
+  db.query("UPDATE sessions SET title = ? WHERE id = ?").run(aiTitle, sessionId);
 }
 
 // Explicit per-session opt-in, never auto-detected — see permissions/

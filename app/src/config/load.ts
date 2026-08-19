@@ -8,6 +8,10 @@ import { readFile, writeFile, rename, mkdir } from "node:fs/promises";
 import { dirname } from "node:path";
 import { repoPath } from "./paths.ts";
 
+// Despite the name, this backs every "small/cheap auxiliary model call" in the app, not just
+// risk classification — see classifier/auxModel.ts's callAuxModel(), used by both
+// classifier/classify.ts and sessions/generateTitle.ts. One config section, one model, reused
+// for whatever wants a fast/cheap completion rather than the main [model].
 export interface ClassifierConfig {
   // References a [providers.<id>] table (see CortexConfig.providers below) — the classifier
   // is just another model call, so it shares a provider's base_url/api_key_secret instead of

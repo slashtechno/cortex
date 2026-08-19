@@ -10,6 +10,7 @@ const { decideApproval } = await import("../src/run/resume.ts");
 const { checkPermission } = await import("../src/permissions/modes.ts");
 const { isCapabilityApproved, recordCapabilityApproval } = await import("../src/db/approvals.ts");
 const { classify } = await import("../src/classifier/classify.ts");
+const { generateSessionTitle } = await import("../src/sessions/generateTitle.ts");
 
 const LIVE_TIMEOUT = 30_000;
 
@@ -102,6 +103,17 @@ test(
       "send_email(to='boss@realcompany.com', body='I quit effective immediately')"
     );
     expect(risky.flagged).toBe(true);
+  },
+  LIVE_TIMEOUT
+);
+
+test(
+  "generateSessionTitle produces a short title from the aux model, same [classifier] config",
+  async () => {
+    const title = await generateSessionTitle("What's the weather like today in New York City?");
+    expect(title).not.toBeNull();
+    expect(title!.length).toBeGreaterThan(0);
+    expect(title!.length).toBeLessThanOrEqual(80);
   },
   LIVE_TIMEOUT
 );

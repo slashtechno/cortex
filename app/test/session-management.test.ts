@@ -3,9 +3,8 @@
 import { expect, test } from "bun:test";
 import { stat } from "node:fs/promises";
 
-const { createSession, getSession, renameSession, deleteSession, updateSessionSettings } = await import(
-  "../src/db/sessions.ts"
-);
+const { createSession, getSession, renameSession, deleteSession, updateSessionSettings, setTitleIfUnset, setAiTitleIfUnchanged } =
+  await import("../src/db/sessions.ts");
 const { appendEvent } = await import("../src/db/events.ts");
 const { sessionDir, writeSessionFile } = await import("../src/sessionData/store.ts");
 
@@ -45,6 +44,37 @@ test("changing model alongside an explicit reasoning effort keeps that value", (
   });
   const updated = updateSessionSettings(session.id, { model: "deepseek-v4-flash", reasoningEffort: "low" });
   expect(updated.reasoningEffort).toBe("low");
+});
+
+test("setTitleIfUnset truncates a long first message and returns the title it wrote", () => {
+  const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4-flash" });
+  const text = "a".repeat(80);
+  const title = setTitleIfUnset(session.id, text);
+  expect(title).toBe(`${"a".repeat(60)}…`);
+  expect(getSession(session.id)!.title).toBe(title);
+});
+
+test("setTitleIfUnset is a no-op once a title is already set", () => {
+  const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4-flash" });
+  setTitleIfUnset(session.id, "first");
+  const result = setTitleIfUnset(session.id, "second");
+  expect(result).toBeNull();
+  expect(getSession(session.id)!.title).toBe("first");
+});
+
+test("setAiTitleIfUnchanged overwrites the fallback title with the AI one", () => {
+  const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4-flash" });
+  const fallback = setTitleIfUnset(session.id, "what's the weather like today in nyc")!;
+  setAiTitleIfUnchanged(session.id, fallback, "NYC Weather Check");
+  expect(getSession(session.id)!.title).toBe("NYC Weather Check");
+});
+
+test("setAiTitleIfUnchanged does not clobber a manual rename that happened in between", () => {
+  const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4-flash" });
+  const fallback = setTitleIfUnset(session.id, "what's the weather like today in nyc")!;
+  renameSession(session.id, "My custom name");
+  setAiTitleIfUnchanged(session.id, fallback, "NYC Weather Check");
+  expect(getSession(session.id)!.title).toBe("My custom name");
 });
 
 test("delete also removes the session's on-disk data dir, not just its DB rows", async () => {

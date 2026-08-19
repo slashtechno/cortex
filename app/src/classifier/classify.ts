@@ -6,8 +6,7 @@
 // legitimate job is routing toward a human, never away from one. Any failure mode (timeout,
 // non-2xx, unparseable output) fails closed: flagged=true.
 
-import { loadConfig } from "../config/load.ts";
-import { resolveApiKey } from "../models/resolveApiKey.ts";
+import { callAuxModel } from "./auxModel.ts";
 
 const JSON_RE = /\{.*\}/s;
 
@@ -118,38 +117,9 @@ export interface ClassifyResult {
 }
 
 export async function classify(goal: string, action: string): Promise<ClassifyResult> {
-  const full = await loadConfig();
-  const cfg = full.classifier;
-  // config.toml ships a [classifier] section with these set — same as [model]/[providers.*],
-  // there's no separate in-code default to drift out of sync with it. provider references a
-  // [providers.<id>] table (see ClassifierConfig's comment) instead of carrying its own
-  // base_url/api_key_secret, so there's only ever one copy of "where do I call, with what key."
-  const provider = cfg?.provider ? full.providers?.[cfg.provider] : undefined;
-  if (!cfg?.name || !cfg.provider || !cfg.timeout_s || !provider) {
-    return { flagged: true, reason: "classifier not configured, failing closed" };
-  }
-  const model = cfg.name;
-  const baseUrl = provider.base_url.replace(/\/$/, "");
-  const timeoutMs = cfg.timeout_s * 1000;
-
   let content: string;
   try {
-    const apiKey = await resolveApiKey(provider.api_key_secret);
-    const res = await fetch(`${baseUrl}/chat/completions`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
-      body: JSON.stringify({
-        model,
-        messages: [
-          { role: "system", content: SYSTEM_PROMPT },
-          { role: "user", content: `User's goal: ${goal}\n\nPending action: ${action}` },
-        ],
-      }),
-      signal: AbortSignal.timeout(timeoutMs),
-    });
-    if (!res.ok) throw new Error(`classifier endpoint returned ${res.status}`);
-    const data = (await res.json()) as { choices: { message: { content: string } }[] };
-    content = data.choices[0]!.message.content;
+    content = await callAuxModel(SYSTEM_PROMPT, `User's goal: ${goal}\n\nPending action: ${action}`);
   } catch (err) {
     return { flagged: true, reason: `classifier unavailable, failing closed (${String(err)})` };
   }

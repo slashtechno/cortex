@@ -9,11 +9,13 @@ import {
   listSessions,
   getSession,
   setTitleIfUnset,
+  setAiTitleIfUnchanged,
   renameSession,
   deleteSession,
   setRealBrowserEnabled,
   setHeartbeat,
 } from "../db/sessions.ts";
+import { generateSessionTitle } from "../sessions/generateTitle.ts";
 import { appendEvent, getSnapshot, truncateEventsAfter } from "../db/events.ts";
 import { startRun } from "../run/startRun.ts";
 import { decideApproval } from "../run/resume.ts";
@@ -238,7 +240,15 @@ export const chatRoutes = new Hono()
     appendEvent(id, { type: "user.message", text: messageText, attachments: attachments.length ? attachments : undefined });
     // An attachment-only send needs something other than an empty string to
     // title the session — filenames are the only signal available.
-    setTitleIfUnset(id, messageText.trim() || attachments.map((a) => a.filename).join(", "));
+    const titleSeed = messageText.trim() || attachments.map((a) => a.filename).join(", ");
+    const fallbackTitle = setTitleIfUnset(id, titleSeed);
+    // Fire-and-forget: the fallback title above is already in place, so a slow/failed AI
+    // title never blocks or breaks the send — it just quietly upgrades the title later.
+    if (fallbackTitle) {
+      generateSessionTitle(titleSeed)
+        .then((aiTitle) => aiTitle && setAiTitleIfUnchanged(id, fallbackTitle, aiTitle))
+        .catch(() => {});
+    }
 
     if (session.status === "RUNNING") {
       return c.json({ queued: true }, 202); // steering — picked up at the next step boundary
