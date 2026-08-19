@@ -1,11 +1,22 @@
-import { streamText, tool as aiTool, APICallError, RetryError, type LanguageModel, type ToolSet, type Schema } from "ai";
+import {
+  streamText,
+  tool as aiTool,
+  APICallError,
+  RetryError,
+  type FinishReason,
+  type LanguageModel,
+  type ToolSet,
+  type Schema,
+} from "ai";
 import { ZodError, type z } from "zod";
 import { appendEvent, deleteDeltaRange } from "../db/events.ts";
 import { setStatus } from "../db/sessions.ts";
-import { buildMessages } from "./messages.ts";
+import { buildMessages, HistoryExceedsContextError } from "./messages.ts";
 import { runWithSession, currentAbortSignal } from "./context.ts";
 import { loadConfig } from "../config/load.ts";
 import { failRun } from "./failRun.ts";
+import { buildReasoningProviderOptions, type ProviderKind } from "../models/registry.ts";
+import { compactSession } from "./compact.ts";
 
 export interface ToolDef {
   name: string;
@@ -71,6 +82,51 @@ export async function runToolAndRecordResult(
   }
 }
 
+// --- No-tool-call turn endings -------------------------------------------------
+
+export interface NoToolCallEnd {
+  // True when the model legitimately chose to stop — the run is done (FINISHED).
+  finished: boolean;
+  // True when the end looks cut off and a bounded retry may let the model continue.
+  retry: boolean;
+  // failRun's retryable flag when the end is a failure (lets the scheduler retry transient ones).
+  retryable: boolean;
+}
+
+// A text-only turn (no tool calls) can end several ways, and only 'stop' is a legitimate
+// finish. 'length' means the model hit its output-token limit mid-generation; 'other' or a
+// missing finish chunk means the stream ended abnormally; 'content-filter'/'error' mean the
+// provider refused the response. The loop retries the cut-off cases a bounded number of
+// times (the partial text stays in context, so the model continues rather than restarts)
+// before failing the run — never silently marking it FINISHED.
+//
+// retryable is deliberately false for these: the in-run retry above is the chance a transient
+// glitch gets to recover (network blips already took the thrown-error path with their own
+// retryable classification), so a still-truncating model is deterministic — the scheduler's
+// retryLaterIfTransientFailure would otherwise reschedule a doomed job every 30 minutes
+// forever.
+// "always" auto-compacts every trigger (Pi's own default behavior — proactively keep going,
+// never stop and wait for a human). "automated" auto-compacts only scheduled/heartbeat runs —
+// nothing watches those the way a human watches a chat — and leaves chat runs to fail clearly,
+// since a human is right there to act on it. "never" always fails clearly, no exceptions.
+export function shouldAutoCompact(
+  autoCompact: "never" | "automated" | "always",
+  trigger: "chat" | "scheduled" | "heartbeat"
+): boolean {
+  return autoCompact === "always" || (autoCompact === "automated" && trigger !== "chat");
+}
+
+export function classifyNoToolCallEnd(finishReason: FinishReason | undefined): NoToolCallEnd {
+  if (finishReason === "stop") {
+    return { finished: true, retry: false, retryable: false };
+  }
+  if (finishReason === "length" || finishReason === "other" || finishReason === undefined) {
+    return { finished: false, retry: true, retryable: false };
+  }
+  // 'content-filter', 'error', or 'tool-calls' with no calls captured — retrying won't help.
+  return { finished: false, retry: false, retryable: false };
+}
+
 function toAiSdkTools(tools: ToolDef[]): ToolSet {
   const out: ToolSet = {};
   for (const t of tools) {
@@ -83,24 +139,44 @@ function toAiSdkTools(tools: ToolDef[]): ToolSet {
 
 export interface RunLoopOptions {
   model: LanguageModel;
+  // Which wire protocol `model` was resolved against (models/registry.ts's resolveModel) —
+  // reasoning-effort passthrough is shaped differently per protocol, so the call site needs
+  // this to build the right providerOptions instead of assuming one provider's namespace.
+  providerKind: ProviderKind;
   providerId: string;
   modelId: string;
   tools: ToolDef[];
   signal: AbortSignal;
   checkPermission?: PermissionCheck;
-  // Passed straight through to @ai-sdk/openai-compatible's reasoningEffort chat option — valid
-  // values are per-model (see models/discovery.ts's ModelCapabilities.reasoningEffortOptions),
-  // so this isn't validated here. Undefined/unsupported by the model: the provider just ignores it.
+  // Effort level (per-model — see models/discovery.ts's ModelCapabilities.reasoningEffortOptions)
+  // mapped to the resolved provider's own reasoning option by buildReasoningProviderOptions.
+  // Undefined/unsupported by the model: the provider just ignores it.
   reasoningEffort?: string;
+  // Why this run started (db/sessions.ts's Session.trigger) — decides how a
+  // HistoryExceedsContextError is handled (see [agent].auto_compact): a chat run has a human
+  // present to act on a clear failure, a scheduled/heartbeat run doesn't.
+  trigger: "chat" | "scheduled" | "heartbeat";
 }
 
 export async function runLoop(sessionId: string, opts: RunLoopOptions): Promise<void> {
   const checkPermission = opts.checkPermission ?? defaultPermissionCheck;
   const toolsByName = new Map(opts.tools.map((t) => [t.name, t]));
   const aiSdkTools = toAiSdkTools(opts.tools);
-  const agentConfig = (await loadConfig()).agent;
+  const cfg = await loadConfig();
+  const agentConfig = cfg.agent;
   const maxToolRetries = agentConfig?.max_tool_retries ?? 3;
   const maxModelRetries = agentConfig?.max_model_retries ?? 6;
+  const maxTruncationRetries = agentConfig?.max_truncation_retries ?? 2;
+  // Turn-level retry budget for truncated/trailing-off/invalid model output (see
+  // classifyNoToolCallEnd) — each retry replays the turn with the previous partial text in
+  // context, so the model continues rather than starting over. Reset on any turn that
+  // produced tool calls.
+  let truncationRetries = 0;
+  const autoCompact = agentConfig?.auto_compact ?? "always";
+  // Bounded to once per run, not once per HistoryExceedsContextError: a single compaction that
+  // still leaves history over budget (e.g. the newest content alone is oversized) must fail
+  // instead of retrying the same compact forever.
+  let autoCompactAttempted = false;
 
   // One guard around the whole loop rather than per call site: everything that
   // can throw funnels through the same failRun() path.
@@ -111,20 +187,52 @@ export async function runLoop(sessionId: string, opts: RunLoopOptions): Promise<
         return;
       }
 
-      const messages = await buildMessages(sessionId, opts.providerId, opts.modelId, opts.tools);
+      let messages;
+      try {
+        messages = await buildMessages(sessionId, opts.providerId, opts.modelId, opts.tools);
+      } catch (err) {
+        if (!(err instanceof HistoryExceedsContextError)) throw err;
+
+        if (shouldAutoCompact(autoCompact, opts.trigger) && !autoCompactAttempted) {
+          autoCompactAttempted = true;
+          try {
+            const compacted = await compactSession(sessionId, opts.providerId, opts.modelId, opts.signal);
+            if (compacted) {
+              console.warn(
+                `Session ${sessionId}: auto-compacted history (trigger="${opts.trigger}") to stay within context budget.`
+              );
+              continue;
+            }
+          } catch (compactErr) {
+            console.warn(`Session ${sessionId}: auto-compact attempt failed, falling back to a hard failure:`, compactErr);
+          }
+        }
+        failRun(sessionId, `${err.message} Run Compact to continue.`, false);
+        return;
+      }
+
       const result = streamText({
         model: opts.model,
         messages,
         tools: aiSdkTools,
         abortSignal: opts.signal,
         maxRetries: maxModelRetries,
-        providerOptions: opts.reasoningEffort ? { openaiCompatible: { reasoningEffort: opts.reasoningEffort } } : undefined,
+        // Honor [model].max_tokens (config.toml) — previously read only for history-trim
+        // headroom (messages.ts), never sent to the model, so turns ran against whatever
+        // default output cap the provider applied and could get cut off mid-intent; a
+        // truncated turn then read as a clean finish (see classifyNoToolCallEnd).
+        maxOutputTokens: cfg.model?.max_tokens,
+        providerOptions: buildReasoningProviderOptions(opts.providerKind, opts.reasoningEffort),
       });
 
       let text = "";
+      let finishReason: FinishReason | undefined;
       let firstDeltaSeq: number | undefined;
       let lastDeltaSeq: number | undefined;
       const toolCalls: { toolCallId: string; toolName: string; input: unknown }[] = [];
+      // Invalid tool calls (unparsable args) are recorded as failed results — never executed —
+      // and the turn is retried against the same budget as truncation.
+      let invalidCallsThisTurn = 0;
 
       for await (const chunk of result.fullStream) {
         if (chunk.type === "text-delta") {
@@ -133,9 +241,33 @@ export async function runLoop(sessionId: string, opts: RunLoopOptions): Promise<
           firstDeltaSeq ??= deltaEvent.seq;
           lastDeltaSeq = deltaEvent.seq;
         } else if (chunk.type === "tool-call") {
-          toolCalls.push({ toolCallId: chunk.toolCallId, toolName: chunk.toolName, input: chunk.input });
+          if (chunk.invalid) {
+            // The SDK surfaces unparsable tool calls as invalid rather than throwing; record
+            // them as failed calls (same shape as the unknown-tool path below) so the model
+            // sees the error next turn and corrects, instead of executing garbage args.
+            invalidCallsThisTurn++;
+            const errMsg =
+              chunk.error instanceof Error ? chunk.error.message : "model output could not be parsed as tool arguments";
+            appendEvent(sessionId, {
+              type: "tool.call",
+              callId: chunk.toolCallId,
+              toolName: chunk.toolName,
+              args: chunk.input,
+              capability: toolsByName.get(chunk.toolName)?.capability ?? null,
+            });
+            appendEvent(sessionId, {
+              type: "tool.result",
+              callId: chunk.toolCallId,
+              result: { error: `Invalid tool call: ${errMsg}` },
+              isError: true,
+            });
+          } else {
+            toolCalls.push({ toolCallId: chunk.toolCallId, toolName: chunk.toolName, input: chunk.input });
+          }
         } else if (chunk.type === "error") {
           throw chunk.error;
+        } else if (chunk.type === "finish") {
+          finishReason = chunk.finishReason;
         }
       }
 
@@ -146,19 +278,52 @@ export async function runLoop(sessionId: string, opts: RunLoopOptions): Promise<
         return;
       }
 
+      // buildMessages() never replays assistant.delta once the turn's assistant.message has
+      // landed (see messages.ts) — safe to drop immediately rather than let them accumulate.
       if (text) {
         appendEvent(sessionId, { type: "assistant.message", text });
-        // buildMessages() never replays assistant.delta once the turn's assistant.message has
-        // landed (see messages.ts) — safe to drop immediately rather than let them accumulate.
         if (firstDeltaSeq !== undefined && lastDeltaSeq !== undefined) {
           deleteDeltaRange(sessionId, firstDeltaSeq, lastDeltaSeq);
         }
       }
 
       if (toolCalls.length === 0) {
-        setStatus(sessionId, "FINISHED");
+        if (invalidCallsThisTurn > 0) {
+          // The model saw the invalid-call errors; give it a bounded chance to call properly.
+          if (truncationRetries < maxTruncationRetries) {
+            truncationRetries++;
+            console.warn(
+              `Session ${sessionId}: model emitted ${invalidCallsThisTurn} invalid tool call(s) — ` +
+                `retrying turn (${truncationRetries}/${maxTruncationRetries})`
+            );
+            continue;
+          }
+          failRun(sessionId, "Model repeatedly emitted invalid tool calls", false);
+          return;
+        }
+
+        const end = classifyNoToolCallEnd(finishReason);
+        if (end.retry && truncationRetries < maxTruncationRetries) {
+          truncationRetries++;
+          console.warn(
+            `Session ${sessionId}: turn ended with finishReason "${finishReason ?? "none"}" and no ` +
+              `tool calls — retrying (${truncationRetries}/${maxTruncationRetries})`
+          );
+          continue;
+        }
+        if (end.finished) {
+          setStatus(sessionId, "FINISHED");
+          return;
+        }
+        failRun(
+          sessionId,
+          `Model generation ended abnormally with no tool calls (finishReason: ${finishReason ?? "none"})`,
+          end.retryable
+        );
         return;
       }
+      // A turn with real tool calls is a healthy turn — reset the retry budget.
+      truncationRetries = 0;
 
       // Gated calls execute serially: at most one WAITING_FOR_CONFIRMATION per
       // session. Ungated calls in the batch run immediately in order; the tail

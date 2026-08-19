@@ -10,6 +10,9 @@ const upsertProviderSchema = z.object({
   base_url: z.string().optional(),
   label: z.string().optional(),
   api_key_secret: z.string().optional(),
+  // Wire protocol used to talk to base_url — see models/registry.ts's ProviderKind.
+  // Omitted/absent means "openai-compatible" (models/registry.ts's resolveModel default).
+  kind: z.enum(["openai-compatible", "ollama-native"]).optional(),
 });
 
 const patchConfigSchema = z.object({
@@ -25,6 +28,9 @@ const patchConfigSchema = z.object({
     provider: z.string().optional(),
     name: z.string().optional(),
     timeout_s: z.number().optional(),
+  }).optional(),
+  agent: z.object({
+    auto_compact: z.enum(["never", "automated", "always"]).optional(),
   }).optional(),
 });
 
@@ -64,7 +70,14 @@ export const settingsRoutes = new Hono()
     // api_key_secret configured, and providers don't share a credential to fall back to.
     if (!body.api_key_secret?.trim()) return c.json({ error: "api_key_secret required" }, 400);
     await updateConfigOverride({
-      providers: { [id]: { base_url: body.base_url, label: body.label, api_key_secret: body.api_key_secret.trim() } },
+      providers: {
+        [id]: {
+          base_url: body.base_url,
+          label: body.label,
+          api_key_secret: body.api_key_secret.trim(),
+          kind: body.kind ?? "openai-compatible",
+        },
+      },
     });
     invalidateModelListCache(id);
     return c.json({ providers: await listProviders() });
@@ -84,11 +97,12 @@ export const settingsRoutes = new Hono()
   // risk classifier's own provider/model — app/src/classifier/classify.ts).
   .patch("/config", jsonBody(patchConfigSchema), async (c) => {
     const body = c.req.valid("json");
-    if (!body.default_mode && !body.model && !body.classifier) {
-      return c.json({ error: "default_mode, model, or classifier required" }, 400);
+    if (!body.default_mode && !body.model && !body.classifier && !body.agent) {
+      return c.json({ error: "default_mode, model, classifier, or agent required" }, 400);
     }
     const patch: Record<string, unknown> = {};
     if (body.default_mode) patch.auth = { default_mode: body.default_mode };
+    if (body.agent) patch.agent = body.agent;
     if (body.model) {
       patch.model = body.model;
       // TOML has no null -- smol-toml's stringify() silently OMITS a null field instead of

@@ -28,6 +28,8 @@ export default function Settings() {
         <Separator />
         <ClassifierSection />
         <Separator />
+        <CompactionSection />
+        <Separator />
         <PasswordSection />
         <Separator />
         <TotpSection />
@@ -36,15 +38,24 @@ export default function Settings() {
   );
 }
 
+type ProviderKind = "openai-compatible" | "ollama-native";
+
 interface ProviderEntry {
   id: string;
   base_url: string;
   label?: string;
   api_key_secret?: string;
+  kind?: ProviderKind;
 }
 
-// Every OpenAI-compatible endpoint the agent can call, config.toml-backed.
-// Each provider names its own vault secret — credentials aren't shared.
+const PROVIDER_KIND_LABELS: Record<ProviderKind, string> = {
+  "openai-compatible": "OpenAI-compatible",
+  "ollama-native": "Ollama",
+};
+
+// Every endpoint the agent can call, config.toml-backed — most are OpenAI-compatible, Ollama's
+// native protocol is also supported (kind). Each provider names its own vault secret —
+// credentials aren't shared.
 function ProvidersSection() {
   const [providers, setProviders] = useState<ProviderEntry[]>([]);
   const [vaultKeys, setVaultKeys] = useState<string[]>([]);
@@ -52,6 +63,7 @@ function ProvidersSection() {
   const [baseUrl, setBaseUrl] = useState("");
   const [label, setLabel] = useState("");
   const [apiKeySecret, setApiKeySecret] = useState("");
+  const [kind, setKind] = useState<ProviderKind>("openai-compatible");
   const [error, setError] = useState("");
 
   async function refresh() {
@@ -76,13 +88,19 @@ function ProvidersSection() {
     setError("");
     const res = await api.providers[":id"].$put({
       param: { id: id.trim() },
-      json: { base_url: baseUrl.trim(), label: label.trim() || undefined, api_key_secret: apiKeySecret.trim() },
+      json: {
+        base_url: baseUrl.trim(),
+        label: label.trim() || undefined,
+        api_key_secret: apiKeySecret.trim(),
+        kind,
+      },
     });
     if (res.ok) {
       setId("");
       setBaseUrl("");
       setLabel("");
       setApiKeySecret("");
+      setKind("openai-compatible");
       await refresh();
     } else {
       setError(await extractError(res, "failed to save provider"));
@@ -94,6 +112,7 @@ function ProvidersSection() {
     setBaseUrl(p.base_url);
     setLabel(p.label ?? "");
     setApiKeySecret(p.api_key_secret ?? "");
+    setKind(p.kind ?? "openai-compatible");
   }
 
   // 404s for a provider that only exists in the base config.toml (e.g. the
@@ -111,7 +130,7 @@ function ProvidersSection() {
   return (
     <FormSection
       title="Providers"
-      description="Every OpenAI-compatible endpoint the agent can use — Ollama Cloud is just the default, not a special case. Each provider names its own Vault secret, settable inline below."
+      description="Every model endpoint the agent can use. Each provider names its own Vault secret, settable inline below."
       error={error}
     >
       <ul className="mb-3 flex flex-col gap-1.5 text-sm">
@@ -120,7 +139,9 @@ function ProvidersSection() {
             <button className="text-left hover:underline" onClick={() => edit(p)}>
               <span className="font-medium">{p.label || p.id}</span>{" "}
               <code className="text-xs text-muted-foreground">{p.id}</code>{" "}
-              <span className="text-xs text-muted-foreground">— {p.base_url}</span>
+              <span className="text-xs text-muted-foreground">
+                — {p.base_url} ({PROVIDER_KIND_LABELS[p.kind ?? "openai-compatible"]})
+              </span>
             </button>
             {p.api_key_secret && (
               <SecretField name={p.api_key_secret} set={vaultKeys.includes(p.api_key_secret)} onSaved={refreshVaultKeys} />
@@ -153,6 +174,18 @@ function ProvidersSection() {
           onChange={(e) => setApiKeySecret(e.target.value)}
           className="sm:col-span-2"
         />
+        <Select value={kind} onValueChange={(v) => setKind(v as ProviderKind)}>
+          <SelectTrigger className="sm:col-span-2">
+            <SelectValue placeholder="Protocol" />
+          </SelectTrigger>
+          <SelectContent>
+            {(Object.entries(PROVIDER_KIND_LABELS) as [ProviderKind, string][]).map(([value, label]) => (
+              <SelectItem key={value} value={value}>
+                {label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
         <div className="sm:col-span-2">
           <Button size="sm" onClick={save}>
             {providers.some((p) => p.id === id.trim()) ? "Update provider" : "Add provider"}
@@ -404,6 +437,61 @@ function ClassifierSection() {
           onBlur={() => timeoutS && saveTimeout(timeoutS)}
         />
       </div>
+    </FormSection>
+  );
+}
+
+type AutoCompact = "never" | "automated" | "always";
+
+const AUTO_COMPACT_LABELS: Record<AutoCompact, string> = {
+  always: "Always",
+  automated: "Automated runs only (scheduled, heartbeat)",
+  never: "Never — always stop and ask",
+};
+
+// What happens when a run's history no longer fits the model's context window. On-demand
+// compaction (the Compact action on a session page) always works regardless of this setting —
+// it only governs whether a run compacts itself automatically instead of stopping.
+function CompactionSection() {
+  const [autoCompact, setAutoCompact] = useState<AutoCompact | null>(null);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    api.config.$get().then(async (r) => {
+      const cfg = (await r.json()) as { agent?: { auto_compact?: AutoCompact } };
+      setAutoCompact(cfg.agent?.auto_compact ?? "always");
+    });
+  }, []);
+
+  async function change(next: AutoCompact) {
+    setError("");
+    const res = await api.config.$patch({ json: { agent: { auto_compact: next } } });
+    if (res.ok) {
+      const updated = (await res.json()) as { agent?: { auto_compact?: AutoCompact } };
+      setAutoCompact(updated.agent?.auto_compact ?? next);
+    } else {
+      setError(await extractError(res, "failed to change auto-compact setting"));
+    }
+  }
+
+  return (
+    <FormSection
+      title="Compaction"
+      description="What happens when a run's history no longer fits the model's context window."
+      error={error}
+    >
+      <Select value={autoCompact ?? ""} disabled={autoCompact === null} onValueChange={(v) => change(v as AutoCompact)}>
+        <SelectTrigger className="max-w-md">
+          <SelectValue placeholder="Auto-compact" />
+        </SelectTrigger>
+        <SelectContent>
+          {(Object.entries(AUTO_COMPACT_LABELS) as [AutoCompact, string][]).map(([value, label]) => (
+            <SelectItem key={value} value={value}>
+              {label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
     </FormSection>
   );
 }

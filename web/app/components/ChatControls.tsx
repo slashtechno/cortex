@@ -73,6 +73,8 @@ export function ChatControls({
   const [heartbeatIntervalMinutes, setHeartbeatIntervalMinutesState] = useState(session.heartbeatIntervalMinutes);
   const [saved, setSaved] = useState(true);
   const [error, setError] = useState("");
+  const [compacting, setCompacting] = useState(false);
+  const [compactNotice, setCompactNotice] = useState("");
   const editable = session.status === "IDLE" || session.status === "FINISHED";
 
   useEffect(() => {
@@ -173,6 +175,24 @@ export function ChatControls({
     });
     if (res.ok) setHeartbeatEnabledState((await res.json() as { heartbeatEnabled: boolean }).heartbeatEnabled);
     else setError(await extractError(res, "failed to toggle heartbeat"));
+  }
+
+  async function compact() {
+    setError("");
+    setCompactNotice("");
+    setCompacting(true);
+    try {
+      const res = await api.sessions[":id"].compact.$post({ param: { id: sessionId } });
+      if (res.ok) {
+        setCompactNotice("History compacted.");
+      } else if (res.status === 400) {
+        setCompactNotice("Nothing new to compact.");
+      } else {
+        setError(await extractError(res, "failed to compact history"));
+      }
+    } finally {
+      setCompacting(false);
+    }
   }
 
   async function saveHeartbeatInterval(minutes: number) {
@@ -367,6 +387,20 @@ export function ChatControls({
               Heartbeat continues THIS conversation on an interval. Scheduled tasks (Schedule page)
               start a brand-new conversation each time instead.
             </p>
+
+            <button
+              onClick={compact}
+              disabled={!editable || compacting}
+              title="Summarizes this conversation so far and continues from the summary — the full history stays visible, only what's sent to the model changes."
+              className={cn(
+                "rounded-md border px-2 py-1 text-left",
+                "border-border text-muted-foreground",
+                editable && !compacting ? "hover:bg-muted" : "opacity-60"
+              )}
+            >
+              {compacting ? "Compacting…" : "Compact history"}
+            </button>
+            {compactNotice && <span className="text-muted-foreground">{compactNotice}</span>}
 
             {error && <span className="text-destructive">{error}</span>}
           </div>

@@ -17,42 +17,47 @@ function estimateTokens(message: ModelMessage): number {
 const loggedUnknownContext = new Set<string>();
 const loggedBadBudget = new Set<string>();
 
-// Keeps the most recent messages that fit within tokenBudget, then repairs the
-// one way head-trimming can break history: a tool-result surviving the cut while
-// its originating tool-call got trimmed away is a hard API error for most
-// providers. The reverse (surviving call, no result) is never dropped — that's
-// either an already-complete pair or a genuinely pending call the next turn needs.
-export function trimHistoryToBudget(messages: ModelMessage[], tokenBudget: number | null): ModelMessage[] {
-  if (tokenBudget === null) return messages;
-
-  if (messages.length === 0) return messages;
-
-  // Always keeps at least the most recent message, even over budget — an empty
-  // history is worse than a slightly-over-budget one.
-  let used = 0;
-  let cutIndex = messages.length - 1;
-  for (let i = messages.length - 1; i >= 0; i--) {
-    used += estimateTokens(messages[i]!);
-    if (used > tokenBudget && i !== messages.length - 1) {
-      cutIndex = i + 1;
-      break;
-    }
-    cutIndex = i;
-  }
-  const sliced = messages.slice(cutIndex);
-
+// Shared by trimHistoryToBudget (head-trimming) and buildMessages' compaction slice — either
+// one can cut history at a point that separates a tool-call from its tool-result, which is a
+// hard API error for most providers. A tool-result surviving with no matching tool-call gets
+// dropped; the reverse (surviving call, no result) is never dropped — that's either an
+// already-complete pair or a genuinely pending call the next turn needs.
+export function repairOrphanedToolResults(messages: ModelMessage[]): ModelMessage[] {
   const survivingCallIds = new Set<string>();
-  for (const m of sliced) {
+  for (const m of messages) {
     if (!Array.isArray(m.content)) continue;
     for (const part of m.content) {
       if (part.type === "tool-call") survivingCallIds.add(part.toolCallId);
     }
   }
 
-  return sliced.filter((m) => {
+  return messages.filter((m) => {
     if (m.role !== "tool" || !Array.isArray(m.content)) return true;
     return m.content.every((part) => part.type !== "tool-result" || survivingCallIds.has(part.toolCallId));
   });
+}
+
+export class HistoryExceedsContextError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "HistoryExceedsContextError";
+  }
+}
+
+// History that no longer fits the model's context budget is a hard stop, not a silent
+// drop-oldest-messages — see run/loop.ts, which catches this and either auto-compacts
+// (config.toml's [agent].auto_compact) or fails the run pointing at the manual Compact action.
+// tokenBudget === null (context window undetected, or no room left after reserving for output)
+// means "can't judge this model, don't block" — unchanged from before this replaced trimming.
+export function checkHistoryFitsBudget(messages: ModelMessage[], tokenBudget: number | null): void {
+  if (tokenBudget === null) return;
+  const used = messages.reduce((sum, m) => sum + estimateTokens(m), 0);
+  if (used > tokenBudget) {
+    throw new HistoryExceedsContextError(
+      `Conversation history (~${used} estimated tokens) no longer fits this model's available ` +
+        `context budget (~${tokenBudget} tokens).`
+    );
+  }
 }
 
 // Estimates the per-turn cost of tool definitions (sent on every turn
@@ -73,9 +78,9 @@ async function resolveTokenBudget(providerId: string, modelId: string, tools: To
     if (!loggedUnknownContext.has(key)) {
       loggedUnknownContext.add(key);
       console.warn(
-        `Model "${modelId}" (provider "${providerId}"): context window not detected — history trimming ` +
-          `disabled for this model. It isn't listed in models.dev's catalog under this provider; other ` +
-          `providers/models replay full history.`
+        `Model "${modelId}" (provider "${providerId}"): context window not detected — full history always ` +
+          `replayed for this model, with no over-budget check. It isn't listed in models.dev's catalog under ` +
+          `this provider.`
       );
     }
     return null;
@@ -92,7 +97,8 @@ async function resolveTokenBudget(providerId: string, modelId: string, tools: To
       loggedBadBudget.add(key);
       console.warn(
         `Model "${modelId}" (provider "${providerId}"): context window (${contextLength}) leaves no room for ` +
-          `history after reserving ${reserve} tokens for output — check [model].max_tokens. Trimming disabled.`
+          `history after reserving ${reserve} tokens for output — check [model].max_tokens. Full history always ` +
+          `replayed, with no over-budget check.`
       );
     }
     return null;
@@ -143,10 +149,34 @@ export async function buildMessages(
   sessionId: string,
   providerId: string,
   modelId: string,
-  tools: ToolDef[] = []
+  tools: ToolDef[] = [],
+  // run/compact.ts sets this false: it calls buildMessages to gather what to summarize
+  // PRECISELY because history no longer fits the budget, so the same check re-thrown from
+  // inside the rescue path itself would make compaction fail in exactly the case it exists to
+  // handle. Summarizing oversized history is the point — if it genuinely can't fit even for the
+  // summarization call, the provider's own error is the right signal, not a pre-emptive local one.
+  checkBudget = true
 ): Promise<ModelMessage[]> {
-  const events = getSnapshot(sessionId);
+  const allEvents = getSnapshot(sessionId);
+  // The latest history.compacted event (if any) replaces everything through its throughSeq
+  // with its summary — a pure read here, never written from this function (see routes/chat.ts's
+  // POST /sessions/:id/compact, the only writer). The full event log itself is untouched; only
+  // what gets sent to the model changes.
+  let compactedSummary: string | null = null;
+  let events = allEvents;
+  for (let i = allEvents.length - 1; i >= 0; i--) {
+    const p = allEvents[i]!.payload;
+    if (p.type === "history.compacted") {
+      compactedSummary = p.summary;
+      events = allEvents.filter((e) => e.seq > p.throughSeq);
+      break;
+    }
+  }
+
   const messages: ModelMessage[] = [];
+  if (compactedSummary !== null) {
+    messages.push({ role: "user", content: `[Earlier conversation summary]\n\n${compactedSummary}` });
+  }
   const toolNameByCallId = new Map<string, string>();
   const vision = await supportsVision(providerId, modelId);
 
@@ -222,6 +252,14 @@ export async function buildMessages(
   // paused for approval) rather than silently dropping them from context.
   await flushDeferred();
 
-  const tokenBudget = await resolveTokenBudget(providerId, modelId, tools);
-  return trimHistoryToBudget(messages, tokenBudget);
+  // A compaction's throughSeq can land between a tool-call and its tool-result (compact is only
+  // callable while IDLE/FINISHED, which normally means no call is left open, but this is cheap
+  // insurance against a stale/edge-case session state).
+  const repaired = repairOrphanedToolResults(messages);
+
+  if (checkBudget) {
+    const tokenBudget = await resolveTokenBudget(providerId, modelId, tools);
+    checkHistoryFitsBudget(repaired, tokenBudget);
+  }
+  return repaired;
 }

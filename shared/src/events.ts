@@ -134,6 +134,15 @@ export const ArtifactEvent = base("artifact", {
   path: z.string().optional(),
 });
 
+// Written once per manual compaction (routes/chat.ts's POST /sessions/:id/compact) — replaces
+// everything through `throughSeq` with `summary` as model context (see run/messages.ts's
+// buildMessages). The full event log is untouched; this only changes what gets sent to the
+// model, never what the UI shows on scroll-back.
+export const HistoryCompactedEvent = base("history.compacted", {
+  summary: z.string(),
+  throughSeq: z.number(),
+});
+
 export const EventPayload = z.discriminatedUnion("type", [
   UserMessageEvent,
   AssistantDeltaEvent,
@@ -147,6 +156,7 @@ export const EventPayload = z.discriminatedUnion("type", [
   ProcessSpawnedEvent,
   ErrorEvent,
   ArtifactEvent,
+  HistoryCompactedEvent,
 ]);
 export type EventPayload = z.infer<typeof EventPayload>;
 export type EventType = EventPayload["type"];

@@ -28,16 +28,18 @@ export async function startRun(
 
     if (session.status !== "RUNNING") setStatus(sessionId, "RUNNING");
 
-    const model = await resolveModel(session.provider, session.model);
+    const { model, kind } = await resolveModel(session.provider, session.model);
 
     await runLoop(sessionId, {
       model,
+      providerKind: kind,
       providerId: session.provider,
       modelId: session.model,
       tools: opts.tools,
       signal: controller.signal,
       checkPermission: opts.checkPermission,
       reasoningEffort: session.reasoningEffort ?? undefined,
+      trigger: session.trigger,
     });
   } finally {
     unregisterRun(sessionId);

@@ -38,7 +38,22 @@ export interface CortexConfig {
   // scheduler/heartbeat.ts, run/loop.ts. max_model_retries bounds the AI SDK's own
   // exponential-backoff retries on the model call itself (network/5xx/429 only —
   // see run/loop.ts's streamText() call and ARCHITECTURE.md's resilience notes).
-  agent?: { loop_interval_seconds?: number; max_tool_retries?: number; max_model_retries?: number };
+  agent?: {
+    loop_interval_seconds?: number;
+    max_tool_retries?: number;
+    max_model_retries?: number;
+    // Bounds how many consecutive truncated/trailing-off/invalid-call turns runLoop retries
+    // before giving up (see run/loop.ts's classifyNoToolCallEnd).
+    max_truncation_retries?: number;
+    // What happens when a turn's history no longer fits the model's context budget (run/
+    // messages.ts's HistoryExceedsContextError) — "always" auto-compacts regardless of trigger
+    // (matches Pi's default compaction behavior: proactively keep going, never stop and wait for
+    // a human); "automated" auto-compacts for scheduled/heartbeat runs (nothing watches those the
+    // way a human watches a chat) and fails clearly for chat runs; "never" always fails the run
+    // with a message pointing at the manual Compact action. On-demand compaction (POST /sessions/
+    // :id/compact) is available regardless of this setting. Defaults to "always".
+    auto_compact?: "never" | "automated" | "always";
+  };
   // Bun.serve's bind address/port — see server.ts. PORT/HOST env vars win
   // over these when set.
   web?: { host?: string; port?: number };
@@ -53,7 +68,13 @@ export interface CortexConfig {
   // provider names its OWN vault secret (api_key_secret) — providers are
   // not special-cased against each other, but they also don't share one
   // credential, since two providers' keys are never interchangeable.
-  providers?: Record<string, { base_url: string; label?: string; api_key_secret?: string }>;
+  // `kind` selects the wire protocol used to talk to base_url — absent means
+  // "openai-compatible" (every provider entry written before this field
+  // existed keeps working unchanged). See models/registry.ts's resolveModel().
+  providers?: Record<
+    string,
+    { base_url: string; label?: string; api_key_secret?: string; kind?: "openai-compatible" | "ollama-native" }
+  >;
   // [mcp_servers.<id>] tables — see mcp/registry.ts. User-added servers merge
   // in here; github/exa are always present too (mcp/registry.ts's
   // BUILTIN_SERVERS), so this file only needs to override their defaults.

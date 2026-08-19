@@ -78,6 +78,7 @@ test("providers: add, edit, delete via data/config.toml overrides", async () => 
     base_url: "https://example.test/v1",
     label: "Test Provider",
     api_key_secret: "ADMIN_ROUTE_TEST_PROVIDER_KEY",
+    kind: "openai-compatible",
   });
 
   const editRes = await authedFetch("/api/providers/admin-route-test-provider", {

@@ -5,6 +5,7 @@
 // supportsVision() treats unknown the same as "no".
 import { loadConfig } from "../config/load.ts";
 import { resolveApiKey } from "./resolveApiKey.ts";
+import type { ProviderKind } from "./registry.ts";
 
 export interface ModelCapabilities {
   vision: boolean | null; // null = undetected, not "false"
@@ -70,7 +71,11 @@ const providerCache = new Map<string, ModelsDevProvider>();
 
 // Matches on base_url first since config.toml's provider keys are user-renamable; falls back
 // to a direct providerId match for anyone whose config key equals the catalog's provider id.
-async function findModelsDevProvider(providerId: string, baseUrl: string | undefined): Promise<ModelsDevProvider | null> {
+async function findModelsDevProvider(
+  providerId: string,
+  baseUrl: string | undefined,
+  kind: ProviderKind
+): Promise<ModelsDevProvider | null> {
   const cached = providerCache.get(providerId);
   if (cached) return cached;
 
@@ -84,10 +89,17 @@ async function findModelsDevProvider(providerId: string, baseUrl: string | undef
       }
     }
   }
-  // Only trust the providerId fallback when the catalog entry's `api` URL is unknown or
-  // matches base_url — otherwise a config.toml id colliding with an unrelated models.dev
-  // id (e.g. naming a self-hosted server "openai") would silently borrow its data.
   const byId = catalog[providerId];
+  // ollama-native's base_url points at Ollama's native /api, but models.dev's catalog only
+  // ever records the /v1 OpenAI-compatible endpoint for a given provider id — same model set,
+  // different path, so trust the id match without requiring URL agreement for this kind.
+  if (byId && kind === "ollama-native") {
+    providerCache.set(providerId, byId);
+    return byId;
+  }
+  // Otherwise only trust the providerId fallback when the catalog entry's `api` URL is unknown
+  // or matches base_url — a config.toml id colliding with an unrelated models.dev id (e.g.
+  // naming a self-hosted server "openai") would otherwise silently borrow its data.
   if (byId && (!byId.api || !normalized || byId.api.replace(/\/+$/, "") === normalized)) {
     providerCache.set(providerId, byId);
     return byId;
@@ -101,18 +113,24 @@ async function authHeaders(providerId: string): Promise<Record<string, string>> 
   return { Authorization: `Bearer ${apiKey}` };
 }
 
-// OpenAI-compatible /v1/models — every provider here already implements this surface.
+// OpenAI-compatible GET /models — Ollama's native /api has no equivalent (its /api/tags lists
+// only locally-pulled models, not a cloud provider's full catalog), but Ollama serves the /v1
+// shim alongside /api on the same host purely for listing purposes here — this call never goes
+// through /v1 for actual inference, only to ask "what models exist".
 export async function listModels(providerId: string): Promise<ModelListing[]> {
   const cached = modelListCache.get(providerId);
   if (cached) return cached;
 
   const cfg = await loadConfig();
-  const baseUrl = cfg.providers?.[providerId]?.base_url;
+  const providerConfig = cfg.providers?.[providerId];
+  const baseUrl = providerConfig?.base_url;
   if (!baseUrl) return [];
+  const listingBaseUrl =
+    providerConfig?.kind === "ollama-native" ? baseUrl.replace(/\/api\/?$/, "/v1") : baseUrl;
 
   try {
     const headers = await authHeaders(providerId);
-    const res = await fetch(`${baseUrl.replace(/\/$/, "")}/models`, { headers });
+    const res = await fetch(`${listingBaseUrl.replace(/\/$/, "")}/models`, { headers });
     if (!res.ok) throw new Error(`${res.status}`);
     const body = (await res.json()) as { data?: { id: string }[] };
     const models = (body.data ?? []).map((m) => ({ id: m.id }));
@@ -126,8 +144,15 @@ export async function listModels(providerId: string): Promise<ModelListing[]> {
 
 // Call whenever a provider's config changes (add/edit/delete) — otherwise a previously
 // cached empty result (e.g. from a base_url typo) would outlive the fix until process restart.
+// Clears all three provider-keyed caches, not just the model list: editing base_url or kind
+// (e.g. switching a provider's protocol) must also drop the stale models.dev provider match and
+// any capabilities already resolved under it, or Settings would keep showing pre-edit data.
 export function invalidateModelListCache(providerId: string): void {
   modelListCache.delete(providerId);
+  providerCache.delete(providerId);
+  for (const key of capabilitiesCache.keys()) {
+    if (key.startsWith(`${providerId}:`)) capabilitiesCache.delete(key);
+  }
 }
 
 export async function getModelCapabilities(providerId: string, modelId: string): Promise<ModelCapabilities> {
@@ -137,13 +162,14 @@ export async function getModelCapabilities(providerId: string, modelId: string):
 
   const unknown: ModelCapabilities = { vision: null, contextLength: null, reasoning: null, reasoningEffortOptions: [] };
   const cfg = await loadConfig();
-  const baseUrl = cfg.providers?.[providerId]?.base_url;
+  const providerConfig = cfg.providers?.[providerId];
+  const baseUrl = providerConfig?.base_url;
   if (!baseUrl) {
     capabilitiesCache.set(cacheKey, unknown);
     return unknown;
   }
 
-  const provider = await findModelsDevProvider(providerId, baseUrl);
+  const provider = await findModelsDevProvider(providerId, baseUrl, providerConfig?.kind ?? "openai-compatible");
   const model = provider?.models?.[modelId];
   const result: ModelCapabilities = model
     ? {

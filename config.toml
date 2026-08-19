@@ -9,8 +9,11 @@ name = "deepseek-v4-flash"
 # reports for whichever model is selected (models/discovery.ts's ModelCapabilities). Unset (or a
 # model that doesn't support reasoning) just omits the option from the call.
 reasoning_effort = "high"
-# Max output tokens per response. Generous headroom for reasoning + long answers;
-# the model still stops naturally. DeepSeek V4 supports up to 384K output.
+# Max output tokens per response, sent to the model as max_tokens (run/loop.ts). Generous
+# headroom for reasoning + long answers; the model still stops naturally. DeepSeek V4
+# supports up to 384K output. Most OpenAI-compatible servers clamp oversized values, but
+# some (e.g. vLLM) reject them with a 400 — keep this at or under the selected model's
+# output cap if a provider errors out.
 max_tokens = 65536
 
 # Every OpenAI-compatible endpoint the agent can talk to, keyed by the id
@@ -22,7 +25,12 @@ max_tokens = 65536
 # since one provider's key is never a valid credential for another.
 [providers.ollama-cloud]
 label = "Ollama Cloud"
-base_url = "https://ollama.com/v1"
+# Native /api, not the /v1 OpenAI-compatible shim -- the shim's streaming translation layer
+# drops or leaks structured tool calls for some models (observed with MiniMax's XML tool-call
+# syntax leaking into plain text). kind = "ollama-native" tells resolveModel (models/registry.ts)
+# to use Ollama's own wire format, which parses model-specific tool-call syntax server-side.
+kind = "ollama-native"
+base_url = "https://ollama.com/api"
 api_key_secret = "LLM_API_KEY"
 
 # Device-flow OAuth for the built-in GitHub MCP server (mcp/registry.ts's
@@ -62,6 +70,13 @@ default_mode = "basic"
 # heartbeats (scheduler/tick.ts, scheduler/heartbeat.ts). Lower = jobs fire
 # closer to their exact scheduled time, at the cost of a DB query this often.
 loop_interval_seconds = 5
+# What happens when a run's history no longer fits the model's context window. "always"
+# auto-compacts every trigger and keeps going, same as Pi's default compaction behavior.
+# "automated" auto-compacts only scheduled/heartbeat runs and stops to ask for chat runs
+# (nothing watches a scheduled/heartbeat run the way a human watches a chat). "never" always
+# stops and tells the user to run Compact. The manual Compact action always works regardless of
+# this setting.
+auto_compact = "always"
 # A tool call that throws is retried this many times (with a short backoff)
 # before its failure is reported to the model — covers transient failures
 # (a flaky MCP server, a momentary exec hiccup), not tool calls that fail

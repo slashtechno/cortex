@@ -26,6 +26,7 @@ import { loadConfig, requireDefaultModel } from "../config/load.ts";
 import { saveUpload, listPending, removePending, popPending, classify, mimeTypeFor } from "../attachments/attachments.ts";
 import { supportsVision } from "../models/discovery.ts";
 import { resolveInSessionDir, listSessionFiles } from "../sessionData/store.ts";
+import { compactSession } from "../run/compact.ts";
 
 const titleSchema = z.object({ title: z.string().optional() });
 const realBrowserSchema = z.object({ enabled: z.boolean().optional() });
@@ -297,6 +298,30 @@ export const chatRoutes = new Hono()
   .post("/sessions/:id/stop", (c) => {
     const ok = requestStop(c.req.param("id"));
     return c.json({ stopped: ok });
+  })
+  // On-demand compaction: summarizes everything up through the session's current latest event
+  // into one history.compacted event, which buildMessages (run/messages.ts) then replays in
+  // place of the raw history it covers. Gated to IDLE/FINISHED, same as updateSessionSettings —
+  // this is the human-triggered path, so it only needs to be callable between runs, the same
+  // window session settings are editable in (run/loop.ts's own auto-compact path runs mid-run,
+  // at the top of a turn, which is a different, already-safe call site — see run/compact.ts).
+  // Always available regardless of [agent].auto_compact — that setting only governs
+  // auto-compaction inside a run.
+  .post("/sessions/:id/compact", async (c) => {
+    const id = c.req.param("id");
+    const session = getSession(id);
+    if (!session) return c.notFound();
+    if (session.status !== "IDLE" && session.status !== "FINISHED") {
+      return c.json({ error: `cannot compact while session is ${session.status}` }, 409);
+    }
+
+    try {
+      const result = await compactSession(id, session.provider, session.model, c.req.raw.signal);
+      if (!result) return c.json({ error: "nothing new to compact" }, 400);
+      return c.json(result);
+    } catch (err) {
+      return c.json({ error: err instanceof Error ? err.message : String(err) }, 502);
+    }
   })
   .post("/sessions/:id/approvals/:callId", jsonBody(approvalSchema), async (c) => {
     const id = c.req.param("id");

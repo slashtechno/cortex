@@ -18,18 +18,33 @@ export async function callAuxModel(systemPrompt: string, userPrompt: string): Pr
   }
   const baseUrl = provider.base_url.replace(/\/$/, "");
   const timeoutMs = cfg.timeout_s * 1000;
+  const kind = provider.kind ?? "openai-compatible";
 
   const apiKey = await resolveApiKey(provider.api_key_secret);
+  const messages = [
+    { role: "system", content: systemPrompt },
+    { role: "user", content: userPrompt },
+  ];
+
+  // A raw fetch, not the AI SDK, so it has to branch on wire protocol itself — same shape as
+  // models/registry.ts's resolveModel dispatch, but for a one-shot chat completion instead of
+  // a streamed LanguageModel.
+  if (kind === "ollama-native") {
+    const res = await fetch(`${baseUrl}/chat`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
+      body: JSON.stringify({ model: cfg.name, messages, stream: false }),
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    if (!res.ok) throw new Error(`aux model endpoint returned ${res.status}`);
+    const data = (await res.json()) as { message: { content: string } };
+    return data.message.content;
+  }
+
   const res = await fetch(`${baseUrl}/chat/completions`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
-    body: JSON.stringify({
-      model: cfg.name,
-      messages: [
-        { role: "system", content: systemPrompt },
-        { role: "user", content: userPrompt },
-      ],
-    }),
+    body: JSON.stringify({ model: cfg.name, messages }),
     signal: AbortSignal.timeout(timeoutMs),
   });
   if (!res.ok) throw new Error(`aux model endpoint returned ${res.status}`);
