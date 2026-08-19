@@ -4,6 +4,7 @@ import remarkGfm from "remark-gfm";
 import mermaid from "mermaid";
 import DOMPurify from "dompurify";
 import { cn } from "../lib/cn.ts";
+import { Skeleton } from "./ui/skeleton.tsx";
 
 const API_URL = import.meta.env.VITE_API_URL ?? "";
 
@@ -37,7 +38,7 @@ function MermaidDiagram({ source }: { source: string }) {
     };
   }, [source]);
   if (error) return <pre className="overflow-auto p-3 text-xs text-destructive">{error}</pre>;
-  if (!svg) return <div className="p-3 text-xs text-muted-foreground">Rendering diagram…</div>;
+  if (!svg) return <Skeleton className="m-3 h-40" />;
   return <div className="overflow-auto p-3 [&_svg]:mx-auto" dangerouslySetInnerHTML={{ __html: svg }} />;
 }
 
@@ -101,7 +102,11 @@ export function ArtifactCard({ kind, title, content, path, sessionId }: Artifact
       {error ? (
         <p className="p-3 text-xs text-destructive">Couldn't load this artifact: {error}</p>
       ) : fetched === null ? (
-        <p className="p-3 text-xs text-muted-foreground">Loading…</p>
+        <div className="flex flex-col gap-2 p-3">
+          <Skeleton className="h-3 w-4/5" />
+          <Skeleton className="h-3 w-3/5" />
+          <Skeleton className="h-3 w-2/3" />
+        </div>
       ) : kind === "mermaid" ? (
         <MermaidDiagram source={fetched} />
       ) : kind === "markdown" ? (

@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "tw-animate-css";
 
 /* Warm charcoal + copper/teal — deliberately not another violet-on-slate AI
    product. Everything routes through these tokens, so a future light-mode

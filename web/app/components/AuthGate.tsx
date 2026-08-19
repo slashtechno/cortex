@@ -2,6 +2,7 @@ import * as React from "react";
 import { api } from "../lib/api.ts";
 import { Button } from "./ui/button.tsx";
 import { Input } from "./ui/input.tsx";
+import { Checkbox } from "./ui/checkbox.tsx";
 import { Card, CardContent, CardHeader, CardTitle } from "./ui/card.tsx";
 import { Nav } from "./Nav.tsx";
 
@@ -107,7 +108,7 @@ function LoginForm({ onSuccess }: { onSuccess: () => void }) {
             )}
             {needsCode && (
               <label className="flex items-center gap-2 text-xs text-muted-foreground">
-                <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
+                <Checkbox checked={remember} onCheckedChange={(v) => setRemember(v === true)} />
                 Remember this browser for 30 days
               </label>
             )}

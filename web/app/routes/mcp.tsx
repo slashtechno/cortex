@@ -1,10 +1,21 @@
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
-import { api } from "../lib/api.ts";
+import { api, extractError } from "../lib/api.ts";
 import { PageShell, PageTitle } from "../components/PageShell.tsx";
 import { Badge } from "../components/ui/badge.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Input } from "../components/ui/input.tsx";
+import { Checkbox } from "../components/ui/checkbox.tsx";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../components/ui/select.tsx";
+import { Skeleton } from "../components/ui/skeleton.tsx";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "../components/ui/dialog.tsx";
 import { Table, THead, TBody, TR, TH, TD } from "../components/ui/table.tsx";
 import { SecretField } from "../components/SecretField.tsx";
 
@@ -47,6 +58,7 @@ export default function Mcp() {
   const [defaultSafe, setDefaultSafe] = useState(false);
   const [error, setError] = useState("");
   const [testResults, setTestResults] = useState<Record<string, string>>({});
+  const [removeTarget, setRemoveTarget] = useState<string | null>(null);
   const [searchParams, setSearchParams] = useSearchParams();
 
   async function refresh() {
@@ -112,8 +124,7 @@ export default function Mcp() {
       setDefaultSafe(false);
       await refresh();
     } else {
-      const body = (await res.json()) as { error?: string };
-      setError(body.error ?? "failed to save server");
+      setError(await extractError(res, "failed to save server"));
     }
   }
 
@@ -175,9 +186,10 @@ export default function Mcp() {
     return put(s, { secrets: nextSecrets, secretHeaders: nextHeaders });
   }
 
-  async function remove(serverId: string) {
-    if (!confirm(`Remove MCP server "${serverId}"?`)) return;
-    await api.mcp.servers[":id"].$delete({ param: { id: serverId } });
+  async function confirmRemove() {
+    if (!removeTarget) return;
+    await api.mcp.servers[":id"].$delete({ param: { id: removeTarget } });
+    setRemoveTarget(null);
     await refresh();
   }
 
@@ -208,19 +220,16 @@ export default function Mcp() {
         </p>
       )}
 
-      {servers === null && <p className="text-sm text-muted-foreground">Loading…</p>}
+      {servers === null && (
+        <div className="flex flex-col gap-2">
+          <Skeleton className="h-8 w-full" />
+          <Skeleton className="h-8 w-full" />
+          <Skeleton className="h-8 w-full" />
+        </div>
+      )}
 
       {servers && (
-        <Table className="table-fixed">
-          <colgroup>
-            <col className="w-36" />
-            <col />
-            <col className="w-64" />
-            <col className="w-24" />
-            <col className="w-28" />
-            <col className="w-32" />
-            <col className="w-24" />
-          </colgroup>
+        <Table>
           <THead>
             <TR>
               <TH>ID</TH>
@@ -243,7 +252,7 @@ export default function Mcp() {
             {servers.map((s) => (
               <TR key={s.id}>
                 <TD>
-                  <div className="flex flex-col gap-1">
+                  <div className="flex flex-col gap-1.5">
                     <div className="flex items-center gap-1.5">
                       <code className="text-xs">{s.id}</code>
                       {s.builtin && (
@@ -256,12 +265,12 @@ export default function Mcp() {
                       className="flex items-center gap-1.5 text-[11px] text-muted-foreground"
                       title={`Expose tools as "${s.id}_toolName" instead of the server's own names — avoids colliding with another server's tool of the same name.`}
                     >
-                      <input type="checkbox" checked={s.prefixToolNames} onChange={() => togglePrefixToolNames(s)} />
+                      <Checkbox checked={s.prefixToolNames} onCheckedChange={() => togglePrefixToolNames(s)} />
                       prefix tool names
                     </label>
                   </div>
                 </TD>
-                <TD className="truncate text-xs text-muted-foreground">{s.url}</TD>
+                <TD className="max-w-xs truncate text-xs text-muted-foreground">{s.url}</TD>
                 <TD>
                   <div className="flex flex-col gap-2">
                     {s.authMode === "github-device" ? (
@@ -272,14 +281,18 @@ export default function Mcp() {
                       />
                     ) : (
                       <>
-                        <select
+                        <Select
                           value={s.authMode ?? "headers"}
-                          onChange={(e) => setAuthMode(s, e.target.value as "headers" | "oauth")}
-                          className="w-fit rounded border border-border bg-transparent text-[11px] text-muted-foreground"
+                          onValueChange={(v) => setAuthMode(s, v as "headers" | "oauth")}
                         >
-                          <option value="headers">manual headers</option>
-                          <option value="oauth">OAuth</option>
-                        </select>
+                          <SelectTrigger className="h-7 w-fit gap-1 border-0 px-1 text-[11px] text-muted-foreground shadow-none">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="headers">manual headers</SelectItem>
+                            <SelectItem value="oauth">OAuth</SelectItem>
+                          </SelectContent>
+                        </Select>
                         {(s.authMode ?? "headers") === "oauth" ? (
                           <OAuthSection
                             serverId={s.id}
@@ -313,19 +326,19 @@ export default function Mcp() {
                   <Badge variant={s.defaultSafe ? "success" : "warning"}>{s.defaultSafe ? "safe" : "needs approval"}</Badge>
                 </TD>
                 <TD className="text-xs text-muted-foreground">
-                  <button className="underline" onClick={() => test(s.id)}>
+                  <Button variant="link" size="auto" onClick={() => test(s.id)}>
                     test
-                  </button>
+                  </Button>
                   {testResults[s.id] && <div className="mt-0.5">{testResults[s.id]}</div>}
                 </TD>
                 <TD className="whitespace-nowrap text-right text-xs">
-                  <button className="mr-2 hover:underline" onClick={() => toggleEnabled(s)}>
+                  <Button variant="link" size="auto" className="mr-2" onClick={() => toggleEnabled(s)}>
                     {s.enabled ? "disable" : "enable"}
-                  </button>
+                  </Button>
                   {!s.builtin && (
-                    <button className="text-destructive hover:underline" onClick={() => remove(s.id)}>
+                    <Button variant="link" size="auto" className="text-destructive" onClick={() => setRemoveTarget(s.id)}>
                       remove
-                    </button>
+                    </Button>
                   )}
                 </TD>
               </TR>
@@ -336,21 +349,47 @@ export default function Mcp() {
 
       <section className="mt-6">
         <h2 className="mb-1 text-sm font-semibold">Add server</h2>
-        <div className="flex max-w-md flex-col gap-2">
+        <div className="grid max-w-2xl grid-cols-1 gap-2 sm:grid-cols-2">
           <Input placeholder="ID (e.g. exa_search)" value={id} onChange={(e) => setId(e.target.value)} />
-          <Input placeholder="Server URL (e.g. https://mcp.example.com/mcp)" value={url} onChange={(e) => setUrl(e.target.value)} />
           <Input placeholder="Description (optional)" value={description} onChange={(e) => setDescription(e.target.value)} />
-          <label className="flex items-center gap-2 text-xs text-muted-foreground">
-            <input type="checkbox" checked={defaultSafe} onChange={(e) => setDefaultSafe(e.target.checked)} />
+          <Input
+            placeholder="Server URL (e.g. https://mcp.example.com/mcp)"
+            value={url}
+            onChange={(e) => setUrl(e.target.value)}
+            className="sm:col-span-2"
+          />
+          <label className="flex items-center gap-2 text-xs text-muted-foreground sm:col-span-2">
+            <Checkbox checked={defaultSafe} onCheckedChange={(v) => setDefaultSafe(v === true)} />
             Tools are safe to run without asking
           </label>
-          <Button size="sm" onClick={save} className="self-start">
-            Add server
-          </Button>
-          <p className="text-xs text-muted-foreground">Add auth headers (if the server needs a key) after creating it.</p>
+          <div className="flex flex-col gap-1 sm:col-span-2">
+            <Button size="sm" onClick={save} className="self-start">
+              Add server
+            </Button>
+            <p className="text-xs text-muted-foreground">Add auth headers (if the server needs a key) after creating it.</p>
+          </div>
         </div>
         {error && <p className="mt-2 text-sm text-destructive">{error}</p>}
       </section>
+
+      <Dialog open={removeTarget !== null} onOpenChange={(open) => !open && setRemoveTarget(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Remove MCP server</DialogTitle>
+            <DialogDescription>
+              Remove "{removeTarget}"? The agent loses access to its tools immediately.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" size="sm" onClick={() => setRemoveTarget(null)}>
+              Cancel
+            </Button>
+            <Button variant="destructive" size="sm" onClick={confirmRemove}>
+              Remove
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </PageShell>
   );
 }
@@ -397,14 +436,14 @@ function OAuthSection({ serverId, connected, onChanged }: { serverId: string; co
       <Badge variant={connected ? "success" : "warning"} className="w-fit">
         {connected ? "connected" : "not connected"}
       </Badge>
-      <div className="flex flex-wrap gap-2 text-xs">
-        <button className="hover:underline" onClick={connect} disabled={busy}>
+      <div className="flex flex-wrap items-center gap-2 text-xs">
+        <Button variant="link" size="auto" onClick={connect} disabled={busy}>
           {connected ? "reconnect" : "connect via OAuth"}
-        </button>
+        </Button>
         {connected && (
-          <button className="text-destructive hover:underline" onClick={disconnect} disabled={busy}>
+          <Button variant="link" size="auto" className="text-destructive" onClick={disconnect} disabled={busy}>
             disconnect
-          </button>
+          </Button>
         )}
       </div>
       {error && <p className="text-destructive">{error}</p>}
@@ -492,14 +531,14 @@ function DeviceFlowSection({ serverId, connected, onChanged }: { serverId: strin
           </a>
         </p>
       )}
-      <div className="flex flex-wrap gap-2 text-xs">
-        <button className="hover:underline" onClick={connect} disabled={busy}>
+      <div className="flex flex-wrap items-center gap-2 text-xs">
+        <Button variant="link" size="auto" onClick={connect} disabled={busy}>
           {connected ? "reconnect" : "connect via device code"}
-        </button>
+        </Button>
         {connected && (
-          <button className="text-destructive hover:underline" onClick={disconnect} disabled={busy}>
+          <Button variant="link" size="auto" className="text-destructive" onClick={disconnect} disabled={busy}>
             disconnect
-          </button>
+          </Button>
         )}
       </div>
       {error && <p className="text-destructive">{error}</p>}
@@ -537,9 +576,9 @@ function SecretRow({
       />
       <span className="text-xs text-muted-foreground">from</span>
       <SecretField name={secretName} set={valueSet} onSaved={onValueSaved} />
-      <button className="text-xs text-destructive hover:underline" onClick={onRemove}>
+      <Button variant="link" size="auto" className="text-destructive" onClick={onRemove}>
         remove
-      </button>
+      </Button>
     </div>
   );
 }
@@ -552,9 +591,9 @@ function AddSecretRow({ onAdd }: { onAdd: (headerName: string, secretName: strin
 
   if (!adding) {
     return (
-      <button className="self-start text-xs text-muted-foreground hover:underline" onClick={() => setAdding(true)}>
+      <Button variant="link" size="auto" className="self-start text-muted-foreground" onClick={() => setAdding(true)}>
         + add header
-      </button>
+      </Button>
     );
   }
 
@@ -580,9 +619,9 @@ function AddSecretRow({ onAdd }: { onAdd: (headerName: string, secretName: strin
       <Button size="sm" className="h-6 px-2 text-xs" onClick={submit} disabled={!secretName.trim()}>
         Add
       </Button>
-      <button className="text-xs text-muted-foreground hover:underline" onClick={() => setAdding(false)}>
+      <Button variant="link" size="auto" className="text-muted-foreground" onClick={() => setAdding(false)}>
         cancel
-      </button>
+      </Button>
     </div>
   );
 }

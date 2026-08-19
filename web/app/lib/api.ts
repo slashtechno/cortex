@@ -16,3 +16,16 @@ const API_URL = import.meta.env.VITE_API_URL ?? "";
 // as if the routes were mounted at the root. `credentials: "include"` is
 // still needed in dev, where web and app really are cross-origin.
 export const api = hc<AppType>(API_URL, { init: { credentials: "include" } }).api;
+
+// Every mutation across the app follows the same shape: `res.ok` -> use the
+// body, otherwise pull `{ error }` off the JSON body and fall back to a
+// caller-supplied message. Centralizing it here removes ~15 copy-pasted
+// try/catch triplets that all did this by hand.
+export async function extractError(res: Response, fallback: string): Promise<string> {
+  try {
+    const body = (await res.json()) as { error?: string };
+    return body.error ?? fallback;
+  } catch {
+    return fallback;
+  }
+}

@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
-import { api } from "../lib/api.ts";
+import { api, extractError } from "../lib/api.ts";
 import { PageShell, PageTitle } from "../components/PageShell.tsx";
-import { Table, THead, TBody, TR, TH, TD } from "../components/ui/table.tsx";
-import { Button } from "../components/ui/button.tsx";
-import { Badge } from "../components/ui/badge.tsx";
-import { Card, CardContent } from "../components/ui/card.tsx";
-import { SecretField } from "../components/SecretField.tsx";
+import { Table, THead, TBody, TR, TH } from "../components/ui/table.tsx";
+import { Skeleton } from "../components/ui/skeleton.tsx";
+import { EmptyState } from "../components/EmptyState.tsx";
+import { ConfirmDialog } from "../components/ConfirmDialog.tsx";
+import { SkillRow } from "../components/SkillRow.tsx";
+import { SkillFilesPanel } from "../components/SkillFilesPanel.tsx";
 
 interface SkillEntry {
   name: string;
@@ -16,24 +17,22 @@ interface SkillEntry {
   approvedAt: string | null;
 }
 
-const STATUS_VARIANT: Record<string, "success" | "warning" | "default"> = {
-  approved: "success",
-  proposed: "warning",
-  deactivated: "default",
-};
-
 export default function Skills() {
   const [skills, setSkills] = useState<SkillEntry[]>([]);
+  const [loading, setLoading] = useState(true);
   const [vaultKeys, setVaultKeys] = useState<string[]>([]);
   const [openFiles, setOpenFiles] = useState<Record<string, string> | null>(null);
   const [openName, setOpenName] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
   const [draftFiles, setDraftFiles] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
+  const [pendingReject, setPendingReject] = useState<string | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<string | null>(null);
 
   async function refresh() {
     const res = await api.skills.$get();
     setSkills(await res.json());
+    setLoading(false);
   }
 
   async function refreshVaultKeys() {
@@ -63,22 +62,20 @@ export default function Skills() {
 
   async function approve(name: string) {
     const res = await api.skills[":name"].approve.$post({ param: { name } });
-    if (!res.ok) alert(((await res.json()) as { error?: string }).error ?? "approve failed");
+    if (!res.ok) setError(await extractError(res, "approve failed"));
     await refresh();
   }
 
   async function deleteProposal(name: string) {
-    if (!window.confirm(`Reject the pending proposal "${name}"? This can't be undone.`)) return;
     const res = await api.skills[":name"].$delete({ param: { name } });
-    if (!res.ok) alert(((await res.json()) as { error?: string }).error ?? "delete failed");
+    if (!res.ok) setError(await extractError(res, "delete failed"));
     await refresh();
   }
 
   async function deleteSkill(name: string) {
-    if (!window.confirm(`Permanently delete "${name}"? This can't be undone.`)) return;
     const res = await api.skills[":name"].$delete({ param: { name } });
     if (!res.ok) {
-      alert(((await res.json()) as { error?: string }).error ?? "delete failed");
+      setError(await extractError(res, "delete failed"));
       return;
     }
     if (openName === name) setOpenFiles(null);
@@ -87,13 +84,13 @@ export default function Skills() {
 
   async function deactivate(name: string) {
     const res = await api.skills[":name"].deactivate.$post({ param: { name } });
-    if (!res.ok) alert(((await res.json()) as { error?: string }).error ?? "deactivate failed");
+    if (!res.ok) setError(await extractError(res, "deactivate failed"));
     await refresh();
   }
 
   async function reactivate(name: string) {
     const res = await api.skills[":name"].reactivate.$post({ param: { name } });
-    if (!res.ok) alert(((await res.json()) as { error?: string }).error ?? "reactivate failed");
+    if (!res.ok) setError(await extractError(res, "reactivate failed"));
     await refresh();
   }
 
@@ -102,13 +99,15 @@ export default function Skills() {
     setError(null);
     const res = await api.skills[":name"].files.$put({ param: { name: openName }, json: { files: draftFiles } });
     if (!res.ok) {
-      setError(((await res.json()) as { error?: string }).error ?? "save failed");
+      setError(await extractError(res, "save failed"));
       return;
     }
     setOpenFiles(draftFiles);
     setEditing(false);
     await refresh();
   }
+
+  const openSkill = skills.find((s) => s.name === openName);
 
   return (
     <PageShell wide>
@@ -119,145 +118,91 @@ export default function Skills() {
         files fails that integrity check at load time. Secrets can be set inline below; required
         ones must be set for the skill to work, optional ones don't need to be.
       </p>
-      <Table>
-        <THead>
-          <TR>
-            <TH>Name</TH>
-            <TH>Status</TH>
-            <TH>Secrets</TH>
-            <TH />
-          </TR>
-        </THead>
-        <TBody>
-          {skills.map((s) => (
-            <TR key={s.name}>
-              <TD className="font-medium">{s.name}</TD>
-              <TD>
-                <Badge variant={STATUS_VARIANT[s.status] ?? "default"}>{s.status}</Badge>
-              </TD>
-              <TD>
-                {s.requiredSecrets.length === 0 && s.optionalSecrets.length === 0 ? (
-                  <span className="text-muted-foreground">—</span>
-                ) : (
-                  <div className="flex flex-col gap-1">
-                    {s.requiredSecrets.map((secretName) => (
-                      <SecretField
-                        key={secretName}
-                        name={secretName}
-                        set={vaultKeys.includes(secretName)}
-                        onSaved={refreshVaultKeys}
-                      />
-                    ))}
-                    {s.optionalSecrets.map((secretName) => (
-                      <SecretField
-                        key={secretName}
-                        name={secretName}
-                        set={vaultKeys.includes(secretName)}
-                        optional
-                        onSaved={refreshVaultKeys}
-                      />
-                    ))}
-                  </div>
-                )}
-              </TD>
-              <TD>
-                <div className="flex flex-wrap gap-2">
-                  <Button size="sm" variant="outline" onClick={() => viewFiles(s.name, s.status)}>
-                    View files
-                  </Button>
-                  {s.status === "proposed" && (
-                    <>
-                      <Button size="sm" onClick={() => approve(s.name)}>
-                        Approve
-                      </Button>
-                      <Button size="sm" variant="destructive" onClick={() => deleteProposal(s.name)}>
-                        Reject
-                      </Button>
-                    </>
-                  )}
-                  {s.status === "approved" && (
-                    <Button size="sm" variant="destructive" onClick={() => deactivate(s.name)}>
-                      Deactivate
-                    </Button>
-                  )}
-                  {s.status === "deactivated" && (
-                    <>
-                      <Button size="sm" onClick={() => reactivate(s.name)}>
-                        Reactivate
-                      </Button>
-                      <Button size="sm" variant="destructive" onClick={() => deleteSkill(s.name)}>
-                        Delete
-                      </Button>
-                    </>
-                  )}
-                </div>
-              </TD>
-            </TR>
-          ))}
-        </TBody>
-      </Table>
 
-      {openFiles && (
-        <Card className="mt-4">
-          <CardContent className="pt-4">
-            <div className="mb-2 flex items-center justify-between">
-              <h3 className="font-semibold">{openName}</h3>
-              <div className="flex gap-2">
-                {["proposed", "deactivated"].includes(skills.find((s) => s.name === openName)?.status ?? "") &&
-                  !editing && (
-                  <Button size="sm" variant="outline" onClick={() => setEditing(true)}>
-                    Edit
-                  </Button>
-                )}
-                {editing && (
-                  <>
-                    <Button size="sm" onClick={saveEdit}>
-                      Save
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => {
-                        setDraftFiles(openFiles);
-                        setEditing(false);
-                        setError(null);
-                      }}
-                    >
-                      Cancel
-                    </Button>
-                  </>
-                )}
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => {
-                    setOpenFiles(null);
-                    setEditing(false);
-                  }}
-                >
-                  close
-                </Button>
-              </div>
-            </div>
-            {error && <p className="mb-2 text-xs text-destructive">{error}</p>}
-            {Object.entries(editing ? draftFiles : openFiles).map(([path, content]) => (
-              <div key={path} className="mb-3">
-                <div className="mb-1 text-xs font-semibold text-muted-foreground">{path}</div>
-                {editing ? (
-                  <textarea
-                    value={draftFiles[path]}
-                    onChange={(e) => setDraftFiles((prev) => ({ ...prev, [path]: e.target.value }))}
-                    rows={Math.min(20, content.split("\n").length + 2)}
-                    className="w-full rounded-md border border-border bg-muted p-2 font-mono text-xs"
-                  />
-                ) : (
-                  <pre className="overflow-x-auto rounded-md bg-muted p-2 text-xs">{content}</pre>
-                )}
-              </div>
+      {error && !openFiles && <p className="mb-3 text-sm text-destructive">{error}</p>}
+
+      {loading ? (
+        <div className="flex flex-col gap-2">
+          <Skeleton className="h-8 w-full" />
+          <Skeleton className="h-8 w-full" />
+          <Skeleton className="h-8 w-full" />
+        </div>
+      ) : skills.length === 0 ? (
+        <EmptyState message="No skills yet." />
+      ) : (
+        <Table>
+          <THead>
+            <TR>
+              <TH>Name</TH>
+              <TH>Status</TH>
+              <TH>Secrets</TH>
+              <TH />
+            </TR>
+          </THead>
+          <TBody>
+            {skills.map((s) => (
+              <SkillRow
+                key={s.name}
+                skill={s}
+                vaultKeys={vaultKeys}
+                onSecretSaved={refreshVaultKeys}
+                onViewFiles={() => viewFiles(s.name, s.status)}
+                onApprove={() => approve(s.name)}
+                onReject={() => setPendingReject(s.name)}
+                onDeactivate={() => deactivate(s.name)}
+                onReactivate={() => reactivate(s.name)}
+                onDelete={() => setPendingDelete(s.name)}
+              />
             ))}
-          </CardContent>
-        </Card>
+          </TBody>
+        </Table>
       )}
+
+      {openFiles && openName && (
+        <SkillFilesPanel
+          name={openName}
+          files={openFiles}
+          draftFiles={draftFiles}
+          editing={editing}
+          editable={["proposed", "deactivated"].includes(openSkill?.status ?? "")}
+          error={error}
+          onEdit={() => setEditing(true)}
+          onSave={saveEdit}
+          onCancel={() => {
+            setDraftFiles(openFiles);
+            setEditing(false);
+            setError(null);
+          }}
+          onClose={() => {
+            setOpenFiles(null);
+            setEditing(false);
+          }}
+          onChangeFile={(path, content) => setDraftFiles((prev) => ({ ...prev, [path]: content }))}
+        />
+      )}
+
+      <ConfirmDialog
+        open={pendingReject !== null}
+        title="Reject proposal"
+        description={pendingReject ? `Reject the pending proposal "${pendingReject}"? This can't be undone.` : ""}
+        confirmLabel="Reject"
+        onConfirm={async () => {
+          if (pendingReject) await deleteProposal(pendingReject);
+          setPendingReject(null);
+        }}
+        onCancel={() => setPendingReject(null)}
+      />
+      <ConfirmDialog
+        open={pendingDelete !== null}
+        title="Delete skill"
+        description={pendingDelete ? `Permanently delete "${pendingDelete}"? This can't be undone.` : ""}
+        confirmLabel="Delete"
+        onConfirm={async () => {
+          if (pendingDelete) await deleteSkill(pendingDelete);
+          setPendingDelete(null);
+        }}
+        onCancel={() => setPendingDelete(null)}
+      />
     </PageShell>
   );
 }

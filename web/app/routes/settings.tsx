@@ -1,28 +1,37 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
 import QRCode from "qrcode";
-import { api } from "../lib/api.ts";
+import { api, extractError } from "../lib/api.ts";
 import { PageShell, PageTitle } from "../components/PageShell.tsx";
 import { StatusBadge } from "../components/StatusBadge.tsx";
+import { FormSection } from "../components/FormSection.tsx";
+import { ModePicker } from "../components/ModePicker.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Input } from "../components/ui/input.tsx";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../components/ui/select.tsx";
+import { Separator } from "../components/ui/separator.tsx";
 import { SecretField } from "../components/SecretField.tsx";
-import { cn } from "../lib/cn.ts";
-import { MODES } from "../lib/modes.ts";
 
 export default function Settings() {
   return (
     <PageShell>
       <PageTitle>Settings</PageTitle>
 
-      <DefaultModeSection />
-      <SessionModeSection />
-      <ProvidersSection />
-      <DefaultModelSection />
-      <ClassifierSection />
-
-      <PasswordSection />
-      <TotpSection />
+      <div className="flex flex-col gap-6">
+        <DefaultModeSection />
+        <Separator />
+        <SessionModeSection />
+        <Separator />
+        <ProvidersSection />
+        <Separator />
+        <DefaultModelSection />
+        <Separator />
+        <ClassifierSection />
+        <Separator />
+        <PasswordSection />
+        <Separator />
+        <TotpSection />
+      </div>
     </PageShell>
   );
 }
@@ -76,8 +85,7 @@ function ProvidersSection() {
       setApiKeySecret("");
       await refresh();
     } else {
-      const body = (await res.json()) as { error?: string };
-      setError(body.error ?? "failed to save provider");
+      setError(await extractError(res, "failed to save provider"));
     }
   }
 
@@ -96,18 +104,16 @@ function ProvidersSection() {
     if (res.ok) {
       await refresh();
     } else {
-      const body = (await res.json()) as { error?: string };
-      setError(body.error ?? "failed to delete provider");
+      setError(await extractError(res, "failed to delete provider"));
     }
   }
 
   return (
-    <section className="mb-6">
-      <h2 className="mb-1 text-sm font-semibold">Providers</h2>
-      <p className="mb-2 text-xs text-muted-foreground">
-        Every OpenAI-compatible endpoint the agent can use — Ollama Cloud is just the default,
-        not a special case. Each provider names its own Vault secret, settable inline below.
-      </p>
+    <FormSection
+      title="Providers"
+      description="Every OpenAI-compatible endpoint the agent can use — Ollama Cloud is just the default, not a special case. Each provider names its own Vault secret, settable inline below."
+      error={error}
+    >
       <ul className="mb-3 flex flex-col gap-1.5 text-sm">
         {providers.map((p) => (
           <li key={p.id} className="flex flex-wrap items-center gap-2 py-0.5">
@@ -119,36 +125,41 @@ function ProvidersSection() {
             {p.api_key_secret && (
               <SecretField name={p.api_key_secret} set={vaultKeys.includes(p.api_key_secret)} onSaved={refreshVaultKeys} />
             )}
-            <button
-              className="text-xs text-destructive hover:underline"
+            <Button
+              variant="link"
+              size="auto"
+              className="text-destructive"
               onClick={() => remove(p.id)}
               title="Only works for providers added in Settings, not the shipped default"
             >
               delete
-            </button>
+            </Button>
           </li>
         ))}
       </ul>
 
-      <div className="flex max-w-md flex-col gap-2">
+      <div className="grid max-w-xl grid-cols-1 gap-2 sm:grid-cols-2">
         <Input placeholder="id, required (e.g. openrouter)" value={id} onChange={(e) => setId(e.target.value)} />
+        <Input placeholder="Label, optional (e.g. OpenRouter)" value={label} onChange={(e) => setLabel(e.target.value)} />
         <Input
           placeholder="Base URL, required (e.g. https://openrouter.ai/api/v1)"
           value={baseUrl}
           onChange={(e) => setBaseUrl(e.target.value)}
+          className="sm:col-span-2"
         />
         <Input
           placeholder="Vault secret name, required (e.g. OPENROUTER_API_KEY)"
           value={apiKeySecret}
           onChange={(e) => setApiKeySecret(e.target.value)}
+          className="sm:col-span-2"
         />
-        <Input placeholder="Label, optional (e.g. OpenRouter)" value={label} onChange={(e) => setLabel(e.target.value)} />
-        <Button size="sm" onClick={save} className="self-start">
-          {providers.some((p) => p.id === id.trim()) ? "Update provider" : "Add provider"}
-        </Button>
+        <div className="sm:col-span-2">
+          <Button size="sm" onClick={save}>
+            {providers.some((p) => p.id === id.trim()) ? "Update provider" : "Add provider"}
+          </Button>
+        </div>
       </div>
-      {error && <p className={cn("mt-2 text-sm text-destructive")}>{error}</p>}
-    </section>
+    </FormSection>
   );
 }
 
@@ -196,8 +207,7 @@ function useProviderModelSetting(configKey: "model" | "classifier") {
       setProvider(updated[configKey]?.provider ?? next.provider ?? provider);
       setModel(updated[configKey]?.name ?? next.name ?? model);
     } else {
-      const body = (await res.json()) as { error?: string };
-      setError(body.error ?? `failed to change ${configKey === "model" ? "default model" : "classifier"}`);
+      setError(await extractError(res, `failed to change ${configKey === "model" ? "default model" : "classifier"}`));
     }
     return res.ok;
   }
@@ -226,33 +236,34 @@ function ProviderModelPicker({
 
   return (
     <>
-      <select
-        value={provider ?? ""}
-        disabled={provider === null}
-        onChange={(e) => onChangeProvider(e.target.value)}
-        className="w-full rounded-md border border-border bg-transparent px-2 py-1 text-sm disabled:opacity-60"
-      >
-        {providers.map((p) => (
-          <option key={p.id} value={p.id}>
-            {p.label || p.id}
-          </option>
-        ))}
-      </select>
+      <Select value={provider ?? ""} disabled={provider === null} onValueChange={onChangeProvider}>
+        <SelectTrigger>
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {providers.map((p) => (
+            <SelectItem key={p.id} value={p.id}>
+              {p.label || p.id}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
 
       {models.length > 0 ? (
-        <select
-          value={model ?? ""}
-          onChange={(e) => onChangeModel(e.target.value)}
-          className="w-full rounded-md border border-border bg-transparent px-2 py-1 text-sm"
-        >
-          {!currentModelOption && model && <option value={model}>{model}</option>}
-          {models.map((m) => (
-            <option key={m.id} value={m.id}>
-              {m.id}
-              {m.vision ? " (vision)" : ""}
-            </option>
-          ))}
-        </select>
+        <Select value={model ?? ""} onValueChange={onChangeModel}>
+          <SelectTrigger>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {!currentModelOption && model && <SelectItem value={model}>{model}</SelectItem>}
+            {models.map((m) => (
+              <SelectItem key={m.id} value={m.id}>
+                {m.id}
+                {m.vision ? " (vision)" : ""}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       ) : (
         <Input
           placeholder="model id"
@@ -295,12 +306,11 @@ function DefaultModelSection() {
   };
 
   return (
-    <section className="mb-6">
-      <h2 className="mb-1 text-sm font-semibold">Default model</h2>
-      <p className="mb-2 text-xs text-muted-foreground">
-        Provider and model every new session starts with — chat, scheduled, or heartbeat. An open
-        chat's own picker only changes that one session.
-      </p>
+    <FormSection
+      title="Default model"
+      description="Provider and model every new session starts with — chat, scheduled, or heartbeat. An open chat's own picker only changes that one session."
+      error={error}
+    >
       <div className="flex max-w-md flex-col gap-2">
         <ProviderModelPicker
           providers={providers}
@@ -312,21 +322,24 @@ function DefaultModelSection() {
         />
         {currentModelOption?.reasoning !== false &&
           (currentModelOption && currentModelOption.reasoningEffortOptions.length > 0 ? (
-            <select
+            <Select
               value={reasoningEffort ?? ""}
-              onChange={async (e) => {
-                const next = e.target.value || null;
-                if (await save({ reasoning_effort: next })) setReasoningEffort(next);
+              onValueChange={async (next) => {
+                const value = next || null;
+                if (await save({ reasoning_effort: value })) setReasoningEffort(value);
               }}
-              className="w-full rounded-md border border-border bg-transparent px-2 py-1 text-sm"
             >
-              <option value="">Reasoning effort: unset</option>
-              {currentModelOption.reasoningEffortOptions.map((o) => (
-                <option key={o} value={o}>
-                  Reasoning effort: {o}
-                </option>
-              ))}
-            </select>
+              <SelectTrigger>
+                <SelectValue placeholder="Reasoning effort: unset" />
+              </SelectTrigger>
+              <SelectContent>
+                {currentModelOption.reasoningEffortOptions.map((o) => (
+                  <SelectItem key={o} value={o}>
+                    Reasoning effort: {o}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           ) : (
             <div className="flex flex-col gap-1">
               <Input
@@ -344,8 +357,7 @@ function DefaultModelSection() {
             </div>
           ))}
       </div>
-      {error && <p className="mt-2 text-sm text-destructive">{error}</p>}
-    </section>
+    </FormSection>
   );
 }
 
@@ -367,13 +379,11 @@ function ClassifierSection() {
   }
 
   return (
-    <section className="mb-6">
-      <h2 className="mb-1 text-sm font-semibold">Classifier</h2>
-      <p className="mb-2 text-xs text-muted-foreground">
-        Provider and model the dangerous-mode risk classifier uses to judge whether a pending tool
-        call needs human review before it runs. Independent of the default model above — this can
-        be smaller/cheaper.
-      </p>
+    <FormSection
+      title="Classifier"
+      description="Provider and model the dangerous-mode risk classifier uses to judge whether a pending tool call needs human review before it runs. Independent of the default model above — this can be smaller/cheaper."
+      error={error}
+    >
       <div className="flex max-w-md flex-col gap-2">
         <ProviderModelPicker
           providers={providers}
@@ -391,8 +401,7 @@ function ClassifierSection() {
           onBlur={() => timeoutS && saveTimeout(timeoutS)}
         />
       </div>
-      {error && <p className="mt-2 text-sm text-destructive">{error}</p>}
-    </section>
+    </FormSection>
   );
 }
 
@@ -415,31 +424,14 @@ function DefaultModeSection() {
       const updated = (await res.json()) as { auth?: { default_mode?: string } };
       setMode(updated.auth?.default_mode ?? next);
     } else {
-      const body = (await res.json()) as { error?: string };
-      setError(body.error ?? "failed to change default mode");
+      setError(await extractError(res, "failed to change default mode"));
     }
   }
 
   return (
-    <section className="mb-6">
-      <h2 className="mb-1 text-sm font-semibold">Default mode</h2>
-      <p className="mb-2 text-xs text-muted-foreground">Applied to every new session — chat, scheduled, or heartbeat.</p>
-      <div className="mb-3 flex gap-2">
-        {MODES.map((m) => (
-          <Button
-            key={m.id}
-            disabled={mode === null}
-            variant={mode === m.id ? "default" : "outline"}
-            size="sm"
-            onClick={() => changeDefault(m.id)}
-            title={m.hint}
-          >
-            {m.label}
-          </Button>
-        ))}
-      </div>
-      {error && <p className={cn("text-sm text-destructive")}>{error}</p>}
-    </section>
+    <FormSection title="Default mode" description="Applied to every new session — chat, scheduled, or heartbeat." error={error}>
+      <ModePicker mode={mode} onChange={changeDefault} />
+    </FormSection>
   );
 }
 
@@ -478,31 +470,16 @@ function SessionModeSection() {
       setMode(updated.mode);
       setStatus(updated.status);
     } else {
-      const body = (await res.json()) as { error?: string };
-      setError(body.error ?? "failed to change mode");
+      setError(await extractError(res, "failed to change mode"));
     }
   }
 
   return (
-    <section className="mb-6">
-      <h2 className="mb-1 text-sm font-semibold">Current session mode</h2>
+    <FormSection title="Current session mode" error={error}>
       {!sessionId && <p className="text-sm text-muted-foreground">Open a chat session first to override its mode.</p>}
       {sessionId && (
         <>
-          <div className="mb-3 flex gap-2">
-            {MODES.map((m) => (
-              <Button
-                key={m.id}
-                disabled={mode === null}
-                variant={mode === m.id ? "default" : "outline"}
-                size="sm"
-                onClick={() => changeMode(m.id)}
-                title={m.hint}
-              >
-                {m.label}
-              </Button>
-            ))}
-          </div>
+          <ModePicker mode={mode} onChange={changeMode} />
           {status && (
             <div className="flex items-center gap-2 text-xs text-muted-foreground">
               current session status <StatusBadge status={status} />
@@ -510,8 +487,7 @@ function SessionModeSection() {
           )}
         </>
       )}
-      {error && <p className={cn("text-sm text-destructive")}>{error}</p>}
-    </section>
+    </FormSection>
   );
 }
 
@@ -535,8 +511,7 @@ function PasswordSection() {
     setSuccess(false);
     const res = await api.auth.password.$post({ json: { currentPassword, newPassword } });
     if (!res.ok) {
-      const body = await res.json().catch(() => ({}));
-      setError("error" in body && typeof body.error === "string" ? body.error : "failed to change password");
+      setError(await extractError(res, "failed to change password"));
       return;
     }
     setCurrentPassword("");
@@ -545,8 +520,7 @@ function PasswordSection() {
   }
 
   return (
-    <section className="mb-6">
-      <h2 className="mb-1 text-sm font-semibold">Password</h2>
+    <FormSection title="Password" error={error}>
       {overrideActive && (
         <p className="mb-2 text-xs text-warning">
           CORTEX_PASSWORD_OVERRIDE is set in your environment — it reapplies on every restart, so a change here will
@@ -570,9 +544,73 @@ function PasswordSection() {
           Change password
         </Button>
         {success && <p className="text-sm text-success">Password changed.</p>}
-        {error && <p className="text-sm text-destructive">{error}</p>}
       </div>
-    </section>
+    </FormSection>
+  );
+}
+
+// The QR/secret/confirm-code flow shown while 2FA setup is in progress —
+// split out of TotpSection so that component only orchestrates state.
+function TotpSetupFlow({
+  setup,
+  code,
+  onChangeCode,
+  onConfirm,
+}: {
+  setup: { secret: string; uri: string };
+  code: string;
+  onChangeCode: (code: string) => void;
+  onConfirm: () => void;
+}) {
+  const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    QRCode.toDataURL(setup.uri, { margin: 1, width: 200 }).then(setQrDataUrl);
+  }, [setup]);
+
+  return (
+    <div className="flex flex-col gap-2">
+      {qrDataUrl && (
+        <img src={qrDataUrl} alt="Scan with your authenticator app" className="h-40 w-40 rounded-md border border-border" />
+      )}
+      <p className="text-xs text-muted-foreground">
+        Scan with your authenticator app, or enter this key manually: <code className="break-all">{setup.secret}</code>
+      </p>
+      <Input
+        placeholder="Enter 6-digit code from your authenticator app"
+        value={code}
+        onChange={(e) => onChangeCode(e.target.value)}
+      />
+      <Button size="sm" onClick={onConfirm}>
+        Confirm
+      </Button>
+    </div>
+  );
+}
+
+// Password prompt to turn 2FA back off — split out for the same reason as
+// TotpSetupFlow above.
+function TotpDisableForm({
+  password,
+  onChangePassword,
+  onDisable,
+}: {
+  password: string;
+  onChangePassword: (password: string) => void;
+  onDisable: () => void;
+}) {
+  return (
+    <div className="flex items-center gap-2">
+      <Input
+        type="password"
+        placeholder="Password to disable"
+        value={password}
+        onChange={(e) => onChangePassword(e.target.value)}
+      />
+      <Button size="sm" variant="destructive" onClick={onDisable}>
+        Disable 2FA
+      </Button>
+    </div>
   );
 }
 
@@ -580,7 +618,6 @@ function TotpSection() {
   const [enabled, setEnabled] = useState(false);
   const [remaining, setRemaining] = useState(0);
   const [setup, setSetup] = useState<{ secret: string; uri: string } | null>(null);
-  const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
   const [recoveryCodes, setRecoveryCodes] = useState<string[] | null>(null);
@@ -599,20 +636,11 @@ function TotpSection() {
     refresh();
   }, []);
 
-  useEffect(() => {
-    if (!setup) {
-      setQrDataUrl(null);
-      return;
-    }
-    QRCode.toDataURL(setup.uri, { margin: 1, width: 200 }).then(setQrDataUrl);
-  }, [setup]);
-
   async function startSetup() {
     setError("");
     const res = await api.auth.totp.setup.$post({ json: { password: password || undefined } });
     if (!res.ok) {
-      const body = await res.json().catch(() => ({}));
-      setError("error" in body && typeof body.error === "string" ? body.error : "failed to start setup");
+      setError(await extractError(res, "failed to start setup"));
       return;
     }
     setSetup(await res.json());
@@ -644,12 +672,11 @@ function TotpSection() {
   }
 
   return (
-    <section>
-      <h2 className="mb-1 text-sm font-semibold">Two-factor authentication</h2>
-      <p className="mb-3 text-sm text-muted-foreground">
-        {enabled ? `Enabled — ${remaining} recovery code(s) left.` : "Not enabled."}
-      </p>
-
+    <FormSection
+      title="Two-factor authentication"
+      description={enabled ? `Enabled — ${remaining} recovery code(s) left.` : "Not enabled."}
+      error={error}
+    >
       {recoveryCodes && (
         <div className="mb-3 rounded-md border border-warning/40 bg-warning/10 p-3 text-xs text-warning">
           Save these recovery codes now — shown once:
@@ -661,41 +688,15 @@ function TotpSection() {
         </div>
       )}
 
-      {!enabled && !setup && <Button size="sm" onClick={startSetup}>Enable 2FA</Button>}
-
-      {setup && (
-        <div className="flex flex-col gap-2">
-          {qrDataUrl && (
-            <img src={qrDataUrl} alt="Scan with your authenticator app" className="h-40 w-40 rounded-md border border-border" />
-          )}
-          <p className="text-xs text-muted-foreground">
-            Scan with your authenticator app, or enter this key manually:{" "}
-            <code className="break-all">{setup.secret}</code>
-          </p>
-          <input
-            className="h-9 rounded-md border border-border bg-transparent px-3 text-sm"
-            placeholder="Enter 6-digit code from your authenticator app"
-            value={code}
-            onChange={(e) => setCode(e.target.value)}
-          />
-          <Button size="sm" onClick={confirmSetup}>Confirm</Button>
-        </div>
+      {!enabled && !setup && (
+        <Button size="sm" onClick={startSetup}>
+          Enable 2FA
+        </Button>
       )}
 
-      {enabled && (
-        <div className="flex items-center gap-2">
-          <input
-            className="h-9 rounded-md border border-border bg-transparent px-3 text-sm"
-            type="password"
-            placeholder="Password to disable"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />
-          <Button size="sm" variant="destructive" onClick={disable}>Disable 2FA</Button>
-        </div>
-      )}
+      {setup && <TotpSetupFlow setup={setup} code={code} onChangeCode={setCode} onConfirm={confirmSetup} />}
 
-      {error && <p className="mt-2 text-sm text-destructive">{error}</p>}
-    </section>
+      {enabled && <TotpDisableForm password={password} onChangePassword={setPassword} onDisable={disable} />}
+    </FormSection>
   );
 }

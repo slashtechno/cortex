@@ -3,8 +3,17 @@ import { useNavigate } from "react-router";
 import { api } from "../lib/api.ts";
 import { StatusBadge } from "./StatusBadge.tsx";
 import { Button } from "./ui/button.tsx";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "./ui/dialog.tsx";
 import { cn } from "../lib/cn.ts";
-import { Plus, X } from "lucide-react";
+import { Plus, X, Pencil, Trash2 } from "lucide-react";
+import { Input } from "./ui/input.tsx";
 
 interface SessionSummary {
   id: string;
@@ -38,12 +47,23 @@ function SessionRow({
         {/* FINISHED is the common case — only flag statuses worth flagging. */}
         {s.status !== "FINISHED" && <StatusBadge status={s.status} />}
       </button>
-      <span className="ml-1 hidden shrink-0 gap-1 text-xs text-muted-foreground group-hover:flex">
-        <button onClick={onRename} className="px-1 hover:underline" title="Rename">
-          rename
+      {/* Icon-only and actually removed from layout (not just opacity-0) when hidden, so an idle
+          row's title gets the full row width instead of always reserving space for these two. */}
+      <span className="ml-1 hidden shrink-0 gap-0.5 text-muted-foreground sm:group-hover:flex">
+        <button onClick={onRename} className="rounded p-1 hover:bg-background hover:text-foreground" title="Rename">
+          <Pencil className="size-3.5" />
         </button>
-        <button onClick={onDelete} className="px-1 text-destructive hover:underline" title="Delete">
-          delete
+        <button onClick={onDelete} className="rounded p-1 text-destructive hover:bg-background" title="Delete">
+          <Trash2 className="size-3.5" />
+        </button>
+      </span>
+      {/* Touch has no hover — same actions, always visible below sm. */}
+      <span className="ml-1 flex shrink-0 gap-0.5 text-muted-foreground sm:hidden">
+        <button onClick={onRename} className="rounded p-1" title="Rename">
+          <Pencil className="size-3.5" />
+        </button>
+        <button onClick={onDelete} className="rounded p-1 text-destructive" title="Delete">
+          <Trash2 className="size-3.5" />
         </button>
       </span>
     </div>
@@ -62,6 +82,9 @@ export function ChatList({
 }) {
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
   const [open, setOpen] = useState(false);
+  const [renameTarget, setRenameTarget] = useState<SessionSummary | null>(null);
+  const [renameDraft, setRenameDraft] = useState("");
+  const [deleteTarget, setDeleteTarget] = useState<SessionSummary | null>(null);
   const navigate = useNavigate();
 
   async function refresh() {
@@ -83,73 +106,112 @@ export function ChatList({
     navigate(`/?session=${created.id}`);
   }
 
-  async function rename(s: SessionSummary) {
-    const next = prompt("Rename chat", s.title ?? "");
-    if (next === null || !next.trim()) return;
-    await api.sessions[":id"].title.$patch({ param: { id: s.id }, json: { title: next.trim() } });
+  async function confirmRename() {
+    if (!renameTarget || !renameDraft.trim()) return;
+    await api.sessions[":id"].title.$patch({ param: { id: renameTarget.id }, json: { title: renameDraft.trim() } });
+    setRenameTarget(null);
     await refresh();
   }
 
-  async function remove(s: SessionSummary) {
-    if (!confirm(`Delete "${s.title ?? "this chat"}"? This can't be undone.`)) return;
-    await api.sessions[":id"].$delete({ param: { id: s.id } });
+  async function confirmDelete() {
+    if (!deleteTarget) return;
+    await api.sessions[":id"].$delete({ param: { id: deleteTarget.id } });
+    const wasActive = deleteTarget.id === activeSessionId;
+    setDeleteTarget(null);
     await refresh();
-    if (s.id === activeSessionId) navigate("/");
+    if (wasActive) navigate("/");
   }
 
-  if (variant === "sidebar") {
-    return (
-      <div className="flex h-full flex-col gap-2">
-        <Button variant="outline" size="sm" onClick={newChat} className="w-full justify-start gap-2">
-          <Plus className="h-4 w-4" /> New chat
-        </Button>
-        <div className="flex flex-1 flex-col gap-1 overflow-y-auto">
-          {sessions.length === 0 && <p className="p-2 text-sm text-muted-foreground">No chats yet.</p>}
-          {sessions.map((s) => (
-            <SessionRow
-              key={s.id}
-              s={s}
-              active={s.id === activeSessionId}
-              onSelect={() => navigate(`/?session=${s.id}`)}
-              onRename={() => rename(s)}
-              onDelete={() => remove(s)}
-            />
-          ))}
-        </div>
-      </div>
-    );
-  }
+  const list = (
+    <>
+      {sessions.length === 0 && <p className="p-2 text-sm text-muted-foreground">No chats yet.</p>}
+      {sessions.map((s) => (
+        <SessionRow
+          key={s.id}
+          s={s}
+          active={s.id === activeSessionId}
+          onSelect={() => {
+            setOpen(false);
+            navigate(`/?session=${s.id}`);
+          }}
+          onRename={() => {
+            setRenameTarget(s);
+            setRenameDraft(s.title ?? "");
+          }}
+          onDelete={() => setDeleteTarget(s)}
+        />
+      ))}
+    </>
+  );
 
   return (
-    <div className="mb-3">
-      <div className="flex gap-2">
-        <Button variant="outline" size="sm" onClick={() => setOpen((v) => !v)} className="gap-2">
-          {open ? <X className="h-4 w-4" /> : null}
-          {open ? "Hide chats" : "Chats"}
-        </Button>
-        <Button variant="outline" size="sm" onClick={newChat} className="gap-2">
-          <Plus className="h-4 w-4" /> New chat
-        </Button>
-      </div>
-
-      {open && (
-        <div className="mt-2 flex max-h-64 flex-col gap-1 overflow-y-auto rounded-md border border-border p-1">
-          {sessions.length === 0 && <p className="p-2 text-sm text-muted-foreground">No chats yet.</p>}
-          {sessions.map((s) => (
-            <SessionRow
-              key={s.id}
-              s={s}
-              active={s.id === activeSessionId}
-              onSelect={() => {
-                setOpen(false);
-                navigate(`/?session=${s.id}`);
-              }}
-              onRename={() => rename(s)}
-              onDelete={() => remove(s)}
-            />
-          ))}
+    <>
+      {variant === "sidebar" ? (
+        <div className="flex h-full flex-col gap-2">
+          <Button variant="outline" size="sm" onClick={newChat} className="w-full justify-start gap-2">
+            <Plus className="h-4 w-4" /> New chat
+          </Button>
+          <div className="flex flex-1 flex-col gap-1 overflow-y-auto">{list}</div>
+        </div>
+      ) : (
+        <div className="mb-3">
+          <div className="flex gap-2">
+            <Button variant="outline" size="sm" onClick={() => setOpen((v) => !v)} className="gap-2">
+              {open ? <X className="h-4 w-4" /> : null}
+              {open ? "Hide chats" : "Chats"}
+            </Button>
+            <Button variant="outline" size="sm" onClick={newChat} className="gap-2">
+              <Plus className="h-4 w-4" /> New chat
+            </Button>
+          </div>
+          {open && (
+            <div className="mt-2 flex max-h-64 flex-col gap-1 overflow-y-auto rounded-md border border-border p-1">
+              {list}
+            </div>
+          )}
         </div>
       )}
-    </div>
+
+      <Dialog open={!!renameTarget} onOpenChange={(v) => !v && setRenameTarget(null)}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Rename chat</DialogTitle>
+          </DialogHeader>
+          <Input
+            autoFocus
+            value={renameDraft}
+            onChange={(e) => setRenameDraft(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && confirmRename()}
+          />
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setRenameTarget(null)}>
+              Cancel
+            </Button>
+            <Button onClick={confirmRename} disabled={!renameDraft.trim()}>
+              Save
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!deleteTarget} onOpenChange={(v) => !v && setDeleteTarget(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Delete chat</DialogTitle>
+            <DialogDescription>
+              Delete "{deleteTarget?.title ?? "this chat"}"? This can't be undone.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDeleteTarget(null)}>
+              Cancel
+            </Button>
+            <Button variant="destructive" onClick={confirmDelete}>
+              Delete
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }

@@ -6,6 +6,7 @@
 // a manual refresh.
 import { useEffect, useState } from "react";
 import { ArtifactCard } from "./ArtifactCard.tsx";
+import { Skeleton } from "./ui/skeleton.tsx";
 import { cn } from "../lib/cn.ts";
 
 const API_URL = import.meta.env.VITE_API_URL ?? "";
@@ -51,7 +52,14 @@ export function FilesPanel({ sessionId, refreshKey }: { sessionId: string; refre
     };
   }, [sessionId, refreshKey]);
 
-  if (files === null) return <p className="p-3 text-xs text-muted-foreground">Loading files…</p>;
+  if (files === null)
+    return (
+      <div className="flex flex-col gap-1 p-2">
+        <Skeleton className="h-7 w-full" />
+        <Skeleton className="h-7 w-full" />
+        <Skeleton className="h-7 w-3/4" />
+      </div>
+    );
   if (files.length === 0) return <p className="p-3 text-xs text-muted-foreground">No files in this session yet.</p>;
 
   return (

@@ -1,6 +1,7 @@
 import { useEffect, type ReactNode } from "react";
 import { Links, Meta, Outlet, Scripts, ScrollRestoration } from "react-router";
 import { AuthGate } from "./components/AuthGate.tsx";
+import { TooltipProvider } from "./components/ui/tooltip.tsx";
 import "./app.css";
 
 // <Links/> is what actually injects the collected stylesheet <link> tags
@@ -45,8 +46,10 @@ export default function Root() {
   }, []);
 
   return (
-    <AuthGate>
-      <Outlet />
-    </AuthGate>
+    <TooltipProvider delayDuration={300}>
+      <AuthGate>
+        <Outlet />
+      </AuthGate>
+    </TooltipProvider>
   );
 }

@@ -12,7 +12,8 @@
     "rootDirs": [".", "./.react-router/types"],
     "paths": {
       "@cortex/app": ["../app/src/index.ts"],
-      "@cortex/shared": ["../shared/src/types.ts"]
+      "@cortex/shared": ["../shared/src/types.ts"],
+      "@/*": ["./app/*"]
     }
   },
   "include": ["app", ".react-router/types/**/*"]
