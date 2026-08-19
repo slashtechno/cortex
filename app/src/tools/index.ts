@@ -41,10 +41,11 @@ export interface AssembledTools {
 }
 
 export async function assembleTools(): Promise<AssembledTools> {
-  const [skillTools, mcpResults] = await Promise.all([
-    loadAllApprovedSkills().catch(() => [] as ToolDef[]),
+  const [skillResults, mcpResults] = await Promise.all([
+    loadAllApprovedSkills().catch(() => [] as Awaited<ReturnType<typeof loadAllApprovedSkills>>),
     loadAllMcpTools().catch(() => [] as Awaited<ReturnType<typeof loadAllMcpTools>>),
   ]);
+  const skillTools = skillResults.flatMap((r) => r.tools);
   const mcpTools = mcpResults.flatMap((r) => r.tools);
   const mcpErrors = mcpResults.filter((r) => r.error).map((r) => ({ serverId: r.serverId, error: r.error! }));
   return { tools: [...builtinTools(), ...skillTools, ...mcpTools], mcpErrors };
@@ -61,6 +62,8 @@ export interface ToolDescription {
   description: string;
   safe: boolean;
   source: "builtin" | "skill" | "mcp";
+  // Which skill (by name) or MCP server (by id) this tool came from — absent for builtins.
+  sourceDetail?: string;
 }
 
 // For the Tools page — same assembly as assembleTools(), labeled with each tool's source.
@@ -69,12 +72,26 @@ export async function describeAllTools(): Promise<ToolDescription[]> {
   for (const t of builtinTools()) {
     out.push({ name: t.name, description: t.description, safe: t.capability === null, source: "builtin" });
   }
-  for (const t of await loadAllApprovedSkills().catch(() => [] as ToolDef[])) {
-    out.push({ name: t.name, description: t.description, safe: t.capability === null, source: "skill" });
+  for (const r of await loadAllApprovedSkills().catch(() => [] as Awaited<ReturnType<typeof loadAllApprovedSkills>>)) {
+    for (const t of r.tools) {
+      out.push({
+        name: t.name,
+        description: t.description,
+        safe: t.capability === null,
+        source: "skill",
+        sourceDetail: r.name,
+      });
+    }
   }
   for (const r of await loadAllMcpTools().catch(() => [] as Awaited<ReturnType<typeof loadAllMcpTools>>)) {
     for (const t of r.tools) {
-      out.push({ name: t.name, description: t.description, safe: t.capability === null, source: "mcp" });
+      out.push({
+        name: t.name,
+        description: t.description,
+        safe: t.capability === null,
+        source: "mcp",
+        sourceDetail: r.serverId,
+      });
     }
   }
   return out;

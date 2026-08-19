@@ -85,9 +85,10 @@ test("assertNotReservedSecretKey rejects exec_env: and mcp_oauth_state: prefixes
   expect(() => assertNotReservedSecretKey("GITHUB_TOKEN")).not.toThrow();
 });
 
-test("loadAllApprovedSkills aggregates tools across every approved skill", async () => {
-  const all = await loadAllApprovedSkills();
-  expect(all.length).toBeGreaterThan(0);
+test("loadAllApprovedSkills aggregates tools across every approved skill, grouped by skill name", async () => {
+  const results = await loadAllApprovedSkills();
+  expect(results.length).toBeGreaterThan(0);
+  expect(results.every((r) => r.name && r.tools.length > 0)).toBe(true);
 });
 
 test("a hand-edit after approval fails the integrity check on next load", async () => {

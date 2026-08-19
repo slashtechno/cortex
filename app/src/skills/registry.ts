@@ -77,11 +77,18 @@ export async function loadSkill(name: string): Promise<ToolDef[]> {
   }));
 }
 
-export async function loadAllApprovedSkills(): Promise<ToolDef[]> {
+export interface SkillToolLoadResult {
+  name: string;
+  tools: ToolDef[];
+}
+
+// Grouped by skill, same shape as loadAllMcpTools()'s McpToolLoadResult — lets
+// callers (e.g. the Tools page) label each tool with which skill it came from.
+export async function loadAllApprovedSkills(): Promise<SkillToolLoadResult[]> {
   const rows = db.query<SkillRow, []>("SELECT * FROM skills WHERE status = 'approved'").all();
-  const all: ToolDef[] = [];
+  const all: SkillToolLoadResult[] = [];
   for (const row of rows) {
-    all.push(...(await loadSkill(row.name)));
+    all.push({ name: row.name, tools: await loadSkill(row.name) });
   }
   return all;
 }
