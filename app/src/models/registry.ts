@@ -37,13 +37,16 @@ export async function getProviderKind(providerId: string): Promise<ProviderKind>
   return cfg.providers?.[providerId]?.kind ?? "openai-compatible";
 }
 
-// Reasoning-effort passthrough is shaped differently per protocol: OpenAI-compatible
-// endpoints take an effort-level string (reasoningEffort), while Ollama's native API
-// only exposes an on/off `think` boolean (see ollama-ai-provider-v2's
-// OllamaProviderOptions) — there's no effort-level concept to map onto. Any effort
-// value at all enables thinking under that kind; the string itself is otherwise
-// ignored there. Centralized here (rather than left in run/loop.ts, hardcoded to one
-// provider's option namespace) so a new kind only needs a new case in this switch.
+// Reasoning-effort passthrough is shaped differently per protocol: OpenAI-compatible endpoints
+// take an effort-level string (reasoningEffort) directly. Ollama's native /api/chat ALSO accepts
+// a string level ("low"/"medium"/"high"/"max") for `think`, not just a boolean — but
+// ollama-ai-provider-v2's own providerOptions schema types `think` as boolean-only and
+// zod-validates it, so a string here would fail before ever reaching the wire. This sets
+// `think: true` purely as a marker the request actually carries "thinking should be on" —
+// resolveModel's custom fetch (below) intercepts the outgoing request and swaps that boolean
+// back out for the real effort string, restoring the level ollama-ai-provider-v2 would otherwise
+// flatten. Centralized here (rather than left in run/loop.ts, hardcoded to one provider's option
+// namespace) so a new kind only needs a new case in this switch.
 export function buildReasoningProviderOptions(
   kind: ProviderKind,
   reasoningEffort: string | undefined
@@ -57,7 +60,41 @@ export function buildReasoningProviderOptions(
   }
 }
 
-export async function resolveModel(providerId: string, modelId: string): Promise<{ model: LanguageModel; kind: ProviderKind }> {
+// See buildReasoningProviderOptions's comment: ollama-ai-provider-v2 only lets `think` be a
+// boolean through its own providerOptions validation, but Ollama's native /api/chat accepts a
+// string effort level too. This fetch wrapper is the bypass — it never touches the package's
+// TypeScript surface or its zod schema, it just rewrites the JSON body of the one request that
+// already contains `think: true` (set by buildReasoningProviderOptions above) before it goes
+// over the wire, restoring the real level. GET requests (e.g. a model-listing call) and any
+// request without a `think` field pass through untouched.
+// Typed as a plain function, not `typeof fetch` — Bun's global fetch type carries a static
+// `preconnect` method that a plain arrow function can't structurally satisfy; cast at the one
+// call site that hands this to createOllama's `fetch` option instead.
+function ollamaThinkLevelFetch(reasoningEffort: string) {
+  return async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+    if (typeof init?.body === "string") {
+      try {
+        const body = JSON.parse(init.body);
+        // Only the exact marker buildReasoningProviderOptions sets (think: true) is rewritten —
+        // resolveOllamaThinkFlag also puts think: false in every no-effort request body, and
+        // that must never be coerced into "thinking enabled at some level".
+        if (body.think === true) {
+          body.think = reasoningEffort;
+          return fetch(input, { ...init, body: JSON.stringify(body) });
+        }
+      } catch {
+        // Not a JSON body — nothing to rewrite.
+      }
+    }
+    return fetch(input, init);
+  };
+}
+
+export async function resolveModel(
+  providerId: string,
+  modelId: string,
+  reasoningEffort?: string
+): Promise<{ model: LanguageModel; kind: ProviderKind }> {
   const cfg = await loadConfig();
   const config = cfg.providers?.[providerId];
   if (!config) throw new Error(`Unknown provider: ${providerId}`);
@@ -77,7 +114,11 @@ export async function resolveModel(providerId: string, modelId: string): Promise
       return { model: provider(modelId), kind };
     }
     case "ollama-native": {
-      const provider = createOllama({ baseURL: config.base_url, headers: { Authorization: `Bearer ${apiKey}` } });
+      const provider = createOllama({
+        baseURL: config.base_url,
+        headers: { Authorization: `Bearer ${apiKey}` },
+        fetch: reasoningEffort ? (ollamaThinkLevelFetch(reasoningEffort) as typeof fetch) : undefined,
+      });
       return { model: provider(modelId), kind };
     }
   }

@@ -316,7 +316,13 @@ export const chatRoutes = new Hono()
     }
 
     try {
-      const result = await compactSession(id, session.provider, session.model, c.req.raw.signal);
+      const result = await compactSession(
+        id,
+        session.provider,
+        session.model,
+        c.req.raw.signal,
+        session.reasoningEffort ?? undefined
+      );
       if (!result) return c.json({ error: "nothing new to compact" }, 400);
       return c.json(result);
     } catch (err) {

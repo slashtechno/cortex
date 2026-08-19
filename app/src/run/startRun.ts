@@ -28,7 +28,7 @@ export async function startRun(
 
     if (session.status !== "RUNNING") setStatus(sessionId, "RUNNING");
 
-    const { model, kind } = await resolveModel(session.provider, session.model);
+    const { model, kind } = await resolveModel(session.provider, session.model, session.reasoningEffort ?? undefined);
 
     await runLoop(sessionId, {
       model,

@@ -196,7 +196,13 @@ export async function runLoop(sessionId: string, opts: RunLoopOptions): Promise<
         if (shouldAutoCompact(autoCompact, opts.trigger) && !autoCompactAttempted) {
           autoCompactAttempted = true;
           try {
-            const compacted = await compactSession(sessionId, opts.providerId, opts.modelId, opts.signal);
+            const compacted = await compactSession(
+              sessionId,
+              opts.providerId,
+              opts.modelId,
+              opts.signal,
+              opts.reasoningEffort
+            );
             if (compacted) {
               console.warn(
                 `Session ${sessionId}: auto-compacted history (trigger="${opts.trigger}") to stay within context budget.`

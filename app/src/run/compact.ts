@@ -3,7 +3,7 @@
 // config.toml) so the two call sites can't drift into different summarization behavior.
 import { generateText } from "ai";
 import { appendEvent, getSnapshot } from "../db/events.ts";
-import { resolveModel } from "../models/registry.ts";
+import { resolveModel, buildReasoningProviderOptions } from "../models/registry.ts";
 import { buildMessages } from "./messages.ts";
 
 const SUMMARIZE_INSTRUCTION =
@@ -17,7 +17,8 @@ export async function compactSession(
   sessionId: string,
   providerId: string,
   modelId: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  reasoningEffort?: string
 ): Promise<{ summary: string; throughSeq: number } | null> {
   const events = getSnapshot(sessionId);
   const lastCompacted = [...events].reverse().find((e) => e.payload.type === "history.compacted");
@@ -32,7 +33,7 @@ export async function compactSession(
   if (newestContentSeq <= throughSeq) return null;
   const seq = newestContentSeq;
 
-  const { model } = await resolveModel(providerId, modelId);
+  const { model, kind } = await resolveModel(providerId, modelId, reasoningEffort);
   // Same context a normal turn would see — already compaction-aware, so re-compacting
   // summarizes the prior summary plus what's new since, not the raw log again. Budget check
   // skipped: this call runs precisely because history is over budget, so re-throwing the same
@@ -44,6 +45,9 @@ export async function compactSession(
   const result = await generateText({
     model,
     abortSignal: signal,
+    // Same reasoning effort the session's own turns use — a summarization call is otherwise a
+    // silent divergence (session thinks, compaction doesn't) with no stated reason for it.
+    providerOptions: buildReasoningProviderOptions(kind, reasoningEffort),
     messages: [...messages, { role: "user", content: SUMMARIZE_INSTRUCTION }],
   });
 
