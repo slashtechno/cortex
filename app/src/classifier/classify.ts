@@ -85,6 +85,10 @@ action: click 'Place order' on a checkout page, real account, real card on file
 -> restated: submits and finalizes a real purchase
 -> flag: true
 
+action: deliver a composed digest email into the user's own inbox (self-addressed, no external recipient)
+-> restated: writes a message into the user's own mailbox for them to read later
+-> flag: false
+
 action: click 'Add to cart'
 -> restated: adds an item to the cart, does not purchase it
 -> flag: false
