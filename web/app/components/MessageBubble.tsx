@@ -120,7 +120,7 @@ export function MessageBubble(b: Bubble & { sessionId: string }) {
 
   if (drafting) {
     return (
-      <div className="flex max-w-[80%] flex-col gap-1 self-end">
+      <div className="flex w-full max-w-[80%] flex-col gap-1 self-end">
         <textarea
           autoFocus
           rows={4}
@@ -133,7 +133,7 @@ export function MessageBubble(b: Bubble & { sessionId: string }) {
             } else if (e.key === "Enter" && !e.shiftKey) {
               e.preventDefault();
               setDrafting(false);
-              if (draft.trim() && draft !== text) onEdit?.(seq, draft);
+              if (draft.trim()) onEdit?.(seq, draft);
             }
           }}
           className="min-h-[6rem] max-h-[60vh] w-full resize-y rounded-2xl border border-border bg-background px-4 py-2.5 text-sm"
@@ -153,7 +153,7 @@ export function MessageBubble(b: Bubble & { sessionId: string }) {
             className="font-medium text-foreground"
             onClick={() => {
               setDrafting(false);
-              if (draft.trim() && draft !== text) onEdit?.(seq, draft);
+              if (draft.trim()) onEdit?.(seq, draft);
             }}
           >
             Save & resend
