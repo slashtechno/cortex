@@ -15,6 +15,9 @@ export interface Job {
   lastRunAt: string | null;
   nextRunAt: string | null;
   createdAt: string;
+  // True when nextRunAt was pulled in early by rescheduleSooner after a retryable failure,
+  // rather than being the cron's own next occurrence — see tick.ts's retryLaterIfTransientFailure.
+  retryPending: boolean;
 }
 
 interface JobRow {
@@ -30,6 +33,7 @@ interface JobRow {
   last_run_at: string | null;
   next_run_at: string | null;
   created_at: string;
+  retry_pending: number;
 }
 
 function rowToJob(row: JobRow): Job {
@@ -46,6 +50,7 @@ function rowToJob(row: JobRow): Job {
     lastRunAt: row.last_run_at,
     nextRunAt: row.next_run_at,
     createdAt: row.created_at,
+    retryPending: row.retry_pending === 1,
   };
 }
 
@@ -133,7 +138,9 @@ export function markRun(id: string, ranAt = new Date()): void {
   const job = getJob(id);
   if (!job) return;
   const nextRunAt = computeNextRunAt(job.cron, ranAt);
-  db.query("UPDATE jobs SET last_run_at = ?, next_run_at = ? WHERE id = ?").run(
+  // Whatever pending retry there was has now been attempted (this run IS that attempt, or a
+  // normal cron fire superseded it) — either way next_run_at below is the cron's own value again.
+  db.query("UPDATE jobs SET last_run_at = ?, next_run_at = ?, retry_pending = 0 WHERE id = ?").run(
     ranAt.toISOString(),
     nextRunAt,
     id
@@ -143,12 +150,14 @@ export function markRun(id: string, ranAt = new Date()): void {
 // Pulls a recurring job's next fire in, never pushes it out — only called after a run ends in
 // a retryable ERROR (see tick.ts), so a job whose cron is already more frequent than `delayMs`
 // (e.g. every 15 min) just keeps its existing sooner next_run_at instead of being slowed down.
+// Sets retry_pending so the Schedule page can explain why next_run_at looks earlier than the
+// cron would predict, instead of showing a number that just looks wrong.
 export function rescheduleSooner(id: string, delayMs: number, from = new Date()): void {
   const job = getJob(id);
   if (!job || !job.nextRunAt) return;
   const candidate = new Date(from.getTime() + delayMs).toISOString();
   if (candidate < job.nextRunAt) {
-    db.query("UPDATE jobs SET next_run_at = ? WHERE id = ?").run(candidate, id);
+    db.query("UPDATE jobs SET next_run_at = ?, retry_pending = 1 WHERE id = ?").run(candidate, id);
   }
 }
 
@@ -174,16 +183,10 @@ export function updateJob(
 
   const merged = { ...job, ...updates };
   const nextRunAt = updates.cron ? computeNextRunAt(updates.cron) : job.nextRunAt;
-  db.query(`UPDATE jobs SET name = ?, cron = ?, goal = ?, provider = ?, model = ?, mode = ?, next_run_at = ? WHERE id = ?`).run(
-    merged.name,
-    merged.cron,
-    merged.goal,
-    merged.provider,
-    merged.model,
-    merged.mode,
-    nextRunAt,
-    id
-  );
+  const retryPending = updates.cron ? 0 : job.retryPending ? 1 : 0;
+  db.query(
+    `UPDATE jobs SET name = ?, cron = ?, goal = ?, provider = ?, model = ?, mode = ?, next_run_at = ?, retry_pending = ? WHERE id = ?`
+  ).run(merged.name, merged.cron, merged.goal, merged.provider, merged.model, merged.mode, nextRunAt, retryPending, id);
   return getJob(id)!;
 }
 
@@ -203,10 +206,11 @@ export function proposeJobUpdate(
 
   const merged = { ...job, ...updates };
   const nextRunAt = updates.cron ? computeNextRunAt(updates.cron) : job.nextRunAt;
+  const retryPending = updates.cron ? 0 : job.retryPending ? 1 : 0;
   try {
     db.query(
-      `UPDATE jobs SET name = ?, cron = ?, goal = ?, run_once = ?, status = 'proposed', next_run_at = ? WHERE id = ?`
-    ).run(merged.name, merged.cron, merged.goal, merged.runOnce ? 1 : 0, nextRunAt, id);
+      `UPDATE jobs SET name = ?, cron = ?, goal = ?, run_once = ?, status = 'proposed', next_run_at = ?, retry_pending = ? WHERE id = ?`
+    ).run(merged.name, merged.cron, merged.goal, merged.runOnce ? 1 : 0, nextRunAt, retryPending, id);
   } catch (err) {
     if (err instanceof Error && err.message.includes("UNIQUE constraint failed: jobs.name")) {
       throw new Error(`A job named "${merged.name}" already exists.`);
@@ -222,7 +226,7 @@ export function proposeJobUpdate(
 export function approveJob(id: string): Job {
   const job = getJob(id);
   if (!job || job.status !== "proposed") throw new Error(`Job "${id}" is not a pending proposal`);
-  db.query("UPDATE jobs SET status='approved', next_run_at=? WHERE id=?").run(computeNextRunAt(job.cron), id);
+  db.query("UPDATE jobs SET status='approved', next_run_at=?, retry_pending=0 WHERE id=?").run(computeNextRunAt(job.cron), id);
   return getJob(id)!;
 }
 
@@ -248,7 +252,7 @@ export function deactivateJob(id: string): Job {
 export function reactivateJob(id: string): Job {
   const job = getJob(id);
   if (!job || job.status !== "deactivated") throw new Error(`Job "${id}" is not deactivated`);
-  db.query("UPDATE jobs SET status='approved', next_run_at=? WHERE id=?").run(computeNextRunAt(job.cron), id);
+  db.query("UPDATE jobs SET status='approved', next_run_at=?, retry_pending=0 WHERE id=?").run(computeNextRunAt(job.cron), id);
   return getJob(id)!;
 }
 

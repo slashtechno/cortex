@@ -17,6 +17,7 @@ const {
   deleteDeactivatedJob,
   deleteJob,
   rescheduleSooner,
+  markRun,
 } = await import("../src/scheduler/jobs.ts");
 const { runDueJobs, triggerJob, retryLaterIfTransientFailure } = await import("../src/scheduler/tick.ts");
 const { listSessions, createSession, setStatus } = await import("../src/db/sessions.ts");
@@ -216,6 +217,7 @@ test("rescheduleSooner pulls next_run_at in, but never pushes it out", () => {
   rescheduleSooner(job.id, 30 * 60 * 1000); // 30 min from now — earlier than tomorrow
   expect(getJob(job.id)!.nextRunAt).not.toBe(farFuture);
   expect(new Date(getJob(job.id)!.nextRunAt!).getTime()).toBeLessThan(new Date(farFuture).getTime());
+  expect(getJob(job.id)!.retryPending).toBe(true);
 
   const pulledIn = getJob(job.id)!.nextRunAt!;
   rescheduleSooner(job.id, 24 * 60 * 60 * 1000); // 24h from now — later than the already-pulled-in time
@@ -234,6 +236,10 @@ test("retryLaterIfTransientFailure reschedules a recurring job sooner only on a 
 
   retryLaterIfTransientFailure(job, s.id);
   expect(new Date(getJob(job.id)!.nextRunAt!).getTime()).toBeLessThan(new Date(originalNextRunAt).getTime());
+  expect(getJob(job.id)!.retryPending).toBe(true);
+
+  markRun(job.id);
+  expect(getJob(job.id)!.retryPending).toBe(false); // the retry attempt (this run) consumed the flag
 
   deleteJob(job.id);
 });

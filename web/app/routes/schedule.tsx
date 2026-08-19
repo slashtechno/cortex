@@ -17,6 +17,7 @@ interface Job {
   runOnce: boolean;
   lastRunAt: string | null;
   nextRunAt: string | null;
+  retryPending: boolean;
 }
 
 const STATUS_VARIANT: Record<string, "success" | "warning" | "default"> = {
@@ -190,7 +191,12 @@ export default function Schedule() {
                 <TD>
                   <code className="text-xs">{j.cron}</code>
                 </TD>
-                <TD className="text-muted-foreground">{j.status === "proposed" ? "—" : (j.nextRunAt ?? "—")}</TD>
+                <TD className="text-muted-foreground">
+                  {j.status === "proposed" ? "—" : (j.nextRunAt ?? "—")}
+                  {j.status === "approved" && j.retryPending && (
+                    <div className="text-xs text-warning">retrying sooner after a failed run</div>
+                  )}
+                </TD>
                 <TD>
                   <div className="flex flex-wrap gap-1">
                     <Badge variant={STATUS_VARIANT[j.status] ?? "default"}>{j.status}</Badge>
