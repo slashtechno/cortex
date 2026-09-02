@@ -52,7 +52,13 @@ export function ChatControls({
   useEffect(() => {
     if (!open) return;
     function onPointerDown(e: PointerEvent) {
-      if (popoverRef.current && !popoverRef.current.contains(e.target as Node)) setOpen(false);
+      const target = e.target as Element;
+      // Radix Select/DropdownMenu/Popover content, and Dialog (RealBrowserHelp), all portal to
+      // document.body, so they're never descendants of popoverRef even while visually inside
+      // this panel — without this check, a click inside any of them reads as an outside click
+      // and closes the whole settings panel (unmounting the dialog mid-interaction, for Dialog).
+      if (target.closest('[data-radix-popper-content-wrapper], [role="dialog"]')) return;
+      if (popoverRef.current && !popoverRef.current.contains(target)) setOpen(false);
     }
     document.addEventListener("pointerdown", onPointerDown);
     return () => document.removeEventListener("pointerdown", onPointerDown);
@@ -226,8 +232,10 @@ export function ChatControls({
       </SimpleTooltip>
 
       {open && (
-        <Card className="absolute left-0 right-auto z-20 mt-1 w-[min(22rem,90vw)] p-3 shadow-lg sm:left-auto sm:right-0">
-          <div className="flex flex-col gap-2 text-xs">
+        <Card className="absolute left-0 right-auto z-20 mt-1 w-[min(22rem,90vw)] max-h-[80vh] overflow-y-auto p-3 shadow-lg sm:left-auto sm:right-0">
+          <div className="flex flex-col gap-4 text-xs">
+          <section className="flex flex-col gap-2">
+            <h3 className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Model</h3>
             <div className="flex gap-1" title={editable ? "" : "Only changeable while idle or finished"}>
               {MODES.map((m) => (
                 <button
@@ -343,7 +351,10 @@ export function ChatControls({
                   </span>
                 </div>
               ))}
+          </section>
 
+          <section className="flex flex-col gap-2 border-t border-border pt-3">
+            <h3 className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Automation</h3>
             <button
               onClick={toggleRealBrowser}
               title="Off: the agent uses its own isolated, throwaway browser (no logins). On: attaches to your own logged-in browser via CDP instead — always risk-checked."
@@ -387,7 +398,10 @@ export function ChatControls({
               Heartbeat continues THIS conversation on an interval. Scheduled tasks (Schedule page)
               start a brand-new conversation each time instead.
             </p>
+          </section>
 
+          <section className="flex flex-col gap-2 border-t border-border pt-3">
+            <h3 className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Session</h3>
             <button
               onClick={compact}
               disabled={!editable || compacting}
@@ -401,8 +415,9 @@ export function ChatControls({
               {compacting ? "Compacting…" : "Compact history"}
             </button>
             {compactNotice && <span className="text-muted-foreground">{compactNotice}</span>}
+          </section>
 
-            {error && <span className="text-destructive">{error}</span>}
+          {error && <span className="text-destructive">{error}</span>}
           </div>
         </Card>
       )}
