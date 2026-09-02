@@ -25,6 +25,9 @@ export interface ToolDef {
   // wrapper (MCP-sourced tools, whose servers declare raw JSON Schema, not
   // zod — see mcp/toolAdapter.ts). Both satisfy AI SDK's tool() signature.
   inputSchema: z.ZodTypeAny | Schema<unknown>;
+  // null = no real-world side effect (a pure read of public or the user's own data, or purely
+  // local/sandboxed computation) — safe in every mode, never gated. A string names a resource
+  // bucket that has one: approval-gated in ask mode, classifier-backstopped in dangerous mode.
   capability: string | null;
   execute: (args: unknown) => Promise<unknown>;
 }

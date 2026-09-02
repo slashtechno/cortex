@@ -35,6 +35,8 @@ export const TOOLS = [
 
 `name`, `description`, `inputSchema`, `capability`, `execute` are all required on every tool — `capability` isn't optional, it must be explicitly `null` (safe) or a bucket name string (gated).
 
+`null` means **no real-world side effect** — a pure read of public or the user's own data, or purely local/sandboxed computation — not "doesn't happen to touch the network." A tool that fetches weather for a city or reads the user's own calendar feed is `null` even though both call out to an external URL: nothing changes as a result, and no data leaves toward anywhere but back into the agent's context. A tool that delivers an email or posts data somewhere is a real write and needs a bucket (e.g. `"network"`), even if the destination is the user's own inbox.
+
 Fetch secrets at call time, never at module load:
 
 ```ts
