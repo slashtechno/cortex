@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { api, extractError } from "../lib/api.ts";
 import { Button } from "./ui/button.tsx";
-import { Card } from "./ui/card.tsx";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select.tsx";
+import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover.tsx";
 import { RealBrowserHelp } from "./RealBrowserHelp.tsx";
 import { SimpleTooltip } from "./ui/tooltip.tsx";
 import { Settings2 } from "lucide-react";
@@ -47,22 +47,6 @@ export function ChatControls({
   // pre-session "Settings" button below) — otherwise they'd click one button
   // to create the session, then land on a *different*, still-collapsed one.
   const [open, setOpen] = useState(initialOpen ?? false);
-  const popoverRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    function onPointerDown(e: PointerEvent) {
-      const target = e.target as Element;
-      // Radix Select/DropdownMenu/Popover content, and Dialog (RealBrowserHelp), all portal to
-      // document.body, so they're never descendants of popoverRef even while visually inside
-      // this panel — without this check, a click inside any of them reads as an outside click
-      // and closes the whole settings panel (unmounting the dialog mid-interaction, for Dialog).
-      if (target.closest('[data-radix-popper-content-wrapper], [role="dialog"]')) return;
-      if (popoverRef.current && !popoverRef.current.contains(target)) setOpen(false);
-    }
-    document.addEventListener("pointerdown", onPointerDown);
-    return () => document.removeEventListener("pointerdown", onPointerDown);
-  }, [open]);
 
   // Tracked LOCALLY, not read straight from `session`: those settings writes
   // hit the DB directly with no event appended, so the SSE stream (which only
@@ -214,26 +198,22 @@ export function ChatControls({
   const currentModelOption = models.find((m) => m.id === model);
 
   return (
-    <div className="relative" ref={popoverRef}>
-      <SimpleTooltip label="Mode, provider, model & browser settings for this chat">
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => setOpen((v) => !v)}
-          className="max-w-[65vw] gap-2 sm:max-w-none"
-        >
-          <Settings2 className="h-3.5 w-3.5 shrink-0" />
-          <span className="truncate text-xs font-normal">
-            {mode} · {model}
-            {realBrowserEnabled && " · real browser"}
-            {heartbeatEnabled && " · heartbeat"}
-          </span>
-        </Button>
-      </SimpleTooltip>
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <SimpleTooltip label="Mode, provider, model & browser settings for this chat">
+          <Button variant="outline" size="sm" className="max-w-[65vw] gap-2 sm:max-w-none">
+            <Settings2 className="h-3.5 w-3.5 shrink-0" />
+            <span className="truncate text-xs font-normal">
+              {mode} · {model}
+              {realBrowserEnabled && " · real browser"}
+              {heartbeatEnabled && " · heartbeat"}
+            </span>
+          </Button>
+        </SimpleTooltip>
+      </PopoverTrigger>
 
-      {open && (
-        <Card className="absolute left-0 right-auto z-20 mt-1 w-[min(22rem,90vw)] max-h-[80vh] overflow-y-auto p-3 shadow-lg sm:left-auto sm:right-0">
-          <div className="flex flex-col gap-4 text-xs">
+      <PopoverContent>
+        <div className="flex flex-col gap-4 text-xs">
           <section className="flex flex-col gap-2">
             <h3 className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Model</h3>
             <div className="flex gap-1" title={editable ? "" : "Only changeable while idle or finished"}>
@@ -418,9 +398,8 @@ export function ChatControls({
           </section>
 
           {error && <span className="text-destructive">{error}</span>}
-          </div>
-        </Card>
-      )}
-    </div>
+        </div>
+      </PopoverContent>
+    </Popover>
   );
 }

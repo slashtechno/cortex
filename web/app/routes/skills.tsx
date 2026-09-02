@@ -128,11 +128,8 @@ export default function Skills() {
       <PageTitle>Skills</PageTitle>
       <p className="mb-3 text-sm text-muted-foreground">
         Agent-authored tools land here as <code className="text-xs">proposed</code> for review before
-        they can run. Approving hashes the skill's files — any later change to an approved skill's
-        files fails that integrity check at load time; a skill in that state still shows as{" "}
-        <code className="text-xs">approved</code> but is marked "won't load" below. Secrets can be
-        set inline below; required ones must be set for the skill to work, optional ones don't need
-        to be.
+        they can run. Secrets can be set inline below; required ones must be set for the skill to
+        work, optional ones don't need to be.
       </p>
 
       {error && !openFiles && <p className="mb-3 text-sm text-destructive">{error}</p>}

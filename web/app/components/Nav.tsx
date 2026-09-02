@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Link, useSearchParams } from "react-router";
+import { useEffect, useState } from "react";
+import { Link, useLocation, useSearchParams } from "react-router";
 import { Menu } from "lucide-react";
 import { cn } from "../lib/cn.ts";
 import { api } from "../lib/api.ts";
@@ -20,6 +20,20 @@ export function Nav() {
   const [searchParams] = useSearchParams();
   const session = searchParams.get("session");
   const [open, setOpen] = useState(false);
+  // A skill can fail its integrity check (data/skills/*, hand-edited outside the review flow)
+  // without its `status` changing — the only place that's ever visible otherwise is the Skills
+  // page itself. Re-checked on every navigation (not just once) so fixing it there — or an edit
+  // introducing one — shows up here right away, from wherever the user actually feels a tool
+  // missing (Chat, Schedule), not just if they happen to open Skills.
+  const [brokenSkillCount, setBrokenSkillCount] = useState(0);
+  const location = useLocation();
+
+  useEffect(() => {
+    api.skills.$get().then(async (r) => {
+      const skills = (await r.json()) as { integrityOk: boolean | null }[];
+      setBrokenSkillCount(skills.filter((s) => s.integrityOk === false).length);
+    });
+  }, [location.pathname]);
 
   async function logout() {
     await api.auth.logout.$post();
@@ -38,6 +52,16 @@ export function Nav() {
     href: link.withSession && session ? `${link.to}?session=${session}` : link.to,
   }));
 
+  function brokenSkillsDot() {
+    if (brokenSkillCount === 0) return null;
+    return (
+      <span
+        className="ml-1 inline-block size-1.5 rounded-full bg-danger align-middle"
+        title={`${brokenSkillCount} approved skill${brokenSkillCount === 1 ? "" : "s"} won't load — its files no longer match what was approved. See Skills.`}
+      />
+    );
+  }
+
   return (
     <nav className="sticky top-0 z-10 flex items-center justify-between gap-2 border-b border-border bg-background px-3 py-2 sm:px-4">
       {/* Full horizontal nav — sm:+ only, mobile gets the Sheet drawer below. */}
@@ -45,6 +69,7 @@ export function Nav() {
         {links.map((link) => (
           <Link key={link.to} to={link.href} className={linkClassName()}>
             {link.label}
+            {link.to === "/skills" && brokenSkillsDot()}
           </Link>
         ))}
       </div>
@@ -66,6 +91,7 @@ export function Nav() {
             {links.map((link) => (
               <Link key={link.to} to={link.href} onClick={() => setOpen(false)} className={linkClassName("py-2")}>
                 {link.label}
+                {link.to === "/skills" && brokenSkillsDot()}
               </Link>
             ))}
             <button onClick={logout} className={linkClassName("mt-2 border-t border-border py-2 pt-3 text-left")}>
