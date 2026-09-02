@@ -19,3 +19,6 @@ Thumbs.db
 
 # Playwright MCP scratch (browser verification runs)
 .playwright-mcp/
+
+# Pi subagent scratch (transcripts/artifacts from an unrelated tool)
+.pi-subagents/
