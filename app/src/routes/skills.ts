@@ -11,6 +11,7 @@ import {
   reactivateSkill,
   editDeactivatedSkill,
   deleteDeactivatedSkill,
+  repairSkillIntegrity,
 } from "../skills/approve.ts";
 import { db } from "../db/client.ts";
 import { jsonBody } from "./validate.ts";
@@ -20,7 +21,7 @@ const editFilesSchema = z.object({ files: z.record(z.string(), z.string()) });
 // Chained (not `x.get(...)` statements) — Hono's RPC client only infers
 // types for routes registered in one continuous expression like this.
 export const skillsRoutes = new Hono()
-  .get("/skills", (c) => c.json(listSkills()))
+  .get("/skills", async (c) => c.json(await listSkills()))
   .get(
     "/skills/:name/files",
     validator("query", (value, c) => {
@@ -85,6 +86,17 @@ export const skillsRoutes = new Hono()
     try {
       await reactivateSkill(c.req.param("name"));
       return c.json({ reactivated: true });
+    } catch (err) {
+      return c.json({ error: err instanceof Error ? err.message : String(err) }, 400);
+    }
+  })
+  // Re-approves an approved skill's CURRENT on-disk content in one call — see
+  // repairSkillIntegrity's comment for why this exists as its own action instead of asking the
+  // user to deactivate, re-save the same files, and reactivate by hand.
+  .post("/skills/:name/repair", async (c) => {
+    try {
+      await repairSkillIntegrity(c.req.param("name"));
+      return c.json({ repaired: true });
     } catch (err) {
       return c.json({ error: err instanceof Error ? err.message : String(err) }, 400);
     }

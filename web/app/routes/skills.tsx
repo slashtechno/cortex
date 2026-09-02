@@ -15,6 +15,7 @@ interface SkillEntry {
   optionalSecrets: string[];
   proposedAt: string;
   approvedAt: string | null;
+  integrityOk: boolean | null;
 }
 
 export default function Skills() {
@@ -94,6 +95,19 @@ export default function Skills() {
     await refresh();
   }
 
+  // Only ever called from inside the SkillFilesPanel, after the current files have actually been
+  // shown for review — never wired directly to a row action, so an integrity-failing skill can't
+  // be re-trusted with one click sight-unseen.
+  async function repair(name: string) {
+    const res = await api.skills[":name"].repair.$post({ param: { name } });
+    if (!res.ok) {
+      setError(await extractError(res, "repair failed"));
+      return;
+    }
+    setOpenFiles(null);
+    await refresh();
+  }
+
   async function saveEdit() {
     if (!openName) return;
     setError(null);
@@ -115,8 +129,10 @@ export default function Skills() {
       <p className="mb-3 text-sm text-muted-foreground">
         Agent-authored tools land here as <code className="text-xs">proposed</code> for review before
         they can run. Approving hashes the skill's files — any later change to an approved skill's
-        files fails that integrity check at load time. Secrets can be set inline below; required
-        ones must be set for the skill to work, optional ones don't need to be.
+        files fails that integrity check at load time; a skill in that state still shows as{" "}
+        <code className="text-xs">approved</code> but is marked "won't load" below. Secrets can be
+        set inline below; required ones must be set for the skill to work, optional ones don't need
+        to be.
       </p>
 
       {error && !openFiles && <p className="mb-3 text-sm text-destructive">{error}</p>}
@@ -165,6 +181,7 @@ export default function Skills() {
           draftFiles={draftFiles}
           editing={editing}
           editable={["proposed", "deactivated"].includes(openSkill?.status ?? "")}
+          repairable={openSkill?.status === "approved" && openSkill?.integrityOk === false}
           error={error}
           onEdit={() => setEditing(true)}
           onSave={saveEdit}
@@ -178,6 +195,7 @@ export default function Skills() {
             setEditing(false);
           }}
           onChangeFile={(path, content) => setDraftFiles((prev) => ({ ...prev, [path]: content }))}
+          onRepair={() => repair(openName)}
         />
       )}
 

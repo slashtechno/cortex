@@ -11,6 +11,7 @@ interface SkillEntry {
   optionalSecrets: string[];
   proposedAt: string;
   approvedAt: string | null;
+  integrityOk: boolean | null;
 }
 
 export function SkillRow({
@@ -38,7 +39,17 @@ export function SkillRow({
     <TR>
       <TD className="font-medium">{skill.name}</TD>
       <TD>
-        <Badge variant={STATUS_VARIANT[skill.status] ?? "default"}>{skill.status}</Badge>
+        <div className="flex flex-wrap items-center gap-1">
+          <Badge variant={STATUS_VARIANT[skill.status] ?? "default"}>{skill.status}</Badge>
+          {skill.integrityOk === false && (
+            <Badge
+              variant="danger"
+              title="This skill's files no longer match what was approved, so it's refused at load time and its tools are missing from every session, even though it still shows as approved."
+            >
+              won't load
+            </Badge>
+          )}
+        </div>
       </TD>
       <TD>
         {skill.requiredSecrets.length === 0 && skill.optionalSecrets.length === 0 ? (
@@ -81,9 +92,16 @@ export function SkillRow({
             </>
           )}
           {skill.status === "approved" && (
-            <Button size="sm" variant="outline-destructive" onClick={onDeactivate}>
-              Deactivate
-            </Button>
+            <>
+              {skill.integrityOk === false && (
+                <Button size="sm" onClick={onViewFiles} title="Review the current files, then approve them.">
+                  Repair
+                </Button>
+              )}
+              <Button size="sm" variant="outline-destructive" onClick={onDeactivate}>
+                Deactivate
+              </Button>
+            </>
           )}
           {skill.status === "deactivated" && (
             <>

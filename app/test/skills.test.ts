@@ -98,3 +98,48 @@ test("a hand-edit after approval fails the integrity check on next load", async 
   );
   await expect(loadSkill("test-skill")).rejects.toThrow(/integrity check/);
 });
+
+// Regression: loadAllApprovedSkills used to let one skill's loadSkill() throw abort the whole
+// call, and every caller wraps it in .catch(() => []) — so one tampered skill silently voided
+// every OTHER approved skill's tools too, for every session, with nothing surfaced anywhere.
+test("loadAllApprovedSkills skips a tampered skill but still loads every other approved skill", async () => {
+  await proposeSkill("test-skill-untampered", { "index.ts": INDEX_TS, "helper.ts": HELPER_TS });
+  await approveSkill("test-skill-untampered");
+
+  const results = await loadAllApprovedSkills();
+  expect(results.some((r) => r.name === "test-skill")).toBe(false);
+  expect(results.some((r) => r.name === "test-skill-untampered")).toBe(true);
+});
+
+test("listSkills() flags a tampered approved skill as integrityOk: false instead of just 'approved'", async () => {
+  const { listSkills } = await import("../src/skills/list.ts");
+  const entries = await listSkills();
+  const testSkill = entries.find((s) => s.name === "test-skill")!;
+  expect(testSkill.status).toBe("approved");
+  expect(testSkill.integrityOk).toBe(false);
+});
+
+// repairSkillIntegrity re-approves whatever content is CURRENTLY on disk — it must never be
+// reachable without the caller having actually seen that content first (the UI only calls it
+// from inside the file-review panel). Here it's called directly, standing in for "the human
+// reviewed these exact tampered files and chose to trust them."
+test("repairSkillIntegrity re-approves the current (tampered) files and makes the skill load again", async () => {
+  const { repairSkillIntegrity } = await import("../src/skills/approve.ts");
+  const { listSkills } = await import("../src/skills/list.ts");
+
+  await repairSkillIntegrity("test-skill");
+
+  const entries = await listSkills();
+  const testSkill = entries.find((s) => s.name === "test-skill")!;
+  expect(testSkill.status).toBe("approved");
+  expect(testSkill.integrityOk).toBe(true);
+
+  // Doesn't throw on the integrity check anymore — the module cache for an unchanged relative
+  // import path (helper.ts) is a separate Bun quirk this isn't testing.
+  await expect(loadSkill("test-skill")).resolves.toBeTruthy();
+});
+
+test("repairSkillIntegrity refuses a skill that isn't approved", async () => {
+  const { repairSkillIntegrity } = await import("../src/skills/approve.ts");
+  await expect(repairSkillIntegrity("no-such-skill")).rejects.toThrow(/not approved/);
+});

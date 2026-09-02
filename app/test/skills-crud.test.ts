@@ -28,7 +28,7 @@ test("deletePendingSkill removes the proposal", async () => {
   await proposeSkill("crud-delete", { "index.ts": MINIMAL_INDEX_TS });
   await deletePendingSkill("crud-delete");
 
-  expect(listSkills().find((s) => s.name === "crud-delete")).toBeUndefined();
+  expect((await listSkills()).find((s) => s.name === "crud-delete")).toBeUndefined();
 });
 
 test("editPendingSkill replaces a proposal's files, including dropping a removed one", async () => {
@@ -53,11 +53,11 @@ test("deactivateSkill stops it loading; reactivateSkill restores it after re-ver
   await approveSkill("crud-deactivate");
 
   await deactivateSkill("crud-deactivate");
-  expect(listSkills().find((s) => s.name === "crud-deactivate")?.status).toBe("deactivated");
+  expect((await listSkills()).find((s) => s.name === "crud-deactivate")?.status).toBe("deactivated");
   await expect(loadSkill("crud-deactivate")).rejects.toThrow(/not approved/);
 
   await reactivateSkill("crud-deactivate");
-  expect(listSkills().find((s) => s.name === "crud-deactivate")?.status).toBe("approved");
+  expect((await listSkills()).find((s) => s.name === "crud-deactivate")?.status).toBe("approved");
 });
 
 test("reactivateSkill fails closed if the on-disk skill was hand-edited while deactivated", async () => {
@@ -81,7 +81,7 @@ test("editDeactivatedSkill replaces a deactivated skill's files and updates its 
   expect(Object.keys(files)).toEqual(["index.ts"]);
 
   await reactivateSkill("crud-edit-deactivated");
-  expect(listSkills().find((s) => s.name === "crud-edit-deactivated")?.status).toBe("approved");
+  expect((await listSkills()).find((s) => s.name === "crud-edit-deactivated")?.status).toBe("approved");
 });
 
 test("editDeactivatedSkill refuses to edit a skill that isn't deactivated", async () => {
@@ -98,7 +98,7 @@ test("deleteDeactivatedSkill permanently removes a deactivated skill", async () 
   await deactivateSkill("crud-delete-deactivated");
 
   await deleteDeactivatedSkill("crud-delete-deactivated");
-  expect(listSkills().find((s) => s.name === "crud-delete-deactivated")).toBeUndefined();
+  expect((await listSkills()).find((s) => s.name === "crud-delete-deactivated")).toBeUndefined();
   await expect(loadSkill("crud-delete-deactivated")).rejects.toThrow();
 });
 
@@ -129,7 +129,7 @@ export const TOOLS = [
   // reactivate must still work — the on-disk write was rolled back by the hash never changing,
   // so the ORIGINAL (valid) content is what the integrity check compares against.
   await reactivateSkill("crud-edit-broken-schema");
-  expect(listSkills().find((s) => s.name === "crud-edit-broken-schema")?.status).toBe("approved");
+  expect((await listSkills()).find((s) => s.name === "crud-edit-broken-schema")?.status).toBe("approved");
 });
 
 // Regression: approveSkill used to cp(proposedDir, activeDir, {recursive:true}) without

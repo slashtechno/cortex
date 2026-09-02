@@ -84,11 +84,22 @@ export interface SkillToolLoadResult {
 
 // Grouped by skill, same shape as loadAllMcpTools()'s McpToolLoadResult — lets
 // callers (e.g. the Tools page) label each tool with which skill it came from.
+//
+// One skill's loadSkill() failure (a stale integrity hash after a hand-edit, a broken
+// inputSchema) must not blank out every OTHER approved skill for every session — callers
+// (tools/index.ts) wrap this whole function in .catch(() => []) as a last resort, which
+// previously meant one bad skill silently voided the entire toolset. Isolated here instead,
+// with the failure logged so it's at least visible somewhere, not just a run that quietly
+// has no tools.
 export async function loadAllApprovedSkills(): Promise<SkillToolLoadResult[]> {
   const rows = db.query<SkillRow, []>("SELECT * FROM skills WHERE status = 'approved'").all();
   const all: SkillToolLoadResult[] = [];
   for (const row of rows) {
-    all.push({ name: row.name, tools: await loadSkill(row.name) });
+    try {
+      all.push({ name: row.name, tools: await loadSkill(row.name) });
+    } catch (err) {
+      console.error(`Skipping skill "${row.name}" — failed to load:`, err);
+    }
   }
   return all;
 }

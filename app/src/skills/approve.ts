@@ -6,6 +6,7 @@ import { hashDirectory } from "./hash.ts";
 import { importSkillModule } from "./registry.ts";
 import { assertSafeSkillName } from "./safeName.ts";
 import { assertNotReservedSecretKey } from "./getSecret.ts";
+import { readSkillFiles } from "./readFiles.ts";
 import { dataPath } from "../config/paths.ts";
 
 const PROPOSED_DIR = dataPath("CORTEX_SKILLS_PROPOSED_DIR", "skills-proposed");
@@ -157,4 +158,23 @@ export async function reactivateSkill(name: string): Promise<void> {
     );
   }
   db.query("UPDATE skills SET status='approved' WHERE name = ?").run(name);
+}
+
+// One-click fix for a skill whose on-disk files no longer match what was approved — status still
+// reads "approved", but registry.ts's loadSkill() refuses to load it (see list.ts's
+// integrityOk). The only route back to loadable is deactivate → re-approve the CURRENT files →
+// reactivate; this does all three as one call instead of asking the user to click through them,
+// since from their side there's no edit to make — the content on disk is already what they want,
+// it just needs to be re-hashed and re-approved as itself.
+export async function repairSkillIntegrity(name: string): Promise<void> {
+  assertSafeSkillName(name);
+  const row = db.query<{ status: string }, [string]>("SELECT status FROM skills WHERE name = ?").get(name);
+  if (!row || row.status !== "approved") throw new Error(`Skill "${name}" is not approved`);
+
+  const files = await readSkillFiles(name, "approved");
+  await deactivateSkill(name);
+  // Left deactivated (not re-approved) if this throws — e.g. the current on-disk content itself
+  // has a broken inputSchema — rather than silently staying "approved" while still unloadable.
+  await editDeactivatedSkill(name, files);
+  await reactivateSkill(name);
 }
