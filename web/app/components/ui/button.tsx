@@ -33,7 +33,13 @@ export interface ButtonProps
   asChild?: boolean;
 }
 
-export function Button({ className, variant, size, asChild, ...props }: ButtonProps) {
+// forwardRef so a Radix Trigger wrapping this with asChild (Popover, Dialog, Sheet, ...) can
+// attach its ref to the real DOM node — without it, Radix silently drops the ref and, in some
+// nesting patterns, the event handlers it needs to open along with it.
+export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(function Button(
+  { className, variant, size, asChild, ...props },
+  ref
+) {
   const Comp = asChild ? Slot : "button";
-  return <Comp className={cn(buttonVariants({ variant, size }), className)} {...props} />;
-}
+  return <Comp ref={ref} className={cn(buttonVariants({ variant, size }), className)} {...props} />;
+});

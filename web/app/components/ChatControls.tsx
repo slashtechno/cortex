@@ -4,7 +4,7 @@ import { Button } from "./ui/button.tsx";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select.tsx";
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover.tsx";
 import { RealBrowserHelp } from "./RealBrowserHelp.tsx";
-import { SimpleTooltip } from "./ui/tooltip.tsx";
+import { Tooltip, TooltipTrigger, TooltipContent } from "./ui/tooltip.tsx";
 import { Settings2 } from "lucide-react";
 import { cn } from "../lib/cn.ts";
 import { MODES } from "../lib/modes.ts";
@@ -199,18 +199,24 @@ export function ChatControls({
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <SimpleTooltip label="Mode, provider, model & browser settings for this chat">
-          <Button variant="outline" size="sm" className="max-w-[65vw] gap-2 sm:max-w-none">
-            <Settings2 className="h-3.5 w-3.5 shrink-0" />
-            <span className="truncate text-xs font-normal">
-              {mode} · {model}
-              {realBrowserEnabled && " · real browser"}
-              {heartbeatEnabled && " · heartbeat"}
-            </span>
-          </Button>
-        </SimpleTooltip>
-      </PopoverTrigger>
+      <Tooltip>
+        {/* PopoverTrigger must wrap the Button directly — asChild clones Radix's onClick/ref
+            onto its single child, and a fixed-signature wrapper like a plain convenience
+            component in between silently drops them, leaving the button unclickable. */}
+        <TooltipTrigger asChild>
+          <PopoverTrigger asChild>
+            <Button variant="outline" size="sm" className="max-w-[65vw] gap-2 sm:max-w-none">
+              <Settings2 className="h-3.5 w-3.5 shrink-0" />
+              <span className="truncate text-xs font-normal">
+                {mode} · {model}
+                {realBrowserEnabled && " · real browser"}
+                {heartbeatEnabled && " · heartbeat"}
+              </span>
+            </Button>
+          </PopoverTrigger>
+        </TooltipTrigger>
+        <TooltipContent>Mode, provider, model & browser settings for this chat</TooltipContent>
+      </Tooltip>
 
       <PopoverContent>
         <div className="flex flex-col gap-4 text-xs">
