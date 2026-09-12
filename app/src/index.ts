@@ -17,8 +17,8 @@ import { toolsRoutes } from "./routes/tools.ts";
 import { browserWsRoutes } from "./routes/browserWs.ts";
 import { assembleTools } from "./tools/index.ts";
 import { checkPermission } from "./permissions/tiers.ts";
-import { startSchedulerTick } from "./scheduler/tick.ts";
-import { startHeartbeat } from "./scheduler/heartbeat.ts";
+import { startSchedulerTick, stopSchedulerTick } from "./scheduler/tick.ts";
+import { startHeartbeat, stopHeartbeat } from "./scheduler/heartbeat.ts";
 import { seedDefaultSkills } from "./skills/defaults.ts";
 import { startEgressProxy } from "./sandbox/egressProxy.ts";
 import { reconcileSandboxesOnBoot } from "./sandbox/manager.ts";
@@ -66,6 +66,20 @@ if (cfg.schedule?.enabled !== false) {
   const intervalMs = (cfg.agent?.loop_interval_seconds ?? 5) * 1000;
   startSchedulerTick({ tools: getTools, checkPermission }, intervalMs);
   startHeartbeat({ tools: getTools, checkPermission }, intervalMs);
+}
+
+// stopSchedulerTick/stopHeartbeat existed with nothing calling either — a SIGKILL (Docker's
+// eventual fallback after SIGTERM, or a laptop losing power) never reaches this anyway, and
+// recovering from that is what boot-time reconciliation above is actually for, not graceful
+// shutdown. But a plain SIGTERM/Ctrl-C (docker stop, a local dev restart) previously left both
+// intervals as the only thing keeping the process alive after Bun.serve's own listener closes —
+// clearing them lets the process exit immediately on a clean stop instead of lingering.
+for (const signal of ["SIGTERM", "SIGINT"] as const) {
+  process.on(signal, () => {
+    stopSchedulerTick();
+    stopHeartbeat();
+    process.exit(0);
+  });
 }
 
 // Everything except the two login routes requires a valid session cookie —

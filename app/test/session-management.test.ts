@@ -5,7 +5,8 @@ import { stat } from "node:fs/promises";
 
 const { createSession, getSession, renameSession, deleteSession, updateSessionSettings, setTitleIfUnset, setAiTitleIfUnchanged } =
   await import("../src/db/sessions.ts");
-const { appendEvent } = await import("../src/db/events.ts");
+const { appendEvent, getSnapshot } = await import("../src/db/events.ts");
+const { db } = await import("../src/db/client.ts");
 const { sessionDir, writeSessionFile } = await import("../src/sessionData/store.ts");
 
 test("rename updates title", () => {
@@ -21,9 +22,29 @@ test("rename rejects an empty title", () => {
 
 test("delete removes the session and its events", async () => {
   const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4-flash" });
-  appendEvent(session.id, { type: "user.message", text: "hi" });
+  appendEvent(session.id, { type: "user.message", text: "hi, this is a findable message" });
   await deleteSession(session.id);
   expect(getSession(session.id)).toBeNull();
+  // This test's own name promised this once before without actually checking it — asserting only
+  // getSession()===null let 20 real orphaned event rows accumulate in production undetected (see
+  // db/import-legacy.ts's module comment). ON DELETE CASCADE (schema migration) is what makes this
+  // pass now, not application-level ordering discipline in deleteSession itself.
+  expect(getSnapshot(session.id).length).toBe(0);
+  const ftsHit = db
+    .query<{ session_id: string }, [string]>("SELECT session_id FROM events_fts WHERE text MATCH ?")
+    .all("findable");
+  expect(ftsHit.some((r) => r.session_id === session.id)).toBe(false);
+});
+
+// Bypasses deleteSession() entirely — a raw DELETE is what a future admin script, migration, or
+// a code path nobody remembered to route through deleteSession would actually do. The guarantee
+// this test checks lives in the schema (events.session_id ON DELETE CASCADE), not in any
+// particular caller's discipline, so it has to hold even when deleteSession is skipped outright.
+test("events cannot outlive their session even via a raw DELETE that bypasses deleteSession()", () => {
+  const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4-flash" });
+  appendEvent(session.id, { type: "user.message", text: "hi" });
+  db.query("DELETE FROM sessions WHERE id = ?").run(session.id);
+  expect(getSnapshot(session.id).length).toBe(0);
 });
 
 test("changing a session's model clears a stale reasoning effort", () => {
