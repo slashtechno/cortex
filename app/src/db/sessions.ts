@@ -4,6 +4,7 @@ import { rowToSession, type Session, type SessionRow, type SessionStatus } from 
 import { randomUUID } from "node:crypto";
 import { rm } from "node:fs/promises";
 import { sessionDir } from "../sessionData/store.ts";
+import { destroySandbox } from "../sandbox/manager.ts";
 
 export function createSession(opts: {
   provider: string;
@@ -166,12 +167,21 @@ export function renameSession(sessionId: string, title: string): Session {
 // the session row first would fail with a constraint error while child
 // rows still exist. The on-disk session data dir (uploads, artifacts) has no
 // DB row of its own to cascade from, so it's removed explicitly here too —
-// otherwise it silently outlives the session it belongs to.
+// otherwise it silently outlives the session it belongs to. Same reasoning
+// covers a live sandbox container: deleting a session while it's RUNNING
+// (nothing here refuses that) would otherwise leak it forever, since
+// destroySandbox is only ever called from loop.ts/failRun.ts's own terminal
+// transitions, which a deleted-out-from-under-it session never reaches.
+// No-ops instantly (no docker call at all) for the overwhelming majority of
+// sessions that never created a sandbox in the first place.
 export async function deleteSession(sessionId: string): Promise<void> {
   deleteFtsRows(sessionId, null); // events_fts has no FK to events — leaks forever if skipped
   db.query("DELETE FROM events WHERE session_id = ?").run(sessionId);
   db.query("DELETE FROM processes WHERE session_id = ?").run(sessionId);
   db.query("DELETE FROM sessions WHERE id = ?").run(sessionId);
+  await destroySandbox(sessionId).catch((err) =>
+    console.error(`Session ${sessionId}: failed to tear down sandbox on delete:`, err)
+  );
   await rm(sessionDir(sessionId), { recursive: true, force: true });
 }
 

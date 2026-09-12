@@ -154,9 +154,13 @@ export function sandboxUrl(sessionId: string): string | undefined {
   return name ? `http://${name}:${EXEC_PORT}` : undefined;
 }
 
-// Called on session FINISHED/ERROR/PAUSED (see run/failRun.ts and setStatus's call sites) — a
-// sandbox has no reason to keep running once its session isn't. `--rm` above means the container
-// removes itself on stop; this just issues the stop.
+// Called on session FINISHED/ERROR/WAITING_FOR_CONFIRMATION (see run/loop.ts and run/failRun.ts) —
+// a sandbox has no reason to keep running once its session has paused or ended. A later resume
+// that calls workspace_exec/spawn_process again just recreates one via ensureSandbox — the
+// workspace itself lives on the shared volume, not in the container. `--rm` above means the
+// container removes itself on stop; this just issues the stop. This was previously defined but
+// never actually called anywhere, which leaked one container per session that ever ran a shell
+// command — confirmed by hand while verifying Phase 4's cutover checklist.
 export async function destroySandbox(sessionId: string): Promise<void> {
   const name = active.get(sessionId);
   if (!name) return;

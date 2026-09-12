@@ -16,6 +16,7 @@ import { buildMessages, HistoryExceedsContextError } from "./messages.ts";
 import { runWithSession, currentAbortSignal } from "./context.ts";
 import { loadConfig } from "../config/load.ts";
 import { failRun } from "./failRun.ts";
+import { destroySandbox } from "../sandbox/manager.ts";
 import { buildReasoningProviderOptions, type ProviderKind } from "../models/registry.ts";
 import { compactSession } from "./compact.ts";
 
@@ -358,6 +359,9 @@ export async function runLoop(sessionId: string, opts: RunLoopOptions): Promise<
         }
         if (end.finished) {
           setStatus(sessionId, "FINISHED");
+          void destroySandbox(sessionId).catch((err) =>
+            console.error(`Session ${sessionId}: failed to tear down sandbox on FINISHED:`, err)
+          );
           return;
         }
         failRun(
@@ -432,6 +436,12 @@ export async function runLoop(sessionId: string, opts: RunLoopOptions): Promise<
           }
 
           setStatus(sessionId, "WAITING_FOR_CONFIRMATION");
+          // ensureSandbox recreates lazily on demand (see sandbox/manager.ts) — a resumed run that
+          // calls workspace_exec/spawn_process again just pays a fresh container start, and the
+          // workspace itself lives on the shared volume, not in the container, so nothing is lost.
+          void destroySandbox(sessionId).catch((err) =>
+            console.error(`Session ${sessionId}: failed to tear down sandbox on WAITING_FOR_CONFIRMATION:`, err)
+          );
           return; // pause the run — resume() re-enters runLoop after a decision
         }
 
