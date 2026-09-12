@@ -10,6 +10,16 @@
 -- basic/ask/dangerous mode: the three-tier trust model (sandboxed/vault/egress
 -- — see permissions/tiers.ts) replaces the mode ladder outright, so there is
 -- nothing per-session left to configure there.
+--
+-- Filename/version deliberately does NOT reuse 20260816000000 (the pre-rewrite schema's own first
+-- migration's version string) even though this file replaces it — confirmed by hand against a copy
+-- of the live database that reusing it makes dbmate treat this migration as "already applied" on any
+-- pre-existing install (it matches a version string already sitting in that install's own
+-- schema_migrations table), silently skipping every statement below. Every CREATE TABLE here is
+-- also IF NOT EXISTS, so even with a fresh version string, this migration alone does NOT transform
+-- an existing old-shape table (job_id, dropped `mode` column, etc. still wouldn't materialize) —
+-- that's what the one-time importer has to do explicitly (rename the old table away, create fresh,
+-- copy+transform data across), not something a plain migration can paper over.
 
 CREATE TABLE IF NOT EXISTS jobs (
   id TEXT PRIMARY KEY,

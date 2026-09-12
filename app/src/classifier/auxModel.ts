@@ -28,7 +28,10 @@ async function resolveAuxModel() {
 // use case (classify.ts), not e.g. title generation.
 export async function callAuxModel(systemPrompt: string, userPrompt: string): Promise<string> {
   const { model, abortSignal } = await resolveAuxModel();
-  const { text } = await generateText({ model, system: systemPrompt, prompt: userPrompt, abortSignal });
+  // temperature: 0 — classify.ts's whole value is a consistent judgment on the same input; sampling
+  // variance on a borderline case (the same abusive-content input flagging on one call and not the
+  // next) is a real defect in a safety gate, not an acceptable "it's just an LLM" shrug.
+  const { text } = await generateText({ model, system: systemPrompt, prompt: userPrompt, abortSignal, temperature: 0 });
   return text;
 }
 
@@ -51,6 +54,7 @@ export async function callAuxModelObject<T>(
     system: systemPrompt,
     prompt: userPrompt,
     abortSignal,
+    temperature: 0,
     tools: { [RESPOND_TOOL]: tool({ inputSchema: schema }) },
     toolChoice: "required",
   });
