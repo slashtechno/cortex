@@ -21,9 +21,9 @@
 // judging on host+method alone, which isn't enough signal to open an opaque tunnel to an arbitrary
 // host. Plain HTTP requests (rarer, but real) get full destination+body inspection through the same
 // classifyEgress() the skill-send path uses, same as before.
-import { createServer, connect as tcpConnect, isIP, type Socket } from "node:net";
-import { lookup as dnsLookup } from "node:dns/promises";
+import { createServer, connect as tcpConnect, type Socket } from "node:net";
 import { classifyEgress } from "../permissions/tiers.ts";
+import { resolvesToBlockedAddress } from "../net/ssrfGuard.ts";
 
 // Config-driven in the real deploy (config.toml's [sandbox] egress_allowlist, not hardcoded) —
 // this default list covers the "write a small full-stack app" use case's actual dependencies
@@ -55,42 +55,8 @@ function isAllowlisted(host: string, allowlist: string[]): boolean {
 // metadata endpoints (169.254.169.254 being the canonical SSRF target). This check runs BEFORE
 // the allowlist too, not just before classify(): an allowlist entry that later resolves to an
 // internal address (DNS rebinding, or a misconfigured entry) must not get a free pass just for
-// matching a hostname string.
-function ipInBlockedRange(ip: string): boolean {
-  const version = isIP(ip);
-  if (version === 4) {
-    const [a, b] = ip.split(".").map(Number);
-    if (a === 127) return true; // loopback
-    if (a === 0) return true; // "this network"
-    if (a === 10) return true; // RFC1918
-    if (a === 172 && b >= 16 && b <= 31) return true; // RFC1918
-    if (a === 192 && b === 168) return true; // RFC1918
-    if (a === 169 && b === 254) return true; // link-local incl. cloud metadata
-    return false;
-  }
-  if (version === 6) {
-    const lower = ip.toLowerCase();
-    if (lower === "::1") return true; // loopback
-    if (lower.startsWith("fe80:") || lower.startsWith("fe8") || lower.startsWith("fe9") || lower.startsWith("fea") || lower.startsWith("feb"))
-      return true; // link-local fe80::/10
-    if (lower.startsWith("fc") || lower.startsWith("fd")) return true; // unique-local fc00::/7
-    // ::ffff:a.b.c.d IPv4-mapped — check the embedded IPv4 too.
-    const mapped = lower.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/);
-    if (mapped) return ipInBlockedRange(mapped[1]);
-    return false;
-  }
-  return true; // not a parseable IP at all — fail closed rather than let something unrecognized through
-}
-
-async function resolvesToBlockedAddress(host: string): Promise<boolean> {
-  if (isIP(host)) return ipInBlockedRange(host);
-  try {
-    const records = await dnsLookup(host, { all: true });
-    return records.some((r) => ipInBlockedRange(r.address));
-  } catch {
-    return true; // DNS failure — fail closed, same reasoning as classify()'s own failure mode
-  }
-}
+// matching a hostname string. Shared with any in-process code fetching a model-supplied URL — see
+// net/ssrfGuard.ts's module comment.
 
 function writeStatus(socket: Socket, code: number, reason: string, body?: string) {
   const headers = body
