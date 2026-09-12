@@ -14,6 +14,7 @@ interface SessionSummary {
   title: string | null;
   status: string;
   updatedAt: string;
+  jobId: string | null;
 }
 
 // Rename/delete icon buttons, shared by SessionRow's hover (desktop) and always-visible (touch)
@@ -78,12 +79,13 @@ function SessionRow({
   );
 }
 
-// A recurring job that keeps false-flagging on the same gate leaves one same-titled
-// WAITING_FOR_CONFIRMATION session per run, unbounded — the concrete clutter this collapses.
-// Collapsed by default (native <details>, same idiom as ToolCallBubble/ReasoningBubble in
-// MessageBubble.tsx) rather than hidden entirely: every stuck session is still one click away,
+// Every run of a recurring job is grouped under the job's own name (real job_id relation, not
+// the old title-string-matching heuristic — see the rewrite plan's "job runs as a first-class
+// relation" section) instead of showing as N unrelated top-level chats. Collapsed by default
+// (native <details>, same idiom as ToolCallBubble/ReasoningBubble in MessageBubble.tsx) unless a
+// run inside is pending approval or currently open — every past run is still one click away,
 // nothing gets silently dropped from the list.
-function GroupedPendingRow({
+function JobGroupRow({
   title,
   sessions,
   activeSessionId,
@@ -98,14 +100,19 @@ function GroupedPendingRow({
   onRename: (s: SessionSummary) => void;
   onDelete: (s: SessionSummary) => void;
 }) {
+  const pendingCount = sessions.filter((s) => s.status === "WAITING_FOR_CONFIRMATION").length;
   const containsActive = sessions.some((s) => s.id === activeSessionId);
   return (
-    <details className="rounded-lg" open={containsActive}>
+    <details className="rounded-lg" open={containsActive || pendingCount > 0}>
       <summary className="flex cursor-pointer select-none items-center gap-2 rounded-lg px-2 py-1.5 text-sm hover:bg-muted">
         <span className="truncate">{title}</span>
-        <span className="rounded-full bg-warning/20 px-1.5 py-0.5 text-xs font-medium text-warning">
-          {sessions.length} waiting for approval
-        </span>
+        {pendingCount > 0 ? (
+          <span className="rounded-full bg-warning/20 px-1.5 py-0.5 text-xs font-medium text-warning">
+            {pendingCount} waiting for approval
+          </span>
+        ) : (
+          <span className="text-xs text-muted-foreground">{sessions.length} runs</span>
+        )}
       </summary>
       <div className="flex flex-col gap-0.5">
         {sessions.map((s) => (
@@ -135,6 +142,7 @@ export function ChatList({
   variant?: "sidebar" | "panel";
 }) {
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
+  const [jobNames, setJobNames] = useState<Map<string, string>>(new Map());
   const [open, setOpen] = useState(false);
   const [renameTarget, setRenameTarget] = useState<SessionSummary | null>(null);
   const [renameDraft, setRenameDraft] = useState("");
@@ -142,8 +150,9 @@ export function ChatList({
   const navigate = useNavigate();
 
   async function refresh() {
-    const res = await api.sessions.$get();
-    if (res.ok) setSessions(await res.json());
+    const [sessionsRes, jobsRes] = await Promise.all([api.sessions.$get(), api.jobs.$get()]);
+    if (sessionsRes.ok) setSessions(await sessionsRes.json());
+    if (jobsRes.ok) setJobNames(new Map((await jobsRes.json()).map((j) => [j.id, j.name])));
   }
 
   // Sidebar is always mounted, so it needs to notice new/renamed sessions on
@@ -180,19 +189,30 @@ export function ChatList({
   // paused for approval three days ago is more actionable than an idle chat from an hour ago,
   // and burying it mid-list by recency alone is what makes a growing pile of them feel like
   // clutter instead of a clear to-do.
-  const pending = sessions.filter((s) => s.status === "WAITING_FOR_CONFIRMATION");
-  const rest = sessions.filter((s) => s.status !== "WAITING_FOR_CONFIRMATION");
-  const pendingCount = pending.length;
+  const pendingCount = sessions.filter((s) => s.status === "WAITING_FOR_CONFIRMATION").length;
 
-  // Same-titled pending sessions are almost always the same recurring job failing the same way
-  // on every run — collapse those into one group row (GroupedPendingRow) instead of N flat rows.
-  // A lone pending session (no other session sharing its title) stays a normal row; grouping a
-  // single item would just be an extra click for no decluttering benefit.
-  const pendingByTitle = new Map<string, SessionSummary[]>();
-  for (const s of pending) {
-    const key = s.title ?? s.id;
-    (pendingByTitle.get(key) ?? pendingByTitle.set(key, []).get(key)!).push(s);
+  // Every run of a recurring job shares its real job_id (a first-class relation under the
+  // rewrite's schema, not a matching-title guess) — grouped under one row instead of N unrelated
+  // top-level chats. A chat session (jobId: null) always stays an individual row.
+  const byJobId = new Map<string, SessionSummary[]>();
+  const ungrouped: SessionSummary[] = [];
+  for (const s of sessions) {
+    if (s.jobId) (byJobId.get(s.jobId) ?? byJobId.set(s.jobId, []).get(s.jobId)!).push(s);
+    else ungrouped.push(s);
   }
+  const jobGroups = [...byJobId.entries()].map(([jobId, group]) => ({
+    jobId,
+    title: jobNames.get(jobId) ?? group[0]!.title ?? "Scheduled job",
+    sessions: group,
+  }));
+  // Groups with a pending run first (the to-do list), then quiet job histories, then plain chats.
+  jobGroups.sort((a, b) => {
+    const aPending = a.sessions.some((s) => s.status === "WAITING_FOR_CONFIRMATION");
+    const bPending = b.sessions.some((s) => s.status === "WAITING_FOR_CONFIRMATION");
+    return aPending === bPending ? 0 : aPending ? -1 : 1;
+  });
+  const pending = ungrouped.filter((s) => s.status === "WAITING_FOR_CONFIRMATION");
+  const rest = ungrouped.filter((s) => s.status !== "WAITING_FOR_CONFIRMATION");
 
   const selectSession = (s: SessionSummary) => {
     setOpen(false);
@@ -209,28 +229,27 @@ export function ChatList({
       {pendingCount > 0 && (
         <p className="px-2 pb-1 text-xs font-medium text-warning">{pendingCount} awaiting your approval</p>
       )}
-      {[...pendingByTitle.entries()].map(([title, group]) =>
-        group.length > 1 ? (
-          <GroupedPendingRow
-            key={title}
-            title={title}
-            sessions={group}
-            activeSessionId={activeSessionId}
-            onSelect={selectSession}
-            onRename={startRename}
-            onDelete={setDeleteTarget}
-          />
-        ) : (
-          <SessionRow
-            key={group[0]!.id}
-            s={group[0]!}
-            active={group[0]!.id === activeSessionId}
-            onSelect={() => selectSession(group[0]!)}
-            onRename={() => startRename(group[0]!)}
-            onDelete={() => setDeleteTarget(group[0]!)}
-          />
-        )
-      )}
+      {jobGroups.map((g) => (
+        <JobGroupRow
+          key={g.jobId}
+          title={g.title}
+          sessions={g.sessions}
+          activeSessionId={activeSessionId}
+          onSelect={selectSession}
+          onRename={startRename}
+          onDelete={setDeleteTarget}
+        />
+      ))}
+      {pending.map((s) => (
+        <SessionRow
+          key={s.id}
+          s={s}
+          active={s.id === activeSessionId}
+          onSelect={() => selectSession(s)}
+          onRename={() => startRename(s)}
+          onDelete={() => setDeleteTarget(s)}
+        />
+      ))}
       {rest.map((s) => (
         <SessionRow
           key={s.id}
