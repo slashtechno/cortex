@@ -34,7 +34,20 @@ RUN --mount=type=cache,target=/root/.bun/install/cache \
 # sqlite3: the CLI's `.recover` command, used by db/recover.ts to salvage a
 # corrupted database at boot — not exposed through bun:sqlite's C API, only
 # the shell tool.
-RUN apt-get update && apt-get install -y --no-install-recommends chromium sqlite3 && \
+#
+# docker-ce-cli + the host's /var/run/docker.sock (bind-mounted in
+# docker-compose.yml): sandbox/manager.ts shells out to `docker` to create/destroy each session's
+# own disposable sandbox container on the host's Docker daemon — this is the accepted trade-off
+# named in that file's header comment (app compromise already means vault/DB compromise; the
+# sandbox itself has no path to this socket, only to the egress proxy) — see ARCHITECTURE.md.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      chromium sqlite3 ca-certificates curl gnupg && \
+    install -m 0755 -d /etc/apt/keyrings && \
+    curl -fsSL https://download.docker.com/linux/debian/gpg -o /etc/apt/keyrings/docker.asc && \
+    chmod a+r /etc/apt/keyrings/docker.asc && \
+    echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/debian $(. /etc/os-release && echo $VERSION_CODENAME) stable" \
+      > /etc/apt/sources.list.d/docker.list && \
+    apt-get update && apt-get install -y --no-install-recommends docker-ce-cli && \
     rm -rf /var/lib/apt/lists/*
 ENV AGENT_BROWSER_EXECUTABLE_PATH=/usr/bin/chromium
 
@@ -55,8 +68,7 @@ ENV CORTEX_DB_PATH=/repo/data/cortex.db \
     CORTEX_SKILLS_PROPOSED_DIR=/repo/data/skills-proposed \
     CORTEX_SKILLS_ACTIVE_DIR=/repo/data/skills \
     CORTEX_WORKSPACE_PATH=/repo/data/workspace \
-    CORTEX_SESSION_DATA_PATH=/repo/data/session-data \
-    EXEC_URL=http://exec:8104
+    CORTEX_SESSION_DATA_PATH=/repo/data/session-data
 
 # CORTEX_TRUST_PROXY trusts X-Forwarded-For for rate-limiting/audit purposes
 # (auth/middleware.ts) — correct ONLY behind a real reverse proxy that sets

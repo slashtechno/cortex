@@ -1,29 +1,38 @@
-# Cortex's TS/Bun stack — three containers: `app` (API/vault/event log,
-# never runs agent-authored shell), `exec` (root, unrestricted internet, zero
-# secrets), and `web` (Caddy — serves the SPA build and reverse-proxies
-# /api/* to `app`, so the browser only ever talks to one origin and the auth
-# cookie stays first-party). See claude-plans/wise-napping-island.md for the
-# app/exec trust boundary this was originally planned around.
+# Cortex's TS/Bun stack — `app` (API/vault/event log/scheduler; never runs agent-authored shell
+# ITSELF, but does orchestrate the containers that do — see below), a per-session `cortex-sandbox-*`
+# container per active session (root, unrestricted view of its own throwaway container, image built
+# from Dockerfile.exec, zero secrets baked in), and `web` (Caddy — serves the SPA build and
+# reverse-proxies /api/* to `app`, so the browser only ever talks to one origin and the auth cookie
+# stays first-party).
 #
-# ONE plain bridge network, all services on it; `app` and `exec` both have
-# real internet access. This is deliberate, not an oversight: the old
-# 3-container design
-# network-isolated its exec-equivalent (`sandbox`) because it held nothing
-# but ran adversary-directed shell — cutting its route out was the actual
-# safeguard. This design instead keeps `exec` free of secrets baked into the
-# container itself (no vault mount, nothing in this file's env besides
-# EXEC_TOKEN), which is what makes it safe to give `exec` full, ordinary
-# internet access for apt/npm/pip. EXEC_TOKEN below isn't a data secret —
-# see exec/src/index.ts.
+# Sandbox containers are NOT compose services: app/src/sandbox/manager.ts creates/destroys one per
+# session on demand by shelling out to the `docker` CLI against the HOST's own daemon (the socket
+# bind-mounted into `app` below), joined ONLY to `cortex-sandbox-net` (an `--internal` network with
+# no route to the outside world — manager.ts creates it at boot). `app` is the one container
+# dual-homed onto both this network and the normal bridge network, so the egress proxy it runs
+# (sandbox/egressProxy.ts) is a sandbox's only possible path out — see ARCHITECTURE.md's
+# "Containers" section for the full trust-boundary writeup.
 #
-# Exec env vars (Vault UI, app/src/vault/execEnv.ts) ARE data secrets forwarded into
-# this container, deliberately, per workspace_exec/spawn_process call — the accepted
-# trade named above, exercised: use only for low-value credentials, since any shell
-# command here can read and exfiltrate them (no egress guard).
+# The `exec` service below is NOT part of the live topology — `docker compose up`/`build` never
+# start or build it by default (see its `profiles:` — verified: compose excludes a profiled service
+# from both commands unless you pass `--profile image-only`). It exists only so
+# `docker compose --profile image-only build exec` produces the `cortex-ts-exec` image manager.ts's
+# `docker run` references by tag — run that once (or after Dockerfile.exec changes) before booting.
+#
+# Trade-off named plainly, not left implicit: mounting the host's docker.sock into `app` means code
+# execution inside `app` can reach the host daemon (root-equivalent on the host). This is accepted
+# because `app` already holds the vault, auth.json, and the DB — code execution there is already
+# the worst case Cortex is built to prevent; this mount doesn't meaningfully widen that. The sandbox
+# containers themselves have no path to this socket at all (it's not mounted into them, and
+# `cortex-sandbox-net` can't reach `app`'s filesystem).
 name: cortex-ts
 
 volumes:
+  # Named explicitly (not left to compose's default `<project>_ts_workspace` prefixing) so
+  # manager.ts's raw `docker run -v` calls can reference a fixed, known volume name instead of
+  # having to derive or guess compose's project-prefixed name.
   ts_workspace:
+    name: cortex_ts_workspace
 
 services:
   app:
@@ -44,37 +53,26 @@ services:
       # to land at /repo/app/.env, not /repo/.env, or CORTEX_VAULT_PASSWORD/
       # CORTEX_PASSWORD_OVERRIDE are silently never read.
       - ./.env:/repo/app/.env:ro
+      # DooD: lets app's own `docker` CLI (installed in Dockerfile.app) create/destroy sandbox
+      # containers and manage cortex-sandbox-net on the HOST's real daemon — see the header comment
+      # for the accepted trade-off.
+      - /var/run/docker.sock:/var/run/docker.sock
     environment:
-      # Every CORTEX_*_PATH/EXEC_URL/CORTEX_TRUST_PROXY default now lives in
-      # Dockerfile.app as ENV — they're fixed given this image's own COPY
-      # layout, so compose only needs to override what's actually
-      # host-specific: this one real secret.
-      #
-      # Passed as a single explicit var (not the .env bind-mount above) so
-      # `exec` — see below — only ever receives this one value, never
-      # CORTEX_VAULT_PASSWORD or CORTEX_PASSWORD_OVERRIDE alongside it.
+      # Every CORTEX_*_PATH/CORTEX_TRUST_PROXY default now lives in Dockerfile.app as ENV — they're
+      # fixed given this image's own COPY layout, so compose only needs to override what's actually
+      # host-specific: this one real secret, forwarded into every sandbox container manager.ts
+      # spawns (see manager.ts's `docker run -e EXEC_TOKEN=...`).
       EXEC_TOKEN: ${EXEC_TOKEN:?set EXEC_TOKEN in .env — e.g. openssl rand -hex 32}
-    depends_on: [exec]
     restart: unless-stopped
 
+  # Build-only: produces the `cortex-ts-exec` image tag manager.ts's sandboxes run from. Excluded
+  # from `docker compose up`'s default profile so it never itself becomes a live, running
+  # container — `docker compose build` still builds every service regardless of profile.
   exec:
     build:
       context: .
       dockerfile: Dockerfile.exec
-    volumes:
-      - ts_workspace:/workspace
-    environment:
-      # PORT defaults to 8104 in exec/src/server.ts already, matching this
-      # image's EXPOSE — nothing to override there.
-      #
-      # Same value as `app`'s, via compose's own ${VAR} substitution from the
-      # root .env — NOT the bind-mount app uses, which would also hand this
-      # container the vault password and login override. This is the one
-      # secret baked into this container's own env at boot; exec env vars
-      # (see the header comment above) are a separate, per-call mechanism,
-      # not set here — see exec/src/index.ts for why EXEC_TOKEN isn't a data secret.
-      EXEC_TOKEN: ${EXEC_TOKEN:?set EXEC_TOKEN in .env — e.g. openssl rand -hex 32}
-    restart: unless-stopped
+    profiles: ["image-only"]
 
   web:
     build:

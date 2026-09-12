@@ -4,7 +4,7 @@ process.env.EXEC_TOKEN = "test-exec-token";
 const { default: execApp } = await import("../src/index.ts");
 
 const server = Bun.serve({ port: 0, fetch: execApp.fetch });
-process.env.EXEC_URL = `http://localhost:${server.port}`;
+process.env.EXEC_URL_TEST_OVERRIDE = `http://localhost:${server.port}`;
 const { runInExec, spawnInExec } = await import("../../app/src/execRpc/client.ts");
 
 afterAll(() => {
@@ -47,14 +47,14 @@ test("spawn returns a handle for a detached, outlive-the-turn process", async ()
 });
 
 test("a request without the correct bearer token is rejected", async () => {
-  const res = await fetch(`${process.env.EXEC_URL}/run`, {
+  const res = await fetch(`${process.env.EXEC_URL_TEST_OVERRIDE}/run`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: "Bearer wrong-token" },
     body: JSON.stringify({ command: ["echo", "should not run"] }),
   });
   expect(res.status).toBe(401);
 
-  const noAuth = await fetch(`${process.env.EXEC_URL}/run`, {
+  const noAuth = await fetch(`${process.env.EXEC_URL_TEST_OVERRIDE}/run`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ command: ["echo", "should not run"] }),

@@ -6,29 +6,29 @@ Cortex is a personal, single-user autonomous agent. The user gives a goal throug
 
 It ships with a deliberately small built-in toolset and grows the rest itself at runtime: when it needs a capability it doesn't have, it proposes a skill, a human reviews and approves it on `/skills`, and it's usable on the very next message — no rebuild. See "Skills" below.
 
-This is a TypeScript/Bun rewrite of an earlier Python/FastAPI/LangGraph version, which has since been decommissioned. The rewrite was architectural, not incremental: a single SQLite event log replaces ~10 JSON state files and per-turn checkpoint files, and the three-container trust split was redrawn around a simpler rule (see "Containers" below).
+This is a TypeScript/Bun rewrite of an earlier Python/FastAPI/LangGraph version, which has since been decommissioned. The rewrite was architectural, not incremental: a single SQLite event log replaces ~10 JSON state files and per-turn checkpoint files. The container trust split has itself since been redrawn a second time — see "Containers" below — from a static two-shell-container split (one holding secrets and never running agent shell, one running all agent shell and holding none) to a per-session sandbox model scoped by network edge rather than by container identity.
 
 ## Containers
 
-Three separate processes/containers, each with one job:
+`app` (API/vault/event log/scheduler/auth), one disposable `cortex-sandbox-*` container per active session, and `web` (Caddy).
 
 | Service | Holds | Runs agent-authored code? | Network |
 |---|---|---|---|
-| `app` | vault, event log (SQLite), session files (`data/session-data/`), model calls, MCP client, scheduler, auth | No — never executes arbitrary shell | Normal internet (model calls, MCP) |
-| `exec` | nothing — zero secrets | Yes — every `workspace_exec` shell command | Full, unrestricted internet, root |
+| `app` | vault, event log (SQLite), session files (`data/session-data/`), model calls, MCP client, scheduler, auth | No — never executes arbitrary shell itself, but orchestrates the containers that do (see below) | Normal bridge network (model calls, MCP) + `cortex-sandbox-net` (runs the egress proxy sandboxes use) |
+| `cortex-sandbox-<sessionId>` | nothing — zero secrets, no `data/` mount | Yes — every `workspace_exec`/`spawn_process` call for that session | `cortex-sandbox-net` ONLY (Docker `--internal`, no route to the outside world at all) |
 | `web` | the built static SPA | No | Caddy: serves static files, reverse-proxies `/api/*` to `app` |
 
+Sandbox containers aren't compose services — `app/src/sandbox/manager.ts` creates one lazily on a session's first `workspace_exec`/`spawn_process` call (by shelling out to the `docker` CLI against the host's own daemon, via a bind-mounted `/var/run/docker.sock` — see Dockerfile.app/docker-compose.yml) and destroys it when that session's run ends. Real session volume is low (~1-5/day on the live instance), so a container-per-session model is cheap: the sandbox image's layers are shared, each session only costs a thin writable diff. A boot-time sweep (`reconcileSandboxesOnBoot`, mirroring `run/recovery.ts`'s RUNNING-session reconcile) removes any left running from a previous `app` process, since `--rm` only fires on a clean stop.
+
 ```
-┌──────────┐        RPC (no secrets in transit)        ┌──────────┐
-│   app    │ ─────────────────────────────────────────►│   exec   │
-│  :8102   │◄─────────────────────────────────────────  │  :8104   │
-│          │        stdout/stderr, PIDs                 │  (root)  │
-│ vault    │                                             │          │
-│ event log│                                             │ full     │
-│ scheduler│                                             │ internet │
-│ auth     │                                             │ workspace│
-│ MCP      │                                             │ volume   │
-└────▲─────┘                                             └──────────┘
+┌──────────┐  docker.sock (create/destroy)   ┌───────────────────────┐
+│   app    │ ───────────────────────────────►│ cortex-sandbox-<id>   │
+│  :8102   │                                  │ (root, --internal net │
+│ vault    │  egress proxy :8105 ◄────────────┤  only, --rm)          │
+│ event log│  (only route out — allowlist +   │                       │
+│ scheduler│   classify + block internal IPs) │ workspace volume      │
+│ auth,MCP │                                  └───────────────────────┘
+└────▲─────┘
      │ reverse_proxy /api/* (Caddy → app, same Docker network)
 ┌────┴─────┐
 │   web    │  Caddy: serves the SPA build, proxies /api/* to app
@@ -36,9 +36,9 @@ Three separate processes/containers, each with one job:
 └──────────┘
 ```
 
-`exec` gets root and unrestricted internet access on purpose — it holds no vault, no `data/` mount, no auth material, so root there is safe. There is deliberately **no network-level egress guard** on `exec`: no bubblewrap, no iptables allowlist, no CONNECT proxy. The only mitigation for a prompt-injected `workspace_exec` call is the risk classifier inspecting tool-call *intent* before execution (see "Permissions" below). Exec env vars (Vault UI → "Exec env vars", `app/src/vault/execEnv.ts`) are the one deliberate exception to "no secrets in `exec`": values forwarded into `workspace_exec`/`spawn_process`'s shell env on every call, readable (and, if a command prints them, log-recorded) by that no-egress-guard shell — use only for low-value credentials, e.g. a scopeless GitHub token for rate-limit relief, never anything with real write/read-private capability — the moment one of those needs exec visibility, the no-egress-guard posture above has to be revisited, same as the original tripwire.
+A sandbox container gets root and an isolated view of its own throwaway container on purpose — it holds no vault, no `data/` mount, no auth material, so root there is safe. Unlike the prior two-container design, there IS a real network-level egress guard now: `cortex-sandbox-net` is created `--internal` (Docker's own "no route out" primitive), and `app` — the one container dual-homed onto both this network and the normal bridge network — runs the sole proxy a sandbox can reach (`app/src/sandbox/egressProxy.ts`). That proxy: blocks anything resolving to loopback/RFC1918/link-local/cloud-metadata outright (checked before the allowlist, closing the DNS-rebinding hole an allowlist-only check would leave open), passes allowlisted destinations (npm/PyPI/GitHub, configurable) straight through, and runs anything else — plain HTTP only, since a CONNECT tunnel is opaque once opened — through the same content classifier the skill-send path uses (see "Permissions" below), denying non-allowlisted HTTPS destinations outright rather than judging on host+method alone. Exec env vars (Vault UI → "Exec env vars", `app/src/vault/execEnv.ts`) remain the one deliberate exception to "no secrets in the sandbox": values forwarded into `workspace_exec`/`spawn_process`'s shell env on every call, readable (and, if a command prints them, log-recorded) by that shell — use only for low-value credentials, e.g. a scopeless GitHub token for rate-limit relief, never anything with real write/read-private capability.
 
-`app` is the opposite shape: it never runs adversary-directed shell, so it's fine for it to hold every secret (vault, session tokens, auth.json) and have normal internet access for its own outbound calls (model inference, MCP servers) — those are admin-configured endpoints, never agent-chosen URLs.
+`app` is the opposite shape: it never runs adversary-directed shell itself, so it's fine for it to hold every secret (vault, session tokens, auth.json) and have normal internet access for its own outbound calls (model inference, MCP servers) — those are admin-configured endpoints, never agent-chosen URLs. It does hold the host's Docker socket, which is a real escalation path from "code execution in `app`" to "host root" — accepted because code execution in `app` already means the vault/DB/auth material is compromised, which is the worst case Cortex exists to prevent; this mount doesn't meaningfully widen that, and the sandbox containers themselves have no path to the socket at all.
 
 `web` is split into its own process rather than folded into `app`'s Hono server, so static serving stays decoupled from the API (a bug in one doesn't touch the other, and it could sit behind a CDN later without touching `app` at all) — but it's Caddy doing the serving, not a hand-rolled file server, specifically so the browser only ever talks to one origin. That matters for auth: the session cookie is first-party (same-origin through Caddy) rather than cross-origin, which is strictly easier to get right for an app meant to be safely internet-exposed. All backend routes live under `/api/*` (`app/src/index.ts`) so Caddy can route unambiguously by prefix — without it, frontend SPA routes named `/skills` and `/vault` would collide with backend routes of the same name, and a hard reload on those pages could serve a JSON API response instead of the app shell. `web/Caddyfile` proxies `/api/*` to `app:8102` and falls back to `index.html` for everything else (SPA client-side routing).
 
@@ -49,15 +49,16 @@ The `web` image build has one quirk worth documenting: `Dockerfile.web` installs
 `data/cortex.db` (`bun:sqlite`, DELETE/rollback-journal mode — not WAL, since WAL's shared-memory mmap coordination doesn't survive Docker Desktop's bind-mount translation layer reliably) is the single source of truth for everything that changes during a run. No per-session JSON files, no per-turn checkpoint files.
 
 ```sql
-sessions              -- id, status, mode, provider, model, trigger
-events                -- (session_id, seq) → type, payload, ts — append-only
-events_fts            -- FTS5 index over user.message/assistant.message text — search_chats tool
-capability_approvals  -- session-scoped "this bucket is approved" grants
-jobs                  -- scheduler
-skills                -- proposed/approved/deactivated, dir_hash, required_secrets
-processes             -- PIDs spawned via exec's outlive-the-turn primitive
-auth_sessions         -- opaque session/trust token hashes
+sessions   -- id, status, provider, model, trigger, job_id (FK → jobs, ON DELETE SET NULL)
+events     -- (session_id, seq) → type, payload, ts — append-only
+events_fts -- FTS5 index over user.message/assistant.message text — search_chats tool
+jobs       -- scheduler
+skills     -- proposed/approved/deactivated, dir_hash, required_secrets
+processes  -- PIDs spawned via the sandbox's outlive-the-turn primitive
+auth_sessions -- opaque session/trust token hashes
 ```
+
+No `mode` column and no `capability_approvals` table: the three-tier trust model (sandboxed/vault/egress — see "Permissions" below) replaced the `basic|ask|dangerous` session mode and per-bucket approval caching outright, so there's nothing per-session left to configure or durably approve at that granularity. `sessions.job_id` is a native column, not a title-string-matching heuristic — a scheduled job's each firing is its own session row, related back to the job that spawned it by a real foreign key.
 
 `sessions.status` is a persisted enum — `IDLE | RUNNING | WAITING_FOR_CONFIRMATION | PAUSED | FINISHED | ERROR` — never inferred from "is a file present." `events` is append-only and `WITHOUT ROWID`, keyed by `(session_id, seq)` where `seq` is a per-session monotonic counter allocated inside a `BEGIN IMMEDIATE` transaction.
 
@@ -121,18 +122,17 @@ assistant.message / session.status_changed events appended
 
 ## Permissions
 
-Every tool declares `capability: string | null` (`app/src/run/loop.ts`'s `ToolDef`). Every session has a `mode`: `basic | ask | dangerous`.
+Every tool declares `trust: "sandboxed" | "egress"` (`app/src/run/loop.ts`'s `ToolDef`), plus an optional `alwaysRequiresHuman` and an optional `dynamicTrust(sessionId)` for tools whose real trust tier depends on session state (e.g. browser tools resolve to `"egress"` only when the session's real, logged-in browser is active — see `browserModeFor`). There is no per-session `mode` — the old `basic|ask|dangerous` ladder and per-tool `capability`/bucket-approval-caching model were replaced outright by three tiers, scoped by network edge, not by which tool or session initiated a call:
 
-| `capability` | basic | ask | dangerous |
-|---|---|---|---|
-| `null` (safe) | allowed | allowed | allowed |
-| a bucket name | **not exposed** | allowed once the bucket is approved this session, else pauses | allowed |
+1. **`"sandboxed"`** — stays entirely inside the session's own disposable sandbox container (see "Containers"), including reads to allowlisted registries. Never gated, never classified, regardless of session or mode — there is no mode to vary this by anymore.
+2. **Vault-secret access** — not a third `trust` value at all. Gated once, at skill-approval time, by a human reading the code and approving it (`skills.dir_hash`, see "Skills" below) — after that, an approved skill calls `getSecret()` unattended, no per-call gate. Independent of a tool's `trust` tier.
+3. **`"egress"`** — a call crossing the sandbox's network boundary with a real-world effect, classified per-call on destination+payload (`classifyEgress`, `app/src/permissions/tiers.ts`) regardless of whether it originated from a raw `curl` inside a tier-1 sandboxed exec (routed through the egress proxy, `sandbox/egressProxy.ts`) or a pre-approved skill's send call (which runs in `app`, so it needs its own call into the identical `classifyEgress` check — the proxy alone doesn't cover it, since skills never touch the sandbox network).
 
-`checkPermission` (`app/src/permissions/modes.ts`) is a faithful port of the old Python system's nuance, worth stating explicitly because it's easy to get wrong from memory: the risk **classifier** is a backstop, not a check on every gated call. It only fires when the capability-approval gate does *not* already require asking — i.e. `mode === "dangerous"` (which has no per-call friction otherwise), or the `browser` capability when real-browser mode is active (which bypasses every other structural containment). In `ask` mode, once a bucket is approved for the session, further calls in that bucket get no additional classifier scrutiny — the one approval-ask *is* the friction for `ask` mode.
+`checkPermission` (`app/src/permissions/tiers.ts`): `alwaysRequiresHuman` always pauses regardless of tier; `"sandboxed"` is always allowed; `"egress"` is allowed iff `classifyEgress` doesn't flag it. **Fails closed** on any classifier error/timeout, same as before.
 
-The classifier itself (`app/src/classifier/classify.ts`) is an LLM call judging whether a tool call is real-world irreversible on the user's behalf (sends money, a real message, changes real account security, exfiltrates real data) — including, unlike the old system, plain `exec` shell/network egress, since there's no proxy-level guard to structurally contain it anymore. It **fails closed** on any error or timeout.
+The classifier itself (`app/src/classifier/classify.ts`) takes only `destination` and `payload` — never conversation/goal text — judging whether the specific outbound content is abusive, exfiltrating, or otherwise real-world-harmful. Narrowing its input to just the call's own content (rather than the whole session's goal) was a deliberate fix for false-positive classifications the wider-context version produced.
 
-Skill-approval (does this tool exist at all) and mode gating (can it run right now) are independent, composing layers — a skill still has to be approved before its tools are even in the model's tool list, regardless of mode.
+Skill-approval (does this tool exist at all) and tier gating (can this specific call run right now) are independent, composing layers — a skill still has to be approved before its tools are even in the model's tool list, regardless of trust tier.
 
 ## Auth
 
@@ -171,7 +171,7 @@ Core ships only an MCP client primitive (`app/src/mcp/`). Remote connectors are 
 
 `jobs` table, cron expressions parsed via `cron-parser`. A tick loop (`app/src/scheduler/tick.ts`) checks for due, `approved` jobs and fires `startRun(sessionId, "scheduled")` — the exact same entrypoint chat uses; `triggerJob()` fires the same path on demand (Schedule page's "Run now", ignoring the cron schedule) and refuses anything not `approved`.
 
-Jobs mirror skills' `proposed → approved → deactivated` lifecycle (`app/src/scheduler/jobs.ts`, `app/src/routes/scheduler.ts`), for the same reason: the agent's own tool (`propose_scheduled_task`, `app/src/tools/scheduleTask.ts`, `capability: null` like `propose_skill`) can only ever draft a proposal that sits inert until a human approves it on the Schedule page — it can neither fire nor be triggered on demand until then. A human filling in the Schedule page's own creation form *is* the approval, so that path still lands `approved` directly, zero added friction. Approve/reject/deactivate/reactivate/permanent-delete are human-only, reached through `routes/scheduler.ts`, never agent tools — an approved job has to be deactivated before it can be permanently deleted, same as skills. `list_scheduled_tasks` is the only other agent tool, also `capability: null` (read-only).
+Jobs mirror skills' `proposed → approved → deactivated` lifecycle (`app/src/scheduler/jobs.ts`, `app/src/routes/scheduler.ts`), for the same reason: the agent's own tool (`propose_scheduled_task`, `app/src/tools/scheduleTask.ts`, `trust: "sandboxed"` like `propose_skill`) can only ever draft a proposal that sits inert until a human approves it on the Schedule page — it can neither fire nor be triggered on demand until then. A human filling in the Schedule page's own creation form *is* the approval, so that path still lands `approved` directly, zero added friction. Approve/reject/deactivate/reactivate/permanent-delete are human-only, reached through `routes/scheduler.ts`, never agent tools — an approved job has to be deactivated before it can be permanently deleted, same as skills. `list_scheduled_tasks` is the only other agent tool, also `trust: "sandboxed"` (read-only).
 
 An agent-proposed job is pinned to the creating session's mode at propose time (`jobs.mode`), so it can never later run at a looser mode than the session that made it — no update path can loosen that pin either. A job can be created `run_once`: it deletes itself after firing instead of advancing `next_run_at`, and that choice is fixed at creation too.
 

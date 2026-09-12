@@ -19,12 +19,19 @@ import type { EventEmitter } from "node:events";
 const NETWORK = "cortex-sandbox-net";
 const IMAGE = "cortex-ts-exec:latest";
 const EXEC_PORT = 8104;
+// Matches docker-compose.yml's `volumes.ts_workspace.name` — declared explicitly there (rather
+// than left to compose's default `<project>_ts_workspace` prefixing) specifically so this constant
+// doesn't have to guess or derive the project-prefixed name.
+const WORKSPACE_VOLUME = "cortex_ts_workspace";
+// Sandbox container names all share this prefix (see containerName below) — used both to connect
+// each one to the network and to sweep leaked containers left running after an `app` restart.
+const CONTAINER_PREFIX = "cortex-sandbox-";
 
 function containerName(sessionId: string): string {
   // Docker container names are restricted to [a-zA-Z0-9_.-]; session ids are already opaque
   // random strings (see db/client.ts's id generation) but this guards against any future id
   // format change silently producing an invalid `docker run --name`.
-  return `cortex-sandbox-${sessionId.replace(/[^a-zA-Z0-9_.-]/g, "")}`;
+  return `${CONTAINER_PREFIX}${sessionId.replace(/[^a-zA-Z0-9_.-]/g, "")}`;
 }
 
 async function run(args: string[]): Promise<{ code: number; stdout: string; stderr: string }> {
@@ -57,10 +64,33 @@ function ensureSandboxNetwork(): Promise<void> {
     }
     const selfContainer = process.env.HOSTNAME; // Docker sets this to the container's own short id
     if (selfContainer) {
-      // Already-connected is not an error worth surfacing — ignore its exit code.
-      await run(["network", "connect", NETWORK, selfContainer]);
+      // --alias app: `docker network connect` without it registers this container's own name
+      // (compose assigns something like cortex-ts-app-1, not "app") as the DNS name on the new
+      // network — sandboxes point their egress proxy env at http://app:8105 (see execRpc/client.ts),
+      // which only resolves if this alias is set explicitly. Already-connected/already-aliased is
+      // not an error worth surfacing — ignore its exit code.
+      await run(["network", "connect", "--alias", "app", NETWORK, selfContainer]);
     }
   })());
+}
+
+// Boot-time sweep: `active`'s sessionId->container map is in-memory and empty on every fresh `app`
+// process, so a restart (deploy, crash, etc.) while sandboxes were running would otherwise leak
+// them forever — `--rm` only removes a container on a clean `stop`, not on `app` simply forgetting
+// about it. Mirrors what run/recovery.ts already does for RUNNING sessions with no live process.
+// Best-effort: swallows its own errors rather than throwing, since this runs unconditionally at
+// `app` boot (see index.ts) and a missing `docker` binary — the test suite's environment, or a
+// deployment not yet wired for per-session sandboxing — must not crash every other route/test that
+// imports this module transitively.
+export async function reconcileSandboxesOnBoot(): Promise<void> {
+  try {
+    const result = await run(["ps", "-aq", "--filter", `name=^${CONTAINER_PREFIX}`]);
+    if (result.code !== 0 || !result.stdout.trim()) return;
+    const ids = result.stdout.trim().split("\n").filter(Boolean);
+    await run(["rm", "-f", ...ids]);
+  } catch (err) {
+    console.warn("reconcileSandboxesOnBoot: skipped (docker unavailable?)", err);
+  }
 }
 
 const active = new Map<string, string>(); // sessionId -> container name
@@ -81,6 +111,12 @@ export async function ensureSandbox(sessionId: string): Promise<string> {
     name,
     "--network",
     NETWORK,
+    "-v",
+    // Same volume `app` itself mounts at /repo/data/workspace (docker-compose.yml) — workspace_*
+    // tools (app/src/tools/workspace.ts) are deliberately GLOBAL scratch space shared by every
+    // session, not per-session isolated, so every sandbox has to see the identical directory
+    // workspace_exec's cwd:"/workspace" expects, matching what workspace_read/write see from `app`.
+    `${WORKSPACE_VOLUME}:/workspace`,
     "-e",
     `EXEC_TOKEN=${process.env.EXEC_TOKEN ?? ""}`,
     IMAGE,
@@ -89,7 +125,26 @@ export async function ensureSandbox(sessionId: string): Promise<string> {
     throw new Error(`failed to start sandbox for session ${sessionId}: ${result.stderr}`);
   }
   active.set(sessionId, name);
+  // `docker run -d` returns as soon as the container starts, not once its process is actually
+  // accepting connections — confirmed by hand against a real Docker daemon: the very first
+  // runInExec call landed on a bare container whose exec server hadn't bound its port yet and
+  // failed with ECONNREFUSED. Poll until it's actually reachable rather than trusting `-d`'s
+  // return as "ready."
+  await waitUntilReachable(name);
   return name;
+}
+
+async function waitUntilReachable(name: string, timeoutMs = 5000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    try {
+      await fetch(`http://${name}:${EXEC_PORT}/`, { signal: AbortSignal.timeout(300) });
+      return; // any HTTP response (even 401/404) proves the server is up
+    } catch {
+      await new Promise((r) => setTimeout(r, 100));
+    }
+  }
+  throw new Error(`sandbox ${name} did not become reachable within ${timeoutMs}ms`);
 }
 
 // Container's own name is its DNS hostname on a Docker user-defined network — no port mapping or

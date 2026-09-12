@@ -21,6 +21,7 @@ import { startSchedulerTick } from "./scheduler/tick.ts";
 import { startHeartbeat } from "./scheduler/heartbeat.ts";
 import { seedDefaultSkills } from "./skills/defaults.ts";
 import { startEgressProxy } from "./sandbox/egressProxy.ts";
+import { reconcileSandboxesOnBoot } from "./sandbox/manager.ts";
 
 // db/client.ts runs its migrations as a module-load side effect (before this
 // file's first import even finishes resolving) — no explicit call needed.
@@ -52,6 +53,10 @@ await seedDefaultSkills();
 // The sandbox's only route to the network (see sandbox/egressProxy.ts) — must be listening
 // before any session's first workspace_exec call, or that sandbox's egress has nowhere to go.
 startEgressProxy(8105);
+
+// Sweep any sandbox containers left running from a previous `app` process (crash, redeploy) —
+// mirrors reconcileOrphanedRuns above, but for sandbox containers instead of session status.
+await reconcileSandboxesOnBoot();
 
 // Scheduler/heartbeat were previously defined but never started. Tools are
 // re-resolved per tick/beat (not once at boot) so a newly-approved skill or

@@ -1,8 +1,9 @@
 // Per-session RPC client: each session gets its own sandbox container (see sandbox/manager.ts),
-// created lazily on first use. EXEC_URL, when set, bypasses per-session orchestration entirely and
-// talks to one fixed exec endpoint instead — this is what exec-rpc.test.ts uses to test the raw
-// RPC surface against an in-process fake server with no real Docker daemon involved, and it also
-// covers a single-shared-exec deployment that hasn't opted into per-session sandboxing.
+// created lazily on first use. EXEC_URL_TEST_OVERRIDE, when set, bypasses per-session orchestration
+// entirely and talks to one fixed exec endpoint instead — this is what exec-rpc.test.ts uses to test
+// the raw RPC surface against an in-process fake server with no real Docker daemon involved. No real
+// deployment sets this: Dockerfile.app deliberately does not bake it, so a real boot always goes
+// through ensureSandbox.
 import { ensureSandbox, sandboxUrl } from "../sandbox/manager.ts";
 
 const EGRESS_PROXY_PORT = 8105;
@@ -17,8 +18,13 @@ function authHeader(): Record<string, string> {
 }
 
 async function urlFor(sessionId: string): Promise<string> {
-  const override = process.env.EXEC_URL;
-  if (override) return override;
+  // Deliberately NOT named EXEC_URL: that name shipped in the prior single-shared-exec
+  // architecture and Dockerfile.app no longer sets it, specifically so a real deployment can never
+  // silently skip ensureSandbox and hand every session the same unsandboxed container. This override
+  // exists only for exec-rpc.test.ts's in-process fake server, which has no real Docker daemon to
+  // talk to.
+  const testOverride = process.env.EXEC_URL_TEST_OVERRIDE;
+  if (testOverride) return testOverride;
   await ensureSandbox(sessionId);
   const url = sandboxUrl(sessionId);
   if (!url) throw new Error(`sandbox for session ${sessionId} failed to start`);
