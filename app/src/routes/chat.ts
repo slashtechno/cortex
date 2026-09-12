@@ -20,8 +20,8 @@ import { appendEvent, getSnapshot, truncateEventsAfter } from "../db/events.ts";
 import { startRun } from "../run/startRun.ts";
 import { decideApproval } from "../run/resume.ts";
 import { requestStop } from "../run/abort.ts";
-import { checkPermission } from "../permissions/modes.ts";
-import { assembleTools, filterToolsForMode } from "../tools/index.ts";
+import { checkPermission } from "../permissions/tiers.ts";
+import { assembleTools } from "../tools/index.ts";
 import { loadConfig, requireDefaultModel } from "../config/load.ts";
 import { saveUpload, listPending, removePending, popPending, classify, mimeTypeFor } from "../attachments/attachments.ts";
 import { supportsVision } from "../models/discovery.ts";
@@ -34,12 +34,11 @@ const heartbeatSchema = z.object({ enabled: z.boolean().optional(), intervalMinu
 const sessionCreateSchema = z.object({
   provider: z.string().optional(),
   model: z.string().optional(),
-  mode: z.enum(["basic", "ask", "dangerous"]).optional(),
   reasoningEffort: z.string().optional(),
   title: z.string().optional(),
 });
 const messageTextSchema = z.object({ text: z.string().optional() });
-const approvalSchema = z.object({ approved: z.boolean(), scope: z.enum(["once", "session"]) });
+const approvalSchema = z.object({ approved: z.boolean() });
 
 // Like jsonBody, but a missing/empty/malformed body is treated as `{}` rather than rejected —
 // preserves the old `await c.req.json().catch(() => ({}))` "never reject, just default"
@@ -64,9 +63,9 @@ function defaultingJsonBody<T extends z.ZodTypeAny>(
   };
 }
 
-async function currentTools(mode: "basic" | "ask" | "dangerous") {
+async function currentTools() {
   try {
-    return filterToolsForMode((await assembleTools()).tools, mode);
+    return (await assembleTools()).tools;
   } catch {
     return [];
   }
@@ -127,14 +126,12 @@ export const chatRoutes = new Hono()
       const defaults = requireDefaultModel(cfg);
       const provider = body.provider ?? defaults.provider;
       const model = body.model ?? defaults.name;
-      const mode = body.mode ?? cfg.auth?.default_mode ?? "basic";
       // "" is config.toml's "explicitly cleared" sentinel (see routes/settings.ts) -- `||`, not
       // `??`, so it collapses to null instead of getting stored verbatim in the session's own column.
       const reasoningEffort = body.reasoningEffort ?? cfg.model?.reasoning_effort ?? undefined;
       const session = createSession({
         provider,
         model,
-        mode,
         reasoningEffort: reasoningEffort || null,
         trigger: "chat",
         title: body.title,
@@ -260,7 +257,7 @@ export const chatRoutes = new Hono()
       return c.json({ queued: true }, 202); // steering — picked up at the next step boundary
     }
 
-    const tools = await currentTools(session.mode);
+    const tools = await currentTools();
     startRun(id, { tools, checkPermission }).catch((err) => console.error("run error:", err));
     return c.json({ started: true }, 202);
   })
@@ -296,7 +293,7 @@ export const chatRoutes = new Hono()
       await truncateEventsAfter(id, seq);
     }
 
-    const tools = await currentTools(session.mode);
+    const tools = await currentTools();
     startRun(id, { tools, checkPermission }).catch((err) => console.error("run error:", err));
     return c.json({ started: true }, 202);
   })
@@ -337,11 +334,11 @@ export const chatRoutes = new Hono()
   .post("/sessions/:id/approvals/:callId", jsonBody(approvalSchema), async (c) => {
     const id = c.req.param("id");
     const callId = c.req.param("callId");
-    const { approved, scope } = c.req.valid("json");
+    const { approved } = c.req.valid("json");
     const session = getSession(id);
     if (!session) return c.notFound();
-    const tools = await currentTools(session.mode);
-    decideApproval(id, { callId, approved, scope }, { tools, checkPermission }).catch((err) =>
+    const tools = await currentTools();
+    decideApproval(id, { callId, approved }, { tools, checkPermission }).catch((err) =>
       console.error("resume error:", err)
     );
     return c.json({ accepted: true }, 202);

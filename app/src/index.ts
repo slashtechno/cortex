@@ -15,10 +15,12 @@ import { execEnvRoutes } from "./routes/execEnv.ts";
 import { mcpRoutes } from "./routes/mcp.ts";
 import { toolsRoutes } from "./routes/tools.ts";
 import { browserWsRoutes } from "./routes/browserWs.ts";
-import { assembleTools, filterToolsForMode } from "./tools/index.ts";
-import { checkPermission } from "./permissions/modes.ts";
+import { assembleTools } from "./tools/index.ts";
+import { checkPermission } from "./permissions/tiers.ts";
 import { startSchedulerTick } from "./scheduler/tick.ts";
 import { startHeartbeat } from "./scheduler/heartbeat.ts";
+import { seedDefaultSkills } from "./skills/defaults.ts";
+import { startEgressProxy } from "./sandbox/egressProxy.ts";
 
 // db/client.ts runs its migrations as a module-load side effect (before this
 // file's first import even finishes resolving) — no explicit call needed.
@@ -45,12 +47,17 @@ if (deltasDeleted || ftsOrphansDeleted) {
   );
 }
 
+await seedDefaultSkills();
+
+// The sandbox's only route to the network (see sandbox/egressProxy.ts) — must be listening
+// before any session's first workspace_exec call, or that sandbox's egress has nowhere to go.
+startEgressProxy(8105);
+
 // Scheduler/heartbeat were previously defined but never started. Tools are
 // re-resolved per tick/beat (not once at boot) so a newly-approved skill or
 // MCP server reaches scheduled runs immediately; schedule.enabled gates both.
 if (cfg.schedule?.enabled !== false) {
-  const getTools = async (mode: "basic" | "ask" | "dangerous") =>
-    filterToolsForMode((await assembleTools()).tools, mode);
+  const getTools = async () => (await assembleTools()).tools;
   const intervalMs = (cfg.agent?.loop_interval_seconds ?? 5) * 1000;
   startSchedulerTick({ tools: getTools, checkPermission }, intervalMs);
   startHeartbeat({ tools: getTools, checkPermission }, intervalMs);

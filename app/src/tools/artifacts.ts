@@ -77,7 +77,7 @@ export const artifactTools: ToolDef[] = [
       "instead of hand-building an <img> tag here. Args: kind ('html' | 'svg' | 'markdown' | 'mermaid'), " +
       "content (string), title (string, optional).",
     inputSchema: artifactSchema,
-    capability: null,
+    trust: "sandboxed",
     execute: async (args: unknown) => {
       const { kind, content, title } = artifactSchema.parse(args);
       appendEvent(currentSessionId(), { type: "artifact", kind, content, title });
@@ -92,7 +92,7 @@ export const artifactTools: ToolDef[] = [
       "`url` for a remote image (proxied through wsrv.nl, http(s) only). Provide exactly one. " +
       "Args: path (string) OR url (string), title (string, optional).",
     inputSchema: renderImageSchema,
-    capability: null,
+    trust: "sandboxed",
     execute: async (args: unknown) => {
       const { path, url, title } = renderImageSchema.parse(args);
       if (url !== undefined) {

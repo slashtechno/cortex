@@ -78,7 +78,7 @@ test("a steering message that lands mid-tool-call in the event log is reordered 
   // showing up later in the array.
   const s = createSession({ provider: "unconfigured-test-provider", model: "test-model" });
   appendEvent(s.id, { type: "user.message", text: "do something" });
-  appendEvent(s.id, { type: "tool.call", callId: "call-1", toolName: "tool_a", args: {}, capability: null });
+  appendEvent(s.id, { type: "tool.call", callId: "call-1", toolName: "tool_a", args: {}, trust: "sandboxed" });
   appendEvent(s.id, { type: "user.message", text: "steering message sent mid tool-call" });
   appendEvent(s.id, { type: "tool.result", callId: "call-1", result: "ok", isError: false });
 

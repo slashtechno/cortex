@@ -16,7 +16,7 @@ export async function extractPdfText(sessionId: string, relPath: string): Promis
     let stdout = "";
     let stderr = "";
     let exitCode = 0;
-    for await (const chunk of runInExec(["pdftotext", `/workspace/${tmpName}`, "-"])) {
+    for await (const chunk of runInExec(sessionId, ["pdftotext", `/workspace/${tmpName}`, "-"])) {
       if ("exitCode" in chunk) {
         exitCode = chunk.exitCode;
       } else if (chunk.stream === "stdout") {
@@ -30,12 +30,12 @@ export async function extractPdfText(sessionId: string, relPath: string): Promis
     }
     return stdout;
   } finally {
-    await runShellCleanup(tmpName);
+    await runShellCleanup(sessionId, tmpName);
   }
 }
 
-async function runShellCleanup(tmpRelPath: string): Promise<void> {
-  for await (const _ of runInExec(["rm", "-f", `/workspace/${tmpRelPath}`])) {
+async function runShellCleanup(sessionId: string, tmpRelPath: string): Promise<void> {
+  for await (const _ of runInExec(sessionId, ["rm", "-f", `/workspace/${tmpRelPath}`])) {
     // drain to completion; failure to clean up a temp file isn't fatal
   }
 }

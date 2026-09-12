@@ -1,8 +1,9 @@
 // Makes skill authoring agent-initiated (CHECKLIST.md section C: "ask for a
 // new capability, the agent produces a pending proposal") instead of only
-// reachable by hand-writing files under data/skills-proposed/. Safe/null
-// capability: this only stages a proposal for human review (routes/skills.ts
-// approve/reject) — it can't make the agent's own tools reachable by itself.
+// reachable by hand-writing files under data/skills-proposed/. Itself
+// trust: "sandboxed" — this only stages a proposal for human review
+// (routes/skills.ts approve/reject) — it can't make the agent's own tools
+// reachable by itself.
 import { readFile } from "node:fs/promises";
 import { z } from "zod";
 import type { ToolDef } from "../run/loop.ts";
@@ -23,13 +24,13 @@ export const proposeSkillTool: ToolDef = {
     "replaces its whole file set and sends it back for human re-approval — a durable tool usable in future " +
     "turns, once approved). Args: name (string, e.g. \"weather_lookup\"), files (object mapping relative path " +
     "to content — must include \"index.ts\" exporting TOOLS, an array of {name, description, inputSchema, " +
-    "capability, execute}, plus REQUIRES = { secrets: [...], optionalSecrets: [...] } if it needs vault " +
-    "secrets — secrets via getSecret() (throws if unset), optionalSecrets via getOptionalSecret() (returns " +
+    "trust: \"sandboxed\" | \"egress\", execute}, plus REQUIRES = { secrets: [...], optionalSecrets: [...] } " +
+    "if it needs vault secrets — secrets via getSecret() (throws if unset), optionalSecrets via getOptionalSecret() (returns " +
     "undefined if unset). Call read_skill_guide first — it returns the full authoring spec, including the " +
     "exact inputSchema shape. Updating an existing skill? Call read_skill_files first — files is a full " +
     "replace, not a patch, so any file you don't include is dropped.",
   inputSchema: proposeSkillSchema,
-  capability: null,
+  trust: "sandboxed",
   execute: async (args: unknown) => {
     const { name, files } = proposeSkillSchema.parse(args);
     if (!files["index.ts"]) throw new Error('files must include "index.ts" exporting TOOLS');
@@ -53,7 +54,7 @@ export const readSkillFilesTool: ToolDef = {
     "Read every file (relative path -> content) of an existing skill, proposed or approved/deactivated. Use " +
     "before propose_skill to update a skill, since that call replaces the whole file set.",
   inputSchema: readSkillFilesSchema,
-  capability: null,
+  trust: "sandboxed",
   execute: async (args: unknown) => {
     const { name } = readSkillFilesSchema.parse(args);
     assertSafeSkillName(name);
@@ -72,7 +73,7 @@ export const readSkillGuideTool: ToolDef = {
   name: "read_skill_guide",
   description: "Read the full skill-authoring spec (EXTENDING.md) — tool shape, secrets, examples.",
   inputSchema: z.object({}),
-  capability: null,
+  trust: "sandboxed",
   execute: async () => {
     return await readFile(new URL("../../../EXTENDING.md", import.meta.url), "utf8");
   },

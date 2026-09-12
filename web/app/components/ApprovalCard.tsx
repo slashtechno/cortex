@@ -4,7 +4,6 @@ import { BrowserTakeoverPanel } from "./BrowserTakeoverPanel.tsx";
 
 interface PendingApproval {
   [key: string]: unknown;
-  capability?: unknown;
   toolName?: unknown;
   args?: unknown;
   reason?: unknown;
@@ -19,7 +18,7 @@ export function ApprovalCard({
   sessionId: string;
   onDecide: (approved: boolean) => void;
 }) {
-  if (approval.capability === "browser_takeover") {
+  if (approval.toolName === "browser_request_takeover") {
     return (
       <Card className="mb-3 border-warning/40 bg-warning/10">
         <CardContent className="flex flex-col gap-3 pt-4">

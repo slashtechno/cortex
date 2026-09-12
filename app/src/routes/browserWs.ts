@@ -5,7 +5,7 @@ import { Hono } from "hono";
 import { upgradeWebSocket } from "hono/bun";
 import type { WSContext } from "hono/ws";
 import { getSession } from "../db/sessions.ts";
-import { browserModeFor } from "../permissions/modes.ts";
+import { browserModeFor } from "../permissions/tiers.ts";
 import { ensureStream } from "../browser/agentBrowser.ts";
 
 // Chained (not `x.get(...)` statements) — Hono's RPC client only infers

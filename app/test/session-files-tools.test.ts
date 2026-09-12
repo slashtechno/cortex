@@ -1,5 +1,5 @@
 // Tool-level coverage for session_files_* (tools/sessionFiles.ts) — the
-// capability wiring and the display:true → artifact event behavior, which
+// trust tier wiring and the display:true → artifact event behavior, which
 // is the one piece of real logic in that module beyond plain file I/O.
 import { expect, test } from "bun:test";
 
@@ -14,17 +14,13 @@ function tool(name: string) {
   return t;
 }
 
-test("session_files_* tools are registered with the right capability buckets", () => {
-  expect(tool("session_files_read").capability).toBeNull();
-  expect(tool("session_files_list").capability).toBeNull();
-  expect(tool("session_files_write").capability).toBe("session_files_write");
-  expect(tool("session_files_delete").capability).toBe("session_files_write");
-  // Landing a file in the exec-shared sandbox is the same trust tier as
-  // running a shell command there — deliberately NOT session_files_write's
-  // own bucket, so approving "let the agent touch my session files" doesn't
-  // silently also approve "let the agent hand files to the sandbox."
-  expect(tool("session_files_export").capability).toBe("workspace_exec");
-  expect(tool("session_files_import").capability).toBe("session_files_write");
+test("session_files_* tools are all trust: sandboxed — app-local, session-scoped storage with no external effect", () => {
+  expect(tool("session_files_read").trust).toBe("sandboxed");
+  expect(tool("session_files_list").trust).toBe("sandboxed");
+  expect(tool("session_files_write").trust).toBe("sandboxed");
+  expect(tool("session_files_delete").trust).toBe("sandboxed");
+  expect(tool("session_files_export").trust).toBe("sandboxed");
+  expect(tool("session_files_import").trust).toBe("sandboxed");
 });
 
 test("session_files_write with display:false writes the file but emits no artifact event", async () => {

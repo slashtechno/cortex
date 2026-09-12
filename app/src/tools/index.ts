@@ -51,12 +51,6 @@ export async function assembleTools(): Promise<AssembledTools> {
   return { tools: [...builtinTools(), ...skillTools, ...mcpTools], mcpErrors };
 }
 
-// In basic mode a gated tool must be absent from the model's tool list, not just refused when
-// called — checkPermission's basic-mode denial is a safety net assuming this ran first.
-export function filterToolsForMode(tools: ToolDef[], mode: "basic" | "ask" | "dangerous"): ToolDef[] {
-  return mode === "basic" ? tools.filter((t) => t.capability === null) : tools;
-}
-
 export interface ToolDescription {
   name: string;
   description: string;
@@ -70,14 +64,14 @@ export interface ToolDescription {
 export async function describeAllTools(): Promise<ToolDescription[]> {
   const out: ToolDescription[] = [];
   for (const t of builtinTools()) {
-    out.push({ name: t.name, description: t.description, safe: t.capability === null, source: "builtin" });
+    out.push({ name: t.name, description: t.description, safe: t.trust === "sandboxed", source: "builtin" });
   }
   for (const r of await loadAllApprovedSkills().catch(() => [] as Awaited<ReturnType<typeof loadAllApprovedSkills>>)) {
     for (const t of r.tools) {
       out.push({
         name: t.name,
         description: t.description,
-        safe: t.capability === null,
+        safe: t.trust === "sandboxed",
         source: "skill",
         sourceDetail: r.name,
       });
@@ -88,7 +82,7 @@ export async function describeAllTools(): Promise<ToolDescription[]> {
       out.push({
         name: t.name,
         description: t.description,
-        safe: t.capability === null,
+        safe: t.trust === "sandboxed",
         source: "mcp",
         sourceDetail: r.serverId,
       });

@@ -11,7 +11,7 @@ import type { Dirent } from "node:fs";
 import { resolve, relative, join } from "node:path";
 import type { ToolDef } from "../run/loop.ts";
 import { runInExec } from "../execRpc/client.ts";
-import { currentAbortSignal } from "../run/context.ts";
+import { currentAbortSignal, currentSessionId } from "../run/context.ts";
 import { resolveExecEnv } from "../vault/execEnv.ts";
 import { dataPath } from "../config/paths.ts";
 
@@ -43,7 +43,7 @@ export const workspaceTools: ToolDef[] = [
       "Read a text file from the code execution sandbox (scratch space for workspace_exec — not visible to " +
       "the user; use session_files_read for persistent files). Args: path (string, relative to the workspace root).",
     inputSchema: readSchema,
-    capability: null,
+    trust: "sandboxed",
     execute: async (args: unknown) => {
       const { path } = readSchema.parse(args);
       const full = resolveInWorkspace(path);
@@ -56,7 +56,7 @@ export const workspaceTools: ToolDef[] = [
       "List files and directories in the code execution sandbox (use session_files_list for user-visible " +
       "session files instead). Args: path (string, relative to the workspace root; \"\" for the root).",
     inputSchema: listSchema,
-    capability: null,
+    trust: "sandboxed",
     execute: async (args: unknown) => {
       const { path } = listSchema.parse(args);
       const full = resolveInWorkspace(path);
@@ -80,7 +80,7 @@ export const workspaceTools: ToolDef[] = [
       "every session, not private to this one — don't put anything here you wouldn't want another " +
       "conversation to read or overwrite. Args: path (string), content (string).",
     inputSchema: writeSchema,
-    capability: "workspace_exec",
+    trust: "sandboxed",
     execute: async (args: unknown) => {
       const { path, content } = writeSchema.parse(args);
       const full = resolveInWorkspace(path);
@@ -96,7 +96,7 @@ export const workspaceTools: ToolDef[] = [
       "session files instead). Shared by every session, so this can delete another session's files too — only " +
       "delete paths you created or were told to remove. Args: path (string).",
     inputSchema: deleteSchema,
-    capability: "workspace_exec",
+    trust: "sandboxed",
     execute: async (args: unknown) => {
       const { path } = deleteSchema.parse(args);
       const full = resolveInWorkspace(path);
@@ -115,7 +115,7 @@ export const workspaceTools: ToolDef[] = [
       "uploaded/session file, session_files_export it in here first. " +
       "Args: command (string), timeout (number, seconds, optional, default 60).",
     inputSchema: execSchema,
-    capability: "workspace_exec",
+    trust: "sandboxed",
     execute: async (args: unknown) => {
       const { command, timeout } = execSchema.parse(args);
       const ms = (timeout ?? 60) * 1000;
@@ -130,7 +130,7 @@ export const workspaceTools: ToolDef[] = [
         let stdout = "";
         let stderr = "";
         let exitCode = 0;
-        for await (const chunk of runInExec(["/bin/sh", "-c", command], {
+        for await (const chunk of runInExec(currentSessionId(), ["/bin/sh", "-c", command], {
           cwd: "/workspace",
           signal: controller.signal,
           env: await resolveExecEnv(),

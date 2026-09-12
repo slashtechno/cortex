@@ -1,15 +1,16 @@
 import { jsonSchema } from "ai";
 import type { ToolDef } from "../run/loop.ts";
+import type { ToolTrust } from "@cortex/shared";
 import { type McpToolInfo, callMcpTool } from "./client.ts";
 import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
 
 // Adapts an MCP server's tools into the same ToolDef shape built-in and skill tools use.
-// `capability` defaults to null (safe) since MCP servers don't carry cortex's
-// capability-bucket concept themselves.
+// `trust` defaults to "egress" (classified per call) since an MCP call is a real outbound call to
+// a third-party server by definition — see mcp/registry.ts's defaultSafe handling for the opt-out.
 export function mcpToolsToToolDefs(
   client: Client,
   tools: McpToolInfo[],
-  opts: { capability?: string | null; namePrefix?: string } = {}
+  opts: { trust?: ToolTrust; namePrefix?: string } = {}
 ): ToolDef[] {
   return tools.map((t) => ({
     // The prefix is exposed-name only — execute() below always calls the MCP server with
@@ -17,7 +18,7 @@ export function mcpToolsToToolDefs(
     name: opts.namePrefix ? `${opts.namePrefix}_${t.name}` : t.name,
     description: t.description,
     inputSchema: jsonSchema(t.inputSchema as Record<string, unknown>),
-    capability: opts.capability ?? null,
+    trust: opts.trust ?? "egress",
     execute: (args: unknown) => callMcpTool(client, t.name, args),
   }));
 }

@@ -16,7 +16,6 @@ const upsertProviderSchema = z.object({
 });
 
 const patchConfigSchema = z.object({
-  default_mode: z.enum(["basic", "ask", "dangerous"]).optional(),
   model: z
     .object({
       provider: z.string().optional(),
@@ -35,7 +34,6 @@ const patchConfigSchema = z.object({
 });
 
 const sessionSettingsSchema = z.object({
-  mode: z.enum(["basic", "ask", "dangerous"]).optional(),
   provider: z.string().optional(),
   model: z.string().optional(),
   reasoningEffort: z.string().nullable().optional(),
@@ -92,16 +90,15 @@ export const settingsRoutes = new Hono()
     return c.json({ providers: await listProviders() });
   })
   .get("/config", async (c) => c.json(await loadConfig()))
-  // default_mode, model (the default provider/model new sessions inherit — see
-  // routes/chat.ts's POST /sessions and scheduler/tick.ts's runJob), and/or classifier (the
-  // risk classifier's own provider/model — app/src/classifier/classify.ts).
+  // model (the default provider/model new sessions inherit — see routes/chat.ts's POST
+  // /sessions and scheduler/tick.ts's runJob), and/or classifier (the risk classifier's own
+  // provider/model — app/src/classifier/classify.ts).
   .patch("/config", jsonBody(patchConfigSchema), async (c) => {
     const body = c.req.valid("json");
-    if (!body.default_mode && !body.model && !body.classifier && !body.agent) {
-      return c.json({ error: "default_mode, model, classifier, or agent required" }, 400);
+    if (!body.model && !body.classifier && !body.agent) {
+      return c.json({ error: "model, classifier, or agent required" }, 400);
     }
     const patch: Record<string, unknown> = {};
-    if (body.default_mode) patch.auth = { default_mode: body.default_mode };
     if (body.agent) patch.agent = body.agent;
     if (body.model) {
       patch.model = body.model;

@@ -14,7 +14,7 @@ const { getSnapshot } = await import("../src/db/events.ts");
 test("set_heartbeat enables/disables and stores the interval", async () => {
   const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4-flash" });
   const setHeartbeatTool = builtinTools().find((t) => t.name === "set_heartbeat")!;
-  expect(setHeartbeatTool.capability).toBe("heartbeat");
+  expect(setHeartbeatTool.trust).toBe("sandboxed");
 
   const result = (await runWithSession(session.id, () =>
     setHeartbeatTool.execute({ enabled: true, intervalMinutes: 5 })

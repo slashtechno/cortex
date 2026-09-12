@@ -19,9 +19,6 @@ export const SessionStatus = z.enum([
 ]);
 export type SessionStatus = z.infer<typeof SessionStatus>;
 
-export const SessionMode = z.enum(["basic", "ask", "dangerous"]);
-export type SessionMode = z.infer<typeof SessionMode>;
-
 export const RunTrigger = z.enum(["chat", "scheduled", "heartbeat"]);
 export type RunTrigger = z.infer<typeof RunTrigger>;
 
@@ -58,7 +55,17 @@ export const UserMessageEvent = base("user.message", {
   interrupted: z.boolean().optional(),
 });
 
-export const AssistantDeltaEvent = base("assistant.delta", {
+// `ephemeral: true` is the type-level enforcement for the live/reload bug class this rewrite
+// exists to close (see AssistantReasoningEvent below): every delta/streaming payload is tagged
+// with this literal, and DurableEventPayload (bottom of file) is defined as Exclude<EventPayload,
+// {ephemeral: true}> — so a function typed to accept only DurableEventPayload cannot be called
+// with a delta event's payload at all. Any code computing a value that gets stored on a durable
+// event (a duration, a count, anything derived) should take DurableEventPayload, not EventPayload
+// — that's what makes "derive X from a delta" fail to compile instead of failing at reload time.
+const ephemeral = <Type extends string, T extends z.ZodRawShape>(type: Type, shape: T) =>
+  z.object({ type: z.literal(type), ephemeral: z.literal(true), ...shape });
+
+export const AssistantDeltaEvent = ephemeral("assistant.delta", {
   text: z.string(),
 });
 
@@ -69,7 +76,7 @@ export const AssistantMessageEvent = base("assistant.message", {
 // Streaming counterpart to assistant.reasoning, mirroring assistant.delta/assistant.message's
 // split — deleted once the turn's assistant.reasoning event lands (see db/events.ts's
 // deleteDeltaRange), kept only so a reconnecting SSE client can replay an in-flight trace.
-export const AssistantReasoningDeltaEvent = base("assistant.reasoning_delta", {
+export const AssistantReasoningDeltaEvent = ephemeral("assistant.reasoning_delta", {
   text: z.string(),
 });
 
@@ -90,11 +97,19 @@ export const AssistantReasoningEvent = base("assistant.reasoning", {
   elapsedMs: z.number().optional(),
 });
 
+// trust replaces the old free-form `capability: string | null` bucket. Every tool is either
+// "sandboxed" (its effects stay inside the session's own disposable sandbox — no gate) or
+// "egress" (it crosses the sandbox's network boundary with a real-world effect — classified on
+// destination+payload before it runs). See app/src/run/loop.ts's ToolDef and
+// app/src/permissions/tiers.ts.
+export const ToolTrust = z.enum(["sandboxed", "egress"]);
+export type ToolTrust = z.infer<typeof ToolTrust>;
+
 export const ToolCallEvent = base("tool.call", {
   callId: z.string(),
   toolName: z.string(),
   args: z.unknown(),
-  capability: z.string().nullable(),
+  trust: ToolTrust,
 });
 
 export const ToolResultEvent = base("tool.result", {
@@ -103,21 +118,24 @@ export const ToolResultEvent = base("tool.result", {
   isError: z.boolean().default(false),
 });
 
+// Only ever raised for an "egress" tool the classifier flagged — sandboxed tools never produce
+// this event at all (see app/src/permissions/tiers.ts's checkPermission).
 export const ApprovalRequestedEvent = base("approval.requested", {
   callId: z.string(),
-  capability: z.string(),
   toolName: z.string(),
   args: z.unknown(),
-  // Absent on approvals gated purely by mode/unapproved-capability (no classifier ran) and on
-  // every event recorded before this field existed.
-  reason: z.string().optional(),
+  reason: z.string(),
+  // Groups this approval with sibling approvals from the same scheduled job run, so the UI can
+  // batch-approve N pending calls from one recurring job instead of showing N separate cards.
+  jobId: z.string().optional(),
 });
 export type ApprovalRequestedEvent = z.infer<typeof ApprovalRequestedEvent>;
 
+// No approval `scope` (once vs. session) under the tier model: every tier-3 call is classified on
+// its own content, so approving one send doesn't imply anything about the next one's content.
 export const ApprovalDecidedEvent = base("approval.decided", {
   callId: z.string(),
   approved: z.boolean(),
-  scope: z.enum(["once", "session"]),
 });
 
 export const SessionStatusChangedEvent = base("session.status_changed", {
@@ -190,6 +208,12 @@ export const EventPayload = z.discriminatedUnion("type", [
 ]);
 export type EventPayload = z.infer<typeof EventPayload>;
 export type EventType = EventPayload["type"];
+
+// See the `ephemeral` helper above: this excludes every delta/streaming payload, so a function
+// that only makes sense against durable state (persisted UI derivations, replay-context building)
+// can declare its parameter as DurableEventPayload and have the compiler reject a delta event
+// passed in by mistake, instead of the mistake only surfacing as a live/reload mismatch later.
+export type DurableEventPayload = Exclude<EventPayload, { ephemeral: true }>;
 
 export interface EventRow {
   session_id: string;

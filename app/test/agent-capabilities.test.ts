@@ -12,11 +12,11 @@ const { runWithSession } = await import("../src/run/context.ts");
 const { createSession } = await import("../src/db/sessions.ts");
 const { listProcesses } = await import("../src/db/processes.ts");
 
-test("process tools are registered with the right capability bucket", () => {
+test("process tools are registered with the right trust tier", () => {
   const byName = Object.fromEntries(builtinTools().map((t) => [t.name, t]));
-  expect(byName.spawn_process?.capability).toBe("workspace_exec");
-  expect(byName.list_processes?.capability).toBeNull();
-  expect(byName.kill_process?.capability).toBe("workspace_exec");
+  expect(byName.spawn_process?.trust).toBe("sandboxed");
+  expect(byName.list_processes?.trust).toBe("sandboxed");
+  expect(byName.kill_process?.trust).toBe("sandboxed");
 });
 
 test("list_processes reflects the calling session's own processes table rows", async () => {

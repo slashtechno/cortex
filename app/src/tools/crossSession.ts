@@ -1,12 +1,20 @@
 // Cross-session tools are read-only by design — writing into a session the current
 // conversation didn't create is a much sharper edge than reading from one.
+//
+// The two tools that take an explicit target sessionId are trust: "egress", not "sandboxed" —
+// "sandboxed" specifically means effects stay inside THIS session's own sandbox, and reading
+// another session's data by id crosses exactly the boundary that definition excludes. This isn't
+// literal network egress, but it's the same shape (an action reaching outside this session's own
+// scope) and reuses the same "classify before crossing a boundary" mechanism — restores the same
+// per-call scrutiny the old capability-bucket model gave this ("session_data_cross", gated in
+// ask/dangerous mode) rather than silently dropping it under the new tier names. search_chats
+// stays "sandboxed": it has no target sessionId to cross to, it only searches the caller's own
+// aggregate history.
 import { z } from "zod";
 import type { ToolDef } from "../run/loop.ts";
 import { getSession } from "../db/sessions.ts";
 import { readSessionFile, listSessionFiles } from "../sessionData/store.ts";
 import { searchChats } from "../db/chatSearch.ts";
-
-const CAPABILITY = "session_data_cross";
 
 const readOtherSchema = z.object({ sessionId: z.string(), path: z.string() });
 const listOtherSchema = z.object({ sessionId: z.string() });
@@ -25,7 +33,7 @@ export const crossSessionTools: ToolDef[] = [
       "List the files in ANOTHER session's data directory (read-only) — check what it has before reading a " +
       "specific file from it. Args: sessionId (string).",
     inputSchema: listOtherSchema,
-    capability: CAPABILITY,
+    trust: "egress",
     execute: async (args: unknown) => {
       const { sessionId } = listOtherSchema.parse(args);
       requireSession(sessionId);
@@ -38,7 +46,7 @@ export const crossSessionTools: ToolDef[] = [
       "Read a text file from ANOTHER session's data directory (read-only) — for reusing something the user " +
       "created or uploaded in a different chat. Args: sessionId (string), path (string).",
     inputSchema: readOtherSchema,
-    capability: CAPABILITY,
+    trust: "egress",
     execute: async (args: unknown) => {
       const { sessionId, path } = readOtherSchema.parse(args);
       requireSession(sessionId);
@@ -53,7 +61,7 @@ export const crossSessionTools: ToolDef[] = [
       "they may have already told you in a different chat. Args: query (string), limit (number, optional, " +
       "default 20, max 50).",
     inputSchema: searchSchema,
-    capability: CAPABILITY,
+    trust: "sandboxed",
     execute: async (args: unknown) => {
       const { query, limit } = searchSchema.parse(args);
       return { results: searchChats(query, limit) };

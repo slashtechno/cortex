@@ -1,5 +1,5 @@
 // Exact/symbolic math for the agent, so it doesn't do arithmetic and algebra by hand.
-// Pure computation with no I/O or side effects, so it's capability: null (safe/always-on).
+// Pure computation with no I/O or side effects, so it's trust: "sandboxed" (safe/always-on).
 import { z } from "zod";
 import { ComputeEngine } from "@cortex-js/compute-engine";
 import type { ToolDef } from "../run/loop.ts";
@@ -30,7 +30,7 @@ export const mathTools: ToolDef[] = [
       "Use this instead of computing by hand for anything beyond trivial arithmetic. " +
       'Args: expression (LaTeX string), op ("evaluate" | "simplify" | "solve", default "evaluate"), variable (for solve).',
     inputSchema: schema,
-    capability: null,
+    trust: "sandboxed",
     execute: async (args: unknown) => {
       const { expression, op, variable } = schema.parse(args);
       const expr = ce.parse(expression);

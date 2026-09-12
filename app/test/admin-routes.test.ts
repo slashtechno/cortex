@@ -37,28 +37,26 @@ function authedFetch(path: string, init: RequestInit = {}) {
   return fetch(`${base}${path}`, { ...init, headers: { ...init.headers, Cookie: cookie } });
 }
 
-test("settings: create a session and patch its mode", async () => {
+test("settings: create a session and patch its model", async () => {
   const providers = await (await authedFetch("/api/providers")).json();
   expect(providers.providers.map((p: { id: string }) => p.id)).toContain("ollama-cloud");
 
-  // Explicit mode so this doesn't depend on data/config.toml's real
-  // auth.default_mode (the repo's actual runtime override, not test-isolated).
   const sessionRes = await authedFetch("/api/sessions", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ mode: "basic" }),
+    body: JSON.stringify({ provider: "ollama-cloud", model: "deepseek-v4-flash" }),
   });
   const session = await sessionRes.json();
-  expect(session.mode).toBe("basic");
+  expect(session.model).toBe("deepseek-v4-flash");
 
   const patched = await (
     await authedFetch(`/api/sessions/${session.id}/settings`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ mode: "ask" }),
+      body: JSON.stringify({ model: "ministral-3:8b" }),
     })
   ).json();
-  expect(patched.mode).toBe("ask");
+  expect(patched.model).toBe("ministral-3:8b");
 });
 
 test("providers: add, edit, delete via data/config.toml overrides", async () => {

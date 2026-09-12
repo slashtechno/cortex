@@ -9,7 +9,6 @@ export interface Job {
   goal: string;
   provider: string | null;
   model: string | null;
-  mode: "basic" | "ask" | "dangerous";
   status: "proposed" | "approved" | "deactivated";
   runOnce: boolean;
   lastRunAt: string | null;
@@ -27,7 +26,6 @@ interface JobRow {
   goal: string;
   provider: string | null;
   model: string | null;
-  mode: string;
   status: string;
   run_once: number;
   last_run_at: string | null;
@@ -44,7 +42,6 @@ function rowToJob(row: JobRow): Job {
     goal: row.goal,
     provider: row.provider,
     model: row.model,
-    mode: row.mode as Job["mode"],
     status: row.status as Job["status"],
     runOnce: row.run_once === 1,
     lastRunAt: row.last_run_at,
@@ -64,7 +61,6 @@ interface NewJobOpts {
   goal: string;
   provider?: string;
   model?: string;
-  mode?: "basic" | "ask" | "dangerous";
   runOnce?: boolean;
 }
 
@@ -74,8 +70,8 @@ function insertJob(opts: NewJobOpts, status: Job["status"]): Job {
   const nextRunAt = computeNextRunAt(opts.cron);
   try {
     db.query(
-      `INSERT INTO jobs (id, name, cron, goal, provider, model, mode, status, run_once, last_run_at, next_run_at, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)`
+      `INSERT INTO jobs (id, name, cron, goal, provider, model, status, run_once, last_run_at, next_run_at, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)`
     ).run(
       id,
       opts.name,
@@ -83,7 +79,6 @@ function insertJob(opts: NewJobOpts, status: Job["status"]): Job {
       opts.goal,
       opts.provider ?? null,
       opts.model ?? null,
-      opts.mode ?? "basic",
       status,
       opts.runOnce ? 1 : 0,
       nextRunAt,
@@ -175,7 +170,6 @@ export function updateJob(
     goal: string;
     provider: string | null;
     model: string | null;
-    mode: "basic" | "ask" | "dangerous";
   }>
 ): Job {
   const job = getJob(id);
@@ -185,8 +179,8 @@ export function updateJob(
   const nextRunAt = updates.cron ? computeNextRunAt(updates.cron) : job.nextRunAt;
   const retryPending = updates.cron ? 0 : job.retryPending ? 1 : 0;
   db.query(
-    `UPDATE jobs SET name = ?, cron = ?, goal = ?, provider = ?, model = ?, mode = ?, next_run_at = ?, retry_pending = ? WHERE id = ?`
-  ).run(merged.name, merged.cron, merged.goal, merged.provider, merged.model, merged.mode, nextRunAt, retryPending, id);
+    `UPDATE jobs SET name = ?, cron = ?, goal = ?, provider = ?, model = ?, next_run_at = ?, retry_pending = ? WHERE id = ?`
+  ).run(merged.name, merged.cron, merged.goal, merged.provider, merged.model, nextRunAt, retryPending, id);
   return getJob(id)!;
 }
 
@@ -194,7 +188,7 @@ export function updateJob(
 // proposeSkill re-proposing an existing name): drops the job straight back to 'proposed', taking
 // it out of listDueJobs immediately, not just once approved — an approved job's schedule pauses
 // the moment an update is proposed for it. Same fields propose_scheduled_task can set (not
-// provider/model/mode — those stay whatever the job already has). Same "no history kept"
+// provider/model — those stay whatever the job already has). Same "no history kept"
 // tradeoff as skills too: rejecting this via rejectProposedJob deletes the row outright, old
 // values included, not just the pending edit.
 export function proposeJobUpdate(

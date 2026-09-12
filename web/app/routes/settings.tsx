@@ -1,11 +1,8 @@
 import { useEffect, useState } from "react";
-import { useSearchParams } from "react-router";
 import QRCode from "qrcode";
 import { api, extractError } from "../lib/api.ts";
 import { PageShell, PageTitle } from "../components/PageShell.tsx";
-import { StatusBadge } from "../components/StatusBadge.tsx";
 import { FormSection } from "../components/FormSection.tsx";
-import { ModePicker } from "../components/ModePicker.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Input } from "../components/ui/input.tsx";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../components/ui/select.tsx";
@@ -19,10 +16,6 @@ export default function Settings() {
       <PageTitle>Settings</PageTitle>
 
       <div className="flex flex-col gap-6">
-        <DefaultModeSection />
-        <Separator />
-        <SessionModeSection />
-        <Separator />
         <ProvidersSection />
         <Separator />
         <DefaultModelSection />
@@ -395,7 +388,7 @@ function DefaultModelSection() {
   );
 }
 
-// The provider/model backing every "small, cheap auxiliary call" — the dangerous-mode risk
+// The provider/model backing every "small, cheap auxiliary call" — the tier-3 egress risk
 // classifier (app/src/classifier/classify.ts) and session title generation
 // (app/src/sessions/generateTitle.ts) both call through app/src/classifier/auxModel.ts, sharing
 // this one config instead of each needing its own. Independent of the default model above, but
@@ -418,7 +411,7 @@ function ClassifierSection() {
   return (
     <FormSection
       title="Classifier"
-      description="Provider and model used for small, cheap background calls: judging whether a pending tool call needs human review in dangerous mode, and generating a short title for each new chat. Independent of the default model above — this can be smaller/cheaper."
+      description="Provider and model used for small, cheap background calls: judging whether a pending egress action needs human review, and generating a short title for each new chat. Independent of the default model above — this can be smaller/cheaper."
       error={error}
     >
       <div className="flex max-w-md flex-col gap-2">
@@ -493,92 +486,6 @@ function CompactionSection() {
           ))}
         </SelectContent>
       </Select>
-    </FormSection>
-  );
-}
-
-// Applies to every NEW session (chat, scheduled, heartbeat) — independent of
-// any open chat session, so it's usable from a cold /settings visit.
-function DefaultModeSection() {
-  const [mode, setMode] = useState<string | null>(null);
-  const [error, setError] = useState("");
-
-  useEffect(() => {
-    api.config.$get().then(async (r) => setMode((await r.json()).auth?.default_mode ?? "basic"));
-  }, []);
-
-  async function changeDefault(next: string) {
-    setError("");
-    const res = await api.config.$patch({
-      json: { default_mode: next as "basic" | "ask" | "dangerous" },
-    });
-    if (res.ok) {
-      const updated = (await res.json()) as { auth?: { default_mode?: string } };
-      setMode(updated.auth?.default_mode ?? next);
-    } else {
-      setError(await extractError(res, "failed to change default mode"));
-    }
-  }
-
-  return (
-    <FormSection title="Default mode" description="Applied to every new session — chat, scheduled, or heartbeat." error={error}>
-      <ModePicker mode={mode} onChange={changeDefault} />
-    </FormSection>
-  );
-}
-
-// Overrides the mode for one already-running/open session — only meaningful
-// with a session open, unlike the default above.
-function SessionModeSection() {
-  const [searchParams] = useSearchParams();
-  const sessionId = searchParams.get("session");
-  const [mode, setMode] = useState<string | null>(null);
-  const [status, setStatus] = useState<string>("");
-  const [error, setError] = useState<string>("");
-
-  useEffect(() => {
-    if (!sessionId) return;
-    let cancelled = false;
-    api.sessions[":id"].$get({ param: { id: sessionId } }).then(async (r) => {
-      if (cancelled || !r.ok) return;
-      const session = (await r.json()) as { mode: string; status: string };
-      setMode(session.mode);
-      setStatus(session.status);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [sessionId]);
-
-  async function changeMode(next: string) {
-    if (!sessionId) return;
-    setError("");
-    const res = await api.sessions[":id"].settings.$patch({
-      param: { id: sessionId },
-      json: { mode: next as "basic" | "ask" | "dangerous" },
-    });
-    if (res.ok) {
-      const updated = (await res.json()) as { mode: string; status: string };
-      setMode(updated.mode);
-      setStatus(updated.status);
-    } else {
-      setError(await extractError(res, "failed to change mode"));
-    }
-  }
-
-  return (
-    <FormSection title="Current session mode" error={error}>
-      {!sessionId && <p className="text-sm text-muted-foreground">Open a chat session first to override its mode.</p>}
-      {sessionId && (
-        <>
-          <ModePicker mode={mode} onChange={changeMode} />
-          {status && (
-            <div className="flex items-center gap-2 text-xs text-muted-foreground">
-              current session status <StatusBadge status={status} />
-            </div>
-          )}
-        </>
-      )}
     </FormSection>
   );
 }

@@ -15,10 +15,10 @@ function tool(name: string) {
   return t;
 }
 
-test("cross-session tools all share the session_data_cross capability bucket", () => {
-  expect(tool("session_files_list_other_session").capability).toBe("session_data_cross");
-  expect(tool("session_files_read_other_session").capability).toBe("session_data_cross");
-  expect(tool("search_chats").capability).toBe("session_data_cross");
+test("tools that cross into another session's data are trust: egress, not sandboxed", () => {
+  expect(tool("session_files_list_other_session").trust).toBe("egress");
+  expect(tool("session_files_read_other_session").trust).toBe("egress");
+  expect(tool("search_chats").trust).toBe("sandboxed");
 });
 
 test("reading or listing a nonexistent session's files is rejected before touching disk", async () => {

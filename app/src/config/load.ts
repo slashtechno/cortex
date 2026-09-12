@@ -29,9 +29,9 @@ export interface CortexConfig {
   // round trip (routes/settings.ts's PATCH /config). Readers treat "" the same as unset.
   model?: { provider?: string; name?: string; max_tokens?: number; reasoning_effort?: string };
   classifier?: ClassifierConfig;
-  // Lives under the [auth] table in config.toml/data/config.toml (see the
-  // comment above default_mode there) — not a top-level key.
-  auth?: { session_ttl_minutes?: number; default_mode?: "basic" | "ask" | "dangerous" };
+  // default_mode is gone: sessions no longer carry a basic/ask/dangerous mode under the
+  // three-tier trust model (permissions/tiers.ts) — there's nothing left to default.
+  auth?: { session_ttl_minutes?: number };
   // Real-browser mode's CDP target — see browser/agentBrowser.ts.
   real_browser?: { cdp_host?: string; cdp_port?: number };
   // Scheduler tick interval + tool-call retry count — see scheduler/tick.ts,
@@ -145,7 +145,7 @@ export function requireDefaultModel(cfg: CortexConfig): { provider: string; name
 // Writes to the override file only (repo-root config.toml ships defaults and
 // isn't meant to be touched at runtime — see this file's header comment).
 // Shallow-merges into whatever's already there so a partial update (e.g.
-// just default_mode) doesn't clobber other override sections.
+// just [model]) doesn't clobber other override sections.
 export async function updateConfigOverride(patch: Record<string, unknown>): Promise<CortexConfig> {
   const existing = await readTomlIfExists(OVERRIDE_CONFIG_PATH);
   const merged: Record<string, unknown> = { ...existing };

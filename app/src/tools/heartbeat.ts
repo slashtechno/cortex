@@ -21,7 +21,7 @@ export const setHeartbeatTool: ToolDef = {
     "ongoing monitoring or multi-step work that should keep progressing without a new user message. " +
     "Args: enabled (boolean), intervalMinutes (number, optional, default keeps the current interval or 30).",
   inputSchema: setHeartbeatSchema,
-  capability: "heartbeat",
+  trust: "sandboxed",
   execute: async (args: unknown) => {
     const { enabled, intervalMinutes } = setHeartbeatSchema.parse(args);
     const session = setHeartbeat(currentSessionId(), { enabled, intervalMinutes });

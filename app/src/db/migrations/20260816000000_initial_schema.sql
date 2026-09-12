@@ -4,21 +4,50 @@
 -- every boot (dbmate no-ops if already applied), and repeating the pragma
 -- here would silently override client.ts's DELETE-mode choice back to WAL.
 
--- Consolidates what used to be schema.sql plus every hand-written ALTER TABLE
--- this schema accumulated over time (client.ts's old addColumnIfMissing) —
--- CREATE TABLE IF NOT EXISTS with the full final column set is a no-op
--- against an existing database that already has these columns, so this one
--- migration correctly bootstraps both a fresh install and an existing one.
+-- Rewrite-branch schema: no format-compatibility constraint with the prior
+-- schema (data continuity is handled by a one-time importer, not by keeping
+-- this shape frozen — see db/import-legacy.ts). Sessions no longer carry a
+-- basic/ask/dangerous mode: the three-tier trust model (sandboxed/vault/egress
+-- — see permissions/tiers.ts) replaces the mode ladder outright, so there is
+-- nothing per-session left to configure there.
+
+CREATE TABLE IF NOT EXISTS jobs (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  cron TEXT NOT NULL,
+  goal TEXT NOT NULL,
+  provider TEXT,
+  model TEXT,
+  status TEXT NOT NULL DEFAULT 'proposed' CHECK (status IN ('proposed','approved','deactivated')),
+  -- A one-shot job deletes itself after its single run (see tick.ts's runJob)
+  -- instead of advancing next_run_at forward like a recurring job does.
+  run_once INTEGER NOT NULL DEFAULT 0,
+  retry_pending INTEGER NOT NULL DEFAULT 0,
+  last_run_at TEXT,
+  next_run_at TEXT,
+  created_at TEXT NOT NULL
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_jobs_name ON jobs(name);
 
 CREATE TABLE IF NOT EXISTS sessions (
   id TEXT PRIMARY KEY,
   user TEXT NOT NULL DEFAULT 'default',
   title TEXT,
   status TEXT NOT NULL CHECK (status IN ('IDLE','RUNNING','WAITING_FOR_CONFIRMATION','PAUSED','FINISHED','ERROR')),
-  mode TEXT NOT NULL DEFAULT 'basic' CHECK (mode IN ('basic','ask','dangerous')),
   provider TEXT NOT NULL,
   model TEXT NOT NULL,
+  reasoning_effort TEXT,
   trigger TEXT NOT NULL DEFAULT 'chat' CHECK (trigger IN ('chat','scheduled','heartbeat')),
+  -- Native from day one, not an ALTER TABLE bolted on later: a scheduled job's each firing is its
+  -- own session row (createSession is called fresh per tick, see scheduler/tick.ts), and this is
+  -- the one thing that ties N such rows back to the job that spawned them — the only key the old
+  -- schema had for this was a matching `title` string, confirmed to cause "N stuck approvals for
+  -- one job" reading as N unrelated sessions in the sidebar.
+  -- ON DELETE SET NULL: a one-shot job deletes itself right after creating its session (see
+  -- tick.ts's runJob), which would otherwise violate this FK the instant a run_once job fires —
+  -- and more generally, deleting a job should never take that job's run history down with it.
+  job_id TEXT REFERENCES jobs(id) ON DELETE SET NULL,
   real_browser_enabled INTEGER NOT NULL DEFAULT 0,
   -- Per-session heartbeat (replaces the old single global HEARTBEAT.md
   -- mechanism — see scheduler/heartbeat.ts's module docstring): when
@@ -32,6 +61,8 @@ CREATE TABLE IF NOT EXISTS sessions (
   updated_at TEXT NOT NULL
 );
 
+CREATE INDEX IF NOT EXISTS idx_sessions_job_id ON sessions(job_id);
+
 -- Append-only event log: one row per event, no updates/deletes except a future
 -- retention sweep (sessions age out after N days — config value, not built yet).
 CREATE TABLE IF NOT EXISTS events (
@@ -44,13 +75,6 @@ CREATE TABLE IF NOT EXISTS events (
 ) WITHOUT ROWID;
 
 CREATE INDEX IF NOT EXISTS idx_events_session_ts ON events(session_id, ts);
-
-CREATE TABLE IF NOT EXISTS capability_approvals (
-  session_id TEXT NOT NULL REFERENCES sessions(id),
-  capability TEXT NOT NULL,
-  approved_at TEXT NOT NULL,
-  PRIMARY KEY (session_id, capability)
-);
 
 -- Full-text index over chat message text, for the search_chats tool
 -- (tools/chatSearch.ts) — real tokenized/ranked search across every
@@ -66,27 +90,10 @@ CREATE VIRTUAL TABLE IF NOT EXISTS events_fts USING fts5(
   tokenize = 'porter unicode61'
 );
 
-CREATE TABLE IF NOT EXISTS jobs (
-  id TEXT PRIMARY KEY,
-  name TEXT NOT NULL,
-  cron TEXT NOT NULL,
-  goal TEXT NOT NULL,
-  provider TEXT,
-  model TEXT,
-  -- Agent-created jobs (schedule_task tool) inherit the CREATING session's
-  -- mode, recorded here at creation time — a job must not run unsupervised
-  -- at whatever config.auth.default_mode happens to be later (see tools/
-  -- scheduleTask.ts). Human-created jobs (Schedule page) default to basic.
-  mode TEXT NOT NULL DEFAULT 'basic' CHECK (mode IN ('basic','ask','dangerous')),
-  enabled INTEGER NOT NULL DEFAULT 1,
-  -- A one-shot job deletes itself after its single run (see tick.ts's runJob)
-  -- instead of advancing next_run_at forward like a recurring job does.
-  run_once INTEGER NOT NULL DEFAULT 0,
-  last_run_at TEXT,
-  next_run_at TEXT,
-  created_at TEXT NOT NULL
-);
-
+-- No capability_approvals table: under the three-tier model there is nothing to durably approve
+-- per session/bucket. Sandboxed tools need no approval, vault-touching skills are approved once
+-- at skill-approval time (skills.dir_hash below), and egress calls are classified per-call, not
+-- pre-approved.
 CREATE TABLE IF NOT EXISTS skills (
   name TEXT PRIMARY KEY,
   status TEXT NOT NULL CHECK (status IN ('proposed','approved','deactivated')),

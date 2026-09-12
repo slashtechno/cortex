@@ -14,7 +14,7 @@ afterAll(() => {
 test("runs a command and streams its stdout to completion", async () => {
   const chunks: string[] = [];
   let exitCode: number | undefined;
-  for await (const c of runInExec(["echo", "hello from exec"], { cwd: "/tmp" })) {
+  for await (const c of runInExec("test-session", ["echo", "hello from exec"], { cwd: "/tmp" })) {
     if ("chunk" in c) chunks.push(c.chunk);
     else exitCode = c.exitCode;
   }
@@ -27,7 +27,7 @@ test("aborting the client signal kills the remote process promptly", async () =>
   const start = Date.now();
   const iterating = (async () => {
     try {
-      for await (const _ of runInExec(["sleep", "30"], { signal: controller.signal })) {
+      for await (const _ of runInExec("test-session", ["sleep", "30"], { signal: controller.signal })) {
         // draining
       }
     } catch {
@@ -41,7 +41,7 @@ test("aborting the client signal kills the remote process promptly", async () =>
 });
 
 test("spawn returns a handle for a detached, outlive-the-turn process", async () => {
-  const handle = await spawnInExec(["sleep", "5"], { cwd: "/tmp" });
+  const handle = await spawnInExec("test-session", ["sleep", "5"], { cwd: "/tmp" });
   expect(handle.id).toBeTruthy();
   expect(handle.pid).toBeGreaterThan(0);
 });

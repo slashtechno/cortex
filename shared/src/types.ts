@@ -1,11 +1,10 @@
-import type { SessionMode, SessionStatus, RunTrigger, AttachmentKind } from "./events.ts";
+import type { SessionStatus, RunTrigger, AttachmentKind } from "./events.ts";
 
 export interface Session {
   id: string;
   user: string;
   title: string | null;
   status: SessionStatus;
-  mode: SessionMode;
   provider: string;
   model: string;
   // Passed straight through to the model call (see run/loop.ts) when set — valid values are
@@ -13,9 +12,13 @@ export interface Session {
   // here. null means "don't send a reasoning-effort option at all."
   reasoningEffort: string | null;
   trigger: RunTrigger;
+  // Set when this session is one firing of a recurring/scheduled job (see scheduler/tick.ts's
+  // runJob) — native from schema creation, not a bolted-on later column. Lets the sidebar and
+  // approval UI group/batch by the job that spawned N sessions instead of matching on title text.
+  jobId: string | null;
   // Explicit per-session opt-in for real-browser mode (CDP attach to the
   // user's own logged-in browser) — never auto-detected. See
-  // permissions/modes.ts's isRealBrowserActive and app/src/browser/.
+  // permissions/tiers.ts's isRealBrowserActive and app/src/browser/.
   realBrowserEnabled: boolean;
   // Per-session heartbeat opt-in — see scheduler/heartbeat.ts.
   heartbeatEnabled: boolean;
@@ -30,11 +33,11 @@ export interface SessionRow {
   user: string;
   title: string | null;
   status: string;
-  mode: string;
   provider: string;
   model: string;
   reasoning_effort: string | null;
   trigger: string;
+  job_id: string | null;
   real_browser_enabled: number;
   heartbeat_enabled: number;
   heartbeat_interval_minutes: number;
@@ -49,11 +52,11 @@ export function rowToSession(row: SessionRow): Session {
     user: row.user,
     title: row.title,
     status: row.status as SessionStatus,
-    mode: row.mode as SessionMode,
     provider: row.provider,
     model: row.model,
     reasoningEffort: row.reasoning_effort,
     trigger: row.trigger as RunTrigger,
+    jobId: row.job_id,
     realBrowserEnabled: row.real_browser_enabled === 1,
     heartbeatEnabled: row.heartbeat_enabled === 1,
     heartbeatIntervalMinutes: row.heartbeat_interval_minutes,

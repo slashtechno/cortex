@@ -1,6 +1,6 @@
 // render_image: shows an image inline. For a local file it reads the bytes
 // itself (base64 data URI); for a remote URL it emits an <img> proxied through
-// wsrv.nl. The load-bearing properties are (1) it's safe (capability null,
+// wsrv.nl. The load-bearing properties are (1) it's safe (trust: sandboxed,
 // available in every mode), (2) exactly one of path/url must be given, (3) it
 // rejects non-http(s) URL schemes so the model can't smuggle a script/data URL
 // into the sandboxed iframe, and (4) the URL branch points at the wsrv.nl
@@ -21,8 +21,8 @@ function tool(name: string) {
   return t;
 }
 
-test("render_image is safe (capability null) and registered", () => {
-  expect(tool("render_image").capability).toBeNull();
+test("render_image is safe (trust: sandboxed) and registered", () => {
+  expect(tool("render_image").trust).toBe("sandboxed");
 });
 
 test("requires exactly one of path or url", async () => {

@@ -6,7 +6,7 @@ import { appendEvent } from "../db/events.ts";
 import { startRun } from "../run/startRun.ts";
 import type { ToolDef, PermissionCheck } from "../run/loop.ts";
 
-type ToolSource = ToolDef[] | ((mode: "basic" | "ask" | "dangerous") => Promise<ToolDef[]>);
+type ToolSource = ToolDef[] | (() => Promise<ToolDef[]>);
 
 // Exported for the status-guard regression test — not meant to be called directly otherwise.
 export async function fireOneHeartbeat(sessionId: string, opts: { tools: ToolSource; checkPermission?: PermissionCheck }) {
@@ -24,7 +24,7 @@ export async function fireOneHeartbeat(sessionId: string, opts: { tools: ToolSou
     type: "user.message",
     text: "[heartbeat] Continue autonomously on whatever you were doing, or check in on anything you're tracking.",
   });
-  const tools = typeof opts.tools === "function" ? await opts.tools(session.mode) : opts.tools;
+  const tools = typeof opts.tools === "function" ? await opts.tools() : opts.tools;
   await startRun(sessionId, { tools, checkPermission: opts.checkPermission });
 }
 

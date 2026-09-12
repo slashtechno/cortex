@@ -49,9 +49,9 @@ export default function Tools() {
     <PageShell wide>
       <PageTitle>Tools</PageTitle>
       <p className="mb-6 text-sm text-muted-foreground">
-        Tools available to the agent right now. <Badge variant="success">safe</Badge> tools run in every
-        mode; <Badge variant="warning">needs approval</Badge> tools are gated per-capability in ask mode
-        and unrestricted in dangerous mode.
+        Tools available to the agent right now. <Badge variant="success">safe</Badge> tools stay inside
+        the session's own sandbox, always allowed; <Badge variant="warning">needs approval</Badge> tools
+        cross out to a real destination and are reviewed on their actual content each time.
       </p>
 
       {tools === null && (

@@ -12,8 +12,8 @@ import {
   deleteDeactivatedJob,
 } from "../scheduler/jobs.ts";
 import { triggerJob } from "../scheduler/tick.ts";
-import { assembleTools, filterToolsForMode } from "../tools/index.ts";
-import { checkPermission } from "../permissions/modes.ts";
+import { assembleTools } from "../tools/index.ts";
+import { checkPermission } from "../permissions/tiers.ts";
 import { jsonBody } from "./validate.ts";
 
 const createJobSchema = z.object({
@@ -31,7 +31,6 @@ const updateJobSchema = z.object({
   goal: z.string().optional(),
   provider: z.string().nullable().optional(),
   model: z.string().nullable().optional(),
-  mode: z.enum(["basic", "ask", "dangerous"]).optional(),
 });
 
 // Chained (not `x.get(...)` statements) — Hono's RPC client only infers
@@ -107,7 +106,7 @@ export const schedulerRoutes = new Hono()
   .post("/jobs/:id/run", async (c) => {
     try {
       const sessionId = await triggerJob(c.req.param("id"), {
-        tools: async (mode) => filterToolsForMode((await assembleTools()).tools, mode),
+        tools: async () => (await assembleTools()).tools,
         checkPermission,
       });
       return c.json({ sessionId }, 202);

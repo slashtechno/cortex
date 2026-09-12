@@ -8,24 +8,24 @@ import { sessionDir } from "../sessionData/store.ts";
 export function createSession(opts: {
   provider: string;
   model: string;
-  mode?: "basic" | "ask" | "dangerous";
   reasoningEffort?: string | null;
   trigger?: "chat" | "scheduled" | "heartbeat";
   title?: string;
+  jobId?: string | null;
 }): Session {
   const id = randomUUID();
   const now = new Date().toISOString();
   db.query(
-    `INSERT INTO sessions (id, user, title, status, mode, provider, model, reasoning_effort, trigger, created_at, updated_at)
+    `INSERT INTO sessions (id, user, title, status, provider, model, reasoning_effort, trigger, job_id, created_at, updated_at)
      VALUES (?, 'default', ?, 'IDLE', ?, ?, ?, ?, ?, ?, ?)`
   ).run(
     id,
     opts.title ?? null,
-    opts.mode ?? "basic",
     opts.provider,
     opts.model,
     opts.reasoningEffort ?? null,
     opts.trigger ?? "chat",
+    opts.jobId ?? null,
     now,
     now
   );
@@ -92,10 +92,10 @@ export function setAiTitleIfUnchanged(sessionId: string, fallbackTitle: string, 
 }
 
 // Explicit per-session opt-in, never auto-detected — see permissions/
-// modes.ts's isRealBrowserActive, which is the only reader of this column
-// that matters (it decides whether browser capability calls are always
-// risk-checked). Toggleable any time, unlike mode/provider/model, since
-// flipping it doesn't desync anything already in flight.
+// tiers.ts's isRealBrowserActive, which is the only reader of this column
+// that matters (it decides whether browser tool calls resolve to "egress"
+// instead of "sandboxed" — see ToolDef.dynamicTrust). Toggleable any time,
+// unlike provider/model, since flipping it doesn't desync anything in flight.
 export function setRealBrowserEnabled(sessionId: string, enabled: boolean): Session {
   const current = getSession(sessionId);
   if (!current) throw new Error(`Unknown session ${sessionId}`);
@@ -168,7 +168,6 @@ export function renameSession(sessionId: string, title: string): Session {
 // DB row of its own to cascade from, so it's removed explicitly here too —
 // otherwise it silently outlives the session it belongs to.
 export async function deleteSession(sessionId: string): Promise<void> {
-  db.query("DELETE FROM capability_approvals WHERE session_id = ?").run(sessionId);
   deleteFtsRows(sessionId, null); // events_fts has no FK to events — leaks forever if skipped
   db.query("DELETE FROM events WHERE session_id = ?").run(sessionId);
   db.query("DELETE FROM processes WHERE session_id = ?").run(sessionId);
@@ -177,13 +176,11 @@ export async function deleteSession(sessionId: string): Promise<void> {
 }
 
 // Only permitted while a session is IDLE or FINISHED — changing the
-// provider/model/mode out from under a RUNNING or WAITING_FOR_CONFIRMATION
-// run would desync the model call from the classifier/permission checks
-// already in flight for it.
+// provider/model out from under a RUNNING or WAITING_FOR_CONFIRMATION
+// run would desync the model call from the checks already in flight for it.
 export function updateSessionSettings(
   sessionId: string,
   changes: {
-    mode?: "basic" | "ask" | "dangerous";
     provider?: string;
     model?: string;
     reasoningEffort?: string | null;
@@ -203,9 +200,8 @@ export function updateSessionSettings(
     changes.reasoningEffort !== undefined ? changes.reasoningEffort : switchingModel ? null : current.reasoningEffort;
   const now = new Date().toISOString();
   db.query(
-    "UPDATE sessions SET mode = ?, provider = ?, model = ?, reasoning_effort = ?, updated_at = ? WHERE id = ?"
+    "UPDATE sessions SET provider = ?, model = ?, reasoning_effort = ?, updated_at = ? WHERE id = ?"
   ).run(
-    changes.mode ?? current.mode,
     changes.provider ?? current.provider,
     changes.model ?? current.model,
     reasoningEffort,

@@ -22,7 +22,7 @@ export const readSkillNotesTool: ToolDef = {
     "Read an approved skill's SKILL.md — usage notes beyond what its tool descriptions already say (when to " +
     "use it, nuances, examples). Call this when a skill's tool descriptions alone don't cover what you need.",
   inputSchema: readSkillNotesSchema,
-  capability: null,
+  trust: "sandboxed",
   execute: async (args: unknown) => {
     const { name } = readSkillNotesSchema.parse(args);
     assertSafeSkillName(name);

@@ -3,8 +3,8 @@ import { expect, test } from "bun:test";
 const { mathTools } = await import("../src/tools/math.ts");
 const mathEval = mathTools.find((t) => t.name === "math_eval")!;
 
-test("math_eval is capability: null (safe, always available)", () => {
-  expect(mathEval.capability).toBeNull();
+test("math_eval is trust: sandboxed (safe, always available)", () => {
+  expect(mathEval.trust).toBe("sandboxed");
 });
 
 test("evaluate does exact arithmetic, not lossy floating point", async () => {

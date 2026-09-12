@@ -302,7 +302,7 @@ export default function Chat() {
     if (!sessionId || !pendingApproval) return;
     await api.sessions[":id"].approvals[":callId"].$post({
       param: { id: sessionId, callId: pendingApproval.callId as string },
-      json: { approved, scope: "once" },
+      json: { approved },
     });
   }
 
@@ -321,7 +321,7 @@ export default function Chat() {
             <div className="flex min-w-0 items-center gap-2">{session && <StatusBadge status={session.status} />}</div>
 
             <div className="flex flex-wrap items-center gap-2">
-              {sessionId && hasUsedBrowser && !(pendingApproval?.capability === "browser_takeover") && (
+              {sessionId && hasUsedBrowser && !(pendingApproval?.toolName === "browser_request_takeover") && (
                 <Button size="sm" variant="outline" onClick={() => setShowBrowserPanel((v) => !v)} className="gap-2">
                   <Eye className="h-3.5 w-3.5" />
                   {showBrowserPanel ? "Hide browser" : "View browser"}
@@ -360,7 +360,7 @@ export default function Chat() {
             <ChatList activeSessionId={sessionId} variant="panel" />
           </div>
 
-          {showBrowserPanel && sessionId && hasUsedBrowser && !(pendingApproval?.capability === "browser_takeover") && (
+          {showBrowserPanel && sessionId && hasUsedBrowser && !(pendingApproval?.toolName === "browser_request_takeover") && (
             <div className="mb-3 shrink-0">
               <BrowserTakeoverPanel sessionId={sessionId} interactive={session?.status !== "RUNNING"} />
             </div>

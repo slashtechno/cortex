@@ -14,7 +14,6 @@ interface SessionSnapshot {
   session: {
     id: string;
     status: string;
-    mode: string;
     provider: string;
     model: string;
     reasoningEffort: string | null;

@@ -26,7 +26,7 @@ export function retryLaterIfTransientFailure(job: Job, sessionId: string): void 
 
 // Fires the SAME startRun() chat uses, tagged trigger:"scheduled" — one run
 // shape, not a separate scheduled-run code path (named DRY requirement).
-type ToolSource = ToolDef[] | ((mode: "basic" | "ask" | "dangerous") => Promise<ToolDef[]>);
+type ToolSource = ToolDef[] | (() => Promise<ToolDef[]>);
 
 async function runJob(
   job: Job,
@@ -36,21 +36,28 @@ async function runJob(
   const defaults = requireDefaultModel(cfg);
   const provider = job.provider ?? defaults.provider;
   const model = job.model ?? defaults.name;
-  // The job's OWN mode, recorded at creation time, not the current global default.
-  const mode = job.mode;
-  // Not snapshotted per-job (unlike mode/provider/model) — always the current default, since
+  // Not snapshotted per-job (unlike provider/model) — always the current default, since
   // there's no propose_scheduled_task arg or Schedule page field for it yet. "" is config.toml's
   // "explicitly cleared" sentinel (see routes/settings.ts) -- collapses to null via `||`.
   const reasoningEffort = cfg.model?.reasoning_effort || null;
 
-  const session = createSession({ provider, model, mode, reasoningEffort, trigger: "scheduled", title: job.name });
+  // jobId ties this session back to the job that spawned it — the sidebar/approval UI groups on
+  // this instead of matching on title text (see shared/src/types.ts's Session.jobId).
+  const session = createSession({
+    provider,
+    model,
+    reasoningEffort,
+    trigger: "scheduled",
+    title: job.name,
+    jobId: job.id,
+  });
   appendEvent(session.id, { type: "user.message", text: job.goal });
   // A one-shot job never reappears in listDueJobs — deleted before the run starts, same as
   // markRun advancing next_run_at forward before the run starts for a recurring job, so a
   // long-running job can't be picked up again mid-run.
   if (job.runOnce) deleteJob(job.id);
   else markRun(job.id);
-  const tools = typeof opts.tools === "function" ? await opts.tools(mode) : opts.tools;
+  const tools = typeof opts.tools === "function" ? await opts.tools() : opts.tools;
   const done = startRun(session.id, { tools, checkPermission: opts.checkPermission });
   return { sessionId: session.id, done };
 }

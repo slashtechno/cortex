@@ -46,7 +46,7 @@ export const sessionFilesTools: ToolDef[] = [
       "you've written here — use workspace_read for the code execution sandbox instead). Args: path (string, " +
       "relative to the session's data dir).",
     inputSchema: readSchema,
-    capability: null,
+    trust: "sandboxed",
     execute: async (args: unknown) => {
       const { path } = readSchema.parse(args);
       return { path, content: await readSessionFile(currentSessionId(), path) };
@@ -58,7 +58,7 @@ export const sessionFilesTools: ToolDef[] = [
       "List every file in THIS session's own data directory — uploads and files you've written here (use " +
       "workspace_list for the code execution sandbox instead).",
     inputSchema: listSchema,
-    capability: null,
+    trust: "sandboxed",
     execute: async () => ({ files: await listSessionFiles(currentSessionId()) }),
   },
   {
@@ -68,7 +68,7 @@ export const sessionFilesTools: ToolDef[] = [
       "find again later. Use workspace_write for scratch files, render_artifact for a disposable preview. " +
       "Args: path (string), content (string), display (boolean, default false — also show it as a chat card now).",
     inputSchema: writeSchema,
-    capability: "session_files_write",
+    trust: "sandboxed",
     execute: async (args: unknown) => {
       const { path, content, display } = writeSchema.parse(args);
       const sessionId = currentSessionId();
@@ -86,7 +86,7 @@ export const sessionFilesTools: ToolDef[] = [
       "Delete a file in THIS session's own persistent files area (use workspace_delete for the code " +
       "execution sandbox instead). Args: path (string).",
     inputSchema: deleteSchema,
-    capability: "session_files_write",
+    trust: "sandboxed",
     execute: async (args: unknown) => {
       const { path } = deleteSchema.parse(args);
       await deleteSessionFile(currentSessionId(), path);
@@ -100,7 +100,7 @@ export const sessionFilesTools: ToolDef[] = [
       "run against it (e.g. an uploaded spreadsheet). Session copy stays in place. Args: path (string, in the " +
       "session's data dir), workspacePath (string, optional, defaults to the same relative path).",
     inputSchema: bridgeSchema,
-    capability: "workspace_exec",
+    trust: "sandboxed",
     execute: async (args: unknown) => {
       const { path, workspacePath } = bridgeSchema.parse(args);
       const dest = workspacePath ?? path;
@@ -116,7 +116,7 @@ export const sessionFilesTools: ToolDef[] = [
       "produced). Args: path (string, destination in the session's data dir), workspacePath (string, " +
       "optional, source in the workspace, defaults to the same relative path).",
     inputSchema: bridgeSchema,
-    capability: "session_files_write",
+    trust: "sandboxed",
     execute: async (args: unknown) => {
       const { path, workspacePath } = bridgeSchema.parse(args);
       const src = workspacePath ?? path;

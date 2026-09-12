@@ -1,6 +1,5 @@
 import { getSession } from "../db/sessions.ts";
 import { getSnapshot, appendEvent } from "../db/events.ts";
-import { recordCapabilityApproval } from "../db/approvals.ts";
 import { startRun } from "./startRun.ts";
 import { runToolAndRecordResult, type ToolDef, type PermissionCheck } from "./loop.ts";
 import { loadConfig } from "../config/load.ts";
@@ -10,7 +9,6 @@ import type { ApprovalRequestedEvent } from "@cortex/shared";
 export interface Decision {
   callId: string;
   approved: boolean;
-  scope: "once" | "session";
 }
 
 // Records the decision on the same durable event log a crash-mid-pause replays
@@ -43,12 +41,7 @@ export async function decideApproval(
       type: "approval.decided",
       callId: decision.callId,
       approved: decision.approved,
-      scope: decision.scope,
     });
-
-    if (decision.approved && decision.scope === "session") {
-      recordCapabilityApproval(sessionId, request.payload.capability);
-    }
 
     if (!decision.approved) {
       appendEvent(sessionId, {

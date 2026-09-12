@@ -9,8 +9,9 @@ import {
   type Schema,
 } from "ai";
 import { ZodError, type z } from "zod";
+import type { ToolTrust } from "@cortex/shared";
 import { appendEvent, deleteDeltaRange } from "../db/events.ts";
-import { setStatus } from "../db/sessions.ts";
+import { setStatus, getSession } from "../db/sessions.ts";
 import { buildMessages, HistoryExceedsContextError } from "./messages.ts";
 import { runWithSession, currentAbortSignal } from "./context.ts";
 import { loadConfig } from "../config/load.ts";
@@ -25,18 +26,35 @@ export interface ToolDef {
   // wrapper (MCP-sourced tools, whose servers declare raw JSON Schema, not
   // zod — see mcp/toolAdapter.ts). Both satisfy AI SDK's tool() signature.
   inputSchema: z.ZodTypeAny | Schema<unknown>;
-  // null = no real-world side effect (a pure read of public or the user's own data, or purely
-  // local/sandboxed computation) — safe in every mode, never gated. A string names a resource
-  // bucket that has one: approval-gated in ask mode, classifier-backstopped in dangerous mode.
-  capability: string | null;
+  // "sandboxed" = effects stay inside the session's own disposable sandbox (or app-local, session-
+  // scoped storage) — never gated, regardless of destination. "egress" = crosses the sandbox's
+  // network boundary with a real-world effect — classified per call on destination+payload (see
+  // permissions/tiers.ts). Vault-secret access isn't a third trust value here: it's gated once at
+  // skill-approval time (skills.dir_hash), independent of a tool's trust tier.
+  trust: ToolTrust;
+  // Only browser tools use this: the isolated throwaway browser is "sandboxed" (no login state,
+  // disposable), but the SAME tool becomes "egress" the moment the session's real, logged-in
+  // browser is active — resolved dynamically per call rather than as a fixed field, mirroring the
+  // real distinction (identity/consequence), not the tool name.
+  dynamicTrust?: (sessionId: string) => Promise<ToolTrust>;
+  // A CAPTCHA/2FA/login wall needs an actual human action, not a trust decision — always pauses
+  // regardless of trust tier or classifier result. Only browser_request_takeover sets this.
+  alwaysRequiresHuman?: boolean;
   execute: (args: unknown) => Promise<unknown>;
 }
 
 // Permission check seam; the default (always allow) exists only so loop mechanics
-// can be built/tested independently of the real classifier + capability pipeline.
+// can be built/tested independently of the real classifier + tier pipeline.
 export type PermissionCheck = (
   sessionId: string,
-  toolCall: { toolName: string; description: string; capability: string | null; args: unknown }
+  toolCall: {
+    toolName: string;
+    description: string;
+    trust: ToolTrust;
+    dynamicTrust?: (sessionId: string) => Promise<ToolTrust>;
+    alwaysRequiresHuman?: boolean;
+    args: unknown;
+  }
 ) => Promise<{ allowed: boolean; reason?: string }>;
 
 const defaultPermissionCheck: PermissionCheck = async () => ({ allowed: true });
@@ -248,7 +266,7 @@ export async function runLoop(sessionId: string, opts: RunLoopOptions): Promise<
       for await (const chunk of result.fullStream) {
         if (chunk.type === "text-delta") {
           text += chunk.text;
-          const deltaEvent = appendEvent(sessionId, { type: "assistant.delta", text: chunk.text });
+          const deltaEvent = appendEvent(sessionId, { type: "assistant.delta", ephemeral: true, text: chunk.text });
           firstDeltaSeq ??= deltaEvent.seq;
           lastDeltaSeq = deltaEvent.seq;
         } else if (chunk.type === "reasoning-delta") {
@@ -256,7 +274,7 @@ export async function runLoop(sessionId: string, opts: RunLoopOptions): Promise<
           // never gets replayed back into model context.
           reasoningStartedAt ??= Date.now();
           reasoning += chunk.text;
-          const deltaEvent = appendEvent(sessionId, { type: "assistant.reasoning_delta", text: chunk.text });
+          const deltaEvent = appendEvent(sessionId, { type: "assistant.reasoning_delta", ephemeral: true, text: chunk.text });
           firstDeltaSeq ??= deltaEvent.seq;
           lastDeltaSeq = deltaEvent.seq;
         } else if (chunk.type === "tool-call") {
@@ -272,7 +290,7 @@ export async function runLoop(sessionId: string, opts: RunLoopOptions): Promise<
               callId: chunk.toolCallId,
               toolName: chunk.toolName,
               args: chunk.input,
-              capability: toolsByName.get(chunk.toolName)?.capability ?? null,
+              trust: toolsByName.get(chunk.toolName)?.trust ?? "sandboxed",
             });
             appendEvent(sessionId, {
               type: "tool.result",
@@ -375,18 +393,21 @@ export async function runLoop(sessionId: string, opts: RunLoopOptions): Promise<
           continue;
         }
 
+        const effectiveTrust = def.dynamicTrust ? await def.dynamicTrust(sessionId) : def.trust;
+
         appendEvent(sessionId, {
           type: "tool.call",
           callId: call.toolCallId,
           toolName: call.toolName,
           args: call.input,
-          capability: def.capability,
+          trust: effectiveTrust,
         });
 
         const { allowed, reason } = await checkPermission(sessionId, {
           toolName: call.toolName,
           description: def.description,
-          capability: def.capability,
+          trust: effectiveTrust,
+          alwaysRequiresHuman: def.alwaysRequiresHuman,
           args: call.input,
         });
 
@@ -394,10 +415,10 @@ export async function runLoop(sessionId: string, opts: RunLoopOptions): Promise<
           appendEvent(sessionId, {
             type: "approval.requested",
             callId: call.toolCallId,
-            capability: def.capability ?? "unknown",
             toolName: call.toolName,
             args: call.input,
-            reason,
+            reason: reason ?? "This action needs your review before it runs.",
+            jobId: getSession(sessionId)?.jobId ?? undefined,
           });
 
           const dropped = toolCalls.slice(toolCalls.indexOf(call) + 1);

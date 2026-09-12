@@ -7,7 +7,6 @@ import { RealBrowserHelp } from "./RealBrowserHelp.tsx";
 import { Tooltip, TooltipTrigger, TooltipContent } from "./ui/tooltip.tsx";
 import { Settings2 } from "lucide-react";
 import { cn } from "../lib/cn.ts";
-import { MODES } from "../lib/modes.ts";
 
 interface ModelOption {
   id: string;
@@ -17,9 +16,9 @@ interface ModelOption {
   reasoningEffortOptions: string[];
 }
 
-// Mode/provider/model for THIS session. Editable only while IDLE/FINISHED,
+// Provider/model for THIS session. Editable only while IDLE/FINISHED,
 // matching db/sessions.ts's updateSessionSettings restriction — mid-run
-// changes would desync the model call from in-flight permission checks.
+// changes would desync the model call from in-flight checks.
 export function ChatControls({
   sessionId,
   session,
@@ -29,7 +28,6 @@ export function ChatControls({
   session: {
     id: string;
     status: string;
-    mode: string;
     provider: string;
     model: string;
     reasoningEffort: string | null;
@@ -53,7 +51,6 @@ export function ChatControls({
   // learns about session.status_changed) never picks up the change. Synced
   // from the prop only on session switch/reload (keyed on sessionId, not
   // `session` itself, which gets a new reference on every status change).
-  const [mode, setMode] = useState(session.mode);
   const [provider, setProvider] = useState(session.provider);
   const [model, setModel] = useState(session.model);
   const [reasoningEffort, setReasoningEffort] = useState(session.reasoningEffort);
@@ -74,7 +71,6 @@ export function ChatControls({
     // re-run (via the session.id dep) once the correct snapshot lands, or this
     // copies the old session's settings into local state and never corrects it.
     if (session.id !== sessionId) return;
-    setMode(session.mode);
     setProvider(session.provider);
     setModel(session.model);
     setReasoningEffort(session.reasoningEffort);
@@ -96,16 +92,6 @@ export function ChatControls({
       if (r.ok) setModels((await r.json()).models);
     });
   }, [provider]);
-
-  async function changeMode(next: string) {
-    setError("");
-    const res = await api.sessions[":id"].settings.$patch({
-      param: { id: sessionId },
-      json: { mode: next as "basic" | "ask" | "dangerous" },
-    });
-    if (res.ok) setMode((await res.json() as { mode: string }).mode);
-    else setError(await extractError(res, "failed to change mode"));
-  }
 
   // Switching provider/model clears any stale reasoning effort server-side (db/sessions.ts's
   // updateSessionSettings) — synced back here too so the picker doesn't keep showing a value
@@ -208,39 +194,20 @@ export function ChatControls({
             <Button variant="outline" size="sm" className="max-w-[65vw] gap-2 sm:max-w-none">
               <Settings2 className="h-3.5 w-3.5 shrink-0" />
               <span className="truncate text-xs font-normal">
-                {mode} · {model}
+                {model}
                 {realBrowserEnabled && " · real browser"}
                 {heartbeatEnabled && " · heartbeat"}
               </span>
             </Button>
           </PopoverTrigger>
         </TooltipTrigger>
-        <TooltipContent>Mode, provider, model & browser settings for this chat</TooltipContent>
+        <TooltipContent>Provider, model & browser settings for this chat</TooltipContent>
       </Tooltip>
 
       <PopoverContent>
         <div className="flex flex-col gap-4 text-xs">
           <section className="flex flex-col gap-2">
             <h3 className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Model</h3>
-            <div className="flex gap-1" title={editable ? "" : "Only changeable while idle or finished"}>
-              {MODES.map((m) => (
-                <button
-                  key={m.id}
-                  disabled={!editable}
-                  onClick={() => changeMode(m.id)}
-                  title={m.hint}
-                  className={cn(
-                    "rounded-md border px-2 py-1",
-                    mode === m.id
-                      ? "border-primary bg-primary/15 text-foreground"
-                      : "border-border text-muted-foreground",
-                    editable ? "hover:bg-muted" : "opacity-60"
-                  )}
-                >
-                  {m.label}
-                </button>
-              ))}
-            </div>
 
             <Select value={provider} disabled={!editable} onValueChange={changeProvider}>
               <SelectTrigger className="text-xs">

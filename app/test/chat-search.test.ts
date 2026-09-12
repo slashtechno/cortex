@@ -23,7 +23,7 @@ test("finds a session by a word in either a user or assistant message", () => {
 
 test("does not index structured events (tool calls, artifacts) — only message text", () => {
   const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4-flash" });
-  appendEvent(session.id, { type: "tool.call", callId: "c1", toolName: "workspace_exec", args: { command: "uniqueneedle123" }, capability: "workspace_exec" });
+  appendEvent(session.id, { type: "tool.call", callId: "c1", toolName: "workspace_exec", args: { command: "uniqueneedle123" }, trust: "sandboxed" });
   appendEvent(session.id, { type: "artifact", kind: "svg", content: "<svg>uniqueneedle123</svg>" });
 
   expect(searchChats("uniqueneedle123")).toEqual([]);

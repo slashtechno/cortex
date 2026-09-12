@@ -187,9 +187,12 @@ async function loadServerTools(entry: McpServerEntry): Promise<ToolDef[]> {
     client = await connectMcpServer({ url: entry.url, headers: await headersFor(entry) });
   }
   const tools = await listMcpTools(client);
-  // No per-tool readOnlyHint plumbing yet — defaultSafe is the whole fallback for now.
+  // No per-tool readOnlyHint plumbing yet — defaultSafe is the whole fallback for now. An MCP
+  // call is a real outbound call to a third-party server by definition, so the fallback is
+  // "egress" (classified per call), not "sandboxed" — defaultSafe is the explicit opt-out for a
+  // server the user has told Cortex is safe to trust unclassified.
   return mcpToolsToToolDefs(client, tools, {
-    capability: entry.defaultSafe ? null : `mcp:${entry.id}`,
+    trust: entry.defaultSafe ? "sandboxed" : "egress",
     namePrefix: entry.prefixToolNames ? entry.id : undefined,
   });
 }

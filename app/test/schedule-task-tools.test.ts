@@ -1,8 +1,8 @@
-// The agent's own surface over scheduled tasks: propose new (capability: null, mirrors
+// The agent's own surface over scheduled tasks: propose new (trust: "sandboxed", mirrors
 // propose_skill exactly — a proposal can't fire until a human approves it), propose an update to
-// an existing one (same review gate, mirrors re-proposing a skill name), and list (also null,
-// read-only). Approve/reject/deactivate/reactivate/permanent delete stay human-only, reached
-// through routes/scheduler.ts, never agent tools. Shared DB fixture (see app/test/setup.ts).
+// an existing one (same review gate, mirrors re-proposing a skill name), and list (also
+// sandboxed, read-only). Approve/reject/deactivate/reactivate/permanent delete stay human-only,
+// reached through routes/scheduler.ts, never agent tools. Shared DB fixture (see app/test/setup.ts).
 import { expect, test } from "bun:test";
 
 const { createSession } = await import("../src/db/sessions.ts");
@@ -12,18 +12,17 @@ const { getJob, deleteJob } = await import("../src/scheduler/jobs.ts");
 
 function tool(name: string) {
   const t = builtinTools().find((t) => t.name === name)!;
-  expect(t.capability).toBeNull();
+  expect(t.trust).toBe("sandboxed");
   return t;
 }
 
-test("propose_scheduled_task lands 'proposed' at the calling session's mode, list_scheduled_tasks sees it", async () => {
-  const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4-flash", mode: "ask" });
+test("propose_scheduled_task lands 'proposed', list_scheduled_tasks sees it", async () => {
+  const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4-flash" });
 
   const created = (await runWithSession(session.id, () =>
     tool("propose_scheduled_task").execute({ name: "agent-job", cron: "0 8 * * *", goal: "do the thing" })
-  )) as { id: string; status: string; mode: string };
+  )) as { id: string; status: string };
   expect(created.status).toBe("proposed");
-  expect(created.mode).toBe("ask");
   expect(getJob(created.id)?.status).toBe("proposed");
 
   const listed = (await runWithSession(session.id, () => tool("list_scheduled_tasks").execute({}))) as {
@@ -55,7 +54,7 @@ test("the agent has no tool that approves, rejects, deactivates, reactivates, or
 });
 
 test("propose_job_update flips an approved task back to 'proposed' and only changes given fields", async () => {
-  const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4-flash", mode: "ask" });
+  const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4-flash" });
   const created = (await runWithSession(session.id, () =>
     tool("propose_scheduled_task").execute({ name: "agent-update-target", cron: "0 8 * * *", goal: "original goal" })
   )) as { id: string };

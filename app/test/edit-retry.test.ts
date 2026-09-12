@@ -96,8 +96,8 @@ test("truncateEventsAfter drops everything past the anchor, including its FTS ro
 test("deleteDeltaRange removes only assistant.delta rows in range, leaving the message intact", () => {
   const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4-flash" });
   appendEvent(session.id, { type: "user.message", text: "go" });
-  const d1 = appendEvent(session.id, { type: "assistant.delta", text: "Hel" });
-  const d2 = appendEvent(session.id, { type: "assistant.delta", text: "lo" });
+  const d1 = appendEvent(session.id, { type: "assistant.delta", ephemeral: true, text: "Hel" });
+  const d2 = appendEvent(session.id, { type: "assistant.delta", ephemeral: true, text: "lo" });
   const message = appendEvent(session.id, { type: "assistant.message", text: "Hello" });
 
   deleteDeltaRange(session.id, d1.seq, d2.seq);
@@ -110,8 +110,8 @@ test("deleteDeltaRange removes only assistant.delta rows in range, leaving the m
 test("deleteDeltaRange also removes assistant.reasoning_delta rows in range, leaving assistant.reasoning intact", () => {
   const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4-flash" });
   appendEvent(session.id, { type: "user.message", text: "go" });
-  const d1 = appendEvent(session.id, { type: "assistant.reasoning_delta", text: "let me " });
-  const d2 = appendEvent(session.id, { type: "assistant.reasoning_delta", text: "think" });
+  const d1 = appendEvent(session.id, { type: "assistant.reasoning_delta", ephemeral: true, text: "let me " });
+  const d2 = appendEvent(session.id, { type: "assistant.reasoning_delta", ephemeral: true, text: "think" });
   const reasoning = appendEvent(session.id, { type: "assistant.reasoning", text: "let me think" });
 
   deleteDeltaRange(session.id, d1.seq, d2.seq);
@@ -126,11 +126,11 @@ test("deleteDeltaRange also removes assistant.reasoning_delta rows in range, lea
 
 test("backfillEventCleanup removes stale deltas from non-RUNNING sessions but leaves RUNNING ones alone", async () => {
   const idle = createSession({ provider: "ollama-cloud", model: "deepseek-v4-flash" });
-  appendEvent(idle.id, { type: "assistant.delta", text: "stale" });
+  appendEvent(idle.id, { type: "assistant.delta", ephemeral: true, text: "stale" });
 
   const running = createSession({ provider: "ollama-cloud", model: "deepseek-v4-flash" });
   db.query("UPDATE sessions SET status = 'RUNNING' WHERE id = ?").run(running.id);
-  appendEvent(running.id, { type: "assistant.delta", text: "in flight" });
+  appendEvent(running.id, { type: "assistant.delta", ephemeral: true, text: "in flight" });
 
   backfillEventCleanup();
 

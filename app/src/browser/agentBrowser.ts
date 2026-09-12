@@ -4,7 +4,7 @@
 // the session has real-browser mode on:
 //   - real (--cdp <url>): attaches over CDP to a Chromium-based browser the
 //     user launched with remote debugging enabled on the host. Explicit
-//     per-session opt-in, always risk-checked (permissions/modes.ts) — it
+//     per-session opt-in, always risk-checked (permissions/tiers.ts) — it
 //     reaches the user's own logged-in browser, so every action is
 //     effectively the user's own action.
 //   - isolated (no --cdp): agent-browser launches and drives its own

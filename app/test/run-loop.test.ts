@@ -34,7 +34,7 @@ test(
           name: "multiply",
           description: "Multiply two numbers",
           inputSchema: z.object({ a: z.number(), b: z.number() }),
-          capability: null,
+          trust: "sandboxed",
           execute: async (args: any) => {
             executed = true;
             return { result: args.a * args.b };
@@ -63,14 +63,14 @@ test(
           name: "send_email",
           description: "Send an email",
           inputSchema: z.object({ to: z.string(), body: z.string() }),
-          capability: "email_send",
+          trust: "egress",
           execute: async () => {
             executed = true;
             return { sent: true };
           },
         },
       ],
-      checkPermission: async (_sid, call) => ({ allowed: call.capability === null }),
+      checkPermission: async (_sid, call) => ({ allowed: call.trust === "sandboxed" }),
     });
     expect(getSession(s.id)!.status).toBe("WAITING_FOR_CONFIRMATION");
     expect(executed).toBe(false);
@@ -115,7 +115,7 @@ test(
           name: "lookup",
           description: "Look up a fact about a country by name",
           inputSchema: z.object({ country: z.string() }),
-          capability: null,
+          trust: "sandboxed",
           execute: async (args: any) => ({ capital: args.country === "france" ? "Paris" : "Tokyo" }),
         },
       ],
@@ -153,7 +153,7 @@ test(
           name: "lookup",
           description: "Look up a fact about a country by name",
           inputSchema: z.object({ country: z.string() }),
-          capability: "lookup_gated",
+          trust: "egress",
           execute: async (args: any) => {
             executed.push(args.country);
             return { capital: "some-capital" };
