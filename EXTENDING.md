@@ -25,7 +25,7 @@ export const TOOLS = [
     name: "my_tool",
     description: "One-liner for the agent's tool list. Args: arg (string): meaning.",
     inputSchema: z.object({ arg: z.string() }),
-    capability: null, // null = safe, always available; a string = gated bucket in ask mode
+    trust: "sandboxed", // "sandboxed" = effects stay inside this session's own sandbox, never gated; "egress" = crosses the sandbox's network boundary, classified per call
     execute: async ({ arg }) => {
       // ...
     },
@@ -33,9 +33,9 @@ export const TOOLS = [
 ];
 ```
 
-`name`, `description`, `inputSchema`, `capability`, `execute` are all required on every tool — `capability` isn't optional, it must be explicitly `null` (safe) or a bucket name string (gated).
+`name`, `description`, `inputSchema`, `trust`, `execute` are all required on every tool — `trust` isn't optional, it must be explicitly `"sandboxed"` or `"egress"`.
 
-`null` means **no real-world side effect** — a pure read of public or the user's own data, or purely local/sandboxed computation — not "doesn't happen to touch the network." A tool that fetches weather for a city or reads the user's own calendar feed is `null` even though both call out to an external URL: nothing changes as a result, and no data leaves toward anywhere but back into the agent's context. A tool that delivers an email or posts data somewhere is a real write and needs a bucket (e.g. `"network"`), even if the destination is the user's own inbox.
+`"sandboxed"` means the tool's effects stay inside the session's own disposable sandbox (or app-local, session-scoped storage) — not "doesn't happen to touch the network." A tool that fetches weather for a city or reads the user's own calendar feed is `"sandboxed"` even though both call out to an external URL: nothing changes as a result, and no data leaves toward anywhere but back into the agent's context. A tool that delivers an email or posts data somewhere crosses the sandbox's network boundary with a real-world effect and is `"egress"` — classified on destination+payload before it runs, even if the destination is the user's own inbox.
 
 Fetch secrets at call time, never at module load:
 
@@ -81,7 +81,7 @@ Use this when [trigger]. Explain any nuance the tool descriptions alone don't co
 
 ## Skills vs. MCP servers
 
-These are two separate extension mechanisms — don't blur them. A **skill** is locally-authored TypeScript that goes through propose → review → hash-pinned approve (`app/src/skills/`); it's for logic that lives in this repo. An **MCP server** is a remote connector configured through the registry (`app/src/mcp/registry.ts`, `oauth.ts`, `config.toml` + Vault, the `/mcp` UI) — `mcpToolsToToolDefs` already turns its tools into `ToolDef`s natively, with OAuth (including PKCE + dynamic client registration, for servers that support it) or a static Vault-secret header as the two auth modes. A skill that just wraps `connectMcpServer` for some remote server is not a supported pattern — it duplicates what the registry does, gets a weaker capability model (one bucket for every tool the server exposes, versus MCP's own gating), and gives the skill-review flow a whole new mixed-trust case ("is this proposal really just local code, or does it reach out to a third party?") that it wasn't designed to catch.
+These are two separate extension mechanisms — don't blur them. A **skill** is locally-authored TypeScript that goes through propose → review → hash-pinned approve (`app/src/skills/`); it's for logic that lives in this repo. An **MCP server** is a remote connector configured through the registry (`app/src/mcp/registry.ts`, `oauth.ts`, `config.toml` + Vault, the `/mcp` UI) — `mcpToolsToToolDefs` already turns its tools into `ToolDef`s natively, with OAuth (including PKCE + dynamic client registration, for servers that support it) or a static Vault-secret header as the two auth modes. A skill that just wraps `connectMcpServer` for some remote server is not a supported pattern — it duplicates what the registry does, gets a weaker trust model (one fixed tier for every tool the server exposes, versus MCP's own per-server gating), and gives the skill-review flow a whole new mixed-trust case ("is this proposal really just local code, or does it reach out to a third party?") that it wasn't designed to catch.
 
 ## Complete example — tool-only
 
@@ -98,7 +98,7 @@ export const TOOLS = [
     name: "greet",
     description: "Greet someone. Args: name (string).",
     inputSchema: z.object({ name: z.string() }),
-    capability: null,
+    trust: "sandboxed",
     execute: async ({ name }) => `Hello, ${name}!`,
   },
 ];

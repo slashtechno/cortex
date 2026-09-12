@@ -20,7 +20,7 @@ const { loadSkill } = await import("../src/skills/registry.ts");
 const MINIMAL_INDEX_TS = `
 import { z } from "zod";
 export const TOOLS = [
-  { name: "noop", description: "does nothing", inputSchema: z.object({}), capability: null, execute: async () => ({}) },
+  { name: "noop", description: "does nothing", inputSchema: z.object({}), trust: "sandboxed", execute: async () => ({}) },
 ];
 `.trim();
 
@@ -119,7 +119,7 @@ test("editDeactivatedSkill rejects an edit that breaks a tool's inputSchema, bef
 
   const brokenSchema = `
 export const TOOLS = [
-  { name: "noop", description: "does nothing", inputSchema: { type: "object" }, capability: null, execute: async () => ({}) },
+  { name: "noop", description: "does nothing", inputSchema: { type: "object" }, trust: "sandboxed", execute: async () => ({}) },
 ];
 `.trim();
   await expect(editDeactivatedSkill("crud-edit-broken-schema", { "index.ts": brokenSchema })).rejects.toThrow(

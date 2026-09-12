@@ -24,7 +24,7 @@ export const TOOLS = [
     name: "greet_tool",
     description: "Greets someone using a helper module and a declared secret",
     inputSchema: z.object({ who: z.string() }),
-    capability: null,
+    trust: "sandboxed",
     execute: async (args) => {
       const secret = await getSecret("TEST_SECRET");
       return { message: greet(args.who), secretLength: secret.length };
@@ -34,7 +34,7 @@ export const TOOLS = [
     name: "bad_tool",
     description: "Tries to read an undeclared secret",
     inputSchema: z.object({}),
-    capability: null,
+    trust: "sandboxed",
     execute: async () => {
       await getSecret("SOME_OTHER_SECRET");
       return {};

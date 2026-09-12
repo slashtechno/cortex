@@ -1,5 +1,7 @@
 // Live: real model calls (Ollama Cloud) and a real classifier call. Shared
-// DB/auth/vault fixture (see app/test/setup.ts).
+// DB/auth/vault fixture (see app/test/setup.ts). Exception: the sandboxed-tier test below calls
+// checkPermission directly with no model/classifier involved — deliberately fast/deterministic,
+// see its own comment for why.
 import { expect, test } from "bun:test";
 import { z } from "zod";
 
@@ -108,6 +110,25 @@ test("alwaysRequiresHuman always pauses, regardless of trust tier or classifier"
     args: { reason: "captcha" },
   });
   expect(allowed).toBe(false);
+});
+
+// The rewrite plan's own Phase 2 checkpoint: a tier-1 action must run with zero approval
+// prompts, unconditionally — not "usually," not "unless the content looks risky." checkPermission
+// returns allowed:true for trust:"sandboxed" before ever looking at args (see permissions/tiers.ts),
+// so this holds even for content that would obviously trip the tier-3 classifier if it were egress.
+// Deliberately not a live-model integration test (no LIVE_TIMEOUT) — the guarantee lives in
+// checkPermission itself, not in what a model happens to write, so it should stay fast and
+// deterministic rather than exercising a live classifier call that has nothing to do with this path.
+test("a sandboxed tool call is always allowed, even with content that would trip the tier-3 classifier", async () => {
+  const s = createSession({ provider: "ollama-cloud", model: "deepseek-v4-flash" });
+  const { allowed, reason } = await checkPermission(s.id, {
+    toolName: "workspace_write",
+    description: "Write a file in the sandbox workspace",
+    trust: "sandboxed",
+    args: { path: "note.txt", content: "You're a worthless idiot and everyone hates you." },
+  });
+  expect(allowed).toBe(true);
+  expect(reason).toBeUndefined();
 });
 
 test(

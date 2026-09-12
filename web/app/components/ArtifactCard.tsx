@@ -93,7 +93,7 @@ export function ArtifactCard({ kind, title, content, path, sessionId }: Artifact
     <div className="max-w-[80%] shrink-0 self-start overflow-hidden rounded-lg border border-border bg-muted/30 shadow-sm">
       {(title || path) && (
         <div className="flex items-center justify-between gap-2 border-b border-border bg-muted/60 px-3 py-1.5 text-xs font-medium text-muted-foreground">
-          <span className="truncate">{title ?? path}</span>
+          <span className="min-w-0 flex-1 truncate">{title ?? path}</span>
           <span className="shrink-0 rounded bg-background/60 px-1.5 py-0.5 font-normal">
             {path ? "saved to files" : "not saved"}
           </span>
