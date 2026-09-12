@@ -51,6 +51,17 @@ export async function assembleTools(): Promise<AssembledTools> {
   return { tools: [...builtinTools(), ...skillTools, ...mcpTools], mcpErrors };
 }
 
+// Every route that needs a tool list to resume/decide a run (chat's message/approval routes,
+// the scheduler's batch-approval route) wants the same "assemble, or empty on failure" shape —
+// a broken skill/MCP server must never block deciding a pending approval.
+export async function currentTools(): Promise<ToolDef[]> {
+  try {
+    return (await assembleTools()).tools;
+  } catch {
+    return [];
+  }
+}
+
 export interface ToolDescription {
   name: string;
   description: string;

@@ -12,9 +12,12 @@ import {
   deleteDeactivatedJob,
 } from "../scheduler/jobs.ts";
 import { triggerJob } from "../scheduler/tick.ts";
-import { assembleTools } from "../tools/index.ts";
+import { assembleTools, currentTools } from "../tools/index.ts";
 import { checkPermission } from "../permissions/tiers.ts";
 import { jsonBody } from "./validate.ts";
+import { listSessions } from "../db/sessions.ts";
+import { getSnapshot } from "../db/events.ts";
+import { decideApproval } from "../run/resume.ts";
 
 const createJobSchema = z.object({
   name: z.string(),
@@ -32,6 +35,20 @@ const updateJobSchema = z.object({
   provider: z.string().nullable().optional(),
   model: z.string().nullable().optional(),
 });
+
+const batchDecideSchema = z.object({ approved: z.boolean() });
+
+// The latest approval.requested event in a session's snapshot — same lookup chat.tsx's
+// pendingApproval does client-side, done here server-side so the batch-approval endpoints
+// below don't need to ship every session's full event log to the browser just to find one event.
+function latestPendingApproval(sessionId: string) {
+  const events = getSnapshot(sessionId);
+  for (let i = events.length - 1; i >= 0; i--) {
+    const payload = events[i]!.payload;
+    if (payload.type === "approval.requested") return payload;
+  }
+  return null;
+}
 
 // Chained (not `x.get(...)` statements) — Hono's RPC client only infers
 // types for routes registered in one continuous expression like this.
@@ -113,4 +130,50 @@ export const schedulerRoutes = new Hono()
     } catch (err) {
       return c.json({ error: err instanceof Error ? err.message : String(err) }, 400);
     }
+  })
+  // Every session belonging to this job that's currently paused for approval, one entry per
+  // pending approval.requested event — lets the sidebar's job group show a single reviewable
+  // list instead of the user opening N chats one at a time.
+  .get("/jobs/:id/approvals", (c) => {
+    const jobId = c.req.param("id");
+    const sessions = listSessions().filter((s) => s.jobId === jobId && s.status === "WAITING_FOR_CONFIRMATION");
+    const approvals = sessions
+      .map((s) => {
+        const approval = latestPendingApproval(s.id);
+        if (!approval) return null;
+        return {
+          sessionId: s.id,
+          sessionTitle: s.title,
+          callId: approval.callId,
+          toolName: approval.toolName,
+          args: approval.args,
+          reason: approval.reason,
+          alwaysRequiresHuman: approval.alwaysRequiresHuman ?? false,
+        };
+      })
+      .filter((a): a is NonNullable<typeof a> => a !== null);
+    return c.json(approvals);
+  })
+  // Applies the same decision to every currently-pending approval for this job in one call —
+  // each session still resolves through the ordinary decideApproval() path (own callId, own
+  // approval.decided event), just fired for all of them instead of one at a time. An
+  // alwaysRequiresHuman approval (e.g. a browser takeover) is skipped here regardless of what the
+  // caller asked for — it needs a human actually driving that session, not a bulk yes/no, and the
+  // client-side "excluded from bulk decisions" framing in BatchApprovalDialog is only true if the
+  // server enforces the same exclusion.
+  .post("/jobs/:id/approvals/decide", jsonBody(batchDecideSchema), async (c) => {
+    const jobId = c.req.param("id");
+    const { approved } = c.req.valid("json");
+    const sessions = listSessions().filter((s) => s.jobId === jobId && s.status === "WAITING_FOR_CONFIRMATION");
+    const tools = await currentTools();
+    let decided = 0;
+    for (const s of sessions) {
+      const approval = latestPendingApproval(s.id);
+      if (!approval || approval.alwaysRequiresHuman) continue;
+      decided++;
+      decideApproval(s.id, { callId: approval.callId, approved }, { tools, checkPermission }).catch((err) =>
+        console.error("batch resume error:", err)
+      );
+    }
+    return c.json({ decided }, 202);
   });

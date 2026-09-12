@@ -5,6 +5,7 @@ import { StatusDot } from "./StatusBadge.tsx";
 import { Button } from "./ui/button.tsx";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "./ui/dialog.tsx";
 import { ConfirmDialog } from "./ConfirmDialog.tsx";
+import { BatchApprovalDialog } from "./BatchApprovalDialog.tsx";
 import { cn } from "../lib/cn.ts";
 import { Plus, X, Pencil, Trash2 } from "lucide-react";
 import { Input } from "./ui/input.tsx";
@@ -94,6 +95,7 @@ function JobGroupRow({
   onSelect,
   onRename,
   onDelete,
+  onReview,
 }: {
   title: string;
   sessions: SessionSummary[];
@@ -101,6 +103,7 @@ function JobGroupRow({
   onSelect: (s: SessionSummary) => void;
   onRename: (s: SessionSummary) => void;
   onDelete: (s: SessionSummary) => void;
+  onReview: () => void;
 }) {
   const pendingCount = sessions.filter((s) => s.status === "WAITING_FOR_CONFIRMATION").length;
   const containsActive = sessions.some((s) => s.id === activeSessionId);
@@ -109,9 +112,18 @@ function JobGroupRow({
       <summary className="flex cursor-pointer select-none items-center gap-2 rounded-lg px-2 py-1.5 text-sm hover:bg-muted">
         <span className="min-w-0 flex-1 truncate">{title}</span>
         {pendingCount > 0 ? (
-          <span className="shrink-0 whitespace-nowrap rounded-full bg-warning/20 px-1.5 py-0.5 text-xs font-medium text-warning">
-            {pendingCount} pending
-          </span>
+          <button
+            // Bulk-review entry point for this job's paused runs — stopPropagation so it opens
+            // the dialog instead of also toggling the <details> disclosure underneath it.
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              onReview();
+            }}
+            className="shrink-0 whitespace-nowrap rounded-full bg-warning/20 px-1.5 py-0.5 text-xs font-medium text-warning hover:bg-warning/30"
+          >
+            {pendingCount} pending — review
+          </button>
         ) : (
           <span className="shrink-0 whitespace-nowrap text-xs text-muted-foreground">{sessions.length} runs</span>
         )}
@@ -149,6 +161,7 @@ export function ChatList({
   const [renameTarget, setRenameTarget] = useState<SessionSummary | null>(null);
   const [renameDraft, setRenameDraft] = useState("");
   const [deleteTarget, setDeleteTarget] = useState<SessionSummary | null>(null);
+  const [reviewTarget, setReviewTarget] = useState<{ jobId: string; title: string } | null>(null);
   const navigate = useNavigate();
 
   async function refresh() {
@@ -240,6 +253,7 @@ export function ChatList({
             onSelect={selectSession}
             onRename={startRename}
             onDelete={setDeleteTarget}
+            onReview={() => setReviewTarget({ jobId: r.jobId, title: r.title })}
           />
         ) : (
           <SessionRow
@@ -313,6 +327,16 @@ export function ChatList({
         onConfirm={confirmDelete}
         onCancel={() => setDeleteTarget(null)}
       />
+
+      {reviewTarget && (
+        <BatchApprovalDialog
+          jobId={reviewTarget.jobId}
+          jobTitle={reviewTarget.title}
+          open={!!reviewTarget}
+          onOpenChange={(v) => !v && setReviewTarget(null)}
+          onDecided={refresh}
+        />
+      )}
     </>
   );
 }

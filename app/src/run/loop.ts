@@ -419,6 +419,7 @@ export async function runLoop(sessionId: string, opts: RunLoopOptions): Promise<
             args: call.input,
             reason: reason ?? "This action needs your review before it runs.",
             jobId: getSession(sessionId)?.jobId ?? undefined,
+            alwaysRequiresHuman: def.alwaysRequiresHuman,
           });
 
           const dropped = toolCalls.slice(toolCalls.indexOf(call) + 1);

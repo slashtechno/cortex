@@ -21,7 +21,7 @@ import { startRun } from "../run/startRun.ts";
 import { decideApproval } from "../run/resume.ts";
 import { requestStop } from "../run/abort.ts";
 import { checkPermission } from "../permissions/tiers.ts";
-import { assembleTools } from "../tools/index.ts";
+import { currentTools } from "../tools/index.ts";
 import { loadConfig, requireDefaultModel } from "../config/load.ts";
 import { saveUpload, listPending, removePending, popPending, classify, mimeTypeFor } from "../attachments/attachments.ts";
 import { supportsVision } from "../models/discovery.ts";
@@ -61,14 +61,6 @@ function defaultingJsonBody<T extends z.ZodTypeAny>(
     c.req.addValidatedData("json", value as {});
     await next();
   };
-}
-
-async function currentTools() {
-  try {
-    return (await assembleTools()).tools;
-  } catch {
-    return [];
-  }
 }
 
 // Chained (not `x.get(...)` statements) — Hono's RPC client only infers

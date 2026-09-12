@@ -118,8 +118,9 @@ export const ToolResultEvent = base("tool.result", {
   isError: z.boolean().default(false),
 });
 
-// Only ever raised for an "egress" tool the classifier flagged — sandboxed tools never produce
-// this event at all (see app/src/permissions/tiers.ts's checkPermission).
+// Raised either for an "egress" tool call the classifier flagged, or for a tool marked
+// alwaysRequiresHuman regardless of trust tier (see app/src/permissions/tiers.ts's
+// checkPermission) — a plain sandboxed tool never produces this event otherwise.
 export const ApprovalRequestedEvent = base("approval.requested", {
   callId: z.string(),
   toolName: z.string(),
@@ -128,6 +129,10 @@ export const ApprovalRequestedEvent = base("approval.requested", {
   // Groups this approval with sibling approvals from the same scheduled job run, so the UI can
   // batch-approve N pending calls from one recurring job instead of showing N separate cards.
   jobId: z.string().optional(),
+  // Carried straight from the ToolDef, not re-derived — batch-approve UIs use this (not a
+  // hardcoded tool name) to exclude an approval that needs a human physically driving the
+  // session (e.g. a browser takeover) from a bulk "approve all"/"deny all" decision.
+  alwaysRequiresHuman: z.boolean().optional(),
 });
 export type ApprovalRequestedEvent = z.infer<typeof ApprovalRequestedEvent>;
 
