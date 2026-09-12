@@ -1,6 +1,7 @@
 import { useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { Check, CornerUpLeft, Loader2, Pencil, RotateCcw, X } from "lucide-react";
 import { cn } from "../lib/cn.ts";
 import { ArtifactCard, type ArtifactData } from "./ArtifactCard.tsx";
 
@@ -89,7 +90,7 @@ function RetryButton({ targetSeq, onRetry }: { targetSeq: number; onRetry: (seq:
       onClick={() => onRetry(targetSeq)}
       className="opacity-0 transition-opacity group-hover:opacity-100 text-muted-foreground hover:text-foreground"
     >
-      ↻
+      <RotateCcw className="size-3.5" />
     </button>
   );
 }
@@ -103,8 +104,15 @@ export function ToolCallBubble({ toolName, args, result, isError, status, retryT
       )}
     >
       <details className="flex-1">
-        <summary className="cursor-pointer select-none break-all font-mono text-muted-foreground">
-          {status === "running" ? "⋯" : isError ? "✗" : "✓"} {toolName}
+        <summary className="flex items-center gap-1 cursor-pointer select-none break-all font-mono text-muted-foreground">
+          {status === "running" ? (
+            <Loader2 className="size-3 animate-spin" />
+          ) : isError ? (
+            <X className="size-3" />
+          ) : (
+            <Check className="size-3" />
+          )}
+          {toolName}
           {formatValue(args) && <span className="ml-1 font-normal opacity-70">{formatValue(args).slice(0, 80)}</span>}
         </summary>
         <div className="mt-1 space-y-1">
@@ -216,8 +224,8 @@ export function MessageBubble(b: Bubble & { sessionId: string }) {
         )}
       >
         {interrupted && (
-          <div className="mb-1 text-[11px] font-medium uppercase tracking-wide opacity-70">
-            ↩ sent mid-run
+          <div className="mb-1 flex items-center gap-1 text-[11px] font-medium uppercase tracking-wide opacity-70">
+            <CornerUpLeft className="size-3" /> sent mid-run
           </div>
         )}
         {/* react-markdown never renders raw HTML from the source text (no
@@ -255,7 +263,7 @@ export function MessageBubble(b: Bubble & { sessionId: string }) {
           onClick={() => setDrafting(true)}
           className="opacity-0 transition-opacity group-hover:opacity-100 text-muted-foreground hover:text-foreground"
         >
-          ✎
+          <Pencil className="size-3.5" />
         </button>
       )}
       {role === "assistant" && retryTargetSeq != null && onRetry && (

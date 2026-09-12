@@ -13,7 +13,7 @@ import { Composer } from "../components/Composer.tsx";
 import { ApprovalCard } from "../components/ApprovalCard.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { SimpleTooltip } from "../components/ui/tooltip.tsx";
-import { Settings2, Eye, FolderOpen } from "lucide-react";
+import { Settings2, Eye, FolderOpen, X } from "lucide-react";
 import { cn } from "../lib/cn.ts";
 
 const API_URL = import.meta.env.VITE_API_URL ?? "";
@@ -403,7 +403,7 @@ export default function Chat() {
                       onClick={() => removeAttachment(a.id)}
                       className="text-muted-foreground hover:text-foreground"
                     >
-                      ×
+                      <X className="size-3.5" />
                     </button>
                   </span>
                 ))}

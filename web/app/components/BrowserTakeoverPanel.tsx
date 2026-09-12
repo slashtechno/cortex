@@ -6,6 +6,7 @@
 // works for both browser modes (real or this session's isolated Chromium),
 // since browserModeFor decides which one server-side.
 import { useEffect, useRef, useState } from "react";
+import { Lock } from "lucide-react";
 import { cn } from "../lib/cn.ts";
 
 const API_URL = import.meta.env.VITE_API_URL ?? "";
@@ -104,14 +105,16 @@ export function BrowserTakeoverPanel({ sessionId, interactive }: { sessionId: st
 
   return (
     <div className="mb-3 flex flex-col gap-2 rounded-md border border-border p-3">
-      <div className="text-sm text-muted-foreground">
+      <div className="flex items-center gap-1.5 text-sm text-muted-foreground">
         {status === "connecting" && "Connecting to the browser…"}
         {status === "live" && !interactive && "View only — the agent is actively driving this browser right now."}
-        {status === "live" &&
-          interactive &&
-          (focused
-            ? "🔒 Keyboard captured — typing goes to the page. Press Esc to release."
-            : "Click into the page below to click/type into it.")}
+        {status === "live" && interactive && focused && (
+          <>
+            <Lock className="size-3.5 shrink-0" />
+            Keyboard captured — typing goes to the page. Press Esc to release.
+          </>
+        )}
+        {status === "live" && interactive && !focused && "Click into the page below to click/type into it."}
         {status === "error" && (errorMessage ?? "Live view disconnected.")}
       </div>
       {frameUrl && (
