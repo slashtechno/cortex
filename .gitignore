@@ -4,6 +4,9 @@
 # Data (state, memory, vault)
 data/
 
+# Cutover/restore backups (tar of data/, contains the encrypted vault + real session history)
+backups/
+
 # Node/Bun
 node_modules/
 web/build/

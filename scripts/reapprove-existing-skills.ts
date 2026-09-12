@@ -6,11 +6,12 @@
 // matching `skills` table row — the case for every pre-rewrite install — needs one of these before
 // loadAllApprovedSkills() will ever pick it up.
 //
-// Distinct from skills/defaults.ts's DEFAULT_APPROVED_SKILLS: that list is for skills Cortex
-// itself ships and vouches for on every install. This script is for skills a *specific* install
-// already had approved under the old schema — re-approving them here is standing in for a human
-// re-clicking approve on content they already reviewed once, not a new trust decision, and does
-// NOT apply to newly agent-proposed skills, which still go through the ordinary review flow.
+// Distinct from skills/defaults.ts's BUILTIN_SKILLS: that list is for skills Cortex ships the
+// actual source for in git and stages as a pending proposal at boot — still requires a human to
+// click approve, never auto-approved. This script is for skills a *specific* install already had
+// approved under the old schema — re-approving them here is standing in for a human re-clicking
+// approve on content they already reviewed once, not a new trust decision, and does NOT apply to
+// newly agent-proposed skills, which still go through the ordinary review flow.
 //
 // Usage: bun run scripts/reapprove-existing-skills.ts
 import { readdir } from "node:fs/promises";

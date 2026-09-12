@@ -1,54 +1,45 @@
-// Skills Cortex itself ships and vouches for — pre-approved on first boot, never routed through
-// the human propose→approve flow an agent-authored skill goes through. Reserved for genuinely
-// reusable backbone capability (per the user's own framing: "if it's something that is a backbone
-// of a variety of skills, consider shipping it built-in"), not a general escape hatch — anything
-// an agent proposes still requires a human to click approve, same as always.
+// Skills Cortex ships the actual source for (tracked in git, under app/builtin-skills/ — NOT the
+// gitignored data/skills/ every other skill lives in), reserved for genuinely reusable capability
+// several people would want as an opt-in toggle rather than something they author themselves (per
+// the user's own framing: calendar reading and self-email delivery, both things "many people want
+// their agents to have," both things some people will skip in favor of an MCP server instead).
 //
-// Still full skills (not core TypeScript tools) precisely so they keep using the ordinary
-// REQUIRES.secrets/getSecret() machinery — that mechanism is scoped to skill code via
-// AsyncLocalStorage (see skills/context.ts), and there's no reason to open a second, parallel path
-// for secret access just to let a tool live in app/src/tools/ instead of data/skills/.
-export const DEFAULT_APPROVED_SKILLS = ["deliver_email_to_self"];
+// This does NOT auto-approve anything. A previous version of this file matched a skill by NAME
+// against whatever happened to be sitting in the install's own data/skills/ directory and approved
+// it sight-unseen at every boot — since that directory is gitignored and never shipped, the actual
+// trust boundary reduced to "a directory happened to have this name," not "Cortex reviewed this
+// code." Fixed: the source now ships in git (reviewable, versioned, diffable), and boot only
+// stages it as a PENDING PROPOSAL — a human still has to open /skills and click approve, exactly
+// the same review a skill an agent authored would get. Nothing here ever runs unapproved.
+export const BUILTIN_SKILLS = ["deliver_email_to_self", "ics_calendar"];
 
-import { join } from "node:path";
-import { stat } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
+import { join, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
 import { db } from "../db/client.ts";
-import { hashDirectory } from "./hash.ts";
-import { importSkillModule } from "./registry.ts";
-import { dataPath } from "../config/paths.ts";
+import { proposeSkill } from "./propose.ts";
 
-const ACTIVE_DIR = dataPath("CORTEX_SKILLS_ACTIVE_DIR", "skills");
+// This file's own location anchors the tracked source regardless of CORTEX_SKILLS_*_DIR (which
+// point at a per-install data directory, not at this repo's own source tree) or of the process's
+// cwd — same REPO_ROOT-anchoring trick config/paths.ts and db/migrate.ts already use.
+const BUILTIN_SOURCE_DIR = join(dirname(fileURLToPath(import.meta.url)), "../../builtin-skills");
 
 // Called once at boot (see index.ts). Idempotent: a name already present in `skills` (in any
-// status — approved, deactivated, or even proposed if the user is mid-edit) is left alone, since
-// by then it's the user's skill to manage, not Cortex's to silently re-seed over.
-export async function seedDefaultSkills(): Promise<void> {
-  for (const name of DEFAULT_APPROVED_SKILLS) {
-    const dir = join(ACTIVE_DIR, name);
-    const exists = await stat(dir).then(
-      () => true,
-      () => false
-    );
-    if (!exists) continue; // shipped skill missing from this install's data/skills — nothing to seed
-
+// status — proposed, approved, or deactivated) is left alone, since by then it's the user's own
+// skill to manage, not Cortex's to silently re-stage over. A name whose row already exists on an
+// install from before this file's rewrite (auto-approved under the old mechanism) simply keeps
+// that approval — this doesn't retroactively revoke anything, it only changes how a NEW proposal
+// gets created going forward.
+export async function seedBuiltinSkillProposals(): Promise<void> {
+  for (const name of BUILTIN_SKILLS) {
     const row = db.query<{ name: string }, [string]>("SELECT name FROM skills WHERE name = ?").get(name);
     if (row) continue;
 
-    // Read REQUIRES straight from the module — same source approveSkill trusts — so a shipped
-    // skill that declares real secrets (IMAP_USER/IMAP_PASS) doesn't get seeded with an empty
-    // required_secrets list that would make its own getSecret() calls refuse at runtime.
-    const [dirHash, mod] = await Promise.all([hashDirectory(dir), importSkillModule(dir)]);
-    const now = new Date().toISOString();
-    db.query(
-      `INSERT INTO skills (name, status, dir_hash, required_secrets, optional_secrets, proposed_at, approved_at)
-       VALUES (?, 'approved', ?, ?, ?, ?, ?)`
-    ).run(
-      name,
-      dirHash,
-      JSON.stringify(mod.REQUIRES?.secrets ?? []),
-      JSON.stringify(mod.REQUIRES?.optionalSecrets ?? []),
-      now,
-      now
-    );
+    const dir = join(BUILTIN_SOURCE_DIR, name);
+    const [indexTs, skillMd] = await Promise.all([
+      readFile(join(dir, "index.ts"), "utf-8"),
+      readFile(join(dir, "SKILL.md"), "utf-8"),
+    ]);
+    await proposeSkill(name, { "index.ts": indexTs, "SKILL.md": skillMd });
   }
 }

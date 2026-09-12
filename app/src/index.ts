@@ -19,7 +19,7 @@ import { assembleTools } from "./tools/index.ts";
 import { checkPermission } from "./permissions/tiers.ts";
 import { startSchedulerTick, stopSchedulerTick } from "./scheduler/tick.ts";
 import { startHeartbeat, stopHeartbeat } from "./scheduler/heartbeat.ts";
-import { seedDefaultSkills } from "./skills/defaults.ts";
+import { seedBuiltinSkillProposals } from "./skills/defaults.ts";
 import { startEgressProxy } from "./sandbox/egressProxy.ts";
 import { reconcileSandboxesOnBoot } from "./sandbox/manager.ts";
 
@@ -48,7 +48,7 @@ if (deltasDeleted || ftsOrphansDeleted) {
   );
 }
 
-await seedDefaultSkills();
+await seedBuiltinSkillProposals();
 
 // The sandbox's only route to the network (see sandbox/egressProxy.ts) — must be listening
 // before any session's first workspace_exec call, or that sandbox's egress has nowhere to go.
