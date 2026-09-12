@@ -11,6 +11,7 @@ import { Input } from "../components/ui/input.tsx";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../components/ui/select.tsx";
 import { Separator } from "../components/ui/separator.tsx";
 import { SecretField } from "../components/SecretField.tsx";
+import { WarningBanner } from "../components/WarningBanner.tsx";
 
 export default function Settings() {
   return (
@@ -769,14 +770,14 @@ function TotpSection() {
       error={error}
     >
       {recoveryCodes && (
-        <div className="mb-3 rounded-md border border-warning/40 bg-warning/10 p-3 text-xs text-warning">
+        <WarningBanner className="mb-3">
           Save these recovery codes now — shown once:
           <div className="mt-1 grid grid-cols-2 gap-1 font-mono text-sm text-foreground">
             {recoveryCodes.map((c) => (
               <span key={c}>{c}</span>
             ))}
           </div>
-        </div>
+        </WarningBanner>
       )}
 
       {!enabled && !setup && (

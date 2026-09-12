@@ -83,14 +83,16 @@ export async function truncateEventsAfter(
   await Promise.all(relPaths.map((relPath) => deleteSessionFile(sessionId, relPath)));
 }
 
-// assistant.delta rows exist only so a reconnecting SSE client (routes/sse.ts) can replay an
-// in-flight stream — buildMessages() never reads them back once the turn's assistant.message
-// has landed. Deleted eagerly, turn by turn, rather than left to accumulate — they were 91% of
-// all event rows in a live DB despite being pure streaming artifacts.
+// assistant.delta/assistant.reasoning_delta rows exist only so a reconnecting SSE client
+// (routes/sse.ts) can replay an in-flight stream — buildMessages() never reads them back once
+// the turn's assistant.message/assistant.reasoning has landed. Deleted eagerly, turn by turn,
+// rather than left to accumulate — assistant.delta alone was 91% of all event rows in a live DB
+// despite being a pure streaming artifact.
 export function deleteDeltaRange(sessionId: string, fromSeq: number, toSeq: number): void {
   if (fromSeq > toSeq) return; // no deltas this turn (e.g. reasoning-only or tool-only turn)
   db.query(
-    "DELETE FROM events WHERE session_id = ? AND seq BETWEEN ? AND ? AND type = 'assistant.delta'"
+    "DELETE FROM events WHERE session_id = ? AND seq BETWEEN ? AND ? " +
+      "AND type IN ('assistant.delta', 'assistant.reasoning_delta')"
   ).run(sessionId, fromSeq, toSeq);
 }
 

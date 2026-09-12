@@ -3,14 +3,8 @@ import { useNavigate } from "react-router";
 import { api } from "../lib/api.ts";
 import { StatusBadge } from "./StatusBadge.tsx";
 import { Button } from "./ui/button.tsx";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "./ui/dialog.tsx";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "./ui/dialog.tsx";
+import { ConfirmDialog } from "./ConfirmDialog.tsx";
 import { cn } from "../lib/cn.ts";
 import { Plus, X, Pencil, Trash2 } from "lucide-react";
 import { Input } from "./ui/input.tsx";
@@ -22,23 +16,47 @@ interface SessionSummary {
   updatedAt: string;
 }
 
+// Rename/delete icon buttons, shared by SessionRow's hover (desktop) and always-visible (touch)
+// variants below — previously duplicated verbatim except for which wrapper span showed them.
+function RowActions({ onRename, onDelete, hoverStyled }: { onRename: () => void; onDelete: () => void; hoverStyled: boolean }) {
+  return (
+    <>
+      <button
+        onClick={onRename}
+        className={cn("rounded p-1", hoverStyled && "hover:bg-background hover:text-foreground")}
+        title="Rename"
+      >
+        <Pencil className="size-3.5" />
+      </button>
+      <button onClick={onDelete} className={cn("rounded p-1 text-destructive", hoverStyled && "hover:bg-background")} title="Delete">
+        <Trash2 className="size-3.5" />
+      </button>
+    </>
+  );
+}
+
 function SessionRow({
   s,
   active,
   onSelect,
   onRename,
   onDelete,
+  indent,
 }: {
   s: SessionSummary;
   active: boolean;
   onSelect: () => void;
   onRename: () => void;
   onDelete: () => void;
+  // True for a row rendered inside a collapsed-job group (see GroupedPendingRow) — indented so
+  // it reads as a member of the group rather than a sibling top-level chat.
+  indent?: boolean;
 }) {
   return (
     <div
       className={cn(
-        "group flex items-center justify-between rounded-lg border-l-2 border-transparent px-2 py-1.5 text-sm transition-colors hover:bg-muted",
+        "group flex items-center justify-between rounded-lg border-l-2 border-transparent py-1.5 text-sm transition-colors hover:bg-muted",
+        indent ? "pl-5 pr-2" : "px-2",
         active && "border-l-primary bg-muted"
       )}
     >
@@ -50,23 +68,59 @@ function SessionRow({
       {/* Icon-only and actually removed from layout (not just opacity-0) when hidden, so an idle
           row's title gets the full row width instead of always reserving space for these two. */}
       <span className="ml-1 hidden shrink-0 gap-0.5 text-muted-foreground sm:group-hover:flex">
-        <button onClick={onRename} className="rounded p-1 hover:bg-background hover:text-foreground" title="Rename">
-          <Pencil className="size-3.5" />
-        </button>
-        <button onClick={onDelete} className="rounded p-1 text-destructive hover:bg-background" title="Delete">
-          <Trash2 className="size-3.5" />
-        </button>
+        <RowActions onRename={onRename} onDelete={onDelete} hoverStyled />
       </span>
       {/* Touch has no hover — same actions, always visible below sm. */}
       <span className="ml-1 flex shrink-0 gap-0.5 text-muted-foreground sm:hidden">
-        <button onClick={onRename} className="rounded p-1" title="Rename">
-          <Pencil className="size-3.5" />
-        </button>
-        <button onClick={onDelete} className="rounded p-1 text-destructive" title="Delete">
-          <Trash2 className="size-3.5" />
-        </button>
+        <RowActions onRename={onRename} onDelete={onDelete} hoverStyled={false} />
       </span>
     </div>
+  );
+}
+
+// A recurring job that keeps false-flagging on the same gate leaves one same-titled
+// WAITING_FOR_CONFIRMATION session per run, unbounded — the concrete clutter this collapses.
+// Collapsed by default (native <details>, same idiom as ToolCallBubble/ReasoningBubble in
+// MessageBubble.tsx) rather than hidden entirely: every stuck session is still one click away,
+// nothing gets silently dropped from the list.
+function GroupedPendingRow({
+  title,
+  sessions,
+  activeSessionId,
+  onSelect,
+  onRename,
+  onDelete,
+}: {
+  title: string;
+  sessions: SessionSummary[];
+  activeSessionId: string | null;
+  onSelect: (s: SessionSummary) => void;
+  onRename: (s: SessionSummary) => void;
+  onDelete: (s: SessionSummary) => void;
+}) {
+  const containsActive = sessions.some((s) => s.id === activeSessionId);
+  return (
+    <details className="rounded-lg" open={containsActive}>
+      <summary className="flex cursor-pointer select-none items-center gap-2 rounded-lg px-2 py-1.5 text-sm hover:bg-muted">
+        <span className="truncate">{title}</span>
+        <span className="rounded-full bg-warning/20 px-1.5 py-0.5 text-xs font-medium text-warning">
+          {sessions.length} waiting for approval
+        </span>
+      </summary>
+      <div className="flex flex-col gap-0.5">
+        {sessions.map((s) => (
+          <SessionRow
+            key={s.id}
+            s={s}
+            indent
+            active={s.id === activeSessionId}
+            onSelect={() => onSelect(s)}
+            onRename={() => onRename(s)}
+            onDelete={() => onDelete(s)}
+          />
+        ))}
+      </div>
+    </details>
   );
 }
 
@@ -122,22 +176,68 @@ export function ChatList({
     if (wasActive) navigate("/");
   }
 
+  // Needs-a-decision sessions bubble to the top regardless of recency — a scheduled job that
+  // paused for approval three days ago is more actionable than an idle chat from an hour ago,
+  // and burying it mid-list by recency alone is what makes a growing pile of them feel like
+  // clutter instead of a clear to-do.
+  const pending = sessions.filter((s) => s.status === "WAITING_FOR_CONFIRMATION");
+  const rest = sessions.filter((s) => s.status !== "WAITING_FOR_CONFIRMATION");
+  const pendingCount = pending.length;
+
+  // Same-titled pending sessions are almost always the same recurring job failing the same way
+  // on every run — collapse those into one group row (GroupedPendingRow) instead of N flat rows.
+  // A lone pending session (no other session sharing its title) stays a normal row; grouping a
+  // single item would just be an extra click for no decluttering benefit.
+  const pendingByTitle = new Map<string, SessionSummary[]>();
+  for (const s of pending) {
+    const key = s.title ?? s.id;
+    (pendingByTitle.get(key) ?? pendingByTitle.set(key, []).get(key)!).push(s);
+  }
+
+  const selectSession = (s: SessionSummary) => {
+    setOpen(false);
+    navigate(`/?session=${s.id}`);
+  };
+  const startRename = (s: SessionSummary) => {
+    setRenameTarget(s);
+    setRenameDraft(s.title ?? "");
+  };
+
   const list = (
     <>
       {sessions.length === 0 && <p className="p-2 text-sm text-muted-foreground">No chats yet.</p>}
-      {sessions.map((s) => (
+      {pendingCount > 0 && (
+        <p className="px-2 pb-1 text-xs font-medium text-warning">{pendingCount} awaiting your approval</p>
+      )}
+      {[...pendingByTitle.entries()].map(([title, group]) =>
+        group.length > 1 ? (
+          <GroupedPendingRow
+            key={title}
+            title={title}
+            sessions={group}
+            activeSessionId={activeSessionId}
+            onSelect={selectSession}
+            onRename={startRename}
+            onDelete={setDeleteTarget}
+          />
+        ) : (
+          <SessionRow
+            key={group[0]!.id}
+            s={group[0]!}
+            active={group[0]!.id === activeSessionId}
+            onSelect={() => selectSession(group[0]!)}
+            onRename={() => startRename(group[0]!)}
+            onDelete={() => setDeleteTarget(group[0]!)}
+          />
+        )
+      )}
+      {rest.map((s) => (
         <SessionRow
           key={s.id}
           s={s}
           active={s.id === activeSessionId}
-          onSelect={() => {
-            setOpen(false);
-            navigate(`/?session=${s.id}`);
-          }}
-          onRename={() => {
-            setRenameTarget(s);
-            setRenameDraft(s.title ?? "");
-          }}
+          onSelect={() => selectSession(s)}
+          onRename={() => startRename(s)}
           onDelete={() => setDeleteTarget(s)}
         />
       ))}
@@ -194,24 +294,14 @@ export function ChatList({
         </DialogContent>
       </Dialog>
 
-      <Dialog open={!!deleteTarget} onOpenChange={(v) => !v && setDeleteTarget(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Delete chat</DialogTitle>
-            <DialogDescription>
-              Delete "{deleteTarget?.title ?? "this chat"}"? This can't be undone.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setDeleteTarget(null)}>
-              Cancel
-            </Button>
-            <Button variant="destructive" onClick={confirmDelete}>
-              Delete
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmDialog
+        open={!!deleteTarget}
+        title="Delete chat"
+        description={`Delete "${deleteTarget?.title ?? "this chat"}"? This can't be undone.`}
+        confirmLabel="Delete"
+        onConfirm={confirmDelete}
+        onCancel={() => setDeleteTarget(null)}
+      />
     </>
   );
 }

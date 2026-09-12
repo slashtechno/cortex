@@ -95,6 +95,8 @@ export default function Chat() {
     const toolIndexByCallId = new Map<string, number>();
     let pendingDelta = "";
     let pendingDeltaSeq: number | undefined;
+    let pendingReasoning = "";
+    let pendingReasoningSeq: number | undefined;
     let filesRefreshKey = 0;
     // seq of the most recent user.message seen so far — every bubble pushed after it belongs to
     // that turn and retries against it, the same way edit works on any past user message, not
@@ -108,10 +110,20 @@ export default function Chat() {
       pendingDelta = "";
       pendingDeltaSeq = undefined;
     };
+    // Reasoning is its own bubble (see MessageBubble.tsx), flushed at the same turn boundaries
+    // as flushDelta — a stray in-progress trace (e.g. the run was aborted before its final
+    // assistant.reasoning event landed) still renders instead of silently vanishing.
+    const flushReasoning = (fallbackSeq: number) => {
+      if (!pendingReasoning) return;
+      out.push({ role: "reasoning", text: pendingReasoning, streaming: true, seq: pendingReasoningSeq ?? fallbackSeq });
+      pendingReasoning = "";
+      pendingReasoningSeq = undefined;
+    };
     for (const event of events) {
       const p = event.payload;
       if (p.type === "user.message") {
         flushDelta(event.seq);
+        flushReasoning(event.seq);
         currentTurnAnchorSeq = event.seq;
         out.push({
           role: "user",
@@ -120,10 +132,27 @@ export default function Chat() {
           seq: event.seq,
           editable: canEditOrRetry,
           onEdit: editMessage,
+          interrupted: p.interrupted as boolean | undefined,
         });
       } else if (p.type === "assistant.delta") {
         pendingDeltaSeq ??= event.seq;
         pendingDelta += p.text as string;
+      } else if (p.type === "assistant.reasoning_delta") {
+        pendingReasoningSeq ??= event.seq;
+        pendingReasoning += p.text as string;
+      } else if (p.type === "assistant.reasoning") {
+        // elapsedMs is computed server-side once, from real wall-clock timing, and stored on
+        // this durable event — not re-derived from assistant.reasoning_delta timestamps, which
+        // are gone by the time a reload replays this event (see shared/src/events.ts).
+        const elapsedMs = p.elapsedMs as number | undefined;
+        out.push({
+          role: "reasoning",
+          text: p.text as string,
+          seq: pendingReasoningSeq ?? event.seq,
+          elapsedSeconds: elapsedMs !== undefined ? elapsedMs / 1000 : undefined,
+        });
+        pendingReasoning = "";
+        pendingReasoningSeq = undefined;
       } else if (p.type === "assistant.message") {
         pendingDelta = "";
         pendingDeltaSeq = undefined;
@@ -136,6 +165,7 @@ export default function Chat() {
         });
       } else if (p.type === "tool.call") {
         flushDelta(event.seq);
+        flushReasoning(event.seq);
         toolIndexByCallId.set(p.callId as string, out.length);
         out.push({
           role: "tool",
@@ -157,6 +187,7 @@ export default function Chat() {
       } else if (p.type === "artifact") {
         filesRefreshKey++;
         flushDelta(event.seq);
+        flushReasoning(event.seq);
         out.push({
           role: "artifact",
           kind: p.kind as ArtifactBubble["kind"],
@@ -168,6 +199,7 @@ export default function Chat() {
       }
     }
     flushDelta(events[events.length - 1]?.seq ?? 0);
+    flushReasoning(events[events.length - 1]?.seq ?? 0);
 
     return { bubbles: out, filesRefreshKey };
   }, [events, canEditOrRetry, sessionId]);

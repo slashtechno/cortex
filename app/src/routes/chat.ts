@@ -238,7 +238,12 @@ export const chatRoutes = new Hono()
       return c.json({ error: "session is awaiting approval; resolve it before sending a new message" }, 409);
     }
 
-    appendEvent(id, { type: "user.message", text: messageText, attachments: attachments.length ? attachments : undefined });
+    appendEvent(id, {
+      type: "user.message",
+      text: messageText,
+      attachments: attachments.length ? attachments : undefined,
+      interrupted: session.status === "RUNNING" ? true : undefined,
+    });
     // An attachment-only send needs something other than an empty string to
     // title the session — filenames are the only signal available.
     const titleSeed = messageText.trim() || attachments.map((a) => a.filename).join(", ");

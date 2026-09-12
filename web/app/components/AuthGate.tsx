@@ -5,6 +5,7 @@ import { Input } from "./ui/input.tsx";
 import { Checkbox } from "./ui/checkbox.tsx";
 import { Card, CardContent, CardHeader, CardTitle } from "./ui/card.tsx";
 import { Nav } from "./Nav.tsx";
+import { WarningBanner } from "./WarningBanner.tsx";
 
 type Status = "checking" | "authed" | "anon";
 
@@ -85,10 +86,10 @@ function LoginForm({ onSuccess }: { onSuccess: () => void }) {
         </CardHeader>
         <CardContent>
           {generatedPassword && (
-            <div className="mb-4 rounded-md border border-warning/40 bg-warning/10 p-3 text-xs text-warning">
+            <WarningBanner className="mb-4">
               First boot — generated password:
               <div className="mt-1 select-all font-mono text-sm text-foreground">{generatedPassword}</div>
-            </div>
+            </WarningBanner>
           )}
           <form onSubmit={submit} className="flex flex-col gap-3">
             <Input

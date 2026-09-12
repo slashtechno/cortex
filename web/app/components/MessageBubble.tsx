@@ -42,13 +42,27 @@ export interface MessageBubbleData extends BubbleBase {
   // Only meaningful for role: "user" — whether the session's status allows editing right now.
   editable?: boolean;
   onEdit?: (seq: number, text: string) => void;
+  // Only meaningful for role: "user" — this message landed while the session was already
+  // RUNNING, i.e. it steered an in-flight turn instead of starting a fresh one.
+  interrupted?: boolean;
 }
 
 export interface ArtifactBubble extends ArtifactData, BubbleBase {
   role: "artifact";
 }
 
-export type Bubble = MessageBubbleData | ToolBubble | ArtifactBubble;
+// The model's reasoning/thinking trace for one turn. Rendered as its own bubble (not a field on
+// the assistant message bubble it precedes) so the streaming/collapse lifecycle — "Thinking…"
+// while live, "Thought for Ns" once done — stays independent of whatever text or tool calls
+// follow it, the same way a tool-call bubble is independent of the message around it.
+export interface ReasoningBubbleData extends BubbleBase {
+  role: "reasoning";
+  text: string;
+  streaming?: boolean;
+  elapsedSeconds?: number;
+}
+
+export type Bubble = MessageBubbleData | ToolBubble | ArtifactBubble | ReasoningBubbleData;
 
 function formatValue(v: unknown): string {
   if (v === undefined) return "";
@@ -111,10 +125,34 @@ export function ToolCallBubble({ toolName, args, result, isError, status, retryT
   );
 }
 
+// Collapsed by default once finished (native <details>, same idiom as ToolCallBubble) — a
+// reasoning trace can run long and most of the time the reader only wants to know the agent
+// thought before acting, not re-read the trace. Held open while still streaming so it reads as
+// "live thinking," matching the collapsible-and-labeled pattern used by Claude/ChatGPT/Devin.
+export function ReasoningBubble({ text, streaming, elapsedSeconds }: ReasoningBubbleData) {
+  const label = streaming
+    ? "Thinking…"
+    : `Thought for ${Math.max(1, Math.round(elapsedSeconds ?? 0))}s`;
+  return (
+    <details
+      className="max-w-[80%] self-start rounded-xl border border-border/60 bg-muted/30 px-3 py-2 text-xs text-muted-foreground"
+      open={streaming}
+    >
+      <summary className={cn("cursor-pointer select-none font-medium", streaming && "animate-pulse")}>
+        {label}
+      </summary>
+      <div className="mt-1.5 max-h-60 overflow-auto whitespace-pre-wrap border-t border-border/40 pt-1.5 font-mono text-[11px] leading-relaxed">
+        {text}
+      </div>
+    </details>
+  );
+}
+
 export function MessageBubble(b: Bubble & { sessionId: string }) {
   if (b.role === "tool") return <ToolCallBubble {...b} />;
   if (b.role === "artifact") return <ArtifactCard {...b} />;
-  const { role, text, streaming, attachments, sessionId, seq, editable, onEdit, retryTargetSeq, onRetry } = b;
+  if (b.role === "reasoning") return <ReasoningBubble {...b} />;
+  const { role, text, streaming, attachments, sessionId, seq, editable, onEdit, retryTargetSeq, onRetry, interrupted } = b;
   const [drafting, setDrafting] = useState(false);
   const [draft, setDraft] = useState(text);
 
@@ -177,6 +215,11 @@ export function MessageBubble(b: Bubble & { sessionId: string }) {
           streaming && "opacity-70"
         )}
       >
+        {interrupted && (
+          <div className="mb-1 text-[11px] font-medium uppercase tracking-wide opacity-70">
+            ↩ sent mid-run
+          </div>
+        )}
         {/* react-markdown never renders raw HTML from the source text (no
             rehype-raw plugin) — model/user text can't inject markup this way,
             only markdown syntax renders as its corresponding element. */}

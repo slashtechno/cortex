@@ -52,6 +52,10 @@ export const UserMessageEvent = base("user.message", {
   // Optional: absent on every user.message recorded before this field
   // existed, and on messages sent with no attachment.
   attachments: z.array(AttachmentMeta).optional(),
+  // True when this message was appended while the session was already RUNNING — i.e. it
+  // steered an in-flight turn rather than starting a fresh one. Absent (not false) on every
+  // message that started a run and on every message recorded before this field existed.
+  interrupted: z.boolean().optional(),
 });
 
 export const AssistantDeltaEvent = base("assistant.delta", {
@@ -60,6 +64,30 @@ export const AssistantDeltaEvent = base("assistant.delta", {
 
 export const AssistantMessageEvent = base("assistant.message", {
   text: z.string(),
+});
+
+// Streaming counterpart to assistant.reasoning, mirroring assistant.delta/assistant.message's
+// split — deleted once the turn's assistant.reasoning event lands (see db/events.ts's
+// deleteDeltaRange), kept only so a reconnecting SSE client can replay an in-flight trace.
+export const AssistantReasoningDeltaEvent = base("assistant.reasoning_delta", {
+  text: z.string(),
+});
+
+// The model's reasoning/thinking trace for one turn, durable like assistant.message — but never
+// replayed back into model context by buildMessages (run/messages.ts falls through to `default`
+// for any type it doesn't explicitly handle): round-tripping reasoning verbatim is provider-
+// specific (e.g. Anthropic requires an exact encrypted signature) and Cortex is provider-agnostic,
+// so this is display-only, sent to the model fresh each turn rather than replayed.
+//
+// elapsedMs is computed once, server-side, from real wall-clock timing (see run/loop.ts) and
+// stored directly on this durable event — NOT re-derived client-side from assistant.reasoning_delta
+// timestamps, since those rows are deleted once the turn lands (see db/events.ts's
+// deleteDeltaRange). Re-deriving it from deltas would make the UI show a different "thought for
+// Ns" live (deltas still present) vs. after a reload (deltas gone) — the exact live/reload
+// disagreement this event log's design exists to rule out.
+export const AssistantReasoningEvent = base("assistant.reasoning", {
+  text: z.string(),
+  elapsedMs: z.number().optional(),
 });
 
 export const ToolCallEvent = base("tool.call", {
@@ -147,6 +175,8 @@ export const EventPayload = z.discriminatedUnion("type", [
   UserMessageEvent,
   AssistantDeltaEvent,
   AssistantMessageEvent,
+  AssistantReasoningDeltaEvent,
+  AssistantReasoningEvent,
   ToolCallEvent,
   ToolResultEvent,
   ApprovalRequestedEvent,

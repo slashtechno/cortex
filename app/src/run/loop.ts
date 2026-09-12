@@ -235,6 +235,8 @@ export async function runLoop(sessionId: string, opts: RunLoopOptions): Promise<
       });
 
       let text = "";
+      let reasoning = "";
+      let reasoningStartedAt: number | undefined;
       let finishReason: FinishReason | undefined;
       let firstDeltaSeq: number | undefined;
       let lastDeltaSeq: number | undefined;
@@ -247,6 +249,14 @@ export async function runLoop(sessionId: string, opts: RunLoopOptions): Promise<
         if (chunk.type === "text-delta") {
           text += chunk.text;
           const deltaEvent = appendEvent(sessionId, { type: "assistant.delta", text: chunk.text });
+          firstDeltaSeq ??= deltaEvent.seq;
+          lastDeltaSeq = deltaEvent.seq;
+        } else if (chunk.type === "reasoning-delta") {
+          // Display-only — see shared/src/events.ts's AssistantReasoningEvent for why this
+          // never gets replayed back into model context.
+          reasoningStartedAt ??= Date.now();
+          reasoning += chunk.text;
+          const deltaEvent = appendEvent(sessionId, { type: "assistant.reasoning_delta", text: chunk.text });
           firstDeltaSeq ??= deltaEvent.seq;
           lastDeltaSeq = deltaEvent.seq;
         } else if (chunk.type === "tool-call") {
@@ -287,13 +297,21 @@ export async function runLoop(sessionId: string, opts: RunLoopOptions): Promise<
         return;
       }
 
-      // buildMessages() never replays assistant.delta once the turn's assistant.message has
-      // landed (see messages.ts) — safe to drop immediately rather than let them accumulate.
+      // buildMessages() never replays assistant.delta/assistant.reasoning_delta once the turn's
+      // assistant.message/assistant.reasoning has landed (see messages.ts) — safe to drop
+      // immediately rather than let them accumulate.
+      if (reasoning) {
+        appendEvent(sessionId, {
+          type: "assistant.reasoning",
+          text: reasoning,
+          elapsedMs: reasoningStartedAt !== undefined ? Date.now() - reasoningStartedAt : undefined,
+        });
+      }
       if (text) {
         appendEvent(sessionId, { type: "assistant.message", text });
-        if (firstDeltaSeq !== undefined && lastDeltaSeq !== undefined) {
-          deleteDeltaRange(sessionId, firstDeltaSeq, lastDeltaSeq);
-        }
+      }
+      if (firstDeltaSeq !== undefined && lastDeltaSeq !== undefined) {
+        deleteDeltaRange(sessionId, firstDeltaSeq, lastDeltaSeq);
       }
 
       if (toolCalls.length === 0) {

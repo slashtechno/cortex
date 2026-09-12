@@ -215,14 +215,15 @@ export function updateSessionSettings(
   return getSession(sessionId)!;
 }
 
-// One-time cleanup for rows that predate two fixes: dead assistant.delta rows in sessions that
-// aren't currently RUNNING (skip RUNNING to avoid racing an in-flight stream's own per-turn
-// cleanup in run/loop.ts), and events_fts rows orphaned by the deleteSession bug fixed alongside
-// this. Idempotent — a no-op once both are clean. Called once at boot (see index.ts).
+// One-time cleanup for rows that predate two fixes: dead assistant.delta/assistant.reasoning_delta
+// rows in sessions that aren't currently RUNNING (skip RUNNING to avoid racing an in-flight
+// stream's own per-turn cleanup in run/loop.ts), and events_fts rows orphaned by the
+// deleteSession bug fixed alongside this. Idempotent — a no-op once both are clean. Called once
+// at boot (see index.ts).
 export function backfillEventCleanup(): { deltasDeleted: number; ftsOrphansDeleted: number } {
   const deltas = db
     .query(
-      `DELETE FROM events WHERE type = 'assistant.delta'
+      `DELETE FROM events WHERE type IN ('assistant.delta', 'assistant.reasoning_delta')
        AND session_id IN (SELECT id FROM sessions WHERE status != 'RUNNING')`
     )
     .run();

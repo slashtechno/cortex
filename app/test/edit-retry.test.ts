@@ -107,6 +107,23 @@ test("deleteDeltaRange removes only assistant.delta rows in range, leaving the m
   expect(remaining.find((e) => e.seq === message.seq)?.payload).toMatchObject({ type: "assistant.message", text: "Hello" });
 });
 
+test("deleteDeltaRange also removes assistant.reasoning_delta rows in range, leaving assistant.reasoning intact", () => {
+  const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4-flash" });
+  appendEvent(session.id, { type: "user.message", text: "go" });
+  const d1 = appendEvent(session.id, { type: "assistant.reasoning_delta", text: "let me " });
+  const d2 = appendEvent(session.id, { type: "assistant.reasoning_delta", text: "think" });
+  const reasoning = appendEvent(session.id, { type: "assistant.reasoning", text: "let me think" });
+
+  deleteDeltaRange(session.id, d1.seq, d2.seq);
+
+  const remaining = getSnapshot(session.id);
+  expect(remaining.some((e) => e.payload.type === "assistant.reasoning_delta")).toBe(false);
+  expect(remaining.find((e) => e.seq === reasoning.seq)?.payload).toMatchObject({
+    type: "assistant.reasoning",
+    text: "let me think",
+  });
+});
+
 test("backfillEventCleanup removes stale deltas from non-RUNNING sessions but leaves RUNNING ones alone", async () => {
   const idle = createSession({ provider: "ollama-cloud", model: "deepseek-v4-flash" });
   appendEvent(idle.id, { type: "assistant.delta", text: "stale" });
@@ -212,5 +229,36 @@ test("backfillEventCleanup removes stale deltas from non-RUNNING sessions but le
       body: JSON.stringify({}),
     });
     expect(res.status).toBe(400);
+  });
+
+  test("route: a message sent while RUNNING is recorded as steering, not a fresh run", async () => {
+    const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4-flash" });
+    db.query("UPDATE sessions SET status = 'RUNNING' WHERE id = ?").run(session.id);
+
+    const res = await authedFetch(`/api/sessions/${session.id}/messages`, {
+      method: "POST",
+      body: JSON.stringify({ text: "actually, do X instead" }),
+    });
+    expect(res.status).toBe(202);
+    expect(await res.json()).toMatchObject({ queued: true });
+
+    const remaining = getSnapshot(session.id);
+    const userMessages = remaining.filter((e) => e.payload.type === "user.message");
+    expect(userMessages).toHaveLength(1);
+    expect(userMessages[0]!.payload).toMatchObject({ interrupted: true });
+  });
+
+  test("route: a message sent while IDLE is not marked as steering", async () => {
+    const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4-flash" });
+
+    const res = await authedFetch(`/api/sessions/${session.id}/messages`, {
+      method: "POST",
+      body: JSON.stringify({ text: "hello" }),
+    });
+    expect(res.status).toBe(202);
+
+    const remaining = getSnapshot(session.id);
+    const userMessages = remaining.filter((e) => e.payload.type === "user.message");
+    expect(userMessages[0]!.payload).not.toHaveProperty("interrupted");
   });
 }
