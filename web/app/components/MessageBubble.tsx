@@ -3,6 +3,7 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { Check, CornerUpLeft, Loader2, Pencil, RotateCcw, X } from "lucide-react";
 import { cn } from "../lib/cn.ts";
+import { formatValue } from "../lib/formatValue.ts";
 import { ArtifactCard, type ArtifactData } from "./ArtifactCard.tsx";
 
 const API_URL = import.meta.env.VITE_API_URL ?? "";
@@ -64,16 +65,6 @@ export interface ReasoningBubbleData extends BubbleBase {
 }
 
 export type Bubble = MessageBubbleData | ToolBubble | ArtifactBubble | ReasoningBubbleData;
-
-function formatValue(v: unknown): string {
-  if (v === undefined) return "";
-  if (typeof v === "string") return v;
-  try {
-    return JSON.stringify(v, null, 2);
-  } catch {
-    return String(v);
-  }
-}
 
 // Every tool call/result gets its own bubble — CHECKLIST.md's "every tool
 // call's result is visible, not just the last one" requirement. Collapsed
