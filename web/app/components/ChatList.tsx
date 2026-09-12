@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import { api } from "../lib/api.ts";
-import { StatusBadge } from "./StatusBadge.tsx";
+import { StatusDot } from "./StatusBadge.tsx";
 import { Button } from "./ui/button.tsx";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "./ui/dialog.tsx";
 import { ConfirmDialog } from "./ConfirmDialog.tsx";
@@ -62,9 +62,11 @@ function SessionRow({
       )}
     >
       <button onClick={onSelect} className="flex min-w-0 flex-1 items-center gap-2 text-left">
-        <span className="truncate">{s.title ?? new Date(s.updatedAt).toLocaleString()}</span>
-        {/* FINISHED is the common case — only flag statuses worth flagging. */}
-        {s.status !== "FINISHED" && <StatusBadge status={s.status} />}
+        {/* FINISHED is the common case — only flag statuses worth flagging. A dot rather than a
+            text pill so a verbose status (WAITING_FOR_CONFIRMATION) never eats into the title's
+            width — the title is what identifies the row, the dot is a secondary signal. */}
+        {s.status !== "FINISHED" && <StatusDot status={s.status} />}
+        <span className="min-w-0 flex-1 truncate">{s.title ?? new Date(s.updatedAt).toLocaleString()}</span>
       </button>
       {/* Icon-only and actually removed from layout (not just opacity-0) when hidden, so an idle
           row's title gets the full row width instead of always reserving space for these two. */}
@@ -105,13 +107,13 @@ function JobGroupRow({
   return (
     <details className="rounded-lg" open={containsActive || pendingCount > 0}>
       <summary className="flex cursor-pointer select-none items-center gap-2 rounded-lg px-2 py-1.5 text-sm hover:bg-muted">
-        <span className="truncate">{title}</span>
+        <span className="min-w-0 flex-1 truncate">{title}</span>
         {pendingCount > 0 ? (
-          <span className="rounded-full bg-warning/20 px-1.5 py-0.5 text-xs font-medium text-warning">
-            {pendingCount} waiting for approval
+          <span className="shrink-0 whitespace-nowrap rounded-full bg-warning/20 px-1.5 py-0.5 text-xs font-medium text-warning">
+            {pendingCount} pending
           </span>
         ) : (
-          <span className="text-xs text-muted-foreground">{sessions.length} runs</span>
+          <span className="shrink-0 whitespace-nowrap text-xs text-muted-foreground">{sessions.length} runs</span>
         )}
       </summary>
       <div className="flex flex-col gap-0.5">
