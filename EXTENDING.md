@@ -37,7 +37,7 @@ export const TOOLS = [
 
 `"sandboxed"` means the tool's effects stay inside the session's own disposable sandbox (or app-local, session-scoped storage) — not "doesn't happen to touch the network." A tool that fetches weather for a city or reads the user's own calendar feed is `"sandboxed"` even though both call out to an external URL: nothing changes as a result, and no data leaves toward anywhere but back into the agent's context. A tool that delivers an email or posts data somewhere crosses the sandbox's network boundary with a real-world effect and is `"egress"` — classified on destination+payload before it runs, even if the destination is the user's own inbox.
 
-Fetch secrets at call time, never at module load:
+Fetch secrets at call time, never at module load. The `../../../` import path assumes this skill's `index.ts` sits at the same depth under the repo root as the real install (`data/skills/<name>/index.ts`, which Dockerfile.app's `CORTEX_SKILLS_ACTIVE_DIR` always points at) — a skill loaded from anywhere else at a different depth (a scratch copy for manual testing, say) will fail to resolve this import with a plain "Cannot find module" error. That's expected, not a bug to work around; keep skill directories under this repo's own tree at the standard depth.
 
 ```ts
 import { getSecret } from "../../../app/src/skills/getSecret.ts";

@@ -6,8 +6,14 @@ import { dataPath } from "../config/paths.ts";
 const VAULT_PATH = dataPath("CORTEX_VAULT_PATH", "vault.json.enc");
 
 // Decrypted only in this process's memory, never written to disk decrypted,
-// never logged to the events table. Loaded lazily and cached — re-read via
-// reload() after an external write (e.g. the settings UI adding a secret).
+// never logged to the events table. Loaded lazily and cached; setVaultSecret/
+// deleteVaultSecret update this cache directly, so within one process it never
+// goes stale after an in-process write. There is currently no code path that
+// writes vault.json.enc from outside this process, so there is nothing to
+// invalidate this cache for — a prior reloadVault() export existed for that
+// case but had zero callers and was removed (see the maintainability audit
+// that also fixed the destroySandbox/orphaned-events issues). If an external
+// writer is ever added, that writer needs a real invalidation call here.
 let cache: Record<string, string> | null = null;
 
 function password(): string {
@@ -70,6 +76,3 @@ export async function deleteVaultSecret(key: string): Promise<boolean> {
   return true;
 }
 
-export function reloadVault(): void {
-  cache = null;
-}

@@ -13,7 +13,7 @@ import { Composer } from "../components/Composer.tsx";
 import { ApprovalCard } from "../components/ApprovalCard.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { SimpleTooltip } from "../components/ui/tooltip.tsx";
-import { Settings2, Eye, FolderOpen, X } from "lucide-react";
+import { Settings2, Eye, FolderOpen, X, WifiOff } from "lucide-react";
 import { cn } from "../lib/cn.ts";
 
 const API_URL = import.meta.env.VITE_API_URL ?? "";
@@ -44,7 +44,7 @@ export default function Chat() {
   // requests before the first one's response lands — the real fix is server-side (startRun.ts's
   // isRunning check), this just avoids a wasted, silently-dropped second request.
   const mutationInFlightRef = useRef(false);
-  const { session, events } = useSessionEvents(sessionId, resetKey);
+  const { session, events, connected } = useSessionEvents(sessionId, resetKey);
   // Matches routes/chat.ts's /retry guard exactly (blocks only RUNNING and
   // WAITING_FOR_CONFIRMATION) — deliberately NOT the narrower IDLE/FINISHED gate ChatControls
   // uses for settings, since recovering from ERROR is the primary reason this exists.
@@ -318,7 +318,15 @@ export default function Chat() {
 
         <div className="flex min-w-0 flex-1 flex-col">
           <div className="mb-3 flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
-            <div className="flex min-w-0 items-center gap-2">{session && <StatusBadge status={session.status} />}</div>
+            <div className="flex min-w-0 items-center gap-2">
+              {session && <StatusBadge status={session.status} />}
+              {sessionId && !connected && (
+                <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                  <WifiOff className="h-3.5 w-3.5" />
+                  Reconnecting…
+                </span>
+              )}
+            </div>
 
             <div className="flex flex-wrap items-center gap-2">
               {sessionId && hasUsedBrowser && !(pendingApproval?.toolName === "browser_request_takeover") && (

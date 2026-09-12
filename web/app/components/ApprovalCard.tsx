@@ -8,6 +8,7 @@ interface PendingApproval {
   toolName?: unknown;
   args?: unknown;
   reason?: unknown;
+  alwaysRequiresHuman?: unknown;
 }
 
 export function ApprovalCard({
@@ -19,6 +20,13 @@ export function ApprovalCard({
   sessionId: string;
   onDecide: (approved: boolean) => void;
 }) {
+  // Keyed by tool name on purpose, not by the generic alwaysRequiresHuman flag (see
+  // BatchApprovalDialog.tsx, which correctly uses that flag) — this branch renders a live,
+  // interactive browser view, UI that's specific to what browser_request_takeover actually needs
+  // a human to do, not a generic "a human must look at this" framing that would apply to any
+  // future alwaysRequiresHuman tool. A different alwaysRequiresHuman tool falls through to the
+  // generic card below, which still works (shows the reason, still gates on approve/deny) — it
+  // just won't get bespoke UI like this one has, until it earns its own branch here.
   if (approval.toolName === "browser_request_takeover") {
     return (
       <Card className="mb-3 border-warning/40 bg-warning/10">

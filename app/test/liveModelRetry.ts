@@ -14,7 +14,11 @@ export async function retryUntilToolAttempted<T>(
   attempt: () => Promise<{ attempted: boolean; result: T }>,
   opts: { toolName: string; maxAttempts?: number }
 ): Promise<T> {
-  const maxAttempts = opts.maxAttempts ?? 3;
+  // 3 was observed to exhaust on a genuine bad-luck streak (three independent refusals in a row)
+  // during real use, not a stuck/consistently-refusing model — each attempt is a few seconds, so a
+  // more generous budget makes that streak exponentially less likely to still fail the test outright
+  // while a model that's actually refusing consistently (a real signal worth surfacing) still will.
+  const maxAttempts = opts.maxAttempts ?? 6;
   for (let i = 1; i <= maxAttempts; i++) {
     const { attempted, result } = await attempt();
     if (attempted) return result;

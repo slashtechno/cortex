@@ -109,7 +109,8 @@ test(
     expect(getSession(sessionId)!.status).toBe("WAITING_FOR_CONFIRMATION");
     expect(events.filter((e) => e.payload.type === "approval.requested").length).toBe(2);
   },
-  LIVE_TIMEOUT
+  // Longer than LIVE_TIMEOUT: each retry attempt here makes two real model turns, not one.
+  60_000
 );
 
 test("alwaysRequiresHuman always pauses, regardless of trust tier or classifier", async () => {

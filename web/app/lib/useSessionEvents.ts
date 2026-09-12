@@ -22,6 +22,12 @@ interface SessionSnapshot {
     heartbeatIntervalMinutes: number;
   } | null;
   events: SessionEvent[];
+  // false only while a real, unexpected stream drop is being retried (server restart, network
+  // blip) — never flips for an intentional teardown (switching sessions, unmounting). Without
+  // this, a dropped connection on a RUNNING session looked identical to "the agent is still
+  // thinking" — no visible signal distinguished the two, which is exactly the kind of silent
+  // stall the project's resilience principle exists to rule out.
+  connected: boolean;
 }
 
 // Reconcile-on-reconnect: subscribe to the live stream first (buffered, not
@@ -41,7 +47,7 @@ function insertSorted(arr: SessionEvent[], event: SessionEvent) {
 // ingest() is dedup-only and never shrinks sortedEvents, so a server-side truncate needs this
 // rather than incremental removal to become visible.
 export function useSessionEvents(sessionId: string | null, resetKey: number = 0) {
-  const [snapshot, setSnapshot] = useState<SessionSnapshot>({ session: null, events: [] });
+  const [snapshot, setSnapshot] = useState<SessionSnapshot>({ session: null, events: [], connected: true });
   const seenSeqs = useRef<Set<number>>(new Set());
   const sortedEvents = useRef<SessionEvent[]>([]);
   // Latest session.status_changed event seen so far, tracked incrementally
@@ -50,7 +56,7 @@ export function useSessionEvents(sessionId: string | null, resetKey: number = 0)
 
   useEffect(() => {
     if (!sessionId) {
-      setSnapshot({ session: null, events: [] });
+      setSnapshot({ session: null, events: [], connected: true });
       return;
     }
     let cancelled = false;
@@ -89,7 +95,13 @@ export function useSessionEvents(sessionId: string | null, resetKey: number = 0)
             ? { ...prev.session, status: statusEvent.payload.to as string }
             : prev.session,
         events: [...sortedEvents.current],
+        connected: prev.connected,
       }));
+    }
+
+    function setConnected(connected: boolean) {
+      if (cancelled) return; // an intentional teardown, not a real disconnect worth surfacing
+      setSnapshot((prev) => (prev.connected === connected ? prev : { ...prev, connected }));
     }
 
     async function connectStream(since: number) {
@@ -106,6 +118,7 @@ export function useSessionEvents(sessionId: string | null, resetKey: number = 0)
         return;
       }
       if (cancelled || !res.body) return;
+      setConnected(true);
       const reader = res.body.getReader();
       const decoder = new TextDecoder();
       let buf = "";
@@ -134,6 +147,7 @@ export function useSessionEvents(sessionId: string | null, resetKey: number = 0)
       // Stream ended (network blip, server restart) — reconnect from the last
       // seq seen, but only if we haven't been cancelled (switched chats).
       if (!cancelled) {
+        setConnected(false);
         reconnectTimer = setTimeout(() => connectAndReconcile(cursor), 1000);
       }
     }
