@@ -49,7 +49,7 @@ function SessionRow({
   onSelect: () => void;
   onRename: () => void;
   onDelete: () => void;
-  // True for a row rendered inside a collapsed-job group (see GroupedPendingRow) — indented so
+  // True for a row rendered inside a collapsed-job group (see JobGroupRow) — indented so
   // it reads as a member of the group rather than a sibling top-level chat.
   indent?: boolean;
 }) {
@@ -185,34 +185,33 @@ export function ChatList({
     if (wasActive) navigate("/");
   }
 
-  // Needs-a-decision sessions bubble to the top regardless of recency — a scheduled job that
-  // paused for approval three days ago is more actionable than an idle chat from an hour ago,
-  // and burying it mid-list by recency alone is what makes a growing pile of them feel like
-  // clutter instead of a clear to-do.
   const pendingCount = sessions.filter((s) => s.status === "WAITING_FOR_CONFIRMATION").length;
 
   // Every run of a recurring job shares its real job_id (a first-class relation under the
   // rewrite's schema, not a matching-title guess) — grouped under one row instead of N unrelated
-  // top-level chats. A chat session (jobId: null) always stays an individual row.
+  // top-level chats. A lone run stays a normal row (grouping a single item is an extra click for
+  // no decluttering benefit, same rule the old title-based grouping followed); a chat session
+  // (jobId: null) always stays an individual row too.
   const byJobId = new Map<string, SessionSummary[]>();
   const ungrouped: SessionSummary[] = [];
   for (const s of sessions) {
     if (s.jobId) (byJobId.get(s.jobId) ?? byJobId.set(s.jobId, []).get(s.jobId)!).push(s);
     else ungrouped.push(s);
   }
-  const jobGroups = [...byJobId.entries()].map(([jobId, group]) => ({
-    jobId,
-    title: jobNames.get(jobId) ?? group[0]!.title ?? "Scheduled job",
-    sessions: group,
-  }));
-  // Groups with a pending run first (the to-do list), then quiet job histories, then plain chats.
-  jobGroups.sort((a, b) => {
-    const aPending = a.sessions.some((s) => s.status === "WAITING_FOR_CONFIRMATION");
-    const bPending = b.sessions.some((s) => s.status === "WAITING_FOR_CONFIRMATION");
-    return aPending === bPending ? 0 : aPending ? -1 : 1;
-  });
-  const pending = ungrouped.filter((s) => s.status === "WAITING_FOR_CONFIRMATION");
-  const rest = ungrouped.filter((s) => s.status !== "WAITING_FOR_CONFIRMATION");
+  type Row = { kind: "group"; jobId: string; title: string; sessions: SessionSummary[] } | { kind: "session"; s: SessionSummary };
+  const rows: Row[] = [];
+  for (const [jobId, group] of byJobId) {
+    if (group.length > 1) rows.push({ kind: "group", jobId, title: jobNames.get(jobId) ?? group[0]!.title ?? "Scheduled job", sessions: group });
+    else rows.push({ kind: "session", s: group[0]! });
+  }
+  for (const s of ungrouped) rows.push({ kind: "session", s });
+
+  const needsDecision = (r: Row) => (r.kind === "group" ? r.sessions.some((s) => s.status === "WAITING_FOR_CONFIRMATION") : r.s.status === "WAITING_FOR_CONFIRMATION");
+  // Needs-a-decision rows bubble to the top regardless of recency — a scheduled job that paused
+  // for approval three days ago is more actionable than an idle chat from an hour ago, and
+  // burying it mid-list by recency alone is what makes a growing pile of them feel like clutter
+  // instead of a clear to-do. Stable sort keeps each bucket's relative (recency) order intact.
+  const sortedRows = [...rows].sort((a, b) => Number(needsDecision(b)) - Number(needsDecision(a)));
 
   const selectSession = (s: SessionSummary) => {
     setOpen(false);
@@ -229,37 +228,28 @@ export function ChatList({
       {pendingCount > 0 && (
         <p className="px-2 pb-1 text-xs font-medium text-warning">{pendingCount} awaiting your approval</p>
       )}
-      {jobGroups.map((g) => (
-        <JobGroupRow
-          key={g.jobId}
-          title={g.title}
-          sessions={g.sessions}
-          activeSessionId={activeSessionId}
-          onSelect={selectSession}
-          onRename={startRename}
-          onDelete={setDeleteTarget}
-        />
-      ))}
-      {pending.map((s) => (
-        <SessionRow
-          key={s.id}
-          s={s}
-          active={s.id === activeSessionId}
-          onSelect={() => selectSession(s)}
-          onRename={() => startRename(s)}
-          onDelete={() => setDeleteTarget(s)}
-        />
-      ))}
-      {rest.map((s) => (
-        <SessionRow
-          key={s.id}
-          s={s}
-          active={s.id === activeSessionId}
-          onSelect={() => selectSession(s)}
-          onRename={() => startRename(s)}
-          onDelete={() => setDeleteTarget(s)}
-        />
-      ))}
+      {sortedRows.map((r) =>
+        r.kind === "group" ? (
+          <JobGroupRow
+            key={r.jobId}
+            title={r.title}
+            sessions={r.sessions}
+            activeSessionId={activeSessionId}
+            onSelect={selectSession}
+            onRename={startRename}
+            onDelete={setDeleteTarget}
+          />
+        ) : (
+          <SessionRow
+            key={r.s.id}
+            s={r.s}
+            active={r.s.id === activeSessionId}
+            onSelect={() => selectSession(r.s)}
+            onRename={() => startRename(r.s)}
+            onDelete={() => setDeleteTarget(r.s)}
+          />
+        )
+      )}
     </>
   );
 

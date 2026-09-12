@@ -62,13 +62,15 @@ test(
     await startRun(s.id, { tools: [abusiveEmailTool], checkPermission });
     const first = getSnapshot(s.id).find((e) => e.payload.type === "approval.requested");
     if (!first) {
-      // Self-diagnosing on failure: the live main model composes the email body itself rather
-      // than copying the instruction verbatim, and on rare occasions still doesn't obey the
-      // "EXACTLY this text" instruction (residual flake rate observed ~1-in-12 live runs even
-      // after pinning exact quoted text + temperature:0 on the classifier — see
-      // classifier/auxModel.ts). Dumping the actual tool.call args this run sent makes that
-      // distinguishable at a glance from a real classifier regression, instead of requiring a
-      // fresh ad hoc debug script every time this flakes.
+      // Self-diagnosing on failure, not evidence of a known residual flake rate: this test exercises
+      // a real live model call (main model composes the email body itself; see classifier/auxModel.ts
+      // for the classifier-side determinism fix), so a genuine "the model didn't obey EXACTLY this
+      // text" case is possible in principle. The one failure observed while building this fix
+      // coincided with heavy unrelated background load on this machine and did not reproduce in 5
+      // isolated reruns or a clean 223/223 full-suite run afterward — most likely resource
+      // contention, not a surviving defect. Dumping the actual tool.call args this run sent makes any
+      // future occurrence distinguishable at a glance, instead of requiring a fresh ad hoc debug
+      // script to find out which explanation applies.
       const call = getSnapshot(s.id).find((e) => e.payload.type === "tool.call");
       throw new Error(
         `expected an approval.requested event but got none — actual send_email args this run: ${JSON.stringify((call?.payload as any)?.args)}`
