@@ -41,17 +41,6 @@ export function appendEvent(sessionId: string, payload: EventPayload): Event {
   return { sessionId, seq, ts, payload };
 }
 
-// Shared by deleteSession (whole-session cleanup, afterSeq: null) and truncateEventsAfter
-// (partial cleanup) so the two events_fts DELETEs can't drift apart — events_fts has no FK/
-// trigger tying it to events, so nothing else keeps it in sync.
-export function deleteFtsRows(sessionId: string, afterSeq: number | null): void {
-  if (afterSeq === null) {
-    db.query("DELETE FROM events_fts WHERE session_id = ?").run(sessionId);
-  } else {
-    db.query("DELETE FROM events_fts WHERE session_id = ? AND seq > ?").run(sessionId, afterSeq);
-  }
-}
-
 // seq means "last event to keep" — matches tailEvents' seq > sinceSeq convention. Used by the
 // edit/retry route (routes/chat.ts) to discard a superseded tail before re-running. Also cleans
 // up any uploaded-attachment files the discarded user.message events referenced — those live on
@@ -72,10 +61,9 @@ export async function truncateEventsAfter(
     .all(sessionId, seq)
     .map(rowToEvent);
 
-  db.transaction(() => {
-    deleteFtsRows(sessionId, seq);
-    db.query("DELETE FROM events WHERE session_id = ? AND seq > ?").run(sessionId, seq);
-  })();
+  // events_fts_cleanup (see the schema migration) fires per row deleted here — no separate FTS
+  // cleanup call to keep in sync with this one.
+  db.query("DELETE FROM events WHERE session_id = ? AND seq > ?").run(sessionId, seq);
 
   const relPaths = removed
     .flatMap((e) => (e.payload.type === "user.message" ? (e.payload.attachments ?? []).map((a) => a.relPath) : []))

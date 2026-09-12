@@ -75,8 +75,14 @@ CREATE INDEX IF NOT EXISTS idx_sessions_job_id ON sessions(job_id);
 
 -- Append-only event log: one row per event, no updates/deletes except a future
 -- retention sweep (sessions age out after N days — config value, not built yet).
+-- ON DELETE CASCADE: a session's events cannot outlive the session row itself, full stop — not an
+-- ordering discipline callers have to get right (delete events, then the session). The old system
+-- had no such guarantee, relied entirely on every deletion path remembering to clean up events
+-- first, and a live copy of its data was found (during this rewrite's Phase 4 cutover check) to
+-- carry 20 event rows whose session_id pointed at nothing. A database constraint that makes the
+-- bad state unrepresentable beats a comment asking future code to remember.
 CREATE TABLE IF NOT EXISTS events (
-  session_id TEXT NOT NULL REFERENCES sessions(id),
+  session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
   seq INTEGER NOT NULL,        -- per-session monotonic, allocated inside BEGIN IMMEDIATE
   type TEXT NOT NULL,
   payload TEXT NOT NULL,       -- JSON, shape validated by shared/src/events.ts per type
@@ -99,6 +105,16 @@ CREATE VIRTUAL TABLE IF NOT EXISTS events_fts USING fts5(
   text,
   tokenize = 'porter unicode61'
 );
+
+-- FTS5 virtual tables can't carry a real foreign key, so events_fts can't get an ON DELETE CASCADE
+-- of its own — this trigger is the equivalent guarantee: any row leaving `events`, for ANY reason
+-- (a direct DELETE, or a cascade from the session's own deletion above), takes its FTS row with it
+-- in the same statement. Callers no longer need to remember to call a separate "clean up FTS too"
+-- function in the right order — db/events.ts's old deleteFtsRows helper existed solely to be that
+-- reminder, and is gone now that the database enforces it instead.
+CREATE TRIGGER IF NOT EXISTS events_fts_cleanup AFTER DELETE ON events BEGIN
+  DELETE FROM events_fts WHERE session_id = old.session_id AND seq = old.seq;
+END;
 
 -- No capability_approvals table: under the three-tier model there is nothing to durably approve
 -- per session/bucket. Sandboxed tools need no approval, vault-touching skills are approved once
@@ -129,7 +145,7 @@ CREATE TABLE IF NOT EXISTS auth_sessions (
 
 CREATE TABLE IF NOT EXISTS processes (
   id TEXT PRIMARY KEY,
-  session_id TEXT NOT NULL REFERENCES sessions(id),
+  session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
   pid INTEGER NOT NULL,
   command TEXT NOT NULL,
   started_at TEXT NOT NULL,

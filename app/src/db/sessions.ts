@@ -1,5 +1,5 @@
 import { db } from "./client.ts";
-import { appendEvent, deleteFtsRows } from "./events.ts";
+import { appendEvent } from "./events.ts";
 import { rowToSession, type Session, type SessionRow, type SessionStatus } from "@cortex/shared";
 import { randomUUID } from "node:crypto";
 import { rm } from "node:fs/promises";
@@ -162,22 +162,16 @@ export function renameSession(sessionId: string, title: string): Session {
   return getSession(sessionId)!;
 }
 
-// Events/approvals/processes are deleted first — foreign_keys is ON
-// (db/client.ts) and none of these declare ON DELETE CASCADE, so deleting
-// the session row first would fail with a constraint error while child
-// rows still exist. The on-disk session data dir (uploads, artifacts) has no
-// DB row of its own to cascade from, so it's removed explicitly here too —
-// otherwise it silently outlives the session it belongs to. Same reasoning
-// covers a live sandbox container: deleting a session while it's RUNNING
-// (nothing here refuses that) would otherwise leak it forever, since
-// destroySandbox is only ever called from loop.ts/failRun.ts's own terminal
-// transitions, which a deleted-out-from-under-it session never reaches.
-// No-ops instantly (no docker call at all) for the overwhelming majority of
-// sessions that never created a sandbox in the first place.
+// events and processes both declare ON DELETE CASCADE on session_id (see the schema migration),
+// and events_fts is kept in sync by a trigger on events — so a single DELETE here is enough to
+// take every DB row with it; nothing here has to remember to delete child rows first or in a
+// particular order. Two things a database constraint can't reach still need an explicit call:
+// the on-disk session data dir (uploads, artifacts — no DB row of its own to cascade from) and a
+// live sandbox container (destroySandbox is only ever called from loop.ts/failRun.ts's own
+// terminal transitions, which a session deleted mid-RUNNING never reaches). destroySandbox
+// no-ops instantly (no docker call at all) for the overwhelming majority of sessions that never
+// created a sandbox in the first place.
 export async function deleteSession(sessionId: string): Promise<void> {
-  deleteFtsRows(sessionId, null); // events_fts has no FK to events — leaks forever if skipped
-  db.query("DELETE FROM events WHERE session_id = ?").run(sessionId);
-  db.query("DELETE FROM processes WHERE session_id = ?").run(sessionId);
   db.query("DELETE FROM sessions WHERE id = ?").run(sessionId);
   await destroySandbox(sessionId).catch((err) =>
     console.error(`Session ${sessionId}: failed to tear down sandbox on delete:`, err)
