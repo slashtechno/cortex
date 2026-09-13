@@ -71,7 +71,7 @@ export default function Mcp() {
   const [removeTarget, setRemoveTarget] = useState<string | null>(null);
   const [searchParams, setSearchParams] = useSearchParams();
   const [expandedTools, setExpandedTools] = useState<Set<string>>(new Set());
-  const [toolLists, setToolLists] = useState<Record<string, McpToolRow[] | "loading" | "error">>({});
+  const [toolLists, setToolLists] = useState<Record<string, McpToolRow[] | "loading" | { error: string }>>({});
 
   async function refresh() {
     const res = await api.mcp.servers.$get();
@@ -227,7 +227,10 @@ export default function Mcp() {
     setToolLists((prev) => ({ ...prev, [serverId]: "loading" }));
     const res = await api.mcp.servers[":id"].tools.$get({ param: { id: serverId } });
     const body = (await res.json()) as { ok: true; tools: McpToolRow[] } | { ok: false; error: string };
-    setToolLists((prev) => ({ ...prev, [serverId]: res.ok && body.ok ? body.tools : "error" }));
+    setToolLists((prev) => ({
+      ...prev,
+      [serverId]: res.ok && body.ok ? body.tools : { error: "error" in body ? body.error : "failed to connect" },
+    }));
   }
 
   async function toggleToolsPanel(serverId: string) {
@@ -482,7 +485,7 @@ function McpToolsPanel({
   onToggleEnabled,
   onSetTrust,
 }: {
-  state: McpToolRow[] | "loading" | "error" | undefined;
+  state: McpToolRow[] | "loading" | { error: string } | undefined;
   onToggleEnabled: (toolName: string, enabled: boolean) => void;
   onSetTrust: (toolName: string, trust: "sandboxed" | "egress" | null) => void;
 }) {
@@ -494,15 +497,18 @@ function McpToolsPanel({
       </div>
     );
   }
-  if (state === "error") {
-    return <p className="py-1 text-xs text-destructive">Couldn't connect to list this server's tools.</p>;
+  if ("error" in state) {
+    return <p className="py-1 text-xs text-destructive">Couldn't connect: {state.error}</p>;
   }
   if (state.length === 0) {
     return <p className="py-1 text-xs text-muted-foreground">This server declares no tools.</p>;
   }
 
+  // Capped and internally scrollable — a 43-tool server (Notion, easily) would otherwise stretch
+  // this panel to the height of the full list, dragging the whole page's scrollbar down with it
+  // instead of staying a fixed-height list scrollable on its own.
   return (
-    <div className="flex flex-col gap-1 py-1">
+    <div className="flex max-h-80 flex-col gap-1 overflow-y-auto py-1">
       {state.map((t) => (
         <div key={t.name} className="flex items-start gap-3 rounded-md px-1.5 py-1">
           <Checkbox
