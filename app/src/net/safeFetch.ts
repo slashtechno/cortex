@@ -1,5 +1,5 @@
 // Shared by ics_calendar's feed fetch and tools/httpRequest.ts's http_request tool — both take a
-// model/caller-supplied URL and need the same protection: the initial hostname AND every redirect
+// model/caller-supplied URL and need the same protections: the initial hostname AND every redirect
 // hop checked against the internal/private-address blocklist (see ssrfGuard.ts), not just the
 // first one — a plain fetch(url) auto-follows redirects, so checking only the starting URL misses
 // a malicious/compromised server that 302s somewhere internal after passing that first check. This
@@ -14,6 +14,16 @@ export interface SafeFetchOptions {
   timeoutMs?: number;
   maxRedirects?: number;
   maxBodyBytes?: number;
+  // Called before every hop AFTER the first (i.e. once per redirect actually followed, never for
+  // the starting URL) — lets a caller apply its own per-hop policy on top of the unconditional
+  // SSRF check below. http_request uses this to re-run the tier-3 content classifier on any
+  // redirect that crosses to a different host: checkPermission only ever reviews the ORIGINAL url
+  // argument before execute() runs, so without this, a call approved for one destination could
+  // silently end up actually talking to a completely different one via a redirect chain the
+  // approval never covered — a security review flagged exactly this gap. ics_calendar doesn't pass
+  // this (it's trust: "sandboxed", so there's no content gate to keep in sync with in the first
+  // place — only the SSRF check applies there, and that already runs on every hop unconditionally).
+  onRedirectHop?: (url: URL, method: string, body: string | undefined) => Promise<{ allowed: boolean; reason?: string }>;
 }
 
 export interface SafeFetchResult {
@@ -33,6 +43,61 @@ const DEFAULT_MAX_REDIRECTS = 5;
 // document straight into the model's context.
 const DEFAULT_MAX_BODY_BYTES = 262_144;
 
+// Headers that must never survive a redirect to a DIFFERENT host — Authorization/Cookie are
+// credentials scoped to the host the caller intended them for; forwarding them unconditionally to
+// wherever a 3xx Location header points would leak them to any host that can get itself
+// redirected to, including one under an attacker's control. Same behavior browsers already apply
+// to cross-origin redirects. Case-insensitive since HTTP header names are.
+const CREDENTIAL_HEADERS = new Set(["authorization", "cookie", "proxy-authorization"]);
+
+function stripCredentialHeaders(headers: Record<string, string> | undefined): Record<string, string> | undefined {
+  if (!headers) return headers;
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(headers)) {
+    if (!CREDENTIAL_HEADERS.has(k.toLowerCase())) out[k] = v;
+  }
+  return out;
+}
+
+// Streams the response body up to maxBodyBytes instead of buffering the whole thing first and
+// truncating after — res.arrayBuffer() would read an arbitrarily large response fully into memory
+// before any cap ever applied, making the cap decorative against a malicious/misbehaving server
+// that just sends a huge body. reader.cancel() on hitting the cap actually stops the underlying
+// connection from continuing to download bytes we're going to discard anyway, rather than letting
+// it keep reading to completion in the background.
+async function readBodyCapped(res: Response, maxBodyBytes: number): Promise<{ text: string; truncated: boolean }> {
+  if (!res.body) return { text: "", truncated: false };
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  let truncated = false;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      total += value.byteLength;
+      if (total > maxBodyBytes) {
+        const keep = value.byteLength - (total - maxBodyBytes);
+        if (keep > 0) chunks.push(value.subarray(0, keep));
+        truncated = true;
+        await reader.cancel();
+        break;
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const combined = new Uint8Array(chunks.reduce((n, c) => n + c.byteLength, 0));
+  let offset = 0;
+  for (const c of chunks) {
+    combined.set(c, offset);
+    offset += c.byteLength;
+  }
+  return { text: new TextDecoder().decode(combined), truncated };
+}
+
 export async function safeFetch(startUrl: string, opts: SafeFetchOptions = {}): Promise<SafeFetchResult> {
   const timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const maxRedirects = opts.maxRedirects ?? DEFAULT_MAX_REDIRECTS;
@@ -41,6 +106,8 @@ export async function safeFetch(startUrl: string, opts: SafeFetchOptions = {}): 
   let currentUrl = startUrl;
   let method = opts.method ?? "GET";
   let body = opts.body;
+  let headers = opts.headers;
+  let previousHost: string | null = null;
 
   for (let hop = 0; hop <= maxRedirects; hop++) {
     let parsed: URL;
@@ -55,12 +122,25 @@ export async function safeFetch(startUrl: string, opts: SafeFetchOptions = {}): 
     if (await resolvesToBlockedAddress(parsed.hostname)) {
       return { ok: false, error: "This URL resolves to an internal/private address and cannot be fetched." };
     }
+    // Only for an actual redirect hop (hop > 0), never the original URL — that one was already
+    // reviewed by checkPermission (for an "egress" caller like http_request) before this function
+    // was ever called; re-running it here too would just be a duplicate classify() call.
+    if (hop > 0 && opts.onRedirectHop) {
+      const decision = await opts.onRedirectHop(parsed, method, body);
+      if (!decision.allowed) {
+        return { ok: false, error: decision.reason ?? "This redirect was not allowed." };
+      }
+    }
+    if (previousHost !== null && parsed.hostname !== previousHost) {
+      headers = stripCredentialHeaders(headers);
+    }
+    previousHost = parsed.hostname;
 
     let res: Response;
     try {
       res = await fetch(currentUrl, {
         method,
-        headers: opts.headers,
+        headers,
         body,
         redirect: "manual",
         signal: AbortSignal.timeout(timeoutMs),
@@ -83,12 +163,10 @@ export async function safeFetch(startUrl: string, opts: SafeFetchOptions = {}): 
       continue;
     }
 
-    const buf = await res.arrayBuffer();
-    const truncated = buf.byteLength > maxBodyBytes;
-    const text = new TextDecoder().decode(truncated ? buf.slice(0, maxBodyBytes) : buf);
-    const headers: Record<string, string> = {};
-    res.headers.forEach((v, k) => (headers[k] = v));
-    return { ok: true, status: res.status, headers, body: text, truncated };
+    const { text, truncated } = await readBodyCapped(res, maxBodyBytes);
+    const responseHeaders: Record<string, string> = {};
+    res.headers.forEach((v, k) => (responseHeaders[k] = v));
+    return { ok: true, status: res.status, headers: responseHeaders, body: text, truncated };
   }
   return { ok: false, error: "Too many redirects." };
 }

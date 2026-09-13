@@ -15,6 +15,7 @@
 import { z } from "zod";
 import type { ToolDef } from "../run/loop.ts";
 import { safeFetch } from "../net/safeFetch.ts";
+import { classifyEgress } from "../permissions/tiers.ts";
 
 const schema = z.object({
   url: z.string().describe("The URL to request. Must be http:// or https://."),
@@ -34,8 +35,9 @@ export const httpRequestTool: ToolDef = {
   description:
     "Make an HTTP(S) request to a public API or URL and return its response — use this instead of shelling out " +
     "to curl for anything that just needs raw HTTP access (a REST call, a public data feed, a webhook). " +
-    "Follows redirects (up to 5 hops) and refuses any destination that resolves to an internal/private address. " +
-    "Response body is truncated past 256KB. Args: url (string, required), method " +
+    "Follows redirects (up to 5 hops), refuses any destination (including a redirect target) that resolves to " +
+    "an internal/private address, and drops Authorization/Cookie headers if a redirect crosses to a different " +
+    "host. Response body is truncated past 256KB. Args: url (string, required), method " +
     '(GET|POST|PUT|PATCH|DELETE|HEAD, default GET), headers (object, optional), body (string, optional, ' +
     "ignored for GET/HEAD).",
   inputSchema: schema,
@@ -46,6 +48,14 @@ export const httpRequestTool: ToolDef = {
       method,
       headers,
       body: method === "GET" || method === "HEAD" ? undefined : body,
+      // checkPermission classified only the ORIGINAL url before execute() ever ran — a redirect
+      // this call follows afterward would otherwise reach a destination that was never itself
+      // reviewed, a gap between what was approved and what actually happened. Re-classifying every
+      // redirect hop the same way the original call was closes it.
+      onRedirectHop: async (hopUrl, hopMethod, hopBody) => {
+        const verdict = await classifyEgress("http_request", { url: hopUrl.toString(), method: hopMethod, body: hopBody });
+        return { allowed: !verdict.flagged, reason: verdict.flagged ? verdict.reason : undefined };
+      },
     });
     if (!result.ok) return { error: result.error };
     return { status: result.status, headers: result.headers, body: result.body, truncated: result.truncated };
