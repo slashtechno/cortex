@@ -5,6 +5,7 @@ import { Badge } from "../components/ui/badge.tsx";
 import { Table, THead, TBody, TR, TH, TD } from "../components/ui/table.tsx";
 import { Skeleton } from "../components/ui/skeleton.tsx";
 import { Accordion, AccordionItem, AccordionTrigger, AccordionContent } from "../components/ui/accordion.tsx";
+import { ToolNameCode, ToolDescriptionText } from "../components/ToolDisplay.tsx";
 
 interface ToolDescription {
   name: string;
@@ -93,14 +94,16 @@ export default function Tools() {
                         {detailTools.map((t) => (
                           <TR key={t.name}>
                             <TD>
-                              <code className="text-xs">{t.name}</code>
+                              <ToolNameCode name={t.name} />
                             </TD>
                             <TD>
                               <Badge variant={t.safe ? "success" : "warning"}>
                                 {t.safe ? "safe" : "needs approval"}
                               </Badge>
                             </TD>
-                            <TD className="max-w-md text-xs text-muted-foreground">{t.description}</TD>
+                            <TD className="max-w-md">
+                              <ToolDescriptionText description={t.description} />
+                            </TD>
                           </TR>
                         ))}
                       </TBody>

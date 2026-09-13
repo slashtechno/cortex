@@ -19,6 +19,7 @@ import {
 import { Table, THead, TBody, TR, TH, TD } from "../components/ui/table.tsx";
 import { SecretField } from "../components/SecretField.tsx";
 import { ChevronDown, ChevronRight } from "lucide-react";
+import { ToolNameCode, ToolDescriptionText } from "../components/ToolDisplay.tsx";
 
 interface McpServerEntry {
   id: string;
@@ -517,8 +518,8 @@ function McpToolsPanel({
             className="mt-0.5"
           />
           <div className="min-w-0 flex-1">
-            <code className="text-xs">{t.name}</code>
-            <p className="truncate text-[11px] text-muted-foreground">{t.description}</p>
+            <ToolNameCode name={t.name} />
+            <ToolDescriptionText description={t.description} className="text-[11px]" />
           </div>
           <Select
             value={t.trust ?? "default"}
