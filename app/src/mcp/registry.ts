@@ -164,6 +164,28 @@ export async function setMcpToolOverride(
   return (await listMcpServers()).find((s) => s.id === serverId) ?? null;
 }
 
+// Batch counterpart for "select all"/"deselect all" — sets the SAME enabled value across every
+// named tool in one read-modify-write instead of one per tool. Firing N concurrent
+// setMcpToolOverride calls for this used to be how the MCP page implemented select-all, and while
+// config/load.ts's write serialization now makes that merely slow (not corrupting) rather than
+// unsafe, doing N sequential file read-modify-writes for a 43-tool server is still real waste this
+// avoids outright.
+export async function setAllMcpToolOverrides(
+  serverId: string,
+  toolNames: string[],
+  enabled: boolean
+): Promise<McpServerEntry | null> {
+  const existing = (await listMcpServers()).find((s) => s.id === serverId);
+  if (!existing) return null;
+  const nextTools = { ...existing.tools };
+  for (const toolName of toolNames) {
+    const current = nextTools[toolName];
+    nextTools[toolName] = { ...current, enabled };
+  }
+  await upsertMcpServer(serverId, { ...existing, tools: nextTools });
+  return (await listMcpServers()).find((s) => s.id === serverId) ?? null;
+}
+
 // Removes any stored tool override whose key no longer matches a tool this server actually
 // declares — e.g. the server dropped/renamed a tool upstream. Call ONLY right after a successful
 // listMcpTools() for this exact server, never speculatively: an override for a tool that's

@@ -146,28 +146,54 @@ export function requireDefaultModel(cfg: CortexConfig): { provider: string; name
   return { provider: cfg.model.provider, name: cfg.model.name };
 }
 
+// All writers below funnel through this so concurrent config writes serialize instead of racing
+// on the override file. Confirmed live: firing many concurrent PATCH requests (a "deselect all"
+// across a 43-tool MCP server) let two writers' writeFile()+rename() to the SAME shared tmp path
+// interleave, torn-writing a null byte into the middle of data/config.toml and breaking every
+// subsequent loadConfig() call until manually repaired. `.then(fn, fn)` (not just `.then(fn)`)
+// keeps the chain alive even after a failed write — otherwise one rejected write would poison
+// every write queued after it, since a rejected promise's `.then()` callback is skipped.
+let writeQueue: Promise<unknown> = Promise.resolve();
+function serializeConfigWrite<T>(fn: () => Promise<T>): Promise<T> {
+  const result = writeQueue.then(fn, fn);
+  writeQueue = result.then(
+    () => undefined,
+    () => undefined
+  );
+  return result;
+}
+
+let tmpFileCounter = 0;
+async function writeOverrideFile(merged: Record<string, unknown>): Promise<void> {
+  await mkdir(dirname(OVERRIDE_CONFIG_PATH), { recursive: true });
+  // Unique per call (not a fixed `${path}.tmp`) — belt-and-suspenders on top of the serialization
+  // above: even if a future caller somehow bypasses serializeConfigWrite, two writers can no
+  // longer clobber the same tmp file mid-write.
+  const tmp = `${OVERRIDE_CONFIG_PATH}.tmp.${process.pid}.${++tmpFileCounter}`;
+  await writeFile(tmp, stringify(merged));
+  await rename(tmp, OVERRIDE_CONFIG_PATH);
+}
+
 // Writes to the override file only (repo-root config.toml ships defaults and
 // isn't meant to be touched at runtime — see this file's header comment).
 // Shallow-merges into whatever's already there so a partial update (e.g.
 // just [model]) doesn't clobber other override sections.
 export async function updateConfigOverride(patch: Record<string, unknown>): Promise<CortexConfig> {
-  const existing = await readTomlIfExists(OVERRIDE_CONFIG_PATH);
-  const merged: Record<string, unknown> = { ...existing };
-  for (const [section, value] of Object.entries(patch)) {
-    if (typeof value === "object" && value !== null && typeof merged[section] === "object") {
-      merged[section] = { ...(merged[section] as object), ...(value as object) };
-    } else {
-      merged[section] = value;
+  return serializeConfigWrite(async () => {
+    const existing = await readTomlIfExists(OVERRIDE_CONFIG_PATH);
+    const merged: Record<string, unknown> = { ...existing };
+    for (const [section, value] of Object.entries(patch)) {
+      if (typeof value === "object" && value !== null && typeof merged[section] === "object") {
+        merged[section] = { ...(merged[section] as object), ...(value as object) };
+      } else {
+        merged[section] = value;
+      }
     }
-  }
 
-  await mkdir(dirname(OVERRIDE_CONFIG_PATH), { recursive: true });
-  const tmp = `${OVERRIDE_CONFIG_PATH}.tmp`;
-  await writeFile(tmp, stringify(merged));
-  await rename(tmp, OVERRIDE_CONFIG_PATH);
-
-  cached = null; // next loadConfig() re-reads and re-merges with the base file
-  return loadConfig();
+    await writeOverrideFile(merged);
+    cached = null; // next loadConfig() re-reads and re-merges with the base file
+    return loadConfig();
+  });
 }
 
 // Removes one key from a section of the override file only (e.g. one
@@ -175,19 +201,17 @@ export async function updateConfigOverride(patch: Record<string, unknown>): Prom
 // present in the override — callers use that to distinguish "removed" from
 // "this key only exists in the base config.toml and can't be deleted here".
 export async function deleteConfigOverrideKey(section: string, key: string): Promise<boolean> {
-  const existing = await readTomlIfExists(OVERRIDE_CONFIG_PATH);
-  const sectionValue = existing[section];
-  if (typeof sectionValue !== "object" || sectionValue === null || !(key in sectionValue)) {
-    return false;
-  }
-  const { [key]: _removed, ...rest } = sectionValue as Record<string, unknown>;
-  const merged = { ...existing, [section]: rest };
+  return serializeConfigWrite(async () => {
+    const existing = await readTomlIfExists(OVERRIDE_CONFIG_PATH);
+    const sectionValue = existing[section];
+    if (typeof sectionValue !== "object" || sectionValue === null || !(key in sectionValue)) {
+      return false;
+    }
+    const { [key]: _removed, ...rest } = sectionValue as Record<string, unknown>;
+    const merged = { ...existing, [section]: rest };
 
-  await mkdir(dirname(OVERRIDE_CONFIG_PATH), { recursive: true });
-  const tmp = `${OVERRIDE_CONFIG_PATH}.tmp`;
-  await writeFile(tmp, stringify(merged));
-  await rename(tmp, OVERRIDE_CONFIG_PATH);
-
-  cached = null;
-  return true;
+    await writeOverrideFile(merged);
+    cached = null;
+    return true;
+  });
 }

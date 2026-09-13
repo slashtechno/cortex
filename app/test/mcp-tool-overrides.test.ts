@@ -6,9 +6,14 @@
 // that exact server is grounds to prune anything.
 import { expect, test } from "bun:test";
 
-const { upsertMcpServer, removeMcpServer, setMcpToolOverride, pruneOrphanedToolOverrides, listMcpServers } = await import(
-  "../src/mcp/registry.ts"
-);
+const {
+  upsertMcpServer,
+  removeMcpServer,
+  setMcpToolOverride,
+  setAllMcpToolOverrides,
+  pruneOrphanedToolOverrides,
+  listMcpServers,
+} = await import("../src/mcp/registry.ts");
 
 async function cleanup(id: string) {
   await removeMcpServer(id);
@@ -112,4 +117,27 @@ test("pruneOrphanedToolOverrides preserves the rest of the server's config too",
   } finally {
     await cleanup(id);
   }
+});
+
+test("setAllMcpToolOverrides sets the same enabled value across every named tool in one write", async () => {
+  const id = "test_overrides_set_all";
+  await cleanup(id);
+  try {
+    await upsertMcpServer(id, { url: "https://mcp.example.com/mcp" });
+    await setMcpToolOverride(id, "tool_c", { trust: "sandboxed" });
+
+    await setAllMcpToolOverrides(id, ["tool_a", "tool_b", "tool_c"], false);
+
+    const entry = (await listMcpServers()).find((s) => s.id === id);
+    expect(entry?.tools.tool_a).toEqual({ enabled: false });
+    expect(entry?.tools.tool_b).toEqual({ enabled: false });
+    // Setting enabled in bulk must not clobber an existing trust override on the same tool.
+    expect(entry?.tools.tool_c).toEqual({ enabled: false, trust: "sandboxed" });
+  } finally {
+    await cleanup(id);
+  }
+});
+
+test("setAllMcpToolOverrides against an unknown server returns null and writes nothing", async () => {
+  expect(await setAllMcpToolOverrides("does_not_exist_at_all", ["a"], false)).toBeNull();
 });

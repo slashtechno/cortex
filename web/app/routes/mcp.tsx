@@ -254,15 +254,18 @@ export default function Mcp() {
     await loadTools(serverId);
   }
 
-  // Select all / deselect all — every tool gets its own PATCH (no bulk route; at the tool counts
-  // a single MCP server realistically has, N parallel requests is simpler than adding one), then
-  // a single reload once they've all landed instead of one reload per tool.
+  // Select all / deselect all — a single batch PATCH (one read-modify-write server-side), not one
+  // request per tool. This used to fire N concurrent per-tool PATCHes, which is what actually
+  // corrupted the live config file: many writers racing on the same tmp path during a "deselect
+  // all" on a 43-tool server. config/load.ts now serializes all config writes regardless, but this
+  // route is still the correct, non-wasteful shape for a batch change.
   async function setAllToolsEnabled(serverId: string, enabled: boolean) {
     const list = toolLists[serverId];
     if (!list || list === "loading" || "error" in list) return;
-    await Promise.all(
-      list.map((t) => api.mcp.servers[":id"].tools[":toolName"].$patch({ param: { id: serverId, toolName: t.name }, json: { enabled } }))
-    );
+    await api.mcp.servers[":id"].tools.$patch({
+      param: { id: serverId },
+      json: { toolNames: list.map((t) => t.name), enabled },
+    });
     await loadTools(serverId);
   }
 

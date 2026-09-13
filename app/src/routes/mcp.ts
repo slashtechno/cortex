@@ -8,6 +8,7 @@ import {
   isBuiltinMcpServer,
   connectToMcpServer,
   setMcpToolOverride,
+  setAllMcpToolOverrides,
   pruneOrphanedToolOverrides,
 } from "../mcp/registry.ts";
 import { finishMcpOAuth, listMcpTools } from "../mcp/client.ts";
@@ -140,6 +141,22 @@ export const mcpRoutes = new Hono()
       );
       if (!updated) return c.notFound();
       return c.json({ ok: true, override: updated.tools[toolName] ?? null });
+    }
+  )
+  // Select all / deselect all — one read-modify-write for every named tool instead of one PATCH
+  // per tool (the previous frontend approach: N concurrent PATCH requests, which is what actually
+  // corrupted data/config.toml in production — many writers racing on the shared override-file
+  // tmp path). See config/load.ts's serializeConfigWrite for why that's no longer able to corrupt
+  // the file either way, but this route is still the correct, non-wasteful way to do it.
+  .patch(
+    "/mcp/servers/:id/tools",
+    jsonBody(z.object({ toolNames: z.array(z.string()), enabled: z.boolean() })),
+    async (c) => {
+      const id = c.req.param("id");
+      const body = c.req.valid("json");
+      const updated = await setAllMcpToolOverrides(id, body.toolNames, body.enabled);
+      if (!updated) return c.notFound();
+      return c.json({ ok: true, tools: updated.tools });
     }
   )
   // Reports whether this server currently has a saved OAuth token — doesn't
