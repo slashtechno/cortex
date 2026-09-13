@@ -27,3 +27,36 @@ test("namePrefix: exposed name is prefixed, but the underlying MCP call still us
   await tool!.execute({});
   expect(calledWith).toBe("search_issues");
 });
+
+test("perTool: a disabled tool is filtered out entirely, keyed on the server's bare name", () => {
+  const tools = mcpToolsToToolDefs({} as Client, FAKE_TOOLS, { perTool: { search_issues: { enabled: false } } });
+  expect(tools).toEqual([]);
+});
+
+test("perTool: an enabled: false override still applies under a namePrefix — keyed on the bare name, not the exposed one", () => {
+  // The whole reason perTool is keyed on t.name (bare) rather than the exposed name: an override
+  // stored under "search_issues" must still match this tool even when namePrefix turns its
+  // exposed name into "github_search_issues" — matching on the exposed name here would silently
+  // stop working the moment prefixToolNames flips on.
+  const tools = mcpToolsToToolDefs({} as Client, FAKE_TOOLS, {
+    namePrefix: "github",
+    perTool: { search_issues: { enabled: false } },
+  });
+  expect(tools).toEqual([]);
+});
+
+test("perTool: a trust override wins over the server-level default", () => {
+  const [tool] = mcpToolsToToolDefs({} as Client, FAKE_TOOLS, {
+    trust: "egress",
+    perTool: { search_issues: { trust: "sandboxed" } },
+  });
+  expect(tool!.trust).toBe("sandboxed");
+});
+
+test("perTool: no override for this tool falls back to the server-level trust unchanged", () => {
+  const [tool] = mcpToolsToToolDefs({} as Client, FAKE_TOOLS, {
+    trust: "sandboxed",
+    perTool: { some_other_tool: { trust: "egress" } },
+  });
+  expect(tool!.trust).toBe("sandboxed");
+});

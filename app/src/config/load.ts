@@ -89,6 +89,10 @@ export interface CortexConfig {
       enabled?: boolean;
       defaultSafe?: boolean;
       prefixToolNames?: boolean;
+      // Per-tool enable/disable + trust override, keyed by the server's OWN bare tool name (never
+      // the namePrefix-ed exposed name) — see mcp/registry.ts's setMcpToolOverride/
+      // pruneOrphanedToolOverrides for why bare-name keying and orphan pruning both matter here.
+      tools?: Record<string, { enabled?: boolean; trust?: "sandboxed" | "egress" }>;
     }
   >;
   // GitHub device-flow OAuth (mcp/githubDeviceAuth.ts) — client_id is public,

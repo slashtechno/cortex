@@ -1,15 +1,22 @@
 import { Hono } from "hono";
 import { z } from "zod";
 import { jsonBody } from "./validate.ts";
-import { listMcpServers, upsertMcpServer, removeMcpServer, resolveHeaders, isBuiltinMcpServer } from "../mcp/registry.ts";
-import { connectMcpServer, finishMcpOAuth, listMcpTools } from "../mcp/client.ts";
+import {
+  listMcpServers,
+  upsertMcpServer,
+  removeMcpServer,
+  isBuiltinMcpServer,
+  connectToMcpServer,
+  setMcpToolOverride,
+  pruneOrphanedToolOverrides,
+} from "../mcp/registry.ts";
+import { finishMcpOAuth, listMcpTools } from "../mcp/client.ts";
 import {
   CortexOAuthClientProvider,
   clearDeviceFlowPending,
   clearPendingOAuthFlow,
   disconnectMcpOAuth,
   getDeviceFlowPending,
-  getStoredAccessToken,
   isMcpOAuthConnected,
   requirePublicOrigin,
   saveDeviceFlowPending,
@@ -74,24 +81,67 @@ export const mcpRoutes = new Hono()
     const server = servers.find((s) => s.id === c.req.param("id"));
     if (!server) return c.notFound();
     try {
-      await assertSafeMcpUrl(server.url);
-      let client;
-      if (server.authMode === "oauth") {
-        client = await connectMcpServer({ url: server.url, authProvider: new CortexOAuthClientProvider(server.id, false) });
-      } else if (server.authMode === "github-device") {
-        const token = await getStoredAccessToken(server.id);
-        if (!token) return c.json({ ok: false, error: "not connected — connect it via device flow first" }, 502);
-        client = await connectMcpServer({ url: server.url, headers: { Authorization: `Bearer ${token}` } });
-      } else {
-        const headers = await resolveHeaders(server.secrets ?? [], server.secretHeaders);
-        client = await connectMcpServer({ url: server.url, headers: Object.keys(headers).length ? headers : undefined });
-      }
+      const client = await connectToMcpServer(server);
       const tools = await listMcpTools(client);
       return c.json({ ok: true, toolCount: tools.length, tools: tools.map((t) => t.name) });
     } catch (err) {
       return c.json({ ok: false, error: err instanceof Error ? err.message : String(err) }, 502);
     }
   })
+  // Live per-tool list for the MCP page's enable/disable/trust UI — connects fresh (same as
+  // "test" above) rather than reading whatever assembleTools() last cached, so the page always
+  // reflects what the server declares RIGHT NOW. A successful connect is also the only safe
+  // moment to prune stale tool overrides (see pruneOrphanedToolOverrides's own comment on why a
+  // failed/empty connect must never be treated as "the tool was removed").
+  .get("/mcp/servers/:id/tools", async (c) => {
+    const id = c.req.param("id");
+    const servers = await listMcpServers();
+    const server = servers.find((s) => s.id === id);
+    if (!server) return c.notFound();
+    try {
+      const client = await connectToMcpServer(server);
+      const liveTools = await listMcpTools(client);
+      await pruneOrphanedToolOverrides(id, liveTools.map((t) => t.name));
+      const overrides = (await listMcpServers()).find((s) => s.id === id)?.tools ?? {};
+      return c.json({
+        ok: true,
+        tools: liveTools.map((t) => ({
+          name: t.name,
+          description: t.description,
+          enabled: overrides[t.name]?.enabled ?? true,
+          // null (not "egress"/omitted) explicitly means "no override — falls back to this
+          // server's defaultSafe" — the UI needs to tell "inherits the server default" apart
+          // from "explicitly set to egress", since clearing an override is a real action (the
+          // PATCH route below accepts trust: null to mean exactly that).
+          trust: overrides[t.name]?.trust ?? null,
+        })),
+      });
+    } catch (err) {
+      return c.json({ ok: false, error: err instanceof Error ? err.message : String(err) }, 502);
+    }
+  })
+  // Sets or clears one tool's enable/trust override. trust: null clears any trust override
+  // (falls back to the server's defaultSafe); omitting `enabled`/`trust` entirely leaves that
+  // half of the override untouched — only what's actually present in the body is written.
+  .patch(
+    "/mcp/servers/:id/tools/:toolName",
+    jsonBody(z.object({ enabled: z.boolean().optional(), trust: z.enum(["sandboxed", "egress"]).nullable().optional() })),
+    async (c) => {
+      const id = c.req.param("id");
+      const toolName = c.req.param("toolName");
+      const body = c.req.valid("json");
+      const current = (await listMcpServers()).find((s) => s.id === id)?.tools?.[toolName];
+      const nextEnabled = body.enabled !== undefined ? body.enabled : current?.enabled;
+      const nextTrust = body.trust !== undefined ? (body.trust ?? undefined) : current?.trust;
+      const updated = await setMcpToolOverride(
+        id,
+        toolName,
+        nextEnabled === undefined && nextTrust === undefined ? null : { enabled: nextEnabled, trust: nextTrust }
+      );
+      if (!updated) return c.notFound();
+      return c.json({ ok: true, override: updated.tools[toolName] ?? null });
+    }
+  )
   // Reports whether this server currently has a saved OAuth token — doesn't
   // exercise the connection (that's the "test" button above); this is just a
   // vault-presence check for the UI's connected/not-connected badge.

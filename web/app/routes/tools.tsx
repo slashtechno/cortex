@@ -76,7 +76,11 @@ export default function Tools() {
               <AccordionContent className="flex flex-col gap-4">
                 {byDetail(sourceTools).map(([detail, detailTools]) => (
                   <div key={detail || source}>
-                    {detail && <h3 className="mb-1 text-xs font-medium text-muted-foreground">{detail}</h3>}
+                    {detail && (
+                      <h3 className="mb-1 text-xs font-medium text-muted-foreground">
+                        {detail} <span className="font-normal">({detailTools.length})</span>
+                      </h3>
+                    )}
                     <Table>
                       <THead>
                         <TR>

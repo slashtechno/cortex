@@ -9,6 +9,12 @@ import { CortexOAuthClientProvider, getStoredAccessToken } from "./oauth.ts";
 import { mcpToolsToToolDefs } from "./toolAdapter.ts";
 import { assertSafeMcpUrl } from "./urlSafety.ts";
 import type { ToolDef } from "../run/loop.ts";
+import type { ToolTrust } from "@cortex/shared";
+
+export interface McpToolOverride {
+  enabled?: boolean;
+  trust?: ToolTrust;
+}
 
 export interface McpServerEntry {
   id: string;
@@ -37,6 +43,11 @@ export interface McpServerEntry {
   // bare tool names — opt-in per server, off by default. Guards against two servers exposing
   // the same tool name and silently shadowing one another (assembleTools() does no dedup).
   prefixToolNames: boolean;
+  // Per-tool enable/disable + trust override, keyed by the server's bare tool name (the name
+  // listMcpTools() returns and execute() calls — NOT the namePrefix-ed exposed name, which
+  // would silently orphan every override the moment prefixToolNames gets flipped). Absent key =
+  // no override: tool is enabled, trust falls back to defaultSafe the same as before this existed.
+  tools: Record<string, McpToolOverride>;
 }
 
 // Servers every install starts with — no setup required to appear on the MCP page, only to
@@ -55,6 +66,7 @@ const BUILTIN_SERVERS: Record<string, Omit<McpServerEntry, "id" | "builtin">> = 
     // GitHub's tool names (search_issues, get_pull_request, ...) are generic enough to plausibly
     // collide with another server's — on by default, unlike every other server here.
     prefixToolNames: true,
+    tools: {},
   },
   exa: {
     url: "https://mcp.exa.ai/mcp",
@@ -65,6 +77,7 @@ const BUILTIN_SERVERS: Record<string, Omit<McpServerEntry, "id" | "builtin">> = 
     enabled: true,
     defaultSafe: true,
     prefixToolNames: false,
+    tools: {},
   },
 };
 
@@ -86,6 +99,7 @@ export async function listMcpServers(): Promise<McpServerEntry[]> {
       defaultSafe: cfg.defaultSafe ?? builtinDefaults?.defaultSafe ?? false,
       builtin: !!builtinDefaults,
       prefixToolNames: cfg.prefixToolNames ?? builtinDefaults?.prefixToolNames ?? false,
+      tools: cfg.tools ?? builtinDefaults?.tools ?? {},
     };
   });
 }
@@ -101,9 +115,10 @@ export async function upsertMcpServer(
     enabled?: boolean;
     defaultSafe?: boolean;
     prefixToolNames?: boolean;
+    tools?: Record<string, McpToolOverride>;
   }
 ): Promise<void> {
-  // authMode/prefixToolNames default to the server's EXISTING value, not a fixed fallback —
+  // authMode/prefixToolNames/tools default to the server's EXISTING value, not a fixed fallback —
   // this whole [id] table gets replaced wholesale on update, so an omitted field would
   // otherwise silently reset it (flipping an OAuth-connected server back to header auth, or
   // turning off a builtin's tool-name prefixing) on any edit that doesn't explicitly resend
@@ -120,9 +135,51 @@ export async function upsertMcpServer(
         enabled: entry.enabled ?? true,
         defaultSafe: entry.defaultSafe ?? false,
         prefixToolNames: entry.prefixToolNames ?? existing?.prefixToolNames ?? false,
+        tools: entry.tools ?? existing?.tools ?? {},
       },
     },
   });
+}
+
+// Sets (or, with override: null, clears) one tool's enable/trust override. Always reads the
+// full existing server entry first and writes it back whole through upsertMcpServer — writing a
+// bare `{ mcp_servers: { [id]: { tools: {...} } } }` patch directly would hit
+// updateConfigOverride's shallow per-section merge and wipe url/secrets/authMode for this server
+// (confirmed against updateConfigOverride's own merge logic — it replaces the whole `[id]` value,
+// not a deep merge inside it).
+export async function setMcpToolOverride(
+  serverId: string,
+  toolName: string,
+  override: McpToolOverride | null
+): Promise<McpServerEntry | null> {
+  const existing = (await listMcpServers()).find((s) => s.id === serverId);
+  if (!existing) return null;
+  const nextTools = { ...existing.tools };
+  if (override === null || (override.enabled === undefined && override.trust === undefined)) {
+    delete nextTools[toolName];
+  } else {
+    nextTools[toolName] = override;
+  }
+  await upsertMcpServer(serverId, { ...existing, tools: nextTools });
+  return (await listMcpServers()).find((s) => s.id === serverId) ?? null;
+}
+
+// Removes any stored tool override whose key no longer matches a tool this server actually
+// declares — e.g. the server dropped/renamed a tool upstream. Call ONLY right after a successful
+// listMcpTools() for this exact server, never speculatively: an override for a tool that's
+// merely unreachable right now (server down, auth expired) must survive that outage, not get
+// silently deleted because the connection happened to fail. Refuses to act on an empty
+// liveToolNames list too — a server that connects but reports zero tools is far more likely a
+// transient/degraded response than "the user's 43 overrides are now all stale," and wiping every
+// override on that guess would be destructive for no real benefit.
+export async function pruneOrphanedToolOverrides(serverId: string, liveToolNames: string[]): Promise<void> {
+  if (liveToolNames.length === 0) return;
+  const existing = (await listMcpServers()).find((s) => s.id === serverId);
+  if (!existing || Object.keys(existing.tools).length === 0) return;
+  const live = new Set(liveToolNames);
+  const nextTools = Object.fromEntries(Object.entries(existing.tools).filter(([name]) => live.has(name)));
+  if (Object.keys(nextTools).length === Object.keys(existing.tools).length) return; // nothing to prune
+  await upsertMcpServer(serverId, { ...existing, tools: nextTools });
 }
 
 // Builtins can be disabled (upsertMcpServer with enabled: false) but never fully removed —
@@ -166,34 +223,43 @@ async function headersFor(entry: McpServerEntry): Promise<Record<string, string>
   return Object.keys(headers).length ? headers : undefined;
 }
 
-// Connects to one enabled server and adapts its tools, tolerating failure —
-// one unreachable MCP server must not take down every session's tool list.
-async function loadServerTools(entry: McpServerEntry): Promise<ToolDef[]> {
+// Shared by loadServerTools below and routes/mcp.ts's "test connection"/tool-list actions — one
+// place that knows how to actually open a connection for each authMode, so those call sites don't
+// duplicate (and risk drifting on) the oauth/github-device/headers branching.
+export async function connectToMcpServer(entry: McpServerEntry) {
   await assertSafeMcpUrl(entry.url);
-  let client;
   if (entry.authMode === "oauth") {
     // interactive: false — a background tool-load must never kick off a *new* OAuth flow
     // itself, only use/refresh an already-connected one (see oauth.ts).
-    client = await connectMcpServer({ url: entry.url, authProvider: new CortexOAuthClientProvider(entry.id, false) });
-  } else if (entry.authMode === "github-device") {
+    return connectMcpServer({ url: entry.url, authProvider: new CortexOAuthClientProvider(entry.id, false) });
+  }
+  if (entry.authMode === "github-device") {
     // A plain bearer token by this point — connectMcpServer never touches the MCP SDK's
     // auth()/DCR path for this mode, since GitHub's own authorization server doesn't support it.
     const token = await getStoredAccessToken(entry.id);
     if (!token) {
       throw new Error(`MCP server "${entry.id}" is not connected — connect it via device flow from the MCP page.`);
     }
-    client = await connectMcpServer({ url: entry.url, headers: { Authorization: `Bearer ${token}` } });
-  } else {
-    client = await connectMcpServer({ url: entry.url, headers: await headersFor(entry) });
+    return connectMcpServer({ url: entry.url, headers: { Authorization: `Bearer ${token}` } });
   }
+  return connectMcpServer({ url: entry.url, headers: await headersFor(entry) });
+}
+
+// Connects to one enabled server and adapts its tools, tolerating failure —
+// one unreachable MCP server must not take down every session's tool list.
+async function loadServerTools(entry: McpServerEntry): Promise<ToolDef[]> {
+  const client = await connectToMcpServer(entry);
   const tools = await listMcpTools(client);
-  // No per-tool readOnlyHint plumbing yet — defaultSafe is the whole fallback for now. An MCP
-  // call is a real outbound call to a third-party server by definition, so the fallback is
-  // "egress" (classified per call), not "sandboxed" — defaultSafe is the explicit opt-out for a
-  // server the user has told Cortex is safe to trust unclassified.
+  // No per-tool readOnlyHint plumbing yet — defaultSafe is the fallback for any tool without its
+  // own override below. An MCP call is a real outbound call to a third-party server by
+  // definition, so the fallback is "egress" (classified per call), not "sandboxed" — defaultSafe
+  // is the explicit opt-out for a server the user has told Cortex is safe to trust unclassified.
   return mcpToolsToToolDefs(client, tools, {
     trust: entry.defaultSafe ? "sandboxed" : "egress",
     namePrefix: entry.prefixToolNames ? entry.id : undefined,
+    // Keyed on tools[].name — the server's own bare name, matching how entry.tools is keyed
+    // (see McpServerEntry.tools's own comment on why bare, not prefixed).
+    perTool: entry.tools,
   });
 }
 

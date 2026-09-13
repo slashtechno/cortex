@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import { api, extractError } from "../lib/api.ts";
 import { PageShell, PageTitle } from "../components/PageShell.tsx";
@@ -18,6 +18,7 @@ import {
 } from "../components/ui/dialog.tsx";
 import { Table, THead, TBody, TR, TH, TD } from "../components/ui/table.tsx";
 import { SecretField } from "../components/SecretField.tsx";
+import { ChevronDown, ChevronRight } from "lucide-react";
 
 interface McpServerEntry {
   id: string;
@@ -40,6 +41,15 @@ interface McpServerEntry {
   prefixToolNames: boolean;
 }
 
+// trust: null explicitly means "no override — falls back to this server's defaultSafe", distinct
+// from the tool having never been fetched yet (that's the array simply not existing in state).
+interface McpToolRow {
+  name: string;
+  description: string;
+  enabled: boolean;
+  trust: "sandboxed" | "egress" | null;
+}
+
 const DEFAULT_HEADER = "Authorization";
 
 // Core ships only the MCP client primitive (app/src/mcp/client.ts) —
@@ -60,6 +70,8 @@ export default function Mcp() {
   const [testResults, setTestResults] = useState<Record<string, string>>({});
   const [removeTarget, setRemoveTarget] = useState<string | null>(null);
   const [searchParams, setSearchParams] = useSearchParams();
+  const [expandedTools, setExpandedTools] = useState<Set<string>>(new Set());
+  const [toolLists, setToolLists] = useState<Record<string, McpToolRow[] | "loading" | "error">>({});
 
   async function refresh() {
     const res = await api.mcp.servers.$get();
@@ -146,6 +158,10 @@ export default function Mcp() {
     await refresh();
   }
 
+  function toggleDefaultSafe(s: McpServerEntry) {
+    return put(s, { defaultSafe: !s.defaultSafe });
+  }
+
   function toggleEnabled(s: McpServerEntry) {
     return put(s, { enabled: !s.enabled });
   }
@@ -203,6 +219,37 @@ export default function Mcp() {
     }));
   }
 
+  // Fetches this server's tools fresh every time — the panel always reflects what the server
+  // actually declares right now (the same connection this route makes also prunes any stored
+  // override left over from a tool the server no longer declares, so re-fetching on every open
+  // keeps that cleanup current too, not just the tool list).
+  async function loadTools(serverId: string) {
+    setToolLists((prev) => ({ ...prev, [serverId]: "loading" }));
+    const res = await api.mcp.servers[":id"].tools.$get({ param: { id: serverId } });
+    const body = (await res.json()) as { ok: true; tools: McpToolRow[] } | { ok: false; error: string };
+    setToolLists((prev) => ({ ...prev, [serverId]: res.ok && body.ok ? body.tools : "error" }));
+  }
+
+  async function toggleToolsPanel(serverId: string) {
+    const isOpen = expandedTools.has(serverId);
+    setExpandedTools((prev) => {
+      const next = new Set(prev);
+      if (isOpen) next.delete(serverId);
+      else next.add(serverId);
+      return next;
+    });
+    if (!isOpen) await loadTools(serverId);
+  }
+
+  async function setToolOverride(
+    serverId: string,
+    toolName: string,
+    patch: { enabled?: boolean; trust?: "sandboxed" | "egress" | null }
+  ) {
+    await api.mcp.servers[":id"].tools[":toolName"].$patch({ param: { id: serverId, toolName }, json: patch });
+    await loadTools(serverId);
+  }
+
   return (
     <PageShell wide>
       <PageTitle>MCP Servers</PageTitle>
@@ -238,19 +285,21 @@ export default function Mcp() {
               <TH>Status</TH>
               <TH>Default</TH>
               <TH>Test connection</TH>
+              <TH>Tools</TH>
               <TH></TH>
             </TR>
           </THead>
           <TBody>
             {servers.length === 0 && (
               <TR>
-                <TD colSpan={7} className="text-center text-muted-foreground">
+                <TD colSpan={8} className="text-center text-muted-foreground">
                   No MCP servers configured.
                 </TD>
               </TR>
             )}
             {servers.map((s) => (
-              <TR key={s.id}>
+              <Fragment key={s.id}>
+              <TR>
                 <TD>
                   <div className="flex flex-col gap-1.5">
                     <div className="flex items-center gap-1.5">
@@ -323,13 +372,29 @@ export default function Mcp() {
                   <Badge variant={s.enabled ? "success" : "default"}>{s.enabled ? "enabled" : "disabled"}</Badge>
                 </TD>
                 <TD>
-                  <Badge variant={s.defaultSafe ? "success" : "warning"}>{s.defaultSafe ? "safe" : "needs approval"}</Badge>
+                  <button
+                    type="button"
+                    onClick={() => toggleDefaultSafe(s)}
+                    title="Applies to any tool from this server left on &quot;Use server default&quot; in the panel below — an explicit per-tool override always wins over this."
+                  >
+                    <Badge variant={s.defaultSafe ? "success" : "warning"}>
+                      {s.defaultSafe ? "safe" : "needs approval"}
+                    </Badge>
+                  </button>
                 </TD>
                 <TD className="text-xs text-muted-foreground">
                   <Button variant="link" size="auto" onClick={() => test(s.id)}>
                     test
                   </Button>
                   {testResults[s.id] && <div className="mt-0.5">{testResults[s.id]}</div>}
+                </TD>
+                <TD className="text-xs">
+                  <Button variant="link" size="auto" onClick={() => toggleToolsPanel(s.id)}>
+                    <span className="inline-flex items-center gap-1">
+                      {expandedTools.has(s.id) ? <ChevronDown className="size-3" /> : <ChevronRight className="size-3" />}
+                      {expandedTools.has(s.id) ? "hide" : "manage"}
+                    </span>
+                  </Button>
                 </TD>
                 <TD className="whitespace-nowrap text-right text-xs">
                   <Button variant="link" size="auto" className="mr-2" onClick={() => toggleEnabled(s)}>
@@ -342,6 +407,18 @@ export default function Mcp() {
                   )}
                 </TD>
               </TR>
+              {expandedTools.has(s.id) && (
+                <TR>
+                  <TD colSpan={8} className="bg-muted/30">
+                    <McpToolsPanel
+                      state={toolLists[s.id]}
+                      onToggleEnabled={(toolName, enabled) => setToolOverride(s.id, toolName, { enabled })}
+                      onSetTrust={(toolName, trust) => setToolOverride(s.id, toolName, { trust })}
+                    />
+                  </TD>
+                </TR>
+              )}
+              </Fragment>
             ))}
           </TBody>
         </Table>
@@ -391,6 +468,68 @@ export default function Mcp() {
         </DialogContent>
       </Dialog>
     </PageShell>
+  );
+}
+
+// Claude Desktop-style per-tool enable/disable + trust panel — expands inline below a server's
+// row. Tools this server no longer declares are already pruned server-side by the time this list
+// arrives (routes/mcp.ts's GET /mcp/servers/:id/tools prunes on every successful fetch), so
+// there's never a stale row to reconcile here; a disabled tool still shows in this list (with its
+// checkbox unchecked) precisely so it stays recoverable — it just never reaches
+// tools.tsx's read-only "what's actually live" view once switched off.
+function McpToolsPanel({
+  state,
+  onToggleEnabled,
+  onSetTrust,
+}: {
+  state: McpToolRow[] | "loading" | "error" | undefined;
+  onToggleEnabled: (toolName: string, enabled: boolean) => void;
+  onSetTrust: (toolName: string, trust: "sandboxed" | "egress" | null) => void;
+}) {
+  if (!state || state === "loading") {
+    return (
+      <div className="flex flex-col gap-1.5 py-1">
+        <Skeleton className="h-6 w-full" />
+        <Skeleton className="h-6 w-full" />
+      </div>
+    );
+  }
+  if (state === "error") {
+    return <p className="py-1 text-xs text-destructive">Couldn't connect to list this server's tools.</p>;
+  }
+  if (state.length === 0) {
+    return <p className="py-1 text-xs text-muted-foreground">This server declares no tools.</p>;
+  }
+
+  return (
+    <div className="flex flex-col gap-1 py-1">
+      {state.map((t) => (
+        <div key={t.name} className="flex items-start gap-3 rounded-md px-1.5 py-1">
+          <Checkbox
+            checked={t.enabled}
+            onCheckedChange={(v) => onToggleEnabled(t.name, v === true)}
+            className="mt-0.5"
+          />
+          <div className="min-w-0 flex-1">
+            <code className="text-xs">{t.name}</code>
+            <p className="truncate text-[11px] text-muted-foreground">{t.description}</p>
+          </div>
+          <Select
+            value={t.trust ?? "default"}
+            onValueChange={(v) => onSetTrust(t.name, v === "default" ? null : (v as "sandboxed" | "egress"))}
+          >
+            <SelectTrigger className="h-7 w-44 shrink-0 text-[11px]">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="default">Use server default</SelectItem>
+              <SelectItem value="sandboxed">Auto-run, no review</SelectItem>
+              <SelectItem value="egress">Review every call</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+      ))}
+    </div>
   );
 }
 
