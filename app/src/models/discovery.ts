@@ -228,9 +228,20 @@ export async function getModelCapabilities(providerId: string, modelId: string):
   // models.dev never catalogs locally-run models, so a miss here (model undefined) is the
   // expected, common case for ollama-native rather than a genuine "unknown model" — ask Ollama
   // itself instead of leaving contextLength null (see ollamaNativeContextLength's comment).
+  //
+  // Deliberately NOT cached below (early return, bypassing capabilitiesCache entirely) — unlike
+  // a models.dev-sourced result (static for the process's life), this one is a live snapshot of
+  // Ollama's own state, which genuinely changes: /api/ps only reports a number while the model is
+  // actually loaded, so the very first check (before any inference has run) falls through to
+  // /api/show's ARCHITECTURAL max — confirmed live to be wildly larger than reality for a real
+  // model (qwen3.5:4b: 262144 architectural vs. 32768 actually configured). Caching that
+  // overestimate forever would silently disable the over-budget check for the rest of the
+  // process's life the moment the model happened to be unloaded on the first check — exactly the
+  // failure this whole fallback exists to prevent. Re-probing (two fast localhost calls) on every
+  // lookup instead means each turn sees whatever's actually true right now.
   if (!model && providerConfig?.kind === "ollama-native") {
     const contextLength = await ollamaNativeContextLength(baseUrl, modelId);
-    if (contextLength !== null) result = { ...unknown, contextLength };
+    return contextLength !== null ? { ...unknown, contextLength } : unknown;
   }
 
   capabilitiesCache.set(cacheKey, result);
