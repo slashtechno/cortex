@@ -79,7 +79,7 @@ export default function Mcp() {
     const list: McpServerEntry[] = (await res.json()).servers;
     setServers(list);
     await refreshOauthStatus(list);
-    // Fetches every enabled server's live tool count up front so "manage (N)" is visible without
+    // Fetches every enabled server's live tool list up front so "manage (enabled/total)" is visible without
     // making the user expand a panel first — same eager pattern as refreshOauthStatus above.
     await Promise.all(list.filter((s) => s.enabled).map((s) => loadTools(s.id)));
   }
@@ -417,7 +417,8 @@ export default function Mcp() {
                     <span className="inline-flex items-center gap-1">
                       {expandedTools.has(s.id) ? <ChevronDown className="size-3" /> : <ChevronRight className="size-3" />}
                       {expandedTools.has(s.id) ? "hide" : "manage"}
-                      {Array.isArray(toolLists[s.id]) && ` (${(toolLists[s.id] as McpToolRow[]).length})`}
+                      {Array.isArray(toolLists[s.id]) &&
+                        ` (${(toolLists[s.id] as McpToolRow[]).filter((t) => t.enabled).length}/${(toolLists[s.id] as McpToolRow[]).length})`}
                     </span>
                   </Button>
                 </TD>
