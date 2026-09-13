@@ -130,16 +130,19 @@ function ProvidersSection() {
       <ul className="mb-3 flex flex-col gap-1.5 text-sm">
         {providers.map((p) => (
           <li key={p.id} className="flex flex-wrap items-center gap-2 py-0.5">
-            <button className="text-left hover:underline" onClick={() => edit(p)}>
+            <span>
               <span className="font-medium">{p.label || p.id}</span>{" "}
               <code className="text-xs text-muted-foreground">{p.id}</code>{" "}
               <span className="text-xs text-muted-foreground">
                 — {p.base_url} ({PROVIDER_KIND_LABELS[p.kind ?? "openai-compatible"]})
               </span>
-            </button>
+            </span>
             {p.api_key_secret && (
               <SecretField name={p.api_key_secret} set={vaultKeys.includes(p.api_key_secret)} onSaved={refreshVaultKeys} />
             )}
+            <Button variant="link" size="auto" onClick={() => edit(p)}>
+              edit
+            </Button>
             <Button
               variant="link"
               size="auto"

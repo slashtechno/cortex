@@ -42,7 +42,7 @@ export function SecretField({
       {optional && <Badge variant="default">optional</Badge>}
       {!editing && (
         <button className="text-xs text-muted-foreground hover:underline" onClick={() => setEditing(true)}>
-          {set ? "update" : "set"}
+          {set ? "update value" : "set value"}
         </button>
       )}
       {editing && (
