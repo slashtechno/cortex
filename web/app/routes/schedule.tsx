@@ -73,6 +73,9 @@ export default function Schedule() {
     setCron(job.cron);
     setGoal(job.goal);
     setError(null);
+    // The model picker lives in the row's own expanded ("View") panel, not in this form (name/
+    // cron/goal only) — expand it too, or editing a job never shows a way to change its model.
+    setViewingId(job.id);
   }
 
   async function submit() {
