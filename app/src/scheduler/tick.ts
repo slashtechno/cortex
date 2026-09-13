@@ -36,10 +36,11 @@ async function runJob(
   const defaults = requireDefaultModel(cfg);
   const provider = job.provider ?? defaults.provider;
   const model = job.model ?? defaults.name;
-  // Not snapshotted per-job (unlike provider/model) — always the current default, since
-  // there's no propose_scheduled_task arg or Schedule page field for it yet. "" is config.toml's
-  // "explicitly cleared" sentinel (see routes/settings.ts) -- collapses to null via `||`.
-  const reasoningEffort = cfg.model?.reasoning_effort || null;
+  // Pinned alongside provider/model, same fallback shape — a job pinned to a different
+  // provider/model than the current default must not inherit that default's reasoning-effort
+  // value, which may not even be a valid option for the job's own pinned model. "" is
+  // config.toml's "explicitly cleared" sentinel (see routes/settings.ts) -- collapses to null.
+  const reasoningEffort = job.reasoningEffort ?? (cfg.model?.reasoning_effort || null);
 
   // jobId ties this session back to the job that spawned it — the sidebar/approval UI groups on
   // this instead of matching on title text (see shared/src/types.ts's Session.jobId).

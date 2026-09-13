@@ -8,9 +8,11 @@ import { Button } from "../components/ui/button.tsx";
 import { Input } from "../components/ui/input.tsx";
 import { Textarea } from "../components/ui/textarea.tsx";
 import { Checkbox } from "../components/ui/checkbox.tsx";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../components/ui/select.tsx";
 import { EmptyState } from "../components/EmptyState.tsx";
 import { ConfirmDialog } from "../components/ConfirmDialog.tsx";
 import { JobRow } from "../components/JobRow.tsx";
+import { ProviderModelPicker, useProviders, useModelsForProvider } from "../components/ProviderModelPicker.tsx";
 
 interface Job {
   id: string;
@@ -24,6 +26,7 @@ interface Job {
   retryPending: boolean;
   provider: string | null;
   model: string | null;
+  reasoningEffort: string | null;
 }
 
 export default function Schedule() {
@@ -34,6 +37,14 @@ export default function Schedule() {
   const [cron, setCron] = useState("0 8 * * *");
   const [goal, setGoal] = useState("");
   const [runOnce, setRunOnce] = useState(false);
+  const [pinModel, setPinModel] = useState(false);
+  const [modelProvider, setModelProvider] = useState<string | null>(null);
+  const [modelId, setModelId] = useState<string | null>(null);
+  const [reasoningEffort, setReasoningEffort] = useState<string | null>(null);
+  const [effortDraft, setEffortDraft] = useState("");
+  const pickerProviders = useProviders();
+  const pickerModels = useModelsForProvider(modelProvider);
+  const currentModelOption = pickerModels.find((m) => m.id === modelId);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [viewingId, setViewingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -64,6 +75,11 @@ export default function Schedule() {
     setCron("0 8 * * *");
     setGoal("");
     setRunOnce(false);
+    setPinModel(false);
+    setModelProvider(null);
+    setModelId(null);
+    setReasoningEffort(null);
+    setEffortDraft("");
     setError(null);
   }
 
@@ -72,10 +88,12 @@ export default function Schedule() {
     setName(job.name);
     setCron(job.cron);
     setGoal(job.goal);
+    setPinModel(job.provider !== null);
+    setModelProvider(job.provider);
+    setModelId(job.model);
+    setReasoningEffort(job.reasoningEffort);
+    setEffortDraft(job.reasoningEffort ?? "");
     setError(null);
-    // The model picker lives in the row's own expanded ("View") panel, not in this form (name/
-    // cron/goal only) — expand it too, or editing a job never shows a way to change its model.
-    setViewingId(job.id);
   }
 
   async function submit() {
@@ -84,8 +102,32 @@ export default function Schedule() {
     // runOnce is creation-only — an edit can't flip a recurring job into one that
     // silently deletes itself next fire, or vice versa; make a new job instead.
     const res = editingId
-      ? await api.jobs[":id"].$patch({ param: { id: editingId }, json: { name, cron, goal } })
-      : await api.jobs.$post({ json: { name, cron, goal, runOnce } });
+      ? await api.jobs[":id"].$patch({
+          param: { id: editingId },
+          json: {
+            name,
+            cron,
+            goal,
+            provider: pinModel ? modelProvider : null,
+            model: pinModel ? modelId : null,
+            reasoningEffort: pinModel ? reasoningEffort : null,
+          },
+        })
+      : await api.jobs.$post({
+          json: {
+            name,
+            cron,
+            goal,
+            runOnce,
+            ...(pinModel
+              ? {
+                  provider: modelProvider ?? undefined,
+                  model: modelId ?? undefined,
+                  reasoningEffort: reasoningEffort ?? undefined,
+                }
+              : {}),
+          },
+        });
     if (!res.ok) {
       setError(await extractError(res, `failed to ${editingId ? "save" : "create"} job`));
       return;
@@ -165,6 +207,65 @@ export default function Schedule() {
             Run once, then delete itself — the cron field still picks WHEN that one run happens
           </label>
         )}
+
+        <label className="flex items-center gap-2 text-xs text-muted-foreground sm:col-span-2">
+          <Checkbox
+            checked={pinModel}
+            onCheckedChange={(checked) => {
+              const next = checked === true;
+              setPinModel(next);
+              if (next && !modelProvider) setModelProvider(pickerProviders[0]?.id ?? null);
+              if (!next) {
+                setModelProvider(null);
+                setModelId(null);
+                setReasoningEffort(null);
+                setEffortDraft("");
+              }
+            }}
+          />
+          Pin a specific model — otherwise this task always uses Settings → default model
+        </label>
+        {pinModel && (
+          <div className="flex max-w-sm flex-col gap-2 sm:col-span-2">
+            <ProviderModelPicker
+              providers={pickerProviders}
+              models={pickerModels}
+              provider={modelProvider}
+              model={modelId}
+              onChangeProvider={(id) => {
+                setModelProvider(id);
+                setModelId(null);
+              }}
+              onChangeModel={setModelId}
+            />
+            {currentModelOption?.reasoning !== false &&
+              (currentModelOption && currentModelOption.reasoningEffortOptions.length > 0 ? (
+                <Select
+                  value={reasoningEffort ?? "__unset"}
+                  onValueChange={(next) => setReasoningEffort(next === "__unset" ? null : next)}
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__unset">Reasoning effort: unset</SelectItem>
+                    {currentModelOption.reasoningEffortOptions.map((o) => (
+                      <SelectItem key={o} value={o}>
+                        Reasoning effort: {o}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              ) : (
+                <Input
+                  placeholder="reasoning effort (e.g. low/medium/high) — leave blank to unset"
+                  value={effortDraft}
+                  onChange={(e) => setEffortDraft(e.target.value)}
+                  onBlur={() => setReasoningEffort(effortDraft.trim() || null)}
+                />
+              ))}
+          </div>
+        )}
         {error && <p className="text-xs text-destructive sm:col-span-2">{error}</p>}
         <div className="flex gap-2 sm:col-span-2">
           <Button onClick={submit} className="self-start">
@@ -211,9 +312,6 @@ export default function Schedule() {
                 onDeactivate={() => deactivate(j.id)}
                 onReactivate={() => reactivate(j.id)}
                 onDelete={() => setPendingDelete(j.id)}
-                onModelChanged={(next) =>
-                  setJobs((prev) => prev.map((job) => (job.id === j.id ? { ...job, ...next } : job)))
-                }
               />
             ))}
           </TBody>

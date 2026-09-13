@@ -25,6 +25,7 @@ const createJobSchema = z.object({
   goal: z.string(),
   provider: z.string().optional(),
   model: z.string().optional(),
+  reasoningEffort: z.string().optional(),
   runOnce: z.boolean().optional(),
 });
 
@@ -34,6 +35,7 @@ const updateJobSchema = z.object({
   goal: z.string().optional(),
   provider: z.string().nullable().optional(),
   model: z.string().nullable().optional(),
+  reasoningEffort: z.string().nullable().optional(),
 });
 
 const batchDecideSchema = z.object({ approved: z.boolean() });

@@ -38,6 +38,7 @@ export const proposeScheduledTaskTool: ToolDef = {
       runOnce,
       provider: session?.provider,
       model: session?.model,
+      reasoningEffort: session?.reasoningEffort ?? undefined,
     });
     return { id: job.id, name: job.name, status: job.status, runOnce: job.runOnce };
   },

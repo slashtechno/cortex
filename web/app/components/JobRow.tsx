@@ -4,7 +4,6 @@ import { Button } from "./ui/button.tsx";
 import { Badge } from "./ui/badge.tsx";
 import { STATUS_VARIANT } from "../lib/statusVariant.ts";
 import { formatDateTime } from "../lib/formatDate.ts";
-import { JobModelOverride } from "./JobModelOverride.tsx";
 
 interface Job {
   id: string;
@@ -18,6 +17,7 @@ interface Job {
   retryPending: boolean;
   provider: string | null;
   model: string | null;
+  reasoningEffort: string | null;
 }
 
 export function JobRow({
@@ -31,7 +31,6 @@ export function JobRow({
   onDeactivate,
   onReactivate,
   onDelete,
-  onModelChanged,
 }: {
   job: Job;
   expanded: boolean;
@@ -43,7 +42,6 @@ export function JobRow({
   onDeactivate: () => void;
   onReactivate: () => void;
   onDelete: () => void;
-  onModelChanged: (next: { provider: string | null; model: string | null }) => void;
 }) {
   return (
     <Fragment>
@@ -111,9 +109,22 @@ export function JobRow({
       {expanded && (
         <TR>
           <TD colSpan={5} className="bg-muted/30">
-            <div className="flex flex-col gap-3">
+            <div className="flex flex-col gap-2">
               <div className="whitespace-pre-wrap text-sm">{job.goal}</div>
-              <JobModelOverride jobId={job.id} provider={job.provider} model={job.model} onChanged={onModelChanged} />
+              <div className="text-xs text-muted-foreground">
+                Model:{" "}
+                {job.provider ? (
+                  <>
+                    <code>
+                      {job.provider}/{job.model}
+                    </code>
+                    {job.reasoningEffort && <> · reasoning effort: {job.reasoningEffort}</>} (pinned — click Edit to
+                    change)
+                  </>
+                ) : (
+                  "uses Settings → default model"
+                )}
+              </div>
             </div>
           </TD>
         </TR>

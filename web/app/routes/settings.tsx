@@ -198,7 +198,7 @@ function ProvidersSection() {
 // that provider, save via PATCH /config under a different top-level key." Only what differs
 // (config key, section title/copy, extra fields like the classifier's timeout) lives in the
 // section components themselves. Providers/models fetching itself lives in
-// ProviderModelPicker.tsx, shared with ChatControls and JobModelOverride.
+// ProviderModelPicker.tsx, shared with ChatControls and the Schedule page's create/edit form.
 function useProviderModelSetting(configKey: "model" | "classifier") {
   const providers = useProviders();
   const [provider, setProvider] = useState<string | null>(null);

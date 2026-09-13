@@ -9,6 +9,7 @@ export interface Job {
   goal: string;
   provider: string | null;
   model: string | null;
+  reasoningEffort: string | null;
   status: "proposed" | "approved" | "deactivated";
   runOnce: boolean;
   lastRunAt: string | null;
@@ -26,6 +27,7 @@ interface JobRow {
   goal: string;
   provider: string | null;
   model: string | null;
+  reasoning_effort: string | null;
   status: string;
   run_once: number;
   last_run_at: string | null;
@@ -42,6 +44,7 @@ function rowToJob(row: JobRow): Job {
     goal: row.goal,
     provider: row.provider,
     model: row.model,
+    reasoningEffort: row.reasoning_effort,
     status: row.status as Job["status"],
     runOnce: row.run_once === 1,
     lastRunAt: row.last_run_at,
@@ -61,6 +64,7 @@ interface NewJobOpts {
   goal: string;
   provider?: string;
   model?: string;
+  reasoningEffort?: string;
   runOnce?: boolean;
 }
 
@@ -70,8 +74,8 @@ function insertJob(opts: NewJobOpts, status: Job["status"]): Job {
   const nextRunAt = computeNextRunAt(opts.cron);
   try {
     db.query(
-      `INSERT INTO jobs (id, name, cron, goal, provider, model, status, run_once, last_run_at, next_run_at, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)`
+      `INSERT INTO jobs (id, name, cron, goal, provider, model, reasoning_effort, status, run_once, last_run_at, next_run_at, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)`
     ).run(
       id,
       opts.name,
@@ -79,6 +83,7 @@ function insertJob(opts: NewJobOpts, status: Job["status"]): Job {
       opts.goal,
       opts.provider ?? null,
       opts.model ?? null,
+      opts.reasoningEffort ?? null,
       status,
       opts.runOnce ? 1 : 0,
       nextRunAt,
@@ -170,6 +175,7 @@ export function updateJob(
     goal: string;
     provider: string | null;
     model: string | null;
+    reasoningEffort: string | null;
   }>
 ): Job {
   const job = getJob(id);
@@ -179,8 +185,18 @@ export function updateJob(
   const nextRunAt = updates.cron ? computeNextRunAt(updates.cron) : job.nextRunAt;
   const retryPending = updates.cron ? 0 : job.retryPending ? 1 : 0;
   db.query(
-    `UPDATE jobs SET name = ?, cron = ?, goal = ?, provider = ?, model = ?, next_run_at = ?, retry_pending = ? WHERE id = ?`
-  ).run(merged.name, merged.cron, merged.goal, merged.provider, merged.model, nextRunAt, retryPending, id);
+    `UPDATE jobs SET name = ?, cron = ?, goal = ?, provider = ?, model = ?, reasoning_effort = ?, next_run_at = ?, retry_pending = ? WHERE id = ?`
+  ).run(
+    merged.name,
+    merged.cron,
+    merged.goal,
+    merged.provider,
+    merged.model,
+    merged.reasoningEffort,
+    nextRunAt,
+    retryPending,
+    id
+  );
   return getJob(id)!;
 }
 
