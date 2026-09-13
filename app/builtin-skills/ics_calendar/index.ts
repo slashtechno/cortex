@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { getOptionalSecret } from "../../../app/src/skills/getSecret.ts";
-import { resolvesToBlockedAddress } from "../../../app/src/net/ssrfGuard.ts";
+import { safeFetch } from "../../../app/src/net/safeFetch.ts";
 
 export const REQUIRES = { optionalSecrets: ["CALENDAR_ICS_URL"] };
 
@@ -269,56 +269,18 @@ function parseIcs(
   return result.sort((a, b) => (a.start?.getTime() ?? 0) - (b.start?.getTime() ?? 0));
 }
 
-const MAX_REDIRECTS = 5;
-
 // This tool is trust: "sandboxed" — it never gets a tier-3 classifier review of its destination
-// (that's what "sandboxed" means), and icsUrl is a model-supplied argument, so this function is
-// the only thing standing between an arbitrary tool call and an SSRF read against the app
-// container's own internal network (its own API, the Docker host, cloud metadata). Checking only
-// the initial URL's hostname isn't enough: a plain `fetch(url)` follows redirects automatically,
-// so a malicious/compromised feed could 302 to an internal address and bypass that check entirely
-// — this was caught by a security review right after the first version shipped. `redirect:
-// "manual"` stops fetch from auto-following, so every hop's Location header gets the SAME
-// blocklist check as the original URL before being followed, bounded so a redirect loop can't hang
-// the call forever.
-//
-// Residual, accepted gap: this checks the hostname's resolved address at validation time, then
-// lets `fetch` do its own DNS resolution moments later — a DNS-rebinding attack (the record
-// changes between the two lookups) could in principle slip through. Closing that fully means
-// resolving the IP once and connecting directly to it (bypassing fetch's own resolver), which is a
-// meaningfully bigger change for a gap that requires an attacker controlling DNS with sub-second
-// timing — noted here rather than silently left unmentioned.
+// (that's what "sandboxed" means), and icsUrl is a model-supplied argument, so safeFetch's
+// SSRF/redirect protection is the only thing standing between an arbitrary tool call and an SSRF
+// read against the app container's own internal network. See net/safeFetch.ts's module comment
+// for the full reasoning (it's shared with tools/httpRequest.ts's http_request tool).
 export async function fetchIcsSafely(startUrl: string): Promise<{ ok: true; text: string } | { ok: false; error: string }> {
-  let currentUrl = startUrl;
-  for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
-    let parsed: URL;
-    try {
-      parsed = new URL(currentUrl);
-    } catch {
-      return { ok: false, error: "Invalid URL." };
-    }
-    if (!/^https?:$/.test(parsed.protocol)) {
-      return { ok: false, error: "Only http/https URLs are supported." };
-    }
-    if (await resolvesToBlockedAddress(parsed.hostname)) {
-      return { ok: false, error: "This calendar URL resolves to an internal/private address and cannot be fetched." };
-    }
-    let res: Response;
-    try {
-      res = await fetch(currentUrl, { redirect: "manual", signal: AbortSignal.timeout(15_000) });
-    } catch (err) {
-      return { ok: false, error: `Failed to fetch calendar feed: ${err instanceof Error ? err.message : String(err)}` };
-    }
-    if (res.status >= 300 && res.status < 400) {
-      const location = res.headers.get("location");
-      if (!location) return { ok: false, error: `Redirect (HTTP ${res.status}) with no Location header.` };
-      currentUrl = new URL(location, currentUrl).toString();
-      continue;
-    }
-    if (!res.ok) return { ok: false, error: `Failed to fetch calendar feed: HTTP ${res.status}` };
-    return { ok: true, text: await res.text() };
+  const result = await safeFetch(startUrl);
+  if (!result.ok) return { ok: false, error: result.error! };
+  if (result.status! < 200 || result.status! >= 300) {
+    return { ok: false, error: `Failed to fetch calendar feed: HTTP ${result.status}` };
   }
-  return { ok: false, error: "Too many redirects." };
+  return { ok: true, text: result.body! };
 }
 
 export const TOOLS = [

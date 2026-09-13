@@ -13,6 +13,7 @@ import { artifactTools } from "./artifacts.ts";
 import { crossSessionTools } from "./crossSession.ts";
 import { mathTools } from "./math.ts";
 import { listExecEnvTool } from "./execEnv.ts";
+import { httpRequestTool } from "./httpRequest.ts";
 import { loadAllApprovedSkills } from "../skills/registry.ts";
 import { loadAllMcpTools } from "../mcp/registry.ts";
 
@@ -32,6 +33,7 @@ export function builtinTools(): ToolDef[] {
     ...crossSessionTools,
     ...mathTools,
     listExecEnvTool,
+    httpRequestTool,
   ];
 }
 

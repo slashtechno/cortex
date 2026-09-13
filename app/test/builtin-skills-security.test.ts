@@ -32,24 +32,13 @@ test("ics_calendar's fetch is blocked from reaching internal/private addresses (
   expect(await resolvesToBlockedAddress("8.8.8.8")).toBe(false); // a real public address
 });
 
-test("fetchIcsSafely refuses a redirect to an internal address instead of silently following it", async () => {
-  // A real local server, not a mock — a plain fetch(url) auto-follows redirects, so validating
-  // only the ORIGINAL url's hostname (the first version of this fix) missed a feed that 302s
-  // somewhere else after passing that check. This is exactly the bypass a security review caught.
-  const server = Bun.serve({
-    port: 0,
-    fetch() {
-      return new Response(null, { status: 302, headers: { Location: "http://169.254.169.254/evil" } });
-    },
-  });
-  try {
-    const result = await fetchIcsSafely(`http://localhost:${server.port}/calendar.ics`);
-    expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.error).toMatch(/internal\/private address/);
-  } finally {
-    server.stop();
-  }
-});
+// The redirect-hop re-validation itself (does a 302 to an internal address get caught, not just
+// the starting URL) is tested once, properly, in http-request-tool.test.ts against the SHARED
+// safeFetch() fetchIcsSafely now delegates to — not duplicated here. An earlier version of this
+// test used a real local Bun.serve() server as the redirect SOURCE, which the real (unmocked)
+// blocklist already refuses at hop 0 (localhost is loopback) — it passed, but for the wrong
+// reason, never actually exercising the per-hop check it claimed to cover. See that file's own
+// comment for why a mocked blocklist is what makes this testable at all.
 
 test("fetchIcsSafely refuses the initial URL itself when it's already internal (no redirect needed)", async () => {
   // Not just the redirect-hop check — the very first URL still has to pass too, otherwise this
