@@ -96,6 +96,7 @@ function JobGroupRow({
   onRename,
   onDelete,
   onReview,
+  onDeleteGroup,
 }: {
   title: string;
   sessions: SessionSummary[];
@@ -104,6 +105,7 @@ function JobGroupRow({
   onRename: (s: SessionSummary) => void;
   onDelete: (s: SessionSummary) => void;
   onReview: () => void;
+  onDeleteGroup: () => void;
 }) {
   const pendingCount = sessions.filter((s) => s.status === "WAITING_FOR_CONFIRMATION").length;
   const containsActive = sessions.some((s) => s.id === activeSessionId);
@@ -127,6 +129,20 @@ function JobGroupRow({
         ) : (
           <span className="shrink-0 whitespace-nowrap text-xs text-muted-foreground">{sessions.length} runs</span>
         )}
+        <button
+          // Deletes every chat this job has ever created — not the job itself, which (if still
+          // approved) keeps running and creates fresh sessions on its own schedule. stopPropagation
+          // for the same reason the review button above needs it: this sits inside <summary>.
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            onDeleteGroup();
+          }}
+          className="shrink-0 rounded p-1 text-muted-foreground hover:bg-background hover:text-destructive"
+          title="Delete all chats from this job"
+        >
+          <Trash2 className="size-3.5" />
+        </button>
       </summary>
       <div className="flex flex-col gap-0.5">
         {sessions.map((s) => (
@@ -161,6 +177,9 @@ export function ChatList({
   const [renameTarget, setRenameTarget] = useState<SessionSummary | null>(null);
   const [renameDraft, setRenameDraft] = useState("");
   const [deleteTarget, setDeleteTarget] = useState<SessionSummary | null>(null);
+  const [deleteGroupTarget, setDeleteGroupTarget] = useState<{ jobId: string; title: string; count: number } | null>(
+    null
+  );
   const [reviewTarget, setReviewTarget] = useState<{ jobId: string; title: string } | null>(null);
   const navigate = useNavigate();
 
@@ -198,6 +217,16 @@ export function ChatList({
     setDeleteTarget(null);
     await refresh();
     if (wasActive) navigate("/");
+  }
+
+  async function confirmDeleteGroup() {
+    if (!deleteGroupTarget) return;
+    const { jobId } = deleteGroupTarget;
+    const wasActiveInGroup = sessions.some((s) => s.jobId === jobId && s.id === activeSessionId);
+    await api.jobs[":id"].sessions.$delete({ param: { id: jobId } });
+    setDeleteGroupTarget(null);
+    await refresh();
+    if (wasActiveInGroup) navigate("/");
   }
 
   const pendingCount = sessions.filter((s) => s.status === "WAITING_FOR_CONFIRMATION").length;
@@ -254,6 +283,7 @@ export function ChatList({
             onRename={startRename}
             onDelete={setDeleteTarget}
             onReview={() => setReviewTarget({ jobId: r.jobId, title: r.title })}
+            onDeleteGroup={() => setDeleteGroupTarget({ jobId: r.jobId, title: r.title, count: r.sessions.length })}
           />
         ) : (
           <SessionRow
@@ -326,6 +356,15 @@ export function ChatList({
         confirmLabel="Delete"
         onConfirm={confirmDelete}
         onCancel={() => setDeleteTarget(null)}
+      />
+
+      <ConfirmDialog
+        open={!!deleteGroupTarget}
+        title="Delete all chats from this job"
+        description={`Delete all ${deleteGroupTarget?.count ?? 0} chat(s) from "${deleteGroupTarget?.title ?? "this job"}"? This can't be undone. The job itself keeps running and will create new chats on its own schedule.`}
+        confirmLabel="Delete all"
+        onConfirm={confirmDeleteGroup}
+        onCancel={() => setDeleteGroupTarget(null)}
       />
 
       {reviewTarget && (

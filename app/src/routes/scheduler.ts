@@ -15,7 +15,7 @@ import { triggerJob } from "../scheduler/tick.ts";
 import { assembleTools, currentTools } from "../tools/index.ts";
 import { checkPermission } from "../permissions/tiers.ts";
 import { jsonBody } from "./validate.ts";
-import { listSessions } from "../db/sessions.ts";
+import { listSessions, deleteSession } from "../db/sessions.ts";
 import { getSnapshot } from "../db/events.ts";
 import { decideApproval } from "../run/resume.ts";
 
@@ -176,4 +176,16 @@ export const schedulerRoutes = new Hono()
       );
     }
     return c.json({ decided }, 202);
+  })
+  // Deletes every session this job has ever created — the group's own "delete" action from the
+  // sidebar. Deletes only the sessions/chats, not the job itself: the job (if still approved)
+  // keeps running and will simply create fresh sessions on its next scheduled fire. Same
+  // deleteSession() each individual chat's own delete button calls, just looped — no separate
+  // bulk-delete code path to keep in sync with single-session delete's own cleanup (events,
+  // processes, session-data dir, sandbox teardown; see db/sessions.ts).
+  .delete("/jobs/:id/sessions", async (c) => {
+    const jobId = c.req.param("id");
+    const sessions = listSessions().filter((s) => s.jobId === jobId);
+    for (const s of sessions) await deleteSession(s.id);
+    return c.json({ deleted: sessions.length });
   });
