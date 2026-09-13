@@ -27,6 +27,7 @@ import { saveUpload, listPending, removePending, popPending, classify, mimeTypeF
 import { supportsVision } from "../models/discovery.ts";
 import { resolveInSessionDir, listSessionFiles } from "../sessionData/store.ts";
 import { compactSession } from "../run/compact.ts";
+import { computeContextBreakdown } from "../run/contextBreakdown.ts";
 
 const titleSchema = z.object({ title: z.string().optional() });
 const realBrowserSchema = z.object({ enabled: z.boolean().optional() });
@@ -70,6 +71,17 @@ export const chatRoutes = new Hono()
   .get("/sessions/:id", (c) => {
     const session = getSession(c.req.param("id"));
     return session ? c.json(session) : c.notFound();
+  })
+  // Context-window usage breakdown for the chat UI's context indicator — same budget math
+  // messages.ts already uses to decide when to auto-compact, just exposed per-category.
+  .get("/sessions/:id/context", async (c) => {
+    const id = c.req.param("id");
+    if (!getSession(id)) return c.notFound();
+    try {
+      return c.json(await computeContextBreakdown(id));
+    } catch (err) {
+      return c.json({ error: err instanceof Error ? err.message : String(err) }, 400);
+    }
   })
   .patch("/sessions/:id/title", jsonBody(titleSchema), async (c) => {
     const id = c.req.param("id");

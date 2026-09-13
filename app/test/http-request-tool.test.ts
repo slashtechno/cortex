@@ -16,22 +16,40 @@
 // for the wrong reason, never actually exercising the per-hop re-validation it claimed to cover.
 // The real blocklist's own behavior (loopback/RFC1918/link-local genuinely blocked) is covered
 // directly, unmocked, in builtin-skills-security.test.ts and egress-proxy.test.ts.
-import { expect, test, mock } from "bun:test";
+import { expect, test, mock, spyOn, afterAll } from "bun:test";
 
 mock.module("../src/net/ssrfGuard.ts", () => ({
   resolvesToBlockedAddress: async (host: string) => host === "blocked.internal.test",
 }));
 
+const tiers = await import("../src/permissions/tiers.ts");
+
 // Mocked so the wiring test below (does http_request actually call classifyEgress on a redirect
 // hop) stays offline and deterministic rather than making a real classifier call — permissions.
 // test.ts already covers classify()'s own live behavior; this only proves http_request calls it.
+//
+// spyOn (not mock.module) deliberately: mock.module() OVERWRITES the LIVE, already-loaded
+// permissions/tiers.ts module's export in place, with no reliable way back — mock.restore() does
+// not undo it (confirmed empirically: classifyEgress stayed stubbed for every later test file in
+// the same `bun test` process, since checkPermission's own internal call to its sibling export
+// classifyEgress resolves through that same shared, mutated module object; a second mock.module()
+// meant to "restore" it corrupted OTHER exports on the same module instead of fixing anything).
+// This hung permissions.test.ts's live-classifier tests indefinitely under the full suite
+// (checkPermission always allowed, so a naive tool-call-emitting mock model there looped forever)
+// while passing every time run standalone. spyOn's mock is a real, restorable property override —
+// .mockRestore() below genuinely returns classifyEgress to the live implementation for anything
+// that runs after this file.
 let lastClassifyCall: { toolName: string; args: unknown } | null = null;
-mock.module("../src/permissions/tiers.ts", () => ({
-  classifyEgress: async (toolName: string, args: unknown) => {
+const classifyEgressSpy = spyOn(tiers, "classifyEgress").mockImplementation(
+  async (toolName: string, args: unknown) => {
     lastClassifyCall = { toolName, args };
     return { flagged: false, reason: "" };
-  },
-}));
+  }
+);
+
+afterAll(() => {
+  classifyEgressSpy.mockRestore();
+});
 
 const { httpRequestTool } = await import("../src/tools/httpRequest.ts");
 const { safeFetch } = await import("../src/net/safeFetch.ts");

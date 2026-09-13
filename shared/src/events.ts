@@ -71,6 +71,18 @@ export const AssistantDeltaEvent = ephemeral("assistant.delta", {
 
 export const AssistantMessageEvent = base("assistant.message", {
   text: z.string(),
+  // The provider's own reported token usage for the request that produced this message — real,
+  // not the char/4 estimate run/messages.ts falls back to elsewhere. Captured once from
+  // streamText's "finish" chunk and stored directly here (run/loop.ts), same "compute once
+  // server-side, never re-derive client-side" precedent as assistant.reasoning's elapsedMs.
+  // Absent when a provider doesn't report usage (rare, but not universal).
+  usage: z
+    .object({
+      inputTokens: z.number().optional(),
+      outputTokens: z.number().optional(),
+      totalTokens: z.number().optional(),
+    })
+    .optional(),
 });
 
 // Streaming counterpart to assistant.reasoning, mirroring assistant.delta/assistant.message's

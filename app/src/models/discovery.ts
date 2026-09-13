@@ -42,10 +42,19 @@ const MODELS_DEV_URL = "https://models.dev/api.json";
 const modelListCache = new Map<string, ModelListing[]>();
 const capabilitiesCache = new Map<string, ModelCapabilities>();
 
+// A connection that's open but never sends a response wouldn't hit the .catch() below at all —
+// that only handles a REJECTED fetch, not one that's simply hanging — so a bare fetch() here could
+// leave modelsDevCatalog permanently pending, wedging every future getModelCapabilities()/
+// supportsVision() call (in this process, forever) on a promise that will never settle. Confirmed
+// live: this exact gap hung a test that called buildMessages() before the model it was actually
+// testing was ever reached. AbortSignal.timeout ensures the .catch() (and its existing "don't
+// memoize a failure permanently" recovery) always eventually runs.
+const DISCOVERY_FETCH_TIMEOUT_MS = 10_000;
+
 let modelsDevCatalog: Promise<ModelsDevCatalog> | null = null;
 function fetchModelsDevCatalog(): Promise<ModelsDevCatalog> {
   if (!modelsDevCatalog) {
-    modelsDevCatalog = fetch(MODELS_DEV_URL)
+    modelsDevCatalog = fetch(MODELS_DEV_URL, { signal: AbortSignal.timeout(DISCOVERY_FETCH_TIMEOUT_MS) })
       .then((res) => {
         if (!res.ok) throw new Error(`${res.status}`);
         return res.json() as Promise<ModelsDevCatalog>;
@@ -123,7 +132,7 @@ async function findModelsDevProvider(
 export async function ollamaNativeContextLength(baseUrl: string, modelId: string): Promise<number | null> {
   const apiBase = baseUrl.replace(/\/+$/, "");
   try {
-    const res = await fetch(`${apiBase}/ps`);
+    const res = await fetch(`${apiBase}/ps`, { signal: AbortSignal.timeout(5_000) });
     if (res.ok) {
       const data = (await res.json()) as { models?: { model?: string; name?: string; context_length?: number }[] };
       const loaded = data.models?.find((m) => m.model === modelId || m.name === modelId);
@@ -137,6 +146,7 @@ export async function ollamaNativeContextLength(baseUrl: string, modelId: string
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ model: modelId }),
+      signal: AbortSignal.timeout(5_000),
     });
     if (res.ok) {
       const data = (await res.json()) as { model_info?: Record<string, unknown> };
@@ -173,7 +183,10 @@ export async function listModels(providerId: string): Promise<ModelListing[]> {
 
   try {
     const headers = await authHeaders(providerId);
-    const res = await fetch(`${listingBaseUrl.replace(/\/$/, "")}/models`, { headers });
+    const res = await fetch(`${listingBaseUrl.replace(/\/$/, "")}/models`, {
+      headers,
+      signal: AbortSignal.timeout(DISCOVERY_FETCH_TIMEOUT_MS),
+    });
     if (!res.ok) throw new Error(`${res.status}`);
     const body = (await res.json()) as { data?: { id: string }[] };
     const models = (body.data ?? []).map((m) => ({ id: m.id }));

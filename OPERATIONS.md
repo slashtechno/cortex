@@ -58,7 +58,7 @@ session_ttl_minutes = 1440
 
 ## Resilience to network blips (running on a laptop)
 
-`[agent].max_model_retries` in `config.toml` (default 6) controls how long a run's model call retries through a network blip before giving up — see ARCHITECTURE.md's "Resilience to network blips" for the full mechanism (this plus the scheduler's own same-day retry for recurring jobs).
+`[agent].max_model_retries` in `config.toml` (default 6) controls how long a run's model call retries through a network blip before giving up — see ARCHITECTURE.md's "Resilience to network blips" for the full mechanism (this plus the scheduler's own same-day retry for recurring jobs). That only covers a call that fails outright; a connection that's open but never sends a response isn't a failure to retry, it's a hang — `[model].timeout_s` (default 120) bounds a single model call against exactly that case, same purpose `[classifier].timeout_s` already serves for the classifier/title-generation model.
 
 ## Apply an `.env` change
 

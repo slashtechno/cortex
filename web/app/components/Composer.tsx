@@ -3,6 +3,7 @@ import { Button } from "./ui/button.tsx";
 import { Textarea } from "./ui/textarea.tsx";
 import { SimpleTooltip } from "./ui/tooltip.tsx";
 import { Paperclip } from "lucide-react";
+import { ContextRing } from "./ContextIndicator.tsx";
 
 export function Composer({
   inputRef,
@@ -14,6 +15,8 @@ export function Composer({
   disabled,
   running,
   placeholder,
+  sessionId,
+  sessionStatus,
 }: {
   inputRef: React.RefObject<HTMLTextAreaElement | null>;
   value: string;
@@ -24,6 +27,8 @@ export function Composer({
   disabled: boolean;
   running: boolean;
   placeholder: string;
+  sessionId: string | null;
+  sessionStatus: string | undefined;
 }) {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -57,6 +62,7 @@ export function Composer({
         placeholder={placeholder}
         disabled={disabled}
       />
+      {sessionId && sessionStatus && <ContextRing sessionId={sessionId} sessionStatus={sessionStatus} />}
       <Button onClick={onSend} disabled={disabled}>
         Send
       </Button>

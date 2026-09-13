@@ -27,7 +27,11 @@ export interface CortexConfig {
   // reasoning_effort: "" (not absent) means "explicitly cleared" via Settings -> Default model --
   // TOML has no null, so an empty string is the sentinel that actually survives a write/reparse
   // round trip (routes/settings.ts's PATCH /config). Readers treat "" the same as unset.
-  model?: { provider?: string; name?: string; max_tokens?: number; reasoning_effort?: string };
+  // timeout_s: bounds a single model call against a connection that's open but never sends a
+  // response (no data, so streamText's own maxRetries — which only fires on a REJECTED call —
+  // never engages) — same purpose [classifier].timeout_s already serves for the aux model, now
+  // applied to the main chat model too (see run/loop.ts). Defaults to 120s when unset.
+  model?: { provider?: string; name?: string; max_tokens?: number; reasoning_effort?: string; timeout_s?: number };
   classifier?: ClassifierConfig;
   // default_mode is gone: sessions no longer carry a basic/ask/dangerous mode under the
   // three-tier trust model (permissions/tiers.ts) — there's nothing left to default.

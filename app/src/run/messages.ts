@@ -8,8 +8,9 @@ import { resolveInSessionDir } from "../sessionData/store.ts";
 import type { ToolDef } from "./loop.ts";
 
 // Char-count / 4 — rough estimate, good enough for a trim boundary, not worth
-// a real tokenizer dependency.
-function estimateTokens(message: ModelMessage): number {
+// a real tokenizer dependency. Exported for run/contextBreakdown.ts, which falls back to this
+// only when a session has no real provider-reported usage yet (see assistant.message's usage).
+export function estimateTokens(message: ModelMessage): number {
   const text = typeof message.content === "string" ? message.content : JSON.stringify(message.content);
   return Math.ceil(text.length / 4);
 }
@@ -66,9 +67,20 @@ export function checkHistoryFitsBudget(messages: ModelMessage[], tokenBudget: nu
 // for the JSON-Schema wrapper that the description text alone doesn't capture.
 const SCHEMA_OVERHEAD_CHARS_PER_TOOL = 150;
 
-function estimateToolOverheadTokens(tools: ToolDef[]): number {
-  const descriptionChars = tools.reduce((sum, t) => sum + t.name.length + t.description.length, 0);
-  return Math.ceil((descriptionChars + tools.length * SCHEMA_OVERHEAD_CHARS_PER_TOOL) / 4);
+// Exported for run/contextBreakdown.ts's per-tool/per-category token breakdown — same estimate,
+// applied to one tool instead of summed over a list.
+export function estimateToolTokens(tool: Pick<ToolDef, "name" | "description">): number {
+  return Math.ceil((tool.name.length + tool.description.length + SCHEMA_OVERHEAD_CHARS_PER_TOOL) / 4);
+}
+
+export function estimateToolOverheadTokens(tools: ToolDef[]): number {
+  return tools.reduce((sum, t) => sum + estimateToolTokens(t), 0);
+}
+
+// Exported for run/contextBreakdown.ts — same "half of max_tokens, capped at max_tokens" reserve
+// resolveTokenBudget below applies, factored out so both compute it identically.
+export function reserveTokensFor(contextLength: number, maxTokens: number): number {
+  return Math.min(maxTokens, Math.floor(contextLength / 2));
 }
 
 async function resolveTokenBudget(providerId: string, modelId: string, tools: ToolDef[]): Promise<number | null> {
@@ -88,7 +100,7 @@ async function resolveTokenBudget(providerId: string, modelId: string, tools: To
 
   const cfg = await loadConfig();
   const maxTokens = cfg.model?.max_tokens ?? 4096;
-  const reserve = Math.min(maxTokens, Math.floor(contextLength / 2));
+  const reserve = reserveTokensFor(contextLength, maxTokens);
   const budget = contextLength - reserve - estimateToolOverheadTokens(tools);
 
   if (budget <= 0) {

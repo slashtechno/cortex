@@ -20,6 +20,17 @@ import { destroySandbox } from "../sandbox/manager.ts";
 import { buildReasoningProviderOptions, type ProviderKind } from "../models/registry.ts";
 import { compactSession } from "./compact.ts";
 
+// Distinct from a plain network error so classifyRetryable can recognize it without pattern-
+// matching a message string — a stalled connection (open, no data) is exactly the same
+// network-blip shape [agent].max_model_retries/the scheduler's same-day retry already exist to
+// absorb, just detected via a timeout instead of a rejected request.
+export class ModelTimeoutError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "ModelTimeoutError";
+  }
+}
+
 export interface ToolDef {
   name: string;
   description: string;
@@ -239,11 +250,21 @@ export async function runLoop(sessionId: string, opts: RunLoopOptions): Promise<
         return;
       }
 
+      // A connection that's open but never sends a response (no data at all) leaves fullStream's
+      // async iterator pending forever — streamText's own maxRetries only fires on a REJECTED
+      // call, never on one that's simply hanging, and opts.signal only aborts on an explicit
+      // user Stop. Without this, a stalled upstream leaves the session stuck at RUNNING
+      // indefinitely with nothing to notice or recover it — exactly the failure mode this
+      // project's own resilience principle rules out. Fresh per turn (not hoisted above the
+      // while loop): an AbortSignal.timeout fires once and stays fired, so reusing one across
+      // retried/compacted turns would abort every turn after the first.
+      const modelTimeoutMs = (cfg.model?.timeout_s ?? 120) * 1000;
+      const timeoutSignal = AbortSignal.timeout(modelTimeoutMs);
       const result = streamText({
         model: opts.model,
         messages,
         tools: aiSdkTools,
-        abortSignal: opts.signal,
+        abortSignal: AbortSignal.any([opts.signal, timeoutSignal]),
         maxRetries: maxModelRetries,
         // Honor [model].max_tokens (config.toml) — previously read only for history-trim
         // headroom (messages.ts), never sent to the model, so turns ran against whatever
@@ -257,6 +278,7 @@ export async function runLoop(sessionId: string, opts: RunLoopOptions): Promise<
       let reasoning = "";
       let reasoningStartedAt: number | undefined;
       let finishReason: FinishReason | undefined;
+      let usage: { inputTokens?: number; outputTokens?: number; totalTokens?: number } | undefined;
       let firstDeltaSeq: number | undefined;
       let lastDeltaSeq: number | undefined;
       const toolCalls: { toolCallId: string; toolName: string; input: unknown }[] = [];
@@ -306,6 +328,11 @@ export async function runLoop(sessionId: string, opts: RunLoopOptions): Promise<
           throw chunk.error;
         } else if (chunk.type === "finish") {
           finishReason = chunk.finishReason;
+          usage = {
+            inputTokens: chunk.totalUsage?.inputTokens,
+            outputTokens: chunk.totalUsage?.outputTokens,
+            totalTokens: chunk.totalUsage?.totalTokens,
+          };
         }
       }
 
@@ -314,6 +341,11 @@ export async function runLoop(sessionId: string, opts: RunLoopOptions): Promise<
       if (opts.signal.aborted) {
         failRun(sessionId, "User stopped");
         return;
+      }
+      if (timeoutSignal.aborted) {
+        throw new ModelTimeoutError(
+          `Model call timed out after ${modelTimeoutMs / 1000}s with no response from the provider.`
+        );
       }
 
       // buildMessages() never replays assistant.delta/assistant.reasoning_delta once the turn's
@@ -327,7 +359,7 @@ export async function runLoop(sessionId: string, opts: RunLoopOptions): Promise<
         });
       }
       if (text) {
-        appendEvent(sessionId, { type: "assistant.message", text });
+        appendEvent(sessionId, { type: "assistant.message", text, usage });
       }
       if (firstDeltaSeq !== undefined && lastDeltaSeq !== undefined) {
         deleteDeltaRange(sessionId, firstDeltaSeq, lastDeltaSeq);
@@ -463,6 +495,7 @@ export async function runLoop(sessionId: string, opts: RunLoopOptions): Promise<
 // signal to use directly rather than re-deriving it from the wrapped .lastError. Exported for
 // direct unit testing — constructing a real streamText failure end-to-end isn't practical here.
 export function classifyRetryable(err: unknown): boolean | undefined {
+  if (err instanceof ModelTimeoutError) return true;
   if (RetryError.isInstance(err)) return err.reason === "maxRetriesExceeded";
   if (APICallError.isInstance(err)) return err.isRetryable;
   return undefined;

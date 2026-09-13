@@ -430,6 +430,8 @@ export default function Chat() {
               disabled={!!pendingApproval}
               running={session?.status === "RUNNING"}
               placeholder={pendingApproval ? "Resolve the pending approval first…" : "Message cortex…"}
+              sessionId={sessionId}
+              sessionStatus={session?.status}
             />
           </div>
         </div>
