@@ -22,6 +22,8 @@ interface Job {
   lastRunAt: string | null;
   nextRunAt: string | null;
   retryPending: boolean;
+  provider: string | null;
+  model: string | null;
 }
 
 export default function Schedule() {
@@ -206,6 +208,9 @@ export default function Schedule() {
                 onDeactivate={() => deactivate(j.id)}
                 onReactivate={() => reactivate(j.id)}
                 onDelete={() => setPendingDelete(j.id)}
+                onModelChanged={(next) =>
+                  setJobs((prev) => prev.map((job) => (job.id === j.id ? { ...job, ...next } : job)))
+                }
               />
             ))}
           </TBody>

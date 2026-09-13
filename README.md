@@ -16,15 +16,17 @@ docker compose up -d
 
 Open http://localhost:8791 and log in with the generated password (`docker compose logs app 2>&1 | grep "generated one"`; changeable later from Settings). Then add your provider's API key under **Vault**, under the key name that provider's Settings entry specifies (the default Ollama Cloud provider uses `LLM_API_KEY`) — the agent reads it from there at call time, not from `.env`. Ollama Cloud isn't special-cased; any OpenAI-compatible endpoint works the same way, each with its own key name (see **Settings** → Providers).
 
-## Modes
+## Trust model
 
-Each chat session has its own mode, changeable from Settings:
+Every tool call falls into one of three tiers — not a per-session setting, a property of the call itself:
 
-| Mode | Tools | Approvals |
+| Tier | Covers | Gating |
 |---|---|---|
-| Basic | safe (`capability: null`) only | none — unsafe tools aren't even exposed |
-| Ask | all, gated — a capability needs one-time approval per session before its tools run | banner pauses the run until you decide |
-| Dangerous | all, unrestricted | a risk classifier still pauses genuinely irreversible actions (money, real messages, account security, exfiltration) |
+| Sandboxed | Effects that stay inside the session's own disposable sandbox — filesystem, shell, package installs | None — always runs |
+| Vault-gated | A skill reading a stored secret (API key, credential) | Approved once, when the skill itself is approved — not per call |
+| Egress | Crosses the sandbox's network boundary with a real-world effect — a message sent, a purchase, an account change | Classified on that call's destination and payload before it runs |
+
+A CAPTCHA, 2FA prompt, or login wall always pauses for you regardless of tier — those need a human to complete directly.
 
 ## Docs
 

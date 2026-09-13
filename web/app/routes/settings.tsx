@@ -9,6 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from ".
 import { Separator } from "../components/ui/separator.tsx";
 import { SecretField } from "../components/SecretField.tsx";
 import { WarningBanner } from "../components/WarningBanner.tsx";
+import { ProviderModelPicker, useProviders, useModelsForProvider } from "../components/ProviderModelPicker.tsx";
 
 export default function Settings() {
   return (
@@ -193,41 +194,25 @@ function ProvidersSection() {
   );
 }
 
-interface ModelOption {
-  id: string;
-  vision: boolean | null;
-  contextLength: number | null;
-  reasoning: boolean | null;
-  reasoningEffortOptions: string[];
-}
-
 // Shared by DefaultModelSection and ClassifierSection — both are "pick a provider + a model for
 // that provider, save via PATCH /config under a different top-level key." Only what differs
 // (config key, section title/copy, extra fields like the classifier's timeout) lives in the
-// section components themselves.
+// section components themselves. Providers/models fetching itself lives in
+// ProviderModelPicker.tsx, shared with ChatControls and JobModelOverride.
 function useProviderModelSetting(configKey: "model" | "classifier") {
-  const [providers, setProviders] = useState<{ id: string; label?: string }[]>([]);
-  const [models, setModels] = useState<ModelOption[]>([]);
+  const providers = useProviders();
   const [provider, setProvider] = useState<string | null>(null);
   const [model, setModel] = useState<string | null>(null);
+  const models = useModelsForProvider(provider);
   const [error, setError] = useState("");
 
   useEffect(() => {
-    api.providers.$get().then(async (r) => setProviders((await r.json()).providers));
     api.config.$get().then(async (r) => {
       const cfg = (await r.json()) as Record<string, { provider?: string; name?: string } | undefined>;
       setProvider(cfg[configKey]?.provider ?? null);
       setModel(cfg[configKey]?.name ?? null);
     });
   }, [configKey]);
-
-  useEffect(() => {
-    if (!provider) return;
-    setModels([]);
-    api.providers[":id"].models.$get({ param: { id: provider } }).then(async (r) => {
-      if (r.ok) setModels((await r.json()).models);
-    });
-  }, [provider]);
 
   async function save(next: { provider?: string; name?: string; timeout_s?: number; reasoning_effort?: string | null }) {
     setError("");
@@ -243,73 +228,6 @@ function useProviderModelSetting(configKey: "model" | "classifier") {
   }
 
   return { providers, models, provider, model, error, save };
-}
-
-function ProviderModelPicker({
-  providers,
-  models,
-  provider,
-  model,
-  onChangeProvider,
-  onChangeModel,
-}: {
-  providers: { id: string; label?: string }[];
-  models: ModelOption[];
-  provider: string | null;
-  model: string | null;
-  onChangeProvider: (id: string) => void;
-  onChangeModel: (id: string) => void;
-}) {
-  const [draft, setDraft] = useState(model ?? "");
-  useEffect(() => setDraft(model ?? ""), [model]);
-  const currentModelOption = models.find((m) => m.id === model);
-
-  return (
-    <>
-      <Select value={provider ?? ""} disabled={provider === null} onValueChange={onChangeProvider}>
-        <SelectTrigger>
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {providers.map((p) => (
-            <SelectItem key={p.id} value={p.id}>
-              {p.label || p.id}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-
-      {models.length > 0 ? (
-        <Select value={model ?? ""} onValueChange={onChangeModel}>
-          <SelectTrigger>
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {!currentModelOption && model && <SelectItem value={model}>{model}</SelectItem>}
-            {models.map((m) => (
-              <SelectItem key={m.id} value={m.id}>
-                {m.id}
-                {m.vision ? " (vision)" : ""}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      ) : (
-        <Input
-          placeholder="model id"
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          onBlur={() => draft && draft !== model && onChangeModel(draft)}
-          onKeyDown={(e) => e.key === "Enter" && draft && draft !== model && onChangeModel(draft)}
-        />
-      )}
-      {currentModelOption?.contextLength && (
-        <span className="text-xs text-muted-foreground" title="Detected context window">
-          {Math.round(currentModelOption.contextLength / 1000)}k ctx
-        </span>
-      )}
-    </>
-  );
 }
 
 // The provider/model every NEW session (chat, scheduled, heartbeat) inherits unless overridden —

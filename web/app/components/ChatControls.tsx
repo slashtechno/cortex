@@ -7,14 +7,7 @@ import { RealBrowserHelp } from "./RealBrowserHelp.tsx";
 import { Tooltip, TooltipTrigger, TooltipContent } from "./ui/tooltip.tsx";
 import { Settings2 } from "lucide-react";
 import { cn } from "../lib/cn.ts";
-
-interface ModelOption {
-  id: string;
-  vision: boolean | null;
-  contextLength: number | null;
-  reasoning: boolean | null;
-  reasoningEffortOptions: string[];
-}
+import { ProviderModelPicker, useProviders, useModelsForProvider } from "./ProviderModelPicker.tsx";
 
 // Provider/model for THIS session. Editable only while IDLE/FINISHED,
 // matching db/sessions.ts's updateSessionSettings restriction — mid-run
@@ -37,8 +30,7 @@ export function ChatControls({
   };
   initialOpen?: boolean;
 }) {
-  const [providers, setProviders] = useState<{ id: string; label?: string }[]>([]);
-  const [models, setModels] = useState<ModelOption[]>([]);
+  const providers = useProviders();
   // Collapsed by default — set once per session, not touched per message.
   // initialOpen carries the user straight into the popover when this session
   // was just created for the sole purpose of setting its options (see the
@@ -53,12 +45,12 @@ export function ChatControls({
   // `session` itself, which gets a new reference on every status change).
   const [provider, setProvider] = useState(session.provider);
   const [model, setModel] = useState(session.model);
+  const models = useModelsForProvider(provider);
   const [reasoningEffort, setReasoningEffort] = useState(session.reasoningEffort);
   const [effortDraft, setEffortDraft] = useState(session.reasoningEffort ?? "");
   const [realBrowserEnabled, setRealBrowserEnabledState] = useState(session.realBrowserEnabled);
   const [heartbeatEnabled, setHeartbeatEnabledState] = useState(session.heartbeatEnabled);
   const [heartbeatIntervalMinutes, setHeartbeatIntervalMinutesState] = useState(session.heartbeatIntervalMinutes);
-  const [saved, setSaved] = useState(true);
   const [error, setError] = useState("");
   const [compacting, setCompacting] = useState(false);
   const [compactNotice, setCompactNotice] = useState("");
@@ -78,20 +70,7 @@ export function ChatControls({
     setRealBrowserEnabledState(session.realBrowserEnabled);
     setHeartbeatEnabledState(session.heartbeatEnabled);
     setHeartbeatIntervalMinutesState(session.heartbeatIntervalMinutes);
-    setSaved(true);
   }, [sessionId, session.id]);
-
-  useEffect(() => {
-    api.providers.$get().then(async (r) => setProviders((await r.json()).providers));
-  }, []);
-
-  // Empty means this provider doesn't expose /v1/models; falls back to free-text entry.
-  useEffect(() => {
-    setModels([]);
-    api.providers[":id"].models.$get({ param: { id: provider } }).then(async (r) => {
-      if (r.ok) setModels((await r.json()).models);
-    });
-  }, [provider]);
 
   // Switching provider/model clears any stale reasoning effort server-side (db/sessions.ts's
   // updateSessionSettings) — synced back here too so the picker doesn't keep showing a value
@@ -116,7 +95,6 @@ export function ChatControls({
       setModel(body.model);
       setReasoningEffort(body.reasoningEffort);
       setEffortDraft(body.reasoningEffort ?? "");
-      setSaved(true);
     } else setError(await extractError(res, "failed to change model"));
   }
 
@@ -209,60 +187,18 @@ export function ChatControls({
           <section className="flex flex-col gap-2">
             <h3 className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Model</h3>
 
-            <Select value={provider} disabled={!editable} onValueChange={changeProvider}>
-              <SelectTrigger className="text-xs">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {providers.map((p) => (
-                  <SelectItem key={p.id} value={p.id}>
-                    {p.label || p.id}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-
-            {models.length > 0 ? (
-              <Select
-                value={model}
-                disabled={!editable}
-                onValueChange={(next) => {
-                  setModel(next);
-                  saveModel(next);
-                }}
-              >
-                <SelectTrigger className="text-xs">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {!currentModelOption && <SelectItem value={model}>{model}</SelectItem>}
-                  {models.map((m) => (
-                    <SelectItem key={m.id} value={m.id}>
-                      {m.id}
-                      {m.vision ? " (vision)" : ""}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            ) : (
-              <input
-                value={model}
-                disabled={!editable}
-                onChange={(e) => {
-                  setModel(e.target.value);
-                  setSaved(false);
-                }}
-                onBlur={() => !saved && saveModel(model)}
-                onKeyDown={(e) => e.key === "Enter" && !saved && saveModel(model)}
-                placeholder="model id"
-                className="w-full rounded-md border border-border bg-transparent px-2 py-1 disabled:opacity-60"
-              />
-            )}
-            {currentModelOption?.contextLength && (
-              <span className="text-muted-foreground" title="Detected context window">
-                {Math.round(currentModelOption.contextLength / 1000)}k ctx
-              </span>
-            )}
+            <ProviderModelPicker
+              providers={providers}
+              models={models}
+              provider={provider}
+              model={model}
+              disabled={!editable}
+              onChangeProvider={changeProvider}
+              onChangeModel={(next) => {
+                setModel(next);
+                saveModel(next);
+              }}
+            />
 
             {currentModelOption?.reasoning !== false &&
               (currentModelOption && currentModelOption.reasoningEffortOptions.length > 0 ? (
