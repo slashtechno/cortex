@@ -254,6 +254,18 @@ export default function Mcp() {
     await loadTools(serverId);
   }
 
+  // Select all / deselect all — every tool gets its own PATCH (no bulk route; at the tool counts
+  // a single MCP server realistically has, N parallel requests is simpler than adding one), then
+  // a single reload once they've all landed instead of one reload per tool.
+  async function setAllToolsEnabled(serverId: string, enabled: boolean) {
+    const list = toolLists[serverId];
+    if (!list || list === "loading" || "error" in list) return;
+    await Promise.all(
+      list.map((t) => api.mcp.servers[":id"].tools[":toolName"].$patch({ param: { id: serverId, toolName: t.name }, json: { enabled } }))
+    );
+    await loadTools(serverId);
+  }
+
   return (
     <PageShell wide>
       <PageTitle>MCP Servers</PageTitle>
@@ -418,6 +430,7 @@ export default function Mcp() {
                       state={toolLists[s.id]}
                       onToggleEnabled={(toolName, enabled) => setToolOverride(s.id, toolName, { enabled })}
                       onSetTrust={(toolName, trust) => setToolOverride(s.id, toolName, { trust })}
+                      onSetAllEnabled={(enabled) => setAllToolsEnabled(s.id, enabled)}
                     />
                   </TD>
                 </TR>
@@ -485,10 +498,12 @@ function McpToolsPanel({
   state,
   onToggleEnabled,
   onSetTrust,
+  onSetAllEnabled,
 }: {
   state: McpToolRow[] | "loading" | { error: string } | undefined;
   onToggleEnabled: (toolName: string, enabled: boolean) => void;
   onSetTrust: (toolName: string, trust: "sandboxed" | "egress" | null) => void;
+  onSetAllEnabled: (enabled: boolean) => void;
 }) {
   if (!state || state === "loading") {
     return (
@@ -505,11 +520,20 @@ function McpToolsPanel({
     return <p className="py-1 text-xs text-muted-foreground">This server declares no tools.</p>;
   }
 
-  // Capped and internally scrollable — a 43-tool server (Notion, easily) would otherwise stretch
-  // this panel to the height of the full list, dragging the whole page's scrollbar down with it
-  // instead of staying a fixed-height list scrollable on its own.
   return (
-    <div className="flex max-h-80 flex-col gap-1 overflow-y-auto py-1">
+    <div className="flex flex-col gap-1 py-1">
+      <div className="flex items-center gap-3 px-1.5 pb-1 text-[11px]">
+        <Button variant="link" size="auto" className="text-[11px]" onClick={() => onSetAllEnabled(true)}>
+          Select all
+        </Button>
+        <Button variant="link" size="auto" className="text-[11px]" onClick={() => onSetAllEnabled(false)}>
+          Deselect all
+        </Button>
+      </div>
+      {/* Capped and internally scrollable — a 43-tool server (Notion, easily) would otherwise
+          stretch this panel to the height of the full list, dragging the whole page's scrollbar
+          down with it instead of staying a fixed-height list scrollable on its own. */}
+      <div className="flex max-h-80 flex-col gap-1 overflow-y-auto">
       {state.map((t) => (
         <div key={t.name} className="flex items-start gap-3 rounded-md px-1.5 py-1">
           <Checkbox
@@ -536,6 +560,7 @@ function McpToolsPanel({
           </Select>
         </div>
       ))}
+      </div>
     </div>
   );
 }
