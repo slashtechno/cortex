@@ -107,6 +107,49 @@ async function findModelsDevProvider(
   return null;
 }
 
+// models.dev has no entries for locally-run Ollama models (there's no catalog of what's
+// pulled on a given machine), so getModelCapabilities() would otherwise return contextLength:
+// null for every one of them — which messages.ts treats as "skip all budget/trimming", not as
+// an error. That's wrong: a local model has a very real, often small context window (confirmed
+// live: lfm2.5:latest ran with a measured 16,384-token window against an 85-tool/~19K-token
+// manifest, with zero protection). Ollama's own API exposes two different numbers for this:
+//   - /api/ps reports context_length for whatever's ACTUALLY loaded right now — the true
+//     runtime window, but only while the model is loaded (empty models[] otherwise).
+//   - /api/show reports model_info's architectural max (e.g. 128000) unconditionally, even when
+//     unloaded — but Ollama can and does run a model with a smaller window than its architecture
+//     supports (num_ctx), so this number can overstate the real budget.
+// Prefer /api/ps; fall back to /api/show only when nothing better exists, since a possibly-wrong
+// (too large) budget still beats no budget check at all.
+export async function ollamaNativeContextLength(baseUrl: string, modelId: string): Promise<number | null> {
+  const apiBase = baseUrl.replace(/\/+$/, "");
+  try {
+    const res = await fetch(`${apiBase}/ps`);
+    if (res.ok) {
+      const data = (await res.json()) as { models?: { model?: string; name?: string; context_length?: number }[] };
+      const loaded = data.models?.find((m) => m.model === modelId || m.name === modelId);
+      if (typeof loaded?.context_length === "number") return loaded.context_length;
+    }
+  } catch {
+    // Fall through to /api/show.
+  }
+  try {
+    const res = await fetch(`${apiBase}/show`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ model: modelId }),
+    });
+    if (res.ok) {
+      const data = (await res.json()) as { model_info?: Record<string, unknown> };
+      for (const [key, value] of Object.entries(data.model_info ?? {})) {
+        if (key.endsWith(".context_length") && typeof value === "number") return value;
+      }
+    }
+  } catch {
+    // Genuinely undetectable — caller treats this the same as a models.dev miss.
+  }
+  return null;
+}
+
 async function authHeaders(providerId: string): Promise<Record<string, string>> {
   const cfg = await loadConfig();
   const apiKey = await resolveApiKey(cfg.providers?.[providerId]?.api_key_secret);
@@ -171,7 +214,7 @@ export async function getModelCapabilities(providerId: string, modelId: string):
 
   const provider = await findModelsDevProvider(providerId, baseUrl, providerConfig?.kind ?? "openai-compatible");
   const model = provider?.models?.[modelId];
-  const result: ModelCapabilities = model
+  let result: ModelCapabilities = model
     ? {
         vision: model.modalities?.input ? model.modalities.input.includes("image") : null,
         contextLength: typeof model.limit?.context === "number" ? model.limit.context : null,
@@ -181,6 +224,14 @@ export async function getModelCapabilities(providerId: string, modelId: string):
         ],
       }
     : unknown;
+
+  // models.dev never catalogs locally-run models, so a miss here (model undefined) is the
+  // expected, common case for ollama-native rather than a genuine "unknown model" — ask Ollama
+  // itself instead of leaving contextLength null (see ollamaNativeContextLength's comment).
+  if (!model && providerConfig?.kind === "ollama-native") {
+    const contextLength = await ollamaNativeContextLength(baseUrl, modelId);
+    if (contextLength !== null) result = { ...unknown, contextLength };
+  }
 
   capabilitiesCache.set(cacheKey, result);
   return result;
