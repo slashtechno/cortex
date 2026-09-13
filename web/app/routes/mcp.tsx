@@ -79,6 +79,9 @@ export default function Mcp() {
     const list: McpServerEntry[] = (await res.json()).servers;
     setServers(list);
     await refreshOauthStatus(list);
+    // Fetches every enabled server's live tool count up front so "manage (N)" is visible without
+    // making the user expand a panel first — same eager pattern as refreshOauthStatus above.
+    await Promise.all(list.filter((s) => s.enabled).map((s) => loadTools(s.id)));
   }
 
   async function refreshOauthStatus(list: McpServerEntry[]) {
@@ -391,15 +394,17 @@ export default function Mcp() {
                   <Badge variant={s.enabled ? "success" : "default"}>{s.enabled ? "enabled" : "disabled"}</Badge>
                 </TD>
                 <TD>
-                  <button
-                    type="button"
-                    onClick={() => toggleDefaultSafe(s)}
-                    title="Applies to any tool from this server left on &quot;Use server default&quot; in the panel below — an explicit per-tool override always wins over this."
-                  >
-                    <Badge variant={s.defaultSafe ? "success" : "warning"}>
+                  <div className="flex flex-col items-start gap-0.5">
+                    <Badge
+                      variant={s.defaultSafe ? "success" : "warning"}
+                      title="Applies to any tool from this server left on &quot;Use server default&quot; in the panel below — an explicit per-tool override always wins over this."
+                    >
                       {s.defaultSafe ? "safe" : "needs approval"}
                     </Badge>
-                  </button>
+                    <Button variant="link" size="auto" className="text-[11px]" onClick={() => toggleDefaultSafe(s)}>
+                      {s.defaultSafe ? "require review" : "mark safe"}
+                    </Button>
+                  </div>
                 </TD>
                 <TD className="text-xs text-muted-foreground">
                   <Button variant="link" size="auto" onClick={() => test(s.id)}>
@@ -412,6 +417,7 @@ export default function Mcp() {
                     <span className="inline-flex items-center gap-1">
                       {expandedTools.has(s.id) ? <ChevronDown className="size-3" /> : <ChevronRight className="size-3" />}
                       {expandedTools.has(s.id) ? "hide" : "manage"}
+                      {Array.isArray(toolLists[s.id]) && ` (${(toolLists[s.id] as McpToolRow[]).length})`}
                     </span>
                   </Button>
                 </TD>
