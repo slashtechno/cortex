@@ -4,11 +4,13 @@ import { api } from "../lib/api.ts";
 import { useSessionEvents } from "../lib/useSessionEvents.ts";
 import { PageShell } from "../components/PageShell.tsx";
 import { StatusBadge } from "../components/StatusBadge.tsx";
-import { MessageBubble, type Bubble, type BubbleAttachment, type ArtifactBubble } from "../components/MessageBubble.tsx";
+import { MessageBubble, type BubbleAttachment } from "../components/MessageBubble.tsx";
+import { reduceEvents } from "../lib/chatReducer/index.ts";
 import { ChatList } from "../components/ChatList.tsx";
 import { BrowserTakeoverPanel } from "../components/BrowserTakeoverPanel.tsx";
 import { FilesPanel } from "../components/FilesPanel.tsx";
 import { ChatControls } from "../components/ChatControls.tsx";
+import { StatusLine } from "../components/StatusLine.tsx";
 import { Composer } from "../components/Composer.tsx";
 import { ApprovalCard } from "../components/ApprovalCard.tsx";
 import { Button } from "../components/ui/button.tsx";
@@ -90,119 +92,10 @@ export default function Chat() {
     await sendRetry(seq, {});
   }
 
-  const { bubbles, filesRefreshKey } = useMemo(() => {
-    const out: Bubble[] = [];
-    const toolIndexByCallId = new Map<string, number>();
-    let pendingDelta = "";
-    let pendingDeltaSeq: number | undefined;
-    let pendingReasoning = "";
-    let pendingReasoningSeq: number | undefined;
-    let filesRefreshKey = 0;
-    // seq of the most recent user.message seen so far — every bubble pushed after it belongs to
-    // that turn and retries against it, the same way edit works on any past user message, not
-    // just the last one. (Previously this only tracked the LAST user.message in the whole
-    // conversation, so retry silently only worked on the trailing turn — inconsistent with edit,
-    // and confusing when an earlier turn needed a redo.)
-    let currentTurnAnchorSeq: number | undefined;
-    const flushDelta = (fallbackSeq: number) => {
-      if (!pendingDelta) return;
-      out.push({ role: "assistant", text: pendingDelta, streaming: true, seq: pendingDeltaSeq ?? fallbackSeq });
-      pendingDelta = "";
-      pendingDeltaSeq = undefined;
-    };
-    // Reasoning is its own bubble (see MessageBubble.tsx), flushed at the same turn boundaries
-    // as flushDelta — a stray in-progress trace (e.g. the run was aborted before its final
-    // assistant.reasoning event landed) still renders instead of silently vanishing.
-    const flushReasoning = (fallbackSeq: number) => {
-      if (!pendingReasoning) return;
-      out.push({ role: "reasoning", text: pendingReasoning, streaming: true, seq: pendingReasoningSeq ?? fallbackSeq });
-      pendingReasoning = "";
-      pendingReasoningSeq = undefined;
-    };
-    for (const event of events) {
-      const p = event.payload;
-      if (p.type === "user.message") {
-        flushDelta(event.seq);
-        flushReasoning(event.seq);
-        currentTurnAnchorSeq = event.seq;
-        out.push({
-          role: "user",
-          text: p.text as string,
-          attachments: p.attachments as BubbleAttachment[] | undefined,
-          seq: event.seq,
-          editable: canEditOrRetry,
-          onEdit: editMessage,
-          interrupted: p.interrupted as boolean | undefined,
-        });
-      } else if (p.type === "assistant.delta") {
-        pendingDeltaSeq ??= event.seq;
-        pendingDelta += p.text as string;
-      } else if (p.type === "assistant.reasoning_delta") {
-        pendingReasoningSeq ??= event.seq;
-        pendingReasoning += p.text as string;
-      } else if (p.type === "assistant.reasoning") {
-        // elapsedMs is computed server-side once, from real wall-clock timing, and stored on
-        // this durable event — not re-derived from assistant.reasoning_delta timestamps, which
-        // are gone by the time a reload replays this event (see shared/src/events.ts).
-        const elapsedMs = p.elapsedMs as number | undefined;
-        out.push({
-          role: "reasoning",
-          text: p.text as string,
-          seq: pendingReasoningSeq ?? event.seq,
-          elapsedSeconds: elapsedMs !== undefined ? elapsedMs / 1000 : undefined,
-        });
-        pendingReasoning = "";
-        pendingReasoningSeq = undefined;
-      } else if (p.type === "assistant.message") {
-        pendingDelta = "";
-        pendingDeltaSeq = undefined;
-        out.push({
-          role: "assistant",
-          text: p.text as string,
-          seq: event.seq,
-          retryTargetSeq: canEditOrRetry ? currentTurnAnchorSeq : undefined,
-          onRetry: retryFrom,
-        });
-      } else if (p.type === "tool.call") {
-        flushDelta(event.seq);
-        flushReasoning(event.seq);
-        toolIndexByCallId.set(p.callId as string, out.length);
-        out.push({
-          role: "tool",
-          callId: p.callId as string,
-          toolName: p.toolName as string,
-          args: p.args,
-          status: "running",
-          seq: event.seq,
-          retryTargetSeq: canEditOrRetry ? currentTurnAnchorSeq : undefined,
-          onRetry: retryFrom,
-        });
-      } else if (p.type === "tool.result") {
-        filesRefreshKey++;
-        const idx = toolIndexByCallId.get(p.callId as string);
-        if (idx !== undefined) {
-          const existing = out[idx] as Extract<Bubble, { role: "tool" }>;
-          out[idx] = { ...existing, result: p.result, isError: p.isError as boolean, status: "done" };
-        }
-      } else if (p.type === "artifact") {
-        filesRefreshKey++;
-        flushDelta(event.seq);
-        flushReasoning(event.seq);
-        out.push({
-          role: "artifact",
-          kind: p.kind as ArtifactBubble["kind"],
-          title: p.title as string | undefined,
-          content: p.content as string | undefined,
-          path: p.path as string | undefined,
-          seq: event.seq,
-        });
-      }
-    }
-    flushDelta(events[events.length - 1]?.seq ?? 0);
-    flushReasoning(events[events.length - 1]?.seq ?? 0);
-
-    return { bubbles: out, filesRefreshKey };
-  }, [events, canEditOrRetry, sessionId]);
+  const { bubbles, filesRefreshKey } = useMemo(
+    () => reduceEvents(events, { canEditOrRetry, editMessage, retryFrom }),
+    [events, canEditOrRetry, sessionId]
+  );
 
   const pendingApproval = useMemo(() => {
     if (session?.status !== "WAITING_FOR_CONFIRMATION") return null;
@@ -390,6 +283,7 @@ export default function Chat() {
             {bubbles.map((b) => (
               <MessageBubble key={b.seq} {...b} sessionId={sessionId ?? ""} />
             ))}
+            {session?.status === "RUNNING" && <StatusLine events={events} running />}
           </div>
 
           {/* Everything below here is pinned — approvals, attachments and

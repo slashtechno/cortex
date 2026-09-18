@@ -53,6 +53,12 @@ export const UserMessageEvent = base("user.message", {
   // steered an in-flight turn rather than starting a fresh one. Absent (not false) on every
   // message that started a run and on every message recorded before this field existed.
   interrupted: z.boolean().optional(),
+  // Who/what authored this message. Absent means "user" (a person typed it) — the only value
+  // every message recorded before this field existed can safely be treated as. "heartbeat" is
+  // scheduler/heartbeat.ts's synthetic nudge; "scheduled" is a routine's own goal text firing on
+  // its cron (scheduler/tick.ts). The UI (web/app/lib/chatReducer) uses this to render a
+  // heartbeat wakeup as a system notice instead of drawing it as the user's own words.
+  source: z.enum(["user", "heartbeat", "scheduled"]).optional(),
 });
 
 // `ephemeral: true` is the type-level enforcement for the live/reload bug class this rewrite

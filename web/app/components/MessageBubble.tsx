@@ -1,7 +1,7 @@
 import { useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { Check, CornerUpLeft, Loader2, Pencil, RotateCcw, X } from "lucide-react";
+import { AlertTriangle, Check, CornerUpLeft, Loader2, Pencil, RotateCcw, Sparkles, X } from "lucide-react";
 import { cn } from "../lib/cn.ts";
 import { formatValue } from "../lib/formatValue.ts";
 import { ArtifactCard, type ArtifactData } from "./ArtifactCard.tsx";
@@ -34,7 +34,15 @@ export interface ToolBubble extends BubbleBase {
   result?: unknown;
   isError?: boolean;
   status: "running" | "done";
+  // Set once an approval.decided event lands for this callId — see
+  // lib/chatReducer/handlers/approvalDecided.ts. Absent for a tool call that never needed one.
+  approvalDecision?: "approved" | "denied";
 }
+
+// Who/what produced a user-role bubble — see lib/chatReducer/handlers/userMessage.ts. Only
+// "user" gets the edit affordance; the others render as a system-styled notice so a heartbeat
+// or routine firing is never mistaken for something the human typed.
+export type MessageOrigin = "user" | "heartbeat" | "scheduled";
 
 export interface MessageBubbleData extends BubbleBase {
   role: "user" | "assistant";
@@ -47,6 +55,27 @@ export interface MessageBubbleData extends BubbleBase {
   // Only meaningful for role: "user" — this message landed while the session was already
   // RUNNING, i.e. it steered an in-flight turn instead of starting a fresh one.
   interrupted?: boolean;
+  // Only meaningful for role: "user" — see MessageOrigin. Defaults to "user" when absent
+  // (every message recorded before this field existed).
+  origin?: MessageOrigin;
+  // Only meaningful for role: "assistant" — the provider's own reported token usage for the
+  // request that produced this turn (see shared/src/events.ts's AssistantMessageEvent).
+  usage?: { inputTokens?: number; outputTokens?: number; totalTokens?: number };
+}
+
+// A fact about the log itself (history compacted, session interrupted, a background process
+// started) rather than something anyone said — renders as a thin horizontal rule with a label,
+// never as a chat bubble, so it can't be mistaken for conversation content.
+export interface DividerBubbleData extends BubbleBase {
+  role: "divider";
+  label: string;
+  detail?: string;
+}
+
+export interface ErrorBubbleData extends BubbleBase {
+  role: "error";
+  message: string;
+  retryable?: boolean;
 }
 
 export interface ArtifactBubble extends ArtifactData, BubbleBase {
@@ -64,7 +93,7 @@ export interface ReasoningBubbleData extends BubbleBase {
   elapsedSeconds?: number;
 }
 
-export type Bubble = MessageBubbleData | ToolBubble | ArtifactBubble | ReasoningBubbleData;
+export type Bubble = MessageBubbleData | ToolBubble | ArtifactBubble | ReasoningBubbleData | DividerBubbleData | ErrorBubbleData;
 
 // Every tool call/result gets its own bubble — CHECKLIST.md's "every tool
 // call's result is visible, not just the last one" requirement. Collapsed
@@ -86,7 +115,7 @@ function RetryButton({ targetSeq, onRetry }: { targetSeq: number; onRetry: (seq:
   );
 }
 
-export function ToolCallBubble({ toolName, args, result, isError, status, retryTargetSeq, onRetry }: ToolBubble) {
+export function ToolCallBubble({ toolName, args, result, isError, status, retryTargetSeq, onRetry, approvalDecision }: ToolBubble) {
   return (
     <div
       className={cn(
@@ -105,6 +134,16 @@ export function ToolCallBubble({ toolName, args, result, isError, status, retryT
           )}
           {toolName}
           {formatValue(args) && <span className="ml-1 font-normal opacity-70">{formatValue(args).slice(0, 80)}</span>}
+          {approvalDecision && (
+            <span
+              className={cn(
+                "ml-1 rounded px-1 py-0.5 text-[10px] font-medium uppercase tracking-wide",
+                approvalDecision === "approved" ? "bg-primary/15 text-primary" : "bg-destructive/15 text-destructive"
+              )}
+            >
+              {approvalDecision}
+            </span>
+          )}
         </summary>
         <div className="mt-1 space-y-1">
           {formatValue(args) && (
@@ -147,11 +186,58 @@ export function ReasoningBubble({ text, streaming, elapsedSeconds }: ReasoningBu
   );
 }
 
+// A fact about the log, not a message — see DividerBubbleData. Centered, muted, no bubble
+// shell, so it reads as a rule in the transcript rather than as something anyone said.
+export function DividerBubble({ label, detail }: DividerBubbleData) {
+  return (
+    <div className="flex w-full items-center gap-2 self-stretch py-1 text-[11px] text-muted-foreground">
+      <div className="h-px flex-1 bg-border" />
+      <span className="shrink-0" title={detail}>
+        {label}
+        {detail ? ` — ${detail}` : ""}
+      </span>
+      <div className="h-px flex-1 bg-border" />
+    </div>
+  );
+}
+
+export function ErrorBubble({ message, retryable, retryTargetSeq, onRetry }: ErrorBubbleData) {
+  return (
+    <div className="group flex max-w-[80%] items-start gap-1.5 self-start rounded-xl border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+      <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
+      <span className="flex-1">{message}</span>
+      {retryable && retryTargetSeq != null && onRetry && <RetryButton targetSeq={retryTargetSeq} onRetry={onRetry} />}
+    </div>
+  );
+}
+
+// heartbeat/scheduled messages read as system-authored nudges, not the user's own words — no
+// quote-bubble styling, no edit pencil, a small icon in place of the usual alignment.
+const ORIGIN_LABEL: Record<Exclude<MessageOrigin, "user">, string> = {
+  heartbeat: "Heartbeat",
+  scheduled: "Scheduled routine",
+};
+
 export function MessageBubble(b: Bubble & { sessionId: string }) {
   if (b.role === "tool") return <ToolCallBubble {...b} />;
   if (b.role === "artifact") return <ArtifactCard {...b} />;
   if (b.role === "reasoning") return <ReasoningBubble {...b} />;
-  const { role, text, streaming, attachments, sessionId, seq, editable, onEdit, retryTargetSeq, onRetry, interrupted } = b;
+  if (b.role === "divider") return <DividerBubble {...b} />;
+  if (b.role === "error") return <ErrorBubble {...b} />;
+  const { role, text, streaming, attachments, sessionId, seq, editable, onEdit, retryTargetSeq, onRetry, interrupted, origin, usage } = b;
+
+  if (role === "user" && origin && origin !== "user") {
+    return (
+      <div className="flex max-w-[80%] flex-col gap-1 self-start rounded-xl border border-border/60 bg-muted/30 px-3 py-2 text-sm text-muted-foreground">
+        <div className="flex items-center gap-1 text-[11px] font-medium uppercase tracking-wide opacity-70">
+          <Sparkles className="size-3" /> {ORIGIN_LABEL[origin]}
+        </div>
+        <div className="markdown">
+          <ReactMarkdown remarkPlugins={[remarkGfm]}>{text}</ReactMarkdown>
+        </div>
+      </div>
+    );
+  }
   const [drafting, setDrafting] = useState(false);
   const [draft, setDraft] = useState(text);
 
@@ -245,6 +331,9 @@ export function MessageBubble(b: Bubble & { sessionId: string }) {
             )
           )}
         </div>
+        )}
+        {role === "assistant" && usage?.totalTokens != null && (
+          <div className="mt-1.5 text-[10px] text-muted-foreground/70">{usage.totalTokens.toLocaleString()} tokens</div>
         )}
       </div>
       {role === "user" && editable && onEdit && (

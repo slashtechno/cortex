@@ -22,7 +22,8 @@ export async function fireOneHeartbeat(sessionId: string, opts: { tools: ToolSou
   markHeartbeatFired(sessionId);
   appendEvent(sessionId, {
     type: "user.message",
-    text: "[heartbeat] Continue autonomously on whatever you were doing, or check in on anything you're tracking.",
+    text: "Continue autonomously on whatever you were doing, or check in on anything you're tracking.",
+    source: "heartbeat",
   });
   const tools = typeof opts.tools === "function" ? await opts.tools() : opts.tools;
   await startRun(sessionId, { tools, checkPermission: opts.checkPermission });

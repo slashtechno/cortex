@@ -25,8 +25,12 @@ import { createServer, connect as tcpConnect, type Socket } from "node:net";
 import { classifyEgress } from "../permissions/tiers.ts";
 import { resolvesToBlockedAddress } from "../net/ssrfGuard.ts";
 
-// Config-driven in the real deploy (config.toml's [sandbox] egress_allowlist, not hardcoded) —
-// this default list covers the "write a small full-stack app" use case's actual dependencies
+// Hardcoded, not yet config-driven — index.ts calls startEgressProxy(8105) with no allowlist
+// argument, and there is no [sandbox] section in config.toml's schema (config/load.ts) to drive
+// one from. This is the single most security-relevant knob in the product and today it can only
+// be changed by editing this file and rebuilding (see TEMP_REFACTOR_DUMP.md section 6.1 for the
+// planned UI surface: per-host add/remove, a "why" note per entry, a log of recent denials).
+// This default list covers the "write a small full-stack app" use case's actual dependencies
 // without prompting on every `npm install`.
 const DEFAULT_ALLOWLIST = [
   "registry.npmjs.org",

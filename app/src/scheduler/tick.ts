@@ -52,7 +52,7 @@ async function runJob(
     title: job.name,
     jobId: job.id,
   });
-  appendEvent(session.id, { type: "user.message", text: job.goal });
+  appendEvent(session.id, { type: "user.message", text: job.goal, source: "scheduled" });
   // A one-shot job never reappears in listDueJobs — deleted before the run starts, same as
   // markRun advancing next_run_at forward before the run starts for a recurring job, so a
   // long-running job can't be picked up again mid-run.
