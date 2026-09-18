@@ -9,10 +9,10 @@ This is a from-scratch rewrite of an earlier Python/FastAPI/LangGraph version of
 ## Run
 
 ```bash
-cp .env.example .env
-# set CORTEX_VAULT_PASSWORD and EXEC_TOKEN in .env — both required
 docker compose up -d
 ```
+
+No `.env` required — `CORTEX_VAULT_PASSWORD` and `EXEC_TOKEN` are generated on first boot and persisted under `data/`. Copy `.env.example` to `.env` first only if you want to set either explicitly (e.g. for a scripted deploy) or configure an optional setting like `CORTEX_PUBLIC_URL`.
 
 Open http://localhost:8791 and log in with the generated password (`docker compose logs app 2>&1 | grep "generated one"`; changeable later from Settings). Then add your provider's API key under **Vault**, under the key name that provider's Settings entry specifies (the default Ollama Cloud provider uses `LLM_API_KEY`) — the agent reads it from there at call time, not from `.env`. Ollama Cloud isn't special-cased; any OpenAI-compatible endpoint works the same way, each with its own key name (see **Settings** → Providers).
 

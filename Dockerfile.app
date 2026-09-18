@@ -18,6 +18,12 @@ RUN --mount=type=cache,target=/root/.bun/install/cache \
 
 COPY shared shared
 COPY app app
+# exec/ (full source) and Dockerfile.exec itself: otherwise unused by `app`, copied here solely so
+# sandbox/manager.ts's ensureExecImage() has a build context to run `docker build -f
+# Dockerfile.exec` against via the host docker socket already bind-mounted below — no separate
+# source checkout needed to self-build the sandbox image at boot.
+COPY exec exec
+COPY Dockerfile.exec .
 COPY config.toml EXTENDING.md .
 
 # agent-browser: the CLI browser_* tools shell out to (see
@@ -40,6 +46,10 @@ RUN --mount=type=cache,target=/root/.bun/install/cache \
 # own disposable sandbox container on the host's Docker daemon — this is the accepted trade-off
 # named in that file's header comment (app compromise already means vault/DB compromise; the
 # sandbox itself has no path to this socket, only to the egress proxy) — see ARCHITECTURE.md.
+# docker-buildx-plugin: `docker-ce-cli` alone doesn't understand `# syntax=docker/dockerfile:1` or
+# `RUN --mount=type=cache` (both BuildKit-only) — manager.ts's ensureExecImage() builds
+# Dockerfile.exec, which uses both, so without this plugin that build fails (or silently falls
+# back to the legacy builder and rejects `--mount`) on every first boot.
 RUN apt-get update && apt-get install -y --no-install-recommends \
       chromium sqlite3 ca-certificates curl gnupg && \
     install -m 0755 -d /etc/apt/keyrings && \
@@ -47,7 +57,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     chmod a+r /etc/apt/keyrings/docker.asc && \
     echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/debian $(. /etc/os-release && echo $VERSION_CODENAME) stable" \
       > /etc/apt/sources.list.d/docker.list && \
-    apt-get update && apt-get install -y --no-install-recommends docker-ce-cli && \
+    apt-get update && apt-get install -y --no-install-recommends docker-ce-cli docker-buildx-plugin && \
     rm -rf /var/lib/apt/lists/*
 ENV AGENT_BROWSER_EXECUTABLE_PATH=/usr/bin/chromium
 

@@ -3,8 +3,11 @@
 import { randomBytes } from "node:crypto";
 import { loadAuth, saveAuth } from "./store.ts";
 
-function generatePassword(): string {
-  return randomBytes(16).toString("base64url");
+// Exported so config/secrets.ts's CORTEX_VAULT_PASSWORD/EXEC_TOKEN auto-generation reuses the same
+// primitive instead of a second random-string generator — byteLength is caller-tunable since a
+// login password and a bearer token don't need the same entropy budget.
+export function generateSecret(byteLength = 16): string {
+  return randomBytes(byteLength).toString("base64url");
 }
 
 export interface InitResult {
@@ -29,7 +32,7 @@ export async function initAuth(explicitPassword?: string): Promise<InitResult> {
     auth.initialized = true;
     delete auth._generated_password;
   } else if (!auth.password_hash) {
-    password = generatePassword();
+    password = generateSecret();
     auth.password_hash = await Bun.password.hash(password);
     auth.initialized = true;
     auth._generated_password = password;

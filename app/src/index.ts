@@ -21,8 +21,14 @@ import { startSchedulerTick, stopSchedulerTick } from "./scheduler/tick.ts";
 import { startHeartbeat, stopHeartbeat } from "./scheduler/heartbeat.ts";
 import { seedBuiltinSkillProposals } from "./skills/defaults.ts";
 import { startEgressProxy } from "./sandbox/egressProxy.ts";
-import { reconcileSandboxesOnBoot } from "./sandbox/manager.ts";
+import { ensureExecImage, reconcileSandboxesOnBoot } from "./sandbox/manager.ts";
 import { warmVaultCache } from "./vault/vault.ts";
+import { ensureGeneratedSecrets } from "./config/secrets.ts";
+
+// Must run before anything reads CORTEX_VAULT_PASSWORD (bootstrapAuth/warmVaultCache below) or
+// EXEC_TOKEN (ensureExecImage/sandbox spawns) — generates and persists either that's missing from
+// the environment so `.env` is optional, see config/secrets.ts.
+await ensureGeneratedSecrets();
 
 // db/client.ts runs its migrations as a module-load side effect (before this
 // file's first import even finishes resolving) — no explicit call needed.
@@ -58,6 +64,14 @@ startEgressProxy(8105);
 // Sweep any sandbox containers left running from a previous `app` process (crash, redeploy) —
 // mirrors reconcileOrphanedRuns above, but for sandbox containers instead of session status.
 await reconcileSandboxesOnBoot();
+
+// Kicked off, not awaited: a real image build can take minutes on first boot and nothing about
+// serving HTTP depends on it. ensureSandbox() awaits this same (memoized) promise before spawning
+// a container, so the first session that needs a shell waits on a build already in flight instead
+// of failing on a missing image, while every later boot's near-instant `image inspect` hit means
+// this resolves immediately. Logged here so a build failure surfaces at boot instead of silently
+// waiting for the first session to rediscover it.
+ensureExecImage().catch((err) => console.error("Failed to build the exec sandbox image at boot:", err));
 
 // Must be warm before any run can produce a durable event — db/events.ts's appendEvent scrubs
 // against vaultCacheSnapshot(), which reads empty until this has loaded once. Caught rather than

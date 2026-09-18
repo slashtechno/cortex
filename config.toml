@@ -57,7 +57,7 @@ name = "gemma4:31b-cloud"
 timeout_s = 20
 
 [auth]
-session_ttl_minutes = 1440
+session_ttl_minutes = 43200 # 30 days
 
 [agent]
 # How often the scheduler checks for due cron jobs and per-session

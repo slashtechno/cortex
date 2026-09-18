@@ -50,6 +50,35 @@ async function run(args: string[]): Promise<{ code: number; stdout: string; stde
   });
 }
 
+let imageReady: Promise<void> | undefined;
+
+// `docker image inspect` on an already-built tag exits 0 and does nothing, so every boot after the
+// first is a single cheap inspect. Builds straight from this repo's own checkout via the docker
+// socket `app` already holds — Dockerfile.app deliberately COPYs exec/ and Dockerfile.exec
+// alongside its own sources (they're otherwise unused by `app`) specifically so this build has a
+// context to run against without a separate source checkout. Absolute paths throughout: this
+// process's cwd is /repo/app (Dockerfile.app's final WORKDIR), not the repo root the build context
+// needs. Unlike ensureSandboxNetwork below, a failed attempt clears `imageReady` instead of caching
+// the rejection forever — a `docker network create` failure is essentially never transient, but a
+// multi-minute image build pulling packages over the network is exactly where a transient failure
+// lives, and the next session creating a sandbox should get a fresh attempt, not a stale error.
+export function ensureExecImage(): Promise<void> {
+  if (imageReady) return imageReady;
+  const attempt = (async () => {
+    const inspect = await run(["image", "inspect", IMAGE]);
+    if (inspect.code === 0) return;
+    console.log(`Building ${IMAGE} from Dockerfile.exec (first boot only) — this can take a minute...`);
+    const built = await run(["build", "-f", "/repo/Dockerfile.exec", "-t", IMAGE, "/repo"]);
+    if (built.code !== 0) throw new Error(`failed to build ${IMAGE}: ${built.stderr}`);
+    console.log(`Built ${IMAGE}.`);
+  })();
+  imageReady = attempt.catch((err) => {
+    imageReady = undefined;
+    throw err;
+  });
+  return imageReady;
+}
+
 let networkReady: Promise<void> | undefined;
 
 // Idempotent: `docker network create` on an existing name fails harmlessly, checked for by name
@@ -101,7 +130,7 @@ export async function ensureSandbox(sessionId: string): Promise<string> {
   const existing = active.get(sessionId);
   if (existing) return existing;
 
-  await ensureSandboxNetwork();
+  await Promise.all([ensureExecImage(), ensureSandboxNetwork()]);
   const name = containerName(sessionId);
   const result = await run([
     "run",

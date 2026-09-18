@@ -6,8 +6,8 @@ Configuration, updating, and backup/restore for the TypeScript/Bun stack. See [R
 
 | Variable | Required | Description |
 |---|---|---|
-| `CORTEX_VAULT_PASSWORD` | Yes | Encrypts the vault. Can't be rotated once secrets exist — see below. |
-| `EXEC_TOKEN` | Yes | Shared bearer token between `app` and `exec` — both containers refuse to start without it (`docker-compose.yml`'s `${EXEC_TOKEN:?...}`). Generate with `openssl rand -hex 32`. |
+| `CORTEX_VAULT_PASSWORD` | No | Encrypts the vault. Auto-generated into `data/.secrets.json` on first boot if unset. Can't be rotated once secrets exist — see below. |
+| `EXEC_TOKEN` | No | Shared bearer token between `app` and each per-session sandbox container it spawns (`sandbox/manager.ts`) — a sandbox refuses to start without it. Auto-generated into `data/.secrets.json` on first boot if unset, same as `CORTEX_VAULT_PASSWORD`. Set explicitly with `openssl rand -hex 32`. |
 | `CORTEX_PASSWORD_OVERRIDE` | No | Forces the login password on every startup — see below. |
 | `CORTEX_COOKIE_SECURE` | No | Set to `1` once served over HTTPS — see below. |
 | `CORTEX_TRUST_PROXY` | No | Set to `1` only when a trusted reverse proxy sits in front of `app` and sets `X-Forwarded-For` itself (`Dockerfile.app` sets this to `1` by default, since the shipped topology always puts `web`'s Caddy in front of `app`). Without it, login rate limiting uses the real TCP connection instead of a header a client could otherwise spoof to dodge the limit entirely. |
@@ -22,7 +22,7 @@ Everything else (LLM API key, model, scheduler jobs) is set from the web UI afte
 
 **Cookies over HTTPS**: set `CORTEX_COOKIE_SECURE=1` once `app` is actually served over HTTPS (behind a reverse proxy, most likely) — the default is off specifically so plain-HTTP localhost/LAN access still works.
 
-**Vault password**: no UI equivalent, and can't be rotated once secrets exist — it derives the vault's encryption key, so changing it orphans every stored secret (re-add them after).
+**Vault password**: no UI equivalent, and can't be rotated once secrets exist — it derives the vault's encryption key, so changing it orphans every stored secret (re-add them after). Auto-generated into `data/.secrets.json` if `CORTEX_VAULT_PASSWORD` is left unset in `.env` — the same rotation caveat applies: setting (or changing) an explicit `.env` value after the vault already holds secrets under the generated one is exactly the "changing it" case above, not a safe override.
 
 ## Settings (web UI)
 
@@ -54,7 +54,7 @@ provider = "ollama-cloud"  # references a [providers.<id>] table, like [model]'s
 name = "..."
 
 [auth]
-session_ttl_minutes = 1440
+session_ttl_minutes = 43200
 ```
 
 ## Resilience to network blips (running on a laptop)
@@ -69,10 +69,10 @@ session_ttl_minutes = 1440
 docker compose restart app
 ```
 
-`EXEC_TOKEN` is the exception — it's substituted into `docker-compose.yml`'s `environment:` block at container-*creation* time, not read from the mounted file, so changing it needs a recreate:
+`EXEC_TOKEN` is the exception — it's substituted into `docker-compose.yml`'s `environment:` block at container-*creation* time, not read from the mounted file, so changing it needs a recreate. There's no standalone `exec` container to recreate alongside it (see docker-compose.yml's `exec:` service comment) — `app` is the only container that reads `EXEC_TOKEN` directly, and it forwards the current value into each new per-session sandbox container it spawns:
 
 ```bash
-docker compose up -d --force-recreate app exec
+docker compose up -d --force-recreate app
 ```
 
 ## Rebuild after a code change
