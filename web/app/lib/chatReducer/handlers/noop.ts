@@ -11,3 +11,10 @@ export const approvalRequested: EventHandler = () => {};
 // StatusBadge/StatusLine for no reader benefit. Kept as an explicit no-op, not an omission, so
 // the exhaustiveness check in registry.test.ts passes deliberately rather than by accident.
 export const sessionStatusChanged: EventHandler = () => {};
+
+// secret.used: fires on every successful getSecret()/getOptionalSecret() resolution — often
+// enough (any skill doing routine work) that rendering it as a transcript bubble would clutter
+// every run using a secret-backed skill. The real surface for this event is the Vault page's
+// per-key "used by" list (routes/vault.tsx), not the chat transcript, so this is a deliberate
+// no-op here rather than an omission.
+export const secretUsed: EventHandler = () => {};

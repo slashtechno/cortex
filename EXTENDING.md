@@ -8,7 +8,7 @@ A skill is a directory (not a single file — so a skill with real logic isn't f
 
 | File | Required? | Purpose |
 |---|---|---|
-| `index.ts` | Required | Exports `TOOLS` (and `REQUIRES.secrets`/`REQUIRES.optionalSecrets` if it needs vault access) |
+| `index.ts` | Required | Exports `TOOLS` (and `REQUIRES.secrets`/`REQUIRES.optionalSecrets` if it needs vault access, `REQUIRES.hosts` to declare which hosts it talks to) |
 | `SKILL.md` | Optional | Usage notes for the agent — see below |
 
 Supporting `.ts` modules can sit alongside `index.ts` freely — `index.ts` just needs to export `TOOLS`.
@@ -65,7 +65,9 @@ async function myTool({ arg }) {
 }
 ```
 
-Both functions only return a value for names listed in this skill's own `REQUIRES.secrets`/`REQUIRES.optionalSecrets` — an undeclared name is denied even if it exists in the vault, and calling `getSecret()` on a name declared only in `optionalSecrets` is also denied (use `getOptionalSecret()` for it instead). Neither function is callable from the model directly — only from already-loaded, approved skill code. The `/skills` page shows required and optional secrets separately, so a human reviewer can tell at a glance which ones actually block the skill from working.
+Both functions only return a value for names listed in this skill's own `REQUIRES.secrets`/`REQUIRES.optionalSecrets` — an undeclared name is denied even if it exists in the vault, and calling `getSecret()` on a name declared only in `optionalSecrets` is also denied (use `getOptionalSecret()` for it instead). Neither function is callable from the model directly — only from already-loaded, approved skill code. The `/skills` page shows required and optional secrets separately, so a human reviewer can tell at a glance which ones actually block the skill from working. Every successful resolution also appends a `secret.used` audit event (name, skill, timestamp), visible on the Vault page under that key.
+
+`REQUIRES.hosts` declares which hosts this skill's code talks to — `REQUIRES = { secrets: ["MY_API_KEY"], hosts: ["api.example.com"] }`. This is a claim by you, the skill's author, shown on the review card next to the declared secrets; nothing in the runtime checks or restricts against it. The review card also statically scans your source for `fs`/`net`/`child_process` imports, `eval`/`new Function`, and literal URLs whose host isn't in this list — a best-effort heuristic, not a guarantee.
 
 ## `SKILL.md`
 
@@ -115,8 +117,8 @@ weather_skill/
 ## Lifecycle
 
 1. **Propose** — the agent (or you, by hand) writes files to `data/skills-proposed/<name>/`.
-2. **Review** — `/skills` shows the full source and a diff against any existing approved version, highlighting new `getSecret()` calls.
-3. **Approve** — the whole tree is hashed; the hash and declared `REQUIRES.secrets` are recorded; the tree moves to `data/skills/<name>/`.
+2. **Review** — `/skills` shows the full source and a diff against any existing approved version, highlighting new `getSecret()` calls, plus declared `REQUIRES.hosts` and any static red flags (see above).
+3. **Approve** — the whole tree is hashed; the hash and declared `REQUIRES.secrets`/`REQUIRES.hosts` are recorded; the tree moves to `data/skills/<name>/`.
 4. **Load** — on boot (and on every subsequent load), the on-disk tree is re-hashed and compared against the recorded hash. A mismatch — including a hand-edited file after approval — refuses to load the skill rather than silently running edited code.
 
 For security rules and gotchas, see AGENTS.md.

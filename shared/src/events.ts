@@ -212,6 +212,14 @@ export const HistoryCompactedEvent = base("history.compacted", {
   throughSeq: z.number(),
 });
 
+// Raised by db/events.ts's appendEvent when scrubSecrets redacts a vault value out of a durable
+// payload before insert — names only, never the value that was caught (see scrubSecrets.ts).
+export const SecretLeakBlockedEvent = base("secret.leak_blocked", { names: z.array(z.string()) });
+
+// Audit trail for every successful getSecret()/getOptionalSecret() resolution (skills/getSecret.ts)
+// — pure addition, no gating. Lets the Vault page show which skill used a key and when.
+export const SecretUsedEvent = base("secret.used", { name: z.string(), skill: z.string() });
+
 export const EventPayload = z.discriminatedUnion("type", [
   UserMessageEvent,
   AssistantDeltaEvent,
@@ -228,6 +236,8 @@ export const EventPayload = z.discriminatedUnion("type", [
   ErrorEvent,
   ArtifactEvent,
   HistoryCompactedEvent,
+  SecretLeakBlockedEvent,
+  SecretUsedEvent,
 ]);
 export type EventPayload = z.infer<typeof EventPayload>;
 export type EventType = EventPayload["type"];

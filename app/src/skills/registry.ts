@@ -13,7 +13,10 @@ export interface SkillModule {
   TOOLS: ToolDef[];
   // secrets: the skill can't function without these — getSecret() throws if unset.
   // optionalSecrets: the skill should degrade gracefully without these — read via getOptionalSecret().
-  REQUIRES?: { secrets?: string[]; optionalSecrets?: string[] };
+  // hosts: a claim by the skill's AUTHOR about which hosts its code talks to — displayed on the
+  // review card, not enforced anywhere at runtime (see TEMP_REFACTOR_DUMP.md section 9.5 item 3;
+  // real enforcement is the future Worker-isolation phase, 9.4).
+  REQUIRES?: { secrets?: string[]; optionalSecrets?: string[]; hosts?: string[] };
 }
 
 // Cache-busting query param forces a fresh evaluation each call — Bun caches ES

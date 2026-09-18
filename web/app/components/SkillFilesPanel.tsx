@@ -14,6 +14,8 @@ export function SkillFilesPanel({
   // content is the review, not a diff).
   repairable,
   error,
+  hosts,
+  redFlags,
   onEdit,
   onSave,
   onCancel,
@@ -28,6 +30,11 @@ export function SkillFilesPanel({
   editable: boolean;
   repairable?: boolean;
   error: string | null;
+  // Declared hosts (REQUIRES.hosts) and static-scan warnings for the raw source shown below —
+  // a claim by the skill's author and a best-effort heuristic, neither one enforced (see
+  // app/src/skills/staticRedFlags.ts).
+  hosts: string[];
+  redFlags: { pattern: string; message: string }[];
   onEdit: () => void;
   onSave: () => void;
   onCancel: () => void;
@@ -75,6 +82,29 @@ export function SkillFilesPanel({
           </p>
         )}
         {error && <p className="mb-2 text-xs text-destructive">{error}</p>}
+        <p className="mb-2 text-xs text-muted-foreground">
+          {hosts.length > 0 ? (
+            <>
+              declares access to:{" "}
+              {hosts.map((h) => (
+                <code key={h} className="mr-1 text-foreground">
+                  {h}
+                </code>
+              ))}
+            </>
+          ) : (
+            "declares no external hosts"
+          )}
+        </p>
+        {redFlags.length > 0 && (
+          <div className="mb-3 rounded-md border border-warning/40 bg-warning/10 p-2">
+            {redFlags.map((f, i) => (
+              <p key={i} className="text-xs text-warning">
+                {f.message}
+              </p>
+            ))}
+          </div>
+        )}
         {Object.entries(shown).map(([path, content]) => (
           <div key={path} className="mb-3">
             <div className="mb-1 text-xs font-semibold text-muted-foreground">{path}</div>

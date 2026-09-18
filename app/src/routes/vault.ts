@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { listVaultKeys, setVaultSecret, deleteVaultSecret } from "../vault/vault.ts";
 import { assertNotReservedSecretKey } from "../skills/getSecret.ts";
+import { getSecretUsageEvents } from "../db/events.ts";
 import { jsonBody } from "./validate.ts";
 
 const setSecretSchema = z.object({ key: z.string().optional(), value: z.string().optional() });
@@ -36,4 +37,8 @@ export const vaultRoutes = new Hono()
     const removed = await deleteVaultSecret(c.req.param("key"));
     if (!removed) return c.notFound();
     return c.json({ ok: true });
+  })
+  // Names/skills/timestamps only, from secret.used audit events (getSecret.ts) — never a value.
+  .get("/vault/:key/usage", async (c) => {
+    return c.json({ usage: getSecretUsageEvents(c.req.param("key")) });
   });

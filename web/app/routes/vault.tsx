@@ -41,6 +41,7 @@ export default function Vault() {
         keys={keys}
         keyPlaceholder="Key (e.g. NOTION_TOKEN)"
         confirmMessage={(k) => `Delete secret "${k}"? Any provider or skill relying on it will stop working.`}
+        showUsage
         onSave={async (key, value) => {
           await api.vault.$post({ json: { key, value } });
           await refresh();

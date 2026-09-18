@@ -20,6 +20,7 @@ async function validateSkillModule(dir: string, name: string) {
   const mod = await importSkillModule(dir);
   const requiredSecrets = mod.REQUIRES?.secrets ?? [];
   const optionalSecrets = mod.REQUIRES?.optionalSecrets ?? [];
+  const hosts = mod.REQUIRES?.hosts ?? []; // informational only — no validation, see registry.ts
   requiredSecrets.forEach(assertNotReservedSecretKey);
   optionalSecrets.forEach(assertNotReservedSecretKey);
   const overlap = requiredSecrets.filter((s) => optionalSecrets.includes(s));
@@ -39,7 +40,7 @@ async function validateSkillModule(dir: string, name: string) {
       throw new Error(`Skill "${name}" tool "${t.name}" has an invalid inputSchema: ${(e as Error).message}`);
     }
   }
-  return { requiredSecrets, optionalSecrets };
+  return { requiredSecrets, optionalSecrets, hosts };
 }
 
 // Recomputes the hash rather than trusting the one recorded at propose time —
@@ -49,7 +50,7 @@ export async function approveSkill(name: string): Promise<void> {
   const proposedDir = join(PROPOSED_DIR, name);
   const activeDir = join(ACTIVE_DIR, name);
 
-  const [dirHash, { requiredSecrets, optionalSecrets }] = await Promise.all([
+  const [dirHash, { requiredSecrets, optionalSecrets, hosts }] = await Promise.all([
     hashDirectory(proposedDir),
     validateSkillModule(proposedDir, name),
   ]);
@@ -64,8 +65,8 @@ export async function approveSkill(name: string): Promise<void> {
 
   const now = new Date().toISOString();
   db.query(
-    `UPDATE skills SET status='approved', dir_hash=?, required_secrets=?, optional_secrets=?, approved_at=? WHERE name=?`
-  ).run(dirHash, JSON.stringify(requiredSecrets), JSON.stringify(optionalSecrets), now, name);
+    `UPDATE skills SET status='approved', dir_hash=?, required_secrets=?, optional_secrets=?, hosts=?, approved_at=? WHERE name=?`
+  ).run(dirHash, JSON.stringify(requiredSecrets), JSON.stringify(optionalSecrets), JSON.stringify(hosts), now, name);
 }
 
 // Rejects/deletes a pending proposal. No history is kept — this is a

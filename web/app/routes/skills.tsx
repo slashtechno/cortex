@@ -24,6 +24,9 @@ export default function Skills() {
   const [vaultKeys, setVaultKeys] = useState<string[]>([]);
   const [openFiles, setOpenFiles] = useState<Record<string, string> | null>(null);
   const [openName, setOpenName] = useState<string | null>(null);
+  const [review, setReview] = useState<{ hosts: string[]; redFlags: { pattern: string; message: string }[] } | null>(
+    null
+  );
   const [editing, setEditing] = useState(false);
   const [draftFiles, setDraftFiles] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
@@ -59,6 +62,16 @@ export default function Skills() {
     setOpenName(name);
     setEditing(false);
     setError(null);
+
+    const reviewRes = await api.skills[":name"].review.$get({
+      param: { name },
+      query: { status: status === "proposed" ? "proposed" : "approved" },
+    });
+    setReview(
+      reviewRes.ok
+        ? ((await reviewRes.json()) as { hosts: string[]; redFlags: { pattern: string; message: string }[] })
+        : null
+    );
   }
 
   async function approve(name: string) {
@@ -180,6 +193,8 @@ export default function Skills() {
           editable={["proposed", "deactivated"].includes(openSkill?.status ?? "")}
           repairable={openSkill?.status === "approved" && openSkill?.integrityOk === false}
           error={error}
+          hosts={review?.hosts ?? []}
+          redFlags={review?.redFlags ?? []}
           onEdit={() => setEditing(true)}
           onSave={saveEdit}
           onCancel={() => {
@@ -190,6 +205,7 @@ export default function Skills() {
           onClose={() => {
             setOpenFiles(null);
             setEditing(false);
+            setReview(null);
           }}
           onChangeFile={(path, content) => setDraftFiles((prev) => ({ ...prev, [path]: content }))}
           onRepair={() => repair(openName)}

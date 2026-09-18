@@ -20,7 +20,8 @@ import { historyCompacted } from "./handlers/historyCompacted.ts";
 import { approvalDecided } from "./handlers/approvalDecided.ts";
 import { sessionInterrupted } from "./handlers/sessionInterrupted.ts";
 import { processSpawned } from "./handlers/processSpawned.ts";
-import { approvalRequested, sessionStatusChanged } from "./handlers/noop.ts";
+import { secretLeakBlocked } from "./handlers/secretLeakBlocked.ts";
+import { approvalRequested, sessionStatusChanged, secretUsed } from "./handlers/noop.ts";
 
 export const EVENT_HANDLERS = {
   "user.message": userMessage,
@@ -38,6 +39,8 @@ export const EVENT_HANDLERS = {
   "process.spawned": processSpawned,
   "approval.requested": approvalRequested,
   "session.status_changed": sessionStatusChanged,
+  "secret.leak_blocked": secretLeakBlocked,
+  "secret.used": secretUsed,
 } satisfies Record<EventType, EventHandler>;
 
 export function reduceEvents(events: ReducerEvent[], ctx: ChatReducerContext) {

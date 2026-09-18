@@ -37,6 +37,19 @@ async function load(): Promise<Record<string, string>> {
   return cache;
 }
 
+// Synchronous snapshot for db/events.ts's scrubSecrets call — appendEvent() must stay synchronous
+// (see its own docstring), so it can't await load(). Empty until warmVaultCache() has run once;
+// callers that need a guaranteed-warm cache (boot) use that, not this.
+export function vaultCacheSnapshot(): Record<string, string> {
+  return cache ?? {};
+}
+
+// Call once at boot, before anything can append a durable event, so vaultCacheSnapshot() is never
+// empty during a real run — an unwarmed cache would make scrubbing silently a no-op.
+export async function warmVaultCache(): Promise<void> {
+  await load();
+}
+
 export async function getVaultSecret(key: string): Promise<string | undefined> {
   const secrets = await load();
   return secrets[key];

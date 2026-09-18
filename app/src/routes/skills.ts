@@ -4,6 +4,7 @@ import { z } from "zod";
 import { listSkills } from "../skills/list.ts";
 import { readSkillFiles } from "../skills/readFiles.ts";
 import { editPendingSkill } from "../skills/propose.ts";
+import { extractDeclaredHosts, scanForRedFlags } from "../skills/staticRedFlags.ts";
 import {
   approveSkill,
   deletePendingSkill,
@@ -33,6 +34,32 @@ export const skillsRoutes = new Hono()
       const { status } = c.req.valid("query");
       try {
         return c.json(await readSkillFiles(name, status));
+      } catch {
+        return c.notFound();
+      }
+    }
+  )
+  // Review-card data for the raw source already fetched by the files route above: declared hosts
+  // (read from source text, not an evaluated import — see staticRedFlags.ts's extractDeclaredHosts
+  // docstring for why) and static red flags. Scans only .ts source files, not SKILL.md — example
+  // URLs in prose docs would otherwise make this noisy enough to be worth ignoring.
+  .get(
+    "/skills/:name/review",
+    validator("query", (value, c) => {
+      const status: "approved" | "proposed" = value.status === "approved" ? "approved" : "proposed";
+      return { status };
+    }),
+    async (c) => {
+      const name = c.req.param("name");
+      const { status } = c.req.valid("query");
+      try {
+        const files = await readSkillFiles(name, status);
+        const source = Object.entries(files)
+          .filter(([path]) => path.endsWith(".ts") || path.endsWith(".tsx"))
+          .map(([, content]) => content)
+          .join("\n");
+        const hosts = extractDeclaredHosts(source);
+        return c.json({ hosts, redFlags: scanForRedFlags(source, hosts) });
       } catch {
         return c.notFound();
       }

@@ -1,5 +1,7 @@
 import { currentSkill } from "./context.ts";
 import { getVaultSecret } from "../vault/vault.ts";
+import { appendEvent } from "../db/events.ts";
+import { currentSessionId } from "../run/context.ts";
 
 // Vault key prefixes owned by other subsystems (e.g. mcp/oauth.ts's live OAuth
 // state), not by named secrets a human pastes in via Settings → Vault. Without
@@ -38,7 +40,20 @@ export async function getSecret(key: string): Promise<string> {
   assertNotReservedSecretKey(key);
   const value = await getVaultSecret(key);
   if (!value) throw new Error(`Secret "${key}" is not set in the vault.`);
+  recordSecretUsed(key, skill.name);
   return value;
+}
+
+// Logging failure must never prevent a resolved secret from reaching the skill — that's this
+// function's actual job. A call outside a run context (e.g. a unit test invoking skill code
+// directly) has no session to attribute the event to; currentSessionId() throws there, which
+// this treats the same as any other audit-logging failure: swallowed, not surfaced.
+function recordSecretUsed(name: string, skill: string): void {
+  try {
+    appendEvent(currentSessionId(), { type: "secret.used", name, skill });
+  } catch (err) {
+    console.error(`Failed to record secret.used audit event for "${name}":`, err);
+  }
 }
 
 // Never throws for an unset value — returns undefined instead, since an
@@ -52,5 +67,9 @@ export async function getOptionalSecret(key: string): Promise<string | undefined
     );
   }
   assertNotReservedSecretKey(key);
-  return getVaultSecret(key);
+  const value = await getVaultSecret(key);
+  // Only when actually defined — an optional secret that's simply unset shouldn't log a "used"
+  // event for a resolution that returned nothing.
+  if (value !== undefined) recordSecretUsed(key, skill.name);
+  return value;
 }

@@ -10,6 +10,7 @@ export interface SkillListEntry {
   status: string;
   requiredSecrets: string[];
   optionalSecrets: string[];
+  hosts: string[];
   proposedAt: string;
   approvedAt: string | null;
   // Only meaningful for status === "approved": whether on-disk content still matches the hash
@@ -29,6 +30,7 @@ export async function listSkills(): Promise<SkillListEntry[]> {
         dir_hash: string;
         required_secrets: string;
         optional_secrets: string;
+        hosts: string;
         proposed_at: string;
         approved_at: string | null;
       },
@@ -39,7 +41,7 @@ export async function listSkills(): Promise<SkillListEntry[]> {
       // timing dependence (skills isn't a WITHOUT ROWID table); it won't move on an existing
       // skill's re-proposal (ON CONFLICT DO UPDATE keeps the original rowid), an acceptable,
       // deterministic imperfection versus depending on clock resolution.
-      "SELECT name, status, dir_hash, required_secrets, optional_secrets, proposed_at, approved_at FROM skills ORDER BY proposed_at DESC, rowid DESC"
+      "SELECT name, status, dir_hash, required_secrets, optional_secrets, hosts, proposed_at, approved_at FROM skills ORDER BY proposed_at DESC, rowid DESC"
     )
     .all();
   return Promise.all(
@@ -48,6 +50,7 @@ export async function listSkills(): Promise<SkillListEntry[]> {
       status: r.status,
       requiredSecrets: JSON.parse(r.required_secrets),
       optionalSecrets: JSON.parse(r.optional_secrets),
+      hosts: JSON.parse(r.hosts),
       proposedAt: r.proposed_at,
       approvedAt: r.approved_at,
       integrityOk:

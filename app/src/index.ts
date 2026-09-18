@@ -22,6 +22,7 @@ import { startHeartbeat, stopHeartbeat } from "./scheduler/heartbeat.ts";
 import { seedBuiltinSkillProposals } from "./skills/defaults.ts";
 import { startEgressProxy } from "./sandbox/egressProxy.ts";
 import { reconcileSandboxesOnBoot } from "./sandbox/manager.ts";
+import { warmVaultCache } from "./vault/vault.ts";
 
 // db/client.ts runs its migrations as a module-load side effect (before this
 // file's first import even finishes resolving) — no explicit call needed.
@@ -57,6 +58,17 @@ startEgressProxy(8105);
 // Sweep any sandbox containers left running from a previous `app` process (crash, redeploy) —
 // mirrors reconcileOrphanedRuns above, but for sandbox containers instead of session status.
 await reconcileSandboxesOnBoot();
+
+// Must be warm before any run can produce a durable event — db/events.ts's appendEvent scrubs
+// against vaultCacheSnapshot(), which reads empty until this has loaded once. Caught rather than
+// left to crash boot: a missing CORTEX_VAULT_PASSWORD (e.g. a vault-less dev/test environment)
+// would otherwise fail startup entirely over a feature that degrades, not breaks, without it —
+// an unwarmed cache just means scrubbing is a no-op until the vault is actually configured.
+try {
+  await warmVaultCache();
+} catch (err) {
+  console.error("Failed to warm vault cache at boot — secret scrubbing will no-op until it succeeds:", err);
+}
 
 // Scheduler/heartbeat were previously defined but never started. Tools are
 // re-resolved per tick/beat (not once at boot) so a newly-approved skill or

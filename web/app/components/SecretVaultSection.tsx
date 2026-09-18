@@ -4,6 +4,7 @@ import { Button } from "./ui/button.tsx";
 import { Input } from "./ui/input.tsx";
 import { EmptyState } from "./EmptyState.tsx";
 import { ConfirmDialog } from "./ConfirmDialog.tsx";
+import { SecretUsageList } from "./SecretUsageList.tsx";
 
 // vault.tsx uses this twice (Vault keys, Exec env vars) — same key list +
 // add form shape, differing only in copy and which endpoint the parent
@@ -15,6 +16,7 @@ export function SecretVaultSection({
   confirmMessage,
   onSave,
   onDelete,
+  showUsage,
 }: {
   title: string;
   keys: string[];
@@ -22,6 +24,9 @@ export function SecretVaultSection({
   confirmMessage: (key: string) => string;
   onSave: (key: string, value: string) => Promise<void>;
   onDelete: (key: string) => Promise<void>;
+  // secret.used audit events only exist for vault secrets read via getSecret()/getOptionalSecret()
+  // — exec env vars have no such audit trail, so the exec-env section omits this.
+  showUsage?: boolean;
 }) {
   const [key, setKey] = useState("");
   const [value, setValue] = useState("");
@@ -52,6 +57,7 @@ export function SecretVaultSection({
               <TR key={k}>
                 <TD>
                   <code className="text-xs">{k}</code>
+                  {showUsage && <SecretUsageList secretKey={k} />}
                 </TD>
                 <TD>
                   <Button
