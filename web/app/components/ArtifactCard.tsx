@@ -69,7 +69,9 @@ export function ArtifactCard({ kind, title, content, path, sessionId }: Artifact
 
   useEffect(() => {
     if (content !== undefined || !path) return;
-    fetch(`${API_URL}/api/sessions/${sessionId}/files/${path}`)
+    // credentials: "include" — see CLAUDE.md's dev-cross-origin-cookie gotcha (FilesPanel.tsx
+    // has the same comment; both fetch under /api/sessions/:id/files).
+    fetch(`${API_URL}/api/sessions/${sessionId}/files/${path}`, { credentials: "include" })
       .then((r) => (r.ok ? r.text() : Promise.reject(new Error(`${r.status}`))))
       .then(setFetched)
       .catch((err) => setError(err instanceof Error ? err.message : String(err)));

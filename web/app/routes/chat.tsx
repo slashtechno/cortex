@@ -9,13 +9,14 @@ import { reduceEvents } from "../lib/chatReducer/index.ts";
 import { ChatList } from "../components/ChatList.tsx";
 import { BrowserTakeoverPanel } from "../components/BrowserTakeoverPanel.tsx";
 import { FilesPanel } from "../components/FilesPanel.tsx";
+import { ProcessesPanel } from "../components/ProcessesPanel.tsx";
 import { ChatControls } from "../components/ChatControls.tsx";
 import { StatusLine } from "../components/StatusLine.tsx";
 import { Composer } from "../components/Composer.tsx";
 import { ApprovalCard } from "../components/ApprovalCard.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { SimpleTooltip } from "../components/ui/tooltip.tsx";
-import { Settings2, Eye, FolderOpen, X, WifiOff } from "lucide-react";
+import { Settings2, Eye, FolderOpen, Square, X, WifiOff } from "lucide-react";
 import { cn } from "../lib/cn.ts";
 
 const API_URL = import.meta.env.VITE_API_URL ?? "";
@@ -36,6 +37,7 @@ export default function Chat() {
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const [showBrowserPanel, setShowBrowserPanel] = useState(false);
   const [showFilesPanel, setShowFilesPanel] = useState(false);
+  const [showProcessesPanel, setShowProcessesPanel] = useState(false);
   // Set right before the pre-session "Settings" button creates a session
   // purely so ChatControls has something to open — see ensureSessionId.
   const [openControlsOnCreate, setOpenControlsOnCreate] = useState(false);
@@ -57,6 +59,9 @@ export default function Chat() {
     () => events.some((e) => e.payload.type === "tool.call" && (e.payload.toolName as string)?.startsWith("browser_")),
     [events]
   );
+
+  // Same "only offer the toggle once it's relevant" reasoning as hasUsedBrowser above.
+  const hasSpawnedProcess = useMemo(() => events.some((e) => e.payload.type === "process.spawned"), [events]);
 
   // No eager session creation on mount — a session is created lazily, only
   // when there's an actual reason for one (sending a message or attaching a file).
@@ -234,6 +239,12 @@ export default function Chat() {
                   {showFilesPanel ? "Hide files" : "Files"}
                 </Button>
               )}
+              {sessionId && hasSpawnedProcess && (
+                <Button size="sm" variant="outline" onClick={() => setShowProcessesPanel((v) => !v)} className="gap-2">
+                  <Square className="h-3.5 w-3.5" />
+                  {showProcessesPanel ? "Hide processes" : "Processes"}
+                </Button>
+              )}
               {sessionId && session && (
                 <ChatControls sessionId={sessionId} session={session} initialOpen={openControlsOnCreate} />
               )}
@@ -270,6 +281,12 @@ export default function Chat() {
           {showFilesPanel && sessionId && (
             <div className="mb-3 shrink-0 rounded-lg border border-border">
               <FilesPanel sessionId={sessionId} refreshKey={filesRefreshKey} />
+            </div>
+          )}
+
+          {showProcessesPanel && sessionId && (
+            <div className="mb-3 shrink-0 rounded-lg border border-border">
+              <ProcessesPanel sessionId={sessionId} refreshKey={events.length} />
             </div>
           )}
 

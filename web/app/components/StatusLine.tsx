@@ -2,28 +2,40 @@
 // event stream the transcript already renders — replaces the bare spinner-on-collapsed-JSON
 // (TEMP_REFACTOR_DUMP.md section 7.3). No new event type: this reads the tail of `events`,
 // the same array chat.tsx already has.
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Loader2 } from "lucide-react";
 import type { SessionEvent } from "../lib/useSessionEvents.ts";
 
-function describe(events: SessionEvent[]): string | null {
+// sinceTs anchors to when the CURRENT activity started, not the latest event — a streaming
+// assistant.delta/assistant.reasoning_delta lands a fresh event every chunk, so anchoring to the
+// tail event's own ts would reset the elapsed timer to ~0 on every chunk and the counter would
+// never climb (previously the actual bug here: "Thinking"/"Writing" never advanced past 0-1s,
+// only the single-event "Calling `tool`" case happened to work).
+function describe(events: SessionEvent[]): { label: string; sinceTs: string } | null {
   for (let i = events.length - 1; i >= 0; i--) {
     const p = events[i].payload;
     if (p.type === "tool.call") {
       const idx = events.findIndex((e) => e.payload.type === "tool.result" && e.payload.callId === p.callId);
-      if (idx === -1) return `Calling \`${p.toolName}\``;
+      if (idx === -1) return { label: `Calling \`${p.toolName}\``, sinceTs: events[i].ts };
       continue;
     }
-    if (p.type === "assistant.reasoning_delta") return "Thinking";
-    if (p.type === "assistant.delta") return "Writing";
+    if (p.type === "assistant.reasoning_delta" || p.type === "assistant.delta") {
+      // Walk back further to the start of this contiguous streak of the SAME delta type, so the
+      // timer counts from when this turn's thinking/writing actually began, not from whichever
+      // chunk happens to be last right now.
+      let start = i;
+      while (start > 0 && events[start - 1].payload.type === p.type) start--;
+      return { label: p.type === "assistant.reasoning_delta" ? "Thinking" : "Writing", sinceTs: events[start].ts };
+    }
     if (p.type === "assistant.message" || p.type === "assistant.reasoning" || p.type === "tool.result") return null;
-    if (p.type === "user.message") return "Thinking";
+    if (p.type === "user.message") return { label: "Thinking", sinceTs: events[i].ts };
   }
   return null;
 }
 
-// Elapsed seconds since the described activity's own event landed, not since the component
-// mounted — a reload mid-run should show the real elapsed time, not restart from zero.
+// Elapsed seconds since the described activity actually started (describe()'s sinceTs), not
+// since the component mounted — a reload mid-run should show the real elapsed time, not restart
+// from zero.
 function useElapsedSeconds(sinceTs: string | undefined) {
   const [seconds, setSeconds] = useState(0);
   useEffect(() => {
@@ -38,9 +50,12 @@ function useElapsedSeconds(sinceTs: string | undefined) {
 }
 
 export function StatusLine({ events, running }: { events: SessionEvent[]; running: boolean }) {
-  const label = running ? describe(events) : null;
-  const lastEvent = events[events.length - 1];
-  const seconds = useElapsedSeconds(label ? lastEvent?.ts : undefined);
+  // useElapsedSeconds re-renders this component every second — without this memo, describe()'s
+  // backward walk (including the O(n) findIndex for the tool.call case) would re-run every one
+  // of those ticks even though `events` itself only changes when a new event actually arrives.
+  const activity = useMemo(() => (running ? describe(events) : null), [events, running]);
+  const label = activity?.label ?? null;
+  const seconds = useElapsedSeconds(activity?.sinceTs);
 
   if (!label) return null;
   return (

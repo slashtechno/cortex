@@ -17,6 +17,8 @@ import {
 } from "../db/sessions.ts";
 import { generateSessionTitle } from "../sessions/generateTitle.ts";
 import { appendEvent, getSnapshot, truncateEventsAfter } from "../db/events.ts";
+import { listProcesses, markProcessEnded } from "../db/processes.ts";
+import { killInExec } from "../execRpc/client.ts";
 import { startRun } from "../run/startRun.ts";
 import { decideApproval } from "../run/resume.ts";
 import { requestStop } from "../run/abort.ts";
@@ -180,6 +182,30 @@ export const chatRoutes = new Hono()
     const id = c.req.param("id");
     if (!getSession(id)) return c.notFound();
     return c.json(await listSessionFiles(id));
+  })
+  // Human-facing counterpart to tools/processes.ts's list_processes/kill_process — previously
+  // the agent could see and kill its own spawned background processes (spawn_process's "outlive
+  // the turn" primitive) but a human could only ask it to, since no route or UI exposed either.
+  .get("/sessions/:id/processes", (c) => {
+    const id = c.req.param("id");
+    if (!getSession(id)) return c.notFound();
+    return c.json({ processes: listProcesses(id) });
+  })
+  .post("/sessions/:id/processes/:processId/kill", async (c) => {
+    const id = c.req.param("id");
+    if (!getSession(id)) return c.notFound();
+    const processId = c.req.param("processId");
+    try {
+      const killed = await killInExec(id, processId);
+      if (killed) markProcessEnded(processId);
+      return c.json({ killed });
+    } catch (err) {
+      // Most commonly: the session's sandbox container is already gone (session ended, or the
+      // process outlived it and the container was torn down) — kill_process (tools/processes.ts)
+      // hits the same case from the agent's side, where it surfaces as a normal tool error
+      // instead of a raw 500 here.
+      return c.json({ error: err instanceof Error ? err.message : String(err) }, 502);
+    }
   })
   // Serves a session file's bytes back. Scoped to exactly this session's data dir —
   // resolveInSessionDir's escape guard is the same one every session_files_* tool call goes

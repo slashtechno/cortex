@@ -43,7 +43,11 @@ export function FilesPanel({ sessionId, refreshKey }: { sessionId: string; refre
 
   useEffect(() => {
     let cancelled = false;
-    fetch(`${API_URL}/api/sessions/${sessionId}/files`)
+    // credentials: "include" — required in dev, where web's Vite server talks to app directly
+    // and is genuinely cross-origin, or the session cookie never reaches this request and it
+    // 401s (production's same-origin Caddy proxy sends cookies by default either way, so this
+    // only ever bites local dev — see CLAUDE.md's gotcha on this exact pattern).
+    fetch(`${API_URL}/api/sessions/${sessionId}/files`, { credentials: "include" })
       .then((r) => r.json())
       .then((data) => !cancelled && setFiles(data))
       .catch(() => !cancelled && setFiles([]));
