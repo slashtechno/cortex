@@ -25,6 +25,8 @@ export default function Settings() {
         <Separator />
         <CompactionSection />
         <Separator />
+        <RuntimeSection />
+        <Separator />
         <PasswordSection />
         <Separator />
         <TotpSection />
@@ -408,6 +410,103 @@ function CompactionSection() {
         </SelectContent>
       </Select>
     </FormSection>
+  );
+}
+
+interface RuntimeConfig {
+  auth?: { session_ttl_minutes?: number };
+  sessions?: { retention_days?: number };
+  model?: { timeout_s?: number };
+  agent?: { max_tool_retries?: number; max_model_retries?: number; max_truncation_retries?: number };
+}
+
+// Previously file-only (data/config.toml or .env), audited in TEMP_REFACTOR_DUMP.md section 6.
+// Every field here is read fresh per use (loadConfig() is called live in each request/run, not
+// cached at boot) — a save here takes effect on the next login/run, no restart needed.
+function RuntimeSection() {
+  const [cfg, setCfg] = useState<RuntimeConfig | null>(null);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    api.config.$get().then(async (r) => setCfg((await r.json()) as RuntimeConfig));
+  }, []);
+
+  async function save(patch: RuntimeConfig) {
+    setError("");
+    const res = await api.config.$patch({ json: patch });
+    if (res.ok) setCfg((await res.json()) as RuntimeConfig);
+    else setError(await extractError(res, "failed to save"));
+  }
+
+  return (
+    <FormSection
+      title="Runtime"
+      description="How long a login lasts, how long finished sessions are kept, and how long a stuck model call or tool call is allowed to run before giving up."
+      error={error}
+    >
+      <div className="flex max-w-xl flex-wrap gap-4">
+        <NumberField
+          label="Session length (minutes)"
+          value={cfg?.auth?.session_ttl_minutes}
+          min={1}
+          onSave={(n) => save({ auth: { session_ttl_minutes: n } })}
+        />
+        <NumberField
+          label="Keep finished sessions (days, 0 = forever)"
+          value={cfg?.sessions?.retention_days}
+          min={0}
+          onSave={(n) => save({ sessions: { retention_days: n } })}
+        />
+        <NumberField
+          label="Model call timeout (seconds)"
+          value={cfg?.model?.timeout_s}
+          min={1}
+          onSave={(n) => save({ model: { timeout_s: n } })}
+        />
+        <NumberField
+          label="Tool-call retries"
+          value={cfg?.agent?.max_tool_retries}
+          min={0}
+          onSave={(n) => save({ agent: { max_tool_retries: n } })}
+        />
+        <NumberField
+          label="Model-call retries"
+          value={cfg?.agent?.max_model_retries}
+          min={0}
+          onSave={(n) => save({ agent: { max_model_retries: n } })}
+        />
+      </div>
+    </FormSection>
+  );
+}
+
+// Save-on-blur, only when the value actually changed — same idiom ClassifierSection's timeout
+// input already uses, factored out since RuntimeSection needs five of these.
+function NumberField({
+  label,
+  value,
+  min,
+  onSave,
+}: {
+  label: string;
+  value: number | undefined;
+  min?: number;
+  onSave: (n: number) => void;
+}) {
+  const [draft, setDraft] = useState<number | "">(value ?? "");
+  useEffect(() => setDraft(value ?? ""), [value]);
+  return (
+    <label className="flex flex-col gap-1 text-xs text-muted-foreground">
+      {label}
+      <Input
+        type="number"
+        className="max-w-40"
+        value={draft}
+        min={min}
+        onChange={(e) => setDraft(e.target.value ? Number(e.target.value) : "")}
+        onBlur={() => draft !== "" && draft !== value && onSave(draft)}
+      />
+    </label>
   );
 }
 

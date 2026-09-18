@@ -21,6 +21,9 @@ const patchConfigSchema = z.object({
       provider: z.string().optional(),
       name: z.string().optional(),
       reasoning_effort: z.string().nullable().optional(),
+      // Bounds a single model call against a connection that's open but never responds — see
+      // config/load.ts's CortexConfig.model.timeout_s and run/loop.ts.
+      timeout_s: z.number().positive().optional(),
     })
     .optional(),
   classifier: z.object({
@@ -28,9 +31,25 @@ const patchConfigSchema = z.object({
     name: z.string().optional(),
     timeout_s: z.number().optional(),
   }).optional(),
-  agent: z.object({
-    auto_compact: z.enum(["never", "automated", "always"]).optional(),
-  }).optional(),
+  agent: z
+    .object({
+      auto_compact: z.enum(["never", "automated", "always"]).optional(),
+      // Previously file-only (data/config.toml, section 6 of TEMP_REFACTOR_DUMP.md's audit) —
+      // see config/load.ts's CortexConfig.agent for what each one bounds. loop_interval_seconds
+      // is deliberately NOT exposed here yet: index.ts reads it once at boot into a fixed
+      // setInterval, so a Settings write would silently do nothing until a restart — surfacing
+      // it honestly needs the scheduler tick to become restartable first, not just writable.
+      max_tool_retries: z.number().int().nonnegative().optional(),
+      max_model_retries: z.number().int().nonnegative().optional(),
+      max_truncation_retries: z.number().int().nonnegative().optional(),
+    })
+    .optional(),
+  // Previously file-only. session_ttl_minutes only affects sessions created/refreshed after the
+  // change — see auth/middleware.ts.
+  auth: z.object({ session_ttl_minutes: z.number().positive().optional() }).optional(),
+  // Previously file-only, and the sweep itself was unwired until index.ts's boot-time
+  // pruneSessionsOlderThan call — see db/sessions.ts.
+  sessions: z.object({ retention_days: z.number().int().nonnegative().optional() }).optional(),
 });
 
 const sessionSettingsSchema = z.object({
@@ -90,16 +109,19 @@ export const settingsRoutes = new Hono()
     return c.json({ providers: await listProviders() });
   })
   .get("/config", async (c) => c.json(await loadConfig()))
-  // model (the default provider/model new sessions inherit — see routes/chat.ts's POST
-  // /sessions and scheduler/tick.ts's runJob), and/or classifier (the risk classifier's own
-  // provider/model — app/src/classifier/classify.ts).
+  // Any combination of: model (the default provider/model new sessions inherit — see
+  // routes/chat.ts's POST /sessions and scheduler/tick.ts's runJob), classifier (the risk
+  // classifier's own provider/model — app/src/classifier/classify.ts), agent (retry/compaction
+  // bounds), auth (session TTL), sessions (retention).
   .patch("/config", jsonBody(patchConfigSchema), async (c) => {
     const body = c.req.valid("json");
-    if (!body.model && !body.classifier && !body.agent) {
-      return c.json({ error: "model, classifier, or agent required" }, 400);
+    if (!body.model && !body.classifier && !body.agent && !body.auth && !body.sessions) {
+      return c.json({ error: "model, classifier, agent, auth, or sessions required" }, 400);
     }
     const patch: Record<string, unknown> = {};
     if (body.agent) patch.agent = body.agent;
+    if (body.auth) patch.auth = body.auth;
+    if (body.sessions) patch.sessions = body.sessions;
     if (body.model) {
       patch.model = body.model;
       // TOML has no null -- smol-toml's stringify() silently OMITS a null field instead of
