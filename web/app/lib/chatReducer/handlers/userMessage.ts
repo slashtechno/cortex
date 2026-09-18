@@ -22,5 +22,6 @@ export const userMessage: EventHandler = (state, event, ctx) => {
     onEdit: origin === "user" ? ctx.editMessage : undefined,
     interrupted: p.interrupted as boolean | undefined,
     origin,
+    lateBy: p.lateBy as string | undefined,
   });
 };

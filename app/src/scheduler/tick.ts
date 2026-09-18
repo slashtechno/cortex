@@ -4,12 +4,42 @@ import { startRun } from "../run/startRun.ts";
 import { loadConfig, requireDefaultModel } from "../config/load.ts";
 import { listDueJobs, markRun, rescheduleSooner, deleteJob, getJob, type Job } from "./jobs.ts";
 import type { ToolDef, PermissionCheck } from "../run/loop.ts";
+import { reconcileStaleRunningSessions, formatDuration } from "../run/resumeRecovery.ts";
 
 // A run that failed on a transient/network-shaped error (the model call's own retries already
 // exhausted their ~few-minute backoff — see run/loop.ts) gets one same-day retry instead of
 // waiting for the job's normal cron cadence. A non-retryable failure (bad prompt, tool error,
 // auth) wouldn't be fixed by trying again, so it's left alone.
 const RETRY_DELAY_MS = 30 * 60 * 1000;
+
+// A catch-up run firing this much later than its own nextRunAt gets told so (see runJob's
+// lateBy) — covers both a sleep-caused delay and an ordinary tick-cadence delay, no need to
+// gate this on resume detection specifically.
+const LATE_THRESHOLD_MS = 10 * 60 * 1000;
+
+// Gap between jobs in the same tick when more than one is due at once — e.g. several routines
+// coming due together after a long sleep. A plain constant, same precedent as RETRY_DELAY_MS:
+// not worth a config knob for a personal instance, just enough to avoid hitting the same model
+// provider with simultaneous requests the moment the lid opens.
+const CATCHUP_GAP_MS = 5_000;
+
+// setInterval's callback firing late by far more than intervalMs is itself the signal a host
+// suspend happened — Bun/Node timers don't advance during a suspend, so the wall-clock gap
+// between ticks, if huge, means the process was asleep, not just that the event loop was busy.
+// The multiplier alone isn't safe at a short interval (loop_interval_seconds defaults to 5s, so
+// intervalMs*3 would trip on an ordinary GC pause or slow query) — the floor is picked from the
+// bug this exists to catch: both observed live failures involved sleeps of 1h49m+ against a
+// [model].timeout_s of 120s, so a 60s floor easily separates "asleep" from "briefly busy" while
+// staying well under any real suspend.
+const RESUME_GAP_FLOOR_MS = 60_000;
+
+// Exported for direct unit testing with fake numbers, no real timers involved.
+export function detectResumeGap(lastTickAt: number, now: number, intervalMs: number): number | null {
+  const gap = now - lastTickAt;
+  const threshold = Math.max(intervalMs * 3, RESUME_GAP_FLOOR_MS);
+  if (gap <= threshold) return null;
+  return gap - intervalMs;
+}
 
 // Exported for direct unit testing without a real network failure to trigger it.
 export function retryLaterIfTransientFailure(job: Job, sessionId: string): void {
@@ -52,7 +82,12 @@ async function runJob(
     title: job.name,
     jobId: job.id,
   });
-  appendEvent(session.id, { type: "user.message", text: job.goal, source: "scheduled" });
+  // Computed before markRun advances next_run_at forward — job.nextRunAt here is still the due
+  // timestamp this fire is answering. A retryPending job's lateness is measured from the
+  // pulled-in retry time, not the original cron slot, since that's the time this fire promised.
+  const lateMs = job.nextRunAt ? Date.now() - new Date(job.nextRunAt).getTime() : 0;
+  const lateBy = lateMs > LATE_THRESHOLD_MS ? formatDuration(lateMs) : undefined;
+  appendEvent(session.id, { type: "user.message", text: job.goal, source: "scheduled", lateBy });
   // A one-shot job never reappears in listDueJobs — deleted before the run starts, same as
   // markRun advancing next_run_at forward before the run starts for a recurring job, so a
   // long-running job can't be picked up again mid-run.
@@ -66,7 +101,11 @@ async function runJob(
 export async function runDueJobs(opts: { tools: ToolSource; checkPermission?: PermissionCheck }): Promise<string[]> {
   const due = listDueJobs();
   const ranJobIds: string[] = [];
-  for (const job of due) {
+  for (let i = 0; i < due.length; i++) {
+    // Only between jobs, never before the first — a single due job (the overwhelming common
+    // case) shouldn't pay a gap it has no one to avoid stampeding.
+    if (i > 0) await new Promise((resolve) => setTimeout(resolve, CATCHUP_GAP_MS));
+    const job = due[i]!;
     const { sessionId, done } = await runJob(job, opts);
     await done;
     retryLaterIfTransientFailure(job, sessionId);
@@ -96,8 +135,32 @@ let tickHandle: ReturnType<typeof setInterval> | null = null;
 
 export function startSchedulerTick(opts: { tools: ToolSource; checkPermission?: PermissionCheck }, intervalMs = 30_000) {
   if (tickHandle) return;
+  // Seeded to "now" at start, not 0 — a 0 seed would make the very first fire compute a
+  // decades-long gap and reconcile every RUNNING session as if the machine had just woken up.
+  let lastTickAt = Date.now();
   tickHandle = setInterval(() => {
-    runDueJobs(opts).catch((err) => console.error("scheduler tick error:", err));
+    const now = Date.now();
+    const asleepForMs = detectResumeGap(lastTickAt, now, intervalMs);
+    lastTickAt = now;
+    (async () => {
+      if (asleepForMs != null) {
+        const { reconciled } = reconcileStaleRunningSessions(asleepForMs);
+        if (reconciled.length) {
+          console.log(
+            `Resumed from sleep (~${formatDuration(asleepForMs)}); reconciled ${reconciled.length} stale RUNNING session(s).`
+          );
+        }
+        // Same-day retry for whichever of those sessions came from a recurring job — markRun
+        // already advanced next_run_at to the cron's next occurrence before the run started, so
+        // without this the aborted run is otherwise lost until then.
+        for (const sessionId of reconciled) {
+          const jobId = getSession(sessionId)?.jobId;
+          const job = jobId ? getJob(jobId) : null;
+          if (job) retryLaterIfTransientFailure(job, sessionId);
+        }
+      }
+      await runDueJobs(opts);
+    })().catch((err) => console.error("scheduler tick error:", err));
   }, intervalMs);
 }
 

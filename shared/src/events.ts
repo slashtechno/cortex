@@ -59,6 +59,11 @@ export const UserMessageEvent = base("user.message", {
   // its cron (scheduler/tick.ts). The UI (web/app/lib/chatReducer) uses this to render a
   // heartbeat wakeup as a system notice instead of drawing it as the user's own words.
   source: z.enum(["user", "heartbeat", "scheduled"]).optional(),
+  // How late a scheduled fire is against the job's own nextRunAt, as a short human string (e.g.
+  // "7h 12m") — set only past a lateness threshold (scheduler/tick.ts). Lets a catch-up run (a
+  // 7am briefing firing at 2pm) know it's late without being told what to do about it; absent
+  // means "on time" or not a scheduled message.
+  lateBy: z.string().optional(),
 });
 
 // `ephemeral: true` is the type-level enforcement for the live/reload bug class this rewrite

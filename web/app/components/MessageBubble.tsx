@@ -58,6 +58,9 @@ export interface MessageBubbleData extends BubbleBase {
   // Only meaningful for role: "user" — see MessageOrigin. Defaults to "user" when absent
   // (every message recorded before this field existed).
   origin?: MessageOrigin;
+  // Only meaningful for a "scheduled" origin — how late this fire is against the job's own
+  // schedule (see shared/src/events.ts's UserMessageEvent.lateBy). Absent means on time.
+  lateBy?: string;
   // Only meaningful for role: "assistant" — the provider's own reported token usage for the
   // request that produced this turn (see shared/src/events.ts's AssistantMessageEvent).
   usage?: { inputTokens?: number; outputTokens?: number; totalTokens?: number };
@@ -224,13 +227,14 @@ export function MessageBubble(b: Bubble & { sessionId: string }) {
   if (b.role === "reasoning") return <ReasoningBubble {...b} />;
   if (b.role === "divider") return <DividerBubble {...b} />;
   if (b.role === "error") return <ErrorBubble {...b} />;
-  const { role, text, streaming, attachments, sessionId, seq, editable, onEdit, retryTargetSeq, onRetry, interrupted, origin, usage } = b;
+  const { role, text, streaming, attachments, sessionId, seq, editable, onEdit, retryTargetSeq, onRetry, interrupted, origin, usage, lateBy } = b;
 
   if (role === "user" && origin && origin !== "user") {
     return (
       <div className="flex max-w-[80%] flex-col gap-1 self-start rounded-xl border border-border/60 bg-muted/30 px-3 py-2 text-sm text-muted-foreground">
         <div className="flex items-center gap-1 text-[11px] font-medium uppercase tracking-wide opacity-70">
           <Sparkles className="size-3" /> {ORIGIN_LABEL[origin]}
+          {lateBy && ` (${lateBy} late)`}
         </div>
         <div className="markdown">
           <ReactMarkdown remarkPlugins={[remarkGfm]}>{text}</ReactMarkdown>

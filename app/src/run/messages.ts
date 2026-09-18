@@ -204,9 +204,15 @@ export async function buildMessages(
     const p = event.payload;
     switch (p.type) {
       case "user.message": {
+        // lateBy is stored as separate metadata (same "text is authored content, metadata is a
+        // separate field" split as `source`/`interrupted`), but the model only ever sees
+        // `content` — so the fact has to be folded in here, once, at the boundary where context
+        // is built, or a late catch-up run gets the identical goal text it always got and still
+        // opens with "Good morning" at 2pm. Just the fact, not an instruction on what to do with it.
+        const text = p.lateBy ? `${p.text}\n\n(This scheduled run is firing ${p.lateBy} late.)` : p.text;
         const content = p.attachments?.length
-          ? await buildMessageContent(sessionId, p.text, p.attachments, vision)
-          : p.text;
+          ? await buildMessageContent(sessionId, text, p.attachments, vision)
+          : text;
         messages.push({ role: "user", content } as ModelMessage);
         break;
       }

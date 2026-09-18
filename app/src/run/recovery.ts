@@ -7,6 +7,9 @@ import type { SessionRow } from "@cortex/shared";
 // live runs, so any session still marked RUNNING must have crashed mid-run —
 // reconciled to ERROR, never silently resumed. WAITING_FOR_CONFIRMATION needs no
 // handling: the pending call is already a durable event and a resting state.
+// Sibling for the case where the process never restarted but the host slept
+// underneath it: see run/resumeRecovery.ts's reconcileStaleRunningSessions,
+// triggered by scheduler/tick.ts detecting a sleep/resume gap instead of boot.
 export function reconcileOrphanedRuns(): { reconciled: string[] } {
   const running = db
     .query<SessionRow, []>("SELECT * FROM sessions WHERE status = 'RUNNING'")
