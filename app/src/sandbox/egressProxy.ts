@@ -24,14 +24,12 @@
 import { createServer, connect as tcpConnect, type Socket } from "node:net";
 import { classifyEgress } from "../permissions/tiers.ts";
 import { resolvesToBlockedAddress } from "../net/ssrfGuard.ts";
+import { loadConfig } from "../config/load.ts";
 
-// Hardcoded, not yet config-driven — index.ts calls startEgressProxy(8105) with no allowlist
-// argument, and there is no [sandbox] section in config.toml's schema (config/load.ts) to drive
-// one from. This is the single most security-relevant knob in the product and today it can only
-// be changed by editing this file and rebuilding (see TEMP_REFACTOR_DUMP.md section 6.1 for the
-// planned UI surface: per-host add/remove, a "why" note per entry, a log of recent denials).
-// This default list covers the "write a small full-stack app" use case's actual dependencies
-// without prompting on every `npm install`.
+// Fallback only for a fresh install before config.toml's own [sandbox].egress_allowlist has ever
+// been read (config.toml ships that section with this exact list — see load.ts) — kept here too
+// so a config.toml stripped down to nothing still fails safe to something reasonable rather than
+// an empty allowlist that hard-denies every sandbox network call.
 const DEFAULT_ALLOWLIST = [
   "registry.npmjs.org",
   "pypi.org",
@@ -41,6 +39,35 @@ const DEFAULT_ALLOWLIST = [
   "api.github.com",
   "objects.githubusercontent.com",
 ];
+
+async function currentAllowlist(): Promise<string[]> {
+  const cfg = await loadConfig();
+  return cfg.sandbox?.egress_allowlist ?? DEFAULT_ALLOWLIST;
+}
+
+export interface EgressDenial {
+  host: string;
+  port: number;
+  kind: "connect" | "http";
+  reason: string;
+  ts: string;
+}
+
+// In-memory only, capped, oldest dropped first — a denial log existing at all (previously: a
+// denied CONNECT was a bare 403 into a shell with zero user-visible trace) matters far more than
+// it surviving a restart. TEMP_REFACTOR_DUMP.md section 6.1's planned UI reads this via
+// getRecentDenials(); recordDenial is the only writer.
+const MAX_DENIALS = 50;
+const recentDenials: EgressDenial[] = [];
+
+function recordDenial(host: string, port: number, kind: EgressDenial["kind"], reason: string): void {
+  recentDenials.push({ host, port, kind, reason, ts: new Date().toISOString() });
+  if (recentDenials.length > MAX_DENIALS) recentDenials.shift();
+}
+
+export function getRecentDenials(): EgressDenial[] {
+  return [...recentDenials].reverse(); // newest first
+}
 
 const MAX_HEADER_BYTES = 16_000;
 const MAX_BODY_BYTES = 64_000;
@@ -142,7 +169,7 @@ async function relay(socket: Socket, host: string, port: number, prefix: Buffer)
   socket.on("error", () => upstream.destroy());
 }
 
-async function handleConnect(socket: Socket, target: string, leftover: Buffer, allowlist: string[]) {
+async function handleConnect(socket: Socket, target: string, leftover: Buffer) {
   // CONNECT's request-target must be a bare `host:port` (RFC 7231 §4.3.6) — no userinfo, no
   // bracketed IPv6 literal (not supported by this proxy). Reject anything else outright rather
   // than best-effort-parsing it, which is exactly the kind of leniency a bypass exploits.
@@ -152,11 +179,17 @@ async function handleConnect(socket: Socket, target: string, leftover: Buffer, a
   const host = normalizeHost(match[1]);
   const port = Number(match[2]);
 
-  if (await resolvesToBlockedAddress(host)) return writeStatus(socket, 403, "Forbidden");
+  if (await resolvesToBlockedAddress(host)) {
+    recordDenial(host, port, "connect", "resolves to an internal address");
+    return writeStatus(socket, 403, "Forbidden");
+  }
   // Hard deny for anything not allowlisted — see the module header comment: an unopened tunnel
   // has no content for classifyEgress to judge, so there's no safe "classify and maybe allow" path
   // here the way there is for plain HTTP.
-  if (!isAllowlisted(host, allowlist)) return writeStatus(socket, 403, "Forbidden");
+  if (!isAllowlisted(host, await currentAllowlist())) {
+    recordDenial(host, port, "connect", "not on the sandbox egress allowlist");
+    return writeStatus(socket, 403, "Forbidden");
+  }
 
   const upstream = tcpConnect(port, host, () => {
     socket.write("HTTP/1.1 200 Connection Established\r\n\r\n");
@@ -173,8 +206,7 @@ async function handlePlainHttp(
   headerBuf: Buffer,
   leftover: Buffer,
   method: string,
-  requestTarget: string,
-  allowlist: string[]
+  requestTarget: string
 ) {
   // Plain-HTTP proxy requests MUST use the absolute-form request-target (RFC 7230 §5.3.2) — reject
   // anything else rather than falling back to the client-supplied Host header, which can name a
@@ -189,13 +221,14 @@ async function handlePlainHttp(
   const port = url.port ? Number(url.port) : url.protocol === "https:" ? 443 : 80;
 
   if (await resolvesToBlockedAddress(host)) {
+    recordDenial(host, port, "http", "resolves to an internal address");
     return writeStatus(socket, 403, "Forbidden", "Blocked: destination resolves to an internal address");
   }
 
   const headerText = headerBuf.toString("utf8");
   const rawHeaderWithBoundary = Buffer.concat([headerBuf, Buffer.from("\r\n\r\n")]);
 
-  if (isAllowlisted(host, allowlist)) {
+  if (isAllowlisted(host, await currentAllowlist())) {
     await relay(socket, host, port, Buffer.concat([rawHeaderWithBoundary, leftover]));
     return;
   }
@@ -205,12 +238,13 @@ async function handlePlainHttp(
   const body = await readBody(socket, leftover, contentLength);
   const result = await classifyEgress(`plain-http:${host}${url.pathname}${url.search}`, body.toString("utf8"));
   if (result.flagged) {
+    recordDenial(host, port, "http", result.reason);
     return writeStatus(socket, 403, "Forbidden", `Blocked: ${result.reason}`);
   }
   await relay(socket, host, port, Buffer.concat([rawHeaderWithBoundary, body]));
 }
 
-export function startEgressProxy(port: number, allowlist: string[] = DEFAULT_ALLOWLIST) {
+export function startEgressProxy(port: number) {
   const server = createServer((socket) => {
     (async () => {
       const parsed = await readHeaderBlock(socket);
@@ -220,9 +254,9 @@ export function startEgressProxy(port: number, allowlist: string[] = DEFAULT_ALL
       if (!method || !requestTarget) return writeStatus(socket, 400, "Bad Request");
 
       if (method.toUpperCase() === "CONNECT") {
-        await handleConnect(socket, requestTarget, parsed.leftover, allowlist);
+        await handleConnect(socket, requestTarget, parsed.leftover);
       } else {
-        await handlePlainHttp(socket, parsed.header, parsed.leftover, method, requestTarget, allowlist);
+        await handlePlainHttp(socket, parsed.header, parsed.leftover, method, requestTarget);
       }
     })().catch(() => socket.destroy());
   });

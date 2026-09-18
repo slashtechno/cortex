@@ -103,6 +103,12 @@ export interface CortexConfig {
   // safe to ship in repo-root config.toml, same as providers' base_url.
   // oauth_scope defaults to "repo read:org read:user" when unset.
   github?: { oauth_client_id?: string; oauth_scope?: string };
+  // The sandbox's entire network policy — see sandbox/egressProxy.ts. Previously hardcoded
+  // (TEMP_REFACTOR_DUMP.md section 6.1) despite a comment there claiming it was config-driven.
+  // Unset means the proxy falls back to its own built-in default list (new installs before this
+  // section is ever written) — config.toml ships the same list explicitly so it's visible and
+  // hand-editable, matching the rest of this file's "bootstrap and override" convention.
+  sandbox?: { egress_allowlist?: string[] };
   [section: string]: unknown;
 }
 

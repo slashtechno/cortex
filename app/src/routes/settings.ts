@@ -4,6 +4,7 @@ import { getSession, updateSessionSettings } from "../db/sessions.ts";
 import { listProviders } from "../models/registry.ts";
 import { listModels, getModelCapabilities, invalidateModelListCache } from "../models/discovery.ts";
 import { loadConfig, updateConfigOverride, deleteConfigOverrideKey } from "../config/load.ts";
+import { getRecentDenials } from "../sandbox/egressProxy.ts";
 import { jsonBody } from "./validate.ts";
 
 const upsertProviderSchema = z.object({
@@ -50,6 +51,10 @@ const patchConfigSchema = z.object({
   // Previously file-only, and the sweep itself was unwired until index.ts's boot-time
   // pruneSessionsOlderThan call — see db/sessions.ts.
   sessions: z.object({ retention_days: z.number().int().nonnegative().optional() }).optional(),
+  // Previously hardcoded in sandbox/egressProxy.ts (TEMP_REFACTOR_DUMP.md section 6.1's "worst
+  // offender"). The full list, not a delta — updateConfigOverride's shallow merge replaces the
+  // sandbox section's egress_allowlist key wholesale, same as any other field here.
+  sandbox: z.object({ egress_allowlist: z.array(z.string()).optional() }).optional(),
 });
 
 const sessionSettingsSchema = z.object({
@@ -115,13 +120,14 @@ export const settingsRoutes = new Hono()
   // bounds), auth (session TTL), sessions (retention).
   .patch("/config", jsonBody(patchConfigSchema), async (c) => {
     const body = c.req.valid("json");
-    if (!body.model && !body.classifier && !body.agent && !body.auth && !body.sessions) {
-      return c.json({ error: "model, classifier, agent, auth, or sessions required" }, 400);
+    if (!body.model && !body.classifier && !body.agent && !body.auth && !body.sessions && !body.sandbox) {
+      return c.json({ error: "model, classifier, agent, auth, sessions, or sandbox required" }, 400);
     }
     const patch: Record<string, unknown> = {};
     if (body.agent) patch.agent = body.agent;
     if (body.auth) patch.auth = body.auth;
     if (body.sessions) patch.sessions = body.sessions;
+    if (body.sandbox) patch.sandbox = body.sandbox;
     if (body.model) {
       patch.model = body.model;
       // TOML has no null -- smol-toml's stringify() silently OMITS a null field instead of
@@ -148,4 +154,7 @@ export const settingsRoutes = new Hono()
     } catch (err) {
       return c.json({ error: err instanceof Error ? err.message : String(err) }, 409);
     }
-  });
+  })
+  // In-memory, newest first, capped at 50 — see egressProxy.ts's recordDenial. Previously a
+  // denied CONNECT/plain-HTTP request left no trace anywhere a user could see.
+  .get("/sandbox/egress-denials", async (c) => c.json({ denials: getRecentDenials() }));

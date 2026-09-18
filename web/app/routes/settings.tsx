@@ -10,6 +10,7 @@ import { Separator } from "../components/ui/separator.tsx";
 import { SecretField } from "../components/SecretField.tsx";
 import { WarningBanner } from "../components/WarningBanner.tsx";
 import { ProviderModelPicker, useProviders, useModelsForProvider } from "../components/ProviderModelPicker.tsx";
+import { X } from "lucide-react";
 
 export default function Settings() {
   return (
@@ -26,6 +27,8 @@ export default function Settings() {
         <CompactionSection />
         <Separator />
         <RuntimeSection />
+        <Separator />
+        <SandboxSection />
         <Separator />
         <PasswordSection />
         <Separator />
@@ -507,6 +510,101 @@ function NumberField({
         onBlur={() => draft !== "" && draft !== value && onSave(draft)}
       />
     </label>
+  );
+}
+
+interface EgressDenial {
+  host: string;
+  port: number;
+  kind: "connect" | "http";
+  reason: string;
+  ts: string;
+}
+
+// Previously hardcoded in sandbox/egressProxy.ts — TEMP_REFACTOR_DUMP.md section 6.1 named this
+// "the worst offender": the sandbox's entire network policy could only be changed by editing a
+// .ts file and rebuilding, and a comment there falsely claimed it was already config-driven.
+function SandboxSection() {
+  const [hosts, setHosts] = useState<string[] | null>(null);
+  const [draft, setDraft] = useState("");
+  const [denials, setDenials] = useState<EgressDenial[]>([]);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    api.config.$get().then(async (r) => {
+      const cfg = (await r.json()) as { sandbox?: { egress_allowlist?: string[] } };
+      setHosts(cfg.sandbox?.egress_allowlist ?? []);
+    });
+    api.sandbox["egress-denials"].$get().then(async (r) => {
+      const body = (await r.json()) as { denials: EgressDenial[] };
+      setDenials(body.denials);
+    });
+  }, []);
+
+  async function save(next: string[]) {
+    setError("");
+    const res = await api.config.$patch({ json: { sandbox: { egress_allowlist: next } } });
+    if (res.ok) setHosts(next);
+    else setError(await extractError(res, "failed to save the egress allowlist"));
+  }
+
+  function addHost() {
+    const host = draft.trim().toLowerCase();
+    if (!host || hosts?.includes(host)) return;
+    setDraft("");
+    save([...(hosts ?? []), host]);
+  }
+
+  function removeHost(host: string) {
+    save((hosts ?? []).filter((h) => h !== host));
+  }
+
+  return (
+    <FormSection
+      title="Sandbox"
+      description="Hosts a session's sandboxed shell may reach over the network. Anything else is denied outright — a subdomain of a host below is allowed too."
+      error={error}
+    >
+      <div className="flex max-w-xl flex-wrap gap-2">
+        {hosts?.map((host) => (
+          <span
+            key={host}
+            className="flex items-center gap-1 rounded-md border border-border bg-muted px-2 py-1 text-xs"
+          >
+            {host}
+            <button onClick={() => removeHost(host)} className="text-muted-foreground hover:text-foreground">
+              <X className="size-3.5" />
+            </button>
+          </span>
+        ))}
+      </div>
+      <div className="mt-2 flex max-w-md gap-2">
+        <Input
+          placeholder="example.com"
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => e.key === "Enter" && addHost()}
+        />
+        <Button size="sm" onClick={addHost}>
+          Add
+        </Button>
+      </div>
+
+      {denials.length > 0 && (
+        <div className="mt-4">
+          <p className="mb-1 text-xs font-medium text-muted-foreground">Recently denied</p>
+          <div className="flex flex-col gap-1 text-xs text-muted-foreground">
+            {denials.slice(0, 10).map((d, i) => (
+              <div key={i} className="flex flex-wrap gap-2">
+                <span className="font-mono">{d.host}</span>
+                <span>— {d.reason}</span>
+                <span className="text-muted-foreground/70">{new Date(d.ts).toLocaleString()}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </FormSection>
   );
 }
 

@@ -102,3 +102,20 @@ enabled = true
 # (db/sessions.ts's pruneSessionsOlderThan, called from index.ts). Unset or
 # 0 disables pruning.
 retention_days = 30
+
+[sandbox]
+# Every host a session's sandbox container may reach through the egress proxy
+# (sandbox/egressProxy.ts) — a CONNECT/plain-HTTP request to anything else is a hard deny, not
+# classifier-gated (see that file's header comment for why an opaque tunnel can't be judged on
+# content). Editable from Settings -> Sandbox; this is just the shipped starting point, covering
+# the "write a small full-stack app" use case's actual dependencies without prompting on every
+# `npm install`. A subdomain of any entry here is allowed too (isAllowlisted matches suffixes).
+egress_allowlist = [
+  "registry.npmjs.org",
+  "pypi.org",
+  "files.pythonhosted.org",
+  "raw.githubusercontent.com",
+  "github.com",
+  "api.github.com",
+  "objects.githubusercontent.com",
+]
