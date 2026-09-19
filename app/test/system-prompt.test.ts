@@ -1,4 +1,4 @@
-// buildSystemPrompt (TEMP_REFACTOR_DUMP.md section 9.1) assembles run/loop.ts's streamText()
+// buildSystemPrompt assembles run/loop.ts's streamText()
 // `system` param fresh every turn — real config/memory-file reads, no mocks, same house style as
 // the rest of app/test/*.
 import { afterAll, beforeEach, expect, test } from "bun:test";

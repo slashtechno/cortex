@@ -41,10 +41,9 @@ const patchConfigSchema = z.object({
   agent: z
     .object({
       auto_compact: z.enum(["never", "automated", "always"]).optional(),
-      // Previously file-only (data/config.toml, section 6 of TEMP_REFACTOR_DUMP.md's audit) —
-      // see config/load.ts's CortexConfig.agent for what each one bounds. Takes effect
-      // immediately, not just on next boot — see the restartSchedulerTick/restartHeartbeat call
-      // below.
+      // Previously file-only (data/config.toml) — see config/load.ts's CortexConfig.agent for
+      // what each one bounds. Takes effect immediately, not just on next boot — see the
+      // restartSchedulerTick/restartHeartbeat call below.
       loop_interval_seconds: z.number().positive().optional(),
       max_tool_retries: z.number().int().nonnegative().optional(),
       max_model_retries: z.number().int().nonnegative().optional(),
@@ -54,15 +53,14 @@ const patchConfigSchema = z.object({
   // Previously file-only. session_ttl_minutes only affects sessions created/refreshed after the
   // change — see auth/middleware.ts.
   auth: z.object({ session_ttl_minutes: z.number().positive().optional() }).optional(),
-  // Minimal Identity setting (TEMP_REFACTOR_DUMP.md section 9.1/3) — surfaced in the system
-  // prompt (run/systemPrompt.ts), not validated beyond "is a string": timezone is free text, not
-  // checked against the IANA database.
+  // Minimal Identity setting — surfaced in the system prompt (run/systemPrompt.ts), not
+  // validated beyond "is a string": timezone is free text, not checked against the IANA database.
   identity: z.object({ name: z.string().optional(), timezone: z.string().optional() }).optional(),
   // Previously file-only, and the sweep itself was unwired until index.ts's boot-time
   // pruneSessionsOlderThan call — see db/sessions.ts.
   sessions: z.object({ retention_days: z.number().int().nonnegative().optional() }).optional(),
-  // Previously hardcoded in sandbox/egressProxy.ts (TEMP_REFACTOR_DUMP.md section 6.1's "worst
-  // offender"). The full list, not a delta — updateConfigOverride's shallow merge replaces the
+  // Previously hardcoded in sandbox/egressProxy.ts (the worst offender in a file-only-config
+  // audit). The full list, not a delta — updateConfigOverride's shallow merge replaces the
   // sandbox section's egress_allowlist key wholesale, same as any other field here.
   sandbox: z.object({ egress_allowlist: z.array(z.string()).optional() }).optional(),
 });

@@ -1,6 +1,6 @@
 // Sleep/resume detection (scheduler/tick.ts's detectResumeGap) and the stale-RUNNING-session
-// reconcile it triggers (run/resumeRecovery.ts) — the fix for TEMP_REFACTOR_DUMP.md section 4's
-// proven bug: a laptop sleep never restarts `app`'s process, so reconcileOrphanedRuns (boot-only)
+// reconcile it triggers (run/resumeRecovery.ts) — the fix for a proven bug: a laptop sleep
+// never restarts `app`'s process, so reconcileOrphanedRuns (boot-only)
 // never sees a session left RUNNING across the gap, and its dead socket instead waits out
 // [model].timeout_s minutes to hours after wake.
 import { expect, test } from "bun:test";

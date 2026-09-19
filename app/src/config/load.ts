@@ -36,8 +36,8 @@ export interface CortexConfig {
   // default_mode is gone: sessions no longer carry a basic/ask/dangerous mode under the
   // three-tier trust model (permissions/tiers.ts) — there's nothing left to default.
   auth?: { session_ttl_minutes?: number };
-  // Minimal stand-in for the first-run screen TEMP_REFACTOR_DUMP.md section 3 describes (not
-  // built yet) — surfaced in run/systemPrompt.ts so the model knows who it's talking to. Absent
+  // Minimal stand-in for the first-run screen (plans/2026-09-18_post_refactor.md — not built
+  // yet) — surfaced in run/systemPrompt.ts so the model knows who it's talking to. Absent
   // means the system prompt omits the "who you are" section entirely rather than saying so.
   identity?: { name?: string; timezone?: string };
   // Real-browser mode's CDP target — see browser/agentBrowser.ts.
@@ -108,7 +108,7 @@ export interface CortexConfig {
   // oauth_scope defaults to "repo read:org read:user" when unset.
   github?: { oauth_client_id?: string; oauth_scope?: string };
   // The sandbox's entire network policy — see sandbox/egressProxy.ts. Previously hardcoded
-  // (TEMP_REFACTOR_DUMP.md section 6.1) despite a comment there claiming it was config-driven.
+  // despite a comment there claiming it was config-driven.
   // Unset means the proxy falls back to its own built-in default list (new installs before this
   // section is ever written) — config.toml ships the same list explicitly so it's visible and
   // hand-editable, matching the rest of this file's "bootstrap and override" convention.

@@ -1,7 +1,7 @@
-// TEMP_REFACTOR_DUMP.md section 9.1: streamText() previously ran with no system prompt at all —
-// no name, no user, no standing instructions, no memory — the largest "tool, not colleague" gap
-// in the product. Landing deliberately between OpenClaw's ~64KB always-on prompt and Cortex's old
-// zero bytes: small, stable, plain prose, shown verbatim in Settings. Rebuilt fresh on every call
+// streamText() previously ran with no system prompt at all — no name, no user, no standing
+// instructions, no memory — the largest "tool, not colleague" gap in the product. Landing
+// deliberately between OpenClaw's ~64KB always-on prompt and Cortex's old zero bytes: small,
+// stable, plain prose, shown verbatim in Settings. Rebuilt fresh on every call
 // (see run/loop.ts) rather than cached across turns, since the connected-services list and
 // Memory's content can both change mid-conversation.
 import { loadConfig } from "../config/load.ts";

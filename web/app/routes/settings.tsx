@@ -434,8 +434,7 @@ interface RuntimeConfig {
   };
 }
 
-// Previously file-only (data/config.toml or .env), audited in TEMP_REFACTOR_DUMP.md section 6.
-// Every field here is read fresh per use (loadConfig() is called live in each request/run, not
+// Previously file-only (data/config.toml or .env). Every field here is read fresh per use (loadConfig() is called live in each request/run, not
 // cached at boot) — a save here takes effect on the next login/run, no restart needed.
 function RuntimeSection() {
   const [cfg, setCfg] = useState<RuntimeConfig | null>(null);
@@ -534,7 +533,7 @@ interface IdentityConfig {
   identity?: { name?: string; timezone?: string };
 }
 
-// Minimal stand-in for the first-run screen TEMP_REFACTOR_DUMP.md section 3 describes (not built
+// Minimal stand-in for the first-run screen (plans/2026-09-18_post_refactor.md — not built
 // yet) — name/timezone shown to the model in its system prompt (run/systemPrompt.ts). Unset means
 // that section of the prompt is omitted entirely, not filled with a placeholder.
 function IdentitySection() {
@@ -700,8 +699,8 @@ interface EgressDenial {
   ts: string;
 }
 
-// Previously hardcoded in sandbox/egressProxy.ts — TEMP_REFACTOR_DUMP.md section 6.1 named this
-// "the worst offender": the sandbox's entire network policy could only be changed by editing a
+// Previously hardcoded in sandbox/egressProxy.ts — the sandbox's entire network policy could
+// only be changed by editing a
 // .ts file and rebuilding, and a comment there falsely claimed it was already config-driven.
 function SandboxSection() {
   const [hosts, setHosts] = useState<string[] | null>(null);

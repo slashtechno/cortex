@@ -3,7 +3,8 @@
 // KNOWN LIMITATION (see sandbox/egressProxy.ts for the same "state it plainly" style): it can
 // both miss disguised access (e.g. `require("fs" + "")`) and flag something benign (a URL quoted
 // inside a comment or string that isn't actually fetched). Nothing here is enforced — see
-// registry.ts's SkillModule.REQUIRES.hosts and TEMP_REFACTOR_DUMP.md section 9.5 item 4.
+// registry.ts's SkillModule.REQUIRES.hosts and plans/2026-09-18_post_refactor.md's
+// Worker-isolation phase for what real enforcement looks like.
 
 export interface RedFlag {
   pattern: string;

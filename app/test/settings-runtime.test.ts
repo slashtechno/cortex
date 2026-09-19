@@ -1,4 +1,4 @@
-// Previously file-only knobs (TEMP_REFACTOR_DUMP.md section 6): session TTL, retention days,
+// Previously file-only knobs: session TTL, retention days,
 // model timeout, and retry counts. This confirms PATCH /config actually writes and re-reads
 // them, following admin-routes.test.ts's real-in-process-server pattern.
 import { afterAll, beforeAll, expect, test } from "bun:test";

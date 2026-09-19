@@ -55,8 +55,8 @@ export interface EgressDenial {
 
 // In-memory only, capped, oldest dropped first — a denial log existing at all (previously: a
 // denied CONNECT was a bare 403 into a shell with zero user-visible trace) matters far more than
-// it surviving a restart. TEMP_REFACTOR_DUMP.md section 6.1's planned UI reads this via
-// getRecentDenials(); recordDenial is the only writer.
+// it surviving a restart. Settings' Sandbox section reads this via getRecentDenials();
+// recordDenial is the only writer.
 const MAX_DENIALS = 50;
 const recentDenials: EgressDenial[] = [];
 

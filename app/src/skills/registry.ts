@@ -14,8 +14,8 @@ export interface SkillModule {
   // secrets: the skill can't function without these — getSecret() throws if unset.
   // optionalSecrets: the skill should degrade gracefully without these — read via getOptionalSecret().
   // hosts: a claim by the skill's AUTHOR about which hosts its code talks to — displayed on the
-  // review card, not enforced anywhere at runtime (see TEMP_REFACTOR_DUMP.md section 9.5 item 3;
-  // real enforcement is the future Worker-isolation phase, 9.4).
+  // review card, not enforced anywhere at runtime (real enforcement is the still-open
+  // Worker-isolation phase — see plans/2026-09-18_post_refactor.md).
   REQUIRES?: { secrets?: string[]; optionalSecrets?: string[]; hosts?: string[] };
 }
 

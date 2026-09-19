@@ -20,7 +20,7 @@ function indexableText(payload: EventPayload): string | null {
 }
 
 // Scrubs a durable payload's free-text fields against every vault secret before it ever reaches
-// the events table (TEMP_REFACTOR_DUMP.md section 9.5 item 1). Scoped to the payload shapes that
+// the events table. Scoped to the payload shapes that
 // can carry model/skill-produced prose or arbitrary tool output — assistant.delta/
 // assistant.reasoning_delta are deliberately excluded (they fire once per streaming chunk; a full
 // vault scan on each would be the hot-path cost this phase explicitly avoids) and are scrubbed

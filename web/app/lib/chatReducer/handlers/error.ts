@@ -1,7 +1,7 @@
 import type { EventHandler } from "../types.ts";
 import { flushDelta, flushReasoning } from "../flush.ts";
 
-// Previously dropped entirely (TEMP_REFACTOR_DUMP.md section 8) — both of the live instance's
+// Previously dropped entirely — both of the live instance's
 // failed morning briefings ended in this event and neither was ever visible. `retryable` decides
 // whether the retry affordance shows at all: a non-retryable failure (bad prompt, tool error,
 // auth) won't be fixed by pressing retry.

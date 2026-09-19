@@ -1,7 +1,6 @@
 // One live line summarizing what a RUNNING session is doing right now, derived from the same
-// event stream the transcript already renders — replaces the bare spinner-on-collapsed-JSON
-// (TEMP_REFACTOR_DUMP.md section 7.3). No new event type: this reads the tail of `events`,
-// the same array chat.tsx already has.
+// event stream the transcript already renders — replaces the bare spinner-on-collapsed-JSON.
+// No new event type: this reads the tail of `events`, the same array chat.tsx already has.
 import { useEffect, useMemo, useState } from "react";
 import { Loader2 } from "lucide-react";
 import type { SessionEvent } from "../lib/useSessionEvents.ts";

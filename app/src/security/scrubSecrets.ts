@@ -2,7 +2,7 @@ import { vaultCacheSnapshot } from "../vault/vault.ts";
 
 // Below this length a "secret" produces too many false-positive matches against ordinary text
 // (a short numeric ID, a two-letter region code) to be worth redacting — matches CLAUDE.md's
-// fail-closed-but-not-pathological framing for this feature (TEMP_REFACTOR_DUMP.md section 9.5).
+// fail-closed-but-not-pathological framing for this feature.
 const MIN_SECRET_LENGTH = 6;
 
 function escapeRegExp(s: string): string {
@@ -23,7 +23,7 @@ function encodedForms(value: string): string[] {
 }
 
 // Scans one string against every vault secret currently cached (not just ones a skill declared
-// and used — see TEMP_REFACTOR_DUMP.md section 9.5 item 1) and replaces every match with
+// and used) and replaces every match with
 // [REDACTED:<name>]. Returns the names actually redacted, for the secret.leak_blocked event.
 export function scrubText(text: string): { text: string; leakedNames: string[] } {
   const secrets = vaultCacheSnapshot();

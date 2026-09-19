@@ -1,6 +1,6 @@
 # Cortex — Agent Coding Guide
 
-For user docs see README.md; for operations see OPERATIONS.md; for system design see ARCHITECTURE.md; for writing skills see EXTENDING.md.
+For user docs see README.md; for operations see OPERATIONS.md; for system design see ARCHITECTURE.md; for writing skills see EXTENDING.md; for what's still ahead see `plans/`.
 
 Cortex is meant to sit at the intersection of the life-automation reach of tools like
 OpenClaw, the simplicity of Pi, and the polish/thought-out safety of a SaaS product.
