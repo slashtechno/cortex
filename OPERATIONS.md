@@ -29,7 +29,7 @@ Everything else (LLM API key, model, scheduler jobs) is set from the web UI afte
 - **Settings → providers**: available model providers
 - **Settings → default model**: the provider/model every new session (chat, scheduled, heartbeat) starts with, unless overridden per-session or, for a scheduled task, pinned on that task (Schedule page, per-job "Model" section)
 - **Settings → classifier**: the provider/model used for small, cheap background calls — the tier-3 egress risk classifier (see README.md's trust model table) and session title generation — independent of the default model, shares the same provider list
-- **Settings → runtime**: session length, how long finished sessions are kept before the retention sweep drops them, model-call timeout, and tool/model retry counts — all take effect on the next login/run, no restart needed
+- **Settings → runtime**: session length, how long finished sessions are kept before the retention sweep drops them, model-call timeout, tool/model retry counts, and the scheduler/heartbeat interval — all take effect immediately, no restart needed
 - **Settings → identity**: the user's name and timezone, shown to the agent in its system prompt — unset means that part of the prompt is omitted, not a placeholder
 - **Settings → memory**: a markdown file the agent can read and update across conversations (`update_memory` tool), shown to it in full on every turn; edit and save it here directly
 - **Settings → system prompt**: read-only view of exactly what every run sends the model as its system message (identity, the user, trust tiers, Memory's content, connected services), with a token-cost estimate next to it

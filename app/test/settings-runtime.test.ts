@@ -38,6 +38,7 @@ afterAll(async () => {
     deleteConfigOverrideKey("model", "timeout_s"),
     deleteConfigOverrideKey("agent", "max_tool_retries"),
     deleteConfigOverrideKey("agent", "max_model_retries"),
+    deleteConfigOverrideKey("agent", "loop_interval_seconds"),
     deleteConfigOverrideKey("identity", "name"),
     deleteConfigOverrideKey("identity", "timezone"),
   ]);
@@ -57,7 +58,7 @@ test("PATCH /config writes and reads back auth, sessions, model, and agent retry
         auth: { session_ttl_minutes: 43200 },
         sessions: { retention_days: 45 },
         model: { timeout_s: 90 },
-        agent: { max_tool_retries: 5, max_model_retries: 4 },
+        agent: { max_tool_retries: 5, max_model_retries: 4, loop_interval_seconds: 10 },
       }),
     })
   ).json();
@@ -67,6 +68,10 @@ test("PATCH /config writes and reads back auth, sessions, model, and agent retry
   expect(patched.model.timeout_s).toBe(90);
   expect(patched.agent.max_tool_retries).toBe(5);
   expect(patched.agent.max_model_retries).toBe(4);
+  // No scheduler/heartbeat was started in this test process, so the restart calls this triggers
+  // (settings.ts's PATCH /config) must no-op rather than throw — this asserts the request itself
+  // still succeeds, i.e. the write path tolerates that no-op.
+  expect(patched.agent.loop_interval_seconds).toBe(10);
 
   const refetched = await (await authedFetch("/api/config")).json();
   expect(refetched.auth.session_ttl_minutes).toBe(43200);

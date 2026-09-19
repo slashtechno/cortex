@@ -10,6 +10,8 @@ const updateMemorySchema = z.object({ content: z.string() });
 
 export const updateMemoryTool: ToolDef = {
   name: "update_memory",
+  // "shown in full every turn" is only true while systemPrompt.ts injects the whole file
+  // uncapped — keep this description in sync with that if size limits or partial retrieval land.
   description:
     "Replace the full contents of your persistent memory file with `content`. It's shown to you in full " +
     "at the start of every turn — use it for standing facts about the user or ongoing work worth carrying " +

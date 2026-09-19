@@ -132,9 +132,13 @@ export async function triggerJob(
 }
 
 let tickHandle: ReturnType<typeof setInterval> | null = null;
+let currentOpts: { tools: ToolSource; checkPermission?: PermissionCheck } | null = null;
+let currentIntervalMs = 30_000;
 
 export function startSchedulerTick(opts: { tools: ToolSource; checkPermission?: PermissionCheck }, intervalMs = 30_000) {
   if (tickHandle) return;
+  currentOpts = opts;
+  currentIntervalMs = intervalMs;
   // Seeded to "now" at start, not 0 — a 0 seed would make the very first fire compute a
   // decades-long gap and reconcile every RUNNING session as if the machine had just woken up.
   let lastTickAt = Date.now();
@@ -167,4 +171,14 @@ export function startSchedulerTick(opts: { tools: ToolSource; checkPermission?: 
 export function stopSchedulerTick() {
   if (tickHandle) clearInterval(tickHandle);
   tickHandle = null;
+}
+
+// A Settings write to agent.loop_interval_seconds — not a sleep/resume — so re-seeding
+// lastTickAt to "now" here is correct: there's no real gap to detect, just a deliberate interval
+// change. No-ops if the tick was never started (schedule.enabled === false).
+export function restartSchedulerTick(intervalMs?: number) {
+  if (!currentOpts) return;
+  const opts = currentOpts;
+  stopSchedulerTick();
+  startSchedulerTick(opts, intervalMs ?? currentIntervalMs);
 }

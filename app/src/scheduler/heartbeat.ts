@@ -30,9 +30,13 @@ export async function fireOneHeartbeat(sessionId: string, opts: { tools: ToolSou
 }
 
 let tickHandle: ReturnType<typeof setInterval> | null = null;
+let currentOpts: { tools: ToolSource; checkPermission?: PermissionCheck } | null = null;
+let currentIntervalMs = 60_000;
 
 export function startHeartbeat(opts: { tools: ToolSource; checkPermission?: PermissionCheck }, intervalMs = 60_000) {
   if (tickHandle) return;
+  currentOpts = opts;
+  currentIntervalMs = intervalMs;
   tickHandle = setInterval(() => {
     for (const session of listHeartbeatDueSessions()) {
       fireOneHeartbeat(session.id, opts).catch((err) => console.error(`heartbeat error (session ${session.id}):`, err));
@@ -43,4 +47,13 @@ export function startHeartbeat(opts: { tools: ToolSource; checkPermission?: Perm
 export function stopHeartbeat() {
   if (tickHandle) clearInterval(tickHandle);
   tickHandle = null;
+}
+
+// See tick.ts's restartSchedulerTick — same rationale, kept in lockstep since both share
+// agent.loop_interval_seconds. No-ops if the heartbeat was never started.
+export function restartHeartbeat(intervalMs?: number) {
+  if (!currentOpts) return;
+  const opts = currentOpts;
+  stopHeartbeat();
+  startHeartbeat(opts, intervalMs ?? currentIntervalMs);
 }

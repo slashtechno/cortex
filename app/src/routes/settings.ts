@@ -5,6 +5,8 @@ import { listProviders } from "../models/registry.ts";
 import { listModels, getModelCapabilities, invalidateModelListCache } from "../models/discovery.ts";
 import { loadConfig, updateConfigOverride, deleteConfigOverrideKey } from "../config/load.ts";
 import { getRecentDenials } from "../sandbox/egressProxy.ts";
+import { restartSchedulerTick } from "../scheduler/tick.ts";
+import { restartHeartbeat } from "../scheduler/heartbeat.ts";
 import { readMemory, writeMemory } from "../memory/memory.ts";
 import { buildSystemPrompt } from "../run/systemPrompt.ts";
 import { jsonBody } from "./validate.ts";
@@ -40,10 +42,10 @@ const patchConfigSchema = z.object({
     .object({
       auto_compact: z.enum(["never", "automated", "always"]).optional(),
       // Previously file-only (data/config.toml, section 6 of TEMP_REFACTOR_DUMP.md's audit) —
-      // see config/load.ts's CortexConfig.agent for what each one bounds. loop_interval_seconds
-      // is deliberately NOT exposed here yet: index.ts reads it once at boot into a fixed
-      // setInterval, so a Settings write would silently do nothing until a restart — surfacing
-      // it honestly needs the scheduler tick to become restartable first, not just writable.
+      // see config/load.ts's CortexConfig.agent for what each one bounds. Takes effect
+      // immediately, not just on next boot — see the restartSchedulerTick/restartHeartbeat call
+      // below.
+      loop_interval_seconds: z.number().positive().optional(),
       max_tool_retries: z.number().int().nonnegative().optional(),
       max_model_retries: z.number().int().nonnegative().optional(),
       max_truncation_retries: z.number().int().nonnegative().optional(),
@@ -151,6 +153,11 @@ export const settingsRoutes = new Hono()
     }
     if (body.classifier) patch.classifier = body.classifier;
     const updated = await updateConfigOverride(patch);
+    if (body.agent && "loop_interval_seconds" in body.agent && body.agent.loop_interval_seconds != null) {
+      const intervalMs = body.agent.loop_interval_seconds * 1000;
+      restartSchedulerTick(intervalMs);
+      restartHeartbeat(intervalMs);
+    }
     return c.json(updated);
   })
   .patch("/sessions/:id/settings", jsonBody(sessionSettingsSchema), async (c) => {

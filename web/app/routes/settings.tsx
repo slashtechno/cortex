@@ -426,7 +426,12 @@ interface RuntimeConfig {
   auth?: { session_ttl_minutes?: number };
   sessions?: { retention_days?: number };
   model?: { timeout_s?: number };
-  agent?: { max_tool_retries?: number; max_model_retries?: number; max_truncation_retries?: number };
+  agent?: {
+    max_tool_retries?: number;
+    max_model_retries?: number;
+    max_truncation_retries?: number;
+    loop_interval_seconds?: number;
+  };
 }
 
 // Previously file-only (data/config.toml or .env), audited in TEMP_REFACTOR_DUMP.md section 6.
@@ -484,13 +489,19 @@ function RuntimeSection() {
           min={0}
           onSave={(n) => save({ agent: { max_model_retries: n } })}
         />
+        <NumberField
+          label="Scheduler/heartbeat interval (seconds)"
+          value={cfg?.agent?.loop_interval_seconds}
+          min={1}
+          onSave={(n) => save({ agent: { loop_interval_seconds: n } })}
+        />
       </div>
     </FormSection>
   );
 }
 
 // Save-on-blur, only when the value actually changed — same idiom ClassifierSection's timeout
-// input already uses, factored out since RuntimeSection needs five of these.
+// input already uses, factored out since RuntimeSection needs six of these.
 function NumberField({
   label,
   value,
