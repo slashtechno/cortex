@@ -493,10 +493,27 @@ export async function runLoop(sessionId: string, opts: RunLoopOptions): Promise<
   } catch (err) {
     if (opts.signal.aborted) {
       failRun(sessionId, "User stopped");
+    } else if (isModelNotFoundError(err)) {
+      // Deliberately detect-and-surface, not auto-swap to a guessed replacement model: models.dev
+      // (models/discovery.ts) has no "recommended successor" field, so picking one would be a
+      // heuristic Cortex can't stand behind, on a knob (default model) the user pinned deliberately.
+      failRun(
+        sessionId,
+        `Model "${opts.modelId}" from provider "${opts.providerId}" is no longer available. Pick a different model in Settings.`,
+        false
+      );
     } else {
       failRun(sessionId, err instanceof Error ? err.message : String(err), classifyRetryable(err));
     }
   }
+}
+
+// A 404 from the provider's own completions endpoint — the standard shape across every
+// OpenAI-compatible and Ollama-native provider this project talks to (models/registry.ts) for
+// "that model id doesn't exist," whether it was retired or was never valid. Exported for direct
+// unit testing, same as classifyRetryable.
+export function isModelNotFoundError(err: unknown): boolean {
+  return APICallError.isInstance(err) && err.statusCode === 404;
 }
 
 // streamText's own retry wrapper wraps the real cause in a RetryError once it gives up

@@ -3,7 +3,7 @@
 import { expect, test } from "bun:test";
 import { APICallError, RetryError } from "ai";
 
-const { classifyRetryable } = await import("../src/run/loop.ts");
+const { classifyRetryable, isModelNotFoundError } = await import("../src/run/loop.ts");
 
 test("a RetryError from exhausted retries classifies as retryable", () => {
   const cause = new APICallError({ message: "connect failed", url: "https://x", requestBodyValues: {}, isRetryable: true });
@@ -24,4 +24,24 @@ test("a bare non-retryable APICallError (no retry attempted) classifies as not r
 
 test("an unrelated error classifies as unknown (undefined)", () => {
   expect(classifyRetryable(new Error("something else"))).toBeUndefined();
+});
+
+test("a 404 APICallError classifies as model-not-found", () => {
+  const err = new APICallError({
+    message: "model 'gpt-retired' not found",
+    url: "https://x",
+    requestBodyValues: {},
+    statusCode: 404,
+    isRetryable: false,
+  });
+  expect(isModelNotFoundError(err)).toBe(true);
+});
+
+test("a non-404 APICallError does not classify as model-not-found", () => {
+  const err = new APICallError({ message: "bad api key", url: "https://x", requestBodyValues: {}, statusCode: 401, isRetryable: false });
+  expect(isModelNotFoundError(err)).toBe(false);
+});
+
+test("an unrelated error does not classify as model-not-found", () => {
+  expect(isModelNotFoundError(new Error("something else"))).toBe(false);
 });
