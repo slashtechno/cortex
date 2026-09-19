@@ -7,7 +7,8 @@ import { getSnapshot } from "../db/events.ts";
 import { getModelCapabilities } from "../models/discovery.ts";
 import { loadConfig } from "../config/load.ts";
 import { describeAllTools, type ToolDescription } from "../tools/index.ts";
-import { buildMessages, estimateTokens, estimateToolTokens, reserveTokensFor } from "./messages.ts";
+import { buildMessages, estimateTokens, estimateToolTokens, estimateSystemPromptTokens, reserveTokensFor } from "./messages.ts";
+import { buildSystemPrompt } from "./systemPrompt.ts";
 
 export interface ContextCategory {
   key: string;
@@ -30,6 +31,9 @@ export interface ContextBreakdown {
   messages: ContextCategory;
   tools: ContextCategory;
   toolsByCategory: ContextCategory[];
+  // run/systemPrompt.ts's assembled prompt — same budget line item resolveTokenBudget subtracts
+  // in messages.ts, surfaced here so a large Memory file's cost is visible, not just accounted for.
+  system: ContextCategory;
 }
 
 function toolCategory(t: ToolDescription): { key: string; label: string } {
@@ -43,13 +47,15 @@ export async function computeContextBreakdown(sessionId: string): Promise<Contex
   if (!session) throw new Error(`Unknown session ${sessionId}`);
   const { providerId, modelId } = { providerId: session.provider, modelId: session.model };
 
-  const [{ contextLength }, cfg, allTools] = await Promise.all([
+  const [{ contextLength }, cfg, allTools, systemPrompt] = await Promise.all([
     getModelCapabilities(providerId, modelId),
     loadConfig(),
     describeAllTools(),
+    buildSystemPrompt(sessionId),
   ]);
   const maxTokens = cfg.model?.max_tokens ?? 4096;
   const reserveTokens = contextLength !== null ? reserveTokensFor(contextLength, maxTokens) : 0;
+  const systemPromptTokens = estimateSystemPromptTokens(systemPrompt);
 
   const byCategory = new Map<string, ContextCategory>();
   let toolsTokens = 0;
@@ -81,9 +87,10 @@ export async function computeContextBreakdown(sessionId: string): Promise<Contex
   let messagesCount: number;
   let usedIsActual: boolean;
   if (lastUsage?.usage?.inputTokens !== undefined) {
-    // The real total includes tools + history together; back out the tool estimate already
-    // computed above to get history's own share, rather than double-estimating it too.
-    messagesTokens = Math.max(lastUsage.usage.inputTokens - toolsTokens, 0);
+    // The real total includes tools + system prompt + history together; back out the tool and
+    // system-prompt estimates already computed above to get history's own share, rather than
+    // double-estimating it too.
+    messagesTokens = Math.max(lastUsage.usage.inputTokens - toolsTokens - systemPromptTokens, 0);
     messagesCount = getSnapshot(sessionId).filter((e) =>
       ["user.message", "assistant.message", "tool.call", "tool.result"].includes(e.payload.type)
     ).length;
@@ -95,7 +102,7 @@ export async function computeContextBreakdown(sessionId: string): Promise<Contex
     usedIsActual = false;
   }
 
-  const usedTokens = messagesTokens + toolsTokens;
+  const usedTokens = messagesTokens + toolsTokens + systemPromptTokens;
   const freeTokens = contextLength !== null ? Math.max(contextLength - reserveTokens - usedTokens, 0) : null;
 
   return {
@@ -109,5 +116,6 @@ export async function computeContextBreakdown(sessionId: string): Promise<Contex
     messages: { key: "messages", label: "Messages", tokens: messagesTokens, count: messagesCount },
     tools: { key: "tools", label: "Tools", tokens: toolsTokens, count: toolsCount },
     toolsByCategory,
+    system: { key: "system", label: "System prompt", tokens: systemPromptTokens, count: 1 },
   };
 }

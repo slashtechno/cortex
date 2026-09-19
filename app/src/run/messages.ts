@@ -61,11 +61,19 @@ export function checkHistoryFitsBudget(messages: ModelMessage[], tokenBudget: nu
   }
 }
 
-// Estimates the per-turn cost of tool definitions (sent on every turn
-// regardless of history length, and varying a lot by mode) since there's no
-// system prompt to otherwise account for it. 150 is a flat per-tool allowance
-// for the JSON-Schema wrapper that the description text alone doesn't capture.
+// Estimates the per-turn cost of tool definitions (sent on every turn regardless of history
+// length, and varying a lot by mode). 150 is a flat per-tool allowance for the JSON-Schema
+// wrapper that the description text alone doesn't capture.
 const SCHEMA_OVERHEAD_CHARS_PER_TOOL = 150;
+
+// Same char/4 estimate as estimateTokens, applied to run/systemPrompt.ts's assembled string
+// directly rather than a ModelMessage — streamText's `system` param isn't part of the `messages`
+// array resolveTokenBudget otherwise sums, so without this its cost (which grows with the Memory
+// file's size, user-editable in Settings with no length cap) went uncounted and history could be
+// judged as fitting when the actual request didn't.
+export function estimateSystemPromptTokens(system: string): number {
+  return Math.ceil(system.length / 4);
+}
 
 // Exported for run/contextBreakdown.ts's per-tool/per-category token breakdown — same estimate,
 // applied to one tool instead of summed over a list.
@@ -83,7 +91,12 @@ export function reserveTokensFor(contextLength: number, maxTokens: number): numb
   return Math.min(maxTokens, Math.floor(contextLength / 2));
 }
 
-async function resolveTokenBudget(providerId: string, modelId: string, tools: ToolDef[]): Promise<number | null> {
+async function resolveTokenBudget(
+  providerId: string,
+  modelId: string,
+  tools: ToolDef[],
+  systemPromptTokens: number
+): Promise<number | null> {
   const { contextLength } = await getModelCapabilities(providerId, modelId);
   if (contextLength === null) {
     const key = `${providerId}:${modelId}`;
@@ -101,7 +114,7 @@ async function resolveTokenBudget(providerId: string, modelId: string, tools: To
   const cfg = await loadConfig();
   const maxTokens = cfg.model?.max_tokens ?? 4096;
   const reserve = reserveTokensFor(contextLength, maxTokens);
-  const budget = contextLength - reserve - estimateToolOverheadTokens(tools);
+  const budget = contextLength - reserve - estimateToolOverheadTokens(tools) - systemPromptTokens;
 
   if (budget <= 0) {
     const key = `${providerId}:${modelId}`;
@@ -167,7 +180,11 @@ export async function buildMessages(
   // inside the rescue path itself would make compaction fail in exactly the case it exists to
   // handle. Summarizing oversized history is the point — if it genuinely can't fit even for the
   // summarization call, the provider's own error is the right signal, not a pre-emptive local one.
-  checkBudget = true
+  checkBudget = true,
+  // run/loop.ts passes estimateSystemPromptTokens(system) here since streamText's `system` isn't
+  // part of `messages` — every other caller (compact.ts, contextBreakdown.ts, tests) leaves this
+  // at 0, same as before systemPrompt.ts existed.
+  systemPromptTokens = 0
 ): Promise<ModelMessage[]> {
   const allEvents = getSnapshot(sessionId);
   // The latest history.compacted event (if any) replaces everything through its throughSeq
@@ -276,7 +293,7 @@ export async function buildMessages(
   const repaired = repairOrphanedToolResults(messages);
 
   if (checkBudget) {
-    const tokenBudget = await resolveTokenBudget(providerId, modelId, tools);
+    const tokenBudget = await resolveTokenBudget(providerId, modelId, tools, systemPromptTokens);
     checkHistoryFitsBudget(repaired, tokenBudget);
   }
   return repaired;

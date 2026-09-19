@@ -5,7 +5,11 @@ import { listProviders } from "../models/registry.ts";
 import { listModels, getModelCapabilities, invalidateModelListCache } from "../models/discovery.ts";
 import { loadConfig, updateConfigOverride, deleteConfigOverrideKey } from "../config/load.ts";
 import { getRecentDenials } from "../sandbox/egressProxy.ts";
+import { readMemory, writeMemory } from "../memory/memory.ts";
+import { buildSystemPrompt } from "../run/systemPrompt.ts";
 import { jsonBody } from "./validate.ts";
+
+const putMemorySchema = z.object({ content: z.string() });
 
 const upsertProviderSchema = z.object({
   base_url: z.string().optional(),
@@ -48,6 +52,10 @@ const patchConfigSchema = z.object({
   // Previously file-only. session_ttl_minutes only affects sessions created/refreshed after the
   // change — see auth/middleware.ts.
   auth: z.object({ session_ttl_minutes: z.number().positive().optional() }).optional(),
+  // Minimal Identity setting (TEMP_REFACTOR_DUMP.md section 9.1/3) — surfaced in the system
+  // prompt (run/systemPrompt.ts), not validated beyond "is a string": timezone is free text, not
+  // checked against the IANA database.
+  identity: z.object({ name: z.string().optional(), timezone: z.string().optional() }).optional(),
   // Previously file-only, and the sweep itself was unwired until index.ts's boot-time
   // pruneSessionsOlderThan call — see db/sessions.ts.
   sessions: z.object({ retention_days: z.number().int().nonnegative().optional() }).optional(),
@@ -120,12 +128,13 @@ export const settingsRoutes = new Hono()
   // bounds), auth (session TTL), sessions (retention).
   .patch("/config", jsonBody(patchConfigSchema), async (c) => {
     const body = c.req.valid("json");
-    if (!body.model && !body.classifier && !body.agent && !body.auth && !body.sessions && !body.sandbox) {
-      return c.json({ error: "model, classifier, agent, auth, sessions, or sandbox required" }, 400);
+    if (!body.model && !body.classifier && !body.agent && !body.auth && !body.identity && !body.sessions && !body.sandbox) {
+      return c.json({ error: "model, classifier, agent, auth, identity, sessions, or sandbox required" }, 400);
     }
     const patch: Record<string, unknown> = {};
     if (body.agent) patch.agent = body.agent;
     if (body.auth) patch.auth = body.auth;
+    if (body.identity) patch.identity = body.identity;
     if (body.sessions) patch.sessions = body.sessions;
     if (body.sandbox) patch.sandbox = body.sandbox;
     if (body.model) {
@@ -157,4 +166,15 @@ export const settingsRoutes = new Hono()
   })
   // In-memory, newest first, capped at 50 — see egressProxy.ts's recordDenial. Previously a
   // denied CONNECT/plain-HTTP request left no trace anywhere a user could see.
-  .get("/sandbox/egress-denials", async (c) => c.json({ denials: getRecentDenials() }));
+  .get("/sandbox/egress-denials", async (c) => c.json({ denials: getRecentDenials() }))
+  // The Memory file (memory/memory.ts) — same content the model sees in its system prompt every
+  // turn (run/systemPrompt.ts), readable/editable by the user here directly.
+  .get("/memory", async (c) => c.json({ content: await readMemory() }))
+  .put("/memory", jsonBody(putMemorySchema), async (c) => {
+    await writeMemory(c.req.valid("json").content);
+    return c.json({ ok: true });
+  })
+  // Read-only preview for Settings — no real session is open here, so a fixed placeholder id
+  // stands in (buildSystemPrompt only uses it for the real-browser-mode note, which resolves to
+  // "isolated" for any session that doesn't exist).
+  .get("/system-prompt", async (c) => c.json({ prompt: await buildSystemPrompt("settings-preview") }));

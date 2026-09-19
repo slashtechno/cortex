@@ -28,6 +28,12 @@ export default function Settings() {
         <Separator />
         <RuntimeSection />
         <Separator />
+        <IdentitySection />
+        <Separator />
+        <MemorySection />
+        <Separator />
+        <SystemPromptSection />
+        <Separator />
         <SandboxSection />
         <Separator />
         <PasswordSection />
@@ -510,6 +516,168 @@ function NumberField({
         onBlur={() => draft !== "" && draft !== value && onSave(draft)}
       />
     </label>
+  );
+}
+
+interface IdentityConfig {
+  identity?: { name?: string; timezone?: string };
+}
+
+// Minimal stand-in for the first-run screen TEMP_REFACTOR_DUMP.md section 3 describes (not built
+// yet) — name/timezone shown to the model in its system prompt (run/systemPrompt.ts). Unset means
+// that section of the prompt is omitted entirely, not filled with a placeholder.
+function IdentitySection() {
+  const [cfg, setCfg] = useState<IdentityConfig | null>(null);
+  const [error, setError] = useState("");
+  const detectedTimezone = (() => {
+    try {
+      return Intl.DateTimeFormat().resolvedOptions().timeZone;
+    } catch {
+      return undefined;
+    }
+  })();
+
+  useEffect(() => {
+    api.config.$get().then(async (r) => setCfg((await r.json()) as IdentityConfig));
+  }, []);
+
+  async function save(patch: { name?: string; timezone?: string }) {
+    setError("");
+    const res = await api.config.$patch({ json: { identity: patch } });
+    if (res.ok) setCfg((await res.json()) as IdentityConfig);
+    else setError(await extractError(res, "failed to save identity"));
+  }
+
+  return (
+    <FormSection title="Identity" description="Who the agent is talking to — shown to it directly, not inferred." error={error}>
+      <div className="flex max-w-xl flex-wrap gap-4">
+        <TextField label="Name" value={cfg?.identity?.name} onSave={(v) => save({ name: v })} />
+        <TextField
+          label="Timezone"
+          value={cfg?.identity?.timezone}
+          placeholder={detectedTimezone}
+          onSave={(v) => save({ timezone: v })}
+        />
+      </div>
+    </FormSection>
+  );
+}
+
+// Save-on-blur, only when the value actually changed — same idiom as NumberField, for a string
+// field instead of a number.
+function TextField({
+  label,
+  value,
+  placeholder,
+  onSave,
+}: {
+  label: string;
+  value: string | undefined;
+  placeholder?: string;
+  onSave: (v: string) => void;
+}) {
+  const [draft, setDraft] = useState(value ?? "");
+  useEffect(() => setDraft(value ?? ""), [value]);
+  return (
+    <label className="flex flex-col gap-1 text-xs text-muted-foreground">
+      {label}
+      <Input
+        className="max-w-56"
+        value={draft}
+        placeholder={placeholder}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={() => draft !== (value ?? "") && onSave(draft)}
+      />
+    </label>
+  );
+}
+
+// One markdown file (data/memory.md), shown to the model in full on every turn (run/
+// systemPrompt.ts). Save-on-click, not save-on-blur — a textarea mid-edit shouldn't fire a save
+// on every focus change the way the small fields above do.
+function MemorySection() {
+  const [content, setContent] = useState<string | null>(null);
+  const [saved, setSaved] = useState(true);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    api.memory.$get().then(async (r) => setContent((await r.json()).content));
+  }, []);
+
+  async function save() {
+    if (content === null) return;
+    setError("");
+    const res = await api.memory.$put({ json: { content } });
+    if (res.ok) setSaved(true);
+    else setError(await extractError(res, "failed to save memory"));
+  }
+
+  // Rough estimate (chars / 4), same fallback run/messages.ts's estimateTokens uses when there's
+  // no provider-reported usage to show instead — not a real tokenizer, just enough to see growth.
+  const tokenEstimate = Math.ceil((content?.length ?? 0) / 4);
+
+  return (
+    <FormSection
+      title="Memory"
+      description="A file the agent can read and update across conversations, shown to it in full every turn."
+      error={error}
+    >
+      <textarea
+        className="h-40 w-full max-w-2xl resize-y rounded-md border border-border bg-background p-2 font-mono text-sm"
+        value={content ?? ""}
+        onChange={(e) => {
+          setContent(e.target.value);
+          setSaved(false);
+        }}
+      />
+      <div className="mt-2 flex items-center gap-3">
+        <Button size="sm" onClick={save} disabled={content === null || saved}>
+          Save
+        </Button>
+        <span className="text-xs text-muted-foreground">~{tokenEstimate} tokens</span>
+      </div>
+    </FormSection>
+  );
+}
+
+// Read-only view of exactly what run/loop.ts sends as streamText()'s `system` — this and
+// Identity/Memory above all feed it, so growth here is visible rather than creeping (the
+// motivating example: a small model asked for weather "based on IP" while holding an
+// unrestricted HTTP tool, because nothing ever told it what it was or what it could do).
+function SystemPromptSection() {
+  const [prompt, setPrompt] = useState<string | null>(null);
+  const [error, setError] = useState("");
+
+  async function refresh() {
+    setError("");
+    const res = await api["system-prompt"].$get();
+    if (res.ok) setPrompt((await res.json()).prompt);
+    else setError(await extractError(res, "failed to load the system prompt"));
+  }
+
+  useEffect(() => {
+    refresh();
+  }, []);
+
+  // Same chars/4 rough estimate as MemorySection above and run/messages.ts's estimateTokens.
+  const tokenEstimate = Math.ceil((prompt?.length ?? 0) / 4);
+
+  return (
+    <FormSection
+      title="System prompt"
+      description="What every run actually sends the model as its system message, rebuilt fresh each turn."
+      error={error}
+    >
+      <pre className="max-w-2xl overflow-x-auto whitespace-pre-wrap rounded-md border border-border bg-muted p-3 text-xs">
+        {prompt ?? "Loading…"}
+      </pre>
+      <div className="mt-2 flex items-center gap-3">
+        <Button size="sm" variant="outline" onClick={refresh}>
+          Refresh
+        </Button>
+        <span className="text-xs text-muted-foreground">~{tokenEstimate} tokens</span>
+      </div>
+    </FormSection>
   );
 }
 

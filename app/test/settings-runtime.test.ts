@@ -38,6 +38,8 @@ afterAll(async () => {
     deleteConfigOverrideKey("model", "timeout_s"),
     deleteConfigOverrideKey("agent", "max_tool_retries"),
     deleteConfigOverrideKey("agent", "max_model_retries"),
+    deleteConfigOverrideKey("identity", "name"),
+    deleteConfigOverrideKey("identity", "timezone"),
   ]);
   server.stop(true);
 });
@@ -69,6 +71,22 @@ test("PATCH /config writes and reads back auth, sessions, model, and agent retry
   const refetched = await (await authedFetch("/api/config")).json();
   expect(refetched.auth.session_ttl_minutes).toBe(43200);
   expect(refetched.sessions.retention_days).toBe(45);
+});
+
+test("PATCH /config writes and reads back identity", async () => {
+  const patched = await (
+    await authedFetch("/api/config", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ identity: { name: "Alex", timezone: "America/Los_Angeles" } }),
+    })
+  ).json();
+  expect(patched.identity.name).toBe("Alex");
+  expect(patched.identity.timezone).toBe("America/Los_Angeles");
+
+  const refetched = await (await authedFetch("/api/config")).json();
+  expect(refetched.identity.name).toBe("Alex");
+  expect(refetched.identity.timezone).toBe("America/Los_Angeles");
 });
 
 test("PATCH /config rejects an empty body", async () => {

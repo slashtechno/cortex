@@ -12,7 +12,8 @@ import { ZodError, type z } from "zod";
 import type { ToolTrust } from "@cortex/shared";
 import { appendEvent, deleteDeltaRange } from "../db/events.ts";
 import { setStatus, getSession } from "../db/sessions.ts";
-import { buildMessages, HistoryExceedsContextError } from "./messages.ts";
+import { buildMessages, HistoryExceedsContextError, estimateSystemPromptTokens } from "./messages.ts";
+import { buildSystemPrompt } from "./systemPrompt.ts";
 import { runWithSession, currentAbortSignal } from "./context.ts";
 import { loadConfig } from "../config/load.ts";
 import { failRun } from "./failRun.ts";
@@ -220,9 +221,17 @@ export async function runLoop(sessionId: string, opts: RunLoopOptions): Promise<
         return;
       }
 
+      // Built before buildMessages() (not right before streamText, where it lived originally) so
+      // its own token cost — which grows with the Memory file's user-editable, uncapped size —
+      // is counted against the same budget buildMessages checks history against, instead of
+      // silently going uncounted (see estimateSystemPromptTokens's comment). Still rebuilt fresh
+      // every turn, never hoisted above the while loop — see systemPrompt.ts's header comment.
+      const system = await buildSystemPrompt(sessionId);
+      const systemPromptTokens = estimateSystemPromptTokens(system);
+
       let messages;
       try {
-        messages = await buildMessages(sessionId, opts.providerId, opts.modelId, opts.tools);
+        messages = await buildMessages(sessionId, opts.providerId, opts.modelId, opts.tools, true, systemPromptTokens);
       } catch (err) {
         if (!(err instanceof HistoryExceedsContextError)) throw err;
 
@@ -262,6 +271,7 @@ export async function runLoop(sessionId: string, opts: RunLoopOptions): Promise<
       const timeoutSignal = AbortSignal.timeout(modelTimeoutMs);
       const result = streamText({
         model: opts.model,
+        system,
         messages,
         tools: aiSdkTools,
         abortSignal: AbortSignal.any([opts.signal, timeoutSignal]),

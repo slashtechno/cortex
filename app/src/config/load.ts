@@ -36,6 +36,10 @@ export interface CortexConfig {
   // default_mode is gone: sessions no longer carry a basic/ask/dangerous mode under the
   // three-tier trust model (permissions/tiers.ts) — there's nothing left to default.
   auth?: { session_ttl_minutes?: number };
+  // Minimal stand-in for the first-run screen TEMP_REFACTOR_DUMP.md section 3 describes (not
+  // built yet) — surfaced in run/systemPrompt.ts so the model knows who it's talking to. Absent
+  // means the system prompt omits the "who you are" section entirely rather than saying so.
+  identity?: { name?: string; timezone?: string };
   // Real-browser mode's CDP target — see browser/agentBrowser.ts.
   real_browser?: { cdp_host?: string; cdp_port?: number };
   // Scheduler tick interval + tool-call retry count — see scheduler/tick.ts,

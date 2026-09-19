@@ -20,6 +20,8 @@ This is a TypeScript/Bun rewrite of an earlier Python/FastAPI/LangGraph version,
 
 Sandbox containers aren't compose services — `app/src/sandbox/manager.ts` creates one lazily on a session's first `workspace_exec`/`spawn_process` call (by shelling out to the `docker` CLI against the host's own daemon, via a bind-mounted `/var/run/docker.sock` — see Dockerfile.app/docker-compose.yml) and destroys it when that session's run ends. Real session volume is low (~1-5/day on the live instance), so a container-per-session model is cheap: the sandbox image's layers are shared, each session only costs a thin writable diff. A boot-time sweep (`reconcileSandboxesOnBoot`, mirroring `run/recovery.ts`'s RUNNING-session reconcile) removes any left running from a previous `app` process, since `--rm` only fires on a clean stop.
 
+The `cortex-ts-exec` image itself also builds automatically, not just its containers: `manager.ts`'s `ensureExecImage()` checks for the image at boot (`index.ts`, unawaited so it doesn't block HTTP startup) and on-demand before the first real sandbox spawn if it isn't there yet, running `docker build -f Dockerfile.exec` through the same bind-mounted socket. `docker-compose.yml`'s `exec:` service stanza is now only a manual pre-warm escape hatch (`docker compose --profile image-only build exec`, so the very first session doesn't wait on a build) — never a required step.
+
 ```
 ┌──────────┐  docker.sock (create/destroy)   ┌───────────────────────┐
 │   app    │ ───────────────────────────────►│ cortex-sandbox-<id>   │
@@ -107,6 +109,8 @@ startRun()
 runLoop() — app/src/run/loop.ts
     │  streamText() from the Vercel AI SDK, tool calls manually intercepted
     │  (no execute() passed to tool() — see "Harness" below for why)
+    │  system: run/systemPrompt.ts's buildSystemPrompt(sessionId), rebuilt fresh
+    │  every turn — identity, the user, trust tiers, Memory, connected services
     │  per tool call: checkPermission() — allowed → execute + tool.result event
     │                                   → denied  → approval.requested event,
     │                                     status → WAITING_FOR_CONFIRMATION

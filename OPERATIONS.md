@@ -30,7 +30,11 @@ Everything else (LLM API key, model, scheduler jobs) is set from the web UI afte
 - **Settings → default model**: the provider/model every new session (chat, scheduled, heartbeat) starts with, unless overridden per-session or, for a scheduled task, pinned on that task (Schedule page, per-job "Model" section)
 - **Settings → classifier**: the provider/model used for small, cheap background calls — the tier-3 egress risk classifier (see README.md's trust model table) and session title generation — independent of the default model, shares the same provider list
 - **Settings → runtime**: session length, how long finished sessions are kept before the retention sweep drops them, model-call timeout, and tool/model retry counts — all take effect on the next login/run, no restart needed
-- **Vault**: stored secrets (each provider's own API key — `LLM_API_KEY` by default for Ollama Cloud, see Settings → Providers for others — plus anything a skill later requests) — key names only are ever shown; values never round-trip back to the browser
+- **Settings → identity**: the user's name and timezone, shown to the agent in its system prompt — unset means that part of the prompt is omitted, not a placeholder
+- **Settings → memory**: a markdown file the agent can read and update across conversations (`update_memory` tool), shown to it in full on every turn; edit and save it here directly
+- **Settings → system prompt**: read-only view of exactly what every run sends the model as its system message (identity, the user, trust tiers, Memory's content, connected services), with a token-cost estimate next to it
+- **Settings → sandbox**: the egress allowlist every session's sandboxed shell may reach over the network (add/remove hosts, takes effect on the next request, no restart), plus a log of recently denied destinations
+- **Vault**: stored secrets (each provider's own API key — `LLM_API_KEY` by default for Ollama Cloud, see Settings → Providers for others — plus anything a skill later requests) — key names only are ever shown; values never round-trip back to the browser. Each key also shows a "used by" list of which skills have read it and when.
 - **Vault → Exec env vars**: separate from the above — forwarded into every `workspace_exec`/`spawn_process` shell call, so use only for low-value credentials (e.g. a scopeless GitHub PAT for rate-limit relief)
 - **Skills**: review/approve/reject proposed skills; deactivate/reactivate, edit, or permanently delete approved ones (edit and delete require deactivating first)
 - **Schedule**: cron jobs; review/approve/reject agent-proposed ones, deactivate/reactivate or permanently delete approved ones, run any approved one on demand
@@ -108,6 +112,8 @@ data/
 ├── cortex.db            # SQLite — sessions, events, jobs, skills metadata, auth_sessions
 ├── config.toml           # runtime config overrides
 ├── vault.json.enc         # encrypted secrets
+├── .secrets.json           # auto-generated CORTEX_VAULT_PASSWORD/EXEC_TOKEN if not set in .env — losing
+│                            # this while vault.json.enc survives permanently orphans every stored secret
 ├── skills/                 # approved skill source
 ├── skills-proposed/         # pending review
 └── session-data/             # per-session files (uploads + agent-written), app-only
@@ -137,4 +143,4 @@ docker run --rm -v cortex-ts_ts_workspace:/data -v $(pwd)/cortex-ts-backup:/back
 docker compose up -d
 ```
 
-The vault password (`CORTEX_VAULT_PASSWORD` in `.env`) must match the one used when the backup was made, or vault data will be unreadable.
+The vault password must match the one used when the backup was made, or vault data will be unreadable. If it's set explicitly, that's `CORTEX_VAULT_PASSWORD` in `.env`; the default (no `.env` value) is auto-generated into `data/.secrets.json`, restored automatically as part of the `data/` tree above — nothing to match by hand in that case, as long as the whole `data/` directory was backed up together.

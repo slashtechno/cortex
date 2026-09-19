@@ -75,6 +75,8 @@ Optional. Add one when a tool's `description` alone won't cover what the agent n
 
 Progressive disclosure, same as Anthropic's Agent Skills convention: a tool's own `description` (always sent with every run) is the cheap "discovery" layer, and `SKILL.md` is the "activation" layer — the agent fetches it on demand, via the built-in `read_skill_notes` tool, only when a tool's description alone isn't enough. When a skill has a `SKILL.md`, `loadSkill()` appends a pointer to `read_skill_notes` onto each of its tools' descriptions automatically, so you don't need to write that pointer yourself. It's also shown to the human reviewer on `/skills`.
 
+This is separate from, and complementary to, `run/systemPrompt.ts`'s system prompt (see AGENTS.md's gotcha on it): that one is small, global, and the same on every run regardless of which skills are loaded — identity, the user, trust tiers, Memory, connected services. `SKILL.md` stays per-skill and unprompted-by-default, fetched only when a specific skill's tool descriptions alone don't cover what the agent needs. Neither one is "the" way context reaches the model; they cover different scopes.
+
 ```markdown
 # My Skill
 

@@ -21,6 +21,7 @@ interface ContextBreakdown {
   messages: ContextCategory;
   tools: ContextCategory;
   toolsByCategory: ContextCategory[];
+  system: ContextCategory;
 }
 
 function formatK(n: number): string {
@@ -30,6 +31,7 @@ function formatK(n: number): string {
 const SEGMENT_COLOR: Record<string, string> = {
   messages: "bg-sky-500",
   tools: "bg-amber-500",
+  system: "bg-violet-500",
   reserve: "bg-muted-foreground/40",
   free: "bg-muted",
 };
@@ -72,7 +74,7 @@ function Row({ colorKey, label, tokens, contextLength }: { colorKey: string; lab
 function ContextBreakdownDetail({ data }: { data: ContextBreakdown }) {
   const [toolsExpanded, setToolsExpanded] = useState(false);
   const contextLength = data.contextLength!;
-  const { reserveTokens, usedTokens, freeTokens, messages, tools, toolsByCategory, usedIsActual } = data;
+  const { reserveTokens, usedTokens, freeTokens, messages, tools, toolsByCategory, system, usedIsActual } = data;
   const pct = Math.min(100, Math.round((usedTokens / contextLength) * 100));
 
   return (
@@ -87,10 +89,12 @@ function ContextBreakdownDetail({ data }: { data: ContextBreakdown }) {
       <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-muted">
         <div className={SEGMENT_COLOR.messages} style={{ width: `${(messages.tokens / contextLength) * 100}%` }} />
         <div className={SEGMENT_COLOR.tools} style={{ width: `${(tools.tokens / contextLength) * 100}%` }} />
+        <div className={SEGMENT_COLOR.system} style={{ width: `${(system.tokens / contextLength) * 100}%` }} />
         <div className={SEGMENT_COLOR.reserve} style={{ width: `${(reserveTokens / contextLength) * 100}%` }} />
       </div>
 
       <Row colorKey="messages" label="Messages" tokens={messages.tokens} contextLength={contextLength} />
+      <Row colorKey="system" label="System prompt" tokens={system.tokens} contextLength={contextLength} />
 
       <div>
         <button className="flex w-full items-center justify-between" onClick={() => setToolsExpanded(!toolsExpanded)}>
