@@ -158,6 +158,17 @@ test("upload, list, remove, and send with an attachment end to end", async () =>
   const escapeRes = await authedFetch(`/api/sessions/${session.id}/files/../../config.toml`);
   expect(escapeRes.status).toBe(404);
 
+  // Deleting a session file: the human-facing counterpart to session_files_delete.
+  const deleteRes = await authedFetch(`/api/sessions/${session.id}/files/${meta.relPath}`, { method: "DELETE" });
+  expect(deleteRes.status).toBe(200);
+  expect(await authedFetch(`/api/sessions/${session.id}/files/${meta.relPath}`).then((r) => r.status)).toBe(404);
+  // Deleting an already-gone file 404s rather than silently succeeding.
+  expect(await authedFetch(`/api/sessions/${session.id}/files/${meta.relPath}`, { method: "DELETE" }).then((r) => r.status)).toBe(404);
+  // Path traversal on delete must 404 too, not delete arbitrary files.
+  expect(
+    await authedFetch(`/api/sessions/${session.id}/files/../../config.toml`, { method: "DELETE" }).then((r) => r.status)
+  ).toBe(404);
+
   // A second upload, removed before send — must not appear in the sent message.
   const form2 = new FormData();
   form2.append("file", new Blob(["discard me"], { type: "text/plain" }), "scratch.txt");

@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import type { MiddlewareHandler } from "hono/types";
 import { z } from "zod";
-import { readFile } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 import { normalize } from "node:path";
 import { jsonBody } from "./validate.ts";
 import {
@@ -27,7 +27,7 @@ import { currentTools } from "../tools/index.ts";
 import { loadConfig, requireDefaultModel } from "../config/load.ts";
 import { saveUpload, listPending, removePending, popPending, classify, mimeTypeFor } from "../attachments/attachments.ts";
 import { supportsVision } from "../models/discovery.ts";
-import { resolveInSessionDir, listSessionFiles } from "../sessionData/store.ts";
+import { resolveInSessionDir, listSessionFiles, deleteSessionFile } from "../sessionData/store.ts";
 import { compactSession } from "../run/compact.ts";
 import { computeContextBreakdown } from "../run/contextBreakdown.ts";
 
@@ -239,6 +239,26 @@ export const chatRoutes = new Hono()
     } catch {
       return c.notFound();
     }
+  })
+  // Human-facing counterpart to session_files_delete — same escape guard as the GET above,
+  // scoped to exactly this session's data dir.
+  .delete("/sessions/:id/files/:path{.+}", async (c) => {
+    const id = c.req.param("id");
+    if (!getSession(id)) return c.notFound();
+    const path = normalize(c.req.param("path") ?? "");
+    let absPath: string;
+    try {
+      absPath = resolveInSessionDir(id, path);
+    } catch {
+      return c.notFound();
+    }
+    try {
+      await stat(absPath);
+    } catch {
+      return c.notFound();
+    }
+    await deleteSessionFile(id, path);
+    return c.json({ deleted: true });
   })
   // Send a message and kick off a run. Returns immediately (202) — the caller observes
   // progress via the SSE stream. If a run is already active, the message is appended as a

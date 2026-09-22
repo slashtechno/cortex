@@ -5,7 +5,9 @@
 // and after each new event, so a file the agent just wrote shows up without
 // a manual refresh.
 import { useEffect, useState } from "react";
+import { Download, Trash2 } from "lucide-react";
 import { ArtifactCard } from "./ArtifactCard.tsx";
+import { ConfirmDialog } from "./ConfirmDialog.tsx";
 import { Skeleton } from "./ui/skeleton.tsx";
 import { cn } from "../lib/cn.ts";
 
@@ -40,21 +42,32 @@ function formatSize(bytes: number): string {
 export function FilesPanel({ sessionId, refreshKey }: { sessionId: string; refreshKey: unknown }) {
   const [files, setFiles] = useState<SessionFile[] | null>(null);
   const [expanded, setExpanded] = useState<string | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<string | null>(null);
 
-  useEffect(() => {
-    let cancelled = false;
+  function fetchFiles() {
     // credentials: "include" — required in dev, where web's Vite server talks to app directly
     // and is genuinely cross-origin, or the session cookie never reaches this request and it
     // 401s (production's same-origin Caddy proxy sends cookies by default either way, so this
     // only ever bites local dev — see CLAUDE.md's gotcha on this exact pattern).
-    fetch(`${API_URL}/api/sessions/${sessionId}/files`, { credentials: "include" })
-      .then((r) => r.json())
+    return fetch(`${API_URL}/api/sessions/${sessionId}/files`, { credentials: "include" }).then((r) => r.json());
+  }
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchFiles()
       .then((data) => !cancelled && setFiles(data))
       .catch(() => !cancelled && setFiles([]));
     return () => {
       cancelled = true;
     };
   }, [sessionId, refreshKey]);
+
+  async function handleDelete(path: string) {
+    setPendingDelete(null);
+    await fetch(`${API_URL}/api/sessions/${sessionId}/files/${path}`, { method: "DELETE", credentials: "include" });
+    if (expanded === path) setExpanded(null);
+    setFiles(await fetchFiles());
+  }
 
   if (files === null)
     return (
@@ -71,28 +84,49 @@ export function FilesPanel({ sessionId, refreshKey }: { sessionId: string; refre
       {files.map((f) => {
         const previewKind = PREVIEWABLE[extOf(f.path)];
         const isOpen = expanded === f.path;
+        const fileUrl = `${API_URL}/api/sessions/${sessionId}/files/${f.path}`;
         return (
           <div key={f.path} className="rounded-md border border-border">
-            <button
-              type="button"
-              onClick={() => (previewKind || f.kind === "image" ? setExpanded(isOpen ? null : f.path) : undefined)}
-              className={cn(
-                "flex w-full min-w-0 items-center justify-between gap-2 px-2 py-1.5 text-left text-xs",
-                (previewKind || f.kind === "image") && "cursor-pointer hover:bg-muted/50"
-              )}
-            >
-              <span className="min-w-0 truncate font-mono">{f.path}</span>
+            <div className="flex w-full min-w-0 items-center justify-between gap-2 px-2 py-1.5 text-xs">
+              <button
+                type="button"
+                onClick={() => (previewKind || f.kind === "image" ? setExpanded(isOpen ? null : f.path) : undefined)}
+                className={cn(
+                  "flex min-w-0 flex-1 items-center gap-2 text-left",
+                  (previewKind || f.kind === "image") && "cursor-pointer hover:text-foreground"
+                )}
+              >
+                <span className="min-w-0 truncate font-mono">{f.path}</span>
+              </button>
               <span className="flex shrink-0 items-center gap-1.5 text-muted-foreground">
                 <span className="rounded bg-muted px-1 py-0.5">{f.createdBy}</span>
                 {formatSize(f.size)}
+                <a
+                  href={fileUrl}
+                  download
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  title="Download"
+                  className="rounded p-1 hover:bg-muted hover:text-foreground"
+                >
+                  <Download className="size-3.5" />
+                </a>
+                <button
+                  type="button"
+                  onClick={() => setPendingDelete(f.path)}
+                  title="Delete"
+                  className="rounded p-1 text-destructive hover:bg-muted"
+                >
+                  <Trash2 className="size-3.5" />
+                </button>
               </span>
-            </button>
+            </div>
             {isOpen && previewKind && (
               <ArtifactCard kind={previewKind} path={f.path} sessionId={sessionId} />
             )}
             {isOpen && !previewKind && f.kind === "image" && (
               <img
-                src={`${API_URL}/api/sessions/${sessionId}/files/${f.path}`}
+                src={fileUrl}
                 alt={f.path}
                 className="max-h-64 w-full rounded-b-md object-contain"
               />
@@ -100,6 +134,14 @@ export function FilesPanel({ sessionId, refreshKey }: { sessionId: string; refre
           </div>
         );
       })}
+      <ConfirmDialog
+        open={pendingDelete !== null}
+        title="Delete file?"
+        description={pendingDelete ? `"${pendingDelete}" will be permanently deleted.` : ""}
+        confirmLabel="Delete"
+        onConfirm={() => pendingDelete && handleDelete(pendingDelete)}
+        onCancel={() => setPendingDelete(null)}
+      />
     </div>
   );
 }
