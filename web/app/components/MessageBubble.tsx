@@ -191,16 +191,27 @@ export function ReasoningBubble({ text, streaming, elapsedSeconds }: ReasoningBu
 
 // A fact about the log, not a message — see DividerBubbleData. Centered, muted, no bubble
 // shell, so it reads as a rule in the transcript rather than as something anyone said.
+// The summary is collapsed by default (same <details> idiom as ToolCallBubble/ReasoningBubble)
+// since it can run long — most of the time the reader only needs to know a compaction happened.
 export function DividerBubble({ label, detail }: DividerBubbleData) {
+  if (!detail) {
+    return (
+      <div className="flex w-full items-center gap-2 self-stretch py-1 text-[11px] text-muted-foreground">
+        <div className="h-px flex-1 bg-border" />
+        <span className="shrink-0">{label}</span>
+        <div className="h-px flex-1 bg-border" />
+      </div>
+    );
+  }
   return (
-    <div className="flex w-full items-center gap-2 self-stretch py-1 text-[11px] text-muted-foreground">
-      <div className="h-px flex-1 bg-border" />
-      <span className="shrink-0" title={detail}>
-        {label}
-        {detail ? ` — ${detail}` : ""}
-      </span>
-      <div className="h-px flex-1 bg-border" />
-    </div>
+    <details className="w-full self-stretch py-1 text-[11px] text-muted-foreground">
+      <summary className="flex cursor-pointer select-none items-center gap-2">
+        <div className="h-px flex-1 bg-border" />
+        <span className="shrink-0">{label}</span>
+        <div className="h-px flex-1 bg-border" />
+      </summary>
+      <p className="mt-1 whitespace-pre-wrap break-words text-center">{detail}</p>
+    </details>
   );
 }
 

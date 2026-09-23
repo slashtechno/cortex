@@ -43,6 +43,9 @@ export default function Chat() {
   // Set right before the pre-session "Settings" button creates a session
   // purely so ChatControls has something to open — see ensureSessionId.
   const [openControlsOnCreate, setOpenControlsOnCreate] = useState(false);
+  // Lifted out of ChatControls so the composer can also see it — new messages
+  // are blocked while a compact request is in flight.
+  const [compacting, setCompacting] = useState(false);
   // Bumped after an edit/retry POST resolves, to force a full snapshot re-fetch — useSessionEvents
   // is dedup-only and never shrinks its event list on its own.
   const [resetKey, setResetKey] = useState(0);
@@ -254,7 +257,13 @@ export default function Chat() {
                 </Button>
               )}
               {sessionId && session && (
-                <ChatControls sessionId={sessionId} session={session} initialOpen={openControlsOnCreate} />
+                <ChatControls
+                  sessionId={sessionId}
+                  session={session}
+                  initialOpen={openControlsOnCreate}
+                  compacting={compacting}
+                  onCompactingChange={setCompacting}
+                />
               )}
               {!sessionId && (
                 <SimpleTooltip label="Mode, provider, model & browser settings for this chat">
@@ -352,9 +361,15 @@ export default function Chat() {
               onSend={send}
               onStop={stop}
               onAttach={attach}
-              disabled={!!pendingApproval}
+              disabled={!!pendingApproval || compacting}
               running={session?.status === "RUNNING"}
-              placeholder={pendingApproval ? "Resolve the pending approval first…" : "Message cortex…"}
+              placeholder={
+                pendingApproval
+                  ? "Resolve the pending approval first…"
+                  : compacting
+                    ? "Compacting history…"
+                    : "Message cortex…"
+              }
               sessionId={sessionId}
               sessionStatus={session?.status}
             />

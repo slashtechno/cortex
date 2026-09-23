@@ -16,6 +16,8 @@ export function ChatControls({
   sessionId,
   session,
   initialOpen,
+  compacting,
+  onCompactingChange,
 }: {
   sessionId: string;
   session: {
@@ -29,6 +31,9 @@ export function ChatControls({
     heartbeatIntervalMinutes: number;
   };
   initialOpen?: boolean;
+  // Lifted to the parent — Composer also needs to know while a compact request is in flight.
+  compacting: boolean;
+  onCompactingChange: (next: boolean) => void;
 }) {
   const providers = useProviders();
   // Collapsed by default — set once per session, not touched per message.
@@ -52,7 +57,6 @@ export function ChatControls({
   const [heartbeatEnabled, setHeartbeatEnabledState] = useState(session.heartbeatEnabled);
   const [heartbeatIntervalMinutes, setHeartbeatIntervalMinutesState] = useState(session.heartbeatIntervalMinutes);
   const [error, setError] = useState("");
-  const [compacting, setCompacting] = useState(false);
   const [compactNotice, setCompactNotice] = useState("");
   const editable = session.status === "IDLE" || session.status === "FINISHED";
 
@@ -134,7 +138,7 @@ export function ChatControls({
   async function compact() {
     setError("");
     setCompactNotice("");
-    setCompacting(true);
+    onCompactingChange(true);
     try {
       const res = await api.sessions[":id"].compact.$post({ param: { id: sessionId } });
       if (res.ok) {
@@ -145,7 +149,7 @@ export function ChatControls({
         setError(await extractError(res, "failed to compact history"));
       }
     } finally {
-      setCompacting(false);
+      onCompactingChange(false);
     }
   }
 
