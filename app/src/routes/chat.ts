@@ -21,7 +21,7 @@ import { listProcesses, markProcessEnded } from "../db/processes.ts";
 import { killInExec } from "../execRpc/client.ts";
 import { startRun } from "../run/startRun.ts";
 import { decideApproval } from "../run/resume.ts";
-import { requestStop } from "../run/abort.ts";
+import { requestStop, isRunning, registerRun, unregisterRun } from "../run/abort.ts";
 import { checkPermission } from "../permissions/tiers.ts";
 import { currentTools } from "../tools/index.ts";
 import { loadConfig, requireDefaultModel } from "../config/load.ts";
@@ -284,6 +284,12 @@ export const chatRoutes = new Hono()
       // run and orphaning whatever decision the human was about to make.
       return c.json({ error: "session is awaiting approval; resolve it before sending a new message" }, 409);
     }
+    // isRunning here (with status still IDLE/FINISHED) means an on-demand compact holds the run
+    // registry — see the /compact handler below. Reject outright rather than queuing: unlike the
+    // status === "RUNNING" queue path, there's no run loop underway to pick a steered message up.
+    if (session.status !== "RUNNING" && isRunning(id)) {
+      return c.json({ error: "session is compacting; wait for it to finish before sending a new message" }, 409);
+    }
 
     appendEvent(id, {
       type: "user.message",
@@ -323,6 +329,9 @@ export const chatRoutes = new Hono()
     if (!Number.isInteger(seq) || seq < 1) return c.json({ error: "invalid seq" }, 400);
     if (session.status === "RUNNING" || session.status === "WAITING_FOR_CONFIRMATION") {
       return c.json({ error: `cannot edit/retry while session is ${session.status}` }, 409);
+    }
+    if (isRunning(id)) {
+      return c.json({ error: "session is compacting; wait for it to finish before editing/retrying" }, 409);
     }
 
     const anchor = getSnapshot(id).find((e) => e.seq === seq);
@@ -366,19 +375,33 @@ export const chatRoutes = new Hono()
     if (session.status !== "IDLE" && session.status !== "FINISHED") {
       return c.json({ error: `cannot compact while session is ${session.status}` }, 409);
     }
+    // Same check-then-register pattern as startRun.ts, over the same registry: a run and a
+    // compact are mutually exclusive, so both need to be visible to each other's guard. Checking
+    // and registering back-to-back with no `await` between closes the window where two calls
+    // (a concurrent compact, or a message send that hasn't yet checked isRunning above) could
+    // both see themselves as clear to proceed.
+    if (isRunning(id)) {
+      return c.json({ error: "a run or compaction is already active for this session" }, 409);
+    }
+    const controller = registerRun(id);
+    // Registering makes /sessions/:id/stop's requestStop() report success for this session —
+    // wire its controller into the actual call so that's true, not just a status-map fiction.
+    const signal = AbortSignal.any([c.req.raw.signal, controller.signal]);
 
     try {
       const result = await compactSession(
         id,
         session.provider,
         session.model,
-        c.req.raw.signal,
+        signal,
         session.reasoningEffort ?? undefined
       );
       if (!result) return c.json({ error: "nothing new to compact" }, 400);
       return c.json(result);
     } catch (err) {
       return c.json({ error: err instanceof Error ? err.message : String(err) }, 502);
+    } finally {
+      unregisterRun(id);
     }
   })
   .post("/sessions/:id/approvals/:callId", jsonBody(approvalSchema), async (c) => {
