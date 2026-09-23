@@ -34,7 +34,9 @@ async function urlFor(sessionId: string): Promise<string> {
 // Every command a sandbox runs gets its network egress routed through the proxy `app` runs (see
 // sandbox/egressProxy.ts) — `app` is reachable by container name on the sandbox's ONLY network,
 // so this is the sandbox's one possible path to the internet, not an opt-in the command can skip.
-function withEgressProxyEnv(env: Record<string, string> | undefined): Record<string, string> {
+// Exported for routes/terminalWs.ts: a human's shell in the same sandbox needs the identical
+// routing, or curl/pip/npm in it silently fail with no explanation.
+export function withEgressProxyEnv(env: Record<string, string> | undefined): Record<string, string> {
   const proxyUrl = `http://app:${EGRESS_PROXY_PORT}`;
   return { ...env, http_proxy: proxyUrl, https_proxy: proxyUrl, HTTP_PROXY: proxyUrl, HTTPS_PROXY: proxyUrl };
 }

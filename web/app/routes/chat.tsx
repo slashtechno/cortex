@@ -9,6 +9,7 @@ import { reduceEvents } from "../lib/chatReducer/index.ts";
 import { ChatList } from "../components/ChatList.tsx";
 import { BrowserTakeoverPanel } from "../components/BrowserTakeoverPanel.tsx";
 import { FilesPanel } from "../components/FilesPanel.tsx";
+import { TerminalPanel } from "../components/TerminalPanel.tsx";
 import { ProcessesPanel } from "../components/ProcessesPanel.tsx";
 import { ChatControls } from "../components/ChatControls.tsx";
 import { StatusLine } from "../components/StatusLine.tsx";
@@ -16,7 +17,7 @@ import { Composer } from "../components/Composer.tsx";
 import { ApprovalCard } from "../components/ApprovalCard.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { SimpleTooltip } from "../components/ui/tooltip.tsx";
-import { Settings2, Eye, FolderOpen, Square, X, WifiOff } from "lucide-react";
+import { Settings2, Eye, FolderOpen, Square, SquareTerminal, X, WifiOff } from "lucide-react";
 import { cn } from "../lib/cn.ts";
 
 const API_URL = import.meta.env.VITE_API_URL ?? "";
@@ -37,6 +38,7 @@ export default function Chat() {
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const [showBrowserPanel, setShowBrowserPanel] = useState(false);
   const [showFilesPanel, setShowFilesPanel] = useState(false);
+  const [showTerminalPanel, setShowTerminalPanel] = useState(false);
   const [showProcessesPanel, setShowProcessesPanel] = useState(false);
   // Set right before the pre-session "Settings" button creates a session
   // purely so ChatControls has something to open — see ensureSessionId.
@@ -239,6 +241,12 @@ export default function Chat() {
                   {showFilesPanel ? "Hide files" : "Files"}
                 </Button>
               )}
+              {sessionId && (
+                <Button size="sm" variant="outline" onClick={() => setShowTerminalPanel((v) => !v)} className="gap-2">
+                  <SquareTerminal className="h-3.5 w-3.5" />
+                  {showTerminalPanel ? "Hide terminal" : "Terminal"}
+                </Button>
+              )}
               {sessionId && hasSpawnedProcess && (
                 <Button size="sm" variant="outline" onClick={() => setShowProcessesPanel((v) => !v)} className="gap-2">
                   <Square className="h-3.5 w-3.5" />
@@ -281,6 +289,12 @@ export default function Chat() {
           {showFilesPanel && sessionId && (
             <div className="mb-3 shrink-0 rounded-lg border border-border">
               <FilesPanel sessionId={sessionId} refreshKey={filesRefreshKey} />
+            </div>
+          )}
+
+          {showTerminalPanel && sessionId && (
+            <div className="mb-3 shrink-0">
+              <TerminalPanel sessionId={sessionId} onClose={() => setShowTerminalPanel(false)} />
             </div>
           )}
 

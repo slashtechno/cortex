@@ -190,9 +190,57 @@ export function sandboxUrl(sessionId: string): string | undefined {
 // container removes itself on stop; this just issues the stop. This was previously defined but
 // never actually called anywhere, which leaked one container per session that ever ran a shell
 // command — confirmed by hand while verifying Phase 4's cutover checklist.
+//
+// Deliberately doesn't check isPinnedForTerminal itself — the pin is checked at each of THIS
+// function's call sites instead (run/loop.ts, run/failRun.ts), so db/sessions.ts's deleteSession
+// can keep calling this unconditionally: deleting a session must always tear its container down,
+// open terminal or not.
 export async function destroySandbox(sessionId: string): Promise<void> {
   const name = active.get(sessionId);
   if (!name) return;
   active.delete(sessionId);
   await run(["stop", "-t", "5", name]);
+}
+
+// Keeps a session's sandbox alive past the normal run-lifecycle teardown above, for as long as a
+// human terminal (routes/terminalWs.ts) is attached to it or within its reconnect grace window.
+const pinned = new Map<string, { releaseTimer?: ReturnType<typeof setTimeout> }>();
+const TERMINAL_RELEASE_GRACE_MS = 90_000;
+
+export function pinForTerminal(sessionId: string): void {
+  const existing = pinned.get(sessionId);
+  if (existing?.releaseTimer) clearTimeout(existing.releaseTimer);
+  pinned.set(sessionId, {});
+}
+
+// A WebSocket dropped without an explicit "close terminal" (reload, wifi blip, laptop sleep) —
+// held for a grace window rather than released immediately, so a reconnect within it still finds
+// the container (and, via exec's own terminal.ts idle timer, the same running shell) in place.
+export function scheduleTerminalRelease(sessionId: string, graceMs = TERMINAL_RELEASE_GRACE_MS): void {
+  const entry = pinned.get(sessionId);
+  if (!entry) return;
+  if (entry.releaseTimer) clearTimeout(entry.releaseTimer);
+  entry.releaseTimer = setTimeout(() => pinned.delete(sessionId), graceMs);
+}
+
+// Explicit "close terminal" — release immediately, no grace window.
+export function releaseTerminalPinNow(sessionId: string): void {
+  const entry = pinned.get(sessionId);
+  if (entry?.releaseTimer) clearTimeout(entry.releaseTimer);
+  pinned.delete(sessionId);
+}
+
+export function isPinnedForTerminal(sessionId: string): boolean {
+  return pinned.has(sessionId);
+}
+
+// What run/loop.ts and run/failRun.ts actually call at their run-lifecycle transitions — skips the
+// teardown (logging why) while a terminal is pinning the container. db/sessions.ts's deleteSession
+// does NOT use this: it calls destroySandbox directly, unconditionally.
+export async function destroySandboxUnlessPinned(sessionId: string, reason: string): Promise<void> {
+  if (isPinnedForTerminal(sessionId)) {
+    console.log(`Session ${sessionId}: sandbox kept alive on ${reason} — an attached terminal is pinning it`);
+    return;
+  }
+  await destroySandbox(sessionId);
 }

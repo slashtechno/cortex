@@ -1,7 +1,10 @@
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
+import { upgradeWebSocket } from "hono/bun";
+import type { WSContext } from "hono/ws";
 import { timingSafeEqual } from "node:crypto";
 import { runForeground, runDetached, kill } from "./run.ts";
+import { getOrCreateTerminal, attach, detach, closeTerminal, resize, write, hasTerminal } from "./terminal.ts";
 
 // Narrow RPC surface: submit a command, get output back (streamed). This is
 // the ONLY thing app talks to in this container. Root, unrestricted network,
@@ -83,5 +86,66 @@ app.post("/kill/:id", (c) => {
   const ok = kill(c.req.param("id"));
   return c.json({ killed: ok });
 });
+
+// Explicit "close terminal" — see terminal.ts's closeTerminal for the distinction from a
+// dropped connection, which keeps the PTY alive for a grace window instead.
+app.post("/terminal/close", (c) => {
+  closeTerminal(c.req.query("session") ?? "");
+  return c.json({ closed: true });
+});
+
+// PTY bridge for app/src/routes/terminalWs.ts's human-facing terminal. Messages: a text (JSON)
+// frame is a control message (`init` on first connect, `resize` any time); a binary frame is raw
+// PTY input, relayed straight to Bun.Terminal.write(). Output flows back as binary frames only.
+app.get(
+  "/terminal/ws",
+  upgradeWebSocket((c) => {
+    const sessionId = c.req.query("session") ?? "";
+    // app's terminalWs.ts sends `init` on EVERY connection, not just a first spawn (it's
+    // idempotent for getOrCreateTerminal, so it doesn't need to know whether this is a fresh
+    // spawn or a reattach) — so onOpen's own attach below and the init handler's would otherwise
+    // both fire for the same connection, sending the replay buffer twice. This flag makes attach
+    // happen exactly once per connection regardless of which path gets there first.
+    let attached = false;
+    return {
+      onOpen: (_evt, ws: WSContext) => {
+        // Attaches immediately if a PTY already exists, without waiting for `init` — covers a
+        // bare reattach that never sends one at all (e.g. a raw client testing the wire protocol
+        // directly).
+        if (hasTerminal(sessionId)) {
+          attach(sessionId, ws);
+          attached = true;
+        }
+      },
+      onMessage: (evt, ws: WSContext) => {
+        if (typeof evt.data === "string") {
+          let msg: { type?: string; cwd?: string; cols?: number; rows?: number; env?: Record<string, string> };
+          try {
+            msg = JSON.parse(evt.data);
+          } catch {
+            return;
+          }
+          if (msg.type === "init") {
+            getOrCreateTerminal(sessionId, {
+              cwd: msg.cwd ?? "/workspace",
+              cols: msg.cols ?? 80,
+              rows: msg.rows ?? 24,
+              env: msg.env,
+            });
+            if (!attached) {
+              attach(sessionId, ws);
+              attached = true;
+            }
+          } else if (msg.type === "resize" && typeof msg.cols === "number" && typeof msg.rows === "number") {
+            resize(sessionId, msg.cols, msg.rows);
+          }
+          return;
+        }
+        write(sessionId, evt.data instanceof ArrayBuffer ? new Uint8Array(evt.data) : new Uint8Array());
+      },
+      onClose: (_evt, ws: WSContext) => detach(sessionId, ws),
+    };
+  })
+);
 
 export default app;

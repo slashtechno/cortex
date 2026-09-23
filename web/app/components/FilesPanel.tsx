@@ -5,11 +5,23 @@
 // and after each new event, so a file the agent just wrote shows up without
 // a manual refresh.
 import { useEffect, useState } from "react";
-import { Download, Trash2 } from "lucide-react";
+import { Download, Info, Trash2 } from "lucide-react";
 import { ArtifactCard } from "./ArtifactCard.tsx";
 import { ConfirmDialog } from "./ConfirmDialog.tsx";
 import { Skeleton } from "./ui/skeleton.tsx";
+import { SimpleTooltip } from "./ui/tooltip.tsx";
 import { cn } from "../lib/cn.ts";
+
+function Header() {
+  return (
+    <div className="flex items-center gap-1.5 border-b border-border px-2 py-1.5 text-xs text-muted-foreground">
+      <span>Session files</span>
+      <SimpleTooltip label="Uploads and files the agent wrote to this session directly — separate from /workspace, the code-execution sandbox the terminal and workspace_exec use.">
+        <Info className="size-3 cursor-help" />
+      </SimpleTooltip>
+    </div>
+  );
+}
 
 const API_URL = import.meta.env.VITE_API_URL ?? "";
 
@@ -71,16 +83,27 @@ export function FilesPanel({ sessionId, refreshKey }: { sessionId: string; refre
 
   if (files === null)
     return (
-      <div className="flex flex-col gap-1 p-2">
-        <Skeleton className="h-7 w-full" />
-        <Skeleton className="h-7 w-full" />
-        <Skeleton className="h-7 w-3/4" />
+      <div>
+        <Header />
+        <div className="flex flex-col gap-1 p-2">
+          <Skeleton className="h-7 w-full" />
+          <Skeleton className="h-7 w-full" />
+          <Skeleton className="h-7 w-3/4" />
+        </div>
       </div>
     );
-  if (files.length === 0) return <p className="p-3 text-xs text-muted-foreground">No files in this session yet.</p>;
+  if (files.length === 0)
+    return (
+      <div>
+        <Header />
+        <p className="p-3 text-xs text-muted-foreground">No files in this session yet.</p>
+      </div>
+    );
 
   return (
-    <div className="flex max-h-96 flex-col gap-1 overflow-y-auto p-2">
+    <div>
+      <Header />
+      <div className="flex max-h-96 flex-col gap-1 overflow-y-auto p-2">
       {files.map((f) => {
         const previewKind = PREVIEWABLE[extOf(f.path)];
         const isOpen = expanded === f.path;
@@ -142,6 +165,7 @@ export function FilesPanel({ sessionId, refreshKey }: { sessionId: string; refre
         onConfirm={() => pendingDelete && handleDelete(pendingDelete)}
         onCancel={() => setPendingDelete(null)}
       />
+      </div>
     </div>
   );
 }

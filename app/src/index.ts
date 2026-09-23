@@ -15,6 +15,7 @@ import { execEnvRoutes } from "./routes/execEnv.ts";
 import { mcpRoutes } from "./routes/mcp.ts";
 import { toolsRoutes } from "./routes/tools.ts";
 import { browserWsRoutes } from "./routes/browserWs.ts";
+import { terminalWsRoutes } from "./routes/terminalWs.ts";
 import { assembleTools } from "./tools/index.ts";
 import { checkPermission } from "./permissions/tiers.ts";
 import { startSchedulerTick, stopSchedulerTick } from "./scheduler/tick.ts";
@@ -131,7 +132,8 @@ const api = new Hono()
   .route("/", execEnvRoutes)
   .route("/", mcpRoutes)
   .route("/", toolsRoutes)
-  .route("/", browserWsRoutes);
+  .route("/", browserWsRoutes)
+  .route("/", terminalWsRoutes);
 
 const app = new Hono()
   .use("/*", cors({ origin: process.env.WEB_ORIGIN ?? "http://localhost:5173", credentials: true }))

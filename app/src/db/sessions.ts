@@ -4,7 +4,7 @@ import { rowToSession, type Session, type SessionRow, type SessionStatus } from 
 import { randomUUID } from "node:crypto";
 import { rm } from "node:fs/promises";
 import { sessionDir } from "../sessionData/store.ts";
-import { destroySandbox } from "../sandbox/manager.ts";
+import { destroySandbox, releaseTerminalPinNow } from "../sandbox/manager.ts";
 
 export function createSession(opts: {
   provider: string;
@@ -173,6 +173,11 @@ export function renameSession(sessionId: string, title: string): Session {
 // created a sandbox in the first place.
 export async function deleteSession(sessionId: string): Promise<void> {
   db.query("DELETE FROM sessions WHERE id = ?").run(sessionId);
+  // Deliberately NOT destroySandboxUnlessPinned: an open terminal must never keep a deleted
+  // session's container running. releaseTerminalPinNow first just clears the bookkeeping entry;
+  // destroySandbox itself tears down the container (and everything running in it, terminal
+  // included) regardless.
+  releaseTerminalPinNow(sessionId);
   await destroySandbox(sessionId).catch((err) =>
     console.error(`Session ${sessionId}: failed to tear down sandbox on delete:`, err)
   );

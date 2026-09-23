@@ -1,6 +1,6 @@
 import { appendEvent } from "../db/events.ts";
 import { setStatus } from "../db/sessions.ts";
-import { destroySandbox } from "../sandbox/manager.ts";
+import { destroySandboxUnlessPinned } from "../sandbox/manager.ts";
 
 // Shared by runLoop and decideApproval, both entered fire-and-forget, so an
 // escaping exception would otherwise leave the session stuck with no error event
@@ -10,7 +10,7 @@ export function failRun(sessionId: string, message: string, retryable?: boolean)
   try {
     appendEvent(sessionId, { type: "error", message, retryable });
     setStatus(sessionId, "ERROR");
-    void destroySandbox(sessionId).catch((err) =>
+    void destroySandboxUnlessPinned(sessionId, "ERROR").catch((err) =>
       console.error(`Session ${sessionId}: failed to tear down sandbox on ERROR:`, err)
     );
   } catch (err) {
