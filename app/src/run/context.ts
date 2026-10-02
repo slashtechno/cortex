@@ -1,9 +1,5 @@
-// Session-scoped context for tool execution, mirroring skills/context.ts's
-// skillContext pattern. Needed by tools whose behavior depends on which
-// session is calling (browser_* tools checking real-browser opt-in; workspace_exec
-// combining this with its own timeout so Stop can cancel an in-flight command)
-// without widening ToolDef.execute's signature — every other tool stays a pure
-// (args) => result function.
+// Session-scoped context for tool execution (like skills/context.ts), so tools that depend on the
+// calling session or its Stop signal need no extra execute() parameter.
 import { AsyncLocalStorage } from "node:async_hooks";
 
 interface RunContext {
@@ -23,8 +19,7 @@ export function currentSessionId(): string {
   return ctx.sessionId;
 }
 
-// undefined when the current tool call has no run to be stopped by — e.g. the
-// approved-call path in resume.ts, which runs before startRun re-registers one.
+// undefined when the call has no Stop signal.
 export function currentAbortSignal(): AbortSignal | undefined {
   return storage.getStore()?.signal;
 }

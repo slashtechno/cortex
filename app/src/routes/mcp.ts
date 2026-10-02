@@ -1,12 +1,12 @@
 import { Hono } from "hono";
 import { z } from "zod";
-import { jsonBody } from "./validate.ts";
+import { jsonBody, errorMessage } from "./validate.ts";
 import {
   listMcpServers,
   upsertMcpServer,
   removeMcpServer,
   isBuiltinMcpServer,
-  connectToMcpServer,
+  withMcpClient,
   setMcpToolOverride,
   setAllMcpToolOverrides,
   pruneOrphanedToolOverrides,
@@ -39,12 +39,11 @@ const upsertServerSchema = z.object({
   prefixToolNames: z.boolean().optional(),
 });
 
-// Chained (not `x.get(...)` statements) — Hono's RPC client only infers
-// types for routes registered in one continuous expression like this.
+const urlError = (err: unknown) => (err instanceof UnsafeMcpUrlError ? err.message : "url must be a valid URL");
+
 export const mcpRoutes = new Hono()
   .get("/mcp/servers", async (c) => c.json({ servers: await listMcpServers() }))
-  // Add or edit — id doubles as the config key, same convention as
-  // routes/settings.ts's PUT /providers/:id.
+  // Creates or edits a server; the id is its config key.
   .put("/mcp/servers/:id", jsonBody(upsertServerSchema), async (c) => {
     const id = c.req.param("id");
     const body = c.req.valid("json");
@@ -52,7 +51,7 @@ export const mcpRoutes = new Hono()
     try {
       await assertSafeMcpUrl(body.url);
     } catch (err) {
-      return c.json({ error: err instanceof UnsafeMcpUrlError ? err.message : "url must be a valid URL" }, 400);
+      return c.json({ error: urlError(err) }, 400);
     }
     await upsertMcpServer(id, {
       url: body.url,
@@ -75,33 +74,28 @@ export const mcpRoutes = new Hono()
     }
     return c.json({ servers: await listMcpServers() });
   })
-  // Best-effort connectivity + tool-list check, for the "test connection"
-  // action on the MCP page — doesn't persist anything.
+  // Connectivity and tool-list check for the "test connection" action; persists nothing.
   .post("/mcp/servers/:id/test", async (c) => {
     const servers = await listMcpServers();
     const server = servers.find((s) => s.id === c.req.param("id"));
     if (!server) return c.notFound();
     try {
-      const client = await connectToMcpServer(server);
-      const tools = await listMcpTools(client);
+      const tools = await withMcpClient(server, listMcpTools);
       return c.json({ ok: true, toolCount: tools.length, tools: tools.map((t) => t.name) });
     } catch (err) {
-      return c.json({ ok: false, error: err instanceof Error ? err.message : String(err) }, 502);
+      return c.json({ ok: false, error: errorMessage(err) }, 502);
     }
   })
-  // Live per-tool list for the MCP page's enable/disable/trust UI — connects fresh (same as
-  // "test" above) rather than reading whatever assembleTools() last cached, so the page always
-  // reflects what the server declares RIGHT NOW. A successful connect is also the only safe
-  // moment to prune stale tool overrides (see pruneOrphanedToolOverrides's own comment on why a
-  // failed/empty connect must never be treated as "the tool was removed").
+  // Live tool list for the enable/disable/trust UI, fetched fresh from the server. A successful
+  // connect is the only safe moment to prune stale overrides: a failed connect must never read
+  // as "the tool was removed".
   .get("/mcp/servers/:id/tools", async (c) => {
     const id = c.req.param("id");
     const servers = await listMcpServers();
     const server = servers.find((s) => s.id === id);
     if (!server) return c.notFound();
     try {
-      const client = await connectToMcpServer(server);
-      const liveTools = await listMcpTools(client);
+      const liveTools = await withMcpClient(server, listMcpTools);
       await pruneOrphanedToolOverrides(id, liveTools.map((t) => t.name));
       const overrides = (await listMcpServers()).find((s) => s.id === id)?.tools ?? {};
       return c.json({
@@ -110,20 +104,15 @@ export const mcpRoutes = new Hono()
           name: t.name,
           description: t.description,
           enabled: overrides[t.name]?.enabled ?? true,
-          // null (not "egress"/omitted) explicitly means "no override — falls back to this
-          // server's defaultSafe" — the UI needs to tell "inherits the server default" apart
-          // from "explicitly set to egress", since clearing an override is a real action (the
-          // PATCH route below accepts trust: null to mean exactly that).
+          // null means no override (inherits the server's defaultSafe), distinct from an explicit "egress".
           trust: overrides[t.name]?.trust ?? null,
         })),
       });
     } catch (err) {
-      return c.json({ ok: false, error: err instanceof Error ? err.message : String(err) }, 502);
+      return c.json({ ok: false, error: errorMessage(err) }, 502);
     }
   })
-  // Sets or clears one tool's enable/trust override. trust: null clears any trust override
-  // (falls back to the server's defaultSafe); omitting `enabled`/`trust` entirely leaves that
-  // half of the override untouched — only what's actually present in the body is written.
+  // Sets or clears one tool's override. trust: null clears the trust override; an omitted field is left as is.
   .patch(
     "/mcp/servers/:id/tools/:toolName",
     jsonBody(z.object({ enabled: z.boolean().optional(), trust: z.enum(["sandboxed", "egress"]).nullable().optional() })),
@@ -143,11 +132,7 @@ export const mcpRoutes = new Hono()
       return c.json({ ok: true, override: updated.tools[toolName] ?? null });
     }
   )
-  // Select all / deselect all — one read-modify-write for every named tool instead of one PATCH
-  // per tool (the previous frontend approach: N concurrent PATCH requests, which is what actually
-  // corrupted data/config.toml in production — many writers racing on the shared override-file
-  // tmp path). See config/load.ts's serializeConfigWrite for why that's no longer able to corrupt
-  // the file either way, but this route is still the correct, non-wasteful way to do it.
+  // Select all / deselect all in one config write instead of one PATCH per tool.
   .patch(
     "/mcp/servers/:id/tools",
     jsonBody(z.object({ toolNames: z.array(z.string()), enabled: z.boolean() })),
@@ -159,19 +144,15 @@ export const mcpRoutes = new Hono()
       return c.json({ ok: true, tools: updated.tools });
     }
   )
-  // Reports whether this server currently has a saved OAuth token — doesn't
-  // exercise the connection (that's the "test" button above); this is just a
-  // vault-presence check for the UI's connected/not-connected badge.
+  // Whether a saved OAuth token exists in the vault; does not exercise the connection.
   .get("/mcp/servers/:id/oauth/status", async (c) => {
     const servers = await listMcpServers();
     const server = servers.find((s) => s.id === c.req.param("id"));
     if (!server) return c.notFound();
     return c.json({ connected: await isMcpOAuthConnected(server.id) });
   })
-  // Starts (or transparently refreshes) the OAuth authorization-code flow. Returns the
-  // authorization URL for the BROWSER to navigate to directly — this can't be a fetch-and-follow
-  // since the user has to interactively consent on the remote server, which then redirects back
-  // to this app's own /mcp/oauth/callback/:id, a real top-level navigation.
+  // Starts (or refreshes) the OAuth authorization-code flow and returns the URL for the browser
+  // to navigate to; the user consents there and is redirected back to /mcp/oauth/callback/:id.
   .post("/mcp/servers/:id/oauth/start", async (c) => {
     const id = c.req.param("id");
     const servers = await listMcpServers();
@@ -180,12 +161,12 @@ export const mcpRoutes = new Hono()
     try {
       await assertSafeMcpUrl(server.url);
     } catch (err) {
-      return c.json({ error: err instanceof UnsafeMcpUrlError ? err.message : "url must be a valid URL" }, 400);
+      return c.json({ error: urlError(err) }, 400);
     }
     try {
       requirePublicOrigin();
     } catch (err) {
-      return c.json({ error: err instanceof Error ? err.message : String(err) }, 400);
+      return c.json({ error: errorMessage(err) }, 400);
     }
     const provider = new CortexOAuthClientProvider(id, /* interactive */ true);
     try {
@@ -194,13 +175,11 @@ export const mcpRoutes = new Hono()
       if (provider.lastAuthorizationUrl) return c.json({ authorizationUrl: provider.lastAuthorizationUrl });
       return c.json({ error: "authorization server did not return an authorization URL" }, 502);
     } catch (err) {
-      return c.json({ error: err instanceof Error ? err.message : String(err) }, 502);
+      return c.json({ error: errorMessage(err) }, 502);
     }
   })
-  // The remote authorization server redirects the user's browser here after they approve or
-  // deny. requireAuth keeps a logged-out browser out, but the `state` check below is the
-  // actual CSRF defense — it stops a *logged-in* user's browser completing a flow it didn't
-  // start (e.g. a crafted callback link with someone else's authorization code).
+  // The authorization server redirects the browser here after approve or deny. The `state` check
+  // is the CSRF defense: it stops a logged-in browser from completing a flow it did not start.
   .get("/mcp/oauth/callback/:id", async (c) => {
     const id = c.req.param("id");
     const code = c.req.query("code");
@@ -216,8 +195,7 @@ export const mcpRoutes = new Hono()
     const back = (status: "connected" | "error", message?: string) => {
       const qs = new URLSearchParams({ oauth: status, server: id });
       if (message) qs.set("message", message);
-      // Absolute, not relative — the page to land on is the SPA `web` serves, which shares one
-      // public origin behind Caddy in prod but runs on a different port in dev.
+      // Absolute: the SPA is on the public origin in production and a different port in dev.
       return c.redirect(`${origin ?? ""}/mcp?${qs.toString()}`);
     };
 
@@ -239,16 +217,15 @@ export const mcpRoutes = new Hono()
       await clearPendingOAuthFlow(id);
       return back("connected");
     } catch (err) {
-      return back("error", err instanceof Error ? err.message : String(err));
+      return back("error", errorMessage(err));
     }
   })
   .post("/mcp/servers/:id/oauth/disconnect", async (c) => {
     await disconnectMcpOAuth(c.req.param("id"));
     return c.json({ ok: true });
   })
-  // GitHub device flow (githubDeviceAuth.ts) — a poll-based alternative to the redirect-based
-  // routes above. device_code is kept server-side (in the same vault blob as pendingState/
-  // pendingCodeVerifier) rather than round-tripped through the browser.
+  // GitHub device flow: a poll-based alternative to the redirect flow. The device_code stays
+  // server-side in the vault.
   .post("/mcp/servers/:id/oauth/device/start", async (c) => {
     try {
       const result = await requestDeviceCode();
@@ -265,11 +242,10 @@ export const mcpRoutes = new Hono()
         expiresInSeconds: result.expiresInSeconds,
       });
     } catch (err) {
-      return c.json({ error: err instanceof Error ? err.message : String(err) }, 502);
+      return c.json({ error: errorMessage(err) }, 502);
     }
   })
-  // Called once per poll interval by the frontend — a single poll attempt against GitHub, not
-  // a loop, so a dropped connection here just means the next poll picks up where it left off.
+  // One poll attempt per call, so a dropped connection just means the next poll picks up.
   .post("/mcp/servers/:id/oauth/device/poll", async (c) => {
     const id = c.req.param("id");
     const pending = await getDeviceFlowPending(id);
@@ -286,6 +262,6 @@ export const mcpRoutes = new Hono()
       }
       return c.json({ status: "pending", intervalSeconds: result.intervalSeconds });
     } catch (err) {
-      return c.json({ status: "error", error: err instanceof Error ? err.message : String(err) }, 502);
+      return c.json({ status: "error", error: errorMessage(err) }, 502);
     }
   });

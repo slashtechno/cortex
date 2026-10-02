@@ -1,17 +1,14 @@
-// render_artifact is the ephemeral counterpart to session_files_write's display:true:
-// content that doesn't need a durable file rides the session's event log as its own event type.
-// render_image shows an image inline. For a local file it reads the bytes itself (so the model
-// can't pass off a hand-drawn <img> as a real photo — it only accepts a path, never base64);
-// for a remote URL it emits an <img> proxied through wsrv.nl. Both emit the same artifact event.
+// render_artifact shows ephemeral content inline as an artifact event with no file behind it.
+// render_image shows an image: a local file is read here (it never accepts base64), a remote URL goes through wsrv.nl.
 import { z } from "zod";
 import { readFile, stat } from "node:fs/promises";
 import { extname } from "node:path";
-import type { ToolDef } from "../run/loop.ts";
+import type { ToolDef } from "../run/toolDef.ts";
 import { currentSessionId } from "../run/context.ts";
 import { appendEvent } from "../db/events.ts";
 import { ArtifactKind } from "@cortex/shared";
-import { resolveInSessionDir } from "../sessionData/store.ts";
-import { resolveInWorkspace } from "./workspace.ts";
+import { confineInSessionDir } from "../sessionData/store.ts";
+import { resolveInWorkspace } from "../sessionData/workspacePaths.ts";
 import { IMAGE_EXT_MIME } from "../attachments/attachments.ts";
 
 const artifactSchema = z.object({
@@ -33,39 +30,34 @@ const renderImageSchema = z
 
 const MAX_IMAGE_BYTES = 3 * 1024 * 1024;
 
-// wsrv.nl (images.weserv.nl) is a free image proxy/CDN: it fetches the source
-// URL server-side and serves the bytes back, so the browser never contacts the
-// origin directly (no hotlink/CORS/CSP issues, and the user's IP isn't sent to
-// the source host). `w` caps the width so a huge source image isn't shipped
-// whole into a chat card. The proxied URL is what lands in the sandboxed
-// iframe's <img src>, so the model can't smuggle a non-image or a script URL
-// into the page — it's always a plain image request to wsrv.nl.
+// wsrv.nl is a free image proxy: it fetches the source URL server-side, so the browser never contacts
+// the origin, and `w` caps the width. The URL in the iframe's <img src> is always a plain image
+// request to wsrv.nl, so the model can't smuggle a script URL into the page.
 const PROXY_BASE = "https://wsrv.nl/";
 const PROXY_WIDTH = 1200;
 
-// svg/bmp are added here (absent from attachments.ts's map) because that XSS risk doesn't
-// apply: render_image's bytes only ever land inside render_artifact's sandboxed iframe.
+// svg/bmp are allowed here (not in attachments.ts) because the bytes only land in a sandboxed iframe.
 const MIME_BY_EXT: Record<string, string> = { ...IMAGE_EXT_MIME, ".bmp": "image/bmp", ".svg": "image/svg+xml" };
 
-// Tries workspace then session files so the model doesn't have to guess which root a path
-// is in. stat (not readFile) so an oversized file is caught before its bytes are read.
+// Looks in the workspace, then the session's files. stat (not readFile) catches an oversized file before reading it.
 async function resolveImageFile(sessionId: string, path: string): Promise<{ full: string; size: number }> {
-  const candidates: string[] = [];
-  try {
-    candidates.push(resolveInWorkspace(path));
-  } catch {
-    // path escapes the workspace root — fall through to the session dir
-  }
-  candidates.push(resolveInSessionDir(sessionId, path));
-  for (const full of candidates) {
+  const resolvers = [() => resolveInWorkspace(path), () => confineInSessionDir(sessionId, path)];
+  for (const resolve of resolvers) {
     try {
+      const full = await resolve();
       const { size } = await stat(full);
       return { full, size };
     } catch {
-      // not here — try the next candidate
+      // Not under this root (escapes it or is missing); try the next.
     }
   }
   throw new Error(`"${path}" not found in the workspace or this session's files.`);
+}
+
+// Emits an <img> as an html artifact event.
+function emitImage(sessionId: string, src: string, title: string): void {
+  const html = `<img src="${src}" style="max-width:100%;height:auto;display:block;margin:0 auto" />`;
+  appendEvent(sessionId, { type: "artifact", kind: "html", content: html, title });
 }
 
 export const artifactTools: ToolDef[] = [
@@ -95,35 +87,25 @@ export const artifactTools: ToolDef[] = [
     trust: "sandboxed",
     execute: async (args: unknown) => {
       const { path, url, title } = renderImageSchema.parse(args);
+      const sessionId = currentSessionId();
       if (url !== undefined) {
         const parsed = new URL(url);
         if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
           throw new Error("Only http(s) image URLs are supported.");
         }
-        // encodeURIComponent also escapes `"`, so the url can't break out of the
-        // src attribute even if it contains one.
-        const proxied = `${PROXY_BASE}?url=${encodeURIComponent(url)}&w=${PROXY_WIDTH}`;
-        const html =
-          `<img src="${proxied}" ` +
-          `style="max-width:100%;height:auto;display:block;margin:0 auto" />`;
-        appendEvent(currentSessionId(), { type: "artifact", kind: "html", content: html, title: title ?? url });
+        // encodeURIComponent escapes `"`, so the URL can't break out of the src attribute.
+        emitImage(sessionId, `${PROXY_BASE}?url=${encodeURIComponent(url)}&w=${PROXY_WIDTH}`, title ?? url);
         return { status: "rendered", url };
       }
-      if (path === undefined) {
-        // Unreachable given the refine above, but TS can't narrow it.
-        throw new Error("Provide exactly one of path or url.");
-      }
-      const { full, size } = await resolveImageFile(currentSessionId(), path);
+      const imagePath = path!; // the schema guarantees exactly one of path and url
+      const { full, size } = await resolveImageFile(sessionId, imagePath);
       if (size > MAX_IMAGE_BYTES) {
-        throw new Error(`"${path}" is ${(size / 1_000_000).toFixed(1)}MB, over the 3MB render_image limit.`);
+        throw new Error(`"${imagePath}" is ${(size / 1_000_000).toFixed(1)}MB, over the 3MB render_image limit.`);
       }
-      const mime = MIME_BY_EXT[extname(path).toLowerCase()] ?? "application/octet-stream";
+      const mime = MIME_BY_EXT[extname(imagePath).toLowerCase()] ?? "application/octet-stream";
       const bytes = await readFile(full);
-      const html =
-        `<img src="data:${mime};base64,${bytes.toString("base64")}" ` +
-        `style="max-width:100%;height:auto;display:block;margin:0 auto" />`;
-      appendEvent(currentSessionId(), { type: "artifact", kind: "html", content: html, title: title ?? path });
-      return { status: "rendered", path };
+      emitImage(sessionId, `data:${mime};base64,${bytes.toString("base64")}`, title ?? imagePath);
+      return { status: "rendered", path: imagePath };
     },
   },
 ];

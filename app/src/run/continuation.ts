@@ -1,9 +1,9 @@
-// Decides whether a text-only turn (no tool calls, finishReason "stop") really ended the work or
-// the model stopped mid-task — "Pickett: $80. Two left." is a progress note, not a finish. One
-// cheap [classifier]-model call over the last exchange only, never the full history. Any failure
-// resolves to "finished": a run that stops early is recoverable by the user; one that keeps
-// nudging itself is not. The loop bounds consecutive continues (see [agent].max_auto_continues).
+// Decides whether a text-only stop really ended the work or the model stopped mid-task ("Two left."
+// is a progress note, not a finish). One [classifier] call over the last exchange only. Any failure
+// resolves to "finished": a run that stops early is recoverable; one that nudges itself forever is not.
+// The loop bounds consecutive continues (see [agent].max_auto_continues).
 import { z } from "zod";
+import type { RunTrigger } from "@cortex/shared";
 import { callAuxModelObject } from "../classifier/auxModel.ts";
 
 export const DEFAULT_MAX_AUTO_CONTINUES = 2;
@@ -11,7 +11,7 @@ export const CONTINUE_TEXT = "Continue.";
 
 export type AutoContinue = "never" | "chat" | "always";
 
-export function shouldAutoContinue(setting: AutoContinue, trigger: "chat" | "scheduled" | "heartbeat"): boolean {
+export function shouldAutoContinue(setting: AutoContinue, trigger: RunTrigger): boolean {
   return setting === "always" || (setting === "chat" && trigger === "chat");
 }
 
@@ -51,8 +51,7 @@ export async function judgeContinuation(
     );
     return result.next === "assistant";
   } catch (err) {
-    // Visible, not silent: a classifier that can't answer in time turns every text-only stop
-    // into a finish, which reads exactly like the model "randomly stopping".
+    // Logged: an unreachable classifier turns every text-only stop into a finish.
     console.warn(
       `Session ${sessionId ?? "?"}: continuation judge unavailable, treating stop as finished ` +
         `(check [classifier] in Settings): ${String(err).slice(0, 200)}`

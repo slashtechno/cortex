@@ -1,19 +1,9 @@
-// General-purpose HTTP access, so "hit this API"/"read this feed" doesn't depend on the model
-// thinking to shell out to curl via workspace_exec instead (confirmed missing the hard way: a
-// small model asked for weather "based on IP" declared the request impossible rather than trying
-// an HTTP call, even though workspace_exec had unrestricted shell/network access the whole time).
-//
-// trust: "egress", not "sandboxed" — unlike workspace_exec (which runs inside the sandbox
-// container, behind sandbox/egressProxy.ts's own allowlist+classifier gate), this tool executes
-// directly in `app`, which has full outbound network access. Every call is classified on
-// destination+payload via checkPermission (permissions/tiers.ts's describeDestination already
-// picks up this tool's own `url` arg). safeFetch's internal/private-address blocklist runs
-// UNCONDITIONALLY on top of that, regardless of trust tier — classify() is a content judge, not
-// an address-based SSRF guard, and an outbound call landing on the app container's own internal
-// network (the vault, the DB, the Docker host) is a categorically different failure than a
-// merely-abusive external payload.
+// General-purpose HTTP access. trust: "egress" because, unlike workspace_exec (behind the sandbox's
+// egress proxy), this runs in `app` with full outbound access, so every call is classified on
+// destination and payload. safeFetch's private-address blocklist runs on top of that for every
+// call: the classifier judges content, not addresses.
 import { z } from "zod";
-import type { ToolDef } from "../run/loop.ts";
+import type { ToolDef } from "../run/toolDef.ts";
 import { htmlToText, isHtmlContentType } from "../net/htmlToText.ts";
 import { safeFetch } from "../net/safeFetch.ts";
 import { classifyEgress } from "../permissions/tiers.ts";
@@ -51,12 +41,9 @@ export const httpRequestTool: ToolDef = {
       method,
       headers,
       body: method === "GET" || method === "HEAD" ? undefined : body,
-      // checkPermission classified only the ORIGINAL url before execute() ever ran — a redirect
-      // this call follows afterward would otherwise reach a destination that was never itself
-      // reviewed, a gap between what was approved and what actually happened. Re-classifying every
-      // redirect hop the same way the original call was closes it.
+      // checkPermission only classified the original URL; each redirect hop is classified too.
       onRedirectHop: async (hopUrl, hopMethod, hopBody) => {
-        const verdict = await classifyEgress("http_request", { url: hopUrl.toString(), method: hopMethod, body: hopBody });
+        const verdict = await classifyEgress(hopUrl.toString(), JSON.stringify({ method: hopMethod, body: hopBody }));
         return { allowed: !verdict.flagged, reason: verdict.flagged ? verdict.reason : undefined };
       },
     });

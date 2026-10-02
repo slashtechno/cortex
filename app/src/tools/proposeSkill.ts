@@ -1,16 +1,12 @@
-// Makes skill authoring agent-initiated (CHECKLIST.md section C: "ask for a
-// new capability, the agent produces a pending proposal") instead of only
-// reachable by hand-writing files under data/skills-proposed/. Itself
-// trust: "sandboxed" — this only stages a proposal for human review
-// (routes/skills.ts approve/reject) — it can't make the agent's own tools
-// reachable by itself.
+// Lets the agent stage a skill proposal. trust: "sandboxed" because it only writes a proposal
+// that a human must approve before any of its tools become reachable.
 import { readFile } from "node:fs/promises";
 import { z } from "zod";
-import type { ToolDef } from "../run/loop.ts";
+import type { ToolDef } from "../run/toolDef.ts";
 import { proposeSkill } from "../skills/propose.ts";
 import { readSkillFiles } from "../skills/readFiles.ts";
 import { assertSafeSkillName } from "../skills/safeName.ts";
-import { db } from "../db/client.ts";
+import { getSkillStatus } from "../skills/status.ts";
 
 const proposeSkillSchema = z.object({
   name: z.string(),
@@ -43,11 +39,8 @@ const readSkillFilesSchema = z.object({
   name: z.string().describe("The skill's name, e.g. \"weather_lookup\"."),
 });
 
-// Lets an agent (especially in a fresh session with no memory of the original code) see an
-// existing skill's current files before proposing an update — propose_skill's `files` replaces
-// the whole set, so working from a guess instead of the real content risks silently dropping
-// files. Works for any status (proposed/approved/deactivated) — approved and deactivated share
-// one on-disk directory (see readFiles.ts), so status only decides which of the two dirs to read.
+// propose_skill replaces the whole file set, so an update starts from the skill's current files.
+// Works for any status; approved and deactivated skills share one directory.
 export const readSkillFilesTool: ToolDef = {
   name: "read_skill_files",
   description:
@@ -58,17 +51,13 @@ export const readSkillFilesTool: ToolDef = {
   execute: async (args: unknown) => {
     const { name } = readSkillFilesSchema.parse(args);
     assertSafeSkillName(name);
-    const row = db.query<{ status: string }, [string]>("SELECT status FROM skills WHERE name = ?").get(name);
-    if (!row) throw new Error(`Skill "${name}" does not exist`);
-    // Deactivated skills' files live in the same directory approved ones do (see readFiles.ts).
-    return await readSkillFiles(name, row.status === "proposed" ? "proposed" : "approved");
+    const status = getSkillStatus(name);
+    if (!status) throw new Error(`Skill "${name}" does not exist`);
+    return await readSkillFiles(name, status === "proposed" ? "proposed" : "approved");
   },
 };
 
-// Serves EXTENDING.md's live content — the one source of truth for skill authoring —
-// instead of duplicating its examples into this tool's own description, which would
-// drift out of sync the next time the spec changes. `app` (unlike `exec`) has this
-// repo on disk, so this is the only place an agent can actually reach the doc from.
+// Serves the skill-authoring spec from the repo on disk, which `app` has and `exec` does not.
 export const readSkillGuideTool: ToolDef = {
   name: "read_skill_guide",
   description: "Read the full skill-authoring spec (EXTENDING.md) — tool shape, secrets, examples.",

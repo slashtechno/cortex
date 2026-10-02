@@ -1,11 +1,7 @@
-// trust: "sandboxed", not gated — mirrors propose_skill exactly. A proposed task can't fire and
-// can't be triggered on demand (tick.ts's triggerJob checks status === 'approved') until a
-// human reviews and approves it on the Schedule page, so drafting one is as safe as drafting a
-// skill proposal. propose_job_update extends this to existing tasks, same way re-proposing an
-// existing skill name does. Approve/reject/deactivate/reactivate/permanent-delete are human-only,
-// reached through routes/scheduler.ts, never agent tools — same split as skills' approve.ts.
+// trust: "sandboxed" like propose_skill: a proposed task can't fire until a human approves it on
+// the Schedule page. Approve, reject, deactivate and delete are human-only (routes/scheduler.ts).
 import { z } from "zod";
-import type { ToolDef } from "../run/loop.ts";
+import type { ToolDef } from "../run/toolDef.ts";
 import { currentSessionId } from "../run/context.ts";
 import { getSession } from "../db/sessions.ts";
 import { proposeJob, proposeJobUpdate, listJobs } from "../scheduler/jobs.ts";

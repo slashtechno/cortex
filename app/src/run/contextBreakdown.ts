@@ -1,13 +1,18 @@
-// Per-session context-window usage breakdown, for the chat UI's context indicator. Reuses the
-// same math resolveTokenBudget()/estimateToolOverheadTokens() already compute to decide when to
-// auto-compact (see messages.ts) — this module doesn't introduce a second way to size a prompt,
-// it just exposes the existing one, split by category, to the browser.
+// Per-session context-window usage for the chat UI's indicator, split by category using the same
+// estimates the run loop uses to decide when to compact.
 import { getSession } from "../db/sessions.ts";
 import { getSnapshot } from "../db/events.ts";
 import { getModelCapabilities } from "../models/discovery.ts";
 import { loadConfig } from "../config/load.ts";
 import { describeAllTools, type ToolDescription } from "../tools/index.ts";
-import { buildMessages, estimateTokens, estimateToolTokens, estimateSystemPromptTokens, reserveTokensFor } from "./messages.ts";
+import { buildMessages, CONTENT_EVENT_TYPES } from "./messages.ts";
+import {
+  DEFAULT_MAX_TOKENS,
+  estimateSystemPromptTokens,
+  estimateTokens,
+  estimateToolTokens,
+  reserveTokensFor,
+} from "./tokenBudget.ts";
 import { buildSystemPrompt } from "./systemPrompt.ts";
 
 export interface ContextCategory {
@@ -23,16 +28,12 @@ export interface ContextBreakdown {
   contextLength: number | null;
   reserveTokens: number;
   usedTokens: number;
-  // true when usedTokens (and messages.tokens) came from the provider's own reported usage on
-  // the last turn (assistant.message's usage field) rather than the char/4 estimate — the same
-  // distinction messages.ts draws between a real number and a fallback guess.
+  // True when usedTokens came from the provider's reported usage on the last turn, not the char/4 estimate.
   usedIsActual: boolean;
   freeTokens: number | null;
   messages: ContextCategory;
   tools: ContextCategory;
   toolsByCategory: ContextCategory[];
-  // run/systemPrompt.ts's assembled prompt — same budget line item resolveTokenBudget subtracts
-  // in messages.ts, surfaced here so a large Memory file's cost is visible, not just accounted for.
   system: ContextCategory;
 }
 
@@ -45,7 +46,8 @@ function toolCategory(t: ToolDescription): { key: string; label: string } {
 export async function computeContextBreakdown(sessionId: string): Promise<ContextBreakdown> {
   const session = getSession(sessionId);
   if (!session) throw new Error(`Unknown session ${sessionId}`);
-  const { providerId, modelId } = { providerId: session.provider, modelId: session.model };
+  const providerId = session.provider;
+  const modelId = session.model;
 
   const [{ contextLength }, cfg, allTools, systemPrompt] = await Promise.all([
     getModelCapabilities(providerId, modelId),
@@ -53,7 +55,7 @@ export async function computeContextBreakdown(sessionId: string): Promise<Contex
     describeAllTools(),
     buildSystemPrompt(sessionId),
   ]);
-  const maxTokens = cfg.model?.max_tokens ?? 4096;
+  const maxTokens = cfg.model?.max_tokens ?? DEFAULT_MAX_TOKENS;
   const reserveTokens = contextLength !== null ? reserveTokensFor(contextLength, maxTokens, cfg.agent?.compact_at) : 0;
   const systemPromptTokens = estimateSystemPromptTokens(systemPrompt);
 
@@ -75,30 +77,24 @@ export async function computeContextBreakdown(sessionId: string): Promise<Contex
   }
   const toolsByCategory = [...byCategory.values()].sort((a, b) => b.tokens - a.tokens);
 
-  // Prefer the last turn's REAL provider-reported usage over an estimate — it's the actual
-  // number of input tokens that request contained, not a guess. Falls back to estimating the
-  // full rebuilt history (same buildMessages() the run loop itself sends) when no assistant turn
-  // has landed yet, or the provider didn't report usage for it.
-  const lastUsage = getSnapshot(sessionId)
-    .filter((e) => e.payload.type === "assistant.message")
-    .at(-1)?.payload as { type: "assistant.message"; usage?: { inputTokens?: number } } | undefined;
+  // Prefer the provider's reported input tokens from the last turn over an estimate.
+  const events = getSnapshot(sessionId);
+  const lastUsage = events.findLast((e) => e.payload.type === "assistant.message")?.payload as
+    | { type: "assistant.message"; usage?: { inputTokens?: number } }
+    | undefined;
+  const compactedThrough = events.findLast((e) => e.payload.type === "history.compacted")?.payload;
+  const afterSeq = compactedThrough?.type === "history.compacted" ? compactedThrough.throughSeq : 0;
+  const messagesCount = events.filter((e) => e.seq > afterSeq && CONTENT_EVENT_TYPES.has(e.payload.type)).length;
 
   let messagesTokens: number;
-  let messagesCount: number;
   let usedIsActual: boolean;
   if (lastUsage?.usage?.inputTokens !== undefined) {
-    // The real total includes tools + system prompt + history together; back out the tool and
-    // system-prompt estimates already computed above to get history's own share, rather than
-    // double-estimating it too.
+    // The reported total includes tools and system prompt; back out their estimates to get history's share.
     messagesTokens = Math.max(lastUsage.usage.inputTokens - toolsTokens - systemPromptTokens, 0);
-    messagesCount = getSnapshot(sessionId).filter((e) =>
-      ["user.message", "assistant.message", "tool.call", "tool.result"].includes(e.payload.type)
-    ).length;
     usedIsActual = true;
   } else {
-    const rebuilt = await buildMessages(sessionId, providerId, modelId, [], false);
+    const rebuilt = await buildMessages(sessionId, providerId, modelId, { checkBudget: false });
     messagesTokens = rebuilt.reduce((sum, m) => sum + estimateTokens(m), 0);
-    messagesCount = rebuilt.length;
     usedIsActual = false;
   }
 

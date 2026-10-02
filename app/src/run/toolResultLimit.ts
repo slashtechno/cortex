@@ -1,26 +1,55 @@
-// Caps what a single tool result contributes to model context. Every tool result is re-sent on
-// every later turn of the run, so one oversized result (a raw HTML page, a long shell log) costs
-// its size times the number of turns that follow — the dominant context cost in long runs. Over
-// the cap, each oversized string inside the result is cut to head+tail, and the full text is
-// written to the workspace (reachable by workspace_read's offset/limit and workspace_exec's grep)
-// so nothing is lost, just moved out of the per-turn replay. Applied in loop.ts before the
-// tool.result event is appended, so the durable event is the small version too.
-import { mkdir, writeFile } from "node:fs/promises";
-import { dirname, posix } from "node:path";
-import { resolveInWorkspace } from "../tools/workspace.ts";
+// Caps what one tool result adds to model context. Every result is re-sent on every later turn, so
+// an oversized one (raw HTML, a long shell log) costs its size times the turns that follow. Over the
+// cap, each oversized string is cut to head+tail and the full text is written to the workspace, where
+// workspace_read (offset/limit) and workspace_exec (grep) can reach it. Applied before the tool.result
+// event is appended, so the durable event is the small version too.
+import { mkdir, readdir, rm, rmdir, stat, writeFile } from "node:fs/promises";
+import { dirname, join, posix } from "node:path";
+import { resolveInWorkspace, WORKSPACE_PATH } from "../sessionData/workspacePaths.ts";
 import { scrubText } from "../security/scrubSecrets.ts";
 
 export const DEFAULT_MAX_TOOL_RESULT_CHARS = 24_000;
-// Head keeps whatever a result opens with (status lines, the first rows); the larger tail keeps
-// how it ended (an error, a final total), which is the part a shell log is usually read for.
+// Head keeps how a result opens (status lines, first rows); the larger tail keeps how it ended (an error, a total).
 const HEAD_FRACTION = 0.3;
-// Workspace is shared scratch — one subdirectory keeps spilled outputs from mixing with files
-// the model deliberately created there.
 export const SPILL_DIR = ".tool-output";
+const SPILL_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
 
-export function spillPath(callId: string, field?: string): string {
-  const safeId = callId.replace(/[^A-Za-z0-9_.-]/g, "_");
-  return posix.join(SPILL_DIR, field ? `${safeId}.${field}.txt` : `${safeId}.txt`);
+const safeSegment = (s: string) => s.replace(/[^A-Za-z0-9_.-]/g, "_");
+
+// Spill files are per session: provider call ids repeat across sessions in the shared workspace.
+export function spillPath(sessionId: string, callId: string, field?: string): string {
+  const id = safeSegment(callId);
+  return posix.join(SPILL_DIR, safeSegment(sessionId), field ? `${id}.${safeSegment(field)}.txt` : `${id}.txt`);
+}
+
+const SWEEP_INTERVAL_MS = 24 * 60 * 60 * 1000;
+let lastSweepAt = 0;
+
+// Removes spill files past retention. The sandbox can plant symlinks in the workspace, so only
+// real directories and real files are touched; anything else (a symlink, a stray file) is skipped.
+export async function sweepSpills(
+  maxAgeMs: number = SPILL_RETENTION_MS,
+  now = Date.now(),
+  root = join(WORKSPACE_PATH, SPILL_DIR)
+): Promise<void> {
+  const sessions = await readdir(root, { withFileTypes: true }).catch(() => []);
+  for (const session of sessions) {
+    if (!session.isDirectory()) continue;
+    const dir = join(root, session.name);
+    const files = await readdir(dir, { withFileTypes: true }).catch(() => null);
+    if (!files) continue;
+    let remaining = 0;
+    for (const file of files) {
+      if (!file.isFile()) {
+        remaining++;
+        continue;
+      }
+      const info = await stat(join(dir, file.name)).catch(() => null);
+      if (info && now - info.mtimeMs > maxAgeMs) await rm(join(dir, file.name), { force: true });
+      else remaining++;
+    }
+    if (remaining === 0) await rmdir(dir).catch(() => {});
+  }
 }
 
 function truncateNotice(omitted: number, totalChars: number, totalLines: number, path: string): string {
@@ -40,32 +69,35 @@ function cutHeadTail(text: string, keepChars: number, path: string): string {
 }
 
 async function spill(path: string, text: string): Promise<void> {
-  const full = resolveInWorkspace(path);
+  const full = await resolveInWorkspace(path);
+  if (Date.now() - lastSweepAt > SWEEP_INTERVAL_MS) {
+    lastSweepAt = Date.now();
+    // Resolved through the confined path so a planted symlink at .tool-output is never walked.
+    void resolveInWorkspace(SPILL_DIR)
+      .then((root) => sweepSpills(SPILL_RETENTION_MS, Date.now(), root))
+      .catch((err) => console.error("Failed to sweep old tool-output spill files:", err));
+  }
   await mkdir(dirname(full), { recursive: true });
-  // The workspace is readable from the agent's shell, so the same vault-value scrub appendEvent
-  // applies to durable payloads has to apply here — a spilled file must never hold what the event
-  // log would have redacted.
+  // The agent's shell can read the workspace, so spilled text gets the same vault scrub as durable events.
   await writeFile(full, scrubText(text).text, "utf-8");
 }
 
 type StringSlot = { get: () => string; set: (v: string) => void; name: string };
 
-// Every string leaf in the result, deepest-first so that a field name stays meaningful in the
-// spill filename ("body", "stdout", "snapshot") when there's one obvious payload.
-function collectStringSlots(value: unknown, name: string, out: StringSlot[], depth = 0): void {
+// Every string leaf in the result, named by its full path ("a.text", "rows.0.body") so two
+// oversized fields never share a spill file.
+function collectStringSlots(value: unknown, path: string, out: StringSlot[], depth = 0): void {
   if (depth > 6) return;
-  if (Array.isArray(value)) {
-    value.forEach((v, i) => {
-      if (typeof v === "string") out.push({ name: `${name}${i}`, get: () => value[i] as string, set: (s) => { value[i] = s; } });
-      else collectStringSlots(v, `${name}${i}`, out, depth + 1);
-    });
-  } else if (value && typeof value === "object") {
-    const obj = value as Record<string, unknown>;
-    for (const key of Object.keys(obj)) {
-      const v = obj[key];
-      if (typeof v === "string") out.push({ name: key, get: () => obj[key] as string, set: (s) => { obj[key] = s; } });
-      else collectStringSlots(v, key, out, depth + 1);
-    }
+  const containers: [string, unknown][] = Array.isArray(value)
+    ? value.map((v, i) => [String(i), v])
+    : value && typeof value === "object"
+      ? Object.entries(value)
+      : [];
+  for (const [key, v] of containers) {
+    const name = path ? `${path}.${key}` : key;
+    const parent = value as Record<string, unknown>;
+    if (typeof v === "string") out.push({ name, get: () => parent[key] as string, set: (s) => { parent[key] = s; } });
+    else collectStringSlots(v, name, out, depth + 1);
   }
 }
 
@@ -73,6 +105,7 @@ function collectStringSlots(value: unknown, name: string, out: StringSlot[], dep
 // strings cut and spilled. A result whose size comes from many small values rather than a few big
 // strings is spilled whole as JSON instead.
 export async function limitToolResult(
+  sessionId: string,
   callId: string,
   result: unknown,
   maxChars: number = DEFAULT_MAX_TOOL_RESULT_CHARS
@@ -81,7 +114,7 @@ export async function limitToolResult(
   if (serialized === undefined || serialized.length <= maxChars) return result;
 
   if (typeof result === "string") {
-    const path = spillPath(callId);
+    const path = spillPath(sessionId, callId);
     await spill(path, result);
     return cutHeadTail(result, maxChars, path);
   }
@@ -91,6 +124,7 @@ export async function limitToolResult(
   collectStringSlots(copy, "", slots);
   slots.sort((a, b) => b.get().length - a.get().length);
 
+  const usedPaths = new Set<string>();
   let excess = serialized.length - maxChars;
   for (const slot of slots) {
     if (excess <= 0) break;
@@ -99,7 +133,10 @@ export async function limitToolResult(
     if (text.length < 1_000) break;
     // Remove exactly the excess (plus room for the notice), never more than needed.
     const keep = Math.max(500, text.length - excess - 400);
-    const path = spillPath(callId, slot.name || undefined);
+    let path = spillPath(sessionId, callId, slot.name);
+    // Sanitizing a field name can map two different names to one file.
+    for (let n = 2; usedPaths.has(path); n++) path = spillPath(sessionId, callId, `${slot.name}-${n}`);
+    usedPaths.add(path);
     await spill(path, text);
     const cut = cutHeadTail(text, keep, path);
     slot.set(cut);
@@ -107,8 +144,8 @@ export async function limitToolResult(
   }
   if (excess <= 0) return copy;
 
-  // Oversize spread across many values: spill the whole JSON and hand back a preview.
-  const path = spillPath(callId);
+  // Oversize spread across many values: spill the whole JSON and return a preview.
+  const path = spillPath(sessionId, callId);
   await spill(path, serialized);
   return { truncated: true, preview: cutHeadTail(serialized, maxChars, path), path };
 }

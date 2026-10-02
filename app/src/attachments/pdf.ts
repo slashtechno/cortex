@@ -1,11 +1,9 @@
-// Runs pdftotext in exec (the only container with poppler-utils) against a temporary copy of
-// the uploaded PDF, since uploads live in the app-only session data dir, not the exec-shared
-// workspace. The copy is removed once extraction finishes — leaving it behind would make an
-// upload agent-exec-reachable just because someone attached a PDF.
+// Runs pdftotext in exec (the only container with poppler-utils) on a temporary workspace copy of
+// the upload, removed afterwards so the upload does not stay reachable by the agent's shell.
 import { randomUUID } from "node:crypto";
 import { exportToWorkspace } from "../sessionData/store.ts";
 import { runInExec } from "../execRpc/client.ts";
-import { WORKSPACE_PATH } from "../tools/workspace.ts";
+import { WORKSPACE_PATH } from "../sessionData/workspacePaths.ts";
 
 const TMP_DIR = ".attachment-pdf-tmp";
 
@@ -36,6 +34,6 @@ export async function extractPdfText(sessionId: string, relPath: string): Promis
 
 async function runShellCleanup(sessionId: string, tmpRelPath: string): Promise<void> {
   for await (const _ of runInExec(sessionId, ["rm", "-f", `/workspace/${tmpRelPath}`])) {
-    // drain to completion; failure to clean up a temp file isn't fatal
+    // Drained to completion; a failed cleanup of a temp file is not fatal.
   }
 }

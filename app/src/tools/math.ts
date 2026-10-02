@@ -2,7 +2,7 @@
 // Pure computation with no I/O or side effects, so it's trust: "sandboxed" (safe/always-on).
 import { z } from "zod";
 import { ComputeEngine } from "@cortex-js/compute-engine";
-import type { ToolDef } from "../run/loop.ts";
+import type { ToolDef } from "../run/toolDef.ts";
 
 // One shared engine: parse/evaluate/solve are all synchronous, so calls never
 // interleave mid-computation even under concurrent tool calls.

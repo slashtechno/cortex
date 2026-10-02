@@ -1,14 +1,11 @@
-// Same tool names drive either an isolated throwaway Chromium (default) or, if the session's
-// real-browser toggle is on, the user's own logged-in browser over CDP (permissions/tiers.ts).
-// The isolated browser has no login state and is disposable, so it's trust: "sandboxed" by
-// default; dynamicTrust escalates to "egress" (classified per call) only while the real, logged-
-// in browser is active — the risk is the identity/consequence of driving the user's own session,
-// not "using a browser" per se.
+// The same tools drive an isolated throwaway Chromium (sandboxed: no login state) or, when the
+// session's real-browser toggle is on, the user's own browser over CDP. Trust becomes "egress"
+// (classified per call) only while the real, logged-in browser is active.
 import { z } from "zod";
 import { randomUUID } from "node:crypto";
-import type { ToolDef } from "../run/loop.ts";
+import type { ToolDef } from "../run/toolDef.ts";
 import { currentSessionId } from "../run/context.ts";
-import { browserModeFor, isRealBrowserActive } from "../permissions/tiers.ts";
+import { browserModeFor, isRealBrowserActive } from "../browser/mode.ts";
 import * as agentBrowser from "../browser/agentBrowser.ts";
 import { writeSessionFile } from "../sessionData/store.ts";
 import { compactSnapshot } from "../browser/snapshotCompact.ts";
@@ -21,68 +18,64 @@ async function trustForRealBrowser(sessionId: string) {
   return isRealBrowserActive(sessionId) ? ("egress" as const) : ("sandboxed" as const);
 }
 
+const browserTool = (def: Omit<ToolDef, "trust" | "dynamicTrust">): ToolDef => ({
+  ...def,
+  trust: "sandboxed",
+  dynamicTrust: trustForRealBrowser,
+});
+
 const openSchema = z.object({ url: z.string() });
 const clickSchema = z.object({ selector: z.string() });
 const fillSchema = z.object({ selector: z.string(), text: z.string() });
 const takeoverSchema = z.object({ reason: z.string() });
 
 export const browserTools: ToolDef[] = [
-  {
+  browserTool({
     name: "browser_open",
     description:
       "Navigate to a URL. Uses this session's own isolated browser by default (no login state), or your real " +
       "logged-in browser if real-browser mode is enabled. Args: url (string).",
     inputSchema: openSchema,
-    trust: "sandboxed",
-    dynamicTrust: trustForRealBrowser,
     execute: async (args: unknown) => {
       const { url } = openSchema.parse(args);
       await agentBrowser.openUrl(currentSessionId(), currentMode(), url);
       return { status: "ok", url };
     },
-  },
-  {
+  }),
+  browserTool({
     name: "browser_read",
     description: "Read an accessibility-tree snapshot of the current page (what's visible, with selectors/refs to act on).",
     inputSchema: z.object({}),
-    trust: "sandboxed",
-    dynamicTrust: trustForRealBrowser,
     execute: async () => {
       return { snapshot: compactSnapshot(await agentBrowser.snapshot(currentSessionId(), currentMode())) };
     },
-  },
-  {
+  }),
+  browserTool({
     name: "browser_click",
     description: "Click an element by CSS selector, XPath, or an @eN ref from browser_read. Args: selector (string).",
     inputSchema: clickSchema,
-    trust: "sandboxed",
-    dynamicTrust: trustForRealBrowser,
     execute: async (args: unknown) => {
       const { selector } = clickSchema.parse(args);
       await agentBrowser.click(currentSessionId(), currentMode(), selector);
       return { status: "ok" };
     },
-  },
-  {
+  }),
+  browserTool({
     name: "browser_fill",
     description: "Clear and fill an input by CSS selector, XPath, or ref. Args: selector (string), text (string).",
     inputSchema: fillSchema,
-    trust: "sandboxed",
-    dynamicTrust: trustForRealBrowser,
     execute: async (args: unknown) => {
       const { selector, text } = fillSchema.parse(args);
       await agentBrowser.fill(currentSessionId(), currentMode(), selector, text);
       return { status: "ok" };
     },
-  },
-  {
+  }),
+  browserTool({
     name: "browser_screenshot",
     description:
       "Screenshot the current page. Without vision support, use browser_read for page text " +
       "instead, or browser_request_takeover if a human needs to look.",
     inputSchema: z.object({}),
-    trust: "sandboxed",
-    dynamicTrust: trustForRealBrowser,
     execute: async () => {
       const sessionId = currentSessionId();
       const png = await agentBrowser.screenshotPng(sessionId, currentMode());
@@ -90,7 +83,7 @@ export const browserTools: ToolDef[] = [
       await writeSessionFile(sessionId, relPath, Buffer.from(png));
       return { mimeType: "image/png", relPath };
     },
-  },
+  }),
   {
     name: "browser_request_takeover",
     description:

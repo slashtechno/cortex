@@ -1,9 +1,9 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
-import type { ToolDef } from "../run/loop.ts";
-import { db } from "../db/client.ts";
+import type { ToolDef } from "../run/toolDef.ts";
 import { assertSafeSkillName } from "../skills/safeName.ts";
+import { requireSkillStatus } from "../skills/status.ts";
 import { dataPath } from "../config/paths.ts";
 
 const ACTIVE_DIR = dataPath("CORTEX_SKILLS_ACTIVE_DIR", "skills");
@@ -12,10 +12,8 @@ const readSkillNotesSchema = z.object({
   name: z.string().describe("The skill's name, e.g. \"morning_summary\"."),
 });
 
-// The "activation" half of a skill's progressive disclosure: each tool's
-// description (always in context) is the "discovery" half, and registry.ts's
-// loadSkill() appends a pointer to this tool onto that description whenever
-// the skill has a SKILL.md, so the agent knows to call it for more.
+// Reads a skill's SKILL.md on demand; skills/registry.ts's loadSkill() adds a pointer to this tool
+// onto the descriptions of a skill's tools.
 export const readSkillNotesTool: ToolDef = {
   name: "read_skill_notes",
   description:
@@ -26,8 +24,7 @@ export const readSkillNotesTool: ToolDef = {
   execute: async (args: unknown) => {
     const { name } = readSkillNotesSchema.parse(args);
     assertSafeSkillName(name);
-    const row = db.query("SELECT 1 FROM skills WHERE name = ? AND status = 'approved'").get(name);
-    if (!row) throw new Error(`Skill "${name}" is not approved`);
+    requireSkillStatus(name, "approved");
     try {
       return await readFile(join(ACTIVE_DIR, name, "SKILL.md"), "utf8");
     } catch (err) {

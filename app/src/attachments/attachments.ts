@@ -1,17 +1,14 @@
-// Chat message attachments — upload, classify, and inline into the triggering user message.
+// Chat attachments: upload, classify, and inline into the user message.
 //
-// Uploads land in the session's app-only data dir, under uploads/ — NOT the workspace volume
-// shared with exec. A human-uploaded file shouldn't be silently exec-reachable just because
-// it was attached; the agent must explicitly session_files_export it to compute on it.
-//
-// Pending attachments (uploaded, not yet sent) live in an in-memory map, not on disk — same
-// durability as an unsent draft in any chat app; losing them on restart is an acceptable trade.
+// Uploads go to the session's app-only data dir, not the workspace shared with exec, so the agent
+// must session_files_export a file before computing on it. Pending (not yet sent) attachments
+// live in memory and are lost on restart, like an unsent draft.
 import { mkdir, readFile, writeFile, unlink } from "node:fs/promises";
 import { dirname, extname, basename } from "node:path";
 import { randomUUID } from "node:crypto";
 import type { AttachmentKind, AttachmentMeta } from "@cortex/shared";
 import { extractPdfText } from "./pdf.ts";
-import { resolveInSessionDir } from "../sessionData/store.ts";
+import { confineInSessionDir, sessionDir } from "../sessionData/store.ts";
 
 const UPLOADS_DIR = "uploads";
 
@@ -38,9 +35,8 @@ export function classify(filename: string): AttachmentKind {
   return "other";
 }
 
-// For serving a file's bytes back. text/pdf/other always get an inert type regardless of
-// extension — the browser must never sniff an uploaded file's bytes and render it as HTML,
-// or an uploaded .html "text file" becomes stored XSS the moment its raw URL is opened.
+// Content type for serving a file back. Non-images always get an inert type so an uploaded .html
+// is never rendered (stored XSS).
 export function mimeTypeFor(filename: string, kind: AttachmentKind): string {
   if (kind === "image") {
     return IMAGE_EXT_MIME[extname(filename).toLowerCase()] ?? "application/octet-stream";
@@ -50,7 +46,7 @@ export function mimeTypeFor(filename: string, kind: AttachmentKind): string {
   return "application/octet-stream";
 }
 
-// filename is attacker-controlled — strip any path components then whitelist characters.
+// The filename is attacker-controlled: drop path components, then whitelist characters.
 export function safeFilename(filename: string): string {
   const name = basename(filename).replace(/[^A-Za-z0-9._-]/g, "_") || "file";
   return name.slice(0, 200);
@@ -73,9 +69,10 @@ export async function saveUpload(
   }
   const safe = safeFilename(filename);
   const id = randomUUID().slice(0, 8);
-  // Relative to this session's own data dir — the directory itself scopes this to sessionId.
   const relPath = `${UPLOADS_DIR}/${id}_${safe}`;
-  const absPath = resolveInSessionDir(sessionId, relPath);
+  // The confinement check needs the session dir to exist.
+  await mkdir(sessionDir(sessionId), { recursive: true });
+  const absPath = await confineInSessionDir(sessionId, relPath);
 
   await mkdir(dirname(absPath), { recursive: true });
   await writeFile(absPath, data);
@@ -91,18 +88,16 @@ export function listPending(sessionId: string): PendingAttachment[] {
   return pending.get(sessionId) ?? [];
 }
 
-// Drops a not-yet-sent attachment and deletes its file — no reason to leave
-// an orphan on disk for something explicitly un-attached before sending.
+// Drops a not-yet-sent attachment and deletes its file.
 export async function removePending(sessionId: string, attachmentId: string): Promise<void> {
   const list = pending.get(sessionId) ?? [];
   const match = list.find((m) => m.id === attachmentId);
   if (!match) return;
   pending.set(sessionId, list.filter((m) => m.id !== attachmentId));
-  await unlink(resolveInSessionDir(sessionId, match.relPath)).catch(() => {});
+  await unlink(await confineInSessionDir(sessionId, match.relPath)).catch(() => {});
 }
 
-// Takes and clears the pending list — called once per send so an attachment
-// is only ever sent with the message it was attached to.
+// Takes and clears the pending list, so an attachment is sent only with its own message.
 export function popPending(sessionId: string): PendingAttachment[] {
   const list = pending.get(sessionId) ?? [];
   pending.delete(sessionId);
@@ -116,8 +111,7 @@ export type MessageContent =
       | { type: "image"; image: string; mediaType: string }
     >;
 
-// A plain string when there's no attachment, or a content-parts array otherwise. Runs the
-// same way in every mode tier since this is content the human attached, not an agent tool call.
+// A plain string without attachments, a content-parts array otherwise.
 export async function buildMessageContent(
   sessionId: string,
   text: string,
@@ -130,20 +124,17 @@ export async function buildMessageContent(
   if (text) blocks.push({ type: "text", text });
 
   for (const a of attachments) {
-    const absPath = resolveInSessionDir(sessionId, a.relPath);
     if (a.kind === "image") {
       if (vision) {
-        const mediaType = IMAGE_EXT_MIME[extname(a.filename).toLowerCase()] ?? "application/octet-stream";
+        const mediaType = mimeTypeFor(a.filename, "image");
         try {
-          const bytes = await readFile(absPath);
+          const bytes = await readFile(await confineInSessionDir(sessionId, a.relPath));
           blocks.push({ type: "image", image: bytes.toString("base64"), mediaType });
         } catch {
           blocks.push({ type: "text", text: `[Attached image '${a.filename}' could not be read — it may have been removed from the workspace.]` });
         }
       } else {
-        // Defense in depth — the composer already disables image attach for
-        // non-vision models, but a paste/drag-drop can bypass a client-side
-        // check, and the model may have changed since this was sent.
+        // The model may have changed since the image was attached.
         blocks.push({
           type: "text",
           text: `[Attached image '${a.filename}' could not be shown — the current model doesn't support vision. It's saved in the session's files at ${a.relPath} if you need to process it as a file instead.]`,
@@ -156,7 +147,7 @@ export async function buildMessageContent(
       blocks.push({ type: "text", text: `[Contents of ${a.filename}]\n${extracted.slice(0, MAX_INLINE_CHARS)}` });
     } else if (a.kind === "text") {
       try {
-        const content = await readFile(absPath, "utf-8");
+        const content = await readFile(await confineInSessionDir(sessionId, a.relPath), "utf-8");
         blocks.push({ type: "text", text: `[Contents of ${a.filename}]\n${content.slice(0, MAX_INLINE_CHARS)}` });
       } catch {
         blocks.push({ type: "text", text: `[Attached file '${a.filename}' could not be read — it may have been removed from the workspace.]` });

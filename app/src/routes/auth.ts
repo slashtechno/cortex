@@ -9,17 +9,16 @@ import {
   pendingGeneratedPassword,
 } from "../auth/password.ts";
 import * as totp from "../auth/totp.ts";
-import { clientIp, cookieOptions, requireAuth, SESSION_COOKIE, TRUST_COOKIE } from "../auth/middleware.ts";
+import { clientIp, cookieOptions, SESSION_COOKIE, TRUST_COOKIE } from "../auth/middleware.ts";
 import { clearFailedAttempts, rateLimited, recordFailedAttempt } from "../auth/rateLimit.ts";
 import { createToken, revokeToken, sweepExpiredTokens, verifyToken } from "../auth/tokens.ts";
-import { jsonBody } from "./validate.ts";
+import { jsonBody, badRequest } from "./validate.ts";
 
 const changePasswordSchema = z.object({ currentPassword: z.string().optional(), newPassword: z.string().optional() });
 const loginSchema = z.object({ password: z.string().optional(), code: z.string().optional(), remember: z.boolean().optional() });
 const totpPasswordSchema = z.object({ password: z.string().optional() });
 const totpCodeSchema = z.object({ code: z.string().optional() });
 
-// Runs once at boot from index.ts, not per-request.
 export async function bootstrapAuth() {
   const explicit = process.env.CORTEX_PASSWORD_OVERRIDE;
   const { password, wasGenerated } = await initAuth(explicit);
@@ -29,29 +28,22 @@ export async function bootstrapAuth() {
   sweepExpiredTokens();
 }
 
-// Chained (not `x.get(...)` statements) — Hono's RPC client only infers
-// types for routes registered in one continuous expression like this.
-export const authRoutes = new Hono()
+// Cookie lifetime follows the token's own expiry so the two cannot drift apart.
+function cookieFor(token: { expiresAt: string }) {
+  return cookieOptions(Math.max(0, Math.floor((new Date(token.expiresAt).getTime() - Date.now()) / 1000)));
+}
+
+// Reachable without a session cookie; index.ts mounts this before the auth middleware.
+export const publicAuthRoutes = new Hono()
   .get("/auth/status", async (c) => {
     const totpEnabled = await totp.isEnabled();
     const generatedPassword = await pendingGeneratedPassword();
     return c.json({
       totpEnabled,
       generatedPassword: generatedPassword ?? null,
-      // Surfaced so Settings can warn: a change here gets silently overwritten on the next
-      // boot if this env var is still set.
+      // Settings warns on this: the env var overwrites a changed password on the next boot.
       passwordOverrideActive: !!process.env.CORTEX_PASSWORD_OVERRIDE,
     });
-  })
-  .post("/auth/password", requireAuth, jsonBody(changePasswordSchema), async (c) => {
-    const { currentPassword, newPassword } = c.req.valid("json");
-    if (!currentPassword || !newPassword) return c.json({ error: "currentPassword and newPassword are required" }, 400);
-    try {
-      await changePassword(currentPassword, newPassword);
-      return c.json({ ok: true });
-    } catch (err) {
-      return c.json({ error: err instanceof Error ? err.message : String(err) }, 400);
-    }
   })
   .post("/auth/login", jsonBody(loginSchema), async (c) => {
     const ip = clientIp(c);
@@ -80,7 +72,7 @@ export const authRoutes = new Hono()
         }
         if (body.remember) {
           const trust = await createToken("trust");
-          setCookie(c, TRUST_COOKIE, trust.token, cookieOptions(30 * 24 * 60 * 60));
+          setCookie(c, TRUST_COOKIE, trust.token, cookieFor(trust));
         }
       }
     }
@@ -89,19 +81,31 @@ export const authRoutes = new Hono()
     await clearGeneratedPasswordDisplay();
 
     const session = await createToken("session");
-    setCookie(c, SESSION_COOKIE, session.token, cookieOptions(24 * 60 * 60));
+    setCookie(c, SESSION_COOKIE, session.token, cookieFor(session));
     return c.json({ ok: true });
+  });
+
+// Everything here sits behind the auth middleware that index.ts mounts ahead of it.
+export const authedAuthRoutes = new Hono()
+  .post("/auth/password", jsonBody(changePasswordSchema), async (c) => {
+    const { currentPassword, newPassword } = c.req.valid("json");
+    if (!currentPassword || !newPassword) return c.json({ error: "currentPassword and newPassword are required" }, 400);
+    try {
+      await changePassword(currentPassword, newPassword);
+      return c.json({ ok: true });
+    } catch (err) {
+      return badRequest(c, err);
+    }
   })
-  .post("/auth/logout", requireAuth, async (c) => {
+  .post("/auth/logout", async (c) => {
     revokeToken(getCookie(c, SESSION_COOKIE));
     deleteCookie(c, SESSION_COOKIE, { path: "/" });
     return c.json({ ok: true });
   })
-  .get("/auth/session", requireAuth, (c) => c.json({ ok: true }))
-  .get("/auth/totp/status", requireAuth, async (c) => c.json(await totp.status()))
-  // Re-verifies the password when TOTP is already enabled (a re-roll must
-  // prove the caller still knows the password, not just hold a live cookie).
-  .post("/auth/totp/setup", requireAuth, jsonBody(totpPasswordSchema), async (c) => {
+  .get("/auth/session", (c) => c.json({ ok: true }))
+  .get("/auth/totp/status", async (c) => c.json(await totp.status()))
+  // Re-rolling an enabled TOTP re-verifies the password, not just the cookie.
+  .post("/auth/totp/setup", jsonBody(totpPasswordSchema), async (c) => {
     const { password } = c.req.valid("json");
     const alreadyEnabled = await totp.isEnabled();
     if (alreadyEnabled && !(password && (await verifyPassword(password)))) {
@@ -111,13 +115,13 @@ export const authRoutes = new Hono()
     if (!secret) return c.json({ error: "could not start TOTP setup" }, 409);
     return c.json({ secret, uri: totp.provisioningUri(secret) });
   })
-  .post("/auth/totp/confirm", requireAuth, jsonBody(totpCodeSchema), async (c) => {
+  .post("/auth/totp/confirm", jsonBody(totpCodeSchema), async (c) => {
     const { code } = c.req.valid("json");
     const codes = code ? await totp.confirm(code) : undefined;
     if (!codes) return c.json({ error: "invalid code" }, 401);
     return c.json({ recoveryCodes: codes });
   })
-  .post("/auth/totp/disable", requireAuth, jsonBody(totpPasswordSchema), async (c) => {
+  .post("/auth/totp/disable", jsonBody(totpPasswordSchema), async (c) => {
     const { password } = c.req.valid("json");
     if (!password || !(await verifyPassword(password))) {
       return c.json({ error: "invalid password" }, 401);

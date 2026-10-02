@@ -1,13 +1,9 @@
-// streamText() previously ran with no system prompt at all — no name, no user, no standing
-// instructions, no memory — the largest "tool, not colleague" gap in the product. Landing
-// deliberately between OpenClaw's ~64KB always-on prompt and Cortex's old zero bytes: small,
-// stable, plain prose, shown verbatim in Settings. Rebuilt fresh on every call
-// (see run/loop.ts) rather than cached across turns, since the connected-services list and
-// Memory's content can both change mid-conversation.
+// The one system prompt: small, stable prose shown verbatim in Settings. Rebuilt on every call
+// (see run/loop.ts), never cached, since connected services and Memory can change mid-conversation.
 import { loadConfig } from "../config/load.ts";
 import { listMcpServers } from "../mcp/registry.ts";
 import { listProviders } from "../models/registry.ts";
-import { browserModeFor } from "../permissions/tiers.ts";
+import { browserModeFor } from "../browser/mode.ts";
 import { readMemory } from "../memory/memory.ts";
 
 export async function buildSystemPrompt(sessionId: string): Promise<string> {
@@ -34,9 +30,8 @@ export async function buildSystemPrompt(sessionId: string): Promise<string> {
     parts.push(`You're talking with the person who owns this instance — ${facts}.`);
   }
 
-  // Verbatim from permissions/tiers.ts's own three-tier comment (CLAUDE.md gotcha: re-derive
-  // this from there, don't paraphrase from memory) — the point is the model stops over-asking
-  // for things it's already allowed to do without a human in the loop.
+  // Taken from permissions/tiers.ts's three-tier comment; keep it in sync. It stops the model asking
+  // permission for things it may do unattended.
   parts.push(
     "Three trust tiers govern what needs your approval and what doesn't. Sandboxed actions stay " +
       "entirely inside this session's own disposable sandbox, or app-local session-scoped " +

@@ -1,14 +1,9 @@
-// session_files_* — CRUD on THIS session's own app-only data dir (sessionData/store.ts),
-// plus two bridge tools into the exec-shared workspace. Deliberately not named workspace_*:
-// persistent user-visible files here vs. an ephemeral code-execution sandbox there are
-// different things, and confusing them either leaks an upload into exec unintentionally or
-// expects a file written here to be runnable without an explicit export/import.
-//
-// render_artifact (artifacts.ts) is the third surface: a one-off inline preview that never
-// touches this directory. session_files_write's display:true is the file-backed equivalent.
+// session_files_* act on THIS session's app-only data dir (sessionData/store.ts), which exec never
+// sees; export/import copy files to and from the exec-shared workspace explicitly. render_artifact
+// (artifacts.ts) is the no-file preview; session_files_write's display:true is the file-backed one.
 import { z } from "zod";
 import { extname, basename } from "node:path";
-import type { ToolDef } from "../run/loop.ts";
+import type { ToolDef } from "../run/toolDef.ts";
 import { currentSessionId } from "../run/context.ts";
 import { appendEvent } from "../db/events.ts";
 import type { ArtifactKind } from "@cortex/shared";
@@ -20,10 +15,9 @@ import {
   exportToWorkspace,
   importFromWorkspace,
 } from "../sessionData/store.ts";
-import { WORKSPACE_PATH } from "./workspace.ts";
+import { WORKSPACE_PATH } from "../sessionData/workspacePaths.ts";
 
-// Only these extensions have a rich inline render — display:true on any other file still
-// writes it, it just gets no chat card since there's no renderer for e.g. a .csv or .zip.
+// Only these extensions have an inline renderer; display:true on any other file writes it without a chat card.
 const DISPLAYABLE_KIND: Record<string, ArtifactKind> = {
   ".svg": "svg",
   ".html": "html",

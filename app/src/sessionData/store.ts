@@ -1,16 +1,11 @@
-// Per-session file storage — app-only, NEVER mounted into the exec
-// container (unlike data/workspace, the ts_workspace volume shared with
-// exec). This is the actual trust boundary: files here stay visible to the
-// user and app only until explicitly exported into the workspace (session_files_export).
-//
-// Path-escape guard follows the same shape as workspace.ts's
-// resolveInWorkspace and skills/safeName.ts's assertSafeSkillName — model-
-// or client-supplied paths are untrusted input joined onto a base directory.
+// Per-session file storage. App-only: never mounted into the exec container, unlike data/workspace.
+// Files stay between the user and app until session_files_export copies them into the workspace.
 import { mkdir, readFile, writeFile, readdir, stat, rm, copyFile } from "node:fs/promises";
 import { resolve, relative, join, dirname, basename } from "node:path";
-import type { AttachmentKind, SessionFileMeta } from "@cortex/shared";
+import type { SessionFileMeta } from "@cortex/shared";
 import { classify } from "../attachments/attachments.ts";
 import { dataPath } from "../config/paths.ts";
+import { confineToDir } from "../lib/confine.ts";
 
 const SESSION_DATA_PATH = dataPath("CORTEX_SESSION_DATA_PATH", "session-data");
 
@@ -18,9 +13,8 @@ export function sessionDir(sessionId: string): string {
   return resolve(SESSION_DATA_PATH, sessionId);
 }
 
-// Resolves a path within a session's data dir, rejecting any escape attempt
-// ("../../etc/passwd", an absolute path, a symlink hop) the same way
-// resolveInWorkspace does for the exec workspace.
+// Lexical check only; it does not follow symlinks. File reads and writes in this module use
+// confineInSessionDir.
 export function resolveInSessionDir(sessionId: string, path: string): string {
   const base = sessionDir(sessionId);
   const full = resolve(base, path.replace(/^\/+/, ""));
@@ -30,8 +24,12 @@ export function resolveInSessionDir(sessionId: string, path: string): string {
   return full;
 }
 
+export function confineInSessionDir(sessionId: string, path: string): Promise<string> {
+  return confineToDir(sessionDir(sessionId), path.replace(/^\/+/, ""), "the session data directory");
+}
+
 export async function readSessionFile(sessionId: string, path: string): Promise<string> {
-  return readFile(resolveInSessionDir(sessionId, path), "utf-8");
+  return readFile(await confineInSessionDir(sessionId, path), "utf-8");
 }
 
 export async function writeSessionFile(
@@ -39,7 +37,7 @@ export async function writeSessionFile(
   path: string,
   content: string | Uint8Array
 ): Promise<SessionFileMeta> {
-  const full = resolveInSessionDir(sessionId, path);
+  const full = await confineInSessionDir(sessionId, path);
   await mkdir(dirname(full), { recursive: true });
   await writeFile(full, content, typeof content === "string" ? "utf-8" : undefined);
   const s = await stat(full);
@@ -47,12 +45,10 @@ export async function writeSessionFile(
 }
 
 export async function deleteSessionFile(sessionId: string, path: string): Promise<void> {
-  await rm(resolveInSessionDir(sessionId, path), { recursive: true, force: true });
+  await rm(await confineInSessionDir(sessionId, path), { recursive: true, force: true });
 }
 
-// Lists every file under the session dir, recursively — uploads land under
-// uploads/ (see attachments.ts), agent-written files anywhere else; the
-// files panel doesn't care which subtree a file came from, only createdBy.
+// Every file under the session dir, recursively. Files under uploads/ are the user's; the rest are the agent's.
 export async function listSessionFiles(sessionId: string): Promise<SessionFileMeta[]> {
   const base = sessionDir(sessionId);
   await mkdir(base, { recursive: true });
@@ -60,6 +56,7 @@ export async function listSessionFiles(sessionId: string): Promise<SessionFileMe
   async function walk(dir: string) {
     const entries = await readdir(dir, { withFileTypes: true });
     for (const e of entries) {
+      if (e.isSymbolicLink()) continue;
       const full = join(dir, e.name);
       if (e.isDirectory()) {
         await walk(full);
@@ -80,29 +77,18 @@ export async function listSessionFiles(sessionId: string): Promise<SessionFileMe
   return out;
 }
 
-// session_files_export / session_files_import — the deliberate bridge
-// between the app-only session dir and the exec-shared workspace. Copying
-// (not moving) either direction: exporting to compute on a file shouldn't
-// delete the user's copy, and importing a result back shouldn't remove it
-// from the workspace where a follow-up workspace_exec might still want it.
+// Copies, not moves, in both directions: the original stays where the user or a later
+// workspace_exec expects it.
 export async function exportToWorkspace(sessionId: string, sessionPath: string, workspaceRoot: string, workspacePath: string): Promise<void> {
-  const src = resolveInSessionDir(sessionId, sessionPath);
-  const dstBase = resolve(workspaceRoot);
-  const dst = resolve(dstBase, workspacePath.replace(/^\/+/, ""));
-  if (dst !== dstBase && !dst.startsWith(dstBase + "/")) {
-    throw new Error(`Path "${workspacePath}" escapes the workspace`);
-  }
+  const src = await confineInSessionDir(sessionId, sessionPath);
+  const dst = await confineToDir(workspaceRoot, workspacePath.replace(/^\/+/, ""), "the workspace");
   await mkdir(dirname(dst), { recursive: true });
   await copyFile(src, dst);
 }
 
 export async function importFromWorkspace(sessionId: string, workspaceRoot: string, workspacePath: string, sessionPath: string): Promise<SessionFileMeta> {
-  const srcBase = resolve(workspaceRoot);
-  const src = resolve(srcBase, workspacePath.replace(/^\/+/, ""));
-  if (src !== srcBase && !src.startsWith(srcBase + "/")) {
-    throw new Error(`Path "${workspacePath}" escapes the workspace`);
-  }
-  const dst = resolveInSessionDir(sessionId, sessionPath);
+  const src = await confineToDir(workspaceRoot, workspacePath.replace(/^\/+/, ""), "the workspace");
+  const dst = await confineInSessionDir(sessionId, sessionPath);
   await mkdir(dirname(dst), { recursive: true });
   await copyFile(src, dst);
   const s = await stat(dst);

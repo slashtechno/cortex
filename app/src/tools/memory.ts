@@ -3,7 +3,7 @@
 // prompt (run/systemPrompt.ts), so a separate read_memory tool would just re-fetch what's already
 // in context.
 import { z } from "zod";
-import type { ToolDef } from "../run/loop.ts";
+import type { ToolDef } from "../run/toolDef.ts";
 import { writeMemory } from "../memory/memory.ts";
 
 const updateMemorySchema = z.object({ content: z.string() });

@@ -1,7 +1,6 @@
-// The outlive-the-turn primitive, exposed to the agent. Naming/TTL/reverse-proxying a
-// spawned process stay out of scope (ARCHITECTURE.md) — this is only spawn, list, kill.
+// Spawn, list and kill processes that outlive a turn.
 import { z } from "zod";
-import type { ToolDef } from "../run/loop.ts";
+import type { ToolDef } from "../run/toolDef.ts";
 import { currentSessionId } from "../run/context.ts";
 import { spawnInExec, killInExec } from "../execRpc/client.ts";
 import { recordProcess, listProcesses, markProcessEnded } from "../db/processes.ts";

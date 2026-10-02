@@ -1,6 +1,5 @@
-// Single place that assembles every tool the agent can see for a run — built-in,
-// skill-authored, and MCP — so routes/chat.ts, the scheduler, and heartbeat share one list.
-import type { ToolDef } from "../run/loop.ts";
+// The one place that assembles every tool a run sees (built-in, skill and MCP), shared by chat, the scheduler and heartbeat.
+import type { ToolDef } from "../run/toolDef.ts";
 import { workspaceTools } from "./workspace.ts";
 import { proposeSkillTool, readSkillGuideTool, readSkillFilesTool } from "./proposeSkill.ts";
 import { readSkillNotesTool } from "./skillNotes.ts";
@@ -44,10 +43,20 @@ export interface AssembledTools {
   mcpErrors: { serverId: string; error: string }[];
 }
 
+// A broken skill or MCP loader must not stop the run, so failures are logged and the list comes back empty.
+async function safeLoad<T>(load: () => Promise<T[]>, label: string): Promise<T[]> {
+  try {
+    return await load();
+  } catch (err) {
+    console.error(`Failed to load ${label} tools:`, err);
+    return [];
+  }
+}
+
 export async function assembleTools(): Promise<AssembledTools> {
   const [skillResults, mcpResults] = await Promise.all([
-    loadAllApprovedSkills().catch(() => [] as Awaited<ReturnType<typeof loadAllApprovedSkills>>),
-    loadAllMcpTools().catch(() => [] as Awaited<ReturnType<typeof loadAllMcpTools>>),
+    safeLoad(loadAllApprovedSkills, "skill"),
+    safeLoad(loadAllMcpTools, "MCP"),
   ]);
   const skillTools = skillResults.flatMap((r) => r.tools);
   const mcpTools = mcpResults.flatMap((r) => r.tools);
@@ -55,15 +64,9 @@ export async function assembleTools(): Promise<AssembledTools> {
   return { tools: [...builtinTools(), ...skillTools, ...mcpTools], mcpErrors };
 }
 
-// Every route that needs a tool list to resume/decide a run (chat's message/approval routes,
-// the scheduler's batch-approval route) wants the same "assemble, or empty on failure" shape —
-// a broken skill/MCP server must never block deciding a pending approval.
+// The tool list for resuming a run or deciding an approval; loader failures never block those.
 export async function currentTools(): Promise<ToolDef[]> {
-  try {
-    return (await assembleTools()).tools;
-  } catch {
-    return [];
-  }
+  return (await assembleTools()).tools;
 }
 
 export interface ToolDescription {
@@ -71,37 +74,29 @@ export interface ToolDescription {
   description: string;
   safe: boolean;
   source: "builtin" | "skill" | "mcp";
-  // Which skill (by name) or MCP server (by id) this tool came from — absent for builtins.
+  // The skill name or MCP server id the tool came from; absent for builtins.
   sourceDetail?: string;
 }
 
-// For the Tools page — same assembly as assembleTools(), labeled with each tool's source.
+function describe(tools: ToolDef[], source: ToolDescription["source"], sourceDetail?: string): ToolDescription[] {
+  return tools.map((t) => ({
+    name: t.name,
+    description: t.description,
+    safe: t.trust === "sandboxed",
+    source,
+    ...(sourceDetail !== undefined ? { sourceDetail } : {}),
+  }));
+}
+
+// For the Tools page: every assembled tool, labeled with its source.
 export async function describeAllTools(): Promise<ToolDescription[]> {
-  const out: ToolDescription[] = [];
-  for (const t of builtinTools()) {
-    out.push({ name: t.name, description: t.description, safe: t.trust === "sandboxed", source: "builtin" });
-  }
-  for (const r of await loadAllApprovedSkills().catch(() => [] as Awaited<ReturnType<typeof loadAllApprovedSkills>>)) {
-    for (const t of r.tools) {
-      out.push({
-        name: t.name,
-        description: t.description,
-        safe: t.trust === "sandboxed",
-        source: "skill",
-        sourceDetail: r.name,
-      });
-    }
-  }
-  for (const r of await loadAllMcpTools().catch(() => [] as Awaited<ReturnType<typeof loadAllMcpTools>>)) {
-    for (const t of r.tools) {
-      out.push({
-        name: t.name,
-        description: t.description,
-        safe: t.trust === "sandboxed",
-        source: "mcp",
-        sourceDetail: r.serverId,
-      });
-    }
-  }
-  return out;
+  const [skillResults, mcpResults] = await Promise.all([
+    safeLoad(loadAllApprovedSkills, "skill"),
+    safeLoad(loadAllMcpTools, "MCP"),
+  ]);
+  return [
+    ...describe(builtinTools(), "builtin"),
+    ...skillResults.flatMap((r) => describe(r.tools, "skill", r.name)),
+    ...mcpResults.flatMap((r) => describe(r.tools, "mcp", r.serverId)),
+  ];
 }

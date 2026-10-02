@@ -14,8 +14,9 @@ import {
 import { triggerJob } from "../scheduler/tick.ts";
 import { assembleTools, currentTools } from "../tools/index.ts";
 import { checkPermission } from "../permissions/tiers.ts";
-import { jsonBody } from "./validate.ts";
-import { listSessions, deleteSession } from "../db/sessions.ts";
+import { jsonBody, badRequest } from "./validate.ts";
+import { listSessions } from "../db/sessions.ts";
+import { deleteSession } from "../sessions/lifecycle.ts";
 import { getSnapshot } from "../db/events.ts";
 import { decideApproval } from "../run/resume.ts";
 
@@ -40,9 +41,8 @@ const updateJobSchema = z.object({
 
 const batchDecideSchema = z.object({ approved: z.boolean() });
 
-// The latest approval.requested event in a session's snapshot — same lookup chat.tsx's
-// pendingApproval does client-side, done here server-side so the batch-approval endpoints
-// below don't need to ship every session's full event log to the browser just to find one event.
+// The latest approval.requested event in a session, found server-side so the batch endpoints
+// need not ship whole event logs to the browser.
 function latestPendingApproval(sessionId: string) {
   const events = getSnapshot(sessionId);
   for (let i = events.length - 1; i >= 0; i--) {
@@ -52,22 +52,19 @@ function latestPendingApproval(sessionId: string) {
   return null;
 }
 
-// Chained (not `x.get(...)` statements) — Hono's RPC client only infers
-// types for routes registered in one continuous expression like this.
 export const schedulerRoutes = new Hono()
   .get("/jobs", (c) => c.json(listJobs()))
-  // A human filling in this form IS the approval — lands 'approved' directly, same zero-friction
-  // creation as before. Only propose_scheduled_task (the agent tool) lands 'proposed'.
+  // A human filling in this form is the approval, so the job lands 'approved'. Only the agent's
+  // propose_scheduled_task lands 'proposed'.
   .post("/jobs", jsonBody(createJobSchema), async (c) => {
     const body = c.req.valid("json");
     try {
       return c.json(createApprovedJob(body));
     } catch (err) {
-      return c.json({ error: err instanceof Error ? err.message : String(err) }, 400);
+      return badRequest(c, err);
     }
   })
-  // A still-pending proposal isn't editable — reject it and create the one you actually want
-  // instead (one less review-state to reason about; see jobs.ts's module comment).
+  // A pending proposal is not editable: approve or reject it.
   .patch("/jobs/:id", jsonBody(updateJobSchema), async (c) => {
     const id = c.req.param("id");
     const job = getJob(id);
@@ -80,18 +77,17 @@ export const schedulerRoutes = new Hono()
       if (Object.keys(body).length > 0) updateJob(id, body);
       return c.json({ ok: true });
     } catch (err) {
-      return c.json({ error: err instanceof Error ? err.message : String(err) }, 400);
+      return badRequest(c, err);
     }
   })
   .post("/jobs/:id/approve", (c) => {
     try {
       return c.json(approveJob(c.req.param("id")));
     } catch (err) {
-      return c.json({ error: err instanceof Error ? err.message : String(err) }, 400);
+      return badRequest(c, err);
     }
   })
-  // Rejects a pending proposal, or permanently deletes a job already deactivated — an approved
-  // job has to be deactivated first (see deleteDeactivatedJob).
+  // Rejects a pending proposal or permanently deletes a deactivated job. An approved job must be deactivated first.
   .delete("/jobs/:id", (c) => {
     const id = c.req.param("id");
     const job = getJob(id);
@@ -102,26 +98,25 @@ export const schedulerRoutes = new Hono()
       else return c.json({ error: "This task is approved and live — deactivate it before deleting." }, 400);
       return c.json({ ok: true });
     } catch (err) {
-      return c.json({ error: err instanceof Error ? err.message : String(err) }, 400);
+      return badRequest(c, err);
     }
   })
   .post("/jobs/:id/deactivate", (c) => {
     try {
       return c.json(deactivateJob(c.req.param("id")));
     } catch (err) {
-      return c.json({ error: err instanceof Error ? err.message : String(err) }, 400);
+      return badRequest(c, err);
     }
   })
   .post("/jobs/:id/reactivate", (c) => {
     try {
       return c.json(reactivateJob(c.req.param("id")));
     } catch (err) {
-      return c.json({ error: err instanceof Error ? err.message : String(err) }, 400);
+      return badRequest(c, err);
     }
   })
-  // Runs an approved job immediately, outside its cron schedule — same startRun() the tick uses.
-  // Returns the new session id right away; the run itself streams over SSE like any other
-  // session. Refuses a still-pending proposal (triggerJob checks status itself).
+  // Runs an approved job now, outside its schedule, and returns the new session id; the run
+  // streams over SSE like any other.
   .post("/jobs/:id/run", async (c) => {
     try {
       const sessionId = await triggerJob(c.req.param("id"), {
@@ -130,12 +125,10 @@ export const schedulerRoutes = new Hono()
       });
       return c.json({ sessionId }, 202);
     } catch (err) {
-      return c.json({ error: err instanceof Error ? err.message : String(err) }, 400);
+      return badRequest(c, err);
     }
   })
-  // Every session belonging to this job that's currently paused for approval, one entry per
-  // pending approval.requested event — lets the sidebar's job group show a single reviewable
-  // list instead of the user opening N chats one at a time.
+  // Pending approvals across this job's sessions, one entry per waiting session.
   .get("/jobs/:id/approvals", (c) => {
     const jobId = c.req.param("id");
     const sessions = listSessions().filter((s) => s.jobId === jobId && s.status === "WAITING_FOR_CONFIRMATION");
@@ -156,13 +149,8 @@ export const schedulerRoutes = new Hono()
       .filter((a): a is NonNullable<typeof a> => a !== null);
     return c.json(approvals);
   })
-  // Applies the same decision to every currently-pending approval for this job in one call —
-  // each session still resolves through the ordinary decideApproval() path (own callId, own
-  // approval.decided event), just fired for all of them instead of one at a time. An
-  // alwaysRequiresHuman approval (e.g. a browser takeover) is skipped here regardless of what the
-  // caller asked for — it needs a human actually driving that session, not a bulk yes/no, and the
-  // client-side "excluded from bulk decisions" framing in BatchApprovalDialog is only true if the
-  // server enforces the same exclusion.
+  // Applies one decision to every pending approval of this job, each through decideApproval().
+  // An alwaysRequiresHuman approval (e.g. a browser takeover) is skipped: it needs a person driving that session.
   .post("/jobs/:id/approvals/decide", jsonBody(batchDecideSchema), async (c) => {
     const jobId = c.req.param("id");
     const { approved } = c.req.valid("json");
@@ -179,12 +167,7 @@ export const schedulerRoutes = new Hono()
     }
     return c.json({ decided }, 202);
   })
-  // Deletes every session this job has ever created — the group's own "delete" action from the
-  // sidebar. Deletes only the sessions/chats, not the job itself: the job (if still approved)
-  // keeps running and will simply create fresh sessions on its next scheduled fire. Same
-  // deleteSession() each individual chat's own delete button calls, just looped — no separate
-  // bulk-delete code path to keep in sync with single-session delete's own cleanup (events,
-  // processes, session-data dir, sandbox teardown; see db/sessions.ts).
+  // Deletes every session this job created, not the job itself; an approved job keeps firing.
   .delete("/jobs/:id/sessions", async (c) => {
     const jobId = c.req.param("id");
     const sessions = listSessions().filter((s) => s.jobId === jobId);

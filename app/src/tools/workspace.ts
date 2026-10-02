@@ -1,45 +1,53 @@
-// Built-in workspace tools. Read/list stay local to `app` (confined by resolveInWorkspace
-// below); write/delete/exec have a real-world effect and share the "workspace_exec" bucket.
-//
-// This is one of three file surfaces (see tools/sessionFiles.ts for the full picture):
-// workspace_* (here) is data/workspace, mounted into `exec` — GLOBAL scratch space shared by
-// every session, not private like session_files_*, and invisible to the user. session_files_*
-// is per-session and user-visible. render_artifact is no file at all.
+// workspace_* tools act on data/workspace, the directory mounted into `exec`: global scratch space
+// shared by every session and invisible to the user. Read/list/write/delete run in `app`, confined
+// to that directory; workspace_exec runs in the sandbox container. User-visible per-session files
+// are session_files_* (sessionFiles.ts); render_artifact (artifacts.ts) writes no file.
 import { z } from "zod";
 import { mkdir, readFile, writeFile, readdir, stat, rm } from "node:fs/promises";
 import type { Dirent } from "node:fs";
-import { resolve, relative, join } from "node:path";
-import type { ToolDef } from "../run/loop.ts";
+import { dirname, join } from "node:path";
+import type { ToolDef } from "../run/toolDef.ts";
 import { runInExec } from "../execRpc/client.ts";
 import { currentAbortSignal, currentSessionId } from "../run/context.ts";
 import { resolveExecEnv } from "../vault/execEnv.ts";
-import { dataPath } from "../config/paths.ts";
-
-// Exported so other readers of this directory (sessionFiles.ts, attachments/pdf.ts) share
-// one root instead of each redeclaring the same env-var-with-default.
-export const WORKSPACE_PATH = dataPath("CORTEX_WORKSPACE_PATH", "workspace");
-
-// Rejects any escape attempt (e.g. "../../etc/passwd") since path is untrusted, model-chosen
-// input. Exported so other tools (e.g. render_image) share this guard instead of reimplementing it.
-export function resolveInWorkspace(path: string): string {
-  const base = resolve(WORKSPACE_PATH);
-  const full = resolve(base, path.replace(/^\/+/, ""));
-  if (full !== base && !full.startsWith(base + "/")) {
-    throw new Error(`Path "${path}" escapes the workspace`);
-  }
-  return full;
-}
+import { resolveInWorkspace } from "../sessionData/workspacePaths.ts";
 
 const readSchema = z.object({
   path: z.string(),
-  // 1-based line to start at and how many lines to return — how a spilled tool output
-  // (run/toolResultLimit.ts) gets read back in slices instead of all at once.
+  // 1-based first line and line count; how a spilled tool output is read back in slices.
   offset: z.number().int().min(1).optional(),
   limit: z.number().int().min(1).optional(),
 });
 const listSchema = z.object({ path: z.string().default("") });
 const writeSchema = z.object({ path: z.string(), content: z.string() });
 const deleteSchema = z.object({ path: z.string() });
+// Keeps the start and end of a command's output and drops the middle, so a runaway command can't exhaust memory.
+const KEEP_HEAD_CHARS = 250_000;
+const KEEP_TAIL_CHARS = 750_000;
+
+export class BoundedText {
+  private head = "";
+  private tail = "";
+  private dropped = 0;
+
+  push(chunk: string): void {
+    if (this.head.length < KEEP_HEAD_CHARS) {
+      const room = KEEP_HEAD_CHARS - this.head.length;
+      this.head += chunk.slice(0, room);
+      chunk = chunk.slice(room);
+    }
+    this.tail += chunk;
+    if (this.tail.length > KEEP_TAIL_CHARS) {
+      this.dropped += this.tail.length - KEEP_TAIL_CHARS;
+      this.tail = this.tail.slice(-KEEP_TAIL_CHARS);
+    }
+  }
+
+  toString(): string {
+    return this.dropped ? `${this.head}\n[…${this.dropped} characters omitted…]\n${this.tail}` : this.head + this.tail;
+  }
+}
+
 const execSchema = z.object({ command: z.string(), timeout: z.number().optional() });
 
 export const workspaceTools: ToolDef[] = [
@@ -54,7 +62,7 @@ export const workspaceTools: ToolDef[] = [
     trust: "sandboxed",
     execute: async (args: unknown) => {
       const { path, offset, limit } = readSchema.parse(args);
-      const full = resolveInWorkspace(path);
+      const full = await resolveInWorkspace(path);
       const content = await readFile(full, "utf-8");
       if (offset === undefined && limit === undefined) return { path, content };
       const lines = content.split("\n");
@@ -72,7 +80,7 @@ export const workspaceTools: ToolDef[] = [
     trust: "sandboxed",
     execute: async (args: unknown) => {
       const { path } = listSchema.parse(args);
-      const full = resolveInWorkspace(path);
+      const full = await resolveInWorkspace(path);
       await mkdir(full, { recursive: true });
       const entries = await readdir(full, { withFileTypes: true });
       const items = await Promise.all(
@@ -96,8 +104,8 @@ export const workspaceTools: ToolDef[] = [
     trust: "sandboxed",
     execute: async (args: unknown) => {
       const { path, content } = writeSchema.parse(args);
-      const full = resolveInWorkspace(path);
-      await mkdir(resolve(full, ".."), { recursive: true });
+      const full = await resolveInWorkspace(path);
+      await mkdir(dirname(full), { recursive: true });
       await writeFile(full, content, "utf-8");
       return { status: "ok", path };
     },
@@ -112,7 +120,7 @@ export const workspaceTools: ToolDef[] = [
     trust: "sandboxed",
     execute: async (args: unknown) => {
       const { path } = deleteSchema.parse(args);
-      const full = resolveInWorkspace(path);
+      const full = await resolveInWorkspace(path);
       await rm(full, { recursive: true, force: true });
       return { status: "deleted", path };
     },
@@ -134,14 +142,13 @@ export const workspaceTools: ToolDef[] = [
       const ms = (timeout ?? 60) * 1000;
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), ms);
-      // Also cancel on Stop, not just this call's own timeout — otherwise a
-      // long-running command keeps the run un-stoppable until it times out.
+      // Stop must cancel an in-flight command, not just the call's own timeout.
       const runSignal = currentAbortSignal();
       const onRunAbort = () => controller.abort();
       runSignal?.addEventListener("abort", onRunAbort);
+      const stdout = new BoundedText();
+      const stderr = new BoundedText();
       try {
-        let stdout = "";
-        let stderr = "";
         let exitCode = 0;
         for await (const chunk of runInExec(currentSessionId(), ["/bin/sh", "-c", command], {
           cwd: "/workspace",
@@ -149,13 +156,16 @@ export const workspaceTools: ToolDef[] = [
           env: await resolveExecEnv(),
         })) {
           if ("exitCode" in chunk) exitCode = chunk.exitCode;
-          else if (chunk.stream === "stdout") stdout += chunk.chunk;
-          else stderr += chunk.chunk;
+          else if (chunk.stream === "stdout") stdout.push(chunk.chunk);
+          else stderr.push(chunk.chunk);
         }
-        return { stdout, stderr, exitCode };
+        return { stdout: stdout.toString(), stderr: stderr.toString(), exitCode };
       } catch (err) {
         if (runSignal?.aborted) throw err;
-        if (controller.signal.aborted) return { stdout: "", stderr: "Command timed out", exitCode: -1 };
+        if (controller.signal.aborted) {
+          stderr.push(`\nCommand timed out after ${ms / 1000}s`);
+          return { stdout: stdout.toString(), stderr: stderr.toString(), exitCode: -1 };
+        }
         throw err;
       } finally {
         clearTimeout(timer);

@@ -15,8 +15,7 @@ export interface Job {
   lastRunAt: string | null;
   nextRunAt: string | null;
   createdAt: string;
-  // True when nextRunAt was pulled in early by rescheduleSooner after a retryable failure,
-  // rather than being the cron's own next occurrence — see tick.ts's retryLaterIfTransientFailure.
+  // True when nextRunAt was pulled in early by rescheduleSooner after a retryable failure.
   retryPending: boolean;
 }
 
@@ -58,6 +57,47 @@ function computeNextRunAt(cron: string, from = new Date()): string {
   return CronExpressionParser.parse(cron, { currentDate: from }).next().toDate().toISOString();
 }
 
+const UNIQUE_NAME = "UNIQUE constraint failed: jobs.name";
+
+// Runs a write and turns the duplicate-name constraint failure into `message`.
+function withUniqueName<T>(message: string, write: () => T): T {
+  try {
+    return write();
+  } catch (err) {
+    if (err instanceof Error && err.message.includes(UNIQUE_NAME)) throw new Error(message);
+    throw err;
+  }
+}
+
+function requireJob(id: string): Job {
+  const job = getJob(id);
+  if (!job) throw new Error(`Unknown job ${id}`);
+  return job;
+}
+
+function requireJobStatus(id: string, status: Job["status"], description: string): Job {
+  const job = getJob(id);
+  if (!job || job.status !== status) throw new Error(`Job "${id}" is not ${description}`);
+  return job;
+}
+
+// A cron change recomputes next_run_at from now and drops any pending retry.
+function scheduleFields(job: Job, cron: string | undefined) {
+  return {
+    nextRunAt: cron ? computeNextRunAt(cron) : job.nextRunAt,
+    retryPending: !cron && job.retryPending ? 1 : 0,
+  };
+}
+
+// Recomputed from now, since a job can sit proposed or deactivated while its cron slot passes.
+function activate(job: Job): Job {
+  db.query("UPDATE jobs SET status='approved', next_run_at=?, retry_pending=0 WHERE id=?").run(
+    computeNextRunAt(job.cron),
+    job.id
+  );
+  return getJob(job.id)!;
+}
+
 interface NewJobOpts {
   name: string;
   cron: string;
@@ -72,36 +112,33 @@ function insertJob(opts: NewJobOpts, status: Job["status"]): Job {
   const id = randomUUID();
   const now = new Date().toISOString();
   const nextRunAt = computeNextRunAt(opts.cron);
-  try {
-    db.query(
-      `INSERT INTO jobs (id, name, cron, goal, provider, model, reasoning_effort, status, run_once, last_run_at, next_run_at, created_at)
+  withUniqueName(
+    `A job named "${opts.name}" already exists — edit or propose an update to it instead of creating a new one.`,
+    () =>
+      db
+        .query(
+          `INSERT INTO jobs (id, name, cron, goal, provider, model, reasoning_effort, status, run_once, last_run_at, next_run_at, created_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)`
-    ).run(
-      id,
-      opts.name,
-      opts.cron,
-      opts.goal,
-      opts.provider ?? null,
-      opts.model ?? null,
-      opts.reasoningEffort ?? null,
-      status,
-      opts.runOnce ? 1 : 0,
-      nextRunAt,
-      now
-    );
-  } catch (err) {
-    if (err instanceof Error && err.message.includes("UNIQUE constraint failed: jobs.name")) {
-      throw new Error(`A job named "${opts.name}" already exists — edit or propose an update to it instead of creating a new one.`);
-    }
-    throw err;
-  }
+        )
+        .run(
+          id,
+          opts.name,
+          opts.cron,
+          opts.goal,
+          opts.provider ?? null,
+          opts.model ?? null,
+          opts.reasoningEffort ?? null,
+          status,
+          opts.runOnce ? 1 : 0,
+          nextRunAt,
+          now
+        )
+  );
   return getJob(id)!;
 }
 
-// The only two ways a job comes into existence — no `status` parameter to get wrong. A human
-// filling in the Schedule page's own form IS the approval (createApprovedJob, zero added
-// friction); an agent's proposal (propose_scheduled_task) always lands inert until a human
-// approves it, mirroring skills' propose/approve split.
+// The only two ways a job is created. A human filling in the Schedule form is the approval
+// (createApprovedJob); an agent's proposal lands inert until a human approves it.
 export function proposeJob(opts: NewJobOpts): Job {
   return insertJob(opts, "proposed");
 }
@@ -115,12 +152,8 @@ export function getJob(id: string): Job | null {
   return row ? rowToJob(row) : null;
 }
 
-// Newest first — same as listSkills' proposed_at DESC — so a fresh proposal is the first thing
-// the Schedule page shows instead of buried below every existing job, which would undercut the
-// whole point of a review gate the human might not otherwise notice.
-// created_at has millisecond resolution -- two inserts landing in the same millisecond would tie
-// under created_at alone, leaving SQLite's tie-break unspecified. rowid is monotonic per insert
-// (jobs isn't a WITHOUT ROWID table), so it's a reliable secondary sort with no timing dependence.
+// Newest first, so a fresh proposal is the first thing the Schedule page shows. rowid breaks
+// created_at ties (millisecond resolution) deterministically.
 export function listJobs(): Job[] {
   return db.query<JobRow, []>("SELECT * FROM jobs ORDER BY created_at DESC, rowid DESC").all().map(rowToJob);
 }
@@ -138,8 +171,7 @@ export function markRun(id: string, ranAt = new Date()): void {
   const job = getJob(id);
   if (!job) return;
   const nextRunAt = computeNextRunAt(job.cron, ranAt);
-  // Whatever pending retry there was has now been attempted (this run IS that attempt, or a
-  // normal cron fire superseded it) — either way next_run_at below is the cron's own value again.
+  // Any pending retry is now spent, so next_run_at is the cron's own value again.
   db.query("UPDATE jobs SET last_run_at = ?, next_run_at = ?, retry_pending = 0 WHERE id = ?").run(
     ranAt.toISOString(),
     nextRunAt,
@@ -147,11 +179,8 @@ export function markRun(id: string, ranAt = new Date()): void {
   );
 }
 
-// Pulls a recurring job's next fire in, never pushes it out — only called after a run ends in
-// a retryable ERROR (see tick.ts), so a job whose cron is already more frequent than `delayMs`
-// (e.g. every 15 min) just keeps its existing sooner next_run_at instead of being slowed down.
-// Sets retry_pending so the Schedule page can explain why next_run_at looks earlier than the
-// cron would predict, instead of showing a number that just looks wrong.
+// Pulls a job's next fire in, never out: a cron more frequent than `delayMs` keeps its sooner
+// time. Sets retry_pending so the Schedule page can explain the early next_run_at.
 export function rescheduleSooner(id: string, delayMs: number, from = new Date()): void {
   const job = getJob(id);
   if (!job || !job.nextRunAt) return;
@@ -161,12 +190,8 @@ export function rescheduleSooner(id: string, delayMs: number, from = new Date())
   }
 }
 
-// Cron changes recompute next_run_at from now, same as createApprovedJob; every other field
-// left undefined keeps its current value. Status transitions go through the dedicated
-// approve/reject/deactivate/reactivate functions below, not through here.
-// runOnce is deliberately absent — it's a creation-time-only choice. Letting an update silently
-// flip a live recurring job into one that deletes itself on its next fire is a bigger surprise
-// than the feature is worth; create a new one-shot job instead.
+// Undefined fields keep their value; status changes go through the functions below. runOnce is
+// absent on purpose: flipping a live job into one that deletes itself on its next fire is too surprising.
 export function updateJob(
   id: string,
   updates: Partial<{
@@ -178,12 +203,9 @@ export function updateJob(
     reasoningEffort: string | null;
   }>
 ): Job {
-  const job = getJob(id);
-  if (!job) throw new Error(`Unknown job ${id}`);
-
+  const job = requireJob(id);
   const merged = { ...job, ...updates };
-  const nextRunAt = updates.cron ? computeNextRunAt(updates.cron) : job.nextRunAt;
-  const retryPending = updates.cron ? 0 : job.retryPending ? 1 : 0;
+  const { nextRunAt, retryPending } = scheduleFields(job, updates.cron);
   db.query(
     `UPDATE jobs SET name = ?, cron = ?, goal = ?, provider = ?, model = ?, reasoning_effort = ?, next_run_at = ?, retry_pending = ? WHERE id = ?`
   ).run(
@@ -200,83 +222,54 @@ export function updateJob(
   return getJob(id)!;
 }
 
-// Agent-facing counterpart to updateJob, mirroring skills' propose-in-place (propose.ts's
-// proposeSkill re-proposing an existing name): drops the job straight back to 'proposed', taking
-// it out of listDueJobs immediately, not just once approved — an approved job's schedule pauses
-// the moment an update is proposed for it. Same fields propose_scheduled_task can set (not
-// provider/model — those stay whatever the job already has). Same "no history kept"
-// tradeoff as skills too: rejecting this via rejectProposedJob deletes the row outright, old
-// values included, not just the pending edit.
+// Agent-facing counterpart of updateJob: drops the job back to 'proposed', which pauses its
+// schedule at once. Provider and model are not editable here. Rejecting the proposal deletes the
+// row, old values included.
 export function proposeJobUpdate(
   id: string,
   updates: Partial<{ name: string; cron: string; goal: string; runOnce: boolean }>
 ): Job {
-  const job = getJob(id);
-  if (!job) throw new Error(`Unknown job ${id}`);
-
+  const job = requireJob(id);
   const merged = { ...job, ...updates };
-  const nextRunAt = updates.cron ? computeNextRunAt(updates.cron) : job.nextRunAt;
-  const retryPending = updates.cron ? 0 : job.retryPending ? 1 : 0;
-  try {
-    db.query(
-      `UPDATE jobs SET name = ?, cron = ?, goal = ?, run_once = ?, status = 'proposed', next_run_at = ?, retry_pending = ? WHERE id = ?`
-    ).run(merged.name, merged.cron, merged.goal, merged.runOnce ? 1 : 0, nextRunAt, retryPending, id);
-  } catch (err) {
-    if (err instanceof Error && err.message.includes("UNIQUE constraint failed: jobs.name")) {
-      throw new Error(`A job named "${merged.name}" already exists.`);
-    }
-    throw err;
-  }
+  const { nextRunAt, retryPending } = scheduleFields(job, updates.cron);
+  withUniqueName(`A job named "${merged.name}" already exists.`, () =>
+    db
+      .query(
+        `UPDATE jobs SET name = ?, cron = ?, goal = ?, run_once = ?, status = 'proposed', next_run_at = ?, retry_pending = ? WHERE id = ?`
+      )
+      .run(merged.name, merged.cron, merged.goal, merged.runOnce ? 1 : 0, nextRunAt, retryPending, id)
+  );
   return getJob(id)!;
 }
 
-// A proposed job a human reviews and accepts. Recomputes next_run_at from NOW rather than
-// keeping whatever was computed at propose time — a job can sit pending for a while, and the
-// cron's next match at propose time may already be in the past by the time it's approved.
 export function approveJob(id: string): Job {
-  const job = getJob(id);
-  if (!job || job.status !== "proposed") throw new Error(`Job "${id}" is not a pending proposal`);
-  db.query("UPDATE jobs SET status='approved', next_run_at=?, retry_pending=0 WHERE id=?").run(computeNextRunAt(job.cron), id);
-  return getJob(id)!;
+  return activate(requireJobStatus(id, "proposed", "a pending proposal"));
 }
 
-// Rejects/deletes a pending proposal. No history is kept — this is a single-user personal app,
-// not a team tool where "who rejected what and why" needs an audit trail (same reasoning as
-// skills' deletePendingSkill).
+// Deletes a pending proposal; no history is kept.
 export function rejectProposedJob(id: string): void {
-  const job = getJob(id);
-  if (!job || job.status !== "proposed") throw new Error(`Job "${id}" is not a pending proposal`);
+  requireJobStatus(id, "proposed", "a pending proposal");
   deleteJob(id);
 }
 
-// Stops it firing without losing it — reversible via reactivateJob, unlike reject/delete.
+// Stops a job firing without losing it; reversible via reactivateJob.
 export function deactivateJob(id: string): Job {
-  const job = getJob(id);
-  if (!job || job.status !== "approved") throw new Error(`Job "${id}" is not approved`);
+  requireJobStatus(id, "approved", "approved");
   db.query("UPDATE jobs SET status='deactivated' WHERE id=?").run(id);
   return getJob(id)!;
 }
 
-// Recomputes next_run_at from now, same reasoning as approveJob — a job can sit deactivated for
-// a while.
 export function reactivateJob(id: string): Job {
-  const job = getJob(id);
-  if (!job || job.status !== "deactivated") throw new Error(`Job "${id}" is not deactivated`);
-  db.query("UPDATE jobs SET status='approved', next_run_at=?, retry_pending=0 WHERE id=?").run(computeNextRunAt(job.cron), id);
-  return getJob(id)!;
+  return activate(requireJobStatus(id, "deactivated", "deactivated"));
 }
 
-// Permanent delete, only for jobs already taken off the live path — deactivate first is the
-// confirmation step, same as reject/delete is proposed-only for skills.
+// Permanent delete, only for deactivated jobs: deactivating first is the confirmation step.
 export function deleteDeactivatedJob(id: string): void {
-  const job = getJob(id);
-  if (!job || job.status !== "deactivated") throw new Error(`Job "${id}" is not deactivated`);
+  requireJobStatus(id, "deactivated", "deactivated");
   deleteJob(id);
 }
 
-// Unguarded low-level delete — used by the two functions above (which already checked status)
-// and by tick.ts's run_once self-delete, which fires before the run even starts and has no
-// occasion to go through a status check. Not meant to be called directly from a route.
+// Unchecked delete, for the functions above and tick.ts's run-once self-delete. Not for routes.
 export function deleteJob(id: string): boolean {
   return db.query("DELETE FROM jobs WHERE id = ?").run(id).changes > 0;
 }

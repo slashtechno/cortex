@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { ToolDef } from "../run/loop.ts";
+import type { ToolDef } from "../run/toolDef.ts";
 import { listExecEnvVars } from "../vault/execEnv.ts";
 
 export const listExecEnvTool: ToolDef = {

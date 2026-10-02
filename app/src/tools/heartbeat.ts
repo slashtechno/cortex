@@ -1,12 +1,9 @@
-// Lets the agent request its own periodic autonomous wakeups mid-
-// conversation, per the user's own framing: "a toggle on a chat that an
-// agent can request to enable too." Gated — granting yourself recurring
-// unsupervised runs is a real-world effect, same reasoning as
-// schedule_task, not something that should be silently always-on.
+// Lets the agent enable or disable its own periodic wakeups for this session. Trust is "sandboxed",
+// so the call is never gated or classified.
 import { z } from "zod";
-import type { ToolDef } from "../run/loop.ts";
+import type { ToolDef } from "../run/toolDef.ts";
 import { currentSessionId } from "../run/context.ts";
-import { setHeartbeat } from "../db/sessions.ts";
+import { setHeartbeat } from "../db/heartbeat.ts";
 
 const setHeartbeatSchema = z.object({
   enabled: z.boolean(),
