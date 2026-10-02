@@ -2,7 +2,8 @@ import { Fragment } from "react";
 import { TR, TD } from "./ui/table.tsx";
 import { Button } from "./ui/button.tsx";
 import { Badge } from "./ui/badge.tsx";
-import { STATUS_VARIANT } from "../lib/statusVariant.ts";
+import { LIFECYCLE_VARIANT } from "../lib/statusVariant.ts";
+import { LifecycleActions } from "./LifecycleActions.tsx";
 import { formatDateTime } from "../lib/formatDate.ts";
 
 interface Job {
@@ -43,6 +44,11 @@ export function JobRow({
   onReactivate: () => void;
   onDelete: () => void;
 }) {
+  const editButton = (
+    <Button size="sm" variant="outline" onClick={onEdit}>
+      Edit
+    </Button>
+  );
   return (
     <Fragment>
       <TR>
@@ -58,7 +64,7 @@ export function JobRow({
         </TD>
         <TD>
           <div className="flex flex-wrap gap-1">
-            <Badge variant={STATUS_VARIANT[job.status] ?? "default"}>{job.status}</Badge>
+            <Badge variant={LIFECYCLE_VARIANT[job.status] ?? "default"}>{job.status}</Badge>
             {job.runOnce && <Badge variant="warning">once</Badge>}
           </div>
         </TD>
@@ -67,42 +73,25 @@ export function JobRow({
             <Button size="sm" variant="outline" onClick={onToggleView}>
               {expanded ? "Hide" : "View"}
             </Button>
-            {job.status === "proposed" && (
-              <>
-                <Button size="sm" onClick={onApprove}>
-                  Approve
-                </Button>
-                <Button size="sm" variant="outline-destructive" onClick={onReject}>
-                  Reject
-                </Button>
-              </>
-            )}
-            {job.status === "approved" && (
-              <>
-                <Button size="sm" variant="outline" onClick={onRunNow}>
-                  Run now
-                </Button>
-                <Button size="sm" variant="outline" onClick={onEdit}>
-                  Edit
-                </Button>
-                <Button size="sm" variant="outline-destructive" onClick={onDeactivate}>
-                  Deactivate
-                </Button>
-              </>
-            )}
-            {job.status === "deactivated" && (
-              <>
-                <Button size="sm" variant="outline" onClick={onEdit}>
-                  Edit
-                </Button>
-                <Button size="sm" onClick={onReactivate}>
-                  Reactivate
-                </Button>
-                <Button size="sm" variant="outline-destructive" onClick={onDelete}>
-                  Delete
-                </Button>
-              </>
-            )}
+            <LifecycleActions
+              status={job.status}
+              onApprove={onApprove}
+              onReject={onReject}
+              onDeactivate={onDeactivate}
+              onReactivate={onReactivate}
+              onDelete={onDelete}
+              before={{
+                approved: (
+                  <>
+                    <Button size="sm" variant="outline" onClick={onRunNow}>
+                      Run now
+                    </Button>
+                    {editButton}
+                  </>
+                ),
+                deactivated: editButton,
+              }}
+            />
           </div>
         </TD>
       </TR>

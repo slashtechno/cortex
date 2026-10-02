@@ -1,20 +1,14 @@
 import type { EventHandler } from "../types.ts";
-import { flushDelta, flushReasoning } from "../flush.ts";
+import { flushPending, retryFields } from "../flush.ts";
 
-// Previously dropped entirely — both of the live instance's
-// failed morning briefings ended in this event and neither was ever visible. `retryable` decides
-// whether the retry affordance shows at all: a non-retryable failure (bad prompt, tool error,
-// auth) won't be fixed by pressing retry.
-export const error: EventHandler = (state, event, ctx) => {
-  flushDelta(state, event.seq);
-  flushReasoning(state, event.seq);
-  const p = event.payload;
+// `retryable` decides whether the retry button shows: retrying won't fix a bad prompt or auth error.
+export const error: EventHandler<"error"> = (state, event, ctx) => {
+  flushPending(state, event.seq);
   state.out.push({
     role: "error",
-    message: p.message as string,
-    retryable: p.retryable as boolean | undefined,
+    message: event.payload.message,
+    retryable: event.payload.retryable,
     seq: event.seq,
-    retryTargetSeq: ctx.canEditOrRetry ? state.currentTurnAnchorSeq : undefined,
-    onRetry: ctx.retryFrom,
+    ...retryFields(state, ctx),
   });
 };

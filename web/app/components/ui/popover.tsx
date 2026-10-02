@@ -4,12 +4,8 @@ import { cn } from "../../lib/cn.ts";
 
 export const Popover = PopoverPrimitive.Root;
 export const PopoverTrigger = PopoverPrimitive.Trigger;
-export const PopoverAnchor = PopoverPrimitive.Anchor;
 
-// Radix's own onPointerDownOutside/onInteractOutside already ignore clicks inside nested
-// Radix-portaled content (Select, DropdownMenu, another Popover, Dialog's overlay) — this is
-// what ChatControls' hand-rolled pointerdown listener kept needing new patches for as it grew
-// more portal-based children. Radix's own layer tracking gets this right by construction.
+// Radix ignores outside-clicks that land inside nested portaled content (Select, another Popover).
 export function PopoverContent({
   className,
   align = "end",

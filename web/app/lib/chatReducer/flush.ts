@@ -1,8 +1,8 @@
-// Shared by every handler that starts a new bubble mid-stream (user.message, tool.call,
-// artifact) — an in-progress delta/reasoning buffer must land as its own bubble before the new
-// one is pushed, or the streaming text gets silently absorbed into whatever comes next.
-import type { ChatReducerState } from "./types.ts";
+import type { ChatReducerContext, ChatReducerState } from "./types.ts";
+import type { Bubble, DividerBubbleData } from "./bubbles.ts";
 
+// A new bubble must not be pushed while streaming text is pending, or that text would be
+// absorbed into whatever comes next.
 export function flushDelta(state: ChatReducerState, fallbackSeq: number) {
   if (!state.pendingDelta) return;
   state.out.push({
@@ -15,9 +15,7 @@ export function flushDelta(state: ChatReducerState, fallbackSeq: number) {
   state.pendingDeltaSeq = undefined;
 }
 
-// Reasoning is its own bubble (see MessageBubble.tsx), flushed at the same turn boundaries as
-// flushDelta — a stray in-progress trace (the run was aborted before its final
-// assistant.reasoning event landed) still renders instead of silently vanishing.
+// A trace left over from an aborted run (no final assistant.reasoning arrived) still renders.
 export function flushReasoning(state: ChatReducerState, fallbackSeq: number) {
   if (!state.pendingReasoning) return;
   state.out.push({
@@ -28,4 +26,23 @@ export function flushReasoning(state: ChatReducerState, fallbackSeq: number) {
   });
   state.pendingReasoning = "";
   state.pendingReasoningSeq = undefined;
+}
+
+export function flushPending(state: ChatReducerState, seq: number) {
+  flushDelta(state, seq);
+  flushReasoning(state, seq);
+}
+
+/** Retry fields for a bubble in the current turn. */
+export function retryFields(state: ChatReducerState, ctx: ChatReducerContext) {
+  return {
+    retryTargetSeq: ctx.canEditOrRetry ? state.currentTurnAnchorSeq : undefined,
+    onRetry: ctx.retryFrom,
+  } satisfies Pick<Bubble, "retryTargetSeq" | "onRetry">;
+}
+
+export function pushDivider(state: ChatReducerState, seq: number, label: string, detail?: string) {
+  flushPending(state, seq);
+  const divider: DividerBubbleData = { role: "divider", label, detail, seq };
+  state.out.push(divider);
 }

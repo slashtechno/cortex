@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { api } from "../lib/api.ts";
 import { cn } from "../lib/cn.ts";
+import { SectionLabel } from "./SectionLabel.tsx";
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover.tsx";
 import { Tooltip, TooltipTrigger, TooltipContent } from "./ui/tooltip.tsx";
 
@@ -28,6 +29,8 @@ function formatK(n: number): string {
   return n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n);
 }
 
+const pctOf = (tokens: number, contextLength: number) => Math.round((tokens / contextLength) * 100);
+
 const SEGMENT_COLOR: Record<string, string> = {
   messages: "bg-sky-500",
   tools: "bg-amber-500",
@@ -36,23 +39,29 @@ const SEGMENT_COLOR: Record<string, string> = {
   free: "bg-muted",
 };
 
-// Ring color escalates as headroom shrinks — same intent as the over-budget warning
-// messages.ts logs server-side, just visible before a turn actually fails.
+// Escalates as headroom shrinks, before a turn actually fails.
 function ringColor(pct: number): string {
   if (pct >= 90) return "text-destructive";
   if (pct >= 70) return "text-warning";
   return "text-primary";
 }
 
-// Fetched on mount and whenever the session finishes a turn (`sessionStatus` in the dependency
-// list) — this backs an always-visible ring, not something gated behind a popover being open, so
-// it can't rely on an `open` flag the way a lazily-fetched panel would.
+// Refetched on mount and on every status change: the ring is always visible, not behind a popover.
 function useContextBreakdown(sessionId: string, sessionStatus: string) {
   const [data, setData] = useState<ContextBreakdown | null>(null);
   useEffect(() => {
-    api.sessions[":id"].context.$get({ param: { id: sessionId } }).then(async (r) => {
-      if (r.ok) setData((await r.json()) as ContextBreakdown);
-    });
+    let cancelled = false;
+    api.sessions[":id"].context
+      .$get({ param: { id: sessionId } })
+      .then(async (r) => {
+        if (r.ok && !cancelled) setData((await r.json()) as ContextBreakdown);
+      })
+      .catch(() => {
+        // Offline: keep the last known usage; the ring is advisory.
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [sessionId, sessionStatus]);
   return data;
 }
@@ -65,22 +74,21 @@ function Row({ colorKey, label, tokens, contextLength }: { colorKey: string; lab
         {label}
       </span>
       <span className="tabular-nums text-muted-foreground">
-        {formatK(tokens)} · {Math.round((tokens / contextLength) * 100)}%
+        {formatK(tokens)} · {pctOf(tokens, contextLength)}%
       </span>
     </div>
   );
 }
 
-function ContextBreakdownDetail({ data }: { data: ContextBreakdown }) {
+function ContextBreakdownDetail({ data, contextLength }: { data: ContextBreakdown; contextLength: number }) {
   const [toolsExpanded, setToolsExpanded] = useState(false);
-  const contextLength = data.contextLength!;
   const { reserveTokens, usedTokens, freeTokens, messages, tools, toolsByCategory, system, usedIsActual } = data;
-  const pct = Math.min(100, Math.round((usedTokens / contextLength) * 100));
+  const pct = Math.min(100, pctOf(usedTokens, contextLength));
 
   return (
     <div className="flex flex-col gap-2 text-xs">
       <div className="flex items-center justify-between">
-        <h3 className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Context window</h3>
+        <SectionLabel>Context window</SectionLabel>
         <span className="tabular-nums text-muted-foreground">
           {formatK(usedTokens)} / {formatK(contextLength)} ({pct}%)
         </span>
@@ -104,7 +112,7 @@ function ContextBreakdownDetail({ data }: { data: ContextBreakdown }) {
             {toolsExpanded ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
           </span>
           <span className="tabular-nums text-muted-foreground">
-            {formatK(tools.tokens)} · {Math.round((tools.tokens / contextLength) * 100)}%
+            {formatK(tools.tokens)} · {pctOf(tools.tokens, contextLength)}%
           </span>
         </button>
         {toolsExpanded && (
@@ -134,16 +142,14 @@ function ContextBreakdownDetail({ data }: { data: ContextBreakdown }) {
 const RING_RADIUS = 8;
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
 
-// Always-visible radial usage indicator next to the composer's Send button — its own popover
-// trigger, independent of ChatControls' model-settings popover, matching how Claude Code itself
-// separates "what model" from "how much context is left" into two distinct controls.
+// Radial usage indicator next to Send, with its own popover separate from ChatControls'.
 export function ContextRing({ sessionId, sessionStatus }: { sessionId: string; sessionStatus: string }) {
   const data = useContextBreakdown(sessionId, sessionStatus);
   const [open, setOpen] = useState(false);
 
   if (!data || data.contextLength === null) return null;
 
-  const pct = Math.min(100, Math.round((data.usedTokens / data.contextLength) * 100));
+  const pct = Math.min(100, pctOf(data.usedTokens, data.contextLength));
   const offset = RING_CIRCUMFERENCE * (1 - pct / 100);
 
   return (
@@ -175,7 +181,7 @@ export function ContextRing({ sessionId, sessionStatus }: { sessionId: string; s
         <TooltipContent>Context window: {pct}% used</TooltipContent>
       </Tooltip>
       <PopoverContent className="w-72">
-        <ContextBreakdownDetail data={data} />
+        <ContextBreakdownDetail data={data} contextLength={data.contextLength} />
       </PopoverContent>
     </Popover>
   );

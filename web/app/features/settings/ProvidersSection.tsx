@@ -1,0 +1,164 @@
+import { useEffect, useState } from "react";
+import { api, extractError } from "../../lib/api.ts";
+import { useVaultKeys } from "../../lib/useVaultKeys.ts";
+import { FormSection } from "../../components/FormSection.tsx";
+import { Button } from "../../components/ui/button.tsx";
+import { Input } from "../../components/ui/input.tsx";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../../components/ui/select.tsx";
+import { SecretField } from "../../components/SecretField.tsx";
+import { RowAction } from "../../components/RowAction.tsx";
+
+type ProviderKind = "openai-compatible" | "ollama-native";
+
+interface ProviderEntry {
+  id: string;
+  base_url: string;
+  label?: string;
+  api_key_secret?: string;
+  kind?: ProviderKind;
+}
+
+const PROVIDER_KIND_LABELS: Record<ProviderKind, string> = {
+  "openai-compatible": "OpenAI-compatible",
+  "ollama-native": "Ollama",
+};
+
+// Every provider names its own vault secret; credentials are not shared between providers.
+export function ProvidersSection() {
+  const [providers, setProviders] = useState<ProviderEntry[]>([]);
+  const { keys: vaultKeys, refresh: refreshVaultKeys } = useVaultKeys();
+  const [id, setId] = useState("");
+  const [baseUrl, setBaseUrl] = useState("");
+  const [label, setLabel] = useState("");
+  const [apiKeySecret, setApiKeySecret] = useState("");
+  const [kind, setKind] = useState<ProviderKind>("openai-compatible");
+  const [error, setError] = useState("");
+
+  async function refresh() {
+    try {
+      const res = await api.providers.$get();
+      if (res.ok) setProviders((await res.json()).providers);
+      else setError(await extractError(res, "failed to load providers"));
+    } catch {
+      setError("failed to load providers — check your connection");
+    }
+  }
+
+  useEffect(() => {
+    refresh();
+  }, []);
+
+  async function save() {
+    if (!id.trim()) return setError("id required");
+    if (!baseUrl.trim()) return setError("Base URL required");
+    if (!apiKeySecret.trim()) return setError("Vault secret name required");
+    setError("");
+    try {
+      const res = await api.providers[":id"].$put({
+        param: { id: id.trim() },
+        json: {
+          base_url: baseUrl.trim(),
+          label: label.trim() || undefined,
+          api_key_secret: apiKeySecret.trim(),
+          kind,
+        },
+      });
+      if (!res.ok) return setError(await extractError(res, "failed to save provider"));
+      setId("");
+      setBaseUrl("");
+      setLabel("");
+      setApiKeySecret("");
+      setKind("openai-compatible");
+      await refresh();
+    } catch {
+      setError("failed to save provider — check your connection");
+    }
+  }
+
+  function edit(p: ProviderEntry) {
+    setId(p.id);
+    setBaseUrl(p.base_url);
+    setLabel(p.label ?? "");
+    setApiKeySecret(p.api_key_secret ?? "");
+    setKind(p.kind ?? "openai-compatible");
+  }
+
+  // Fails for a provider that exists only in the shipped config.toml: there is no override to remove.
+  async function remove(providerId: string) {
+    setError("");
+    try {
+      const res = await api.providers[":id"].$delete({ param: { id: providerId } });
+      if (res.ok) await refresh();
+      else setError(await extractError(res, "failed to delete provider"));
+    } catch {
+      setError("failed to delete provider — check your connection");
+    }
+  }
+
+  return (
+    <FormSection
+      title="Providers"
+      description="Every model endpoint the agent can use. Each provider names its own Vault secret, settable inline below."
+      error={error}
+    >
+      <ul className="mb-3 flex flex-col gap-1.5 text-sm">
+        {providers.map((p) => (
+          <li key={p.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 py-0.5">
+            <span className="min-w-0 break-words">
+              <span className="font-medium">{p.label || p.id}</span>{" "}
+              <code className="text-xs text-muted-foreground">{p.id}</code>{" "}
+              <span className="text-xs text-muted-foreground">
+                — {p.base_url} ({PROVIDER_KIND_LABELS[p.kind ?? "openai-compatible"]})
+              </span>
+            </span>
+            {p.api_key_secret && (
+              <SecretField name={p.api_key_secret} set={vaultKeys.includes(p.api_key_secret)} onSaved={refreshVaultKeys} />
+            )}
+            <RowAction onClick={() => edit(p)}>edit</RowAction>
+            <RowAction
+              tone="destructive"
+              onClick={() => remove(p.id)}
+              title="Only works for providers added in Settings, not the shipped default"
+            >
+              delete
+            </RowAction>
+          </li>
+        ))}
+      </ul>
+
+      <div className="grid max-w-xl grid-cols-1 gap-2 sm:grid-cols-2">
+        <Input placeholder="id, required (e.g. openrouter)" value={id} onChange={(e) => setId(e.target.value)} />
+        <Input placeholder="Label, optional (e.g. OpenRouter)" value={label} onChange={(e) => setLabel(e.target.value)} />
+        <Input
+          placeholder="Base URL, required (e.g. https://openrouter.ai/api/v1)"
+          value={baseUrl}
+          onChange={(e) => setBaseUrl(e.target.value)}
+          className="sm:col-span-2"
+        />
+        <Input
+          placeholder="Vault secret name, required (e.g. OPENROUTER_API_KEY)"
+          value={apiKeySecret}
+          onChange={(e) => setApiKeySecret(e.target.value)}
+          className="sm:col-span-2"
+        />
+        <Select value={kind} onValueChange={(v) => setKind(v as ProviderKind)}>
+          <SelectTrigger className="sm:col-span-2">
+            <SelectValue placeholder="Protocol" />
+          </SelectTrigger>
+          <SelectContent>
+            {(Object.entries(PROVIDER_KIND_LABELS) as [ProviderKind, string][]).map(([value, label]) => (
+              <SelectItem key={value} value={value}>
+                {label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <div className="sm:col-span-2">
+          <Button size="sm" onClick={save}>
+            {providers.some((p) => p.id === id.trim()) ? "Update provider" : "Add provider"}
+          </Button>
+        </div>
+      </div>
+    </FormSection>
+  );
+}

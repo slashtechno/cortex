@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../lib/api.ts";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select.tsx";
+import { onEnter } from "../lib/keys.ts";
 import { Input } from "./ui/input.tsx";
 
 export interface ModelOption {
@@ -11,28 +12,44 @@ export interface ModelOption {
   reasoningEffortOptions: string[];
 }
 
-// Shared across every provider/model picker in the app (Settings' default model + classifier,
-// an open chat's own ChatControls, a scheduled job's pinned-model override) — previously each
-// re-implemented its own providers fetch, so a provider added in Settings could show up in one
-// picker and not another until each copy was separately kept in sync.
+// Shared by every provider/model picker: Settings, an open chat, a job's pinned model.
 export function useProviders() {
   const [providers, setProviders] = useState<{ id: string; label?: string }[]>([]);
   useEffect(() => {
-    api.providers.$get().then(async (r) => setProviders((await r.json()).providers));
+    let cancelled = false;
+    api.providers
+      .$get()
+      .then(async (r) => {
+        if (r.ok && !cancelled) setProviders((await r.json()).providers);
+      })
+      .catch(() => {
+        // Offline: the picker stays empty and the page's own requests report the error.
+      });
+    return () => {
+      cancelled = true;
+    };
   }, []);
   return providers;
 }
 
-// Empty means this provider doesn't expose /v1/models; caller falls back to free-text entry
-// (ProviderModelPicker below does this automatically).
+// Empty when the provider doesn't list its models; ProviderModelPicker then offers free-text entry.
 export function useModelsForProvider(provider: string | null) {
   const [models, setModels] = useState<ModelOption[]>([]);
   useEffect(() => {
+    let cancelled = false;
     setModels([]);
     if (!provider) return;
-    api.providers[":id"].models.$get({ param: { id: provider } }).then(async (r) => {
-      if (r.ok) setModels((await r.json()).models);
-    });
+    api.providers[":id"].models
+      .$get({ param: { id: provider } })
+      .then(async (r) => {
+        if (r.ok && !cancelled) setModels((await r.json()).models);
+      })
+      .catch(() => {
+        // Offline: fall back to free-text entry.
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [provider]);
   return models;
 }
@@ -57,6 +74,7 @@ export function ProviderModelPicker({
   const [draft, setDraft] = useState(model ?? "");
   useEffect(() => setDraft(model ?? ""), [model]);
   const currentModelOption = models.find((m) => m.id === model);
+  const commitDraft = () => draft && draft !== model && onChangeModel(draft);
 
   return (
     <>
@@ -94,8 +112,8 @@ export function ProviderModelPicker({
           value={draft}
           disabled={disabled}
           onChange={(e) => setDraft(e.target.value)}
-          onBlur={() => draft && draft !== model && onChangeModel(draft)}
-          onKeyDown={(e) => e.key === "Enter" && draft && draft !== model && onChangeModel(draft)}
+          onBlur={commitDraft}
+          onKeyDown={onEnter(commitDraft)}
         />
       )}
       {currentModelOption?.contextLength && (

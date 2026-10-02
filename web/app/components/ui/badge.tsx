@@ -8,7 +8,7 @@ export const badgeVariants = cva("inline-flex shrink-0 items-center whitespace-n
       default: "bg-muted text-muted-foreground",
       success: "bg-success/20 text-success",
       warning: "bg-warning/20 text-warning",
-      danger: "bg-danger/20 text-danger",
+      destructive: "bg-destructive/20 text-destructive",
       accent: "bg-accent text-accent-foreground",
     },
   },

@@ -1,29 +1,24 @@
-// Human-facing terminal into a session's exec sandbox — connects to routes/terminalWs.ts, which
-// proxies exec/src/terminal.ts's PTY. Modeled on BrowserTakeoverPanel's connection/status-state
-// shape, but pipes raw bytes to/from an xterm.js Terminal instead of drawing JPEG frames.
-//
-// Every open tab for the same session shares the SAME running shell (exec/src/terminal.ts's
-// registry is per-session, not per-connection) — a deliberate shared-attach, not independent
-// terminals, and a dropped connection (reload, wifi blip, sleep) reattaches to that same shell
-// rather than a fresh one. See claude-plans/compiled-munching-wombat.md.
+// Human-facing terminal into a session's exec sandbox: routes/terminalWs.ts proxies exec's PTY
+// to an xterm.js Terminal. Every tab for a session attaches to the same shell, and a dropped
+// connection reattaches to it; exec replays its buffer, so the screen is reset on each open.
 import { useEffect, useRef, useState } from "react";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import "@xterm/xterm/css/xterm.css";
 import { X } from "lucide-react";
+import { api, wsUrl } from "../lib/api.ts";
+import { useWebSocketStatus } from "../lib/useWebSocketStatus.ts";
+import { IconButton } from "./IconButton.tsx";
 
-const API_URL = import.meta.env.VITE_API_URL ?? "";
-
-// Drag-resizable height for the terminal container — clamped so a drag can't shrink it to
-// invisible (MIN_HEIGHT) or grow it past a reasonable chunk of the viewport (MAX_HEIGHT).
+// Drag-resizable height, clamped so the terminal can neither vanish nor take over the viewport.
 const MIN_HEIGHT = 160;
 const MAX_HEIGHT = 720;
 const DEFAULT_HEIGHT = 320;
 
 export function TerminalPanel({ sessionId, onClose }: { sessionId: string; onClose: () => void }) {
   const containerRef = useRef<HTMLDivElement>(null);
-  const [status, setStatus] = useState<"connecting" | "live" | "error">("connecting");
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const termRef = useRef<Terminal | null>(null);
+  const [socketUrl, setSocketUrl] = useState<string | null>(null);
   const [height, setHeight] = useState(DEFAULT_HEIGHT);
   const dragStateRef = useRef<{ startY: number; startHeight: number } | null>(null);
 
@@ -41,6 +36,28 @@ export function TerminalPanel({ sessionId, onClose }: { sessionId: string; onClo
     dragStateRef.current = null;
   }
 
+  const { status, errorMessage, send } = useWebSocketStatus(socketUrl, {
+    binaryType: "arraybuffer",
+    onOpen(ws) {
+      const term = termRef.current;
+      if (!term) return;
+      term.reset();
+      ws.send(JSON.stringify({ type: "resize", cols: term.cols, rows: term.rows }));
+    },
+    onMessage(evt, fail) {
+      if (typeof evt.data === "string") {
+        try {
+          const msg = JSON.parse(evt.data);
+          if (msg.type === "error") fail(typeof msg.error === "string" ? msg.error : null);
+        } catch {
+          // Text frames are JSON control messages; anything else is ignored.
+        }
+        return;
+      }
+      termRef.current?.write(new Uint8Array(evt.data));
+    },
+  });
+
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
@@ -50,38 +67,11 @@ export function TerminalPanel({ sessionId, onClose }: { sessionId: string; onClo
     term.loadAddon(fitAddon);
     term.open(container);
     fitAddon.fit();
+    termRef.current = term;
+    setSocketUrl(wsUrl(`/api/sessions/${sessionId}/terminal/ws?cols=${term.cols}&rows=${term.rows}`));
 
-    const base = API_URL || window.location.origin;
-    const wsUrl = base.replace(/^http/, "ws") + `/api/sessions/${sessionId}/terminal/ws?cols=${term.cols}&rows=${term.rows}`;
-    const ws = new WebSocket(wsUrl);
-    ws.binaryType = "arraybuffer";
-
-    ws.onopen = () => setStatus("live");
-    ws.onerror = () => setStatus("error");
-    ws.onclose = () => setStatus("error");
-    ws.onmessage = (evt) => {
-      if (typeof evt.data === "string") {
-        try {
-          const msg = JSON.parse(evt.data);
-          if (msg.type === "error") {
-            setErrorMessage(typeof msg.error === "string" ? msg.error : null);
-            setStatus("error");
-          }
-        } catch {
-          // Ignore — the protocol only sends JSON text frames for control/error messages.
-        }
-        return;
-      }
-      term.write(new Uint8Array(evt.data));
-    };
-
-    const dataDisposable = term.onData((data) => {
-      if (ws.readyState === WebSocket.OPEN) ws.send(new TextEncoder().encode(data));
-    });
-    const resizeDisposable = term.onResize(({ cols, rows }) => {
-      if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "resize", cols, rows }));
-    });
-
+    const dataDisposable = term.onData((data) => send(new TextEncoder().encode(data)));
+    const resizeDisposable = term.onResize(({ cols, rows }) => send(JSON.stringify({ type: "resize", cols, rows })));
     const resizeObserver = new ResizeObserver(() => fitAddon.fit());
     resizeObserver.observe(container);
 
@@ -89,15 +79,17 @@ export function TerminalPanel({ sessionId, onClose }: { sessionId: string; onClo
       resizeObserver.disconnect();
       dataDisposable.dispose();
       resizeDisposable.dispose();
-      ws.close();
+      termRef.current = null;
+      setSocketUrl(null);
       term.dispose();
     };
-  }, [sessionId]);
+  }, [sessionId, send]);
 
   async function handleClose() {
-    await fetch(`${API_URL}/api/sessions/${sessionId}/terminal/close`, { method: "POST", credentials: "include" }).catch(
-      () => {}
-    );
+    // Drop the socket first, so closing the shell isn't mistaken for a dropped connection and reattached.
+    setSocketUrl(null);
+    // The panel closes even if the request fails; the server releases the shell after a grace period once its socket closes.
+    await api.sessions[":id"].terminal.close.$post({ param: { id: sessionId } }).catch(() => {});
     onClose();
   }
 
@@ -109,14 +101,9 @@ export function TerminalPanel({ sessionId, onClose }: { sessionId: string; onClo
           {status === "live" && "Connected."}
           {status === "error" && (errorMessage ?? "Terminal disconnected.")}
         </span>
-        <button
-          type="button"
-          onClick={handleClose}
-          title="Close terminal"
-          className="flex items-center gap-1 rounded p-1 hover:bg-muted hover:text-foreground"
-        >
+        <IconButton label="Close terminal" onClick={handleClose} className="hover:bg-muted hover:text-foreground">
           <X className="size-3.5" />
-        </button>
+        </IconButton>
       </div>
       <div ref={containerRef} style={{ height }} className="w-full overflow-hidden rounded bg-black p-1" />
       <div

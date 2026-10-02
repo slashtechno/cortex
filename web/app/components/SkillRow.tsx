@@ -2,7 +2,8 @@ import { TR, TD } from "./ui/table.tsx";
 import { Button } from "./ui/button.tsx";
 import { Badge } from "./ui/badge.tsx";
 import { SecretField } from "./SecretField.tsx";
-import { STATUS_VARIANT } from "../lib/statusVariant.ts";
+import { LIFECYCLE_VARIANT } from "../lib/statusVariant.ts";
+import { LifecycleActions } from "./LifecycleActions.tsx";
 
 interface SkillEntry {
   name: string;
@@ -40,10 +41,10 @@ export function SkillRow({
       <TD className="font-medium">{skill.name}</TD>
       <TD>
         <div className="flex flex-wrap items-center gap-1">
-          <Badge variant={STATUS_VARIANT[skill.status] ?? "default"}>{skill.status}</Badge>
+          <Badge variant={LIFECYCLE_VARIANT[skill.status] ?? "default"}>{skill.status}</Badge>
           {skill.integrityOk === false && (
             <Badge
-              variant="danger"
+              variant="destructive"
               title="This skill's files no longer match what was approved, so it's refused at load time and its tools are missing from every session, even though it still shows as approved."
             >
               won't load
@@ -81,38 +82,21 @@ export function SkillRow({
           <Button size="sm" variant="outline" onClick={onViewFiles}>
             View files
           </Button>
-          {skill.status === "proposed" && (
-            <>
-              <Button size="sm" onClick={onApprove}>
-                Approve
-              </Button>
-              <Button size="sm" variant="outline-destructive" onClick={onReject}>
-                Reject
-              </Button>
-            </>
-          )}
-          {skill.status === "approved" && (
-            <>
-              {skill.integrityOk === false && (
+          <LifecycleActions
+            status={skill.status}
+            onApprove={onApprove}
+            onReject={onReject}
+            onDeactivate={onDeactivate}
+            onReactivate={onReactivate}
+            onDelete={onDelete}
+            before={{
+              approved: skill.integrityOk === false && (
                 <Button size="sm" onClick={onViewFiles} title="Review the current files, then approve them.">
                   Repair
                 </Button>
-              )}
-              <Button size="sm" variant="outline-destructive" onClick={onDeactivate}>
-                Deactivate
-              </Button>
-            </>
-          )}
-          {skill.status === "deactivated" && (
-            <>
-              <Button size="sm" onClick={onReactivate}>
-                Reactivate
-              </Button>
-              <Button size="sm" variant="outline-destructive" onClick={onDelete}>
-                Delete
-              </Button>
-            </>
-          )}
+              ),
+            }}
+          />
         </div>
       </TD>
     </TR>

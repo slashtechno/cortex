@@ -1,14 +1,19 @@
 import type { VariantProps } from "class-variance-authority";
 import type { badgeVariants } from "../components/ui/badge.tsx";
 
-type BadgeVariant = NonNullable<VariantProps<typeof badgeVariants>["variant"]>;
+export type BadgeVariant = NonNullable<VariantProps<typeof badgeVariants>["variant"]>;
 
-// Shared by schedule.tsx and skills.tsx — both jobs and skills use the same
-// proposed/approved/deactivated lifecycle. Typed against Badge's actual
-// variant union so an unhandled status falls back to `default` explicitly,
-// not silently.
-export const STATUS_VARIANT: Record<string, BadgeVariant> = {
+/** Jobs and skills share the proposed/approved/deactivated lifecycle. */
+export const LIFECYCLE_VARIANT: Record<string, BadgeVariant> = {
   approved: "success",
   proposed: "warning",
   deactivated: "default",
+};
+
+export const SESSION_STATUS_VARIANT: Record<string, BadgeVariant> = {
+  IDLE: "default",
+  RUNNING: "accent",
+  WAITING_FOR_CONFIRMATION: "warning",
+  FINISHED: "success",
+  ERROR: "destructive",
 };

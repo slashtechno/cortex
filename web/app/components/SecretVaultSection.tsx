@@ -1,14 +1,14 @@
 import { useState } from "react";
+import { errorMessage } from "../lib/api.ts";
 import { Table, THead, TBody, TR, TH, TD } from "./ui/table.tsx";
 import { Button } from "./ui/button.tsx";
 import { Input } from "./ui/input.tsx";
+import { FormSection } from "./FormSection.tsx";
 import { EmptyState } from "./EmptyState.tsx";
 import { ConfirmDialog } from "./ConfirmDialog.tsx";
 import { SecretUsageList } from "./SecretUsageList.tsx";
 
-// vault.tsx uses this twice (Vault keys, Exec env vars) — same key list +
-// add form shape, differing only in copy and which endpoint the parent
-// wires up via onSave/onDelete.
+// A stored-keys table plus an add form; the Vault page uses it for both vault keys and exec env vars.
 export function SecretVaultSection({
   title,
   keys,
@@ -24,24 +24,39 @@ export function SecretVaultSection({
   confirmMessage: (key: string) => string;
   onSave: (key: string, value: string) => Promise<void>;
   onDelete: (key: string) => Promise<void>;
-  // secret.used audit events only exist for vault secrets read via getSecret()/getOptionalSecret()
-  // — exec env vars have no such audit trail, so the exec-env section omits this.
+  // Exec env vars have no usage audit trail, so that section omits this.
   showUsage?: boolean;
 }) {
   const [key, setKey] = useState("");
   const [value, setValue] = useState("");
   const [pendingDelete, setPendingDelete] = useState<string | null>(null);
+  const [error, setError] = useState("");
 
   async function save() {
     if (!key.trim() || !value.trim()) return;
-    await onSave(key, value);
-    setKey("");
-    setValue("");
+    setError("");
+    try {
+      await onSave(key, value);
+      setKey("");
+      setValue("");
+    } catch (err) {
+      setError(errorMessage(err));
+    }
+  }
+
+  async function confirmDelete() {
+    if (!pendingDelete) return;
+    setError("");
+    try {
+      await onDelete(pendingDelete);
+    } catch (err) {
+      setError(errorMessage(err));
+    }
+    setPendingDelete(null);
   }
 
   return (
-    <section className="mb-6">
-      <h2 className="mb-1 text-sm font-semibold">{title}</h2>
+    <FormSection title={title} error={error} className="mb-6">
       {keys.length === 0 ? (
         <EmptyState message="No keys stored yet." />
       ) : (
@@ -88,13 +103,9 @@ export function SecretVaultSection({
         title="Delete secret"
         description={pendingDelete ? confirmMessage(pendingDelete) : ""}
         confirmLabel="Delete"
-        onConfirm={async () => {
-          if (!pendingDelete) return;
-          await onDelete(pendingDelete);
-          setPendingDelete(null);
-        }}
+        onConfirm={confirmDelete}
         onCancel={() => setPendingDelete(null)}
       />
-    </section>
+    </FormSection>
   );
 }

@@ -1,50 +1,32 @@
-// Live view + remote control for the agent's browser. Connects to
-// routes/browserWs.ts (cookie-authenticated, same-origin), which proxies
-// agent-browser's own stream protocol (see agent-browser's
-// references/streaming.md): the server pushes base64-JPEG `frame` messages,
-// and this sends `input_mouse`/`input_keyboard` back to drive the page —
-// works for both browser modes (real or this session's isolated Chromium),
-// since browserModeFor decides which one server-side.
+// Live view and remote control for the agent's browser: routes/browserWs.ts pushes base64-JPEG
+// `frame` messages and accepts `input_mouse`/`input_keyboard` back, for both the isolated and
+// the real browser.
 import { useEffect, useRef, useState } from "react";
 import { Lock } from "lucide-react";
+import { wsUrl } from "../lib/api.ts";
 import { cn } from "../lib/cn.ts";
-
-const API_URL = import.meta.env.VITE_API_URL ?? "";
+import { useWebSocketStatus } from "../lib/useWebSocketStatus.ts";
 
 interface FrameMeta {
   deviceWidth: number;
   deviceHeight: number;
 }
 
-// `interactive` gates click/keyboard forwarding — false while the agent is
-// actively RUNNING, so a human click doesn't land in the middle of the
-// agent's own click/fill sequence and desync selectors from what's on
-// screen. True during a paused takeover (WAITING_FOR_CONFIRMATION) or any
-// time the run isn't actively driving, so "just look" always works but
-// "drive" only works when nothing else is.
+// `interactive` gates click/keyboard forwarding: false while the agent is driving, so a human
+// click cannot land in the middle of its click/fill sequence.
 export function BrowserTakeoverPanel({ sessionId, interactive }: { sessionId: string; interactive: boolean }) {
   const [frameUrl, setFrameUrl] = useState<string | null>(null);
   const [meta, setMeta] = useState<FrameMeta | null>(null);
-  const [status, setStatus] = useState<"connecting" | "live" | "error">("connecting");
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [focused, setFocused] = useState(false);
-  const wsRef = useRef<WebSocket | null>(null);
   const imgRef = useRef<HTMLImageElement>(null);
 
   useEffect(() => {
-    const base = API_URL || window.location.origin;
-    const wsUrl = base.replace(/^http/, "ws") + `/api/browser/ws?session=${sessionId}`;
-    const ws = new WebSocket(wsUrl);
-    wsRef.current = ws;
-    setErrorMessage(null);
+    setFrameUrl(null);
+    setMeta(null);
+  }, [sessionId]);
 
-    ws.onopen = () => {
-      setErrorMessage(null);
-      setStatus("live");
-    };
-    ws.onerror = () => setStatus("error");
-    ws.onclose = () => setStatus("error");
-    ws.onmessage = (evt) => {
+  const { status, errorMessage, send: sendRaw } = useWebSocketStatus(wsUrl(`/api/browser/ws?session=${sessionId}`), {
+    onMessage(evt, fail) {
       if (typeof evt.data !== "string") return;
       let msg: Record<string, unknown>;
       try {
@@ -53,25 +35,19 @@ export function BrowserTakeoverPanel({ sessionId, interactive }: { sessionId: st
         return;
       }
       if (msg.type === "error") {
-        setErrorMessage(typeof msg.error === "string" ? msg.error : null);
-        setStatus("error");
-        return;
-      }
-      if (msg.type === "frame" && typeof msg.data === "string") {
+        fail(typeof msg.error === "string" ? msg.error : null);
+      } else if (msg.type === "frame" && typeof msg.data === "string") {
         setFrameUrl(`data:image/jpeg;base64,${msg.data}`);
         if (msg.metadata) setMeta(msg.metadata as FrameMeta);
       }
-    };
-
-    return () => ws.close();
-  }, [sessionId]);
+    },
+  });
 
   function send(payload: Record<string, unknown>) {
-    if (wsRef.current?.readyState === WebSocket.OPEN) wsRef.current.send(JSON.stringify(payload));
+    sendRaw(JSON.stringify(payload));
   }
 
-  // Maps a click on the (possibly CSS-scaled) <img> to device pixel
-  // coordinates in the live page, using the last frame's reported size.
+  // Maps a click on the (possibly CSS-scaled) image to device pixels using the last frame's size.
   function toDeviceCoords(e: React.MouseEvent<HTMLImageElement>): { x: number; y: number } | null {
     const img = imgRef.current;
     if (!img || !meta) return null;
@@ -91,9 +67,7 @@ export function BrowserTakeoverPanel({ sessionId, interactive }: { sessionId: st
 
   function handleKeyDown(e: React.KeyboardEvent<HTMLDivElement>) {
     if (!interactive) return;
-    // Esc releases keyboard capture instead of forwarding it — otherwise
-    // there'd be no way to tab away from the panel once focused, since every
-    // other key is intentionally captured (that's the point of the lock).
+    // Esc is not forwarded: it is the only way to release the keyboard capture.
     if (e.key === "Escape") {
       (e.target as HTMLElement).blur();
       return;

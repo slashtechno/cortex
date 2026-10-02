@@ -1,12 +1,8 @@
-// One handler per event type (see ./handlers/), registered here and checked against
-// shared/src/events.ts's EventType union via the `satisfies` below — adding a new event type
-// without adding a handler here is a compile error, not a silently-dropped bubble. Runtime
-// coverage (in case the union and this map ever drift, e.g. through a build that skips
-// typechecking) is enforced again in registry.test.ts against the zod schema directly.
-import type { EventType } from "@cortex/shared";
-import type { ChatReducerContext, EventHandler, ReducerEvent } from "./types.ts";
+// One handler per event type, checked against shared/src/events.ts's EventType union: a new
+// event type without a handler is a compile error. registry.test.ts repeats the check at runtime.
+import type { ChatReducerContext, EventHandler, EventHandlers, ReducerEvent } from "./types.ts";
 import { createReducerState } from "./types.ts";
-import { flushDelta, flushReasoning } from "./flush.ts";
+import { flushPending } from "./flush.ts";
 import { userMessage } from "./handlers/userMessage.ts";
 import { assistantDelta } from "./handlers/assistantDelta.ts";
 import { assistantReasoningDelta } from "./handlers/assistantReasoningDelta.ts";
@@ -41,16 +37,15 @@ export const EVENT_HANDLERS = {
   "session.status_changed": sessionStatusChanged,
   "secret.leak_blocked": secretLeakBlocked,
   "secret.used": secretUsed,
-} satisfies Record<EventType, EventHandler>;
+} satisfies EventHandlers;
 
 export function reduceEvents(events: ReducerEvent[], ctx: ChatReducerContext) {
   const state = createReducerState();
   for (const event of events) {
-    const handler = EVENT_HANDLERS[event.payload.type as EventType];
+    const handler = EVENT_HANDLERS[event.payload.type] as EventHandler | undefined;
     handler?.(state, event, ctx);
   }
   const lastSeq = events[events.length - 1]?.seq ?? 0;
-  flushDelta(state, lastSeq);
-  flushReasoning(state, lastSeq);
+  flushPending(state, lastSeq);
   return { bubbles: state.out, filesRefreshKey: state.filesRefreshKey };
 }

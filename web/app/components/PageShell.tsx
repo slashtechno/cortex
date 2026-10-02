@@ -1,18 +1,8 @@
 import * as React from "react";
 import { cn } from "../lib/cn.ts";
 
-// The one place page width/padding is defined — every route uses this
-// instead of repeating its own inline maxWidth/margin/padding, so a layout
-// change is one edit, not five. `wide` is for table-heavy pages (MCP,
-// skills, schedule) where a 3xl cap left most of the screen empty; prose
-// pages (chat, settings, vault) stay narrower for readability. Padding
-// scales down on small screens instead of eating a fixed 24px on both
-// sides of a 390px viewport.
-// `fill` opts a page into height-awareness instead of natural document flow
-// — it makes this shell (and, via AuthGate, its containing viewport slot) a
-// column that's exactly as tall as the space below Nav, so a page like chat
-// can pin its own composer to the bottom and give only the message list an
-// internal scrollbar, instead of the whole page scrolling.
+// The one place page width and padding are defined. `wide` suits table-heavy pages; `fill` makes
+// the shell exactly as tall as the space below Nav, so chat can pin its composer and scroll only the message list.
 export function PageShell({
   children,
   wide = false,

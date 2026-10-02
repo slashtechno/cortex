@@ -1,9 +1,8 @@
-// The reducer's mutable scratch state, threaded through every handler in one pass over the
-// event log. Handlers push finished bubbles onto `out` and stash in-progress streaming text in
-// the `pending*` fields until a turn boundary (a new user.message, tool.call, or the terminal
-// durable event) flushes it — see flushDelta/flushReasoning in index.ts.
-import type { Bubble } from "../../components/MessageBubble.tsx";
+import type { EventPayload, EventType } from "@cortex/shared";
+import type { Bubble } from "./bubbles.ts";
 
+// Mutable scratch state threaded through every handler in one pass over the event log.
+// Streaming text waits in the `pending*` fields until a turn boundary flushes it (see flush.ts).
 export interface ChatReducerState {
   out: Bubble[];
   toolIndexByCallId: Map<string, number>;
@@ -11,8 +10,7 @@ export interface ChatReducerState {
   pendingDeltaSeq: number | undefined;
   pendingReasoning: string;
   pendingReasoningSeq: number | undefined;
-  // seq of the most recent user.message — every bubble after it belongs to that turn and
-  // retries against it (see chat.tsx's retryFrom).
+  // seq of the most recent user.message; later bubbles belong to that turn and retry against it.
   currentTurnAnchorSeq: number | undefined;
   filesRefreshKey: number;
 }
@@ -30,21 +28,21 @@ export function createReducerState(): ChatReducerState {
   };
 }
 
-// Callbacks a handler needs to wire onto the bubbles it produces — supplied once by chat.tsx,
-// not re-derived per event.
 export interface ChatReducerContext {
   canEditOrRetry: boolean;
   editMessage: (seq: number, text: string) => void;
   retryFrom: (seq: number) => void;
 }
 
-// The raw shape useSessionEvents hands the reducer — payload is untyped there (see
-// lib/useSessionEvents.ts's SessionEvent) because the SSE/snapshot wire format doesn't carry
-// the zod schema; handlers narrow `payload.type` themselves the same way chat.tsx's old
-// if/else chain did.
-export interface ReducerEvent {
+export interface ReducerEvent<T extends EventType = EventType> {
   seq: number;
-  payload: { type: string; [key: string]: unknown };
+  payload: Extract<EventPayload, { type: T }>;
 }
 
-export type EventHandler = (state: ChatReducerState, event: ReducerEvent, ctx: ChatReducerContext) => void;
+export type EventHandler<T extends EventType = EventType> = (
+  state: ChatReducerState,
+  event: ReducerEvent<T>,
+  ctx: ChatReducerContext
+) => void;
+
+export type EventHandlers = { [T in EventType]: EventHandler<T> };

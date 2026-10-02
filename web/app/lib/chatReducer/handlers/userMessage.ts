@@ -1,28 +1,22 @@
 import type { EventHandler } from "../types.ts";
-import { flushDelta, flushReasoning } from "../flush.ts";
-import type { BubbleAttachment } from "../../../components/MessageBubble.tsx";
+import { flushPending } from "../flush.ts";
 
-// `source` distinguishes who/what authored this message — absent (or "user") means a person
-// typed it, "heartbeat" means scheduler/heartbeat.ts's synthetic nudge, "scheduled" means a
-// routine's own goal text firing on its cron. Only "user" gets the edit pencil and reads as
-// the user's own words; the others render as a system-styled notice (see MessageBubble.tsx's
-// `origin` prop) — this is the fix for "heartbeat wakeups drawn as your own words."
-export const userMessage: EventHandler = (state, event, ctx) => {
-  flushDelta(state, event.seq);
-  flushReasoning(state, event.seq);
+// Only a person-typed message ("user", the default) is editable and styled as the user's own
+// words; heartbeat, scheduled and continuation messages render as system notices.
+export const userMessage: EventHandler<"user.message"> = (state, event, ctx) => {
+  flushPending(state, event.seq);
   state.currentTurnAnchorSeq = event.seq;
   const p = event.payload;
-  const origin =
-    p.source === "heartbeat" || p.source === "scheduled" || p.source === "continuation" ? p.source : "user";
+  const origin = p.source ?? "user";
   state.out.push({
     role: "user",
-    text: p.text as string,
-    attachments: p.attachments as BubbleAttachment[] | undefined,
+    text: p.text,
+    attachments: p.attachments,
     seq: event.seq,
     editable: origin === "user" && ctx.canEditOrRetry,
     onEdit: origin === "user" ? ctx.editMessage : undefined,
-    interrupted: p.interrupted as boolean | undefined,
+    interrupted: p.interrupted,
     origin,
-    lateBy: p.lateBy as string | undefined,
+    lateBy: p.lateBy,
   });
 };

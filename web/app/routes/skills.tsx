@@ -1,12 +1,15 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { api, extractError } from "../lib/api.ts";
+import { useVaultKeys } from "../lib/useVaultKeys.ts";
 import { PageShell, PageTitle } from "../components/PageShell.tsx";
 import { Table, THead, TBody, TR, TH } from "../components/ui/table.tsx";
-import { Skeleton } from "../components/ui/skeleton.tsx";
 import { EmptyState } from "../components/EmptyState.tsx";
 import { ConfirmDialog } from "../components/ConfirmDialog.tsx";
 import { SkillRow } from "../components/SkillRow.tsx";
 import { SkillFilesPanel } from "../components/SkillFilesPanel.tsx";
+import { Notice } from "../components/Notice.tsx";
+import { ListSkeleton } from "../components/ListSkeleton.tsx";
+import { useLifecycleActions } from "../features/shared/useLifecycleActions.ts";
 
 interface SkillEntry {
   name: string;
@@ -21,7 +24,7 @@ interface SkillEntry {
 export default function Skills() {
   const [skills, setSkills] = useState<SkillEntry[]>([]);
   const [loading, setLoading] = useState(true);
-  const [vaultKeys, setVaultKeys] = useState<string[]>([]);
+  const { keys: vaultKeys, refresh: refreshVaultKeys } = useVaultKeys();
   const [openFiles, setOpenFiles] = useState<Record<string, string> | null>(null);
   const [openName, setOpenName] = useState<string | null>(null);
   const [review, setReview] = useState<{ hosts: string[]; redFlags: { pattern: string; message: string }[] } | null>(
@@ -33,105 +36,72 @@ export default function Skills() {
   const [pendingReject, setPendingReject] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<string | null>(null);
 
-  async function refresh() {
-    const res = await api.skills.$get();
-    setSkills(await res.json());
+  const refresh = useCallback(async () => {
+    try {
+      const res = await api.skills.$get();
+      if (res.ok) setSkills(await res.json());
+      else setError(await extractError(res, "failed to load skills"));
+    } catch {
+      setError("failed to load skills — check your connection");
+    }
     setLoading(false);
-  }
+  }, []);
 
-  async function refreshVaultKeys() {
-    const res = await api.vault.$get();
-    setVaultKeys((await res.json()).keys);
-  }
+  const act = useLifecycleActions(refresh, setError);
 
   useEffect(() => {
     refresh();
-    refreshVaultKeys();
-  }, []);
+  }, [refresh]);
+
+  function closeFiles() {
+    setOpenFiles(null);
+    setEditing(false);
+    setReview(null);
+  }
 
   async function viewFiles(name: string, status: string) {
-    // Deactivated skills' files still live in the active dir (same as approved) —
-    // only a genuinely pending proposal reads from the proposed dir.
-    const res = await api.skills[":name"].files.$get({
-      param: { name },
-      query: { status: status === "proposed" ? "proposed" : "approved" },
-    });
-    const files = (await res.json()) as Record<string, string>;
-    setOpenFiles(files);
-    setDraftFiles(files);
-    setOpenName(name);
-    setEditing(false);
-    setError(null);
+    // Deactivated skills keep their files in the active dir, like approved ones; only a pending
+    // proposal reads from the proposed dir.
+    const query = { status: status === "proposed" ? ("proposed" as const) : ("approved" as const) };
+    try {
+      const res = await api.skills[":name"].files.$get({ param: { name }, query });
+      if (!res.ok) return setError(await extractError(res, "failed to load files"));
+      const files = (await res.json()) as Record<string, string>;
+      setOpenFiles(files);
+      setDraftFiles(files);
+      setOpenName(name);
+      setEditing(false);
+      setError(null);
 
-    const reviewRes = await api.skills[":name"].review.$get({
-      param: { name },
-      query: { status: status === "proposed" ? "proposed" : "approved" },
-    });
-    setReview(
-      reviewRes.ok
-        ? ((await reviewRes.json()) as { hosts: string[]; redFlags: { pattern: string; message: string }[] })
-        : null
-    );
-  }
-
-  async function approve(name: string) {
-    const res = await api.skills[":name"].approve.$post({ param: { name } });
-    if (!res.ok) setError(await extractError(res, "approve failed"));
-    await refresh();
-  }
-
-  async function deleteProposal(name: string) {
-    const res = await api.skills[":name"].$delete({ param: { name } });
-    if (!res.ok) setError(await extractError(res, "delete failed"));
-    await refresh();
-  }
-
-  async function deleteSkill(name: string) {
-    const res = await api.skills[":name"].$delete({ param: { name } });
-    if (!res.ok) {
-      setError(await extractError(res, "delete failed"));
-      return;
+      const reviewRes = await api.skills[":name"].review.$get({ param: { name }, query });
+      setReview(reviewRes.ok ? ((await reviewRes.json()) as NonNullable<typeof review>) : null);
+    } catch {
+      setError("failed to load files — check your connection");
     }
-    if (openName === name) setOpenFiles(null);
-    await refresh();
   }
 
-  async function deactivate(name: string) {
-    const res = await api.skills[":name"].deactivate.$post({ param: { name } });
-    if (!res.ok) setError(await extractError(res, "deactivate failed"));
-    await refresh();
+  const approve = (name: string) => act("approve", () => api.skills[":name"].approve.$post({ param: { name } }));
+  const deactivate = (name: string) => act("deactivate", () => api.skills[":name"].deactivate.$post({ param: { name } }));
+  const reactivate = (name: string) => act("reactivate", () => api.skills[":name"].reactivate.$post({ param: { name } }));
+
+  // Rejecting a proposal and deleting a skill are the same call; either closes its open file panel.
+  async function remove(name: string) {
+    const ok = await act("delete", () => api.skills[":name"].$delete({ param: { name } }));
+    if (ok && openName === name) closeFiles();
   }
 
-  async function reactivate(name: string) {
-    const res = await api.skills[":name"].reactivate.$post({ param: { name } });
-    if (!res.ok) setError(await extractError(res, "reactivate failed"));
-    await refresh();
-  }
-
-  // Only ever called from inside the SkillFilesPanel, after the current files have actually been
-  // shown for review — never wired directly to a row action, so an integrity-failing skill can't
-  // be re-trusted with one click sight-unseen.
+  // Reachable only from the files panel, after the current files were shown for review, so an
+  // integrity-failing skill can't be re-trusted with one click.
   async function repair(name: string) {
-    const res = await api.skills[":name"].repair.$post({ param: { name } });
-    if (!res.ok) {
-      setError(await extractError(res, "repair failed"));
-      return;
-    }
-    setOpenFiles(null);
-    await refresh();
+    if (await act("repair", () => api.skills[":name"].repair.$post({ param: { name } }))) setOpenFiles(null);
   }
 
   async function saveEdit() {
     if (!openName) return;
-    setError(null);
-    const res = await api.skills[":name"].files.$put({ param: { name: openName }, json: { files: draftFiles } });
-    if (!res.ok) {
-      setError(await extractError(res, "save failed"));
-      return;
+    if (await act("save", () => api.skills[":name"].files.$put({ param: { name: openName }, json: { files: draftFiles } }))) {
+      setOpenFiles(draftFiles);
+      setEditing(false);
     }
-    setOpenFiles(draftFiles);
-    setEditing(false);
-    await refresh();
   }
 
   const openSkill = skills.find((s) => s.name === openName);
@@ -145,14 +115,10 @@ export default function Skills() {
         work, optional ones don't need to be.
       </p>
 
-      {error && !openFiles && <p className="mb-3 text-sm text-destructive">{error}</p>}
+      {!openFiles && <Notice className="mb-3 text-sm">{error}</Notice>}
 
       {loading ? (
-        <div className="flex flex-col gap-2">
-          <Skeleton className="h-8 w-full" />
-          <Skeleton className="h-8 w-full" />
-          <Skeleton className="h-8 w-full" />
-        </div>
+        <ListSkeleton />
       ) : skills.length === 0 ? (
         <EmptyState message="No skills yet." />
       ) : (
@@ -202,11 +168,7 @@ export default function Skills() {
             setEditing(false);
             setError(null);
           }}
-          onClose={() => {
-            setOpenFiles(null);
-            setEditing(false);
-            setReview(null);
-          }}
+          onClose={closeFiles}
           onChangeFile={(path, content) => setDraftFiles((prev) => ({ ...prev, [path]: content }))}
           onRepair={() => repair(openName)}
         />
@@ -218,7 +180,7 @@ export default function Skills() {
         description={pendingReject ? `Reject the pending proposal "${pendingReject}"? This can't be undone.` : ""}
         confirmLabel="Reject"
         onConfirm={async () => {
-          if (pendingReject) await deleteProposal(pendingReject);
+          if (pendingReject) await remove(pendingReject);
           setPendingReject(null);
         }}
         onCancel={() => setPendingReject(null)}
@@ -229,7 +191,7 @@ export default function Skills() {
         description={pendingDelete ? `Permanently delete "${pendingDelete}"? This can't be undone.` : ""}
         confirmLabel="Delete"
         onConfirm={async () => {
-          if (pendingDelete) await deleteSkill(pendingDelete);
+          if (pendingDelete) await remove(pendingDelete);
           setPendingDelete(null);
         }}
         onCancel={() => setPendingDelete(null)}

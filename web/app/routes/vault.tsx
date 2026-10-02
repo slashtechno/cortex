@@ -1,25 +1,25 @@
 import { useEffect, useState } from "react";
-import { api } from "../lib/api.ts";
+import { api, extractError } from "../lib/api.ts";
+import { useVaultKeys } from "../lib/useVaultKeys.ts";
 import { PageShell, PageTitle } from "../components/PageShell.tsx";
 import { SecretVaultSection } from "../components/SecretVaultSection.tsx";
 import { Separator } from "../components/ui/separator.tsx";
 
-export default function Vault() {
-  const [keys, setKeys] = useState<string[]>([]);
-  const [execKeys, setExecKeys] = useState<string[]>([]);
+// Surfaces a failed write to SecretVaultSection, which keeps the typed value and shows the message.
+async function assertOk(res: Response, fallback: string) {
+  if (!res.ok) throw new Error(await extractError(res, fallback));
+}
 
-  async function refresh() {
-    const res = await api.vault.$get();
-    setKeys((await res.json()).keys);
-  }
+export default function Vault() {
+  const vault = useVaultKeys();
+  const [execKeys, setExecKeys] = useState<string[]>([]);
 
   async function refreshExec() {
     const res = await api["exec-env"].$get();
-    setExecKeys((await res.json()).keys);
+    if (res.ok) setExecKeys((await res.json()).keys);
   }
 
   useEffect(() => {
-    refresh();
     refreshExec();
   }, []);
 
@@ -38,17 +38,17 @@ export default function Vault() {
 
       <SecretVaultSection
         title="Stored keys"
-        keys={keys}
+        keys={vault.keys}
         keyPlaceholder="Key (e.g. NOTION_TOKEN)"
         confirmMessage={(k) => `Delete secret "${k}"? Any provider or skill relying on it will stop working.`}
         showUsage
         onSave={async (key, value) => {
-          await api.vault.$post({ json: { key, value } });
-          await refresh();
+          await assertOk(await api.vault.$post({ json: { key, value } }), "failed to save secret");
+          await vault.refresh();
         }}
         onDelete={async (k) => {
-          await api.vault[":key"].$delete({ param: { key: k } });
-          await refresh();
+          await assertOk(await api.vault[":key"].$delete({ param: { key: k } }), "failed to delete secret");
+          await vault.refresh();
         }}
       />
 
@@ -66,11 +66,11 @@ export default function Vault() {
         keyPlaceholder="Key (e.g. GITHUB_TOKEN)"
         confirmMessage={(k) => `Delete exec env var "${k}"?`}
         onSave={async (key, value) => {
-          await api["exec-env"].$post({ json: { key, value } });
+          await assertOk(await api["exec-env"].$post({ json: { key, value } }), "failed to save env var");
           await refreshExec();
         }}
         onDelete={async (k) => {
-          await api["exec-env"][":key"].$delete({ param: { key: k } });
+          await assertOk(await api["exec-env"][":key"].$delete({ param: { key: k } }), "failed to delete env var");
           await refreshExec();
         }}
       />

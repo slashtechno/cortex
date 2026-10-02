@@ -1,12 +1,16 @@
 // Modal explaining how to enable CDP; browser/OS detection just preselects, doesn't gate.
 import { useEffect, useState } from "react";
 import { Info } from "lucide-react";
+import { APP_NAME } from "../lib/appName.ts";
+import { CodeBlock } from "./CodeBlock.tsx";
+import { Field } from "./Field.tsx";
+import { ToggleChip } from "./ToggleChip.tsx";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "./ui/dialog.tsx";
+import { Input } from "./ui/input.tsx";
 
 type OsId = "mac" | "windows" | "linux";
 
-// Sniffs the browser rendering THIS page, purely to prefill the app-name field -- may not be
-// the browser the user wants to enable CDP on, and isn't shown as a pick-a-brand list.
+// Prefills the app-name field from the browser rendering this page, which may not be the one to enable CDP on.
 function detectAppName(): string | null {
   const ua = navigator.userAgent;
   if (/Brave/.test(ua) || (navigator as unknown as { brave?: unknown }).brave) return "Brave Browser";
@@ -28,6 +32,8 @@ function detectOs(): OsId {
   if (/Linux/.test(ua)) return "linux";
   return "mac";
 }
+
+const OS_LABEL: Record<OsId, string> = { mac: "macOS", windows: "Windows", linux: "Linux" };
 
 const DEFAULT_BROWSER_CMD: Record<OsId, string> = {
   mac: "defaults read com.apple.LaunchServices/com.apple.launchservices.secure LSHandlers | grep -B3 '\"https\"' | grep -m1 LSHandlerRoleAll",
@@ -56,6 +62,8 @@ export function RealBrowserHelp() {
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
         <button
+          type="button"
+          aria-label="How to enable real browser mode"
           title="How to enable real browser mode"
           className="rounded-md border border-border p-1.5 text-muted-foreground hover:bg-muted"
         >
@@ -72,35 +80,37 @@ export function RealBrowserHelp() {
         </p>
         {unsupported && (
           <p className="mb-3 text-warning">
-            This page is loaded in {unsupported} — fine for viewing Cortex, but the browser you enable CDP on
+            This page is loaded in {unsupported} — fine for viewing {APP_NAME}, but the browser you enable CDP on
             needs to be Chromium-based instead.
           </p>
         )}
         <div className="mb-3 flex items-center gap-2">
           {(Object.keys(DEFAULT_BROWSER_CMD) as OsId[]).map((id) => (
-            <button
-              key={id}
-              onClick={() => setOs(id)}
-              className={`rounded-md border px-2 py-1 text-xs ${os === id ? "border-primary bg-primary/15" : "border-border text-muted-foreground hover:bg-muted"}`}
-            >
-              {id === "mac" ? "macOS" : id === "windows" ? "Windows" : "Linux"}
-            </button>
+            <ToggleChip key={id} pressed={os === id} onClick={() => setOs(id)} className="text-xs">
+              {OS_LABEL[id]}
+            </ToggleChip>
           ))}
-          <input
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="Your browser's name"
-            className="min-w-0 flex-1 rounded-md border border-border bg-transparent px-2 py-1 text-xs"
-          />
+          <Field label="Your browser's name" hideLabel className="min-w-0 flex-1">
+            <Input
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="Your browser's name"
+              className="h-8 text-xs md:text-xs"
+            />
+          </Field>
         </div>
         <details className="mb-3 text-xs text-muted-foreground">
           <summary className="cursor-pointer">Not sure which browser is your default? (best effort)</summary>
-          <pre className="mt-1 overflow-x-auto rounded bg-muted p-2">{DEFAULT_BROWSER_CMD[os]}</pre>
+          <CodeBlock variant="source" className="mt-1">
+            {DEFAULT_BROWSER_CMD[os]}
+          </CodeBlock>
         </details>
         <ol className="list-decimal space-y-2 pl-4">
           <li>
             Fully quit it, then relaunch with the debugging flag —
-            <pre className="mt-1 whitespace-pre-wrap overflow-x-auto rounded bg-muted p-2 text-xs">{launchCommand(name, os)}</pre>
+            <CodeBlock variant="source" className="mt-1 whitespace-pre-wrap">
+              {launchCommand(name, os)}
+            </CodeBlock>
             (an already-running instance ignores the flag; quitting fully is required).
           </li>
           <li>

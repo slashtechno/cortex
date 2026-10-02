@@ -3,6 +3,7 @@ import { cn } from "../lib/cn.ts";
 
 const VARIANTS = {
   error: "text-destructive",
+  warning: "text-warning",
   success: "text-success",
   muted: "text-muted-foreground",
 } as const;

@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
-import { api } from "../lib/api.ts";
+import { api, extractError } from "../lib/api.ts";
 import { PageShell, PageTitle } from "../components/PageShell.tsx";
+import { Notice } from "../components/Notice.tsx";
 import { Badge } from "../components/ui/badge.tsx";
 import { Table, THead, TBody, TR, TH, TD } from "../components/ui/table.tsx";
-import { Skeleton } from "../components/ui/skeleton.tsx";
 import { Accordion, AccordionItem, AccordionTrigger, AccordionContent } from "../components/ui/accordion.tsx";
-import { ToolNameCode, ToolDescriptionText } from "../components/ToolDisplay.tsx";
+import { ToolNameCode, ToolDescriptionText } from "../components/ToolText.tsx";
+import { ListSkeleton } from "../components/ListSkeleton.tsx";
+import { SafetyBadge } from "../features/shared/safety.tsx";
 
 interface ToolDescription {
   name: string;
@@ -19,14 +21,19 @@ const SOURCE_VARIANT = { builtin: "accent", skill: "warning", mcp: "default" } a
 const SOURCE_LABEL = { builtin: "Built-in", skill: "Skills", mcp: "MCP" } as const;
 const SOURCE_ORDER: ToolDescription["source"][] = ["builtin", "skill", "mcp"];
 
-// Every tool that actually reaches the run loop — built-in, skill, MCP —
-// so this page doubles as the diagnostic for "does the agent really have
-// this capability" instead of just "is it configured somewhere."
+// Every tool that reaches the run loop, so this page answers "does the agent really have this tool".
 export default function Tools() {
   const [tools, setTools] = useState<ToolDescription[] | null>(null);
+  const [error, setError] = useState("");
 
   useEffect(() => {
-    api.tools.$get().then(async (r) => setTools((await r.json()).tools));
+    api.tools
+      .$get()
+      .then(async (r) => {
+        if (r.ok) setTools((await r.json()).tools);
+        else setError(await extractError(r, "failed to load tools"));
+      })
+      .catch(() => setError("failed to load tools — check your connection"));
   }, []);
 
   const bySource = useMemo(() => {
@@ -35,8 +42,7 @@ export default function Tools() {
     return SOURCE_ORDER.filter((s) => groups.has(s)).map((s) => [s, groups.get(s)!] as const);
   }, [tools]);
 
-  // Within "skill" and "mcp", tools further split out by which skill/server they came from —
-  // otherwise there's no way to tell what a given tool actually belongs to.
+  // Skill and MCP tools are grouped again by the skill or server they came from.
   function byDetail(sourceTools: ToolDescription[]) {
     const groups = new Map<string, ToolDescription[]>();
     for (const t of sourceTools) {
@@ -50,18 +56,13 @@ export default function Tools() {
     <PageShell wide>
       <PageTitle>Tools</PageTitle>
       <p className="mb-6 text-sm text-muted-foreground">
-        Tools available to the agent right now. <Badge variant="success">safe</Badge> tools stay inside
-        the session's own sandbox, always allowed; <Badge variant="warning">needs approval</Badge> tools
-        cross out to a real destination and are reviewed on their actual content each time.
+        Tools available to the agent right now. <SafetyBadge safe /> tools run without approval;{" "}
+        <SafetyBadge safe={false} /> tools cross out to a real destination. Each call is checked on its
+        actual content and held for your approval when flagged.
       </p>
 
-      {tools === null && (
-        <div className="flex flex-col gap-2">
-          <Skeleton className="h-8 w-full" />
-          <Skeleton className="h-8 w-full" />
-          <Skeleton className="h-8 w-full" />
-        </div>
-      )}
+      {tools === null && !error && <ListSkeleton />}
+      <Notice className="text-sm">{error}</Notice>
       {tools?.length === 0 && <p className="text-sm text-muted-foreground">No tools available.</p>}
 
       {tools && tools.length > 0 && (
@@ -97,9 +98,7 @@ export default function Tools() {
                               <ToolNameCode name={t.name} />
                             </TD>
                             <TD>
-                              <Badge variant={t.safe ? "success" : "warning"}>
-                                {t.safe ? "safe" : "needs approval"}
-                              </Badge>
+                              <SafetyBadge safe={t.safe} />
                             </TD>
                             <TD className="max-w-md">
                               <ToolDescriptionText description={t.description} />

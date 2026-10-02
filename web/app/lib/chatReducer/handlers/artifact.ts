@@ -1,18 +1,9 @@
 import type { EventHandler } from "../types.ts";
-import { flushDelta, flushReasoning } from "../flush.ts";
-import type { ArtifactBubble } from "../../../components/MessageBubble.tsx";
+import { flushPending } from "../flush.ts";
 
-export const artifact: EventHandler = (state, event) => {
+export const artifact: EventHandler<"artifact"> = (state, event) => {
   state.filesRefreshKey++;
-  flushDelta(state, event.seq);
-  flushReasoning(state, event.seq);
+  flushPending(state, event.seq);
   const p = event.payload;
-  state.out.push({
-    role: "artifact",
-    kind: p.kind as ArtifactBubble["kind"],
-    title: p.title as string | undefined,
-    content: p.content as string | undefined,
-    path: p.path as string | undefined,
-    seq: event.seq,
-  });
+  state.out.push({ role: "artifact", kind: p.kind, title: p.title, content: p.content, path: p.path, seq: event.seq });
 };

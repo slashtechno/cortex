@@ -3,6 +3,7 @@ import { Button } from "./ui/button.tsx";
 import { Textarea } from "./ui/textarea.tsx";
 import { SimpleTooltip } from "./ui/tooltip.tsx";
 import { Paperclip } from "lucide-react";
+import { onEnter } from "../lib/keys.ts";
 import { ContextRing } from "./ContextIndicator.tsx";
 
 export function Composer({
@@ -45,7 +46,7 @@ export function Composer({
         }}
       />
       <SimpleTooltip label="Attach a file">
-        <Button variant="outline" onClick={() => fileInputRef.current?.click()} disabled={disabled}>
+        <Button variant="outline" aria-label="Attach a file" onClick={() => fileInputRef.current?.click()} disabled={disabled}>
           <Paperclip className="h-4 w-4" />
         </Button>
       </SimpleTooltip>
@@ -53,12 +54,7 @@ export function Composer({
         ref={inputRef}
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" && !e.shiftKey) {
-            e.preventDefault();
-            onSend();
-          }
-        }}
+        onKeyDown={onEnter(onSend)}
         placeholder={placeholder}
         disabled={disabled}
       />

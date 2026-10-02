@@ -1,27 +1,22 @@
-// One live line summarizing what a RUNNING session is doing right now, derived from the same
-// event stream the transcript already renders — replaces the bare spinner-on-collapsed-JSON.
-// No new event type: this reads the tail of `events`, the same array chat.tsx already has.
+// One live line describing what a RUNNING session is doing, derived from the same events the
+// transcript renders.
 import { useEffect, useMemo, useState } from "react";
 import { Loader2 } from "lucide-react";
+import type { ReducerEvent } from "../lib/chatReducer/types.ts";
 import type { SessionEvent } from "../lib/useSessionEvents.ts";
 
-// sinceTs anchors to when the CURRENT activity started, not the latest event — a streaming
-// assistant.delta/assistant.reasoning_delta lands a fresh event every chunk, so anchoring to the
-// tail event's own ts would reset the elapsed timer to ~0 on every chunk and the counter would
-// never climb (previously the actual bug here: "Thinking"/"Writing" never advanced past 0-1s,
-// only the single-event "Calling `tool`" case happened to work).
-function describe(events: SessionEvent[]): { label: string; sinceTs: string } | null {
+type Activity = { label: string; sinceTs: string };
+type TimedEvent = ReducerEvent & { ts: string };
+
+// sinceTs is when the current activity started, not the latest event's time: streaming deltas
+// land a fresh event per chunk, so anchoring to the tail would reset the counter every chunk.
+export function describeActivity(events: TimedEvent[]): Activity | null {
   for (let i = events.length - 1; i >= 0; i--) {
     const p = events[i].payload;
-    if (p.type === "tool.call") {
-      const idx = events.findIndex((e) => e.payload.type === "tool.result" && e.payload.callId === p.callId);
-      if (idx === -1) return { label: `Calling \`${p.toolName}\``, sinceTs: events[i].ts };
-      continue;
-    }
+    // Walking back from the tail, a tool.result would already have ended the walk, so a tool.call reached here has no result.
+    if (p.type === "tool.call") return { label: `Calling \`${p.toolName}\``, sinceTs: events[i].ts };
     if (p.type === "assistant.reasoning_delta" || p.type === "assistant.delta") {
-      // Walk back further to the start of this contiguous streak of the SAME delta type, so the
-      // timer counts from when this turn's thinking/writing actually began, not from whichever
-      // chunk happens to be last right now.
+      // Start of this contiguous streak of the same delta type.
       let start = i;
       while (start > 0 && events[start - 1].payload.type === p.type) start--;
       return { label: p.type === "assistant.reasoning_delta" ? "Thinking" : "Writing", sinceTs: events[start].ts };
@@ -32,9 +27,7 @@ function describe(events: SessionEvent[]): { label: string; sinceTs: string } | 
   return null;
 }
 
-// Elapsed seconds since the described activity actually started (describe()'s sinceTs), not
-// since the component mounted — a reload mid-run should show the real elapsed time, not restart
-// from zero.
+// Counts from the activity's own start, so a reload mid-run shows the real elapsed time.
 function useElapsedSeconds(sinceTs: string | undefined) {
   const [seconds, setSeconds] = useState(0);
   useEffect(() => {
@@ -49,10 +42,8 @@ function useElapsedSeconds(sinceTs: string | undefined) {
 }
 
 export function StatusLine({ events, running }: { events: SessionEvent[]; running: boolean }) {
-  // useElapsedSeconds re-renders this component every second — without this memo, describe()'s
-  // backward walk (including the O(n) findIndex for the tool.call case) would re-run every one
-  // of those ticks even though `events` itself only changes when a new event actually arrives.
-  const activity = useMemo(() => (running ? describe(events) : null), [events, running]);
+  // The elapsed counter re-renders every second; the memo keeps describeActivity() to once per new event.
+  const activity = useMemo(() => (running ? describeActivity(events) : null), [events, running]);
   const label = activity?.label ?? null;
   const seconds = useElapsedSeconds(activity?.sinceTs);
 

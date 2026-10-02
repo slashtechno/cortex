@@ -1,6 +1,9 @@
 import { Card, CardContent } from "./ui/card.tsx";
 import { Button } from "./ui/button.tsx";
 import { Textarea } from "./ui/textarea.tsx";
+import { CodeBlock } from "./CodeBlock.tsx";
+import { Notice } from "./Notice.tsx";
+import { WarningBanner } from "./WarningBanner.tsx";
 
 export function SkillFilesPanel({
   name,
@@ -8,10 +11,8 @@ export function SkillFilesPanel({
   draftFiles,
   editing,
   editable,
-  // Set when this skill is approved but failing its integrity check (list.ts's integrityOk),
-  // so these ARE the files a repair would re-approve — never auto-trusted, always reviewed here
-  // first (there's no stored copy of the last-approved content to diff against, so full file
-  // content is the review, not a diff).
+  // Approved but failing its integrity check: these are the files a repair would re-approve, so
+  // the full content is shown for review.
   repairable,
   error,
   hosts,
@@ -30,9 +31,7 @@ export function SkillFilesPanel({
   editable: boolean;
   repairable?: boolean;
   error: string | null;
-  // Declared hosts (REQUIRES.hosts) and static-scan warnings for the raw source shown below —
-  // a claim by the skill's author and a best-effort heuristic, neither one enforced (see
-  // app/src/skills/staticRedFlags.ts).
+  // Declared hosts and static-scan warnings: the author's claim and a best-effort heuristic, neither enforced.
   hosts: string[];
   redFlags: { pattern: string; message: string }[];
   onEdit: () => void;
@@ -76,12 +75,12 @@ export function SkillFilesPanel({
           </div>
         </div>
         {repairable && (
-          <p className="mb-2 text-xs text-warning">
+          <Notice variant="warning" className="mb-2">
             These on-disk files no longer match what was approved — this skill isn't loading.
             Review them below, then approve to re-trust this exact content.
-          </p>
+          </Notice>
         )}
-        {error && <p className="mb-2 text-xs text-destructive">{error}</p>}
+        <Notice className="mb-2">{error}</Notice>
         <p className="mb-2 text-xs text-muted-foreground">
           {hosts.length > 0 ? (
             <>
@@ -97,13 +96,13 @@ export function SkillFilesPanel({
           )}
         </p>
         {redFlags.length > 0 && (
-          <div className="mb-3 rounded-md border border-warning/40 bg-warning/10 p-2">
+          <WarningBanner variant="card" className="mb-3 p-2">
             {redFlags.map((f, i) => (
-              <p key={i} className="text-xs text-warning">
+              <Notice key={i} variant="warning">
                 {f.message}
-              </p>
+              </Notice>
             ))}
-          </div>
+          </WarningBanner>
         )}
         {Object.entries(shown).map(([path, content]) => (
           <div key={path} className="mb-3">
@@ -116,7 +115,7 @@ export function SkillFilesPanel({
                 className="max-h-none min-h-32 resize-y bg-muted font-mono text-xs"
               />
             ) : (
-              <pre className="overflow-x-auto rounded-md bg-muted p-2 text-xs">{content}</pre>
+              <CodeBlock variant="source">{content}</CodeBlock>
             )}
           </div>
         ))}

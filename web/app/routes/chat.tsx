@@ -1,220 +1,176 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
-import { api } from "../lib/api.ts";
-import { useSessionEvents } from "../lib/useSessionEvents.ts";
+import { api, extractError } from "../lib/api.ts";
+import { APP_NAME } from "../lib/appName.ts";
+import { useSessionEvents, type SessionEvent } from "../lib/useSessionEvents.ts";
+import { useAutosizeTextarea } from "../lib/useAutosizeTextarea.ts";
+import { isAwaitingApproval } from "../lib/sessionStatus.ts";
+import { reduceEvents } from "../lib/chatReducer/index.ts";
 import { PageShell } from "../components/PageShell.tsx";
 import { StatusBadge } from "../components/StatusBadge.tsx";
-import { MessageBubble, type BubbleAttachment } from "../components/MessageBubble.tsx";
-import { reduceEvents } from "../lib/chatReducer/index.ts";
+import { MessageBubble } from "../components/MessageBubble.tsx";
 import { ChatList } from "../components/ChatList.tsx";
-import { BrowserTakeoverPanel } from "../components/BrowserTakeoverPanel.tsx";
-import { FilesPanel } from "../components/FilesPanel.tsx";
-import { TerminalPanel } from "../components/TerminalPanel.tsx";
-import { ProcessesPanel } from "../components/ProcessesPanel.tsx";
-import { ChatControls } from "../components/ChatControls.tsx";
 import { StatusLine } from "../components/StatusLine.tsx";
 import { Composer } from "../components/Composer.tsx";
 import { ApprovalCard } from "../components/ApprovalCard.tsx";
+import { Notice } from "../components/Notice.tsx";
+import { RemovableChip } from "../components/RemovableChip.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { SimpleTooltip } from "../components/ui/tooltip.tsx";
-import { Settings2, Eye, FolderOpen, Square, SquareTerminal, X, WifiOff } from "lucide-react";
+import { Settings2, WifiOff } from "lucide-react";
 import { cn } from "../lib/cn.ts";
+import { ChatHeaderActions, type Panel } from "../features/chat/ChatHeaderActions.tsx";
+import { ChatPanels } from "../features/chat/ChatPanels.tsx";
+import { useAttachments } from "../features/chat/useAttachments.ts";
+import { useStickToBottom } from "../features/chat/useStickToBottom.ts";
 
-const API_URL = import.meta.env.VITE_API_URL ?? "";
+type PendingApproval = Extract<SessionEvent["payload"], { type: "approval.requested" }>;
 
-interface PendingAttachment extends BubbleAttachment {
-  id: string;
-}
+const NO_PANELS: Record<Panel, boolean> = { browser: false, files: false, terminal: false, processes: false };
 
 export default function Chat() {
-  // Session id lives in the URL (?session=...) — a reload must reattach to
-  // the SAME session, not spin up a fresh one.
+  // The session id lives in the URL so a reload reattaches to the same session.
   const [searchParams, setSearchParams] = useSearchParams();
   const sessionId = searchParams.get("session");
   const [input, setInput] = useState("");
-  const [pendingAttachments, setPendingAttachments] = useState<PendingAttachment[]>([]);
-  const [attachError, setAttachError] = useState("");
-  const [retryError, setRetryError] = useState("");
+  const [actionError, setActionError] = useState("");
   const inputRef = useRef<HTMLTextAreaElement>(null);
-  const [showBrowserPanel, setShowBrowserPanel] = useState(false);
-  const [showFilesPanel, setShowFilesPanel] = useState(false);
-  const [showTerminalPanel, setShowTerminalPanel] = useState(false);
-  const [showProcessesPanel, setShowProcessesPanel] = useState(false);
-  // Set right before the pre-session "Settings" button creates a session
-  // purely so ChatControls has something to open — see ensureSessionId.
+  const [openPanels, setOpenPanels] = useState(NO_PANELS);
+  // Set just before the pre-session Settings button creates a session purely so ChatControls has something to open.
   const [openControlsOnCreate, setOpenControlsOnCreate] = useState(false);
-  // Lifted out of ChatControls so the composer can also see it — new messages
-  // are blocked while a compact request is in flight.
+  // Lifted from ChatControls so the composer is also blocked while a compact request is in flight.
   const [compacting, setCompacting] = useState(false);
-  // Bumped after an edit/retry POST resolves, to force a full snapshot re-fetch — useSessionEvents
-  // is dedup-only and never shrinks its event list on its own.
+  // Bumped after an edit/retry resolves to force a snapshot re-fetch; the event list never shrinks on its own.
   const [resetKey, setResetKey] = useState(0);
-  // Belt-and-suspenders client-side guard against a fast double-click firing two edit/retry
-  // requests before the first one's response lands — the real fix is server-side (startRun.ts's
-  // isRunning check), this just avoids a wasted, silently-dropped second request.
+  // Client-side guard against a double-click firing two edit/retry requests; the server also rejects the second.
   const mutationInFlightRef = useRef(false);
   const { session, events, connected } = useSessionEvents(sessionId, resetKey);
-  // Matches routes/chat.ts's /retry guard exactly (blocks only RUNNING and
-  // WAITING_FOR_CONFIRMATION) — deliberately NOT the narrower IDLE/FINISHED gate ChatControls
-  // uses for settings, since recovering from ERROR is the primary reason this exists.
-  const canEditOrRetry = !!session && session.status !== "RUNNING" && session.status !== "WAITING_FOR_CONFIRMATION";
+  // Matches the server's /retry guard: only RUNNING and WAITING_FOR_CONFIRMATION block, so ERROR can be retried.
+  const canEditOrRetry = !!session && session.status !== "RUNNING" && !isAwaitingApproval(session.status);
 
-  // Only offer the live-view toggle once this session has actually driven a browser.
-  const hasUsedBrowser = useMemo(
-    () => events.some((e) => e.payload.type === "tool.call" && (e.payload.toolName as string)?.startsWith("browser_")),
-    [events]
-  );
+  useAutosizeTextarea(inputRef, input);
 
-  // Same "only offer the toggle once it's relevant" reasoning as hasUsedBrowser above.
-  const hasSpawnedProcess = useMemo(() => events.some((e) => e.payload.type === "process.spawned"), [events]);
-
-  // No eager session creation on mount — a session is created lazily, only
-  // when there's an actual reason for one (sending a message or attaching a file).
+  // No session exists until there is a reason for one: sending a message, attaching a file, or opening settings.
   async function ensureSessionId(): Promise<string> {
     if (sessionId) return sessionId;
     const res = await api.sessions.$post({ json: {} });
+    if (!res.ok) throw new Error(await extractError(res, "failed to start a chat"));
     const created = await res.json();
     setSearchParams({ session: created.id }, { replace: true });
     return created.id;
   }
 
+  const { attachments, error: attachError, attach, remove: removeAttachment, setAttachments } = useAttachments(
+    sessionId,
+    ensureSessionId
+  );
+
   async function sendRetry(seq: number, json: { text?: string }) {
     if (!sessionId || mutationInFlightRef.current) return;
     mutationInFlightRef.current = true;
-    setRetryError("");
+    setActionError("");
     try {
       const res = await api.sessions[":id"].messages[":seq"].retry.$post({ param: { id: sessionId, seq: String(seq) }, json });
-      const body = (await res.json()) as { started: true } | { error: string };
-      if ("error" in body) setRetryError(body.error);
-      else setResetKey((k) => k + 1);
+      if (res.ok) setResetKey((k) => k + 1);
+      else setActionError(await extractError(res, "failed to retry"));
     } catch {
-      setRetryError("failed to retry — check your connection");
+      setActionError("failed to retry — check your connection");
     } finally {
       mutationInFlightRef.current = false;
     }
   }
 
-  async function editMessage(seq: number, text: string) {
-    await sendRetry(seq, { text });
-  }
-
-  async function retryFrom(seq: number) {
-    await sendRetry(seq, {});
-  }
+  const editMessage = (seq: number, text: string) => sendRetry(seq, { text });
+  const retryFrom = (seq: number) => sendRetry(seq, {});
 
   const { bubbles, filesRefreshKey } = useMemo(
     () => reduceEvents(events, { canEditOrRetry, editMessage, retryFrom }),
     [events, canEditOrRetry, sessionId]
   );
 
-  const pendingApproval = useMemo(() => {
-    if (session?.status !== "WAITING_FOR_CONFIRMATION") return null;
+  const pendingApproval = useMemo((): PendingApproval | null => {
+    if (!isAwaitingApproval(session?.status)) return null;
     for (let i = events.length - 1; i >= 0; i--) {
-      if (events[i].payload.type === "approval.requested") return events[i].payload;
+      const payload = events[i].payload;
+      if (payload.type === "approval.requested") return payload;
     }
-    return undefined;
+    return null;
   }, [events, session?.status]);
 
-  // Auto-scroll: land on the latest message on open/switch, then keep
-  // following new content unless the user has scrolled up to read history.
-  const scrollRef = useRef<HTMLDivElement>(null);
-  const stickToBottomRef = useRef(true);
-  // A programmatic scrollTop assignment still fires a native "scroll" event;
-  // without this flag handleScroll can read a stale scrollHeight and
-  // permanently flip stickToBottomRef false. Set right before we scroll
-  // ourselves; handleScroll consumes and ignores exactly one such event.
-  const ignoreNextScrollRef = useRef(false);
+  // The browser and processes toggles appear only once the session has used them.
+  const hasUsedBrowser = useMemo(
+    () => events.some((e) => e.payload.type === "tool.call" && e.payload.toolName.startsWith("browser_")),
+    [events]
+  );
+  const hasSpawnedProcess = useMemo(() => events.some((e) => e.payload.type === "process.spawned"), [events]);
+  const takeoverPending = pendingApproval?.toolName === "browser_request_takeover";
+  const available: Record<Panel, boolean> = {
+    browser: !!sessionId && hasUsedBrowser && !takeoverPending,
+    files: !!sessionId,
+    terminal: !!sessionId,
+    processes: !!sessionId && hasSpawnedProcess,
+  };
 
-  function scrollToBottom() {
-    const el = scrollRef.current;
-    if (!el) return;
-    ignoreNextScrollRef.current = true;
-    el.scrollTop = el.scrollHeight;
-  }
-
-  function handleScroll() {
-    if (ignoreNextScrollRef.current) {
-      ignoreNextScrollRef.current = false;
-      return;
-    }
-    const el = scrollRef.current;
-    if (!el) return;
-    stickToBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 96;
-  }
-
-  useLayoutEffect(() => {
-    stickToBottomRef.current = true;
-    scrollToBottom();
-  }, [sessionId]);
-
-  useEffect(() => {
-    if (stickToBottomRef.current) scrollToBottom();
-  }, [bubbles]);
-
-  useLayoutEffect(() => {
-    const el = inputRef.current;
-    if (!el) return;
-    el.style.height = "auto";
-    el.style.height = `${el.scrollHeight}px`;
-  }, [input]);
+  const { scrollRef, onScroll } = useStickToBottom(sessionId, bubbles);
 
   async function send() {
-    if (!input.trim() && pendingAttachments.length === 0) return;
     const text = input;
+    const sentAttachments = attachments;
+    if (!text.trim() && sentAttachments.length === 0) return;
     setInput("");
-    setPendingAttachments([]); // server pops its own pending list on send
-    const id = await ensureSessionId();
-    await api.sessions[":id"].messages.$post({ param: { id }, json: { text } });
-  }
-
-  async function attach(file: File) {
-    setAttachError("");
-    const id = await ensureSessionId();
-    const form = new FormData();
-    form.append("file", file);
-    const res = await fetch(`${API_URL}/api/sessions/${id}/upload`, {
-      method: "POST",
-      credentials: "include",
-      body: form,
-    });
-    if (res.ok) {
-      const meta = await res.json();
-      setPendingAttachments((prev) => [...prev, meta]);
-    } else {
-      const body = await res.json().catch(() => ({}));
-      setAttachError(body.error ?? "failed to attach file");
+    setAttachments([]); // the server pops its own pending list on send
+    setActionError("");
+    try {
+      const id = await ensureSessionId();
+      const res = await api.sessions[":id"].messages.$post({ param: { id }, json: { text } });
+      if (!res.ok) throw new Error(await extractError(res, "failed to send"));
+    } catch (err) {
+      // Put the message back so a failed send is never lost; keep anything typed since.
+      setInput((current) => current || text);
+      setAttachments(sentAttachments);
+      setActionError(err instanceof Error && err.message ? err.message : "failed to send — check your connection");
     }
   }
-
-  async function removeAttachment(id: string) {
-    if (!sessionId) return;
-    setPendingAttachments((prev) => prev.filter((a) => a.id !== id));
-    await api.sessions[":id"].upload[":attachmentId"].$delete({ param: { id: sessionId, attachmentId: id } });
-  }
-
 
   async function stop() {
     if (!sessionId) return;
-    setAttachError("");
-    const res = await api.sessions[":id"].stop.$post({ param: { id: sessionId } });
-    const { stopped } = await res.json();
-    if (!stopped) setAttachError("Stop failed — no run in progress for this session.");
+    setActionError("");
+    try {
+      const res = await api.sessions[":id"].stop.$post({ param: { id: sessionId } });
+      const { stopped } = await res.json();
+      if (!stopped) setActionError("Stop failed — no run in progress for this session.");
+    } catch {
+      setActionError("failed to stop — check your connection");
+    }
   }
 
   async function decide(approved: boolean) {
     if (!sessionId || !pendingApproval) return;
-    await api.sessions[":id"].approvals[":callId"].$post({
-      param: { id: sessionId, callId: pendingApproval.callId as string },
-      json: { approved },
-    });
+    setActionError("");
+    try {
+      const res = await api.sessions[":id"].approvals[":callId"].$post({
+        param: { id: sessionId, callId: pendingApproval.callId },
+        json: { approved },
+      });
+      if (!res.ok) setActionError(await extractError(res, "failed to record your decision"));
+    } catch {
+      setActionError("failed to record your decision — check your connection");
+    }
   }
 
-  const hasPendingApprovalCard = !!pendingApproval;
+  async function openSettingsBeforeFirstMessage() {
+    setOpenControlsOnCreate(true);
+    try {
+      await ensureSessionId();
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "failed to start a chat");
+    }
+  }
 
   return (
     <PageShell wide fill>
       <div className="flex min-h-0 flex-1 gap-4">
-        {/* Persistent sidebar, lg:+ only — mobile gets the toggle-panel below (ChatList's "panel" variant). */}
+        {/* Persistent sidebar, lg and up. Narrower screens get the toggle panel below. */}
         <aside className="hidden w-64 shrink-0 border-r border-border pr-4 lg:flex lg:flex-col xl:w-72 2xl:w-80">
           <ChatList activeSessionId={sessionId} variant="sidebar" />
         </aside>
@@ -232,50 +188,20 @@ export default function Chat() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              {sessionId && hasUsedBrowser && !(pendingApproval?.toolName === "browser_request_takeover") && (
-                <Button size="sm" variant="outline" onClick={() => setShowBrowserPanel((v) => !v)} className="gap-2">
-                  <Eye className="h-3.5 w-3.5" />
-                  {showBrowserPanel ? "Hide browser" : "View browser"}
-                </Button>
-              )}
-              {sessionId && (
-                <Button size="sm" variant="outline" onClick={() => setShowFilesPanel((v) => !v)} className="gap-2">
-                  <FolderOpen className="h-3.5 w-3.5" />
-                  {showFilesPanel ? "Hide files" : "Files"}
-                </Button>
-              )}
-              {sessionId && (
-                <Button size="sm" variant="outline" onClick={() => setShowTerminalPanel((v) => !v)} className="gap-2">
-                  <SquareTerminal className="h-3.5 w-3.5" />
-                  {showTerminalPanel ? "Hide terminal" : "Terminal"}
-                </Button>
-              )}
-              {sessionId && hasSpawnedProcess && (
-                <Button size="sm" variant="outline" onClick={() => setShowProcessesPanel((v) => !v)} className="gap-2">
-                  <Square className="h-3.5 w-3.5" />
-                  {showProcessesPanel ? "Hide processes" : "Processes"}
-                </Button>
-              )}
-              {sessionId && session && (
-                <ChatControls
+              {sessionId ? (
+                <ChatHeaderActions
                   sessionId={sessionId}
                   session={session}
-                  initialOpen={openControlsOnCreate}
+                  available={available}
+                  open={openPanels}
+                  onToggle={(panel) => setOpenPanels((open) => ({ ...open, [panel]: !open[panel] }))}
+                  controlsInitialOpen={openControlsOnCreate}
                   compacting={compacting}
                   onCompactingChange={setCompacting}
                 />
-              )}
-              {!sessionId && (
-                <SimpleTooltip label="Mode, provider, model & browser settings for this chat">
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="gap-2"
-                    onClick={async () => {
-                      setOpenControlsOnCreate(true);
-                      await ensureSessionId();
-                    }}
-                  >
+              ) : (
+                <SimpleTooltip label="Provider, model & browser settings for this chat">
+                  <Button size="sm" variant="outline" className="gap-2" onClick={openSettingsBeforeFirstMessage}>
                     <Settings2 className="h-3.5 w-3.5" />
                     Settings
                   </Button>
@@ -284,37 +210,24 @@ export default function Chat() {
             </div>
           </div>
 
-          {/* Mobile chat switcher — the sidebar above is lg:+ only. */}
           <div className="shrink-0 lg:hidden">
             <ChatList activeSessionId={sessionId} variant="panel" />
           </div>
 
-          {showBrowserPanel && sessionId && hasUsedBrowser && !(pendingApproval?.toolName === "browser_request_takeover") && (
-            <div className="mb-3 shrink-0">
-              <BrowserTakeoverPanel sessionId={sessionId} interactive={session?.status !== "RUNNING"} />
-            </div>
+          {sessionId && (
+            <ChatPanels
+              sessionId={sessionId}
+              open={openPanels}
+              available={available}
+              filesRefreshKey={filesRefreshKey}
+              eventCount={events.length}
+              browserInteractive={session?.status !== "RUNNING"}
+              onCloseTerminal={() => setOpenPanels((open) => ({ ...open, terminal: false }))}
+            />
           )}
 
-          {showFilesPanel && sessionId && (
-            <div className="mb-3 shrink-0 rounded-lg border border-border">
-              <FilesPanel sessionId={sessionId} refreshKey={filesRefreshKey} />
-            </div>
-          )}
-
-          {showTerminalPanel && sessionId && (
-            <div className="mb-3 shrink-0">
-              <TerminalPanel sessionId={sessionId} onClose={() => setShowTerminalPanel(false)} />
-            </div>
-          )}
-
-          {showProcessesPanel && sessionId && (
-            <div className="mb-3 shrink-0 rounded-lg border border-border">
-              <ProcessesPanel sessionId={sessionId} refreshKey={events.length} />
-            </div>
-          )}
-
-          {/* The only element that scrolls — composer stays pinned below it. */}
-          <div ref={scrollRef} onScroll={handleScroll} className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto py-3">
+          {/* The only element that scrolls: the composer stays pinned below it. */}
+          <div ref={scrollRef} onScroll={onScroll} className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto py-3">
             {bubbles.length === 0 && (
               <div className="flex flex-1 items-center justify-center">
                 <p className="text-sm text-muted-foreground">Send a message to start this chat.</p>
@@ -326,33 +239,19 @@ export default function Chat() {
             {session?.status === "RUNNING" && <StatusLine events={events} running />}
           </div>
 
-          {/* Everything below here is pinned — approvals, attachments and
-              the composer stay visible without scrolling the conversation. */}
-          <div className={cn("shrink-0", hasPendingApprovalCard ? "pt-1" : "border-t border-border pt-3")}>
-            {pendingApproval && sessionId && (
-              <ApprovalCard approval={pendingApproval} sessionId={sessionId} onDecide={decide} />
-            )}
+          {/* Approvals, attachments and the composer stay visible without scrolling the conversation. */}
+          <div className={cn("shrink-0", pendingApproval ? "pt-1" : "border-t border-border pt-3")}>
+            {pendingApproval && sessionId && <ApprovalCard approval={pendingApproval} sessionId={sessionId} onDecide={decide} />}
 
-            {pendingAttachments.length > 0 && (
+            {attachments.length > 0 && (
               <div className="mb-2 flex flex-wrap gap-2">
-                {pendingAttachments.map((a) => (
-                  <span
-                    key={a.id}
-                    className="flex items-center gap-1 rounded-md border border-border bg-muted px-2 py-1 text-xs"
-                  >
-                    {a.filename}
-                    <button
-                      onClick={() => removeAttachment(a.id)}
-                      className="text-muted-foreground hover:text-foreground"
-                    >
-                      <X className="size-3.5" />
-                    </button>
-                  </span>
+                {attachments.map((a) => (
+                  <RemovableChip key={a.id} label={a.filename} onRemove={() => removeAttachment(a.id)} />
                 ))}
               </div>
             )}
-            {attachError && <p className="mb-2 text-sm text-destructive">{attachError}</p>}
-            {retryError && <p className="mb-2 text-sm text-destructive">{retryError}</p>}
+            <Notice className="mb-2 text-sm">{attachError}</Notice>
+            <Notice className="mb-2 text-sm">{actionError}</Notice>
 
             <Composer
               inputRef={inputRef}
@@ -364,11 +263,7 @@ export default function Chat() {
               disabled={!!pendingApproval || compacting}
               running={session?.status === "RUNNING"}
               placeholder={
-                pendingApproval
-                  ? "Resolve the pending approval first…"
-                  : compacting
-                    ? "Compacting history…"
-                    : "Message cortex…"
+                pendingApproval ? "Resolve the pending approval first…" : compacting ? "Compacting history…" : `Message ${APP_NAME}…`
               }
               sessionId={sessionId}
               sessionStatus={session?.status}

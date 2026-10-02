@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { Link } from "react-router";
-import { api } from "../lib/api.ts";
+import { api, errorMessage, extractError } from "../lib/api.ts";
 import { formatDateTime } from "../lib/formatDate.ts";
+import { Notice } from "./Notice.tsx";
 import { Accordion, AccordionItem, AccordionTrigger, AccordionContent } from "./ui/accordion.tsx";
 
 interface UsageEntry {
@@ -14,11 +15,18 @@ interface UsageEntry {
 // mean N usage queries on every Vault page load.
 export function SecretUsageList({ secretKey }: { secretKey: string }) {
   const [usage, setUsage] = useState<UsageEntry[] | null>(null);
+  const [error, setError] = useState("");
 
   async function load() {
     if (usage) return;
-    const res = await api.vault[":key"].usage.$get({ param: { key: secretKey } });
-    setUsage((await res.json()).usage);
+    setError("");
+    try {
+      const res = await api.vault[":key"].usage.$get({ param: { key: secretKey } });
+      if (res.ok) setUsage((await res.json()).usage);
+      else setError(await extractError(res, "Couldn't load usage."));
+    } catch (err) {
+      setError(errorMessage(err));
+    }
   }
 
   return (
@@ -28,7 +36,9 @@ export function SecretUsageList({ secretKey }: { secretKey: string }) {
           used by
         </AccordionTrigger>
         <AccordionContent className="pb-1">
-          {usage === null ? (
+          {error ? (
+            <Notice>{error}</Notice>
+          ) : usage === null ? (
             <span className="text-xs text-muted-foreground">Loading…</span>
           ) : usage.length === 0 ? (
             <span className="text-xs text-muted-foreground">No recorded uses yet.</span>

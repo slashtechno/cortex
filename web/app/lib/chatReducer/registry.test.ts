@@ -2,11 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { EventPayload } from "@cortex/shared";
 import { EVENT_HANDLERS } from "./index.ts";
 
-// Belt-and-suspenders on top of the `satisfies Record<EventType, EventHandler>` in index.ts:
-// that check only holds as long as the build actually typechecks. This walks the zod schema
-// directly at runtime, so a drift between shared/src/events.ts and this registry fails a test
-// even under a build that skips typechecking — "every event type has a renderer, enforced by
-// a test."
+// The `satisfies EventHandlers` in index.ts only holds when the build typechecks; this walks
+// the zod schema at runtime so a drift between shared/src/events.ts and the registry still fails.
 describe("chat event-renderer registry", () => {
   test("every EventPayload variant has a registered handler", () => {
     const declaredTypes = EventPayload.options.map((option) => option.shape.type.value);

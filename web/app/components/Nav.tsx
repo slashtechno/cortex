@@ -3,6 +3,7 @@ import { Link, useLocation, useSearchParams } from "react-router";
 import { Menu } from "lucide-react";
 import { cn } from "../lib/cn.ts";
 import { api } from "../lib/api.ts";
+import { APP_NAME } from "../lib/appName.ts";
 import { Button } from "./ui/button.tsx";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "./ui/sheet.tsx";
 
@@ -20,19 +21,22 @@ export function Nav() {
   const [searchParams] = useSearchParams();
   const session = searchParams.get("session");
   const [open, setOpen] = useState(false);
-  // A skill can fail its integrity check (data/skills/*, hand-edited outside the review flow)
-  // without its `status` changing — the only place that's ever visible otherwise is the Skills
-  // page itself. Re-checked on every navigation (not just once) so fixing it there — or an edit
-  // introducing one — shows up here right away, from wherever the user actually feels a tool
-  // missing (Chat, Schedule), not just if they happen to open Skills.
+  // An approved skill can fail its integrity check without its status changing, so the count is
+  // re-checked on every navigation and flagged here, not only on the Skills page.
   const [brokenSkillCount, setBrokenSkillCount] = useState(0);
   const location = useLocation();
 
   useEffect(() => {
-    api.skills.$get().then(async (r) => {
-      const skills = (await r.json()) as { integrityOk: boolean | null }[];
-      setBrokenSkillCount(skills.filter((s) => s.integrityOk === false).length);
-    });
+    api.skills
+      .$get()
+      .then(async (r) => {
+        if (!r.ok) return;
+        const skills = (await r.json()) as { integrityOk: boolean | null }[];
+        setBrokenSkillCount(skills.filter((s) => s.integrityOk === false).length);
+      })
+      .catch(() => {
+        // The dot is advisory; the Skills page reports the real state.
+      });
   }, [location.pathname]);
 
   async function logout() {
@@ -56,7 +60,9 @@ export function Nav() {
     if (brokenSkillCount === 0) return null;
     return (
       <span
-        className="ml-1 inline-block size-1.5 rounded-full bg-danger align-middle"
+        role="img"
+        className="ml-1 inline-block size-1.5 rounded-full bg-destructive align-middle"
+        aria-label={`${brokenSkillCount} approved skill${brokenSkillCount === 1 ? "" : "s"} won't load`}
         title={`${brokenSkillCount} approved skill${brokenSkillCount === 1 ? "" : "s"} won't load — its files no longer match what was approved. See Skills.`}
       />
     );
@@ -85,7 +91,7 @@ export function Nav() {
         </SheetTrigger>
         <SheetContent side="left" className="w-64">
           <SheetHeader>
-            <SheetTitle>Cortex</SheetTitle>
+            <SheetTitle>{APP_NAME}</SheetTitle>
           </SheetHeader>
           <div className="flex flex-col gap-1 px-2">
             {links.map((link) => (

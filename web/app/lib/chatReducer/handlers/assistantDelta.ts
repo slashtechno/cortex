@@ -1,6 +1,6 @@
 import type { EventHandler } from "../types.ts";
 
-export const assistantDelta: EventHandler = (state, event) => {
+export const assistantDelta: EventHandler<"assistant.delta"> = (state, event) => {
   state.pendingDeltaSeq ??= event.seq;
-  state.pendingDelta += event.payload.text as string;
+  state.pendingDelta += event.payload.text;
 };

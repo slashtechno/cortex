@@ -1,10 +1,6 @@
 import { cn } from "../lib/cn.ts";
 
-// Shared between routes/tools.tsx's read-only diagnostic table and routes/mcp.tsx's per-tool
-// enable/disable panel — both render "a tool's name + its description" and had drifted apart on
-// how the description wraps (mcp.tsx truncated to one line with an ellipsis; tools.tsx had no
-// width constraint forcing a wrap at all). One shared component keeps that behavior identical
-// wherever a tool gets listed, instead of two call sites each reinventing it slightly differently.
+// A tool's name and description, shared by the Tools page and the MCP per-tool panel.
 export function ToolNameCode({ name, className }: { name: string; className?: string }) {
   return <code className={cn("text-xs", className)}>{name}</code>;
 }
