@@ -1,241 +1,291 @@
-# Cortex Architecture
+# Architecture
 
-## Overview
+Cortex is a single-user autonomous agent.
+The user gives a goal in the web UI, the agent calls tools, and every step is appended to one durable event log that the UI renders live over SSE.
+The agent can run unattended, wake itself on a schedule, and leave processes running between turns.
+It ships a small built-in toolset and grows the rest as skills the user reviews and approves ([extending.md](./extending.md)).
 
-Cortex is a personal, single-user autonomous agent. The user gives a goal through a web UI. The agent thinks (via a model resolved per-session, currently Ollama Cloud), decides which tools to call, executes them, observes the results, and appends everything to a durable event log. It can work autonomously in the background, schedule itself to wake up later, and leave long-running processes behind — all streamed to the UI in real time via SSE.
+| Component | Where | Role |
+|---|---|---|
+| `app` | `app/src/` (Bun, Hono) | API, event log, vault, auth, scheduler, model calls, MCP client, egress proxy |
+| `web` | `web/` (React Router SPA, served by Caddy) | UI; proxies `/api/*` to `app` |
+| sandbox | `exec/` image, one container per active session | Runs agent shell commands; holds no secrets |
+| `shared` | `shared/src/` | Event schemas and types used by `app` and `web` |
 
-It ships with a deliberately small built-in toolset and grows the rest itself at runtime: when it needs a capability it doesn't have, it proposes a skill, a human reviews and approves it on `/skills`, and it's usable on the very next message — no rebuild. See "Skills" below.
+Operational detail is in [operations.md](./operations.md); implementation traps are in [gotchas.md](./gotchas.md).
 
-This is a TypeScript/Bun rewrite of an earlier Python/FastAPI/LangGraph version, which has since been decommissioned. The rewrite was architectural, not incremental: a single SQLite event log replaces ~10 JSON state files and per-turn checkpoint files. The container trust split has itself since been redrawn a second time — see "Containers" below — from a static two-shell-container split (one holding secrets and never running agent shell, one running all agent shell and holding none) to a per-session sandbox model scoped by network edge rather than by container identity.
+## Containers and trust boundaries
 
-## Containers
+```mermaid
+flowchart LR
+  Browser -->|":8103 one origin"| web["web (Caddy)"]
+  web -->|"/api/*"| app
+  subgraph app_box ["app: holds vault, event log, auth.json, Docker socket"]
+    app["app :8102"]
+    proxy["egress proxy :8105"]
+  end
+  app -->|"docker.sock: create/stop"| sandbox
+  app -->|"exec RPC :8104"| sandbox
+  subgraph net ["cortex-sandbox-net (Docker --internal, no route out)"]
+    sandbox["cortex-sandbox-SESSION: no secrets, no data/ mount"]
+  end
+  sandbox -->|"http(s)_proxy"| proxy
+  proxy -->|"allowlist + classifier"| Internet
+  app -->|"model, MCP, http_request"| Internet
+```
 
-`app` (API/vault/event log/scheduler/auth), one disposable `cortex-sandbox-*` container per active session, and `web` (Caddy).
-
-| Service | Holds | Runs agent-authored code? | Network |
+| Container | Holds | Runs agent-directed code | Network |
 |---|---|---|---|
-| `app` | vault, event log (SQLite), session files (`data/session-data/`), model calls, MCP client, scheduler, auth | No — never executes arbitrary shell itself, but orchestrates the containers that do (see below) | Normal bridge network (model calls, MCP) + `cortex-sandbox-net` (runs the egress proxy sandboxes use) |
-| `cortex-sandbox-<sessionId>` | nothing — zero secrets, no `data/` mount | Yes — every `workspace_exec`/`spawn_process` call for that session | `cortex-sandbox-net` ONLY (Docker `--internal`, no route to the outside world at all) |
-| `web` | the built static SPA | No | Caddy: serves static files, reverse-proxies `/api/*` to `app` |
+| `app` | vault, SQLite, session files, `auth.json` | Isolated Chromium for `browser_*` (`app/src/browser/agentBrowser.ts`); no shell | Bridge network and `cortex-sandbox-net` |
+| `cortex-sandbox-<sessionId>` | `EXEC_TOKEN`, the shared workspace volume, [exec env vars](#vault-and-secrets) | Every `workspace_exec` and `spawn_process` | `cortex-sandbox-net` only |
+| `web` | the built SPA | No | Serves static files, proxies `/api/*` to `app:8102` |
 
-Sandbox containers aren't compose services — `app/src/sandbox/manager.ts` creates one lazily on a session's first `workspace_exec`/`spawn_process` call (by shelling out to the `docker` CLI against the host's own daemon, via a bind-mounted `/var/run/docker.sock` — see Dockerfile.app/docker-compose.yml) and destroys it when that session's run ends. Real session volume is low (~1-5/day on the live instance), so a container-per-session model is cheap: the sandbox image's layers are shared, each session only costs a thin writable diff. A boot-time sweep (`reconcileSandboxesOnBoot`, mirroring `run/recovery.ts`'s RUNNING-session reconcile) removes any left running from a previous `app` process, since `--rm` only fires on a clean stop.
+- Sandboxes are not compose services. `app/src/sandbox/manager.ts` creates one on a session's first shell call through the host Docker daemon and destroys it when the run ends, fails, or pauses for approval. The next shell call recreates it; files persist on the workspace volume.
+- `reconcileSandboxesOnBoot` removes containers a previous `app` process left behind, because `--rm` only fires on a clean stop. `ensureExecImage` builds `Dockerfile.exec` at boot (unawaited) or before the first sandbox if the image is missing.
+- A sandbox runs as root. That is acceptable because it has no vault, no `data/` mount, and no route out except the egress proxy.
+- `app` mounts the Docker socket, which makes code execution in `app` equivalent to host root. Code execution in `app` already exposes the vault, so the mount does not widen the worst case. Sandboxes cannot reach the socket.
+- The isolated browser runs inside `app` because vault and trust decisions live there. It is the one place agent-directed browsing happens in `app`.
+- `web` is separate from `app` so the browser talks to one origin and the session cookie is first-party.
+- All backend routes mount under `/api` (`app/src/index.ts`). Frontend routes such as `/skills` and `/vault` would otherwise collide with backend routes, and a hard reload could return JSON. The typed client strips the prefix (`web/app/lib/api.ts`).
+- `Dockerfile.web` builds the SPA under Node, not Bun: Bun resolves react-dom's `bun` export condition, which lacks an export React Router's SSR build needs.
 
-The `cortex-ts-exec` image itself also builds automatically, not just its containers: `manager.ts`'s `ensureExecImage()` checks for the image at boot (`index.ts`, unawaited so it doesn't block HTTP startup) and on-demand before the first real sandbox spawn if it isn't there yet, running `docker build -f Dockerfile.exec` through the same bind-mounted socket. `docker-compose.yml`'s `exec:` service stanza is now only a manual pre-warm escape hatch (`docker compose --profile image-only build exec`, so the very first session doesn't wait on a build) — never a required step.
+### Egress proxy
 
-```
-┌──────────┐  docker.sock (create/destroy)   ┌───────────────────────┐
-│   app    │ ───────────────────────────────►│ cortex-sandbox-<id>   │
-│  :8102   │                                  │ (root, --internal net │
-│ vault    │  egress proxy :8105 ◄────────────┤  only, --rm)          │
-│ event log│  (only route out — allowlist +   │                       │
-│ scheduler│   classify + block internal IPs) │ workspace volume      │
-│ auth,MCP │                                  └───────────────────────┘
-└────▲─────┘
-     │ reverse_proxy /api/* (Caddy → app, same Docker network)
-┌────┴─────┐
-│   web    │  Caddy: serves the SPA build, proxies /api/* to app
-│  :8103   │  browser only ever talks to this one origin
-└──────────┘
-```
+`app/src/sandbox/egressProxy.ts` is the only route out of a sandbox (`http_proxy`/`https_proxy` are injected by `withEgressProxyEnv` in `execRpc/client.ts`).
+It is raw `node:net` because Bun never invokes a server-side CONNECT handler, and all HTTPS egress is CONNECT.
 
-A sandbox container gets root and an isolated view of its own throwaway container on purpose — it holds no vault, no `data/` mount, no auth material, so root there is safe. Unlike the prior two-container design, there IS a real network-level egress guard now: `cortex-sandbox-net` is created `--internal` (Docker's own "no route out" primitive), and `app` — the one container dual-homed onto both this network and the normal bridge network — runs the sole proxy a sandbox can reach (`app/src/sandbox/egressProxy.ts`). That proxy: blocks anything resolving to loopback/RFC1918/link-local/cloud-metadata outright (checked before the allowlist, closing the DNS-rebinding hole an allowlist-only check would leave open), passes allowlisted destinations (npm/PyPI/GitHub, configurable) straight through, and runs anything else — plain HTTP only, since a CONNECT tunnel is opaque once opened — through the same content classifier the skill-send path uses (see "Permissions" below), denying non-allowlisted HTTPS destinations outright rather than judging on host+method alone. Exec env vars (Vault UI → "Exec env vars", `app/src/vault/execEnv.ts`) remain the one deliberate exception to "no secrets in the sandbox": values forwarded into `workspace_exec`/`spawn_process`'s shell env on every call, readable (and, if a command prints them, log-recorded) by that shell — use only for low-value credentials, e.g. a scopeless GitHub token for rate-limit relief, never anything with real write/read-private capability.
+| Request | Result |
+|---|---|
+| Any host resolving to a blocked range (`net/ssrfGuard.ts`) | Denied before the allowlist is consulted |
+| CONNECT to an allowlisted host | Tunnelled |
+| CONNECT to any other host | Denied; the tunnel is opaque so it cannot be judged |
+| Plain HTTP to an allowlisted host | Relayed |
+| Plain HTTP to any other host | Classified on destination and body by `classifyEgress`, then relayed or denied |
 
-`app` is the opposite shape: it never runs adversary-directed shell itself, so it's fine for it to hold every secret (vault, session tokens, auth.json) and have normal internet access for its own outbound calls (model inference, MCP servers) — those are admin-configured endpoints, never agent-chosen URLs. It does hold the host's Docker socket, which is a real escalation path from "code execution in `app`" to "host root" — accepted because code execution in `app` already means the vault/DB/auth material is compromised, which is the worst case Cortex exists to prevent; this mount doesn't meaningfully widen that, and the sandbox containers themselves have no path to the socket at all.
+- Every destination is resolved once and the connection goes to that vetted IP, so DNS cannot answer differently between check and connect.
+- Relayed requests get `Connection: close` (`proxyHttp.ts`), so a later request on the same socket cannot skip classification.
+- A classified plain-HTTP body must carry `Content-Length` of at most 64,000 bytes. Larger bodies get 413, chunked bodies get 411.
+- The allowlist is `[sandbox].egress_allowlist` (subdomains match); `egressPolicy.ts` holds the fallback list. Recent denials are kept in memory for Settings.
+- Exec env vars (Vault page) are the deliberate exception to "no secrets in the sandbox". They are set on every shell call and visible to any command. Use them only for low-value credentials.
 
-`web` is split into its own process rather than folded into `app`'s Hono server, so static serving stays decoupled from the API (a bug in one doesn't touch the other, and it could sit behind a CDN later without touching `app` at all) — but it's Caddy doing the serving, not a hand-rolled file server, specifically so the browser only ever talks to one origin. That matters for auth: the session cookie is first-party (same-origin through Caddy) rather than cross-origin, which is strictly easier to get right for an app meant to be safely internet-exposed. All backend routes live under `/api/*` (`app/src/index.ts`) so Caddy can route unambiguously by prefix — without it, frontend SPA routes named `/skills` and `/vault` would collide with backend routes of the same name, and a hard reload on those pages could serve a JSON API response instead of the app shell. `web/Caddyfile` proxies `/api/*` to `app:8102` and falls back to `index.html` for everything else (SPA client-side routing).
+## Storage
 
-The `web` image build has one quirk worth documenting: `Dockerfile.web` installs dependencies with `bun install` but runs the actual `react-router build` under real Node, not `bun run build`. Bun's own module resolver honors a `"bun"` condition in package.json `exports` maps, and react-dom's `server.bun.js` is missing an export (`renderToPipeableStream`) that react-router's SSR-bundle build step expects — building under Bun fails, building under Node (same installed `node_modules`, since both stages are Debian/glibc-based to keep native deps like rollup binary-compatible) doesn't.
+`data/cortex.db` (`bun:sqlite`) is the source of truth for everything that changes during a run.
 
-## Storage: one SQLite file, event-sourced
+| Table | Contents |
+|---|---|
+| `sessions` | status, provider, model, reasoning effort, `trigger`, `job_id`, real-browser and heartbeat settings |
+| `events` | `(session_id, seq)` primary key, `type`, JSON `payload`, `ts`; `seq` is allocated in `appendEvent` inside one immediate transaction |
+| `events_fts` | FTS5 index over user and assistant message text, for `search_chats`; a trigger removes rows when events go |
+| `jobs`, `skills`, `processes`, `auth_sessions` | scheduler, skill status and approved hash, spawned processes, hashed auth tokens |
 
-`data/cortex.db` (`bun:sqlite`, DELETE/rollback-journal mode — not WAL, since WAL's shared-memory mmap coordination doesn't survive Docker Desktop's bind-mount translation layer reliably) is the single source of truth for everything that changes during a run. No per-session JSON files, no per-turn checkpoint files.
-
-```sql
-sessions   -- id, status, provider, model, trigger, job_id (FK → jobs, ON DELETE SET NULL)
-events     -- (session_id, seq) → type, payload, ts — append-only
-events_fts -- FTS5 index over user.message/assistant.message text — search_chats tool
-jobs       -- scheduler
-skills     -- proposed/approved/deactivated, dir_hash, required_secrets
-processes  -- PIDs spawned via the sandbox's outlive-the-turn primitive
-auth_sessions -- opaque session/trust token hashes
-```
-
-No `mode` column and no `capability_approvals` table: the three-tier trust model (sandboxed/vault/egress — see "Permissions" below) replaced the `basic|ask|dangerous` session mode and per-bucket approval caching outright, so there's nothing per-session left to configure or durably approve at that granularity. `sessions.job_id` is a native column, not a title-string-matching heuristic — a scheduled job's each firing is its own session row, related back to the job that spawned it by a real foreign key.
-
-`sessions.status` is a persisted enum — `IDLE | RUNNING | WAITING_FOR_CONFIRMATION | PAUSED | FINISHED | ERROR` — never inferred from "is a file present." `events` is append-only and `WITHOUT ROWID`, keyed by `(session_id, seq)` where `seq` is a per-session monotonic counter allocated inside a `BEGIN IMMEDIATE` transaction.
-
-The model's reasoning/thinking trace is durable the same way its final answer is: `assistant.reasoning_delta` streams live (deleted once the turn lands, same as `assistant.delta` — see "Gotchas" below), then `assistant.reasoning` persists the full text, rendered as a collapsible "Thought for Ns" bubble either live or on reload. It is never replayed back into model context by `buildMessages()` — round-tripping reasoning verbatim is provider-specific (Anthropic requires an exact encrypted signature back on every turn) and Cortex is provider-agnostic, so each turn's reasoning is display-only, generated fresh rather than fed back in. The "Ns" duration is computed once, server-side from real wall-clock timing, and stored as `elapsedMs` directly on the durable `assistant.reasoning` event — never re-derived client-side from `assistant.reasoning_delta` timestamps, since those rows are gone by the time a reload replays the event; deriving it that way silently disagreed between live and reload (a live view showed one duration, a reload of the same turn showed a different, wrong one) until caught. A `user.message` also carries an optional `interrupted: true` when it was appended while the session was already `RUNNING` — the durable, replay-consistent signal the UI badges as "sent mid-run," rather than trying to detect steering from timing after the fact.
-
-Config (`config.toml`, `data/config.toml` override) and the MCP registry (`mcp_servers.toml`) stay flat TOML files — human/agent-editable, git-diffable, deliberately not in the database. Skill *source* also stays on disk (`data/skills/`, `data/skills-proposed/`); the `skills` table only tracks status/hash/metadata.
-
-Schema lives entirely in `app/src/db/migrations/` (plain SQL, [dbmate](https://github.com/amacneil/dbmate) — no ORM). `db/client.ts` shells out to `dbmate up` as a module-load side effect, before opening its own connection, on every boot; dbmate tracks applied migrations in its own `schema_migrations` table and no-ops the rest, so this is safe to run every time, fresh install or not.
+- Schema is plain SQL in `app/src/db/migrations/`, applied by dbmate (`db/migrate.ts`) on every boot before the connection opens. No ORM.
+- Journal mode is DELETE, not WAL: WAL's shared-memory mapping corrupted the database on Docker Desktop bind mounts. `db/recover.ts` runs `quick_check` at boot and salvages a corrupt file with `sqlite3 .recover`, keeping a backup.
+- `sessions.status` is `IDLE | RUNNING | WAITING_FOR_CONFIRMATION | FINISHED | ERROR` (`shared/src/events.ts`). The table's CHECK also allows `PAUSED`, which nothing sets.
+- `events` is append-only except three paths: streaming deltas are deleted once the turn's final event lands, edit/retry truncates after a message (`truncateEventsAfter`), and deleting a session cascades.
+- Event shapes are in `shared/src/events.ts`. `appendEvent` is the only durable write path and redacts vault values from `tool.result`, `assistant.message`, `assistant.reasoning` and `artifact` payloads.
+- Config stays in TOML: `config.toml` ships defaults, `data/config.toml` holds overrides merged per section (`config/load.ts`). MCP servers live in the `[mcp_servers]` section. Skill source stays on disk under `data/skills*`.
 
 ### Why event-sourcing
 
-The old system's worst bug class was live SSE state and a plain page reload disagreeing about what happened — because they were reconstructed by two different code paths (an in-memory event bus vs. a LangGraph checkpoint). With one durable event log, both paths read the exact same rows:
+A live SSE view and a page reload must show the same state. Both read the same rows, so they cannot disagree.
 
-- **Reconcile-on-reconnect**: the client subscribes to the live SSE stream first (buffering, not rendering), *then* fetches a snapshot, *then* replays buffered events with `seq > watermark`, deduped by `seq`. No gap, no double-render, regardless of interleaving. `Last-Event-ID` carries the per-session `seq` so a reconnect resumes exactly where it left off (`app/src/routes/sse.ts`, `web/app/lib/useSessionEvents.ts`).
-- **Boot-time recovery** (`app/src/run/recovery.ts`): any session found `RUNNING` at startup has no live process behind it — it's reconciled to `ERROR` via a `session.interrupted` event, never silently resumed. A human has to click Resume.
-- **`WAITING_FOR_CONFIRMATION` needs no recovery step at all** — the pending tool call is already a durable event, not a side file. This is the actual fix for the old system's interrupt-race bug (a crash landing between a pause firing and the approval banner registering used to surface as a generic error): there's no window where the pause exists only in memory.
-
-## Files: three surfaces, deliberately not one
-
-Three different things all look like "the agent saves a file," and conflating them either leaks data across sessions, hands the exec sandbox something it was never meant to touch, or clutters a user-visible list with scratch data. Each has its own tool prefix specifically so the model's tool list itself carries the distinction, not just a paragraph of prose it might not read:
-
-| Surface | Where | Scope | Visible to user? | Tools |
-|---|---|---|---|---|
-| **Code execution sandbox** | `data/workspace`, mounted into `exec` at `/workspace` (the `ts_workspace` Docker volume) | **Global** — one directory shared by every session and by `exec` itself | No — no UI, not what "save this for the user" means | `workspace_read/write/list/delete/exec` (`app/src/tools/workspace.ts`) |
-| **Session files** | `data/session-data/<sessionId>/`, app-only (bind-mounted into `app`, never into `exec`) | Per-session, private to the session that created it | Yes — the session's files panel; uploads and agent-written files together | `session_files_read/write/list/delete`, plus `session_files_export`/`import` as the explicit bridge to the sandbox above |
-| **Inline artifact** | Nowhere on disk — an `artifact` event in the session's own event log | Per-session, ephemeral (exists only as chat history) | Yes — a card in the chat stream, but **not** in the files panel and not reopenable except by scrolling back | `render_artifact` (content-carrying) and `session_files_write`'s `display:true` (file-backed — same card, but the file also persists) |
-
-The workspace being *global* (not per-session) is the trap most worth naming: a script one session writes with `workspace_write` is readable — and `workspace_delete`-able — by every other session's `workspace_*` calls too, since there's no session subdirectory involved at all. Session files have no such hazard; `sessionData/store.ts`'s `resolveInSessionDir` scopes every path to one session's own directory and rejects any `..` escape, the same guard shape `workspace.ts`'s `resolveInWorkspace` uses for its own (global) root.
-
-Cross-session reach exists, but only as an explicit, gated exception: `session_files_read_other_session` / `session_files_list_other_session` / `search_chats` (full-text over `events_fts`) are read-only, capability-gated under `session_data_cross` through the same ask/dangerous approval pipeline as everything else (see "Permissions" below) — basic mode doesn't expose them at all.
-
-Attachments a human uploads (`app/src/attachments/attachments.ts`, `POST /sessions/:id/upload`) land directly in session files (`uploads/` subpath) — the same surface the agent's `session_files_*` tools operate on, not a separate mechanism. PDF text extraction still has to happen in `exec` (only that container has `poppler-utils`), so it copies the file into the workspace under a random temp name, runs `pdftotext`, and deletes the temp copy — the upload itself never lives in the exec-shared volume.
+- `GET /api/sessions/:id/stream` polls the events table every 300 ms (`routes/sse.ts`); there is no in-memory event bus. `Last-Event-ID` or `?since=` carries the `seq` to resume from.
+- The client (`web/app/lib/sessionStream.ts`) subscribes to the stream first, fetches the snapshot second, and dedupes by `seq`. A failed cycle retries with exponential backoff capped at 30 s.
+- A session still `RUNNING` at boot has no live process behind it. `reconcileOrphanedRuns` (`run/recovery.ts`) appends `session.interrupted` and sets `ERROR`. It is never silently resumed.
+- `WAITING_FOR_CONFIRMATION` needs no recovery: the pending call is an `approval.requested` event.
+- `assistant.delta` and `assistant.reasoning_delta` are display-only and deleted per turn. `buildMessages` replays only `assistant.message`.
+- Reasoning is stored as `assistant.reasoning` with `elapsedMs` computed server-side, and is never sent back to the model. Round-tripping reasoning is provider-specific, and Cortex is provider-agnostic. Deriving the duration from delta timestamps would differ between live and reload, because the deltas are gone by then.
+- A `user.message` sent while the run was `RUNNING` carries `interrupted: true`, which is how the UI marks it as sent mid-run.
 
 ## Agent loop
 
-`startRun(sessionId, trigger)` (`app/src/run/startRun.ts`) is the single entrypoint used by chat, the scheduler, and the heartbeat alike — one run shape, not three code paths, distinguished only by the `trigger` tag (`chat | scheduled | heartbeat`) on the session.
+`startRun` (`run/startRun.ts`) is the one entrypoint for chat, scheduled and heartbeat runs. They differ only in `sessions.trigger`.
 
-```
-user.message event appended
-    │
-    ▼
-startRun()
-    │  buildMessages() reconstructs ModelMessage[] from durable events
-    │  (assistant.delta is NOT durable — only assistant.message is)
-    ▼
-runLoop() — app/src/run/loop.ts
-    │  streamText() from the Vercel AI SDK, tool calls manually intercepted
-    │  (no execute() passed to tool() — see "Harness" below for why)
-    │  system: run/systemPrompt.ts's buildSystemPrompt(sessionId), rebuilt fresh
-    │  every turn — identity, the user, trust tiers, Memory, connected services
-    │  per tool call: checkPermission() — allowed → execute + tool.result event
-    │                                   → denied  → approval.requested event,
-    │                                     status → WAITING_FOR_CONFIRMATION
-    ▼
-assistant.message / session.status_changed events appended
+```mermaid
+flowchart TD
+  M["user.message appended"] --> S["startRun: register AbortController, RUNNING, resolveModel"]
+  S --> B["buildSystemPrompt + buildMessages from events"]
+  B -->|"over budget"| C["compactSession, or fail"]
+  C --> B
+  B --> T["streamTurn: streamText, deltas to events"]
+  T -->|"tool calls"| X["executeToolCalls, serially"]
+  X -->|"checkPermission allows"| R["tool.result event, next turn"]
+  R --> B
+  X -->|"needs review"| W["approval.requested, WAITING_FOR_CONFIRMATION, run returns"]
+  W -->|"POST approvals/:callId"| D["decideApproval runs the call, continueRun"]
+  D --> B
+  T -->|"text only, stop"| F["FINISHED, or auto-continue"]
+  T -->|"error"| E["failRun: error event, ERROR"]
 ```
 
-**Steering**: a message sent while a run is already `RUNNING` doesn't queue separately — `buildMessages()` (`app/src/run/messages.ts`) replays every `user.message` event from the log on each run-loop iteration, so a message appended mid-run is just there the next time context gets rebuilt. The event log itself is the queue.
+| File | Role |
+|---|---|
+| `run/loop.ts` | `runLoop`: per-turn control flow, retry budgets, compaction and continuation decisions |
+| `run/turn.ts` | `streamTurn`: one model turn into events; idle timeout |
+| `run/toolBatch.ts` | `executeToolCalls`, `runToolAndRecordResult`: permission check, tool retry, result cap |
+| `run/toolDef.ts` | `ToolDef` and `PermissionCheck` |
+| `run/retryClassify.ts` | which failures are retryable; 404 means model gone |
+| `run/tokenBudget.ts`, `run/messages.ts`, `run/compact.ts` | context budget, message replay, compaction |
+| `run/resume.ts`, `run/recovery.ts`, `run/failRun.ts`, `run/abort.ts` | approval resume, crash and sleep reconcile, failure path, stop |
 
-**Stopping**: `app/src/run/abort.ts` keeps a process-local `Map<sessionId, AbortController>` — deliberately *not* persisted, since an abort signal only makes sense for a run still live in this process. `runLoop()` checks `signal.aborted` explicitly after the stream-consuming loop finishes (not only in a catch block) — the AI SDK's `fullStream` can end silently on an early abort with nothing thrown, which would otherwise misread as "the model legitimately said nothing" instead of a stop.
-
-**Resuming a gated call**: `decideApproval()` (`app/src/run/resume.ts`) appends an `approval.decided` event, executes the call if approved, records the session-scope capability grant if applicable, and re-enters `startRun`. Gated calls execute **serially** — at most one `WAITING_FOR_CONFIRMATION` per session — which sidesteps any parallel-approval replay hazard by construction rather than by careful bookkeeping.
+- The AI SDK is used only for `streamText`, `generateText` and tool definitions. Tools are passed without `execute`, so `executeToolCalls` can pause for approval before anything runs. The event log is the only run state; the SDK's own agent loop would add a second one.
+- `buildSystemPrompt` (`run/systemPrompt.ts`) is rebuilt every turn, because Memory and the connected-services list change mid-run.
+- **Steering.** `POST /sessions/:id/messages` on a `RUNNING` session appends the event and returns 202. The next `buildMessages` includes it, so the event log is the queue. A steering message that lands between a `tool.call` and its `tool.result` is deferred in replay until the call resolves.
+- **Stopping.** `run/abort.ts` keeps a process-local `Map<sessionId, AbortController>`. Its signal reaches the model stream and running tools, and exec kills the process when the client disconnects. `streamTurn` checks `signal.aborted` after the stream loop because `fullStream` can end silently on abort.
+- **Approvals.** A gated call is serialized: at most one `WAITING_FOR_CONFIRMATION` per session, and later calls from the same turn are dropped for the model to re-request. `decideApproval` registers the run and sets `RUNNING` before any await, so a second decision fails and Stop can abort the approved tool.
+- **Failure.** Everything that can throw funnels into `failRun`, which records the `error` event and `ERROR` in separate guarded writes, so a session cannot stay `RUNNING` without an error.
+- An unknown tool name or unparsable arguments become a failed `tool.call`/`tool.result` pair the model sees next turn. Invalid-call and truncated-turn retries are bounded by `[agent].max_truncation_retries`.
 
 ## Permissions
 
-Every tool declares `trust: "sandboxed" | "egress"` (`app/src/run/loop.ts`'s `ToolDef`), plus an optional `alwaysRequiresHuman` and an optional `dynamicTrust(sessionId)` for tools whose real trust tier depends on session state (e.g. browser tools resolve to `"egress"` only when the session's real, logged-in browser is active — see `browserModeFor`). There is no per-session `mode` — the old `basic|ask|dangerous` ladder and per-tool `capability`/bucket-approval-caching model were replaced outright by three tiers, scoped by network edge, not by which tool or session initiated a call:
+Every tool declares `trust: "sandboxed" | "egress"` (`run/toolDef.ts`), plus optional `alwaysRequiresHuman` and `dynamicTrust(sessionId)`. Sessions have no mode.
 
-1. **`"sandboxed"`** — stays entirely inside the session's own disposable sandbox container (see "Containers"), including reads to allowlisted registries. Never gated, never classified, regardless of session or mode — there is no mode to vary this by anymore.
-2. **Vault-secret access** — not a third `trust` value at all. Gated once, at skill-approval time, by a human reading the code and approving it (`skills.dir_hash`, see "Skills" below) — after that, an approved skill calls `getSecret()` unattended, no per-call gate. Independent of a tool's `trust` tier.
-3. **`"egress"`** — a call crossing the sandbox's network boundary with a real-world effect, classified per-call on destination+payload (`classifyEgress`, `app/src/permissions/tiers.ts`) regardless of whether it originated from a raw `curl` inside a tier-1 sandboxed exec (routed through the egress proxy, `sandbox/egressProxy.ts`) or a pre-approved skill's send call (which runs in `app`, so it needs its own call into the identical `classifyEgress` check — the proxy alone doesn't cover it, since skills never touch the sandbox network).
+| Tier | Meaning | Gate |
+|---|---|---|
+| `sandboxed` | Effects stay in the session's sandbox or app-local session storage | None |
+| Vault access | A skill declares `REQUIRES.secrets` | Once, when a human approves the skill (`skills.dir_hash`); not a `trust` value |
+| `egress` | Crosses the sandbox boundary with a real-world effect | `classifyEgress` on this call's destination and payload, every time |
 
-`checkPermission` (`app/src/permissions/tiers.ts`): `alwaysRequiresHuman` always pauses regardless of tier; `"sandboxed"` is always allowed; `"egress"` is allowed iff `classifyEgress` doesn't flag it. **Fails closed** on any classifier error/timeout, same as before.
+`checkPermission` (`permissions/tiers.ts`): `alwaysRequiresHuman` always pauses, `sandboxed` always runs, `egress` runs unless the classifier flags it.
 
-The classifier itself (`app/src/classifier/classify.ts`) takes only `destination` and `payload` — never conversation/goal text — judging whether the specific outbound content is abusive, exfiltrating, or otherwise real-world-harmful. Narrowing its input to just the call's own content (rather than the whole session's goal) was a deliberate fix for false-positive classifications the wider-context version produced.
-
-Skill-approval (does this tool exist at all) and tier gating (can this specific call run right now) are independent, composing layers — a skill still has to be approved before its tools are even in the model's tool list, regardless of trust tier.
+- Browser tools are `sandboxed` with the default isolated browser and `egress` while the session's real, logged-in browser is active (`dynamicTrust`).
+- MCP tools are `egress` unless the server is marked `defaultSafe` or the tool has an override (`mcp/registry.ts`).
+- Raw requests from the sandbox reach `classifyEgress` through the egress proxy. Tools that run in `app` (`http_request`, skill sends, real-browser calls) reach it through `checkPermission`. `http_request` also re-classifies each redirect hop.
+- `classify` (`classifier/classify.ts`) sees only destination and payload, never the goal or conversation, because goal wording bled into judgments of unrelated actions. Payloads are clipped to the first 1,500 and last 500 characters.
+- The classifier is not a security boundary: it judges content that can itself be adversarial, and only routes a call toward a human. Any error or timeout fails closed (`flagged: true`).
+- Skill approval decides whether a tool exists at all. Trust tier decides whether a call runs. The two compose.
+- Untrusted URLs (egress proxy, `safeFetch`, MCP server URLs) share one blocklist and connect to the vetted IP (`net/ssrfGuard.ts`).
+- `set_heartbeat` is `sandboxed`, so the agent can enable unattended recurring runs without approval, unlike `propose_scheduled_task`. `search_chats` is `sandboxed` and reads every session's history.
 
 ## Auth
 
-Password + optional TOTP 2FA, guarding every API route except `/api/auth/status` and `/api/auth/login` (deny-by-default allowlist in `app/src/index.ts`).
+Password with optional TOTP. `app/src/index.ts` mounts a public router (`/api/auth/status`, `/api/auth/login`) and then an authed router behind `requireAuth`. A new route is authenticated unless it is added to the public router.
 
-- **Password**: hashed with Bun's native `Bun.password` (argon2id by default — stronger than the old system's bcrypt, no separate dependency). Stored in `data/auth.json`, a flat file at the same trust level as the vault — and, like the vault, unreachable from `exec` (no `data/` mount there), which is what makes storing it there safe.
-- **TOTP**: `otpauth` package, single-use recovery codes (hashed, never stored plaintext). `app/src/auth/totp.ts`.
-- **Sessions are opaque bearer tokens, not JWT.** A random 32-byte base64url token; only its sha256 is stored, in the `auth_sessions` SQLite table (`token_hash`, `kind`, `created_at`, `expires_at`). This was a deliberate departure from the old system's JWT-with-persisted-signing-secret design: with a real database, a session is just a row, revocation is a `DELETE` (the old code's own docstring admitted "nothing to revoke it early"), and "remember this browser" is a second *row kind* (`kind = 'trust'`, 30-day TTL) sharing the exact same primitive instead of a second token format riding the same signing secret with a `purpose` claim to keep them apart.
-- **Rate limiting**: in-memory only, per-IP, 5 failed attempts / 15 minute window, capped tracked-IP count — not persisted, and shouldn't be (a restart clearing counters is a fine reset for a brute-force guard). The IP itself (`app/src/auth/middleware.ts`'s `clientIp()`) comes from the real TCP connection (Hono's `getConnInfo`, `hono/bun`) by default, not a header a client could spoof — it only trusts `X-Forwarded-For` when `CORTEX_TRUST_PROXY=1` is explicitly set, which `Dockerfile.app` sets by default because the shipped topology always puts Caddy — a trusted proxy — in front of `app`.
-- **Cookies**: `HttpOnly`, `SameSite=Lax`, `Secure` when `CORTEX_COOKIE_SECURE=1` (off by default so plain-HTTP localhost still works). In production these are same-origin (browser only ever talks to `web`/Caddy), so `SameSite=Lax` is sufficient — no cross-origin `credentials`/CORS handling needed there. In dev, `web`'s Vite server (:5173) and `app` (:8102) really are cross-origin, so `app/src/index.ts`'s CORS config (`WEB_ORIGIN`, `credentials: true`) and the frontend's `credentials: "include"` fetches exist for that case.
+- Passwords are hashed with `Bun.password` (argon2id) into `data/auth.json`, which `exec` cannot reach. TOTP uses `otpauth` with a ±1 step window; recovery codes are stored hashed and are single-use.
+- Sessions are opaque 32-byte tokens; only the sha256 is stored in `auth_sessions` (`auth/tokens.ts`). Revocation is a row delete. "Remember this browser" is a second row kind (`trust`, 30 days).
+- Session lifetime and cookie `Max-Age` both come from `[auth].session_ttl_minutes` (30 days in the shipped config); there is no code default.
+- Cookies are `HttpOnly`, `SameSite=Lax`, and `Secure` when `CORTEX_COOKIE_SECURE=1`. Production is same-origin through Caddy. In dev, `web` (:5173) and `app` (:8102) are cross-origin, so CORS (`WEB_ORIGIN`) and `credentials: "include"` apply.
+- Login rate limit: 5 failures per 15 minutes per IP, in memory, with at most 1,000 tracked IPs. `clientIp` trusts `X-Forwarded-For` only with `CORTEX_TRUST_PROXY=1`, which `Dockerfile.app` sets because Caddy is always in front.
+- WebSocket routes (`browserWs`, `terminalWs`) sit behind `requireAuth` and `wsOriginGuard`, because browsers skip same-origin checks on the handshake.
+- Known behaviors: `/api/auth/status` returns the generated first-boot password until first login; a TOTP code can be reused within its window; changing the password does not revoke existing tokens.
 
-## Vault
+## Vault and secrets
 
-`data/vault.json.enc` — same format as the old Python system, byte-compatible: PBKDF2-HMAC-SHA256 (600,000 iterations), 32-byte derived key, AES-256-GCM, `salt || nonce || ciphertext || authtag` (`app/src/vault/crypto.ts`). Decrypted only in `app`'s memory, never logged, never written to disk decrypted.
+`data/vault.json.enc`: PBKDF2-HMAC-SHA256 (600,000 iterations), AES-256-GCM, blob layout `salt || nonce || ciphertext || tag` (`vault/crypto.ts`). It is decrypted only in `app` memory.
 
-`getSecret()` is never model-callable — it's only reachable from already-approved skill code, via `AsyncLocalStorage`, and only for secret names the skill declared in `REQUIRES.secrets` (`app/src/skills/getSecret.ts`). No caller identity, no environment-variable fallback anywhere in this chain — an undeclared secret name is denied even if it exists in the vault.
+- `getSecret()` (`skills/getSecret.ts`) is reachable only from approved skill code through `AsyncLocalStorage`, only for names in the skill's `REQUIRES.secrets`. There is no environment-variable fallback. Every successful read appends a `secret.used` event.
+- `appendEvent` scrubs vault values from durable payloads and appends `secret.leak_blocked` with the names. Streaming deltas are not scrubbed, because they are deleted and the final event is.
+- Exec env vars are vault entries under the reserved `exec_env:` prefix, which skills cannot declare (`vault/execEnv.ts`).
 
-## Skills
+## Files: three surfaces
 
-A **skill** is the single unit for everything the agent grows for itself at runtime. A directory, not a single file — so a skill with real logic isn't forced into one file:
+| Surface | Location | Scope | User sees it | Tools |
+|---|---|---|---|---|
+| Workspace | `data/workspace`, mounted at `/workspace` in every sandbox (`cortex_ts_workspace` volume) | Global: shared by all sessions | No | `workspace_read/write/list/delete` run in `app`; `workspace_exec` runs in the sandbox |
+| Session files | `data/session-data/<sessionId>/`, `app` only | One session | Files panel (uploads and agent files) | `session_files_*`; `session_files_export`/`import` bridge to the workspace |
+| Inline artifact | An `artifact` event | One session | Chat card only | `render_artifact`, `render_image`, `session_files_write` with `display: true` |
+
+- The tool prefixes carry the distinction so the model's tool list encodes it. Because the workspace is global, one session can read or delete another's scratch files.
+- Path confinement resolves symlinks (`lib/confine.ts`), since the sandbox can plant them in the workspace.
+- Cross-session reads (`session_files_read_other_session`, `session_files_list_other_session`) are `egress` and classified per call.
+- Uploads land in session files under `uploads/`. PDF text extraction needs `poppler-utils`, which only the sandbox image has, so `attachments/pdf.ts` copies the file into the workspace under a random temp name, runs `pdftotext`, and deletes the copy.
+- Served session files get a content type from the file kind, never the filename. Non-images download instead of rendering (`routes/sessionFiles.ts`).
+
+## Skills and MCP
+
+A skill is a directory with `index.ts` exporting `TOOLS` and optional `REQUIRES`, plus an optional `SKILL.md` ([extending.md](./extending.md)).
 
 ```
-data/skills-proposed/<name>/    # agent-authored, awaiting review
-├── SKILL.md                     # agent-facing usage notes, fetched on demand — see EXTENDING.md
-├── index.ts                     # exports TOOLS, REQUIRES.secrets
-└── ...supporting .ts modules
-
-data/skills/<name>/              # approved, promoted here on approve
+data/skills-proposed/<name>/   agent-authored or seeded, awaiting review
+data/skills/<name>/            approved
 ```
 
-Lifecycle: **propose** (`app/src/skills/propose.ts` — writes the tree, hashes it) → **review** (`/skills` UI shows the diff, highlighting any new `getSecret()` calls) → **approve** (`app/src/skills/approve.ts` — recomputes the hash from scratch, never trusts the one recorded at propose time; reads `REQUIRES.secrets` via a dynamic import; moves the tree; records the hash) → **load** (`app/src/skills/registry.ts` — boot-time integrity check: the on-disk tree must still hash to what was approved, or the skill refuses to load).
+| Step | Code | Behavior |
+|---|---|---|
+| Propose | `skills/propose.ts` | Writes the tree, records its hash |
+| Review | `/skills` UI, `skills/staticRedFlags.ts` | Shows files, declared secrets and hosts, static red flags |
+| Approve | `skills/approve.ts` | Imports the module, recomputes the hash, moves the tree, records `dir_hash` |
+| Load | `skills/registry.ts` | Recomputes the hash on every tool load; a mismatch refuses that skill only |
 
-Core ships only an MCP client primitive (`app/src/mcp/`). Remote connectors are configured through the MCP registry (`app/src/mcp/registry.ts`, `oauth.ts`, config.toml + Vault, the `/mcp` UI), not built as skills — a skill that wraps `connectMcpServer` for some third-party server duplicates what the registry already does and blurs skills' local-code, hash-pinned trust model with a remote connection's very different one. See EXTENDING.md's "Skills vs. MCP servers" section.
+- `REQUIRES.hosts` is shown on the review card but not enforced.
+- Boot stages `app/builtin-skills/*` as pending proposals (`skills/defaults.ts`); a human still approves them.
+- Core ships only an MCP client. Remote connectors are configured as MCP servers, not skills: a skill that wraps a remote server blurs hash-pinned local code with a remote connection's different trust.
+- MCP tool clients connect and close per call (`mcp/connect.ts`'s `withMcpClient`), so nothing leaks and a server-side session expiry cannot break a long run. One unreachable server does not remove the others' tools.
+- Server URLs are checked at connect time; URLs that do not resolve are rejected (`mcp/urlSafety.ts`). Auth modes are headers from vault secrets, OAuth, and GitHub device flow (`mcp/oauth.ts`, `githubDeviceAuth.ts`).
+- Built-in servers (GitHub, Exa) can be disabled but not deleted (`mcp/servers.ts`).
 
-## Scheduler
+## Scheduler and heartbeat
 
-`jobs` table, cron expressions parsed via `cron-parser`. A tick loop (`app/src/scheduler/tick.ts`) checks for due, `approved` jobs and fires `startRun(sessionId, "scheduled")` — the exact same entrypoint chat uses; `triggerJob()` fires the same path on demand (Schedule page's "Run now", ignoring the cron schedule) and refuses anything not `approved`.
+Jobs mirror skills' lifecycle: `proposed` then `approved` then `deactivated` (`scheduler/jobs.ts`, `routes/scheduler.ts`).
 
-Jobs mirror skills' `proposed → approved → deactivated` lifecycle (`app/src/scheduler/jobs.ts`, `app/src/routes/scheduler.ts`), for the same reason: the agent's own tool (`propose_scheduled_task`, `app/src/tools/scheduleTask.ts`, `trust: "sandboxed"` like `propose_skill`) can only ever draft a proposal that sits inert until a human approves it on the Schedule page — it can neither fire nor be triggered on demand until then. A human filling in the Schedule page's own creation form *is* the approval, so that path still lands `approved` directly, zero added friction. Approve/reject/deactivate/reactivate/permanent-delete are human-only, reached through `routes/scheduler.ts`, never agent tools — an approved job has to be deactivated before it can be permanently deleted, same as skills. `list_scheduled_tasks` is the only other agent tool, also `trust: "sandboxed"` (read-only).
+- The agent can only propose (`propose_scheduled_task`, `propose_job_update`, both `sandboxed`). A proposal does nothing until a human approves it. Approve, reject, deactivate and delete are human-only routes. A human creating a job in the UI lands it `approved`.
+- An agent-proposed job pins the proposing session's provider, model and reasoning effort. `propose_job_update` drops an approved job straight back to `proposed`, and rejecting that proposal deletes the job.
+- A job must be deactivated before it can be permanently deleted. A `runOnce` job deletes itself before its single run starts.
+- `scheduler/tick.ts` runs every `[agent].loop_interval_seconds`, lists due approved jobs, advances each job's `next_run_at` before its run starts, and calls `startRun(..., "scheduled")`. Each firing is its own session, linked by `sessions.job_id`. `triggerJob` ("Run now") takes the same path and refuses unapproved jobs.
+- Due jobs start 5 s apart and then run concurrently, so a backlog does not hit the provider at once.
+- Heartbeat (`scheduler/heartbeat.ts`) is per session. A session with heartbeat enabled gets a "continue" `user.message` (source `heartbeat`) in its own event log on its interval. It skips a session that is `RUNNING` or `WAITING_FOR_CONFIRMATION`.
 
-An agent-proposed job is pinned to the creating session's mode at propose time (`jobs.mode`), so it can never later run at a looser mode than the session that made it — no update path can loosen that pin either. A job can be created `run_once`: it deletes itself after firing instead of advancing `next_run_at`, and that choice is fixed at creation too.
+## Resilience
 
-Heartbeat (`app/src/scheduler/heartbeat.ts`) is per-session, not a single global mechanism: any session can enable it (from the chat UI, or by calling the `set_heartbeat` tool mid-conversation) to get a periodic "continue autonomously" turn injected into its OWN event log, on its own interval — the agent wakes with full memory of what it was doing, unlike a scheduled job's fresh session. A status guard skips a due beat if the session is `RUNNING` or `WAITING_FOR_CONFIRMATION` (a timer must never yank a session out of either — the exact interrupt-race class this rewrite exists to kill).
+| Outage | Mechanism |
+|---|---|
+| Brief network blip during a model call | `streamText` `maxRetries` = `[agent].max_model_retries` (default 6) with SDK backoff; the abort signal reaches the backoff delay, so Stop still lands |
+| Provider goes silent | `[model].timeout_s` is an idle timeout (default 120 s): it resets on every chunk, so slow steady output never trips it; expiry throws `ModelTimeoutError` |
+| Run ends in a retryable `ERROR` | A recurring job's `next_run_at` is pulled in to 30 minutes later (`rescheduleSooner`); repeats while the failure recurs |
+| Host sleeps | The process never restarts, so boot recovery does not run; the scheduler tick detects the gap and reconciles |
+| Process restarts | `reconcileOrphanedRuns` sets stale `RUNNING` sessions to `ERROR` |
+| Browser disconnects | Reconnect with backoff, snapshot, dedupe by `seq` |
 
-## Resilience to network blips
+- `classifyRetryable` (`run/retryClassify.ts`) marks network, 5xx, 429 and idle-timeout failures retryable and records that on the `error` event. A non-retryable failure (bad request, auth) surfaces immediately.
+- A 404 from the provider gets a message pointing at Settings. There is no automatic fallback model: models.dev has no successor field, and the user chose the default deliberately.
+- `jobs.retry_pending` marks a pulled-in `next_run_at` so the Schedule page can explain it. `rescheduleSooner` only moves a job earlier. A `runOnce` job has no retry, since it is deleted before it runs.
+- Sleep detection: a tick arriving later than `max(3 × interval, 60 s)` means the host slept (`detectResumeGap`). `reconcileStaleRunningSessions` (`run/recovery.ts`) finds `RUNNING` sessions whose last event predates the gap, appends `session.interrupted` and a retryable `error`, sets `ERROR`, and aborts the still-live controller. This takes one tick rather than waiting out a dead socket's timeout.
+- A job firing more than 10 minutes after its `next_run_at` records `lateBy` on its `user.message`; `buildMessages` tells the model it is firing late.
 
-Two independent retry layers, tuned for two different outage lengths — distinct from the session-state resilience in "Storage" above, which is about the UI showing the truth on reconnect, not about a model API call surviving a dropped connection.
+## Context budget and compaction
 
-`runLoop()`'s `streamText()` call sets `maxRetries` from `[agent].max_model_retries` (default 6), so the AI SDK's own exponential backoff (2s, 4s, 8s, ...) absorbs a brief blip — DNS hiccup, wifi reassociating — inside a single run, before it ever reaches `ERROR`. `abortSignal` is threaded through to that backoff's `delay()` call, so Stop still lands immediately mid-retry, not just between tool calls. Only network/5xx/429-shaped failures are retried this way: the SDK wraps a `RetryError` (`reason: "maxRetriesExceeded"`) around the underlying `APICallError` once every attempt was retryable and it still ran out; a non-retryable failure (bad request, auth) surfaces immediately instead of burning through the backoff. `runLoop()`'s outer catch reads that classification and records it on the `error` event's `retryable` field. A 404 (`isModelNotFoundError`) gets its own message pointing at Settings instead of the raw provider response — this is deliberately detect-and-surface, not an automatic fallback to a guessed replacement model: the models.dev catalog already wired into `models/discovery.ts` has no "recommended successor" field, so picking one on the user's behalf would be a heuristic Cortex can't stand behind, applied to a knob (the default model) the user set deliberately.
+`buildMessages` rebuilds model context from events on every loop iteration and checks it against the model's context window (`run/tokenBudget.ts`).
 
-If a run still ends in `ERROR` with `retryable: true`, and the job that started it is a *recurring* scheduled job (`app/src/scheduler/tick.ts`), the scheduler pulls `next_run_at` in to ~30 minutes later instead of waiting for the job's normal cron cadence (`jobs.ts`'s `rescheduleSooner`, which only ever moves a job's next fire earlier, never later — so a job with a tighter natural cadence than 30 minutes is untouched). This repeats every ~30 minutes for as long as the failure keeps recurring, not just once. A one-shot job (`run_once`) has no such fallback — `tick.ts` deletes it before it ever runs, so a failure there is unrecoverable by construction. Neither layer touches a genuinely non-retryable failure (bad prompt, tool error, auth) — retrying wouldn't change the outcome. `jobs.retry_pending` tracks whether the stored `next_run_at` is this kind of pulled-in retry versus the cron's own next occurrence, so the Schedule page can say why a job's next run looks earlier than its cron would predict — set by `rescheduleSooner`, cleared by anything that recomputes `next_run_at` from the cron itself (`markRun`, `approveJob`, `reactivateJob`, a cron edit).
+- Context length and vision support come from the models.dev catalog (`models/modelsDev.ts`), matched by provider `base_url`. An id match is accepted only if the catalog's `api` URL is unknown or agrees, so a self-hosted provider named like a real one cannot borrow its data. `ollama-native` providers read the loaded context from Ollama's `/api/ps`, then `/api/show` (`models/ollama.ts`).
+- Unknown context length skips the budget check. Unknown vision support reads as unsupported. There is no guessing.
+- Budget = context length − reserve − tool-definition and system-prompt estimate. Reserve is the larger of `[model].max_tokens` (capped at half the window) and the headroom `[agent].compact_at` leaves (default 0.75).
+- Compaction triggers before the hard limit because quality degrades well before a provider rejects a request.
+- Usage is the larger of the char/4 estimate and the provider-reported input tokens from the previous turn.
+- Over-budget history is never silently trimmed. `buildMessages` throws `HistoryExceedsContextError`, and `runLoop` follows `[agent].auto_compact`: `always` (default) compacts any run, `automated` compacts scheduled and heartbeat runs and fails chat runs clearly, `never` always fails. Auto-compaction is attempted once per turn without tool calls, so a failed compaction cannot loop.
+- `compactSession` summarizes through `chooseCompactionBoundary`, which keeps about `[agent].compact_keep_recent_tokens` (default 20,000) of the newest events verbatim and never splits a call from its result. It writes `history.compacted { summary, throughSeq }` only after the summary call fully succeeds, and rejects an empty summary.
+- `buildMessages` replays the latest summary in place of events through `throughSeq`. The event log is untouched, so scroll-back shows everything. This is the one deliberate gap between what the UI shows and what the model sees.
+- `repairOrphanedToolResults` drops a result whose call was cut away, because most providers reject it. A call without a result is kept, since it is pending.
+- `POST /sessions/:id/compact` works only while `IDLE` or `FINISHED`, regardless of `auto_compact`.
 
-A laptop sleep is a third, distinct outage shape neither layer above catches on its own: Docker Desktop suspends and resumes its VM with the host, so `app`'s process never restarts, and `run/recovery.ts`'s boot-only `reconcileOrphanedRuns()` never runs. Instead the model call's socket dies during sleep and `[model].timeout_s` only fires minutes to hours *after* wake, then the ~30-minute retry above picks it up later still — two real scheduled runs took 1h49m and 3h39m to self-heal this way. `scheduler/tick.ts`'s `setInterval` callback firing late by far more than its own interval is itself the signal this happened (`detectResumeGap`); on that signal, `run/resumeRecovery.ts`'s `reconcileStaleRunningSessions` finds every `RUNNING` session whose last event predates the sleep, aborts its live call (`run/abort.ts`'s `requestStop`, since the process itself never restarted), records a `session.interrupted` + retryable `error` event, and sets it to `ERROR` — landing within one tick instead of waiting out the dead socket's timeout. A recurring job among those reconciled sessions gets the same ~30-minute retry as any other retryable failure. Separately, a job firing more than ~10 minutes after its own `next_run_at` (sleep-caused or not) gets that lateness recorded on its `user.message` event (`lateBy`) so a catch-up run knows it's late instead of opening with a stale "good morning," and `runDueJobs()` spaces out multiple jobs due in the same tick by a few seconds so a post-sleep backlog doesn't stampede the model provider all at once.
+### Tool results and text-only stops
 
-## Tool result size
+- `limitToolResult` (`run/toolResultLimit.ts`) caps every result at `[agent].max_tool_result_chars` (default 24,000) at the point it becomes an event. Over the cap, strings are cut to head and tail, and the full text goes to `.tool-output/<sessionId>/<callId>.txt` in the workspace, scrubbed, with a pointer for `workspace_read` or grep. Files are swept after 7 days. A tool that wants to return more should write a file.
+- A text-only `stop` is not always the end. `run/continuation.ts` asks the `[classifier]` model whether the reply announces a next step the assistant meant to take, and if so appends a `user.message` with `source: "continuation"`. It is bounded by `[agent].max_auto_continues` (default 2), reset by any turn with tool calls, controlled by `[agent].auto_continue`, and any judge failure counts as finished: a run that stops early is recoverable, one that nudges itself forever is not.
 
-Every tool result is re-sent on every later turn, so one oversized result costs its size times the number of turns that follow. `run/toolResultLimit.ts` caps each result at `[agent].max_tool_result_chars` (default 24k) at the one point where a result becomes a `tool.result` event (`runToolAndRecordResult`): oversized strings inside the result are cut to head+tail and the full text is written to the workspace's `.tool-output/<callId>[.<field>].txt` (scrubbed of vault values like any durable payload), with a pointer the model can follow via `workspace_read`'s `offset`/`limit` or grep from `workspace_exec`. The durable event is the small version too. Upstream of that, `http_request` converts HTML responses to readable text (`net/htmlToText.ts`, `raw: true` opts out) and `browser_read` drops nameless `generic` wrapper nodes (`browser/snapshotCompact.ts`) — nobody ships raw markup to a model. This is the shape every surveyed harness converged on (Gemini CLI, OpenHands, pi-mono, OpenClaw: a per-result cap in the 8k–50k range with spill-to-file).
+## Providers
 
-## Text-only stops
+`models/registry.ts` resolves a provider per session from `[providers.<id>]`. `kind` selects the AI SDK client: `openai-compatible` (default) or `ollama-native`. A new protocol is one more `kind`, one more `case` in `resolveModel`, and one more UI option.
 
-A turn that ends with text and no tool call and a `stop` finish reason is a legitimate finish as far as the provider is concerned, but a model mid-task does sometimes stop on a progress note ("Pickett: $80. Two left."). `run/continuation.ts` asks the `[classifier]` model whether the last reply announces a next step the assistant meant to take itself; if so the loop appends a `user.message` with `source: "continuation"` and keeps going. Bounded by `[agent].max_auto_continues` consecutive nudges (default 2, reset on a turn with tool calls), off per `[agent].auto_continue`, and any judge failure resolves to finished — a run that stops early is recoverable by the user, one that nudges itself forever is not. This is the Stop-hook shape (Codex, Claude Code) rather than Cline/Roo's unconditional "you did not use a tool" bounce, which needs prompt text and a terminal tool.
+- The shipped Ollama Cloud provider uses the native `/api`, because its OpenAI-compatible `/v1` shim drops or leaks structured tool calls for some models.
+- Reasoning effort goes through `buildReasoningProviderOptions`: a level string for OpenAI-compatible, `{ think: true }` for Ollama. `ollama-ai-provider-v2` validates `think` as boolean, so `resolveModel` wraps `fetch` (`ollamaThinkLevelFetch`) to rewrite that marker to the real level on the wire.
+- Model lists come from the provider's `/models` (`models/list.ts`); `models/discovery.ts` combines catalog, list and capability lookups. Provider and model are per session (`PATCH /api/sessions/:id/settings`, only while `IDLE` or `FINISHED`).
 
-## Context window / compaction
+## Outlive-the-turn processes
 
-`run/messages.ts`'s `buildMessages()` reconstructs model context from the event log on every run-loop iteration and checks it against the model's own context window — not a fixed message count. `models/discovery.ts` looks up context length and vision support from the [models.dev](https://models.dev) catalog, matched against `config.toml`'s provider entries by `base_url` first (falling back to a direct provider-id match only when the catalog's own `api` URL is unknown or agrees with `base_url`, so a self-hosted provider that happens to share a name with an unrelated models.dev entry can't silently borrow its data) — this covers any provider in that catalog, not just one vendor. A provider or model missing from the catalog gets no guess: the budget check is skipped entirely rather than assuming a window size, and vision support reads as unsupported rather than falling back to a hardcoded model-name prefix list (that list existed once, went stale, and was removed).
-
-The budget is the context length minus a reserve minus an estimated per-tool-definition overhead (tool descriptions and schemas are resent every turn, and vary a lot by mode). The reserve is the larger of room for `[model].max_tokens` output (capped at half the context length) and the headroom `[agent].compact_at` leaves (default 0.75 — compaction fires at three quarters of the window, not at the hard limit, because model quality degrades long before a provider rejects a request; Gemini CLI compacts at 50%, Codex/Cline/Roo at 90%). Usage is the larger of the char/4 estimate and the provider's own reported input tokens from the previous turn (`assistant.message`'s `usage`), since HTML and code tokenize denser than the estimate assumes. History that no longer fits is never silently head-trimmed. `buildMessages()` throws `HistoryExceedsContextError` instead, and `run/loop.ts` decides what happens next based on `[agent].auto_compact`: `"always"` (the default, matching Pi's own compaction behavior — proactively keep going, never stop and wait for a human) auto-compacts regardless of trigger; `"automated"` auto-compacts for `scheduled`/`heartbeat` runs — nothing watches those the way a human watches a chat — but fails clearly for `chat` runs; `"never"` always fails the run with a message pointing at the manual Compact action. Either path funnels through `run/compact.ts`'s `compactSession()`, which summarizes the current context (itself budget-checked, so re-compacting summarizes the prior summary plus what's new, not the raw log again) via one `generateText()` call against the session's own model, then appends a `history.compacted` event (`{ summary, throughSeq }`) — written only once that call fully resolves, never partially. `throughSeq` is chosen by `chooseCompactionBoundary()` to leave roughly `[agent].compact_keep_recent_tokens` (default 20k) of the newest history verbatim after the summary, never splitting a `tool.call` from its result — the model keeps the exact page refs and partial results it was just using instead of a paraphrase of them. Auto-compaction is bounded to once per turn (reset on any turn with tool calls), so a compaction that doesn't bring history under budget fails the run instead of looping, while a multi-day run can still compact as often as it needs. `buildMessages()` replays the latest such event's summary in place of everything through `throughSeq`; the full event log is untouched, so scroll-back still shows everything — this is the one deliberate, narrow exception to "live state and reload state are the same truth," since what changes is only what's sent to the model, never what the UI shows. On-demand compaction (`POST /sessions/:id/compact`, gated to `IDLE`/`FINISHED` like `updateSessionSettings`) works regardless of the `auto_compact` setting. Both compaction and the pre-compaction budget check share one orphan-repair pass (`repairOrphanedToolResults`): a cut that separates a `tool` result from its `tool-call` is a hard API error for most providers, so a surviving result whose call didn't survive is dropped too — the reverse (a surviving call with no result) is never touched, since that's a genuinely pending call, not cut damage.
-
-## The outlive-the-turn primitive
-
-Some agent work (a small full-stack app's dev server, for instance) needs to keep running after the turn that started it ends. `exec`'s `POST /spawn` records a PID + command and returns immediately; the agent-facing side is `spawn_process`/`list_processes`/`kill_process` (`app/src/tools/processes.ts`), which write the `processes` table row and `process.spawned` event and call exec's `/kill/:id` to stop one. Naming, TTL, and reverse-proxying a spawned process are deliberately **not built**; they're left for a future self-authored skill, since core stays minimal by design (see AGENTS.md's north star).
-
-## Harness
-
-The Vercel AI SDK is used narrowly: `streamText()` and tool *definitions* only — never its higher-level agent/orchestration abstractions. Tool calls are manually intercepted (no `execute` passed to `tool()`) specifically so permission gating can pause a run *before* a tool actually executes, not after. The event log is the only source of run-state truth; reaching for the SDK's own agent loop would reintroduce a second one, which is the exact bug class this rewrite exists to kill.
-
-Provider resolution is a small per-session registry (`app/src/models/registry.ts`), runtime-switchable per session, provider-agnostic by design. Each `[providers.<id>]` entry names a `kind` (`"openai-compatible"`, the default, or `"ollama-native"`) selecting which AI SDK provider construction to use — `createOpenAICompatible` or `ollama-ai-provider-v2`'s `createOllama`. This exists because Ollama Cloud's OpenAI-compatible `/v1` shim silently drops or leaks some models' structured tool calls (observed with MiniMax's own `<minimax:tool_call>` XML syntax leaking into plain text) — its native `/api` endpoint parses model-specific tool-call formats server-side instead, so the shipped `ollama-cloud` provider uses `kind = "ollama-native"` against `https://ollama.com/api`. Reasoning-effort passthrough goes through `buildReasoningProviderOptions()` so `run/loop.ts` doesn't special-case either provider's option namespace: an effort-level string for OpenAI-compatible, `{ think: true }` for Ollama's native API. Ollama's own wire protocol actually accepts a string level too (`"low"`/`"medium"`/`"high"`/`"max"`), but `ollama-ai-provider-v2`'s `providerOptions.ollama.think` is zod-validated as boolean-only — a string there fails before it ever reaches the request. `resolveModel()` works around this with a custom `fetch` (`ollamaThinkLevelFetch`) that intercepts the one outgoing request already carrying `think: true` and rewrites it back to the real effort string before it hits the wire, restoring the level the package would otherwise flatten. Adding a new protocol later is one more `kind` value, one more `case` in `resolveModel()`'s dispatch, one more UI dropdown option — not a plugin system.
+`spawn_process`, `list_processes` and `kill_process` (`tools/processes.ts`) start commands in the sandbox that keep running after the turn, such as a dev server. Exec's `POST /spawn` returns a PID; `app` records the `processes` row and a `process.spawned` event. Naming, TTLs and reverse-proxying are left to skills.
 
 ## API
 
-Hono + Hono RPC (`hc<AppType>()`) — the frontend's typed client is inferred directly from `app`'s route definitions, zero codegen. All routes are mounted under `/api` (`app/src/index.ts`) — not cosmetic: it's what lets Caddy (`web`'s Dockerfile.web) decide "static file or proxy to `app`" unambiguously, since frontend SPA route names (`/skills`, `/vault`) would otherwise collide with backend route names of the same thing. The frontend's Hono RPC client (`web/app/lib/api.ts`) peels the `/api` segment back off at construction time (`hc<AppType>(base).api`), so call sites read exactly as if the prefix didn't exist.
+Hono with Hono RPC: `web` infers its typed client from `app`'s route definitions with no codegen. Route files chain handlers in one expression so inference works (`app/src/index.ts`).
 
-```
-POST   /api/auth/login /api/auth/logout          — session cookie issuance/revocation
-GET    /api/auth/status                          — public: totp required?, first-boot password
-POST   /api/auth/totp/setup|confirm|disable      — 2FA enrollment
-GET    /api/sessions                             — list
-POST   /api/sessions                             — create
-POST   /api/sessions/:id/messages                — send (or steer a running session)
-POST   /api/sessions/:id/stop                    — abort
-POST   /api/sessions/:id/approvals/:callId       — resolve a WAITING_FOR_CONFIRMATION pause
-GET    /api/sessions/:id                         — snapshot (session + events)
-GET    /api/sessions/:id/stream                  — SSE tail, Last-Event-ID resumable
-GET    /api/providers  GET /api/config           — settings
-PATCH  /api/sessions/:id/settings                — mode/provider/model, only while IDLE/FINISHED
-GET    /api/skills  GET /api/skills/:name/files
-POST   /api/skills/:name/approve|reject
-GET    /api/jobs  POST /api/jobs  PATCH/DELETE /api/jobs/:id
-GET    /api/vault  POST /api/vault               — key names only ever leave the server
-```
-
-Everything above requires a valid session cookie except `/api/auth/status` and `/api/auth/login`.
+| File in `app/src/routes/` | Covers |
+|---|---|
+| `auth.ts` | login, logout, password, TOTP |
+| `chat.ts` | session list, create, rename, delete, settings, heartbeat, real browser, context |
+| `sessionRuns.ts` | messages, edit/retry, stop, compact, approvals |
+| `sessionFiles.ts` | uploads, session files, processes |
+| `sse.ts` | session snapshot and event stream |
+| `settings.ts` | providers, config, memory, system prompt, egress denials |
+| `skills.ts`, `scheduler.ts`, `mcp.ts`, `vault.ts`, `execEnv.ts`, `tools.ts` | one resource each |
+| `browserWs.ts`, `terminalWs.ts` | live browser view; human terminal into the sandbox (pins the sandbox while attached) |
