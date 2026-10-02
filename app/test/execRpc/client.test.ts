@@ -1,14 +1,25 @@
-import { afterAll, expect, test } from "bun:test";
+import { afterAll, beforeAll, expect, test } from "bun:test";
 
+const saved = { token: process.env.EXEC_TOKEN, url: process.env.EXEC_URL_TEST_OVERRIDE };
 process.env.EXEC_TOKEN = "test-exec-token";
-const { default: execApp } = await import("../src/index.ts");
+const { default: execApp } = await import("../../../exec/src/index.ts");
 
 const server = Bun.serve({ port: 0, fetch: execApp.fetch });
-process.env.EXEC_URL_TEST_OVERRIDE = `http://localhost:${server.port}`;
-const { runInExec, spawnInExec } = await import("../../app/src/execRpc/client.ts");
+// The query string gives this file its own module instance; another file's mock.module() on client.ts would otherwise replace these exports.
+const { runInExec, spawnInExec } = (await import("../../src/execRpc/client.ts" + "?own-instance")) as typeof import("../../src/execRpc/client.ts");
+
+// Test files load before any run, so env set at load time can be overwritten by a later-loaded file.
+beforeAll(() => {
+  process.env.EXEC_TOKEN = "test-exec-token";
+  process.env.EXEC_URL_TEST_OVERRIDE = `http://localhost:${server.port}`;
+});
 
 afterAll(() => {
   server.stop(true);
+  for (const [key, value] of [["EXEC_TOKEN", saved.token], ["EXEC_URL_TEST_OVERRIDE", saved.url]] as const) {
+    if (value === undefined) delete process.env[key];
+    else process.env[key] = value;
+  }
 });
 
 test("runs a command and streams its stdout to completion", async () => {

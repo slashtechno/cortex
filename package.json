@@ -16,16 +16,7 @@
     "typescript": "^5.7.0"
   },
   "dependencies": {
-    "@ai-sdk/openai-compatible": "^3.0.25",
-    "@cortex-js/compute-engine": "^0.102.0",
-    "@modelcontextprotocol/sdk": "^1.30.0",
-    "ai": "^7.0.55",
-    "cron-parser": "^5.7.0",
     "dbmate": "^2.35.0",
-    "hono": "^4.13.0",
-    "ollama-ai-provider-v2": "^4.0.1",
-    "otpauth": "^9.5.1",
-    "smol-toml": "^1.7.1",
     "zod": "^4.4.3"
   }
 }

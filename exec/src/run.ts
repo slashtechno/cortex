@@ -1,12 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { register, unregister, get } from "./processRegistry.ts";
 
 export interface RunOptions {
   command: string[];
   cwd?: string;
-  detach?: boolean; // true = the outlive-the-turn primitive; returns immediately
-  // Extra env vars merged over this process's own — how app forwards exec-env-vars
-  // (see app/src/vault/execEnv.ts) per call, never baked into the container itself.
+  // Extra env vars merged over this process's own; app forwards exec env vars per call.
   env?: Record<string, string>;
 }
 
@@ -15,26 +12,44 @@ export interface RunHandle {
   pid: number;
 }
 
-// Foreground run: streams stdout/stderr chunks as they arrive, resolves with
-// the exit code. Killing the caller's connection (see index.ts) kills this
-// process too — that's the concrete mechanism behind "killing the RPC call
-// to exec should also kill the underlying process there."
+// Processes started by /spawn, so /kill/:id can find them.
+const detached = new Map<string, Bun.Subprocess>();
+
+// Each child leads its own process group, so killing the group also stops grandchildren
+// (`bash -c "npm run dev"`).
+function spawn(opts: RunOptions, stdio: "pipe" | "ignore"): Bun.Subprocess<"ignore", any, any> {
+  return Bun.spawn(opts.command, {
+    cwd: opts.cwd ?? "/workspace",
+    stdout: stdio,
+    stderr: stdio,
+    detached: true,
+    env: opts.env ? { ...process.env, ...opts.env } : undefined,
+  });
+}
+
+function killGroup(proc: Bun.Subprocess): void {
+  try {
+    process.kill(-proc.pid, "SIGTERM");
+  } catch {
+    proc.kill();
+  }
+}
+
+// Streams stdout/stderr chunks as they arrive, then the exit code. Aborting `signal` (the caller's
+// connection closing, see index.ts) kills the process.
 export async function* runForeground(
   opts: RunOptions,
   signal?: AbortSignal
 ): AsyncGenerator<{ stream: "stdout" | "stderr"; chunk: string } | { exitCode: number }> {
-  const proc = Bun.spawn(opts.command, {
-    cwd: opts.cwd ?? "/workspace",
-    stdout: "pipe",
-    stderr: "pipe",
-    env: opts.env ? { ...process.env, ...opts.env } : undefined,
-  });
+  const proc = spawn(opts, "pipe");
 
-  const onAbort = () => proc.kill();
+  const onAbort = () => killGroup(proc);
+  if (signal?.aborted) onAbort();
   signal?.addEventListener("abort", onAbort);
 
-  const decoder = new TextDecoder();
+  // One decoder per stream: a multibyte character split across chunks must not be corrupted by the other stream's bytes.
   async function* pump(readable: ReadableStream<Uint8Array>, stream: "stdout" | "stderr") {
+    const decoder = new TextDecoder();
     const reader = readable.getReader();
     while (true) {
       const { value, done } = await reader.read();
@@ -68,24 +83,18 @@ export async function* runForeground(
   }
 }
 
-// Detached run: for the outlive-the-turn primitive. Returns immediately with
-// a handle; the process keeps running after this function returns.
+// Returns immediately; the process keeps running after the request ends.
 export function runDetached(opts: RunOptions): RunHandle {
   const id = randomUUID();
-  const proc = Bun.spawn(opts.command, {
-    cwd: opts.cwd ?? "/workspace",
-    stdout: "ignore",
-    stderr: "ignore",
-    env: opts.env ? { ...process.env, ...opts.env } : undefined,
-  });
-  register(id, proc);
-  proc.exited.then(() => unregister(id));
+  const proc = spawn(opts, "ignore");
+  detached.set(id, proc);
+  proc.exited.then(() => detached.delete(id));
   return { id, pid: proc.pid };
 }
 
 export function kill(id: string): boolean {
-  const proc = get(id);
+  const proc = detached.get(id);
   if (!proc) return false;
-  proc.kill();
+  killGroup(proc);
   return true;
 }

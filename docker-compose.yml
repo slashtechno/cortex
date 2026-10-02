@@ -1,38 +1,10 @@
-# Cortex's TS/Bun stack — `app` (API/vault/event log/scheduler; never runs agent-authored shell
-# ITSELF, but does orchestrate the containers that do — see below), a per-session `cortex-sandbox-*`
-# container per active session (root, unrestricted view of its own throwaway container, image built
-# from Dockerfile.exec, zero secrets baked in), and `web` (Caddy — serves the SPA build and
-# reverse-proxies /api/* to `app`, so the browser only ever talks to one origin and the auth cookie
-# stays first-party).
-#
-# Sandbox containers are NOT compose services: app/src/sandbox/manager.ts creates/destroys one per
-# session on demand by shelling out to the `docker` CLI against the HOST's own daemon (the socket
-# bind-mounted into `app` below), joined ONLY to `cortex-sandbox-net` (an `--internal` network with
-# no route to the outside world — manager.ts creates it at boot). `app` is the one container
-# dual-homed onto both this network and the normal bridge network, so the egress proxy it runs
-# (sandbox/egressProxy.ts) is a sandbox's only possible path out — see ARCHITECTURE.md's
-# "Containers" section for the full trust-boundary writeup.
-#
-# The `exec` service below is NOT part of the live topology — `docker compose up` never starts it
-# (see its `profiles:`). `app` builds the `cortex-ts-exec` image itself at boot, automatically
-# (sandbox/manager.ts's ensureExecImage(), called from index.ts) by running `docker build` against
-# the host daemon through its own bind-mounted socket — the same mechanism it already uses to
-# create/destroy sandbox containers and cortex-sandbox-net below. The `exec` service stanza is kept
-# only as a manual escape hatch — `docker compose --profile image-only build exec` warms the image
-# ahead of time (e.g. so the first real session doesn't wait on a build) — nothing requires it.
-#
-# Trade-off named plainly, not left implicit: mounting the host's docker.sock into `app` means code
-# execution inside `app` can reach the host daemon (root-equivalent on the host). This is accepted
-# because `app` already holds the vault, auth.json, and the DB — code execution there is already
-# the worst case Cortex is built to prevent; this mount doesn't meaningfully widen that. The sandbox
-# containers themselves have no path to this socket at all (it's not mounted into them, and
-# `cortex-sandbox-net` can't reach `app`'s filesystem).
+# Topology: `app` (API, vault, event log, scheduler), `web` (Caddy: SPA + /api proxy), and one
+# sandbox container per active session, created by app/src/sandbox/manager.ts rather than listed here.
+# See ARCHITECTURE.md's "Containers" section.
 name: cortex-ts
 
 volumes:
-  # Named explicitly (not left to compose's default `<project>_ts_workspace` prefixing) so
-  # manager.ts's raw `docker run -v` calls can reference a fixed, known volume name instead of
-  # having to derive or guess compose's project-prefixed name.
+  # Fixed name so manager.ts can reference it in its own `docker run -v` calls.
   ts_workspace:
     name: cortex_ts_workspace
 
@@ -41,43 +13,21 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.app
-    # No host port mapping — `web` (Caddy) is the only intended entry point
-    # (see the header comment: "the browser only ever talks to one origin
-    # and the auth cookie stays first-party"). Publishing this too let
-    # anything on the host bypass Caddy and hit the API directly, with no
-    # reverse-proxy in front of it. Other services on the `cortex-ts`
-    # network can still reach it at http://app:8102 without a host mapping.
+    # No published port: `web` is the only entry point, and `app` stays reachable on the network at app:8102.
     volumes:
       - ./data:/repo/data
       - ts_workspace:/repo/data/workspace
-      # CMD runs from /repo/app (Dockerfile.app's WORKDIR), and Bun only
-      # auto-loads .env from its cwd — not parent directories — so this has
-      # to land at /repo/app/.env, not /repo/.env, or CORTEX_VAULT_PASSWORD/
-      # CORTEX_PASSWORD_OVERRIDE are silently never read. `.env` is optional
-      # (see below) — if it doesn't exist, Docker bind-mounts an empty
-      # directory here instead of a file; Bun tolerates that fine (no vars
-      # loaded), it just leaves a harmless empty `.env/` on the host until a
-      # real `.env` file is added.
+      # Bun loads .env only from its cwd (/repo/app). If ./.env is missing, Docker mounts an empty directory here, which Bun ignores.
       - ./.env:/repo/app/.env:ro
-      # DooD: lets app's own `docker` CLI (installed in Dockerfile.app) create/destroy sandbox
-      # containers and manage cortex-sandbox-net on the HOST's real daemon — see the header comment
-      # for the accepted trade-off.
+      # Lets app's docker CLI create and destroy sandbox containers on the host daemon.
       - /var/run/docker.sock:/var/run/docker.sock
     environment:
-      # Every CORTEX_*_PATH/CORTEX_TRUST_PROXY default now lives in Dockerfile.app as ENV — they're
-      # fixed given this image's own COPY layout, so compose only needs to override what's actually
-      # host-specific: this one real secret, forwarded into every sandbox container manager.ts
-      # spawns (see manager.ts's `docker run -e EXEC_TOKEN=...`). Optional, not required: an unset
-      # (or, as here, empty-string) value means `app`'s own boot code (config/secrets.ts) generates
-      # one on first boot and persists it to data/.secrets.json — this default just has to avoid
-      # compose's own hard failure on an unset var so that generation gets the chance to run.
+      # Forwarded into every sandbox container. Empty is fine: app generates and persists one on first boot.
       EXEC_TOKEN: ${EXEC_TOKEN:-}
     restart: unless-stopped
 
-  # Manual escape hatch only — see the header comment. Not needed for a normal boot: `app` builds
-  # this same image itself, from the same Dockerfile, the first time a session needs a sandbox.
-  # Excluded from `docker compose up`'s default profile so it never itself becomes a live, running
-  # container.
+  # Not started by `docker compose up`. `docker compose --profile image-only build exec` pre-builds
+  # the sandbox image that app otherwise builds itself the first time a session needs it.
   exec:
     build:
       context: .

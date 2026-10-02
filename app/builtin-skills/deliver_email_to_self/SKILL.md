@@ -1,6 +1,6 @@
 # Deliver Email to Self
 
-Use this when the user wants to deliver a message straight into their own Gmail inbox — e.g. a summary, digest, reminder, or any composed email — without going through SMTP. It writes the message directly into their mailbox via IMAP APPEND, so there's no SPF/DKIM/DMARC to worry about.
+Use this when the user wants a message delivered into their own inbox, such as a summary, digest or reminder. It writes the message into their mailbox via IMAP APPEND, with no SMTP, SPF, DKIM or DMARC involved.
 
 The message is delivered **unread** and searchable in the user's own inbox. It is NOT email delivery to third parties.
 
@@ -14,9 +14,9 @@ Each element is `{ type, content?, attributes? }`:
 
 - `type` (string, required): `heading-one` | `heading-two` | `heading-three` | `text` | `bullet` | `numbered` | `newline` | `divider`
 - `content` (string, optional): the text for headings, text blocks, and list items.
-- `attributes` (optional): array of `[name, value]` pairs for inline formatting on `text` and list items. Supported: `["bold", "true"]`, `["italic", "true"]`, `["code", "true"]`, `["strikethrough", "true"]`, `["link", "https://..."]`.
+- `attributes` (optional): array of `[name, value]` pairs for inline formatting on `text` and list items. Supported: `["bold", "true"]`, `["italic", "true"]`, `["code", "true"]`, `["strikethrough", "true"]`, `["link", "https://..."]`. Only `http:`, `https:` and `mailto:` links are rendered as links; any other link value is ignored.
 
-Consecutive `bullet` / `numbered` items are grouped into a single `<ul>` / `<ol>` in HTML.
+Consecutive `bullet` / `numbered` items are grouped into one list.
 
 ### Example
 
@@ -39,12 +39,19 @@ For pretty emails: keep it minimal, put emojis in the `content`/`subject` yourse
 
 ## Required secrets (Vault)
 
-- `IMAP_USER` — the user's Gmail address
-- `IMAP_PASS` — a Gmail **app password** (a regular password won't work). Gmail: enable IMAP in settings, turn on 2-Step Verification, then create an App Password.
+- `IMAP_USER` — the user's email address
+- `IMAP_PASS` — for Gmail, an **app password** (a regular password won't work). Gmail: enable IMAP in settings, turn on 2-Step Verification, then create an App Password.
 
-Connects to Gmail (`imap.gmail.com`, port 993, TLS).
+Optional secrets, for a provider other than Gmail:
+
+- `IMAP_HOST` — default `imap.gmail.com`
+- `IMAP_PORT` — default `993`
+
+The connection uses implicit TLS; STARTTLS is not supported.
 
 ## Notes
 
-- If the required secrets are missing, the tool returns a clear error telling the user to add them in Vault.
-- This is a general-purpose delivery primitive — pair it with any data-fetching skill (weather, calendar, news, etc.) to compose and deliver a summary.
+- If `IMAP_USER` or `IMAP_PASS` is missing, the tool returns an error telling the user to add them in Vault.
+- If the server refuses the message (full mailbox, unknown `mailbox` label), the tool fails with the server's reply.
+- Non-ASCII subjects (emoji, accents) are encoded for email headers automatically.
+- Pair it with a data-fetching skill (weather, calendar, news) to compose and deliver a summary.

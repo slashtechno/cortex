@@ -1,7 +1,4 @@
-# Applies to every Dockerfile's build context (all COPY/build invocations
-# run from the repo root) — without this, every build sends node_modules,
-# data/ (438MB: the real vault, DB, and checkpoints), and .git as part of
-# the context on every single build, even for a one-line source change.
+# Keeps the build context small: data/ holds the real vault, DB and checkpoints.
 node_modules
 **/node_modules
 

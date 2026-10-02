@@ -1,9 +1,5 @@
 # syntax=docker/dockerfile:1
-# web — static SPA build served by Caddy, which also reverse-proxies /api/*
-# to `app`. Deliberately its own container, not folded into `app`'s Hono
-# server (keeps API and static serving decoupled) — but Caddy, not a custom
-# file server, so the browser only ever talks to one origin and the auth
-# cookie stays first-party instead of cross-origin. See web/Caddyfile.
+# web: static SPA build served by Caddy, which also proxies /api/* to `app` so the browser sees one origin.
 FROM oven/bun:1 AS deps
 WORKDIR /repo
 
@@ -18,19 +14,12 @@ RUN --mount=type=cache,target=/root/.bun/install/cache \
 COPY shared shared
 COPY web web
 
-# The actual build runs under real Node, not `bun run` — Bun's own module
-# resolver honors a "bun" package.json export condition even for a build
-# step that only needs the "node" one (react-dom's server.bun.js is missing
-# an export react-router's SSR bundle step expects), which breaks the build
-# under Bun specifically. node:22-slim to match oven/bun:1's Debian/glibc
-# base, since node_modules (with platform-native deps like rollup) came from
-# a `bun install` done there.
+# Built under Node: Bun's resolver picks react-dom's "bun" export condition, which lacks an export
+# react-router's SSR build needs. node:22-slim matches the Debian/glibc base that installed node_modules.
 FROM node:22-slim AS build
 WORKDIR /repo
 COPY --from=deps /repo /repo
 WORKDIR /repo/web
-# No VITE_API_URL build arg needed — the production default is relative
-# (same-origin through Caddy), not a baked-in host.
 RUN node node_modules/.bin/react-router build
 
 FROM caddy:2-alpine

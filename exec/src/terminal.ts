@@ -1,30 +1,23 @@
-// One PTY per session, backing the human-facing terminal (app/src/routes/terminalWs.ts). Uses
-// Bun's own native `Bun.Terminal`/`Bun.spawn({ terminal })` — no node-pty: confirmed by hand that
-// node-pty compiles and spawns fine under Bun on Linux but its onData event never fires there (a
-// Bun node:net compat gap wrapping the raw PTY master fd), while Bun.Terminal is first-party and
-// works correctly.
+// One PTY per session, backing the human-facing terminal. Uses Bun.Terminal, not node-pty: node-pty's
+// onData never fires under Bun on Linux.
 //
-// The PTY is decoupled from any one WebSocket connection on purpose — app's terminalWs.ts pins the
-// sandbox container and reattaches a dropped connection to this SAME running shell rather than a
-// fresh one, and multiple attached sockets for one session are a deliberate shared-attach (every
-// attached socket sees the same output and can type into the same shell), not independent
-// terminals — see claude-plans/compiled-munching-wombat.md.
+// The PTY outlives any one WebSocket: a dropped connection reattaches to the same running shell, and
+// several attached sockets share it (all see the same output and can type into it).
 import type { WSContext } from "hono/ws";
 
 interface TerminalSession {
   terminal: Bun.Terminal;
   proc: Bun.Subprocess;
-  // Bounded replay buffer for a newly (re)attaching socket — NOT durable: lives only in this
-  // process's memory, gone on container restart, unlike the event-sourced state the rest of
-  // Cortex relies on for resilience. Deliberately not chunk-per-write; concatenated so a huge
-  // number of tiny writes can't inflate chunk-array overhead independent of actual byte volume.
-  buffer: Uint8Array;
-  attached: Set<WSContext>;
+  // Bounded replay for a (re)attaching socket. In-memory only; gone when the container restarts.
+  buffer: Uint8Array<ArrayBuffer>;
+  // Keyed by the underlying socket: hono hands each event a new WSContext wrapper.
+  attached: Map<unknown, WSContext>;
   idleTimer?: Timer;
 }
 
 const MAX_BUFFER_BYTES = 64 * 1024;
-const IDLE_RELEASE_MS = 90_000;
+// How long a PTY with no attached socket survives; overridable so tests need not wait 90s.
+const idleReleaseMs = () => Number(process.env.EXEC_TERMINAL_IDLE_MS) || 90_000;
 
 const sessions = new Map<string, TerminalSession>();
 
@@ -37,17 +30,18 @@ function appendBuffer(session: TerminalSession, chunk: Uint8Array): void {
 
 function broadcast(session: TerminalSession, chunk: Uint8Array): void {
   appendBuffer(session, chunk);
-  for (const ws of session.attached) {
-    if (ws.readyState === 1) ws.send(chunk);
+  const frame = new Uint8Array(chunk); // a plain-ArrayBuffer copy, which WebSocket.send accepts
+  for (const ws of session.attached.values()) {
+    if (ws.readyState === 1) ws.send(frame);
   }
 }
 
-function teardown(sessionId: string): void {
+function teardown(sessionId: string, only?: TerminalSession): void {
   const session = sessions.get(sessionId);
-  if (!session) return;
+  if (!session || (only && session !== only)) return;
   sessions.delete(sessionId);
   clearTimeout(session.idleTimer);
-  for (const ws of session.attached) ws.close(1001, "terminal closed");
+  for (const ws of session.attached.values()) ws.close(1001, "terminal closed");
   session.terminal.close();
 }
 
@@ -58,8 +52,7 @@ export interface TerminalSpawnOptions {
   env?: Record<string, string>;
 }
 
-// Returns the existing session untouched if one's already running for this sessionId — a
-// reconnect must not respawn a shell or lose its cwd/env, only reattach to it.
+// Returns the running session if there is one, so a reconnect keeps the shell's cwd and env.
 export function getOrCreateTerminal(sessionId: string, opts: TerminalSpawnOptions): TerminalSession {
   const existing = sessions.get(sessionId);
   if (existing) return existing;
@@ -68,7 +61,7 @@ export function getOrCreateTerminal(sessionId: string, opts: TerminalSpawnOption
     terminal: undefined as unknown as Bun.Terminal,
     proc: undefined as unknown as Bun.Subprocess,
     buffer: new Uint8Array(0),
-    attached: new Set(),
+    attached: new Map(),
   };
   const terminal = new Bun.Terminal({
     cols: opts.cols,
@@ -80,14 +73,12 @@ export function getOrCreateTerminal(sessionId: string, opts: TerminalSpawnOption
   const proc = Bun.spawn(["bash"], {
     terminal,
     cwd: opts.cwd,
-    // TERM matches the PTY's own "xterm-256color" name above — without it, full-screen programs
-    // (vim, top, less) misrender since bash's own default guess doesn't know the real terminal
-    // capabilities. TERM_PROGRAM follows the convention other terminal apps (iTerm, VS Code) set,
-    // so shell config/prompts can detect "this is Cortex's terminal" the same way.
+    // TERM must match the PTY's name or full-screen programs (vim, less) misrender.
     env: { ...process.env, ...opts.env, TERM: "xterm-256color", TERM_PROGRAM: "cortex" },
   });
   session.terminal = terminal;
   session.proc = proc;
+  void proc.exited.then(() => teardown(sessionId, session));
   sessions.set(sessionId, session);
   return session;
 }
@@ -97,23 +88,21 @@ export function attach(sessionId: string, ws: WSContext): TerminalSession | unde
   if (!session) return undefined;
   clearTimeout(session.idleTimer);
   session.idleTimer = undefined;
-  session.attached.add(ws);
+  session.attached.set(ws.raw, ws);
   if (session.buffer.length > 0) ws.send(session.buffer);
   return session;
 }
 
-// Called when a socket disconnects without an explicit close request (transport drop — reload,
-// wifi blip, laptop sleep). Keeps the PTY alive for IDLE_RELEASE_MS in case something reattaches,
-// instead of killing it the instant the last socket goes away.
+// A socket dropped without an explicit close (reload, wifi blip, sleep): keep the PTY for the idle window in case it reattaches.
 export function detach(sessionId: string, ws: WSContext): void {
   const session = sessions.get(sessionId);
   if (!session) return;
-  session.attached.delete(ws);
+  session.attached.delete(ws.raw);
   if (session.attached.size > 0) return;
-  session.idleTimer = setTimeout(() => teardown(sessionId), IDLE_RELEASE_MS);
+  session.idleTimer = setTimeout(() => teardown(sessionId), idleReleaseMs());
 }
 
-// Explicit "close terminal" — kills the shell now, skipping the idle grace window.
+// Kills the shell now, skipping the idle grace window.
 export function closeTerminal(sessionId: string): void {
   teardown(sessionId);
 }

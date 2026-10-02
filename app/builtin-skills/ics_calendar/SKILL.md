@@ -7,6 +7,7 @@ Use this when the user wants their upcoming calendar events — e.g. "what's on 
 Call `calendar_events` with an optional `icsUrl` and `daysAhead` (default 3). It returns events from today through the next N days, sorted by start time, each with:
 - `summary` — event title
 - `start` — start date (Date)
+- `end` — end date, or `null` if the feed has none
 - `allDay` — whether it's an all-day event
 - `location` — optional location
 
@@ -15,7 +16,9 @@ Call `calendar_events` with an optional `icsUrl` and `daysAhead` (default 3). It
 The parser **expands recurring events** (RRULE) into their individual occurrences within the requested window. It honors:
 - `FREQ=WEEKLY` with `BYDAY` (e.g. `BYDAY=MO,WE,FR`), `INTERVAL`, `UNTIL`, and `COUNT`
 - `FREQ=DAILY` with `INTERVAL`, `UNTIL`, `COUNT`
-- `FREQ=YEARLY` (e.g. birthdays)
+- `FREQ=MONTHLY` with `BYMONTHDAY` (negative values count from the month's end), `BYDAY` (e.g. `3TU`, `-1FR`), `INTERVAL`, `UNTIL`, `COUNT`
+- `FREQ=YEARLY` on DTSTART's month and day, with `INTERVAL`, `UNTIL`, `COUNT` (e.g. birthdays)
+- Edited or moved single occurrences (`RECURRENCE-ID`) replace the original occurrence
 - `EXDATE` exclusions
 
 So a weekly class or meeting set to repeat in Google Calendar will show up on each of its actual dates, not just the first occurrence.
@@ -26,5 +29,5 @@ So a weekly class or meeting set to repeat in Google Calendar will show up on ea
 
 ## Notes
 
-- This is a general-purpose data primitive — pair it with `inbox_deposit` (or any delivery tool) to compose and deliver a calendar summary.
-- Floating (non-UTC) times in the feed are interpreted in the America/Chicago timezone, which is what Google Calendar's "Secret address" feed uses for this user's calendar.
+- Pair it with `deliver_email_to_self` (or any delivery tool) to compose and deliver a calendar summary.
+- Times with a `TZID` are converted to UTC. Floating times with no `TZID` are treated as UTC. An unrecognised `TZID` is also treated as UTC.

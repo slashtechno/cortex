@@ -1,57 +1,38 @@
-# Cortex default config — ships with the repo.
-# Runtime overrides go in data/config.toml (gitignored).
+# Cortex default config. Overrides go in data/config.toml (gitignored), merged per section.
 
 [model]
 provider = "ollama-cloud"
 name = "deepseek-v4.1-flash"
-# Reasoning effort, passed straight through to the model call when set. Valid values are
-# per-model, not a fixed enum -- Settings -> Default model shows the actual options models.dev
-# reports for whichever model is selected (models/discovery.ts's ModelCapabilities). Unset (or a
-# model that doesn't support reasoning) just omits the option from the call.
+# Valid values depend on the model (Settings -> Default model lists them). Unset omits the option.
 reasoning_effort = "high"
-# Max output tokens per response, sent to the model as max_tokens (run/loop.ts). Generous
-# headroom for reasoning + long answers; the model still stops naturally. DeepSeek V4
-# supports up to 384K output. Most OpenAI-compatible servers clamp oversized values, but
-# some (e.g. vLLM) reject them with a 400 — keep this at or under the selected model's
-# output cap if a provider errors out.
+# Max output tokens per response. Keep at or under the model's output cap: some servers (e.g. vLLM) reject larger values with a 400.
 max_tokens = 65536
+# Seconds the provider may send no data before the model call is abandoned.
+timeout_s = 120
 
-# Every OpenAI-compatible endpoint the agent can talk to, keyed by the id
-# [model].provider (or a session's `provider` field) references. Ollama
-# Cloud isn't special-cased — it's just the one entry that ships by default;
-# add more here or in data/config.toml (see routes/settings.ts's
-# PUT /providers/:id, or edit either file directly). Each provider names its
-# OWN vault secret via api_key_secret — providers don't share a credential,
-# since one provider's key is never a valid credential for another.
+# Every endpoint the agent can talk to, keyed by the id that [model].provider (or a session's
+# `provider`) references. Each provider names its own vault secret via api_key_secret.
 [providers.ollama-cloud]
 label = "Ollama Cloud"
-# Native /api, not the /v1 OpenAI-compatible shim -- the shim's streaming translation layer
-# drops or leaks structured tool calls for some models (observed with MiniMax's XML tool-call
-# syntax leaking into plain text). kind = "ollama-native" tells resolveModel (models/registry.ts)
-# to use Ollama's own wire format, which parses model-specific tool-call syntax server-side.
+# Ollama's native /api, not the /v1 shim, which drops or leaks structured tool calls for some models.
 kind = "ollama-native"
 base_url = "https://ollama.com/api"
 api_key_secret = "LLM_API_KEY"
 
-# Device-flow OAuth for the built-in GitHub MCP server (mcp/registry.ts's
-# BUILTIN_SERVERS, mcp/githubDeviceAuth.ts). client_id is public, not a
-# secret — override in data/config.toml to point at your own GitHub App.
+# Device-flow OAuth for the built-in GitHub MCP server. client_id is public; point it at your own GitHub App here.
 [github]
 oauth_client_id = "Ov23liFu5zrGIx9GXeyj"
+# Scopes requested during the device flow.
+oauth_scope = "read:org read:user"
 
 [real_browser]
-# Host browser's remote-debugging port; setup steps are in the chat page's real-browser info popover.
-# Via docker-compose, set cdp_host = "host.docker.internal" in data/config.toml (127.0.0.1 is the app container's own loopback).
+# Host browser's remote-debugging port; setup steps are in the chat page's real-browser popover.
+# Under docker-compose set cdp_host = "host.docker.internal" in data/config.toml (127.0.0.1 is the app container's own loopback).
 cdp_port = 9222
 
 [classifier]
-# Model used by cortex.classifier to judge whether a pending destructive-
-# looking tool call (dangerous mode, or a real-browser action) needs human
-# review before it runs. Independent of [model] on purpose -- this can be
-# small/cheap while the main agent uses something else. `provider` references
-# a [providers.<id>] table above (same field a session's own `provider`
-# references) instead of carrying its own base_url/api_key_secret -- swapping
-# where the classifier calls is just pointing it at a different provider id.
+# Small, cheap model for auxiliary calls: judging egress tool calls, the auto-continue check, and
+# session titles. `provider` is a [providers.<id>] key.
 provider = "ollama-cloud"
 name = "gemma4:31b-cloud"
 timeout_s = 20
@@ -60,72 +41,49 @@ timeout_s = 20
 session_ttl_minutes = 43200 # 30 days
 
 [agent]
-# How often the scheduler checks for due cron jobs and per-session
-# heartbeats (scheduler/tick.ts, scheduler/heartbeat.ts). Lower = jobs fire
-# closer to their exact scheduled time, at the cost of a DB query this often.
+# Seconds between scheduler checks for due cron jobs and heartbeats.
 loop_interval_seconds = 5
-# What happens when a run's history no longer fits the model's context window. "always"
-# auto-compacts every trigger and keeps going, same as Pi's default compaction behavior.
-# "automated" auto-compacts only scheduled/heartbeat runs and stops to ask for chat runs
-# (nothing watches a scheduled/heartbeat run the way a human watches a chat). "never" always
-# stops and tells the user to run Compact. The manual Compact action always works regardless of
-# this setting.
+# When history outgrows the model's context window: "always" compacts every run and continues,
+# "automated" compacts only scheduled/heartbeat runs and stops chat runs to ask, "never" always
+# stops. The manual Compact action works regardless.
 auto_compact = "always"
-# Fraction of the model's context window history may fill before it's compacted. Compaction
-# fires here, not at the hard limit: quality drops well before a request is rejected.
+# Fraction of the context window history may fill before compaction.
 compact_at = 0.75
-# Newest history (estimated tokens) a compaction keeps verbatim after its summary, so the model
-# keeps the exact refs, paths and partial results it was just working with.
+# Newest history (estimated tokens) a compaction keeps verbatim after its summary.
 compact_keep_recent_tokens = 20000
-# Largest tool result (characters) kept in model context. Over this, the result is cut to
-# head+tail and the full text is saved under the workspace's .tool-output/ directory, readable
-# in slices with workspace_read's offset/limit or grep via workspace_exec.
+# Largest tool result (characters) kept in model context. A longer result is cut to head+tail and
+# the full text is saved under the workspace's .tool-output/ directory.
 max_tool_result_chars = 24000
-# When a turn ends with text and no tool call, the [classifier] model is asked whether the
-# reply reads as unfinished work ("two left, continuing…") and, if so, the run continues on
-# its own. "always" for every trigger, "chat" for chat runs only, "never" to disable. Bounded
-# by max_auto_continues consecutive nudges; any judge failure counts as finished.
+# When a turn ends in text with no tool call, the [classifier] model judges whether the reply reads
+# as unfinished and, if so, the run continues. "always", "chat" (chat runs only) or "never".
+# A judge failure counts as finished.
 auto_continue = "always"
+# Consecutive auto-continue nudges before a text-only stop is final.
 max_auto_continues = 2
-# A tool call that throws is retried this many times (with a short backoff)
-# before its failure is reported to the model — covers transient failures
-# (a flaky MCP server, a momentary exec hiccup), not tool calls that fail
-# because the request itself is wrong (those fail the same on every retry,
-# so run/loop.ts doesn't retry validation/logic errors, only the call).
+# Retries of a throwing tool call, with backoff. Validation errors are not retried.
 max_tool_retries = 3
+# Retries of a model call that fails with a transient error.
+max_model_retries = 6
+# Retries of a turn that was cut off or ended in an invalid tool call.
+max_truncation_retries = 2
 
 [web]
-# Bun.serve's bind address/port — PORT/HOST env vars (if set) win over
-# these, matching every other CORTEX_* setting's env-overrides-config
-# convention (see server.ts).
-#
-# Under the shipped docker-compose.yml: changing `port` here breaks the
-# stack unless web/Caddyfile's `reverse_proxy app:8102` is updated to
-# match — Caddy's proxy target is hardcoded, not config-driven. Leave this
-# at 8102 for that topology; it's only safe to change when running `app`
-# standalone (bare `bun run`, or a custom reverse-proxy setup you control).
+# Bind address and port; the PORT and HOST env vars win. Under the shipped docker-compose.yml,
+# keep port = 8102: web/Caddyfile proxies to app:8102.
 host = "0.0.0.0"
 port = 8102
 
 [schedule]
-# Turns off BOTH the cron-job tick and per-session heartbeats — the
-# `jobs`/heartbeat DB state is untouched either way, so re-enabling picks up
-# exactly where it left off, no re-creation needed.
+# false pauses cron jobs and heartbeats; their state is kept.
 enabled = true
 
 [sessions]
-# Sessions (and their events/processes) older than this are pruned at boot
-# (db/sessions.ts's pruneSessionsOlderThan, called from index.ts). Unset or
-# 0 disables pruning.
+# Sessions and their events older than this are pruned at boot. Unset or 0 disables pruning.
 retention_days = 30
 
 [sandbox]
-# Every host a session's sandbox container may reach through the egress proxy
-# (sandbox/egressProxy.ts) — a CONNECT/plain-HTTP request to anything else is a hard deny, not
-# classifier-gated (see that file's header comment for why an opaque tunnel can't be judged on
-# content). Editable from Settings -> Sandbox; this is just the shipped starting point, covering
-# the "write a small full-stack app" use case's actual dependencies without prompting on every
-# `npm install`. A subdomain of any entry here is allowed too (isAllowlisted matches suffixes).
+# Hosts a session's sandbox may reach through the egress proxy; anything else is denied, and a
+# subdomain of an entry is allowed too. Editable in Settings -> Sandbox.
 egress_allowlist = [
   "registry.npmjs.org",
   "pypi.org",

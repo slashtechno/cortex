@@ -2,5 +2,8 @@
   "name": "@cortex/exec",
   "private": true,
   "type": "module",
-  "version": "0.0.0"
+  "version": "0.0.0",
+  "dependencies": {
+    "hono": "^4.13.0"
+  }
 }

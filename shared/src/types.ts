@@ -7,20 +7,13 @@ export interface Session {
   status: SessionStatus;
   provider: string;
   model: string;
-  // Passed straight through to the model call (see run/loop.ts) when set — valid values are
-  // per-model (models/discovery.ts's ModelCapabilities.reasoningEffortOptions), so not an enum
-  // here. null means "don't send a reasoning-effort option at all."
+  // Valid values are per-model, so not an enum. null omits the option from the model call.
   reasoningEffort: string | null;
   trigger: RunTrigger;
-  // Set when this session is one firing of a recurring/scheduled job (see scheduler/tick.ts's
-  // runJob) — native from schema creation, not a bolted-on later column. Lets the sidebar and
-  // approval UI group/batch by the job that spawned N sessions instead of matching on title text.
+  // Set when this session is one firing of a scheduled job; the sidebar and approvals group by it.
   jobId: string | null;
-  // Explicit per-session opt-in for real-browser mode (CDP attach to the
-  // user's own logged-in browser) — never auto-detected. See
-  // permissions/tiers.ts's isRealBrowserActive and app/src/browser/.
+  // Per-session opt-in for the user's own logged-in browser (CDP attach); never auto-detected.
   realBrowserEnabled: boolean;
-  // Per-session heartbeat opt-in — see scheduler/heartbeat.ts.
   heartbeatEnabled: boolean;
   heartbeatIntervalMinutes: number;
   heartbeatLastFiredAt: string | null;
