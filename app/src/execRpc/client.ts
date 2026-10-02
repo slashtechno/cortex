@@ -1,28 +1,18 @@
-// Per-session RPC client: each session gets its own sandbox container (see sandbox/manager.ts),
-// created lazily on first use. EXEC_URL_TEST_OVERRIDE, when set, bypasses per-session orchestration
-// entirely and talks to one fixed exec endpoint instead — this is what exec-rpc.test.ts uses to test
-// the raw RPC surface against an in-process fake server with no real Docker daemon involved. No real
-// deployment sets this: Dockerfile.app deliberately does not bake it, so a real boot always goes
-// through ensureSandbox.
+// RPC client for the exec server inside each session's sandbox (sandbox/manager.ts).
 import { ensureSandbox, sandboxUrl } from "../sandbox/manager.ts";
+import { EGRESS_PROXY_PORT } from "../sandbox/egressPolicy.ts";
 
-const EGRESS_PROXY_PORT = 8105;
-
-// exec accepts arbitrary shell commands from whoever can reach it — this
-// authenticates app as the only legitimate caller. Read lazily (not at
-// module top level) so tests that never call into exec don't need it set.
-function authHeader(): Record<string, string> {
+// exec runs arbitrary shell commands for whoever reaches it; the token marks `app` as the only
+// legitimate caller. Read lazily so tests that never call exec don't need it set.
+export function authHeader(): Record<string, string> {
   const token = process.env.EXEC_TOKEN;
   if (!token) throw new Error("EXEC_TOKEN not set — required to call exec");
   return { Authorization: `Bearer ${token}` };
 }
 
 async function urlFor(sessionId: string): Promise<string> {
-  // Deliberately NOT named EXEC_URL: that name shipped in the prior single-shared-exec
-  // architecture and Dockerfile.app no longer sets it, specifically so a real deployment can never
-  // silently skip ensureSandbox and hand every session the same unsandboxed container. This override
-  // exists only for exec-rpc.test.ts's in-process fake server, which has no real Docker daemon to
-  // talk to.
+  // Test-only: points at an in-process fake exec server. No deployment sets it, so a real boot
+  // always goes through ensureSandbox.
   const testOverride = process.env.EXEC_URL_TEST_OVERRIDE;
   if (testOverride) return testOverride;
   await ensureSandbox(sessionId);
@@ -31,11 +21,8 @@ async function urlFor(sessionId: string): Promise<string> {
   return url;
 }
 
-// Every command a sandbox runs gets its network egress routed through the proxy `app` runs (see
-// sandbox/egressProxy.ts) — `app` is reachable by container name on the sandbox's ONLY network,
-// so this is the sandbox's one possible path to the internet, not an opt-in the command can skip.
-// Exported for routes/terminalWs.ts: a human's shell in the same sandbox needs the identical
-// routing, or curl/pip/npm in it silently fail with no explanation.
+// Routes a command's network traffic through the egress proxy. Also used by routes/terminalWs.ts
+// so a human's shell gets the same routing.
 export function withEgressProxyEnv(env: Record<string, string> | undefined): Record<string, string> {
   const proxyUrl = `http://app:${EGRESS_PROXY_PORT}`;
   return { ...env, http_proxy: proxyUrl, https_proxy: proxyUrl, HTTP_PROXY: proxyUrl, HTTPS_PROXY: proxyUrl };
@@ -49,10 +36,7 @@ export interface ExecExit {
   exitCode: number;
 }
 
-// App-side client for exec's narrow RPC. `signal` is threaded from the run's
-// own AbortController (see app/src/run/abort.ts) — aborting it cancels this
-// fetch, which exec's kill-on-disconnect handler turns into an actual
-// process kill on its side.
+// Aborting `signal` cancels the fetch; exec kills the process when the client disconnects.
 export async function* runInExec(
   sessionId: string,
   command: string[],

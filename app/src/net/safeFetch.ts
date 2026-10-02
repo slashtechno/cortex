@@ -1,11 +1,8 @@
-// Shared by ics_calendar's feed fetch and tools/httpRequest.ts's http_request tool — both take a
-// model/caller-supplied URL and need the same protections: the initial hostname AND every redirect
-// hop checked against the internal/private-address blocklist (see ssrfGuard.ts), not just the
-// first one — a plain fetch(url) auto-follows redirects, so checking only the starting URL misses
-// a malicious/compromised server that 302s somewhere internal after passing that first check. This
-// exact bypass was caught by a security review in ics_calendar before this file existed; extracting
-// it here means http_request doesn't have to rediscover the same lesson from scratch.
-import { resolvesToBlockedAddress } from "./ssrfGuard.ts";
+// Fetch for model- or caller-supplied URLs (http_request, ics_calendar). Every hop, including each
+// redirect, is checked against the SSRF blocklist and connected to the vetted IP, so DNS cannot
+// answer differently between the check and the connection.
+import { isIP } from "node:net";
+import { resolvePublicAddress } from "./ssrfGuard.ts";
 
 export interface SafeFetchOptions {
   method?: string;
@@ -14,15 +11,8 @@ export interface SafeFetchOptions {
   timeoutMs?: number;
   maxRedirects?: number;
   maxBodyBytes?: number;
-  // Called before every hop AFTER the first (i.e. once per redirect actually followed, never for
-  // the starting URL) — lets a caller apply its own per-hop policy on top of the unconditional
-  // SSRF check below. http_request uses this to re-run the tier-3 content classifier on any
-  // redirect that crosses to a different host: checkPermission only ever reviews the ORIGINAL url
-  // argument before execute() runs, so without this, a call approved for one destination could
-  // silently end up actually talking to a completely different one via a redirect chain the
-  // approval never covered — a security review flagged exactly this gap. ics_calendar doesn't pass
-  // this (it's trust: "sandboxed", so there's no content gate to keep in sync with in the first
-  // place — only the SSRF check applies there, and that already runs on every hop unconditionally).
+  // Runs before each redirect hop (never the starting URL). http_request re-classifies redirects
+  // here because checkPermission only reviews the original url argument.
   onRedirectHop?: (url: URL, method: string, body: string | undefined) => Promise<{ allowed: boolean; reason?: string }>;
 }
 
@@ -31,24 +21,17 @@ export interface SafeFetchResult {
   status?: number;
   headers?: Record<string, string>;
   body?: string;
-  // True if the real response body was longer than maxBodyBytes and got cut off — surfaced to the
-  // caller rather than silently returning a partial body with no indication it's incomplete.
+  // True when the body was cut at maxBodyBytes.
   truncated?: boolean;
   error?: string;
 }
 
 const DEFAULT_TIMEOUT_MS = 15_000;
 const DEFAULT_MAX_REDIRECTS = 5;
-// 1MB — bounds memory and the durable event, not what the model sees: run/toolResultLimit.ts
-// caps the result itself, and http_request converts HTML to text before that. Big enough that a
-// script-heavy page's actual content (often past the 256KB mark) still arrives.
+// Bounds memory and the durable event; run/toolResultLimit.ts caps what the model sees.
 const DEFAULT_MAX_BODY_BYTES = 1_048_576;
 
-// Headers that must never survive a redirect to a DIFFERENT host — Authorization/Cookie are
-// credentials scoped to the host the caller intended them for; forwarding them unconditionally to
-// wherever a 3xx Location header points would leak them to any host that can get itself
-// redirected to, including one under an attacker's control. Same behavior browsers already apply
-// to cross-origin redirects. Case-insensitive since HTTP header names are.
+// Credentials are scoped to the host the caller meant; dropped on a cross-host redirect like browsers do.
 const CREDENTIAL_HEADERS = new Set(["authorization", "cookie", "proxy-authorization"]);
 
 function stripCredentialHeaders(headers: Record<string, string> | undefined): Record<string, string> | undefined {
@@ -60,12 +43,11 @@ function stripCredentialHeaders(headers: Record<string, string> | undefined): Re
   return out;
 }
 
-// Streams the response body up to maxBodyBytes instead of buffering the whole thing first and
-// truncating after — res.arrayBuffer() would read an arbitrarily large response fully into memory
-// before any cap ever applied, making the cap decorative against a malicious/misbehaving server
-// that just sends a huge body. reader.cancel() on hitting the cap actually stops the underlying
-// connection from continuing to download bytes we're going to discard anyway, rather than letting
-// it keep reading to completion in the background.
+function withoutHostHeader(headers: Record<string, string> | undefined): Record<string, string> {
+  return Object.fromEntries(Object.entries(headers ?? {}).filter(([k]) => k.toLowerCase() !== "host"));
+}
+
+// Streams up to maxBodyBytes and cancels the rest, so a huge body is never fully buffered.
 async function readBodyCapped(res: Response, maxBodyBytes: number): Promise<{ text: string; truncated: boolean }> {
   if (!res.body) return { text: "", truncated: false };
   const reader = res.body.getReader();
@@ -120,12 +102,10 @@ export async function safeFetch(startUrl: string, opts: SafeFetchOptions = {}): 
     if (!/^https?:$/.test(parsed.protocol)) {
       return { ok: false, error: "Only http/https URLs are supported." };
     }
-    if (await resolvesToBlockedAddress(parsed.hostname)) {
+    const pinned = await resolvePublicAddress(parsed.hostname);
+    if (!pinned) {
       return { ok: false, error: "This URL resolves to an internal/private address and cannot be fetched." };
     }
-    // Only for an actual redirect hop (hop > 0), never the original URL — that one was already
-    // reviewed by checkPermission (for an "egress" caller like http_request) before this function
-    // was ever called; re-running it here too would just be a duplicate classify() call.
     if (hop > 0 && opts.onRedirectHop) {
       const decision = await opts.onRedirectHop(parsed, method, body);
       if (!decision.allowed) {
@@ -137,15 +117,28 @@ export async function safeFetch(startUrl: string, opts: SafeFetchOptions = {}): 
     }
     previousHost = parsed.hostname;
 
+    // Connect to the vetted IP; Host and the TLS server name keep the original hostname.
+    let target = currentUrl;
+    let requestHeaders = headers;
+    let tls: { serverName: string } | undefined;
+    if (!isIP(parsed.hostname.replace(/^\[|\]$/g, ""))) {
+      const ipUrl = new URL(currentUrl);
+      ipUrl.hostname = pinned.family === 6 ? `[${pinned.address}]` : pinned.address;
+      target = ipUrl.toString();
+      requestHeaders = { ...withoutHostHeader(headers), Host: parsed.host };
+      if (parsed.protocol === "https:") tls = { serverName: parsed.hostname };
+    }
+
     let res: Response;
     try {
-      res = await fetch(currentUrl, {
+      res = await fetch(target, {
         method,
-        headers,
+        headers: requestHeaders,
         body,
         redirect: "manual",
         signal: AbortSignal.timeout(timeoutMs),
-      });
+        ...(tls && { tls }),
+      } as RequestInit);
     } catch (err) {
       return { ok: false, error: `Request failed: ${err instanceof Error ? err.message : String(err)}` };
     }
@@ -154,9 +147,7 @@ export async function safeFetch(startUrl: string, opts: SafeFetchOptions = {}): 
       const location = res.headers.get("location");
       if (!location) return { ok: false, error: `Redirect (HTTP ${res.status}) with no Location header.` };
       currentUrl = new URL(location, currentUrl).toString();
-      // Standard redirect semantics (what browsers and `curl -L` actually do): a 303, or a
-      // 301/302 responding to a non-GET/HEAD request, switches the follow-up to a bodyless GET
-      // rather than replaying the original method/body against a different host.
+      // Like browsers and curl -L: 303, or 301/302 on a non-GET/HEAD, becomes a bodyless GET.
       if (res.status === 303 || ((res.status === 301 || res.status === 302) && method !== "GET" && method !== "HEAD")) {
         method = "GET";
         body = undefined;

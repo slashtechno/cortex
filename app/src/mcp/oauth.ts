@@ -1,10 +1,7 @@
-// OAuth 2.1 (authorization code + PKCE, dynamic client registration as fallback) for MCP
-// servers that require it instead of a static Vault secret. The protocol flow is implemented
-// by @modelcontextprotocol/sdk/client/auth.js — this file is just the `OAuthClientProvider`
-// the SDK's `auth()`/`StreamableHTTPClientTransport` need, wired to this app's storage.
-//
-// Storage: one JSON blob per server in Vault, keyed `mcp_oauth_state:<id>` — never
-// headers.ts/config.toml, since this blob holds real bearer/refresh tokens and a client_secret.
+// OAuth 2.1 (authorization code + PKCE, dynamic client registration as fallback) for MCP servers
+// that need it instead of a static Vault secret. The SDK implements the protocol; this file is
+// the `OAuthClientProvider` it needs, backed by one Vault blob per server (`mcp_oauth_state:<id>`)
+// because the blob holds bearer and refresh tokens.
 import { randomBytes } from "node:crypto";
 import type { OAuthClientProvider } from "@modelcontextprotocol/sdk/client/auth.js";
 import type { OAuthClientInformationFull, OAuthClientMetadata, OAuthTokens } from "@modelcontextprotocol/sdk/shared/auth.js";
@@ -19,8 +16,7 @@ interface StoredOAuthState {
   tokens?: OAuthTokens;
   pendingCodeVerifier?: string;
   pendingState?: string;
-  // GitHub device flow (githubDeviceAuth.ts) — a poll-based alternative to
-  // the redirect-based fields above, same vault blob/tokens shape.
+  // GitHub device flow (githubDeviceAuth.ts): the poll-based alternative to the redirect fields.
   pendingDeviceCode?: string;
   pendingDeviceInterval?: number;
   pendingDeviceExpiresAt?: number;
@@ -36,12 +32,44 @@ async function loadState(serverId: string): Promise<StoredOAuthState> {
   }
 }
 
-async function saveState(serverId: string, state: StoredOAuthState): Promise<void> {
-  await setVaultSecret(vaultKey(serverId), JSON.stringify(state));
+// Read-modify-write per server, one at a time: concurrent updates (token refresh while a flow
+// saves its verifier) would otherwise each start from the same blob and lose one write. An update
+// that changes nothing skips the vault write, which re-encrypts the whole vault.
+const updateQueues = new Map<string, Promise<unknown>>();
+
+function enqueue(serverId: string, run: () => Promise<void>): Promise<void> {
+  const prev = updateQueues.get(serverId) ?? Promise.resolve();
+  const next = prev.then(run);
+  const tail = next.catch(() => {});
+  updateQueues.set(serverId, tail);
+  void tail.then(() => {
+    if (updateQueues.get(serverId) === tail) updateQueues.delete(serverId);
+  });
+  return next;
 }
 
-// No fallback on purpose: this gets baked into the redirect_uri at registration time, and a
-// wrong guess means every token exchange fails on mismatch, discovered only mid-flow.
+function updateState(serverId: string, mutate: (state: StoredOAuthState) => void): Promise<void> {
+  return enqueue(serverId, async () => {
+    const state = await loadState(serverId);
+    const before = JSON.stringify(state);
+    mutate(state);
+    const after = JSON.stringify(state);
+    if (after !== before) await setVaultSecret(vaultKey(serverId), after);
+  });
+}
+
+function removeState(serverId: string): Promise<void> {
+  return enqueue(serverId, async () => void (await deleteVaultSecret(vaultKey(serverId))));
+}
+
+function clearPendingDevice(state: StoredOAuthState): void {
+  delete state.pendingDeviceCode;
+  delete state.pendingDeviceInterval;
+  delete state.pendingDeviceExpiresAt;
+}
+
+// No fallback: the origin is baked into the redirect_uri at registration, and a wrong guess fails
+// every token exchange on mismatch, discovered only mid-flow.
 export function requirePublicOrigin(): string {
   const url = process.env.CORTEX_PUBLIC_URL;
   if (!url) {
@@ -54,17 +82,13 @@ export function requirePublicOrigin(): string {
   return url.replace(/\/$/, "");
 }
 
-// One instance per server per call — cheap, stateless except for `lastAuthorizationUrl`,
-// which routes/mcp.ts's /oauth/start reads after driving the SDK's `auth()` to REDIRECT (a
-// Hono handler can't itself redirect the browser mid-function, so the frontend does the
-// real navigation with this captured URL).
+// One instance per server per call. `lastAuthorizationUrl` is what routes/mcp.ts's /oauth/start
+// returns for the frontend to navigate to.
 //
-// `interactive` gates whether this provider may overwrite the pending PKCE verifier/state.
-// Every non-connect code path that touches an "oauth" server also constructs one of these to
-// attempt a normal refresh — without this guard, a failed refresh would fall through to
-// starting a *new* auth flow and clobber the verifier/state a concurrent /oauth/start call
-// just wrote mid-consent, breaking it with a nondeterministic "state mismatch". Only
-// /oauth/start passes `interactive: true`; everywhere else `state()` throws instead.
+// `interactive` gates starting a new flow. Every other code path builds one of these only to
+// refresh a token; without the guard a failed refresh would start a new flow and overwrite the
+// PKCE verifier and state of a consent already in progress. Only /oauth/start passes true;
+// elsewhere `state()` throws.
 export class CortexOAuthClientProvider implements OAuthClientProvider {
   lastAuthorizationUrl: string | undefined;
 
@@ -83,8 +107,7 @@ export class CortexOAuthClientProvider implements OAuthClientProvider {
       redirect_uris: [this.redirectUrl],
       grant_types: ["authorization_code", "refresh_token"],
       response_types: ["code"],
-      // Public client: many MCP-oriented authorization servers only support this. If a server
-      // insists on a secret, DCR still hands one back and the SDK picks it up automatically.
+      // Public client; if a server insists on a secret, DCR returns one and the SDK uses it.
       token_endpoint_auth_method: "none",
     };
   }
@@ -97,9 +120,7 @@ export class CortexOAuthClientProvider implements OAuthClientProvider {
       );
     }
     const state = randomBytes(24).toString("hex");
-    const stored = await loadState(this.serverId);
-    stored.pendingState = state;
-    await saveState(this.serverId, stored);
+    await updateState(this.serverId, (s) => void (s.pendingState = state));
     return state;
   }
 
@@ -108,9 +129,7 @@ export class CortexOAuthClientProvider implements OAuthClientProvider {
   }
 
   async saveClientInformation(info: OAuthClientInformationFull) {
-    const stored = await loadState(this.serverId);
-    stored.clientInformation = info;
-    await saveState(this.serverId, stored);
+    await updateState(this.serverId, (s) => void (s.clientInformation = info));
   }
 
   async tokens() {
@@ -118,9 +137,7 @@ export class CortexOAuthClientProvider implements OAuthClientProvider {
   }
 
   async saveTokens(tokens: OAuthTokens) {
-    const stored = await loadState(this.serverId);
-    stored.tokens = tokens;
-    await saveState(this.serverId, stored);
+    await updateState(this.serverId, (s) => void (s.tokens = tokens));
   }
 
   async redirectToAuthorization(url: URL) {
@@ -128,9 +145,7 @@ export class CortexOAuthClientProvider implements OAuthClientProvider {
   }
 
   async saveCodeVerifier(codeVerifier: string) {
-    const stored = await loadState(this.serverId);
-    stored.pendingCodeVerifier = codeVerifier;
-    await saveState(this.serverId, stored);
+    await updateState(this.serverId, (s) => void (s.pendingCodeVerifier = codeVerifier));
   }
 
   async codeVerifier() {
@@ -143,31 +158,29 @@ export class CortexOAuthClientProvider implements OAuthClientProvider {
 
   async invalidateCredentials(scope: "all" | "client" | "tokens" | "verifier" | "discovery") {
     if (scope === "all") {
-      await deleteVaultSecret(vaultKey(this.serverId));
+      await removeState(this.serverId);
       return;
     }
-    const stored = await loadState(this.serverId);
-    if (scope === "client") delete stored.clientInformation;
-    if (scope === "tokens") delete stored.tokens;
-    if (scope === "verifier") delete stored.pendingCodeVerifier;
-    await saveState(this.serverId, stored);
+    await updateState(this.serverId, (s) => {
+      if (scope === "client") delete s.clientInformation;
+      if (scope === "tokens") delete s.tokens;
+      if (scope === "verifier") delete s.pendingCodeVerifier;
+    });
   }
 }
 
-// The actual CSRF defense for the flow — routes/mcp.ts's callback handler checks this before
-// calling transport.finishAuth(). requireAuth alone isn't enough: it stops a logged-out
-// browser, but state is what stops a *logged-in* user's browser completing a flow it didn't
-// start (e.g. an attacker-supplied callback link).
+// The CSRF defense: routes/mcp.ts's callback checks this before finishAuth(). A login cookie does
+// not stop a logged-in browser from completing a flow it did not start via an attacker's link.
 export async function verifyPendingState(serverId: string, receivedState: string | undefined): Promise<boolean> {
   const stored = await loadState(serverId);
   return !!receivedState && !!stored.pendingState && receivedState === stored.pendingState;
 }
 
 export async function clearPendingOAuthFlow(serverId: string): Promise<void> {
-  const stored = await loadState(serverId);
-  delete stored.pendingState;
-  delete stored.pendingCodeVerifier;
-  await saveState(serverId, stored);
+  await updateState(serverId, (s) => {
+    delete s.pendingState;
+    delete s.pendingCodeVerifier;
+  });
 }
 
 export async function isMcpOAuthConnected(serverId: string): Promise<boolean> {
@@ -182,11 +195,11 @@ export async function saveDeviceFlowPending(
   serverId: string,
   pending: { deviceCode: string; interval: number; expiresInSeconds: number }
 ): Promise<void> {
-  const stored = await loadState(serverId);
-  stored.pendingDeviceCode = pending.deviceCode;
-  stored.pendingDeviceInterval = pending.interval;
-  stored.pendingDeviceExpiresAt = Date.now() + pending.expiresInSeconds * 1000;
-  await saveState(serverId, stored);
+  await updateState(serverId, (s) => {
+    s.pendingDeviceCode = pending.deviceCode;
+    s.pendingDeviceInterval = pending.interval;
+    s.pendingDeviceExpiresAt = Date.now() + pending.expiresInSeconds * 1000;
+  });
 }
 
 export async function getDeviceFlowPending(
@@ -199,24 +212,17 @@ export async function getDeviceFlowPending(
 }
 
 export async function saveDeviceFlowTokens(serverId: string, tokens: OAuthTokens): Promise<void> {
-  const stored = await loadState(serverId);
-  stored.tokens = tokens;
-  delete stored.pendingDeviceCode;
-  delete stored.pendingDeviceInterval;
-  delete stored.pendingDeviceExpiresAt;
-  await saveState(serverId, stored);
+  await updateState(serverId, (s) => {
+    s.tokens = tokens;
+    clearPendingDevice(s);
+  });
 }
 
 export async function clearDeviceFlowPending(serverId: string): Promise<void> {
-  const stored = await loadState(serverId);
-  delete stored.pendingDeviceCode;
-  delete stored.pendingDeviceInterval;
-  delete stored.pendingDeviceExpiresAt;
-  await saveState(serverId, stored);
+  await updateState(serverId, clearPendingDevice);
 }
 
-// No revocation call to the authorization server — most MCP-oriented ASes don't advertise a
-// revocation_endpoint, and the token becomes useless to Cortex the moment this blob is gone.
+// No revocation call: most MCP authorization servers advertise no revocation endpoint.
 export async function disconnectMcpOAuth(serverId: string): Promise<void> {
-  await deleteVaultSecret(vaultKey(serverId));
+  await removeState(serverId);
 }
