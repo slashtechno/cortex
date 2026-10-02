@@ -1,13 +1,13 @@
 import { db } from "./client.ts";
 import { appendEvent } from "./events.ts";
-import { rowToSession, type Session, type SessionRow, type SessionStatus } from "@cortex/shared";
+import { rowToSession, type Session, type SessionRow, type SessionStatus, type RunTrigger } from "@cortex/shared";
 import { randomUUID } from "node:crypto";
 
 export function createSession(opts: {
   provider: string;
   model: string;
   reasoningEffort?: string | null;
-  trigger?: "chat" | "scheduled" | "heartbeat";
+  trigger?: RunTrigger;
   title?: string;
   jobId?: string | null;
 }): Session {

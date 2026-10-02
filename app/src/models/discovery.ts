@@ -1,5 +1,5 @@
 // Model capabilities (vision, context window, reasoning) from models.dev, with Ollama's own API
-// for local models. Unknown is null, not false: run/messages.ts skips history trimming when the
+// for local models. Unknown is null, not false: run/tokenBudget.ts skips the history budget check when the
 // context window is unknown, and supportsVision() treats unknown as "no".
 import { loadConfig } from "../config/load.ts";
 import { DEFAULT_PROVIDER_KIND } from "../config/types.ts";
