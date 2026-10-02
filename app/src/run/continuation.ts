@@ -38,7 +38,8 @@ function clip(text: string): string {
 export async function judgeContinuation(
   lastUserText: string,
   lastAssistantText: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  sessionId?: string
 ): Promise<boolean> {
   if (!lastAssistantText.trim()) return false;
   try {
@@ -49,7 +50,13 @@ export async function judgeContinuation(
       signal
     );
     return result.next === "assistant";
-  } catch {
+  } catch (err) {
+    // Visible, not silent: a classifier that can't answer in time turns every text-only stop
+    // into a finish, which reads exactly like the model "randomly stopping".
+    console.warn(
+      `Session ${sessionId ?? "?"}: continuation judge unavailable, treating stop as finished ` +
+        `(check [classifier] in Settings): ${String(err).slice(0, 200)}`
+    );
     return false;
   }
 }

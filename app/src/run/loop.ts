@@ -424,7 +424,7 @@ export async function runLoop(sessionId: string, opts: RunLoopOptions): Promise<
         }
         if (end.finished) {
           if (shouldAutoContinue(autoContinue, opts.trigger) && autoContinues < maxAutoContinues) {
-            if (await judgeContinuation(latestUserText(sessionId), text, opts.signal)) {
+            if (await judgeContinuation(latestUserText(sessionId), text, opts.signal, sessionId)) {
               autoContinues++;
               console.warn(`Session ${sessionId}: text-only stop judged unfinished — auto-continuing (${autoContinues}/${maxAutoContinues})`);
               appendEvent(sessionId, { type: "user.message", text: CONTINUE_TEXT, source: "continuation" });
