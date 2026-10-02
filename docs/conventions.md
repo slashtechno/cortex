@@ -13,6 +13,6 @@ Rules this codebase follows. Each is checked in review.
 | Comments | Explain a non-obvious why in one to three lines. No history, plan citations or restating the code. |
 | Docs | One job per file (see the README Docs table). Generated reference: `bun run docs:gen`; `bun run docs:check` fails when it is stale. |
 | Migrations | Every migration has a working down step. |
-| Tests | One command runs everything: `bun test` from the repo root. Tests that call a live model, the network or Docker live in `app/test/live/`. Mock modules through `app/test/helpers/mockModule.ts`. |
+| Tests | One command runs everything: `bun test` from the repo root. Tests that call a live model, the network or Docker live in `app/test/live/`; `bun run test:offline` skips them. Mock modules through `app/test/helpers/mockModule.ts`. |
 | Auth | Public routes and authed routes are separate routers in `app/src/index.ts`; a new route is authed unless added to a public router. |
 | Paths | Any path derived from sandbox-writable data goes through `app/src/lib/confine.ts`. |
