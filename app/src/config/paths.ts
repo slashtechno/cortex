@@ -1,10 +1,5 @@
-// Every CORTEX_*_PATH env var is set to an explicit absolute path in Dockerfile.app, so this only
-// matters for local dev / tests run outside Docker. A bare relative literal like "data/cortex.db"
-// resolves against whatever the process's CWD happens to be at the moment — run `bun test` (or
-// `bun run`) from app/ instead of the repo root and every unset path silently points at a
-// different, unrelated data/ directory instead of erroring, with nothing to reveal the mismatch.
-// Anchoring to this file's own location (same trick db/migrate.ts's REPO_ROOT already uses) makes
-// the default CWD-invariant instead: wrong invocation directory, same result, every time.
+// Defaults are anchored to this file, not the cwd, so a run from app/ resolves the same data/ directory.
+// Docker sets every CORTEX_*_PATH explicitly, so this matters for local dev and tests.
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -16,12 +11,8 @@ export function repoPath(...segments: string[]): string {
   return join(REPO_ROOT, ...segments);
 }
 
-// Same REPO_ROOT determinism that makes repoPath() CWD-invariant also means an unset
-// CORTEX_*_PATH env var reliably resolves to the real data/ dir, test run or not — bun
-// sets NODE_ENV=test for every `bun test` regardless of invocation directory, so that's
-// the one signal that's reliable even when bunfig.toml's preload (test/setup.ts, which
-// normally sets these env vars) fails to load. Route each unset path to a private,
-// per-process scratch dir instead of guessing which real path is "probably fine" to hit.
+// Under `bun test` (NODE_ENV=test), an unset path goes to a private scratch dir instead of the real
+// data/ directory, even if the test preload failed to set the env vars.
 let ephemeralTestDir: string | undefined;
 
 export function dataPath(envVar: string, ...relSegments: string[]): string {

@@ -1,5 +1,5 @@
-import { cp, mkdir, rm, writeFile } from "node:fs/promises";
-import { dirname, join, relative } from "node:path";
+import { cp, rm } from "node:fs/promises";
+import { join } from "node:path";
 import { asSchema } from "ai";
 import { db } from "../db/client.ts";
 import { hashDirectory } from "./hash.ts";
@@ -7,20 +7,17 @@ import { importSkillModule } from "./registry.ts";
 import { assertSafeSkillName } from "./safeName.ts";
 import { assertNotReservedSecretKey } from "./getSecret.ts";
 import { readSkillFiles } from "./readFiles.ts";
-import { dataPath } from "../config/paths.ts";
+import { writeSkillFiles } from "./propose.ts";
+import { ACTIVE_DIR, PROPOSED_DIR } from "./paths.ts";
+import { requireSkillStatus } from "./status.ts";
 
-const PROPOSED_DIR = dataPath("CORTEX_SKILLS_PROPOSED_DIR", "skills-proposed");
-const ACTIVE_DIR = dataPath("CORTEX_SKILLS_ACTIVE_DIR", "skills");
-
-// Shared by approveSkill and editDeactivatedSkill — any path that can leave a skill
-// loadable again (approval, or an edit that recomputes the hash reactivateSkill trusts)
-// has to run this first, or a broken inputSchema surfaces as a crash at load time
-// instead of a rejected save.
+// Every path that can make a skill loadable again (approval, or an edit whose new hash
+// reactivateSkill trusts) validates first, so a broken skill is rejected at save, not at load.
 async function validateSkillModule(dir: string, name: string) {
   const mod = await importSkillModule(dir);
   const requiredSecrets = mod.REQUIRES?.secrets ?? [];
   const optionalSecrets = mod.REQUIRES?.optionalSecrets ?? [];
-  const hosts = mod.REQUIRES?.hosts ?? []; // informational only — no validation, see registry.ts
+  const hosts = mod.REQUIRES?.hosts ?? []; // informational, not validated
   requiredSecrets.forEach(assertNotReservedSecretKey);
   optionalSecrets.forEach(assertNotReservedSecretKey);
   const overlap = requiredSecrets.filter((s) => optionalSecrets.includes(s));
@@ -30,9 +27,7 @@ async function validateSkillModule(dir: string, name: string) {
     );
   }
 
-  // Runs each tool's inputSchema through the same conversion the run loop uses
-  // (ai's asSchema) so a schema that would crash a live session — e.g. a plain
-  // JSON Schema object instead of a Zod schema — is rejected here instead.
+  // Same conversion the run loop uses, so a schema that would crash a session is rejected here.
   for (const t of mod.TOOLS) {
     try {
       asSchema(t.inputSchema);
@@ -43,8 +38,8 @@ async function validateSkillModule(dir: string, name: string) {
   return { requiredSecrets, optionalSecrets, hosts };
 }
 
-// Recomputes the hash rather than trusting the one recorded at propose time —
-// that's what proves nothing changed between review and approval.
+// Recomputes the hash instead of trusting the one recorded at propose time, which proves nothing
+// changed between review and approval.
 export async function approveSkill(name: string): Promise<void> {
   assertSafeSkillName(name);
   const proposedDir = join(PROPOSED_DIR, name);
@@ -55,10 +50,8 @@ export async function approveSkill(name: string): Promise<void> {
     validateSkillModule(proposedDir, name),
   ]);
 
-  // rm before cp: cp(..., {recursive:true}) MERGES into an existing directory rather than
-  // replacing it, so a stale file left over from a previous approval of this same name would
-  // survive alongside the new ones — on-disk contents would then no longer match dirHash,
-  // which was computed over proposedDir alone.
+  // rm before cp: cp merges into an existing directory, so a stale file from an earlier approval
+  // would survive and break the match with dirHash.
   await rm(activeDir, { recursive: true, force: true });
   await cp(proposedDir, activeDir, { recursive: true });
   await rm(proposedDir, { recursive: true, force: true });
@@ -69,51 +62,32 @@ export async function approveSkill(name: string): Promise<void> {
   ).run(dirHash, JSON.stringify(requiredSecrets), JSON.stringify(optionalSecrets), JSON.stringify(hosts), now, name);
 }
 
-// Rejects/deletes a pending proposal. No history is kept — this is a
-// single-user personal app, not a team tool where "who rejected what and
-// why" needs an audit trail.
+// Rejects a pending proposal. No history is kept.
 export async function deletePendingSkill(name: string): Promise<void> {
   assertSafeSkillName(name);
   await rm(join(PROPOSED_DIR, name), { recursive: true, force: true });
   db.query("DELETE FROM skills WHERE name = ? AND status = 'proposed'").run(name);
 }
 
-// Directory and dir_hash stay put; loadAllApprovedSkills just stops selecting it.
-// Reversible via reactivateSkill, unlike reject/delete.
+// Directory and dir_hash stay; reversible via reactivateSkill.
 export async function deactivateSkill(name: string): Promise<void> {
   assertSafeSkillName(name);
   const result = db.query("UPDATE skills SET status='deactivated' WHERE name = ? AND status = 'approved'").run(name);
   if (result.changes === 0) throw new Error(`Skill "${name}" is not approved`);
 }
 
-// Deactivated skills aren't loaded (loadAllApprovedSkills only selects status='approved'),
-// so hand-editing one in place can't reach a live run — same "review before it's live"
-// reasoning that gates edits to proposed skills. Full replace, not a patch, matching
-// editPendingSkill. Recomputes dir_hash so a later reactivateSkill's integrity check
-// verifies against the new content, not what was approved originally.
-//
-// Staged under PROPOSED_DIR and validated there BEFORE touching the live directory: writing
-// straight into activeDir and validating after would leave broken content on disk with the DB
-// still holding the old (valid) dir_hash on a rejected edit — a mismatch that fails the next
-// reactivateSkill's integrity check instead of just failing this save.
+// Full replace, not a patch. Deactivated skills are not loaded, so editing one cannot reach a live
+// run. The new content is staged under PROPOSED_DIR and validated before the live directory is
+// touched, so a rejected edit leaves files and dir_hash consistent. The recomputed dir_hash is
+// what reactivateSkill later verifies.
 export async function editDeactivatedSkill(name: string, files: Record<string, string>): Promise<void> {
   assertSafeSkillName(name);
-  const row = db.query<{ status: string }, [string]>("SELECT status FROM skills WHERE name = ?").get(name);
-  if (!row || row.status !== "deactivated") throw new Error(`Skill "${name}" is not deactivated`);
+  requireSkillStatus(name, "deactivated");
 
   const stagingDir = join(PROPOSED_DIR, `__edit__${name}`);
   await rm(stagingDir, { recursive: true, force: true });
   try {
-    for (const [relPath, content] of Object.entries(files)) {
-      const full = join(stagingDir, relPath);
-      if (relative(stagingDir, full).startsWith("..")) {
-        throw new Error(`Invalid file path in skill: ${JSON.stringify(relPath)}`);
-      }
-      await mkdir(dirname(full), { recursive: true });
-      await writeFile(full, content, "utf-8");
-    }
-    // Same validation approveSkill runs — recomputing dir_hash below is what makes this edit
-    // reactivatable, so a broken inputSchema has to be caught here, not left to crash at load time.
+    await writeSkillFiles(stagingDir, files);
     await validateSkillModule(stagingDir, name);
     const dirHash = await hashDirectory(stagingDir);
 
@@ -126,25 +100,18 @@ export async function editDeactivatedSkill(name: string, files: Record<string, s
   }
 }
 
-// Permanent delete, only for skills already taken off the load path — deactivate first
-// is the confirmation step, same as reject/delete is proposed-only. No history kept,
-// matching deletePendingSkill's reasoning.
+// Permanent delete, only for deactivated skills: deactivating first is the confirmation step.
 export async function deleteDeactivatedSkill(name: string): Promise<void> {
   assertSafeSkillName(name);
-  const row = db.query<{ status: string }, [string]>("SELECT status FROM skills WHERE name = ?").get(name);
-  if (!row || row.status !== "deactivated") throw new Error(`Skill "${name}" is not deactivated`);
+  requireSkillStatus(name, "deactivated");
 
-  // Directory removed before the row: if rm fails partway, a later re-approval of the same
-  // name would otherwise find leftover files, cp(...,{recursive:true}) MERGE into them, and
-  // approveSkill's freshly-computed dirHash would stop matching on-disk content. Losing the DB
-  // row while files remain (the opposite failure) just means listSkills() won't show a skill
-  // that's still on disk — recoverable by re-approving the same name — not silent corruption.
+  // Directory first: a failed rm then leaves a row, whereas leftover files would be merged into by
+  // a later approval's cp and break its dirHash match.
   await rm(join(ACTIVE_DIR, name), { recursive: true, force: true });
   db.query("DELETE FROM skills WHERE name = ? AND status = 'deactivated'").run(name);
 }
 
-// Re-verifies the on-disk hash rather than trusting the one recorded at approval —
-// a deactivated skill is still a place a hand-edit could land unnoticed.
+// Re-verifies the on-disk hash: a deactivated skill is still a place a hand-edit could land.
 export async function reactivateSkill(name: string): Promise<void> {
   assertSafeSkillName(name);
   const row = db
@@ -161,21 +128,15 @@ export async function reactivateSkill(name: string): Promise<void> {
   db.query("UPDATE skills SET status='approved' WHERE name = ?").run(name);
 }
 
-// One-click fix for a skill whose on-disk files no longer match what was approved — status still
-// reads "approved", but registry.ts's loadSkill() refuses to load it (see list.ts's
-// integrityOk). The only route back to loadable is deactivate → re-approve the CURRENT files →
-// reactivate; this does all three as one call instead of asking the user to click through them,
-// since from their side there's no edit to make — the content on disk is already what they want,
-// it just needs to be re-hashed and re-approved as itself.
+// Re-approves the current on-disk files of an approved skill that no longer matches its recorded
+// hash (see list.ts's integrityOk): deactivate, re-hash through an edit, reactivate.
 export async function repairSkillIntegrity(name: string): Promise<void> {
   assertSafeSkillName(name);
-  const row = db.query<{ status: string }, [string]>("SELECT status FROM skills WHERE name = ?").get(name);
-  if (!row || row.status !== "approved") throw new Error(`Skill "${name}" is not approved`);
+  requireSkillStatus(name, "approved");
 
   const files = await readSkillFiles(name, "approved");
   await deactivateSkill(name);
-  // Left deactivated (not re-approved) if this throws — e.g. the current on-disk content itself
-  // has a broken inputSchema — rather than silently staying "approved" while still unloadable.
+  // Stays deactivated if the edit throws (e.g. a broken inputSchema), instead of "approved" yet unloadable.
   await editDeactivatedSkill(name, files);
   await reactivateSkill(name);
 }

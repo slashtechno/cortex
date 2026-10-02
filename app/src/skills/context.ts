@@ -6,8 +6,7 @@ export interface SkillContext {
   optionalSecrets: string[];
 }
 
-// Tracks which skill's code is currently executing without every skill tool
-// needing to pass its own name explicitly.
+// Which skill's code is executing, so getSecret() needs no explicit skill name.
 export const skillContext = new AsyncLocalStorage<SkillContext>();
 
 export function currentSkill(): SkillContext {

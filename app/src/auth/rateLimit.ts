@@ -1,5 +1,4 @@
-// In-memory only — a restart clearing counters is an acceptable reset for a brute-force
-// guard. Keyed by client IP, capped in size so a spoofed-IP flood can't grow this unboundedly.
+// In-memory, keyed by client IP and capped in size so a spoofed-IP flood cannot grow it without bound.
 const MAX_TRACKED_IPS = 1000;
 const WINDOW_MS = 15 * 60 * 1000;
 const MAX_ATTEMPTS = 5;
@@ -11,8 +10,7 @@ export function rateLimited(ip: string): number {
   const now = Date.now();
   const existing = failedAttempts.get(ip);
   const attempts = (existing ?? []).filter((t) => now - t < WINDOW_MS);
-  // Only write back when there's something to track, or every distinct/spoofed IP hitting
-  // /auth/login would grow the map regardless of MAX_TRACKED_IPS (enforced only below).
+  // Writing back only non-empty lists keeps every distinct IP from growing the map past MAX_TRACKED_IPS.
   if (attempts.length > 0) {
     failedAttempts.set(ip, attempts);
   } else if (existing) {

@@ -2,8 +2,7 @@ import { createHash } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
 import { join, relative } from "node:path";
 
-// Whole-directory-tree hash, not a single-file hash — a multi-file skill's
-// integrity check has to cover every supporting module, not just index.ts.
+// Hash of the whole directory tree, so integrity covers supporting modules, not just index.ts.
 export async function hashDirectory(dir: string): Promise<string> {
   const paths: string[] = [];
   async function walk(current: string) {
@@ -14,7 +13,7 @@ export async function hashDirectory(dir: string): Promise<string> {
     }
   }
   await walk(dir);
-  paths.sort(); // deterministic order regardless of filesystem readdir ordering
+  paths.sort(); // readdir order varies by filesystem
 
   const hash = createHash("sha256");
   for (const path of paths) {

@@ -1,14 +1,9 @@
 import { Database } from "bun:sqlite";
 import { copyFileSync, existsSync, renameSync, rmSync } from "node:fs";
 
-// Guards against real on-disk corruption seen under Docker Desktop's bind-mount
-// filesystem (gRPC-FUSE/VirtioFS) when a runaway loop fires rapid WAL writes;
-// once SQLITE_CORRUPT hits, even the error-path appendEvent() write fails the
-// same way, so recovery has to happen before client.ts opens its connection.
-// Salvages via the sqlite3 CLI rather than deleting; the corrupt original is
-// always preserved on disk. `thorough=false` (quick_check) is for the boot-time
-// gate that runs on every start; `thorough=true` (integrity_check) is only for
-// verifying a freshly rebuilt file, a rare already-slow path.
+// Detects on-disk corruption (seen under Docker Desktop bind mounts) before client.ts opens its
+// connection, since once SQLITE_CORRUPT hits even the error-path appendEvent() fails.
+// quick_check is the cheap boot gate; integrity_check (`thorough`) verifies a rebuilt file.
 function isHealthy(dbPath: string, thorough = false): boolean {
   try {
     const check = new Database(dbPath, { readonly: true });
@@ -20,8 +15,7 @@ function isHealthy(dbPath: string, thorough = false): boolean {
       check.close();
     }
   } catch (err) {
-    // Any open/query failure counts as unhealthy; logged so a transient cause
-    // is distinguishable from real corruption after the fact.
+    // Any open/query failure counts as unhealthy; logged to tell a transient cause from corruption.
     console.error(`[db] health check on ${dbPath} failed:`, err);
     return false;
   }
@@ -37,18 +31,15 @@ function runSqliteCli(args: string[], stdin?: string): string {
   return proc.stdout.toString();
 }
 
-// `.recover` walks pages directly, salvaging rows into tables matching the live
-// schema. Deliberately skips events_fts: it's a derived search index that may
-// itself be the damaged shadow table, so the correct outcome is "gone, the
-// migration that runs right after this recreates it empty" rather than
-// trusting a reconstruction from it.
+// `.recover` walks pages directly and salvages rows. events_fts is dropped: it is a derived index
+// that may be the damaged table, and the migration run after this recreates it empty.
 function salvageViaRecoverCli(dbPath: string, tmpPath: string): void {
   const recoverSql = runSqliteCli([dbPath, ".recover"]);
   runSqliteCli([tmpPath], recoverSql);
 
   const rebuilt = new Database(tmpPath);
   try {
-    // lost_and_found holds rows .recover couldn't confidently place in a real table.
+    // lost_and_found holds rows .recover could not place in a real table.
     rebuilt.exec("DROP TABLE IF EXISTS lost_and_found; DROP TABLE IF EXISTS events_fts;");
   } finally {
     rebuilt.close();
@@ -75,9 +66,7 @@ export function recoverIfCorrupt(dbPath: string): void {
   rmSync(tmpPath, { force: true });
   try {
     salvageViaRecoverCli(dbPath, tmpPath);
-    // Atomic rename, not rmSync+renameSync: a crash between those two calls would
-    // leave dbPath missing, and the next boot would read that as "fresh install"
-    // and silently discard the recovered data sitting in tmpPath.
+    // Rename over dbPath directly: removing it first and crashing would read as a fresh install next boot.
     renameSync(tmpPath, dbPath);
     discardSidecarFiles(dbPath);
     console.error(
@@ -87,8 +76,7 @@ export function recoverIfCorrupt(dbPath: string): void {
     );
   } catch (err) {
     rmSync(tmpPath, { force: true });
-    // Only reached if salvage itself failed; starting corrupt isn't an option since
-    // every write would keep throwing, so this is the only path that loses data.
+    // Salvage failed. Starting on the corrupt file would fail every write, so this path loses data.
     rmSync(dbPath, { force: true });
     discardSidecarFiles(dbPath);
     console.error(

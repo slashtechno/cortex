@@ -1,49 +1,31 @@
 import { vaultCacheSnapshot } from "../vault/vault.ts";
 
-// Below this length a "secret" produces too many false-positive matches against ordinary text
-// (a short numeric ID, a two-letter region code) to be worth redacting — matches CLAUDE.md's
-// fail-closed-but-not-pathological framing for this feature.
+// Shorter values match too much ordinary text (a short numeric ID, a region code) to be worth redacting.
 const MIN_SECRET_LENGTH = 6;
 
-function escapeRegExp(s: string): string {
-  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
-// Checks a secret's raw value plus its base64 and URL-encoded forms — a value can reach a log
-// transformed by whatever code handled it in between, not just verbatim.
+// A secret can reach a log transformed on the way, so its base64 and URL-encoded forms are checked too.
 function encodedForms(value: string): string[] {
-  const forms = new Set([value]);
-  try {
-    forms.add(Buffer.from(value, "utf8").toString("base64"));
-  } catch {
-    // unreachable for a string input, kept defensive rather than assumed
-  }
-  forms.add(encodeURIComponent(value));
+  const forms = new Set([value, Buffer.from(value, "utf8").toString("base64"), encodeURIComponent(value)]);
   return [...forms].filter((f) => f.length >= MIN_SECRET_LENGTH);
 }
 
-// Scans one string against every vault secret currently cached (not just ones a skill declared
-// and used) and replaces every match with
-// [REDACTED:<name>]. Returns the names actually redacted, for the secret.leak_blocked event.
+// Replaces every occurrence of every cached vault secret (declared by a skill or not) with
+// [REDACTED:<name>]. leakedNames feeds the secret.leak_blocked event.
 export function scrubText(text: string): { text: string; leakedNames: string[] } {
-  const secrets = vaultCacheSnapshot();
   const leaked = new Set<string>();
   let out = text;
-  for (const [name, value] of Object.entries(secrets)) {
+  for (const [name, value] of Object.entries(vaultCacheSnapshot())) {
     if (value.length < MIN_SECRET_LENGTH) continue;
     for (const form of encodedForms(value)) {
-      const pattern = new RegExp(escapeRegExp(form), "g");
-      if (pattern.test(out)) {
-        leaked.add(name);
-        out = out.replace(pattern, `[REDACTED:${name}]`);
-      }
+      if (!out.includes(form)) continue;
+      leaked.add(name);
+      out = out.split(form).join(`[REDACTED:${name}]`);
     }
   }
   return { text: out, leakedNames: [...leaked] };
 }
 
-// Recursively walks an arbitrary JSON-shaped value (tool results are `unknown` and can nest
-// objects/arrays) applying scrubText to every string leaf.
+// Applies scrubText to every string leaf of a JSON-shaped value (tool results nest arbitrarily).
 export function scrubValue<T>(value: T): { value: T; leakedNames: string[] } {
   const leaked = new Set<string>();
   function walk(v: unknown): unknown {

@@ -1,27 +1,32 @@
 import { mkdir, rm, writeFile } from "node:fs/promises";
-import { dirname, join, relative } from "node:path";
+import { dirname, join } from "node:path";
 import { db } from "../db/client.ts";
+import { confineToDir } from "../lib/confine.ts";
 import { hashDirectory } from "./hash.ts";
+import { PROPOSED_DIR } from "./paths.ts";
 import { assertSafeSkillName } from "./safeName.ts";
-import { dataPath } from "../config/paths.ts";
+import { requireSkillStatus } from "./status.ts";
 
-const PROPOSED_DIR = dataPath("CORTEX_SKILLS_PROPOSED_DIR", "skills-proposed");
-
-// Agent-authored writes land here, never directly in the approved skills
-// directory — propose/review/approve is the whole point (see approve.ts).
-export async function proposeSkill(name: string, files: Record<string, string>): Promise<void> {
-  assertSafeSkillName(name);
-  const dir = join(PROPOSED_DIR, name);
+// Writes `files` (relative path -> content) under `dir`, rejecting any path that escapes it.
+export async function writeSkillFiles(dir: string, files: Record<string, string>): Promise<void> {
+  await mkdir(dir, { recursive: true });
   for (const [relPath, content] of Object.entries(files)) {
-    const full = join(dir, relPath);
-    // Reject any per-file path that escapes the skill's own proposed
-    // directory (e.g. "../../../app/src/db/client.ts") before writing.
-    if (relative(dir, full).startsWith("..")) {
-      throw new Error(`Invalid file path in proposed skill: ${JSON.stringify(relPath)}`);
+    let full: string;
+    try {
+      full = await confineToDir(dir, relPath);
+    } catch {
+      throw new Error(`Invalid file path in skill: ${JSON.stringify(relPath)}`);
     }
     await mkdir(dirname(full), { recursive: true });
     await writeFile(full, content, "utf-8");
   }
+}
+
+// Agent-authored writes land here, never directly in the approved skills directory.
+export async function proposeSkill(name: string, files: Record<string, string>): Promise<void> {
+  assertSafeSkillName(name);
+  const dir = join(PROPOSED_DIR, name);
+  await writeSkillFiles(dir, files);
 
   const dirHash = await hashDirectory(dir);
   const now = new Date().toISOString();
@@ -32,13 +37,10 @@ export async function proposeSkill(name: string, files: Record<string, string>):
   ).run(name, dirHash, now);
 }
 
-// Full replace, not a patch: given files become the whole proposed directory, so a
-// file dropped from the edit form is actually removed rather than left stale.
+// Full replace: a file dropped from the edit is removed, not left stale.
 export async function editPendingSkill(name: string, files: Record<string, string>): Promise<void> {
   assertSafeSkillName(name);
-  const row = db.query<{ status: string }, [string]>("SELECT status FROM skills WHERE name = ?").get(name);
-  if (!row || row.status !== "proposed") throw new Error(`Skill "${name}" is not a pending proposal`);
-
+  requireSkillStatus(name, "proposed");
   await rm(join(PROPOSED_DIR, name), { recursive: true, force: true });
   await proposeSkill(name, files);
 }

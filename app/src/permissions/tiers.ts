@@ -1,4 +1,4 @@
-// Three-tier trust model, replacing the old capability-bucket + basic/ask/dangerous mode ladder.
+// Three-tier trust model.
 //
 // 1. sandboxed — effects stay inside the session's own disposable sandbox (or app-local,
 //    session-scoped storage). Never gated, regardless of session or history.
@@ -11,28 +11,31 @@
 //    Two distinct code paths feed the SAME check here: a raw curl inside a tier-1 sandbox exec
 //    (via the egress proxy, see sandbox/egressProxy.ts) and a pre-approved skill's own send (via
 //    this function directly, since skills run in `app` and never touch the sandbox proxy).
-import { getSession } from "../db/sessions.ts";
 import { classify } from "../classifier/classify.ts";
-import type { PermissionCheck } from "../run/loop.ts";
+import type { PermissionCheck } from "../run/toolDef.ts";
 
-// Explicit per-session opt-in, never auto-detected. Exported so tools/browser.ts can refuse
-// browser_* calls with a clear message rather than failing deep inside the CDP subprocess
-// wrapper, and so its dynamicTrust can escalate "egress" only when this is true — the isolated
-// throwaway browser (no login state, disposable) is sandboxed; the SAME tool becomes egress the
-// moment it's driving the user's real, logged-in browser.
-export function isRealBrowserActive(sessionId: string): boolean {
-  return getSession(sessionId)?.realBrowserEnabled ?? false;
+const PAYLOAD_HEAD_CHARS = 1500;
+const PAYLOAD_TAIL_CHARS = 500;
+
+// Keeps the head and tail of an oversized payload, so padding at the front cannot hide the end.
+function clipPayload(payload: string): string {
+  if (payload.length <= PAYLOAD_HEAD_CHARS + PAYLOAD_TAIL_CHARS) return payload;
+  const omitted = payload.length - PAYLOAD_HEAD_CHARS - PAYLOAD_TAIL_CHARS;
+  return `${payload.slice(0, PAYLOAD_HEAD_CHARS)}\n[... ${omitted} chars omitted ...]\n${payload.slice(-PAYLOAD_TAIL_CHARS)}`;
 }
 
-// Shared by tools/browser.ts and routes/browserWs.ts so both agree on the same
-// session's browser without duplicating the isRealBrowserActive check.
-export function browserModeFor(sessionId: string): "real" | "isolated" {
-  return isRealBrowserActive(sessionId) ? "real" : "isolated";
+// The one egress check, shared by checkPermission (a tool's own send), the sandbox egress proxy
+// (a raw shell request to a non-allowlisted host) and http_request's redirect hops.
+// `destination` is where the traffic goes; `payload` is what it carries.
+export async function classifyEgress(
+  destination: string,
+  payload: string
+): Promise<{ flagged: boolean; reason: string }> {
+  return classify(destination, clipPayload(payload));
 }
 
-// Heuristic extraction of "where is this going" from a tool call's args, for tier-3 classify().
-// Tool-specific fields (url, to, recipient, destination, host) are checked in order; falling
-// back to the tool name keeps classify() from ever receiving nothing to judge against.
+// Best-effort "where is this going" from a tool call's args; falls back to the tool name so the
+// classifier never receives an empty destination.
 function describeDestination(toolName: string, args: unknown): string {
   if (args && typeof args === "object") {
     const a = args as Record<string, unknown>;
@@ -43,35 +46,16 @@ function describeDestination(toolName: string, args: unknown): string {
   return toolName;
 }
 
-function describePayload(args: unknown): string {
-  const json = JSON.stringify(args ?? {});
-  return json.length <= 2000 ? json : json.slice(0, 2000) + "...";
-}
-
-// Egress classification, shared by both code paths that can produce outbound traffic:
-// checkPermission below (a tool's own execute() sends directly, e.g. a skill's network capability)
-// and sandbox/egressProxy.ts (a raw shell command inside the sandbox routes through the proxy,
-// which calls this same function for any non-allowlisted destination). Keeping one function
-// means the tier-3 gate can't drift between the two paths.
-export async function classifyEgress(
-  toolName: string,
-  args: unknown
-): Promise<{ flagged: boolean; reason: string }> {
-  return classify(describeDestination(toolName, args), describePayload(args));
-}
-
 export const checkPermission: PermissionCheck = async (sessionId, call) => {
-  // A CAPTCHA/2FA/login wall needs an actual human action, not a trust decision — always pauses,
-  // regardless of trust tier.
+  // A CAPTCHA/2FA/login wall needs an actual human action, not a trust decision.
   if (call.alwaysRequiresHuman) {
     return { allowed: false, reason: "This action needs a human to complete it directly." };
   }
 
   if (call.trust === "sandboxed") return { allowed: true };
 
-  // trust === "egress": classified per call, every time, on this call's own destination+payload —
-  // no session-level bucket approval persists across calls, since each call's content is judged
-  // on its own merits (approving one send says nothing about the next one's content).
-  const result = await classifyEgress(call.toolName, call.args);
+  // egress: classified on this call's own destination and payload every time; approving one send
+  // says nothing about the next one's content.
+  const result = await classifyEgress(describeDestination(call.toolName, call.args), JSON.stringify(call.args ?? {}));
   return { allowed: !result.flagged, reason: result.flagged ? result.reason : undefined };
 };

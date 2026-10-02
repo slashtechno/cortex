@@ -1,7 +1,5 @@
-// TOTP second factor, always required at login once enabled. Recovery codes
-// are the bypass for a lost authenticator: 8 single-use codes shown once at
-// enable time, stored as password hashes (never plaintext) so a leaked
-// auth.json doesn't hand out working codes directly.
+// TOTP second factor, required at login once enabled. Recovery codes are 8 single-use codes shown
+// once at enable time and stored hashed.
 import { randomBytes } from "node:crypto";
 import * as OTPAuth from "otpauth";
 import { loadAuth, saveAuth } from "./store.ts";
@@ -14,8 +12,7 @@ export async function isEnabled(): Promise<boolean> {
   return Boolean(auth.totp_secret) && Boolean(auth.totp_enabled);
 }
 
-// If TOTP is already enabled, re-rolling requires passwordReverified=true — without that,
-// returns undefined rather than silently handing a fresh secret to anyone holding a cookie.
+// Re-rolling an already-enabled secret requires passwordReverified; otherwise returns undefined.
 export async function pendingSecret(passwordReverified = false): Promise<string | undefined> {
   const auth = await loadAuth();
   if (auth.totp_secret && !auth.totp_enabled) return auth.totp_secret;
@@ -28,6 +25,11 @@ export async function pendingSecret(passwordReverified = false): Promise<string 
   return secret;
 }
 
+function codeMatches(secret: string, code: string): boolean {
+  const totp = new OTPAuth.TOTP({ secret: OTPAuth.Secret.fromBase32(secret) });
+  return totp.validate({ token: code.trim(), window: 1 }) !== null;
+}
+
 export function provisioningUri(secret: string): string {
   const totp = new OTPAuth.TOTP({
     issuer: ISSUER,
@@ -37,15 +39,13 @@ export function provisioningUri(secret: string): string {
   return totp.toString();
 }
 
-// Verifies `code` against the pending secret; if valid, enables TOTP and
-// mints a fresh set of recovery codes (returned once, in plaintext — only
-// their hashes are persisted).
+// Verifies `code` against the pending secret, enables TOTP and returns fresh recovery codes
+// (plaintext once; only hashes are stored).
 export async function confirm(code: string): Promise<string[] | undefined> {
   const auth = await loadAuth();
   const secret = auth.totp_secret;
   if (!secret || !code) return undefined;
-  const totp = new OTPAuth.TOTP({ secret: OTPAuth.Secret.fromBase32(secret) });
-  if (totp.validate({ token: code.trim(), window: 1 }) === null) return undefined;
+  if (!codeMatches(secret, code)) return undefined;
 
   auth.totp_enabled = true;
   const codes = Array.from({ length: RECOVERY_CODE_COUNT }, () => randomBytes(5).toString("hex"));
@@ -54,12 +54,10 @@ export async function confirm(code: string): Promise<string[] | undefined> {
   return codes;
 }
 
-// Verifies a live TOTP code (not a recovery code — see verifyRecoveryCode).
 export async function verify(code: string): Promise<boolean> {
   const auth = await loadAuth();
   if (!auth.totp_enabled || !auth.totp_secret || !code) return false;
-  const totp = new OTPAuth.TOTP({ secret: OTPAuth.Secret.fromBase32(auth.totp_secret) });
-  return totp.validate({ token: code.trim(), window: 1 }) !== null;
+  return codeMatches(auth.totp_secret, code);
 }
 
 // Single-use: removed on successful match.
@@ -86,9 +84,7 @@ export async function status(): Promise<{ enabled: boolean; remainingRecoveryCod
   };
 }
 
-// Caller must have already re-verified the password before calling this —
-// that check belongs at the route layer, alongside the rest of the
-// request's auth context.
+// The caller must already have re-verified the password.
 export async function disable(passwordReverified: boolean): Promise<boolean> {
   if (!passwordReverified) return false;
   const auth = await loadAuth();

@@ -6,8 +6,7 @@ import { verifyToken } from "./tokens.ts";
 export const SESSION_COOKIE = "cortex_session";
 export const TRUST_COOKIE = "cortex_trust";
 
-// Only honor X-Forwarded-For if CORTEX_TRUST_PROXY=1 is set — trusting it unconditionally
-// lets an attacker rotate the header per request and dodge the rate limiter entirely.
+// X-Forwarded-For is honored only with CORTEX_TRUST_PROXY=1; otherwise an attacker could rotate it to dodge the rate limiter.
 export function clientIp(c: Context): string {
   if (process.env.CORTEX_TRUST_PROXY === "1") {
     const forwarded = c.req.header("x-forwarded-for")?.split(",")[0]?.trim();
@@ -33,8 +32,7 @@ export function cookieOptions(maxAgeSeconds: number) {
     httpOnly: true,
     sameSite: "Lax" as const,
     path: "/",
-    // Plain HTTP on localhost by default — hardcoding Secure would break
-    // login there. Set CORTEX_COOKIE_SECURE=1 once served over HTTPS.
+    // Secure would break login over plain HTTP on localhost; set CORTEX_COOKIE_SECURE=1 behind HTTPS.
     secure: process.env.CORTEX_COOKIE_SECURE === "1",
     maxAge: maxAgeSeconds,
   };

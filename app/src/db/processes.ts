@@ -1,5 +1,4 @@
-// Bookkeeping for the outlive-the-turn primitive (ARCHITECTURE.md) — the write
-// path for exec/src/run.ts's runDetached() handles.
+// Records of detached processes that outlive a turn (exec/src/run.ts's runDetached handles).
 import { db } from "./client.ts";
 
 export interface ProcessRecord {

@@ -1,31 +1,53 @@
-// Best-effort static scan of a proposed skill's raw TypeScript source for patterns a human
-// reviewer would want flagged before approving. This is substring/regex matching, NOT a parser —
-// KNOWN LIMITATION (see sandbox/egressProxy.ts for the same "state it plainly" style): it can
-// both miss disguised access (e.g. `require("fs" + "")`) and flag something benign (a URL quoted
-// inside a comment or string that isn't actually fetched). Nothing here is enforced — see
-// registry.ts's SkillModule.REQUIRES.hosts and plans/2026-09-18_post_refactor.md's
-// Worker-isolation phase for what real enforcement looks like.
+// Best-effort regex scan of a proposed skill's source for patterns a reviewer should see. It is not
+// a parser: it misses disguised access (`require("f" + "s")`) and can flag benign text such as a URL
+// in a comment. Nothing here is enforced; the review card only displays the flags.
 
 export interface RedFlag {
   pattern: string;
   message: string;
 }
 
+// Matches a static import, `import "x"`, require("x") or import("x") of a module, with or without the
+// `node:` prefix and with any subpath (fs/promises).
+function importsModule(name: string): RegExp {
+  return new RegExp(`(?:\\brequire\\s*\\(|\\bimport\\s*\\(|\\bfrom\\b|\\bimport\\b)\\s*["'](?:node:)?${name}(?:/\\w+)?["']`);
+}
+
 const MODULE_FLAGS: { re: RegExp; pattern: string; message: string }[] = [
   {
-    re: /require\(\s*["']node:fs(\/promises)?["']\s*\)|from\s+["']node:fs(\/promises)?["']|require\(\s*["']fs(\/promises)?["']\s*\)|from\s+["']fs(\/promises)?["']/,
+    re: importsModule("fs"),
     pattern: "node:fs",
     message: "imports the filesystem module — can read files beyond what the sandbox model implies",
   },
   {
-    re: /require\(\s*["']node:net["']\s*\)|from\s+["']node:net["']|require\(\s*["']net["']\s*\)|from\s+["']net["']/,
+    re: importsModule("net"),
     pattern: "node:net",
     message: "imports raw TCP sockets — can reach hosts not covered by its declared hosts list",
   },
   {
-    re: /require\(\s*["']node:child_process["']\s*\)|from\s+["']node:child_process["']|require\(\s*["']child_process["']\s*\)|from\s+["']child_process["']/,
+    re: importsModule("child_process"),
     pattern: "node:child_process",
     message: "imports child_process — can execute arbitrary shell commands",
+  },
+  {
+    re: /\bBun\.(?:spawn(?:Sync)?\b|\$)/,
+    pattern: "Bun.spawn/$",
+    message: "runs subprocesses through Bun — can execute arbitrary shell commands",
+  },
+  {
+    re: /\bBun\.(?:file|write)\b/,
+    pattern: "Bun.file/write",
+    message: "reads or writes files through Bun — can reach files beyond what the sandbox model implies",
+  },
+  {
+    re: /\bprocess\.env\b/,
+    pattern: "process.env",
+    message: "reads process environment variables — skills run inside the app process, which holds its own secrets",
+  },
+  {
+    re: /\bimport\s*\(\s*(?!["'][^"']*["']\s*\))/,
+    pattern: "dynamic-import",
+    message: "imports a module chosen at runtime — can load code that was not reviewed",
   },
   {
     re: /\beval\s*\(|\bnew\s+Function\s*\(/,
@@ -44,10 +66,8 @@ function hostnameOf(url: string): string | null {
   }
 }
 
-// Extracts `hosts: [...]` string literals out of a REQUIRES object in source text — a text-level
-// read, not an evaluated import, so the review card can show a proposed skill's declared hosts
-// without executing its code before a human has approved it (the authoritative value, recorded
-// at approval time, comes from registry.ts's SkillModule.REQUIRES.hosts via approve.ts).
+// Reads `hosts: [...]` literals from source text so the review card can show them without
+// executing unapproved code. The authoritative value is recorded at approval (approve.ts).
 export function extractDeclaredHosts(source: string): string[] {
   const match = source.match(/hosts\s*:\s*\[([^\]]*)\]/);
   if (!match) return [];
@@ -55,9 +75,7 @@ export function extractDeclaredHosts(source: string): string[] {
   return [...new Set(literals)];
 }
 
-// One flag per matched pattern, deduplicated by pattern across all files. `declaredHosts` comes
-// from extractDeclaredHosts (proposed) or the approved DB row (already-approved) — either way,
-// it's the skill's own claim, checked against literal URLs found in its source.
+// One flag per matched pattern. `declaredHosts` is the skill's own claim, checked against literal URLs in its source.
 export function scanForRedFlags(source: string, declaredHosts: string[]): RedFlag[] {
   const flags: RedFlag[] = [];
   for (const { re, pattern, message } of MODULE_FLAGS) {

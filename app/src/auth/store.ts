@@ -1,14 +1,10 @@
-// Flat auth.json — config-shaped (password hash, TOTP secret, recovery code
-// hashes), like the vault, not run-state. Lives in `data/`, which `exec`
-// never mounts (only a workspace volume — see docker-compose.yml), so
-// nothing agent-directed can read or forge it.
-import { mkdir, readFile, rename, writeFile, chmod } from "node:fs/promises";
-import { dirname } from "node:path";
+// auth.json holds the password hash, TOTP secret and recovery code hashes. It lives in `data/`,
+// which `exec` never mounts, so agent-directed shell cannot read or forge it.
 import { dataPath } from "../config/paths.ts";
+import { readIfExists, writeAtomic } from "../lib/atomicFile.ts";
 
 export interface AuthStore {
-  // One-time manual override: set this key by hand (or have an older
-  // version write it) and the next boot hashes it in and deletes it.
+  // Set by hand: the next boot hashes it into password_hash and deletes it.
   password?: string;
   password_hash?: string;
   _generated_password?: string;
@@ -21,19 +17,10 @@ export interface AuthStore {
 const AUTH_PATH = dataPath("CORTEX_AUTH_PATH", "auth.json");
 
 export async function loadAuth(): Promise<AuthStore> {
-  try {
-    return JSON.parse(await readFile(AUTH_PATH, "utf-8"));
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") return {};
-    throw err;
-  }
+  const text = await readIfExists(AUTH_PATH, "utf-8");
+  return text === null ? {} : JSON.parse(text);
 }
 
-// Atomic (temp + rename) so a crash mid-write never leaves a truncated file.
 export async function saveAuth(auth: AuthStore): Promise<void> {
-  await mkdir(dirname(AUTH_PATH), { recursive: true });
-  const tmp = `${AUTH_PATH}.tmp`;
-  await writeFile(tmp, JSON.stringify(auth, null, 2));
-  await chmod(tmp, 0o600);
-  await rename(tmp, AUTH_PATH);
+  await writeAtomic(AUTH_PATH, JSON.stringify(auth, null, 2), { mode: 0o600 });
 }

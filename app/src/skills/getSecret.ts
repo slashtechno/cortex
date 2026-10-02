@@ -3,10 +3,8 @@ import { getVaultSecret } from "../vault/vault.ts";
 import { appendEvent } from "../db/events.ts";
 import { currentSessionId } from "../run/context.ts";
 
-// Vault key prefixes owned by other subsystems (e.g. mcp/oauth.ts's live OAuth
-// state), not by named secrets a human pastes in via Settings → Vault. Without
-// this guard, a skill could declare one as a required secret and getSecret()
-// would hand it a live token blob, since it only checks "did the skill declare it".
+// Vault key prefixes owned by other subsystems (live OAuth state, exec env vars). Without this guard
+// a skill could declare one as a required secret and get it, since getSecret only checks the declaration.
 const RESERVED_SECRET_PREFIXES = ["mcp_oauth_state:", "exec_env:"];
 
 export function assertNotReservedSecretKey(key: string): void {
@@ -18,13 +16,8 @@ export function assertNotReservedSecretKey(key: string): void {
   }
 }
 
-// Never a model-callable tool — available only to already-approved skill code,
-// imported directly by a skill's own modules. Values must never re-enter model
-// context or the events table; nothing in this file writes to either.
-//
-// Throws if unset — use this only for a secret the skill can't function
-// without. For a secret the skill should degrade gracefully without, declare
-// it under REQUIRES.optionalSecrets and read it with getOptionalSecret().
+// Never a model-callable tool: only approved skill code reaches it. Values must not enter model
+// context or the events table. Throws if unset; use getOptionalSecret() for optional secrets.
 export async function getSecret(key: string): Promise<string> {
   const skill = currentSkill();
   if (!skill.requiredSecrets.includes(key)) {
@@ -44,10 +37,8 @@ export async function getSecret(key: string): Promise<string> {
   return value;
 }
 
-// Logging failure must never prevent a resolved secret from reaching the skill — that's this
-// function's actual job. A call outside a run context (e.g. a unit test invoking skill code
-// directly) has no session to attribute the event to; currentSessionId() throws there, which
-// this treats the same as any other audit-logging failure: swallowed, not surfaced.
+// An audit-log failure must not block the secret. Outside a run (a unit test) there is no session
+// to attribute the event to and currentSessionId() throws, which is swallowed the same way.
 function recordSecretUsed(name: string, skill: string): void {
   try {
     appendEvent(currentSessionId(), { type: "secret.used", name, skill });
@@ -56,9 +47,7 @@ function recordSecretUsed(name: string, skill: string): void {
   }
 }
 
-// Never throws for an unset value — returns undefined instead, since an
-// optional secret is one the skill is expected to work without. Still throws
-// for a name that isn't declared in REQUIRES.secrets or REQUIRES.optionalSecrets.
+// Returns undefined for an unset value. Still throws for a name not declared in REQUIRES.
 export async function getOptionalSecret(key: string): Promise<string | undefined> {
   const skill = currentSkill();
   if (!skill.requiredSecrets.includes(key) && !skill.optionalSecrets.includes(key)) {
@@ -68,8 +57,7 @@ export async function getOptionalSecret(key: string): Promise<string | undefined
   }
   assertNotReservedSecretKey(key);
   const value = await getVaultSecret(key);
-  // Only when actually defined — an optional secret that's simply unset shouldn't log a "used"
-  // event for a resolution that returned nothing.
+  // An unset optional secret logs no "used" event.
   if (value !== undefined) recordSecretUsed(key, skill.name);
   return value;
 }

@@ -1,5 +1,4 @@
-// Full-text search over chat history via the events_fts virtual table (FTS5),
-// kept in sync by appendEvent.
+// Full-text search over chat history via events_fts (FTS5), which appendEvent fills.
 import { db } from "./client.ts";
 import { getSession } from "./sessions.ts";
 
@@ -10,9 +9,7 @@ export interface ChatSearchResult {
   snippet: string;
 }
 
-// Raw query text isn't safe for MATCH — FTS5 treats *, ", -, AND/OR/NOT as
-// operators — so this reduces to an OR of quoted plain-word phrases, keeping
-// everything but the quote character inert.
+// FTS5 treats *, ", -, AND/OR/NOT as operators, so the query becomes an OR of quoted phrases.
 function buildMatchQuery(raw: string): string | null {
   const tokens = raw
     .split(/\s+/)

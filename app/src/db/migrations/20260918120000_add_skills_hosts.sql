@@ -1,9 +1,6 @@
 -- migrate:up
 
--- Companion to required_secrets/optional_secrets: the skill author's own declared list of hosts
--- their code talks to (SkillModule.REQUIRES.hosts, registry.ts). Recorded at approval time same
--- as the secrets columns; displayed on the review card, not enforced (see
--- plans/2026-09-18_post_refactor.md's Worker-isolation phase for real enforcement).
+-- Hosts the skill author declares in REQUIRES.hosts, recorded at approval and shown on the review card (not enforced).
 ALTER TABLE skills ADD COLUMN hosts TEXT NOT NULL DEFAULT '[]';
 
 -- migrate:down

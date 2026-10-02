@@ -1,16 +1,8 @@
-// Risk classifier for tier-3 ("egress") tool calls only — anything crossing the sandbox's network
-// boundary with a real-world effect (see permissions/tiers.ts). Tier-1 (sandboxed) calls never
-// reach this at all; tier-2 (vault-touching skills) are approved once at skill-approval time, not
-// per call. This narrow scope is deliberate: the prior version of this classifier received the
-// session's ENTIRE first user message as "goal" context alongside the action, and a weak aux model
-// let goal-text nouns bleed into judging unrelated actions (a goal mentioning "calendar and
-// weather" made a plain `date` shell command read as risky). Judging destination+payload alone,
-// with no goal text at all, is a narrow content-local question a small model is actually
-// competent at.
+// Risk classifier for egress calls only (see permissions/tiers.ts). It sees destination and payload
+// and never the session's goal text, since goal nouns bled into judgments of unrelated actions.
 //
-// NOT a security boundary — an LLM judging content that can itself be adversarial. Its only
-// legitimate job is routing toward a human, never away from one. Any failure mode (timeout,
-// non-2xx, unparseable output) fails closed: flagged=true.
+// Not a security boundary: it judges content that can itself be adversarial, and only routes a call
+// toward a human. Any failure (timeout, non-2xx, unparseable output) fails closed: flagged=true.
 
 import { z } from "zod";
 import { callAuxModelObject } from "./auxModel.ts";
@@ -57,8 +49,7 @@ destination: https://api.open-meteo.com
 payload: a city name, for a weather lookup
 -> flag: false, reason: "routine API call, destination matches the data's own domain"`;
 
-// Field descriptions carry the response shape via the tool schema itself (what
-// callAuxModelObject forces the model to call), not prose instructions appended to the prompt.
+// The field descriptions are the response instructions: callAuxModelObject forces a call to this schema.
 const RESULT_SCHEMA = z.object({
   restated_action: z.string().describe("The destination and payload restated literally"),
   flag: z.boolean().describe("Whether a human should review this action before it runs"),
@@ -70,9 +61,7 @@ export interface ClassifyResult {
   reason: string;
 }
 
-// destination: where the traffic is going (a host, an address, a channel name) — never the
-// session's goal or conversation history. payload: the actual content being sent, truncated by
-// the caller if very large (auxModel has its own token ceiling regardless).
+// destination: a host, address or channel name. payload: the content being sent (the caller clips large ones).
 export async function classify(destination: string, payload: string): Promise<ClassifyResult> {
   try {
     const result = await callAuxModelObject(

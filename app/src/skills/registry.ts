@@ -4,27 +4,22 @@ import { db } from "../db/client.ts";
 import { hashDirectory } from "./hash.ts";
 import { skillContext } from "./context.ts";
 import { assertSafeSkillName } from "./safeName.ts";
-import type { ToolDef } from "../run/loop.ts";
-import { dataPath } from "../config/paths.ts";
-
-const ACTIVE_DIR = dataPath("CORTEX_SKILLS_ACTIVE_DIR", "skills");
+import type { ToolDef } from "../run/toolDef.ts";
+import { ACTIVE_DIR } from "./paths.ts";
 
 export interface SkillModule {
   TOOLS: ToolDef[];
   // secrets: the skill can't function without these — getSecret() throws if unset.
   // optionalSecrets: the skill should degrade gracefully without these — read via getOptionalSecret().
-  // hosts: a claim by the skill's AUTHOR about which hosts its code talks to — displayed on the
-  // review card, not enforced anywhere at runtime (real enforcement is the still-open
-  // Worker-isolation phase — see plans/2026-09-18_post_refactor.md).
+  // hosts: the author's claim about which hosts the code talks to; shown on the review card, not enforced.
   REQUIRES?: { secrets?: string[]; optionalSecrets?: string[]; hosts?: string[] };
 }
 
-// Cache-busting query param forces a fresh evaluation each call — Bun caches ES
-// module imports by resolved URL, which would otherwise serve a stale module on
-// re-approval within one process.
-export async function importSkillModule(dir: string): Promise<SkillModule> {
+// Bun caches imports by URL. `cacheKey` (the approved dir_hash) makes repeat loads of unchanged
+// content share one module; without it, each call evaluates a fresh copy (validation of unsaved content).
+export async function importSkillModule(dir: string, cacheKey?: string): Promise<SkillModule> {
   const entry = resolve(join(dir, "index.ts"));
-  const mod = await import(`${entry}?t=${Date.now()}-${Math.random()}`);
+  const mod = await import(`${entry}?v=${cacheKey ?? `${Date.now()}-${Math.random()}`}`);
   if (!Array.isArray(mod.TOOLS)) throw new Error(`Skill at ${dir} does not export TOOLS`);
   return mod as SkillModule;
 }
@@ -37,9 +32,7 @@ interface SkillRow {
   optional_secrets: string;
 }
 
-// Load-time integrity check against the tree hash recorded at approval; a
-// hand-edit after approval fails this and the skill is refused. Separate from
-// modes.ts's capability gating, which runs at invoke time, not load time.
+// Refuses a skill whose on-disk tree no longer matches the hash recorded at approval.
 export async function loadSkill(name: string): Promise<ToolDef[]> {
   assertSafeSkillName(name);
   const row = db
@@ -57,19 +50,14 @@ export async function loadSkill(name: string): Promise<ToolDef[]> {
 
   const requiredSecrets: string[] = JSON.parse(row.required_secrets);
   const optionalSecrets: string[] = JSON.parse(row.optional_secrets);
-  const mod = await importSkillModule(dir);
+  const mod = await importSkillModule(dir, row.dir_hash);
   const hasNotes = await readFile(join(dir, "SKILL.md"), "utf8").then(
     () => true,
     () => false
   );
 
-  // Wrap each tool's execute() to run inside this skill's AsyncLocalStorage
-  // context, so getSecret() calls inside the skill's own code resolve
-  // "which skill is this" without the skill having to pass its own name.
-  // Wrap description too, when a SKILL.md exists: that's the always-on
-  // "discovery" half of progressive disclosure (every tool's name+description
-  // is already sent with every run), pointing at read_skill_notes for the
-  // "activation" half — the full SKILL.md body, fetched only when needed.
+  // execute() runs inside the skill's AsyncLocalStorage context so getSecret() knows the caller.
+  // With a SKILL.md, the description points at read_skill_notes so the notes load only on demand.
   return mod.TOOLS.map((tool) => ({
     ...tool,
     description: hasNotes
@@ -85,15 +73,8 @@ export interface SkillToolLoadResult {
   tools: ToolDef[];
 }
 
-// Grouped by skill, same shape as loadAllMcpTools()'s McpToolLoadResult — lets
-// callers (e.g. the Tools page) label each tool with which skill it came from.
-//
-// One skill's loadSkill() failure (a stale integrity hash after a hand-edit, a broken
-// inputSchema) must not blank out every OTHER approved skill for every session — callers
-// (tools/index.ts) wrap this whole function in .catch(() => []) as a last resort, which
-// previously meant one bad skill silently voided the entire toolset. Isolated here instead,
-// with the failure logged so it's at least visible somewhere, not just a run that quietly
-// has no tools.
+// Grouped by skill so callers can label each tool with its source. One skill failing to load
+// (stale hash, broken schema) is logged and skipped rather than voiding every other skill.
 export async function loadAllApprovedSkills(): Promise<SkillToolLoadResult[]> {
   const rows = db.query<SkillRow, []>("SELECT * FROM skills WHERE status = 'approved'").all();
   const all: SkillToolLoadResult[] = [];

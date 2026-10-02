@@ -1,17 +1,10 @@
 import { readdir, readFile } from "node:fs/promises";
 import { join, relative } from "node:path";
 import { assertSafeSkillName } from "./safeName.ts";
-import { dataPath } from "../config/paths.ts";
+import { ACTIVE_DIR, PROPOSED_DIR } from "./paths.ts";
 
-const PROPOSED_DIR = dataPath("CORTEX_SKILLS_PROPOSED_DIR", "skills-proposed");
-const ACTIVE_DIR = dataPath("CORTEX_SKILLS_ACTIVE_DIR", "skills");
-
-// Review UI needs to see the whole directory, not just index.ts — a
-// multi-file skill's diff has to cover every supporting module (see
-// hash.ts's docstring for the same reasoning applied to integrity checks).
-export async function readSkillFiles(name: string, status: "proposed" | "approved"): Promise<Record<string, string>> {
-  assertSafeSkillName(name);
-  const dir = join(status === "proposed" ? PROPOSED_DIR : ACTIVE_DIR, name);
+// Every file under `dir`, keyed by relative path.
+export async function readDirFiles(dir: string): Promise<Record<string, string>> {
   const out: Record<string, string> = {};
   async function walk(current: string) {
     for (const entry of await readdir(current, { withFileTypes: true })) {
@@ -22,4 +15,10 @@ export async function readSkillFiles(name: string, status: "proposed" | "approve
   }
   await walk(dir);
   return out;
+}
+
+// Review has to cover every file in the skill directory, not just index.ts.
+export async function readSkillFiles(name: string, status: "proposed" | "approved"): Promise<Record<string, string>> {
+  assertSafeSkillName(name);
+  return readDirFiles(join(status === "proposed" ? PROPOSED_DIR : ACTIVE_DIR, name));
 }

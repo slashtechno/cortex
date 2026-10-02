@@ -1,12 +1,8 @@
-// Exec env vars: unlike Vault secrets, these ARE forwarded into workspace_exec/spawn_process's
-// shell env on every call (app/src/tools/workspace.ts, processes.ts) — readable by any command
-// the agent runs there, and by extension recorded in the session log the moment a command
-// prints them (e.g. `env`). Use only for low-value credentials (see docker-compose.yml,
-// Dockerfile.exec, ARCHITECTURE.md's "Containers" section for the trade this accepts).
+// Exec env vars are forwarded into every workspace_exec/spawn_process shell, so any command the
+// agent runs can read them and a command that prints them lands in the session log. Use them only
+// for low-value credentials.
 //
-// Stored in the same encrypted Vault file as ordinary secrets (same at-rest protection), under
-// a reserved key prefix — see getSecret.ts's RESERVED_SECRET_PREFIXES, which blocks this prefix
-// from ever being read back through the app-only getSecret() path.
+// Stored in the encrypted vault under a reserved key prefix, which getSecret() refuses to read.
 import { getVaultSecret, setVaultSecret, deleteVaultSecret, listVaultKeys } from "./vault.ts";
 
 const PREFIX = "exec_env:";
@@ -24,8 +20,7 @@ export async function deleteExecEnvVar(name: string): Promise<boolean> {
   return deleteVaultSecret(PREFIX + name);
 }
 
-// Every exec env var, resolved for forwarding into an exec RPC call — global, not per-tool
-// selective, since nothing yet needs a declaration mechanism to pick a subset.
+// Every exec env var, for forwarding into an exec RPC call.
 export async function resolveExecEnv(): Promise<Record<string, string>> {
   const names = await listExecEnvVars();
   const out: Record<string, string> = {};

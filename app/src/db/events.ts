@@ -12,21 +12,15 @@ function rowToEvent(row: EventRow): Event {
   };
 }
 
-// Only these carry text worth finding via search_chats (tools/chatSearch.ts)
-// — tool calls/results, approvals, etc. are structured data, not prose.
+// Only message text is indexed for search_chats; tool calls, results and approvals are structured data.
 function indexableText(payload: EventPayload): string | null {
   if (payload.type === "user.message" || payload.type === "assistant.message") return payload.text;
   return null;
 }
 
-// Scrubs a durable payload's free-text fields against every vault secret before it ever reaches
-// the events table. Scoped to the payload shapes that
-// can carry model/skill-produced prose or arbitrary tool output — assistant.delta/
-// assistant.reasoning_delta are deliberately excluded (they fire once per streaming chunk; a full
-// vault scan on each would be the hot-path cost this phase explicitly avoids) and are scrubbed
-// only once, on the durable assistant.message/assistant.reasoning event the turn ends with.
-// secret.leak_blocked/secret.used are excluded too — their payloads only ever carry secret NAMES,
-// so scrubbing them is pointless and (if a name happened to collide with a value) could recurse.
+// Redacts vault secrets from the free-text fields of payloads that can carry model or tool prose.
+// Deltas are skipped (a vault scan per chunk is too costly) and scrubbed once on the final
+// assistant.message/assistant.reasoning. secret.* payloads hold names only.
 function scrubPayload(payload: EventPayload): { payload: EventPayload; leakedNames: string[] } {
   switch (payload.type) {
     case "tool.result": {
@@ -48,8 +42,8 @@ function scrubPayload(payload: EventPayload): { payload: EventPayload; leakedNam
   }
 }
 
-// Allocates `seq` and inserts inside one immediate transaction, so two
-// concurrent appends for the same session can't race the same seq number.
+// The single durable-write path. Allocates `seq` and inserts in one immediate transaction so
+// concurrent appends cannot race the same seq.
 export function appendEvent(sessionId: string, payload: EventPayload): Event {
   const ts = new Date().toISOString();
   const { payload: scrubbed, leakedNames } = scrubPayload(payload);
@@ -67,25 +61,17 @@ export function appendEvent(sessionId: string, payload: EventPayload): Event {
       db.query("INSERT INTO events_fts (session_id, seq, text) VALUES (?, ?, ?)").run(sessionId, next, text);
     }
     return next;
-  }).immediate; // BEGIN IMMEDIATE variant — call once, don't also call the base tx
+  }).immediate;
   const seq = runImmediate();
-  // Separate, non-nested append — safe from recursing into scrubPayload's own redaction since
-  // this payload carries secret NAMES only (see scrubPayload's comment above).
+  // Separate append: secret.leak_blocked carries names only, so it cannot recurse into scrubbing.
   if (leakedNames.length > 0) {
     appendEvent(sessionId, { type: "secret.leak_blocked", names: leakedNames });
   }
   return { sessionId, seq, ts, payload: scrubbed };
 }
 
-// seq means "last event to keep" — matches tailEvents' seq > sinceSeq convention. Used by the
-// edit/retry route (routes/chat.ts) to discard a superseded tail before re-running. Also cleans
-// up any uploaded-attachment files the discarded user.message events referenced — those live on
-// disk under the session dir, not in the events table, so deleting the row alone would leave
-// them orphaned until the whole session eventually ages out via retention_days.
-//
-// keepRelPaths: an edit that replaces the anchor message itself truncates through the anchor
-// (so its old row is gone) but re-appends a fresh user.message reusing the SAME attachment
-// files — those must survive even though the row that first referenced them didn't.
+// `seq` is the last event to keep. Also deletes upload files referenced by the discarded
+// user.message events. keepRelPaths protects files an edit re-attaches to its replacement message.
 export async function truncateEventsAfter(
   sessionId: string,
   seq: number,
@@ -97,8 +83,6 @@ export async function truncateEventsAfter(
     .all(sessionId, seq)
     .map(rowToEvent);
 
-  // events_fts_cleanup (see the schema migration) fires per row deleted here — no separate FTS
-  // cleanup call to keep in sync with this one.
   db.query("DELETE FROM events WHERE session_id = ? AND seq > ?").run(sessionId, seq);
 
   const relPaths = removed
@@ -107,13 +91,10 @@ export async function truncateEventsAfter(
   await Promise.all(relPaths.map((relPath) => deleteSessionFile(sessionId, relPath)));
 }
 
-// assistant.delta/assistant.reasoning_delta rows exist only so a reconnecting SSE client
-// (routes/sse.ts) can replay an in-flight stream — buildMessages() never reads them back once
-// the turn's assistant.message/assistant.reasoning has landed. Deleted eagerly, turn by turn,
-// rather than left to accumulate — assistant.delta alone was 91% of all event rows in a live DB
-// despite being a pure streaming artifact.
+// Deltas only serve SSE replay of an in-flight stream; once the turn's assistant.message lands
+// they are dead weight, so they are deleted turn by turn.
 export function deleteDeltaRange(sessionId: string, fromSeq: number, toSeq: number): void {
-  if (fromSeq > toSeq) return; // no deltas this turn (e.g. reasoning-only or tool-only turn)
+  if (fromSeq > toSeq) return;
   db.query(
     "DELETE FROM events WHERE session_id = ? AND seq BETWEEN ? AND ? " +
       "AND type IN ('assistant.delta', 'assistant.reasoning_delta')"
@@ -142,26 +123,15 @@ export interface SecretUsageEntry {
   skill: string;
 }
 
-// Across ALL sessions, most recent first — the Vault page's per-key "used by" list
-// (routes/vault.ts). Filtered by key name in JS rather than via json_extract: this codebase has
-// no existing json_extract usage to match, and a personal instance's event volume makes a plain
-// scan of type='secret.used' rows cheap enough that introducing a new SQL idiom isn't worth it
-// for this phase.
+// Across all sessions, most recent first: the Vault page's per-key "used by" list.
 export function getSecretUsageEvents(name: string, limit = 50): SecretUsageEntry[] {
-  const rows = db
-    .query<{ session_id: string; ts: string; payload: string }, []>(
-      "SELECT session_id, ts, payload FROM events WHERE type = 'secret.used' ORDER BY ts DESC"
+  return db
+    .query<{ session_id: string; ts: string; skill: string }, [string, number]>(
+      `SELECT session_id, ts, json_extract(payload, '$.skill') AS skill FROM events
+       WHERE type = 'secret.used' AND json_extract(payload, '$.name') = ? ORDER BY ts DESC LIMIT ?`
     )
-    .all();
-  const out: SecretUsageEntry[] = [];
-  for (const row of rows) {
-    const payload = JSON.parse(row.payload) as { name: string; skill: string };
-    if (payload.name === name) {
-      out.push({ sessionId: row.session_id, ts: row.ts, skill: payload.skill });
-      if (out.length >= limit) break;
-    }
-  }
-  return out;
+    .all(name, limit)
+    .map((r) => ({ sessionId: r.session_id, ts: r.ts, skill: r.skill }));
 }
 
 export function latestSeq(sessionId: string): number {

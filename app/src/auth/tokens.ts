@@ -1,5 +1,5 @@
-// Opaque bearer tokens backed by SQLite (auth_sessions), not JWT — a session is a row,
-// revocation is a DELETE. Only the token's sha256 is ever persisted.
+// Opaque bearer tokens backed by auth_sessions: a session is a row and revocation is a DELETE.
+// Only the token's sha256 is stored.
 import { createHash, randomBytes } from "node:crypto";
 import { db } from "../db/client.ts";
 import { loadConfig } from "../config/load.ts";
@@ -12,8 +12,7 @@ function hash(token: string): string {
   return createHash("sha256").update(token).digest("hex");
 }
 
-// config.toml ships [auth].session_ttl_minutes unconditionally — no separate
-// in-code default to drift out of sync with it (see config/load.ts).
+// config.toml ships [auth].session_ttl_minutes, so there is no in-code default.
 async function sessionTtlMs(): Promise<number> {
   const minutes = (await loadConfig()).auth?.session_ttl_minutes;
   if (!minutes) throw new Error("auth.session_ttl_minutes is not configured");
@@ -51,8 +50,7 @@ export function revokeToken(token: string | undefined): void {
   db.query("DELETE FROM auth_sessions WHERE token_hash = ?").run(hash(token));
 }
 
-// Best-effort sweep of expired rows — called opportunistically on login,
-// not on a timer; nothing depends on this running promptly.
+// Best-effort sweep of expired rows, run on login.
 export function sweepExpiredTokens(): void {
   db.query("DELETE FROM auth_sessions WHERE expires_at < ?").run(new Date().toISOString());
 }

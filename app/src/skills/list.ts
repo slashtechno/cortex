@@ -1,9 +1,7 @@
 import { join } from "node:path";
 import { db } from "../db/client.ts";
 import { hashDirectory } from "./hash.ts";
-import { dataPath } from "../config/paths.ts";
-
-const ACTIVE_DIR = dataPath("CORTEX_SKILLS_ACTIVE_DIR", "skills");
+import { ACTIVE_DIR } from "./paths.ts";
 
 export interface SkillListEntry {
   name: string;
@@ -13,11 +11,8 @@ export interface SkillListEntry {
   hosts: string[];
   proposedAt: string;
   approvedAt: string | null;
-  // Only meaningful for status === "approved": whether on-disk content still matches the hash
-  // recorded at approval — i.e. whether registry.ts's loadSkill() would actually load this skill
-  // right now, not just whether the DB row says "approved". A hand-edit to an approved skill's
-  // files (bypassing deactivate → edit → reactivate) fails this without changing `status` at
-  // all, so the list page needs its own check, not just a read of the status column.
+  // Approved skills only: whether on-disk content still matches the hash recorded at approval,
+  // i.e. whether loadSkill() would load it. A hand-edit leaves `status` unchanged but fails this.
   integrityOk: boolean | null;
 }
 
@@ -36,11 +31,7 @@ export async function listSkills(): Promise<SkillListEntry[]> {
       },
       []
     >(
-      // proposed_at has millisecond resolution -- two proposals landing in the same millisecond
-      // would tie under it alone, leaving SQLite's tie-break unspecified. rowid removes the
-      // timing dependence (skills isn't a WITHOUT ROWID table); it won't move on an existing
-      // skill's re-proposal (ON CONFLICT DO UPDATE keeps the original rowid), an acceptable,
-      // deterministic imperfection versus depending on clock resolution.
+      // rowid breaks proposed_at ties (millisecond resolution).
       "SELECT name, status, dir_hash, required_secrets, optional_secrets, hosts, proposed_at, approved_at FROM skills ORDER BY proposed_at DESC, rowid DESC"
     )
     .all();

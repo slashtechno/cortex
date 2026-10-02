@@ -1,11 +1,8 @@
-// Password hashing via Bun's native Bun.password — defaults to argon2id
-// (stronger than the old Python system's bcrypt), no separate dependency.
+// Password hashing via Bun.password (argon2id by default).
 import { randomBytes } from "node:crypto";
 import { loadAuth, saveAuth } from "./store.ts";
 
-// Exported so config/secrets.ts's CORTEX_VAULT_PASSWORD/EXEC_TOKEN auto-generation reuses the same
-// primitive instead of a second random-string generator — byteLength is caller-tunable since a
-// login password and a bearer token don't need the same entropy budget.
+// Also used by config/secrets.ts to generate CORTEX_VAULT_PASSWORD and EXEC_TOKEN.
 export function generateSecret(byteLength = 16): string {
   return randomBytes(byteLength).toString("base64url");
 }
@@ -15,14 +12,13 @@ export interface InitResult {
   wasGenerated: boolean;
 }
 
-// Idempotent: safe to call on every boot. Mints a random password the first
-// time only, and reuses it on every later call so restarts don't churn it.
+// Idempotent per boot: mints a random password once and reuses it on later calls.
 export async function initAuth(explicitPassword?: string): Promise<InitResult> {
   const auth = await loadAuth();
   let wasGenerated = false;
   let password = explicitPassword;
 
-  // One-time manual override: hashed in and deleted, unlike an env override it won't re-apply.
+  // A hand-set auth.json password is hashed in and deleted; unlike an env override it applies once.
   const manual = auth.password;
   delete auth.password;
   if (manual && !password) password = manual;
@@ -62,9 +58,8 @@ export async function verifyPassword(password: string): Promise<boolean> {
   return Bun.password.verify(password, auth.password_hash);
 }
 
-// Writes password_hash directly, not through initAuth's explicitPassword param — that param
-// is for CORTEX_PASSWORD_OVERRIDE, which re-applies every boot and would silently overwrite
-// a Settings change on the next restart if still set (see routes/auth.ts's /auth/password).
+// Writes password_hash directly: initAuth's explicitPassword is CORTEX_PASSWORD_OVERRIDE, which
+// re-applies every boot and would overwrite a Settings change.
 export async function changePassword(currentPassword: string, newPassword: string): Promise<void> {
   if (!(await verifyPassword(currentPassword))) throw new Error("current password is incorrect");
   if (newPassword.length < 8) throw new Error("new password must be at least 8 characters");
@@ -75,7 +70,7 @@ export async function changePassword(currentPassword: string, newPassword: strin
   await saveAuth(auth);
 }
 
-// Avoids a second auth.json read racing initAuth()'s write.
+// The generated password still awaiting its first login, if any.
 export async function pendingGeneratedPassword(): Promise<string | undefined> {
   const auth = await loadAuth();
   return auth._generated_password;
