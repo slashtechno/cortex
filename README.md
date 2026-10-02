@@ -2,9 +2,7 @@
 
 A personal, single-user autonomous agent. Give it a goal and it works in the background — searching the web, reading/writing files, running commands, scheduling itself to wake up later — you review the results.
 
-TypeScript + Bun end to end: Hono API, React Router SPA frontend, SQLite (event-sourced) storage, and the Vercel AI SDK for model calls. Runs as three containers/processes split along a trust boundary — `app` (holds secrets, never runs agent-authored shell), `exec` (root, full internet, zero secrets), and `web` (Caddy — serves the built frontend and reverse-proxies `/api/*` to `app`, so the browser only ever talks to one origin) — see [ARCHITECTURE.md](./ARCHITECTURE.md) for why.
-
-This is a from-scratch rewrite of an earlier Python/FastAPI/LangGraph version of Cortex. That version has been decommissioned — this is the only stack now.
+TypeScript + Bun end to end: Hono API, React Router SPA frontend, SQLite (event-sourced) storage, and the Vercel AI SDK for model calls. Runs as three containers/processes split along a trust boundary — `app` (holds secrets, never runs agent-authored shell), `exec` (root, full internet, zero secrets), and `web` (Caddy — serves the built frontend and reverse-proxies `/api/*` to `app`, so the browser only ever talks to one origin) — see [docs/architecture.md](docs/architecture.md) for why.
 
 ## Run
 
@@ -30,7 +28,14 @@ A CAPTCHA, 2FA prompt, or login wall always pauses for you regardless of tier �
 
 ## Docs
 
-- [ARCHITECTURE.md](./ARCHITECTURE.md) — containers, event log, agent loop, permissions, skill system
-- [EXTENDING.md](./EXTENDING.md) — writing skills
-- [AGENTS.md](./AGENTS.md) — coding patterns and gotchas for working on Cortex itself
-- [OPERATIONS.md](./OPERATIONS.md) — configuration, updating, backup/restore
+| Doc | Covers |
+|---|---|
+| [docs/architecture.md](docs/architecture.md) | Containers, event log, agent loop, permissions, skills. Update when `app/src/run`, `sandbox`, `permissions` or `skills` change. |
+| [docs/operations.md](docs/operations.md) | Configuration, updating, backup and restore. Update when `config.toml`, Docker files or `.env.example` change. |
+| [docs/reference.md](docs/reference.md) | Generated config, env var and route reference. Run `bun run docs:gen`. |
+| [docs/extending.md](docs/extending.md) | Writing skills. Update when `app/src/skills` changes. |
+| [docs/gotchas.md](docs/gotchas.md) | Implementation details that caused bugs. |
+| [docs/conventions.md](docs/conventions.md) | Code and test conventions. |
+| [docs/checklist.md](docs/checklist.md) | Manual end-to-end checks. |
+| [docs/roadmap.md](docs/roadmap.md) | Open work. |
+| [AGENTS.md](AGENTS.md) | Rules for AI agents working on this repo. |
