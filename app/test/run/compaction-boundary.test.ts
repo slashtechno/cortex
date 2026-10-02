@@ -3,8 +3,8 @@
 import { expect, test } from "bun:test";
 import type { Event } from "@cortex/shared";
 
-const { reserveTokensFor, checkHistoryFitsBudget, HistoryExceedsContextError } = await import("../src/run/tokenBudget.ts");
-const { chooseCompactionBoundary } = await import("../src/run/compact.ts");
+const { reserveTokensFor, checkHistoryFitsBudget, HistoryExceedsContextError } = await import("../../src/run/tokenBudget.ts");
+const { chooseCompactionBoundary } = await import("../../src/run/compact.ts");
 
 test("reserveTokensFor widens the output reserve to compact_at headroom", () => {
   // 1M window, 65k output: the 25% headroom (262144) wins over the output reserve.

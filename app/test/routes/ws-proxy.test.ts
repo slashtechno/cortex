@@ -1,7 +1,6 @@
-import { afterAll, expect, mock, test } from "bun:test";
-
-const realBrowser = await import("../../src/browser/agentBrowser.ts");
-const realSandbox = await import("../../src/sandbox/manager.ts");
+import { afterAll, expect, test } from "bun:test";
+import { mockSrcModule } from "../helpers/mockModule.ts";
+import { startAuthedServer } from "../helpers/routeServer.ts";
 
 let upstreamOpens = 0;
 const upstreamMessages: string[] = [];
@@ -26,35 +25,26 @@ const armGate = () => {
   gate = new Promise<void>((r) => (release = r));
 };
 
-// mock.restore() does not undo mock.module; the real exports are re-registered in afterAll.
-const originalRealBrowser = { ...realBrowser };
-const originalRealSandbox = { ...realSandbox };
-mock.module("../../src/browser/agentBrowser.ts", () => ({
-  ...realBrowser,
+await mockSrcModule("browser/agentBrowser.ts", () => ({
   ensureStream: async () => {
     await gate;
     return { port: upstream.port };
   },
-}));
-mock.module("../../src/sandbox/manager.ts", () => ({
-  ...realSandbox,
+}) as any);
+await mockSrcModule("sandbox/manager.ts", () => ({
   ensureSandbox: async () => {
     await gate;
   },
   sandboxUrl: () => `http://127.0.0.1:${upstream.port}`,
-}));
+}) as any);
 process.env.EXEC_TOKEN = "test-exec-token";
 
-const { startRouteServer } = await import("../helpers/routeServer.ts");
 const { createSession } = await import("../../src/db/sessions.ts");
 
-const ctx = await startRouteServer("10.7.4.1");
+const ctx = await startAuthedServer();
 afterAll(() => {
   ctx.stop();
   upstream.stop(true);
-    mock.module("../../src/browser/agentBrowser.ts", () => originalRealBrowser);
-  mock.module("../../src/sandbox/manager.ts", () => originalRealSandbox);
-  mock.restore();
 });
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));

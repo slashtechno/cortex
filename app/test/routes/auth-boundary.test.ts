@@ -1,10 +1,10 @@
 import { afterAll, expect, test } from "bun:test";
 
 const { default: app } = await import("../../src/index.ts");
-const { startRouteServer } = await import("../helpers/routeServer.ts");
+const { startAuthedServer } = await import("../helpers/routeServer.ts");
 const { loadConfig } = await import("../../src/config/load.ts");
 
-const ctx = await startRouteServer("10.7.0.1");
+const ctx = await startAuthedServer();
 afterAll(() => ctx.stop());
 
 const PUBLIC = new Set(["GET /api/auth/status", "POST /api/auth/login"]);

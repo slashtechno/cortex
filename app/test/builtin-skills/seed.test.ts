@@ -1,17 +1,11 @@
-// Regression for a real bug the user caught by inspection: an earlier version of
-// skills/defaults.ts matched a skill by NAME against whatever was already sitting in the
-// (gitignored, never-shipped) data/skills/ directory and auto-approved it at every boot with no
-// human review — the trust boundary reduced to "a directory happened to have this name," not
-// "Cortex reviewed this code." Fixed: builtin skill source now ships in git (app/builtin-skills/)
-// and boot only stages it as a pending PROPOSAL via the ordinary proposeSkill() path — a human
-// still has to click approve on /skills before either one ever runs.
+// Boot stages builtin skills as pending proposals; a human still has to approve them.
 import { expect, test } from "bun:test";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
-const { seedBuiltinSkillProposals, BUILTIN_SKILLS } = await import("../src/skills/defaults.ts");
-const { approveSkill } = await import("../src/skills/approve.ts");
-const { db } = await import("../src/db/client.ts");
+const { seedBuiltinSkillProposals, BUILTIN_SKILLS } = await import("../../src/skills/defaults.ts");
+const { approveSkill } = await import("../../src/skills/approve.ts");
+const { db } = await import("../../src/db/client.ts");
 
 function skillRow(name: string) {
   return db
@@ -27,7 +21,7 @@ test("seedBuiltinSkillProposals stages builtin skills as pending proposals, neve
   for (const name of BUILTIN_SKILLS) {
     const row = skillRow(name);
     expect(row).not.toBeNull();
-    expect(row!.status).toBe("proposed"); // never "approved" — a human must still click approve
+    expect(row!.status).toBe("proposed");
 
     const proposedDir = process.env.CORTEX_SKILLS_PROPOSED_DIR!;
     const indexTs = await readFile(join(proposedDir, name, "index.ts"), "utf-8");
@@ -39,9 +33,9 @@ test("seedBuiltinSkillProposals is idempotent — leaves an existing row (of any
   const name = BUILTIN_SKILLS[0];
   db.query("DELETE FROM skills WHERE name = ?").run(name);
   await seedBuiltinSkillProposals();
-  await approveSkill(name); // simulate the human actually reviewing and approving it
+  await approveSkill(name);
 
-  await seedBuiltinSkillProposals(); // a later boot must not re-propose over an approved skill
+  await seedBuiltinSkillProposals();
 
   expect(skillRow(name)!.status).toBe("approved");
 });

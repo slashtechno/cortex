@@ -4,8 +4,8 @@
 // model genuinely stopped ('stop'); cut-off or abnormal ends must never be
 // silently marked FINISHED. Shared DB/auth/vault fixture (see app/test/setup.ts).
 import { expect, test } from "bun:test";
-import { shouldAutoCompact } from "../src/run/loop.ts";
-import { classifyNoToolCallEnd } from "../src/run/retryClassify.ts";
+import { shouldAutoCompact } from "../../src/run/loop.ts";
+import { classifyNoToolCallEnd } from "../../src/run/retryClassify.ts";
 
 test("stop is a legitimate finish", () => {
   expect(classifyNoToolCallEnd("stop")).toEqual({ finished: true, retry: false });
@@ -52,7 +52,7 @@ test("shouldAutoCompact: 'automated' auto-compacts scheduled/heartbeat but not c
   expect(shouldAutoCompact("automated", "heartbeat")).toBe(true);
 });
 
-import { shouldAutoContinue } from "../src/run/continuation.ts";
+import { shouldAutoContinue } from "../../src/run/continuation.ts";
 
 test("shouldAutoContinue: 'always' judges every trigger, 'chat' only chat runs, 'never' none", () => {
   for (const trigger of ["chat", "scheduled", "heartbeat"] as const) {

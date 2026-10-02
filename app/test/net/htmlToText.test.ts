@@ -1,6 +1,6 @@
 // Pure: net/htmlToText.ts — what http_request hands the model for an HTML response.
 import { expect, test } from "bun:test";
-import { htmlToText, isHtmlContentType } from "../src/net/htmlToText.ts";
+import { htmlToText, isHtmlContentType } from "../../src/net/htmlToText.ts";
 
 test("strips scripts, styles and tags, keeps text with block boundaries", () => {
   const html = `<!doctype html><html><head><title>T</title><style>p{}</style></head>

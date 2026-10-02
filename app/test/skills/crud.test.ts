@@ -5,7 +5,7 @@ import { expect, test } from "bun:test";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
-const { proposeSkill, editPendingSkill } = await import("../src/skills/propose.ts");
+const { proposeSkill, editPendingSkill } = await import("../../src/skills/propose.ts");
 const {
   approveSkill,
   deletePendingSkill,
@@ -13,9 +13,9 @@ const {
   reactivateSkill,
   editDeactivatedSkill,
   deleteDeactivatedSkill,
-} = await import("../src/skills/approve.ts");
-const { listSkills } = await import("../src/skills/list.ts");
-const { loadSkill } = await import("../src/skills/registry.ts");
+} = await import("../../src/skills/approve.ts");
+const { listSkills } = await import("../../src/skills/list.ts");
+const { loadSkill } = await import("../../src/skills/registry.ts");
 
 const MINIMAL_INDEX_TS = `
 import { z } from "zod";
@@ -35,7 +35,7 @@ test("editPendingSkill replaces a proposal's files, including dropping a removed
   await proposeSkill("crud-edit", { "index.ts": MINIMAL_INDEX_TS, "extra.txt": "will be dropped" });
   await editPendingSkill("crud-edit", { "index.ts": MINIMAL_INDEX_TS });
 
-  const { readSkillFiles } = await import("../src/skills/readFiles.ts");
+  const { readSkillFiles } = await import("../../src/skills/readFiles.ts");
   const files = await readSkillFiles("crud-edit", "proposed");
   expect(Object.keys(files)).toEqual(["index.ts"]);
 });
@@ -76,7 +76,7 @@ test("editDeactivatedSkill replaces a deactivated skill's files and updates its 
 
   await editDeactivatedSkill("crud-edit-deactivated", { "index.ts": MINIMAL_INDEX_TS });
 
-  const { readSkillFiles } = await import("../src/skills/readFiles.ts");
+  const { readSkillFiles } = await import("../../src/skills/readFiles.ts");
   const files = await readSkillFiles("crud-edit-deactivated", "approved");
   expect(Object.keys(files)).toEqual(["index.ts"]);
 
@@ -145,7 +145,7 @@ test("re-approving a skill after dropping a file doesn't leave the old file behi
   await proposeSkill("crud-reapprove", { "index.ts": MINIMAL_INDEX_TS });
   await approveSkill("crud-reapprove");
 
-  const { readSkillFiles } = await import("../src/skills/readFiles.ts");
+  const { readSkillFiles } = await import("../../src/skills/readFiles.ts");
   const files = await readSkillFiles("crud-reapprove", "approved");
   expect(Object.keys(files)).toEqual(["index.ts"]);
 });

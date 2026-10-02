@@ -7,7 +7,7 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { connect } from "node:net";
 import type { EventEmitter } from "node:events";
-import { startEgressProxy } from "../src/sandbox/egressProxy.ts";
+import { startEgressProxy } from "../../src/sandbox/egressProxy.ts";
 
 let server: ReturnType<typeof startEgressProxy>;
 let port: number;

@@ -1,29 +1,69 @@
-// The concrete regression test for the "agent has zero tools" gap: builtin
-// workspace/propose_skill tools must actually reach the assembled list the
-// run loop uses, not just exist as unreferenced modules. Shared DB/auth/
-// vault fixture (see app/test/setup.ts).
+// The assembled tool list the run loop sees: every built-in tool and its trust tier is named here, so
+// adding a tool forces a decision about which tier it belongs to.
 import { expect, test } from "bun:test";
 
-const { builtinTools, describeAllTools, assembleTools } = await import("../src/tools/index.ts");
-const { workspaceTools } = await import("../src/tools/workspace.ts");
-const { readSkillFilesTool } = await import("../src/tools/proposeSkill.ts");
-const { proposeSkill } = await import("../src/skills/propose.ts");
-const { approveSkill, deactivateSkill, deleteDeactivatedSkill } = await import("../src/skills/approve.ts");
+const { builtinTools, describeAllTools, assembleTools } = await import("../../src/tools/index.ts");
+const { workspaceTools } = await import("../../src/tools/workspace.ts");
+const { readSkillFilesTool } = await import("../../src/tools/proposeSkill.ts");
+const { proposeSkill } = await import("../../src/skills/propose.ts");
+const { approveSkill, deactivateSkill, deleteDeactivatedSkill } = await import("../../src/skills/approve.ts");
 
-test("builtin tools include workspace read/write/list/delete/exec and propose_skill", () => {
-  const names = builtinTools().map((t) => t.name);
-  expect(names).toEqual(
-    expect.arrayContaining(["workspace_read", "workspace_list", "workspace_write", "workspace_delete", "workspace_exec", "propose_skill"])
-  );
+const EXPECTED_TRUST: Record<string, "sandboxed" | "egress"> = {
+  workspace_read: "sandboxed",
+  workspace_list: "sandboxed",
+  workspace_write: "sandboxed",
+  workspace_delete: "sandboxed",
+  workspace_exec: "sandboxed",
+  propose_skill: "sandboxed",
+  read_skill_guide: "sandboxed",
+  read_skill_files: "sandboxed",
+  read_skill_notes: "sandboxed",
+  // Browser tools resolve per call: egress only while the real, logged-in browser is active.
+  browser_open: "sandboxed",
+  browser_read: "sandboxed",
+  browser_click: "sandboxed",
+  browser_fill: "sandboxed",
+  browser_screenshot: "sandboxed",
+  browser_request_takeover: "sandboxed",
+  spawn_process: "sandboxed",
+  list_processes: "sandboxed",
+  kill_process: "sandboxed",
+  propose_scheduled_task: "sandboxed",
+  list_scheduled_tasks: "sandboxed",
+  propose_job_update: "sandboxed",
+  set_heartbeat: "sandboxed",
+  session_files_read: "sandboxed",
+  session_files_list: "sandboxed",
+  session_files_write: "sandboxed",
+  session_files_delete: "sandboxed",
+  session_files_export: "sandboxed",
+  session_files_import: "sandboxed",
+  render_artifact: "sandboxed",
+  render_image: "sandboxed",
+  session_files_list_other_session: "egress",
+  session_files_read_other_session: "egress",
+  search_chats: "sandboxed",
+  math_eval: "sandboxed",
+  list_exec_env: "sandboxed",
+  http_request: "egress",
+  update_memory: "sandboxed",
+};
+
+test("every built-in tool has a decided trust tier, and the table names no tool that is gone", () => {
+  const actual = Object.fromEntries(builtinTools().map((t) => [t.name, t.trust]));
+  expect(actual).toEqual(EXPECTED_TRUST);
 });
 
-test("all workspace tools are trust: sandboxed — the sandbox + egress proxy gate them, not a per-tool bucket", () => {
-  const byName = Object.fromEntries(workspaceTools.map((t) => [t.name, t]));
-  expect(byName.workspace_read!.trust).toBe("sandboxed");
-  expect(byName.workspace_list!.trust).toBe("sandboxed");
-  expect(byName.workspace_write!.trust).toBe("sandboxed");
-  expect(byName.workspace_delete!.trust).toBe("sandboxed");
-  expect(byName.workspace_exec!.trust).toBe("sandboxed");
+test("assembleTools() includes every built-in tool, and describeAllTools() marks them builtin", async () => {
+  const { tools } = await assembleTools();
+  expect(tools.map((t) => t.name)).toEqual(expect.arrayContaining(Object.keys(EXPECTED_TRUST)));
+
+  const described = await describeAllTools();
+  for (const name of ["workspace_exec", "workspace_read"]) {
+    const entry = described.find((t) => t.name === name);
+    expect(entry?.source).toBe("builtin");
+    expect(entry?.safe).toBe(true);
+  }
 });
 
 test("workspace_write then workspace_read round-trip through the real filesystem", async () => {
@@ -39,25 +79,6 @@ test("workspace path escape is rejected", async () => {
   await expect(read.execute({ path: "../../../etc/passwd" })).rejects.toThrow(/escapes the workspace/);
 });
 
-test("assembleTools() and describeAllTools() include the builtin set", async () => {
-  const { tools } = await assembleTools();
-  expect(tools.map((t) => t.name)).toEqual(expect.arrayContaining(["workspace_exec", "propose_skill"]));
-
-  const described = await describeAllTools();
-  const workspaceExec = described.find((t) => t.name === "workspace_exec");
-  expect(workspaceExec?.source).toBe("builtin");
-  expect(workspaceExec?.safe).toBe(true);
-  const workspaceRead = described.find((t) => t.name === "workspace_read");
-  expect(workspaceRead?.safe).toBe(true);
-});
-
-test("every session sees the full tool list — there is no per-session mode filter under the tier model", async () => {
-  const { tools } = await assembleTools();
-  expect(tools.map((t) => t.name)).toEqual(
-    expect.arrayContaining(["workspace_read", "workspace_list", "workspace_write", "workspace_delete", "workspace_exec", "propose_skill"])
-  );
-});
-
 test("read_skill_files reads a proposed skill's files, then the same skill's files once approved", async () => {
   const files = {
     "index.ts": "export const TOOLS = [];\n",
@@ -65,12 +86,10 @@ test("read_skill_files reads a proposed skill's files, then the same skill's fil
   };
   await proposeSkill("read-files-test-skill", files);
 
-  const proposed = (await readSkillFilesTool.execute({ name: "read-files-test-skill" })) as Record<string, string>;
-  expect(proposed).toEqual(files);
+  expect(await readSkillFilesTool.execute({ name: "read-files-test-skill" })).toEqual(files);
 
   await approveSkill("read-files-test-skill");
-  const approved = (await readSkillFilesTool.execute({ name: "read-files-test-skill" })) as Record<string, string>;
-  expect(approved).toEqual(files);
+  expect(await readSkillFilesTool.execute({ name: "read-files-test-skill" })).toEqual(files);
 
   await deactivateSkill("read-files-test-skill");
   await deleteDeactivatedSkill("read-files-test-skill");

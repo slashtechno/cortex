@@ -1,9 +1,5 @@
-// Unit coverage for sessionData/store.ts — the app-only, per-session file
-// store backing session_files_* and the attachments upload path. Path-
-// escape rejection is the load-bearing case: everything else (CRUD,
-// listing, the workspace bridge) is ordinary I/O, but a broken escape guard
-// is a real filesystem-traversal vulnerability, not just a bug.
-import { expect, test } from "bun:test";
+// Per-session file store: path-escape rejection is the security-relevant case; the rest is file I/O.
+import { afterAll, expect, test } from "bun:test";
 import { mkdir, writeFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -16,14 +12,22 @@ const {
   listSessionFiles,
   exportToWorkspace,
   importFromWorkspace,
-} = await import("../src/sessionData/store.ts");
+} = await import("../../src/sessionData/store.ts");
 
 const SESSION_DATA_PATH = process.env.CORTEX_SESSION_DATA_PATH!;
 const WORKSPACE_PATH = process.env.CORTEX_WORKSPACE_PATH!;
 
+afterAll(async () => {
+  for (const id of ["session-crud", "session-createdby", "session-a", "session-b", "session-export", "session-import", "session-escape"]) {
+    await rm(join(SESSION_DATA_PATH, id), { recursive: true, force: true });
+  }
+  await rm(join(WORKSPACE_PATH, "exported"), { recursive: true, force: true });
+  await rm(join(WORKSPACE_PATH, "results"), { recursive: true, force: true });
+});
+
 test("resolveInSessionDir rejects any path that escapes the session's own directory", () => {
   expect(() => resolveInSessionDir("s1", "../../../etc/passwd")).toThrow(/escapes/);
-  expect(() => resolveInSessionDir("s1", "/etc/passwd")).not.toThrow(); // leading "/" is stripped, not treated as absolute
+  expect(() => resolveInSessionDir("s1", "/etc/passwd")).not.toThrow();
   expect(resolveInSessionDir("s1", "/etc/passwd")).toBe(join(sessionDir("s1"), "etc/passwd"));
   expect(() => resolveInSessionDir("s1", "..")).toThrow(/escapes/);
 });
@@ -65,7 +69,6 @@ test("exportToWorkspace copies a session file into the shared workspace, leaving
 
   const workspaceCopy = await Bun.file(join(WORKSPACE_PATH, "exported/script.py")).text();
   expect(workspaceCopy).toBe("print('hi')");
-  // Original is untouched — export copies, it doesn't move.
   expect(await readSessionFile("session-export", "script.py")).toBe("print('hi')");
 });
 
@@ -86,13 +89,4 @@ test("exportToWorkspace and importFromWorkspace reject paths that escape the wor
   await expect(importFromWorkspace("session-escape", WORKSPACE_PATH, "../../etc/passwd", "f2.txt")).rejects.toThrow(
     /escapes/
   );
-});
-
-test("cleanup: remove test session directories", async () => {
-  for (const id of ["session-crud", "session-createdby", "session-a", "session-b", "session-export", "session-import", "session-escape"]) {
-    await rm(join(SESSION_DATA_PATH, id), { recursive: true, force: true });
-  }
-  await rm(join(WORKSPACE_PATH, "exported"), { recursive: true, force: true });
-  await rm(join(WORKSPACE_PATH, "results"), { recursive: true, force: true });
-  expect(true).toBe(true);
 });

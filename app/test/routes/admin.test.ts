@@ -2,40 +2,15 @@
 // real in-process server — no mocks. Shared DB/auth/vault fixture (see
 // app/test/setup.ts) — every assertion below scopes to records this file
 // itself created, since the DB is shared with every other test file.
-import { afterAll, beforeAll, expect, test } from "bun:test";
+import { afterAll, expect, test } from "bun:test";
+import { startAuthedServer } from "../helpers/routeServer.ts";
 
-const { default: app } = await import("../src/index.ts");
-const { proposeSkill } = await import("../src/skills/propose.ts");
+const { default: app } = await import("../../src/index.ts");
+const { proposeSkill } = await import("../../src/skills/propose.ts");
 
-const server = Bun.serve({ port: 0, fetch: app.fetch, idleTimeout: 0 });
-const base = `http://localhost:${server.port}`;
-const IP = "10.0.0.2";
-
-function extractCookie(res: Response, name: string): string | undefined {
-  const raw = res.headers.getSetCookie?.() ?? [res.headers.get("set-cookie") ?? ""];
-  for (const c of raw) if (c.startsWith(`${name}=`)) return c.split(";")[0];
-  return undefined;
-}
-
-let cookie: string;
-
-beforeAll(async () => {
-  const login = await fetch(`${base}/api/auth/login`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "X-Forwarded-For": IP },
-    body: JSON.stringify({ password: "testpass123" }),
-  });
-  cookie = extractCookie(login, "cortex_session")!;
-  expect(cookie).toBeTruthy();
-});
-
-afterAll(() => {
-  server.stop(true);
-});
-
-function authedFetch(path: string, init: RequestInit = {}) {
-  return fetch(`${base}${path}`, { ...init, headers: { ...init.headers, Cookie: cookie } });
-}
+const ctx = await startAuthedServer();
+const { base, authedFetch } = ctx;
+afterAll(() => ctx.stop());
 
 test("settings: create a session and patch its model", async () => {
   const providers = await (await authedFetch("/api/providers")).json();

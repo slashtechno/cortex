@@ -1,30 +1,15 @@
-// Tool-level coverage for session_files_* (tools/sessionFiles.ts) — the
-// trust tier wiring and the display:true → artifact event behavior, which
-// is the one piece of real logic in that module beyond plain file I/O.
+// session_files_*: the display:true artifact event, and export/import between session storage and the workspace.
 import { expect, test } from "bun:test";
+import { findTool, makeSession } from "../helpers/fixtures.ts";
 
-const { sessionFilesTools } = await import("../src/tools/sessionFiles.ts");
-const { runWithSession } = await import("../src/run/context.ts");
-const { createSession } = await import("../src/db/sessions.ts");
-const { getSnapshot } = await import("../src/db/events.ts");
+const { sessionFilesTools } = await import("../../src/tools/sessionFiles.ts");
+const { runWithSession } = await import("../../src/run/context.ts");
+const { getSnapshot } = await import("../../src/db/events.ts");
 
-function tool(name: string) {
-  const t = sessionFilesTools.find((t) => t.name === name);
-  if (!t) throw new Error(`no such tool: ${name}`);
-  return t;
-}
-
-test("session_files_* tools are all trust: sandboxed — app-local, session-scoped storage with no external effect", () => {
-  expect(tool("session_files_read").trust).toBe("sandboxed");
-  expect(tool("session_files_list").trust).toBe("sandboxed");
-  expect(tool("session_files_write").trust).toBe("sandboxed");
-  expect(tool("session_files_delete").trust).toBe("sandboxed");
-  expect(tool("session_files_export").trust).toBe("sandboxed");
-  expect(tool("session_files_import").trust).toBe("sandboxed");
-});
+const tool = (name: string) => findTool(sessionFilesTools, name);
 
 test("session_files_write with display:false writes the file but emits no artifact event", async () => {
-  const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4.1-flash" });
+  const session = makeSession();
   await runWithSession(session.id, () => tool("session_files_write").execute({ path: "plain.txt", content: "hi" }));
 
   const artifactEvents = getSnapshot(session.id).filter((e) => e.payload.type === "artifact");
@@ -32,7 +17,7 @@ test("session_files_write with display:false writes the file but emits no artifa
 });
 
 test("session_files_write with display:true on a renderable extension emits an artifact event referencing the file", async () => {
-  const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4.1-flash" });
+  const session = makeSession();
   const result = (await runWithSession(session.id, () =>
     tool("session_files_write").execute({ path: "diagram.mmd", content: "graph TD; A-->B", display: true })
   )) as { displayed: boolean };
@@ -47,7 +32,7 @@ test("session_files_write with display:true on a renderable extension emits an a
 });
 
 test("session_files_write with display:true on a non-renderable extension still saves the file but skips the card", async () => {
-  const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4.1-flash" });
+  const session = makeSession();
   const result = (await runWithSession(session.id, () =>
     tool("session_files_write").execute({ path: "data.csv", content: "a,b\n1,2", display: true })
   )) as { displayed: boolean; reason: string };
@@ -58,7 +43,7 @@ test("session_files_write with display:true on a non-renderable extension still 
 });
 
 test("session_files_export copies into the workspace; session_files_import copies back", async () => {
-  const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4.1-flash" });
+  const session = makeSession();
   await runWithSession(session.id, () =>
     tool("session_files_write").execute({ path: "script.py", content: "print(1)" })
   );

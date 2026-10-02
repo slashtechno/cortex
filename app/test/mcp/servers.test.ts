@@ -2,8 +2,8 @@
 // page and routes/mcp.ts sit on top of. Shared DB/auth/vault fixture.
 import { expect, test } from "bun:test";
 
-const { listMcpServers, upsertMcpServer, removeMcpServer, resolveHeaders } = await import("../src/mcp/registry.ts");
-const { setVaultSecret } = await import("../src/vault/vault.ts");
+const { listMcpServers, upsertMcpServer, removeMcpServer, resolveHeaders } = await import("../../src/mcp/registry.ts");
+const { setVaultSecret } = await import("../../src/vault/vault.ts");
 
 test("upsert/list/remove round-trip", async () => {
   await upsertMcpServer("test_server", { url: "https://mcp.example.com/mcp", secrets: ["EXAMPLE_TOKEN"] });

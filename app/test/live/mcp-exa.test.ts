@@ -2,12 +2,12 @@
 // real model through calling it — the MCP client primitive end to end.
 // Shared DB/auth/vault fixture (see app/test/setup.ts).
 import { expect, test } from "bun:test";
+import { makeSession } from "../helpers/fixtures.ts";
 
-const { connectMcpServer, listMcpTools } = await import("../src/mcp/client.ts");
-const { mcpToolsToToolDefs } = await import("../src/mcp/toolAdapter.ts");
-const { createSession } = await import("../src/db/sessions.ts");
-const { appendEvent, getSnapshot } = await import("../src/db/events.ts");
-const { startRun } = await import("../src/run/startRun.ts");
+const { connectMcpServer, listMcpTools } = await import("../../src/mcp/client.ts");
+const { mcpToolsToToolDefs } = await import("../../src/mcp/toolAdapter.ts");
+const { appendEvent, getSnapshot } = await import("../../src/db/events.ts");
+const { startRun } = await import("../../src/run/startRun.ts");
 
 const LIVE_TIMEOUT = 30_000;
 
@@ -33,7 +33,7 @@ test(
     const client = await connectMcpServer({ url: "https://mcp.exa.ai/mcp?tools=web_search_exa" });
     const toolDefs = mcpToolsToToolDefs(client, await listMcpTools(client));
 
-    const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4.1-flash" });
+    const session = makeSession();
     appendEvent(session.id, {
       type: "user.message",
       text: "Use web_search_exa to search for 'Bun JavaScript runtime' and summarize the first result in one sentence.",

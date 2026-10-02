@@ -4,12 +4,12 @@
 import { afterAll, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 
-const { createApprovedJob, deleteJob } = await import("../src/scheduler/jobs.ts");
-const { triggerJob } = await import("../src/scheduler/tick.ts");
-const { getSession } = await import("../src/db/sessions.ts");
-const { checkPermission } = await import("../src/permissions/tiers.ts");
-const { currentTools } = await import("../src/tools/index.ts");
-const { setSandboxDepsForTest } = await import("../src/sandbox/manager.ts");
+const { createApprovedJob, deleteJob } = await import("../../src/scheduler/jobs.ts");
+const { triggerJob } = await import("../../src/scheduler/tick.ts");
+const { getSession } = await import("../../src/db/sessions.ts");
+const { checkPermission } = await import("../../src/permissions/tiers.ts");
+const { currentTools } = await import("../../src/tools/index.ts");
+const { setSandboxDepsForTest } = await import("../../src/sandbox/manager.ts");
 
 const restoreSandboxDeps = setSandboxDepsForTest({ waitUntilReachable: async () => {} });
 afterAll(restoreSandboxDeps);

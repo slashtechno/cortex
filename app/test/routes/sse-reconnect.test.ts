@@ -1,38 +1,13 @@
-// Phase 1 acceptance test (see claude-plans/wise-napping-island.md): open an
-// SSE connection, kill it mid-stream, reconnect with Last-Event-ID, and
-// assert the reconnected stream's events exactly match a fresh snapshot —
-// this is the literal test of the bug class (SSE/reload desync) the rewrite
-// exists to fix. Shared DB/auth/vault fixture (see app/test/setup.ts).
-import { afterAll, beforeAll, expect, test } from "bun:test";
+// Reconnecting with Last-Event-ID replays exactly what a fresh snapshot shows: no duplicates, no gaps.
+import { afterAll, expect, test } from "bun:test";
+import { startAuthedServer } from "../helpers/routeServer.ts";
+import { makeSession } from "../helpers/fixtures.ts";
 
-const { default: app } = await import("../src/index.ts");
-const { createSession } = await import("../src/db/sessions.ts");
-const { appendEvent } = await import("../src/db/events.ts");
+const { appendEvent } = await import("../../src/db/events.ts");
 
-const server = Bun.serve({ port: 0, fetch: app.fetch });
-const base = `http://localhost:${server.port}`;
-const IP = "10.0.0.3";
-
-function extractCookie(res: Response, name: string): string | undefined {
-  const raw = res.headers.getSetCookie?.() ?? [res.headers.get("set-cookie") ?? ""];
-  for (const c of raw) if (c.startsWith(`${name}=`)) return c.split(";")[0];
-  return undefined;
-}
-
-let cookie: string;
-
-beforeAll(async () => {
-  const login = await fetch(`${base}/api/auth/login`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "X-Forwarded-For": IP },
-    body: JSON.stringify({ password: "testpass123" }),
-  });
-  cookie = extractCookie(login, "cortex_session")!;
-});
-
-afterAll(() => {
-  server.stop(true);
-});
+const ctx = await startAuthedServer();
+const { base, cookie } = ctx;
+afterAll(() => ctx.stop());
 
 async function readSomeEvents(url: string, count: number, extraHeaders: Record<string, string> = {}) {
   const res = await fetch(url, { headers: { Accept: "text/event-stream", Cookie: cookie, ...extraHeaders } });
@@ -56,18 +31,15 @@ async function readSomeEvents(url: string, count: number, extraHeaders: Record<s
 }
 
 test("reconnect with Last-Event-ID replays exactly what a fresh snapshot would show, no dupes, no gaps", async () => {
-  const session = createSession({ provider: "test", model: "test" });
+  const session = makeSession();
 
-  // Append a few events, then start reading — connection opens after they
-  // already exist, exercising the "flush what's already committed" path.
+  // Events committed before the connection opens exercise the flush path.
   appendEvent(session.id, { type: "user.message", text: "one" });
   appendEvent(session.id, { type: "user.message", text: "two" });
   appendEvent(session.id, { type: "user.message", text: "three" });
 
   const firstPass = await readSomeEvents(`${base}/api/sessions/${session.id}/stream`, 3);
 
-  // Simulate a disconnect + more events happening while disconnected, then
-  // reconnect with Last-Event-ID and confirm we pick up exactly the rest.
   appendEvent(session.id, { type: "user.message", text: "four" });
   appendEvent(session.id, { type: "user.message", text: "five" });
 

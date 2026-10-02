@@ -4,9 +4,9 @@
 import { expect, test } from "bun:test";
 import { readFile } from "node:fs/promises";
 
-const { limitToolResult, spillPath } = await import("../src/run/toolResultLimit.ts");
-const { workspaceTools } = await import("../src/tools/workspace.ts");
-const { resolveInWorkspace } = await import("../src/sessionData/workspacePaths.ts");
+const { limitToolResult, spillPath } = await import("../../src/run/toolResultLimit.ts");
+const { workspaceTools } = await import("../../src/tools/workspace.ts");
+const { resolveInWorkspace } = await import("../../src/sessionData/workspacePaths.ts");
 
 const SID = "s-limit";
 

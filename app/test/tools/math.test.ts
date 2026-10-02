@@ -1,11 +1,7 @@
 import { expect, test } from "bun:test";
 
-const { mathTools } = await import("../src/tools/math.ts");
+const { mathTools } = await import("../../src/tools/math.ts");
 const mathEval = mathTools.find((t) => t.name === "math_eval")!;
-
-test("math_eval is trust: sandboxed (safe, always available)", () => {
-  expect(mathEval.trust).toBe("sandboxed");
-});
 
 test("evaluate does exact arithmetic, not lossy floating point", async () => {
   const result = (await mathEval.execute({ expression: "\\frac{1}{3} + \\frac{1}{6}" })) as { result: string };

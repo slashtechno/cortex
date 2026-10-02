@@ -3,7 +3,7 @@
 import { expect, test } from "bun:test";
 import { APICallError, RetryError } from "ai";
 
-const { classifyRetryable, isModelNotFoundError } = await import("../src/run/retryClassify.ts");
+const { classifyRetryable, isModelNotFoundError } = await import("../../src/run/retryClassify.ts");
 
 test("a RetryError from exhausted retries classifies as retryable", () => {
   const cause = new APICallError({ message: "connect failed", url: "https://x", requestBodyValues: {}, isRetryable: true });

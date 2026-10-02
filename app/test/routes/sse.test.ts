@@ -1,10 +1,10 @@
 import { afterAll, expect, test } from "bun:test";
 
-const { startRouteServer } = await import("../helpers/routeServer.ts");
+const { startAuthedServer } = await import("../helpers/routeServer.ts");
 const { createSession } = await import("../../src/db/sessions.ts");
 const { appendEvent } = await import("../../src/db/events.ts");
 
-const ctx = await startRouteServer("10.7.1.1");
+const ctx = await startAuthedServer();
 afterAll(() => ctx.stop());
 
 async function firstChunk(path: string, headers: Record<string, string> = {}) {

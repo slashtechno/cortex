@@ -1,10 +1,9 @@
 // An empty summary from the model must not become a history.compacted event.
-import { afterAll, expect, mock, test } from "bun:test";
+import { expect, test } from "bun:test";
 import { MockLanguageModelV4 } from "ai/test";
+import { makeSession } from "../helpers/fixtures.ts";
+import { mockSrcModule } from "../helpers/mockModule.ts";
 
-const realRegistry = await import("../../src/models/registry.ts");
-// mock.restore() does not undo mock.module, so the real exports are re-registered afterwards.
-const originalRegistry = { ...realRegistry };
 const emptyModel = new MockLanguageModelV4({
   doGenerate: async () => ({
     content: [{ type: "text", text: "   " }],
@@ -16,21 +15,13 @@ const emptyModel = new MockLanguageModelV4({
     warnings: [],
   }),
 });
-mock.module("../../src/models/registry.ts", () => ({
-  ...realRegistry,
-  resolveModel: async () => ({ model: emptyModel, kind: "openai-compatible" }),
-}));
-afterAll(() => {
-  mock.module("../../src/models/registry.ts", () => originalRegistry);
-  mock.restore();
-});
+await mockSrcModule("models/registry.ts", () => ({ resolveModel: async () => ({ model: emptyModel, kind: "openai-compatible" }) }) as any);
 
-const { createSession } = await import("../../src/db/sessions.ts");
 const { appendEvent, getSnapshot } = await import("../../src/db/events.ts");
 const { compactSession } = await import("../../src/run/compact.ts");
 
 test("an empty summary throws and appends no history.compacted event", async () => {
-  const s = createSession({ provider: "p", model: "m" });
+  const s = makeSession({ provider: "p", model: "m" });
   appendEvent(s.id, { type: "user.message", text: "hello" });
   appendEvent(s.id, { type: "assistant.message", text: "hi" });
 

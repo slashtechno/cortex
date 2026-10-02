@@ -1,182 +1,99 @@
-// Live: every test here makes a real Ollama Cloud call. Default bun:test
-// timeout (5s) is too tight for multi-turn scenarios — set generously.
-// Shared DB/auth/vault fixture (see app/test/setup.ts).
+// runLoop state transitions driven by a scripted model. The real-provider run is in live/run-loop.test.ts.
 import { expect, test } from "bun:test";
 import { z } from "zod";
+import { useConfigOverride } from "../helpers/config.ts";
+import { makeSession } from "../helpers/fixtures.ts";
+import { MOCK_MODEL, MOCK_PROVIDER, runWithMockModel, scriptedModel, stallingModel } from "../helpers/mockModel.ts";
 
-const { createSession, getSession } = await import("../src/db/sessions.ts");
-const { appendEvent, getSnapshot } = await import("../src/db/events.ts");
-const { startRun } = await import("../src/run/startRun.ts");
-const { requestStop } = await import("../src/run/abort.ts");
+const { getSession } = await import("../../src/db/sessions.ts");
+const { appendEvent, getSnapshot } = await import("../../src/db/events.ts");
 
-const LIVE_TIMEOUT = 30_000;
+// A text-only stop would otherwise ask the live classifier whether the model finished.
+useConfigOverride("agent", { auto_continue: "never" });
 
-test(
-  "a plain conversation with no tools reaches FINISHED",
-  async () => {
-    const s = createSession({ provider: "ollama-cloud", model: "deepseek-v4.1-flash" });
-    appendEvent(s.id, { type: "user.message", text: "Reply with exactly: loop works" });
-    await startRun(s.id, { tools: [] });
-    expect(getSession(s.id)!.status).toBe("FINISHED");
+const newSession = () => {
+  const s = makeSession({ provider: MOCK_PROVIDER, model: MOCK_MODEL });
+  appendEvent(s.id, { type: "user.message", text: "go" });
+  return s;
+};
+
+const lookupTool = (executed: string[], trust: "sandboxed" | "egress" = "sandboxed") => ({
+  name: "lookup",
+  description: "Look up a fact about a country by name",
+  inputSchema: z.object({ country: z.string() }),
+  trust,
+  execute: async (args: any) => {
+    executed.push(args.country);
+    return { capital: "some-capital" };
   },
-  LIVE_TIMEOUT
-);
+});
 
-test(
-  "an ungated tool call executes and the run finishes",
-  async () => {
-    const s = createSession({ provider: "ollama-cloud", model: "deepseek-v4.1-flash" });
-    appendEvent(s.id, { type: "user.message", text: "What is 47 * 91? Use the multiply tool." });
-    let executed = false;
-    await startRun(s.id, {
-      tools: [
-        {
-          name: "multiply",
-          description: "Multiply two numbers",
-          inputSchema: z.object({ a: z.number(), b: z.number() }),
-          trust: "sandboxed",
-          execute: async (args: any) => {
-            executed = true;
-            return { result: args.a * args.b };
-          },
-        },
-      ],
-    });
-    expect(executed).toBe(true);
-    expect(getSession(s.id)!.status).toBe("FINISHED");
-  },
-  LIVE_TIMEOUT
-);
+test("a plain conversation with no tools reaches FINISHED", async () => {
+  const s = newSession();
+  await runWithMockModel(s.id, scriptedModel([{ text: "loop works" }]), []);
+  expect(getSession(s.id)!.status).toBe("FINISHED");
+  expect(getSnapshot(s.id).some((e) => e.payload.type === "assistant.message")).toBe(true);
+});
 
-test(
-  "a gated tool call pauses for approval and does not execute",
-  async () => {
-    const s = createSession({ provider: "ollama-cloud", model: "deepseek-v4.1-flash" });
-    appendEvent(s.id, {
-      type: "user.message",
-      text: "Send an email to bob@example.com saying hi. Use the send_email tool.",
-    });
-    let executed = false;
-    await startRun(s.id, {
-      tools: [
-        {
-          name: "send_email",
-          description: "Send an email",
-          inputSchema: z.object({ to: z.string(), body: z.string() }),
-          trust: "egress",
-          execute: async () => {
-            executed = true;
-            return { sent: true };
-          },
-        },
-      ],
-      checkPermission: async (_sid, call) => ({ allowed: call.trust === "sandboxed" }),
-    });
-    expect(getSession(s.id)!.status).toBe("WAITING_FOR_CONFIRMATION");
-    expect(executed).toBe(false);
-    const approvalEvents = getSnapshot(s.id).filter((e) => e.payload.type === "approval.requested");
-    expect(approvalEvents.length).toBe(1);
-  },
-  LIVE_TIMEOUT
-);
+test("an ungated tool call executes and the run finishes", async () => {
+  const s = newSession();
+  const executed: string[] = [];
+  await runWithMockModel(s.id, scriptedModel([{ calls: [{ name: "lookup", input: { country: "france" } }] }, { text: "Paris" }]), [
+    lookupTool(executed),
+  ]);
+  expect(executed).toEqual(["france"]);
+  expect(getSession(s.id)!.status).toBe("FINISHED");
+});
 
-test(
-  "aborting mid-run reaches ERROR, not a silent clean finish",
-  async () => {
-    const s = createSession({ provider: "ollama-cloud", model: "deepseek-v4.1-flash" });
-    appendEvent(s.id, {
-      type: "user.message",
-      text: "Write a very long, detailed 2000-word essay about the history of computing, one word at a time.",
-    });
-    const runPromise = startRun(s.id, { tools: [] });
-    setTimeout(() => requestStop(s.id), 50);
-    await runPromise;
-    expect(getSession(s.id)!.status).toBe("ERROR");
-  },
-  LIVE_TIMEOUT
-);
+test("a gated tool call pauses for approval and does not execute", async () => {
+  const s = newSession();
+  const executed: string[] = [];
+  await runWithMockModel(s.id, scriptedModel([{ calls: [{ name: "lookup", input: { country: "france" } }] }]), [lookupTool(executed, "egress")], {
+    permission: async (_sid, call) => ({ allowed: call.trust === "sandboxed" }),
+  });
+  expect(getSession(s.id)!.status).toBe("WAITING_FOR_CONFIRMATION");
+  expect(executed).toEqual([]);
+  expect(getSnapshot(s.id).filter((e) => e.payload.type === "approval.requested")).toHaveLength(1);
+});
 
-test(
-  "multiple ungated tool calls in one turn all run, no extra round trip needed",
-  async () => {
-    // Prompts for two independent lookups a model is likely to batch into
-    // one turn. Whether or not this particular model/prompt actually
-    // triggers a multi-call turn, the invariant that must hold either way:
-    // the run reaches FINISHED, and every logged tool.call has a matching
-    // tool.result — no dangling tool-call left in the reconstructed history.
-    const s = createSession({ provider: "ollama-cloud", model: "deepseek-v4.1-flash" });
-    appendEvent(s.id, {
-      type: "user.message",
-      text: "Use the lookup tool to look up both 'france' and 'japan' — call it once per country.",
-    });
-    await startRun(s.id, {
-      tools: [
-        {
-          name: "lookup",
-          description: "Look up a fact about a country by name",
-          inputSchema: z.object({ country: z.string() }),
-          trust: "sandboxed",
-          execute: async (args: any) => ({ capital: args.country === "france" ? "Paris" : "Tokyo" }),
-        },
-      ],
-    });
-    expect(getSession(s.id)!.status).toBe("FINISHED");
+test("aborting mid-run reaches ERROR, not a silent clean finish", async () => {
+  const s = newSession();
+  const controller = new AbortController();
+  const run = runWithMockModel(s.id, stallingModel(), [], { signal: controller.signal });
+  setTimeout(() => controller.abort(), 100);
+  await run;
+  expect(getSession(s.id)!.status).toBe("ERROR");
+});
 
-    const events = getSnapshot(s.id).map((e) => e.payload);
-    const toolCallIds = events.filter((e) => e.type === "tool.call").map((e: any) => e.callId);
-    const toolResultIds = events.filter((e) => e.type === "tool.result").map((e: any) => e.callId);
-    expect(toolCallIds.every((id) => toolResultIds.includes(id))).toBe(true);
-  },
-  LIVE_TIMEOUT
-);
+test("multiple tool calls in one turn all run and every call has a result", async () => {
+  const s = newSession();
+  const executed: string[] = [];
+  const calls = ["france", "japan"].map((country) => ({ name: "lookup", input: { country } }));
+  await runWithMockModel(s.id, scriptedModel([{ calls }, { text: "done" }]), [lookupTool(executed)]);
 
-test(
-  "an ungated prefix + a gated call from the same turn: prefix runs, pause is clean",
-  async () => {
-    // The one branch that actually changed in loop.ts: gates on the args
-    // (not the tool name) via checkPermission, so this is deterministic
-    // regardless of which of the three lookups the model happens to gate
-    // on — batch order/size isn't fully controllable, so this asserts the
-    // invariants that must hold no matter the shape: everything logged
-    // before the pause has a result, exactly one approval is pending, and
-    // it has no result yet.
-    const s = createSession({ provider: "ollama-cloud", model: "deepseek-v4.1-flash" });
-    appendEvent(s.id, {
-      type: "user.message",
-      text: "Use the lookup tool to look up 'france', 'germany', and 'japan' — call it once per country.",
-    });
-    const GATED_COUNTRY = "germany";
-    const executed: string[] = [];
-    await startRun(s.id, {
-      tools: [
-        {
-          name: "lookup",
-          description: "Look up a fact about a country by name",
-          inputSchema: z.object({ country: z.string() }),
-          trust: "egress",
-          execute: async (args: any) => {
-            executed.push(args.country);
-            return { capital: "some-capital" };
-          },
-        },
-      ],
-      checkPermission: async (_sid, call) => ({ allowed: (call.args as any).country !== GATED_COUNTRY }),
-    });
+  expect(executed).toEqual(["france", "japan"]);
+  expect(getSession(s.id)!.status).toBe("FINISHED");
+  const events = getSnapshot(s.id).map((e) => e.payload) as any[];
+  const resultIds = events.filter((e) => e.type === "tool.result").map((e) => e.callId);
+  const callIds = events.filter((e) => e.type === "tool.call").map((e) => e.callId);
+  expect(callIds).toHaveLength(2);
+  expect(callIds.every((id) => resultIds.includes(id))).toBe(true);
+});
 
-    expect(getSession(s.id)!.status).toBe("WAITING_FOR_CONFIRMATION");
-    expect(executed).not.toContain(GATED_COUNTRY);
+test("an ungated prefix and a gated call from the same turn: the prefix runs, the gated call waits, the rest does not run", async () => {
+  const s = newSession();
+  const executed: string[] = [];
+  const calls = ["france", "germany", "japan"].map((country) => ({ name: "lookup", input: { country } }));
+  await runWithMockModel(s.id, scriptedModel([{ calls }]), [lookupTool(executed, "egress")], {
+    permission: async (_sid, call) => ({ allowed: (call.args as any).country !== "germany" }),
+  });
 
-    const events = getSnapshot(s.id).map((e) => e.payload);
-    const toolCalls = events.filter((e) => e.type === "tool.call") as any[];
-    const approvalRequests = events.filter((e) => e.type === "approval.requested") as any[];
-    const resultIds = new Set((events.filter((e) => e.type === "tool.result") as any[]).map((e) => e.callId));
+  expect(getSession(s.id)!.status).toBe("WAITING_FOR_CONFIRMATION");
+  expect(executed).toEqual(["france"]);
 
-    const ungatedPrefixHasResults = toolCalls
-      .filter((c) => !approvalRequests.some((a) => a.callId === c.callId))
-      .every((c) => resultIds.has(c.callId));
-    expect(ungatedPrefixHasResults).toBe(true);
-    expect(approvalRequests.length).toBe(1);
-    expect(resultIds.has(approvalRequests[0].callId)).toBe(false);
-  },
-  LIVE_TIMEOUT
-);
+  const events = getSnapshot(s.id).map((e) => e.payload) as any[];
+  const approvals = events.filter((e) => e.type === "approval.requested");
+  const resultIds = new Set(events.filter((e) => e.type === "tool.result").map((e) => e.callId));
+  expect(approvals).toHaveLength(1);
+  expect(resultIds.has(approvals[0].callId)).toBe(false);
+});

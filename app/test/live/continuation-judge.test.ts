@@ -3,7 +3,7 @@
 // failure (no classifier) resolves to "finished". Shared fixture (see app/test/setup.ts).
 import { expect, test } from "bun:test";
 
-const { judgeContinuation } = await import("../src/run/continuation.ts");
+const { judgeContinuation } = await import("../../src/run/continuation.ts");
 
 const LIVE_TIMEOUT = 30_000;
 const GOAL = "Get me the cheapest option for the 10 closest PO box locations near 54904.";

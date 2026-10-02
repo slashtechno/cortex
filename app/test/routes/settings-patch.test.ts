@@ -1,10 +1,10 @@
 import { afterAll, expect, test } from "bun:test";
 
-const { startRouteServer } = await import("../helpers/routeServer.ts");
+const { startAuthedServer } = await import("../helpers/routeServer.ts");
 
 const { deleteConfigOverrideKey } = await import("../../src/config/load.ts");
 
-const ctx = await startRouteServer("10.7.3.1");
+const ctx = await startAuthedServer();
 afterAll(async () => {
   ctx.stop();
   await deleteConfigOverrideKey("model", "reasoning_effort");

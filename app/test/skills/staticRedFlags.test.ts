@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { extractDeclaredHosts, scanForRedFlags } from "../src/skills/staticRedFlags.ts";
+import { extractDeclaredHosts, scanForRedFlags } from "../../src/skills/staticRedFlags.ts";
 
 describe("staticRedFlags", () => {
   test("flags node:fs import", () => {

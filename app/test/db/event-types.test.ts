@@ -1,9 +1,9 @@
 // Every event type has an explicit decision for each consumer. Adding a type to the shared union
 // without a row here fails to typecheck and fails the coverage test below.
 import { describe, expect, test } from "bun:test";
+import { makeSession } from "../helpers/fixtures.ts";
 import { EventPayload, type EventType } from "@cortex/shared";
 
-const { createSession } = await import("../../src/db/sessions.ts");
 const { appendEvent, deleteDeltaRange, getSnapshot, latestSeq } = await import("../../src/db/events.ts");
 const { searchChats } = await import("../../src/db/chatSearch.ts");
 const { buildMessages, CONTENT_EVENT_TYPES } = await import("../../src/run/messages.ts");
@@ -83,7 +83,7 @@ describe.each(unionTypes.map((t, i) => [t, `evmarker${i}zz`] as const))("%s", (t
   const decision = DECISIONS[type];
 
   function seed() {
-    const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4.1-flash" });
+    const session = makeSession();
     for (const payload of fixture(type, marker)) appendEvent(session.id, payload);
     return session;
   }

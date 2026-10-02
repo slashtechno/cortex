@@ -7,10 +7,10 @@ import { beforeAll, expect, test } from "bun:test";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
-const { proposeSkill } = await import("../src/skills/propose.ts");
-const { approveSkill } = await import("../src/skills/approve.ts");
-const { loadSkill, loadAllApprovedSkills } = await import("../src/skills/registry.ts");
-const { setVaultSecret } = await import("../src/vault/vault.ts");
+const { proposeSkill } = await import("../../src/skills/propose.ts");
+const { approveSkill } = await import("../../src/skills/approve.ts");
+const { loadSkill, loadAllApprovedSkills } = await import("../../src/skills/registry.ts");
+const { setVaultSecret } = await import("../../src/vault/vault.ts");
 
 const INDEX_TS = `
 import { z } from "zod";
@@ -79,7 +79,7 @@ test("getSecret() denies a secret the skill didn't declare in REQUIRES.secrets",
 });
 
 test("assertNotReservedSecretKey rejects exec_env: and mcp_oauth_state: prefixes", async () => {
-  const { assertNotReservedSecretKey } = await import("../src/skills/getSecret.ts");
+  const { assertNotReservedSecretKey } = await import("../../src/skills/getSecret.ts");
   expect(() => assertNotReservedSecretKey("exec_env:GITHUB_TOKEN")).toThrow(/reserved/);
   expect(() => assertNotReservedSecretKey("mcp_oauth_state:github")).toThrow(/reserved/);
   expect(() => assertNotReservedSecretKey("GITHUB_TOKEN")).not.toThrow();
@@ -112,7 +112,7 @@ test("loadAllApprovedSkills skips a tampered skill but still loads every other a
 });
 
 test("listSkills() flags a tampered approved skill as integrityOk: false instead of just 'approved'", async () => {
-  const { listSkills } = await import("../src/skills/list.ts");
+  const { listSkills } = await import("../../src/skills/list.ts");
   const entries = await listSkills();
   const testSkill = entries.find((s) => s.name === "test-skill")!;
   expect(testSkill.status).toBe("approved");
@@ -124,8 +124,8 @@ test("listSkills() flags a tampered approved skill as integrityOk: false instead
 // from inside the file-review panel). Here it's called directly, standing in for "the human
 // reviewed these exact tampered files and chose to trust them."
 test("repairSkillIntegrity re-approves the current (tampered) files and makes the skill load again", async () => {
-  const { repairSkillIntegrity } = await import("../src/skills/approve.ts");
-  const { listSkills } = await import("../src/skills/list.ts");
+  const { repairSkillIntegrity } = await import("../../src/skills/approve.ts");
+  const { listSkills } = await import("../../src/skills/list.ts");
 
   await repairSkillIntegrity("test-skill");
 
@@ -140,6 +140,6 @@ test("repairSkillIntegrity re-approves the current (tampered) files and makes th
 });
 
 test("repairSkillIntegrity refuses a skill that isn't approved", async () => {
-  const { repairSkillIntegrity } = await import("../src/skills/approve.ts");
+  const { repairSkillIntegrity } = await import("../../src/skills/approve.ts");
   await expect(repairSkillIntegrity("no-such-skill")).rejects.toThrow(/not approved/);
 });

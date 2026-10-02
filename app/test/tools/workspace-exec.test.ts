@@ -1,18 +1,11 @@
 // workspace_exec keeps the output it already received when a command times out, and bounds what it buffers.
-import { afterAll, expect, mock, test } from "bun:test";
+import { expect, test } from "bun:test";
+import { mockSrcModule } from "../helpers/mockModule.ts";
 
-const realClient = await import("../../src/execRpc/client.ts");
-// mock.restore() does not undo mock.module, so the real exports are re-registered afterwards.
-const originalClient = { ...realClient };
 let script: (signal: AbortSignal | undefined) => AsyncGenerator<unknown>;
-mock.module("../../src/execRpc/client.ts", () => ({
-  ...realClient,
+await mockSrcModule("execRpc/client.ts", () => ({
   runInExec: (_sessionId: string, _cmd: string[], opts: { signal?: AbortSignal }) => script(opts.signal),
-}));
-afterAll(() => {
-  mock.module("../../src/execRpc/client.ts", () => originalClient);
-  mock.restore();
-});
+}) as any);
 
 const { workspaceTools, BoundedText } = await import("../../src/tools/workspace.ts");
 const { runWithSession } = await import("../../src/run/context.ts");

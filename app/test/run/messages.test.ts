@@ -1,16 +1,11 @@
-// Context-window-based history checking (run/messages.ts's checkHistoryFitsBudget) — replaced
-// silent head-trimming after the user asked for a clear failure ("run Compact") instead of
-// quietly dropping old messages. This pins: the null-budget "can't judge, don't block" path,
-// the over-budget hard-stop, and the orphan-repair invariant that both compaction and the old
-// trim logic relied on (a dangling tool-result never survives a cut; a genuinely pending
-// tool-call — no result anywhere in the log — always does).
+// Over-budget history fails with HistoryExceedsContextError, and buildMessages repairs or reorders events that would break the model API.
 import { expect, test } from "bun:test";
 import type { ModelMessage, ToolCallPart, ToolResultPart } from "ai";
 
-const { repairOrphanedToolResults, buildMessages } = await import("../src/run/messages.ts");
-const { checkHistoryFitsBudget, HistoryExceedsContextError } = await import("../src/run/tokenBudget.ts");
-const { createSession } = await import("../src/db/sessions.ts");
-const { appendEvent } = await import("../src/db/events.ts");
+const { repairOrphanedToolResults, buildMessages } = await import("../../src/run/messages.ts");
+const { checkHistoryFitsBudget, HistoryExceedsContextError } = await import("../../src/run/tokenBudget.ts");
+const { createSession } = await import("../../src/db/sessions.ts");
+const { appendEvent } = await import("../../src/db/events.ts");
 
 function userMsg(text: string): ModelMessage {
   return { role: "user", content: text };
@@ -68,13 +63,7 @@ test("a genuinely pending tool-call (no result anywhere) is never dropped by rep
 });
 
 test("a steering message that lands mid-tool-call in the event log is reordered after the tool result, not left dangling between them", async () => {
-  // Reproduces the exact seq order seen in a crashed session: tool.call is
-  // appended, then a user.message races in (sent while the tool was still
-  // executing / awaiting approval), then the tool.result finally lands.
-  // Replayed verbatim that puts a "user" message between an open tool-call
-  // and its result — AI SDK's convertToLanguageModelPrompt hard-rejects
-  // that shape with AI_MissingToolResultsError regardless of the result
-  // showing up later in the array.
+  // Replayed verbatim, the user message would sit between an open tool-call and its result, which the AI SDK rejects.
   const s = createSession({ provider: "unconfigured-test-provider", model: "test-model" });
   appendEvent(s.id, { type: "user.message", text: "do something" });
   appendEvent(s.id, { type: "tool.call", callId: "call-1", toolName: "tool_a", args: {}, trust: "sandboxed" });
@@ -92,11 +81,8 @@ test("a steering message that lands mid-tool-call in the event log is reordered 
   );
   const steeringIndex = messages.findIndex((m) => m.role === "user" && m.content === "steering message sent mid tool-call");
 
-  // The tool-call must be immediately followed by its own tool-result — no
-  // other message (user or otherwise) may sit between them.
   expect(roles[toolCallIndex + 1]).toBe("tool");
   expect(toolResultIndex).toBe(toolCallIndex + 1);
-  // The steering message survives, just deferred to after the pair resolves.
   expect(steeringIndex).toBeGreaterThan(toolResultIndex);
 });
 

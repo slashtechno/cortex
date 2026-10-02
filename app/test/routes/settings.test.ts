@@ -1,37 +1,14 @@
-// Previously file-only knobs: session TTL, retention days,
-// model timeout, and retry counts. This confirms PATCH /config actually writes and re-reads
-// them, following admin-routes.test.ts's real-in-process-server pattern.
-import { afterAll, beforeAll, expect, test } from "bun:test";
+// PATCH /config writes and re-reads the session TTL, retention, model timeout, retry and identity settings.
+import { afterAll, expect, test } from "bun:test";
+import { startAuthedServer } from "../helpers/routeServer.ts";
 
-const { default: app } = await import("../src/index.ts");
-const { deleteConfigOverrideKey } = await import("../src/config/load.ts");
+const { deleteConfigOverrideKey } = await import("../../src/config/load.ts");
 
-const server = Bun.serve({ port: 0, fetch: app.fetch, idleTimeout: 0 });
-const base = `http://localhost:${server.port}`;
-
-function extractCookie(res: Response, name: string): string | undefined {
-  const raw = res.headers.getSetCookie?.() ?? [res.headers.get("set-cookie") ?? ""];
-  for (const c of raw) if (c.startsWith(`${name}=`)) return c.split(";")[0];
-  return undefined;
-}
-
-let cookie: string;
-
-beforeAll(async () => {
-  const login = await fetch(`${base}/api/auth/login`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "X-Forwarded-For": "10.0.0.3" },
-    body: JSON.stringify({ password: "testpass123" }),
-  });
-  cookie = extractCookie(login, "cortex_session")!;
-  expect(cookie).toBeTruthy();
-});
+const ctx = await startAuthedServer();
+const { authedFetch } = ctx;
 
 afterAll(async () => {
-  // These are scalar (not keyed-by-id) config sections shared by every other test file in the
-  // same run — unlike providers/mcp_servers tests, which each use a uniquely-namespaced key and
-  // so never need to clean up, a scalar override here would otherwise leak into whatever test
-  // file happens to run after this one.
+  // Scalar overrides would otherwise leak into every later file.
   await Promise.all([
     deleteConfigOverrideKey("auth", "session_ttl_minutes"),
     deleteConfigOverrideKey("sessions", "retention_days"),
@@ -42,12 +19,8 @@ afterAll(async () => {
     deleteConfigOverrideKey("identity", "name"),
     deleteConfigOverrideKey("identity", "timezone"),
   ]);
-  server.stop(true);
+  ctx.stop();
 });
-
-function authedFetch(path: string, init: RequestInit = {}) {
-  return fetch(`${base}${path}`, { ...init, headers: { ...init.headers, Cookie: cookie } });
-}
 
 test("PATCH /config writes and reads back auth, sessions, model, and agent retry settings", async () => {
   const patched = await (

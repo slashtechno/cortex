@@ -1,7 +1,4 @@
-// Builds a legacy (pre-rewrite, main-branch-shaped) database by hand — the old schema's final
-// shape after every migration that ever landed on main (mode/enabled->status, no job_id) — then
-// runs the importer against it and asserts the new-shaped result. Not a live-model test: this is
-// pure data transformation, no run/loop.ts involvement.
+// importLegacyDataDir against a hand-built database in the old schema (mode column, no job_id).
 import { expect, test } from "bun:test";
 import { Database } from "bun:sqlite";
 import { mkdtempSync } from "node:fs";
@@ -9,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 
-const { importLegacyDataDir, commitLegacyImport } = await import("../src/db/import-legacy.ts");
+const { importLegacyDataDir, commitLegacyImport } = await import("../../src/db/import-legacy.ts");
 
 function createLegacyDb(path: string) {
   const db = new Database(path, { create: true });
@@ -63,7 +60,7 @@ test("importLegacyDataDir transforms old-shaped jobs/sessions/events into the ne
        VALUES (?, 'default', 'job-a', 'FINISHED', 'basic', 'ollama-cloud', 'deepseek-v4.1-flash', 'scheduled', ?, ?)`
     )
     .run(matchedSessionId, now, now);
-  // Simulates a run_once job that already fired and self-deleted — no matching jobs row exists.
+  // A run_once job that already fired and deleted itself: no matching jobs row.
   legacy
     .query(
       `INSERT INTO sessions (id, user, title, status, mode, provider, model, trigger, created_at, updated_at)
@@ -83,9 +80,7 @@ test("importLegacyDataDir transforms old-shaped jobs/sessions/events into the ne
   legacy
     .query(`INSERT INTO events VALUES (?, 3, 'assistant.message', ?, ?)`)
     .run(matchedSessionId, JSON.stringify({ type: "assistant.message", text: "done" }), now);
-  // A pre-existing gap confirmed against the real live DB: event rows whose session_id has no
-  // matching sessions row at all (from some past cleanup path, not something the importer should
-  // ever crash on). "orphan-session" here was never inserted into sessions above.
+  // Event rows with no matching sessions row must be dropped, not crash the importer.
   legacy
     .query(`INSERT INTO events VALUES ('orphan-session', 1, 'user.message', ?, ?)`)
     .run(JSON.stringify({ type: "user.message", text: "orphaned" }), now);
@@ -130,7 +125,6 @@ test("importLegacyDataDir transforms old-shaped jobs/sessions/events into the ne
     .all("needle");
   expect(ftsHit.some((r) => r.session_id === chatSessionId)).toBe(true);
 
-  // The pre-import original is preserved, not silently discarded.
   expect(Bun.file(join(dataDir, "cortex.db.pre-import.bak")).size).toBeGreaterThan(0);
 
   newDb.close();

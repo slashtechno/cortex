@@ -1,6 +1,6 @@
 // Pure: browser/snapshotCompact.ts — browser_read's wrapper-node removal.
 import { expect, test } from "bun:test";
-import { compactSnapshot } from "../src/browser/snapshotCompact.ts";
+import { compactSnapshot } from "../../src/browser/snapshotCompact.ts";
 
 test("bare generic wrappers are removed and children re-indented", () => {
   const input = [

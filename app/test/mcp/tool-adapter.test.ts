@@ -1,9 +1,8 @@
-// Unit test (no network) for toolAdapter.ts's namePrefix option — see
-// mcp-github-device.test.ts for the full "prefixToolNames" config/registry story.
+// mcpToolsToToolDefs: name prefixing, per-tool enable and trust overrides.
 import { expect, test } from "bun:test";
 import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
 
-const { mcpToolsToToolDefs } = await import("../src/mcp/toolAdapter.ts");
+const { mcpToolsToToolDefs } = await import("../../src/mcp/toolAdapter.ts");
 
 const FAKE_TOOLS = [{ name: "search_issues", description: "Search issues", inputSchema: { type: "object" } }];
 
@@ -34,10 +33,6 @@ test("perTool: a disabled tool is filtered out entirely, keyed on the server's b
 });
 
 test("perTool: an enabled: false override still applies under a namePrefix — keyed on the bare name, not the exposed one", () => {
-  // The whole reason perTool is keyed on t.name (bare) rather than the exposed name: an override
-  // stored under "search_issues" must still match this tool even when namePrefix turns its
-  // exposed name into "github_search_issues" — matching on the exposed name here would silently
-  // stop working the moment prefixToolNames flips on.
   const tools = mcpToolsToToolDefs({} as Client, FAKE_TOOLS, {
     namePrefix: "github",
     perTool: { search_issues: { enabled: false } },

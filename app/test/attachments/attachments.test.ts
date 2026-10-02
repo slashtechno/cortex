@@ -1,22 +1,15 @@
-// Unit coverage for the vision-capability heuristic and attachment content-
-// block building (models/discovery.ts, attachments/attachments.ts), plus
-// the upload/list/remove/send routes end to end against a real in-process
-// server. No PDF case here — pdftotext runs in `exec`, which isn't up during
-// `bun test`; app/src/attachments/pdf.ts is exercised manually against the
-// live stack instead. Shared DB/auth/vault fixture (see app/test/setup.ts).
-import { afterAll, beforeAll, expect, test } from "bun:test";
+// Vision detection, attachment content blocks, and the upload/list/remove/send routes over real HTTP.
+// PDF extraction runs in `exec` and is not covered here.
+import { afterAll, expect, test } from "bun:test";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { startAuthedServer } from "../helpers/routeServer.ts";
 
-const { supportsVision } = await import("../src/models/discovery.ts");
-const { classify, safeFilename, buildMessageContent } = await import("../src/attachments/attachments.ts");
-const { default: app } = await import("../src/index.ts");
+const { supportsVision } = await import("../../src/models/discovery.ts");
+const { classify, safeFilename, buildMessageContent } = await import("../../src/attachments/attachments.ts");
 
 test("supportsVision is honestly false, not guessed, when a provider has no detectable capabilities", async () => {
-  // "nonexistent-provider" has no [providers.*] entry, so discovery.ts's
-  // getModelCapabilities can't even attempt a probe. No prefix-list
-  // fallback here on purpose — a static "known vision models" list goes
-  // stale the moment a new model ships, so undetected means "no", not "guess."
+  // An unconfigured provider cannot be probed; undetected means "no", not a guess.
   expect(await supportsVision("nonexistent-provider", "gpt-4o")).toBe(false);
   expect(await supportsVision("nonexistent-provider", "deepseek-v4.1-flash")).toBe(false);
 });
@@ -89,35 +82,15 @@ test("buildMessageContent: text file is inlined with a [Contents of ...] header"
   expect(blocks[0].text).toContain("# hello world");
 });
 
-const server = Bun.serve({ port: 0, fetch: app.fetch, idleTimeout: 0 });
-const base = `http://localhost:${server.port}`;
-const IP = "10.0.0.4";
-let cookie: string;
-
-beforeAll(async () => {
-  const login = await fetch(`${base}/api/auth/login`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "X-Forwarded-For": IP },
-    body: JSON.stringify({ password: "testpass123" }),
-  });
-  const raw = login.headers.getSetCookie?.() ?? [login.headers.get("set-cookie") ?? ""];
-  cookie = raw.find((c) => c.startsWith("cortex_session="))!.split(";")[0]!;
-  expect(cookie).toBeTruthy();
-});
-
-afterAll(() => {
-  server.stop(true);
-});
-
-function authedFetch(path: string, init: RequestInit = {}) {
-  return fetch(`${base}${path}`, { ...init, headers: { ...init.headers, Cookie: cookie } });
-}
+const ctx = await startAuthedServer();
+const { authedFetch } = ctx;
+afterAll(() => ctx.stop());
 
 test("upload, list, remove, and send with an attachment end to end", async () => {
   const sessionRes = await authedFetch("/api/sessions", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ mode: "basic" }),
+    body: JSON.stringify({}),
   });
   const session = await sessionRes.json();
 
@@ -193,7 +166,7 @@ test("attachment-only send (no text) is accepted; truly empty send is rejected",
   const sessionRes = await authedFetch("/api/sessions", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ mode: "basic" }),
+    body: JSON.stringify({}),
   });
   const session = await sessionRes.json();
 
@@ -220,7 +193,7 @@ test("image upload is rejected server-side for a non-vision session model", asyn
   const sessionRes = await authedFetch("/api/sessions", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ mode: "basic", model: "gpt-oss:20b" }),
+    body: JSON.stringify({ model: "gpt-oss:20b" }),
   });
   const session = await sessionRes.json();
 

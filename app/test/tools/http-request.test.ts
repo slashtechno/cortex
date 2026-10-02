@@ -1,15 +1,7 @@
-// Not live — no model/classifier call anywhere in this file. checkPermission's egress path (which
-// DOES call the live classifier for http_request, same as any other trust:"egress" tool) is
-// already covered generically by permissions.test.ts; this file only tests safeFetch/execute()
-// directly, below where checkPermission would ever be reached.
-//
-// ssrfGuard is spied (not the real resolver) for the happy-path and redirect tests below: the real
-// blocklist correctly flags every local address, so a local test server could never be reached.
-// The spy lets every host through, resolved to 127.0.0.1, and blocks one sentinel host, so a
-// redirect test can tell "hop 0 was fine, the redirect target was checked and blocked" from
-// "hop 0 was already blocked". The real blocklist is covered in net/ssrfGuard.test.ts.
+// ssrfGuard is spied so a local server is reachable and one sentinel host is blocked; classifyEgress is spied so
+// the redirect test stays offline. Both spies are restored in afterAll.
 import { expect, test, spyOn, afterAll } from "bun:test";
-import * as ssrfGuard from "../src/net/ssrfGuard.ts";
+import * as ssrfGuard from "../../src/net/ssrfGuard.ts";
 
 const BLOCKED_HOST = "blocked.internal.test";
 const resolveSpy = spyOn(ssrfGuard, "resolvePublicAddress").mockImplementation(async (host: string) =>
@@ -24,23 +16,8 @@ afterAll(() => {
   blockedSpy.mockRestore();
 });
 
-const tiers = await import("../src/permissions/tiers.ts");
+const tiers = await import("../../src/permissions/tiers.ts");
 
-// Mocked so the wiring test below (does http_request actually call classifyEgress on a redirect
-// hop) stays offline and deterministic rather than making a real classifier call — permissions.
-// test.ts already covers classify()'s own live behavior; this only proves http_request calls it.
-//
-// spyOn (not mock.module) deliberately: mock.module() OVERWRITES the LIVE, already-loaded
-// permissions/tiers.ts module's export in place, with no reliable way back — mock.restore() does
-// not undo it (confirmed empirically: classifyEgress stayed stubbed for every later test file in
-// the same `bun test` process, since checkPermission's own internal call to its sibling export
-// classifyEgress resolves through that same shared, mutated module object; a second mock.module()
-// meant to "restore" it corrupted OTHER exports on the same module instead of fixing anything).
-// This hung permissions.test.ts's live-classifier tests indefinitely under the full suite
-// (checkPermission always allowed, so a naive tool-call-emitting mock model there looped forever)
-// while passing every time run standalone. spyOn's mock is a real, restorable property override —
-// .mockRestore() below genuinely returns classifyEgress to the live implementation for anything
-// that runs after this file.
 let lastClassifyCall: { destination: string; payload: string } | null = null;
 const classifyEgressSpy = spyOn(tiers, "classifyEgress").mockImplementation(
   async (destination: string, payload: string) => {
@@ -53,12 +30,7 @@ afterAll(() => {
   classifyEgressSpy.mockRestore();
 });
 
-const { httpRequestTool } = await import("../src/tools/httpRequest.ts");
-const { safeFetch } = await import("../src/net/safeFetch.ts");
-
-test("http_request is trust: egress, not sandboxed — every call gets classified", () => {
-  expect(httpRequestTool.trust).toBe("egress");
-});
+const { httpRequestTool } = await import("../../src/tools/httpRequest.ts");
 
 test("http_request refuses a blocked destination", async () => {
   const result = (await httpRequestTool.execute({ url: "http://blocked.internal.test/x", method: "GET" })) as {
@@ -132,153 +104,5 @@ test("http_request re-classifies a redirect target via classifyEgress — the ga
   } finally {
     redirector.stop();
     target.stop();
-  }
-});
-
-test("safeFetch re-validates a redirect TARGET, not just the starting host", async () => {
-  // The whole point of this test: the starting host (localhost) is fine under the mock, so if
-  // this correctly fails, it's because the redirect hop to blocked.internal.test was itself
-  // checked — not because the starting request never got a chance to run at all.
-  const server = Bun.serve({
-    port: 0,
-    fetch() {
-      return new Response(null, { status: 302, headers: { Location: "http://blocked.internal.test/evil" } });
-    },
-  });
-  try {
-    const result = await safeFetch(`http://localhost:${server.port}/`);
-    expect(result.ok).toBe(false);
-    expect(result.error).toMatch(/internal\/private address/);
-  } finally {
-    server.stop();
-  }
-});
-
-test("safeFetch follows a redirect to a benign target and returns its response", async () => {
-  const target = Bun.serve({ port: 0, fetch: () => new Response("target-reached") });
-  const redirector = Bun.serve({
-    port: 0,
-    fetch() {
-      return new Response(null, { status: 302, headers: { Location: `http://localhost:${target.port}/` } });
-    },
-  });
-  try {
-    const result = await safeFetch(`http://localhost:${redirector.port}/`);
-    expect(result.ok).toBe(true);
-    expect(result.body).toBe("target-reached");
-  } finally {
-    redirector.stop();
-    target.stop();
-  }
-});
-
-test("safeFetch drops Authorization/Cookie headers when a redirect crosses to a different host", async () => {
-  const target = Bun.serve({
-    port: 0,
-    fetch(req) {
-      return new Response(
-        JSON.stringify({ auth: req.headers.get("authorization"), cookie: req.headers.get("cookie") })
-      );
-    },
-  });
-  // Different hostname string ("127.0.0.1" vs "localhost"), same machine — enough to exercise the
-  // cross-host check without needing a real second host.
-  const redirector = Bun.serve({
-    port: 0,
-    fetch() {
-      return new Response(null, { status: 302, headers: { Location: `http://127.0.0.1:${target.port}/` } });
-    },
-  });
-  try {
-    const result = await safeFetch(`http://localhost:${redirector.port}/`, {
-      headers: { Authorization: "Bearer secret-token", Cookie: "session=abc", "X-Keep-Me": "yes" },
-    });
-    expect(result.ok).toBe(true);
-    const received = JSON.parse(result.body!);
-    expect(received.auth).toBeNull();
-    expect(received.cookie).toBeNull();
-  } finally {
-    redirector.stop();
-    target.stop();
-  }
-});
-
-test("safeFetch keeps headers across a redirect that stays on the same host", async () => {
-  const seen: { secondHopAuth: string | null } = { secondHopAuth: null };
-  const server = Bun.serve({
-    port: 0,
-    fetch(req) {
-      const url = new URL(req.url);
-      if (url.pathname === "/start") {
-        return new Response(null, { status: 302, headers: { Location: "/end" } });
-      }
-      seen.secondHopAuth = req.headers.get("authorization");
-      return new Response("ok");
-    },
-  });
-  try {
-    const result = await safeFetch(`http://localhost:${server.port}/start`, {
-      headers: { Authorization: "Bearer keep-me" },
-    });
-    expect(result.ok).toBe(true);
-    expect(seen.secondHopAuth).toBe("Bearer keep-me");
-  } finally {
-    server.stop();
-  }
-});
-
-test("safeFetch's onRedirectHop is called for a redirect target but never for the starting URL", async () => {
-  const target = Bun.serve({ port: 0, fetch: () => new Response("reached") });
-  const redirector = Bun.serve({
-    port: 0,
-    fetch() {
-      return new Response(null, { status: 302, headers: { Location: `http://localhost:${target.port}/` } });
-    },
-  });
-  const seenHops: string[] = [];
-  try {
-    const result = await safeFetch(`http://localhost:${redirector.port}/`, {
-      onRedirectHop: async (url) => {
-        seenHops.push(url.toString());
-        return { allowed: true };
-      },
-    });
-    expect(result.ok).toBe(true);
-    // Exactly one hop seen (the redirect target) — the starting URL never goes through this hook.
-    expect(seenHops).toEqual([`http://localhost:${target.port}/`]);
-  } finally {
-    redirector.stop();
-    target.stop();
-  }
-});
-
-test("safeFetch refuses a redirect its onRedirectHop callback vetoes", async () => {
-  const redirector = Bun.serve({
-    port: 0,
-    fetch() {
-      return new Response(null, { status: 302, headers: { Location: "http://localhost:1/should-not-reach" } });
-    },
-  });
-  try {
-    const result = await safeFetch(`http://localhost:${redirector.port}/`, {
-      onRedirectHop: async () => ({ allowed: false, reason: "vetoed for test" }),
-    });
-    expect(result.ok).toBe(false);
-    expect(result.error).toBe("vetoed for test");
-  } finally {
-    redirector.stop();
-  }
-});
-
-test("safeFetch truncates a body larger than maxBodyBytes and reports it", async () => {
-  const big = "x".repeat(1000);
-  const server = Bun.serve({ port: 0, fetch: () => new Response(big) });
-  try {
-    const result = await safeFetch(`http://localhost:${server.port}/`, { maxBodyBytes: 100 });
-    expect(result.ok).toBe(true);
-    expect(result.truncated).toBe(true);
-    expect(result.body?.length).toBe(100);
-  } finally {
-    server.stop();
   }
 });

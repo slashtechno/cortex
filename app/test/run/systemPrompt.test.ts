@@ -3,9 +3,9 @@
 // the rest of app/test/*.
 import { afterAll, beforeEach, expect, test } from "bun:test";
 
-const { buildSystemPrompt } = await import("../src/run/systemPrompt.ts");
-const { updateConfigOverride, deleteConfigOverrideKey } = await import("../src/config/load.ts");
-const { writeMemory } = await import("../src/memory/memory.ts");
+const { buildSystemPrompt } = await import("../../src/run/systemPrompt.ts");
+const { updateConfigOverride, deleteConfigOverrideKey } = await import("../../src/config/load.ts");
+const { writeMemory } = await import("../../src/memory/memory.ts");
 
 afterAll(async () => {
   await Promise.all([

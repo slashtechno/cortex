@@ -1,10 +1,10 @@
 import { afterAll, expect, test } from "bun:test";
 
-const { startRouteServer } = await import("../helpers/routeServer.ts");
+const { startAuthedServer } = await import("../helpers/routeServer.ts");
 const { createSession, setStatus } = await import("../../src/db/sessions.ts");
 const { writeSessionFile } = await import("../../src/sessionData/store.ts");
 
-const ctx = await startRouteServer("10.7.2.1");
+const ctx = await startAuthedServer();
 afterAll(() => ctx.stop());
 
 test("pending-upload routes 404 for an unknown session", async () => {
