@@ -63,9 +63,11 @@ export const sessionFilesRoutes = new Hono()
       const headers: Record<string, string> = {
         "Content-Type": mimeTypeFor(filename, kind),
         "X-Content-Type-Options": "nosniff",
+        // Uploaded content never runs script against the app origin, even if a browser renders it.
+        "Content-Security-Policy": "sandbox",
       };
       if (kind !== "image") {
-        headers["Content-Disposition"] = `attachment; filename="${filename.replace(/"/g, "")}"`;
+        headers["Content-Disposition"] = `attachment; filename="${filename.replace(/["\r\n]/g, "")}"`;
       }
       return new Response(bytes, { headers });
     } catch {
