@@ -1,98 +1,27 @@
 # Extending Cortex
 
-Skills are how Cortex grows new abilities at runtime. The agent proposes one, you approve it on `/skills`, it's live on the very next message.
+A skill adds tools at runtime. The agent proposes one with `propose_skill`, a human approves it on `/skills`, and its tools are available on the next message.
 
-## Anatomy
-
-A skill is a directory (not a single file — so a skill with real logic isn't forced into one file).
-
-| File | Required? | Purpose |
+| Piece | Where | Notes |
 |---|---|---|
-| `index.ts` | Required | Exports `TOOLS` (and `REQUIRES.secrets`/`REQUIRES.optionalSecrets` if it needs vault access, `REQUIRES.hosts` to declare which hosts it talks to) |
-| `SKILL.md` | Optional | Usage notes for the agent — see below |
+| Proposed skills | `data/skills-proposed/<name>/` | Awaiting review. Nothing in here runs. |
+| Approved skills | `data/skills/<name>/` | Hash-checked on every load. |
+| Built-in examples | `app/builtin-skills/deliver_email_to_self/`, `app/builtin-skills/ics_calendar/` | Staged as pending proposals at first boot. A human still approves each. |
+| Code | `app/src/skills/` | Propose, approve, load, `getSecret`. |
 
-Supporting `.ts` modules can sit alongside `index.ts` freely — `index.ts` just needs to export `TOOLS`.
+## Layout
 
-## `index.ts`
+A skill is a directory. Name: letters, digits, `_` and `-`, starting with a letter or digit, at most 64 characters.
 
-```ts
-import { z } from "zod";
+| File | Required | Purpose |
+|---|---|---|
+| `index.ts` | yes | Exports `TOOLS`, and `REQUIRES` if the skill needs secrets or declares hosts. |
+| `SKILL.md` | no | Usage notes the agent reads on demand. |
+| other `.ts` files | no | Imported from `index.ts`. Split a large skill the way `deliver_email_to_self` does (`imap.ts`, `render.ts`, `message.ts`). |
 
-export const REQUIRES = { secrets: ["MY_API_KEY"] };
+`propose_skill` takes the whole file set as `{ "relative/path": "content" }` and must include `index.ts`. Proposing an existing name replaces every file and sends the skill back for approval, so call `read_skill_files` first and resend the files you want to keep.
 
-export const TOOLS = [
-  {
-    name: "my_tool",
-    description: "One-liner for the agent's tool list. Args: arg (string): meaning.",
-    inputSchema: z.object({ arg: z.string() }),
-    trust: "sandboxed", // "sandboxed" = effects stay inside this session's own sandbox, never gated; "egress" = crosses the sandbox's network boundary, classified per call
-    execute: async ({ arg }) => {
-      // ...
-    },
-  },
-];
-```
-
-`name`, `description`, `inputSchema`, `trust`, `execute` are all required on every tool — `trust` isn't optional, it must be explicitly `"sandboxed"` or `"egress"`.
-
-`"sandboxed"` means the tool's effects stay inside the session's own disposable sandbox (or app-local, session-scoped storage) — not "doesn't happen to touch the network." A tool that fetches weather for a city or reads the user's own calendar feed is `"sandboxed"` even though both call out to an external URL: nothing changes as a result, and no data leaves toward anywhere but back into the agent's context. A tool that delivers an email or posts data somewhere crosses the sandbox's network boundary with a real-world effect and is `"egress"` — classified on destination+payload before it runs, even if the destination is the user's own inbox.
-
-Fetch secrets at call time, never at module load. The `../../../` import path assumes this skill's `index.ts` sits at the same depth under the repo root as the real install (`data/skills/<name>/index.ts`, which Dockerfile.app's `CORTEX_SKILLS_ACTIVE_DIR` always points at) — a skill loaded from anywhere else at a different depth (a scratch copy for manual testing, say) will fail to resolve this import with a plain "Cannot find module" error. That's expected, not a bug to work around; keep skill directories under this repo's own tree at the standard depth.
-
-```ts
-import { getSecret } from "../../../app/src/skills/getSecret.ts";
-
-async function myTool({ arg }) {
-  const key = await getSecret("MY_API_KEY");
-  // ...
-}
-```
-
-`REQUIRES.secrets` are required: `getSecret()` throws if the name isn't set in the vault, so use it for a secret the skill can't function without. `REQUIRES.optionalSecrets` are optional: read them with `getOptionalSecret()`, which returns `undefined` instead of throwing when unset, for a secret the skill should degrade gracefully without:
-
-```ts
-import { getSecret, getOptionalSecret } from "../../../app/src/skills/getSecret.ts";
-
-export const REQUIRES = { secrets: ["MY_API_KEY"], optionalSecrets: ["MY_OPTIONAL_KEY"] };
-
-async function myTool({ arg }) {
-  const key = await getSecret("MY_API_KEY"); // throws if unset
-  const extra = await getOptionalSecret("MY_OPTIONAL_KEY"); // undefined if unset
-  if (extra) {
-    // enable the optional behavior
-  }
-  // ...
-}
-```
-
-Both functions only return a value for names listed in this skill's own `REQUIRES.secrets`/`REQUIRES.optionalSecrets` — an undeclared name is denied even if it exists in the vault, and calling `getSecret()` on a name declared only in `optionalSecrets` is also denied (use `getOptionalSecret()` for it instead). Neither function is callable from the model directly — only from already-loaded, approved skill code. The `/skills` page shows required and optional secrets separately, so a human reviewer can tell at a glance which ones actually block the skill from working. Every successful resolution also appends a `secret.used` audit event (name, skill, timestamp), visible on the Vault page under that key.
-
-`REQUIRES.hosts` declares which hosts this skill's code talks to — `REQUIRES = { secrets: ["MY_API_KEY"], hosts: ["api.example.com"] }`. This is a claim by you, the skill's author, shown on the review card next to the declared secrets; nothing in the runtime checks or restricts against it. The review card also statically scans your source for `fs`/`net`/`child_process` imports, `eval`/`new Function`, and literal URLs whose host isn't in this list — a best-effort heuristic, not a guarantee.
-
-## `SKILL.md`
-
-Optional. Add one when a tool's `description` alone won't cover what the agent needs to use it well — a skill whose tool descriptions are already self-sufficient doesn't need one.
-
-Progressive disclosure, same as Anthropic's Agent Skills convention: a tool's own `description` (always sent with every run) is the cheap "discovery" layer, and `SKILL.md` is the "activation" layer — the agent fetches it on demand, via the built-in `read_skill_notes` tool, only when a tool's description alone isn't enough. When a skill has a `SKILL.md`, `loadSkill()` appends a pointer to `read_skill_notes` onto each of its tools' descriptions automatically, so you don't need to write that pointer yourself. It's also shown to the human reviewer on `/skills`.
-
-This is separate from, and complementary to, `run/systemPrompt.ts`'s system prompt (see AGENTS.md's gotcha on it): that one is small, global, and the same on every run regardless of which skills are loaded — identity, the user, trust tiers, Memory, connected services. `SKILL.md` stays per-skill and unprompted-by-default, fetched only when a specific skill's tool descriptions alone don't cover what the agent needs. Neither one is "the" way context reaches the model; they cover different scopes.
-
-```markdown
-# My Skill
-
-Use this when [trigger]. Explain any nuance the tool descriptions alone don't cover.
-```
-
-## Skills vs. MCP servers
-
-These are two separate extension mechanisms — don't blur them. A **skill** is locally-authored TypeScript that goes through propose → review → hash-pinned approve (`app/src/skills/`); it's for logic that lives in this repo. An **MCP server** is a remote connector configured through the registry (`app/src/mcp/registry.ts`, `oauth.ts`, `config.toml` + Vault, the `/mcp` UI) — `mcpToolsToToolDefs` already turns its tools into `ToolDef`s natively, with OAuth (including PKCE + dynamic client registration, for servers that support it) or a static Vault-secret header as the two auth modes. A skill that just wraps `connectMcpServer` for some remote server is not a supported pattern — it duplicates what the registry does, gets a weaker trust model (one fixed tier for every tool the server exposes, versus MCP's own per-server gating), and gives the skill-review flow a whole new mixed-trust case ("is this proposal really just local code, or does it reach out to a third party?") that it wasn't designed to catch.
-
-## Complete example — tool-only
-
-```
-hello_skill/
-└── index.ts
-```
+## Tools
 
 ```ts
 import { z } from "zod";
@@ -103,24 +32,78 @@ export const TOOLS = [
     description: "Greet someone. Args: name (string).",
     inputSchema: z.object({ name: z.string() }),
     trust: "sandboxed",
-    execute: async ({ name }) => `Hello, ${name}!`,
+    execute: async ({ name }: { name: string }) => `Hello, ${name}!`,
   },
 ];
 ```
 
-## Complete example — guidance + secret
+All five fields are required. `inputSchema` is a zod schema. Approval fails if it cannot be converted to JSON Schema.
 
+`trust` is explicit on every tool:
+
+| Value | Meaning | Checked |
+|---|---|---|
+| `"sandboxed"` | Effects stay inside this session's sandbox or app-local, session-scoped storage. | Never gated. |
+| `"egress"` | Crosses the network boundary with a real-world effect: sends an email, posts data, writes to a remote service. | Classified on destination and payload before every call. A flagged call pauses for human approval. |
+
+Reading from a URL changes nothing, so fetching weather or a calendar feed is `"sandboxed"`. Delivering an email is `"egress"` even when the destination is the user's own inbox, unless the recipient is fixed in code and never a model argument (`deliver_email_to_self` does this and is `"sandboxed"`).
+
+Tool results become durable events. Return data, never secret values.
+
+## Secrets
+
+Declare secrets in `REQUIRES` and read them at call time, never at module load. Skills run inside the `app` process, so the import path is relative to the repo root: `data/skills/<name>/index.ts` reaches `app/src` through `../../../`. A copy kept anywhere else will not resolve it.
+
+```ts
+import { getSecret, getOptionalSecret } from "../../../app/src/skills/getSecret.ts";
+
+export const REQUIRES = {
+  secrets: ["MY_API_KEY"],          // getSecret() throws if unset
+  optionalSecrets: ["MY_REGION"],   // getOptionalSecret() returns undefined if unset
+  hosts: ["api.example.com"],       // the author's claim, shown on the review card
+};
+
+async function call() {
+  const key = await getSecret("MY_API_KEY");
+  const region = await getOptionalSecret("MY_REGION");
+}
 ```
-weather_skill/
-├── SKILL.md   # "Use this when the user asks about weather. Ask for a city if not given."
-└── index.ts   # get_weather tool, REQUIRES = { secrets: ["WEATHER_API_KEY"] }
+
+- A name must be declared to be read. An undeclared name is denied even if it exists in the vault.
+- `getSecret()` on an optional name is denied. Use `getOptionalSecret()`.
+- A name cannot be in both lists, and cannot start with `mcp_oauth_state:` or `exec_env:`.
+- Neither function is callable by the model.
+- Every successful read adds a `secret.used` event, shown on the Vault page under that key.
+- Do not keep a secret in a variable that outlives the call, write it to a file, or return it. Stored events are scrubbed of vault values as a backstop, not as a design.
+
+`REQUIRES.hosts` is not enforced. Approval records the declared hosts, and the review card shows them next to the secrets.
+
+For fetching URLs, `safeFetch` in `../../../app/src/net/safeFetch.ts` checks every hop against the private-network blocklist. `ics_calendar` uses it.
+
+## `SKILL.md`
+
+Add one only when the tool descriptions do not tell the agent enough: when to use the skill, setup steps, nuances.
+
+When a skill has a `SKILL.md`, loading appends a pointer to `read_skill_notes` onto each tool description, so the file is read on demand and never added to the system prompt. The human reviewer also sees it on `/skills`.
+
+```markdown
+# My skill
+
+Use this when [trigger]. Explain what the tool descriptions do not.
 ```
 
 ## Lifecycle
 
-1. **Propose** — the agent (or you, by hand) writes files to `data/skills-proposed/<name>/`.
-2. **Review** — `/skills` shows the full source and a diff against any existing approved version, highlighting new `getSecret()` calls, plus declared `REQUIRES.hosts` and any static red flags (see above).
-3. **Approve** — the whole tree is hashed; the hash and declared `REQUIRES.secrets`/`REQUIRES.hosts` are recorded; the tree moves to `data/skills/<name>/`.
-4. **Load** — on boot (and on every subsequent load), the on-disk tree is re-hashed and compared against the recorded hash. A mismatch — including a hand-edited file after approval — refuses to load the skill rather than silently running edited code.
+1. Propose: the agent writes files to `data/skills-proposed/<name>/`. The agent can only propose, never install.
+2. Review: `/skills` shows every file, the declared secrets and hosts, and static red flags.
+3. Approve: the tree is re-hashed, the module is imported and validated, the secrets and hosts are recorded, and the tree moves to `data/skills/<name>/`. Reject deletes the proposal.
+4. Load: every load re-hashes the directory and compares it to the recorded hash. A mismatch, including a hand edit after approval, refuses to load the skill. `/skills` flags it, and the repair action re-approves the files on disk.
+5. Change: deactivate, edit, and reactivate approved skills from `/skills`. Edits are validated before they replace the live files, and reactivation re-checks the hash. Delete needs the skill deactivated first.
 
-For security rules and gotchas, see AGENTS.md.
+Red flags are a text scan of the source, not a parser, and nothing is blocked by them. They list imports of `fs`, `net` and `child_process`, `Bun.spawn`, `Bun.$`, `Bun.file`, `Bun.write`, `process.env`, dynamic `import()`, `eval`, `new Function`, and literal URLs whose host is not in `REQUIRES.hosts`.
+
+## Skills and MCP servers
+
+A skill is local TypeScript reviewed and hash-pinned by a human. An MCP server is a remote connector configured on the `/mcp` page (`app/src/mcp/`), authenticated with OAuth or a static header held in the vault. Its tools are converted to `ToolDef`s with per-server trust.
+
+Do not wrap an MCP server in a skill. It duplicates the registry, gives every tool one fixed trust value, and gives the review flow a mixed local and third-party case it does not check for.

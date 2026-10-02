@@ -9,7 +9,9 @@
     "shared"
   ],
   "scripts": {
-    "test": "bun test"
+    "test": "bun test",
+    "docs:gen": "bun scripts/gen-reference.ts",
+    "docs:check": "bun scripts/gen-reference.ts --check"
   },
   "devDependencies": {
     "bun-types": "^1.3.14",

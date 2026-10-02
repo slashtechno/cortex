@@ -1,146 +1,132 @@
 # Operations
 
-Configuration, updating, and backup/restore for the TypeScript/Bun stack. See [README.md](./README.md) for first run and [ARCHITECTURE.md](./ARCHITECTURE.md) for how the three services fit together.
+| Task | Section |
+|---|---|
+| Look up a config option, env var or route | [reference.md](./reference.md) |
+| Log in, reset the password, turn on two-factor | [Login](#login) |
+| Change a timeout or retry count | [Timeouts and retries](#timeouts-and-retries) |
+| Connect GitHub | [GitHub access](#github-access-mcp) |
+| Change `.env`, rebuild, update | [Apply changes](#apply-changes) |
+| Back up and restore | [Back up and restore](#back-up-and-restore) |
 
-## Environment variables (`.env`)
+First run is in [README.md](../README.md). How the services fit together is in [architecture.md](./architecture.md).
 
-| Variable | Required | Description |
-|---|---|---|
-| `CORTEX_VAULT_PASSWORD` | No | Encrypts the vault. Auto-generated into `data/.secrets.json` on first boot if unset. Can't be rotated once secrets exist — see below. |
-| `EXEC_TOKEN` | No | Shared bearer token between `app` and each per-session sandbox container it spawns (`sandbox/manager.ts`) — a sandbox refuses to start without it. Auto-generated into `data/.secrets.json` on first boot if unset, same as `CORTEX_VAULT_PASSWORD`. Set explicitly with `openssl rand -hex 32`. |
-| `CORTEX_PASSWORD_OVERRIDE` | No | Forces the login password on every startup — see below. |
-| `CORTEX_COOKIE_SECURE` | No | Set to `1` once served over HTTPS — see below. |
-| `CORTEX_TRUST_PROXY` | No | Set to `1` only when a trusted reverse proxy sits in front of `app` and sets `X-Forwarded-For` itself (`Dockerfile.app` sets this to `1` by default, since the shipped topology always puts `web`'s Caddy in front of `app`). Without it, login rate limiting uses the real TCP connection instead of a header a client could otherwise spoof to dodge the limit entirely. |
+## Configuration
 
-Everything else (LLM API key, model, scheduler jobs) is set from the web UI after first boot.
+Config options and environment variables are listed, with defaults, in [reference.md](./reference.md).
 
-**Login password**: random on first boot (`docker compose logs app`), changeable anytime from Settings — that's the normal path. `CORTEX_PASSWORD_OVERRIDE` forces this password on *every* startup instead, silently undoing UI changes each restart — for scripted deploys, not everyday use. A one-time alternative: add `"password": "..."` directly to `data/auth.json` and restart — hashed and deleted on that boot, doesn't keep re-applying.
+`config.toml` at the repo root holds the defaults. `data/config.toml` holds runtime overrides and is merged over it one level deep, per section. Settings writes to the override file. Config changes apply immediately without a restart. Editing `.env` needs a restart ([below](#apply-changes)).
 
-**Two-factor auth**: off by default; enable from Settings. Once enabled, every login needs an authenticator code (or a one-time recovery code, shown once at setup) in addition to the password. Check "remember this browser" at the prompt to skip it on that browser for 30 days.
+Some sections have no shipped default and appear only in `data/config.toml`: `[identity]`, `[real_browser].cdp_host` and `[mcp_servers.*]`.
 
-**Sessions**: opaque tokens stored (as a hash) in SQLite, not JWT — there's no signing secret to manage or rotate. Logging out, or deleting the corresponding row, revokes a session immediately; there's no "wait for it to expire" gap the way the old JWT design had.
+The LLM API key is not configured here. Add it on the Vault page as `LLM_API_KEY`, or under the secret name a provider names in `api_key_secret`.
 
-**Cookies over HTTPS**: set `CORTEX_COOKIE_SECURE=1` once `app` is actually served over HTTPS (behind a reverse proxy, most likely) — the default is off specifically so plain-HTTP localhost/LAN access still works.
+## Login
 
-**Vault password**: no UI equivalent, and can't be rotated once secrets exist — it derives the vault's encryption key, so changing it orphans every stored secret (re-add them after). Auto-generated into `data/.secrets.json` if `CORTEX_VAULT_PASSWORD` is left unset in `.env` — the same rotation caveat applies: setting (or changing) an explicit `.env` value after the vault already holds secrets under the generated one is exactly the "changing it" case above, not a safe override.
+- The first boot generates a random password, printed by `docker compose logs app` and shown on the login page until the first login. Change it in Settings → Password.
+- `CORTEX_PASSWORD_OVERRIDE` forces a password on every startup and overwrites Settings changes. Use it for scripted deploys only.
+- To set a password once, add `"password": "..."` to `data/auth.json` and restart. The next boot hashes it and deletes the plain text.
+- Two-factor is off until enabled in Settings. Once on, each login needs an authenticator code or a one-time recovery code (shown once at setup). "Remember this browser" skips the code on that browser for 30 days.
+- Sessions are opaque tokens stored as hashes in SQLite. Logging out deletes the row and revokes the session at once. `[auth].session_ttl_minutes` sets the lifetime of new logins and their cookie, 30 days by default.
+- Set `CORTEX_COOKIE_SECURE=1` once `app` is served over HTTPS. It is off by default so plain-HTTP LAN access works.
+- Set `CORTEX_TRUST_PROXY=1` only behind a reverse proxy that sets `X-Forwarded-For`. `Dockerfile.app` sets it, since `web` always sits in front. Without a trusted proxy, a client could spoof the header and avoid the login rate limit.
 
-## Settings (web UI)
+## Vault password
 
-- **Settings → providers**: available model providers
-- **Settings → default model**: the provider/model every new session (chat, scheduled, heartbeat) starts with, unless overridden per-session or, for a scheduled task, pinned on that task (Schedule page, per-job "Model" section)
-- **Settings → classifier**: the provider/model used for small, cheap background calls — the tier-3 egress risk classifier (see README.md's trust model table) and session title generation — independent of the default model, shares the same provider list
-- **Settings → runtime**: session length, how long finished sessions are kept before the retention sweep drops them, model-call timeout, tool/model retry counts, and the scheduler/heartbeat interval — all take effect immediately, no restart needed
-- **Settings → identity**: the user's name and timezone, shown to the agent in its system prompt — unset means that part of the prompt is omitted, not a placeholder
-- **Settings → memory**: a markdown file the agent can read and update across conversations (`update_memory` tool), shown to it in full on every turn; edit and save it here directly
-- **Settings → system prompt**: read-only view of exactly what every run sends the model as its system message (identity, the user, trust tiers, Memory's content, connected services), with a token-cost estimate next to it
-- **Settings → sandbox**: the egress allowlist every session's sandboxed shell may reach over the network (add/remove hosts, takes effect on the next request, no restart), plus a log of recently denied destinations
-- **Vault**: stored secrets (each provider's own API key — `LLM_API_KEY` by default for Ollama Cloud, see Settings → Providers for others — plus anything a skill later requests) — key names only are ever shown; values never round-trip back to the browser. Each key also shows a "used by" list of which skills have read it and when.
-- **Vault → Exec env vars**: separate from the above — forwarded into every `workspace_exec`/`spawn_process` shell call, so use only for low-value credentials (e.g. a scopeless GitHub PAT for rate-limit relief)
-- **Skills**: review/approve/reject proposed skills; deactivate/reactivate, edit, or permanently delete approved ones (edit and delete require deactivating first)
-- **Schedule**: cron jobs; review/approve/reject agent-proposed ones, deactivate/reactivate or permanently delete approved ones, run any approved one on demand
+The vault password derives the encryption key, so it cannot be rotated once secrets exist. Changing it orphans every stored secret.
+
+If `CORTEX_VAULT_PASSWORD` is unset, `app` generates one into `data/.secrets.json`. Setting an explicit value after the vault already holds secrets under the generated one counts as changing it.
+
+`EXEC_TOKEN` is generated the same way. It is the bearer token between `app` and each sandbox container.
+
+## Timeouts and retries
+
+- `[model].timeout_s` is an idle timeout. A model call fails when the provider sends no data for that long. A call that keeps streaming is never cut off, however long it runs.
+- `[classifier].timeout_s` bounds the whole call to the classifier model, which also writes session titles and judges auto-continue. A classifier failure denies the egress call it was checking.
+- `[agent].max_model_retries` retries a model call that fails with a transient error, including a dropped connection. `max_tool_retries` retries a throwing tool call. `max_truncation_retries` retries a cut-off turn.
+- A scheduled job whose run fails with a retryable error, such as a stalled stream or a network failure after the model retries ran out, is retried once, 30 minutes later.
+- A scheduler or heartbeat tick that arrives long after it was due, as when the machine slept, reconciles runs left in `RUNNING`.
+- Finished sessions older than `[sessions].retention_days` are deleted when `app` boots. A long-running instance does not prune until its next restart.
+
+The mechanism is in [architecture.md](./architecture.md).
+
+## Settings pages
+
+| Section | What it controls |
+|---|---|
+| Providers | Model endpoints and which vault secret holds each key |
+| Default model | The provider and model every new session starts with. A session can override it, and a scheduled job can pin its own. |
+| Classifier | The small model for egress checks, auto-continue and titles |
+| Compaction, Auto-continue | What happens when history fills the context window, and whether an unfinished-looking stop continues |
+| Runtime | Session length, retention, model timeout, retry counts and the scheduler interval |
+| Identity | The user's name and timezone, shown to the agent. Unset omits it from the prompt. |
+| Memory | A markdown file the agent reads every turn and edits with `update_memory` |
+| System prompt | Read-only view of what each run sends as the system message, with a token estimate |
+| Sandbox | The hosts a session's shell may reach, and recently denied destinations |
+| Password, Two-factor authentication | Login |
+
+Other pages:
+
+- **Vault**: stored secrets. Only key names are shown. Each key lists which skills read it and when.
+- **Vault → Exec env vars**: forwarded into every `workspace_exec` and `spawn_process` shell, readable by that shell. Use only low-value credentials.
+- **Skills**: review, approve and reject proposals. Deactivate, edit, reactivate and delete approved ones.
+- **Schedule**: review, approve and reject proposed cron jobs. Deactivate, delete and run approved ones on demand.
+- **MCP**: remote tool servers and their OAuth or header credentials.
 
 ## GitHub access (MCP)
 
-GitHub ships built-in on the MCP page (`app/src/mcp/registry.ts`'s `BUILTIN_SERVERS`) — no server to add, just click "connect via device code." That drives GitHub's OAuth device flow (`app/src/mcp/githubDeviceAuth.ts`): you get a short code, enter it at github.com, done. The URL is `https://api.githubcopilot.com/mcp/readonly` (the `/readonly` suffix restricts every exposed tool to read access, no PR/issue write tools reachable regardless of token scope). The resulting token is stored the same way any other MCP server's OAuth state is (Vault, `mcp_oauth_state:` prefix), never in Exec env vars.
+GitHub is a built-in server on the MCP page. Choose "connect via device code", enter the code at github.com, and the token is stored in the vault under `mcp_oauth_state:github`. The server URL ends in `/readonly`, which limits it to read tools.
 
-Device flow uses a shared, public `client_id` (`[github].oauth_client_id` in `config.toml`, overridable via `CORTEX_GITHUB_OAUTH_CLIENT_ID`) pointing at a GitHub App — **read access isn't guaranteed by the MCP URL alone**. GitHub Apps ignore the OAuth `scope` parameter entirely; actual access is whatever the App's own **Repository permissions** are set to on github.com (Developer settings → GitHub Apps → Permissions & events). If the consent screen you see lists write access (code, issues, PRs, webhooks, deploy keys, ...), that App's permissions need to be set to Read-only there — this repo's code can't narrow it for you. Existing connections need to reconnect (device flow again) after a permissions change.
+The device flow uses the public client id in `[github].oauth_client_id`, or `CORTEX_GITHUB_OAUTH_CLIENT_ID`. It points at a GitHub App, and GitHub Apps ignore the OAuth scope. Access is whatever the App's repository permissions grant on github.com (Developer settings → GitHub Apps → Permissions & events). If the consent screen lists write access, set those permissions to read-only there, then reconnect.
 
-## `config.toml` (advanced)
+## Apply changes
 
-Lives at the repo root, seeded as a default; `data/config.toml` holds runtime overrides, shallow-merged per top-level section on top of it:
+| Change | Command |
+|---|---|
+| `.env` value (except `EXEC_TOKEN`) | `docker compose restart app` |
+| `EXEC_TOKEN` | `docker compose up -d --force-recreate app` |
+| Code change | `docker compose build && docker compose up -d` |
+| New base images | `docker compose pull && docker compose build && docker compose up -d` |
+| Rebuild without layer cache | `docker compose build --no-cache && docker compose up -d` |
 
-```toml
-[model]
-provider = "ollama-cloud"
+`EXEC_TOKEN` is substituted into `docker-compose.yml` when the container is created, so it needs a recreate. `app` forwards it into each new sandbox container.
 
-[classifier]
-provider = "ollama-cloud"  # references a [providers.<id>] table, like [model]'s provider does
-name = "..."
+`app` and `web` rebuild independently. Sandbox containers use the image from `Dockerfile.exec`. `app` builds it on first use, or run `docker compose --profile image-only build exec` to build it ahead.
 
-[auth]
-session_ttl_minutes = 43200
-```
+## Back up and restore
 
-## Resilience to network blips (running on a laptop)
+State is in `./data` (a bind mount) and the `cortex_ts_workspace` Docker volume. The volume holds the shared workspace and is mounted at `data/workspace` inside `app`.
 
-`[agent].max_model_retries` in `config.toml` (default 6) controls how long a run's model call retries through a network blip before giving up — see ARCHITECTURE.md's "Resilience to network blips" for the full mechanism (this plus the scheduler's own same-day retry for recurring jobs). That only covers a call that fails outright; a connection that's open but never sends a response isn't a failure to retry, it's a hang — `[model].timeout_s` (default 120) bounds a single model call against exactly that case, same purpose `[classifier].timeout_s` already serves for the classifier/title-generation model.
+| Path in `data/` | Contents |
+|---|---|
+| `auth.json` | Password hash, TOTP secret, recovery code hashes |
+| `cortex.db` | Sessions, events, jobs, skill metadata, login sessions |
+| `config.toml` | Runtime config overrides |
+| `memory.md` | Memory |
+| `vault.json.enc` | Encrypted secrets |
+| `.secrets.json` | Generated vault password and `EXEC_TOKEN`. Losing it while `vault.json.enc` survives orphans every secret. |
+| `skills/`, `skills-proposed/` | Approved and pending skill source |
+| `session-data/` | Per-session uploads and agent-written files |
 
-## Apply an `.env` change
-
-`.env` is bind-mounted into `app` and re-read at process startup, so most changes (e.g. `CORTEX_PASSWORD_OVERRIDE`) take effect on a plain restart:
-
-```bash
-docker compose restart app
-```
-
-`EXEC_TOKEN` is the exception — it's substituted into `docker-compose.yml`'s `environment:` block at container-*creation* time, not read from the mounted file, so changing it needs a recreate. There's no standalone `exec` container to recreate alongside it (see docker-compose.yml's `exec:` service comment) — `app` is the only container that reads `EXEC_TOKEN` directly, and it forwards the current value into each new per-session sandbox container it spawns:
-
-```bash
-docker compose up -d --force-recreate app
-```
-
-## Rebuild after a code change
-
-`app`, `exec`, and `web` each have their own Dockerfile (`Dockerfile.app`, `Dockerfile.exec`, `Dockerfile.web`) and can be rebuilt independently — there's no shared-image, must-recreate-together constraint the way the old three-container split had (no admin-token handshake between them to go stale):
-
-```bash
-docker compose build && docker compose up -d
-```
-
-## Update
-
-```bash
-docker compose pull    # new base images, if any
-docker compose build
-docker compose up -d
-```
-
-For fully isolated rebuilds (no Docker layer cache):
-
-```bash
-docker compose build --no-cache
-docker compose up -d
-```
-
-## Back up
-
-Everything persistent lives in `./data` (bind-mounted, not a named volume — see `docker-compose.yml`) plus the `ts_workspace` named volume `exec` uses for its working files:
-
-```
-data/
-├── auth.json           # login password hash, TOTP secret, recovery code hashes
-├── cortex.db            # SQLite — sessions, events, jobs, skills metadata, auth_sessions
-├── config.toml           # runtime config overrides
-├── vault.json.enc         # encrypted secrets
-├── .secrets.json           # auto-generated CORTEX_VAULT_PASSWORD/EXEC_TOKEN if not set in .env — losing
-│                            # this while vault.json.enc survives permanently orphans every stored secret
-├── skills/                 # approved skill source
-├── skills-proposed/         # pending review
-└── session-data/             # per-session files (uploads + agent-written), app-only
-```
-
-```bash
-tar czf cortex-ts-backup.tar.gz data/
-
-docker run --rm \
-  -v cortex-ts_ts_workspace:/data \
-  -v $(pwd)/cortex-ts-backup:/backup \
-  alpine tar czf /backup/ts_workspace.tar.gz -C /data .
-```
-
-(Volume name is prefixed with the Compose project name — `cortex-ts` per `docker-compose.yml`'s `name:`; run `docker volume ls` to confirm.)
-
-## Restore
+Back up with `app` stopped so the database is not mid-write:
 
 ```bash
 docker compose stop
-
-rm -rf data && tar xzf cortex-ts-backup.tar.gz
-
-docker run --rm -v cortex-ts_ts_workspace:/data -v $(pwd)/cortex-ts-backup:/backup \
-  sh -c 'rm -rf /data/* && tar xzf /backup/ts_workspace.tar.gz -C /data'
-
+tar czf cortex-backup.tar.gz data/
+mkdir -p cortex-backup
+docker run --rm -v cortex_ts_workspace:/data -v $(pwd)/cortex-backup:/backup \
+  alpine tar czf /backup/ts_workspace.tar.gz -C /data .
 docker compose up -d
 ```
 
-The vault password must match the one used when the backup was made, or vault data will be unreadable. If it's set explicitly, that's `CORTEX_VAULT_PASSWORD` in `.env`; the default (no `.env` value) is auto-generated into `data/.secrets.json`, restored automatically as part of the `data/` tree above — nothing to match by hand in that case, as long as the whole `data/` directory was backed up together.
+Restore:
+
+```bash
+docker compose stop
+rm -rf data && tar xzf cortex-backup.tar.gz
+docker run --rm -v cortex_ts_workspace:/data -v $(pwd)/cortex-backup:/backup \
+  alpine sh -c 'rm -rf /data/* && tar xzf /backup/ts_workspace.tar.gz -C /data'
+docker compose up -d
+```
+
+The vault password must match the one used when the backup was made. When it is generated, it travels inside `data/.secrets.json`. When it is set in `.env`, keep that value with the backup.
