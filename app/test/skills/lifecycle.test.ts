@@ -1,8 +1,4 @@
-// Shared DB/auth/vault/skills-dir fixture (see app/test/setup.ts). Skill
-// dirs specifically must stay under the repo tree, set there (not per
-// file): skill code imports bare specifiers like "zod", which only resolve
-// via the monorepo's node_modules if there's an ancestor node_modules to
-// find — /tmp wouldn't have one.
+// Skill propose, approve, load and integrity checks. Skill dirs sit under the repo tree so bare imports like "zod" resolve.
 import { beforeAll, expect, test } from "bun:test";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -51,14 +47,8 @@ export function greet(who) {
 
 const SKILL_MD = `---\nname: test-skill\n---\nA multi-file test skill.`;
 
-// Runs in beforeAll, not top level: under bun test's discovery-then-run
-// ordering, top-level code in a test file can execute before other files'
-// tests finish, racing shared fixtures — an "Unhandled error between
-// tests" failure here previously surfaced exactly that class of bug.
 beforeAll(async () => {
-  // getSecret() reads from the vault, not process.env — this must actually
-  // be in the vault for the test below to mean anything, not just set here
-  // for documentation value.
+  // getSecret() reads the vault, not process.env.
   await setVaultSecret("TEST_SECRET", "shh-its-a-secret");
   await proposeSkill("test-skill", { "index.ts": INDEX_TS, "helper.ts": HELPER_TS, "SKILL.md": SKILL_MD });
   await approveSkill("test-skill");
@@ -99,9 +89,6 @@ test("a hand-edit after approval fails the integrity check on next load", async 
   await expect(loadSkill("test-skill")).rejects.toThrow(/integrity check/);
 });
 
-// Regression: loadAllApprovedSkills used to let one skill's loadSkill() throw abort the whole
-// call, and every caller wraps it in .catch(() => []) — so one tampered skill silently voided
-// every OTHER approved skill's tools too, for every session, with nothing surfaced anywhere.
 test("loadAllApprovedSkills skips a tampered skill but still loads every other approved skill", async () => {
   await proposeSkill("test-skill-untampered", { "index.ts": INDEX_TS, "helper.ts": HELPER_TS });
   await approveSkill("test-skill-untampered");
@@ -119,10 +106,7 @@ test("listSkills() flags a tampered approved skill as integrityOk: false instead
   expect(testSkill.integrityOk).toBe(false);
 });
 
-// repairSkillIntegrity re-approves whatever content is CURRENTLY on disk — it must never be
-// reachable without the caller having actually seen that content first (the UI only calls it
-// from inside the file-review panel). Here it's called directly, standing in for "the human
-// reviewed these exact tampered files and chose to trust them."
+// repairSkillIntegrity trusts the files currently on disk, standing in here for a human who reviewed them.
 test("repairSkillIntegrity re-approves the current (tampered) files and makes the skill load again", async () => {
   const { repairSkillIntegrity } = await import("../../src/skills/approve.ts");
   const { listSkills } = await import("../../src/skills/list.ts");

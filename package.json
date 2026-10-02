@@ -11,7 +11,8 @@
   "scripts": {
     "test": "bun test",
     "docs:gen": "bun scripts/gen-reference.ts",
-    "docs:check": "bun scripts/gen-reference.ts --check"
+    "docs:check": "bun scripts/gen-reference.ts --check",
+    "test:offline": "bun test --path-ignore-patterns \"**/live/**\""
   },
   "devDependencies": {
     "bun-types": "^1.3.14",

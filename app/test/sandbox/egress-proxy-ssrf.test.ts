@@ -1,9 +1,4 @@
-// Regression coverage for sandbox/egressProxy.ts's SSRF hardening — fixed twice under security
-// review this session (Host-header/URL-mismatch bypass, then a missing internal-IP blocklist).
-// Runs the real proxy on an ephemeral port; no Docker/sandbox container involved, since these
-// checks (resolvesToBlockedAddress, request-target parsing) are plain Node HTTP logic testable in
-// isolation. The allowlisted-pass-through case is a live network call (same convention as
-// permissions.test.ts's live classifier/model calls) — everything else needs no network at all.
+// egressProxy SSRF hardening on an ephemeral port, no container. Only the allowlisted pass-through test needs the network.
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { connect } from "node:net";
 import type { EventEmitter } from "node:events";
@@ -64,10 +59,7 @@ test(
       port,
       "GET http://registry.npmjs.org/lodash HTTP/1.1\r\nHost: registry.npmjs.org\r\nConnection: close\r\n\r\n"
     );
-    // registry.npmjs.org 301s plain HTTP to HTTPS — a real upstream response reaching us at all
-    // (not this proxy's own 403/400) is what proves the relay worked; the exact upstream status
-    // isn't the point of this test. Check only the status line, not the whole response — cookie
-    // values in the body can coincidentally contain "403"/"400" as a substring.
+    // Any upstream status proves the relay worked; the proxy's own rejections are 403/400. Only the status line is checked.
     const statusLine = result.split("\r\n")[0] ?? "";
     expect(statusLine).toMatch(/^HTTP\/1\.1 [1-5]\d\d/);
     expect(statusLine).not.toMatch(/^HTTP\/1\.1 (403|400)/);

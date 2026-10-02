@@ -1,7 +1,4 @@
-// Not live — no model/classifier call anywhere in this path, unlike batch-approvals.test.ts.
-// Routes exercised directly via Hono's in-process `.request()`, same convention as
-// batch-approvals.test.ts (schedulerRoutes has no auth middleware of its own — see that file's
-// header comment for why this is fine).
+// Job session delete routes, via Hono's in-process request(); schedulerRoutes has no auth middleware of its own.
 import { expect, test } from "bun:test";
 import { makeSession } from "../helpers/fixtures.ts";
 

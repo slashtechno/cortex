@@ -108,10 +108,6 @@ test("deleteDeactivatedSkill refuses to delete a skill that isn't deactivated", 
   await expect(deleteDeactivatedSkill("crud-delete-active")).rejects.toThrow(/not deactivated/);
 });
 
-// Regression: editDeactivatedSkill used to recompute dir_hash unconditionally, so an edit that
-// broke a tool's inputSchema would still pass reactivateSkill's hash-only check and only crash
-// later at load time. It now runs the same asSchema validation approveSkill does, before the
-// hash (and thus reactivatability) is updated at all.
 test("editDeactivatedSkill rejects an edit that breaks a tool's inputSchema, before updating dir_hash", async () => {
   await proposeSkill("crud-edit-broken-schema", { "index.ts": MINIMAL_INDEX_TS });
   await approveSkill("crud-edit-broken-schema");
@@ -126,16 +122,11 @@ export const TOOLS = [
     /invalid inputSchema/
   );
 
-  // reactivate must still work — the on-disk write was rolled back by the hash never changing,
-  // so the ORIGINAL (valid) content is what the integrity check compares against.
+  // The failed edit leaves the original content, so reactivation still passes the integrity check.
   await reactivateSkill("crud-edit-broken-schema");
   expect((await listSkills()).find((s) => s.name === "crud-edit-broken-schema")?.status).toBe("approved");
 });
 
-// Regression: approveSkill used to cp(proposedDir, activeDir, {recursive:true}) without
-// clearing activeDir first — cp merges into an existing directory, so re-approving a name whose
-// previous activeDir still had files (e.g. a file dropped between two approvals) would leave
-// on-disk content that no longer matches the freshly computed dirHash.
 test("re-approving a skill after dropping a file doesn't leave the old file behind", async () => {
   await proposeSkill("crud-reapprove", { "index.ts": MINIMAL_INDEX_TS, "old.txt": "stale" });
   await approveSkill("crud-reapprove");

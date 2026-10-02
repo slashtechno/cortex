@@ -146,7 +146,6 @@ test("password change with the correct current password takes effect immediately
   });
   expect(changeRes.ok).toBe(true);
 
-  // Old password no longer works...
   const oldLogin = await postLogin(base, IP, { password: "testpass123", code: totp.generate() });
   expect(oldLogin.status).toBe(401);
 

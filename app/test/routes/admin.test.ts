@@ -1,7 +1,4 @@
-// Exercises the settings/skills/scheduler/vault routes end to end against a
-// real in-process server — no mocks. Shared DB/auth/vault fixture (see
-// app/test/setup.ts) — every assertion below scopes to records this file
-// itself created, since the DB is shared with every other test file.
+// Settings, skills, scheduler and vault routes over real HTTP. Assertions scope to records this file creates.
 import { afterAll, expect, test } from "bun:test";
 import { startAuthedServer } from "../helpers/routeServer.ts";
 

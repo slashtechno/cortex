@@ -1,4 +1,4 @@
-// importLegacyDataDir against a hand-built database in the old schema (mode column, no job_id).
+// importLegacyDataDir against a hand-built database in the legacy schema (mode column, no job_id).
 import { expect, test } from "bun:test";
 import { Database } from "bun:sqlite";
 import { mkdtempSync } from "node:fs";

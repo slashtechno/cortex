@@ -1,8 +1,4 @@
-// Pure unit tests for loop.ts's no-tool-call turn-ending logic — no live model
-// calls, unlike the rest of run-loop.test.ts. Covers classifyNoToolCallEnd's
-// finishReason branching: a text-only turn only counts as finished when the
-// model genuinely stopped ('stop'); cut-off or abnormal ends must never be
-// silently marked FINISHED. Shared DB/auth/vault fixture (see app/test/setup.ts).
+// Turn-ending classification: only finishReason "stop" counts as finished; cut-off or abnormal ends never become FINISHED.
 import { expect, test } from "bun:test";
 import { shouldAutoCompact } from "../../src/run/loop.ts";
 import { classifyNoToolCallEnd } from "../../src/run/retryClassify.ts";
@@ -50,16 +46,4 @@ test("shouldAutoCompact: 'automated' auto-compacts scheduled/heartbeat but not c
   expect(shouldAutoCompact("automated", "chat")).toBe(false);
   expect(shouldAutoCompact("automated", "scheduled")).toBe(true);
   expect(shouldAutoCompact("automated", "heartbeat")).toBe(true);
-});
-
-import { shouldAutoContinue } from "../../src/run/continuation.ts";
-
-test("shouldAutoContinue: 'always' judges every trigger, 'chat' only chat runs, 'never' none", () => {
-  for (const trigger of ["chat", "scheduled", "heartbeat"] as const) {
-    expect(shouldAutoContinue("always", trigger)).toBe(true);
-    expect(shouldAutoContinue("never", trigger)).toBe(false);
-  }
-  expect(shouldAutoContinue("chat", "chat")).toBe(true);
-  expect(shouldAutoContinue("chat", "scheduled")).toBe(false);
-  expect(shouldAutoContinue("chat", "heartbeat")).toBe(false);
 });

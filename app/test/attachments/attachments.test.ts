@@ -3,7 +3,15 @@
 import { afterAll, expect, test } from "bun:test";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { mockSrcModule } from "../helpers/mockModule.ts";
 import { startAuthedServer } from "../helpers/routeServer.ts";
+
+// The runs the send route starts fail at model resolution, so no provider is called.
+await mockSrcModule("models/registry.ts", () => ({
+  resolveModel: async () => {
+    throw new Error("no model in tests");
+  },
+}));
 
 const { supportsVision } = await import("../../src/models/discovery.ts");
 const { classify, safeFilename, buildMessageContent } = await import("../../src/attachments/attachments.ts");
