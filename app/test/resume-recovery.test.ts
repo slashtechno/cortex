@@ -6,7 +6,8 @@
 import { expect, test } from "bun:test";
 
 const { detectResumeGap } = await import("../src/scheduler/tick.ts");
-const { reconcileStaleRunningSessions, formatDuration } = await import("../src/run/resumeRecovery.ts");
+const { reconcileStaleRunningSessions } = await import("../src/run/recovery.ts");
+const { formatDuration } = await import("../src/lib/duration.ts");
 const { createSession, getSession, setStatus } = await import("../src/db/sessions.ts");
 const { appendEvent, getSnapshot } = await import("../src/db/events.ts");
 const { db } = await import("../src/db/client.ts");

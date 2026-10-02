@@ -7,9 +7,8 @@
 import { expect, test } from "bun:test";
 import type { ModelMessage, ToolCallPart, ToolResultPart } from "ai";
 
-const { checkHistoryFitsBudget, repairOrphanedToolResults, HistoryExceedsContextError, buildMessages } = await import(
-  "../src/run/messages.ts"
-);
+const { repairOrphanedToolResults, buildMessages } = await import("../src/run/messages.ts");
+const { checkHistoryFitsBudget, HistoryExceedsContextError } = await import("../src/run/tokenBudget.ts");
 const { createSession } = await import("../src/db/sessions.ts");
 const { appendEvent } = await import("../src/db/events.ts");
 

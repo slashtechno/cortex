@@ -3,7 +3,7 @@
 import { expect, test } from "bun:test";
 import type { Event } from "@cortex/shared";
 
-const { reserveTokensFor, checkHistoryFitsBudget, HistoryExceedsContextError } = await import("../src/run/messages.ts");
+const { reserveTokensFor, checkHistoryFitsBudget, HistoryExceedsContextError } = await import("../src/run/tokenBudget.ts");
 const { chooseCompactionBoundary } = await import("../src/run/compact.ts");
 
 test("reserveTokensFor widens the output reserve to compact_at headroom", () => {

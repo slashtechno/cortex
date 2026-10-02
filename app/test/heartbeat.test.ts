@@ -4,8 +4,8 @@
 // session, and set_heartbeat is reachable by the agent, not just a human.
 import { expect, test } from "bun:test";
 
-const { createSession, getSession, setHeartbeat, setStatus, listHeartbeatDueSessions, markHeartbeatFired } =
-  await import("../src/db/sessions.ts");
+const { createSession, getSession, setStatus } = await import("../src/db/sessions.ts");
+const { setHeartbeat, listHeartbeatDueSessions, markHeartbeatFired } = await import("../src/db/heartbeat.ts");
 const { builtinTools } = await import("../src/tools/index.ts");
 const { runWithSession } = await import("../src/run/context.ts");
 const { fireOneHeartbeat } = await import("../src/scheduler/heartbeat.ts");

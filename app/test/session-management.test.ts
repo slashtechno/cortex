@@ -3,8 +3,9 @@
 import { expect, test } from "bun:test";
 import { stat } from "node:fs/promises";
 
-const { createSession, getSession, renameSession, deleteSession, updateSessionSettings, setTitleIfUnset, setAiTitleIfUnchanged } =
+const { createSession, getSession, renameSession, updateSessionSettings, setTitleIfUnset, setAiTitleIfUnchanged } =
   await import("../src/db/sessions.ts");
+const { deleteSession } = await import("../src/sessions/lifecycle.ts");
 const { appendEvent, getSnapshot } = await import("../src/db/events.ts");
 const { db } = await import("../src/db/client.ts");
 const { sessionDir, writeSessionFile } = await import("../src/sessionData/store.ts");
@@ -25,10 +26,7 @@ test("delete removes the session and its events", async () => {
   appendEvent(session.id, { type: "user.message", text: "hi, this is a findable message" });
   await deleteSession(session.id);
   expect(getSession(session.id)).toBeNull();
-  // This test's own name promised this once before without actually checking it — asserting only
-  // getSession()===null let 20 real orphaned event rows accumulate in production undetected (see
-  // db/import-legacy.ts's module comment). ON DELETE CASCADE (schema migration) is what makes this
-  // pass now, not application-level ordering discipline in deleteSession itself.
+  // ON DELETE CASCADE removes the events; deleteSession does not delete them itself.
   expect(getSnapshot(session.id).length).toBe(0);
   const ftsHit = db
     .query<{ session_id: string }, [string]>("SELECT session_id FROM events_fts WHERE text MATCH ?")

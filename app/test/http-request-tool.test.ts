@@ -3,24 +3,26 @@
 // already covered generically by permissions.test.ts; this file only tests safeFetch/execute()
 // directly, below where checkPermission would ever be reached.
 //
-// ssrfGuard is mocked (not the real resolvesToBlockedAddress) for the "happy path" and
-// redirect-following tests below — the real blocklist correctly flags EVERY local address
-// (including localhost, which any Bun.serve() test server binds to) as internal, which is exactly
-// right in production but means a real local test server can never reach the "successfully
-// fetched" branch, or prove the redirect-TARGET gets re-validated rather than just failing at the
-// starting host. The mock lets localhost through and blocks one sentinel host instead, so a
-// redirect test can actually distinguish "hop 0 was fine, hop 1 (the redirect target) got
-// checked and blocked" from "hop 0 itself was already blocked" — the earlier version of this kind
-// of test (see this file's git history, and ics_calendar's own redirect test) used a real local
-// server as the redirect SOURCE, which the real blocklist already refuses at hop 0 — passing, but
-// for the wrong reason, never actually exercising the per-hop re-validation it claimed to cover.
-// The real blocklist's own behavior (loopback/RFC1918/link-local genuinely blocked) is covered
-// directly, unmocked, in builtin-skills-security.test.ts and egress-proxy.test.ts.
-import { expect, test, mock, spyOn, afterAll } from "bun:test";
+// ssrfGuard is spied (not the real resolver) for the happy-path and redirect tests below: the real
+// blocklist correctly flags every local address, so a local test server could never be reached.
+// The spy lets every host through, resolved to 127.0.0.1, and blocks one sentinel host, so a
+// redirect test can tell "hop 0 was fine, the redirect target was checked and blocked" from
+// "hop 0 was already blocked". The real blocklist is covered in net/ssrfGuard.test.ts.
+import { expect, test, spyOn, afterAll } from "bun:test";
+import * as ssrfGuard from "../src/net/ssrfGuard.ts";
 
-mock.module("../src/net/ssrfGuard.ts", () => ({
-  resolvesToBlockedAddress: async (host: string) => host === "blocked.internal.test",
-}));
+const BLOCKED_HOST = "blocked.internal.test";
+const resolveSpy = spyOn(ssrfGuard, "resolvePublicAddress").mockImplementation(async (host: string) =>
+  host === BLOCKED_HOST ? null : { address: "127.0.0.1", family: 4 }
+);
+const blockedSpy = spyOn(ssrfGuard, "resolvesToBlockedAddress").mockImplementation(
+  async (host: string) => host === BLOCKED_HOST
+);
+
+afterAll(() => {
+  resolveSpy.mockRestore();
+  blockedSpy.mockRestore();
+});
 
 const tiers = await import("../src/permissions/tiers.ts");
 
@@ -39,10 +41,10 @@ const tiers = await import("../src/permissions/tiers.ts");
 // while passing every time run standalone. spyOn's mock is a real, restorable property override —
 // .mockRestore() below genuinely returns classifyEgress to the live implementation for anything
 // that runs after this file.
-let lastClassifyCall: { toolName: string; args: unknown } | null = null;
+let lastClassifyCall: { destination: string; payload: string } | null = null;
 const classifyEgressSpy = spyOn(tiers, "classifyEgress").mockImplementation(
-  async (toolName: string, args: unknown) => {
-    lastClassifyCall = { toolName, args };
+  async (destination: string, payload: string) => {
+    lastClassifyCall = { destination, payload };
     return { flagged: false, reason: "" };
   }
 );
@@ -126,8 +128,7 @@ test("http_request re-classifies a redirect target via classifyEgress — the ga
     })) as { status: number };
     expect(result.status).toBe(200);
     expect(lastClassifyCall).not.toBeNull();
-    expect(lastClassifyCall!.toolName).toBe("http_request");
-    expect((lastClassifyCall!.args as { url: string }).url).toBe(`http://localhost:${target.port}/landed`);
+    expect(lastClassifyCall!.destination).toBe(`http://localhost:${target.port}/landed`);
   } finally {
     redirector.stop();
     target.stop();

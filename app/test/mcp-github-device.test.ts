@@ -81,7 +81,7 @@ test("a non-builtin server remains fully removable", async () => {
   await fetch(`${base}/api/mcp/servers/scratch_server`, {
     method: "PUT",
     headers: { "Content-Type": "application/json", Cookie: sessionCookie },
-    body: JSON.stringify({ url: "https://mcp.example.com/mcp" }),
+    body: JSON.stringify({ url: "https://8.8.8.8/mcp" }),
   });
   expect(isBuiltinMcpServer("scratch_server")).toBe(false);
   const res = await fetch(`${base}/api/mcp/servers/scratch_server`, { method: "DELETE", headers: { Cookie: sessionCookie } });

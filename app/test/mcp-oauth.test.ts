@@ -52,7 +52,7 @@ test("PUT persists authMode: oauth, GET returns it", async () => {
   const res = await fetch(`${base}/api/mcp/servers/oauth_test`, {
     method: "PUT",
     headers: { "Content-Type": "application/json", Cookie: sessionCookie },
-    body: JSON.stringify({ url: "https://mcp.example.com/mcp", authMode: "oauth" }),
+    body: JSON.stringify({ url: "https://8.8.8.8/mcp", authMode: "oauth" }),
   });
   expect(res.status).toBe(200);
   const body = await res.json();
@@ -64,7 +64,7 @@ test("a PUT that omits authMode preserves the server's existing authMode, doesn'
   let res = await fetch(`${base}/api/mcp/servers/oauth_test`, {
     method: "PUT",
     headers: { "Content-Type": "application/json", Cookie: sessionCookie },
-    body: JSON.stringify({ url: "https://mcp.example.com/mcp", description: "edited, authMode omitted" }),
+    body: JSON.stringify({ url: "https://8.8.8.8/mcp", description: "edited, authMode omitted" }),
   });
   expect(res.status).toBe(200);
   const body = await res.json();
