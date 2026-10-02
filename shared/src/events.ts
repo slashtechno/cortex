@@ -58,7 +58,8 @@ export const UserMessageEvent = base("user.message", {
   // scheduler/heartbeat.ts's synthetic nudge; "scheduled" is a routine's own goal text firing on
   // its cron (scheduler/tick.ts). The UI (web/app/lib/chatReducer) uses this to render a
   // heartbeat wakeup as a system notice instead of drawing it as the user's own words.
-  source: z.enum(["user", "heartbeat", "scheduled"]).optional(),
+  // "continuation" is run/continuation.ts's nudge after a text-only stop judged unfinished.
+  source: z.enum(["user", "heartbeat", "scheduled", "continuation"]).optional(),
   // How late a scheduled fire is against the job's own nextRunAt, as a short human string (e.g.
   // "7h 12m") — set only past a lateness threshold (scheduler/tick.ts). Lets a catch-up run (a
   // 7am briefing firing at 2pm) know it's late without being told what to do about it; absent

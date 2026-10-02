@@ -23,7 +23,7 @@ const ollama = createOpenAICompatible({
   baseURL: "https://ollama.com/v1",
 });
 
-const MODEL = process.env.OLLAMA_MODEL ?? "deepseek-v4-flash";
+const MODEL = process.env.OLLAMA_MODEL ?? "deepseek-v4.1-flash";
 
 async function testStreaming() {
   console.log(`\n--- streaming (${MODEL}) ---`);

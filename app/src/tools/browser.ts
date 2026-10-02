@@ -11,6 +11,7 @@ import { currentSessionId } from "../run/context.ts";
 import { browserModeFor, isRealBrowserActive } from "../permissions/tiers.ts";
 import * as agentBrowser from "../browser/agentBrowser.ts";
 import { writeSessionFile } from "../sessionData/store.ts";
+import { compactSnapshot } from "../browser/snapshotCompact.ts";
 
 function currentMode() {
   return browserModeFor(currentSessionId());
@@ -47,7 +48,7 @@ export const browserTools: ToolDef[] = [
     trust: "sandboxed",
     dynamicTrust: trustForRealBrowser,
     execute: async () => {
-      return { snapshot: await agentBrowser.snapshot(currentSessionId(), currentMode()) };
+      return { snapshot: compactSnapshot(await agentBrowser.snapshot(currentSessionId(), currentMode())) };
     },
   },
   {

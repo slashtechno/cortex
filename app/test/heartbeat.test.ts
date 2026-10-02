@@ -12,7 +12,7 @@ const { fireOneHeartbeat } = await import("../src/scheduler/heartbeat.ts");
 const { getSnapshot } = await import("../src/db/events.ts");
 
 test("set_heartbeat enables/disables and stores the interval", async () => {
-  const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4-flash" });
+  const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4.1-flash" });
   const setHeartbeatTool = builtinTools().find((t) => t.name === "set_heartbeat")!;
   expect(setHeartbeatTool.trust).toBe("sandboxed");
 
@@ -24,12 +24,12 @@ test("set_heartbeat enables/disables and stores the interval", async () => {
 });
 
 test("listHeartbeatDueSessions only returns enabled sessions whose interval elapsed", () => {
-  const never = createSession({ provider: "ollama-cloud", model: "deepseek-v4-flash" });
+  const never = createSession({ provider: "ollama-cloud", model: "deepseek-v4.1-flash" });
   setHeartbeat(never.id, { enabled: true, intervalMinutes: 30 });
   const due = listHeartbeatDueSessions();
   expect(due.map((s) => s.id)).toContain(never.id); // never fired yet -> due immediately
 
-  const notYetDue = createSession({ provider: "ollama-cloud", model: "deepseek-v4-flash" });
+  const notYetDue = createSession({ provider: "ollama-cloud", model: "deepseek-v4.1-flash" });
   setHeartbeat(notYetDue.id, { enabled: true, intervalMinutes: 30 });
   markHeartbeatFired(notYetDue.id, new Date()); // just fired -> not due again for 30 minutes
   const dueAfter = listHeartbeatDueSessions();
@@ -37,7 +37,7 @@ test("listHeartbeatDueSessions only returns enabled sessions whose interval elap
 });
 
 test("fireOneHeartbeat skips a RUNNING session instead of yanking it out from under itself", async () => {
-  const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4-flash" });
+  const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4.1-flash" });
   setHeartbeat(session.id, { enabled: true, intervalMinutes: 30 });
   setStatus(session.id, "RUNNING");
 
@@ -51,7 +51,7 @@ test("fireOneHeartbeat skips a RUNNING session instead of yanking it out from un
 });
 
 test("fireOneHeartbeat skips a WAITING_FOR_CONFIRMATION session", async () => {
-  const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4-flash" });
+  const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4.1-flash" });
   setHeartbeat(session.id, { enabled: true, intervalMinutes: 30 });
   setStatus(session.id, "WAITING_FOR_CONFIRMATION");
 

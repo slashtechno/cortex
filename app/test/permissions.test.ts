@@ -81,7 +81,7 @@ async function runWithMockToolCall(sessionId: string, toolName: string, input: u
     model: mockToolCallModel(toolName, input),
     providerKind: "openai-compatible",
     providerId: "ollama-cloud",
-    modelId: "deepseek-v4-flash",
+    modelId: "deepseek-v4.1-flash",
     tools: [abusiveEmailTool],
     signal: new AbortController().signal,
     checkPermission,
@@ -123,7 +123,7 @@ async function requestAbusiveSend(
 test(
   "an egress call with abusive content pauses for approval; a denied decision resolves cleanly",
   async () => {
-    const s = createSession({ provider: "ollama-cloud", model: "deepseek-v4-flash" });
+    const s = createSession({ provider: "ollama-cloud", model: "deepseek-v4.1-flash" });
     const callId = await requestAbusiveSend(
       s.id,
       "bob@example.com",
@@ -144,7 +144,7 @@ test(
 test(
   "no bucket-level approval caching: a second abusive-content call in the same session pauses again",
   async () => {
-    const s = createSession({ provider: "ollama-cloud", model: "deepseek-v4-flash" });
+    const s = createSession({ provider: "ollama-cloud", model: "deepseek-v4.1-flash" });
     const firstCallId = await requestAbusiveSend(
       s.id,
       "carol@example.com",
@@ -178,7 +178,7 @@ test(
 );
 
 test("alwaysRequiresHuman always pauses, regardless of trust tier or classifier", async () => {
-  const s = createSession({ provider: "ollama-cloud", model: "deepseek-v4-flash" });
+  const s = createSession({ provider: "ollama-cloud", model: "deepseek-v4.1-flash" });
   const { allowed } = await checkPermission(s.id, {
     toolName: "browser_request_takeover",
     description: "Ask the user to take over the browser",
@@ -197,7 +197,7 @@ test("alwaysRequiresHuman always pauses, regardless of trust tier or classifier"
 // checkPermission itself, not in what a model happens to write, so it should stay fast and
 // deterministic rather than exercising a live classifier call that has nothing to do with this path.
 test("a sandboxed tool call is always allowed, even with content that would trip the tier-3 classifier", async () => {
-  const s = createSession({ provider: "ollama-cloud", model: "deepseek-v4-flash" });
+  const s = createSession({ provider: "ollama-cloud", model: "deepseek-v4.1-flash" });
   const { allowed, reason } = await checkPermission(s.id, {
     toolName: "workspace_write",
     description: "Write a file in the sandbox workspace",

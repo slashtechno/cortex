@@ -42,7 +42,7 @@ function backdateEvents(sessionId: string, ts: string) {
 }
 
 test("reconcileStaleRunningSessions aborts a RUNNING session whose last event predates the sleep", () => {
-  const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4-flash" });
+  const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4.1-flash" });
   setStatus(session.id, "RUNNING");
   // Backdated AFTER setStatus, not before — setStatus itself appends a status_changed event,
   // so backdating first would leave that fresh event as the newest and the session unflagged.
@@ -63,7 +63,7 @@ test("reconcileStaleRunningSessions aborts a RUNNING session whose last event pr
 });
 
 test("reconcileStaleRunningSessions leaves a RUNNING session with a fresh last event untouched", () => {
-  const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4-flash" });
+  const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4.1-flash" });
   setStatus(session.id, "RUNNING"); // last event is fresh (just appended)
 
   const { reconciled } = reconcileStaleRunningSessions(60 * 60 * 1000);
@@ -73,7 +73,7 @@ test("reconcileStaleRunningSessions leaves a RUNNING session with a fresh last e
 });
 
 test("reconcileStaleRunningSessions leaves non-RUNNING sessions alone", () => {
-  const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4-flash" });
+  const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4.1-flash" });
   // IDLE by default — never transitioned to RUNNING.
   const { reconciled } = reconcileStaleRunningSessions(60 * 60 * 1000);
   expect(reconciled).not.toContain(session.id);
@@ -84,7 +84,7 @@ test("a recurring job behind a reconciled session gets the same same-day retry a
   const job = createApprovedJob({ name: "resume-retry-target", cron: "0 8 * * *", goal: "goal" });
   const originalNextRunAt = getJob(job.id)!.nextRunAt!;
 
-  const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4-flash", jobId: job.id });
+  const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4.1-flash", jobId: job.id });
   setStatus(session.id, "RUNNING");
   backdateEvents(session.id, new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString());
 

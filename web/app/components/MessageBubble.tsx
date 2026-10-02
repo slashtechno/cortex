@@ -42,7 +42,7 @@ export interface ToolBubble extends BubbleBase {
 // Who/what produced a user-role bubble — see lib/chatReducer/handlers/userMessage.ts. Only
 // "user" gets the edit affordance; the others render as a system-styled notice so a heartbeat
 // or routine firing is never mistaken for something the human typed.
-export type MessageOrigin = "user" | "heartbeat" | "scheduled";
+export type MessageOrigin = "user" | "heartbeat" | "scheduled" | "continuation";
 
 export interface MessageBubbleData extends BubbleBase {
   role: "user" | "assistant";
@@ -230,6 +230,7 @@ export function ErrorBubble({ message, retryable, retryTargetSeq, onRetry }: Err
 const ORIGIN_LABEL: Record<Exclude<MessageOrigin, "user">, string> = {
   heartbeat: "Heartbeat",
   scheduled: "Scheduled routine",
+  continuation: "Auto-continue",
 };
 
 export function MessageBubble(b: Bubble & { sessionId: string }) {

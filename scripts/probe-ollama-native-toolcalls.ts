@@ -14,7 +14,7 @@ if (!token) {
   process.exit(1);
 }
 
-const MODELS = (process.env.OLLAMA_MODELS ?? "minimax-m2.7,deepseek-v4-flash,qwen3-coder:480b-cloud").split(",");
+const MODELS = (process.env.OLLAMA_MODELS ?? "minimax-m2.7,deepseek-v4.1-flash,qwen3-coder:480b-cloud").split(",");
 
 async function probe(model: string) {
   console.log(`\n=== ${model} ===`);

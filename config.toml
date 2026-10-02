@@ -3,7 +3,7 @@
 
 [model]
 provider = "ollama-cloud"
-name = "deepseek-v4-flash"
+name = "deepseek-v4.1-flash"
 # Reasoning effort, passed straight through to the model call when set. Valid values are
 # per-model, not a fixed enum -- Settings -> Default model shows the actual options models.dev
 # reports for whichever model is selected (models/discovery.ts's ModelCapabilities). Unset (or a
@@ -71,6 +71,22 @@ loop_interval_seconds = 5
 # stops and tells the user to run Compact. The manual Compact action always works regardless of
 # this setting.
 auto_compact = "always"
+# Fraction of the model's context window history may fill before it's compacted. Compaction
+# fires here, not at the hard limit: quality drops well before a request is rejected.
+compact_at = 0.75
+# Newest history (estimated tokens) a compaction keeps verbatim after its summary, so the model
+# keeps the exact refs, paths and partial results it was just working with.
+compact_keep_recent_tokens = 20000
+# Largest tool result (characters) kept in model context. Over this, the result is cut to
+# head+tail and the full text is saved under the workspace's .tool-output/ directory, readable
+# in slices with workspace_read's offset/limit or grep via workspace_exec.
+max_tool_result_chars = 24000
+# When a turn ends with text and no tool call, the [classifier] model is asked whether the
+# reply reads as unfinished work ("two left, continuing…") and, if so, the run continues on
+# its own. "always" for every trigger, "chat" for chat runs only, "never" to disable. Bounded
+# by max_auto_continues consecutive nudges; any judge failure counts as finished.
+auto_continue = "always"
+max_auto_continues = 2
 # A tool call that throws is retried this many times (with a short backoff)
 # before its failure is reported to the model — covers transient failures
 # (a flaky MCP server, a momentary exec hiccup), not tool calls that fail

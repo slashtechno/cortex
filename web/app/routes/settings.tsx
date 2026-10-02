@@ -25,6 +25,7 @@ export default function Settings() {
         <ClassifierSection />
         <Separator />
         <CompactionSection />
+        <AutoContinueSection />
         <Separator />
         <RuntimeSection />
         <Separator />
@@ -412,6 +413,61 @@ function CompactionSection() {
         </SelectTrigger>
         <SelectContent>
           {(Object.entries(AUTO_COMPACT_LABELS) as [AutoCompact, string][]).map(([value, label]) => (
+            <SelectItem key={value} value={value}>
+              {label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </FormSection>
+  );
+}
+
+type AutoContinue = "never" | "chat" | "always";
+
+const AUTO_CONTINUE_LABELS: Record<AutoContinue, string> = {
+  always: "Always",
+  chat: "Chat runs only",
+  never: "Never",
+};
+
+// When a turn ends with text and no tool call, a small model judges whether the reply reads as
+// unfinished work and, if so, the run continues on its own — at most a couple of times in a row
+// (run/continuation.ts). A judge failure counts as finished.
+function AutoContinueSection() {
+  const [setting, setSetting] = useState<AutoContinue | null>(null);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    api.config.$get().then(async (r) => {
+      const cfg = (await r.json()) as { agent?: { auto_continue?: AutoContinue } };
+      setSetting(cfg.agent?.auto_continue ?? "always");
+    });
+  }, []);
+
+  async function change(next: AutoContinue) {
+    setError("");
+    const res = await api.config.$patch({ json: { agent: { auto_continue: next } } });
+    if (res.ok) {
+      const updated = (await res.json()) as { agent?: { auto_continue?: AutoContinue } };
+      setSetting(updated.agent?.auto_continue ?? next);
+    } else {
+      setError(await extractError(res, "failed to change auto-continue setting"));
+    }
+  }
+
+  return (
+    <FormSection
+      title="Auto-continue"
+      description="When the model stops with a progress note instead of finishing, the classifier model checks whether the work looks unfinished and the run picks back up on its own, at most twice in a row."
+      error={error}
+    >
+      <Select value={setting ?? ""} disabled={setting === null} onValueChange={(v) => change(v as AutoContinue)}>
+        <SelectTrigger className="max-w-md">
+          <SelectValue placeholder="Auto-continue" />
+        </SelectTrigger>
+        <SelectContent>
+          {(Object.entries(AUTO_CONTINUE_LABELS) as [AutoContinue, string][]).map(([value, label]) => (
             <SelectItem key={value} value={value}>
               {label}
             </SelectItem>

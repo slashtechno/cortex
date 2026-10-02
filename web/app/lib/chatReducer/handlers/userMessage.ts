@@ -12,7 +12,8 @@ export const userMessage: EventHandler = (state, event, ctx) => {
   flushReasoning(state, event.seq);
   state.currentTurnAnchorSeq = event.seq;
   const p = event.payload;
-  const origin = p.source === "heartbeat" || p.source === "scheduled" ? p.source : "user";
+  const origin =
+    p.source === "heartbeat" || p.source === "scheduled" || p.source === "continuation" ? p.source : "user";
   state.out.push({
     role: "user",
     text: p.text as string,

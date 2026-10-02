@@ -5,7 +5,7 @@
 import { resolveModel, buildReasoningProviderOptions } from "../app/src/models/registry.ts";
 import { streamText } from "ai";
 
-const modelId = process.argv[2] ?? "deepseek-v4-flash";
+const modelId = process.argv[2] ?? "deepseek-v4.1-flash";
 const prompt = "Solve: a train leaves at 60mph, another at 90mph 30 minutes later on the same route. When does the second catch the first? Show your work.";
 
 async function run(effort: string) {
@@ -38,7 +38,7 @@ async function run(effort: string) {
   return { effort, capturedThink, thinkingChars, textChars };
 }
 
-// deepseek-v4-flash's models.dev catalog entry only lists ["high","max"] as valid effort
+// deepseek-v4.1-flash's models.dev catalog entry only lists ["high","max"] as valid effort
 // values — the levels ChatControls.tsx's picker would actually offer for this model.
 const high = await run("high");
 console.log(high);

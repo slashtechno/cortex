@@ -50,9 +50,19 @@ export class HistoryExceedsContextError extends Error {
 // (config.toml's [agent].auto_compact) or fails the run pointing at the manual Compact action.
 // tokenBudget === null (context window undetected, or no room left after reserving for output)
 // means "can't judge this model, don't block" — unchanged from before this replaced trimming.
-export function checkHistoryFitsBudget(messages: ModelMessage[], tokenBudget: number | null): void {
+// reportedHistoryTokens: the provider's own count from the previous turn with system prompt and
+// tool overhead backed out — real tokens, used when it's larger than the char/4 estimate (HTML
+// and code tokenize denser than prose, so the estimate alone runs low exactly when it matters).
+export function checkHistoryFitsBudget(
+  messages: ModelMessage[],
+  tokenBudget: number | null,
+  reportedHistoryTokens?: number
+): void {
   if (tokenBudget === null) return;
-  const used = messages.reduce((sum, m) => sum + estimateTokens(m), 0);
+  const used = Math.max(
+    messages.reduce((sum, m) => sum + estimateTokens(m), 0),
+    reportedHistoryTokens ?? 0
+  );
   if (used > tokenBudget) {
     throw new HistoryExceedsContextError(
       `Conversation history (~${used} estimated tokens) no longer fits this model's available ` +
@@ -85,10 +95,17 @@ export function estimateToolOverheadTokens(tools: ToolDef[]): number {
   return tools.reduce((sum, t) => sum + estimateToolTokens(t), 0);
 }
 
-// Exported for run/contextBreakdown.ts — same "half of max_tokens, capped at max_tokens" reserve
-// resolveTokenBudget below applies, factored out so both compute it identically.
-export function reserveTokensFor(contextLength: number, maxTokens: number): number {
-  return Math.min(maxTokens, Math.floor(contextLength / 2));
+export const DEFAULT_COMPACT_AT = 0.75;
+
+// Exported for run/contextBreakdown.ts — same reserve resolveTokenBudget below applies, factored
+// out so both compute it identically: room for the model's output (half of max_tokens, capped at
+// max_tokens), widened to whatever [agent].compact_at leaves unused. Compacting at a fraction of
+// the window rather than at overflow is deliberate: model quality drops well before the hard
+// limit, and no provider ever rejects a request at 75%.
+export function reserveTokensFor(contextLength: number, maxTokens: number, compactAt: number = DEFAULT_COMPACT_AT): number {
+  const outputReserve = Math.min(maxTokens, Math.floor(contextLength / 2));
+  const headroom = Math.floor(contextLength * (1 - Math.min(1, Math.max(0.1, compactAt))));
+  return Math.max(outputReserve, headroom);
 }
 
 async function resolveTokenBudget(
@@ -96,8 +113,9 @@ async function resolveTokenBudget(
   modelId: string,
   tools: ToolDef[],
   systemPromptTokens: number
-): Promise<number | null> {
+): Promise<{ budget: number | null; overhead: number }> {
   const { contextLength } = await getModelCapabilities(providerId, modelId);
+  const overhead = estimateToolOverheadTokens(tools) + systemPromptTokens;
   if (contextLength === null) {
     const key = `${providerId}:${modelId}`;
     if (!loggedUnknownContext.has(key)) {
@@ -108,13 +126,13 @@ async function resolveTokenBudget(
           `this provider.`
       );
     }
-    return null;
+    return { budget: null, overhead };
   }
 
   const cfg = await loadConfig();
   const maxTokens = cfg.model?.max_tokens ?? 4096;
-  const reserve = reserveTokensFor(contextLength, maxTokens);
-  const budget = contextLength - reserve - estimateToolOverheadTokens(tools) - systemPromptTokens;
+  const reserve = reserveTokensFor(contextLength, maxTokens, cfg.agent?.compact_at ?? DEFAULT_COMPACT_AT);
+  const budget = contextLength - reserve - overhead;
 
   if (budget <= 0) {
     const key = `${providerId}:${modelId}`;
@@ -126,9 +144,9 @@ async function resolveTokenBudget(
           `replayed, with no over-budget check.`
       );
     }
-    return null;
+    return { budget: null, overhead };
   }
-  return budget;
+  return { budget, overhead };
 }
 
 // browser_screenshot stores its PNG on disk (see tools/browser.ts) and returns a relPath
@@ -184,7 +202,10 @@ export async function buildMessages(
   // run/loop.ts passes estimateSystemPromptTokens(system) here since streamText's `system` isn't
   // part of `messages` — every other caller (compact.ts, contextBreakdown.ts, tests) leaves this
   // at 0, same as before systemPrompt.ts existed.
-  systemPromptTokens = 0
+  systemPromptTokens = 0,
+  // run/compact.ts passes the boundary it's summarizing through, so the summary covers only what
+  // gets replaced and not the tail kept verbatim after it.
+  upToSeq?: number
 ): Promise<ModelMessage[]> {
   const allEvents = getSnapshot(sessionId);
   // The latest history.compacted event (if any) replaces everything through its throughSeq
@@ -198,6 +219,18 @@ export async function buildMessages(
     if (p.type === "history.compacted") {
       compactedSummary = p.summary;
       events = allEvents.filter((e) => e.seq > p.throughSeq);
+      break;
+    }
+  }
+
+  if (upToSeq !== undefined) events = events.filter((e) => e.seq <= upToSeq);
+
+  // Real usage from the newest turn since the compaction point (see checkHistoryFitsBudget).
+  let reportedInputTokens: number | undefined;
+  for (let i = events.length - 1; i >= 0; i--) {
+    const p = events[i]!.payload;
+    if (p.type === "assistant.message" && p.usage?.inputTokens !== undefined) {
+      reportedInputTokens = p.usage.inputTokens;
       break;
     }
   }
@@ -293,8 +326,9 @@ export async function buildMessages(
   const repaired = repairOrphanedToolResults(messages);
 
   if (checkBudget) {
-    const tokenBudget = await resolveTokenBudget(providerId, modelId, tools, systemPromptTokens);
-    checkHistoryFitsBudget(repaired, tokenBudget);
+    const { budget, overhead } = await resolveTokenBudget(providerId, modelId, tools, systemPromptTokens);
+    const reportedHistory = reportedInputTokens !== undefined ? Math.max(0, reportedInputTokens - overhead) : undefined;
+    checkHistoryFitsBudget(repaired, budget, reportedHistory);
   }
   return repaired;
 }

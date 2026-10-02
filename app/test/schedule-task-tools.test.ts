@@ -17,7 +17,7 @@ function tool(name: string) {
 }
 
 test("propose_scheduled_task lands 'proposed', list_scheduled_tasks sees it", async () => {
-  const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4-flash" });
+  const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4.1-flash" });
 
   const created = (await runWithSession(session.id, () =>
     tool("propose_scheduled_task").execute({ name: "agent-job", cron: "0 8 * * *", goal: "do the thing" })
@@ -34,7 +34,7 @@ test("propose_scheduled_task lands 'proposed', list_scheduled_tasks sees it", as
 });
 
 test("propose_scheduled_task with runOnce:true records it, still requires approval to ever fire", async () => {
-  const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4-flash" });
+  const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4.1-flash" });
   const created = (await runWithSession(session.id, () =>
     tool("propose_scheduled_task").execute({ name: "agent-one-shot", cron: "0 8 * * *", goal: "goal", runOnce: true })
   )) as { id: string; runOnce: boolean; status: string };
@@ -54,7 +54,7 @@ test("the agent has no tool that approves, rejects, deactivates, reactivates, or
 });
 
 test("propose_job_update flips an approved task back to 'proposed' and only changes given fields", async () => {
-  const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4-flash" });
+  const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4.1-flash" });
   const created = (await runWithSession(session.id, () =>
     tool("propose_scheduled_task").execute({ name: "agent-update-target", cron: "0 8 * * *", goal: "original goal" })
   )) as { id: string };
@@ -80,7 +80,7 @@ test("propose_job_update flips an approved task back to 'proposed' and only chan
 });
 
 test("propose_job_update refuses to rename a task to one that already exists", async () => {
-  const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4-flash" });
+  const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4.1-flash" });
   const a = (await runWithSession(session.id, () =>
     tool("propose_scheduled_task").execute({ name: "agent-dup-a", cron: "0 8 * * *", goal: "a" })
   )) as { id: string };

@@ -46,14 +46,16 @@ const RESPOND_TOOL = "record_result";
 export async function callAuxModelObject<T>(
   systemPrompt: string,
   userPrompt: string,
-  schema: z.ZodType<T> | Schema<T>
+  schema: z.ZodType<T> | Schema<T>,
+  // A caller's own cancellation (the run's Stop) on top of the classifier timeout.
+  signal?: AbortSignal
 ): Promise<T> {
   const { model, abortSignal } = await resolveAuxModel();
   const { toolCalls } = await generateText({
     model,
     system: systemPrompt,
     prompt: userPrompt,
-    abortSignal,
+    abortSignal: signal ? AbortSignal.any([abortSignal, signal]) : abortSignal,
     temperature: 0,
     tools: { [RESPOND_TOOL]: tool({ inputSchema: schema }) },
     toolChoice: "required",

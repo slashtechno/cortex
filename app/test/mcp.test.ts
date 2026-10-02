@@ -33,7 +33,7 @@ test(
     const client = await connectMcpServer({ url: "https://mcp.exa.ai/mcp?tools=web_search_exa" });
     const toolDefs = mcpToolsToToolDefs(client, await listMcpTools(client));
 
-    const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4-flash" });
+    const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4.1-flash" });
     appendEvent(session.id, {
       type: "user.message",
       text: "Use web_search_exa to search for 'Bun JavaScript runtime' and summarize the first result in one sentence.",

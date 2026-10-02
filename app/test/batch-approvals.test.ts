@@ -18,7 +18,7 @@ test(
     const job = createApprovedJob({ name: "batch-approval-test-job", cron: "0 8 * * *", goal: "goal" });
 
     function seedPending(callId: string, toolName: string, alwaysRequiresHuman: boolean) {
-      const s = createSession({ provider: "ollama-cloud", model: "deepseek-v4-flash", trigger: "scheduled", jobId: job.id });
+      const s = createSession({ provider: "ollama-cloud", model: "deepseek-v4.1-flash", trigger: "scheduled", jobId: job.id });
       appendEvent(s.id, { type: "user.message", text: "go" });
       appendEvent(s.id, {
         type: "approval.requested",

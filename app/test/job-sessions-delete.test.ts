@@ -13,12 +13,12 @@ test("DELETE /jobs/:id/sessions deletes every session from that job, and only th
   const job = createApprovedJob({ name: "delete-group-test-job", cron: "0 8 * * *", goal: "goal" });
   const otherJob = createApprovedJob({ name: "delete-group-test-other-job", cron: "0 9 * * *", goal: "goal" });
 
-  const a = createSession({ provider: "ollama-cloud", model: "deepseek-v4-flash", trigger: "scheduled", jobId: job.id });
-  const b = createSession({ provider: "ollama-cloud", model: "deepseek-v4-flash", trigger: "scheduled", jobId: job.id });
+  const a = createSession({ provider: "ollama-cloud", model: "deepseek-v4.1-flash", trigger: "scheduled", jobId: job.id });
+  const b = createSession({ provider: "ollama-cloud", model: "deepseek-v4.1-flash", trigger: "scheduled", jobId: job.id });
   appendEvent(a.id, { type: "user.message", text: "hi" });
   appendEvent(b.id, { type: "user.message", text: "hi" });
-  const untouched = createSession({ provider: "ollama-cloud", model: "deepseek-v4-flash", trigger: "scheduled", jobId: otherJob.id });
-  const chat = createSession({ provider: "ollama-cloud", model: "deepseek-v4-flash" }); // jobId: null
+  const untouched = createSession({ provider: "ollama-cloud", model: "deepseek-v4.1-flash", trigger: "scheduled", jobId: otherJob.id });
+  const chat = createSession({ provider: "ollama-cloud", model: "deepseek-v4.1-flash" }); // jobId: null
 
   const res = await schedulerRoutes.request(`/jobs/${job.id}/sessions`, { method: "DELETE" });
   expect(res.status).toBe(200);

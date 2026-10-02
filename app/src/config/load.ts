@@ -53,6 +53,9 @@ export interface CortexConfig {
     // Bounds how many consecutive truncated/trailing-off/invalid-call turns runLoop retries
     // before giving up (see run/loop.ts's classifyNoToolCallEnd).
     max_truncation_retries?: number;
+    // Largest tool result (in characters) replayed into model context; anything over is cut to
+    // head+tail and spilled to the workspace (see run/toolResultLimit.ts). Default 24000.
+    max_tool_result_chars?: number;
     // What happens when a turn's history no longer fits the model's context budget (run/
     // messages.ts's HistoryExceedsContextError) — "always" auto-compacts regardless of trigger
     // (matches Pi's default compaction behavior: proactively keep going, never stop and wait for
@@ -61,6 +64,18 @@ export interface CortexConfig {
     // with a message pointing at the manual Compact action. On-demand compaction (POST /sessions/
     // :id/compact) is available regardless of this setting. Defaults to "always".
     auto_compact?: "never" | "automated" | "always";
+    // Fraction of the context window history may fill before compaction (run/messages.ts's
+    // reserveTokensFor). Default 0.75.
+    compact_at?: number;
+    // Newest history (estimated tokens) a compaction keeps verbatim instead of summarizing
+    // (run/compact.ts's chooseCompactionBoundary). Default 20000.
+    compact_keep_recent_tokens?: number;
+    // When a turn ends with text and no tool call, whether to ask the [classifier] model if the
+    // work looks unfinished and, if so, nudge the run to continue (run/continuation.ts) —
+    // "always" for every trigger, "chat" only for chat runs, "never" to disable. Default "always".
+    auto_continue?: "never" | "chat" | "always";
+    // Consecutive auto-continues allowed before a text-only stop is taken as final. Default 2.
+    max_auto_continues?: number;
   };
   // Bun.serve's bind address/port — see server.ts. PORT/HOST env vars win
   // over these when set.
@@ -152,7 +167,7 @@ export async function loadConfig(): Promise<CortexConfig> {
 // config.toml ships [model].provider/name unconditionally -- no separate hardcoded default in
 // callers to drift out of sync with it (same reasoning as classifier.ts's own config check).
 // Shared by routes/chat.ts's POST /sessions and scheduler/tick.ts's runJob, which both used to
-// carry their own copy of "ollama-cloud"/"deepseek-v4-flash" as a fallback.
+// carry their own copy of "ollama-cloud"/"deepseek-v4.1-flash" as a fallback.
 export function requireDefaultModel(cfg: CortexConfig): { provider: string; name: string } {
   if (!cfg.model?.provider || !cfg.model?.name) {
     throw new Error("model.provider and model.name must be set in config.toml");

@@ -10,7 +10,7 @@ import {
 } from "ai";
 import { ZodError, type z } from "zod";
 import type { ToolTrust } from "@cortex/shared";
-import { appendEvent, deleteDeltaRange } from "../db/events.ts";
+import { appendEvent, deleteDeltaRange, getSnapshot } from "../db/events.ts";
 import { setStatus, getSession } from "../db/sessions.ts";
 import { buildMessages, HistoryExceedsContextError, estimateSystemPromptTokens } from "./messages.ts";
 import { buildSystemPrompt } from "./systemPrompt.ts";
@@ -20,6 +20,8 @@ import { failRun } from "./failRun.ts";
 import { destroySandboxUnlessPinned } from "../sandbox/manager.ts";
 import { buildReasoningProviderOptions, type ProviderKind } from "../models/registry.ts";
 import { compactSession } from "./compact.ts";
+import { limitToolResult, DEFAULT_MAX_TOOL_RESULT_CHARS } from "./toolResultLimit.ts";
+import { judgeContinuation, shouldAutoContinue, CONTINUE_TEXT, DEFAULT_MAX_AUTO_CONTINUES } from "./continuation.ts";
 
 // Distinct from a plain network error so classifyRetryable can recognize it without pattern-
 // matching a message string — a stalled connection (open, no data) is exactly the same
@@ -105,7 +107,11 @@ export async function runToolAndRecordResult(
 ): Promise<void> {
   const { output, error } = await runWithSession(sessionId, () => executeWithRetry(def, args, maxToolRetries), signal);
   if (error === undefined) {
-    appendEvent(sessionId, { type: "tool.result", callId, result: output, isError: false });
+    // Capped BEFORE the event lands, so the durable record and model context are the same small
+    // thing — see toolResultLimit.ts.
+    const maxChars = (await loadConfig()).agent?.max_tool_result_chars ?? DEFAULT_MAX_TOOL_RESULT_CHARS;
+    const result = await limitToolResult(callId, output, maxChars);
+    appendEvent(sessionId, { type: "tool.result", callId, result, isError: false });
   } else {
     appendEvent(sessionId, {
       type: "tool.result",
@@ -161,6 +167,17 @@ export function classifyNoToolCallEnd(finishReason: FinishReason | undefined): N
   return { finished: false, retry: false, retryable: false };
 }
 
+// The newest message a person (or routine) actually wrote — never a synthetic continue — so the
+// judge sees what the model was asked to do.
+function latestUserText(sessionId: string): string {
+  const events = getSnapshot(sessionId);
+  for (let i = events.length - 1; i >= 0; i--) {
+    const p = events[i]!.payload;
+    if (p.type === "user.message" && p.source !== "continuation" && p.source !== "heartbeat") return p.text;
+  }
+  return "";
+}
+
 function toAiSdkTools(tools: ToolDef[]): ToolSet {
   const out: ToolSet = {};
   for (const t of tools) {
@@ -207,10 +224,16 @@ export async function runLoop(sessionId: string, opts: RunLoopOptions): Promise<
   // produced tool calls.
   let truncationRetries = 0;
   const autoCompact = agentConfig?.auto_compact ?? "always";
-  // Bounded to once per run, not once per HistoryExceedsContextError: a single compaction that
+  // Bounded to once per turn, not once per HistoryExceedsContextError: a single compaction that
   // still leaves history over budget (e.g. the newest content alone is oversized) must fail
-  // instead of retrying the same compact forever.
+  // instead of retrying the same compact forever. Reset on a healthy turn so a multi-day run can
+  // compact again once it has moved on.
   let autoCompactAttempted = false;
+  const autoContinue = agentConfig?.auto_continue ?? "always";
+  const maxAutoContinues = agentConfig?.max_auto_continues ?? DEFAULT_MAX_AUTO_CONTINUES;
+  // Consecutive text-only stops the judge (continuation.ts) has turned into continues; reset on
+  // any turn with real tool calls, like a Stop hook's block cap.
+  let autoContinues = 0;
 
   // One guard around the whole loop rather than per call site: everything that
   // can throw funnels through the same failRun() path.
@@ -400,6 +423,14 @@ export async function runLoop(sessionId: string, opts: RunLoopOptions): Promise<
           continue;
         }
         if (end.finished) {
+          if (shouldAutoContinue(autoContinue, opts.trigger) && autoContinues < maxAutoContinues) {
+            if (await judgeContinuation(latestUserText(sessionId), text, opts.signal)) {
+              autoContinues++;
+              console.warn(`Session ${sessionId}: text-only stop judged unfinished — auto-continuing (${autoContinues}/${maxAutoContinues})`);
+              appendEvent(sessionId, { type: "user.message", text: CONTINUE_TEXT, source: "continuation" });
+              continue;
+            }
+          }
           setStatus(sessionId, "FINISHED");
           void destroySandboxUnlessPinned(sessionId, "FINISHED").catch((err) =>
             console.error(`Session ${sessionId}: failed to tear down sandbox on FINISHED:`, err)
@@ -413,8 +444,10 @@ export async function runLoop(sessionId: string, opts: RunLoopOptions): Promise<
         );
         return;
       }
-      // A turn with real tool calls is a healthy turn — reset the retry budget.
+      // A turn with real tool calls is a healthy turn — reset the retry budgets.
       truncationRetries = 0;
+      autoContinues = 0;
+      autoCompactAttempted = false;
 
       // Gated calls execute serially: at most one WAITING_FOR_CONFIRMATION per
       // session. Ungated calls in the batch run immediately in order; the tail

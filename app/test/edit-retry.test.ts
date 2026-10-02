@@ -12,7 +12,7 @@ const { writeSessionFile, resolveInSessionDir } = await import("../src/sessionDa
 const { stat } = await import("node:fs/promises");
 
 test("truncateEventsAfter deletes attachment files that were only referenced by the discarded tail", async () => {
-  const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4-flash" });
+  const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4.1-flash" });
   const anchor = appendEvent(session.id, { type: "user.message", text: "first" });
   await writeSessionFile(session.id, "uploads/doomed.txt", "will be orphaned");
   appendEvent(session.id, {
@@ -27,7 +27,7 @@ test("truncateEventsAfter deletes attachment files that were only referenced by 
 });
 
 test("truncateEventsAfter's keepRelPaths preserves a file the caller is about to re-reference", async () => {
-  const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4-flash" });
+  const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4.1-flash" });
   const anchor = appendEvent(session.id, { type: "user.message", text: "first" });
   await writeSessionFile(session.id, "uploads/keepme.txt", "should survive");
   appendEvent(session.id, {
@@ -51,7 +51,7 @@ test("truncateEventsAfter's keepRelPaths preserves a file the caller is about to
 test(
   "startRun refuses a second concurrent call for the same session",
   async () => {
-    const s = createSession({ provider: "ollama-cloud", model: "deepseek-v4-flash" });
+    const s = createSession({ provider: "ollama-cloud", model: "deepseek-v4.1-flash" });
     appendEvent(s.id, { type: "user.message", text: "Reply with exactly: loop works" });
 
     // Both calls are made in the same synchronous tick — the second's isRunning() check runs
@@ -76,7 +76,7 @@ function ftsRowCount(sessionId: string): number {
 }
 
 test("truncateEventsAfter drops everything past the anchor, including its FTS rows", async () => {
-  const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4-flash" });
+  const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4.1-flash" });
   const anchor = appendEvent(session.id, { type: "user.message", text: "first" });
   appendEvent(session.id, { type: "assistant.message", text: "reply one" });
   appendEvent(session.id, { type: "user.message", text: "second" });
@@ -94,7 +94,7 @@ test("truncateEventsAfter drops everything past the anchor, including its FTS ro
 });
 
 test("deleteDeltaRange removes only assistant.delta rows in range, leaving the message intact", () => {
-  const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4-flash" });
+  const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4.1-flash" });
   appendEvent(session.id, { type: "user.message", text: "go" });
   const d1 = appendEvent(session.id, { type: "assistant.delta", ephemeral: true, text: "Hel" });
   const d2 = appendEvent(session.id, { type: "assistant.delta", ephemeral: true, text: "lo" });
@@ -108,7 +108,7 @@ test("deleteDeltaRange removes only assistant.delta rows in range, leaving the m
 });
 
 test("deleteDeltaRange also removes assistant.reasoning_delta rows in range, leaving assistant.reasoning intact", () => {
-  const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4-flash" });
+  const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4.1-flash" });
   appendEvent(session.id, { type: "user.message", text: "go" });
   const d1 = appendEvent(session.id, { type: "assistant.reasoning_delta", ephemeral: true, text: "let me " });
   const d2 = appendEvent(session.id, { type: "assistant.reasoning_delta", ephemeral: true, text: "think" });
@@ -125,10 +125,10 @@ test("deleteDeltaRange also removes assistant.reasoning_delta rows in range, lea
 });
 
 test("backfillEventCleanup removes stale deltas from non-RUNNING sessions but leaves RUNNING ones alone", async () => {
-  const idle = createSession({ provider: "ollama-cloud", model: "deepseek-v4-flash" });
+  const idle = createSession({ provider: "ollama-cloud", model: "deepseek-v4.1-flash" });
   appendEvent(idle.id, { type: "assistant.delta", ephemeral: true, text: "stale" });
 
-  const running = createSession({ provider: "ollama-cloud", model: "deepseek-v4-flash" });
+  const running = createSession({ provider: "ollama-cloud", model: "deepseek-v4.1-flash" });
   db.query("UPDATE sessions SET status = 'RUNNING' WHERE id = ?").run(running.id);
   appendEvent(running.id, { type: "assistant.delta", ephemeral: true, text: "in flight" });
 
@@ -167,7 +167,7 @@ test("backfillEventCleanup removes stale deltas from non-RUNNING sessions but le
   }
 
   test("route: plain retry keeps the anchor and drops everything after it", async () => {
-    const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4-flash" });
+    const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4.1-flash" });
     const anchor = appendEvent(session.id, { type: "user.message", text: "first" });
     appendEvent(session.id, { type: "assistant.message", text: "reply" });
 
@@ -183,7 +183,7 @@ test("backfillEventCleanup removes stale deltas from non-RUNNING sessions but le
   });
 
   test("route: edit replaces the anchor's text and drops everything after it", async () => {
-    const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4-flash" });
+    const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4.1-flash" });
     const anchor = appendEvent(session.id, { type: "user.message", text: "typo'd text" });
     appendEvent(session.id, { type: "assistant.message", text: "reply to the typo" });
 
@@ -201,7 +201,7 @@ test("backfillEventCleanup removes stale deltas from non-RUNNING sessions but le
   });
 
   test("route: editing a message from earlier in the conversation, not just the last one, works", async () => {
-    const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4-flash" });
+    const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4.1-flash" });
     const first = appendEvent(session.id, { type: "user.message", text: "first turn" });
     appendEvent(session.id, { type: "assistant.message", text: "reply to first" });
     appendEvent(session.id, { type: "user.message", text: "second turn" });
@@ -221,7 +221,7 @@ test("backfillEventCleanup removes stale deltas from non-RUNNING sessions but le
   });
 
   test("route: rejects a seq that isn't a user.message", async () => {
-    const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4-flash" });
+    const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4.1-flash" });
     const reply = appendEvent(session.id, { type: "assistant.message", text: "not a user message" });
 
     const res = await authedFetch(`/api/sessions/${session.id}/messages/${reply.seq}/retry`, {
@@ -232,7 +232,7 @@ test("backfillEventCleanup removes stale deltas from non-RUNNING sessions but le
   });
 
   test("route: a message sent while RUNNING is recorded as steering, not a fresh run", async () => {
-    const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4-flash" });
+    const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4.1-flash" });
     db.query("UPDATE sessions SET status = 'RUNNING' WHERE id = ?").run(session.id);
 
     const res = await authedFetch(`/api/sessions/${session.id}/messages`, {
@@ -249,7 +249,7 @@ test("backfillEventCleanup removes stale deltas from non-RUNNING sessions but le
   });
 
   test("route: a message sent while IDLE is not marked as steering", async () => {
-    const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4-flash" });
+    const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4.1-flash" });
 
     const res = await authedFetch(`/api/sessions/${session.id}/messages`, {
       method: "POST",

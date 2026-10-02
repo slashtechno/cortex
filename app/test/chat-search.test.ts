@@ -9,7 +9,7 @@ const { createSession } = await import("../src/db/sessions.ts");
 const { appendEvent } = await import("../src/db/events.ts");
 
 test("finds a session by a word in either a user or assistant message", () => {
-  const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4-flash", title: "Coffee chat" });
+  const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4.1-flash", title: "Coffee chat" });
   appendEvent(session.id, { type: "user.message", text: "how do I brew a good pour-over" });
   appendEvent(session.id, { type: "assistant.message", text: "Use a 1:16 ratio and a slow, circular pour." });
 
@@ -22,7 +22,7 @@ test("finds a session by a word in either a user or assistant message", () => {
 });
 
 test("does not index structured events (tool calls, artifacts) — only message text", () => {
-  const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4-flash" });
+  const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4.1-flash" });
   appendEvent(session.id, { type: "tool.call", callId: "c1", toolName: "workspace_exec", args: { command: "uniqueneedle123" }, trust: "sandboxed" });
   appendEvent(session.id, { type: "artifact", kind: "svg", content: "<svg>uniqueneedle123</svg>" });
 
@@ -30,7 +30,7 @@ test("does not index structured events (tool calls, artifacts) — only message 
 });
 
 test("a query containing FTS5 special characters (quotes, operators) does not throw and does not act as an injected query", () => {
-  const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4-flash" });
+  const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4.1-flash" });
   appendEvent(session.id, { type: "user.message", text: "totally unrelated content" });
 
   // The events/events_fts tables are a shared fixture across the whole test
@@ -53,7 +53,7 @@ test("an empty or whitespace-only query returns no results instead of matching e
 });
 
 test("results are capped at the requested limit", () => {
-  const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4-flash" });
+  const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4.1-flash" });
   for (let i = 0; i < 5; i++) {
     appendEvent(session.id, { type: "user.message", text: `message about kumquats number ${i}` });
   }

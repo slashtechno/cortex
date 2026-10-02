@@ -6,7 +6,7 @@
 import { resolveModel, buildReasoningProviderOptions } from "../app/src/models/registry.ts";
 import { streamText, tool, jsonSchema } from "ai";
 
-const modelId = process.argv[2] ?? "deepseek-v4-flash"; // config.toml's actual shipped default
+const modelId = process.argv[2] ?? "deepseek-v4.1-flash"; // config.toml's actual shipped default
 const effort = process.argv[3] ?? "high"; // config.toml's actual shipped reasoning_effort
 const { model, kind } = await resolveModel("ollama-cloud", modelId);
 console.log("resolved kind:", kind, "model:", modelId, "effort:", effort);

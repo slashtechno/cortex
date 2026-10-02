@@ -20,7 +20,7 @@ test("process tools are registered with the right trust tier", () => {
 });
 
 test("list_processes reflects the calling session's own processes table rows", async () => {
-  const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4-flash" });
+  const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4.1-flash" });
   expect(listProcesses(session.id)).toEqual([]);
   const listProcessesTool = builtinTools().find((t) => t.name === "list_processes")!;
   const result = (await runWithSession(session.id, () => listProcessesTool.execute({}))) as { processes: unknown[] };

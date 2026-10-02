@@ -30,7 +30,13 @@ export function resolveInWorkspace(path: string): string {
   return full;
 }
 
-const readSchema = z.object({ path: z.string() });
+const readSchema = z.object({
+  path: z.string(),
+  // 1-based line to start at and how many lines to return — how a spilled tool output
+  // (run/toolResultLimit.ts) gets read back in slices instead of all at once.
+  offset: z.number().int().min(1).optional(),
+  limit: z.number().int().min(1).optional(),
+});
 const listSchema = z.object({ path: z.string().default("") });
 const writeSchema = z.object({ path: z.string(), content: z.string() });
 const deleteSchema = z.object({ path: z.string() });
@@ -41,13 +47,20 @@ export const workspaceTools: ToolDef[] = [
     name: "workspace_read",
     description:
       "Read a text file from the code execution sandbox (scratch space for workspace_exec — not visible to " +
-      "the user; use session_files_read for persistent files). Args: path (string, relative to the workspace root).",
+      "the user; use session_files_read for persistent files). Args: path (string, relative to the workspace " +
+      "root), offset (number, optional, 1-based first line), limit (number, optional, max lines). Large files " +
+      "are cut to head+tail when read whole — pass offset/limit to read a specific slice.",
     inputSchema: readSchema,
     trust: "sandboxed",
     execute: async (args: unknown) => {
-      const { path } = readSchema.parse(args);
+      const { path, offset, limit } = readSchema.parse(args);
       const full = resolveInWorkspace(path);
-      return { path, content: await readFile(full, "utf-8") };
+      const content = await readFile(full, "utf-8");
+      if (offset === undefined && limit === undefined) return { path, content };
+      const lines = content.split("\n");
+      const start = (offset ?? 1) - 1;
+      const slice = lines.slice(start, limit === undefined ? undefined : start + limit);
+      return { path, content: slice.join("\n"), offset: start + 1, lines: slice.length, totalLines: lines.length };
     },
   },
   {

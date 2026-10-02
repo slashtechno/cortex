@@ -121,7 +121,7 @@ function ContextBreakdownDetail({ data }: { data: ContextBreakdown }) {
         )}
       </div>
 
-      <Row colorKey="reserve" label="Output reserve" tokens={reserveTokens} contextLength={contextLength} />
+      <Row colorKey="reserve" label="Reserved for output and compaction headroom" tokens={reserveTokens} contextLength={contextLength} />
       {freeTokens !== null && <Row colorKey="free" label="Free space" tokens={freeTokens} contextLength={contextLength} />}
 
       {!usedIsActual && (

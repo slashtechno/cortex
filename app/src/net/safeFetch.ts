@@ -39,9 +39,10 @@ export interface SafeFetchResult {
 
 const DEFAULT_TIMEOUT_MS = 15_000;
 const DEFAULT_MAX_REDIRECTS = 5;
-// 256KB — generous for a real API response, bounded so one call can't dump an arbitrarily large
-// document straight into the model's context.
-const DEFAULT_MAX_BODY_BYTES = 262_144;
+// 1MB — bounds memory and the durable event, not what the model sees: run/toolResultLimit.ts
+// caps the result itself, and http_request converts HTML to text before that. Big enough that a
+// script-heavy page's actual content (often past the 256KB mark) still arrives.
+const DEFAULT_MAX_BODY_BYTES = 1_048_576;
 
 // Headers that must never survive a redirect to a DIFFERENT host — Authorization/Cookie are
 // credentials scoped to the host the caller intended them for; forwarding them unconditionally to

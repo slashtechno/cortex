@@ -13,12 +13,12 @@ const LIVE_TIMEOUT = 30_000;
 test(
   "compactSession summarizes history into a durable event, replayed by buildMessages",
   async () => {
-    const s = createSession({ provider: "ollama-cloud", model: "deepseek-v4-flash" });
+    const s = createSession({ provider: "ollama-cloud", model: "deepseek-v4.1-flash" });
     appendEvent(s.id, { type: "user.message", text: "My favorite color is teal. Remember that." });
     appendEvent(s.id, { type: "assistant.message", text: "Got it — your favorite color is teal." });
 
     const before = getSnapshot(s.id).length;
-    const result = await compactSession(s.id, "ollama-cloud", "deepseek-v4-flash");
+    const result = await compactSession(s.id, "ollama-cloud", "deepseek-v4.1-flash");
     expect(result).not.toBeNull();
     expect(result!.summary.length).toBeGreaterThan(0);
     expect(result!.throughSeq).toBeGreaterThan(0);
@@ -27,7 +27,7 @@ test(
     expect(events.length).toBe(before + 1);
     expect(events.at(-1)!.payload.type).toBe("history.compacted");
 
-    const messages = await buildMessages(s.id, "ollama-cloud", "deepseek-v4-flash");
+    const messages = await buildMessages(s.id, "ollama-cloud", "deepseek-v4.1-flash");
     expect(messages[0]!.content).toContain(result!.summary);
     expect(messages.some((m) => m.content === "My favorite color is teal. Remember that.")).toBe(false);
   },
@@ -37,14 +37,14 @@ test(
 test(
   "compactSession returns null when there's nothing new since the last compaction",
   async () => {
-    const s = createSession({ provider: "ollama-cloud", model: "deepseek-v4-flash" });
+    const s = createSession({ provider: "ollama-cloud", model: "deepseek-v4.1-flash" });
     appendEvent(s.id, { type: "user.message", text: "hello" });
     appendEvent(s.id, { type: "assistant.message", text: "hi" });
 
-    const first = await compactSession(s.id, "ollama-cloud", "deepseek-v4-flash");
+    const first = await compactSession(s.id, "ollama-cloud", "deepseek-v4.1-flash");
     expect(first).not.toBeNull();
 
-    const second = await compactSession(s.id, "ollama-cloud", "deepseek-v4-flash");
+    const second = await compactSession(s.id, "ollama-cloud", "deepseek-v4.1-flash");
     expect(second).toBeNull();
   },
   LIVE_TIMEOUT
@@ -53,11 +53,11 @@ test(
 test(
   "POST /sessions/:id/compact via startRun-adjacent status gating: session status is untouched by compaction",
   async () => {
-    const s = createSession({ provider: "ollama-cloud", model: "deepseek-v4-flash" });
+    const s = createSession({ provider: "ollama-cloud", model: "deepseek-v4.1-flash" });
     appendEvent(s.id, { type: "user.message", text: "hello" });
     appendEvent(s.id, { type: "assistant.message", text: "hi" });
 
-    await compactSession(s.id, "ollama-cloud", "deepseek-v4-flash");
+    await compactSession(s.id, "ollama-cloud", "deepseek-v4.1-flash");
     expect(getSession(s.id)!.status).toBe("IDLE");
   },
   LIVE_TIMEOUT

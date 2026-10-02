@@ -48,6 +48,11 @@ const patchConfigSchema = z.object({
       max_tool_retries: z.number().int().nonnegative().optional(),
       max_model_retries: z.number().int().nonnegative().optional(),
       max_truncation_retries: z.number().int().nonnegative().optional(),
+      compact_at: z.number().min(0.1).max(1).optional(),
+      compact_keep_recent_tokens: z.number().int().nonnegative().optional(),
+      max_tool_result_chars: z.number().int().positive().optional(),
+      auto_continue: z.enum(["never", "chat", "always"]).optional(),
+      max_auto_continues: z.number().int().nonnegative().optional(),
     })
     .optional(),
   // Previously file-only. session_ttl_minutes only affects sessions created/refreshed after the

@@ -18,7 +18,7 @@ test("supportsVision is honestly false, not guessed, when a provider has no dete
   // fallback here on purpose — a static "known vision models" list goes
   // stale the moment a new model ships, so undetected means "no", not "guess."
   expect(await supportsVision("nonexistent-provider", "gpt-4o")).toBe(false);
-  expect(await supportsVision("nonexistent-provider", "deepseek-v4-flash")).toBe(false);
+  expect(await supportsVision("nonexistent-provider", "deepseek-v4.1-flash")).toBe(false);
 });
 
 test("classify sorts by extension", () => {
@@ -220,7 +220,7 @@ test("image upload is rejected server-side for a non-vision session model", asyn
   const sessionRes = await authedFetch("/api/sessions", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ mode: "basic", model: "deepseek-v4-flash" }),
+    body: JSON.stringify({ mode: "basic", model: "gpt-oss:20b" }),
   });
   const session = await sessionRes.json();
 

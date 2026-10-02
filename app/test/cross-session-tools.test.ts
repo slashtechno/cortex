@@ -22,7 +22,7 @@ test("tools that cross into another session's data are trust: egress, not sandbo
 });
 
 test("reading or listing a nonexistent session's files is rejected before touching disk", async () => {
-  const caller = createSession({ provider: "ollama-cloud", model: "deepseek-v4-flash" });
+  const caller = createSession({ provider: "ollama-cloud", model: "deepseek-v4.1-flash" });
   await expect(
     runWithSession(caller.id, () =>
       tool("session_files_read_other_session").execute({ sessionId: "not-a-real-session-id", path: "x.txt" })
@@ -37,8 +37,8 @@ test("reading or listing a nonexistent session's files is rejected before touchi
 });
 
 test("reading another session's real file works and is scoped to exactly that session's directory", async () => {
-  const caller = createSession({ provider: "ollama-cloud", model: "deepseek-v4-flash" });
-  const other = createSession({ provider: "ollama-cloud", model: "deepseek-v4-flash" });
+  const caller = createSession({ provider: "ollama-cloud", model: "deepseek-v4.1-flash" });
+  const other = createSession({ provider: "ollama-cloud", model: "deepseek-v4.1-flash" });
 
   const { writeSessionFile } = await import("../src/sessionData/store.ts");
   await writeSessionFile(other.id, "shared.txt", "hello from the other session");
@@ -57,7 +57,7 @@ test("reading another session's real file works and is scoped to exactly that se
 });
 
 test("search_chats tool delegates to the shared search implementation", async () => {
-  const caller = createSession({ provider: "ollama-cloud", model: "deepseek-v4-flash" });
+  const caller = createSession({ provider: "ollama-cloud", model: "deepseek-v4.1-flash" });
   const { appendEvent } = await import("../src/db/events.ts");
   appendEvent(caller.id, { type: "user.message", text: "remember the giraffe migration plan" });
 

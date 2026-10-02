@@ -26,7 +26,7 @@ test("render_image is safe (trust: sandboxed) and registered", () => {
 });
 
 test("requires exactly one of path or url", async () => {
-  const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4-flash" });
+  const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4.1-flash" });
   await expect(
     runWithSession(session.id, () => tool("render_image").execute({}))
   ).rejects.toThrow(/exactly one/i);
@@ -38,7 +38,7 @@ test("requires exactly one of path or url", async () => {
 });
 
 test("rejects non-http(s) URL schemes", async () => {
-  const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4-flash" });
+  const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4.1-flash" });
   for (const bad of ["javascript:alert(1)", "data:text/html,<script>1</script>", "file:///etc/passwd"]) {
     await expect(
       runWithSession(session.id, () => tool("render_image").execute({ url: bad }))
@@ -47,7 +47,7 @@ test("rejects non-http(s) URL schemes", async () => {
 });
 
 test("url branch emits an <img> pointing at the wsrv.nl proxy, not the origin", async () => {
-  const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4-flash" });
+  const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4.1-flash" });
   const before = getSnapshot(session.id).length;
   const url = "https://example.com/dorm.jpg";
   const result = (await runWithSession(session.id, () =>
@@ -66,7 +66,7 @@ test("url branch emits an <img> pointing at the wsrv.nl proxy, not the origin", 
 });
 
 test("path branch reads a local session file and base64-embeds it", async () => {
-  const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4-flash" });
+  const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4.1-flash" });
   // A 1x1 transparent PNG.
   const png = Buffer.from(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+M8AAAMBAQDJ/pLvAAAAAElFTkSuQmCC",

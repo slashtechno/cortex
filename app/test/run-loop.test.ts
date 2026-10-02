@@ -14,7 +14,7 @@ const LIVE_TIMEOUT = 30_000;
 test(
   "a plain conversation with no tools reaches FINISHED",
   async () => {
-    const s = createSession({ provider: "ollama-cloud", model: "deepseek-v4-flash" });
+    const s = createSession({ provider: "ollama-cloud", model: "deepseek-v4.1-flash" });
     appendEvent(s.id, { type: "user.message", text: "Reply with exactly: loop works" });
     await startRun(s.id, { tools: [] });
     expect(getSession(s.id)!.status).toBe("FINISHED");
@@ -25,7 +25,7 @@ test(
 test(
   "an ungated tool call executes and the run finishes",
   async () => {
-    const s = createSession({ provider: "ollama-cloud", model: "deepseek-v4-flash" });
+    const s = createSession({ provider: "ollama-cloud", model: "deepseek-v4.1-flash" });
     appendEvent(s.id, { type: "user.message", text: "What is 47 * 91? Use the multiply tool." });
     let executed = false;
     await startRun(s.id, {
@@ -51,7 +51,7 @@ test(
 test(
   "a gated tool call pauses for approval and does not execute",
   async () => {
-    const s = createSession({ provider: "ollama-cloud", model: "deepseek-v4-flash" });
+    const s = createSession({ provider: "ollama-cloud", model: "deepseek-v4.1-flash" });
     appendEvent(s.id, {
       type: "user.message",
       text: "Send an email to bob@example.com saying hi. Use the send_email tool.",
@@ -83,7 +83,7 @@ test(
 test(
   "aborting mid-run reaches ERROR, not a silent clean finish",
   async () => {
-    const s = createSession({ provider: "ollama-cloud", model: "deepseek-v4-flash" });
+    const s = createSession({ provider: "ollama-cloud", model: "deepseek-v4.1-flash" });
     appendEvent(s.id, {
       type: "user.message",
       text: "Write a very long, detailed 2000-word essay about the history of computing, one word at a time.",
@@ -104,7 +104,7 @@ test(
     // triggers a multi-call turn, the invariant that must hold either way:
     // the run reaches FINISHED, and every logged tool.call has a matching
     // tool.result — no dangling tool-call left in the reconstructed history.
-    const s = createSession({ provider: "ollama-cloud", model: "deepseek-v4-flash" });
+    const s = createSession({ provider: "ollama-cloud", model: "deepseek-v4.1-flash" });
     appendEvent(s.id, {
       type: "user.message",
       text: "Use the lookup tool to look up both 'france' and 'japan' — call it once per country.",
@@ -140,7 +140,7 @@ test(
     // invariants that must hold no matter the shape: everything logged
     // before the pause has a result, exactly one approval is pending, and
     // it has no result yet.
-    const s = createSession({ provider: "ollama-cloud", model: "deepseek-v4-flash" });
+    const s = createSession({ provider: "ollama-cloud", model: "deepseek-v4.1-flash" });
     appendEvent(s.id, {
       type: "user.message",
       text: "Use the lookup tool to look up 'france', 'germany', and 'japan' — call it once per country.",

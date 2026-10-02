@@ -24,7 +24,7 @@ test("session_files_* tools are all trust: sandboxed — app-local, session-scop
 });
 
 test("session_files_write with display:false writes the file but emits no artifact event", async () => {
-  const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4-flash" });
+  const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4.1-flash" });
   await runWithSession(session.id, () => tool("session_files_write").execute({ path: "plain.txt", content: "hi" }));
 
   const artifactEvents = getSnapshot(session.id).filter((e) => e.payload.type === "artifact");
@@ -32,7 +32,7 @@ test("session_files_write with display:false writes the file but emits no artifa
 });
 
 test("session_files_write with display:true on a renderable extension emits an artifact event referencing the file", async () => {
-  const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4-flash" });
+  const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4.1-flash" });
   const result = (await runWithSession(session.id, () =>
     tool("session_files_write").execute({ path: "diagram.mmd", content: "graph TD; A-->B", display: true })
   )) as { displayed: boolean };
@@ -47,7 +47,7 @@ test("session_files_write with display:true on a renderable extension emits an a
 });
 
 test("session_files_write with display:true on a non-renderable extension still saves the file but skips the card", async () => {
-  const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4-flash" });
+  const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4.1-flash" });
   const result = (await runWithSession(session.id, () =>
     tool("session_files_write").execute({ path: "data.csv", content: "a,b\n1,2", display: true })
   )) as { displayed: boolean; reason: string };
@@ -58,7 +58,7 @@ test("session_files_write with display:true on a non-renderable extension still 
 });
 
 test("session_files_export copies into the workspace; session_files_import copies back", async () => {
-  const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4-flash" });
+  const session = createSession({ provider: "ollama-cloud", model: "deepseek-v4.1-flash" });
   await runWithSession(session.id, () =>
     tool("session_files_write").execute({ path: "script.py", content: "print(1)" })
   );

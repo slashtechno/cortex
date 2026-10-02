@@ -44,10 +44,10 @@ test("settings: create a session and patch its model", async () => {
   const sessionRes = await authedFetch("/api/sessions", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ provider: "ollama-cloud", model: "deepseek-v4-flash" }),
+    body: JSON.stringify({ provider: "ollama-cloud", model: "deepseek-v4.1-flash" }),
   });
   const session = await sessionRes.json();
-  expect(session.model).toBe("deepseek-v4-flash");
+  expect(session.model).toBe("deepseek-v4.1-flash");
 
   const patched = await (
     await authedFetch(`/api/sessions/${session.id}/settings`, {

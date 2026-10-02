@@ -54,20 +54,20 @@ test("importLegacyDataDir transforms old-shaped jobs/sessions/events into the ne
   legacy
     .query(
       `INSERT INTO sessions (id, user, title, status, mode, provider, model, trigger, created_at, updated_at)
-       VALUES (?, 'default', NULL, 'FINISHED', 'basic', 'ollama-cloud', 'deepseek-v4-flash', 'chat', ?, ?)`
+       VALUES (?, 'default', NULL, 'FINISHED', 'basic', 'ollama-cloud', 'deepseek-v4.1-flash', 'chat', ?, ?)`
     )
     .run(chatSessionId, now, now);
   legacy
     .query(
       `INSERT INTO sessions (id, user, title, status, mode, provider, model, trigger, created_at, updated_at)
-       VALUES (?, 'default', 'job-a', 'FINISHED', 'basic', 'ollama-cloud', 'deepseek-v4-flash', 'scheduled', ?, ?)`
+       VALUES (?, 'default', 'job-a', 'FINISHED', 'basic', 'ollama-cloud', 'deepseek-v4.1-flash', 'scheduled', ?, ?)`
     )
     .run(matchedSessionId, now, now);
   // Simulates a run_once job that already fired and self-deleted — no matching jobs row exists.
   legacy
     .query(
       `INSERT INTO sessions (id, user, title, status, mode, provider, model, trigger, created_at, updated_at)
-       VALUES (?, 'default', 'ghost-job', 'FINISHED', 'basic', 'ollama-cloud', 'deepseek-v4-flash', 'scheduled', ?, ?)`
+       VALUES (?, 'default', 'ghost-job', 'FINISHED', 'basic', 'ollama-cloud', 'deepseek-v4.1-flash', 'scheduled', ?, ?)`
     )
     .run(ghostSessionId, now, now);
 

@@ -230,7 +230,7 @@ test("retryLaterIfTransientFailure reschedules a recurring job sooner only on a 
   const job = createApprovedJob({ name: "transient-failure-job", cron: "0 8 * * *", goal: "goal" });
   const originalNextRunAt = getJob(job.id)!.nextRunAt!;
 
-  const s = createSession({ provider: "ollama-cloud", model: "deepseek-v4-flash" });
+  const s = createSession({ provider: "ollama-cloud", model: "deepseek-v4.1-flash" });
   setStatus(s.id, "ERROR");
   appendEvent(s.id, { type: "error", message: "network blip", retryable: true });
 
@@ -248,7 +248,7 @@ test("retryLaterIfTransientFailure leaves next_run_at untouched for a non-retrya
   const job = createApprovedJob({ name: "non-retryable-failure-job", cron: "0 8 * * *", goal: "goal" });
   const originalNextRunAt = getJob(job.id)!.nextRunAt!;
 
-  const s = createSession({ provider: "ollama-cloud", model: "deepseek-v4-flash" });
+  const s = createSession({ provider: "ollama-cloud", model: "deepseek-v4.1-flash" });
   setStatus(s.id, "ERROR");
   appendEvent(s.id, { type: "error", message: "bad prompt", retryable: false });
 
@@ -261,7 +261,7 @@ test("retryLaterIfTransientFailure leaves next_run_at untouched for a non-retrya
 test("retryLaterIfTransientFailure never touches a one-shot job — it already deleted itself", () => {
   const job = createApprovedJob({ name: "one-shot-job", cron: "0 8 * * *", goal: "goal", runOnce: true });
 
-  const s = createSession({ provider: "ollama-cloud", model: "deepseek-v4-flash" });
+  const s = createSession({ provider: "ollama-cloud", model: "deepseek-v4.1-flash" });
   setStatus(s.id, "ERROR");
   appendEvent(s.id, { type: "error", message: "network blip", retryable: true });
 
