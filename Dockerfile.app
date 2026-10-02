@@ -16,7 +16,8 @@ COPY app app
 # exec/ and Dockerfile.exec are the build context for sandbox/manager.ts's ensureExecImage().
 COPY exec exec
 COPY Dockerfile.exec .
-COPY config.toml EXTENDING.md .
+COPY config.toml .
+COPY docs/extending.md docs/extending.md
 
 # agent-browser backs the browser_* tools. Its bundled Chrome has no Linux ARM64 build, so the
 # image installs Debian's chromium and points agent-browser at it.

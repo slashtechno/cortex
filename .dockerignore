@@ -14,5 +14,4 @@ web/build/
 
 app/test/
 exec/test/
-claude-plans/
 .claude/

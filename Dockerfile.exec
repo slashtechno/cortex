@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 # Per-session sandbox: runs as root with unrestricted egress and holds nothing but EXEC_TOKEN.
-# See ARCHITECTURE.md's "Containers" section.
+# See docs/architecture.md's "Containers" section.
 FROM oven/bun:1
 WORKDIR /repo
 

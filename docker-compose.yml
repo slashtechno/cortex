@@ -1,6 +1,6 @@
 # Topology: `app` (API, vault, event log, scheduler), `web` (Caddy: SPA + /api proxy), and one
 # sandbox container per active session, created by app/src/sandbox/manager.ts rather than listed here.
-# See ARCHITECTURE.md's "Containers" section.
+# See docs/architecture.md's "Containers" section.
 name: cortex-ts
 
 volumes:

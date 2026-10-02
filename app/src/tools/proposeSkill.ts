@@ -60,10 +60,10 @@ export const readSkillFilesTool: ToolDef = {
 // Serves the skill-authoring spec from the repo on disk, which `app` has and `exec` does not.
 export const readSkillGuideTool: ToolDef = {
   name: "read_skill_guide",
-  description: "Read the full skill-authoring spec (EXTENDING.md) — tool shape, secrets, examples.",
+  description: "Read the full skill-authoring spec (docs/extending.md) — tool shape, secrets, examples.",
   inputSchema: z.object({}),
   trust: "sandboxed",
   execute: async () => {
-    return await readFile(new URL("../../../EXTENDING.md", import.meta.url), "utf8");
+    return await readFile(new URL("../../../docs/extending.md", import.meta.url), "utf8");
   },
 };
