@@ -42,6 +42,7 @@ const patchConfigSchema = z.object({
       max_tool_retries: z.number().int().nonnegative().optional(),
       max_model_retries: z.number().int().nonnegative().optional(),
       max_truncation_retries: z.number().int().nonnegative().optional(),
+      max_steps: z.number().int().positive().optional(),
       compact_at: z.number().min(0.1).max(1).optional(),
       compact_keep_recent_tokens: z.number().int().nonnegative().optional(),
       max_tool_result_chars: z.number().int().positive().optional(),

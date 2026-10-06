@@ -174,6 +174,18 @@ export function openToolCallIds(sessionId: string): string[] {
     .map((r) => r.call_id);
 }
 
+// The latest event a person caused: a message they typed or an approval they decided. Scheduler,
+// heartbeat and continuation messages are not human input.
+export function latestHumanInputSeq(sessionId: string): number {
+  const { seq } = db
+    .query<{ seq: number }, [string]>(
+      `SELECT COALESCE(MAX(seq), 0) AS seq FROM events WHERE session_id = ? AND
+         ((type = 'user.message' AND COALESCE(json_extract(payload, '$.source'), 'user') = 'user') OR type = 'approval.decided')`
+    )
+    .get(sessionId)!;
+  return seq;
+}
+
 export function latestSeq(sessionId: string): number {
   const { seq } = db
     .query<{ seq: number }, [string]>(

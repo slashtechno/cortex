@@ -66,6 +66,8 @@ max_tool_retries = 3
 max_model_retries = 6
 # Retries of a turn that was cut off or ended in an invalid tool call.
 max_truncation_retries = 2
+# Consecutive tool-using turns a run takes without new input from you before it stops with an error. A message or an approval resets the count.
+max_steps = 100
 
 [web]
 # Bind address and port; the PORT and HOST env vars win. Under the shipped docker-compose.yml,

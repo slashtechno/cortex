@@ -59,6 +59,8 @@ export interface CortexConfig {
     max_tool_retries?: number;
     max_model_retries?: number;
     max_truncation_retries?: number;
+    /** Tool-using turns a run takes without new human input before it stops. Default 100. */
+    max_steps?: number;
     /** Largest tool result (characters) replayed into model context. Default 24000. */
     max_tool_result_chars?: number;
     /** When history outgrows the context budget: "always" compacts, "automated" compacts only scheduled/heartbeat runs, "never" fails the run. Default "always". */

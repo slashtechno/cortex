@@ -72,6 +72,7 @@ Device-flow OAuth for the built-in GitHub MCP server. client_id is public; point
 | `max_tool_retries` | `3` | Retries of a throwing tool call, with backoff. Validation errors are not retried. |
 | `max_model_retries` | `6` | Retries of a model call that fails with a transient error. |
 | `max_truncation_retries` | `2` | Retries of a turn that was cut off or ended in an invalid tool call. |
+| `max_steps` | `100` | Consecutive tool-using turns a run takes without new input from you before it stops with an error. A message or an approval resets the count. |
 
 ### `[web]`
 

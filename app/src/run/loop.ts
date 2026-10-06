@@ -1,6 +1,6 @@
 import { tool as aiTool, type LanguageModel, type ToolSet } from "ai";
 import type { RunTrigger } from "@cortex/shared";
-import { appendEvent, getSnapshot } from "../db/events.ts";
+import { appendEvent, getSnapshot, latestHumanInputSeq } from "../db/events.ts";
 import { setStatus } from "../db/sessions.ts";
 import { buildMessages } from "./messages.ts";
 import { HistoryExceedsContextError, estimateSystemPromptTokens } from "./tokenBudget.ts";
@@ -32,6 +32,9 @@ function latestUserText(sessionId: string): string {
   }
   return "";
 }
+
+// Consecutive tool-using turns allowed without human input; [agent].max_steps overrides.
+const DEFAULT_MAX_STEPS = 100;
 
 // No `execute`: calls are intercepted and run in toolBatch.ts so permission gating can pause first.
 function toAiSdkTools(tools: ToolDef[]): ToolSet {
@@ -65,6 +68,7 @@ export async function runLoop(sessionId: string, opts: RunLoopOptions): Promise<
   const maxToolRetries = agentConfig?.max_tool_retries ?? 3;
   const maxModelRetries = agentConfig?.max_model_retries ?? 6;
   const maxTruncationRetries = agentConfig?.max_truncation_retries ?? 2;
+  const maxSteps = agentConfig?.max_steps ?? DEFAULT_MAX_STEPS;
   const autoCompact = agentConfig?.auto_compact ?? "always";
   const autoContinue = agentConfig?.auto_continue ?? "always";
   const maxAutoContinues = agentConfig?.max_auto_continues ?? DEFAULT_MAX_AUTO_CONTINUES;
@@ -76,6 +80,9 @@ export async function runLoop(sessionId: string, opts: RunLoopOptions): Promise<
   let autoCompactAttempted = false;
   // Consecutive text-only stops the continuation judge turned into continues.
   let autoContinues = 0;
+  // Tool-using turns since a person last wrote or approved something.
+  let steps = 0;
+  let lastHumanSeq = latestHumanInputSeq(sessionId);
 
   // One guard around the whole loop: everything that can throw funnels through failRun.
   try {
@@ -196,6 +203,15 @@ export async function runLoop(sessionId: string, opts: RunLoopOptions): Promise<
           `Model generation ended abnormally with no tool calls (finishReason: ${turn.finishReason ?? "none"})`,
           false
         );
+        return;
+      }
+      const humanSeq = latestHumanInputSeq(sessionId);
+      if (humanSeq !== lastHumanSeq) {
+        lastHumanSeq = humanSeq;
+        steps = 0;
+      }
+      if (++steps > maxSteps) {
+        failRun(sessionId, `Stopped after ${maxSteps} tool-using turns without new input. Send a message to continue.`, false);
         return;
       }
       // A turn with real tool calls is healthy; reset the retry budgets.
