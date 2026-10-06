@@ -8,9 +8,9 @@
 //    approved and getSecret() enforces the declare-to-fetch rule on its own.
 // 3. egress — crosses the sandbox's network boundary with a real-world effect. Classified on
 //    destination+payload before every call, regardless of which tool or session triggered it.
-//    Two distinct code paths feed the SAME check here: a raw curl inside a tier-1 sandbox exec
-//    (via the egress proxy, see sandbox/egressProxy.ts) and a pre-approved skill's own send (via
-//    this function directly, since skills run in `app` and never touch the sandbox proxy).
+//    Tools running in `app` (http_request, a pre-approved skill's own send) reach this check
+//    directly. The sandbox's egress proxy does not: it denies any host off the allowlist outright
+//    (see sandbox/egressProxy.ts).
 import { classify } from "../classifier/classify.ts";
 import type { PermissionCheck } from "../run/toolDef.ts";
 
@@ -24,8 +24,7 @@ function clipPayload(payload: string): string {
   return `${payload.slice(0, PAYLOAD_HEAD_CHARS)}\n[... ${omitted} chars omitted ...]\n${payload.slice(-PAYLOAD_TAIL_CHARS)}`;
 }
 
-// The one egress check, shared by checkPermission (a tool's own send), the sandbox egress proxy
-// (a raw shell request to a non-allowlisted host) and http_request's redirect hops.
+// The one egress check, shared by checkPermission (a tool's own send) and http_request's redirect hops.
 // `destination` is where the traffic goes; `payload` is what it carries.
 export async function classifyEgress(
   destination: string,
