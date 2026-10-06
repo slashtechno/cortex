@@ -42,6 +42,18 @@ function scrubPayload(payload: EventPayload): { payload: EventPayload; leakedNam
   }
 }
 
+function insertEvent(sessionId: string, payload: EventPayload, ts: string, seq: number): void {
+  db.query("INSERT INTO events (session_id, seq, type, payload, ts) VALUES (?, ?, ?, ?, ?)").run(
+    sessionId,
+    seq,
+    payload.type,
+    JSON.stringify(payload),
+    ts
+  );
+  const text = indexableText(payload);
+  if (text) db.query("INSERT INTO events_fts (session_id, seq, text) VALUES (?, ?, ?)").run(sessionId, seq, text);
+}
+
 // The single durable-write path. Allocates `seq` and inserts in one immediate transaction so
 // concurrent appends cannot race the same seq.
 export function appendEvent(sessionId: string, payload: EventPayload): Event {
@@ -53,13 +65,7 @@ export function appendEvent(sessionId: string, payload: EventPayload): Event {
         "SELECT COALESCE(MAX(seq), 0) + 1 AS next FROM events WHERE session_id = ?"
       )
       .get(sessionId)!;
-    db.query(
-      "INSERT INTO events (session_id, seq, type, payload, ts) VALUES (?, ?, ?, ?, ?)"
-    ).run(sessionId, next, scrubbed.type, JSON.stringify(scrubbed), ts);
-    const text = indexableText(scrubbed);
-    if (text) {
-      db.query("INSERT INTO events_fts (session_id, seq, text) VALUES (?, ?, ?)").run(sessionId, next, text);
-    }
+    insertEvent(sessionId, scrubbed, ts, next);
     return next;
   }).immediate;
   const seq = runImmediate();
@@ -70,20 +76,27 @@ export function appendEvent(sessionId: string, payload: EventPayload): Event {
   return { sessionId, seq, ts, payload: scrubbed };
 }
 
-// `seq` is the last event to keep. Also deletes upload files referenced by the discarded
-// user.message events. keepRelPaths protects files an edit re-attaches to its replacement message.
+// `seq` is the last event to keep. Replaces the discarded rows with one history.truncated event at a
+// seq above them, so seq numbers are never reused and every open viewer drops what it still holds.
+// Also deletes upload files referenced by the discarded user.message events. keepRelPaths protects
+// files an edit re-attaches to its replacement message.
 export async function truncateEventsAfter(
   sessionId: string,
   seq: number,
   opts?: { keepRelPaths?: string[] }
 ): Promise<void> {
   const keep = new Set(opts?.keepRelPaths ?? []);
+  const oldMax = latestSeq(sessionId);
+  if (seq >= oldMax) return;
   const removed = db
     .query<EventRow, [string, number]>("SELECT * FROM events WHERE session_id = ? AND seq > ?")
     .all(sessionId, seq)
     .map(rowToEvent);
 
-  db.query("DELETE FROM events WHERE session_id = ? AND seq > ?").run(sessionId, seq);
+  db.transaction(() => {
+    db.query("DELETE FROM events WHERE session_id = ? AND seq > ?").run(sessionId, seq);
+    insertEvent(sessionId, { type: "history.truncated", afterSeq: seq }, new Date().toISOString(), oldMax + 1);
+  }).immediate();
 
   const relPaths = removed
     .flatMap((e) => (e.payload.type === "user.message" ? (e.payload.attachments ?? []).map((a) => a.relPath) : []))

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   defaultBackoffMs,
+  dropTruncated,
   insertSorted,
   parseSseFrame,
   readSseEvents,
@@ -43,6 +44,22 @@ describe("insertSorted", () => {
     const arr: SessionEvent[] = [];
     for (const seq of [1, 2, 5, 3, 4]) insertSorted(arr, event(seq));
     expect(arr.map((e) => e.seq)).toEqual([1, 2, 3, 4, 5]);
+  });
+});
+
+describe("dropTruncated", () => {
+  test("drops rows after afterSeq below the marker, keeps the rest, and frees their seqs for dedupe", () => {
+    const arr = [1, 2, 3, 4, 5].map(event);
+    const seen = new Set([1, 2, 3, 4, 5]);
+    dropTruncated(arr, seen, 2, 6);
+    expect(arr.map((e) => e.seq)).toEqual([1, 2]);
+    expect([...seen].sort()).toEqual([1, 2]);
+  });
+  test("leaves rows above the marker alone", () => {
+    const arr = [1, 2, 7].map(event);
+    const seen = new Set([1, 2, 7]);
+    dropTruncated(arr, seen, 1, 6);
+    expect(arr.map((e) => e.seq)).toEqual([1, 7]);
   });
 });
 

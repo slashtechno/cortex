@@ -151,6 +151,10 @@ export const HistoryCompactedEvent = base("history.compacted", {
   throughSeq: z.number(),
 });
 
+// Appended when an edit or retry discards events after `afterSeq`. It takes a seq above everything it
+// discarded, so a viewer still holding those rows receives it and drops them.
+export const HistoryTruncatedEvent = base("history.truncated", { afterSeq: z.number() });
+
 // Raised by appendEvent when it redacts a vault value from a payload; carries names only, never the value.
 export const SecretLeakBlockedEvent = base("secret.leak_blocked", { names: z.array(z.string()) });
 
@@ -173,6 +177,7 @@ export const EventPayload = z.discriminatedUnion("type", [
   ErrorEvent,
   ArtifactEvent,
   HistoryCompactedEvent,
+  HistoryTruncatedEvent,
   SecretLeakBlockedEvent,
   SecretUsedEvent,
 ]);

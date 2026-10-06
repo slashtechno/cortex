@@ -42,6 +42,16 @@ export function insertSorted(arr: SessionEvent[], event: SessionEvent) {
   arr.splice(i, 0, event);
 }
 
+/** Removes what an edit or retry discarded: rows after `afterSeq`, below the history.truncated event's own seq. */
+export function dropTruncated(arr: SessionEvent[], seen: Set<number>, afterSeq: number, truncatedSeq: number) {
+  for (let i = arr.length - 1; i >= 0; i--) {
+    if (arr[i].seq > afterSeq && arr[i].seq < truncatedSeq) {
+      seen.delete(arr[i].seq);
+      arr.splice(i, 1);
+    }
+  }
+}
+
 /** Parses one SSE frame's `data:` line; null for keep-alives and malformed frames. */
 export function parseSseFrame(frame: string): SessionEvent | null {
   const dataLine = frame.split("\n").find((l) => l.startsWith("data:"));

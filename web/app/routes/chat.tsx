@@ -41,10 +41,9 @@ export default function Chat() {
   // Lifted from ChatControls so the composer is also blocked while a compact request is in flight.
   const [compacting, setCompacting] = useState(false);
   // Bumped after an edit/retry resolves to force a snapshot re-fetch; the event list never shrinks on its own.
-  const [resetKey, setResetKey] = useState(0);
   // Client-side guard against a double-click firing two edit/retry requests; the server also rejects the second.
   const mutationInFlightRef = useRef(false);
-  const { session, events, connected } = useSessionEvents(sessionId, resetKey);
+  const { session, events, connected } = useSessionEvents(sessionId);
   // Matches the server's /retry guard: only RUNNING and WAITING_FOR_CONFIRMATION block, so ERROR can be retried.
   const canEditOrRetry = !!session && session.status !== "RUNNING" && !isAwaitingApproval(session.status);
 
@@ -71,8 +70,7 @@ export default function Chat() {
     setActionError("");
     try {
       const res = await api.sessions[":id"].messages[":seq"].retry.$post({ param: { id: sessionId, seq: String(seq) }, json });
-      if (res.ok) setResetKey((k) => k + 1);
-      else setActionError(await extractError(res, "failed to retry"));
+      if (!res.ok) setActionError(await extractError(res, "failed to retry"));
     } catch {
       setActionError("failed to retry — check your connection");
     } finally {

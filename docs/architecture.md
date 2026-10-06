@@ -82,7 +82,7 @@ It is raw `node:net` because Bun never invokes a server-side CONNECT handler, an
 - Schema is plain SQL in `app/src/db/migrations/`, applied by dbmate (`db/migrate.ts`) on every boot before the connection opens. No ORM.
 - Journal mode is DELETE, not WAL: WAL's shared-memory mapping corrupted the database on Docker Desktop bind mounts. `db/recover.ts` runs `quick_check` at boot and salvages a corrupt file with `sqlite3 .recover`, keeping a backup.
 - `sessions.status` is `IDLE | RUNNING | WAITING_FOR_CONFIRMATION | FINISHED | ERROR` (`shared/src/events.ts`). The table's CHECK also allows `PAUSED`, which nothing sets.
-- `events` is append-only except three paths: streaming deltas are deleted once the turn's final event lands, edit/retry truncates after a message (`truncateEventsAfter`), and deleting a session cascades.
+- `events` is append-only except three paths: streaming deltas are deleted once the turn's final event lands, edit/retry truncates after a message (`truncateEventsAfter`, which leaves a `history.truncated` marker at a seq above the discarded rows so seq is never reused and every open viewer drops what it holds; `seq` can therefore have gaps), and deleting a session cascades.
 - Event shapes are in `shared/src/events.ts`. `appendEvent` is the only durable write path and redacts vault values from `tool.result`, `assistant.message`, `assistant.reasoning` and `artifact` payloads.
 - Config stays in TOML: `config.toml` ships defaults, `data/config.toml` holds overrides merged per section (`config/load.ts`). MCP servers live in the `[mcp_servers]` section. Skill source stays on disk under `data/skills*`.
 
