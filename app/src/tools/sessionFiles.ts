@@ -1,5 +1,5 @@
 // session_files_* act on THIS session's app-only data dir (sessionData/store.ts), which exec never
-// sees; export/import copy files to and from the exec-shared workspace explicitly. render_artifact
+// sees; export/import copy files to and from the session's workspace (the folder exec sees) explicitly. render_artifact
 // (artifacts.ts) is the no-file preview; session_files_write's display:true is the file-backed one.
 import { z } from "zod";
 import { extname, basename } from "node:path";
@@ -15,7 +15,6 @@ import {
   exportToWorkspace,
   importFromWorkspace,
 } from "../sessionData/store.ts";
-import { WORKSPACE_PATH } from "../sessionData/workspacePaths.ts";
 
 // Only these extensions have an inline renderer; display:true on any other file writes it without a chat card.
 const DISPLAYABLE_KIND: Record<string, ArtifactKind> = {
@@ -98,7 +97,7 @@ export const sessionFilesTools: ToolDef[] = [
     execute: async (args: unknown) => {
       const { path, workspacePath } = bridgeSchema.parse(args);
       const dest = workspacePath ?? path;
-      await exportToWorkspace(currentSessionId(), path, WORKSPACE_PATH, dest);
+      await exportToWorkspace(currentSessionId(), path, dest);
       return { status: "exported", path, workspacePath: dest };
     },
   },
@@ -114,7 +113,7 @@ export const sessionFilesTools: ToolDef[] = [
     execute: async (args: unknown) => {
       const { path, workspacePath } = bridgeSchema.parse(args);
       const src = workspacePath ?? path;
-      return importFromWorkspace(currentSessionId(), WORKSPACE_PATH, src, path);
+      return importFromWorkspace(currentSessionId(), src, path);
     },
   },
 ];

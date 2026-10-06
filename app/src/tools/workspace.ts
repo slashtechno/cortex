@@ -1,5 +1,5 @@
-// workspace_* tools act on data/workspace, the directory mounted into `exec`: global scratch space
-// shared by every session and invisible to the user. Read/list/write/delete run in `app`, confined
+// workspace_* tools act on the session's own workspace folder, mounted at /workspace in its sandbox,
+// plus `shared/`, the one folder every session sees. Invisible to the user. Read/list/write/delete run in `app`, confined
 // to that directory; workspace_exec runs in the sandbox container. User-visible per-session files
 // are session_files_* (sessionFiles.ts); render_artifact (artifacts.ts) writes no file.
 import { z } from "zod";
@@ -56,13 +56,13 @@ export const workspaceTools: ToolDef[] = [
     description:
       "Read a text file from the code execution sandbox (scratch space for workspace_exec — not visible to " +
       "the user; use session_files_read for persistent files). Args: path (string, relative to the workspace " +
-      "root), offset (number, optional, 1-based first line), limit (number, optional, max lines). Large files " +
+      "root; shared/... is the folder shared with every chat), offset (number, optional, 1-based first line), limit (number, optional, max lines). Large files " +
       "are cut to head+tail when read whole — pass offset/limit to read a specific slice.",
     inputSchema: readSchema,
     trust: "sandboxed",
     execute: async (args: unknown) => {
       const { path, offset, limit } = readSchema.parse(args);
-      const full = await resolveInWorkspace(path);
+      const full = await resolveInWorkspace(currentSessionId(), path);
       const content = await readFile(full, "utf-8");
       if (offset === undefined && limit === undefined) return { path, content };
       const lines = content.split("\n");
@@ -80,7 +80,7 @@ export const workspaceTools: ToolDef[] = [
     trust: "sandboxed",
     execute: async (args: unknown) => {
       const { path } = listSchema.parse(args);
-      const full = await resolveInWorkspace(path);
+      const full = await resolveInWorkspace(currentSessionId(), path);
       await mkdir(full, { recursive: true });
       const entries = await readdir(full, { withFileTypes: true });
       const items = await Promise.all(
@@ -97,14 +97,14 @@ export const workspaceTools: ToolDef[] = [
     name: "workspace_write",
     description:
       "Write (creating or overwriting) a text file in the code execution sandbox — scratch space for " +
-      "workspace_exec, not how you save something for the user (use session_files_write for that). Shared by " +
-      "every session, not private to this one — don't put anything here you wouldn't want another " +
-      "conversation to read or overwrite. Args: path (string), content (string).",
+      "workspace_exec, not how you save something for the user (use session_files_write for that). The " +
+      "workspace is private to this chat; put a file under shared/ to hand it to other chats (any chat can " +
+      "read and overwrite shared/). Args: path (string), content (string).",
     inputSchema: writeSchema,
     trust: "sandboxed",
     execute: async (args: unknown) => {
       const { path, content } = writeSchema.parse(args);
-      const full = await resolveInWorkspace(path);
+      const full = await resolveInWorkspace(currentSessionId(), path);
       await mkdir(dirname(full), { recursive: true });
       await writeFile(full, content, "utf-8");
       return { status: "ok", path };
@@ -114,13 +114,13 @@ export const workspaceTools: ToolDef[] = [
     name: "workspace_delete",
     description:
       "Delete a file or directory (recursively) in the code execution sandbox (use session_files_delete for " +
-      "session files instead). Shared by every session, so this can delete another session's files too — only " +
-      "delete paths you created or were told to remove. Args: path (string).",
+      "session files instead). Anything under shared/ is visible to every chat, so only delete paths there that " +
+      "you created or were told to remove. Args: path (string).",
     inputSchema: deleteSchema,
     trust: "sandboxed",
     execute: async (args: unknown) => {
       const { path } = deleteSchema.parse(args);
-      const full = await resolveInWorkspace(path);
+      const full = await resolveInWorkspace(currentSessionId(), path);
       await rm(full, { recursive: true, force: true });
       return { status: "deleted", path };
     },
@@ -129,7 +129,7 @@ export const workspaceTools: ToolDef[] = [
     name: "workspace_exec",
     description:
       "Run a shell command in an isolated container. cwd is the same directory workspace_read/write/list " +
-      "see (NOT session files) — write output there directly, not to /tmp, or workspace_read won't find it. " +
+      "see (NOT session files), with shared/ inside it — write output there directly, not to /tmp, or workspace_read won't find it. " +
       "node is available; check with `which` before assuming any other tool is. Has network access. Any exec " +
       "env vars configured in Vault are set for this command — use list_exec_env to see names (never run " +
       "`env`/`printenv` to check, since that prints values into this session's log). To operate on an " +

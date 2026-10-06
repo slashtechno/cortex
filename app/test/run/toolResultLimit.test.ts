@@ -7,6 +7,7 @@ import { readFile } from "node:fs/promises";
 const { limitToolResult, spillPath } = await import("../../src/run/toolResultLimit.ts");
 const { workspaceTools } = await import("../../src/tools/workspace.ts");
 const { resolveInWorkspace } = await import("../../src/sessionData/workspacePaths.ts");
+const { runWithSession } = await import("../../src/run/context.ts");
 
 const SID = "s-limit";
 
@@ -29,7 +30,7 @@ test("an oversized string field is cut to head+tail and spilled whole to the wor
   expect(out.body).toContain(spillPath(SID, "c2", "body"));
   expect(out.body).toContain("workspace_read");
 
-  const spilled = await readFile(await resolveInWorkspace(spillPath(SID, "c2", "body")), "utf-8");
+  const spilled = await readFile(await resolveInWorkspace(SID, spillPath(SID, "c2", "body")), "utf-8");
   expect(spilled).toBe(body);
 });
 
@@ -37,7 +38,7 @@ test("a bare string result spills under the call id alone", async () => {
   const text = "x".repeat(5_000);
   const out = (await limitToolResult(SID, "c3", text, CAP)) as string;
   expect(out).toContain(spillPath(SID, "c3"));
-  expect(await readFile(await resolveInWorkspace(spillPath(SID, "c3")), "utf-8")).toBe(text);
+  expect(await readFile(await resolveInWorkspace(SID, spillPath(SID, "c3")), "utf-8")).toBe(text);
 });
 
 test("oversize spread across many small values spills the whole JSON with a preview", async () => {
@@ -45,7 +46,7 @@ test("oversize spread across many small values spills the whole JSON with a prev
   const out = (await limitToolResult(SID, "c4", { rows }, CAP)) as { truncated: boolean; preview: string; path: string };
   expect(out.truncated).toBe(true);
   expect(out.path).toBe(spillPath(SID, "c4"));
-  expect(JSON.parse(await readFile(await resolveInWorkspace(out.path), "utf-8"))).toEqual({ rows });
+  expect(JSON.parse(await readFile(await resolveInWorkspace(SID, out.path), "utf-8"))).toEqual({ rows });
 });
 
 test("the original result object is never mutated", async () => {
@@ -58,7 +59,7 @@ test("workspace_read offset/limit returns a line slice with totals", async () =>
   const read = workspaceTools.find((t) => t.name === "workspace_read")!;
   const text = Array.from({ length: 50 }, (_, i) => `line ${i + 1}`).join("\n");
   await limitToolResult(SID, "c6", text, 10);
-  const out = (await read.execute({ path: spillPath(SID, "c6"), offset: 11, limit: 5 })) as {
+  const out = (await runWithSession(SID, () => read.execute({ path: spillPath(SID, "c6"), offset: 11, limit: 5 }))) as {
     content: string;
     offset: number;
     lines: number;

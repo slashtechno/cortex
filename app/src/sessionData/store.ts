@@ -1,4 +1,4 @@
-// Per-session file storage. App-only: never mounted into the exec container, unlike data/workspace.
+// Per-session file storage. App-only: never mounted into the exec container, unlike the session workspace.
 // Files stay between the user and app until session_files_export copies them into the workspace.
 import { mkdir, readFile, writeFile, readdir, stat, rm, copyFile } from "node:fs/promises";
 import { resolve, relative, join, dirname, basename } from "node:path";
@@ -6,6 +6,7 @@ import type { SessionFileMeta } from "@cortex/shared";
 import { classify } from "../attachments/attachments.ts";
 import { dataPath } from "../config/paths.ts";
 import { confineToDir } from "../lib/confine.ts";
+import { resolveInWorkspace } from "./workspacePaths.ts";
 
 const SESSION_DATA_PATH = dataPath("session-data");
 
@@ -82,15 +83,15 @@ export async function listSessionFiles(sessionId: string): Promise<SessionFileMe
 
 // Copies, not moves, in both directions: the original stays where the user or a later
 // workspace_exec expects it.
-export async function exportToWorkspace(sessionId: string, sessionPath: string, workspaceRoot: string, workspacePath: string): Promise<void> {
+export async function exportToWorkspace(sessionId: string, sessionPath: string, workspacePath: string): Promise<void> {
   const src = await confineInSessionDir(sessionId, sessionPath);
-  const dst = await confineToDir(workspaceRoot, workspacePath.replace(/^\/+/, ""), "the workspace");
+  const dst = await resolveInWorkspace(sessionId, workspacePath);
   await mkdir(dirname(dst), { recursive: true });
   await copyFile(src, dst);
 }
 
-export async function importFromWorkspace(sessionId: string, workspaceRoot: string, workspacePath: string, sessionPath: string): Promise<SessionFileMeta> {
-  const src = await confineToDir(workspaceRoot, workspacePath.replace(/^\/+/, ""), "the workspace");
+export async function importFromWorkspace(sessionId: string, workspacePath: string, sessionPath: string): Promise<SessionFileMeta> {
+  const src = await resolveInWorkspace(sessionId, workspacePath);
   const dst = await confineInSessionDir(sessionId, sessionPath);
   await mkdir(dirname(dst), { recursive: true });
   await copyFile(src, dst);

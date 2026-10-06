@@ -15,14 +15,15 @@ const {
 } = await import("../../src/sessionData/store.ts");
 
 const SESSION_DATA_PATH = join(process.env.CORTEX_DATA_DIR!, "session-data");
-const WORKSPACE_PATH = join(process.env.CORTEX_DATA_DIR!, "workspace");
+const WORKSPACE_PATH = join(process.env.CORTEX_DATA_DIR!, "workspace", "sessions");
 
 afterAll(async () => {
   for (const id of ["session-crud", "session-createdby", "session-a", "session-b", "session-export", "session-import", "session-escape"]) {
     await rm(join(SESSION_DATA_PATH, id), { recursive: true, force: true });
   }
-  await rm(join(WORKSPACE_PATH, "exported"), { recursive: true, force: true });
-  await rm(join(WORKSPACE_PATH, "results"), { recursive: true, force: true });
+  for (const id of ["session-export", "session-import", "session-escape"]) {
+    await rm(join(WORKSPACE_PATH, id), { recursive: true, force: true });
+  }
 });
 
 test("resolveInSessionDir rejects any path that escapes the session's own directory", () => {
@@ -63,30 +64,30 @@ test("two sessions' directories are fully isolated from each other", async () =>
   expect((await listSessionFiles("session-a")).map((f) => f.path)).toEqual(["secret.txt"]);
 });
 
-test("exportToWorkspace copies a session file into the shared workspace, leaving the original in place", async () => {
+test("exportToWorkspace copies a session file into the session workspace, leaving the original in place", async () => {
   await writeSessionFile("session-export", "script.py", "print('hi')");
-  await exportToWorkspace("session-export", "script.py", WORKSPACE_PATH, "exported/script.py");
+  await exportToWorkspace("session-export", "script.py", "exported/script.py");
 
-  const workspaceCopy = await Bun.file(join(WORKSPACE_PATH, "exported/script.py")).text();
+  const workspaceCopy = await Bun.file(join(WORKSPACE_PATH, "session-export", "exported/script.py")).text();
   expect(workspaceCopy).toBe("print('hi')");
   expect(await readSessionFile("session-export", "script.py")).toBe("print('hi')");
 });
 
 test("importFromWorkspace copies a workspace file into the session's own directory", async () => {
-  await mkdir(join(WORKSPACE_PATH, "results"), { recursive: true });
-  await writeFile(join(WORKSPACE_PATH, "results/out.csv"), "a,b\n1,2");
+  await mkdir(join(WORKSPACE_PATH, "session-import", "results"), { recursive: true });
+  await writeFile(join(WORKSPACE_PATH, "session-import", "results/out.csv"), "a,b\n1,2");
 
-  const meta = await importFromWorkspace("session-import", WORKSPACE_PATH, "results/out.csv", "out.csv");
+  const meta = await importFromWorkspace("session-import", "results/out.csv", "out.csv");
   expect(meta.path).toBe("out.csv");
   expect(await readSessionFile("session-import", "out.csv")).toBe("a,b\n1,2");
 });
 
 test("exportToWorkspace and importFromWorkspace reject paths that escape the workspace root", async () => {
   await writeSessionFile("session-escape", "f.txt", "x");
-  await expect(exportToWorkspace("session-escape", "f.txt", WORKSPACE_PATH, "../../etc/cron.d/evil")).rejects.toThrow(
+  await expect(exportToWorkspace("session-escape", "f.txt", "../../etc/cron.d/evil")).rejects.toThrow(
     /escapes/
   );
-  await expect(importFromWorkspace("session-escape", WORKSPACE_PATH, "../../etc/passwd", "f2.txt")).rejects.toThrow(
+  await expect(importFromWorkspace("session-escape", "../../etc/passwd", "f2.txt")).rejects.toThrow(
     /escapes/
   );
 });

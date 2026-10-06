@@ -37,10 +37,10 @@ flowchart LR
 | Container | Holds | Runs agent-directed code | Network |
 |---|---|---|---|
 | `app` | vault, SQLite, session files, `auth.json` | Isolated Chromium for `browser_*` (`app/src/browser/agentBrowser.ts`); no shell | Bridge network and `cortex-sandbox-net` |
-| `cortex-sandbox-<sessionId>` | `EXEC_TOKEN`, the shared workspace volume, [exec env vars](#vault-and-secrets) | Every `workspace_exec` and `spawn_process` | `cortex-sandbox-net` only |
+| `cortex-sandbox-<sessionId>` | `EXEC_TOKEN`, its own workspace folder and the shared folder from the workspace volume, [exec env vars](#vault-and-secrets) | Every `workspace_exec` and `spawn_process` | `cortex-sandbox-net` only |
 | `web` | the built SPA | No | Serves static files, proxies `/api/*` to `app:8102` |
 
-- Sandboxes are not compose services. `app/src/sandbox/manager.ts` creates one on a session's first shell call through the host Docker daemon and destroys it when the run ends, fails, or pauses for approval. The next shell call recreates it; files persist on the workspace volume.
+- Sandboxes are not compose services. `app/src/sandbox/manager.ts` creates one on a session's first shell call through the host Docker daemon and destroys it when the run ends, fails, or pauses for approval. The next shell call recreates it; files persist on the workspace volume. The volume root is never mounted: a sandbox gets `sessions/<id>` at `/workspace` and `shared` at `/workspace/shared`, so it cannot see another session's files. This needs Docker Engine 26 or newer (`volume-subpath`), and `app` creates both folders before `docker run`, which rejects a missing subpath. An `app` run on the host (development) binds the same two folders from `data/workspace` instead.
 - `reconcileSandboxesOnBoot` removes containers a previous `app` process left behind, because `--rm` only fires on a clean stop. `ensureExecImage` builds `Dockerfile.exec` at boot (unawaited) or before the first sandbox if the image is missing.
 - A sandbox runs as root. That is acceptable because it has no vault, no `data/` mount, and no route out except the egress proxy.
 - `app` mounts the Docker socket, which makes code execution in `app` equivalent to host root. Code execution in `app` already exposes the vault, so the mount does not widen the worst case. Sandboxes cannot reach the socket.
@@ -182,14 +182,14 @@ Password with optional TOTP. `app/src/index.ts` mounts a public router (`/api/au
 
 | Surface | Location | Scope | User sees it | Tools |
 |---|---|---|---|---|
-| Workspace | `data/workspace`, mounted at `/workspace` in every sandbox (`cortex_ts_workspace` volume) | Global: shared by all sessions | No | `workspace_read/write/list/delete` run in `app`; `workspace_exec` runs in the sandbox |
+| Workspace | `data/workspace/sessions/<id>`, mounted at `/workspace` in that session's sandbox (`cortex_ts_workspace` volume); `data/workspace/shared` at `/workspace/shared` | One session; a scheduled job's runs share the job's folder; `shared/` is global | No | `workspace_read/write/list/delete` run in `app`; `workspace_exec` runs in the sandbox |
 | Session files | `data/session-data/<sessionId>/`, `app` only | One session | Files panel (uploads and agent files) | `session_files_*`; `session_files_export`/`import` bridge to the workspace |
 | Inline artifact | An `artifact` event | One session | Chat card only | `render_artifact`, `render_image`, `session_files_write` with `display: true` |
 
-- The tool prefixes carry the distinction so the model's tool list encodes it. Because the workspace is global, one session can read or delete another's scratch files.
+- The tool prefixes carry the distinction so the model's tool list encodes it. A session's workspace is its own; `shared/` is the one place files cross sessions, and any session can read, overwrite or delete what is there. `workspace_*` paths resolve `x`, `/x` and `/workspace/x` to the session's own file and `shared/x` or `/shared/x` to the shared folder. `session_files_*_other_session` reads another session's session files only, not its workspace.
 - Path confinement resolves symlinks (`lib/confine.ts`), since the sandbox can plant them in the workspace.
 - Cross-session reads (`session_files_read_other_session`, `session_files_list_other_session`) are `egress` and classified per call.
-- Uploads land in session files under `uploads/`. PDF text extraction needs `poppler-utils`, which only the sandbox image has, so `attachments/pdf.ts` copies the file into the workspace under a random temp name, runs `pdftotext`, and deletes the copy. The text is cached once at `uploads/<file>.pdf.txt`. A message inlines at most the first 8,000 characters of a PDF or text file and, when it cuts, names the file holding the rest.
+- Uploads land in session files under `uploads/`. PDF text extraction needs `poppler-utils`, which only the sandbox image has, so `attachments/pdf.ts` copies the file into the session's workspace under a random temp name, runs `pdftotext`, and deletes the copy. The text is cached once at `uploads/<file>.pdf.txt`. A message inlines at most the first 8,000 characters of a PDF or text file and, when it cuts, names the file holding the rest.
 - Served session files get a content type from the file kind, never the filename. Non-images download instead of rendering (`routes/sessionFiles.ts`).
 
 ## Skills and MCP
@@ -224,6 +224,7 @@ Jobs mirror skills' lifecycle: `proposed` then `approved` then `deactivated` (`s
 - A job must be deactivated before it can be permanently deleted. A `runOnce` job deletes itself before its single run starts.
 - `scheduler/tick.ts` runs every 5 seconds, lists due approved jobs, advances each job's `next_run_at` before its run starts, and calls `startRun(..., "scheduled")`. Each firing is its own session, linked by `sessions.job_id`. `triggerJob` ("Run now") takes the same path and refuses unapproved jobs.
 - Due jobs start 5 s apart and then run concurrently, so a backlog does not hit the provider at once.
+- Each run is a new session, but a job's runs share one workspace folder (`sessions/job-<id>`), so a job can keep working files between runs. It is removed when the job is deleted. A run-once job deletes itself before its run, so its run keeps a folder of its own.
 - Heartbeat (`scheduler/heartbeat.ts`) is per session. A session with heartbeat enabled gets a "continue" `user.message` (source `heartbeat`) in its own event log on its interval. It skips a session that is `RUNNING` or `WAITING_FOR_CONFIRMATION`.
 
 ## Notifications

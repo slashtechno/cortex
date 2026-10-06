@@ -2,8 +2,10 @@
 // a Docker `--internal` network with no route out; `app` is attached to it too, so the egress
 // proxy (egressProxy.ts) is the sandbox's only path to the internet. Uses the docker CLI through
 // the socket `app` already mounts.
+import { existsSync } from "node:fs";
 import { runProcess } from "../lib/proc.ts";
 import { isPinnedForTerminal } from "./terminalPin.ts";
+import { ensureWorkspace, SHARED_DIR, SHARED_PATH, workspaceDir, workspaceKey } from "../sessionData/workspacePaths.ts";
 
 export { pinForTerminal, scheduleTerminalRelease, releaseTerminalPinNow, isPinnedForTerminal } from "./terminalPin.ts";
 
@@ -34,6 +36,7 @@ async function waitUntilReachable(name: string, timeoutMs = 5000): Promise<void>
 const deps = {
   docker: (args: string[]) => runProcess(["docker", ...args]),
   waitUntilReachable,
+  inContainer: () => existsSync("/.dockerenv"),
 };
 
 // Replaces the docker runner and reachability probe; returns a function that restores them.
@@ -98,11 +101,24 @@ export async function reconcileSandboxesOnBoot(): Promise<void> {
 const active = new Map<string, string>(); // sessionId -> container name, reachable only
 const starting = new Map<string, Promise<string>>();
 
+// Inside the `app` container the workspace is the named volume, so a sandbox mounts subpaths of it. An app run
+// on the host (development, the live tests) has it as a plain folder, which is bound instead.
+function workspaceMounts(sessionId: string): string[] {
+  const mounts = deps.inContainer()
+    ? [
+        `type=volume,src=${WORKSPACE_VOLUME},dst=/workspace,volume-subpath=sessions/${workspaceKey(sessionId)}`,
+        `type=volume,src=${WORKSPACE_VOLUME},dst=/workspace/${SHARED_DIR},volume-subpath=${SHARED_DIR}`,
+      ]
+    : [`type=bind,src=${workspaceDir(sessionId)},dst=/workspace`, `type=bind,src=${SHARED_PATH},dst=/workspace/${SHARED_DIR}`];
+  return mounts.flatMap((m) => ["--mount", m]);
+}
+
 async function startSandbox(sessionId: string): Promise<string> {
   await Promise.all([ensureExecImage(), ensureSandboxNetwork()]);
   const name = containerName(sessionId);
   // A just-stopped container (or one orphaned by a crash) can still hold the name; --rm removes it asynchronously.
   await deps.docker(["rm", "-f", name]);
+  await ensureWorkspace(sessionId);
   const result = await deps.docker([
     "run",
     "-d",
@@ -111,15 +127,15 @@ async function startSandbox(sessionId: string): Promise<string> {
     name,
     "--network",
     NETWORK,
-    // The workspace volume is shared scratch space: every sandbox sees what workspace_* tools see.
-    "-v",
-    `${WORKSPACE_VOLUME}:/workspace`,
+    // Its own workspace plus the shared folder: what workspace_* tools see, and nothing of other sessions.
+    ...workspaceMounts(sessionId),
     "-e",
     `EXEC_TOKEN=${process.env.EXEC_TOKEN ?? ""}`,
     IMAGE,
   ]);
   if (result.code !== 0) {
-    throw new Error(`failed to start sandbox for session ${sessionId}: ${result.stderr}`);
+    const hint = /subpath/i.test(result.stderr) ? " (per-session workspaces need Docker Engine 26 or newer)" : "";
+    throw new Error(`failed to start sandbox for session ${sessionId}: ${result.stderr}${hint}`);
   }
   // `docker run -d` returns before the exec server binds its port.
   try {

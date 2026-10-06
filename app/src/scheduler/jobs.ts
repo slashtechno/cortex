@@ -1,6 +1,9 @@
 import { randomUUID } from "node:crypto";
+import { rm } from "node:fs/promises";
+import { join } from "node:path";
 import { CronExpressionParser } from "cron-parser";
 import { db } from "../db/client.ts";
+import { SESSIONS_ROOT } from "../sessionData/workspacePaths.ts";
 
 export interface Job {
   id: string;
@@ -302,5 +305,7 @@ export function deleteDeactivatedJob(id: string): void {
 
 // Unchecked delete, for the functions above and tick.ts's run-once self-delete. Not for routes.
 export function deleteJob(id: string): boolean {
-  return db.query("DELETE FROM jobs WHERE id = ?").run(id).changes > 0;
+  const deleted = db.query("DELETE FROM jobs WHERE id = ?").run(id).changes > 0;
+  if (deleted) void rm(join(SESSIONS_ROOT, `job-${id}`), { recursive: true, force: true }).catch(() => {});
+  return deleted;
 }

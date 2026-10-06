@@ -1,6 +1,8 @@
 import { rm } from "node:fs/promises";
 import { db } from "../db/client.ts";
+import { getSession } from "../db/sessions.ts";
 import { sessionDir } from "../sessionData/store.ts";
+import { workspaceDir } from "../sessionData/workspacePaths.ts";
 import { destroySandbox, releaseTerminalPinNow } from "../sandbox/manager.ts";
 
 // Files and the container go first, the row last: a crash midway leaves a row that the retention
@@ -13,6 +15,8 @@ export async function deleteSession(sessionId: string): Promise<void> {
     console.error(`Session ${sessionId}: failed to tear down sandbox on delete:`, err)
   );
   await rm(sessionDir(sessionId), { recursive: true, force: true });
+  // A scheduled run's workspace belongs to its job and outlives the run.
+  if (!getSession(sessionId)?.jobId) await rm(workspaceDir(sessionId), { recursive: true, force: true });
   db.query("DELETE FROM sessions WHERE id = ?").run(sessionId);
 }
 
