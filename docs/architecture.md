@@ -58,13 +58,12 @@ It is raw `node:net` because Bun never invokes a server-side CONNECT handler, an
 |---|---|
 | Any host resolving to a blocked range (`net/ssrfGuard.ts`) | Denied before the allowlist is consulted |
 | CONNECT to an allowlisted host | Tunnelled |
-| CONNECT to any other host | Denied; the tunnel is opaque so it cannot be judged |
+| CONNECT to any other host | Denied |
 | Plain HTTP to an allowlisted host | Relayed |
-| Plain HTTP to any other host | Classified on destination and body by `classifyEgress`, then relayed or denied |
+| Plain HTTP to any other host | Denied |
 
 - Every destination is resolved once and the connection goes to that vetted IP, so DNS cannot answer differently between check and connect.
-- Relayed requests get `Connection: close` (`proxyHttp.ts`), so a later request on the same socket cannot skip classification.
-- A classified plain-HTTP body must carry `Content-Length` of at most 64,000 bytes. Larger bodies get 413, chunked bodies get 411.
+- Relayed requests get `Connection: close` (`proxyHttp.ts`), so a later request to a different host does not reuse the connection. The sandbox reaches only allowlisted hosts; nothing from it is judged by the classifier.
 - The allowlist is `[sandbox].egress_allowlist` (subdomains match); `egressPolicy.ts` holds the fallback list. Recent denials are kept in memory for Settings.
 - Exec env vars (Vault page) are the deliberate exception to "no secrets in the sandbox". They are set on every shell call and visible to any command. Use them only for low-value credentials.
 
@@ -152,7 +151,7 @@ Every tool declares `trust: "sandboxed" | "egress"` (`run/toolDef.ts`), plus opt
 
 - Browser tools are `sandboxed` with the default isolated browser and `egress` while the session's real, logged-in browser is active (`dynamicTrust`).
 - MCP tools are `egress` unless the server is marked `defaultSafe` or the tool has an override (`mcp/registry.ts`).
-- Raw requests from the sandbox reach `classifyEgress` through the egress proxy. Tools that run in `app` (`http_request`, skill sends, real-browser calls) reach it through `checkPermission`. `http_request` also re-classifies each redirect hop.
+- `classifyEgress` is reached through `checkPermission` by tools that run in `app` (`http_request`, skill sends, real-browser calls). `http_request` also re-classifies each redirect hop.
 - `classify` (`classifier/classify.ts`) sees only destination and payload, never the goal or conversation, because goal wording bled into judgments of unrelated actions. Payloads are clipped to the first 1,500 and last 500 characters.
 - The classifier is not a security boundary: it judges content that can itself be adversarial, and only routes a call toward a human. Any error or timeout fails closed (`flagged: true`).
 - Skill approval decides whether a tool exists at all. Trust tier decides whether a call runs. The two compose.
