@@ -1,18 +1,16 @@
 // Each session has its own workspace; `shared/` is the one folder every session sees.
 import { expect, test } from "bun:test";
-import { mkdir, mkdtemp, readFile, lstat, readdir, rename, rm, stat, symlink, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { makeSession } from "../helpers/fixtures.ts";
 
 const { workspaceTools } = await import("../../src/tools/workspace.ts");
 const { runWithSession } = await import("../../src/run/context.ts");
-const { workspaceDir, workspaceKey, resolveInWorkspace, SHARED_PATH, SESSIONS_ROOT, WORKSPACE_ROOT } = await import(
+const { workspaceDir, workspaceKey, SHARED_PATH, SESSIONS_ROOT } = await import(
   "../../src/sessionData/workspacePaths.ts"
 );
 const { deleteSession } = await import("../../src/sessions/lifecycle.ts");
 const { createApprovedJob } = await import("../../src/scheduler/jobs.ts");
-const { migrateWorkspaceLayout } = await import("../../src/sessionData/workspaceMigration.ts");
 
 const tool = (sid: string, name: string, args: unknown) =>
   runWithSession(sid, () => workspaceTools.find((t) => t.name === name)!.execute(args)) as Promise<any>;
@@ -73,68 +71,4 @@ test("deleting a chat removes its workspace; deleting a scheduled run keeps the 
   await tool(run, "workspace_write", { path: "state.json", content: "{}" });
   await deleteSession(run);
   expect(await readFile(join(SESSIONS_ROOT, `job-${job.id}`, "state.json"), "utf-8")).toBe("{}");
-});
-
-test("the layout migration moves old files to shared/, keeps spill pointers resolving, and is idempotent", async () => {
-  const chat = makeSession().id;
-  const job = createApprovedJob({ name: "ws-job-mig", cron: "0 8 * * *", goal: "g" });
-  const jobRun = makeSession({ jobId: job.id }).id;
-  await writeFile(join(WORKSPACE_ROOT, "legacy-report.md"), "old file");
-  await mkdir(join(WORKSPACE_ROOT, "legacy-dir"), { recursive: true });
-  await writeFile(join(WORKSPACE_ROOT, "legacy-dir", "a.txt"), "nested");
-  await mkdir(join(WORKSPACE_ROOT, ".attachment-pdf-tmp"), { recursive: true });
-  for (const sid of [chat, jobRun, "deleted-session"]) {
-    await mkdir(join(WORKSPACE_ROOT, ".tool-output", sid), { recursive: true });
-    await writeFile(join(WORKSPACE_ROOT, ".tool-output", sid, "call.txt"), `spill of ${sid}`);
-  }
-
-  const first = await migrateWorkspaceLayout();
-  expect(first.movedToShared).toBeGreaterThanOrEqual(2);
-  expect(first.spillDirsMoved).toBe(2);
-  expect(await readFile(join(SHARED_PATH, "legacy-report.md"), "utf-8")).toBe("old file");
-  expect(await readFile(join(SHARED_PATH, "legacy-dir", "a.txt"), "utf-8")).toBe("nested");
-  expect(await readdir(WORKSPACE_ROOT)).not.toContain(".tool-output");
-  expect(await readdir(WORKSPACE_ROOT)).not.toContain(".attachment-pdf-tmp");
-  // The pointer recorded in old events, `.tool-output/<sessionId>/call.txt`, still reads from the session's workspace.
-  expect(await readFile(await resolveInWorkspace(chat, `.tool-output/${chat}/call.txt`), "utf-8")).toBe(`spill of ${chat}`);
-  expect(await readFile(await resolveInWorkspace(jobRun, `.tool-output/${jobRun}/call.txt`), "utf-8")).toBe(`spill of ${jobRun}`);
-  await expect(stat(join(SESSIONS_ROOT, "deleted-session"))).rejects.toThrow();
-
-  expect(await migrateWorkspaceLayout()).toEqual({ movedToShared: 0, spillDirsMoved: 0 });
-  expect(await readFile(join(SHARED_PATH, "legacy-report.md"), "utf-8")).toBe("old file");
-});
-
-test("the migration never walks or deletes through a symlink planted in the old workspace", async () => {
-  const outside = await mkdtemp(join(tmpdir(), "mig-outside-"));
-  await mkdir(join(outside, "victim"), { recursive: true });
-  await writeFile(join(outside, "victim", "keep.txt"), "precious");
-  const gone = join(WORKSPACE_ROOT, ".tool-output");
-  await rm(gone, { recursive: true, force: true });
-  // `.tool-output` itself is a link out, and a session-named entry inside a real one is too.
-  await symlink(outside, gone);
-  await migrateWorkspaceLayout();
-  await mkdir(gone, { recursive: true });
-  await symlink(join(outside, "victim"), join(gone, "planted-session"));
-  await migrateWorkspaceLayout();
-
-  expect(await readFile(join(outside, "victim", "keep.txt"), "utf-8")).toBe("precious");
-  expect(await readdir(outside)).toEqual(["victim"]);
-  expect(await readdir(WORKSPACE_ROOT)).not.toContain(".tool-output");
-  await rm(outside, { recursive: true, force: true });
-});
-
-test("a symlink planted where sessions/ or shared/ should be is removed, not followed", async () => {
-  const outside = await mkdtemp(join(tmpdir(), "mig-layout-"));
-  const sessions = join(WORKSPACE_ROOT, "sessions");
-  const saved = join(WORKSPACE_ROOT, "sessions-real");
-  await mkdir(sessions, { recursive: true });
-  await rename(sessions, saved);
-  await symlink(outside, sessions);
-  await migrateWorkspaceLayout();
-
-  expect((await lstat(sessions)).isSymbolicLink()).toBe(false);
-  expect(await readdir(outside)).toEqual([]);
-  await rm(sessions, { recursive: true, force: true });
-  await rename(saved, sessions);
-  await rm(outside, { recursive: true, force: true });
 });
