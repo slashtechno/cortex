@@ -20,8 +20,8 @@ export const proposeSkillTool: ToolDef = {
     "replaces its whole file set and sends it back for human re-approval — a durable tool usable in future " +
     "turns, once approved). Args: name (string, e.g. \"weather_lookup\"), files (object mapping relative path " +
     "to content — must include \"index.ts\" exporting TOOLS, an array of {name, description, inputSchema, " +
-    "trust: \"sandboxed\" | \"egress\", execute}, plus REQUIRES = { secrets: [...], optionalSecrets: [...] } " +
-    "if it needs vault secrets — secrets via getSecret() (throws if unset), optionalSecrets via getOptionalSecret() (returns " +
+    "trust: \"sandboxed\" | \"egress\", execute}, plus REQUIRES = { secrets: [...] } " +
+    "if it needs vault secrets — read each with getSecret(key) (throws if unset) or getSecret(key, { optional: true }) (returns " +
     "undefined if unset). Call read_skill_guide first — it returns the full authoring spec, including the " +
     "exact inputSchema shape. Updating an existing skill? Call read_skill_files first — files is a full " +
     "replace, not a patch, so any file you don't include is dropped.",

@@ -55,24 +55,22 @@ Tool results become durable events. Return data, never secret values.
 Declare secrets in `REQUIRES` and read them at call time, never at module load. Skills run inside the `app` process, so the import path is relative to the repo root: `data/skills/<name>/index.ts` reaches `app/src` through `../../../`. A copy kept anywhere else will not resolve it. For the same reason `CORTEX_DATA_DIR` must sit directly under the repo root.
 
 ```ts
-import { getSecret, getOptionalSecret } from "../../../app/src/skills/getSecret.ts";
+import { getSecret } from "../../../app/src/skills/getSecret.ts";
 
 export const REQUIRES = {
-  secrets: ["MY_API_KEY"],          // getSecret() throws if unset
-  optionalSecrets: ["MY_REGION"],   // getOptionalSecret() returns undefined if unset
-  hosts: ["api.example.com"],       // the author's claim, shown on the review card
+  secrets: ["MY_API_KEY", "MY_REGION"],  // every secret the skill reads
+  hosts: ["api.example.com"],            // the author's claim, shown on the review card
 };
 
 async function call() {
-  const key = await getSecret("MY_API_KEY");
-  const region = await getOptionalSecret("MY_REGION");
+  const key = await getSecret("MY_API_KEY"); // throws if unset
+  const region = await getSecret("MY_REGION", { optional: true }); // undefined if unset
 }
 ```
 
 - A name must be declared to be read. An undeclared name is denied even if it exists in the vault.
-- `getSecret()` on an optional name is denied. Use `getOptionalSecret()`.
-- A name cannot be in both lists, and cannot start with `mcp_oauth_state:` or `exec_env:`.
-- Neither function is callable by the model.
+- A name cannot start with `mcp_oauth_state:` or `exec_env:`. `REQUIRES.optionalSecrets` and `getOptionalSecret()` no longer exist; approval rejects a skill that declares the old list.
+- `getSecret()` is not callable by the model.
 - Every successful read adds a `secret.used` event, shown on the Vault page under that key.
 - Do not keep a secret in a variable that outlives the call, write it to a file, or return it. Stored events are scrubbed of vault values as a backstop, not as a design.
 

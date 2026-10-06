@@ -64,7 +64,7 @@ test("appendEvent redacts a tool result before it is stored and records which ke
 test("getSecret appends a secret.used event naming the key and skill, never the value", async () => {
   const session = createSession({ provider: "ollama-cloud", model: "m" });
   const value = await runWithSession(session.id, () =>
-    skillContext.run({ name: "scrub-skill", requiredSecrets: ["SCRUB_TEST_KEY"], optionalSecrets: [] }, () =>
+    skillContext.run({ name: "scrub-skill", secrets: ["SCRUB_TEST_KEY"] }, () =>
       getSecret("SCRUB_TEST_KEY")
     )
   );

@@ -1,11 +1,12 @@
 import { z } from "zod";
-import { getOptionalSecret } from "../../../app/src/skills/getSecret.ts";
+import { getSecret } from "../../../app/src/skills/getSecret.ts";
 import { safeFetch } from "../../../app/src/net/safeFetch.ts";
 import { parseIcs } from "./ics.ts";
 
 export { parseIcs, unfoldLines, expandOccurrences } from "./ics.ts";
 
-export const REQUIRES = { optionalSecrets: ["CALENDAR_ICS_URL"] };
+// CALENDAR_ICS_URL is optional: a call can pass icsUrl instead.
+export const REQUIRES = { secrets: ["CALENDAR_ICS_URL"] };
 
 // icsUrl is model-supplied and this tool is "sandboxed" (never classifier-reviewed), so safeFetch's
 // SSRF and redirect checks are the only guard against reads of the app container's internal network.
@@ -29,7 +30,7 @@ export const TOOLS = [
     }),
     trust: "sandboxed",
     execute: async ({ icsUrl, daysAhead }: { icsUrl?: string; daysAhead?: number }) => {
-      const url = icsUrl ?? (await getOptionalSecret("CALENDAR_ICS_URL"));
+      const url = icsUrl ?? (await getSecret("CALENDAR_ICS_URL", { optional: true }));
       if (!url || !/^https?:\/\//i.test(url)) {
         return null;
       }

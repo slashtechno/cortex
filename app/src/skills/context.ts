@@ -2,8 +2,8 @@ import { AsyncLocalStorage } from "node:async_hooks";
 
 export interface SkillContext {
   name: string;
-  requiredSecrets: string[];
-  optionalSecrets: string[];
+  // Every secret the skill declared in REQUIRES.secrets at approval.
+  secrets: string[];
 }
 
 // Which skill's code is executing, so getSecret() needs no explicit skill name.

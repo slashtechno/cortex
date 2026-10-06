@@ -14,8 +14,7 @@ import { useLifecycleActions } from "../features/shared/useLifecycleActions.ts";
 interface SkillEntry {
   name: string;
   status: string;
-  requiredSecrets: string[];
-  optionalSecrets: string[];
+  secrets: string[];
   proposedAt: string;
   approvedAt: string | null;
   integrityOk: boolean | null;

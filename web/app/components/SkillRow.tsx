@@ -8,8 +8,7 @@ import { LifecycleActions } from "./LifecycleActions.tsx";
 interface SkillEntry {
   name: string;
   status: string;
-  requiredSecrets: string[];
-  optionalSecrets: string[];
+  secrets: string[];
   proposedAt: string;
   approvedAt: string | null;
   integrityOk: boolean | null;
@@ -53,24 +52,15 @@ export function SkillRow({
         </div>
       </TD>
       <TD>
-        {skill.requiredSecrets.length === 0 && skill.optionalSecrets.length === 0 ? (
+        {skill.secrets.length === 0 ? (
           <span className="text-muted-foreground">—</span>
         ) : (
           <div className="flex flex-col gap-1">
-            {skill.requiredSecrets.map((secretName) => (
+            {skill.secrets.map((secretName) => (
               <SecretField
                 key={secretName}
                 name={secretName}
                 set={vaultKeys.includes(secretName)}
-                onSaved={onSecretSaved}
-              />
-            ))}
-            {skill.optionalSecrets.map((secretName) => (
-              <SecretField
-                key={secretName}
-                name={secretName}
-                set={vaultKeys.includes(secretName)}
-                optional
                 onSaved={onSecretSaved}
               />
             ))}

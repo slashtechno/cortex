@@ -14,17 +14,16 @@ import { requireSkillStatus } from "./status.ts";
 // reactivateSkill trusts) validates first, so a broken skill is rejected at save, not at load.
 async function validateSkillModule(dir: string, name: string) {
   const mod = await importSkillModule(dir);
-  const requiredSecrets = mod.REQUIRES?.secrets ?? [];
-  const optionalSecrets = mod.REQUIRES?.optionalSecrets ?? [];
-  const hosts = mod.REQUIRES?.hosts ?? []; // informational, not validated
-  requiredSecrets.forEach(assertNotReservedSecretKey);
-  optionalSecrets.forEach(assertNotReservedSecretKey);
-  const overlap = requiredSecrets.filter((s) => optionalSecrets.includes(s));
-  if (overlap.length > 0) {
+  const requires = (mod.REQUIRES ?? {}) as { secrets?: string[]; optionalSecrets?: string[]; hosts?: string[] };
+  if (requires.optionalSecrets) {
     throw new Error(
-      `Skill "${name}" declares ${overlap.map((s) => `"${s}"`).join(", ")} in both REQUIRES.secrets and REQUIRES.optionalSecrets — pick one.`
+      `Skill "${name}" declares REQUIRES.optionalSecrets, which no longer exists. List every secret in REQUIRES.secrets ` +
+        "and read an optional one with getSecret(key, { optional: true })."
     );
   }
+  const secrets = requires.secrets ?? [];
+  const hosts = requires.hosts ?? []; // informational, not validated
+  secrets.forEach(assertNotReservedSecretKey);
 
   // Same conversion the run loop uses, so a schema that would crash a session is rejected here.
   for (const t of mod.TOOLS) {
@@ -34,7 +33,7 @@ async function validateSkillModule(dir: string, name: string) {
       throw new Error(`Skill "${name}" tool "${t.name}" has an invalid inputSchema: ${(e as Error).message}`);
     }
   }
-  return { requiredSecrets, optionalSecrets, hosts };
+  return { secrets, hosts };
 }
 
 // Recomputes the hash instead of trusting the one recorded at propose time, which proves nothing
@@ -44,7 +43,7 @@ export async function approveSkill(name: string): Promise<void> {
   const proposedDir = join(PROPOSED_DIR, name);
   const activeDir = join(ACTIVE_DIR, name);
 
-  const [dirHash, { requiredSecrets, optionalSecrets, hosts }] = await Promise.all([
+  const [dirHash, { secrets, hosts }] = await Promise.all([
     hashDirectory(proposedDir),
     validateSkillModule(proposedDir, name),
   ]);
@@ -57,8 +56,8 @@ export async function approveSkill(name: string): Promise<void> {
 
   const now = new Date().toISOString();
   db.query(
-    `UPDATE skills SET status='approved', dir_hash=?, required_secrets=?, optional_secrets=?, hosts=?, approved_at=? WHERE name=?`
-  ).run(dirHash, JSON.stringify(requiredSecrets), JSON.stringify(optionalSecrets), JSON.stringify(hosts), now, name);
+    `UPDATE skills SET status='approved', dir_hash=?, secrets=?, hosts=?, approved_at=? WHERE name=?`
+  ).run(dirHash, JSON.stringify(secrets), JSON.stringify(hosts), now, name);
 }
 
 // Rejects a pending proposal. No history is kept.
