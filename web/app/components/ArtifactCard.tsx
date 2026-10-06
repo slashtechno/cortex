@@ -1,13 +1,22 @@
 import { useEffect, useState } from "react";
-import mermaid from "mermaid";
 import DOMPurify from "dompurify";
 import { errorMessage, sessionFileUrl } from "../lib/api.ts";
 import type { ArtifactData } from "../lib/chatReducer/bubbles.ts";
 import { Markdown } from "./Markdown.tsx";
 import { Skeleton } from "./ui/skeleton.tsx";
 
-mermaid.initialize({ startOnLoad: false, securityLevel: "strict" });
 let mermaidSeq = 0;
+
+// Loaded on first use: the library and its diagram chunks are about 3 MB, and most chats never draw one.
+let mermaidLoad: Promise<typeof import("mermaid").default> | undefined;
+function loadMermaid() {
+  mermaidLoad ??= import("mermaid").then(({ default: mermaid }) => {
+    // SVG text labels, not HTML in a foreignObject: the sanitizer below strips foreignObject, which left every label blank.
+    mermaid.initialize({ startOnLoad: false, securityLevel: "strict", htmlLabels: false, flowchart: { htmlLabels: false } });
+    return mermaid;
+  });
+  return mermaidLoad;
+}
 
 // Mermaid source is model-generated, so the rendered SVG is sanitized again on top of
 // securityLevel "strict" before it reaches dangerouslySetInnerHTML.
@@ -16,8 +25,8 @@ function MermaidDiagram({ source }: { source: string }) {
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     let cancelled = false;
-    mermaid
-      .render(`artifact-mermaid-${mermaidSeq++}`, source)
+    loadMermaid()
+      .then((mermaid) => mermaid.render(`artifact-mermaid-${mermaidSeq++}`, source))
       .then(({ svg }) => !cancelled && setSvg(DOMPurify.sanitize(svg, { USE_PROFILES: { svg: true, svgFilters: true } })))
       .catch((err) => !cancelled && setError(errorMessage(err)));
     return () => {
