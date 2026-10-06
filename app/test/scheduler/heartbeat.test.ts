@@ -33,6 +33,31 @@ test("listHeartbeatDueSessions only returns enabled sessions whose interval elap
   expect(dueAfter.map((s) => s.id)).not.toContain(notYetDue.id);
 });
 
+test("recordHeartbeatOutcome counts failed runs, resets on success, and turns the heartbeat off at the limit", async () => {
+  const { recordHeartbeatOutcome } = await import("../../src/scheduler/heartbeat.ts");
+  const { MAX_CONSECUTIVE_FAILURES } = await import("../../src/scheduler/outcome.ts");
+  const { appendEvent } = await import("../../src/db/events.ts");
+  const { db } = await import("../../src/db/client.ts");
+  const failures = (id: string) =>
+    db.query<{ n: number }, [string]>("SELECT heartbeat_failures AS n FROM sessions WHERE id = ?").get(id)!.n;
+  const session = makeSession();
+  setHeartbeat(session.id, { enabled: true, intervalMinutes: 30 });
+
+  appendEvent(session.id, { type: "error", message: "boom", retryable: false } as any);
+  setStatus(session.id, "ERROR");
+  recordHeartbeatOutcome(session.id);
+  expect(failures(session.id)).toBe(1);
+  expect(getSession(session.id)?.heartbeatEnabled).toBe(true);
+
+  setStatus(session.id, "FINISHED");
+  recordHeartbeatOutcome(session.id);
+  expect(failures(session.id)).toBe(0);
+
+  setStatus(session.id, "ERROR");
+  for (let i = 0; i < MAX_CONSECUTIVE_FAILURES; i++) recordHeartbeatOutcome(session.id);
+  expect(getSession(session.id)?.heartbeatEnabled).toBe(false);
+});
+
 test("fireOneHeartbeat skips a RUNNING session instead of yanking it out from under itself", async () => {
   const session = makeSession();
   setHeartbeat(session.id, { enabled: true, intervalMinutes: 30 });

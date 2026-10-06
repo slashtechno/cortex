@@ -9,6 +9,7 @@ export function setHeartbeat(sessionId: string, opts: { enabled: boolean; interv
   db.query(
     "UPDATE sessions SET heartbeat_enabled = ?, heartbeat_interval_minutes = ?, updated_at = ? WHERE id = ?"
   ).run(opts.enabled ? 1 : 0, intervalMinutes, new Date().toISOString(), sessionId);
+  if (opts.enabled) resetHeartbeatFailures(sessionId);
   return getSession(sessionId)!;
 }
 
@@ -24,4 +25,14 @@ export function listHeartbeatDueSessions(now = new Date()): Session[] {
     const dueAt = new Date(s.heartbeatLastFiredAt).getTime() + s.heartbeatIntervalMinutes * 60_000;
     return now.getTime() >= dueAt;
   });
+}
+
+export function resetHeartbeatFailures(sessionId: string): void {
+  db.query("UPDATE sessions SET heartbeat_failures = 0 WHERE id = ?").run(sessionId);
+}
+
+// Returns the new count.
+export function recordHeartbeatFailure(sessionId: string): number {
+  db.query("UPDATE sessions SET heartbeat_failures = heartbeat_failures + 1 WHERE id = ?").run(sessionId);
+  return db.query<{ n: number }, [string]>("SELECT heartbeat_failures AS n FROM sessions WHERE id = ?").get(sessionId)?.n ?? 0;
 }

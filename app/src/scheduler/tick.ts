@@ -17,6 +17,7 @@ import { notify } from "../notifications/notify.ts";
 import { reconcileStaleRunningSessions } from "../run/recovery.ts";
 import { USER_STOPPED } from "../run/failRun.ts";
 import { formatDuration } from "../lib/duration.ts";
+import { MAX_CONSECUTIVE_FAILURES, runOutcome } from "./outcome.ts";
 import { createRepeating, resolveTools, type SchedulerOpts } from "./interval.ts";
 
 // A run that failed with a retryable error (the model call's own retries are already spent) is retried
@@ -24,8 +25,7 @@ import { createRepeating, resolveTools, type SchedulerOpts } from "./interval.ts
 // Past the ladder's end the last delay repeats.
 const RETRY_LADDER_MS = [5, 15, 30].map((minutes) => minutes * 60 * 1000);
 
-// A job that fails this many runs in a row is deactivated, so a broken task cannot fire forever.
-export const MAX_CONSECUTIVE_FAILURES = 10;
+export { MAX_CONSECUTIVE_FAILURES };
 
 // A run starting this much later than its due time is told how late it is.
 const LATE_THRESHOLD_MS = 10 * 60 * 1000;
@@ -55,20 +55,12 @@ const settledSessions = new Set<string>();
 export function recordJobOutcome(job: Job, sessionId: string): void {
   if (job.runOnce) return; // already deleted itself before the run started
   if (settledSessions.has(sessionId)) return;
-  const session = getSession(sessionId);
-  if (session?.status === "FINISHED") {
-    settledSessions.add(sessionId);
-    return resetJobFailures(job.id);
-  }
-  if (session?.status !== "ERROR") return;
+  const outcome = runOutcome(sessionId);
+  if (outcome.kind === "pending") return;
   settledSessions.add(sessionId);
-
-  const lastError = getSnapshot(sessionId)
-    .filter((e) => e.payload.type === "error")
-    .at(-1);
-  const failure = lastError?.payload.type === "error" ? lastError.payload : undefined;
-  // A person pressing Stop is neither a failure of the job nor news.
-  if (failure?.message === USER_STOPPED) return;
+  if (outcome.kind === "finished") return resetJobFailures(job.id);
+  if (outcome.kind === "stopped") return;
+  const failure = outcome;
   const failures = recordJobFailure(job.id);
 
   if (failures >= MAX_CONSECUTIVE_FAILURES) {

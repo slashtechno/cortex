@@ -35,6 +35,7 @@ export interface SessionRow {
   heartbeat_enabled: number;
   heartbeat_interval_minutes: number;
   heartbeat_last_fired_at: string | null;
+  heartbeat_failures: number;
   created_at: string;
   updated_at: string;
 }

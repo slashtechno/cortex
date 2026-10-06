@@ -28,7 +28,7 @@ In rough dependency order.
    - A "while you were away" list: recent finishes with a one-line summary.
    - Web Push for both. The PWA service worker exists (precache only), but no push subscription code does.
    - Failure cards with a one-click fix: rejected API key, revoked MCP OAuth, a skill changed on disk, a newer image.
-2. **One wakeup primitive.** Replace cron jobs and the per-session heartbeat with a single `wakeup` carrying a reason and a source. Check cheap static conditions before spending a model call: still enabled, inside quiet hours, anything pending.
+2. **One wakeup primitive.** Cron jobs and the per-session heartbeat share one run-outcome and failure policy (`scheduler/outcome.ts`). Still open: one `wakeup` store replacing the `jobs` table and the `sessions.heartbeat_*` columns, which touches the shared `Session` type, the web app and `sessions.job_id`.
 3. **First-run flow.** Name, timezone and provider in three fields, one-click connectors, routine templates.
 4. **Git-backed memory.** Memory is a list of entries (`app/src/memory/memory.ts`) all injected every turn. Missing: a repo where each agent edit is a commit, a `pinned/` directory that stays in the prompt, and retrieval for the rest.
 5. **Reproducibility.** Write a `run.manifest` event at the start of each run: provider, model, effort, tool list with source and hash, relevant config, system prompt text, memory hash. A past run currently shows only the session's current settings.

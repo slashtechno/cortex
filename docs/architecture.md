@@ -225,11 +225,11 @@ Jobs mirror skills' lifecycle: `proposed` then `approved` then `deactivated` (`s
 - `scheduler/tick.ts` runs every 5 seconds, lists due approved jobs, advances each job's `next_run_at` before its run starts, and calls `startRun(..., "scheduled")`. Each firing is its own session, linked by `sessions.job_id`. `triggerJob` ("Run now") takes the same path and refuses unapproved jobs.
 - Due jobs start 5 s apart and then run concurrently, so a backlog does not hit the provider at once.
 - Each run is a new session, but a job's runs share one workspace folder (`sessions/job-<id>`), so a job can keep working files between runs. It is removed when the job is deleted. A run-once job deletes itself before its run, so its run keeps a folder of its own.
-- Heartbeat (`scheduler/heartbeat.ts`) is per session. A session with heartbeat enabled gets a "continue" `user.message` (source `heartbeat`) in its own event log on its interval. It skips a session that is `RUNNING` or `WAITING_FOR_CONFIRMATION`.
+- Heartbeat (`scheduler/heartbeat.ts`) is per session. A session with heartbeat enabled gets a "continue" `user.message` (source `heartbeat`) in its own event log on its interval. It skips a session that is `RUNNING` or `WAITING_FOR_CONFIRMATION`. Both read a run's end through `scheduler/outcome.ts`; `sessions.heartbeat_failures` counts failed beats in a row, and at 10 the heartbeat is turned off and a notice is sent.
 
 ## Notifications
 
-`notifications/notify.ts` makes one POST to `[notifications].url` (format `text` with ntfy-style headers, or `json`) for three events: an approval is waiting, a scheduled task fails for good, and a task is deactivated after repeated failures. The text is built from tool names, titles and error messages, never model output, and the call never throws. The URL is user config, so it may be a private address.
+`notifications/notify.ts` makes one POST to `[notifications].url` (format `text` with ntfy-style headers, or `json`) for four events: an approval is waiting, a scheduled task fails for good, a task is deactivated after repeated failures, and a heartbeat is turned off after repeated failures. The text is built from tool names, titles and error messages, never model output, and the call never throws. The URL is user config, so it may be a private address.
 
 ## Job tool limits
 
