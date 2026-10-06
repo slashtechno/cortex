@@ -63,7 +63,7 @@ export function setStatus(sessionId: string, status: SessionStatus): void {
   appendEvent(sessionId, { type: "session.status_changed", from: current.status, to: status });
 }
 
-function truncatedTitle(text: string): string {
+export function truncatedTitle(text: string): string {
   return text.length > 60 ? `${text.slice(0, 60)}…` : text;
 }
 

@@ -1,8 +1,8 @@
 import { Hono } from "hono";
 import { z } from "zod";
 import { jsonBody, errorMessage } from "./validate.ts";
-import { getSession, setTitleIfUnset, setAiTitleIfUnchanged } from "../db/sessions.ts";
-import { generateSessionTitle } from "../sessions/generateTitle.ts";
+import { getSession, setTitleIfUnset } from "../db/sessions.ts";
+import { upgradeTitleAfterRun } from "../sessions/generateTitle.ts";
 import { appendEvent, findUserMessageByRequestId, getSnapshot, truncateEventsAfter } from "../db/events.ts";
 import { startRun } from "../run/startRun.ts";
 import { decideApproval } from "../run/resume.ts";
@@ -18,7 +18,9 @@ const approvalSchema = z.object({ approved: z.boolean() });
 
 async function launchRun(id: string) {
   const tools = await currentTools();
-  startRun(id, { tools, checkPermission }).catch((err) => console.error("run error:", err));
+  startRun(id, { tools, checkPermission })
+    .catch((err) => console.error("run error:", err))
+    .finally(() => upgradeTitleAfterRun(id).catch(() => {}));
 }
 
 // Message, retry, stop, compact and approval routes: everything that starts, steers or ends a run.
@@ -59,14 +61,8 @@ export const sessionRunRoutes = new Hono()
       interrupted: session.status === "RUNNING" ? true : undefined,
       requestId,
     });
-    const titleSeed = messageText.trim() || attachments.map((a) => a.filename).join(", ");
-    const fallbackTitle = setTitleIfUnset(id, titleSeed);
-    // The fallback title is already set; the AI title upgrades it later and never blocks the send.
-    if (fallbackTitle) {
-      generateSessionTitle(titleSeed)
-        .then((aiTitle) => aiTitle && setAiTitleIfUnchanged(id, fallbackTitle, aiTitle))
-        .catch(() => {});
-    }
+    // The truncated first message is the title for now; upgradeTitleAfterRun replaces it once the run ends.
+    setTitleIfUnset(id, messageText.trim() || attachments.map((a) => a.filename).join(", "));
 
     if (session.status === "RUNNING") {
       return c.json({ queued: true }, 202); // picked up at the next step boundary

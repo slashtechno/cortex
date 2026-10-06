@@ -83,7 +83,7 @@ test("<think> text an Ollama model writes into its reply moves to the reasoning 
   stub([["/api/chat", () => new Response(JSON.stringify(piece("<think>17*23 = 391</think>391", true)), { headers: { "Content-Type": "application/json" } })]]);
   const whole = await generateText({ model, prompt: "hi" });
   expect(whole.text).toBe("391");
-  expect(whole.reasoning.map((r) => r.text).join("")).toContain("17*23 = 391");
+  expect(whole.reasoningText).toContain("17*23 = 391");
 
   // Tag split across chunks, as a real stream delivers it.
   stub([["/api/chat", () => ndjson([piece("<thi"), piece("nk>step one"), piece("</th"), piece("ink>Answer: "), piece("391"), piece("", true)])]]);
