@@ -205,7 +205,7 @@ data/skills/<name>/            approved
 | Step | Code | Behavior |
 |---|---|---|
 | Propose | `skills/propose.ts` | Writes the tree, records its hash |
-| Review | `/skills` UI, `skills/staticRedFlags.ts` | Shows files, declared secrets and hosts, static red flags |
+| Review | `/skills` UI, `skills/declaredHosts.ts` | Shows files, declared secrets and hosts |
 | Approve | `skills/approve.ts` | Imports the module, recomputes the hash, moves the tree, records `dir_hash` |
 | Load | `skills/registry.ts` | Recomputes the hash on every tool load; a mismatch refuses that skill only |
 

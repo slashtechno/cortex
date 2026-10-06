@@ -3,7 +3,6 @@ import { Button } from "./ui/button.tsx";
 import { Textarea } from "./ui/textarea.tsx";
 import { CodeBlock } from "./CodeBlock.tsx";
 import { Notice } from "./Notice.tsx";
-import { WarningBanner } from "./WarningBanner.tsx";
 
 export function SkillFilesPanel({
   name,
@@ -16,7 +15,6 @@ export function SkillFilesPanel({
   repairable,
   error,
   hosts,
-  redFlags,
   onEdit,
   onSave,
   onCancel,
@@ -33,7 +31,6 @@ export function SkillFilesPanel({
   error: string | null;
   // Declared hosts and static-scan warnings: the author's claim and a best-effort heuristic, neither enforced.
   hosts: string[];
-  redFlags: { pattern: string; message: string }[];
   onEdit: () => void;
   onSave: () => void;
   onCancel: () => void;
@@ -95,15 +92,6 @@ export function SkillFilesPanel({
             "declares no external hosts"
           )}
         </p>
-        {redFlags.length > 0 && (
-          <WarningBanner variant="card" className="mb-3 p-2">
-            {redFlags.map((f, i) => (
-              <Notice key={i} variant="warning">
-                {f.message}
-              </Notice>
-            ))}
-          </WarningBanner>
-        )}
         {Object.entries(shown).map(([path, content]) => (
           <div key={path} className="mb-3">
             <div className="mb-1 text-xs font-semibold text-muted-foreground">{path}</div>

@@ -95,12 +95,11 @@ Use this when [trigger]. Explain what the tool descriptions do not.
 ## Lifecycle
 
 1. Propose: the agent writes files to `data/skills-proposed/<name>/`. The agent can only propose, never install.
-2. Review: `/skills` shows every file, the declared secrets and hosts, and static red flags.
+2. Review: `/skills` shows every file, and the declared secrets and hosts. Nothing in the review is enforced; the declared hosts are shown, not checked.
 3. Approve: the tree is re-hashed, the module is imported and validated, the secrets and hosts are recorded, and the tree moves to `data/skills/<name>/`. Reject deletes the proposal.
 4. Load: every load re-hashes the directory and compares it to the recorded hash. A mismatch, including a hand edit after approval, refuses to load the skill. `/skills` flags it, and the repair action re-approves the files on disk.
 5. Change: deactivate, edit, and reactivate approved skills from `/skills`. Edits are validated before they replace the live files, and reactivation re-checks the hash. Delete needs the skill deactivated first.
 
-Red flags are a text scan of the source, not a parser, and nothing is blocked by them. They list imports of `fs`, `net` and `child_process`, `Bun.spawn`, `Bun.$`, `Bun.file`, `Bun.write`, `process.env`, dynamic `import()`, `eval`, `new Function`, and literal URLs whose host is not in `REQUIRES.hosts`.
 
 ## Skills and MCP servers
 

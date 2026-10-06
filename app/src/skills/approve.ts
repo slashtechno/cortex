@@ -6,7 +6,6 @@ import { hashDirectory } from "./hash.ts";
 import { importSkillModule } from "./registry.ts";
 import { assertSafeSkillName } from "./safeName.ts";
 import { assertNotReservedSecretKey } from "./getSecret.ts";
-import { readSkillFiles } from "./readFiles.ts";
 import { writeSkillFiles } from "./propose.ts";
 import { ACTIVE_DIR, PROPOSED_DIR } from "./paths.ts";
 import { requireSkillStatus } from "./status.ts";
@@ -129,14 +128,13 @@ export async function reactivateSkill(name: string): Promise<void> {
 }
 
 // Re-approves the current on-disk files of an approved skill that no longer matches its recorded
-// hash (see list.ts's integrityOk): deactivate, re-hash through an edit, reactivate.
+// hash (see list.ts's integrityOk): validates them, then records their hash. If validation throws, the
+// stale hash stays and the skill keeps refusing to load.
 export async function repairSkillIntegrity(name: string): Promise<void> {
   assertSafeSkillName(name);
   requireSkillStatus(name, "approved");
 
-  const files = await readSkillFiles(name, "approved");
-  await deactivateSkill(name);
-  // Stays deactivated if the edit throws (e.g. a broken inputSchema), instead of "approved" yet unloadable.
-  await editDeactivatedSkill(name, files);
-  await reactivateSkill(name);
+  const dir = join(ACTIVE_DIR, name);
+  await validateSkillModule(dir, name);
+  db.query("UPDATE skills SET dir_hash=? WHERE name=?").run(await hashDirectory(dir), name);
 }

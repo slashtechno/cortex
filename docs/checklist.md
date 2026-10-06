@@ -36,7 +36,7 @@ Each flow must look the same after a hard reload, after navigating back in, and 
 - [ ] Ask for a new capability. The agent proposes a skill, and `/skills` lists it as pending with every file visible.
 - [ ] Approve it in the UI. Its tools work on the next message with no restart.
 - [ ] Hand-edit a file in `data/skills/<name>/`, then reload `/skills`. The skill is flagged as failing its integrity check and the agent no longer has its tools. Repair makes it load again.
-- [ ] Open a skill that declares secrets and hosts. The review shows them, and red flags appear for a source that imports `fs`.
+- [ ] Open a skill that declares secrets and hosts. The review shows them.
 
 ## D. Scheduler and heartbeat
 
