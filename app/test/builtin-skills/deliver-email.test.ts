@@ -145,3 +145,15 @@ test("a missing IMAP secret returns the friendly error instead of throwing", asy
     for (const [key, value] of Object.entries(saved)) if (value !== undefined) await setVaultSecret(key, value);
   }
 });
+
+test("the aliases models reach for render as their canonical elements", () => {
+  const aliased = renderElements([{ type: "heading", content: "H" }, { type: "list", content: "a" }, { type: "list", content: "b" }]);
+  const canonical = renderElements([{ type: "heading-two", content: "H" }, { type: "bullet", content: "a" }, { type: "bullet", content: "b" }]);
+  expect(aliased).toEqual(canonical);
+});
+
+test("the input schema accepts the aliases", () => {
+  const schema = TOOLS[0].inputSchema;
+  expect(schema.safeParse({ subject: "s", elements: [{ type: "list", content: "x" }, { type: "heading", content: "y" }] }).success).toBe(true);
+  expect(schema.safeParse({ subject: "s", elements: [{ type: "nonsense" }] }).success).toBe(false);
+});

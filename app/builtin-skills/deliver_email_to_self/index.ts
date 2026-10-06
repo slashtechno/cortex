@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { getSecret } from "../../../app/src/skills/getSecret.ts";
 import { ImapClient } from "./imap.ts";
-import { renderElements, wrapEmailTemplate, wrapPlainTextTemplate, type Element } from "./render.ts";
+import { ELEMENT_ALIASES, renderElements, wrapEmailTemplate, wrapPlainTextTemplate, type Element } from "./render.ts";
 import { buildMessage } from "./message.ts";
 
 export { imapQuote, ImapClient } from "./imap.ts";
@@ -24,8 +24,18 @@ export const TOOLS = [
         .array(
           z.object({
             type: z
-              .enum(["heading-one", "heading-two", "heading-three", "text", "bullet", "numbered", "newline", "divider"])
-              .describe("Element type."),
+              .enum([
+                "heading-one",
+                "heading-two",
+                "heading-three",
+                "text",
+                "bullet",
+                "numbered",
+                "newline",
+                "divider",
+                ...(Object.keys(ELEMENT_ALIASES) as ["list", "heading"]),
+              ])
+              .describe('Element type. "list" is a bullet and "heading" is heading-two.'),
             content: z.string().optional().describe("Text content for headings, text blocks, and list items."),
             attributes: z
               .array(z.tuple([z.string(), z.string()]))

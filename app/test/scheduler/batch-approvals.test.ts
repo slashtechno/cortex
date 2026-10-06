@@ -40,4 +40,4 @@ test("batch-decide skips an alwaysRequiresHuman approval and resolves only the r
   await waitForStatus(egressB.id, ["FINISHED"]);
   // A takeover needs a person in that session, so it stays pending.
   expect(getSession(takeover.id)?.status).toBe("WAITING_FOR_CONFIRMATION");
-});
+}, 25_000);

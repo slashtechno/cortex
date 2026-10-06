@@ -9,6 +9,9 @@ export type Element = {
   attributes?: Attr[];
 };
 
+// Names models reach for that aren't canonical types, so a near-miss renders instead of failing the call.
+export const ELEMENT_ALIASES: Record<string, string> = { list: "bullet", heading: "heading-two" };
+
 function getAttr(attrs: Attr[] | undefined, name: string): string | undefined {
   return attrs?.find(([k]) => k === name)?.[1];
 }
@@ -99,7 +102,7 @@ export function renderElements(elements: Element[]): { text: string; html: strin
 
   for (const el of elements) {
     const content = el.content ?? "";
-    switch (el.type) {
+    switch (ELEMENT_ALIASES[el.type] ?? el.type) {
       case "heading-one":
         closeList();
         textLines.push(`# ${content}`);
