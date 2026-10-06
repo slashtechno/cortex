@@ -11,7 +11,7 @@ await mockSrcModule<typeof import("../../src/models/discovery.ts")>("models/disc
 }));
 useConfigOverride("model", { max_tokens: 65536 });
 
-const { resolveTokenBudget, reserveTokensFor, estimateToolOverheadTokens, ContextWindowTooSmallError } = await import(
+const { resolveTokenBudget, reserveTokensFor, estimateToolOverheadTokens, ContextWindowTooSmallError, capToWindow } = await import(
   "../../src/run/tokenBudget.ts"
 );
 const { toolSchemaChars } = await import("../../src/run/toolDef.ts");
@@ -50,4 +50,14 @@ test("the tool estimate counts the schema body, not a flat allowance", () => {
   const big = { ...small, inputSchema: z.object({ path: z.string().describe("x".repeat(400)), mode: z.enum(["a", "b", "c"]) }) };
   expect(toolSchemaChars(big.inputSchema)).toBeGreaterThan(toolSchemaChars(small.inputSchema) + 400);
   expect(estimateToolOverheadTokens([big])).toBeGreaterThan(estimateToolOverheadTokens([small]) + 90);
+});
+
+test("capToWindow only lowers a configured size, and never for windows of 128k and up", () => {
+  for (const window of [128_000, 200_000, 1_000_000]) {
+    expect(capToWindow(20_000, window)).toBe(20_000); // compact_keep_recent_tokens default
+    expect(capToWindow(24_000, window, 4)).toBe(24_000); // max_tool_result_chars default, in characters
+  }
+  expect(capToWindow(20_000, 16_384)).toBe(4_096);
+  expect(capToWindow(24_000, 16_384, 4)).toBe(16_384);
+  expect(capToWindow(20_000, null)).toBe(20_000);
 });

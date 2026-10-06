@@ -4,7 +4,9 @@ import { appendEvent, getSnapshot } from "../db/events.ts";
 import type { Event } from "@cortex/shared";
 import { resolveModel, buildReasoningProviderOptions } from "../models/registry.ts";
 import { loadConfig } from "../config/load.ts";
+import { getModelCapabilities } from "../models/discovery.ts";
 import { buildMessages, CONTENT_EVENT_TYPES } from "./messages.ts";
+import { capToWindow } from "./tokenBudget.ts";
 
 const SUMMARIZE_INSTRUCTION =
   "Summarize the conversation above for the purpose of continuing it later. Include the overall " +
@@ -53,7 +55,11 @@ export async function compactSession(
   );
   if (newestContentSeq <= lastThroughSeq) return null;
 
-  const keepRecent = (await loadConfig()).agent?.compact_keep_recent_tokens ?? DEFAULT_KEEP_RECENT_TOKENS;
+  const { contextLength } = await getModelCapabilities(providerId, modelId);
+  const keepRecent = capToWindow(
+    (await loadConfig()).agent?.compact_keep_recent_tokens ?? DEFAULT_KEEP_RECENT_TOKENS,
+    contextLength
+  );
   // When everything new fits inside the kept tail, summarize all of it.
   const boundary = chooseCompactionBoundary(events, keepRecent, lastThroughSeq);
   const seq = boundary > lastThroughSeq ? boundary : newestContentSeq;

@@ -30,6 +30,15 @@ export function estimateToolOverheadTokens(tools: ToolDef[]): number {
   return tools.reduce((sum, t) => sum + estimateToolTokens({ ...t, schemaChars: toolSchemaChars(t.inputSchema) }), 0);
 }
 
+// No single item of context (the verbatim tail a compaction keeps, one tool result) may take more than
+// this share of the window. A configured size is only a ceiling: windows of 128k and up keep it unchanged.
+const WINDOW_SHARE = 0.25;
+
+// `perToken` converts the window's tokens into the configured unit (4 for characters).
+export function capToWindow(configured: number, contextLength: number | null, perToken = 1): number {
+  return contextLength === null ? configured : Math.min(configured, Math.floor(contextLength * WINDOW_SHARE * perToken));
+}
+
 export class HistoryExceedsContextError extends Error {
   constructor(message: string) {
     super(message);

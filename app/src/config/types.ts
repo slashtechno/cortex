@@ -12,6 +12,8 @@ export interface ProviderConfig {
   api_key_secret?: string;
   /** Absent means DEFAULT_PROVIDER_KIND. */
   kind?: ProviderKind;
+  /** Context window in tokens. Replaces the detected window as the history budget, and ollama-native also sends it as `num_ctx` on every request. */
+  context_length?: number;
 }
 
 export const MCP_AUTH_MODES = ["headers", "oauth", "github-device"] as const;

@@ -17,6 +17,7 @@ const upsertProviderSchema = z.object({
   label: z.string().optional(),
   api_key_secret: z.string().optional(),
   kind: z.enum(["openai-compatible", "ollama-native"]).optional(),
+  context_length: z.number().int().positive().optional(),
 });
 
 const patchConfigSchema = z.object({
@@ -86,6 +87,7 @@ export const settingsRoutes = new Hono()
           base_url: body.base_url,
           label: body.label,
           ...(apiKeySecret ? { api_key_secret: apiKeySecret } : {}),
+          ...(body.context_length ? { context_length: body.context_length } : {}),
           kind: body.kind ?? "openai-compatible",
         },
       },

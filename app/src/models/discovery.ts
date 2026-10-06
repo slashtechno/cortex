@@ -21,6 +21,7 @@ export interface ModelCapabilities {
 // Failures are cached too: buildMessages() asks on every loop iteration.
 const capabilitiesCache = new Map<string, ModelCapabilities>();
 
+
 // Call when a provider's config changes, or a cached result (e.g. from a base_url typo) would
 // outlive the fix until restart. Clears the model list, the models.dev match and capabilities.
 export function invalidateModelListCache(providerId: string): void {
@@ -45,6 +46,8 @@ export async function getModelCapabilities(providerId: string, modelId: string):
     return unknown;
   }
 
+  // An explicit window is authoritative: it is what the server was started with.
+  const configured = providerConfig?.context_length;
   const provider = await findModelsDevProvider(providerId, baseUrl, providerConfig?.kind ?? DEFAULT_PROVIDER_KIND);
   const model = provider?.models?.[modelId];
 
@@ -52,20 +55,20 @@ export async function getModelCapabilities(providerId: string, modelId: string):
   // can run before the model loads and see /api/show's architectural maximum (observed 262144
   // against 32768 configured); caching that would disable the over-budget check for the process.
   if (!model && providerConfig?.kind === "ollama-native") {
-    const contextLength = await ollamaNativeContextLength(baseUrl, modelId);
+    const contextLength = configured ?? (await ollamaNativeContextLength(baseUrl, modelId));
     return contextLength !== null ? { ...unknown, contextLength } : unknown;
   }
 
   const result: ModelCapabilities = model
     ? {
         vision: model.modalities?.input ? model.modalities.input.includes("image") : null,
-        contextLength: typeof model.limit?.context === "number" ? model.limit.context : null,
+        contextLength: configured ?? (typeof model.limit?.context === "number" ? model.limit.context : null),
         reasoning: typeof model.reasoning === "boolean" ? model.reasoning : null,
         reasoningEffortOptions: [
           ...new Set((model.reasoning_options ?? []).filter((o) => o.type === "effort").flatMap((o) => o.values ?? [])),
         ],
       }
-    : unknown;
+    : { ...unknown, contextLength: configured ?? null };
   capabilitiesCache.set(cacheKey, result);
   return result;
 }

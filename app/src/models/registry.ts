@@ -41,18 +41,26 @@ export function buildReasoningProviderOptions(
   }
 }
 
+// Shapes every request sent to an Ollama server, so each role (chat, classifier, titles) sends the
+// same runner options: a request with a different num_ctx makes Ollama reload the model and drop its cache.
 // Typed as a plain function: Bun's `typeof fetch` carries a static `preconnect` that an arrow
 // function cannot satisfy, so the call site casts.
-function ollamaThinkLevelFetch(reasoningEffort: string) {
+function ollamaRequestFetch(opts: { reasoningEffort?: string; numCtx?: number }) {
   return async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     if (typeof init?.body === "string") {
       try {
         const body = JSON.parse(init.body);
+        let changed = false;
         // Only the `think: true` marker is rewritten; `think: false` must stay off.
-        if (body.think === true) {
-          body.think = reasoningEffort;
-          return fetch(input, { ...init, body: JSON.stringify(body) });
+        if (opts.reasoningEffort && body.think === true) {
+          body.think = opts.reasoningEffort;
+          changed = true;
         }
+        if (opts.numCtx) {
+          body.options = { ...body.options, num_ctx: opts.numCtx };
+          changed = true;
+        }
+        if (changed) return fetch(input, { ...init, body: JSON.stringify(body) });
       } catch {
         // Not a JSON body — nothing to rewrite.
       }
@@ -80,7 +88,7 @@ export async function resolveModel(
       const provider = createOllama({
         baseURL: config.base_url,
         headers: config.api_key_secret ? { Authorization: `Bearer ${apiKey}` } : undefined,
-        fetch: reasoningEffort ? (ollamaThinkLevelFetch(reasoningEffort) as typeof fetch) : undefined,
+        fetch: ollamaRequestFetch({ reasoningEffort, numCtx: config.context_length }) as typeof fetch,
       });
       return { model: provider(modelId), kind };
     }
