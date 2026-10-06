@@ -26,7 +26,7 @@ test("a run that exceeds max_steps tool-using turns fails with a message that sa
 
   expect(getSession(s.id)!.status).toBe("ERROR");
   const error = getSnapshot(s.id).find((e) => e.payload.type === "error");
-  expect(error?.payload).toMatchObject({ message: "Stopped after 3 tool-using turns without new input. Send a message to continue.", retryable: false });
+  expect(error?.payload).toMatchObject({ message: "Stopped after 3 tool-using turns without new input. Resume or send a message to continue.", retryable: false });
 });
 
 test("a run within the cap finishes normally", async () => {

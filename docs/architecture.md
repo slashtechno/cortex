@@ -92,7 +92,7 @@ A live SSE view and a page reload must show the same state. Both read the same r
 
 - `GET /api/sessions/:id/stream` polls the events table every 300 ms (`routes/sse.ts`); there is no in-memory event bus. `Last-Event-ID` or `?since=` carries the `seq` to resume from.
 - The client (`web/app/lib/sessionStream.ts`) subscribes to the stream first, fetches the snapshot second, and dedupes by `seq`. A failed cycle retries with exponential backoff capped at 30 s.
-- A session still `RUNNING` at boot has no live process behind it. `reconcileOrphanedRuns` (`run/recovery.ts`) appends `session.interrupted` and sets `ERROR`. It is never silently resumed.
+- A session still `RUNNING` at boot has no live process behind it. `reconcileOrphanedRuns` (`run/recovery.ts`) appends `session.interrupted` and sets `ERROR`. It first gives every `tool.call` that has no result an error result saying its effects are unknown, so replay never sends a dangling call. It is never silently resumed; the chat shows a Resume button (`POST /sessions/:id/resume`) that runs again over the conversation so far.
 - `WAITING_FOR_CONFIRMATION` needs no recovery: the pending call is an `approval.requested` event.
 - `assistant.delta` and `assistant.reasoning_delta` are display-only and deleted per turn. `buildMessages` replays only `assistant.message`.
 - Reasoning is stored as `assistant.reasoning` with `elapsedMs` computed server-side, and is never sent back to the model. Round-tripping reasoning is provider-specific, and Cortex is provider-agnostic. Deriving the duration from delta timestamps would differ between live and reload, because the deltas are gone by then.
@@ -131,11 +131,12 @@ flowchart TD
 
 - The AI SDK is used only for `streamText`, `generateText` and tool definitions. Tools are passed without `execute`, so `executeToolCalls` can pause for approval before anything runs. The event log is the only run state; the SDK's own agent loop would add a second one.
 - `buildSystemPrompt` (`run/systemPrompt.ts`) is rebuilt every turn, because Memory and the connected-services list change mid-run.
-- **Steering.** `POST /sessions/:id/messages` on a `RUNNING` session appends the event and returns 202. The next `buildMessages` includes it, so the event log is the queue. A steering message that lands between a `tool.call` and its `tool.result` is deferred in replay until the call resolves.
+- **Steering.** `POST /sessions/:id/messages` on a `RUNNING` session appends the event and returns 202. The next `buildMessages` includes it, so the event log is the queue. A steering message that lands between a `tool.call` and its `tool.result` is deferred in replay until the call resolves. A POST may carry a client `requestId`; a retry with an id the log already holds returns 202 `{ duplicate: true }` without a second event, even if the session has since paused for approval.
 - **Stopping.** `run/abort.ts` keeps a process-local `Map<sessionId, AbortController>`. Its signal reaches the model stream and running tools, and exec kills the process when the client disconnects. `streamTurn` checks `signal.aborted` after the stream loop because `fullStream` can end silently on abort.
 - **Approvals.** A gated call is serialized: at most one `WAITING_FOR_CONFIRMATION` per session, and later calls from the same turn are dropped for the model to re-request. `decideApproval` registers the run and sets `RUNNING` before any await, so a second decision fails and Stop can abort the approved tool.
 - **Failure.** Everything that can throw funnels into `failRun`, which records the `error` event and `ERROR` in separate guarded writes, so a session cannot stay `RUNNING` without an error.
-- An unknown tool name or unparsable arguments become a failed `tool.call`/`tool.result` pair the model sees next turn. Invalid-call and truncated-turn retries are bounded by `[agent].max_truncation_retries`.
+- An unknown tool name or unparsable arguments become a failed `tool.call`/`tool.result` pair the model sees next turn. Invalid-call, truncated-turn and empty-turn retries share `[agent].max_truncation_retries`; a model that still returns neither text nor a tool call fails the run.
+- **Step cap.** `[agent].max_steps` (default 100) bounds consecutive tool-using turns since a person last wrote or approved something (`latestHumanInputSeq`); past it the run fails with a message and can be resumed.
 
 ## Permissions
 
@@ -189,7 +190,7 @@ Password with optional TOTP. `app/src/index.ts` mounts a public router (`/api/au
 - The tool prefixes carry the distinction so the model's tool list encodes it. Because the workspace is global, one session can read or delete another's scratch files.
 - Path confinement resolves symlinks (`lib/confine.ts`), since the sandbox can plant them in the workspace.
 - Cross-session reads (`session_files_read_other_session`, `session_files_list_other_session`) are `egress` and classified per call.
-- Uploads land in session files under `uploads/`. PDF text extraction needs `poppler-utils`, which only the sandbox image has, so `attachments/pdf.ts` copies the file into the workspace under a random temp name, runs `pdftotext`, and deletes the copy.
+- Uploads land in session files under `uploads/`. PDF text extraction needs `poppler-utils`, which only the sandbox image has, so `attachments/pdf.ts` copies the file into the workspace under a random temp name, runs `pdftotext`, and deletes the copy. The text is cached once at `uploads/<file>.pdf.txt`. A message inlines at most the first 8,000 characters of a PDF or text file and, when it cuts, names the file holding the rest.
 - Served session files get a content type from the file kind, never the filename. Non-images download instead of rendering (`routes/sessionFiles.ts`).
 
 ## Skills and MCP
@@ -234,8 +235,8 @@ Jobs mirror skills' lifecycle: `proposed` then `approved` then `deactivated` (`s
 | Provider goes silent | `[model].timeout_s` is an idle timeout (default 120 s): it resets on every chunk, so slow steady output never trips it; expiry throws `ModelTimeoutError` |
 | Run ends in a retryable `ERROR` | A recurring job's `next_run_at` is pulled in to 30 minutes later (`rescheduleSooner`); repeats while the failure recurs |
 | Host sleeps | The process never restarts, so boot recovery does not run; the scheduler tick detects the gap and reconciles |
-| Process restarts | `reconcileOrphanedRuns` sets stale `RUNNING` sessions to `ERROR` |
-| Browser disconnects | Reconnect with backoff, snapshot, dedupe by `seq` |
+| Process restarts | `reconcileOrphanedRuns` closes open tool calls and sets stale `RUNNING` sessions to `ERROR` |
+| Browser disconnects | Reconnect with backoff, snapshot, dedupe by `seq`. The stream sends a keep-alive when idle for 15 s and a client that hears nothing for 45 s reconnects |
 
 - `classifyRetryable` (`run/retryClassify.ts`) marks network, 5xx, 429 and idle-timeout failures retryable and records that on the `error` event. A non-retryable failure (bad request, auth) surfaces immediately.
 - A 404 from the provider gets a message pointing at Settings. There is no automatic fallback model: models.dev has no successor field, and the user chose the default deliberately.

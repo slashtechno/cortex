@@ -199,6 +199,7 @@ Scanned from `app/src/routes/*.ts` (importing the app would run migrations and s
 | POST | `/api/sessions/:id/processes/:processId/kill` | yes | `app/src/routes/sessionFiles.ts` |
 | POST | `/api/sessions/:id/messages` | yes | `app/src/routes/sessionRuns.ts` |
 | POST | `/api/sessions/:id/messages/:seq/retry` | yes | `app/src/routes/sessionRuns.ts` |
+| POST | `/api/sessions/:id/resume` | yes | `app/src/routes/sessionRuns.ts` |
 | POST | `/api/sessions/:id/stop` | yes | `app/src/routes/sessionRuns.ts` |
 | POST | `/api/sessions/:id/compact` | yes | `app/src/routes/sessionRuns.ts` |
 | POST | `/api/sessions/:id/approvals/:callId` | yes | `app/src/routes/sessionRuns.ts` |

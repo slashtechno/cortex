@@ -126,6 +126,65 @@ describe("startSessionStream reconnect", () => {
     expect(urls.filter((u) => u.includes("/stream"))).toHaveLength(2);
   });
 
+  test("a stream that goes silent is torn down and reconnected, resuming from the cursor", async () => {
+    const { events, handlers } = recorder();
+    const streamUrls: string[] = [];
+    const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes("/stream")) {
+        streamUrls.push(url);
+        // First connection delivers one event, then holds open and silent; the second delivers the next.
+        const body = streamUrls.length === 1 ? [frame(event(5))] : [frame(event(6))];
+        return new Response(bodyOf(body, true, init?.signal ?? undefined));
+      }
+      return new Response(JSON.stringify({ session: null, events: [] }));
+    }) as typeof fetch;
+
+    const stop = startSessionStream("s", handlers, { fetchImpl, baseUrl: "", backoffMs: () => 0, stallMs: 60 });
+    try {
+      await waitFor(() => events.includes(5) && events.includes(6), 3000);
+    } finally {
+      stop();
+    }
+    expect(streamUrls[0]).toContain("since=0");
+    expect(streamUrls[1]).toContain("since=5");
+  });
+
+  test("a keep-alive comment keeps a quiet stream open", async () => {
+    const { events, handlers } = recorder();
+    let streamCalls = 0;
+    let push: (chunk: string) => void = () => {};
+    const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).includes("/stream")) {
+        streamCalls++;
+        const enc2 = new TextEncoder();
+        return new Response(
+          new ReadableStream<Uint8Array>({
+            start(c) {
+              push = (chunk) => c.enqueue(enc2.encode(chunk));
+              init?.signal?.addEventListener("abort", () => c.error(new DOMException("aborted", "AbortError")));
+            },
+          })
+        );
+      }
+      return new Response(JSON.stringify({ session: null, events: [] }));
+    }) as typeof fetch;
+
+    const stop = startSessionStream("s", handlers, { fetchImpl, baseUrl: "", backoffMs: () => 0, stallMs: 120 });
+    try {
+      await waitFor(() => streamCalls === 1);
+      for (let i = 0; i < 4; i++) {
+        await new Promise((r) => setTimeout(r, 60));
+        push(": keep-alive\n\n");
+      }
+      push(frame(event(9)));
+      await waitFor(() => events.includes(9));
+    } finally {
+      stop();
+    }
+    expect(streamCalls).toBe(1);
+  });
+
   test("a non-ok stream response is retried, not treated as connected", async () => {
     const { events, connected, handlers } = recorder();
     let streamCalls = 0;

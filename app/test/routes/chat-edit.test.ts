@@ -143,3 +143,16 @@ test("different requestIds are different messages", async () => {
   }
   expect(getSnapshot(session.id).filter((e) => e.payload.type === "user.message")).toHaveLength(2);
 });
+
+test("resume starts a run for an ERROR session and refuses any other status", async () => {
+  const session = makeSession();
+  appendEvent(session.id, { type: "user.message", text: "go" });
+  const post = () => authedFetch(`/api/sessions/${session.id}/resume`, { method: "POST" });
+
+  expect((await post()).status).toBe(409);
+  db.query("UPDATE sessions SET status = 'ERROR' WHERE id = ?").run(session.id);
+  expect((await post()).status).toBe(202);
+  expect(getSnapshot(session.id).filter((e) => e.payload.type === "user.message")).toHaveLength(1);
+  db.query("UPDATE sessions SET status = 'RUNNING' WHERE id = ?").run(session.id);
+  expect((await post()).status).toBe(409);
+});

@@ -43,7 +43,7 @@ If `CORTEX_VAULT_PASSWORD` is unset, `app` generates one into `data/.secrets.jso
 
 - `[model].timeout_s` is an idle timeout. A model call fails when the provider sends no data for that long. A call that keeps streaming is never cut off, however long it runs.
 - `[classifier].timeout_s` bounds the whole call to the classifier model, which also writes session titles and judges auto-continue. A classifier failure denies the egress call it was checking.
-- `[agent].max_model_retries` retries a model call that fails with a transient error, including a dropped connection. `max_tool_retries` retries a throwing tool call. `max_truncation_retries` retries a cut-off turn.
+- `[agent].max_model_retries` retries a model call that fails with a transient error, including a dropped connection. `max_tool_retries` retries a throwing tool call. `max_truncation_retries` retries a cut-off, invalid or empty turn. `max_steps` stops a run that makes that many tool-using turns without a new message or approval from you.
 - A scheduled job whose run fails with a retryable error, such as a stalled stream or a network failure after the model retries ran out, is retried once, 30 minutes later.
 - A scheduler or heartbeat tick that arrives long after it was due, as when the machine slept, reconciles runs left in `RUNNING`.
 - Finished sessions older than `[sessions].retention_days` are deleted when `app` boots. A long-running instance does not prune until its next restart.

@@ -108,6 +108,17 @@ export const sessionRunRoutes = new Hono()
     await launchRun(id);
     return c.json({ started: true }, 202);
   })
+  // Runs again over the conversation as it stands, keeping everything done so far. Only for a run that stopped in ERROR.
+  .post("/sessions/:id/resume", async (c) => {
+    const id = c.req.param("id");
+    const session = getSession(id);
+    if (!session) return c.notFound();
+    if (session.status !== "ERROR" || isRunning(id)) {
+      return c.json({ error: `cannot resume a session that is ${session.status}` }, 409);
+    }
+    await launchRun(id);
+    return c.json({ started: true }, 202);
+  })
   .post("/sessions/:id/stop", (c) => c.json({ stopped: requestStop(c.req.param("id")) }))
   // Summarizes history into one history.compacted event. Only between runs (IDLE or FINISHED);
   // [agent].auto_compact governs compaction inside a run, not this route.

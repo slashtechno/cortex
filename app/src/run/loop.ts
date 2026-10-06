@@ -211,7 +211,7 @@ export async function runLoop(sessionId: string, opts: RunLoopOptions): Promise<
         steps = 0;
       }
       if (++steps > maxSteps) {
-        failRun(sessionId, `Stopped after ${maxSteps} tool-using turns without new input. Send a message to continue.`, false);
+        failRun(sessionId, `Stopped after ${maxSteps} tool-using turns without new input. Resume or send a message to continue.`, false);
         return;
       }
       // A turn with real tool calls is healthy; reset the retry budgets.

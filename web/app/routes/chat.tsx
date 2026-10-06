@@ -17,7 +17,7 @@ import { Notice } from "../components/Notice.tsx";
 import { RemovableChip } from "../components/RemovableChip.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { SimpleTooltip } from "../components/ui/tooltip.tsx";
-import { Settings2, WifiOff } from "lucide-react";
+import { Play, Settings2, WifiOff } from "lucide-react";
 import { cn } from "../lib/cn.ts";
 import { ChatHeaderActions, type Panel } from "../features/chat/ChatHeaderActions.tsx";
 import { ChatPanels } from "../features/chat/ChatPanels.tsx";
@@ -40,7 +40,6 @@ export default function Chat() {
   const [openControlsOnCreate, setOpenControlsOnCreate] = useState(false);
   // Lifted from ChatControls so the composer is also blocked while a compact request is in flight.
   const [compacting, setCompacting] = useState(false);
-  // Bumped after an edit/retry resolves to force a snapshot re-fetch; the event list never shrinks on its own.
   // Client-side guard against a double-click firing two edit/retry requests; the server also rejects the second.
   const mutationInFlightRef = useRef(false);
   const { session, events, connected } = useSessionEvents(sessionId);
@@ -73,6 +72,20 @@ export default function Chat() {
       if (!res.ok) setActionError(await extractError(res, "failed to retry"));
     } catch {
       setActionError("failed to retry — check your connection");
+    } finally {
+      mutationInFlightRef.current = false;
+    }
+  }
+
+  async function resume() {
+    if (!sessionId || mutationInFlightRef.current) return;
+    mutationInFlightRef.current = true;
+    setActionError("");
+    try {
+      const res = await api.sessions[":id"].resume.$post({ param: { id: sessionId } });
+      if (!res.ok) setActionError(await extractError(res, "failed to resume"));
+    } catch {
+      setActionError("failed to resume — check your connection");
     } finally {
       mutationInFlightRef.current = false;
     }
@@ -252,6 +265,15 @@ export default function Chat() {
                 {attachments.map((a) => (
                   <RemovableChip key={a.id} label={a.filename} onRemove={() => removeAttachment(a.id)} />
                 ))}
+              </div>
+            )}
+            {session?.status === "ERROR" && !pendingApproval && (
+              <div className="mb-2 flex flex-wrap items-center gap-2 text-sm">
+                <span className="text-muted-foreground">This run stopped. Resume continues from the conversation so far.</span>
+                <Button size="sm" variant="outline" className="gap-2" onClick={resume}>
+                  <Play className="h-3.5 w-3.5" />
+                  Resume
+                </Button>
               </div>
             )}
             <Notice className="mb-2 text-sm">{attachError}</Notice>
