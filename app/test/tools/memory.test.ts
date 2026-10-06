@@ -9,8 +9,8 @@ const run = (args: unknown) => updateMemoryTool.execute(args);
 
 test("add writes a note to an empty file and appends the next one on its own line", async () => {
   await run({ add: "Prefers terse replies." });
-  await run({ add: "Timezone is America/Chicago." });
-  expect(await readMemory()).toBe("Prefers terse replies.\nTimezone is America/Chicago.\n");
+  await run({ add: "Timezone is UTC." });
+  expect(await readMemory()).toBe("Prefers terse replies.\nTimezone is UTC.\n");
 });
 
 test("old and new replace one match, and an empty new deletes it", async () => {
