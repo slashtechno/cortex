@@ -98,13 +98,13 @@ export function JobForm({ job, onSaved, onCancel }: { job: Job | null; onSaved: 
         className="sm:col-span-2"
       />
       <Input
-        placeholder="Tools this task may use, optional (e.g. web_search_exa, workspace_exec)"
+        placeholder="Allowed tools, optional"
         value={tools}
         onChange={(e) => setTools(e.target.value)}
         className="sm:col-span-2"
       />
       <p className="text-xs text-muted-foreground sm:col-span-2">
-        Names separated by commas. Leave empty to allow every tool. Tools outside the list are unavailable to this
+        Tool names separated by commas (e.g. web_search_exa, workspace_exec). Leave empty to allow every tool. Tools outside the list are unavailable to this
         task's runs, including after an approval.
       </p>
       {!job && (

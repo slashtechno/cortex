@@ -145,13 +145,16 @@ export function ProvidersSection() {
           className="sm:col-span-2"
         />
         <Input
-          placeholder="Vault secret name, optional (e.g. OPENROUTER_API_KEY). Leave empty for a server that needs no key."
+          placeholder="Vault secret name, optional"
           value={apiKeySecret}
           onChange={(e) => setApiKeySecret(e.target.value)}
           className="sm:col-span-2"
         />
+        <p className="-mb-1 text-xs text-muted-foreground sm:col-span-2">
+          Name the secret that holds the API key (e.g. OPENROUTER_API_KEY). Leave it empty for a server that needs no key.
+        </p>
         <Input
-          placeholder="Context window in tokens, optional (e.g. 32768)"
+          placeholder="Context window in tokens, optional"
           inputMode="numeric"
           value={contextLength}
           onChange={(e) => setContextLength(e.target.value)}
