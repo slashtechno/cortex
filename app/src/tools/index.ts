@@ -1,5 +1,5 @@
 // The one place that assembles every tool a run sees (built-in, skill and MCP), shared by chat, the scheduler and heartbeat.
-import type { ToolDef } from "../run/toolDef.ts";
+import { toolSchemaChars, type ToolDef } from "../run/toolDef.ts";
 import { workspaceTools } from "./workspace.ts";
 import { proposeSkillTool, readSkillGuideTool, readSkillFilesTool } from "./proposeSkill.ts";
 import { readSkillNotesTool } from "./skillNotes.ts";
@@ -76,6 +76,8 @@ export interface ToolDescription {
   source: "builtin" | "skill" | "mcp";
   // The skill name or MCP server id the tool came from; absent for builtins.
   sourceDetail?: string;
+  // Size of the tool's JSON Schema, for the context-size estimate.
+  schemaChars: number;
 }
 
 function describe(tools: ToolDef[], source: ToolDescription["source"], sourceDetail?: string): ToolDescription[] {
@@ -84,6 +86,7 @@ function describe(tools: ToolDef[], source: ToolDescription["source"], sourceDet
     description: t.description,
     safe: t.trust === "sandboxed",
     source,
+    schemaChars: toolSchemaChars(t.inputSchema),
     ...(sourceDetail !== undefined ? { sourceDetail } : {}),
   }));
 }

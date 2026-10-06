@@ -2,15 +2,14 @@
 import type { ModelMessage } from "ai";
 import { getModelCapabilities } from "../models/discovery.ts";
 import { loadConfig } from "../config/load.ts";
-import type { ToolDef } from "./toolDef.ts";
+import { toolSchemaChars, type ToolDef } from "./toolDef.ts";
 
 export const DEFAULT_MAX_TOKENS = 4096;
 export const DEFAULT_COMPACT_AT = 0.75;
-// Flat per-tool allowance for the JSON-Schema wrapper the description text doesn't capture.
+// Flat allowance for a tool whose schema size is not known (the Tools page lists tools without their schemas).
 const SCHEMA_OVERHEAD_CHARS_PER_TOOL = 150;
 
 const loggedUnknownContext = new Set<string>();
-const loggedBadBudget = new Set<string>();
 
 // Char/4 is enough for a budget boundary; a real tokenizer isn't worth the dependency.
 export function estimateTokens(message: ModelMessage): number {
@@ -23,18 +22,26 @@ export function estimateSystemPromptTokens(system: string): number {
   return Math.ceil(system.length / 4);
 }
 
-export function estimateToolTokens(tool: Pick<ToolDef, "name" | "description">): number {
-  return Math.ceil((tool.name.length + tool.description.length + SCHEMA_OVERHEAD_CHARS_PER_TOOL) / 4);
+export function estimateToolTokens(tool: { name: string; description: string; schemaChars?: number }): number {
+  return Math.ceil((tool.name.length + tool.description.length + (tool.schemaChars ?? SCHEMA_OVERHEAD_CHARS_PER_TOOL)) / 4);
 }
 
 export function estimateToolOverheadTokens(tools: ToolDef[]): number {
-  return tools.reduce((sum, t) => sum + estimateToolTokens(t), 0);
+  return tools.reduce((sum, t) => sum + estimateToolTokens({ ...t, schemaChars: toolSchemaChars(t.inputSchema) }), 0);
 }
 
 export class HistoryExceedsContextError extends Error {
   constructor(message: string) {
     super(message);
     this.name = "HistoryExceedsContextError";
+  }
+}
+
+// The system prompt and tools alone fill the window, so no history can ever fit. Compacting cannot help.
+export class ContextWindowTooSmallError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "ContextWindowTooSmallError";
   }
 }
 
@@ -90,20 +97,20 @@ export async function resolveTokenBudget(
 
   const cfg = await loadConfig();
   const maxTokens = cfg.model?.max_tokens ?? DEFAULT_MAX_TOKENS;
-  const reserve = reserveTokensFor(contextLength, maxTokens, cfg.agent?.compact_at ?? DEFAULT_COMPACT_AT);
+  const compactAt = cfg.agent?.compact_at ?? DEFAULT_COMPACT_AT;
+  let reserve = reserveTokensFor(contextLength, maxTokens, compactAt);
+  // A large max_tokens must not claim a small window's room for history: shrink the output reserve
+  // to the compaction headroom before giving up on the history budget.
+  const headroom = Math.floor(contextLength * (1 - Math.min(1, Math.max(0.1, compactAt))));
+  if (contextLength - reserve - overhead <= 0 && reserve > headroom) reserve = headroom;
   const budget = contextLength - reserve - overhead;
 
   if (budget <= 0) {
-    const key = `${providerId}:${modelId}`;
-    if (!loggedBadBudget.has(key)) {
-      loggedBadBudget.add(key);
-      console.warn(
-        `Model "${modelId}" (provider "${providerId}"): context window (${contextLength}) leaves no room for ` +
-          `history after reserving ${reserve} tokens for output — check [model].max_tokens. Full history always ` +
-          `replayed, with no over-budget check.`
-      );
-    }
-    return { budget: null, overhead };
+    throw new ContextWindowTooSmallError(
+      `Model "${modelId}" (provider "${providerId}") has a ${contextLength}-token context window, but the system ` +
+        `prompt and tools alone take ~${overhead} tokens. Use a model with a larger window, or raise the window the ` +
+        `server runs it with.`
+    );
   }
   return { budget, overhead };
 }
