@@ -10,7 +10,7 @@ import { setHeartbeatTool } from "./heartbeat.ts";
 import { sessionFilesTools } from "./sessionFiles.ts";
 import { artifactTools } from "./artifacts.ts";
 import { crossSessionTools } from "./crossSession.ts";
-import { loadConfig } from "../config/load.ts";
+import { crossSessionEnabled } from "../config/load.ts";
 import { mathTools } from "./math.ts";
 import { listExecEnvTool } from "./execEnv.ts";
 import { httpRequestTool } from "./httpRequest.ts";
@@ -39,11 +39,11 @@ export function builtinTools(): ToolDef[] {
   ];
 }
 
-// Built-ins minus the cross-session tools when [sessions].cross_session is off; read per run, so a change applies on the next one.
+// Built-ins minus the cross-session tools when [sessions].cross_session is off; read per run.
 async function enabledBuiltins(): Promise<ToolDef[]> {
-  const off = (await loadConfig()).sessions?.cross_session === false;
+  if (await crossSessionEnabled()) return builtinTools();
   const crossSession = new Set(crossSessionTools.map((t) => t.name));
-  return off ? builtinTools().filter((t) => !crossSession.has(t.name)) : builtinTools();
+  return builtinTools().filter((t) => !crossSession.has(t.name));
 }
 
 export interface AssembledTools {

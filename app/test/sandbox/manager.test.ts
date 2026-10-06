@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
+import { updateConfigOverride } from "../../src/config/load.ts";
 import { destroySandbox, ensureSandbox, sandboxUrl, setSandboxDepsForTest } from "../../src/sandbox/manager.ts";
 
 const calls: string[][] = [];
@@ -99,6 +100,21 @@ test("a sandbox mounts only its own workspace and the shared folder, never the v
     "type=volume,src=cortex_ts_workspace,dst=/workspace/shared,volume-subpath=shared",
   ]);
   expect(run).not.toContain("-v");
+});
+
+test("with cross-session access off, a sandbox mounts only its own workspace", async () => {
+  await updateConfigOverride({ sessions: { cross_session: false } });
+  const restoreEnv = setSandboxDepsForTest({ inContainer: () => true });
+  try {
+    await ensureSandbox("s-no-shared");
+  } finally {
+    restoreEnv();
+    await updateConfigOverride({ sessions: { cross_session: true } });
+  }
+  const run = calls.filter((c) => c[0] === "run").at(-1)!;
+  expect(run.filter((_, i) => run[i - 1] === "--mount")).toEqual([
+    "type=volume,src=cortex_ts_workspace,dst=/workspace,volume-subpath=sessions/s-no-shared",
+  ]);
 });
 
 test("a scheduled run's sandbox mounts its job's workspace", async () => {

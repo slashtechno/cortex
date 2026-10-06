@@ -5,6 +5,7 @@
 import { existsSync } from "node:fs";
 import { runProcess } from "../lib/proc.ts";
 import { isPinnedForTerminal } from "./terminalPin.ts";
+import { crossSessionEnabled } from "../config/load.ts";
 import { ensureWorkspace, SHARED_DIR, SHARED_PATH, workspaceDir, workspaceKey } from "../sessionData/workspacePaths.ts";
 
 export { pinForTerminal, scheduleTerminalRelease, releaseTerminalPinNow, isPinnedForTerminal } from "./terminalPin.ts";
@@ -103,13 +104,20 @@ const starting = new Map<string, Promise<string>>();
 
 // Inside the `app` container the workspace is the named volume, so a sandbox mounts subpaths of it. An app run
 // on the host (development, the live tests) has it as a plain folder, which is bound instead.
-function workspaceMounts(sessionId: string): string[] {
-  const mounts = deps.inContainer()
-    ? [
-        `type=volume,src=${WORKSPACE_VOLUME},dst=/workspace,volume-subpath=sessions/${workspaceKey(sessionId)}`,
-        `type=volume,src=${WORKSPACE_VOLUME},dst=/workspace/${SHARED_DIR},volume-subpath=${SHARED_DIR}`,
-      ]
-    : [`type=bind,src=${workspaceDir(sessionId)},dst=/workspace`, `type=bind,src=${SHARED_PATH},dst=/workspace/${SHARED_DIR}`];
+function workspaceMounts(sessionId: string, withShared: boolean): string[] {
+  const inContainer = deps.inContainer();
+  const mounts = [
+    inContainer
+      ? `type=volume,src=${WORKSPACE_VOLUME},dst=/workspace,volume-subpath=sessions/${workspaceKey(sessionId)}`
+      : `type=bind,src=${workspaceDir(sessionId)},dst=/workspace`,
+  ];
+  if (withShared) {
+    mounts.push(
+      inContainer
+        ? `type=volume,src=${WORKSPACE_VOLUME},dst=/workspace/${SHARED_DIR},volume-subpath=${SHARED_DIR}`
+        : `type=bind,src=${SHARED_PATH},dst=/workspace/${SHARED_DIR}`
+    );
+  }
   return mounts.flatMap((m) => ["--mount", m]);
 }
 
@@ -127,8 +135,8 @@ async function startSandbox(sessionId: string): Promise<string> {
     name,
     "--network",
     NETWORK,
-    // Its own workspace plus the shared folder: what workspace_* tools see, and nothing of other sessions.
-    ...workspaceMounts(sessionId),
+    // Its own workspace plus, when cross-session access is on, the shared folder: what workspace_* tools see.
+    ...workspaceMounts(sessionId, await crossSessionEnabled()),
     "-e",
     `EXEC_TOKEN=${process.env.EXEC_TOKEN ?? ""}`,
     IMAGE,

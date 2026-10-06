@@ -9,6 +9,7 @@ const { runWithSession } = await import("../../src/run/context.ts");
 const { workspaceDir, workspaceKey, SHARED_PATH, SESSIONS_ROOT } = await import(
   "../../src/sessionData/workspacePaths.ts"
 );
+const { updateConfigOverride } = await import("../../src/config/load.ts");
 const { deleteSession } = await import("../../src/sessions/lifecycle.ts");
 const { createApprovedJob } = await import("../../src/scheduler/jobs.ts");
 
@@ -25,6 +26,20 @@ test("one session cannot read, list or overwrite another session's workspace fil
   await expect(tool(b, "workspace_read", { path: `../${a}/notes.txt` })).rejects.toThrow(/escapes/);
   await expect(tool(b, "workspace_write", { path: `../${a}/notes.txt`, content: "x" })).rejects.toThrow(/escapes/);
   expect(await readFile(join(workspaceDir(a), "notes.txt"), "utf-8")).toBe("a's notes");
+});
+
+test("with cross-session access off, shared/ is an ordinary folder of the session's own workspace", async () => {
+  const a = makeSession().id;
+  const b = makeSession().id;
+  await updateConfigOverride({ sessions: { cross_session: false } });
+  try {
+    await tool(a, "workspace_write", { path: "shared/private.txt", content: "mine" });
+    await expect(tool(b, "workspace_read", { path: "shared/private.txt" })).rejects.toThrow();
+    expect(await readFile(join(workspaceDir(a), "shared", "private.txt"), "utf-8")).toBe("mine");
+    await expect(stat(join(SHARED_PATH, "private.txt"))).rejects.toThrow();
+  } finally {
+    await updateConfigOverride({ sessions: { cross_session: true } });
+  }
 });
 
 test("shared/ is the same folder from every session, however the path is spelled", async () => {

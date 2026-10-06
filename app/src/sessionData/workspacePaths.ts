@@ -1,6 +1,7 @@
 import { mkdir } from "node:fs/promises";
 import { join, posix } from "node:path";
 import { dataPath } from "../config/paths.ts";
+import { crossSessionEnabled } from "../config/load.ts";
 import { getSession } from "../db/sessions.ts";
 import { confineToDir } from "../lib/confine.ts";
 
@@ -32,11 +33,12 @@ export async function ensureWorkspace(sessionId: string): Promise<string> {
 }
 
 // Paths are untrusted and the sandbox can plant symlinks here, so confinement follows real locations.
-// `/workspace/x`, `x` and `/x` are this session's `x`; `shared/...` (also `/shared/...`) is the shared folder.
+// `/workspace/x`, `x` and `/x` are this session's `x`; `shared/...` (also `/shared/...`) is the shared folder,
+// or an ordinary folder of this workspace when cross-session access is off (the sandbox then has no shared mount).
 export async function resolveInWorkspace(sessionId: string, path: string): Promise<string> {
   const dir = await ensureWorkspace(sessionId);
   const rel = posix.normalize(path.replace(/^\/workspace(?=\/|$)/, "").replace(/^\/+/, "") || ".");
   const [first, ...rest] = rel.split("/");
-  if (first === SHARED_DIR) return confineToDir(SHARED_PATH, rest.join("/"), "the shared folder");
+  if (first === SHARED_DIR && (await crossSessionEnabled())) return confineToDir(SHARED_PATH, rest.join("/"), "the shared folder");
   return confineToDir(dir, rel, "the workspace");
 }
