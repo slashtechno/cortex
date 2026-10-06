@@ -115,3 +115,31 @@ test("a message sent while IDLE is not marked as steering", async () => {
   const userMessages = remaining.filter((e) => e.payload.type === "user.message");
   expect(userMessages[0]!.payload).not.toHaveProperty("interrupted");
 });
+test("a retried POST carrying the same requestId stores one message, even once the session is awaiting approval", async () => {
+  const session = makeSession();
+  const post = () =>
+    authedFetch(`/api/sessions/${session.id}/messages`, {
+      method: "POST",
+      body: JSON.stringify({ text: "hello", requestId: "req-1" }),
+    });
+
+  expect((await post()).status).toBe(202);
+  db.query("UPDATE sessions SET status = 'WAITING_FOR_CONFIRMATION' WHERE id = ?").run(session.id);
+  const retry = await post();
+
+  expect(retry.status).toBe(202);
+  expect(await retry.json()).toEqual({ duplicate: true });
+  expect(getSnapshot(session.id).filter((e) => e.payload.type === "user.message")).toHaveLength(1);
+});
+
+test("different requestIds are different messages", async () => {
+  const session = makeSession();
+  for (const requestId of ["a", "b"]) {
+    db.query("UPDATE sessions SET status = 'IDLE' WHERE id = ?").run(session.id);
+    await authedFetch(`/api/sessions/${session.id}/messages`, {
+      method: "POST",
+      body: JSON.stringify({ text: requestId, requestId }),
+    });
+  }
+  expect(getSnapshot(session.id).filter((e) => e.payload.type === "user.message")).toHaveLength(2);
+});

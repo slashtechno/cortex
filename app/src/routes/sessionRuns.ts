@@ -3,7 +3,7 @@ import { z } from "zod";
 import { jsonBody, errorMessage } from "./validate.ts";
 import { getSession, setTitleIfUnset, setAiTitleIfUnchanged } from "../db/sessions.ts";
 import { generateSessionTitle } from "../sessions/generateTitle.ts";
-import { appendEvent, getSnapshot, truncateEventsAfter } from "../db/events.ts";
+import { appendEvent, findUserMessageByRequestId, getSnapshot, truncateEventsAfter } from "../db/events.ts";
 import { startRun } from "../run/startRun.ts";
 import { decideApproval } from "../run/resume.ts";
 import { requestStop, isRunning, registerRun, unregisterRun } from "../run/abort.ts";
@@ -13,6 +13,7 @@ import { popPending } from "../attachments/attachments.ts";
 import { compactSession } from "../run/compact.ts";
 
 const messageTextSchema = z.object({ text: z.string().optional() });
+const sendMessageSchema = messageTextSchema.extend({ requestId: z.string().min(1).max(100).optional() });
 const approvalSchema = z.object({ approved: z.boolean() });
 
 async function launchRun(id: string) {
@@ -24,11 +25,15 @@ async function launchRun(id: string) {
 export const sessionRunRoutes = new Hono()
   // Returns 202 once the message is stored; progress arrives over the SSE stream. While a run is
   // active the message steers it instead of starting a second run.
-  .post("/sessions/:id/messages", jsonBody(messageTextSchema), async (c) => {
+  .post("/sessions/:id/messages", jsonBody(sendMessageSchema), async (c) => {
     const id = c.req.param("id");
     const session = getSession(id);
     if (!session) return c.notFound();
-    const { text } = c.req.valid("json");
+    const { text, requestId } = c.req.valid("json");
+
+    // A retry of a POST whose response was lost: acknowledge it before the status guards below,
+    // which would reject it even though the message is already stored.
+    if (requestId && findUserMessageByRequestId(id, requestId) !== null) return c.json({ duplicate: true }, 202);
 
     // startRun() would force the status back to RUNNING and orphan the pending approval.
     if (session.status === "WAITING_FOR_CONFIRMATION") {
@@ -52,6 +57,7 @@ export const sessionRunRoutes = new Hono()
       text: messageText,
       attachments: attachments.length ? attachments : undefined,
       interrupted: session.status === "RUNNING" ? true : undefined,
+      requestId,
     });
     const titleSeed = messageText.trim() || attachments.map((a) => a.filename).join(", ");
     const fallbackTitle = setTitleIfUnset(id, titleSeed);

@@ -154,6 +154,20 @@ export async function runLoop(sessionId: string, opts: RunLoopOptions): Promise<
           return;
         }
 
+        // Nothing to show and no call: often a tool call the provider could not parse. Ending here would
+        // look like a clean finish with no answer.
+        if (!turn.text.trim()) {
+          if (truncationRetries < maxTruncationRetries) {
+            truncationRetries++;
+            console.warn(
+              `Session ${sessionId}: model returned neither text nor a tool call — retrying turn (${truncationRetries}/${maxTruncationRetries})`
+            );
+            continue;
+          }
+          failRun(sessionId, "Model returned an empty response", false);
+          return;
+        }
+
         const end = classifyNoToolCallEnd(turn.finishReason);
         if (end.retry && truncationRetries < maxTruncationRetries) {
           truncationRetries++;

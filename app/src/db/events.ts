@@ -147,6 +147,29 @@ export function getSecretUsageEvents(name: string, limit = 50): SecretUsageEntry
     .map((r) => ({ sessionId: r.session_id, ts: r.ts, skill: r.skill }));
 }
 
+// The seq of the user.message a POST with this requestId already stored, if any.
+export function findUserMessageByRequestId(sessionId: string, requestId: string): number | null {
+  const row = db
+    .query<{ seq: number }, [string, string]>(
+      `SELECT seq FROM events WHERE session_id = ? AND type = 'user.message'
+       AND json_extract(payload, '$.requestId') = ? LIMIT 1`
+    )
+    .get(sessionId, requestId);
+  return row?.seq ?? null;
+}
+
+// Calls the log shows starting but never finishing.
+export function openToolCallIds(sessionId: string): string[] {
+  return db
+    .query<{ call_id: string }, [string, string]>(
+      `SELECT json_extract(payload, '$.callId') AS call_id FROM events
+       WHERE session_id = ? AND type = 'tool.call' AND json_extract(payload, '$.callId') NOT IN
+         (SELECT json_extract(payload, '$.callId') FROM events WHERE session_id = ? AND type = 'tool.result')`
+    )
+    .all(sessionId, sessionId)
+    .map((r) => r.call_id);
+}
+
 export function latestSeq(sessionId: string): number {
   const { seq } = db
     .query<{ seq: number }, [string]>(

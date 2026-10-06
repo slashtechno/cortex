@@ -1,12 +1,25 @@
 import { db } from "../db/client.ts";
 import { setStatus } from "../db/sessions.ts";
-import { appendEvent } from "../db/events.ts";
+import { appendEvent, openToolCallIds } from "../db/events.ts";
 import { formatDuration } from "../lib/duration.ts";
 import { requestStop } from "./abort.ts";
 import type { SessionRow } from "@cortex/shared";
 
 function listRunningSessions(): SessionRow[] {
   return db.query<SessionRow, []>("SELECT * FROM sessions WHERE status = 'RUNNING'").all();
+}
+
+// A call with no result would replay as a dangling tool call, which providers reject, and the model
+// cannot tell it may have partly run. The error result says so.
+function closeOpenToolCalls(sessionId: string): void {
+  for (const callId of openToolCallIds(sessionId)) {
+    appendEvent(sessionId, {
+      type: "tool.result",
+      callId,
+      result: { error: "interrupted: the run stopped before this call finished, so its effects are unknown" },
+      isError: true,
+    });
+  }
 }
 
 // Runs once before the server accepts requests. A fresh process has no live runs, so a session
@@ -17,6 +30,7 @@ export function reconcileOrphanedRuns(): { reconciled: string[] } {
   for (const row of listRunningSessions()) {
     // Per-row guard: one bad row must not stop the server from starting.
     try {
+      closeOpenToolCalls(row.id);
       appendEvent(row.id, { type: "session.interrupted", reason: "server restarted mid-run" });
       setStatus(row.id, "ERROR");
       reconciled.push(row.id);
@@ -41,6 +55,7 @@ export function reconcileStaleRunningSessions(asleepForMs: number): { reconciled
       if (last?.ts && new Date(last.ts).getTime() >= cutoff) continue;
 
       const asleepFor = formatDuration(asleepForMs);
+      closeOpenToolCalls(row.id);
       appendEvent(row.id, {
         type: "session.interrupted",
         reason: `machine was asleep for ~${asleepFor} — the model call was aborted rather than waiting out a stale timeout`,

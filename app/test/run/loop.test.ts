@@ -97,3 +97,17 @@ test("an ungated prefix and a gated call from the same turn: the prefix runs, th
   expect(approvals).toHaveLength(1);
   expect(resultIds.has(approvals[0].callId)).toBe(false);
 });
+
+test("an empty turn is retried instead of ending the run silently", async () => {
+  const s = newSession();
+  await runWithMockModel(s.id, scriptedModel([{ text: "" }, { text: "here is the answer" }]), []);
+  expect(getSession(s.id)!.status).toBe("FINISHED");
+  expect(getSnapshot(s.id).some((e) => e.payload.type === "assistant.message" && e.payload.text === "here is the answer")).toBe(true);
+});
+
+test("a model that keeps returning nothing fails the run with a message", async () => {
+  const s = newSession();
+  await runWithMockModel(s.id, scriptedModel([{ text: "" }, { text: "" }, { text: "" }]), []);
+  expect(getSession(s.id)!.status).toBe("ERROR");
+  expect(getSnapshot(s.id).some((e) => e.payload.type === "error" && e.payload.message === "Model returned an empty response")).toBe(true);
+});

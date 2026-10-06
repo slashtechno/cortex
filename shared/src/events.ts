@@ -42,6 +42,8 @@ export const UserMessageEvent = base("user.message", {
   source: z.enum(["user", "heartbeat", "scheduled", "continuation"]).optional(),
   // How late a scheduled fire is against the job's nextRunAt (e.g. "7h 12m"); set only past a lateness threshold.
   lateBy: z.string().optional(),
+  // Client-generated id of the POST that created this message; a retry carrying it is acknowledged without a second event.
+  requestId: z.string().optional(),
 });
 
 // `ephemeral: true` tags streaming deltas, which are deleted once the turn's durable event lands.

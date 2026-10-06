@@ -111,6 +111,9 @@ export default function Chat() {
 
   const { scrollRef, onScroll } = useStickToBottom(sessionId, bubbles);
 
+  // Set while a failed send's message sits back in the input, so re-sending the same text is the same request.
+  const failedSendRef = useRef<{ requestId: string; text: string } | null>(null);
+
   async function send() {
     const text = input;
     const sentAttachments = attachments;
@@ -120,8 +123,11 @@ export default function Chat() {
     setActionError("");
     try {
       const id = await ensureSessionId();
-      const res = await api.sessions[":id"].messages.$post({ param: { id }, json: { text } });
+      const requestId = failedSendRef.current?.text === text ? failedSendRef.current.requestId : crypto.randomUUID();
+      failedSendRef.current = { requestId, text };
+      const res = await api.sessions[":id"].messages.$post({ param: { id }, json: { text, requestId } });
       if (!res.ok) throw new Error(await extractError(res, "failed to send"));
+      failedSendRef.current = null;
     } catch (err) {
       // Put the message back so a failed send is never lost; keep anything typed since.
       setInput((current) => current || text);
