@@ -23,7 +23,7 @@ test("seedBuiltinSkillProposals stages builtin skills as pending proposals, neve
     expect(row).not.toBeNull();
     expect(row!.status).toBe("proposed");
 
-    const proposedDir = process.env.CORTEX_SKILLS_PROPOSED_DIR!;
+    const proposedDir = join(process.env.CORTEX_DATA_DIR!, "skills-proposed");
     const indexTs = await readFile(join(proposedDir, name, "index.ts"), "utf-8");
     expect(indexTs.length).toBeGreaterThan(0);
   }

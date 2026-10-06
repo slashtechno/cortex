@@ -52,7 +52,7 @@ Tool results become durable events. Return data, never secret values.
 
 ## Secrets
 
-Declare secrets in `REQUIRES` and read them at call time, never at module load. Skills run inside the `app` process, so the import path is relative to the repo root: `data/skills/<name>/index.ts` reaches `app/src` through `../../../`. A copy kept anywhere else will not resolve it.
+Declare secrets in `REQUIRES` and read them at call time, never at module load. Skills run inside the `app` process, so the import path is relative to the repo root: `data/skills/<name>/index.ts` reaches `app/src` through `../../../`. A copy kept anywhere else will not resolve it. For the same reason `CORTEX_DATA_DIR` must sit directly under the repo root.
 
 ```ts
 import { getSecret, getOptionalSecret } from "../../../app/src/skills/getSecret.ts";

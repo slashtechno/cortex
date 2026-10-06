@@ -5,7 +5,7 @@ import { rename } from "node:fs/promises";
 import { dataPath } from "../config/paths.ts";
 import { readIfExists, writeAtomic } from "../lib/atomicFile.ts";
 
-const MEMORY_PATH = dataPath("CORTEX_MEMORY_PATH", "memory.json");
+const MEMORY_PATH = dataPath("memory.json");
 
 // What the agent may grow memory to, in characters of entry text; every entry is in every prompt, so this is
 // a per-turn cost. The user's own edits on the Settings page are not capped.

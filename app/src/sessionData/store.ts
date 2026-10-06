@@ -7,7 +7,7 @@ import { classify } from "../attachments/attachments.ts";
 import { dataPath } from "../config/paths.ts";
 import { confineToDir } from "../lib/confine.ts";
 
-const SESSION_DATA_PATH = dataPath("CORTEX_SESSION_DATA_PATH", "session-data");
+const SESSION_DATA_PATH = dataPath("session-data");
 
 export function sessionDir(sessionId: string): string {
   return resolve(SESSION_DATA_PATH, sessionId);

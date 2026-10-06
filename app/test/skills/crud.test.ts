@@ -65,7 +65,7 @@ test("reactivateSkill fails closed if the on-disk skill was hand-edited while de
   await approveSkill("crud-tamper");
   await deactivateSkill("crud-tamper");
 
-  await writeFile(join(process.env.CORTEX_SKILLS_ACTIVE_DIR!, "crud-tamper", "index.ts"), MINIMAL_INDEX_TS + "\n// tampered");
+  await writeFile(join(process.env.CORTEX_DATA_DIR!, "skills", "crud-tamper", "index.ts"), MINIMAL_INDEX_TS + "\n// tampered");
   await expect(reactivateSkill("crud-tamper")).rejects.toThrow(/integrity check/);
 });
 

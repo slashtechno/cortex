@@ -1,14 +1,14 @@
 // config.toml (repo root) ships defaults; data/config.toml (gitignored) holds runtime overrides,
 // merged shallowly per top-level section.
 import { parse, stringify } from "smol-toml";
-import { repoPath } from "./paths.ts";
+import { dataPath, repoPath } from "./paths.ts";
 import { readIfExists, writeAtomic } from "../lib/atomicFile.ts";
 import type { CortexConfig } from "./types.ts";
 
 export * from "./types.ts";
 
-const REPO_CONFIG_PATH = process.env.CORTEX_CONFIG_PATH ?? repoPath("config.toml");
-const OVERRIDE_CONFIG_PATH = process.env.CORTEX_CONFIG_OVERRIDE_PATH ?? repoPath("data/config.toml");
+const REPO_CONFIG_PATH = repoPath("config.toml");
+const OVERRIDE_CONFIG_PATH = dataPath("config.toml");
 
 async function readTomlIfExists(path: string): Promise<Record<string, unknown>> {
   const text = await readIfExists(path, "utf-8");

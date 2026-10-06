@@ -3,6 +3,7 @@
 
 # Data (state, memory, vault)
 data/
+.test-data/
 
 # Cutover/restore backups (tar of data/, contains the encrypted vault + real session history)
 backups/

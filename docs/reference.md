@@ -120,17 +120,7 @@ Read by the code but not meant for `.env`.
 
 | Variable | Read by | Purpose |
 |---|---|---|
-| `CORTEX_AUTH_PATH` | app | file location; Dockerfile.app sets it |
-| `CORTEX_CONFIG_OVERRIDE_PATH` | app | file location; Dockerfile.app sets it |
-| `CORTEX_CONFIG_PATH` | app | file location; Dockerfile.app sets it |
-| `CORTEX_DB_PATH` | app | file location; Dockerfile.app sets it |
-| `CORTEX_MEMORY_PATH` | app | file location; defaults to data/memory.json |
-| `CORTEX_SECRETS_PATH` | app | file location; defaults to data/.secrets.json |
-| `CORTEX_SESSION_DATA_PATH` | app | directory location; Dockerfile.app sets it |
-| `CORTEX_SKILLS_ACTIVE_DIR` | app | directory location; Dockerfile.app sets it |
-| `CORTEX_SKILLS_PROPOSED_DIR` | app | directory location; Dockerfile.app sets it |
-| `CORTEX_VAULT_PATH` | app | file location; Dockerfile.app sets it |
-| `CORTEX_WORKSPACE_PATH` | app | directory location; Dockerfile.app sets it |
+| `CORTEX_DATA_DIR` | app | directory location; Dockerfile.app sets it. Default data/ beside the repo. Must sit directly under the repo root: skills import app/src by a relative path |
 | `EXEC_TERMINAL_IDLE_MS` | exec | sandbox tuning in exec; default 90000 |
 | `EXEC_URL_TEST_OVERRIDE` | app | test-only: points the exec client at a local server |
 | `HOSTNAME` | app | set by Docker; app reads it to find its own container |

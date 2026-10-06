@@ -87,7 +87,7 @@ test("a markdown memory from before entries becomes one entry per line, and the 
   const storeUrl = new URL("../../src/memory/memory.ts", import.meta.url).pathname;
   const child = Bun.spawn(
     [process.execPath, "-e", `const m = await import(${JSON.stringify(storeUrl)}); console.log(JSON.stringify(await m.readMemory()));`],
-    { env: { ...process.env, CORTEX_MEMORY_PATH: join(dir, "memory.json") }, stdout: "pipe", stderr: "pipe" }
+    { env: { ...process.env, CORTEX_DATA_DIR: dir }, stdout: "pipe", stderr: "pipe" }
   );
   const entries = JSON.parse(await new Response(child.stdout).text()) as { id: string; text: string }[];
   expect(entries.map((e) => e.text)).toEqual(["## Facts", "likes tea", "likes walks", "plain line"]);

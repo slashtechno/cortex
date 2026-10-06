@@ -35,7 +35,7 @@ test("safeFilename strips path components and disallowed characters", () => {
   expect(safeFilename("")).toBe("file");
 });
 
-const SESSION_DATA_PATH = process.env.CORTEX_SESSION_DATA_PATH!;
+const SESSION_DATA_PATH = join(process.env.CORTEX_DATA_DIR!, "session-data");
 
 test("buildMessageContent: no attachments passes text through unchanged", async () => {
   const content = await buildMessageContent("unit-test-session", "hello", [], true);
