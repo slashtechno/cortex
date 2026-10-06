@@ -248,9 +248,11 @@ Jobs mirror skills' lifecycle: `proposed` then `approved` then `deactivated` (`s
 
 `buildMessages` rebuilds model context from events on every loop iteration and checks it against the model's context window (`run/tokenBudget.ts`).
 
-- Context length and vision support come from the models.dev catalog (`models/modelsDev.ts`), matched by provider `base_url`. An id match is accepted only if the catalog's `api` URL is unknown or agrees, so a self-hosted provider named like a real one cannot borrow its data. `ollama-native` providers read the loaded context from Ollama's `/api/ps`, then `/api/show` (`models/ollama.ts`).
+- Context length and vision support come from the models.dev catalog (`models/modelsDev.ts`), matched by provider `base_url`. An id match is accepted only if the catalog's `api` URL is unknown or agrees, so a self-hosted provider named like a real one cannot borrow its data. `ollama-native` providers read the loaded context from Ollama's `/api/ps`, then `/api/show` (`models/ollama.ts`). A provider's `context_length` replaces all of that: it is the budget window for every kind, and `ollama-native` also sends it as `num_ctx` on every request.
 - Unknown context length skips the budget check. Unknown vision support reads as unsupported. There is no guessing.
-- Budget = context length − reserve − tool-definition and system-prompt estimate. Reserve is the larger of `[model].max_tokens` (capped at half the window) and the headroom `[agent].compact_at` leaves (default 0.75).
+- A window the system prompt and tools alone fill is not skipped: `resolveTokenBudget` throws `ContextWindowTooSmallError` and the run fails with a message naming the window, since no history could ever fit and compaction cannot help.
+- Budget = context length − reserve − tool-definition and system-prompt estimate. Reserve is the larger of `[model].max_tokens` (capped at half the window) and the headroom `[agent].compact_at` leaves (default 0.75); when that leaves no history budget, the output reserve shrinks to the headroom first.
+- `compact_keep_recent_tokens` and `max_tool_result_chars` are ceilings, not fixed sizes: each is capped at a quarter of the window (`capToWindow`), so windows of 128k and up are unaffected.
 - Compaction triggers before the hard limit because quality degrades well before a provider rejects a request.
 - Usage is the larger of the char/4 estimate and the provider-reported input tokens from the previous turn.
 - Over-budget history is never silently trimmed. `buildMessages` throws `HistoryExceedsContextError`, and `runLoop` follows `[agent].auto_compact`: `always` (default) compacts any run, `automated` compacts scheduled and heartbeat runs and fails chat runs clearly, `never` always fails. Auto-compaction is attempted once per turn without tool calls, so a failed compaction cannot loop.
@@ -269,7 +271,10 @@ Jobs mirror skills' lifecycle: `proposed` then `approved` then `deactivated` (`s
 `models/registry.ts` resolves a provider per session from `[providers.<id>]`. `kind` selects the AI SDK client: `openai-compatible` (default) or `ollama-native`. A new protocol is one more `kind`, one more `case` in `resolveModel`, and one more UI option.
 
 - The shipped Ollama Cloud provider uses the native `/api`, because its OpenAI-compatible `/v1` shim drops or leaks structured tool calls for some models.
-- Reasoning effort goes through `buildReasoningProviderOptions`: a level string for OpenAI-compatible, `{ think: true }` for Ollama. `ollama-ai-provider-v2` validates `think` as boolean, so `resolveModel` wraps `fetch` (`ollamaThinkLevelFetch`) to rewrite that marker to the real level on the wire.
+- Reasoning effort goes through `buildReasoningProviderOptions`: a level string for OpenAI-compatible, `{ think: true }` for Ollama. `ollama-ai-provider-v2` validates `think` as boolean, so `resolveModel` wraps `fetch` (`ollamaRequestFetch`) to rewrite that marker to the real level on the wire. The same wrapper adds the provider's `num_ctx`, so every role that uses the server sends identical runner options; a request with a different `num_ctx` makes Ollama reload the model and drop its cache.
+- `ollama-native` models are wrapped with the AI SDK's reasoning-tag extraction: a model that writes `<think>…</think>` into its reply when no `think` level is set has it moved to the reasoning channel.
+- `api_key_secret` is optional; a provider that names none sends no key.
+- `[classifier]` backs the egress classifier, the continuation judge and titles. A `[classifier]` with an empty provider or name uses `[model]`, so one local model can serve every role. Titles are generated after a run ends, over the truncated first message, and only if it has not been renamed.
 - Model lists come from the provider's `/models` (`models/list.ts`); `models/discovery.ts` combines catalog, list and capability lookups. Provider and model are per session (`PATCH /api/sessions/:id/settings`, only while `IDLE` or `FINISHED`).
 
 ## Outlive-the-turn processes

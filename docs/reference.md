@@ -48,7 +48,7 @@ Device-flow OAuth for the built-in GitHub MCP server. client_id is public; point
 
 | Key | Default | Description |
 |---|---|---|
-| `provider` | `"ollama-cloud"` | Small, cheap model for auxiliary calls: judging egress tool calls, the auto-continue check, and session titles. `provider` is a [providers.<id>] key. |
+| `provider` | `"ollama-cloud"` | Small, cheap model for auxiliary calls: judging egress tool calls, the auto-continue check, and session titles. `provider` is a [providers.<id>] key. Set provider or name to "" to use [model] for these calls instead. A local model needs a longer timeout_s than a hosted one while it loads. |
 | `name` | `"gemma4:31b-cloud"` |  |
 | `timeout_s` | `20` |  |
 
