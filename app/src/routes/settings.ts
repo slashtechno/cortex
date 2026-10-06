@@ -45,6 +45,7 @@ const patchConfigSchema = z.object({
       format: z.enum(["text", "json"]).optional(),
     })
     .optional(),
+  sessions: z.object({ cross_session: z.boolean().optional() }).optional(),
   identity: z.object({ name: z.string().optional(), timezone: z.string().optional() }).optional(),
   // The full list: updateConfigOverride's shallow merge replaces the whole key.
   sandbox: z.object({ egress_allowlist: z.array(z.string()).optional() }).optional(),

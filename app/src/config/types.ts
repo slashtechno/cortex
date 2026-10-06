@@ -68,8 +68,8 @@ export interface CortexConfig {
   web?: { host?: string; port?: number };
   /** Turns off the scheduler tick and per-session heartbeats. */
   schedule?: { enabled?: boolean };
-  /** Boot-time sweep of old sessions; unset or 0 disables it. */
-  sessions?: { retention_days?: number };
+  /** retention_days: boot-time sweep of old sessions; unset or 0 disables it. cross_session: false removes search_chats and the other-session file tools. Default true. */
+  sessions?: { retention_days?: number; cross_session?: boolean };
   providers?: Record<string, ProviderConfig>;
   /** User-added servers; mcp/registry.ts's BUILTIN_SERVERS are always present too. */
   mcp_servers?: Record<string, McpServerConfig>;

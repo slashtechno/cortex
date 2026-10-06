@@ -3,6 +3,7 @@
 import { expect, test } from "bun:test";
 
 const { builtinTools, describeAllTools, assembleTools } = await import("../../src/tools/index.ts");
+const { updateConfigOverride } = await import("../../src/config/load.ts");
 const { workspaceTools } = await import("../../src/tools/workspace.ts");
 const { runWithSession } = await import("../../src/run/context.ts");
 const { readSkillFilesTool } = await import("../../src/tools/proposeSkill.ts");
@@ -65,6 +66,23 @@ test("assembleTools() includes every built-in tool, and describeAllTools() marks
     expect(entry?.source).toBe("builtin");
     expect(entry?.safe).toBe(true);
   }
+});
+
+test("[sessions].cross_session = false drops the cross-session tools from assembly and the Tools page", async () => {
+  const crossSession = ["search_chats", "session_files_list_other_session", "session_files_read_other_session"];
+  await updateConfigOverride({ sessions: { cross_session: false } });
+  try {
+    const names = (await assembleTools()).tools.map((t) => t.name);
+    const described = (await describeAllTools()).map((t) => t.name);
+    for (const name of crossSession) {
+      expect(names).not.toContain(name);
+      expect(described).not.toContain(name);
+    }
+    expect(names).toContain("workspace_read");
+  } finally {
+    await updateConfigOverride({ sessions: { cross_session: true } });
+  }
+  expect((await assembleTools()).tools.map((t) => t.name)).toEqual(expect.arrayContaining(crossSession));
 });
 
 test("workspace_write then workspace_read round-trip through the real filesystem", async () => {

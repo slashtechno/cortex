@@ -2,7 +2,7 @@ import { PageShell, PageTitle } from "../components/PageShell.tsx";
 import { Separator } from "../components/ui/separator.tsx";
 import { ProvidersSection } from "../features/settings/ProvidersSection.tsx";
 import { DefaultModelSection, ClassifierSection } from "../features/settings/ModelSections.tsx";
-import { CompactionSection, AutoContinueSection } from "../features/settings/RunBehaviorSections.tsx";
+import { CompactionSection, AutoContinueSection, CrossSessionSection } from "../features/settings/RunBehaviorSections.tsx";
 import { IdentitySection } from "../features/settings/IdentitySection.tsx";
 import { NotificationsSection } from "../features/settings/NotificationsSection.tsx";
 import { MemorySection, SystemPromptSection } from "../features/settings/PromptSections.tsx";
@@ -34,6 +34,8 @@ export default function Settings() {
         <SystemPromptSection />
         <Separator />
         <SandboxSection />
+        <Separator />
+        <CrossSessionSection />
         <Separator />
         <PasswordSection />
         <Separator />

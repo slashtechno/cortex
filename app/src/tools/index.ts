@@ -10,6 +10,7 @@ import { setHeartbeatTool } from "./heartbeat.ts";
 import { sessionFilesTools } from "./sessionFiles.ts";
 import { artifactTools } from "./artifacts.ts";
 import { crossSessionTools } from "./crossSession.ts";
+import { loadConfig } from "../config/load.ts";
 import { mathTools } from "./math.ts";
 import { listExecEnvTool } from "./execEnv.ts";
 import { httpRequestTool } from "./httpRequest.ts";
@@ -38,6 +39,13 @@ export function builtinTools(): ToolDef[] {
   ];
 }
 
+// Built-ins minus the cross-session tools when [sessions].cross_session is off; read per run, so a change applies on the next one.
+async function enabledBuiltins(): Promise<ToolDef[]> {
+  const off = (await loadConfig()).sessions?.cross_session === false;
+  const crossSession = new Set(crossSessionTools.map((t) => t.name));
+  return off ? builtinTools().filter((t) => !crossSession.has(t.name)) : builtinTools();
+}
+
 export interface AssembledTools {
   tools: ToolDef[];
   mcpErrors: { serverId: string; error: string }[];
@@ -54,14 +62,15 @@ async function safeLoad<T>(load: () => Promise<T[]>, label: string): Promise<T[]
 }
 
 export async function assembleTools(): Promise<AssembledTools> {
-  const [skillResults, mcpResults] = await Promise.all([
+  const [builtins, skillResults, mcpResults] = await Promise.all([
+    enabledBuiltins(),
     safeLoad(loadAllApprovedSkills, "skill"),
     safeLoad(loadAllMcpTools, "MCP"),
   ]);
   const skillTools = skillResults.flatMap((r) => r.tools);
   const mcpTools = mcpResults.flatMap((r) => r.tools);
   const mcpErrors = mcpResults.filter((r) => r.error).map((r) => ({ serverId: r.serverId, error: r.error! }));
-  return { tools: [...builtinTools(), ...skillTools, ...mcpTools], mcpErrors };
+  return { tools: [...builtins, ...skillTools, ...mcpTools], mcpErrors };
 }
 
 // The tool list for resuming a run or deciding an approval; loader failures never block those.
@@ -93,12 +102,13 @@ function describe(tools: ToolDef[], source: ToolDescription["source"], sourceDet
 
 // For the Tools page: every assembled tool, labeled with its source.
 export async function describeAllTools(): Promise<ToolDescription[]> {
-  const [skillResults, mcpResults] = await Promise.all([
+  const [builtins, skillResults, mcpResults] = await Promise.all([
+    enabledBuiltins(),
     safeLoad(loadAllApprovedSkills, "skill"),
     safeLoad(loadAllMcpTools, "MCP"),
   ]);
   return [
-    ...describe(builtinTools(), "builtin"),
+    ...describe(builtins, "builtin"),
     ...skillResults.flatMap((r) => describe(r.tools, "skill", r.name)),
     ...mcpResults.flatMap((r) => describe(r.tools, "mcp", r.serverId)),
   ];

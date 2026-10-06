@@ -156,7 +156,7 @@ Every tool declares `trust: "sandboxed" | "egress"` (`run/toolDef.ts`), plus opt
 - The classifier is not a security boundary: it judges content that can itself be adversarial, and only routes a call toward a human. Any error or timeout fails closed (`flagged: true`).
 - Skill approval decides whether a tool exists at all. Trust tier decides whether a call runs. The two compose.
 - Untrusted URLs (egress proxy, `safeFetch`, MCP server URLs) share one blocklist and connect to the vetted IP (`net/ssrfGuard.ts`).
-- `set_heartbeat` is `sandboxed`, so the agent can enable unattended recurring runs without approval, unlike `propose_scheduled_task`. `search_chats` is `sandboxed` and reads every session's history.
+- `set_heartbeat` is `sandboxed`, so the agent can enable unattended recurring runs without approval, unlike `propose_scheduled_task`. `search_chats` is `sandboxed` and reads every session's history. `[sessions].cross_session = false` drops it and the other-session file tools from every run.
 
 ## Auth
 

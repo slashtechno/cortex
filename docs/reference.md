@@ -90,6 +90,7 @@ Device-flow OAuth for the built-in GitHub MCP server. client_id is public; point
 | Key | Default | Description |
 |---|---|---|
 | `retention_days` | `30` | Sessions and their events older than this are pruned at boot. Unset or 0 disables pruning. |
+| `cross_session` | `true` | false removes `search_chats` and the `session_files_*_other_session` tools from every run. It does not cover `shared/` or Memory. |
 
 ### `[sandbox]`
 

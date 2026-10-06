@@ -45,3 +45,25 @@ export function AutoContinueSection() {
     />
   );
 }
+
+export function CrossSessionSection() {
+  const { value: cfg, save, error } = useConfigSection<{ sessions?: { cross_session?: boolean } }>(
+    "failed to change the cross-session setting"
+  );
+  return (
+    <FormSection
+      title="Cross-session access"
+      description="Lets a session search the history of your other chats and read files from their session data. Applies from the next run. The shared folder and Memory are not affected."
+      error={error}
+    >
+      <label className="flex items-center gap-2 text-sm">
+        <Checkbox
+          checked={cfg?.sessions?.cross_session !== false}
+          disabled={!cfg}
+          onCheckedChange={(checked) => save({ sessions: { cross_session: checked === true } })}
+        />
+        Allow sessions to read other chats
+      </label>
+    </FormSection>
+  );
+}
