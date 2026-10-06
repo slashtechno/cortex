@@ -17,6 +17,7 @@ import { notify } from "../notifications/notify.ts";
 import { reconcileStaleRunningSessions } from "../run/recovery.ts";
 import { USER_STOPPED } from "../run/failRun.ts";
 import { formatDuration } from "../lib/duration.ts";
+import { fireOneHeartbeat } from "./heartbeat.ts";
 import { MAX_CONSECUTIVE_FAILURES, runOutcome } from "./outcome.ts";
 import { createRepeating, resolveTools, type SchedulerOpts } from "./interval.ts";
 
@@ -121,7 +122,7 @@ async function runJob(job: Job, opts: SchedulerOpts): Promise<{ sessionId: strin
 // True while a dispatch is still starting its jobs; an overlapping tick would re-list jobs not yet advanced.
 let dispatching = false;
 
-// Starts every due job and resolves once all their runs finish. Jobs run concurrently, so a
+// Starts every due job and heartbeat and resolves once all their runs finish. Jobs run concurrently, so a
 // long job never delays or duplicates the others, and the returned promise need not be awaited.
 export async function runDueJobs(opts: SchedulerOpts, gapMs = CATCHUP_GAP_MS): Promise<string[]> {
   if (dispatching) return [];
@@ -136,6 +137,14 @@ export async function runDueJobs(opts: SchedulerOpts, gapMs = CATCHUP_GAP_MS): P
       // The list is a snapshot; the job may have been deactivated, deleted or advanced during the gap.
       const job = getJob(due[i]!.id);
       if (!job || job.status !== "approved" || !job.nextRunAt || job.nextRunAt > new Date().toISOString()) continue;
+      if (job.targetSessionId) {
+        runs.push(
+          fireOneHeartbeat(job.targetSessionId, opts).catch((err) =>
+            console.error(`heartbeat error (session ${job.targetSessionId}):`, err)
+          )
+        );
+        continue;
+      }
       try {
         const { sessionId, done } = await runJob(job, opts);
         ranJobIds.push(job.id);

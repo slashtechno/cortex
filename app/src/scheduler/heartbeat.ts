@@ -1,9 +1,8 @@
-// A session with heartbeat_enabled gets a "continue autonomously" turn on its own interval,
-// inside its own event log. Enabled from the chat UI or the set_heartbeat tool. Failed runs are
-// counted like a job's (outcome.ts).
+// A heartbeat is a job row aimed at one session (db/heartbeat.ts): on its interval, tick.ts calls
+// fireOneHeartbeat, which adds a "continue autonomously" turn to that session's own event log.
+// Enabled from the chat UI or the set_heartbeat tool. Failed runs are counted like a job's (outcome.ts).
 import { getSession } from "../db/sessions.ts";
 import {
-  listHeartbeatDueSessions,
   markHeartbeatFired,
   recordHeartbeatFailure,
   resetHeartbeatFailures,
@@ -13,7 +12,7 @@ import { appendEvent } from "../db/events.ts";
 import { startRun } from "../run/startRun.ts";
 import { notify } from "../notifications/notify.ts";
 import { MAX_CONSECUTIVE_FAILURES, runOutcome } from "./outcome.ts";
-import { createRepeating, resolveTools, type SchedulerOpts } from "./interval.ts";
+import { resolveTools, type SchedulerOpts } from "./interval.ts";
 
 // A failed beat counts toward the limit; at it the heartbeat is turned off and the user is told. Exported for tests.
 export function recordHeartbeatOutcome(sessionId: string): void {
@@ -48,12 +47,3 @@ export async function fireOneHeartbeat(sessionId: string, opts: SchedulerOpts) {
   await startRun(sessionId, { tools, checkPermission: opts.checkPermission });
   recordHeartbeatOutcome(sessionId);
 }
-
-const beat = createRepeating((opts) => () => {
-  for (const session of listHeartbeatDueSessions()) {
-    fireOneHeartbeat(session.id, opts).catch((err) => console.error(`heartbeat error (session ${session.id}):`, err));
-  }
-});
-
-export const startHeartbeat = beat.start;
-export const stopHeartbeat = beat.stop;

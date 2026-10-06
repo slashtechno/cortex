@@ -6,7 +6,7 @@ export interface SchedulerOpts {
   checkPermission?: PermissionCheck;
 }
 
-// Seconds between scheduler checks for due jobs and heartbeats.
+// Milliseconds between scheduler checks for due jobs and heartbeats.
 export const DEFAULT_LOOP_INTERVAL_MS = 5_000;
 
 export async function resolveTools(source: ToolSource): Promise<ToolDef[]> {

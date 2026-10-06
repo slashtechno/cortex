@@ -22,7 +22,6 @@ import { terminalWsRoutes } from "./routes/terminalWs.ts";
 import { assembleTools } from "./tools/index.ts";
 import { checkPermission } from "./permissions/tiers.ts";
 import { startSchedulerTick, stopSchedulerTick } from "./scheduler/tick.ts";
-import { startHeartbeat, stopHeartbeat } from "./scheduler/heartbeat.ts";
 import { seedBuiltinSkillProposals } from "./skills/defaults.ts";
 import { startEgressProxy, EGRESS_PROXY_PORT } from "./sandbox/egressProxy.ts";
 import { ensureExecImage, reconcileSandboxesOnBoot } from "./sandbox/manager.ts";
@@ -80,14 +79,12 @@ try {
 if (cfg.schedule?.enabled !== false) {
   const getTools = async () => (await assembleTools()).tools;
   startSchedulerTick({ tools: getTools, checkPermission });
-  startHeartbeat({ tools: getTools, checkPermission });
 }
 
 // Without clearing the intervals, a plain SIGTERM or Ctrl-C leaves them holding the process open.
 for (const signal of ["SIGTERM", "SIGINT"] as const) {
   process.on(signal, () => {
     stopSchedulerTick();
-    stopHeartbeat();
     process.exit(0);
   });
 }

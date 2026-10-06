@@ -73,10 +73,10 @@ It is raw `node:net` because Bun never invokes a server-side CONNECT handler, an
 
 | Table | Contents |
 |---|---|
-| `sessions` | status, provider, model, reasoning effort, `trigger`, `job_id`, real-browser and heartbeat settings |
+| `sessions` | status, provider, model, reasoning effort, `trigger`, `job_id`, real-browser settings |
 | `events` | `(session_id, seq)` primary key, `type`, JSON `payload`, `ts`; `seq` is allocated in `appendEvent` inside one immediate transaction |
 | `events_fts` | FTS5 index over user and assistant message text, for `search_chats`; a trigger removes rows when events go |
-| `jobs`, `skills`, `processes`, `auth_sessions` | scheduler, skill status and approved hash, spawned processes, hashed auth tokens |
+| `jobs` (cron jobs and heartbeats), `skills`, `processes`, `auth_sessions` | scheduler, skill status and approved hash, spawned processes, hashed auth tokens |
 
 - Schema is plain SQL in `app/src/db/migrations/`, applied by dbmate (`db/migrate.ts`) on every boot before the connection opens. No ORM.
 - Journal mode is DELETE, not WAL: WAL's shared-memory mapping corrupted the database on Docker Desktop bind mounts. `db/recover.ts` runs `quick_check` at boot and salvages a corrupt file with `sqlite3 .recover`, keeping a backup.
@@ -225,7 +225,7 @@ Jobs mirror skills' lifecycle: `proposed` then `approved` then `deactivated` (`s
 - `scheduler/tick.ts` runs every 5 seconds, lists due approved jobs, advances each job's `next_run_at` before its run starts, and calls `startRun(..., "scheduled")`. Each firing is its own session, linked by `sessions.job_id`. `triggerJob` ("Run now") takes the same path and refuses unapproved jobs.
 - Due jobs start 5 s apart and then run concurrently, so a backlog does not hit the provider at once.
 - Each run is a new session, but a job's runs share one workspace folder (`sessions/job-<id>`), so a job can keep working files between runs. It is removed when the job is deleted. A run-once job deletes itself before its run, so its run keeps a folder of its own.
-- Heartbeat (`scheduler/heartbeat.ts`) is per session. A session with heartbeat enabled gets a "continue" `user.message` (source `heartbeat`) in its own event log on its interval. It skips a session that is `RUNNING` or `WAITING_FOR_CONFIRMATION`. Both read a run's end through `scheduler/outcome.ts`; `sessions.heartbeat_failures` counts failed beats in a row, and at 10 the heartbeat is turned off and a notice is sent.
+- A heartbeat is a `jobs` row with `target_session_id` and `every_minutes` instead of a cron (`db/heartbeat.ts`; the Schedule page does not list it). The same tick fires it through `scheduler/heartbeat.ts`: a "continue" `user.message` (source `heartbeat`) in the target session's own event log, skipped while that session is `RUNNING` or `WAITING_FOR_CONFIRMATION`. `Session.heartbeat*` is read from that row. Both kinds read a run's end through `scheduler/outcome.ts`; `consecutive_failures` counts failures in a row, and at 10 the job is deactivated or the heartbeat turned off, with a notice. Deleting a session deletes its heartbeat.
 
 ## Notifications
 

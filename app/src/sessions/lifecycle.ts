@@ -17,6 +17,7 @@ export async function deleteSession(sessionId: string): Promise<void> {
   await rm(sessionDir(sessionId), { recursive: true, force: true });
   // A scheduled run's workspace belongs to its job and outlives the run.
   if (!getSession(sessionId)?.jobId) await rm(workspaceDir(sessionId), { recursive: true, force: true });
+  db.query("DELETE FROM jobs WHERE target_session_id = ?").run(sessionId);
   db.query("DELETE FROM sessions WHERE id = ?").run(sessionId);
 }
 

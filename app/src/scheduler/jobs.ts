@@ -24,6 +24,9 @@ export interface Job {
   consecutiveFailures: number;
   // Tool names a run of this job may use; null means every tool.
   allowedTools: string[] | null;
+  // A heartbeat is a job aimed at an existing session on a fixed interval instead of a cron (db/heartbeat.ts).
+  targetSessionId: string | null;
+  everyMinutes: number | null;
 }
 
 interface JobRow {
@@ -42,6 +45,8 @@ interface JobRow {
   retry_pending: number;
   consecutive_failures: number;
   allowed_tools: string | null;
+  target_session_id: string | null;
+  every_minutes: number | null;
 }
 
 function rowToJob(row: JobRow): Job {
@@ -61,11 +66,19 @@ function rowToJob(row: JobRow): Job {
     retryPending: row.retry_pending === 1,
     consecutiveFailures: row.consecutive_failures,
     allowedTools: row.allowed_tools === null ? null : (JSON.parse(row.allowed_tools) as string[]),
+    targetSessionId: row.target_session_id,
+    everyMinutes: row.every_minutes,
   };
 }
 
 function computeNextRunAt(cron: string, from = new Date()): string {
   return CronExpressionParser.parse(cron, { currentDate: from }).next().toDate().toISOString();
+}
+
+// The next fire after `from`: the fixed interval for a heartbeat, otherwise the cron's next slot.
+function nextFire(schedule: { cron: string; everyMinutes: number | null }, from = new Date()): string {
+  if (schedule.everyMinutes) return new Date(from.getTime() + schedule.everyMinutes * 60_000).toISOString();
+  return computeNextRunAt(schedule.cron, from);
 }
 
 const UNIQUE_NAME = "UNIQUE constraint failed: jobs.name";
@@ -103,7 +116,7 @@ function scheduleFields(job: Job, cron: string | undefined) {
 // Recomputed from now, since a job can sit proposed or deactivated while its cron slot passes.
 function activate(job: Job): Job {
   db.query("UPDATE jobs SET status='approved', next_run_at=?, retry_pending=0, consecutive_failures=0 WHERE id=?").run(
-    computeNextRunAt(job.cron),
+    nextFire(job),
     job.id
   );
   return getJob(job.id)!;
@@ -165,12 +178,16 @@ export function getJob(id: string): Job | null {
   return row ? rowToJob(row) : null;
 }
 
-// Newest first, so a fresh proposal is the first thing the Schedule page shows. rowid breaks
-// created_at ties (millisecond resolution) deterministically.
+// The Schedule page's jobs, newest first so a fresh proposal is on top; heartbeats are not listed.
+// rowid breaks created_at ties (millisecond resolution) deterministically.
 export function listJobs(): Job[] {
-  return db.query<JobRow, []>("SELECT * FROM jobs ORDER BY created_at DESC, rowid DESC").all().map(rowToJob);
+  return db
+    .query<JobRow, []>("SELECT * FROM jobs WHERE target_session_id IS NULL ORDER BY created_at DESC, rowid DESC")
+    .all()
+    .map(rowToJob);
 }
 
+// Every due row, heartbeats included: tick.ts fires both through the same path.
 export function listDueJobs(now = new Date()): Job[] {
   return db
     .query<JobRow, [string]>(
@@ -183,7 +200,7 @@ export function listDueJobs(now = new Date()): Job[] {
 export function markRun(id: string, ranAt = new Date()): void {
   const job = getJob(id);
   if (!job) return;
-  const nextRunAt = computeNextRunAt(job.cron, ranAt);
+  const nextRunAt = nextFire(job, ranAt);
   // Any pending retry is now spent, so next_run_at is the cron's own value again.
   db.query("UPDATE jobs SET last_run_at = ?, next_run_at = ?, retry_pending = 0 WHERE id = ?").run(
     ranAt.toISOString(),

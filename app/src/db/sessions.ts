@@ -3,6 +3,13 @@ import { appendEvent } from "./events.ts";
 import { rowToSession, type Session, type SessionRow, type SessionStatus, type RunTrigger } from "@cortex/shared";
 import { randomUUID } from "node:crypto";
 
+// A session's heartbeat fields come from the job row aimed at it, if any (db/heartbeat.ts).
+const SESSION_SELECT = `SELECT s.*,
+  COALESCE(j.status = 'approved', 0) AS heartbeat_enabled,
+  COALESCE(j.every_minutes, 30) AS heartbeat_interval_minutes,
+  j.last_run_at AS heartbeat_last_fired_at
+  FROM sessions s LEFT JOIN jobs j ON j.target_session_id = s.id`;
+
 export function createSession(opts: {
   provider: string;
   model: string;
@@ -41,7 +48,7 @@ export function getSessionAllowedTools(id: string): string[] | null {
 }
 
 export function getSession(id: string): Session | null {
-  const row = db.query<SessionRow, [string]>("SELECT * FROM sessions WHERE id = ?").get(id);
+  const row = db.query<SessionRow, [string]>(`${SESSION_SELECT} WHERE s.id = ?`).get(id);
   return row ? rowToSession(row) : null;
 }
 
@@ -54,7 +61,7 @@ export function requireSession(id: string): Session {
 // rowid breaks ties between writes in the same millisecond (updated_at alone leaves the order unspecified).
 export function listSessions(): Session[] {
   const rows = db
-    .query<SessionRow, []>("SELECT * FROM sessions ORDER BY updated_at DESC, rowid DESC")
+    .query<SessionRow, []>(`${SESSION_SELECT} ORDER BY s.updated_at DESC, s.rowid DESC`)
     .all();
   return rows.map(rowToSession);
 }

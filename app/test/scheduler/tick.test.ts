@@ -35,6 +35,22 @@ test("a due job runs through startRun tagged 'scheduled' and advances next_run_a
   expect(scheduled?.status).toBe("FINISHED");
 });
 
+test("a due heartbeat fires into its own session through the same tick and advances by its interval", async () => {
+  const { setHeartbeat } = await import("../../src/db/heartbeat.ts");
+  const { getSnapshot } = await import("../../src/db/events.ts");
+  const session = makeSession();
+  setHeartbeat(session.id, { enabled: true, intervalMinutes: 30 });
+
+  await runDueJobs({ tools: [] });
+
+  const beats = getSnapshot(session.id).filter((e) => e.payload.type === "user.message" && e.payload.source === "heartbeat");
+  expect(beats).toHaveLength(1);
+  expect(getSession(session.id)?.status).toBe("FINISHED");
+  const next = new Date(db.query<{ n: string }, [string]>("SELECT next_run_at AS n FROM jobs WHERE target_session_id = ?").get(session.id)!.n);
+  expect(next.getTime()).toBeGreaterThan(Date.now() + 29 * 60_000);
+  db.query("DELETE FROM jobs WHERE target_session_id = ?").run(session.id);
+});
+
 test("triggerJob runs an approved job immediately, without blocking on the run", async () => {
   const job = trackJob(createApprovedJob({ name: "run-now-job", cron: "0 8 * * *", goal: "go" }));
   expect(listDueJobs().some((j) => j.id === job.id)).toBe(false);
