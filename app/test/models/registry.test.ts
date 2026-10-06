@@ -1,6 +1,6 @@
 // resolveModel for ollama-native: every request carries the provider's num_ctx, so all roles send identical runner options.
 import { afterEach, expect, test } from "bun:test";
-import { generateText } from "ai";
+import { generateText, streamText } from "ai";
 import { useFetchStub } from "../helpers/stubFetch.ts";
 
 const { updateConfigOverride, deleteConfigOverrideKey } = await import("../../src/config/load.ts");
@@ -64,4 +64,47 @@ test("the reasoning level and num_ctx are both applied to one request", async ()
   const body = await requestBody({ context_length: 8192 }, "low");
   expect(body.options.num_ctx).toBe(8192);
   expect(body.think).toBe("low");
+});
+
+const ndjson = (chunks: object[]) =>
+  new Response(chunks.map((c) => JSON.stringify(c)).join("\n") + "\n", { headers: { "Content-Type": "application/x-ndjson" } });
+const piece = (content: string, done = false) => ({
+  model: "m",
+  created_at: "2026-01-01T00:00:00Z",
+  message: { role: "assistant", content },
+  done,
+  ...(done ? { done_reason: "stop" } : {}),
+});
+
+test("<think> text an Ollama model writes into its reply moves to the reasoning channel, streamed or not", async () => {
+  await updateConfigOverride({ providers: { [ID]: { base_url: "http://ollama.test/api", kind: "ollama-native" } } });
+  const { model } = await resolveModel(ID, "m");
+
+  stub([["/api/chat", () => new Response(JSON.stringify(piece("<think>17*23 = 391</think>391", true)), { headers: { "Content-Type": "application/json" } })]]);
+  const whole = await generateText({ model, prompt: "hi" });
+  expect(whole.text).toBe("391");
+  expect(whole.reasoning.map((r) => r.text).join("")).toContain("17*23 = 391");
+
+  // Tag split across chunks, as a real stream delivers it.
+  stub([["/api/chat", () => ndjson([piece("<thi"), piece("nk>step one"), piece("</th"), piece("ink>Answer: "), piece("391"), piece("", true)])]]);
+  const streamed = streamText({ model, prompt: "hi" });
+  let text = "";
+  let reasoning = "";
+  for await (const part of streamed.fullStream) {
+    if (part.type === "text-delta") text += part.text;
+    if (part.type === "reasoning-delta") reasoning += part.text;
+  }
+  expect(text.trim()).toBe("Answer: 391");
+  expect(reasoning).toContain("step one");
+  expect(text).not.toContain("think");
+});
+
+test("a reply with no tags passes through untouched", async () => {
+  await updateConfigOverride({ providers: { [ID]: { base_url: "http://ollama.test/api", kind: "ollama-native" } } });
+  const { model } = await resolveModel(ID, "m");
+  stub([["/api/chat", () => ndjson([piece("plain "), piece("answer"), piece("", true)])]]);
+  const out = streamText({ model, prompt: "hi" });
+  let text = "";
+  for await (const part of out.fullStream) if (part.type === "text-delta") text += part.text;
+  expect(text).toBe("plain answer");
 });

@@ -1,6 +1,6 @@
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import { createOllama } from "ollama-ai-provider-v2";
-import { streamText, type LanguageModel } from "ai";
+import { extractReasoningMiddleware, streamText, wrapLanguageModel, type LanguageModel } from "ai";
 import { resolveApiKey } from "./resolveApiKey.ts";
 import { loadConfig } from "../config/load.ts";
 import { DEFAULT_PROVIDER_KIND, type ProviderConfig, type ProviderKind } from "../config/types.ts";
@@ -90,7 +90,13 @@ export async function resolveModel(
         headers: config.api_key_secret ? { Authorization: `Bearer ${apiKey}` } : undefined,
         fetch: ollamaRequestFetch({ reasoningEffort, numCtx: config.context_length }) as typeof fetch,
       });
-      return { model: provider(modelId), kind };
+      // Some Ollama models write their reasoning into the reply as <think>…</think> when no `think`
+      // level is requested; move it to the reasoning channel so it is neither shown as the answer nor replayed.
+      const model = wrapLanguageModel({
+        model: provider(modelId),
+        middleware: extractReasoningMiddleware({ tagName: "think" }),
+      });
+      return { model, kind };
     }
   }
 }
