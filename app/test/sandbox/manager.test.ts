@@ -89,7 +89,9 @@ test("starting right after a slow stop does not collide on the container name", 
 });
 
 test("a sandbox mounts only its own workspace and the shared folder, never the volume root", async () => {
+  const restoreEnv = setSandboxDepsForTest({ inContainer: () => true });
   await ensureSandbox("s-mount");
+  restoreEnv();
   const run = calls.filter((c) => c[0] === "run").at(-1)!;
   const mounts = run.filter((_, i) => run[i - 1] === "--mount");
   expect(mounts).toEqual([
@@ -104,7 +106,34 @@ test("a scheduled run's sandbox mounts its job's workspace", async () => {
   const { makeSession } = await import("../helpers/fixtures.ts");
   const job = createApprovedJob({ name: "mount-job", cron: "0 8 * * *", goal: "g" });
   const session = makeSession({ jobId: job.id });
+  const restoreEnv = setSandboxDepsForTest({ inContainer: () => true });
   await ensureSandbox(session.id);
+  restoreEnv();
   const run = calls.filter((c) => c[0] === "run").at(-1)!;
   expect(run).toContain(`type=volume,src=cortex_ts_workspace,dst=/workspace,volume-subpath=sessions/job-${job.id}`);
+});
+
+test("an app run on the host binds the same two folders instead of volume subpaths", async () => {
+  const { workspaceDir, SHARED_PATH } = await import("../../src/sessionData/workspacePaths.ts");
+  const restoreEnv = setSandboxDepsForTest({ inContainer: () => false });
+  await ensureSandbox("s-host");
+  restoreEnv();
+  const run = calls.filter((c) => c[0] === "run").at(-1)!;
+  expect(run.filter((_, i) => run[i - 1] === "--mount")).toEqual([
+    `type=bind,src=${workspaceDir("s-host")},dst=/workspace`,
+    `type=bind,src=${SHARED_PATH},dst=/workspace/shared`,
+  ]);
+});
+
+test("a failed start names the Docker version requirement when the subpath mount is rejected", async () => {
+  const restore = setSandboxDepsForTest({
+    docker: async (args) => ({
+      code: args[0] === "run" ? 125 : 0,
+      stdout: "",
+      stderr: args[0] === "run" ? "invalid mount config: volume-subpath is not supported" : "",
+      timedOut: false,
+    }),
+  });
+  await expect(ensureSandbox("s-old-docker")).rejects.toThrow(/Docker Engine 26/);
+  restore();
 });

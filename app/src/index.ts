@@ -59,18 +59,19 @@ if (deltasDeleted || ftsOrphansDeleted) {
 
 await seedBuiltinSkillProposals();
 
+// The sandbox's only route to the network; must listen before a session's first workspace_exec.
+startEgressProxy(EGRESS_PROXY_PORT);
+
+// Removes sandbox containers left over from a previous `app` process.
+await reconcileSandboxesOnBoot();
+
+// After the sweep above: a sandbox left by the previous process still mounts the whole old workspace.
 const workspaceMigration = await migrateWorkspaceLayout();
 if (workspaceMigration.movedToShared || workspaceMigration.spillDirsMoved) {
   console.log(
     `Workspace: moved ${workspaceMigration.movedToShared} existing item(s) to shared/ and ${workspaceMigration.spillDirsMoved} session spill folder(s) to their sessions.`
   );
 }
-
-// The sandbox's only route to the network; must listen before a session's first workspace_exec.
-startEgressProxy(EGRESS_PROXY_PORT);
-
-// Removes sandbox containers left over from a previous `app` process.
-await reconcileSandboxesOnBoot();
 
 // Not awaited: a first-boot image build can take minutes and serving HTTP does not depend on it.
 // ensureSandbox() awaits the same memoized promise before spawning a container.
