@@ -1,7 +1,7 @@
 // One blocklist for every URL that comes from an untrusted source: the sandbox egress proxy,
 // safeFetch, and MCP server URLs. Callers connect to the address resolvePublicAddress returns,
 // so DNS cannot answer differently between the check and the connection.
-import { isIP } from "node:net";
+import { BlockList, isIP } from "node:net";
 import { lookup as dnsLookup } from "node:dns/promises";
 
 const V4_BLOCKED = [
@@ -22,7 +22,6 @@ const V4_BLOCKED = [
   "240.0.0.0/4", // reserved, broadcast
 ];
 
-// Ranges that embed an IPv4 address (mapped, NAT64, 6to4) are handled separately below.
 const V6_BLOCKED = [
   "::/128",
   "::1/128",
@@ -35,78 +34,28 @@ const V6_BLOCKED = [
   "ff00::/8",
 ];
 
-type Cidr = { bytes: number[]; bits: number };
-
-function parseIPv4(ip: string): number[] | null {
-  const parts = ip.split(".");
-  if (parts.length !== 4) return null;
-  const bytes = parts.map((p) => (/^\d{1,3}$/.test(p) ? Number(p) : NaN));
-  return bytes.every((b) => b >= 0 && b <= 255) ? bytes : null;
-}
-
-function parseIPv6(ip: string): number[] | null {
-  let s = ip.split("%")[0].toLowerCase();
-  const dotted = /(\d+\.\d+\.\d+\.\d+)$/.exec(s);
-  if (dotted) {
-    const v4 = parseIPv4(dotted[1]);
-    if (!v4) return null;
-    s = `${s.slice(0, -dotted[1].length)}${((v4[0] << 8) | v4[1]).toString(16)}:${((v4[2] << 8) | v4[3]).toString(16)}`;
-  }
-  const halves = s.split("::");
-  if (halves.length > 2) return null;
-  const groups = (h: string) => (h === "" ? [] : h.split(":"));
-  const head = groups(halves[0]);
-  const tail = halves.length === 2 ? groups(halves[1]) : [];
-  const missing = 8 - head.length - tail.length;
-  if (halves.length === 2 ? missing < 1 : missing !== 0) return null;
-  const all = [...head, ...Array<string>(halves.length === 2 ? missing : 0).fill("0"), ...tail];
-  const bytes: number[] = [];
-  for (const g of all) {
-    if (!/^[0-9a-f]{1,4}$/.test(g)) return null;
-    const n = parseInt(g, 16);
-    bytes.push(n >> 8, n & 0xff);
-  }
-  return bytes;
-}
-
-function parseCidr(cidr: string): Cidr {
+const BLOCKED = new BlockList();
+for (const cidr of V6_BLOCKED) {
   const [addr, bits] = cidr.split("/");
-  const bytes = addr.includes(":") ? parseIPv6(addr) : parseIPv4(addr);
-  if (!bytes) throw new Error(`bad CIDR ${cidr}`);
-  return { bytes, bits: Number(bits) };
+  BLOCKED.addSubnet(addr, Number(bits), "ipv6");
 }
-
-const V4_TABLE = V4_BLOCKED.map(parseCidr);
-const V6_TABLE = V6_BLOCKED.map(parseCidr);
-
-function inCidr(bytes: number[], { bytes: net, bits }: Cidr): boolean {
-  for (let i = 0; i < bits; i += 8) {
-    const mask = bits - i >= 8 ? 0xff : (0xff << (8 - (bits - i))) & 0xff;
-    if ((bytes[i / 8] & mask) !== (net[i / 8] & mask)) return false;
-  }
-  return true;
-}
-
-function v4Blocked(bytes: number[]): boolean {
-  return V4_TABLE.some((c) => inCidr(bytes, c));
-}
-
-function v6Blocked(b: number[]): boolean {
-  const zeros = (from: number, to: number) => b.slice(from, to).every((x) => x === 0);
-  // ::ffff:a.b.c.d (mapped) and ::a.b.c.d (compatible)
-  if (zeros(0, 10) && ((b[10] === 0xff && b[11] === 0xff) || zeros(10, 12))) return v4Blocked(b.slice(12));
-  // 64:ff9b::/96 (NAT64)
-  if (b[0] === 0 && b[1] === 0x64 && b[2] === 0xff && b[3] === 0x9b && zeros(4, 12)) return v4Blocked(b.slice(12));
-  // 2002::/16 (6to4) embeds the v4 address in bytes 2-5
-  if (b[0] === 0x20 && b[1] === 0x02) return v4Blocked(b.slice(2, 6));
-  return V6_TABLE.some((c) => inCidr(b, c));
+for (const cidr of V4_BLOCKED) {
+  const [addr, bits] = cidr.split("/");
+  const n = Number(bits);
+  BLOCKED.addSubnet(addr, n, "ipv4"); // BlockList also matches ::ffff:a.b.c.d (mapped) against these
+  // IPv6 ranges that embed an IPv4 address block the same addresses: NAT64, IPv4-compatible and 6to4.
+  const [a, b, c, d] = addr.split(".").map(Number);
+  const hi = ((a << 8) | b).toString(16);
+  const lo = ((c << 8) | d).toString(16);
+  BLOCKED.addSubnet(`64:ff9b::${hi}:${lo}`, 96 + n, "ipv6");
+  BLOCKED.addSubnet(`::${hi}:${lo}`, 96 + n, "ipv6");
+  BLOCKED.addSubnet(`2002:${hi}:${lo}::`, 16 + n, "ipv6");
 }
 
 export function ipInBlockedRange(ip: string): boolean {
   const version = isIP(ip);
-  const bytes = version === 4 ? parseIPv4(ip) : version === 6 ? parseIPv6(ip) : null;
-  if (!bytes) return true; // unparseable: fail closed
-  return version === 4 ? v4Blocked(bytes) : v6Blocked(bytes);
+  if (version === 0) return true; // not an IP: fail closed
+  return BLOCKED.check(version === 6 ? ip.split("%")[0] : ip, version === 6 ? "ipv6" : "ipv4");
 }
 
 export interface PublicAddress {
