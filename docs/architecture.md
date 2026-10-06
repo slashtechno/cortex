@@ -143,7 +143,7 @@ Every tool declares `trust: "sandboxed" | "egress"` (`run/toolDef.ts`), plus opt
 
 | Tier | Meaning | Gate |
 |---|---|---|
-| `sandboxed` | Effects stay in the session's sandbox or app-local session storage | None |
+| `sandboxed` | Effects stay in the session's sandbox or app-local storage; nothing leaves the machine | None |
 | Vault access | A skill declares `REQUIRES.secrets` | Once, when a human approves the skill (`skills.dir_hash`); not a `trust` value |
 | `egress` | Crosses the sandbox boundary with a real-world effect | `classifyEgress` on this call's destination and payload, every time |
 
@@ -188,7 +188,7 @@ Password with optional TOTP. `app/src/index.ts` mounts a public router (`/api/au
 
 - The tool prefixes carry the distinction so the model's tool list encodes it. A session's workspace is its own; `shared/` is the one place files cross sessions, and any session can read, overwrite or delete what is there. `workspace_*` paths resolve `x`, `/x` and `/workspace/x` to the session's own file and `shared/x` or `/shared/x` to the shared folder. `session_files_*_other_session` reads another session's session files only, not its workspace.
 - Path confinement resolves symlinks (`lib/confine.ts`), since the sandbox can plant them in the workspace.
-- Cross-session reads (`session_files_read_other_session`, `session_files_list_other_session`) are `egress` and classified per call.
+- Cross-session reads (`session_files_read_other_session`, `session_files_list_other_session`) are `sandboxed`, like `search_chats`: they read app-local storage and send nothing out.
 - Uploads land in session files under `uploads/`. PDF text extraction needs `poppler-utils`, which only the sandbox image has, so `attachments/pdf.ts` copies the file into the session's workspace under a random temp name, runs `pdftotext`, and deletes the copy. The text is cached once at `uploads/<file>.pdf.txt`. A message inlines at most the first 8,000 characters of a PDF or text file and, when it cuts, names the file holding the rest.
 - Served session files get a content type from the file kind, never the filename. Non-images download instead of rendering (`routes/sessionFiles.ts`).
 

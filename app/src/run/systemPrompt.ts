@@ -34,8 +34,8 @@ export async function buildSystemPrompt(sessionId: string): Promise<string> {
   // permission for things it may do unattended.
   parts.push(
     "Three trust tiers govern what needs your approval and what doesn't. Sandboxed actions stay " +
-      "entirely inside this session's own disposable sandbox, or app-local session-scoped " +
-      "storage, and are never gated, regardless of session or history. A skill's vault-secret " +
+      "entirely inside this session's own disposable sandbox, or app-local " +
+      "storage with nothing leaving the machine, and are never gated, regardless of session or history. A skill's vault-secret " +
       "access is gated once, at the moment a human approved that skill — after that it's " +
       "unattended, not re-checked per call. Egress — anything crossing the sandbox's network " +
       "boundary with a real-world effect — is classified per call on its own destination and " +

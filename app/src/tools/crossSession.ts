@@ -1,6 +1,4 @@
-// Cross-session tools are read-only. The two that read another session's files by id are
-// trust: "egress", so each call is classified. search_chats is "sandboxed" (never gated) even
-// though it returns snippets from every session's history.
+// Cross-session tools are read-only on app-local storage, so all of them are "sandboxed" (never gated).
 import { z } from "zod";
 import type { ToolDef } from "../run/toolDef.ts";
 import { getSession } from "../db/sessions.ts";
@@ -23,7 +21,7 @@ export const crossSessionTools: ToolDef[] = [
       "List the files in ANOTHER session's data directory (read-only) — check what it has before reading a " +
       "specific file from it. Args: sessionId (string).",
     inputSchema: listOtherSchema,
-    trust: "egress",
+    trust: "sandboxed",
     execute: async (args: unknown) => {
       const { sessionId } = listOtherSchema.parse(args);
       requireSession(sessionId);
@@ -36,7 +34,7 @@ export const crossSessionTools: ToolDef[] = [
       "Read a text file from ANOTHER session's data directory (read-only) — for reusing something the user " +
       "created or uploaded in a different chat. Args: sessionId (string), path (string).",
     inputSchema: readOtherSchema,
-    trust: "egress",
+    trust: "sandboxed",
     execute: async (args: unknown) => {
       const { sessionId, path } = readOtherSchema.parse(args);
       requireSession(sessionId);

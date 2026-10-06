@@ -43,7 +43,7 @@ All five fields are required. `inputSchema` is a zod schema. Approval fails if i
 
 | Value | Meaning | Checked |
 |---|---|---|
-| `"sandboxed"` | Effects stay inside this session's sandbox or app-local, session-scoped storage. | Never gated. |
+| `"sandboxed"` | Effects stay inside this session's sandbox or app-local storage; nothing leaves the machine. | Never gated. |
 | `"egress"` | Crosses the network boundary with a real-world effect: sends an email, posts data, writes to a remote service. | Classified on destination and payload before every call. A flagged call pauses for human approval. |
 
 Reading from a URL changes nothing, so fetching weather or a calendar feed is `"sandboxed"`. Delivering an email is `"egress"` even when the destination is the user's own inbox, unless the recipient is fixed in code and never a model argument (`deliver_email_to_self` does this and is `"sandboxed"`).

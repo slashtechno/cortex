@@ -1,7 +1,7 @@
 // Three-tier trust model.
 //
-// 1. sandboxed — effects stay inside the session's own disposable sandbox (or app-local,
-//    session-scoped storage). Never gated, regardless of session or history.
+// 1. sandboxed — effects stay inside the session's own disposable sandbox (or app-local
+//    storage, with nothing leaving the machine). Never gated, regardless of session or history.
 // 2. vault — a skill declaring REQUIRES.secrets. Gated once at skill-approval time
 //    (skills.dir_hash, see skills/approve.ts), never per call — not represented here at all,
 //    since by the time a vault-touching tool call reaches this file the skill is already
