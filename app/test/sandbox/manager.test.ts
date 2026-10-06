@@ -87,3 +87,24 @@ test("starting right after a slow stop does not collide on the container name", 
     stopDelayMs = 0;
   }
 });
+
+test("a sandbox mounts only its own workspace and the shared folder, never the volume root", async () => {
+  await ensureSandbox("s-mount");
+  const run = calls.filter((c) => c[0] === "run").at(-1)!;
+  const mounts = run.filter((_, i) => run[i - 1] === "--mount");
+  expect(mounts).toEqual([
+    "type=volume,src=cortex_ts_workspace,dst=/workspace,volume-subpath=sessions/s-mount",
+    "type=volume,src=cortex_ts_workspace,dst=/workspace/shared,volume-subpath=shared",
+  ]);
+  expect(run).not.toContain("-v");
+});
+
+test("a scheduled run's sandbox mounts its job's workspace", async () => {
+  const { createApprovedJob } = await import("../../src/scheduler/jobs.ts");
+  const { makeSession } = await import("../helpers/fixtures.ts");
+  const job = createApprovedJob({ name: "mount-job", cron: "0 8 * * *", goal: "g" });
+  const session = makeSession({ jobId: job.id });
+  await ensureSandbox(session.id);
+  const run = calls.filter((c) => c[0] === "run").at(-1)!;
+  expect(run).toContain(`type=volume,src=cortex_ts_workspace,dst=/workspace,volume-subpath=sessions/job-${job.id}`);
+});

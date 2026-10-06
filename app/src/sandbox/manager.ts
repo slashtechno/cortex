@@ -4,6 +4,7 @@
 // the socket `app` already mounts.
 import { runProcess } from "../lib/proc.ts";
 import { isPinnedForTerminal } from "./terminalPin.ts";
+import { ensureWorkspace, SHARED_DIR, workspaceKey } from "../sessionData/workspacePaths.ts";
 
 export { pinForTerminal, scheduleTerminalRelease, releaseTerminalPinNow, isPinnedForTerminal } from "./terminalPin.ts";
 
@@ -103,6 +104,7 @@ async function startSandbox(sessionId: string): Promise<string> {
   const name = containerName(sessionId);
   // A just-stopped container (or one orphaned by a crash) can still hold the name; --rm removes it asynchronously.
   await deps.docker(["rm", "-f", name]);
+  await ensureWorkspace(sessionId);
   const result = await deps.docker([
     "run",
     "-d",
@@ -111,9 +113,11 @@ async function startSandbox(sessionId: string): Promise<string> {
     name,
     "--network",
     NETWORK,
-    // The workspace volume is shared scratch space: every sandbox sees what workspace_* tools see.
-    "-v",
-    `${WORKSPACE_VOLUME}:/workspace`,
+    // Its own workspace plus the shared folder: what workspace_* tools see, and nothing of other sessions.
+    "--mount",
+    `type=volume,src=${WORKSPACE_VOLUME},dst=/workspace,volume-subpath=sessions/${workspaceKey(sessionId)}`,
+    "--mount",
+    `type=volume,src=${WORKSPACE_VOLUME},dst=/workspace/${SHARED_DIR},volume-subpath=${SHARED_DIR}`,
     "-e",
     `EXEC_TOKEN=${process.env.EXEC_TOKEN ?? ""}`,
     IMAGE,

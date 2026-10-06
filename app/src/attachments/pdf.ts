@@ -3,13 +3,12 @@
 import { randomUUID } from "node:crypto";
 import { exportToWorkspace } from "../sessionData/store.ts";
 import { runInExec } from "../execRpc/client.ts";
-import { WORKSPACE_PATH } from "../sessionData/workspacePaths.ts";
 
 const TMP_DIR = ".attachment-pdf-tmp";
 
 export async function extractPdfText(sessionId: string, relPath: string): Promise<string> {
   const tmpName = `${TMP_DIR}/${randomUUID().slice(0, 12)}.pdf`;
-  await exportToWorkspace(sessionId, relPath, WORKSPACE_PATH, tmpName);
+  await exportToWorkspace(sessionId, relPath, tmpName);
   try {
     let stdout = "";
     let stderr = "";

@@ -117,8 +117,8 @@ export function TerminalPanel({ sessionId, onClose }: { sessionId: string; onClo
         className="-my-1 h-2 w-full cursor-row-resize touch-none select-none rounded hover:bg-muted"
       />
       <p className="text-xs text-muted-foreground">
-        Only <code>/workspace</code> persists — shared with every session and the agent, not just this one. All
-        tabs here share one live shell. Closing ends it and discards everything else.
+        Only <code>/workspace</code> persists. It is this chat's own folder, shared with the agent; <code>/workspace/shared</code>
+        is the folder every chat sees. All tabs here share one live shell. Closing ends it and discards everything else.
       </p>
     </div>
   );

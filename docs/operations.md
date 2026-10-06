@@ -97,7 +97,7 @@ The device flow uses the public client id in `[github].oauth_client_id`, or `COR
 
 ## Back up and restore
 
-State is in `./data` (a bind mount) and the `cortex_ts_workspace` Docker volume. The volume holds the shared workspace and is mounted at `data/workspace` inside `app`.
+State is in `./data` (a bind mount) and the `cortex_ts_workspace` Docker volume. The volume holds one workspace folder per chat (`sessions/<id>`), one per scheduled job (`sessions/job-<id>`), and the `shared` folder every chat sees. It is mounted at `data/workspace` inside `app`. A workspace from before this layout is moved into `shared` on first boot.
 
 | Path in `data/` | Contents |
 |---|---|

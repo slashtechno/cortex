@@ -1,6 +1,6 @@
 // Chat attachments: upload, classify, and inline into the user message.
 //
-// Uploads go to the session's app-only data dir, not the workspace shared with exec, so the agent
+// Uploads go to the session's app-only data dir, not the workspace the sandbox sees, so the agent
 // must session_files_export a file before computing on it. Pending (not yet sent) attachments
 // live in memory and are lost on restart, like an unsent draft.
 import { mkdir, readFile, writeFile, unlink } from "node:fs/promises";

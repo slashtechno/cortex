@@ -4,6 +4,7 @@ import { expect, test } from "bun:test";
 
 const { builtinTools, describeAllTools, assembleTools } = await import("../../src/tools/index.ts");
 const { workspaceTools } = await import("../../src/tools/workspace.ts");
+const { runWithSession } = await import("../../src/run/context.ts");
 const { readSkillFilesTool } = await import("../../src/tools/proposeSkill.ts");
 const { proposeSkill } = await import("../../src/skills/propose.ts");
 const { approveSkill, deactivateSkill, deleteDeactivatedSkill } = await import("../../src/skills/approve.ts");
@@ -69,14 +70,14 @@ test("assembleTools() includes every built-in tool, and describeAllTools() marks
 test("workspace_write then workspace_read round-trip through the real filesystem", async () => {
   const write = workspaceTools.find((t) => t.name === "workspace_write")!;
   const read = workspaceTools.find((t) => t.name === "workspace_read")!;
-  await write.execute({ path: "tools-test.txt", content: "hello from a tool" });
-  const result = (await read.execute({ path: "tools-test.txt" })) as { content: string };
+  await runWithSession("tools-test", () => write.execute({ path: "tools-test.txt", content: "hello from a tool" }));
+  const result = (await runWithSession("tools-test", () => read.execute({ path: "tools-test.txt" }))) as { content: string };
   expect(result.content).toBe("hello from a tool");
 });
 
 test("workspace path escape is rejected", async () => {
   const read = workspaceTools.find((t) => t.name === "workspace_read")!;
-  await expect(read.execute({ path: "../../../etc/passwd" })).rejects.toThrow(/escapes the workspace/);
+  await expect(runWithSession("tools-test", () => read.execute({ path: "../../../etc/passwd" }))).rejects.toThrow(/escapes the workspace/);
 });
 
 test("read_skill_files reads a proposed skill's files, then the same skill's files once approved", async () => {

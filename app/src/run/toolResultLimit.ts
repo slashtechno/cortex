@@ -5,7 +5,8 @@
 // event is appended, so the durable event is the small version too.
 import { mkdir, readdir, rm, rmdir, stat, writeFile } from "node:fs/promises";
 import { dirname, join, posix } from "node:path";
-import { resolveInWorkspace, WORKSPACE_PATH } from "../sessionData/workspacePaths.ts";
+import { resolveInWorkspace, SESSIONS_ROOT } from "../sessionData/workspacePaths.ts";
+import { confineToDir } from "../lib/confine.ts";
 import { scrubText } from "../security/scrubSecrets.ts";
 
 export const DEFAULT_MAX_TOOL_RESULT_CHARS = 24_000;
@@ -16,7 +17,7 @@ const SPILL_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
 
 const safeSegment = (s: string) => s.replace(/[^A-Za-z0-9_.-]/g, "_");
 
-// Spill files are per session: provider call ids repeat across sessions in the shared workspace.
+// Spill files are per session: provider call ids repeat across sessions, and a job's runs share one workspace.
 export function spillPath(sessionId: string, callId: string, field?: string): string {
   const id = safeSegment(callId);
   return posix.join(SPILL_DIR, safeSegment(sessionId), field ? `${id}.${safeSegment(field)}.txt` : `${id}.txt`);
@@ -25,13 +26,23 @@ export function spillPath(sessionId: string, callId: string, field?: string): st
 const SWEEP_INTERVAL_MS = 24 * 60 * 60 * 1000;
 let lastSweepAt = 0;
 
-// Removes spill files past retention. The sandbox can plant symlinks in the workspace, so only
-// real directories and real files are touched; anything else (a symlink, a stray file) is skipped.
+// Removes spill files past retention from every workspace. The sandbox can plant symlinks in its
+// workspace, so only real directories and real files are touched; anything else is skipped.
 export async function sweepSpills(
   maxAgeMs: number = SPILL_RETENTION_MS,
   now = Date.now(),
-  root = join(WORKSPACE_PATH, SPILL_DIR)
+  sessionsRoot = SESSIONS_ROOT
 ): Promise<void> {
+  const workspaces = await readdir(sessionsRoot, { withFileTypes: true }).catch(() => []);
+  for (const ws of workspaces) {
+    if (!ws.isDirectory()) continue;
+    // Confined so a symlink planted at .tool-output is never walked.
+    const root = await confineToDir(join(sessionsRoot, ws.name), SPILL_DIR).catch(() => null);
+    if (root) await sweepSpillDir(root, maxAgeMs, now);
+  }
+}
+
+async function sweepSpillDir(root: string, maxAgeMs: number, now: number): Promise<void> {
   const sessions = await readdir(root, { withFileTypes: true }).catch(() => []);
   for (const session of sessions) {
     if (!session.isDirectory()) continue;
@@ -68,13 +79,11 @@ function cutHeadTail(text: string, keepChars: number, path: string): string {
   return text.slice(0, headLen) + truncateNotice(omitted, text.length, totalLines, path) + text.slice(text.length - tailLen);
 }
 
-async function spill(path: string, text: string): Promise<void> {
-  const full = await resolveInWorkspace(path);
+async function spill(sessionId: string, path: string, text: string): Promise<void> {
+  const full = await resolveInWorkspace(sessionId, path);
   if (Date.now() - lastSweepAt > SWEEP_INTERVAL_MS) {
     lastSweepAt = Date.now();
-    // Resolved through the confined path so a planted symlink at .tool-output is never walked.
-    void resolveInWorkspace(SPILL_DIR)
-      .then((root) => sweepSpills(SPILL_RETENTION_MS, Date.now(), root))
+    void sweepSpills()
       .catch((err) => console.error("Failed to sweep old tool-output spill files:", err));
   }
   await mkdir(dirname(full), { recursive: true });
@@ -115,7 +124,7 @@ export async function limitToolResult(
 
   if (typeof result === "string") {
     const path = spillPath(sessionId, callId);
-    await spill(path, result);
+    await spill(sessionId, path, result);
     return cutHeadTail(result, maxChars, path);
   }
 
@@ -137,7 +146,7 @@ export async function limitToolResult(
     // Sanitizing a field name can map two different names to one file.
     for (let n = 2; usedPaths.has(path); n++) path = spillPath(sessionId, callId, `${slot.name}-${n}`);
     usedPaths.add(path);
-    await spill(path, text);
+    await spill(sessionId, path, text);
     const cut = cutHeadTail(text, keep, path);
     slot.set(cut);
     excess -= text.length - cut.length;
@@ -146,6 +155,6 @@ export async function limitToolResult(
 
   // Oversize spread across many values: spill the whole JSON and return a preview.
   const path = spillPath(sessionId, callId);
-  await spill(path, serialized);
+  await spill(sessionId, path, serialized);
   return { truncated: true, preview: cutHeadTail(serialized, maxChars, path), path };
 }

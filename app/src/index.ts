@@ -1,3 +1,4 @@
+import { migrateWorkspaceLayout } from "./sessionData/workspaceMigration.ts";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { reconcileOrphanedRuns } from "./run/recovery.ts";
@@ -57,6 +58,13 @@ if (deltasDeleted || ftsOrphansDeleted) {
 }
 
 await seedBuiltinSkillProposals();
+
+const workspaceMigration = await migrateWorkspaceLayout();
+if (workspaceMigration.movedToShared || workspaceMigration.spillDirsMoved) {
+  console.log(
+    `Workspace: moved ${workspaceMigration.movedToShared} existing item(s) to shared/ and ${workspaceMigration.spillDirsMoved} session spill folder(s) to their sessions.`
+  );
+}
 
 // The sandbox's only route to the network; must listen before a session's first workspace_exec.
 startEgressProxy(EGRESS_PROXY_PORT);

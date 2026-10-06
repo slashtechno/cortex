@@ -143,7 +143,7 @@ export async function executeToolCalls(
         message: `${call.toolName} is waiting for your approval in "${getSession(sessionId)?.title ?? "a chat"}".`,
         sessionId,
       });
-      // The sandbox is recreated on demand after the decision; the workspace lives on a shared volume.
+      // The sandbox is recreated on demand after the decision; the workspace lives on a volume.
       releaseSandbox(sessionId, "WAITING_FOR_CONFIRMATION");
       return "paused";
     }

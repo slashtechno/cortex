@@ -41,7 +41,7 @@ const MIME_BY_EXT: Record<string, string> = { ...IMAGE_EXT_MIME, ".bmp": "image/
 
 // Looks in the workspace, then the session's files. stat (not readFile) catches an oversized file before reading it.
 async function resolveImageFile(sessionId: string, path: string): Promise<{ full: string; size: number }> {
-  const resolvers = [() => resolveInWorkspace(path), () => confineInSessionDir(sessionId, path)];
+  const resolvers = [() => resolveInWorkspace(sessionId, path), () => confineInSessionDir(sessionId, path)];
   for (const resolve of resolvers) {
     try {
       const full = await resolve();
