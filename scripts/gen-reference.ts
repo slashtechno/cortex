@@ -14,7 +14,7 @@ const INTERNAL_ENV: Record<string, string> = {
   CORTEX_CONFIG_OVERRIDE_PATH: "file location; Dockerfile.app sets it",
   CORTEX_CONFIG_PATH: "file location; Dockerfile.app sets it",
   CORTEX_DB_PATH: "file location; Dockerfile.app sets it",
-  CORTEX_MEMORY_PATH: "file location; defaults to data/memory.md",
+  CORTEX_MEMORY_PATH: "file location; defaults to data/memory.json",
   CORTEX_SECRETS_PATH: "file location; defaults to data/.secrets.json",
   CORTEX_SESSION_DATA_PATH: "directory location; Dockerfile.app sets it",
   CORTEX_SKILLS_ACTIVE_DIR: "directory location; Dockerfile.app sets it",

@@ -5,7 +5,7 @@ import { afterAll, beforeEach, expect, test } from "bun:test";
 
 const { buildSystemPrompt } = await import("../../src/run/systemPrompt.ts");
 const { updateConfigOverride, deleteConfigOverrideKey } = await import("../../src/config/load.ts");
-const { writeMemory } = await import("../../src/memory/memory.ts");
+const { addMemoryEntry, clearMemory } = await import("../../src/memory/memory.ts");
 
 afterAll(async () => {
   await Promise.all([
@@ -14,11 +14,11 @@ afterAll(async () => {
     deleteConfigOverrideKey("providers", "test-provider"),
     deleteConfigOverrideKey("mcp_servers", "test-mcp"),
   ]);
-  await writeMemory("");
+  await clearMemory();
 });
 
 beforeEach(async () => {
-  await writeMemory("");
+  await clearMemory();
 });
 
 test("omits the identity section entirely when unset", async () => {
@@ -36,14 +36,16 @@ test("includes name and timezone once identity is set", async () => {
   expect(prompt).toContain("their timezone is America/Los_Angeles");
 });
 
-test("includes the current memory file content", async () => {
-  await writeMemory("The user prefers terse replies.");
+test("includes every memory entry with its id", async () => {
+  const first = await addMemoryEntry("The user prefers terse replies.");
+  const second = await addMemoryEntry("Weekly review is on Fridays.");
   const prompt = await buildSystemPrompt("test-session");
-  expect(prompt).toContain("The user prefers terse replies.");
+  expect(prompt).toContain(`[${first.id}] The user prefers terse replies.`);
+  expect(prompt).toContain(`[${second.id}] Weekly review is on Fridays.`);
 });
 
-test("says the memory file is empty when it has no content", async () => {
-  await writeMemory("");
+test("says memory is empty when it has no entries", async () => {
+  await clearMemory();
   const prompt = await buildSystemPrompt("test-session");
   expect(prompt).toContain("currently empty");
 });

@@ -60,7 +60,7 @@ The mechanism is in [architecture.md](./architecture.md).
 | Compaction, Auto-continue | What happens when history fills the context window, and whether an unfinished-looking stop continues |
 | Runtime | Session length, retention, model timeout, retry counts and the scheduler interval |
 | Identity | The user's name and timezone, shown to the agent. Unset omits it from the prompt. |
-| Memory | A markdown file the agent reads every turn and edits with `update_memory`: it appends a note or replaces text that matches once, up to 3,000 characters. The Settings page edits the whole file |
+| Memory | A list of short entries, each with an id (`memory.json`), all shown to the agent every turn. It changes them with `update_memory` (add, edit or remove an entry), up to 3,000 characters of entries. The Settings page edits entries without that limit |
 | System prompt | Read-only view of what each run sends as the system message, with a token estimate |
 | Sandbox | The hosts a session's shell may reach, and recently denied destinations |
 | Password, Two-factor authentication | Login |
@@ -102,7 +102,7 @@ State is in `./data` (a bind mount) and the `cortex_ts_workspace` Docker volume.
 | `auth.json` | Password hash, TOTP secret, recovery code hashes |
 | `cortex.db` | Sessions, events, jobs, skill metadata, login sessions |
 | `config.toml` | Runtime config overrides |
-| `memory.md` | Memory |
+| `memory.json` | Memory entries. A `memory.md` from an earlier version is converted to one entry per line on first read and kept as `memory.md.migrated` |
 | `vault.json.enc` | Encrypted secrets |
 | `.secrets.json` | Generated vault password and `EXEC_TOKEN`. Losing it while `vault.json.enc` survives orphans every secret. |
 | `skills/`, `skills-proposed/` | Approved and pending skill source |

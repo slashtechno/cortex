@@ -30,7 +30,7 @@ In rough dependency order.
    - Failure cards with a one-click fix: rejected API key, revoked MCP OAuth, a skill changed on disk, a newer image.
 2. **One wakeup primitive.** Replace cron jobs and the per-session heartbeat with a single `wakeup` carrying a reason and a source. Check cheap static conditions before spending a model call: still enabled, inside quiet hours, anything pending.
 3. **First-run flow.** Name, timezone and provider in three fields, one-click connectors, routine templates.
-4. **Git-backed memory.** Memory is one flat markdown file (`app/src/memory/memory.ts`) injected in full every turn. Missing: a repo where each agent edit is a commit, a `pinned/` directory that stays in the prompt, and retrieval for the rest.
+4. **Git-backed memory.** Memory is a list of entries (`app/src/memory/memory.ts`) all injected every turn. Missing: a repo where each agent edit is a commit, a `pinned/` directory that stays in the prompt, and retrieval for the rest.
 5. **Reproducibility.** Write a `run.manifest` event at the start of each run: provider, model, effort, tool list with source and hash, relevant config, system prompt text, memory hash. A past run currently shows only the session's current settings.
 6. **Settings for file-only knobs.** Rotate the vault password and `EXEC_TOKEN` from Settings. Detect `CORTEX_TRUST_PROXY`, `CORTEX_COOKIE_SECURE` and `CORTEX_PUBLIC_URL` from the request. Make retention archive (keep a summary and manifest, drop bulk payloads) instead of deleting in `pruneSessionsOlderThan` (`app/src/sessions/lifecycle.ts`), and run it on a timer, not only at boot.
 7. **Hosted mini-apps.**

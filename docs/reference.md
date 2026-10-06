@@ -133,7 +133,7 @@ Read by the code but not meant for `.env`.
 | `CORTEX_CONFIG_OVERRIDE_PATH` | app | file location; Dockerfile.app sets it |
 | `CORTEX_CONFIG_PATH` | app | file location; Dockerfile.app sets it |
 | `CORTEX_DB_PATH` | app | file location; Dockerfile.app sets it |
-| `CORTEX_MEMORY_PATH` | app | file location; defaults to data/memory.md |
+| `CORTEX_MEMORY_PATH` | app | file location; defaults to data/memory.json |
 | `CORTEX_SECRETS_PATH` | app | file location; defaults to data/.secrets.json |
 | `CORTEX_SESSION_DATA_PATH` | app | directory location; Dockerfile.app sets it |
 | `CORTEX_SKILLS_ACTIVE_DIR` | app | directory location; Dockerfile.app sets it |
@@ -218,7 +218,9 @@ Scanned from `app/src/routes/*.ts` (importing the app would run migrations and s
 | PATCH | `/api/config` | yes | `app/src/routes/settings.ts` |
 | GET | `/api/sandbox/egress-denials` | yes | `app/src/routes/settings.ts` |
 | GET | `/api/memory` | yes | `app/src/routes/settings.ts` |
-| PUT | `/api/memory` | yes | `app/src/routes/settings.ts` |
+| POST | `/api/memory` | yes | `app/src/routes/settings.ts` |
+| PUT | `/api/memory/:id` | yes | `app/src/routes/settings.ts` |
+| DELETE | `/api/memory/:id` | yes | `app/src/routes/settings.ts` |
 | GET | `/api/system-prompt` | yes | `app/src/routes/settings.ts` |
 | GET | `/api/skills` | yes | `app/src/routes/skills.ts` |
 | GET | `/api/skills/:name/files` | yes | `app/src/routes/skills.ts` |

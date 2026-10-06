@@ -6,11 +6,11 @@ import { loadConfig, updateConfigOverride, deleteConfigOverrideKey } from "../co
 import { getRecentDenials } from "../sandbox/egressProxy.ts";
 import { restartSchedulerTick } from "../scheduler/tick.ts";
 import { restartHeartbeat } from "../scheduler/heartbeat.ts";
-import { readMemory, writeMemory } from "../memory/memory.ts";
+import { MEMORY_MAX_CHARS, addMemoryEntry, editMemoryEntry, readMemory, removeMemoryEntry } from "../memory/memory.ts";
 import { buildSystemPrompt } from "../run/systemPrompt.ts";
 import { jsonBody } from "./validate.ts";
 
-const putMemorySchema = z.object({ content: z.string() });
+const memoryTextSchema = z.object({ text: z.string().trim().min(1) });
 
 const upsertProviderSchema = z.object({
   base_url: z.string().optional(),
@@ -132,11 +132,12 @@ export const settingsRoutes = new Hono()
   })
   // In-memory, newest first, capped at 50.
   .get("/sandbox/egress-denials", async (c) => c.json({ denials: getRecentDenials() }))
-  // The Memory file: the same content the model sees in its system prompt every turn.
-  .get("/memory", async (c) => c.json({ content: await readMemory() }))
-  .put("/memory", jsonBody(putMemorySchema), async (c) => {
-    await writeMemory(c.req.valid("json").content);
-    return c.json({ ok: true });
-  })
+  // Memory entries: what the model sees in its system prompt every turn. No size cap here; the cap is on the agent's own changes.
+  .get("/memory", async (c) => c.json({ entries: await readMemory(), agentLimit: MEMORY_MAX_CHARS }))
+  .post("/memory", jsonBody(memoryTextSchema), async (c) => c.json(await addMemoryEntry(c.req.valid("json").text)))
+  .put("/memory/:id", jsonBody(memoryTextSchema), async (c) =>
+    (await editMemoryEntry(c.req.param("id"), c.req.valid("json").text)) ? c.json({ ok: true }) : c.notFound()
+  )
+  .delete("/memory/:id", async (c) => ((await removeMemoryEntry(c.req.param("id"))) ? c.json({ ok: true }) : c.notFound()))
   // Preview for Settings. The placeholder id has no session, so the real-browser note reads "isolated".
   .get("/system-prompt", async (c) => c.json({ prompt: await buildSystemPrompt("settings-preview") }));
