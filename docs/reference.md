@@ -90,7 +90,7 @@ Device-flow OAuth for the built-in GitHub MCP server. client_id is public; point
 | Key | Default | Description |
 |---|---|---|
 | `retention_days` | `30` | Sessions and their events older than this are pruned at boot. Unset or 0 disables pruning. |
-| `cross_session` | `true` | false removes `search_chats` and the `session_files_*_other_session` tools from every run and stops mounting `shared/` into sandboxes; `shared/x` then resolves inside the session's own workspace. It does not cover Memory. |
+| `cross_session` | `true` | false removes `search_chats` and the `session_files_*_other_session` tools from every run and stops mounting `shared/` into sandboxes; `shared/x` then resolves inside the session's own workspace. A sandbox already running keeps its mount until it restarts. Files written to a private `shared/` while the setting was off are hidden by the shared folder once it is on again. It does not cover Memory. |
 
 ### `[sandbox]`
 

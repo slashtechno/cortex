@@ -117,6 +117,19 @@ test("with cross-session access off, a sandbox mounts only its own workspace", a
   ]);
 });
 
+test("a live sandbox keeps its shared/ mount when the setting changes, and path resolution follows it", async () => {
+  const { resolveInWorkspace, SHARED_PATH } = await import("../../src/sessionData/workspacePaths.ts");
+  await ensureSandbox("s-live");
+  await updateConfigOverride({ sessions: { cross_session: false } });
+  try {
+    expect(await resolveInWorkspace("s-live", "shared/x.txt")).toBe(`${SHARED_PATH}/x.txt`);
+    await destroySandbox("s-live");
+    expect(await resolveInWorkspace("s-live", "shared/x.txt")).not.toBe(`${SHARED_PATH}/x.txt`);
+  } finally {
+    await updateConfigOverride({ sessions: { cross_session: true } });
+  }
+});
+
 test("a scheduled run's sandbox mounts its job's workspace", async () => {
   const { createApprovedJob } = await import("../../src/scheduler/jobs.ts");
   const { makeSession } = await import("../helpers/fixtures.ts");

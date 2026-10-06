@@ -1,5 +1,5 @@
 // workspace_* tools act on the session's own workspace folder, mounted at /workspace in its sandbox,
-// plus `shared/`, the one folder every session sees. Invisible to the user. Read/list/write/delete run in `app`, confined
+// plus `shared/`, the one folder every session sees (an ordinary private folder when cross-session access is off). Invisible to the user. Read/list/write/delete run in `app`, confined
 // to that directory; workspace_exec runs in the sandbox container. User-visible per-session files
 // are session_files_* (sessionFiles.ts); render_artifact (artifacts.ts) writes no file.
 import { z } from "zod";
@@ -56,7 +56,7 @@ export const workspaceTools: ToolDef[] = [
     description:
       "Read a text file from the code execution sandbox (scratch space for workspace_exec — not visible to " +
       "the user; use session_files_read for persistent files). Args: path (string, relative to the workspace " +
-      "root; shared/... is the folder shared with every chat), offset (number, optional, 1-based first line), limit (number, optional, max lines). Large files " +
+      "root; shared/... is shared with other chats when cross-session access is on), offset (number, optional, 1-based first line), limit (number, optional, max lines). Large files " +
       "are cut to head+tail when read whole — pass offset/limit to read a specific slice.",
     inputSchema: readSchema,
     trust: "sandboxed",
@@ -98,8 +98,8 @@ export const workspaceTools: ToolDef[] = [
     description:
       "Write (creating or overwriting) a text file in the code execution sandbox — scratch space for " +
       "workspace_exec, not how you save something for the user (use session_files_write for that). The " +
-      "workspace is private to this chat; put a file under shared/ to hand it to other chats (any chat can " +
-      "read and overwrite shared/). Args: path (string), content (string).",
+      "workspace is private to this chat; with cross-session access on, a file under shared/ is handed to other chats (any chat can " +
+      "read and overwrite shared/); with it off, shared/ is private too. Args: path (string), content (string).",
     inputSchema: writeSchema,
     trust: "sandboxed",
     execute: async (args: unknown) => {
@@ -114,7 +114,7 @@ export const workspaceTools: ToolDef[] = [
     name: "workspace_delete",
     description:
       "Delete a file or directory (recursively) in the code execution sandbox (use session_files_delete for " +
-      "session files instead). Anything under shared/ is visible to every chat, so only delete paths there that " +
+      "session files instead). Anything under shared/ may be visible to other chats, so only delete paths there that " +
       "you created or were told to remove. Args: path (string).",
     inputSchema: deleteSchema,
     trust: "sandboxed",

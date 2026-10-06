@@ -32,13 +32,19 @@ export async function ensureWorkspace(sessionId: string): Promise<string> {
   return dir;
 }
 
+// Whether a live sandbox has `shared/` mounted, fixed when it started. Path resolution follows it, so the
+// tools and the shell agree on what `shared/` is until the sandbox is recreated.
+const sharedMounted = new Map<string, boolean>();
+export const recordSharedMount = (sessionId: string, mounted: boolean) => void sharedMounted.set(sessionId, mounted);
+export const forgetSharedMount = (sessionId: string) => void sharedMounted.delete(sessionId);
+
 // Paths are untrusted and the sandbox can plant symlinks here, so confinement follows real locations.
 // `/workspace/x`, `x` and `/x` are this session's `x`; `shared/...` (also `/shared/...`) is the shared folder,
-// or an ordinary folder of this workspace when cross-session access is off (the sandbox then has no shared mount).
+// or an ordinary folder of this workspace when the sandbox has no shared mount (cross-session access off when it started).
 export async function resolveInWorkspace(sessionId: string, path: string): Promise<string> {
   const dir = await ensureWorkspace(sessionId);
   const rel = posix.normalize(path.replace(/^\/workspace(?=\/|$)/, "").replace(/^\/+/, "") || ".");
   const [first, ...rest] = rel.split("/");
-  if (first === SHARED_DIR && (await crossSessionEnabled())) return confineToDir(SHARED_PATH, rest.join("/"), "the shared folder");
+  if (first === SHARED_DIR && (sharedMounted.get(sessionId) ?? (await crossSessionEnabled()))) return confineToDir(SHARED_PATH, rest.join("/"), "the shared folder");
   return confineToDir(dir, rel, "the workspace");
 }

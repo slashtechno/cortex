@@ -53,7 +53,7 @@ export function CrossSessionSection() {
   return (
     <FormSection
       title="Cross-session access"
-      description="Lets a session search the history of your other chats, read files from their session data, and use the shared folder. Applies from the next run. Memory is not affected."
+      description="Lets a session search the history of your other chats, read files from their session data, and use the shared folder. Search and file tools change on the next run; the shared folder changes when a session's sandbox next starts. Memory is not affected."
       error={error}
     >
       <label className="flex items-center gap-2 text-sm">

@@ -6,7 +6,15 @@ import { existsSync } from "node:fs";
 import { runProcess } from "../lib/proc.ts";
 import { isPinnedForTerminal } from "./terminalPin.ts";
 import { crossSessionEnabled } from "../config/load.ts";
-import { ensureWorkspace, SHARED_DIR, SHARED_PATH, workspaceDir, workspaceKey } from "../sessionData/workspacePaths.ts";
+import {
+  ensureWorkspace,
+  forgetSharedMount,
+  recordSharedMount,
+  SHARED_DIR,
+  SHARED_PATH,
+  workspaceDir,
+  workspaceKey,
+} from "../sessionData/workspacePaths.ts";
 
 export { pinForTerminal, scheduleTerminalRelease, releaseTerminalPinNow, isPinnedForTerminal } from "./terminalPin.ts";
 
@@ -127,6 +135,8 @@ async function startSandbox(sessionId: string): Promise<string> {
   // A just-stopped container (or one orphaned by a crash) can still hold the name; --rm removes it asynchronously.
   await deps.docker(["rm", "-f", name]);
   await ensureWorkspace(sessionId);
+  const withShared = await crossSessionEnabled();
+  recordSharedMount(sessionId, withShared);
   const result = await deps.docker([
     "run",
     "-d",
@@ -136,12 +146,13 @@ async function startSandbox(sessionId: string): Promise<string> {
     "--network",
     NETWORK,
     // Its own workspace plus, when cross-session access is on, the shared folder: what workspace_* tools see.
-    ...workspaceMounts(sessionId, await crossSessionEnabled()),
+    ...workspaceMounts(sessionId, withShared),
     "-e",
     `EXEC_TOKEN=${process.env.EXEC_TOKEN ?? ""}`,
     IMAGE,
   ]);
   if (result.code !== 0) {
+    forgetSharedMount(sessionId);
     const hint = /subpath/i.test(result.stderr) ? " (per-session workspaces need Docker Engine 26 or newer)" : "";
     throw new Error(`failed to start sandbox for session ${sessionId}: ${result.stderr}${hint}`);
   }
@@ -150,6 +161,7 @@ async function startSandbox(sessionId: string): Promise<string> {
     await deps.waitUntilReachable(name);
   } catch (err) {
     await deps.docker(["rm", "-f", name]).catch(() => {});
+    forgetSharedMount(sessionId);
     throw err;
   }
   active.set(sessionId, name);
@@ -182,6 +194,7 @@ export async function destroySandbox(sessionId: string): Promise<void> {
   const name = active.get(sessionId);
   if (!name) return;
   active.delete(sessionId);
+  forgetSharedMount(sessionId);
   await deps.docker(["stop", "-t", "5", name]);
 }
 
