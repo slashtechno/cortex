@@ -1,4 +1,4 @@
-import type { z } from "zod";
+import { z } from "zod";
 import type { Schema } from "ai";
 import type { ToolTrust } from "@cortex/shared";
 
@@ -27,3 +27,22 @@ export type PermissionCheck = (
     args: unknown;
   }
 ) => Promise<{ allowed: boolean; reason?: string }>;
+
+const FALLBACK_SCHEMA_CHARS = 150;
+const schemaCharsCache = new WeakMap<object, number>();
+
+// Size of the JSON Schema the model is sent for this tool, in characters. Flat fallback for a
+// schema that cannot be read synchronously.
+export function toolSchemaChars(schema: ToolDef["inputSchema"]): number {
+  const cached = schemaCharsCache.get(schema);
+  if (cached !== undefined) return cached;
+  let chars = FALLBACK_SCHEMA_CHARS;
+  try {
+    const json = "jsonSchema" in schema ? schema.jsonSchema : z.toJSONSchema(schema as z.ZodTypeAny);
+    if (typeof (json as { then?: unknown }).then !== "function") chars = JSON.stringify(json).length;
+  } catch {
+    // Keep the fallback.
+  }
+  schemaCharsCache.set(schema, chars);
+  return chars;
+}

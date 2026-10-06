@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { getOptionalSecret } from "../../../app/src/skills/getSecret.ts";
+import { getSecret } from "../../../app/src/skills/getSecret.ts";
 import { ImapClient } from "./imap.ts";
 import { renderElements, wrapEmailTemplate, wrapPlainTextTemplate, type Element } from "./render.ts";
 import { buildMessage } from "./message.ts";
@@ -8,10 +8,9 @@ export { imapQuote, ImapClient } from "./imap.ts";
 export { renderElements, wrapEmailTemplate, wrapPlainTextTemplate } from "./render.ts";
 export { buildMessage, sanitizeHeaderValue, encodeHeaderText } from "./message.ts";
 
+// IMAP_HOST and IMAP_PORT are optional: unset means Gmail (imap.gmail.com:993).
 export const REQUIRES = {
-  secrets: ["IMAP_USER", "IMAP_PASS"],
-  // Unset means Gmail (imap.gmail.com:993).
-  optionalSecrets: ["IMAP_HOST", "IMAP_PORT"],
+  secrets: ["IMAP_USER", "IMAP_PASS", "IMAP_HOST", "IMAP_PORT"],
 };
 
 export const TOOLS = [
@@ -52,13 +51,13 @@ export const TOOLS = [
       markAsRead?: boolean;
     }) => {
       // Read as optional so a missing secret yields this message instead of getSecret's throw.
-      const user = await getOptionalSecret("IMAP_USER");
-      const pass = await getOptionalSecret("IMAP_PASS");
+      const user = await getSecret("IMAP_USER", { optional: true });
+      const pass = await getSecret("IMAP_PASS", { optional: true });
       if (!user || !pass) {
         return "Error: IMAP_USER and IMAP_PASS must be set in Vault (Gmail: enable IMAP + create an app password).";
       }
-      const host = (await getOptionalSecret("IMAP_HOST")) || "imap.gmail.com";
-      const portSecret = await getOptionalSecret("IMAP_PORT");
+      const host = (await getSecret("IMAP_HOST", { optional: true })) || "imap.gmail.com";
+      const portSecret = await getSecret("IMAP_PORT", { optional: true });
       const port = portSecret ? Number(portSecret) : 993;
       if (!Number.isInteger(port) || port < 1 || port > 65535) {
         return `Error: IMAP_PORT must be a valid port number, got ${JSON.stringify(portSecret)}.`;

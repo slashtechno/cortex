@@ -12,12 +12,10 @@ import { Input } from "./ui/input.tsx";
 export function SecretField({
   name,
   set,
-  optional,
   onSaved,
 }: {
   name: string;
   set: boolean;
-  optional?: boolean;
   onSaved: () => void;
 }) {
   const [editing, setEditing] = useState(false);
@@ -48,8 +46,7 @@ export function SecretField({
   return (
     <span className="inline-flex flex-wrap items-center gap-1.5">
       <code className="text-xs">{name}</code>
-      <Badge variant={set ? "success" : optional ? "default" : "warning"}>{set ? "set" : "not set"}</Badge>
-      {optional && <Badge variant="default">optional</Badge>}
+      <Badge variant={set ? "success" : "warning"}>{set ? "set" : "not set"}</Badge>
       {!editing && (
         <RowAction tone="muted" onClick={() => setEditing(true)}>
           {set ? "update value" : "set value"}

@@ -34,6 +34,10 @@ const BLOCKED = [
   "febf::1",
   "ff02::1",
   "2001:db8::1",
+  "fe80::1%eth0", // a zone id does not hide the range
+  "::ffff:10.0.0.1",
+  "64:ff9b::a9fe:a9fe", // NAT64 of the metadata address
+  "2002:c0a8:101::1", // 6to4 of 192.168.1.1
 ];
 
 const PUBLIC = [
@@ -48,6 +52,8 @@ const PUBLIC = [
   "223.255.255.255",
   "::ffff:8.8.8.8",
   "::ffff:808:808",
+  "64:ff9b::808:808", // NAT64 of a public address
+  "2002:808:808::1", // 6to4 of a public address
   "2606:4700:4700::1111",
   "2001:4860:4860::8888",
 ];
@@ -61,7 +67,7 @@ test("allows public addresses, including the edges of blocked ranges", () => {
 });
 
 test("fails closed on anything that is not an IP", () => {
-  for (const bad of ["", "not-an-ip", "1.2.3", "1.2.3.256", "::g", "1:2:3:4:5:6:7:8:9"]) {
+  for (const bad of ["", "not-an-ip", "1.2.3", "1.2.3.256", "::g", "1:2:3:4:5:6:7:8:9", "8.8.8.8%eth0", "0x7f.0.0.1", "2130706433"]) {
     expect(ipInBlockedRange(bad)).toBe(true);
   }
 });

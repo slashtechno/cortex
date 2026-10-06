@@ -40,15 +40,7 @@ ENV AGENT_BROWSER_EXECUTABLE_PATH=/usr/bin/chromium
 WORKDIR /repo/app
 
 # Paths fixed by this image's layout; docker-compose.yml overrides only what is host-specific.
-ENV CORTEX_DB_PATH=/repo/data/cortex.db \
-    CORTEX_AUTH_PATH=/repo/data/auth.json \
-    CORTEX_VAULT_PATH=/repo/data/vault.json.enc \
-    CORTEX_CONFIG_PATH=/repo/config.toml \
-    CORTEX_CONFIG_OVERRIDE_PATH=/repo/data/config.toml \
-    CORTEX_SKILLS_PROPOSED_DIR=/repo/data/skills-proposed \
-    CORTEX_SKILLS_ACTIVE_DIR=/repo/data/skills \
-    CORTEX_WORKSPACE_PATH=/repo/data/workspace \
-    CORTEX_SESSION_DATA_PATH=/repo/data/session-data
+ENV CORTEX_DATA_DIR=/repo/data
 
 # Trusts X-Forwarded-For, which is only safe behind the Caddy `web` service. Unset it when
 # exposing `app` directly, or clients can spoof their IP past the login rate limiter.

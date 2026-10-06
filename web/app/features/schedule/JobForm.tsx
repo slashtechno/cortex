@@ -22,6 +22,7 @@ export function JobForm({ job, onSaved, onCancel }: { job: Job | null; onSaved: 
   const [modelProvider, setModelProvider] = useState<string | null>(job?.provider ?? null);
   const [modelId, setModelId] = useState<string | null>(job?.model ?? null);
   const [reasoningEffort, setReasoningEffort] = useState<string | null>(job?.reasoningEffort ?? null);
+  const [tools, setTools] = useState(job?.allowedTools?.join(", ") ?? "");
   const [error, setError] = useState<string | null>(null);
   const providers = useProviders();
   const models = useModelsForProvider(modelProvider);
@@ -41,6 +42,8 @@ export function JobForm({ job, onSaved, onCancel }: { job: Job | null; onSaved: 
   async function submit() {
     if (!name.trim() || !goal.trim()) return;
     setError(null);
+    // Empty means every tool; names are separated by commas or spaces.
+    const allowedTools = tools.split(/[\s,]+/).filter(Boolean);
     // runOnce is creation-only: editing can't turn a recurring job into one that deletes itself.
     try {
       const res = job
@@ -53,6 +56,7 @@ export function JobForm({ job, onSaved, onCancel }: { job: Job | null; onSaved: 
               provider: pinModel ? modelProvider : null,
               model: pinModel ? modelId : null,
               reasoningEffort: pinModel ? reasoningEffort : null,
+              allowedTools: allowedTools.length > 0 ? allowedTools : null,
             },
           })
         : await api.jobs.$post({
@@ -61,6 +65,7 @@ export function JobForm({ job, onSaved, onCancel }: { job: Job | null; onSaved: 
               cron,
               goal,
               runOnce,
+              ...(allowedTools.length > 0 ? { allowedTools } : {}),
               ...(pinModel
                 ? {
                     provider: modelProvider ?? undefined,
@@ -92,6 +97,16 @@ export function JobForm({ job, onSaved, onCancel }: { job: Job | null; onSaved: 
         onChange={(e) => setGoal(e.target.value)}
         className="sm:col-span-2"
       />
+      <Input
+        placeholder="Allowed tools, optional"
+        value={tools}
+        onChange={(e) => setTools(e.target.value)}
+        className="sm:col-span-2"
+      />
+      <p className="text-xs text-muted-foreground sm:col-span-2">
+        Tool names separated by commas (e.g. web_search_exa, workspace_exec). Leave empty to allow every tool. Tools outside the list are unavailable to this
+        task's runs, including after an approval.
+      </p>
       {!job && (
         <label className="flex items-center gap-2 text-xs text-muted-foreground sm:col-span-2">
           <Checkbox checked={runOnce} onCheckedChange={(checked) => setRunOnce(checked === true)} />

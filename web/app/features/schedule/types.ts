@@ -11,4 +11,6 @@ export interface Job {
   provider: string | null;
   model: string | null;
   reasoningEffort: string | null;
+  consecutiveFailures: number;
+  allowedTools: string[] | null;
 }

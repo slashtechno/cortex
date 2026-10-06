@@ -14,8 +14,7 @@ import { useLifecycleActions } from "../features/shared/useLifecycleActions.ts";
 interface SkillEntry {
   name: string;
   status: string;
-  requiredSecrets: string[];
-  optionalSecrets: string[];
+  secrets: string[];
   proposedAt: string;
   approvedAt: string | null;
   integrityOk: boolean | null;
@@ -27,7 +26,7 @@ export default function Skills() {
   const { keys: vaultKeys, refresh: refreshVaultKeys } = useVaultKeys();
   const [openFiles, setOpenFiles] = useState<Record<string, string> | null>(null);
   const [openName, setOpenName] = useState<string | null>(null);
-  const [review, setReview] = useState<{ hosts: string[]; redFlags: { pattern: string; message: string }[] } | null>(
+  const [review, setReview] = useState<{ hosts: string[] } | null>(
     null
   );
   const [editing, setEditing] = useState(false);
@@ -160,7 +159,6 @@ export default function Skills() {
           repairable={openSkill?.status === "approved" && openSkill?.integrityOk === false}
           error={error}
           hosts={review?.hosts ?? []}
-          redFlags={review?.redFlags ?? []}
           onEdit={() => setEditing(true)}
           onSave={saveEdit}
           onCancel={() => {

@@ -12,6 +12,8 @@ export interface ProviderConfig {
   api_key_secret?: string;
   /** Absent means DEFAULT_PROVIDER_KIND. */
   kind?: ProviderKind;
+  /** Context window in tokens. Replaces the detected window as the history budget, and ollama-native also sends it as `num_ctx` on every request. */
+  context_length?: number;
 }
 
 export const MCP_AUTH_MODES = ["headers", "oauth", "github-device"] as const;
@@ -49,28 +51,18 @@ export interface CortexConfig {
   /** reasoning_effort "" means explicitly cleared: TOML has no null, and "" survives a rewrite. */
   model?: { provider?: string; name?: string; max_tokens?: number; reasoning_effort?: string; timeout_s?: number };
   classifier?: ClassifierConfig;
+  /** Where to send a notice when something needs you. Absent means no notices. */
+  notifications?: { url?: string; format?: "text" | "json" };
   auth?: { session_ttl_minutes?: number };
   /** Absent means the system prompt omits the identity section. */
   identity?: { name?: string; timezone?: string };
   /** CDP target for real-browser mode. */
   real_browser?: { cdp_host?: string; cdp_port?: number };
   agent?: {
-    loop_interval_seconds?: number;
-    max_tool_retries?: number;
-    max_model_retries?: number;
-    max_truncation_retries?: number;
-    /** Largest tool result (characters) replayed into model context. Default 24000. */
-    max_tool_result_chars?: number;
-    /** When history outgrows the context budget: "always" compacts, "automated" compacts only scheduled/heartbeat runs, "never" fails the run. Default "always". */
-    auto_compact?: "never" | "automated" | "always";
-    /** Fraction of the context window history may fill before compaction. Default 0.75. */
-    compact_at?: number;
-    /** Newest history (estimated tokens) a compaction keeps verbatim. Default 20000. */
-    compact_keep_recent_tokens?: number;
+    /** Whether over-budget history compacts and the run continues. false fails the run. An older config holds "always", "automated" or "never". Default true. */
+    auto_compact?: boolean | "never" | "automated" | "always";
     /** Whether a text-only stop asks the [classifier] model if the work looks unfinished and continues. Default "always". */
     auto_continue?: "never" | "chat" | "always";
-    /** Consecutive auto-continues before a text-only stop is final. Default 2. */
-    max_auto_continues?: number;
   };
   /** PORT/HOST env vars win when set. */
   web?: { host?: string; port?: number };

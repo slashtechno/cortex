@@ -9,7 +9,7 @@ const { getSession, setStatus } = await import("../../src/db/sessions.ts");
 const { appendEvent, getSnapshot } = await import("../../src/db/events.ts");
 const { db } = await import("../../src/db/client.ts");
 const { buildMessages } = await import("../../src/run/messages.ts");
-const { retryLaterIfTransientFailure } = await import("../../src/scheduler/tick.ts");
+const { recordJobOutcome } = await import("../../src/scheduler/tick.ts");
 const { createApprovedJob, getJob } = await import("../../src/scheduler/jobs.ts");
 
 test("detectResumeGap returns null for a healthy tick cadence", () => {
@@ -82,7 +82,7 @@ test("a recurring job behind a reconciled session gets the same same-day retry a
   backdateEvents(session.id, new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString());
 
   reconcileStaleRunningSessions(2 * 60 * 60 * 1000);
-  retryLaterIfTransientFailure(job, session.id);
+  recordJobOutcome(job, session.id);
 
   expect(new Date(getJob(job.id)!.nextRunAt!).getTime()).toBeLessThan(new Date(originalNextRunAt).getTime());
   expect(getJob(job.id)!.retryPending).toBe(true);

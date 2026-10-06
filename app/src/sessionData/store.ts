@@ -7,7 +7,7 @@ import { classify } from "../attachments/attachments.ts";
 import { dataPath } from "../config/paths.ts";
 import { confineToDir } from "../lib/confine.ts";
 
-const SESSION_DATA_PATH = dataPath("CORTEX_SESSION_DATA_PATH", "session-data");
+const SESSION_DATA_PATH = dataPath("session-data");
 
 export function sessionDir(sessionId: string): string {
   return resolve(SESSION_DATA_PATH, sessionId);
@@ -43,6 +43,9 @@ export async function writeSessionFile(
   const s = await stat(full);
   return { path, kind: classify(basename(path)), size: s.size, createdBy: "agent", updatedAt: new Date(s.mtimeMs).toISOString() };
 }
+
+// Where an uploaded PDF's extracted text is cached, next to the upload.
+export const pdfTextPath = (relPath: string) => `${relPath}.txt`;
 
 export async function deleteSessionFile(sessionId: string, path: string): Promise<void> {
   await rm(await confineInSessionDir(sessionId, path), { recursive: true, force: true });

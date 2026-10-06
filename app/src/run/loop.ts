@@ -1,26 +1,25 @@
 import { tool as aiTool, type LanguageModel, type ToolSet } from "ai";
 import type { RunTrigger } from "@cortex/shared";
-import { appendEvent, getSnapshot } from "../db/events.ts";
+import { appendEvent, getSnapshot, latestHumanInputSeq } from "../db/events.ts";
 import { setStatus } from "../db/sessions.ts";
 import { buildMessages } from "./messages.ts";
 import { HistoryExceedsContextError, estimateSystemPromptTokens } from "./tokenBudget.ts";
 import { buildSystemPrompt } from "./systemPrompt.ts";
 import { loadConfig } from "../config/load.ts";
-import { failRun, releaseSandbox } from "./failRun.ts";
+import { failRun, USER_STOPPED, releaseSandbox } from "./failRun.ts";
 import { buildReasoningProviderOptions, type ProviderKind } from "../models/registry.ts";
 import { compactSession } from "./compact.ts";
-import { judgeContinuation, shouldAutoContinue, CONTINUE_TEXT, DEFAULT_MAX_AUTO_CONTINUES } from "./continuation.ts";
+import { judgeContinuation, shouldAutoContinue, CONTINUE_TEXT, MAX_AUTO_CONTINUES } from "./continuation.ts";
 import { classifyNoToolCallEnd, classifyRetryable, isModelNotFoundError } from "./retryClassify.ts";
-import { executeToolCalls } from "./toolBatch.ts";
+import { MAX_TOOL_RETRIES, executeToolCalls } from "./toolBatch.ts";
 import { streamTurn } from "./turn.ts";
 import type { PermissionCheck, ToolDef } from "./toolDef.ts";
 
 const defaultPermissionCheck: PermissionCheck = async () => ({ allowed: true });
 
-// "always" auto-compacts every trigger. "automated" compacts only scheduled/heartbeat runs, since a
-// chat has a human present to act on a clear failure. "never" always fails clearly.
-export function shouldAutoCompact(autoCompact: "never" | "automated" | "always", trigger: RunTrigger): boolean {
-  return autoCompact === "always" || (autoCompact === "automated" && trigger !== "chat");
+// A boolean. A config from before it was one holds "always", "automated" or "never": "never" reads as off, the others as on.
+export function autoCompactEnabled(value: boolean | string | undefined): boolean {
+  return value !== false && value !== "never";
 }
 
 // The newest message a person (or routine) wrote, never a synthetic continue.
@@ -32,6 +31,13 @@ function latestUserText(sessionId: string): string {
   }
   return "";
 }
+
+// Consecutive tool-using turns allowed without human input.
+const MAX_STEPS = 100;
+// Retries of a model call that fails with a transient error, with SDK backoff.
+const MAX_MODEL_RETRIES = 6;
+// Retries of a turn that was cut off, ended in an invalid tool call, or was empty.
+const MAX_TRUNCATION_RETRIES = 2;
 
 // No `execute`: calls are intercepted and run in toolBatch.ts so permission gating can pause first.
 function toAiSdkTools(tools: ToolDef[]): ToolSet {
@@ -52,7 +58,7 @@ export interface RunLoopOptions {
   signal: AbortSignal;
   checkPermission?: PermissionCheck;
   reasoningEffort?: string;
-  // Why the run started; decides whether over-budget history auto-compacts (see [agent].auto_compact).
+  // Why the run started.
   trigger: RunTrigger;
 }
 
@@ -62,12 +68,8 @@ export async function runLoop(sessionId: string, opts: RunLoopOptions): Promise<
   const aiSdkTools = toAiSdkTools(opts.tools);
   const cfg = await loadConfig();
   const agentConfig = cfg.agent;
-  const maxToolRetries = agentConfig?.max_tool_retries ?? 3;
-  const maxModelRetries = agentConfig?.max_model_retries ?? 6;
-  const maxTruncationRetries = agentConfig?.max_truncation_retries ?? 2;
-  const autoCompact = agentConfig?.auto_compact ?? "always";
+  const autoCompact = autoCompactEnabled(agentConfig?.auto_compact);
   const autoContinue = agentConfig?.auto_continue ?? "always";
-  const maxAutoContinues = agentConfig?.max_auto_continues ?? DEFAULT_MAX_AUTO_CONTINUES;
   const idleTimeoutMs = (cfg.model?.timeout_s ?? 120) * 1000;
 
   // Retries of a truncated or invalid-call turn replay it with the partial text in context.
@@ -76,12 +78,15 @@ export async function runLoop(sessionId: string, opts: RunLoopOptions): Promise<
   let autoCompactAttempted = false;
   // Consecutive text-only stops the continuation judge turned into continues.
   let autoContinues = 0;
+  // Tool-using turns since a person last wrote or approved something.
+  let steps = 0;
+  let lastHumanSeq = latestHumanInputSeq(sessionId);
 
   // One guard around the whole loop: everything that can throw funnels through failRun.
   try {
     while (true) {
       if (opts.signal.aborted) {
-        failRun(sessionId, "User stopped");
+        failRun(sessionId, USER_STOPPED);
         return;
       }
 
@@ -97,7 +102,7 @@ export async function runLoop(sessionId: string, opts: RunLoopOptions): Promise<
       } catch (err) {
         if (!(err instanceof HistoryExceedsContextError)) throw err;
 
-        if (shouldAutoCompact(autoCompact, opts.trigger) && !autoCompactAttempted) {
+        if (autoCompact && !autoCompactAttempted) {
           autoCompactAttempted = true;
           try {
             const compacted = await compactSession(
@@ -129,24 +134,24 @@ export async function runLoop(sessionId: string, opts: RunLoopOptions): Promise<
         aiSdkTools,
         toolsByName,
         signal: opts.signal,
-        maxRetries: maxModelRetries,
+        maxRetries: MAX_MODEL_RETRIES,
         maxOutputTokens: cfg.model?.max_tokens,
         providerOptions: buildReasoningProviderOptions(opts.providerKind, opts.reasoningEffort),
         idleTimeoutMs,
       });
       if (turn === null) {
-        failRun(sessionId, "User stopped");
+        failRun(sessionId, USER_STOPPED);
         return;
       }
 
       if (turn.toolCalls.length === 0) {
         if (turn.invalidCalls > 0) {
           // The model saw the invalid-call errors; give it a bounded chance to call properly.
-          if (truncationRetries < maxTruncationRetries) {
+          if (truncationRetries < MAX_TRUNCATION_RETRIES) {
             truncationRetries++;
             console.warn(
               `Session ${sessionId}: model emitted ${turn.invalidCalls} invalid tool call(s) — ` +
-                `retrying turn (${truncationRetries}/${maxTruncationRetries})`
+                `retrying turn (${truncationRetries}/${MAX_TRUNCATION_RETRIES})`
             );
             continue;
           }
@@ -154,20 +159,34 @@ export async function runLoop(sessionId: string, opts: RunLoopOptions): Promise<
           return;
         }
 
+        // Nothing to show and no call: often a tool call the provider could not parse. Ending here would
+        // look like a clean finish with no answer.
+        if (!turn.text.trim()) {
+          if (truncationRetries < MAX_TRUNCATION_RETRIES) {
+            truncationRetries++;
+            console.warn(
+              `Session ${sessionId}: model returned neither text nor a tool call — retrying turn (${truncationRetries}/${MAX_TRUNCATION_RETRIES})`
+            );
+            continue;
+          }
+          failRun(sessionId, "Model returned an empty response", false);
+          return;
+        }
+
         const end = classifyNoToolCallEnd(turn.finishReason);
-        if (end.retry && truncationRetries < maxTruncationRetries) {
+        if (end.retry && truncationRetries < MAX_TRUNCATION_RETRIES) {
           truncationRetries++;
           console.warn(
             `Session ${sessionId}: turn ended with finishReason "${turn.finishReason ?? "none"}" and no ` +
-              `tool calls — retrying (${truncationRetries}/${maxTruncationRetries})`
+              `tool calls — retrying (${truncationRetries}/${MAX_TRUNCATION_RETRIES})`
           );
           continue;
         }
         if (end.finished) {
-          if (shouldAutoContinue(autoContinue, opts.trigger) && autoContinues < maxAutoContinues) {
+          if (shouldAutoContinue(autoContinue, opts.trigger) && autoContinues < MAX_AUTO_CONTINUES) {
             if (await judgeContinuation(latestUserText(sessionId), turn.text, opts.signal, sessionId)) {
               autoContinues++;
-              console.warn(`Session ${sessionId}: text-only stop judged unfinished — auto-continuing (${autoContinues}/${maxAutoContinues})`);
+              console.warn(`Session ${sessionId}: text-only stop judged unfinished — auto-continuing (${autoContinues}/${MAX_AUTO_CONTINUES})`);
               appendEvent(sessionId, { type: "user.message", text: CONTINUE_TEXT, source: "continuation" });
               continue;
             }
@@ -184,6 +203,15 @@ export async function runLoop(sessionId: string, opts: RunLoopOptions): Promise<
         );
         return;
       }
+      const humanSeq = latestHumanInputSeq(sessionId);
+      if (humanSeq !== lastHumanSeq) {
+        lastHumanSeq = humanSeq;
+        steps = 0;
+      }
+      if (++steps > MAX_STEPS) {
+        failRun(sessionId, `Stopped after ${MAX_STEPS} tool-using turns without new input. Resume or send a message to continue.`, false);
+        return;
+      }
       // A turn with real tool calls is healthy; reset the retry budgets.
       truncationRetries = 0;
       autoContinues = 0;
@@ -192,18 +220,18 @@ export async function runLoop(sessionId: string, opts: RunLoopOptions): Promise<
       const outcome = await executeToolCalls(sessionId, turn.toolCalls, {
         toolsByName,
         checkPermission,
-        maxToolRetries,
+        maxToolRetries: MAX_TOOL_RETRIES,
         signal: opts.signal,
       });
       if (outcome === "stopped") {
-        failRun(sessionId, "User stopped");
+        failRun(sessionId, USER_STOPPED);
         return;
       }
       if (outcome === "paused") return;
     }
   } catch (err) {
     if (opts.signal.aborted) {
-      failRun(sessionId, "User stopped");
+      failRun(sessionId, USER_STOPPED);
     } else if (isModelNotFoundError(err)) {
       // No automatic swap to a guessed successor model: the user pinned the default deliberately.
       failRun(

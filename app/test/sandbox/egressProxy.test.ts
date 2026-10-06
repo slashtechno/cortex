@@ -1,21 +1,17 @@
-// Real sockets: the proxy, a fake upstream, and a raw client. DNS and the classifier are spied.
+// Real sockets: the proxy, a fake upstream, and a raw client. DNS is spied; upstream.test is on the allowlist, blocked.test is not.
 import { afterAll, beforeAll, beforeEach, expect, spyOn, test } from "bun:test";
 import type { EventEmitter } from "node:events";
 import { connect, createServer, type Server, type Socket } from "node:net";
 import * as ssrfGuard from "../../src/net/ssrfGuard.ts";
-import * as tiers from "../../src/permissions/tiers.ts";
 import { forceConnectionClose } from "../../src/sandbox/proxyHttp.ts";
-import { startEgressProxy } from "../../src/sandbox/egressProxy.ts";
+import { getRecentDenials, startEgressProxy } from "../../src/sandbox/egressProxy.ts";
+
+const { updateConfigOverride, deleteConfigOverrideKey } = await import("../../src/config/load.ts");
 
 let resolveDelayMs = 0;
 const resolveSpy = spyOn(ssrfGuard, "resolvePublicAddress").mockImplementation(async (host: string) => {
   await new Promise((r) => setTimeout(r, resolveDelayMs));
-  return host === "upstream.test" ? { address: "127.0.0.1", family: 4 } : null;
-});
-const classified: { destination: string; payload: unknown }[] = [];
-const classifySpy = spyOn(tiers, "classifyEgress").mockImplementation(async (destination: string, payload: unknown) => {
-  classified.push({ destination, payload });
-  return { flagged: payload === "exfil", reason: "flagged by test" };
+  return host === "upstream.test" || host === "blocked.test" ? { address: "127.0.0.1", family: 4 } : null;
 });
 
 let proxy: Server;
@@ -26,6 +22,7 @@ let upstreamSockets: Socket[] = [];
 let upstreamData: Buffer[] = [];
 
 beforeAll(async () => {
+  await updateConfigOverride({ sandbox: { egress_allowlist: ["upstream.test"] } });
   upstream = createServer((sock) => {
     upstreamSockets.push(sock);
     sock.on("data", (chunk: Buffer) => {
@@ -44,22 +41,21 @@ beforeAll(async () => {
 
 beforeEach(() => {
   resolveDelayMs = 0;
-  classified.length = 0;
   upstreamData = [];
   for (const s of upstreamSockets) s.destroy();
   upstreamSockets = [];
 });
 
-afterAll(() => {
+afterAll(async () => {
   resolveSpy.mockRestore();
-  classifySpy.mockRestore();
+  await deleteConfigOverrideKey("sandbox", "egress_allowlist");
   proxy.close();
   upstream.close();
 });
 
-function post(path: string, body: string, extra = "") {
+function post(path: string, body: string, extra = "", host = "upstream.test") {
   return (
-    `POST http://upstream.test:${upstreamPort}${path} HTTP/1.1\r\nHost: upstream.test\r\n` +
+    `POST http://${host}:${upstreamPort}${path} HTTP/1.1\r\nHost: ${host}\r\n` +
     `Connection: keep-alive\r\nContent-Length: ${Buffer.byteLength(body)}\r\n${extra}\r\n${body}`
   );
 }
@@ -87,29 +83,16 @@ function exchange(raw: string[], waitMs = 300, finalMs = 300): Promise<string> {
 const upstreamText = () => Buffer.concat(upstreamData).toString("latin1");
 const requestCount = () => (upstreamText().match(/^POST /gm) ?? []).length;
 
-test("a second request on the same socket never reaches the upstream unclassified", async () => {
-  const reply = await exchange([post("/a", "hello"), post("/b", "exfil")]);
+test("an allowlisted request is relayed with Connection: close in place of the client's keep-alive", async () => {
+  const reply = await exchange([post("/a", "hello")]);
   expect(reply).toContain("200 OK");
-  expect(requestCount()).toBe(1);
-  expect(classified.map((c) => c.payload)).toEqual(["hello"]);
-  expect(upstreamText()).toContain("Connection: close");
-  expect(upstreamText()).not.toContain("keep-alive");
-});
-
-test("a pipelined second request in the same write is dropped", async () => {
-  await exchange([post("/a", "hello") + post("/b", "exfil")]);
-  expect(requestCount()).toBe(1);
-  expect(classified).toHaveLength(1);
-});
-
-test("a flagged body is blocked and never reaches the upstream", async () => {
-  const reply = await exchange([post("/a", "exfil")]);
-  expect(reply).toContain("403");
-  expect(upstreamData).toHaveLength(0);
+  const relayedHeader = upstreamText().split("\r\n\r\n")[0]!;
+  expect(relayedHeader).toContain("Connection: close");
+  expect(relayedHeader).not.toContain("keep-alive");
 });
 
 test("the full body is relayed, not a truncated copy", async () => {
-  const body = "x".repeat(60_000);
+  const body = "x".repeat(200_000);
   await exchange([post("/big", body)], 500);
   expect(upstreamText()).toContain(body);
 });
@@ -120,21 +103,13 @@ test("body bytes that arrive while the destination is still being resolved are n
   const head = post("/slow", body).slice(0, post("/slow", body).indexOf("\r\n\r\n") + 4);
   await exchange([head, body], 30, 600);
   expect(upstreamText()).toContain(body);
-  expect(classified.map((c) => c.payload)).toEqual([body]);
 });
 
-test("a body past the inspection limit is refused, not relayed", async () => {
-  const reply = await exchange([post("/huge", "y".repeat(70_000))], 500);
-  expect(reply).toContain("413");
+test("plain HTTP to a host that is not allowlisted is refused and never reaches the upstream", async () => {
+  const reply = await exchange([post("/a", "anything", "", "blocked.test")]);
+  expect(reply).toContain("403");
   expect(upstreamData).toHaveLength(0);
-});
-
-test("a chunked body to a non-allowlisted host is refused", async () => {
-  const reply = await exchange([
-    `POST http://upstream.test:${upstreamPort}/c HTTP/1.1\r\nHost: upstream.test\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nhello\r\n0\r\n\r\n`,
-  ]);
-  expect(reply).toContain("411");
-  expect(upstreamData).toHaveLength(0);
+  expect(getRecentDenials()[0]).toMatchObject({ host: "blocked.test", kind: "http", reason: "not on the sandbox egress allowlist" });
 });
 
 test("forceConnectionClose replaces Connection and Proxy-Connection headers", () => {

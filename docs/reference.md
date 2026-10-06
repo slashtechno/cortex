@@ -48,9 +48,16 @@ Device-flow OAuth for the built-in GitHub MCP server. client_id is public; point
 
 | Key | Default | Description |
 |---|---|---|
-| `provider` | `"ollama-cloud"` | Small, cheap model for auxiliary calls: judging egress tool calls, the auto-continue check, and session titles. `provider` is a [providers.<id>] key. |
+| `provider` | `"ollama-cloud"` | Small, cheap model for auxiliary calls: judging egress tool calls, the auto-continue check, and session titles. `provider` is a [providers.<id>] key. Set provider or name to "" to use [model] for these calls instead. A local model needs a longer timeout_s than a hosted one while it loads. |
 | `name` | `"gemma4:31b-cloud"` |  |
 | `timeout_s` | `20` |  |
+
+### `[notifications]`
+
+| Key | Default | Description |
+|---|---|---|
+| `url` | `""` | Where to POST a notice when something needs you: an approval waiting, or a scheduled task that failed for good or was deactivated after repeated failures. Empty means no notices. |
+| `format` | `"text"` | "text" posts the message as the body with Title and Click headers (ntfy); "json" posts {title, message, url}. The link back to the chat is included when CORTEX_PUBLIC_URL is set. |
 
 ### `[auth]`
 
@@ -62,16 +69,8 @@ Device-flow OAuth for the built-in GitHub MCP server. client_id is public; point
 
 | Key | Default | Description |
 |---|---|---|
-| `loop_interval_seconds` | `5` | Seconds between scheduler checks for due cron jobs and heartbeats. |
-| `auto_compact` | `"always"` | When history outgrows the model's context window: "always" compacts every run and continues, "automated" compacts only scheduled/heartbeat runs and stops chat runs to ask, "never" always stops. The manual Compact action works regardless. |
-| `compact_at` | `0.75` | Fraction of the context window history may fill before compaction. |
-| `compact_keep_recent_tokens` | `20000` | Newest history (estimated tokens) a compaction keeps verbatim after its summary. |
-| `max_tool_result_chars` | `24000` | Largest tool result (characters) kept in model context. A longer result is cut to head+tail and the full text is saved under the workspace's .tool-output/ directory. |
+| `auto_compact` | `true` | When history outgrows the model's context window, compact it and continue (true) or stop the run with an error (false). The manual Compact action works regardless. |
 | `auto_continue` | `"always"` | When a turn ends in text with no tool call, the [classifier] model judges whether the reply reads as unfinished and, if so, the run continues. "always", "chat" (chat runs only) or "never". A judge failure counts as finished. |
-| `max_auto_continues` | `2` | Consecutive auto-continue nudges before a text-only stop is final. |
-| `max_tool_retries` | `3` | Retries of a throwing tool call, with backoff. Validation errors are not retried. |
-| `max_model_retries` | `6` | Retries of a model call that fails with a transient error. |
-| `max_truncation_retries` | `2` | Retries of a turn that was cut off or ended in an invalid tool call. |
 
 ### `[web]`
 
@@ -121,17 +120,7 @@ Read by the code but not meant for `.env`.
 
 | Variable | Read by | Purpose |
 |---|---|---|
-| `CORTEX_AUTH_PATH` | app | file location; Dockerfile.app sets it |
-| `CORTEX_CONFIG_OVERRIDE_PATH` | app | file location; Dockerfile.app sets it |
-| `CORTEX_CONFIG_PATH` | app | file location; Dockerfile.app sets it |
-| `CORTEX_DB_PATH` | app | file location; Dockerfile.app sets it |
-| `CORTEX_MEMORY_PATH` | app | file location; defaults to data/memory.md |
-| `CORTEX_SECRETS_PATH` | app | file location; defaults to data/.secrets.json |
-| `CORTEX_SESSION_DATA_PATH` | app | directory location; Dockerfile.app sets it |
-| `CORTEX_SKILLS_ACTIVE_DIR` | app | directory location; Dockerfile.app sets it |
-| `CORTEX_SKILLS_PROPOSED_DIR` | app | directory location; Dockerfile.app sets it |
-| `CORTEX_VAULT_PATH` | app | file location; Dockerfile.app sets it |
-| `CORTEX_WORKSPACE_PATH` | app | directory location; Dockerfile.app sets it |
+| `CORTEX_DATA_DIR` | app | directory location; Dockerfile.app sets it. Default data/ beside the repo. Must sit directly under the repo root: skills import app/src by a relative path |
 | `EXEC_TERMINAL_IDLE_MS` | exec | sandbox tuning in exec; default 90000 |
 | `EXEC_URL_TEST_OVERRIDE` | app | test-only: points the exec client at a local server |
 | `HOSTNAME` | app | set by Docker; app reads it to find its own container |
@@ -198,6 +187,7 @@ Scanned from `app/src/routes/*.ts` (importing the app would run migrations and s
 | POST | `/api/sessions/:id/processes/:processId/kill` | yes | `app/src/routes/sessionFiles.ts` |
 | POST | `/api/sessions/:id/messages` | yes | `app/src/routes/sessionRuns.ts` |
 | POST | `/api/sessions/:id/messages/:seq/retry` | yes | `app/src/routes/sessionRuns.ts` |
+| POST | `/api/sessions/:id/resume` | yes | `app/src/routes/sessionRuns.ts` |
 | POST | `/api/sessions/:id/stop` | yes | `app/src/routes/sessionRuns.ts` |
 | POST | `/api/sessions/:id/compact` | yes | `app/src/routes/sessionRuns.ts` |
 | POST | `/api/sessions/:id/approvals/:callId` | yes | `app/src/routes/sessionRuns.ts` |
@@ -209,7 +199,9 @@ Scanned from `app/src/routes/*.ts` (importing the app would run migrations and s
 | PATCH | `/api/config` | yes | `app/src/routes/settings.ts` |
 | GET | `/api/sandbox/egress-denials` | yes | `app/src/routes/settings.ts` |
 | GET | `/api/memory` | yes | `app/src/routes/settings.ts` |
-| PUT | `/api/memory` | yes | `app/src/routes/settings.ts` |
+| POST | `/api/memory` | yes | `app/src/routes/settings.ts` |
+| PUT | `/api/memory/:id` | yes | `app/src/routes/settings.ts` |
+| DELETE | `/api/memory/:id` | yes | `app/src/routes/settings.ts` |
 | GET | `/api/system-prompt` | yes | `app/src/routes/settings.ts` |
 | GET | `/api/skills` | yes | `app/src/routes/skills.ts` |
 | GET | `/api/skills/:name/files` | yes | `app/src/routes/skills.ts` |

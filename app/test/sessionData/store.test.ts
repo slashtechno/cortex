@@ -14,8 +14,8 @@ const {
   importFromWorkspace,
 } = await import("../../src/sessionData/store.ts");
 
-const SESSION_DATA_PATH = process.env.CORTEX_SESSION_DATA_PATH!;
-const WORKSPACE_PATH = process.env.CORTEX_WORKSPACE_PATH!;
+const SESSION_DATA_PATH = join(process.env.CORTEX_DATA_DIR!, "session-data");
+const WORKSPACE_PATH = join(process.env.CORTEX_DATA_DIR!, "workspace");
 
 afterAll(async () => {
   for (const id of ["session-crud", "session-createdby", "session-a", "session-b", "session-export", "session-import", "session-escape"]) {

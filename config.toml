@@ -32,40 +32,31 @@ cdp_port = 9222
 
 [classifier]
 # Small, cheap model for auxiliary calls: judging egress tool calls, the auto-continue check, and
-# session titles. `provider` is a [providers.<id>] key.
+# session titles. `provider` is a [providers.<id>] key. Set provider or name to "" to use [model]
+# for these calls instead. A local model needs a longer timeout_s than a hosted one while it loads.
 provider = "ollama-cloud"
 name = "gemma4:31b-cloud"
 timeout_s = 20
+
+[notifications]
+# Where to POST a notice when something needs you: an approval waiting, or a scheduled task that failed
+# for good or was deactivated after repeated failures. Empty means no notices.
+url = ""
+# "text" posts the message as the body with Title and Click headers (ntfy); "json" posts {title, message, url}.
+# The link back to the chat is included when CORTEX_PUBLIC_URL is set.
+format = "text"
 
 [auth]
 session_ttl_minutes = 43200 # 30 days
 
 [agent]
-# Seconds between scheduler checks for due cron jobs and heartbeats.
-loop_interval_seconds = 5
-# When history outgrows the model's context window: "always" compacts every run and continues,
-# "automated" compacts only scheduled/heartbeat runs and stops chat runs to ask, "never" always
-# stops. The manual Compact action works regardless.
-auto_compact = "always"
-# Fraction of the context window history may fill before compaction.
-compact_at = 0.75
-# Newest history (estimated tokens) a compaction keeps verbatim after its summary.
-compact_keep_recent_tokens = 20000
-# Largest tool result (characters) kept in model context. A longer result is cut to head+tail and
-# the full text is saved under the workspace's .tool-output/ directory.
-max_tool_result_chars = 24000
+# When history outgrows the model's context window, compact it and continue (true) or stop the run
+# with an error (false). The manual Compact action works regardless.
+auto_compact = true
 # When a turn ends in text with no tool call, the [classifier] model judges whether the reply reads
 # as unfinished and, if so, the run continues. "always", "chat" (chat runs only) or "never".
 # A judge failure counts as finished.
 auto_continue = "always"
-# Consecutive auto-continue nudges before a text-only stop is final.
-max_auto_continues = 2
-# Retries of a throwing tool call, with backoff. Validation errors are not retried.
-max_tool_retries = 3
-# Retries of a model call that fails with a transient error.
-max_model_retries = 6
-# Retries of a turn that was cut off or ended in an invalid tool call.
-max_truncation_retries = 2
 
 [web]
 # Bind address and port; the PORT and HOST env vars win. Under the shipped docker-compose.yml,

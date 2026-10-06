@@ -74,3 +74,20 @@ test("a transient failure isn't cached as permanent: a later successful probe re
   stubOllama({ ps: { models: [{ model: "test-model:latest", context_length: 16384 }] } });
   expect((await getModelCapabilities(PROVIDER_ID, "test-model:latest")).contextLength).toBe(16384);
 });
+
+test("a provider's context_length replaces detection and skips the Ollama probe", async () => {
+  let probed = false;
+  stub([
+    ["models.dev", () => ok({})],
+    [/\/(ps|show)$/, () => ((probed = true), ok({ models: [], model_info: { "x.context_length": 262144 } }))],
+  ]);
+  await updateConfigOverride({ providers: { [PROVIDER_ID]: { base_url: BASE, kind: "ollama-native", context_length: 16384 } } });
+  expect((await getModelCapabilities(PROVIDER_ID, "any-model")).contextLength).toBe(16384);
+  expect(probed).toBe(false);
+});
+
+test("a context_length on a provider with no detection (openai-compatible) still sets the window", async () => {
+  stub([["models.dev", () => ok({})]]);
+  await updateConfigOverride({ providers: { [PROVIDER_ID]: { base_url: "http://llama.test/v1", context_length: 8192 } } });
+  expect((await getModelCapabilities(PROVIDER_ID, "local-gguf")).contextLength).toBe(8192);
+});

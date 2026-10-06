@@ -134,7 +134,7 @@ test("a connection dropped mid-session rejects pending commands immediately", as
 });
 
 test("a missing IMAP secret returns the friendly error instead of throwing", async () => {
-  const ctx = { name: "deliver_email_to_self", requiredSecrets: ["IMAP_USER", "IMAP_PASS"], optionalSecrets: ["IMAP_HOST", "IMAP_PORT"] };
+  const ctx = { name: "deliver_email_to_self", secrets: ["IMAP_USER", "IMAP_PASS", "IMAP_HOST", "IMAP_PORT"] };
   // The shared test vault may hold these from another file; clear them (and restore) so no IMAP connection is attempted.
   const saved = { IMAP_USER: await getVaultSecret("IMAP_USER"), IMAP_PASS: await getVaultSecret("IMAP_PASS") };
   await Promise.all([deleteVaultSecret("IMAP_USER"), deleteVaultSecret("IMAP_PASS")]);

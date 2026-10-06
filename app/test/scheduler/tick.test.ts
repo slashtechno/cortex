@@ -13,7 +13,7 @@ await mockSrcModule(
 useConfigOverride("agent", { auto_continue: "never" });
 
 const { proposeJob, createApprovedJob, listDueJobs, getJob, markRun } = await import("../../src/scheduler/jobs.ts");
-const { runDueJobs, triggerJob, retryLaterIfTransientFailure } = await import("../../src/scheduler/tick.ts");
+const { runDueJobs, triggerJob, recordJobOutcome } = await import("../../src/scheduler/tick.ts");
 const { listSessions, getSession, setStatus } = await import("../../src/db/sessions.ts");
 const { appendEvent } = await import("../../src/db/events.ts");
 const { db } = await import("../../src/db/client.ts");
@@ -65,7 +65,7 @@ test("a run_once job deletes itself instead of advancing next_run_at", async () 
   await waitForStatus(sessionId, ["FINISHED"]);
 });
 
-test("retryLaterIfTransientFailure reschedules a recurring job sooner only on a retryable ERROR", () => {
+test("recordJobOutcome reschedules a recurring job sooner only on a retryable ERROR", () => {
   const job = trackJob(createApprovedJob({ name: "transient-failure-job", cron: "0 8 * * *", goal: "goal" }));
   const originalNextRunAt = getJob(job.id)!.nextRunAt!;
 
@@ -73,7 +73,7 @@ test("retryLaterIfTransientFailure reschedules a recurring job sooner only on a 
   setStatus(s.id, "ERROR");
   appendEvent(s.id, { type: "error", message: "network blip", retryable: true });
 
-  retryLaterIfTransientFailure(job, s.id);
+  recordJobOutcome(job, s.id);
   expect(new Date(getJob(job.id)!.nextRunAt!).getTime()).toBeLessThan(new Date(originalNextRunAt).getTime());
   expect(getJob(job.id)!.retryPending).toBe(true);
 
@@ -81,7 +81,7 @@ test("retryLaterIfTransientFailure reschedules a recurring job sooner only on a 
   expect(getJob(job.id)!.retryPending).toBe(false); // the retry attempt (this run) consumed the flag
 });
 
-test("retryLaterIfTransientFailure leaves next_run_at untouched for a non-retryable ERROR", () => {
+test("recordJobOutcome leaves next_run_at untouched for a non-retryable ERROR", () => {
   const job = trackJob(createApprovedJob({ name: "non-retryable-failure-job", cron: "0 8 * * *", goal: "goal" }));
   const originalNextRunAt = getJob(job.id)!.nextRunAt!;
 
@@ -89,16 +89,16 @@ test("retryLaterIfTransientFailure leaves next_run_at untouched for a non-retrya
   setStatus(s.id, "ERROR");
   appendEvent(s.id, { type: "error", message: "bad prompt", retryable: false });
 
-  retryLaterIfTransientFailure(job, s.id);
+  recordJobOutcome(job, s.id);
   expect(getJob(job.id)!.nextRunAt).toBe(originalNextRunAt);
 });
 
-test("retryLaterIfTransientFailure never touches a one-shot job — it already deleted itself", () => {
+test("recordJobOutcome never touches a one-shot job — it already deleted itself", () => {
   const job = trackJob(createApprovedJob({ name: "one-shot-job", cron: "0 8 * * *", goal: "goal", runOnce: true }));
 
   const s = makeSession();
   setStatus(s.id, "ERROR");
   appendEvent(s.id, { type: "error", message: "network blip", retryable: true });
 
-  expect(() => retryLaterIfTransientFailure(job, s.id)).not.toThrow();
+  expect(() => recordJobOutcome(job, s.id)).not.toThrow();
 });

@@ -112,6 +112,7 @@ export async function buildMessages(
     messages.push({ role: "user", content: `[Earlier conversation summary]\n\n${compactedSummary}` });
   }
   const toolNameByCallId = new Map<string, string>();
+  const resultCallIds = new Set<string>();
   const vision = await supportsVision(providerId, modelId);
 
   // A steering user.message can land between a tool.call and its tool.result; replayed verbatim
@@ -144,6 +145,9 @@ export async function buildMessages(
         });
         break;
       case "tool.result":
+        // First result wins: recovery closes an interrupted call, and a still-live tool may report late.
+        if (resultCallIds.has(p.callId)) break;
+        resultCallIds.add(p.callId);
         messages.push({
           role: "tool",
           content: [

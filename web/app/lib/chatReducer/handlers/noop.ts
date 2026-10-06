@@ -10,3 +10,6 @@ export const sessionStatusChanged: EventHandler<"session.status_changed"> = () =
 
 // Fires on every secret read, so a bubble would clutter any run using a secret-backed skill. The Vault page lists usage.
 export const secretUsed: EventHandler<"secret.used"> = () => {};
+
+// useSessionEvents already dropped the discarded events when this arrived, so there is nothing left to render.
+export const historyTruncated: EventHandler<"history.truncated"> = () => {};

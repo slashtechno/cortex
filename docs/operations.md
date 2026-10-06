@@ -17,6 +17,8 @@ Config options and environment variables are listed, with defaults, in [referenc
 
 `config.toml` at the repo root holds the defaults. `data/config.toml` holds runtime overrides and is merged over it one level deep, per section. Settings writes to the override file. Config changes apply immediately without a restart. Editing `.env` needs a restart ([below](#apply-changes)).
 
+Real browser mode attaches to a Chromium-based browser on the host over its remote-debugging port. Fully quit the browser, then relaunch it with `--remote-debugging-port=9222` (macOS: `open -a "Google Chrome" --args --remote-debugging-port=9222`; Linux: `google-chrome --remote-debugging-port=9222`; Windows: append the flag to the shortcut's Target). Firefox and Safari are not supported. Then turn on "real browser" in the chat's Automation controls.
+
 Some sections have no shipped default and appear only in `data/config.toml`: `[identity]`, `[real_browser].cdp_host` and `[mcp_servers.*]`.
 
 The LLM API key is not configured here. Add it on the Vault page as `LLM_API_KEY`, or under the secret name a provider names in `api_key_secret`.
@@ -42,9 +44,9 @@ If `CORTEX_VAULT_PASSWORD` is unset, `app` generates one into `data/.secrets.jso
 ## Timeouts and retries
 
 - `[model].timeout_s` is an idle timeout. A model call fails when the provider sends no data for that long. A call that keeps streaming is never cut off, however long it runs.
-- `[classifier].timeout_s` bounds the whole call to the classifier model, which also writes session titles and judges auto-continue. A classifier failure denies the egress call it was checking.
-- `[agent].max_model_retries` retries a model call that fails with a transient error, including a dropped connection. `max_tool_retries` retries a throwing tool call. `max_truncation_retries` retries a cut-off turn.
-- A scheduled job whose run fails with a retryable error, such as a stalled stream or a network failure after the model retries ran out, is retried once, 30 minutes later.
+- `[classifier].timeout_s` bounds the whole call to the classifier model, which also writes session titles and judges auto-continue. A classifier failure denies the egress call it was checking. A model that has to load first needs a longer timeout than a hosted one. Set `provider` or `name` to `""` to use `[model]` for these calls.
+- A model call that fails with a transient error, including a dropped connection, is retried up to 6 times. A throwing tool call is retried up to 3 times. A cut-off, invalid or empty turn is retried up to 2 times. A run that makes 100 tool-using turns without a new message or approval from you stops with an error. These limits are fixed in code.
+- A scheduled job whose run fails with a retryable error, such as a stalled stream or a network failure after the model retries ran out, is retried 5, 15, then 30 minutes later, and again every 30 minutes while it keeps failing. A task that fails 10 runs in a row is deactivated.
 - A scheduler or heartbeat tick that arrives long after it was due, as when the machine slept, reconciles runs left in `RUNNING`.
 - Finished sessions older than `[sessions].retention_days` are deleted when `app` boots. A long-running instance does not prune until its next restart.
 
@@ -60,7 +62,7 @@ The mechanism is in [architecture.md](./architecture.md).
 | Compaction, Auto-continue | What happens when history fills the context window, and whether an unfinished-looking stop continues |
 | Runtime | Session length, retention, model timeout, retry counts and the scheduler interval |
 | Identity | The user's name and timezone, shown to the agent. Unset omits it from the prompt. |
-| Memory | A markdown file the agent reads every turn and edits with `update_memory` |
+| Memory | A list of short entries, each with an id (`memory.json`), all shown to the agent every turn. It changes them with `update_memory` (add, edit or remove an entry), up to 3,000 characters of entries. The Settings page edits entries without that limit |
 | System prompt | Read-only view of what each run sends as the system message, with a token estimate |
 | Sandbox | The hosts a session's shell may reach, and recently denied destinations |
 | Password, Two-factor authentication | Login |
@@ -102,7 +104,7 @@ State is in `./data` (a bind mount) and the `cortex_ts_workspace` Docker volume.
 | `auth.json` | Password hash, TOTP secret, recovery code hashes |
 | `cortex.db` | Sessions, events, jobs, skill metadata, login sessions |
 | `config.toml` | Runtime config overrides |
-| `memory.md` | Memory |
+| `memory.json` | Memory entries. A `memory.md` from an earlier version is converted to one entry per line on first read and kept as `memory.md.migrated` |
 | `vault.json.enc` | Encrypted secrets |
 | `.secrets.json` | Generated vault password and `EXEC_TOKEN`. Losing it while `vault.json.enc` survives orphans every secret. |
 | `skills/`, `skills-proposed/` | Approved and pending skill source |

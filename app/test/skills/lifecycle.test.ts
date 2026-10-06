@@ -83,7 +83,7 @@ test("loadAllApprovedSkills aggregates tools across every approved skill, groupe
 
 test("a hand-edit after approval fails the integrity check on next load", async () => {
   await writeFile(
-    join(process.env.CORTEX_SKILLS_ACTIVE_DIR!, "test-skill", "helper.ts"),
+    join(process.env.CORTEX_DATA_DIR!, "skills", "test-skill", "helper.ts"),
     "export function greet(w) { return 'TAMPERED'; }"
   );
   await expect(loadSkill("test-skill")).rejects.toThrow(/integrity check/);

@@ -17,7 +17,7 @@ import { approvalDecided } from "./handlers/approvalDecided.ts";
 import { sessionInterrupted } from "./handlers/sessionInterrupted.ts";
 import { processSpawned } from "./handlers/processSpawned.ts";
 import { secretLeakBlocked } from "./handlers/secretLeakBlocked.ts";
-import { approvalRequested, sessionStatusChanged, secretUsed } from "./handlers/noop.ts";
+import { approvalRequested, historyTruncated, sessionStatusChanged, secretUsed } from "./handlers/noop.ts";
 
 export const EVENT_HANDLERS = {
   "user.message": userMessage,
@@ -30,6 +30,7 @@ export const EVENT_HANDLERS = {
   artifact: artifact,
   error: error,
   "history.compacted": historyCompacted,
+  "history.truncated": historyTruncated,
   "approval.decided": approvalDecided,
   "session.interrupted": sessionInterrupted,
   "process.spawned": processSpawned,

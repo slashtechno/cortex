@@ -42,11 +42,13 @@ export function TextField({
   label,
   value,
   placeholder,
+  className = "max-w-56",
   onSave,
 }: {
   label: string;
   value: string | undefined;
   placeholder?: string;
+  className?: string;
   onSave: (v: string) => void;
 }) {
   const [draft, setDraft] = useState(value ?? "");
@@ -54,7 +56,7 @@ export function TextField({
   return (
     <Field label={label}>
       <Input
-        className="max-w-56"
+        className={className}
         value={draft}
         placeholder={placeholder}
         onChange={(e) => setDraft(e.target.value)}

@@ -9,10 +9,9 @@ import { ACTIVE_DIR } from "./paths.ts";
 
 export interface SkillModule {
   TOOLS: ToolDef[];
-  // secrets: the skill can't function without these — getSecret() throws if unset.
-  // optionalSecrets: the skill should degrade gracefully without these — read via getOptionalSecret().
+  // secrets: every vault secret the skill reads. getSecret(key) throws if one is unset; getSecret(key, { optional: true }) returns undefined.
   // hosts: the author's claim about which hosts the code talks to; shown on the review card, not enforced.
-  REQUIRES?: { secrets?: string[]; optionalSecrets?: string[]; hosts?: string[] };
+  REQUIRES?: { secrets?: string[]; hosts?: string[] };
 }
 
 // Bun caches imports by URL. `cacheKey` (the approved dir_hash) makes repeat loads of unchanged
@@ -28,8 +27,7 @@ interface SkillRow {
   name: string;
   status: string;
   dir_hash: string;
-  required_secrets: string;
-  optional_secrets: string;
+  secrets: string;
 }
 
 // Refuses a skill whose on-disk tree no longer matches the hash recorded at approval.
@@ -48,8 +46,7 @@ export async function loadSkill(name: string): Promise<ToolDef[]> {
     );
   }
 
-  const requiredSecrets: string[] = JSON.parse(row.required_secrets);
-  const optionalSecrets: string[] = JSON.parse(row.optional_secrets);
+  const secrets: string[] = JSON.parse(row.secrets);
   const mod = await importSkillModule(dir, row.dir_hash);
   const hasNotes = await readFile(join(dir, "SKILL.md"), "utf8").then(
     () => true,
@@ -64,7 +61,7 @@ export async function loadSkill(name: string): Promise<ToolDef[]> {
       ? `${tool.description} For usage notes on this skill, call read_skill_notes({ name: ${JSON.stringify(name)} }).`
       : tool.description,
     execute: (args: unknown) =>
-      skillContext.run({ name, requiredSecrets, optionalSecrets }, () => tool.execute(args)),
+      skillContext.run({ name, secrets }, () => tool.execute(args)),
   }));
 }
 

@@ -4,7 +4,7 @@ import { loadConfig } from "../config/load.ts";
 import { listMcpServers } from "../mcp/registry.ts";
 import { listProviders } from "../models/registry.ts";
 import { browserModeFor } from "../browser/mode.ts";
-import { readMemory } from "../memory/memory.ts";
+import { readMemory, renderMemory } from "../memory/memory.ts";
 
 export async function buildSystemPrompt(sessionId: string): Promise<string> {
   const [cfg, memory, mcpServers, providers] = await Promise.all([
@@ -49,11 +49,10 @@ export async function buildSystemPrompt(sessionId: string): Promise<string> {
     );
   }
 
-  const memoryContent = memory.trim();
   parts.push(
-    memoryContent
-      ? `You keep a persistent memory file across conversations. Its current contents:\n\n${memoryContent}\n\nUpdate it with the update_memory tool when something durable is worth carrying forward.`
-      : "You keep a persistent memory file across conversations, currently empty. Use the update_memory tool to save anything durable worth carrying forward."
+    memory.length
+      ? `You keep persistent memory across conversations, one entry per line with its id:\n\n${renderMemory(memory)}\n\nChange it with the update_memory tool (add, edit or remove an entry) when something durable is worth carrying forward.`
+      : "You keep persistent memory across conversations, currently empty. Use the update_memory tool to add anything durable worth carrying forward."
   );
 
   const services: string[] = [];

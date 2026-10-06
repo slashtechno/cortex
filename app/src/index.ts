@@ -79,10 +79,8 @@ try {
 // Tools are resolved per tick so a newly approved skill or MCP server reaches scheduled runs at once.
 if (cfg.schedule?.enabled !== false) {
   const getTools = async () => (await assembleTools()).tools;
-  const loopSeconds = cfg.agent?.loop_interval_seconds;
-  const intervalMs = loopSeconds ? loopSeconds * 1000 : undefined;
-  startSchedulerTick({ tools: getTools, checkPermission }, intervalMs);
-  startHeartbeat({ tools: getTools, checkPermission }, intervalMs);
+  startSchedulerTick({ tools: getTools, checkPermission });
+  startHeartbeat({ tools: getTools, checkPermission });
 }
 
 // Without clearing the intervals, a plain SIGTERM or Ctrl-C leaves them holding the process open.

@@ -52,27 +52,25 @@ Tool results become durable events. Return data, never secret values.
 
 ## Secrets
 
-Declare secrets in `REQUIRES` and read them at call time, never at module load. Skills run inside the `app` process, so the import path is relative to the repo root: `data/skills/<name>/index.ts` reaches `app/src` through `../../../`. A copy kept anywhere else will not resolve it.
+Declare secrets in `REQUIRES` and read them at call time, never at module load. Skills run inside the `app` process, so the import path is relative to the repo root: `data/skills/<name>/index.ts` reaches `app/src` through `../../../`. A copy kept anywhere else will not resolve it. For the same reason `CORTEX_DATA_DIR` must sit directly under the repo root.
 
 ```ts
-import { getSecret, getOptionalSecret } from "../../../app/src/skills/getSecret.ts";
+import { getSecret } from "../../../app/src/skills/getSecret.ts";
 
 export const REQUIRES = {
-  secrets: ["MY_API_KEY"],          // getSecret() throws if unset
-  optionalSecrets: ["MY_REGION"],   // getOptionalSecret() returns undefined if unset
-  hosts: ["api.example.com"],       // the author's claim, shown on the review card
+  secrets: ["MY_API_KEY", "MY_REGION"],  // every secret the skill reads
+  hosts: ["api.example.com"],            // the author's claim, shown on the review card
 };
 
 async function call() {
-  const key = await getSecret("MY_API_KEY");
-  const region = await getOptionalSecret("MY_REGION");
+  const key = await getSecret("MY_API_KEY"); // throws if unset
+  const region = await getSecret("MY_REGION", { optional: true }); // undefined if unset
 }
 ```
 
 - A name must be declared to be read. An undeclared name is denied even if it exists in the vault.
-- `getSecret()` on an optional name is denied. Use `getOptionalSecret()`.
-- A name cannot be in both lists, and cannot start with `mcp_oauth_state:` or `exec_env:`.
-- Neither function is callable by the model.
+- A name cannot start with `mcp_oauth_state:` or `exec_env:`. `REQUIRES.optionalSecrets` and `getOptionalSecret()` no longer exist; approval rejects a skill that declares the old list.
+- `getSecret()` is not callable by the model.
 - Every successful read adds a `secret.used` event, shown on the Vault page under that key.
 - Do not keep a secret in a variable that outlives the call, write it to a file, or return it. Stored events are scrubbed of vault values as a backstop, not as a design.
 
@@ -95,12 +93,11 @@ Use this when [trigger]. Explain what the tool descriptions do not.
 ## Lifecycle
 
 1. Propose: the agent writes files to `data/skills-proposed/<name>/`. The agent can only propose, never install.
-2. Review: `/skills` shows every file, the declared secrets and hosts, and static red flags.
+2. Review: `/skills` shows every file, and the declared secrets and hosts. Nothing in the review is enforced; the declared hosts are shown, not checked.
 3. Approve: the tree is re-hashed, the module is imported and validated, the secrets and hosts are recorded, and the tree moves to `data/skills/<name>/`. Reject deletes the proposal.
 4. Load: every load re-hashes the directory and compares it to the recorded hash. A mismatch, including a hand edit after approval, refuses to load the skill. `/skills` flags it, and the repair action re-approves the files on disk.
 5. Change: deactivate, edit, and reactivate approved skills from `/skills`. Edits are validated before they replace the live files, and reactivation re-checks the hash. Delete needs the skill deactivated first.
 
-Red flags are a text scan of the source, not a parser, and nothing is blocked by them. They list imports of `fs`, `net` and `child_process`, `Bun.spawn`, `Bun.$`, `Bun.file`, `Bun.write`, `process.env`, dynamic `import()`, `eval`, `new Function`, and literal URLs whose host is not in `REQUIRES.hosts`.
 
 ## Skills and MCP servers
 

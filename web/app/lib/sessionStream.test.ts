@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   defaultBackoffMs,
+  dropTruncated,
   insertSorted,
   parseSseFrame,
   readSseEvents,
@@ -43,6 +44,22 @@ describe("insertSorted", () => {
     const arr: SessionEvent[] = [];
     for (const seq of [1, 2, 5, 3, 4]) insertSorted(arr, event(seq));
     expect(arr.map((e) => e.seq)).toEqual([1, 2, 3, 4, 5]);
+  });
+});
+
+describe("dropTruncated", () => {
+  test("drops rows after afterSeq below the marker, keeps the rest, and frees their seqs for dedupe", () => {
+    const arr = [1, 2, 3, 4, 5].map(event);
+    const seen = new Set([1, 2, 3, 4, 5]);
+    dropTruncated(arr, seen, 2, 6);
+    expect(arr.map((e) => e.seq)).toEqual([1, 2]);
+    expect([...seen].sort()).toEqual([1, 2]);
+  });
+  test("leaves rows above the marker alone", () => {
+    const arr = [1, 2, 7].map(event);
+    const seen = new Set([1, 2, 7]);
+    dropTruncated(arr, seen, 1, 6);
+    expect(arr.map((e) => e.seq)).toEqual([1, 7]);
   });
 });
 
@@ -107,6 +124,65 @@ describe("startSessionStream reconnect", () => {
     expect(connected[0]).toBe(false);
     expect(connected).toContain(true);
     expect(urls.filter((u) => u.includes("/stream"))).toHaveLength(2);
+  });
+
+  test("a stream that goes silent is torn down and reconnected, resuming from the cursor", async () => {
+    const { events, handlers } = recorder();
+    const streamUrls: string[] = [];
+    const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes("/stream")) {
+        streamUrls.push(url);
+        // First connection delivers one event, then holds open and silent; the second delivers the next.
+        const body = streamUrls.length === 1 ? [frame(event(5))] : [frame(event(6))];
+        return new Response(bodyOf(body, true, init?.signal ?? undefined));
+      }
+      return new Response(JSON.stringify({ session: null, events: [] }));
+    }) as typeof fetch;
+
+    const stop = startSessionStream("s", handlers, { fetchImpl, baseUrl: "", backoffMs: () => 0, stallMs: 60 });
+    try {
+      await waitFor(() => events.includes(5) && events.includes(6), 3000);
+    } finally {
+      stop();
+    }
+    expect(streamUrls[0]).toContain("since=0");
+    expect(streamUrls[1]).toContain("since=5");
+  });
+
+  test("a keep-alive comment keeps a quiet stream open", async () => {
+    const { events, handlers } = recorder();
+    let streamCalls = 0;
+    let push: (chunk: string) => void = () => {};
+    const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).includes("/stream")) {
+        streamCalls++;
+        const enc2 = new TextEncoder();
+        return new Response(
+          new ReadableStream<Uint8Array>({
+            start(c) {
+              push = (chunk) => c.enqueue(enc2.encode(chunk));
+              init?.signal?.addEventListener("abort", () => c.error(new DOMException("aborted", "AbortError")));
+            },
+          })
+        );
+      }
+      return new Response(JSON.stringify({ session: null, events: [] }));
+    }) as typeof fetch;
+
+    const stop = startSessionStream("s", handlers, { fetchImpl, baseUrl: "", backoffMs: () => 0, stallMs: 120 });
+    try {
+      await waitFor(() => streamCalls === 1);
+      for (let i = 0; i < 4; i++) {
+        await new Promise((r) => setTimeout(r, 60));
+        push(": keep-alive\n\n");
+      }
+      push(frame(event(9)));
+      await waitFor(() => events.includes(9));
+    } finally {
+      stop();
+    }
+    expect(streamCalls).toBe(1);
   });
 
   test("a non-ok stream response is retried, not treated as connected", async () => {

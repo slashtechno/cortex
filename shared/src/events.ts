@@ -42,6 +42,8 @@ export const UserMessageEvent = base("user.message", {
   source: z.enum(["user", "heartbeat", "scheduled", "continuation"]).optional(),
   // How late a scheduled fire is against the job's nextRunAt (e.g. "7h 12m"); set only past a lateness threshold.
   lateBy: z.string().optional(),
+  // Client-generated id of the POST that created this message; a retry carrying it is acknowledged without a second event.
+  requestId: z.string().optional(),
 });
 
 // `ephemeral: true` tags streaming deltas, which are deleted once the turn's durable event lands.
@@ -151,6 +153,10 @@ export const HistoryCompactedEvent = base("history.compacted", {
   throughSeq: z.number(),
 });
 
+// Appended when an edit or retry discards events after `afterSeq`. It takes a seq above everything it
+// discarded, so a viewer still holding those rows receives it and drops them.
+export const HistoryTruncatedEvent = base("history.truncated", { afterSeq: z.number() });
+
 // Raised by appendEvent when it redacts a vault value from a payload; carries names only, never the value.
 export const SecretLeakBlockedEvent = base("secret.leak_blocked", { names: z.array(z.string()) });
 
@@ -173,6 +179,7 @@ export const EventPayload = z.discriminatedUnion("type", [
   ErrorEvent,
   ArtifactEvent,
   HistoryCompactedEvent,
+  HistoryTruncatedEvent,
   SecretLeakBlockedEvent,
   SecretUsedEvent,
 ]);

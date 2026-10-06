@@ -4,7 +4,7 @@ import { z } from "zod";
 import { listSkills } from "../skills/list.ts";
 import { readSkillFiles } from "../skills/readFiles.ts";
 import { editPendingSkill } from "../skills/propose.ts";
-import { extractDeclaredHosts, scanForRedFlags } from "../skills/staticRedFlags.ts";
+import { extractDeclaredHosts } from "../skills/declaredHosts.ts";
 import {
   approveSkill,
   deletePendingSkill,
@@ -34,8 +34,7 @@ export const skillsRoutes = new Hono()
       return c.notFound();
     }
   })
-  // Review-card data: declared hosts and static red flags, scanned over .ts/.tsx source only
-  // (example URLs in SKILL.md would make the scan noisy).
+  // Review-card data: the hosts the skill declares, read from its .ts/.tsx source only.
   .get("/skills/:name/review", statusQuery, async (c) => {
     try {
       const files = await readSkillFiles(c.req.param("name"), c.req.valid("query").status);
@@ -44,7 +43,7 @@ export const skillsRoutes = new Hono()
         .map(([, content]) => content)
         .join("\n");
       const hosts = extractDeclaredHosts(source);
-      return c.json({ hosts, redFlags: scanForRedFlags(source, hosts) });
+      return c.json({ hosts });
     } catch {
       return c.notFound();
     }

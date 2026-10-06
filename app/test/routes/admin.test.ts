@@ -68,14 +68,17 @@ test("providers: add, edit, delete via data/config.toml overrides", async () => 
   });
   expect(badUrlRes.status).toBe(400);
 
-  // Providers don't share a credential — omitting api_key_secret must 400,
-  // not silently fall back to some default key.
+  // A server that needs no key names none; the provider stores no secret and does not borrow another's.
   const noKeyRes = await authedFetch("/api/providers/admin-route-test-provider-3", {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ base_url: "https://example.test/v3" }),
   });
-  expect(noKeyRes.status).toBe(400);
+  expect(noKeyRes.status).toBe(200);
+  const keyless = (await noKeyRes.json()).providers.find((p: any) => p.id === "admin-route-test-provider-3");
+  expect(keyless.base_url).toBe("https://example.test/v3");
+  expect(keyless.api_key_secret).toBeUndefined();
+  await authedFetch("/api/providers/admin-route-test-provider-3", { method: "DELETE" });
 
   // The shipped default lives only in the base config.toml, not the
   // override — deleting it here should 404, not silently no-op.

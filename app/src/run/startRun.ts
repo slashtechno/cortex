@@ -1,4 +1,4 @@
-import { getSession, setStatus } from "../db/sessions.ts";
+import { getSession, getSessionAllowedTools, setStatus } from "../db/sessions.ts";
 import { resolveModel } from "../models/registry.ts";
 import { registerRun, unregisterRun, isRunning } from "./abort.ts";
 import { runLoop } from "./loop.ts";
@@ -33,13 +33,16 @@ export async function continueRun(sessionId: string, controller: AbortController
 
   try {
     if (session.status !== "RUNNING") setStatus(sessionId, "RUNNING");
+    // Every run and every resume after an approval comes through here, so a limited session never regains tools.
+    const allowed = getSessionAllowedTools(sessionId);
+    const tools = allowed ? deps.tools.filter((t) => allowed.includes(t.name)) : deps.tools;
     const { model, kind } = await resolveModel(session.provider, session.model, session.reasoningEffort ?? undefined);
     await runLoop(sessionId, {
       model,
       providerKind: kind,
       providerId: session.provider,
       modelId: session.model,
-      tools: deps.tools,
+      tools,
       signal: controller.signal,
       checkPermission: deps.checkPermission,
       reasoningEffort: session.reasoningEffort ?? undefined,

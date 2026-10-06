@@ -5,7 +5,7 @@ import { dataPath } from "./paths.ts";
 import { generateSecret } from "../auth/password.ts";
 import { readIfExists, writeAtomic } from "../lib/atomicFile.ts";
 
-const SECRETS_PATH = dataPath("CORTEX_SECRETS_PATH", ".secrets.json");
+const SECRETS_PATH = dataPath(".secrets.json");
 
 const GENERATED_KEYS = ["CORTEX_VAULT_PASSWORD", "EXEC_TOKEN"] as const;
 type GeneratedKey = (typeof GENERATED_KEYS)[number];

@@ -1,12 +1,12 @@
 // Decides whether a text-only stop really ended the work or the model stopped mid-task ("Two left."
 // is a progress note, not a finish). One [classifier] call over the last exchange only. Any failure
 // resolves to "finished": a run that stops early is recoverable; one that nudges itself forever is not.
-// The loop bounds consecutive continues (see [agent].max_auto_continues).
+// The loop bounds consecutive continues.
 import { z } from "zod";
 import type { RunTrigger } from "@cortex/shared";
 import { callAuxModelObject } from "../classifier/auxModel.ts";
 
-export const DEFAULT_MAX_AUTO_CONTINUES = 2;
+export const MAX_AUTO_CONTINUES = 2;
 export const CONTINUE_TEXT = "Continue.";
 
 export type AutoContinue = "never" | "chat" | "always";

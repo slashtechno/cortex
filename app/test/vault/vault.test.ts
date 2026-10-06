@@ -7,11 +7,11 @@ import { decrypt } from "../../src/vault/crypto.ts";
 // A private vault file, so the shared test vault stays untouched; the query string gives a fresh module instance.
 const dir = await mkdtemp(join(tmpdir(), "cortex-vault-test-"));
 const vaultPath = join(dir, "vault.json.enc");
-const sharedVaultPath = process.env.CORTEX_VAULT_PATH;
-process.env.CORTEX_VAULT_PATH = vaultPath;
+const sharedDataDir = process.env.CORTEX_DATA_DIR;
+process.env.CORTEX_DATA_DIR = dir;
 // @ts-expect-error query-string import creates a separate module instance
 const vault: typeof import("../../src/vault/vault.ts") = await import("../../src/vault/vault.ts?vault-test");
-process.env.CORTEX_VAULT_PATH = sharedVaultPath;
+process.env.CORTEX_DATA_DIR = sharedDataDir;
 
 afterAll(() => rm(dir, { recursive: true, force: true }));
 

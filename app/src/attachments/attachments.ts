@@ -8,7 +8,7 @@ import { dirname, extname, basename } from "node:path";
 import { randomUUID } from "node:crypto";
 import type { AttachmentKind, AttachmentMeta } from "@cortex/shared";
 import { extractPdfText } from "./pdf.ts";
-import { confineInSessionDir, sessionDir } from "../sessionData/store.ts";
+import { confineInSessionDir, pdfTextPath, sessionDir } from "../sessionData/store.ts";
 
 const UPLOADS_DIR = "uploads";
 
@@ -111,6 +111,32 @@ export type MessageContent =
       | { type: "image"; image: string; mediaType: string }
     >;
 
+// What the model sees of a text file or a PDF's extracted text: the first MAX_INLINE_CHARS, with a
+// notice naming where the rest is when it is cut.
+function inlinePreview(filename: string, text: string, fullPath: string): string {
+  if (!text.trim()) return `[Contents of ${filename}: no text could be extracted. A scanned PDF has none.]`;
+  if (text.length <= MAX_INLINE_CHARS) return `[Contents of ${filename}]\n${text}`;
+  return (
+    `[Contents of ${filename}: first ${MAX_INLINE_CHARS} of ${text.length} characters]\n${text.slice(0, MAX_INLINE_CHARS)}\n` +
+    `[Truncated. The full text is at ${fullPath} in the session's files; session_files_export copies it into the ` +
+    `sandbox so workspace_exec and workspace_read can read it in parts.]`
+  );
+}
+
+// A PDF's text is extracted once and kept next to the upload, so later turns read it instead of
+// starting a sandbox to run pdftotext again.
+async function readPdfText(sessionId: string, relPath: string): Promise<string> {
+  const sidecar = await confineInSessionDir(sessionId, pdfTextPath(relPath));
+  try {
+    return await readFile(sidecar, "utf-8");
+  } catch {
+    // Not extracted yet.
+  }
+  const text = await extractPdfText(sessionId, relPath);
+  await writeFile(sidecar, text).catch(() => {});
+  return text;
+}
+
 // A plain string without attachments, a content-parts array otherwise.
 export async function buildMessageContent(
   sessionId: string,
@@ -141,14 +167,16 @@ export async function buildMessageContent(
         });
       }
     } else if (a.kind === "pdf") {
-      const extracted = await extractPdfText(sessionId, a.relPath).catch(
-        (err) => `[Could not extract text from PDF: ${(err as Error).message.slice(0, 200)}]`
-      );
-      blocks.push({ type: "text", text: `[Contents of ${a.filename}]\n${extracted.slice(0, MAX_INLINE_CHARS)}` });
+      try {
+        const extracted = await readPdfText(sessionId, a.relPath);
+        blocks.push({ type: "text", text: inlinePreview(a.filename, extracted, pdfTextPath(a.relPath)) });
+      } catch (err) {
+        blocks.push({ type: "text", text: `[Could not extract text from PDF: ${(err as Error).message.slice(0, 200)}]` });
+      }
     } else if (a.kind === "text") {
       try {
         const content = await readFile(await confineInSessionDir(sessionId, a.relPath), "utf-8");
-        blocks.push({ type: "text", text: `[Contents of ${a.filename}]\n${content.slice(0, MAX_INLINE_CHARS)}` });
+        blocks.push({ type: "text", text: inlinePreview(a.filename, content, a.relPath) });
       } catch {
         blocks.push({ type: "text", text: `[Attached file '${a.filename}' could not be read — it may have been removed from the workspace.]` });
       }

@@ -6,7 +6,7 @@ import { assertSafeSkillName } from "../skills/safeName.ts";
 import { requireSkillStatus } from "../skills/status.ts";
 import { dataPath } from "../config/paths.ts";
 
-const ACTIVE_DIR = dataPath("CORTEX_SKILLS_ACTIVE_DIR", "skills");
+const ACTIVE_DIR = dataPath("skills");
 
 const readSkillNotesSchema = z.object({
   name: z.string().describe("The skill's name, e.g. \"morning_summary\"."),

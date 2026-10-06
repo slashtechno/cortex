@@ -1,9 +1,9 @@
 import { Hono } from "hono";
 import { z } from "zod";
 import { jsonBody, errorMessage } from "./validate.ts";
-import { getSession, setTitleIfUnset, setAiTitleIfUnchanged } from "../db/sessions.ts";
-import { generateSessionTitle } from "../sessions/generateTitle.ts";
-import { appendEvent, getSnapshot, truncateEventsAfter } from "../db/events.ts";
+import { getSession, setTitleIfUnset } from "../db/sessions.ts";
+import { upgradeTitleAfterRun } from "../sessions/generateTitle.ts";
+import { appendEvent, findUserMessageByRequestId, getSnapshot, truncateEventsAfter } from "../db/events.ts";
 import { startRun } from "../run/startRun.ts";
 import { decideApproval } from "../run/resume.ts";
 import { requestStop, isRunning, registerRun, unregisterRun } from "../run/abort.ts";
@@ -13,22 +13,29 @@ import { popPending } from "../attachments/attachments.ts";
 import { compactSession } from "../run/compact.ts";
 
 const messageTextSchema = z.object({ text: z.string().optional() });
+const sendMessageSchema = messageTextSchema.extend({ requestId: z.string().min(1).max(100).optional() });
 const approvalSchema = z.object({ approved: z.boolean() });
 
 async function launchRun(id: string) {
   const tools = await currentTools();
-  startRun(id, { tools, checkPermission }).catch((err) => console.error("run error:", err));
+  startRun(id, { tools, checkPermission })
+    .catch((err) => console.error("run error:", err))
+    .finally(() => upgradeTitleAfterRun(id).catch(() => {}));
 }
 
 // Message, retry, stop, compact and approval routes: everything that starts, steers or ends a run.
 export const sessionRunRoutes = new Hono()
   // Returns 202 once the message is stored; progress arrives over the SSE stream. While a run is
   // active the message steers it instead of starting a second run.
-  .post("/sessions/:id/messages", jsonBody(messageTextSchema), async (c) => {
+  .post("/sessions/:id/messages", jsonBody(sendMessageSchema), async (c) => {
     const id = c.req.param("id");
     const session = getSession(id);
     if (!session) return c.notFound();
-    const { text } = c.req.valid("json");
+    const { text, requestId } = c.req.valid("json");
+
+    // A retry of a POST whose response was lost: acknowledge it before the status guards below,
+    // which would reject it even though the message is already stored.
+    if (requestId && findUserMessageByRequestId(id, requestId) !== null) return c.json({ duplicate: true }, 202);
 
     // startRun() would force the status back to RUNNING and orphan the pending approval.
     if (session.status === "WAITING_FOR_CONFIRMATION") {
@@ -52,15 +59,10 @@ export const sessionRunRoutes = new Hono()
       text: messageText,
       attachments: attachments.length ? attachments : undefined,
       interrupted: session.status === "RUNNING" ? true : undefined,
+      requestId,
     });
-    const titleSeed = messageText.trim() || attachments.map((a) => a.filename).join(", ");
-    const fallbackTitle = setTitleIfUnset(id, titleSeed);
-    // The fallback title is already set; the AI title upgrades it later and never blocks the send.
-    if (fallbackTitle) {
-      generateSessionTitle(titleSeed)
-        .then((aiTitle) => aiTitle && setAiTitleIfUnchanged(id, fallbackTitle, aiTitle))
-        .catch(() => {});
-    }
+    // The truncated first message is the title for now; upgradeTitleAfterRun replaces it once the run ends.
+    setTitleIfUnset(id, messageText.trim() || attachments.map((a) => a.filename).join(", "));
 
     if (session.status === "RUNNING") {
       return c.json({ queued: true }, 202); // picked up at the next step boundary
@@ -99,6 +101,17 @@ export const sessionRunRoutes = new Hono()
       await truncateEventsAfter(id, seq);
     }
 
+    await launchRun(id);
+    return c.json({ started: true }, 202);
+  })
+  // Runs again over the conversation as it stands, keeping everything done so far. Only for a run that stopped in ERROR.
+  .post("/sessions/:id/resume", async (c) => {
+    const id = c.req.param("id");
+    const session = getSession(id);
+    if (!session) return c.notFound();
+    if (session.status !== "ERROR" || isRunning(id)) {
+      return c.json({ error: `cannot resume a session that is ${session.status}` }, 409);
+    }
     await launchRun(id);
     return c.json({ started: true }, 202);
   })

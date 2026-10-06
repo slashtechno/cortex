@@ -33,6 +33,7 @@ const DECISIONS: Record<EventType, Decision> = {
   error: { inModelContext: false, ftsIndexed: false, isDelta: false },
   artifact: { inModelContext: false, ftsIndexed: false, isDelta: false },
   "history.compacted": { inModelContext: true, ftsIndexed: false, isDelta: false },
+  "history.truncated": { inModelContext: false, ftsIndexed: false, isDelta: false },
   "secret.leak_blocked": { inModelContext: false, ftsIndexed: false, isDelta: false },
   "secret.used": { inModelContext: false, ftsIndexed: false, isDelta: false },
 };
@@ -56,6 +57,7 @@ function fixture(type: EventType, m: string): Parameters<typeof appendEvent>[1][
     case "error": return [{ type, message: m }];
     case "artifact": return [{ type, kind: "markdown", content: m }];
     case "history.compacted": return [{ type, summary: m, throughSeq: 0 }];
+    case "history.truncated": return [{ type, afterSeq: 0 }];
     case "secret.leak_blocked": return [{ type, names: [m] }];
     case "secret.used": return [{ type, name: m, skill: "s" }];
   }

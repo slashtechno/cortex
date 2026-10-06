@@ -1,5 +1,7 @@
 // Fast, cheap completions on the [classifier] model: risk classification, session titles and the
 // continuation judge. Model resolution is models/registry.ts's resolveModel, as for the chat loop.
+// A [classifier] with no provider or no name (an empty string clears one) uses the default [model], so
+// a single local model serves every role without a second model loading beside it.
 
 import { generateText, tool, type Schema } from "ai";
 import type { z } from "zod";
@@ -9,10 +11,12 @@ import { resolveModel } from "../models/registry.ts";
 async function resolveAuxModel() {
   const full = await loadConfig();
   const cfg = full.classifier;
-  if (!cfg?.name || !cfg.provider || !cfg.timeout_s) {
+  const own = cfg?.provider && cfg.name ? { provider: cfg.provider, name: cfg.name } : undefined;
+  const target = own ?? (full.model?.provider && full.model.name ? { provider: full.model.provider, name: full.model.name } : undefined);
+  if (!target || !cfg?.timeout_s) {
     throw new Error("[classifier] not configured");
   }
-  const { model } = await resolveModel(cfg.provider, cfg.name);
+  const { model } = await resolveModel(target.provider, target.name);
   return { model, abortSignal: AbortSignal.timeout(cfg.timeout_s * 1000) };
 }
 

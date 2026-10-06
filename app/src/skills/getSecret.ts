@@ -17,22 +17,20 @@ export function assertNotReservedSecretKey(key: string): void {
 }
 
 // Never a model-callable tool: only approved skill code reaches it. Values must not enter model
-// context or the events table. Throws if unset; use getOptionalSecret() for optional secrets.
-export async function getSecret(key: string): Promise<string> {
+// context or the events table. Throws if the secret is unset, unless `optional` is passed.
+export async function getSecret(key: string): Promise<string>;
+export async function getSecret(key: string, opts: { optional: true }): Promise<string | undefined>;
+export async function getSecret(key: string, opts?: { optional?: boolean }): Promise<string | undefined> {
   const skill = currentSkill();
-  if (!skill.requiredSecrets.includes(key)) {
-    if (skill.optionalSecrets.includes(key)) {
-      throw new Error(
-        `Skill "${skill.name}" declared "${key}" as optional — use getOptionalSecret(), not getSecret(), to read it.`
-      );
-    }
-    throw new Error(
-      `Skill "${skill.name}" did not declare "${key}" in its required secrets — denied.`
-    );
+  if (!skill.secrets.includes(key)) {
+    throw new Error(`Skill "${skill.name}" did not declare "${key}" in REQUIRES.secrets — denied.`);
   }
   assertNotReservedSecretKey(key);
   const value = await getVaultSecret(key);
-  if (!value) throw new Error(`Secret "${key}" is not set in the vault.`);
+  if (!value) {
+    if (opts?.optional) return undefined; // an unset optional secret logs no "used" event
+    throw new Error(`Secret "${key}" is not set in the vault.`);
+  }
   recordSecretUsed(key, skill.name);
   return value;
 }
@@ -45,19 +43,4 @@ function recordSecretUsed(name: string, skill: string): void {
   } catch (err) {
     console.error(`Failed to record secret.used audit event for "${name}":`, err);
   }
-}
-
-// Returns undefined for an unset value. Still throws for a name not declared in REQUIRES.
-export async function getOptionalSecret(key: string): Promise<string | undefined> {
-  const skill = currentSkill();
-  if (!skill.requiredSecrets.includes(key) && !skill.optionalSecrets.includes(key)) {
-    throw new Error(
-      `Skill "${skill.name}" did not declare "${key}" in its required or optional secrets — denied.`
-    );
-  }
-  assertNotReservedSecretKey(key);
-  const value = await getVaultSecret(key);
-  // An unset optional secret logs no "used" event.
-  if (value !== undefined) recordSecretUsed(key, skill.name);
-  return value;
 }

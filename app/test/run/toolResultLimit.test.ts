@@ -1,6 +1,6 @@
 // Pure: run/toolResultLimit.ts's per-result cap and spill-to-workspace, plus workspace_read's
 // offset/limit slice that reads a spilled file back. Shared fixture (see app/test/setup.ts) sets
-// CORTEX_WORKSPACE_PATH, which resolveInWorkspace roots the spill files under.
+// CORTEX_DATA_DIR's workspace folder, which resolveInWorkspace roots the spill files under.
 import { expect, test } from "bun:test";
 import { readFile } from "node:fs/promises";
 

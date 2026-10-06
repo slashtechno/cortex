@@ -11,6 +11,7 @@ const proposeScheduledTaskSchema = z.object({
   cron: z.string(),
   goal: z.string(),
   runOnce: z.boolean().optional(),
+  allowedTools: z.array(z.string()).optional(),
 });
 
 export const proposeScheduledTaskTool: ToolDef = {
@@ -21,22 +22,24 @@ export const proposeScheduledTaskTool: ToolDef = {
     "until then. Args: name (string), cron (string, standard 5-field cron " +
     "expression), goal (string, the instruction the future session receives), runOnce (boolean, optional " +
     "— if true, the task deletes itself after firing once instead of recurring; the cron expression still " +
-    "determines WHEN that one run happens).",
+    "determines WHEN that one run happens), allowedTools (array of tool names, optional — the only tools " +
+    "the task's runs may use; omit for every tool. Prefer listing just what the task needs.",
   inputSchema: proposeScheduledTaskSchema,
   trust: "sandboxed",
   execute: async (args: unknown) => {
-    const { name, cron, goal, runOnce } = proposeScheduledTaskSchema.parse(args);
+    const { name, cron, goal, runOnce, allowedTools } = proposeScheduledTaskSchema.parse(args);
     const session = getSession(currentSessionId());
     const job = proposeJob({
       name,
       cron,
       goal,
       runOnce,
+      allowedTools,
       provider: session?.provider,
       model: session?.model,
       reasoningEffort: session?.reasoningEffort ?? undefined,
     });
-    return { id: job.id, name: job.name, status: job.status, runOnce: job.runOnce };
+    return { id: job.id, name: job.name, status: job.status, runOnce: job.runOnce, allowedTools: job.allowedTools };
   },
 };
 
@@ -56,6 +59,7 @@ const proposeJobUpdateSchema = z.object({
   cron: z.string().optional(),
   goal: z.string().optional(),
   runOnce: z.boolean().optional(),
+  allowedTools: z.array(z.string()).nullable().optional(),
 });
 
 export const proposeJobUpdateTool: ToolDef = {
@@ -66,7 +70,8 @@ export const proposeJobUpdateTool: ToolDef = {
     "straight back to pending review and stops firing the moment this is called — it will not run again " +
     "until a human re-approves it. Rejecting the proposal deletes the task entirely, old version " +
     "included, not just the pending edit — reject only if the task should be gone for good. Args: id " +
-    "(string, required), name/cron/goal (string, optional), runOnce (boolean, optional).",
+    "(string, required), name/cron/goal (string, optional), runOnce (boolean, optional), allowedTools " +
+    "(array of tool names, or null for every tool, optional).",
   inputSchema: proposeJobUpdateSchema,
   trust: "sandboxed",
   execute: async (args: unknown) => {

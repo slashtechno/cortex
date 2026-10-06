@@ -28,6 +28,8 @@ const createJobSchema = z.object({
   model: z.string().optional(),
   reasoningEffort: z.string().optional(),
   runOnce: z.boolean().optional(),
+  // Tool names a run may use; omitted or null means every tool.
+  allowedTools: z.array(z.string()).optional(),
 });
 
 const updateJobSchema = z.object({
@@ -37,6 +39,7 @@ const updateJobSchema = z.object({
   provider: z.string().nullable().optional(),
   model: z.string().nullable().optional(),
   reasoningEffort: z.string().nullable().optional(),
+  allowedTools: z.array(z.string()).nullable().optional(),
 });
 
 const batchDecideSchema = z.object({ approved: z.boolean() });

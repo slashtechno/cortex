@@ -1,6 +1,6 @@
 // Turn-ending classification: only finishReason "stop" counts as finished; cut-off or abnormal ends never become FINISHED.
 import { expect, test } from "bun:test";
-import { shouldAutoCompact } from "../../src/run/loop.ts";
+import { autoCompactEnabled } from "../../src/run/loop.ts";
 import { classifyNoToolCallEnd } from "../../src/run/retryClassify.ts";
 
 test("stop is a legitimate finish", () => {
@@ -10,7 +10,7 @@ test("stop is a legitimate finish", () => {
 test("length (output-token cutoff) retries in-run but is not scheduler-retryable", () => {
   // retry: true — the loop gives the turn a bounded chance to continue.
   // retryable: false — a still-truncating model is deterministic; the scheduler must not
-  // reschedule a doomed job every 30 min (see tick.ts's retryLaterIfTransientFailure).
+  // reschedule a doomed job every 30 min (see tick.ts's recordJobOutcome).
   expect(classifyNoToolCallEnd("length")).toEqual({ finished: false, retry: true });
 });
 
@@ -30,20 +30,11 @@ test("tool-calls with no calls captured is a hard failure (defensive)", () => {
   expect(classifyNoToolCallEnd("tool-calls")).toEqual({ finished: false, retry: false });
 });
 
-test("shouldAutoCompact: 'always' auto-compacts every trigger", () => {
-  for (const trigger of ["chat", "scheduled", "heartbeat"] as const) {
-    expect(shouldAutoCompact("always", trigger)).toBe(true);
-  }
-});
-
-test("shouldAutoCompact: 'never' never auto-compacts, regardless of trigger", () => {
-  for (const trigger of ["chat", "scheduled", "heartbeat"] as const) {
-    expect(shouldAutoCompact("never", trigger)).toBe(false);
-  }
-});
-
-test("shouldAutoCompact: 'automated' auto-compacts scheduled/heartbeat but not chat", () => {
-  expect(shouldAutoCompact("automated", "chat")).toBe(false);
-  expect(shouldAutoCompact("automated", "scheduled")).toBe(true);
-  expect(shouldAutoCompact("automated", "heartbeat")).toBe(true);
+test("auto-compact is on unless it is false or the older \"never\"", () => {
+  expect(autoCompactEnabled(undefined)).toBe(true);
+  expect(autoCompactEnabled(true)).toBe(true);
+  expect(autoCompactEnabled("always")).toBe(true);
+  expect(autoCompactEnabled("automated")).toBe(true);
+  expect(autoCompactEnabled(false)).toBe(false);
+  expect(autoCompactEnabled("never")).toBe(false);
 });

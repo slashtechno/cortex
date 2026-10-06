@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import { Field } from "../Field.tsx";
-import { RealBrowserHelp } from "../RealBrowserHelp.tsx";
 import { SectionLabel } from "../SectionLabel.tsx";
 import { ToggleChip } from "../ToggleChip.tsx";
 import { Input } from "../ui/input.tsx";
@@ -36,15 +35,13 @@ export function AutomationSection({
   return (
     <section className="flex flex-col gap-2 border-t border-border pt-3">
       <SectionLabel>Automation</SectionLabel>
-      <div className="flex items-center gap-1">
-        <ToggleChip pressed={realBrowserEnabled} onClick={onToggleRealBrowser} className="flex-1">
-          real browser: {realBrowserEnabled ? "on" : "off"}
-        </ToggleChip>
-        <RealBrowserHelp />
-      </div>
+      <ToggleChip pressed={realBrowserEnabled} onClick={onToggleRealBrowser} className="w-full">
+        real browser: {realBrowserEnabled ? "on" : "off"}
+      </ToggleChip>
       <p className="text-muted-foreground">
         Off: the agent uses its own isolated, throwaway browser (no logins). On: attaches to your own logged-in
-        browser via CDP instead — always risk-checked.
+        browser via CDP instead — always risk-checked. To enable it, fully quit a Chromium-based browser and relaunch
+        it with <code className="rounded bg-muted px-1">--remote-debugging-port=9222</code>.
       </p>
 
       <div className="flex items-center gap-1">

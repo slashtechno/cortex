@@ -16,6 +16,7 @@ interface ProviderEntry {
   label?: string;
   api_key_secret?: string;
   kind?: ProviderKind;
+  context_length?: number;
 }
 
 const PROVIDER_KIND_LABELS: Record<ProviderKind, string> = {
@@ -32,6 +33,7 @@ export function ProvidersSection() {
   const [label, setLabel] = useState("");
   const [apiKeySecret, setApiKeySecret] = useState("");
   const [kind, setKind] = useState<ProviderKind>("openai-compatible");
+  const [contextLength, setContextLength] = useState("");
   const [error, setError] = useState("");
 
   async function refresh() {
@@ -51,7 +53,10 @@ export function ProvidersSection() {
   async function save() {
     if (!id.trim()) return setError("id required");
     if (!baseUrl.trim()) return setError("Base URL required");
-    if (!apiKeySecret.trim()) return setError("Vault secret name required");
+    const window = contextLength.trim() ? Number(contextLength) : undefined;
+    if (window !== undefined && (!Number.isInteger(window) || window <= 0)) {
+      return setError("Context window must be a whole number of tokens");
+    }
     setError("");
     try {
       const res = await api.providers[":id"].$put({
@@ -59,8 +64,9 @@ export function ProvidersSection() {
         json: {
           base_url: baseUrl.trim(),
           label: label.trim() || undefined,
-          api_key_secret: apiKeySecret.trim(),
+          api_key_secret: apiKeySecret.trim() || undefined,
           kind,
+          context_length: window,
         },
       });
       if (!res.ok) return setError(await extractError(res, "failed to save provider"));
@@ -69,6 +75,7 @@ export function ProvidersSection() {
       setLabel("");
       setApiKeySecret("");
       setKind("openai-compatible");
+      setContextLength("");
       await refresh();
     } catch {
       setError("failed to save provider — check your connection");
@@ -81,6 +88,7 @@ export function ProvidersSection() {
     setLabel(p.label ?? "");
     setApiKeySecret(p.api_key_secret ?? "");
     setKind(p.kind ?? "openai-compatible");
+    setContextLength(p.context_length ? String(p.context_length) : "");
   }
 
   // Fails for a provider that exists only in the shipped config.toml: there is no override to remove.
@@ -98,7 +106,7 @@ export function ProvidersSection() {
   return (
     <FormSection
       title="Providers"
-      description="Every model endpoint the agent can use. Each provider names its own Vault secret, settable inline below."
+      description="Every model endpoint the agent can use. A provider can name its own Vault secret, settable inline below."
       error={error}
     >
       <ul className="mb-3 flex flex-col gap-1.5 text-sm">
@@ -108,7 +116,8 @@ export function ProvidersSection() {
               <span className="font-medium">{p.label || p.id}</span>{" "}
               <code className="text-xs text-muted-foreground">{p.id}</code>{" "}
               <span className="text-xs text-muted-foreground">
-                — {p.base_url} ({PROVIDER_KIND_LABELS[p.kind ?? "openai-compatible"]})
+                — {p.base_url} ({PROVIDER_KIND_LABELS[p.kind ?? "openai-compatible"]}
+                {p.context_length ? `, ${p.context_length.toLocaleString()} tokens` : ""})
               </span>
             </span>
             {p.api_key_secret && (
@@ -136,11 +145,24 @@ export function ProvidersSection() {
           className="sm:col-span-2"
         />
         <Input
-          placeholder="Vault secret name, required (e.g. OPENROUTER_API_KEY)"
+          placeholder="Vault secret name, optional"
           value={apiKeySecret}
           onChange={(e) => setApiKeySecret(e.target.value)}
           className="sm:col-span-2"
         />
+        <p className="-mb-1 text-xs text-muted-foreground sm:col-span-2">
+          Name the secret that holds the API key (e.g. OPENROUTER_API_KEY). Leave it empty for a server that needs no key.
+        </p>
+        <Input
+          placeholder="Context window in tokens, optional"
+          inputMode="numeric"
+          value={contextLength}
+          onChange={(e) => setContextLength(e.target.value)}
+          className="sm:col-span-2"
+        />
+        <p className="text-xs text-muted-foreground sm:col-span-2">
+          Sets the history budget for this provider's models. Ollama providers also load the model at this size.
+        </p>
         <Select value={kind} onValueChange={(v) => setKind(v as ProviderKind)}>
           <SelectTrigger className="sm:col-span-2">
             <SelectValue placeholder="Protocol" />

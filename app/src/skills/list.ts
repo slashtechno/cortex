@@ -6,8 +6,7 @@ import { ACTIVE_DIR } from "./paths.ts";
 export interface SkillListEntry {
   name: string;
   status: string;
-  requiredSecrets: string[];
-  optionalSecrets: string[];
+  secrets: string[];
   hosts: string[];
   proposedAt: string;
   approvedAt: string | null;
@@ -23,8 +22,7 @@ export async function listSkills(): Promise<SkillListEntry[]> {
         name: string;
         status: string;
         dir_hash: string;
-        required_secrets: string;
-        optional_secrets: string;
+        secrets: string;
         hosts: string;
         proposed_at: string;
         approved_at: string | null;
@@ -32,15 +30,14 @@ export async function listSkills(): Promise<SkillListEntry[]> {
       []
     >(
       // rowid breaks proposed_at ties (millisecond resolution).
-      "SELECT name, status, dir_hash, required_secrets, optional_secrets, hosts, proposed_at, approved_at FROM skills ORDER BY proposed_at DESC, rowid DESC"
+      "SELECT name, status, dir_hash, secrets, hosts, proposed_at, approved_at FROM skills ORDER BY proposed_at DESC, rowid DESC"
     )
     .all();
   return Promise.all(
     rows.map(async (r) => ({
       name: r.name,
       status: r.status,
-      requiredSecrets: JSON.parse(r.required_secrets),
-      optionalSecrets: JSON.parse(r.optional_secrets),
+      secrets: JSON.parse(r.secrets),
       hosts: JSON.parse(r.hosts),
       proposedAt: r.proposed_at,
       approvedAt: r.approved_at,

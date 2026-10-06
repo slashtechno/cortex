@@ -1,9 +1,13 @@
 import { Database } from "bun:sqlite";
+import { mkdirSync } from "node:fs";
+import { dirname } from "node:path";
 import { recoverIfCorrupt } from "./recover.ts";
 import { runMigrations } from "./migrate.ts";
 import { dataPath } from "../config/paths.ts";
 
-const DB_PATH = dataPath("CORTEX_DB_PATH", "cortex.db");
+const DB_PATH = dataPath("cortex.db");
+
+mkdirSync(dirname(DB_PATH), { recursive: true });
 
 // Both run before the connection opens: dbmate works on the file directly and recovery may replace it.
 recoverIfCorrupt(DB_PATH);

@@ -14,7 +14,7 @@ export interface AuthStore {
   recovery_code_hashes?: string[];
 }
 
-const AUTH_PATH = dataPath("CORTEX_AUTH_PATH", "auth.json");
+const AUTH_PATH = dataPath("auth.json");
 
 export async function loadAuth(): Promise<AuthStore> {
   const text = await readIfExists(AUTH_PATH, "utf-8");

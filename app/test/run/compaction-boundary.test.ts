@@ -6,12 +6,11 @@ import type { Event } from "@cortex/shared";
 const { reserveTokensFor, checkHistoryFitsBudget, HistoryExceedsContextError } = await import("../../src/run/tokenBudget.ts");
 const { chooseCompactionBoundary } = await import("../../src/run/compact.ts");
 
-test("reserveTokensFor widens the output reserve to compact_at headroom", () => {
+test("reserveTokensFor widens the output reserve to the compaction headroom", () => {
   // 1M window, 65k output: the 25% headroom (262144) wins over the output reserve.
-  expect(reserveTokensFor(1_048_576, 65_536, 0.75)).toBe(262_144);
+  expect(reserveTokensFor(1_048_576, 65_536)).toBe(262_144);
   // Small window: the output reserve (half the window) is already bigger than 25% headroom.
-  expect(reserveTokensFor(32_768, 65_536, 0.75)).toBe(16_384);
-  expect(reserveTokensFor(1_048_576, 65_536, 0.5)).toBe(524_288);
+  expect(reserveTokensFor(32_768, 65_536)).toBe(16_384);
 });
 
 test("checkHistoryFitsBudget trusts a larger provider-reported count over the estimate", () => {

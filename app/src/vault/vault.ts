@@ -2,7 +2,7 @@ import { encrypt, decrypt } from "./crypto.ts";
 import { dataPath } from "../config/paths.ts";
 import { readIfExists, writeAtomic } from "../lib/atomicFile.ts";
 
-const VAULT_PATH = dataPath("CORTEX_VAULT_PATH", "vault.json.enc");
+const VAULT_PATH = dataPath("vault.json.enc");
 
 // Decrypted only in this process's memory. Loaded lazily; `persist` replaces it after each
 // successful write. Nothing outside this process writes the file, so there is no other

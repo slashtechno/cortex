@@ -1,10 +1,15 @@
 import { ZodError } from "zod";
 import { appendEvent } from "../db/events.ts";
 import { getSession, setStatus } from "../db/sessions.ts";
-import { loadConfig } from "../config/load.ts";
+import { getModelCapabilities } from "../models/discovery.ts";
+import { notify } from "../notifications/notify.ts";
+import { capToWindow } from "./tokenBudget.ts";
 import { runWithSession, currentAbortSignal } from "./context.ts";
 import { releaseSandbox } from "./failRun.ts";
 import { limitToolResult, DEFAULT_MAX_TOOL_RESULT_CHARS } from "./toolResultLimit.ts";
+
+// Retries of a throwing tool call, with backoff. A validation error is not retried.
+export const MAX_TOOL_RETRIES = 3;
 import type { PermissionCheck, ToolDef } from "./toolDef.ts";
 
 export interface PendingToolCall {
@@ -43,7 +48,9 @@ export async function runToolAndRecordResult(
   signal?: AbortSignal
 ): Promise<void> {
   const { output, error } = await runWithSession(sessionId, () => executeWithRetry(def, args, maxToolRetries), signal);
-  const maxChars = (await loadConfig()).agent?.max_tool_result_chars ?? DEFAULT_MAX_TOOL_RESULT_CHARS;
+  const session = getSession(sessionId);
+  const { contextLength } = session ? await getModelCapabilities(session.provider, session.model) : { contextLength: null };
+  const maxChars = capToWindow(DEFAULT_MAX_TOOL_RESULT_CHARS, contextLength, 4);
   if (error === undefined) {
     const result = await limitToolResult(sessionId, callId, output, maxChars);
     appendEvent(sessionId, { type: "tool.result", callId, result, isError: false });
@@ -131,6 +138,11 @@ export async function executeToolCalls(
       }
 
       setStatus(sessionId, "WAITING_FOR_CONFIRMATION");
+      void notify({
+        title: "Approval needed",
+        message: `${call.toolName} is waiting for your approval in "${getSession(sessionId)?.title ?? "a chat"}".`,
+        sessionId,
+      });
       // The sandbox is recreated on demand after the decision; the workspace lives on a shared volume.
       releaseSandbox(sessionId, "WAITING_FOR_CONFIRMATION");
       return "paused";

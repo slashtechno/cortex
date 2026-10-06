@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { insertSorted, startSessionStream, type SessionEvent, type SnapshotSession } from "./sessionStream.ts";
+import { dropTruncated, insertSorted, startSessionStream, type SessionEvent, type SnapshotSession } from "./sessionStream.ts";
 
 export type { SessionEvent, SnapshotSession };
 
@@ -13,10 +13,7 @@ interface SessionSnapshot {
 
 const EMPTY: SessionSnapshot = { session: null, events: [], connected: true };
 
-// resetKey: bump it (e.g. after an edit/retry POST resolves) to force a full snapshot re-fetch.
-// Events are only ever added here, so a server-side truncate needs a refetch rather than
-// incremental removal to become visible.
-export function useSessionEvents(sessionId: string | null, resetKey: number = 0) {
+export function useSessionEvents(sessionId: string | null) {
   const [snapshot, setSnapshot] = useState<SessionSnapshot>(EMPTY);
 
   useEffect(() => {
@@ -34,6 +31,10 @@ export function useSessionEvents(sessionId: string | null, resetKey: number = 0)
       onEvent(event) {
         if (cancelled || seen.has(event.seq)) return;
         seen.add(event.seq);
+        if (event.payload.type === "history.truncated") {
+          dropTruncated(sorted, seen, event.payload.afterSeq, event.seq);
+          latestStatusEvent = sorted.findLast((e) => e.payload.type === "session.status_changed") ?? null;
+        }
         insertSorted(sorted, event);
         if (event.payload.type === "session.status_changed" && (!latestStatusEvent || event.seq > latestStatusEvent.seq)) {
           latestStatusEvent = event;
@@ -63,7 +64,7 @@ export function useSessionEvents(sessionId: string | null, resetKey: number = 0)
       cancelled = true;
       stop();
     };
-  }, [sessionId, resetKey]);
+  }, [sessionId]);
 
   return snapshot;
 }

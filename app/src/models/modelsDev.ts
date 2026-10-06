@@ -39,11 +39,6 @@ function fetchCatalog(): Promise<ModelsDevCatalog> {
   return catalog;
 }
 
-// Starts the multi-MB download early so the first turn does not wait on it.
-export function warmModelsDevCatalog(): void {
-  void fetchCatalog();
-}
-
 // Only hits are cached: a miss can mean "not in the catalog" or "the fetch failed".
 const providerCache = new Map<string, ModelsDevProvider>();
 

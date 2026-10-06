@@ -1,4 +1,6 @@
+import { useState } from "react";
 import { FormSection } from "../../components/FormSection.tsx";
+import { Checkbox } from "../../components/ui/checkbox.tsx";
 import { ProviderModelPicker, useProviders, useModelsForProvider } from "../../components/ProviderModelPicker.tsx";
 import { ReasoningEffortField } from "../shared/ReasoningEffortField.tsx";
 import { NumberField } from "./fields.tsx";
@@ -62,6 +64,9 @@ export function DefaultModelSection() {
 
 export function ClassifierSection() {
   const { providers, models, current, error, save } = useProviderModelSetting("classifier");
+  // An empty provider or name means the default model; null until the saved config has loaded.
+  const [useDefaultChoice, setUseDefaultChoice] = useState<boolean | null>(null);
+  const useDefault = useDefaultChoice ?? (current ? !current.provider || !current.name : false);
 
   return (
     <FormSection
@@ -70,14 +75,27 @@ export function ClassifierSection() {
       error={error}
     >
       <div className="flex max-w-md flex-col gap-2">
-        <ProviderModelPicker
-          providers={providers}
-          models={models}
-          provider={current?.provider ?? null}
-          model={current?.name ?? null}
-          onChangeProvider={(id) => save({ provider: id })}
-          onChangeModel={(id) => save({ name: id })}
-        />
+        <label className="flex items-center gap-2 text-sm">
+          <Checkbox
+            checked={useDefault}
+            disabled={!current}
+            onCheckedChange={(checked) => {
+              setUseDefaultChoice(checked === true);
+              if (checked === true) save({ provider: "", name: "" });
+            }}
+          />
+          Use the default model for these calls
+        </label>
+        {!useDefault && (
+          <ProviderModelPicker
+            providers={providers}
+            models={models}
+            provider={current?.provider ?? null}
+            model={current?.name ?? null}
+            onChangeProvider={(id) => save({ provider: id })}
+            onChangeModel={(id) => save({ name: id })}
+          />
+        )}
         <NumberField label="Timeout (seconds)" value={current?.timeout_s} min={1} onSave={(n) => save({ timeout_s: n })} />
       </div>
     </FormSection>
