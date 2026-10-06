@@ -78,14 +78,14 @@ export const settingsRoutes = new Hono()
     } catch {
       return c.json({ error: "base_url must be a valid URL" }, 400);
     }
-    // Required: resolveModel refuses a provider with no key, and providers don't share one.
-    if (!body.api_key_secret?.trim()) return c.json({ error: "api_key_secret required" }, 400);
+    // Optional: a server that needs no key names none. Providers never share a secret.
+    const apiKeySecret = body.api_key_secret?.trim();
     await updateConfigOverride({
       providers: {
         [id]: {
           base_url: body.base_url,
           label: body.label,
-          api_key_secret: body.api_key_secret.trim(),
+          ...(apiKeySecret ? { api_key_secret: apiKeySecret } : {}),
           kind: body.kind ?? "openai-compatible",
         },
       },

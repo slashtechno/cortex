@@ -51,7 +51,6 @@ export function ProvidersSection() {
   async function save() {
     if (!id.trim()) return setError("id required");
     if (!baseUrl.trim()) return setError("Base URL required");
-    if (!apiKeySecret.trim()) return setError("Vault secret name required");
     setError("");
     try {
       const res = await api.providers[":id"].$put({
@@ -59,7 +58,7 @@ export function ProvidersSection() {
         json: {
           base_url: baseUrl.trim(),
           label: label.trim() || undefined,
-          api_key_secret: apiKeySecret.trim(),
+          api_key_secret: apiKeySecret.trim() || undefined,
           kind,
         },
       });
@@ -98,7 +97,7 @@ export function ProvidersSection() {
   return (
     <FormSection
       title="Providers"
-      description="Every model endpoint the agent can use. Each provider names its own Vault secret, settable inline below."
+      description="Every model endpoint the agent can use. A provider can name its own Vault secret, settable inline below."
       error={error}
     >
       <ul className="mb-3 flex flex-col gap-1.5 text-sm">
@@ -136,7 +135,7 @@ export function ProvidersSection() {
           className="sm:col-span-2"
         />
         <Input
-          placeholder="Vault secret name, required (e.g. OPENROUTER_API_KEY)"
+          placeholder="Vault secret name, optional (e.g. OPENROUTER_API_KEY). Leave empty for a server that needs no key."
           value={apiKeySecret}
           onChange={(e) => setApiKeySecret(e.target.value)}
           className="sm:col-span-2"

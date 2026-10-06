@@ -69,14 +69,6 @@ export async function resolveModel(
   const cfg = await loadConfig();
   const config = cfg.providers?.[providerId];
   if (!config) throw new Error(`Unknown provider: ${providerId}`);
-  if (!config.api_key_secret) {
-    throw new Error(
-      `Provider "${providerId}" has no api_key_secret configured — set one in ` +
-        `config.toml's [providers.${providerId}] table (or data/config.toml's override) ` +
-        `and add that key under Vault.`
-    );
-  }
-
   const apiKey = await resolveApiKey(config.api_key_secret);
   const kind = config.kind ?? DEFAULT_PROVIDER_KIND;
   switch (kind) {
@@ -87,7 +79,7 @@ export async function resolveModel(
     case "ollama-native": {
       const provider = createOllama({
         baseURL: config.base_url,
-        headers: { Authorization: `Bearer ${apiKey}` },
+        headers: config.api_key_secret ? { Authorization: `Bearer ${apiKey}` } : undefined,
         fetch: reasoningEffort ? (ollamaThinkLevelFetch(reasoningEffort) as typeof fetch) : undefined,
       });
       return { model: provider(modelId), kind };
