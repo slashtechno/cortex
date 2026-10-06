@@ -1,6 +1,7 @@
 // Each session has its own workspace; `shared/` is the one folder every session sees.
 import { expect, test } from "bun:test";
-import { mkdir, readFile, readdir, stat, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, lstat, readdir, rename, rm, stat, symlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { makeSession } from "../helpers/fixtures.ts";
 
@@ -101,4 +102,39 @@ test("the layout migration moves old files to shared/, keeps spill pointers reso
 
   expect(await migrateWorkspaceLayout()).toEqual({ movedToShared: 0, spillDirsMoved: 0 });
   expect(await readFile(join(SHARED_PATH, "legacy-report.md"), "utf-8")).toBe("old file");
+});
+
+test("the migration never walks or deletes through a symlink planted in the old workspace", async () => {
+  const outside = await mkdtemp(join(tmpdir(), "mig-outside-"));
+  await mkdir(join(outside, "victim"), { recursive: true });
+  await writeFile(join(outside, "victim", "keep.txt"), "precious");
+  const gone = join(WORKSPACE_ROOT, ".tool-output");
+  await rm(gone, { recursive: true, force: true });
+  // `.tool-output` itself is a link out, and a session-named entry inside a real one is too.
+  await symlink(outside, gone);
+  await migrateWorkspaceLayout();
+  await mkdir(gone, { recursive: true });
+  await symlink(join(outside, "victim"), join(gone, "planted-session"));
+  await migrateWorkspaceLayout();
+
+  expect(await readFile(join(outside, "victim", "keep.txt"), "utf-8")).toBe("precious");
+  expect(await readdir(outside)).toEqual(["victim"]);
+  expect(await readdir(WORKSPACE_ROOT)).not.toContain(".tool-output");
+  await rm(outside, { recursive: true, force: true });
+});
+
+test("a symlink planted where sessions/ or shared/ should be is removed, not followed", async () => {
+  const outside = await mkdtemp(join(tmpdir(), "mig-layout-"));
+  const sessions = join(WORKSPACE_ROOT, "sessions");
+  const saved = join(WORKSPACE_ROOT, "sessions-real");
+  await mkdir(sessions, { recursive: true });
+  await rename(sessions, saved);
+  await symlink(outside, sessions);
+  await migrateWorkspaceLayout();
+
+  expect((await lstat(sessions)).isSymbolicLink()).toBe(false);
+  expect(await readdir(outside)).toEqual([]);
+  await rm(sessions, { recursive: true, force: true });
+  await rename(saved, sessions);
+  await rm(outside, { recursive: true, force: true });
 });
