@@ -6,7 +6,7 @@ import { buildMessages } from "./messages.ts";
 import { HistoryExceedsContextError, estimateSystemPromptTokens } from "./tokenBudget.ts";
 import { buildSystemPrompt } from "./systemPrompt.ts";
 import { loadConfig } from "../config/load.ts";
-import { failRun, releaseSandbox } from "./failRun.ts";
+import { failRun, USER_STOPPED, releaseSandbox } from "./failRun.ts";
 import { buildReasoningProviderOptions, type ProviderKind } from "../models/registry.ts";
 import { compactSession } from "./compact.ts";
 import { judgeContinuation, shouldAutoContinue, CONTINUE_TEXT, DEFAULT_MAX_AUTO_CONTINUES } from "./continuation.ts";
@@ -88,7 +88,7 @@ export async function runLoop(sessionId: string, opts: RunLoopOptions): Promise<
   try {
     while (true) {
       if (opts.signal.aborted) {
-        failRun(sessionId, "User stopped");
+        failRun(sessionId, USER_STOPPED);
         return;
       }
 
@@ -142,7 +142,7 @@ export async function runLoop(sessionId: string, opts: RunLoopOptions): Promise<
         idleTimeoutMs,
       });
       if (turn === null) {
-        failRun(sessionId, "User stopped");
+        failRun(sessionId, USER_STOPPED);
         return;
       }
 
@@ -226,14 +226,14 @@ export async function runLoop(sessionId: string, opts: RunLoopOptions): Promise<
         signal: opts.signal,
       });
       if (outcome === "stopped") {
-        failRun(sessionId, "User stopped");
+        failRun(sessionId, USER_STOPPED);
         return;
       }
       if (outcome === "paused") return;
     }
   } catch (err) {
     if (opts.signal.aborted) {
-      failRun(sessionId, "User stopped");
+      failRun(sessionId, USER_STOPPED);
     } else if (isModelNotFoundError(err)) {
       // No automatic swap to a guessed successor model: the user pinned the default deliberately.
       failRun(

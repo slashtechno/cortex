@@ -11,6 +11,9 @@ export function releaseSandbox(sessionId: string, reason: string): void {
 
 // Entered fire-and-forget from runLoop and decideApproval, so it must not throw. The event and the
 // status flip are separate guarded writes: a failed event insert must not keep the session RUNNING.
+// The error a person pressing Stop leaves behind; the scheduler does not count it as a failure.
+export const USER_STOPPED = "User stopped";
+
 export function failRun(sessionId: string, message: string, retryable?: boolean): void {
   try {
     appendEvent(sessionId, { type: "error", message, retryable });

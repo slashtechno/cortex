@@ -77,26 +77,23 @@ export async function resolveModel(
   const cfg = await loadConfig();
   const config = cfg.providers?.[providerId];
   if (!config) throw new Error(`Unknown provider: ${providerId}`);
+
   const apiKey = await resolveApiKey(config.api_key_secret);
   const kind = config.kind ?? DEFAULT_PROVIDER_KIND;
+  let model: LanguageModel;
   switch (kind) {
-    case "openai-compatible": {
-      const provider = createOpenAICompatible({ name: providerId, apiKey, baseURL: config.base_url });
-      return { model: provider(modelId), kind };
-    }
-    case "ollama-native": {
-      const provider = createOllama({
+    case "openai-compatible":
+      model = createOpenAICompatible({ name: providerId, apiKey, baseURL: config.base_url })(modelId);
+      break;
+    case "ollama-native":
+      model = createOllama({
         baseURL: config.base_url,
         headers: config.api_key_secret ? { Authorization: `Bearer ${apiKey}` } : undefined,
         fetch: ollamaRequestFetch({ reasoningEffort, numCtx: config.context_length }) as typeof fetch,
-      });
-      // Some Ollama models write their reasoning into the reply as <think>…</think> when no `think`
-      // level is requested; move it to the reasoning channel so it is neither shown as the answer nor replayed.
-      const model = wrapLanguageModel({
-        model: provider(modelId),
-        middleware: extractReasoningMiddleware({ tagName: "think" }),
-      });
-      return { model, kind };
-    }
+      })(modelId);
+      break;
   }
+  // Some models, behind either protocol, write their reasoning into the reply as <think>…</think> when no
+  // reasoning level is requested; move it to the reasoning channel so it is neither shown as the answer nor replayed.
+  return { model: wrapLanguageModel({ model, middleware: extractReasoningMiddleware({ tagName: "think" }) }), kind };
 }

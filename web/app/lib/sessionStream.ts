@@ -128,7 +128,8 @@ export function startSessionStream(sessionId: string, handlers: StreamHandlers, 
       handlers.onConnected(true);
       await readSseEvents(res.body, (events) => {
         armStallTimer();
-        if (stopped()) return;
+        // A keep-alive carries no events; rebuilding the view for it would repeat every 15 s on every open chat.
+        if (stopped() || events.length === 0) return;
         for (const event of events) {
           handlers.onEvent(event);
           cursor = Math.max(cursor, event.seq);

@@ -15,6 +15,7 @@ import {
 } from "./jobs.ts";
 import { notify } from "../notifications/notify.ts";
 import { reconcileStaleRunningSessions } from "../run/recovery.ts";
+import { USER_STOPPED } from "../run/failRun.ts";
 import { formatDuration } from "../lib/duration.ts";
 import { createRepeating, resolveTools, type SchedulerOpts } from "./interval.ts";
 
@@ -45,18 +46,29 @@ export function detectResumeGap(lastTickAt: number, now: number, intervalMs: num
   return gap - intervalMs;
 }
 
+// Runs already settled. A run reaches recordJobOutcome twice when a sleep reconcile settles it and the
+// aborted run then finishes on its own.
+const settledSessions = new Set<string>();
+
 // Settles a job's failure count once its run has ended, and decides what happens next. Exported for
 // direct unit testing without a real network failure to trigger it.
 export function recordJobOutcome(job: Job, sessionId: string): void {
   if (job.runOnce) return; // already deleted itself before the run started
+  if (settledSessions.has(sessionId)) return;
   const session = getSession(sessionId);
-  if (session?.status === "FINISHED") return resetJobFailures(job.id);
+  if (session?.status === "FINISHED") {
+    settledSessions.add(sessionId);
+    return resetJobFailures(job.id);
+  }
   if (session?.status !== "ERROR") return;
+  settledSessions.add(sessionId);
 
   const lastError = getSnapshot(sessionId)
     .filter((e) => e.payload.type === "error")
     .at(-1);
   const failure = lastError?.payload.type === "error" ? lastError.payload : undefined;
+  // A person pressing Stop is neither a failure of the job nor news.
+  if (failure?.message === USER_STOPPED) return;
   const failures = recordJobFailure(job.id);
 
   if (failures >= MAX_CONSECUTIVE_FAILURES) {

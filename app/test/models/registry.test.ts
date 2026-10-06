@@ -108,3 +108,27 @@ test("a reply with no tags passes through untouched", async () => {
   for await (const part of out.fullStream) if (part.type === "text-delta") text += part.text;
   expect(text).toBe("plain answer");
 });
+
+test("the same extraction applies to an OpenAI-compatible server that writes <think> into its reply", async () => {
+  await updateConfigOverride({ providers: { [ID]: { base_url: "http://llama.test/v1" } } });
+  const { model } = await resolveModel(ID, "gguf");
+  stub([
+    [
+      "/chat/completions",
+      () =>
+        new Response(
+          JSON.stringify({
+            id: "x",
+            created: 1,
+            model: "gguf",
+            choices: [{ index: 0, message: { role: "assistant", content: "<think>weighing it</think>Yes." }, finish_reason: "stop" }],
+            usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
+          }),
+          { headers: { "Content-Type": "application/json" } }
+        ),
+    ],
+  ]);
+  const out = await generateText({ model, prompt: "hi" });
+  expect(out.text).toBe("Yes.");
+  expect(out.reasoningText).toContain("weighing it");
+});

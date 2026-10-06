@@ -281,7 +281,7 @@ A job's `allowed_tools` is copied onto each session it starts (`sessions.allowed
 
 - The shipped Ollama Cloud provider uses the native `/api`, because its OpenAI-compatible `/v1` shim drops or leaks structured tool calls for some models.
 - Reasoning effort goes through `buildReasoningProviderOptions`: a level string for OpenAI-compatible, `{ think: true }` for Ollama. `ollama-ai-provider-v2` validates `think` as boolean, so `resolveModel` wraps `fetch` (`ollamaRequestFetch`) to rewrite that marker to the real level on the wire. The same wrapper adds the provider's `num_ctx`, so every role that uses the server sends identical runner options; a request with a different `num_ctx` makes Ollama reload the model and drop its cache.
-- `ollama-native` models are wrapped with the AI SDK's reasoning-tag extraction: a model that writes `<think>…</think>` into its reply when no `think` level is set has it moved to the reasoning channel.
+- Every model, for either kind, is wrapped with the AI SDK's reasoning-tag extraction: a model that writes `<think>…</think>` into its reply when no reasoning level is requested has it moved to the reasoning channel.
 - `api_key_secret` is optional; a provider that names none sends no key.
 - `[classifier]` backs the egress classifier, the continuation judge and titles. A `[classifier]` with an empty provider or name uses `[model]`, so one local model can serve every role. Titles are generated after a run ends, over the truncated first message, and only if it has not been renamed.
 - Model lists come from the provider's `/models` (`models/list.ts`); `models/discovery.ts` combines catalog, list and capability lookups. Provider and model are per session (`PATCH /api/sessions/:id/settings`, only while `IDLE` or `FINISHED`).
