@@ -17,6 +17,8 @@ Config options and environment variables are listed, with defaults, in [referenc
 
 `config.toml` at the repo root holds the defaults. `data/config.toml` holds runtime overrides and is merged over it one level deep, per section. Settings writes to the override file. Config changes apply immediately without a restart. Editing `.env` needs a restart ([below](#apply-changes)).
 
+Real browser mode attaches to a Chromium-based browser on the host over its remote-debugging port. Fully quit the browser, then relaunch it with `--remote-debugging-port=9222` (macOS: `open -a "Google Chrome" --args --remote-debugging-port=9222`; Linux: `google-chrome --remote-debugging-port=9222`; Windows: append the flag to the shortcut's Target). Firefox and Safari are not supported. Then turn on "real browser" in the chat's Automation controls.
+
 Some sections have no shipped default and appear only in `data/config.toml`: `[identity]`, `[real_browser].cdp_host` and `[mcp_servers.*]`.
 
 The LLM API key is not configured here. Add it on the Vault page as `LLM_API_KEY`, or under the secret name a provider names in `api_key_secret`.

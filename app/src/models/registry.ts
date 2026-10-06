@@ -19,11 +19,6 @@ export async function listProviders(): Promise<ProviderEntry[]> {
   return Object.entries(cfg.providers ?? {}).map(([id, p]) => ({ id, ...p }));
 }
 
-export async function getProviderKind(providerId: string): Promise<ProviderKind> {
-  const cfg = await loadConfig();
-  return cfg.providers?.[providerId]?.kind ?? DEFAULT_PROVIDER_KIND;
-}
-
 // Reasoning effort is shaped per protocol. OpenAI-compatible endpoints take a level string.
 // Ollama's native API also takes a level string for `think`, but ollama-ai-provider-v2 validates
 // `think` as boolean, so this sets `think: true` as a marker and ollamaThinkLevelFetch swaps the
