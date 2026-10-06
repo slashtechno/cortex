@@ -32,4 +32,3 @@ const beat = createRepeating((opts) => () => {
 
 export const startHeartbeat = beat.start;
 export const stopHeartbeat = beat.stop;
-export const restartHeartbeat = beat.restart;

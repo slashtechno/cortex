@@ -203,5 +203,3 @@ const ticker = createRepeating((opts, intervalMs) => {
 
 export const startSchedulerTick = ticker.start;
 export const stopSchedulerTick = ticker.stop;
-// Re-seeds the sleep detector, which is right for a deliberate interval change from Settings.
-export const restartSchedulerTick = ticker.restart;

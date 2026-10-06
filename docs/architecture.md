@@ -135,8 +135,8 @@ flowchart TD
 - **Stopping.** `run/abort.ts` keeps a process-local `Map<sessionId, AbortController>`. Its signal reaches the model stream and running tools, and exec kills the process when the client disconnects. `streamTurn` checks `signal.aborted` after the stream loop because `fullStream` can end silently on abort.
 - **Approvals.** A gated call is serialized: at most one `WAITING_FOR_CONFIRMATION` per session, and later calls from the same turn are dropped for the model to re-request. `decideApproval` registers the run and sets `RUNNING` before any await, so a second decision fails and Stop can abort the approved tool.
 - **Failure.** Everything that can throw funnels into `failRun`, which records the `error` event and `ERROR` in separate guarded writes, so a session cannot stay `RUNNING` without an error.
-- An unknown tool name or unparsable arguments become a failed `tool.call`/`tool.result` pair the model sees next turn. Invalid-call, truncated-turn and empty-turn retries share `[agent].max_truncation_retries`; a model that still returns neither text nor a tool call fails the run.
-- **Step cap.** `[agent].max_steps` (default 100) bounds consecutive tool-using turns since a person last wrote or approved something (`latestHumanInputSeq`); past it the run fails with a message and can be resumed.
+- An unknown tool name or unparsable arguments become a failed `tool.call`/`tool.result` pair the model sees next turn. Invalid-call, truncated-turn and empty-turn retries share a limit of 2; a model that still returns neither text nor a tool call fails the run.
+- **Step cap.** 100 bounds consecutive tool-using turns since a person last wrote or approved something (`latestHumanInputSeq`); past it the run fails with a message and can be resumed.
 
 ## Permissions
 
@@ -223,7 +223,7 @@ Jobs mirror skills' lifecycle: `proposed` then `approved` then `deactivated` (`s
 - The agent can only propose (`propose_scheduled_task`, `propose_job_update`, both `sandboxed`). A proposal does nothing until a human approves it. Approve, reject, deactivate and delete are human-only routes. A human creating a job in the UI lands it `approved`.
 - An agent-proposed job pins the proposing session's provider, model and reasoning effort. `propose_job_update` drops an approved job straight back to `proposed`, and rejecting that proposal deletes the job.
 - A job must be deactivated before it can be permanently deleted. A `runOnce` job deletes itself before its single run starts.
-- `scheduler/tick.ts` runs every `[agent].loop_interval_seconds`, lists due approved jobs, advances each job's `next_run_at` before its run starts, and calls `startRun(..., "scheduled")`. Each firing is its own session, linked by `sessions.job_id`. `triggerJob` ("Run now") takes the same path and refuses unapproved jobs.
+- `scheduler/tick.ts` runs every 5 seconds, lists due approved jobs, advances each job's `next_run_at` before its run starts, and calls `startRun(..., "scheduled")`. Each firing is its own session, linked by `sessions.job_id`. `triggerJob` ("Run now") takes the same path and refuses unapproved jobs.
 - Due jobs start 5 s apart and then run concurrently, so a backlog does not hit the provider at once.
 - Heartbeat (`scheduler/heartbeat.ts`) is per session. A session with heartbeat enabled gets a "continue" `user.message` (source `heartbeat`) in its own event log on its interval. It skips a session that is `RUNNING` or `WAITING_FOR_CONFIRMATION`.
 
@@ -239,7 +239,7 @@ A job's `allowed_tools` is copied onto each session it starts (`sessions.allowed
 
 | Outage | Mechanism |
 |---|---|
-| Brief network blip during a model call | `streamText` `maxRetries` = `[agent].max_model_retries` (default 6) with SDK backoff; the abort signal reaches the backoff delay, so Stop still lands |
+| Brief network blip during a model call | `streamText` `maxRetries` = 6 with SDK backoff; the abort signal reaches the backoff delay, so Stop still lands |
 | Provider goes silent | `[model].timeout_s` is an idle timeout (default 120 s): it resets on every chunk, so slow steady output never trips it; expiry throws `ModelTimeoutError` |
 | Run ends in a retryable `ERROR` | A recurring job's `next_run_at` is pulled in by 5, then 15, then 30 minutes (`recordJobOutcome`, by `jobs.consecutive_failures`); the last delay repeats while the failure recurs |
 | Host sleeps | The process never restarts, so boot recovery does not run; the scheduler tick detects the gap and reconciles |
@@ -260,20 +260,20 @@ A job's `allowed_tools` is copied onto each session it starts (`sessions.allowed
 - Context length and vision support come from the models.dev catalog (`models/modelsDev.ts`), matched by provider `base_url`. An id match is accepted only if the catalog's `api` URL is unknown or agrees, so a self-hosted provider named like a real one cannot borrow its data. `ollama-native` providers read the loaded context from Ollama's `/api/ps`, then `/api/show` (`models/ollama.ts`). A provider's `context_length` replaces all of that: it is the budget window for every kind, and `ollama-native` also sends it as `num_ctx` on every request.
 - Unknown context length skips the budget check. Unknown vision support reads as unsupported. There is no guessing.
 - A window the system prompt and tools alone fill is not skipped: `resolveTokenBudget` throws `ContextWindowTooSmallError` and the run fails with a message naming the window, since no history could ever fit and compaction cannot help.
-- Budget = context length − reserve − tool-definition and system-prompt estimate. Reserve is the larger of `[model].max_tokens` (capped at half the window) and the headroom `[agent].compact_at` leaves (default 0.75); when that leaves no history budget, the output reserve shrinks to the headroom first.
-- `compact_keep_recent_tokens` and `max_tool_result_chars` are ceilings, not fixed sizes: each is capped at a quarter of the window (`capToWindow`), so windows of 128k and up are unaffected.
+- Budget = context length − reserve − tool-definition and system-prompt estimate. Reserve is the larger of `[model].max_tokens` (capped at half the window) and the headroom compaction leaves (it triggers at 75% of the window); when that leaves no history budget, the output reserve shrinks to the headroom first.
+- The verbatim tail a compaction keeps (20,000 tokens) and the largest tool result (24,000 characters) are ceilings: each is capped at a quarter of the window (`capToWindow`), so windows of 128k and up are unaffected.
 - Compaction triggers before the hard limit because quality degrades well before a provider rejects a request.
 - Usage is the larger of the char/4 estimate and the provider-reported input tokens from the previous turn.
-- Over-budget history is never silently trimmed. `buildMessages` throws `HistoryExceedsContextError`, and `runLoop` follows `[agent].auto_compact`: `always` (default) compacts any run, `automated` compacts scheduled and heartbeat runs and fails chat runs clearly, `never` always fails. Auto-compaction is attempted once per turn without tool calls, so a failed compaction cannot loop.
-- `compactSession` summarizes through `chooseCompactionBoundary`, which keeps about `[agent].compact_keep_recent_tokens` (default 20,000) of the newest events verbatim and never splits a call from its result. It writes `history.compacted { summary, throughSeq }` only after the summary call fully succeeds, and rejects an empty summary.
+- Over-budget history is never silently trimmed. `buildMessages` throws `HistoryExceedsContextError`, and `runLoop` follows `[agent].auto_compact`: true (default) compacts and continues, false fails the run clearly. Auto-compaction is attempted once per turn without tool calls, so a failed compaction cannot loop.
+- `compactSession` summarizes through `chooseCompactionBoundary`, which keeps about 20,000 tokens of the newest events verbatim and never splits a call from its result. It writes `history.compacted { summary, throughSeq }` only after the summary call fully succeeds, and rejects an empty summary.
 - `buildMessages` replays the latest summary in place of events through `throughSeq`. The event log is untouched, so scroll-back shows everything. This is the one deliberate gap between what the UI shows and what the model sees.
 - `repairOrphanedToolResults` drops a result whose call was cut away, because most providers reject it. A call without a result is kept, since it is pending.
 - `POST /sessions/:id/compact` works only while `IDLE` or `FINISHED`, regardless of `auto_compact`.
 
 ### Tool results and text-only stops
 
-- `limitToolResult` (`run/toolResultLimit.ts`) caps every result at `[agent].max_tool_result_chars` (default 24,000) at the point it becomes an event. Over the cap, strings are cut to head and tail, and the full text goes to `.tool-output/<sessionId>/<callId>.txt` in the workspace, scrubbed, with a pointer for `workspace_read` or grep. Files are swept after 7 days. A tool that wants to return more should write a file.
-- A text-only `stop` is not always the end. `run/continuation.ts` asks the `[classifier]` model whether the reply announces a next step the assistant meant to take, and if so appends a `user.message` with `source: "continuation"`. It is bounded by `[agent].max_auto_continues` (default 2), reset by any turn with tool calls, controlled by `[agent].auto_continue`, and any judge failure counts as finished: a run that stops early is recoverable, one that nudges itself forever is not.
+- `limitToolResult` (`run/toolResultLimit.ts`) caps every result at 24,000 characters at the point it becomes an event. Over the cap, strings are cut to head and tail, and the full text goes to `.tool-output/<sessionId>/<callId>.txt` in the workspace, scrubbed, with a pointer for `workspace_read` or grep. Files are swept after 7 days. A tool that wants to return more should write a file.
+- A text-only `stop` is not always the end. `run/continuation.ts` asks the `[classifier]` model whether the reply announces a next step the assistant meant to take, and if so appends a `user.message` with `source: "continuation"`. It is bounded to 2 in a row, reset by any turn with tool calls, controlled by `[agent].auto_continue`, and any judge failure counts as finished: a run that stops early is recoverable, one that nudges itself forever is not.
 
 ## Providers
 

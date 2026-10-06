@@ -69,17 +69,8 @@ Device-flow OAuth for the built-in GitHub MCP server. client_id is public; point
 
 | Key | Default | Description |
 |---|---|---|
-| `loop_interval_seconds` | `5` | Seconds between scheduler checks for due cron jobs and heartbeats. |
-| `auto_compact` | `"always"` | When history outgrows the model's context window: "always" compacts every run and continues, "automated" compacts only scheduled/heartbeat runs and stops chat runs to ask, "never" always stops. The manual Compact action works regardless. |
-| `compact_at` | `0.75` | Fraction of the context window history may fill before compaction. |
-| `compact_keep_recent_tokens` | `20000` | Newest history (estimated tokens) a compaction keeps verbatim after its summary. |
-| `max_tool_result_chars` | `24000` | Largest tool result (characters) kept in model context. A longer result is cut to head+tail and the full text is saved under the workspace's .tool-output/ directory. |
+| `auto_compact` | `true` | When history outgrows the model's context window, compact it and continue (true) or stop the run with an error (false). The manual Compact action works regardless. |
 | `auto_continue` | `"always"` | When a turn ends in text with no tool call, the [classifier] model judges whether the reply reads as unfinished and, if so, the run continues. "always", "chat" (chat runs only) or "never". A judge failure counts as finished. |
-| `max_auto_continues` | `2` | Consecutive auto-continue nudges before a text-only stop is final. |
-| `max_tool_retries` | `3` | Retries of a throwing tool call, with backoff. Validation errors are not retried. |
-| `max_model_retries` | `6` | Retries of a model call that fails with a transient error. |
-| `max_truncation_retries` | `2` | Retries of a turn that was cut off or ended in an invalid tool call. |
-| `max_steps` | `100` | Consecutive tool-using turns a run takes without new input from you before it stops with an error. A message or an approval resets the count. |
 
 ### `[web]`
 

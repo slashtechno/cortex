@@ -5,7 +5,6 @@ import { loadConfig } from "../config/load.ts";
 import { toolSchemaChars, type ToolDef } from "./toolDef.ts";
 
 export const DEFAULT_MAX_TOKENS = 4096;
-export const DEFAULT_COMPACT_AT = 0.75;
 // Flat allowance for a tool whose schema size is not known (the Tools page lists tools without their schemas).
 const SCHEMA_OVERHEAD_CHARS_PER_TOOL = 150;
 
@@ -75,12 +74,13 @@ export function checkHistoryFitsBudget(
   }
 }
 
-// Room for the model's output (half of max_tokens, capped), widened to whatever [agent].compact_at
-// leaves unused. Compacting at a fraction of the window is deliberate: quality drops well before the hard limit.
-export function reserveTokensFor(contextLength: number, maxTokens: number, compactAt: number = DEFAULT_COMPACT_AT): number {
-  const outputReserve = Math.min(maxTokens, Math.floor(contextLength / 2));
-  const headroom = Math.floor(contextLength * (1 - Math.min(1, Math.max(0.1, compactAt))));
-  return Math.max(outputReserve, headroom);
+// Compaction triggers at this fraction of the window: quality drops well before the hard limit.
+const COMPACT_AT = 0.75;
+const headroomFor = (contextLength: number) => Math.floor(contextLength * (1 - COMPACT_AT));
+
+// Room for the model's output (half of max_tokens, capped), widened to the headroom compaction leaves unused.
+export function reserveTokensFor(contextLength: number, maxTokens: number): number {
+  return Math.max(Math.min(maxTokens, Math.floor(contextLength / 2)), headroomFor(contextLength));
 }
 
 export async function resolveTokenBudget(
@@ -106,11 +106,10 @@ export async function resolveTokenBudget(
 
   const cfg = await loadConfig();
   const maxTokens = cfg.model?.max_tokens ?? DEFAULT_MAX_TOKENS;
-  const compactAt = cfg.agent?.compact_at ?? DEFAULT_COMPACT_AT;
-  let reserve = reserveTokensFor(contextLength, maxTokens, compactAt);
+  let reserve = reserveTokensFor(contextLength, maxTokens);
   // A large max_tokens must not claim a small window's room for history: shrink the output reserve
   // to the compaction headroom before giving up on the history budget.
-  const headroom = Math.floor(contextLength * (1 - Math.min(1, Math.max(0.1, compactAt))));
+  const headroom = headroomFor(contextLength);
   if (contextLength - reserve - overhead <= 0 && reserve > headroom) reserve = headroom;
   const budget = contextLength - reserve - overhead;
 

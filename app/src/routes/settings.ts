@@ -4,8 +4,6 @@ import { listProviders } from "../models/registry.ts";
 import { listModels, getModelCapabilities, invalidateModelListCache } from "../models/discovery.ts";
 import { loadConfig, updateConfigOverride, deleteConfigOverrideKey } from "../config/load.ts";
 import { getRecentDenials } from "../sandbox/egressProxy.ts";
-import { restartSchedulerTick } from "../scheduler/tick.ts";
-import { restartHeartbeat } from "../scheduler/heartbeat.ts";
 import { MEMORY_MAX_CHARS, addMemoryEntry, editMemoryEntry, readMemory, removeMemoryEntry } from "../memory/memory.ts";
 import { buildSystemPrompt } from "../run/systemPrompt.ts";
 import { jsonBody } from "./validate.ts";
@@ -26,7 +24,6 @@ const patchConfigSchema = z.object({
       provider: z.string().optional(),
       name: z.string().optional(),
       reasoning_effort: z.string().nullable().optional(),
-      timeout_s: z.number().positive().optional(),
     })
     .optional(),
   classifier: z
@@ -38,17 +35,8 @@ const patchConfigSchema = z.object({
     .optional(),
   agent: z
     .object({
-      auto_compact: z.enum(["never", "automated", "always"]).optional(),
-      loop_interval_seconds: z.number().positive().optional(),
-      max_tool_retries: z.number().int().nonnegative().optional(),
-      max_model_retries: z.number().int().nonnegative().optional(),
-      max_truncation_retries: z.number().int().nonnegative().optional(),
-      max_steps: z.number().int().positive().optional(),
-      compact_at: z.number().min(0.1).max(1).optional(),
-      compact_keep_recent_tokens: z.number().int().nonnegative().optional(),
-      max_tool_result_chars: z.number().int().positive().optional(),
+      auto_compact: z.boolean().optional(),
       auto_continue: z.enum(["never", "chat", "always"]).optional(),
-      max_auto_continues: z.number().int().nonnegative().optional(),
     })
     .optional(),
   notifications: z
@@ -57,9 +45,7 @@ const patchConfigSchema = z.object({
       format: z.enum(["text", "json"]).optional(),
     })
     .optional(),
-  auth: z.object({ session_ttl_minutes: z.number().positive().optional() }).optional(),
   identity: z.object({ name: z.string().optional(), timezone: z.string().optional() }).optional(),
-  sessions: z.object({ retention_days: z.number().int().nonnegative().optional() }).optional(),
   // The full list: updateConfigOverride's shallow merge replaces the whole key.
   sandbox: z.object({ egress_allowlist: z.array(z.string()).optional() }).optional(),
 });
@@ -122,13 +108,7 @@ export const settingsRoutes = new Hono()
     if (body.model?.reasoning_effort === null) {
       patch.model = { ...body.model, reasoning_effort: "" };
     }
-    const updated = await updateConfigOverride(patch);
-    const loopSeconds = body.agent?.loop_interval_seconds;
-    if (loopSeconds != null) {
-      restartSchedulerTick(loopSeconds * 1000);
-      restartHeartbeat(loopSeconds * 1000);
-    }
-    return c.json(updated);
+    return c.json(await updateConfigOverride(patch));
   })
   // In-memory, newest first, capped at 50.
   .get("/sandbox/egress-denials", async (c) => c.json({ denials: getRecentDenials() }))

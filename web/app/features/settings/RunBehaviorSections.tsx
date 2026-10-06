@@ -1,10 +1,7 @@
+import { FormSection } from "../../components/FormSection.tsx";
+import { Checkbox } from "../../components/ui/checkbox.tsx";
 import { EnumSetting } from "./fields.tsx";
-
-const AUTO_COMPACT_LABELS = {
-  always: "Always",
-  automated: "Automated runs only (scheduled, heartbeat)",
-  never: "Never — always stop and ask",
-};
+import { useConfigSection } from "./useConfigSection.ts";
 
 const AUTO_CONTINUE_LABELS = {
   always: "Always",
@@ -12,16 +9,27 @@ const AUTO_CONTINUE_LABELS = {
   never: "Never",
 };
 
+// An older config holds "always", "automated" or "never": "never" reads as off, the others as on.
 export function CompactionSection() {
+  const { value: cfg, save, error } = useConfigSection<{ agent?: { auto_compact?: boolean | string } }>(
+    "failed to change compaction setting"
+  );
+  const current = cfg?.agent?.auto_compact;
   return (
-    <EnumSetting
-      field="auto_compact"
-      labels={AUTO_COMPACT_LABELS}
-      fallback="always"
+    <FormSection
       title="Compaction"
       description="What happens when a run's history no longer fits the model's context window."
-      placeholder="Auto-compact"
-    />
+      error={error}
+    >
+      <label className="flex items-center gap-2 text-sm">
+        <Checkbox
+          checked={current !== false && current !== "never"}
+          disabled={!cfg}
+          onCheckedChange={(checked) => save({ agent: { auto_compact: checked === true } })}
+        />
+        Summarize older history and keep going. When off, the run stops with an error.
+      </label>
+    </FormSection>
   );
 }
 

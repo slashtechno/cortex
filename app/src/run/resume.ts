@@ -1,9 +1,8 @@
 import { getSession, setStatus } from "../db/sessions.ts";
 import { getSnapshot, appendEvent } from "../db/events.ts";
-import { runToolAndRecordResult } from "./toolBatch.ts";
+import { MAX_TOOL_RETRIES, runToolAndRecordResult } from "./toolBatch.ts";
 import { continueRun, type RunDeps } from "./startRun.ts";
 import { registerRun, unregisterRun, isRunning } from "./abort.ts";
-import { loadConfig } from "../config/load.ts";
 import { failRun } from "./failRun.ts";
 import type { ApprovalRequestedEvent } from "@cortex/shared";
 
@@ -55,15 +54,7 @@ export async function decideApproval(sessionId: string, decision: Decision, deps
           isError: true,
         });
       } else {
-        const maxToolRetries = (await loadConfig()).agent?.max_tool_retries ?? 3;
-        await runToolAndRecordResult(
-          sessionId,
-          def,
-          request.payload.args,
-          decision.callId,
-          maxToolRetries,
-          controller.signal
-        );
+        await runToolAndRecordResult(sessionId, def, request.payload.args, decision.callId, MAX_TOOL_RETRIES, controller.signal);
       }
     }
 

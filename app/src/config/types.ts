@@ -59,24 +59,10 @@ export interface CortexConfig {
   /** CDP target for real-browser mode. */
   real_browser?: { cdp_host?: string; cdp_port?: number };
   agent?: {
-    loop_interval_seconds?: number;
-    max_tool_retries?: number;
-    max_model_retries?: number;
-    max_truncation_retries?: number;
-    /** Tool-using turns a run takes without new human input before it stops. Default 100. */
-    max_steps?: number;
-    /** Largest tool result (characters) replayed into model context. Default 24000. */
-    max_tool_result_chars?: number;
-    /** When history outgrows the context budget: "always" compacts, "automated" compacts only scheduled/heartbeat runs, "never" fails the run. Default "always". */
-    auto_compact?: "never" | "automated" | "always";
-    /** Fraction of the context window history may fill before compaction. Default 0.75. */
-    compact_at?: number;
-    /** Newest history (estimated tokens) a compaction keeps verbatim. Default 20000. */
-    compact_keep_recent_tokens?: number;
+    /** Whether over-budget history compacts and the run continues. false fails the run. An older config holds "always", "automated" or "never". Default true. */
+    auto_compact?: boolean | "never" | "automated" | "always";
     /** Whether a text-only stop asks the [classifier] model if the work looks unfinished and continues. Default "always". */
     auto_continue?: "never" | "chat" | "always";
-    /** Consecutive auto-continues before a text-only stop is final. Default 2. */
-    max_auto_continues?: number;
   };
   /** PORT/HOST env vars win when set. */
   web?: { host?: string; port?: number };

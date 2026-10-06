@@ -56,7 +56,7 @@ export async function computeContextBreakdown(sessionId: string): Promise<Contex
     buildSystemPrompt(sessionId),
   ]);
   const maxTokens = cfg.model?.max_tokens ?? DEFAULT_MAX_TOKENS;
-  const reserveTokens = contextLength !== null ? reserveTokensFor(contextLength, maxTokens, cfg.agent?.compact_at) : 0;
+  const reserveTokens = contextLength !== null ? reserveTokensFor(contextLength, maxTokens) : 0;
   const systemPromptTokens = estimateSystemPromptTokens(systemPrompt);
 
   const byCategory = new Map<string, ContextCategory>();

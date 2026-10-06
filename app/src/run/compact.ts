@@ -3,7 +3,6 @@ import { generateText } from "ai";
 import { appendEvent, getSnapshot } from "../db/events.ts";
 import type { Event } from "@cortex/shared";
 import { resolveModel, buildReasoningProviderOptions } from "../models/registry.ts";
-import { loadConfig } from "../config/load.ts";
 import { getModelCapabilities } from "../models/discovery.ts";
 import { buildMessages, CONTENT_EVENT_TYPES } from "./messages.ts";
 import { capToWindow } from "./tokenBudget.ts";
@@ -56,10 +55,7 @@ export async function compactSession(
   if (newestContentSeq <= lastThroughSeq) return null;
 
   const { contextLength } = await getModelCapabilities(providerId, modelId);
-  const keepRecent = capToWindow(
-    (await loadConfig()).agent?.compact_keep_recent_tokens ?? DEFAULT_KEEP_RECENT_TOKENS,
-    contextLength
-  );
+  const keepRecent = capToWindow(DEFAULT_KEEP_RECENT_TOKENS, contextLength);
   // When everything new fits inside the kept tail, summarize all of it.
   const boundary = chooseCompactionBoundary(events, keepRecent, lastThroughSeq);
   const seq = boundary > lastThroughSeq ? boundary : newestContentSeq;

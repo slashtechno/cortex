@@ -22,7 +22,7 @@ test("windows of 128k and up keep the original reserve and budget exactly", asyn
   for (const window of [128_000, 200_000, 1_000_000]) {
     contextLength = window;
     const { budget } = await resolveTokenBudget("p", "m", [], OVERHEAD);
-    expect(budget).toBe(window - reserveTokensFor(window, 65_536, 0.75) - OVERHEAD);
+    expect(budget).toBe(window - reserveTokensFor(window, 65_536) - OVERHEAD);
   }
 });
 
