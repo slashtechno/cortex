@@ -10,7 +10,7 @@ test("stop is a legitimate finish", () => {
 test("length (output-token cutoff) retries in-run but is not scheduler-retryable", () => {
   // retry: true — the loop gives the turn a bounded chance to continue.
   // retryable: false — a still-truncating model is deterministic; the scheduler must not
-  // reschedule a doomed job every 30 min (see tick.ts's retryLaterIfTransientFailure).
+  // reschedule a doomed job every 30 min (see tick.ts's recordJobOutcome).
   expect(classifyNoToolCallEnd("length")).toEqual({ finished: false, retry: true });
 });
 

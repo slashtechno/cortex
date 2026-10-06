@@ -52,6 +52,13 @@ Device-flow OAuth for the built-in GitHub MCP server. client_id is public; point
 | `name` | `"gemma4:31b-cloud"` |  |
 | `timeout_s` | `20` |  |
 
+### `[notifications]`
+
+| Key | Default | Description |
+|---|---|---|
+| `url` | `""` | Where to POST a notice when something needs you: an approval waiting, or a scheduled task that failed for good or was deactivated after repeated failures. Empty means no notices. |
+| `format` | `"text"` | "text" posts the message as the body with Title and Click headers (ntfy); "json" posts {title, message, url}. The link back to the chat is included when CORTEX_PUBLIC_URL is set. |
+
 ### `[auth]`
 
 | Key | Default | Description |

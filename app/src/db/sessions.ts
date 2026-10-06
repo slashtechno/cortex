@@ -10,12 +10,14 @@ export function createSession(opts: {
   trigger?: RunTrigger;
   title?: string;
   jobId?: string | null;
+  // Tool names this session's runs may use; omitted means every tool.
+  allowedTools?: string[] | null;
 }): Session {
   const id = randomUUID();
   const now = new Date().toISOString();
   db.query(
-    `INSERT INTO sessions (id, user, title, status, provider, model, reasoning_effort, trigger, job_id, created_at, updated_at)
-     VALUES (?, 'default', ?, 'IDLE', ?, ?, ?, ?, ?, ?, ?)`
+    `INSERT INTO sessions (id, user, title, status, provider, model, reasoning_effort, trigger, job_id, allowed_tools, created_at, updated_at)
+     VALUES (?, 'default', ?, 'IDLE', ?, ?, ?, ?, ?, ?, ?, ?)`
   ).run(
     id,
     opts.title ?? null,
@@ -24,11 +26,18 @@ export function createSession(opts: {
     opts.reasoningEffort ?? null,
     opts.trigger ?? "chat",
     opts.jobId ?? null,
+    opts.allowedTools ? JSON.stringify(opts.allowedTools) : null,
     now,
     now
   );
   appendEvent(id, { type: "session.status_changed", from: null, to: "IDLE" });
   return getSession(id)!;
+}
+
+// Not part of the Session shape the UI sees: it is enforced in run/startRun.ts, not displayed per session.
+export function getSessionAllowedTools(id: string): string[] | null {
+  const row = db.query<{ allowed_tools: string | null }, [string]>("SELECT allowed_tools FROM sessions WHERE id = ?").get(id);
+  return row?.allowed_tools ? (JSON.parse(row.allowed_tools) as string[]) : null;
 }
 
 export function getSession(id: string): Session | null {

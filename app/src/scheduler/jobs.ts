@@ -17,6 +17,10 @@ export interface Job {
   createdAt: string;
   // True when nextRunAt was pulled in early by rescheduleSooner after a retryable failure.
   retryPending: boolean;
+  // Runs in a row that ended in ERROR; at MAX_CONSECUTIVE_FAILURES the job is deactivated.
+  consecutiveFailures: number;
+  // Tool names a run of this job may use; null means every tool.
+  allowedTools: string[] | null;
 }
 
 interface JobRow {
@@ -33,6 +37,8 @@ interface JobRow {
   next_run_at: string | null;
   created_at: string;
   retry_pending: number;
+  consecutive_failures: number;
+  allowed_tools: string | null;
 }
 
 function rowToJob(row: JobRow): Job {
@@ -50,6 +56,8 @@ function rowToJob(row: JobRow): Job {
     nextRunAt: row.next_run_at,
     createdAt: row.created_at,
     retryPending: row.retry_pending === 1,
+    consecutiveFailures: row.consecutive_failures,
+    allowedTools: row.allowed_tools === null ? null : (JSON.parse(row.allowed_tools) as string[]),
   };
 }
 
@@ -91,7 +99,7 @@ function scheduleFields(job: Job, cron: string | undefined) {
 
 // Recomputed from now, since a job can sit proposed or deactivated while its cron slot passes.
 function activate(job: Job): Job {
-  db.query("UPDATE jobs SET status='approved', next_run_at=?, retry_pending=0 WHERE id=?").run(
+  db.query("UPDATE jobs SET status='approved', next_run_at=?, retry_pending=0, consecutive_failures=0 WHERE id=?").run(
     computeNextRunAt(job.cron),
     job.id
   );
@@ -106,6 +114,7 @@ interface NewJobOpts {
   model?: string;
   reasoningEffort?: string;
   runOnce?: boolean;
+  allowedTools?: string[];
 }
 
 function insertJob(opts: NewJobOpts, status: Job["status"]): Job {
@@ -117,8 +126,8 @@ function insertJob(opts: NewJobOpts, status: Job["status"]): Job {
     () =>
       db
         .query(
-          `INSERT INTO jobs (id, name, cron, goal, provider, model, reasoning_effort, status, run_once, last_run_at, next_run_at, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)`
+          `INSERT INTO jobs (id, name, cron, goal, provider, model, reasoning_effort, status, run_once, last_run_at, next_run_at, created_at, allowed_tools)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?)`
         )
         .run(
           id,
@@ -131,7 +140,8 @@ function insertJob(opts: NewJobOpts, status: Job["status"]): Job {
           status,
           opts.runOnce ? 1 : 0,
           nextRunAt,
-          now
+          now,
+          opts.allowedTools ? JSON.stringify(opts.allowedTools) : null
         )
   );
   return getJob(id)!;
@@ -179,6 +189,16 @@ export function markRun(id: string, ranAt = new Date()): void {
   );
 }
 
+export function resetJobFailures(id: string): void {
+  db.query("UPDATE jobs SET consecutive_failures = 0 WHERE id = ?").run(id);
+}
+
+// Returns the new count.
+export function recordJobFailure(id: string): number {
+  db.query("UPDATE jobs SET consecutive_failures = consecutive_failures + 1 WHERE id = ?").run(id);
+  return getJob(id)?.consecutiveFailures ?? 0;
+}
+
 // Pulls a job's next fire in, never out: a cron more frequent than `delayMs` keeps its sooner
 // time. Sets retry_pending so the Schedule page can explain the early next_run_at.
 export function rescheduleSooner(id: string, delayMs: number, from = new Date()): void {
@@ -201,13 +221,14 @@ export function updateJob(
     provider: string | null;
     model: string | null;
     reasoningEffort: string | null;
+    allowedTools: string[] | null;
   }>
 ): Job {
   const job = requireJob(id);
   const merged = { ...job, ...updates };
   const { nextRunAt, retryPending } = scheduleFields(job, updates.cron);
   db.query(
-    `UPDATE jobs SET name = ?, cron = ?, goal = ?, provider = ?, model = ?, reasoning_effort = ?, next_run_at = ?, retry_pending = ? WHERE id = ?`
+    `UPDATE jobs SET name = ?, cron = ?, goal = ?, provider = ?, model = ?, reasoning_effort = ?, next_run_at = ?, retry_pending = ?, allowed_tools = ? WHERE id = ?`
   ).run(
     merged.name,
     merged.cron,
@@ -217,6 +238,7 @@ export function updateJob(
     merged.reasoningEffort,
     nextRunAt,
     retryPending,
+    merged.allowedTools ? JSON.stringify(merged.allowedTools) : null,
     id
   );
   return getJob(id)!;
@@ -227,7 +249,7 @@ export function updateJob(
 // row, old values included.
 export function proposeJobUpdate(
   id: string,
-  updates: Partial<{ name: string; cron: string; goal: string; runOnce: boolean }>
+  updates: Partial<{ name: string; cron: string; goal: string; runOnce: boolean; allowedTools: string[] | null }>
 ): Job {
   const job = requireJob(id);
   const merged = { ...job, ...updates };
@@ -235,9 +257,18 @@ export function proposeJobUpdate(
   withUniqueName(`A job named "${merged.name}" already exists.`, () =>
     db
       .query(
-        `UPDATE jobs SET name = ?, cron = ?, goal = ?, run_once = ?, status = 'proposed', next_run_at = ?, retry_pending = ? WHERE id = ?`
+        `UPDATE jobs SET name = ?, cron = ?, goal = ?, run_once = ?, status = 'proposed', next_run_at = ?, retry_pending = ?, allowed_tools = ? WHERE id = ?`
       )
-      .run(merged.name, merged.cron, merged.goal, merged.runOnce ? 1 : 0, nextRunAt, retryPending, id)
+      .run(
+        merged.name,
+        merged.cron,
+        merged.goal,
+        merged.runOnce ? 1 : 0,
+        nextRunAt,
+        retryPending,
+        merged.allowedTools ? JSON.stringify(merged.allowedTools) : null,
+        id
+      )
   );
   return getJob(id)!;
 }

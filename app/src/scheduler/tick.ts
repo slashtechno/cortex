@@ -2,14 +2,29 @@ import { createSession, getSession } from "../db/sessions.ts";
 import { appendEvent, getSnapshot } from "../db/events.ts";
 import { startRun } from "../run/startRun.ts";
 import { loadConfig, requireDefaultModel } from "../config/load.ts";
-import { listDueJobs, markRun, rescheduleSooner, deleteJob, getJob, type Job } from "./jobs.ts";
+import {
+  listDueJobs,
+  markRun,
+  rescheduleSooner,
+  deleteJob,
+  deactivateJob,
+  getJob,
+  recordJobFailure,
+  resetJobFailures,
+  type Job,
+} from "./jobs.ts";
+import { notify } from "../notifications/notify.ts";
 import { reconcileStaleRunningSessions } from "../run/recovery.ts";
 import { formatDuration } from "../lib/duration.ts";
 import { createRepeating, resolveTools, type SchedulerOpts } from "./interval.ts";
 
-// A run that failed with a retryable error (the model call's own retries are already spent) is
-// retried once after this delay instead of waiting for the next cron slot.
-const RETRY_DELAY_MS = 30 * 60 * 1000;
+// A run that failed with a retryable error (the model call's own retries are already spent) is retried
+// after the delay for how many runs in a row have failed, instead of waiting for the next cron slot.
+// Past the ladder's end the last delay repeats.
+const RETRY_LADDER_MS = [5, 15, 30].map((minutes) => minutes * 60 * 1000);
+
+// A job that fails this many runs in a row is deactivated, so a broken task cannot fire forever.
+export const MAX_CONSECUTIVE_FAILURES = 10;
 
 // A run starting this much later than its due time is told how late it is.
 const LATE_THRESHOLD_MS = 10 * 60 * 1000;
@@ -30,16 +45,41 @@ export function detectResumeGap(lastTickAt: number, now: number, intervalMs: num
   return gap - intervalMs;
 }
 
-// Exported for direct unit testing without a real network failure to trigger it.
-export function retryLaterIfTransientFailure(job: Job, sessionId: string): void {
+// Settles a job's failure count once its run has ended, and decides what happens next. Exported for
+// direct unit testing without a real network failure to trigger it.
+export function recordJobOutcome(job: Job, sessionId: string): void {
   if (job.runOnce) return; // already deleted itself before the run started
   const session = getSession(sessionId);
+  if (session?.status === "FINISHED") return resetJobFailures(job.id);
   if (session?.status !== "ERROR") return;
+
   const lastError = getSnapshot(sessionId)
     .filter((e) => e.payload.type === "error")
     .at(-1);
-  if (lastError?.payload.type === "error" && lastError.payload.retryable) {
-    rescheduleSooner(job.id, RETRY_DELAY_MS);
+  const failure = lastError?.payload.type === "error" ? lastError.payload : undefined;
+  const failures = recordJobFailure(job.id);
+
+  if (failures >= MAX_CONSECUTIVE_FAILURES) {
+    try {
+      deactivateJob(job.id);
+    } catch {
+      return; // deactivated or removed in the meantime
+    }
+    void notify({
+      title: "Scheduled task deactivated",
+      message: `"${job.name}" failed ${failures} runs in a row and was deactivated. Last error: ${failure?.message ?? "unknown"}`,
+      sessionId,
+    });
+    return;
+  }
+  if (failure?.retryable) {
+    rescheduleSooner(job.id, RETRY_LADDER_MS[Math.min(failures, RETRY_LADDER_MS.length) - 1]!);
+  } else {
+    void notify({
+      title: "Scheduled task failed",
+      message: `"${job.name}" failed: ${failure?.message ?? "unknown error"}`,
+      sessionId,
+    });
   }
 }
 
@@ -60,6 +100,7 @@ async function runJob(job: Job, opts: SchedulerOpts): Promise<{ sessionId: strin
     trigger: "scheduled",
     title: job.name,
     jobId: job.id,
+    allowedTools: job.allowedTools,
   });
   // Measured before markRun moves nextRunAt forward. A retry-pending job is late relative to the retry time.
   const lateMs = job.nextRunAt ? Date.now() - new Date(job.nextRunAt).getTime() : 0;
@@ -96,7 +137,7 @@ export async function runDueJobs(opts: SchedulerOpts, gapMs = CATCHUP_GAP_MS): P
         ranJobIds.push(job.id);
         runs.push(
           done
-            .then(() => retryLaterIfTransientFailure(job, sessionId))
+            .then(() => recordJobOutcome(job, sessionId))
             .catch((err) => console.error(`scheduled job ${job.id} run error:`, err))
         );
       } catch (err) {
@@ -140,7 +181,7 @@ const ticker = createRepeating((opts, intervalMs) => {
         for (const sessionId of reconciled) {
           const jobId = getSession(sessionId)?.jobId;
           const job = jobId ? getJob(jobId) : null;
-          if (job) retryLaterIfTransientFailure(job, sessionId);
+          if (job) recordJobOutcome(job, sessionId);
         }
       }
       await runDueJobs(opts);

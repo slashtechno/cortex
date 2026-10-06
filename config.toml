@@ -38,6 +38,14 @@ provider = "ollama-cloud"
 name = "gemma4:31b-cloud"
 timeout_s = 20
 
+[notifications]
+# Where to POST a notice when something needs you: an approval waiting, or a scheduled task that failed
+# for good or was deactivated after repeated failures. Empty means no notices.
+url = ""
+# "text" posts the message as the body with Title and Click headers (ntfy); "json" posts {title, message, url}.
+# The link back to the chat is included when CORTEX_PUBLIC_URL is set.
+format = "text"
+
 [auth]
 session_ttl_minutes = 43200 # 30 days
 

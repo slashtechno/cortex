@@ -3,6 +3,7 @@ import { appendEvent } from "../db/events.ts";
 import { getSession, setStatus } from "../db/sessions.ts";
 import { loadConfig } from "../config/load.ts";
 import { getModelCapabilities } from "../models/discovery.ts";
+import { notify } from "../notifications/notify.ts";
 import { capToWindow } from "./tokenBudget.ts";
 import { runWithSession, currentAbortSignal } from "./context.ts";
 import { releaseSandbox } from "./failRun.ts";
@@ -139,6 +140,11 @@ export async function executeToolCalls(
       }
 
       setStatus(sessionId, "WAITING_FOR_CONFIRMATION");
+      void notify({
+        title: "Approval needed",
+        message: `${call.toolName} is waiting for your approval in "${getSession(sessionId)?.title ?? "a chat"}".`,
+        sessionId,
+      });
       // The sandbox is recreated on demand after the decision; the workspace lives on a shared volume.
       releaseSandbox(sessionId, "WAITING_FOR_CONFIRMATION");
       return "paused";

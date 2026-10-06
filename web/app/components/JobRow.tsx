@@ -19,6 +19,8 @@ interface Job {
   provider: string | null;
   model: string | null;
   reasoningEffort: string | null;
+  consecutiveFailures: number;
+  allowedTools: string[] | null;
 }
 
 export function JobRow({
@@ -61,11 +63,17 @@ export function JobRow({
           {job.status === "approved" && job.retryPending && (
             <div className="text-xs text-warning">retrying sooner after a failed run</div>
           )}
+          {job.consecutiveFailures > 0 && job.status !== "proposed" && (
+            <div className="text-xs text-warning">
+              {job.consecutiveFailures} failed {job.consecutiveFailures === 1 ? "run" : "runs"} in a row
+            </div>
+          )}
         </TD>
         <TD>
           <div className="flex flex-wrap gap-1">
             <Badge variant={LIFECYCLE_VARIANT[job.status] ?? "default"}>{job.status}</Badge>
             {job.runOnce && <Badge variant="warning">once</Badge>}
+            {job.allowedTools && <Badge variant="default">limited tools</Badge>}
           </div>
         </TD>
         <TD>
@@ -100,6 +108,22 @@ export function JobRow({
           <TD colSpan={5} className="bg-muted/30">
             <div className="flex flex-col gap-2">
               <div className="whitespace-pre-wrap text-sm">{job.goal}</div>
+              <div className="text-xs text-muted-foreground">
+                Tools:{" "}
+                {job.allowedTools ? (
+                  job.allowedTools.length > 0 ? (
+                    job.allowedTools.map((name) => (
+                      <code key={name} className="mr-1">
+                        {name}
+                      </code>
+                    ))
+                  ) : (
+                    "none"
+                  )
+                ) : (
+                  "every tool"
+                )}
+              </div>
               <div className="text-xs text-muted-foreground">
                 Model:{" "}
                 {job.provider ? (

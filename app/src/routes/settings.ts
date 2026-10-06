@@ -51,6 +51,12 @@ const patchConfigSchema = z.object({
       max_auto_continues: z.number().int().nonnegative().optional(),
     })
     .optional(),
+  notifications: z
+    .object({
+      url: z.string().refine((u) => /^https?:\/\//.test(u) || u === "", "must be an http(s) URL").optional(),
+      format: z.enum(["text", "json"]).optional(),
+    })
+    .optional(),
   auth: z.object({ session_ttl_minutes: z.number().positive().optional() }).optional(),
   identity: z.object({ name: z.string().optional(), timezone: z.string().optional() }).optional(),
   sessions: z.object({ retention_days: z.number().int().nonnegative().optional() }).optional(),

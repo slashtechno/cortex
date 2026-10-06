@@ -51,6 +51,8 @@ export interface CortexConfig {
   /** reasoning_effort "" means explicitly cleared: TOML has no null, and "" survives a rewrite. */
   model?: { provider?: string; name?: string; max_tokens?: number; reasoning_effort?: string; timeout_s?: number };
   classifier?: ClassifierConfig;
+  /** Where to send a notice when something needs you. Absent means no notices. */
+  notifications?: { url?: string; format?: "text" | "json" };
   auth?: { session_ttl_minutes?: number };
   /** Absent means the system prompt omits the identity section. */
   identity?: { name?: string; timezone?: string };

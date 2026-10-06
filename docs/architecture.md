@@ -227,19 +227,28 @@ Jobs mirror skills' lifecycle: `proposed` then `approved` then `deactivated` (`s
 - Due jobs start 5 s apart and then run concurrently, so a backlog does not hit the provider at once.
 - Heartbeat (`scheduler/heartbeat.ts`) is per session. A session with heartbeat enabled gets a "continue" `user.message` (source `heartbeat`) in its own event log on its interval. It skips a session that is `RUNNING` or `WAITING_FOR_CONFIRMATION`.
 
+## Notifications
+
+`notifications/notify.ts` makes one POST to `[notifications].url` (format `text` with ntfy-style headers, or `json`) for three events: an approval is waiting, a scheduled task fails for good, and a task is deactivated after repeated failures. The text is built from tool names, titles and error messages, never model output, and the call never throws. The URL is user config, so it may be a private address.
+
+## Job tool limits
+
+A job's `allowed_tools` is copied onto each session it starts (`sessions.allowed_tools`) and enforced in `continueRun`, which every run and every resume after an approval passes through. A run-once job deletes itself before its run starts and an approval can resume a run much later, so the limit lives on the session, not the job.
+
 ## Resilience
 
 | Outage | Mechanism |
 |---|---|
 | Brief network blip during a model call | `streamText` `maxRetries` = `[agent].max_model_retries` (default 6) with SDK backoff; the abort signal reaches the backoff delay, so Stop still lands |
 | Provider goes silent | `[model].timeout_s` is an idle timeout (default 120 s): it resets on every chunk, so slow steady output never trips it; expiry throws `ModelTimeoutError` |
-| Run ends in a retryable `ERROR` | A recurring job's `next_run_at` is pulled in to 30 minutes later (`rescheduleSooner`); repeats while the failure recurs |
+| Run ends in a retryable `ERROR` | A recurring job's `next_run_at` is pulled in by 5, then 15, then 30 minutes (`recordJobOutcome`, by `jobs.consecutive_failures`); the last delay repeats while the failure recurs |
 | Host sleeps | The process never restarts, so boot recovery does not run; the scheduler tick detects the gap and reconciles |
 | Process restarts | `reconcileOrphanedRuns` closes open tool calls and sets stale `RUNNING` sessions to `ERROR` |
 | Browser disconnects | Reconnect with backoff, snapshot, dedupe by `seq`. The stream sends a keep-alive when idle for 15 s and a client that hears nothing for 45 s reconnects |
 
 - `classifyRetryable` (`run/retryClassify.ts`) marks network, 5xx, 429 and idle-timeout failures retryable and records that on the `error` event. A non-retryable failure (bad request, auth) surfaces immediately.
 - A 404 from the provider gets a message pointing at Settings. There is no automatic fallback model: models.dev has no successor field, and the user chose the default deliberately.
+- `jobs.consecutive_failures` counts runs in a row that ended in `ERROR`; a `FINISHED` run resets it and re-approving a job zeroes it. At 10 the job is deactivated and a notice is sent. A non-retryable failure notifies at once and is not retried early.
 - `jobs.retry_pending` marks a pulled-in `next_run_at` so the Schedule page can explain it. `rescheduleSooner` only moves a job earlier. A `runOnce` job has no retry, since it is deleted before it runs.
 - Sleep detection: a tick arriving later than `max(3 × interval, 60 s)` means the host slept (`detectResumeGap`). `reconcileStaleRunningSessions` (`run/recovery.ts`) finds `RUNNING` sessions whose last event predates the gap, appends `session.interrupted` and a retryable `error`, sets `ERROR`, and aborts the still-live controller. This takes one tick rather than waiting out a dead socket's timeout.
 - A job firing more than 10 minutes after its `next_run_at` records `lateBy` on its `user.message`; `buildMessages` tells the model it is firing late.
