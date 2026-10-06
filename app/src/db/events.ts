@@ -1,6 +1,6 @@
 import { db } from "./client.ts";
 import type { Event, EventPayload, EventRow } from "@cortex/shared";
-import { deleteSessionFile } from "../sessionData/store.ts";
+import { deleteSessionFile, pdfTextPath } from "../sessionData/store.ts";
 import { scrubText, scrubValue } from "../security/scrubSecrets.ts";
 
 function rowToEvent(row: EventRow): Event {
@@ -99,7 +99,11 @@ export async function truncateEventsAfter(
   }).immediate();
 
   const relPaths = removed
-    .flatMap((e) => (e.payload.type === "user.message" ? (e.payload.attachments ?? []).map((a) => a.relPath) : []))
+    .flatMap((e) =>
+      e.payload.type === "user.message"
+        ? (e.payload.attachments ?? []).flatMap((a) => (a.kind === "pdf" ? [a.relPath, pdfTextPath(a.relPath)] : [a.relPath]))
+        : []
+    )
     .filter((relPath) => !keep.has(relPath));
   await Promise.all(relPaths.map((relPath) => deleteSessionFile(sessionId, relPath)));
 }

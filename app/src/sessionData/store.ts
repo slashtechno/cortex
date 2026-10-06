@@ -44,6 +44,9 @@ export async function writeSessionFile(
   return { path, kind: classify(basename(path)), size: s.size, createdBy: "agent", updatedAt: new Date(s.mtimeMs).toISOString() };
 }
 
+// Where an uploaded PDF's extracted text is cached, next to the upload.
+export const pdfTextPath = (relPath: string) => `${relPath}.txt`;
+
 export async function deleteSessionFile(sessionId: string, path: string): Promise<void> {
   await rm(await confineInSessionDir(sessionId, path), { recursive: true, force: true });
 }
