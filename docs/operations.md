@@ -60,7 +60,7 @@ The mechanism is in [architecture.md](./architecture.md).
 | Compaction, Auto-continue | What happens when history fills the context window, and whether an unfinished-looking stop continues |
 | Runtime | Session length, retention, model timeout, retry counts and the scheduler interval |
 | Identity | The user's name and timezone, shown to the agent. Unset omits it from the prompt. |
-| Memory | A markdown file the agent reads every turn and edits with `update_memory` |
+| Memory | A markdown file the agent reads every turn and edits with `update_memory`: it appends a note or replaces text that matches once, up to 3,000 characters. The Settings page edits the whole file |
 | System prompt | Read-only view of what each run sends as the system message, with a token estimate |
 | Sandbox | The hosts a session's shell may reach, and recently denied destinations |
 | Password, Two-factor authentication | Login |
