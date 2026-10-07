@@ -114,6 +114,15 @@ export const ApprovalDecidedEvent = base("approval.decided", {
   approved: z.boolean(),
 });
 
+// A sandbox command was blocked from a host off the egress allowlist; raised once per session and host.
+export const EgressDeniedEvent = base("egress.denied", { host: z.string(), port: z.number() });
+
+// The user's answer: allow the host for this session, add it to the allowlist, or reject it.
+export const EgressDecidedEvent = base("egress.decided", {
+  host: z.string(),
+  decision: z.enum(["session", "always", "reject"]),
+});
+
 export const SessionStatusChangedEvent = base("session.status_changed", {
   from: SessionStatus.nullable(),
   to: SessionStatus,
@@ -173,6 +182,8 @@ export const EventPayload = z.discriminatedUnion("type", [
   ToolResultEvent,
   ApprovalRequestedEvent,
   ApprovalDecidedEvent,
+  EgressDeniedEvent,
+  EgressDecidedEvent,
   SessionStatusChangedEvent,
   SessionInterruptedEvent,
   ProcessSpawnedEvent,

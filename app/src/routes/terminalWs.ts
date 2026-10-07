@@ -49,7 +49,7 @@ export const terminalWsRoutes = new Hono()
             upstream.onopen = () => {
               // exec reuses the session's existing PTY if one is running, so this is safe on every connect.
               upstream?.send(
-                JSON.stringify({ type: "init", cwd: "/workspace", cols, rows, env: withEgressProxyEnv(undefined) })
+                JSON.stringify({ type: "init", cwd: "/workspace", cols, rows, env: withEgressProxyEnv(sessionId, undefined) })
               );
             };
             upstream.onmessage = (evt) => ws.send(evt.data as string | ArrayBuffer);

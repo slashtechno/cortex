@@ -1,6 +1,7 @@
 // RPC client for the exec server inside each session's sandbox (sandbox/manager.ts).
 import { ensureSandbox, sandboxUrl } from "../sandbox/manager.ts";
 import { EGRESS_PROXY_PORT } from "../sandbox/egressPolicy.ts";
+import { proxyUrlFor } from "../sandbox/egressIdentity.ts";
 
 // exec runs arbitrary shell commands for whoever reaches it; the token marks `app` as the only
 // legitimate caller. Read lazily so tests that never call exec don't need it set.
@@ -23,8 +24,8 @@ async function urlFor(sessionId: string): Promise<string> {
 
 // Routes a command's network traffic through the egress proxy. Also used by routes/terminalWs.ts
 // so a human's shell gets the same routing.
-export function withEgressProxyEnv(env: Record<string, string> | undefined): Record<string, string> {
-  const proxyUrl = `http://app:${EGRESS_PROXY_PORT}`;
+export function withEgressProxyEnv(sessionId: string, env: Record<string, string> | undefined): Record<string, string> {
+  const proxyUrl = proxyUrlFor(sessionId, EGRESS_PROXY_PORT);
   return { ...env, http_proxy: proxyUrl, https_proxy: proxyUrl, HTTP_PROXY: proxyUrl, HTTPS_PROXY: proxyUrl };
 }
 
@@ -45,7 +46,7 @@ export async function* runInExec(
   const res = await fetch(`${await urlFor(sessionId)}/run`, {
     method: "POST",
     headers: { "Content-Type": "application/json", ...authHeader() },
-    body: JSON.stringify({ command, cwd: opts.cwd, env: withEgressProxyEnv(opts.env) }),
+    body: JSON.stringify({ command, cwd: opts.cwd, env: withEgressProxyEnv(sessionId, opts.env) }),
     signal: opts.signal,
   });
   if (!res.ok || !res.body) {
@@ -77,7 +78,7 @@ export async function spawnInExec(
   const res = await fetch(`${await urlFor(sessionId)}/spawn`, {
     method: "POST",
     headers: { "Content-Type": "application/json", ...authHeader() },
-    body: JSON.stringify({ command, cwd: opts.cwd, env: withEgressProxyEnv(opts.env) }),
+    body: JSON.stringify({ command, cwd: opts.cwd, env: withEgressProxyEnv(sessionId, opts.env) }),
   });
   if (!res.ok) throw new Error(`exec spawn failed: ${res.status}`);
   return res.json();

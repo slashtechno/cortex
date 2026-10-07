@@ -14,6 +14,7 @@ import { artifact } from "./handlers/artifact.ts";
 import { error } from "./handlers/error.ts";
 import { historyCompacted } from "./handlers/historyCompacted.ts";
 import { approvalDecided } from "./handlers/approvalDecided.ts";
+import { egressDecided, egressDenied } from "./handlers/egress.ts";
 import { sessionInterrupted } from "./handlers/sessionInterrupted.ts";
 import { processSpawned } from "./handlers/processSpawned.ts";
 import { secretLeakBlocked } from "./handlers/secretLeakBlocked.ts";
@@ -32,6 +33,8 @@ export const EVENT_HANDLERS = {
   "history.compacted": historyCompacted,
   "history.truncated": historyTruncated,
   "approval.decided": approvalDecided,
+  "egress.denied": egressDenied,
+  "egress.decided": egressDecided,
   "session.interrupted": sessionInterrupted,
   "process.spawned": processSpawned,
   "approval.requested": approvalRequested,

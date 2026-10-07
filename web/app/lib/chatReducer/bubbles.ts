@@ -46,6 +46,14 @@ export interface DividerBubbleData extends BubbleBase {
   detail?: string;
 }
 
+/** A blocked-host request from the sandbox proxy; `decision` is absent until the user answers. */
+export interface EgressBubbleData extends BubbleBase {
+  role: "egress";
+  host: string;
+  port: number;
+  decision?: "session" | "always" | "reject";
+}
+
 export interface ErrorBubbleData extends BubbleBase {
   role: "error";
   message: string;
@@ -70,4 +78,4 @@ export interface ReasoningBubbleData extends BubbleBase {
   elapsedSeconds?: number;
 }
 
-export type Bubble = MessageBubbleData | ToolBubble | ArtifactBubble | ReasoningBubbleData | DividerBubbleData | ErrorBubbleData;
+export type Bubble = MessageBubbleData | ToolBubble | ArtifactBubble | ReasoningBubbleData | DividerBubbleData | ErrorBubbleData | EgressBubbleData;

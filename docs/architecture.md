@@ -58,13 +58,14 @@ It is raw `node:net` because Bun never invokes a server-side CONNECT handler, an
 |---|---|
 | Any host resolving to a blocked range (`net/ssrfGuard.ts`) | Denied before the allowlist is consulted |
 | CONNECT to an allowlisted host | Tunnelled |
-| CONNECT to any other host | Denied |
+| CONNECT to any other host | Denied at once; raised to the user (below) |
 | Plain HTTP to an allowlisted host | Relayed |
-| Plain HTTP to any other host | Denied |
+| Plain HTTP to any other host | Denied at once; raised to the user (below) |
 
 - Every destination is resolved once and the connection goes to that vetted IP, so DNS cannot answer differently between check and connect.
 - Relayed requests get `Connection: close` (`proxyHttp.ts`), so a later request to a different host does not reuse the connection. The sandbox reaches only allowlisted hosts; nothing from it is judged by the classifier.
 - The allowlist is `[sandbox].egress_allowlist` (subdomains match); `egressPolicy.ts` holds the fallback list. Recent denials are kept in memory for Settings.
+- Each command gets proxy credentials naming its session (`egressIdentity.ts`, an HMAC keyed by `EXEC_TOKEN`). When a denied request carries valid ones, the first denial of that host appends `egress.denied` to the session's log and sends the "Approval needed" notice. The chat shows a card with three answers, posted to `POST /api/sessions/:id/egress` and recorded as `egress.decided` (`egressRequests.ts`): allow for this chat (the proxy then allows that exact host for that session, read from the log), always allow (adds the host to `[sandbox].egress_allowlist`), or reject (not raised again in that session). The 403 body tells the command that the user was asked. A client that sends no valid credentials is denied and listed in Settings only. Policy is by hostname, so allowing a broad host such as `github.com` allows everything on it.
 - Exec env vars (Vault page) are the deliberate exception to "no secrets in the sandbox". They are set on every shell call and visible to any command. Use them only for low-value credentials.
 
 ## Storage
@@ -229,7 +230,7 @@ Jobs mirror skills' lifecycle: `proposed` then `approved` then `deactivated` (`s
 
 ## Notifications
 
-`notifications/notify.ts` makes one POST to `[notifications].url` (format `text` with ntfy-style headers, or `json`) for four events: an approval is waiting, a scheduled task fails for good, a task is deactivated after repeated failures, and a heartbeat is turned off after repeated failures. The text is built from tool names, titles and error messages, never model output, and the call never throws. The URL is user config, so it may be a private address.
+`notifications/notify.ts` makes one POST to `[notifications].url` (format `text` with ntfy-style headers, or `json`) for four events: an approval is waiting (a flagged tool call, or a sandbox command blocked from a host), a scheduled task fails for good, a task is deactivated after repeated failures, and a heartbeat is turned off after repeated failures. The text is built from tool names, titles, error messages and blocked host names, never model output, and the call never throws. The URL is user config, so it may be a private address.
 
 ## Job tool limits
 

@@ -27,6 +27,8 @@ const DECISIONS: Record<EventType, Decision> = {
   "tool.result": { inModelContext: true, ftsIndexed: false, isDelta: false },
   "approval.requested": { inModelContext: false, ftsIndexed: false, isDelta: false },
   "approval.decided": { inModelContext: false, ftsIndexed: false, isDelta: false },
+  "egress.denied": { inModelContext: false, ftsIndexed: false, isDelta: false },
+  "egress.decided": { inModelContext: false, ftsIndexed: false, isDelta: false },
   "session.status_changed": { inModelContext: false, ftsIndexed: false, isDelta: false },
   "session.interrupted": { inModelContext: false, ftsIndexed: false, isDelta: false },
   "process.spawned": { inModelContext: false, ftsIndexed: false, isDelta: false },
@@ -51,6 +53,8 @@ function fixture(type: EventType, m: string): Parameters<typeof appendEvent>[1][
     case "tool.result": return [{ ...call, args: { q: "unrelated" } }, { type, callId: "c1", result: { q: m }, isError: false }];
     case "approval.requested": return [{ type, callId: "c1", toolName: "t", args: { q: m }, reason: m }];
     case "approval.decided": return [{ type, callId: "c1", approved: true }];
+    case "egress.denied": return [{ type, host: m, port: 443 }];
+    case "egress.decided": return [{ type, host: m, decision: "session" }];
     case "session.status_changed": return [{ type, from: "IDLE", to: "RUNNING" }];
     case "session.interrupted": return [{ type, reason: m }];
     case "process.spawned": return [{ type, processId: "p1", pid: 1, command: m }];

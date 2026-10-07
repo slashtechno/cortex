@@ -10,11 +10,13 @@ import { requestStop, isRunning, registerRun, unregisterRun } from "../run/abort
 import { checkPermission } from "../permissions/tiers.ts";
 import { currentTools } from "../tools/index.ts";
 import { popPending } from "../attachments/attachments.ts";
+import { decideEgress } from "../sandbox/egressRequests.ts";
 import { compactSession } from "../run/compact.ts";
 
 const messageTextSchema = z.object({ text: z.string().optional() });
 const sendMessageSchema = messageTextSchema.extend({ requestId: z.string().min(1).max(100).optional() });
 const approvalSchema = z.object({ approved: z.boolean() });
+const egressSchema = z.object({ host: z.string().min(1), decision: z.enum(["session", "always", "reject"]) });
 
 async function launchRun(id: string) {
   const tools = await currentTools();
@@ -142,6 +144,16 @@ export const sessionRunRoutes = new Hono()
     } finally {
       unregisterRun(id);
     }
+  })
+  // Answers a blocked-host request raised by the egress proxy; not a tool approval, so the run is untouched.
+  .post("/sessions/:id/egress", jsonBody(egressSchema), async (c) => {
+    const id = c.req.param("id");
+    if (!getSession(id)) return c.notFound();
+    const { host, decision } = c.req.valid("json");
+    const result = await decideEgress(id, host, decision);
+    if (result === "no-request") return c.json({ error: "no pending request for that host" }, 404);
+    if (result === "already-decided") return c.json({ error: "that request was already answered" }, 409);
+    return c.json({ ok: true });
   })
   .post("/sessions/:id/approvals/:callId", jsonBody(approvalSchema), async (c) => {
     const id = c.req.param("id");

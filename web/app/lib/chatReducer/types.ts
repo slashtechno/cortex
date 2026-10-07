@@ -6,6 +6,7 @@ import type { Bubble } from "./bubbles.ts";
 export interface ChatReducerState {
   out: Bubble[];
   toolIndexByCallId: Map<string, number>;
+  egressIndexByHost: Map<string, number>;
   pendingDelta: string;
   pendingDeltaSeq: number | undefined;
   pendingReasoning: string;
@@ -19,6 +20,7 @@ export function createReducerState(): ChatReducerState {
   return {
     out: [],
     toolIndexByCallId: new Map(),
+    egressIndexByHost: new Map(),
     pendingDelta: "",
     pendingDeltaSeq: undefined,
     pendingReasoning: "",

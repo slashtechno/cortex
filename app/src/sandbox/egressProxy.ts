@@ -5,11 +5,15 @@
 // Raw node:net, not node:http or Bun.serve: Bun never invokes a server-side CONNECT handler
 // (oven-sh/bun#18583, #16372), and HTTPS egress is entirely CONNECT.
 //
-// Only allowlisted hosts are reachable: a CONNECT or a plain HTTP request to any other host is denied.
-// Every destination is resolved once; the connection goes to that vetted IP.
+// Only allowlisted hosts, or a host the user allowed for the calling session, are reachable; a CONNECT or
+// plain HTTP request to any other host is denied at once and, when the caller is known, raised to the
+// user as a request in that session (egressRequests.ts). Every destination is resolved once; the
+// connection goes to that vetted IP.
 import { createServer, connect as tcpConnect, type Socket } from "node:net";
 import { resolvePublicAddress } from "../net/ssrfGuard.ts";
 import { currentAllowlist, isAllowlisted, normalizeHost, recordDenial } from "./egressPolicy.ts";
+import { sessionFromProxyAuth } from "./egressIdentity.ts";
+import { requestEgress, sessionAllows } from "./egressRequests.ts";
 import { forceConnectionClose, readHeaderBlock, writeStatus } from "./proxyHttp.ts";
 
 export { EGRESS_PROXY_PORT, getRecentDenials } from "./egressPolicy.ts";
@@ -25,7 +29,16 @@ function pipeTo(socket: Socket, address: string, port: number, onConnect: (upstr
   socket.on("error", () => upstream.destroy());
 }
 
-async function handleConnect(socket: Socket, target: string, leftover: Buffer) {
+// Whether `host` may be reached; when it may not, notes the denial and, for a known caller, raises the request.
+async function allowedOrDeny(sessionId: string | null, host: string, port: number, kind: "connect" | "http") {
+  if (isAllowlisted(host, await currentAllowlist()) || (sessionId && sessionAllows(sessionId, host))) return null;
+  recordDenial(host, port, kind, "not on the sandbox egress allowlist");
+  if (!sessionId) return "Blocked: this host is not on the sandbox egress allowlist";
+  requestEgress(sessionId, host, port);
+  return `Blocked: ${host} is not on the sandbox egress allowlist. The user has been asked to allow it; try again after they answer.`;
+}
+
+async function handleConnect(socket: Socket, header: Buffer, target: string, leftover: Buffer) {
   // CONNECT targets must be a bare host:port; anything looser is a parser-differential risk.
   const match = /^([a-zA-Z0-9.-]+):(\d+)$/.exec(target);
   if (!match) return writeStatus(socket, 400, "Bad Request");
@@ -38,10 +51,8 @@ async function handleConnect(socket: Socket, target: string, leftover: Buffer) {
     recordDenial(host, port, "connect", "resolves to an internal address");
     return writeStatus(socket, 403, "Forbidden");
   }
-  if (!isAllowlisted(host, await currentAllowlist())) {
-    recordDenial(host, port, "connect", "not on the sandbox egress allowlist");
-    return writeStatus(socket, 403, "Forbidden");
-  }
+  const denied = await allowedOrDeny(sessionFromProxyAuth(header), host, port, "connect");
+  if (denied) return writeStatus(socket, 403, "Forbidden", denied);
 
   pipeTo(socket, resolved.address, port, (upstream) => {
     socket.write("HTTP/1.1 200 Connection Established\r\n\r\n");
@@ -69,10 +80,8 @@ async function handlePlainHttp(socket: Socket, header: Buffer, leftover: Buffer,
     return writeStatus(socket, 403, "Forbidden", "Blocked: destination resolves to an internal address");
   }
 
-  if (!isAllowlisted(host, await currentAllowlist())) {
-    recordDenial(host, port, "http", "not on the sandbox egress allowlist");
-    return writeStatus(socket, 403, "Forbidden", "Blocked: this host is not on the sandbox egress allowlist");
-  }
+  const denied = await allowedOrDeny(sessionFromProxyAuth(header), host, port, "http");
+  if (denied) return writeStatus(socket, 403, "Forbidden", denied);
 
   const relayHeader = forceConnectionClose(header);
   pipeTo(socket, resolved.address, port, (upstream) => upstream.write(Buffer.concat([relayHeader, leftover])));
@@ -88,7 +97,7 @@ export function startEgressProxy(port: number) {
       if (!method || !requestTarget) return writeStatus(socket, 400, "Bad Request");
 
       if (method.toUpperCase() === "CONNECT") {
-        await handleConnect(socket, requestTarget, parsed.leftover);
+        await handleConnect(socket, parsed.header, requestTarget, parsed.leftover);
       } else {
         await handlePlainHttp(socket, parsed.header, parsed.leftover, requestTarget);
       }

@@ -96,7 +96,7 @@ Device-flow OAuth for the built-in GitHub MCP server. client_id is public; point
 
 | Key | Default | Description |
 |---|---|---|
-| `egress_allowlist` | `7 items: "registry.npmjs.org", "pypi.org", "files.pythonhosted.org", "raw.githubusercontent.com", "github.com", "api.github.com", "objects.githubusercontent.com"` | Hosts a session's sandbox may reach through the egress proxy; anything else is denied, and a subdomain of an entry is allowed too. Editable in Settings -> Sandbox. |
+| `egress_allowlist` | `7 items: "registry.npmjs.org", "pypi.org", "files.pythonhosted.org", "raw.githubusercontent.com", "github.com", "api.github.com", "objects.githubusercontent.com"` | Hosts a session's sandbox may reach through the egress proxy; anything else is denied (the chat can allow it for that session or add it here), and a subdomain of an entry is allowed too. Editable in Settings -> Sandbox. |
 
 ## Environment variables
 
@@ -192,6 +192,7 @@ Scanned from `app/src/routes/*.ts` (importing the app would run migrations and s
 | POST | `/api/sessions/:id/stop` | yes | `app/src/routes/sessionRuns.ts` |
 | POST | `/api/sessions/:id/compact` | yes | `app/src/routes/sessionRuns.ts` |
 | POST | `/api/sessions/:id/approvals/:callId` | yes | `app/src/routes/sessionRuns.ts` |
+| POST | `/api/sessions/:id/egress` | yes | `app/src/routes/sessionRuns.ts` |
 | GET | `/api/providers` | yes | `app/src/routes/settings.ts` |
 | GET | `/api/providers/:id/models` | yes | `app/src/routes/settings.ts` |
 | PUT | `/api/providers/:id` | yes | `app/src/routes/settings.ts` |
