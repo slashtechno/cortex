@@ -6,20 +6,47 @@ import { updateConfigOverride } from "../config/load.ts";
 import { notify } from "../notifications/notify.ts";
 import { currentAllowlist, normalizeHost } from "./egressPolicy.ts";
 
-type Decision = "session" | "always" | "reject";
+type Decision = "once" | "always" | "reject";
 
-const hasEvent = (sessionId: string, type: string, host: string, extra = "") =>
-  !!db
-    .query(`SELECT 1 FROM events WHERE session_id = ? AND type = ? AND json_extract(payload, '$.host') = ? ${extra} LIMIT 1`)
-    .get(sessionId, type, host);
+interface LastEvent {
+  seq: number;
+  type: "egress.denied" | "egress.decided";
+  decision: Decision | null;
+}
 
-// True when the user allowed this exact host for this session.
-export const sessionAllows = (sessionId: string, host: string) =>
-  hasEvent(sessionId, "egress.decided", host, "AND json_extract(payload, '$.decision') = 'session'");
+// The newest request or answer for this host in this session.
+function lastEvent(sessionId: string, host: string): LastEvent | null {
+  return db
+    .query<LastEvent, [string, string]>(
+      `SELECT seq, type, json_extract(payload, '$.decision') AS decision FROM events
+       WHERE session_id = ? AND type IN ('egress.denied', 'egress.decided') AND json_extract(payload, '$.host') = ?
+       ORDER BY seq DESC LIMIT 1`
+    )
+    .get(sessionId, host);
+}
 
-// Raises one request per session and host; later denials of the same host add nothing.
+// An "allow once" lasts until a run of the chat ends, so it needs no revoking. A run ends when the session
+// goes idle, finishes or fails; pausing for an approval does not end it.
+function onceIsLive(sessionId: string, answeredAtSeq: number): boolean {
+  return !db
+    .query(
+      `SELECT 1 FROM events WHERE session_id = ? AND seq > ? AND type = 'session.status_changed'
+       AND json_extract(payload, '$.to') IN ('IDLE', 'FINISHED', 'ERROR') LIMIT 1`
+    )
+    .get(sessionId, answeredAtSeq);
+}
+
+export function sessionAllows(sessionId: string, host: string): boolean {
+  const last = lastEvent(sessionId, host);
+  return last?.decision === "once" && onceIsLive(sessionId, last.seq);
+}
+
+// Raises a request unless one is already open or the user rejected this host in this chat. A lapsed
+// "once", or an "always" later removed from the allowlist, raises a fresh one.
 export function requestEgress(sessionId: string, host: string, port: number): void {
-  if (!getSession(sessionId) || hasEvent(sessionId, "egress.denied", host)) return;
+  if (!getSession(sessionId)) return;
+  const last = lastEvent(sessionId, host);
+  if (last?.type === "egress.denied" || last?.decision === "reject") return;
   appendEvent(sessionId, { type: "egress.denied", host, port });
   void notify({ title: "Approval needed", message: `A sandbox command needs network access to ${host}.`, sessionId });
 }
@@ -28,8 +55,9 @@ export type DecideResult = "ok" | "no-request" | "already-decided";
 
 export async function decideEgress(sessionId: string, rawHost: string, decision: Decision): Promise<DecideResult> {
   const host = normalizeHost(rawHost);
-  if (!hasEvent(sessionId, "egress.denied", host)) return "no-request";
-  if (hasEvent(sessionId, "egress.decided", host)) return "already-decided";
+  const last = lastEvent(sessionId, host);
+  if (!last) return "no-request";
+  if (last.type === "egress.decided") return "already-decided";
   // The allowlist first: if it fails the request stays open and can be answered again.
   if (decision === "always") {
     const list = await currentAllowlist();
@@ -38,4 +66,3 @@ export async function decideEgress(sessionId: string, rawHost: string, decision:
   appendEvent(sessionId, { type: "egress.decided", host, decision });
   return "ok";
 }
-

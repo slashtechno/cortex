@@ -51,7 +51,7 @@ export interface EgressBubbleData extends BubbleBase {
   role: "egress";
   host: string;
   port: number;
-  decision?: "session" | "always" | "reject";
+  decision?: "once" | "always" | "reject";
 }
 
 export interface ErrorBubbleData extends BubbleBase {

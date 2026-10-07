@@ -16,7 +16,7 @@ import { compactSession } from "../run/compact.ts";
 const messageTextSchema = z.object({ text: z.string().optional() });
 const sendMessageSchema = messageTextSchema.extend({ requestId: z.string().min(1).max(100).optional() });
 const approvalSchema = z.object({ approved: z.boolean() });
-const egressSchema = z.object({ host: z.string().min(1), decision: z.enum(["session", "always", "reject"]) });
+const egressSchema = z.object({ host: z.string().min(1), decision: z.enum(["once", "always", "reject"]) });
 
 async function launchRun(id: string) {
   const tools = await currentTools();

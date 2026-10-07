@@ -5,7 +5,7 @@ import { Button } from "../ui/button.tsx";
 import { WarningBanner } from "../WarningBanner.tsx";
 
 const ANSWERED = {
-  session: "Allowed for this chat.",
+  once: "Allowed once, until this chat's current or next run ends.",
   always: "Added to the sandbox allowlist.",
   reject: "Not allowed.",
 } as const;
@@ -40,8 +40,8 @@ export function EgressBubble({ host, decision, sessionId }: EgressBubbleData & {
         <div className="text-xs text-muted-foreground">{ANSWERED[decision]}</div>
       ) : (
         <div className="flex flex-wrap gap-2">
-          <Button size="sm" disabled={busy} onClick={() => answer("session")}>
-            Allow for this chat
+          <Button size="sm" disabled={busy} onClick={() => answer("once")}>
+            Allow once
           </Button>
           <Button size="sm" variant="outline" disabled={busy} onClick={() => answer("always")}>
             Always allow

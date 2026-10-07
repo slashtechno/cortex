@@ -86,15 +86,31 @@ test("a caller without valid credentials is denied and raises nothing", async ()
   expect(deniedCount(s.id)).toBe(0);
 });
 
-test("allow for this chat opens the host for that session only, from the log", async () => {
+test("allow once opens the host for that session only, from the log", async () => {
   const a = makeSession();
   const b = makeSession();
   await request(authFor(a.id));
-  expect(await decideEgress(a.id, "blocked.test", "session")).toBe("ok");
+  expect(await decideEgress(a.id, "blocked.test", "once")).toBe("ok");
   expect(sessionAllows(a.id, "blocked.test")).toBe(true);
   expect(await request(authFor(a.id))).toContain("200 OK");
   expect(await request(authFor(b.id))).toContain("403");
   expect(await decideEgress(a.id, "blocked.test", "reject")).toBe("already-decided");
+});
+
+test("allow once lapses when a run of the chat ends, and the next denial raises a fresh request", async () => {
+  const { appendEvent } = await import("../../src/db/events.ts");
+  const s = makeSession();
+  await request(authFor(s.id));
+  await decideEgress(s.id, "blocked.test", "once");
+  appendEvent(s.id, { type: "session.status_changed", from: "IDLE", to: "RUNNING" });
+  appendEvent(s.id, { type: "session.status_changed", from: "RUNNING", to: "WAITING_FOR_CONFIRMATION" });
+  expect(sessionAllows(s.id, "blocked.test")).toBe(true); // pausing for an approval does not end the run
+  appendEvent(s.id, { type: "session.status_changed", from: "WAITING_FOR_CONFIRMATION", to: "FINISHED" });
+  expect(sessionAllows(s.id, "blocked.test")).toBe(false);
+
+  expect(await request(authFor(s.id))).toContain("403");
+  expect(deniedCount(s.id)).toBe(2);
+  expect(await decideEgress(s.id, "blocked.test", "once")).toBe("ok");
 });
 
 test("always allow adds the host to the allowlist, for every session", async () => {

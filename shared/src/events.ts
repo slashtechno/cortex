@@ -117,10 +117,10 @@ export const ApprovalDecidedEvent = base("approval.decided", {
 // A sandbox command was blocked from a host off the egress allowlist; raised once per session and host.
 export const EgressDeniedEvent = base("egress.denied", { host: z.string(), port: z.number() });
 
-// The user's answer: allow the host for this session, add it to the allowlist, or reject it.
+// The user's answer: allow the host until a run of the chat ends, add it to the allowlist, or reject it.
 export const EgressDecidedEvent = base("egress.decided", {
   host: z.string(),
-  decision: z.enum(["session", "always", "reject"]),
+  decision: z.enum(["once", "always", "reject"]),
 });
 
 export const SessionStatusChangedEvent = base("session.status_changed", {

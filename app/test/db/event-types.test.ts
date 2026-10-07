@@ -54,7 +54,7 @@ function fixture(type: EventType, m: string): Parameters<typeof appendEvent>[1][
     case "approval.requested": return [{ type, callId: "c1", toolName: "t", args: { q: m }, reason: m }];
     case "approval.decided": return [{ type, callId: "c1", approved: true }];
     case "egress.denied": return [{ type, host: m, port: 443 }];
-    case "egress.decided": return [{ type, host: m, decision: "session" }];
+    case "egress.decided": return [{ type, host: m, decision: "once" }];
     case "session.status_changed": return [{ type, from: "IDLE", to: "RUNNING" }];
     case "session.interrupted": return [{ type, reason: m }];
     case "process.spawned": return [{ type, processId: "p1", pid: 1, command: m }];

@@ -43,7 +43,7 @@ export function SandboxSection() {
   return (
     <FormSection
       title="Sandbox"
-      description="Hosts a session's sandboxed shell may reach over the network. Anything else is blocked, and the chat that asked offers to allow it for that chat or add it here — a subdomain of a host below is allowed too. The agent's own web tools, such as http_request and the browser, are not limited by this list."
+      description="Hosts a session's sandboxed shell may reach over the network. Anything else is blocked, and the chat that asked offers to allow it once or add it here — a subdomain of a host below is allowed too. The agent's own web tools, such as http_request and the browser, are not limited by this list."
       error={error}
     >
       <div className="flex max-w-xl flex-wrap gap-2">
