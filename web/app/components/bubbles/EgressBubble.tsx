@@ -7,7 +7,7 @@ import { WarningBanner } from "../WarningBanner.tsx";
 const ANSWERED = {
   once: "Allowed once, until this chat's current or next run ends.",
   always: "Added to the sandbox allowlist.",
-  reject: "Not allowed.",
+  reject: "Not allowed for now; the agent can ask again in a later run.",
 } as const;
 
 type Decision = keyof typeof ANSWERED;

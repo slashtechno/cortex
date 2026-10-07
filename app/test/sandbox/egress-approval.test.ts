@@ -122,14 +122,22 @@ test("always allow adds the host to the allowlist, for every session", async () 
   expect(await request(authFor(b.id))).toContain("200 OK");
 });
 
-test("reject keeps the host blocked and does not raise it again", async () => {
+test("reject keeps the host blocked for the run, says so, and lets the agent ask again in a later run", async () => {
+  const { appendEvent } = await import("../../src/db/events.ts");
   await deleteConfigOverrideKey("sandbox", "egress_allowlist");
   await updateConfigOverride({ sandbox: { egress_allowlist: ["somewhere-else.test"] } });
   const s = makeSession();
   await request(authFor(s.id));
   expect(await decideEgress(s.id, "blocked.test", "reject")).toBe("ok");
-  expect(await request(authFor(s.id))).toContain("403");
+  const declined = await request(authFor(s.id));
+  expect(declined).toContain("403");
+  expect(declined).toContain("declined");
   expect(deniedCount(s.id)).toBe(1);
+
+  appendEvent(s.id, { type: "session.status_changed", from: "IDLE", to: "RUNNING" });
+  appendEvent(s.id, { type: "session.status_changed", from: "RUNNING", to: "FINISHED" });
+  expect(await request(authFor(s.id))).toContain("asked to allow it");
+  expect(deniedCount(s.id)).toBe(2);
 });
 
 test("deciding a host that was never requested is refused", async () => {

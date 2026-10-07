@@ -25,9 +25,9 @@ function lastEvent(sessionId: string, host: string): LastEvent | null {
     .get(sessionId, host);
 }
 
-// An "allow once" lasts until a run of the chat ends, so it needs no revoking. A run ends when the session
-// goes idle, finishes or fails; pausing for an approval does not end it.
-function onceIsLive(sessionId: string, answeredAtSeq: number): boolean {
+// An "allow once" or a reject lasts until a run of the chat ends, so neither needs revoking. A run ends when
+// the session goes idle, finishes or fails; pausing for an approval does not end it.
+function runStillOpen(sessionId: string, answeredAtSeq: number): boolean {
   return !db
     .query(
       `SELECT 1 FROM events WHERE session_id = ? AND seq > ? AND type = 'session.status_changed'
@@ -38,17 +38,19 @@ function onceIsLive(sessionId: string, answeredAtSeq: number): boolean {
 
 export function sessionAllows(sessionId: string, host: string): boolean {
   const last = lastEvent(sessionId, host);
-  return last?.decision === "once" && onceIsLive(sessionId, last.seq);
+  return last?.decision === "once" && runStillOpen(sessionId, last.seq);
 }
 
-// Raises a request unless one is already open or the user rejected this host in this chat. A lapsed
-// "once", or an "always" later removed from the allowlist, raises a fresh one.
-export function requestEgress(sessionId: string, host: string, port: number): void {
-  if (!getSession(sessionId)) return;
+// Raises a request unless one is already open or the user rejected this host during the current run. A lapsed
+// "once" or reject, or an "always" later removed from the allowlist, raises a fresh one, so the agent can ask again.
+// Returns whether the user has declined it in this run, which the 403 tells the command.
+export function requestEgress(sessionId: string, host: string, port: number): "asked" | "declined" {
   const last = lastEvent(sessionId, host);
-  if (last?.type === "egress.denied" || last?.decision === "reject") return;
+  if (last?.decision === "reject" && runStillOpen(sessionId, last.seq)) return "declined";
+  if (!getSession(sessionId) || last?.type === "egress.denied") return "asked";
   appendEvent(sessionId, { type: "egress.denied", host, port });
   void notify({ title: "Approval needed", message: `A sandbox command needs network access to ${host}.`, sessionId });
+  return "asked";
 }
 
 export type DecideResult = "ok" | "no-request" | "already-decided";

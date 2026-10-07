@@ -34,7 +34,9 @@ async function allowedOrDeny(sessionId: string | null, host: string, port: numbe
   if (isAllowlisted(host, await currentAllowlist()) || (sessionId && sessionAllows(sessionId, host))) return null;
   recordDenial(host, port, kind, "not on the sandbox egress allowlist");
   if (!sessionId) return "Blocked: this host is not on the sandbox egress allowlist";
-  requestEgress(sessionId, host, port);
+  if (requestEgress(sessionId, host, port) === "declined") {
+    return `Blocked: the user declined access to ${host}. Do not retry it in this run; ask them in chat if you still need it.`;
+  }
   return `Blocked: ${host} is not on the sandbox egress allowlist. The user has been asked to allow it; try again after they answer.`;
 }
 
