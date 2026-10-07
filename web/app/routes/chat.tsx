@@ -17,11 +17,12 @@ import { Notice } from "../components/Notice.tsx";
 import { RemovableChip } from "../components/RemovableChip.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { SimpleTooltip } from "../components/ui/tooltip.tsx";
-import { Play, Settings2, WifiOff } from "lucide-react";
+import { Play, Settings2, Upload, WifiOff } from "lucide-react";
 import { cn } from "../lib/cn.ts";
 import { ChatHeaderActions, type Panel } from "../features/chat/ChatHeaderActions.tsx";
 import { ChatPanels } from "../features/chat/ChatPanels.tsx";
 import { useAttachments } from "../features/chat/useAttachments.ts";
+import { useFileDrop } from "../features/chat/useFileDrop.ts";
 import { useStickToBottom } from "../features/chat/useStickToBottom.ts";
 
 type PendingApproval = Extract<SessionEvent["payload"], { type: "approval.requested" }>;
@@ -127,6 +128,9 @@ export default function Chat() {
   // Set while a failed send's message sits back in the input, so re-sending the same text is the same request.
   const failedSendRef = useRef<{ requestId: string; text: string } | null>(null);
 
+  const inputDisabled = !!pendingApproval || compacting;
+  const { getRootProps, isDragActive, onPaste } = useFileDrop(attach, !inputDisabled);
+
   async function send() {
     const text = input;
     const sentAttachments = attachments;
@@ -192,7 +196,13 @@ export default function Chat() {
           <ChatList activeSessionId={sessionId} variant="sidebar" />
         </aside>
 
-        <div className="flex min-w-0 flex-1 flex-col">
+        <div {...getRootProps({ className: "relative flex min-w-0 flex-1 flex-col" })}>
+          {isDragActive && (
+            <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center gap-2 rounded-lg border-2 border-dashed border-primary bg-background/80 text-sm font-medium">
+              <Upload className="h-4 w-4" />
+              Drop files to attach
+            </div>
+          )}
           <div className="mb-3 flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
             <div className="flex min-w-0 items-center gap-2">
               {session && <StatusBadge status={session.status} />}
@@ -286,7 +296,8 @@ export default function Chat() {
               onSend={send}
               onStop={stop}
               onAttach={attach}
-              disabled={!!pendingApproval || compacting}
+              onPaste={onPaste}
+              disabled={inputDisabled}
               running={session?.status === "RUNNING"}
               placeholder={
                 pendingApproval ? "Resolve the pending approval first…" : compacting ? "Compacting history…" : `Message ${APP_NAME}…`

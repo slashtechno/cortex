@@ -9,10 +9,8 @@ export function useAttachments(sessionId: string | null, ensureSessionId: () => 
   const [attachments, setAttachments] = useState<PendingAttachment[]>([]);
   const [error, setError] = useState("");
 
-  async function attach(file: File) {
-    setError("");
+  async function attachOne(id: string, file: File) {
     try {
-      const id = await ensureSessionId();
       const form = new FormData();
       form.append("file", file);
       // The upload route reads the multipart body without a validator, so the typed client has no form input for it.
@@ -23,6 +21,17 @@ export function useAttachments(sessionId: string | null, ensureSessionId: () => 
       } else setError(await extractError(res, "failed to attach file"));
     } catch {
       setError("failed to attach file — check your connection");
+    }
+  }
+
+  /** The session is resolved once for the batch: a later call would still see the pre-creation `sessionId` and make another. */
+  async function attach(files: File[]) {
+    setError("");
+    try {
+      const id = await ensureSessionId();
+      for (const file of files) await attachOne(id, file);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "failed to attach file");
     }
   }
 

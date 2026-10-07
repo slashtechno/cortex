@@ -13,6 +13,7 @@ export function Composer({
   onSend,
   onStop,
   onAttach,
+  onPaste,
   disabled,
   running,
   placeholder,
@@ -24,7 +25,8 @@ export function Composer({
   onChange: (next: string) => void;
   onSend: () => void;
   onStop: () => void;
-  onAttach: (file: File) => void;
+  onAttach: (files: File[]) => void;
+  onPaste: (e: React.ClipboardEvent) => void;
   disabled: boolean;
   running: boolean;
   placeholder: string;
@@ -39,9 +41,10 @@ export function Composer({
         ref={fileInputRef}
         type="file"
         className="hidden"
+        multiple
         onChange={(e) => {
-          const file = e.target.files?.[0];
-          if (file) onAttach(file);
+          const files = Array.from(e.target.files ?? []);
+          if (files.length) onAttach(files);
           e.target.value = "";
         }}
       />
@@ -55,6 +58,7 @@ export function Composer({
         value={value}
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={onEnter(onSend)}
+        onPaste={onPaste}
         placeholder={placeholder}
         disabled={disabled}
       />
