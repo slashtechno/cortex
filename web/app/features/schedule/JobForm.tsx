@@ -2,21 +2,28 @@ import { useRef, useState } from "react";
 import { api, extractError } from "../../lib/api.ts";
 import { useAutosizeTextarea } from "../../lib/useAutosizeTextarea.ts";
 import { Button } from "../../components/ui/button.tsx";
-import { Checkbox } from "../../components/ui/checkbox.tsx";
 import { Input } from "../../components/ui/input.tsx";
 import { Textarea } from "../../components/ui/textarea.tsx";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../../components/ui/select.tsx";
+import { Field } from "../../components/Field.tsx";
 import { Notice } from "../../components/Notice.tsx";
+import { SettingSwitch } from "../../components/SettingSwitch.tsx";
 import { ProviderModelPicker, useProviders, useModelsForProvider } from "../../components/ProviderModelPicker.tsx";
 import { ReasoningEffortField } from "../shared/ReasoningEffortField.tsx";
+import { ApprovalModeControl, MODE_HINT } from "../shared/ApprovalModeControl.tsx";
+import { useProjects } from "../shared/useProjects.ts";
 import type { Job } from "./types.ts";
 
 const DEFAULT_CRON = "0 8 * * *";
+const NO_PROJECT = "__none";
 
 /** Create form, or the edit form when `job` is set. Remount (change `key`) to switch targets. */
 export function JobForm({ job, onSaved, onCancel }: { job: Job | null; onSaved: () => void; onCancel: () => void }) {
   const [name, setName] = useState(job?.name ?? "");
   const [cron, setCron] = useState(job?.cron ?? DEFAULT_CRON);
   const [goal, setGoal] = useState(job?.goal ?? "");
+  const [mode, setMode] = useState(job?.mode ?? "strict");
+  const [projectId, setProjectId] = useState<string | null>(job?.projectId ?? null);
   const [runOnce, setRunOnce] = useState(false);
   const [pinModel, setPinModel] = useState(job ? job.provider !== null : false);
   const [modelProvider, setModelProvider] = useState<string | null>(job?.provider ?? null);
@@ -25,6 +32,7 @@ export function JobForm({ job, onSaved, onCancel }: { job: Job | null; onSaved: 
   const [tools, setTools] = useState(job?.allowedTools?.join(", ") ?? "");
   const [error, setError] = useState<string | null>(null);
   const providers = useProviders();
+  const projects = useProjects().filter((p) => !p.archived || p.id === projectId);
   const models = useModelsForProvider(modelProvider);
   const goalRef = useRef<HTMLTextAreaElement>(null);
   useAutosizeTextarea(goalRef, goal);
@@ -53,6 +61,8 @@ export function JobForm({ job, onSaved, onCancel }: { job: Job | null; onSaved: 
               name,
               cron,
               goal,
+              mode,
+              projectId,
               provider: pinModel ? modelProvider : null,
               model: pinModel ? modelId : null,
               reasoningEffort: pinModel ? reasoningEffort : null,
@@ -65,6 +75,8 @@ export function JobForm({ job, onSaved, onCancel }: { job: Job | null; onSaved: 
               cron,
               goal,
               runOnce,
+              mode,
+              projectId,
               ...(allowedTools.length > 0 ? { allowedTools } : {}),
               ...(pinModel
                 ? {
@@ -75,80 +87,90 @@ export function JobForm({ job, onSaved, onCancel }: { job: Job | null; onSaved: 
                 : {}),
             },
           });
-      if (!res.ok) return setError(await extractError(res, `failed to ${job ? "save" : "create"} job`));
+      if (!res.ok) return setError(await extractError(res, `failed to ${job ? "save" : "create"} task`));
       onSaved();
     } catch {
-      setError(`failed to ${job ? "save" : "create"} job — check your connection`);
+      setError(`failed to ${job ? "save" : "create"} task — check your connection`);
     }
   }
 
   return (
-    <div className="mb-6 grid max-w-2xl grid-cols-1 gap-2 sm:grid-cols-2">
-      <Input placeholder="Name (e.g. morning-news)" value={name} onChange={(e) => setName(e.target.value)} />
-      <Input placeholder="Cron (e.g. 0 8 * * *)" value={cron} onChange={(e) => setCron(e.target.value)} />
-      <p className="text-xs text-muted-foreground sm:col-span-2">
-        Standard 5-field cron (minute hour day month weekday), evaluated in the server's clock —
-        UTC in the default Docker setup, not your browser's local time.
-      </p>
-      <Textarea
-        ref={goalRef}
-        placeholder="Goal / prompt"
-        value={goal}
-        onChange={(e) => setGoal(e.target.value)}
-        className="sm:col-span-2"
-      />
-      <Input
-        placeholder="Allowed tools, optional"
-        value={tools}
-        onChange={(e) => setTools(e.target.value)}
-        className="sm:col-span-2"
-      />
-      <p className="text-xs text-muted-foreground sm:col-span-2">
-        Tool names separated by commas (e.g. web_search_exa, workspace_exec). Leave empty to allow every tool. Tools outside the list are unavailable to this
-        task's runs, including after an approval.
-      </p>
-      {!job && (
-        <label className="flex items-center gap-2 text-xs text-muted-foreground sm:col-span-2">
-          <Checkbox checked={runOnce} onCheckedChange={(checked) => setRunOnce(checked === true)} />
-          Run once, then delete itself — the cron field still picks WHEN that one run happens
-        </label>
-      )}
+    <section className="grid max-w-2xl gap-4 rounded-xl border bg-card p-4">
+      <h2 className="text-sm font-semibold">{job ? `Edit ${job.name}` : "New task"}</h2>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="Name">
+          <Input placeholder="e.g. morning-news" value={name} onChange={(e) => setName(e.target.value)} />
+        </Field>
+        <Field label="Schedule (cron)" hint="Five fields: minute hour day month weekday. Read in the server's clock, which is UTC in the default Docker setup.">
+          <Input value={cron} onChange={(e) => setCron(e.target.value)} className="font-mono" />
+        </Field>
+        <Field label="What it should do" className="sm:col-span-2">
+          <Textarea ref={goalRef} placeholder="The instruction each run starts with" value={goal} onChange={(e) => setGoal(e.target.value)} />
+        </Field>
 
-      <label className="flex items-center gap-2 text-xs text-muted-foreground sm:col-span-2">
-        <Checkbox checked={pinModel} onCheckedChange={(checked) => togglePin(checked === true)} />
-        Pin a specific model — otherwise this task always uses Settings → default model
-      </label>
-      {pinModel && (
-        <div className="flex max-w-sm flex-col gap-2 sm:col-span-2">
-          <ProviderModelPicker
-            providers={providers}
-            models={models}
-            provider={modelProvider}
-            model={modelId}
-            onChangeProvider={(id) => {
-              setModelProvider(id);
-              setModelId(null);
-            }}
-            onChangeModel={setModelId}
-          />
-          <ReasoningEffortField
-            model={models.find((m) => m.id === modelId)}
-            value={reasoningEffort}
-            onChange={setReasoningEffort}
-          />
+        <div className="grid gap-1.5">
+          <span className="text-xs font-medium">Approval mode</span>
+          <div>
+            <ApprovalModeControl value={mode} onChange={setMode} label="Approval mode for each run" />
+          </div>
+          <span className="text-xs text-muted-foreground">
+            {MODE_HINT[mode]} Nobody is there during a run, so a call that needs approval is denied.
+          </span>
         </div>
-      )}
-      <Notice className="sm:col-span-2">{error}</Notice>
-      <div className="flex gap-2 sm:col-span-2">
-        <Button onClick={submit} className="self-start">
-          {job ? "Save changes" : "Create task"}
-        </Button>
-        {job && (
-          <Button variant="ghost" onClick={onCancel} className="self-start">
-            Cancel
-          </Button>
+        <Field label="Project" hint="Its runs work in the project's folder.">
+          <Select value={projectId ?? NO_PROJECT} onValueChange={(v) => setProjectId(v === NO_PROJECT ? null : v)}>
+            <SelectTrigger>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={NO_PROJECT}>No project</SelectItem>
+              {projects.map((p) => (
+                <SelectItem key={p.id} value={p.id}>
+                  {p.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </Field>
+
+        <Field label="Allowed tools (optional)" hint="Tool names separated by commas, for example bash, connection_call. Empty allows every tool." className="sm:col-span-2">
+          <Input value={tools} onChange={(e) => setTools(e.target.value)} />
+        </Field>
+
+        {!job && (
+          <div className="sm:col-span-2">
+            <SettingSwitch compact label="Run once, then delete the task" hint="The schedule still decides when that run happens." checked={runOnce} onChange={setRunOnce} />
+          </div>
+        )}
+        <div className="sm:col-span-2">
+          <SettingSwitch compact label="Pin a model" hint="Otherwise each run uses the default model from Settings." checked={pinModel} onChange={togglePin} />
+        </div>
+        {pinModel && (
+          <div className="flex max-w-sm flex-col gap-2 sm:col-span-2">
+            <ProviderModelPicker
+              providers={providers}
+              models={models}
+              provider={modelProvider}
+              model={modelId}
+              onChangeProvider={(id) => {
+                setModelProvider(id);
+                setModelId(null);
+              }}
+              onChangeModel={setModelId}
+            />
+            <ReasoningEffortField model={models.find((m) => m.id === modelId)} value={reasoningEffort} onChange={setReasoningEffort} />
+          </div>
         )}
       </div>
-    </div>
+      <Notice>{error}</Notice>
+      <div className="flex gap-2">
+        <Button onClick={submit} disabled={!name.trim() || !goal.trim()}>
+          {job ? "Save changes" : "Create task"}
+        </Button>
+        <Button variant="ghost" onClick={onCancel}>
+          Cancel
+        </Button>
+      </div>
+    </section>
   );
 }

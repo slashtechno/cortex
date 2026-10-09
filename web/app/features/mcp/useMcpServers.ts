@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
 import { api, extractError } from "../../lib/api.ts";
 import { addSecretRow, removeSecretRow, renameSecretHeader } from "./secretHeaders.ts";
+import type { Policy } from "../shared/policy.tsx";
 import type { McpServerCtx, McpServerEntry } from "./types.ts";
 
 export interface CallbackNotice {
@@ -73,7 +74,7 @@ export function useMcpServers() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [callbackResult]);
 
-  async function put(s: McpServerEntry, updates: Partial<McpServerEntry>) {
+  async function put(s: McpServerEntry, updates: Partial<McpServerEntry>): Promise<void> {
     setError("");
     try {
       const res = await api.mcp.servers[":id"].$put({
@@ -84,9 +85,8 @@ export function useMcpServers() {
           secrets: s.secrets,
           secretHeaders: s.secretHeaders,
           authMode: s.authMode,
-          defaultSafe: s.defaultSafe,
+          defaultPolicy: s.defaultPolicy,
           enabled: s.enabled,
-          prefixToolNames: s.prefixToolNames,
           ...updates,
         },
       });
@@ -98,7 +98,7 @@ export function useMcpServers() {
   }
 
   /** Returns an error message, or null on success. */
-  async function addServer(input: { id: string; url: string; description?: string; defaultSafe: boolean }) {
+  async function addServer(input: { id: string; url: string; description?: string; defaultPolicy?: Policy }) {
     try {
       const { id, ...json } = input;
       const res = await api.mcp.servers[":id"].$put({ param: { id }, json });
@@ -135,8 +135,7 @@ export function useMcpServers() {
 
   const actions: McpServerCtx["actions"] = {
     toggleEnabled: (s) => put(s, { enabled: !s.enabled }),
-    toggleDefaultSafe: (s) => put(s, { defaultSafe: !s.defaultSafe }),
-    togglePrefixToolNames: (s) => put(s, { prefixToolNames: !s.prefixToolNames }),
+    setDefaultPolicy: (s, defaultPolicy) => put(s, { defaultPolicy }),
     setAuthMode: (s, authMode) => put(s, { authMode }),
     addSecretRow: (s, header, secret) => {
       const update = addSecretRow(s, header, secret);

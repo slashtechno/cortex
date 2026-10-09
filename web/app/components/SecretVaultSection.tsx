@@ -1,31 +1,28 @@
 import { useState } from "react";
+import type { VaultKeyInfo } from "@cortex/shared";
 import { errorMessage } from "../lib/api.ts";
-import { Table, THead, TBody, TR, TH, TD } from "./ui/table.tsx";
+import { formatDateTime } from "../lib/formatDate.ts";
 import { Button } from "./ui/button.tsx";
 import { Input } from "./ui/input.tsx";
-import { FormSection } from "./FormSection.tsx";
+import { Field } from "./Field.tsx";
 import { EmptyState } from "./EmptyState.tsx";
 import { ConfirmDialog } from "./ConfirmDialog.tsx";
+import { Notice } from "./Notice.tsx";
+import { SettingSwitch } from "./SettingSwitch.tsx";
 import { SecretUsageList } from "./SecretUsageList.tsx";
+import { Pill } from "./Pill.tsx";
 
-// A stored-keys table plus an add form; the Vault page uses it for both vault keys and exec env vars.
+/** Stored keys with the switch that lets commands ask for each by name, and a form to add one. */
 export function SecretVaultSection({
-  title,
   keys,
-  keyPlaceholder,
-  confirmMessage,
   onSave,
   onDelete,
-  showUsage,
+  onShellChange,
 }: {
-  title: string;
-  keys: string[];
-  keyPlaceholder: string;
-  confirmMessage: (key: string) => string;
+  keys: VaultKeyInfo[];
   onSave: (key: string, value: string) => Promise<void>;
   onDelete: (key: string) => Promise<void>;
-  // Exec env vars have no usage audit trail, so that section omits this.
-  showUsage?: boolean;
+  onShellChange: (key: string, enabled: boolean) => Promise<void>;
 }) {
   const [key, setKey] = useState("");
   const [value, setValue] = useState("");
@@ -36,7 +33,7 @@ export function SecretVaultSection({
     if (!key.trim() || !value.trim()) return;
     setError("");
     try {
-      await onSave(key, value);
+      await onSave(key.trim(), value);
       setKey("");
       setValue("");
     } catch (err) {
@@ -56,56 +53,72 @@ export function SecretVaultSection({
   }
 
   return (
-    <FormSection title={title} error={error} className="mb-6">
+    <div className="grid gap-6">
       {keys.length === 0 ? (
-        <EmptyState message="No keys stored yet." />
+        <EmptyState title="No secrets yet">Add a key below. Model keys and connection tokens live here too.</EmptyState>
       ) : (
-        <Table>
-          <THead>
-            <TR>
-              <TH>Key</TH>
-              <TH />
-            </TR>
-          </THead>
-          <TBody>
-            {keys.map((k) => (
-              <TR key={k}>
-                <TD>
-                  <code className="text-xs">{k}</code>
-                  {showUsage && <SecretUsageList secretKey={k} />}
-                </TD>
-                <TD>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    className="text-destructive hover:bg-destructive/10"
-                    onClick={() => setPendingDelete(k)}
-                  >
-                    Delete
-                  </Button>
-                </TD>
-              </TR>
-            ))}
-          </TBody>
-        </Table>
+        <ul className="divide-y rounded-xl border bg-card">
+          {keys.map((k) => (
+            <li key={k.name} className="grid gap-3 p-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start sm:gap-6">
+              <div className="grid min-w-0 gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <code className="text-sm font-medium break-all">{k.name}</code>
+                  <Pill dot={k.shell ? "bg-warning" : "bg-muted-foreground/50"}>{k.shell ? "Commands can use it" : "App only"}</Pill>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  {k.lastUsedAt ? `Last given to a command ${formatDateTime(k.lastUsedAt)}.` : "No command has used this yet."}
+                </p>
+                <SecretUsageList secretKey={k.name} />
+              </div>
+              <div className="grid justify-items-start gap-2 sm:justify-items-end">
+                <SettingSwitch
+                  compact
+                  label="Commands can use this"
+                  checked={k.shell}
+                  onChange={async (next) => {
+                    setError("");
+                    try {
+                      await onShellChange(k.name, next);
+                    } catch (err) {
+                      setError(errorMessage(err));
+                      return false;
+                    }
+                  }}
+                />
+                <Button size="sm" variant="outline-destructive" onClick={() => setPendingDelete(k.name)}>
+                  Delete
+                </Button>
+              </div>
+            </li>
+          ))}
+        </ul>
       )}
+      <Notice>{error}</Notice>
 
-      <div className="mt-3 grid max-w-xl grid-cols-1 gap-2 sm:grid-cols-2">
-        <Input placeholder={keyPlaceholder} value={key} onChange={(e) => setKey(e.target.value)} />
-        <Input placeholder="Value" type="password" value={value} onChange={(e) => setValue(e.target.value)} />
-        <Button onClick={save} className="self-start">
-          Save
-        </Button>
-      </div>
+      <section className="grid gap-3 rounded-xl border border-dashed p-4">
+        <h2 className="text-sm font-semibold">Add a secret</h2>
+        <div className="grid max-w-xl gap-3 sm:grid-cols-2">
+          <Field label="Name">
+            <Input placeholder="e.g. GITHUB_TOKEN" value={key} onChange={(e) => setKey(e.target.value)} />
+          </Field>
+          <Field label="Value">
+            <Input type="password" autoComplete="off" value={value} onChange={(e) => setValue(e.target.value)} />
+          </Field>
+          <Button onClick={save} disabled={!key.trim() || !value.trim()} className="justify-self-start">
+            Save
+          </Button>
+        </div>
+      </section>
 
       <ConfirmDialog
         open={pendingDelete !== null}
         title="Delete secret"
-        description={pendingDelete ? confirmMessage(pendingDelete) : ""}
+        description={`Delete "${pendingDelete}"? A model provider, connection or command that uses it stops working.`}
         confirmLabel="Delete"
+        destructive
         onConfirm={confirmDelete}
         onCancel={() => setPendingDelete(null)}
       />
-    </FormSection>
+    </div>
   );
 }

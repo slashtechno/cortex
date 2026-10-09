@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, extractError } from "../../lib/api.ts";
-import type { McpServerEntry, McpToolRow, ToolTrust, ToolsState } from "./types.ts";
+import type { Policy } from "../shared/policy.tsx";
+import type { McpServerEntry, McpToolRow, ToolsState } from "./types.ts";
 
 // What decides whether a server's tool list could differ: reload when any of it changes.
 const toolSignature = (s: McpServerEntry, connected: boolean | undefined) =>
@@ -70,19 +71,20 @@ export function useMcpTools(
     await load(serverId);
   }
 
-  const setToolOverride = (serverId: string, toolName: string, patch: { enabled?: boolean; trust?: ToolTrust | null }) =>
+  // policy: null clears the tool's own setting, so it follows the service again.
+  const setToolPolicy = (serverId: string, toolName: string, policy: Policy | null) =>
     applyOverride(serverId, () =>
-      api.mcp.servers[":id"].tools[":toolName"].$patch({ param: { id: serverId, toolName }, json: patch })
+      api.mcp.servers[":id"].tools[":toolName"].$patch({ param: { id: serverId, toolName }, json: { policy } })
     );
 
   // One batch PATCH (a single read-modify-write server-side), never one request per tool.
-  function setAllToolsEnabled(serverId: string, enabled: boolean) {
+  function setAllToolPolicies(serverId: string, policy: Policy) {
     const list = toolLists[serverId];
     if (!Array.isArray(list)) return;
     return applyOverride(serverId, () =>
-      api.mcp.servers[":id"].tools.$patch({ param: { id: serverId }, json: { toolNames: list.map((t) => t.name), enabled } })
+      api.mcp.servers[":id"].tools.$patch({ param: { id: serverId }, json: { toolNames: list.map((t) => t.name), policy } })
     );
   }
 
-  return { toolLists, expanded, togglePanel, setToolOverride, setAllToolsEnabled };
+  return { toolLists, expanded, togglePanel, setToolPolicy, setAllToolPolicies };
 }

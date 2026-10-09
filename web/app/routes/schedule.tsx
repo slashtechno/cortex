@@ -1,34 +1,39 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router";
+import { CalendarClock, Plus } from "lucide-react";
+import type { Session } from "@cortex/shared";
 import { api, extractError } from "../lib/api.ts";
-import { PageShell, PageTitle } from "../components/PageShell.tsx";
-import { Table, THead, TBody, TR, TH } from "../components/ui/table.tsx";
+import { PageShell, PageHeader } from "../components/PageShell.tsx";
+import { Button } from "../components/ui/button.tsx";
 import { EmptyState } from "../components/EmptyState.tsx";
 import { ConfirmDialog } from "../components/ConfirmDialog.tsx";
 import { JobRow } from "../components/JobRow.tsx";
-import { Notice } from "../components/Notice.tsx";
+import { Callout } from "../components/Callout.tsx";
 import { ListSkeleton } from "../components/ListSkeleton.tsx";
 import { useLifecycleActions } from "../features/shared/useLifecycleActions.ts";
+import { useProjects } from "../features/shared/useProjects.ts";
 import { JobForm } from "../features/schedule/JobForm.tsx";
 import type { Job } from "../features/schedule/types.ts";
 
 export default function Schedule() {
   const navigate = useNavigate();
   const [jobs, setJobs] = useState<Job[]>([]);
+  const [sessions, setSessions] = useState<Session[]>([]);
   const [loading, setLoading] = useState(true);
+  // `creating` shows the empty form; `editing` shows it filled in. Remounted by key when either changes.
+  const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<Job | null>(null);
-  // Bumped to remount the form after a save or cancel, which clears its fields.
-  const [formKey, setFormKey] = useState(0);
-  const [viewingId, setViewingId] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [pendingReject, setPendingReject] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<string | null>(null);
+  const projects = useProjects();
 
   const refresh = useCallback(async () => {
     try {
-      const res = await api.jobs.$get();
-      if (res.ok) setJobs(await res.json());
-      else setError(await extractError(res, "failed to load tasks"));
+      const [jobsRes, sessionsRes] = await Promise.all([api.jobs.$get(), api.sessions.$get()]);
+      if (jobsRes.ok) setJobs(await jobsRes.json());
+      else setError(await extractError(jobsRes, "failed to load tasks"));
+      if (sessionsRes.ok) setSessions((await sessionsRes.json()) as Session[]);
     } catch {
       setError("failed to load tasks — check your connection");
     }
@@ -41,9 +46,16 @@ export default function Schedule() {
     refresh();
   }, [refresh]);
 
-  function resetForm() {
+  // The newest chat each task started: the sessions list is newest first.
+  const lastChat = useMemo(() => {
+    const byJob = new Map<string, string>();
+    for (const s of sessions) if (s.jobId && !byJob.has(s.jobId)) byJob.set(s.jobId, s.id);
+    return byJob;
+  }, [sessions]);
+
+  function closeForm() {
+    setCreating(false);
     setEditing(null);
-    setFormKey((k) => k + 1);
   }
 
   const approve = (id: string) => act("approve", () => api.jobs[":id"].approve.$post({ param: { id } }));
@@ -52,7 +64,7 @@ export default function Schedule() {
 
   // Rejecting a proposal and deleting a task are the same call.
   async function remove(id: string) {
-    if (editing?.id === id) resetForm();
+    if (editing?.id === id) closeForm();
     await act("delete", () => api.jobs[":id"].$delete({ param: { id } }));
   }
 
@@ -60,76 +72,94 @@ export default function Schedule() {
     setError("");
     try {
       const res = await api.jobs[":id"].run.$post({ param: { id } });
-      if (!res.ok) return setError(await extractError(res, "failed to run job"));
+      if (!res.ok) return setError(await extractError(res, "failed to run the task"));
       const { sessionId } = (await res.json()) as { sessionId: string };
       navigate(`/?session=${sessionId}`);
     } catch {
-      setError("failed to run job — check your connection");
+      setError("failed to run the task — check your connection");
     }
   }
 
-  return (
-    <PageShell wide>
-      <PageTitle>Schedule</PageTitle>
-      <p className="mb-3 text-sm text-muted-foreground">
-        Each run here starts a brand-new session with no memory of previous runs — for a task that
-        should keep working in one ongoing conversation instead, use that chat's heartbeat toggle.
-        Agent-proposed tasks land here as <code className="text-xs">proposed</code> and can't fire
-        until approved; creating one yourself through the form below approves it immediately.
-      </p>
+  const formOpen = creating || editing !== null;
 
-      <JobForm
-        key={`${editing?.id ?? "new"}:${formKey}`}
-        job={editing}
-        onSaved={() => {
-          resetForm();
-          refresh();
-        }}
-        onCancel={resetForm}
+  return (
+    <PageShell>
+      <PageHeader
+        title="Schedule"
+        description="Tasks that start a new chat on a schedule, with no memory of earlier runs. For work that should continue in one conversation, turn on that chat's heartbeat instead."
+        actions={
+          !formOpen && (
+            <Button size="sm" onClick={() => setCreating(true)}>
+              <Plus /> New task
+            </Button>
+          )
+        }
       />
 
-      <Notice className="mb-3 text-sm">{error}</Notice>
+      {formOpen && (
+        <JobForm
+          key={editing?.id ?? "new"}
+          job={editing}
+          onSaved={() => {
+            closeForm();
+            refresh();
+          }}
+          onCancel={closeForm}
+        />
+      )}
+
+      {error && (
+        <Callout tone="error" onDismiss={() => setError("")}>
+          {error}
+        </Callout>
+      )}
 
       {loading ? (
-        <ListSkeleton />
+        <ListSkeleton rows={2} rowClassName="h-32" />
       ) : jobs.length === 0 ? (
-        <EmptyState message="No scheduled tasks yet." />
+        <EmptyState
+          icon={CalendarClock}
+          title="No scheduled tasks"
+          action={
+            !formOpen && (
+              <Button size="sm" onClick={() => setCreating(true)}>
+                <Plus /> New task
+              </Button>
+            )
+          }
+        >
+          A task you create here is approved at once. A task the agent proposes waits for your approval.
+        </EmptyState>
       ) : (
-        <Table>
-          <THead>
-            <TR>
-              <TH>Name</TH>
-              <TH>Cron</TH>
-              <TH>Next run</TH>
-              <TH>Status</TH>
-              <TH />
-            </TR>
-          </THead>
-          <TBody>
-            {jobs.map((j) => (
-              <JobRow
-                key={j.id}
-                job={j}
-                expanded={viewingId === j.id}
-                onToggleView={() => setViewingId(viewingId === j.id ? null : j.id)}
-                onApprove={() => approve(j.id)}
-                onReject={() => setPendingReject(j.id)}
-                onRunNow={() => runNow(j.id)}
-                onEdit={() => setEditing(j)}
-                onDeactivate={() => deactivate(j.id)}
-                onReactivate={() => reactivate(j.id)}
-                onDelete={() => setPendingDelete(j.id)}
-              />
-            ))}
-          </TBody>
-        </Table>
+        <div className="grid gap-4">
+          {jobs.map((j) => (
+            <JobRow
+              key={j.id}
+              job={j}
+              projectName={projects.find((p) => p.id === j.projectId)?.name ?? null}
+              lastChatId={lastChat.get(j.id) ?? null}
+              onApprove={() => approve(j.id)}
+              onReject={() => setPendingReject(j.id)}
+              onRunNow={() => runNow(j.id)}
+              onEdit={() => {
+                setCreating(false);
+                setEditing(j);
+                window.scrollTo({ top: 0, behavior: "smooth" });
+              }}
+              onDeactivate={() => deactivate(j.id)}
+              onReactivate={() => reactivate(j.id)}
+              onDelete={() => setPendingDelete(j.id)}
+            />
+          ))}
+        </div>
       )}
 
       <ConfirmDialog
         open={pendingReject !== null}
         title="Reject proposal"
-        description="Reject this pending proposal? This can't be undone."
+        description="Reject this proposal? It is deleted."
         confirmLabel="Reject"
+        destructive
         onConfirm={async () => {
           if (pendingReject) await remove(pendingReject);
           setPendingReject(null);
@@ -139,8 +169,9 @@ export default function Schedule() {
       <ConfirmDialog
         open={pendingDelete !== null}
         title="Delete task"
-        description="Permanently delete this task? This can't be undone."
+        description="Delete this task? It can't be recovered."
         confirmLabel="Delete"
+        destructive
         onConfirm={async () => {
           if (pendingDelete) await remove(pendingDelete);
           setPendingDelete(null);

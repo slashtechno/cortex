@@ -1,3 +1,5 @@
+import type { ApprovalMode } from "@cortex/shared";
+
 export interface Job {
   id: string;
   name: string;
@@ -13,4 +15,8 @@ export interface Job {
   reasoningEffort: string | null;
   consecutiveFailures: number;
   allowedTools: string[] | null;
+  /** Approval mode the job's runs keep. */
+  mode: ApprovalMode;
+  /** The project whose folder its runs work in. */
+  projectId: string | null;
 }

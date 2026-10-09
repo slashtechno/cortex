@@ -1,5 +1,6 @@
+import type { Policy } from "../shared/policy.tsx";
+
 export type AuthMode = "headers" | "oauth" | "github-device";
-export type ToolTrust = "sandboxed" | "egress";
 
 export interface McpServerEntry {
   id: string;
@@ -9,22 +10,23 @@ export interface McpServerEntry {
   secretHeaders?: Record<string, string>;
   authMode?: AuthMode;
   enabled: boolean;
-  defaultSafe: boolean;
-  /** Ships with Cortex: can be disabled but not removed. */
+  /** For tools with no policy of their own. Absent: a tool that declares itself read-only is Auto, any other is Ask. */
+  defaultPolicy?: Policy;
+  /** Ships with Cortex: can be turned off but not removed. */
   builtin: boolean;
-  /** Exposes tools as `${id}_${toolName}` so two servers can't shadow each other's tools. */
-  prefixToolNames: boolean;
 }
 
-/** `trust: null` means no per-tool override, so the server's default applies. */
 export interface McpToolRow {
   name: string;
   description: string;
-  enabled: boolean;
-  trust: ToolTrust | null;
+  readOnly: boolean;
+  /** What applies now. */
+  policy: Policy;
+  /** The tool's own setting; null follows the service. */
+  override: Policy | null;
 }
 
-/** Array = loaded, "loading" = first fetch in flight, `{ error }` = the server couldn't be reached. */
+/** Array = loaded, "loading" = first fetch in flight, `{ error }` = the service couldn't be reached. */
 export type ToolsState = McpToolRow[] | "loading" | { error: string };
 
 export interface McpServerCtx {
@@ -36,14 +38,12 @@ export interface McpServerCtx {
   onVaultKeySaved: () => void;
   onRemove: (id: string) => void;
   onToggleToolsPanel: (id: string) => void;
-  onToggleToolEnabled: (id: string, toolName: string, enabled: boolean) => void;
-  onSetToolTrust: (id: string, toolName: string, trust: ToolTrust | null) => void;
-  onSetAllToolsEnabled: (id: string, enabled: boolean) => void;
+  onSetToolPolicy: (id: string, toolName: string, policy: Policy | null) => void;
+  onSetAllToolPolicies: (id: string, policy: Policy) => void;
   onAuthChanged: () => void;
   actions: {
-    toggleEnabled: (s: McpServerEntry) => void;
-    toggleDefaultSafe: (s: McpServerEntry) => void;
-    togglePrefixToolNames: (s: McpServerEntry) => void;
+    toggleEnabled: (s: McpServerEntry) => Promise<void>;
+    setDefaultPolicy: (s: McpServerEntry, policy: Policy) => Promise<void>;
     setAuthMode: (s: McpServerEntry, mode: "headers" | "oauth") => void;
     addSecretRow: (s: McpServerEntry, header: string, secret: string) => void;
     renameSecretHeader: (s: McpServerEntry, secret: string, header: string) => void;

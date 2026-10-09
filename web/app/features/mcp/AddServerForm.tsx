@@ -1,18 +1,19 @@
 import { useState } from "react";
 import { Button } from "../../components/ui/button.tsx";
-import { Checkbox } from "../../components/ui/checkbox.tsx";
 import { Input } from "../../components/ui/input.tsx";
+import { Field } from "../../components/Field.tsx";
 import { Notice } from "../../components/Notice.tsx";
+import { PolicyControl, type Policy } from "../shared/policy.tsx";
 
 export function AddServerForm({
   onAdd,
 }: {
-  onAdd: (input: { id: string; url: string; description?: string; defaultSafe: boolean }) => Promise<string | null>;
+  onAdd: (input: { id: string; url: string; description?: string; defaultPolicy?: Policy }) => Promise<string | null>;
 }) {
   const [id, setId] = useState("");
   const [url, setUrl] = useState("");
   const [description, setDescription] = useState("");
-  const [defaultSafe, setDefaultSafe] = useState(false);
+  const [defaultPolicy, setDefaultPolicy] = useState<Policy | null>(null);
   const [error, setError] = useState("");
 
   async function save() {
@@ -22,39 +23,45 @@ export function AddServerForm({
       id: id.trim(),
       url: url.trim(),
       description: description.trim() || undefined,
-      defaultSafe,
+      ...(defaultPolicy ? { defaultPolicy } : {}),
     });
     if (failure) return setError(failure);
     setId("");
     setUrl("");
     setDescription("");
-    setDefaultSafe(false);
+    setDefaultPolicy(null);
   }
 
   return (
-    <section className="mt-6">
-      <h2 className="mb-1 text-sm font-semibold">Add server</h2>
-      <div className="grid max-w-2xl grid-cols-1 gap-2 sm:grid-cols-2">
-        <Input placeholder="ID (e.g. exa_search)" value={id} onChange={(e) => setId(e.target.value)} />
-        <Input placeholder="Description (optional)" value={description} onChange={(e) => setDescription(e.target.value)} />
-        <Input
-          placeholder="Server URL (e.g. https://mcp.example.com/mcp)"
-          value={url}
-          onChange={(e) => setUrl(e.target.value)}
-          className="sm:col-span-2"
-        />
-        <label className="flex items-center gap-2 text-xs text-muted-foreground sm:col-span-2">
-          <Checkbox checked={defaultSafe} onCheckedChange={(v) => setDefaultSafe(v === true)} />
-          Mark this server's tools safe (run without approval)
-        </label>
-        <div className="flex flex-col gap-1 sm:col-span-2">
-          <Button size="sm" onClick={save} className="self-start">
-            Add server
+    <section className="grid gap-3 rounded-xl border border-dashed p-4">
+      <h2 className="text-sm font-semibold">Add a service</h2>
+      <div className="grid max-w-2xl gap-3 sm:grid-cols-2">
+        <Field label="Name">
+          <Input placeholder="e.g. exa_search" value={id} onChange={(e) => setId(e.target.value)} />
+        </Field>
+        <Field label="Description (optional)">
+          <Input value={description} onChange={(e) => setDescription(e.target.value)} />
+        </Field>
+        <Field label="Server URL" className="sm:col-span-2">
+          <Input placeholder="https://mcp.example.com/mcp" value={url} onChange={(e) => setUrl(e.target.value)} />
+        </Field>
+        <div className="grid gap-1 sm:col-span-2">
+          <span className="text-xs font-medium">Policy for its tools (optional)</span>
+          <div>
+            <PolicyControl label="Policy for the new service" value={defaultPolicy} onChange={setDefaultPolicy} />
+          </div>
+          <span className="text-xs text-muted-foreground">
+            Left unset, a tool that declares itself read-only is Auto and any other tool is Ask.
+          </span>
+        </div>
+        <div className="grid gap-1 sm:col-span-2">
+          <Button size="sm" onClick={save} className="justify-self-start" disabled={!id.trim() || !url.trim()}>
+            Add service
           </Button>
-          <p className="text-xs text-muted-foreground">Add auth headers (if the server needs a key) after creating it.</p>
+          <p className="text-xs text-muted-foreground">If the server needs a key, add it under Sign-in after creating the service.</p>
         </div>
       </div>
-      <Notice className="mt-2">{error}</Notice>
+      <Notice>{error}</Notice>
     </section>
   );
 }
