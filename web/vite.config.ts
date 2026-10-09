@@ -6,6 +6,16 @@ import { VitePWA } from "vite-plugin-pwa";
 
 export default defineConfig({
   plugins: [
+    // The manifest only exists in a build; asking the dev router for it would crash the dev server.
+    {
+      name: "dev-no-manifest",
+      configureServer(server) {
+        server.middlewares.use("/manifest.webmanifest", (_req, res) => {
+          res.statusCode = 404;
+          res.end();
+        });
+      },
+    },
     tailwindcss(),
     reactRouter(),
     tsconfigPaths(),

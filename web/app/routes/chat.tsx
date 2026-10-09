@@ -151,7 +151,7 @@ export default function Chat() {
           </div>
         )}
 
-        <div ref={scrollRef} onScroll={onScroll} className="min-h-0 flex-1 overflow-y-auto">
+        <div ref={scrollRef} onScroll={onScroll} className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto">
           {sessionId && view ? (
             <>
               <Transcript sessionId={sessionId} items={items} deciding={deciding} onDecide={decide} onResume={() => void resumeChat(sessionId)} />

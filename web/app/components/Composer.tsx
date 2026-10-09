@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { toast } from "sonner";
 import { ArrowUp, FileText, Paperclip, Square, Upload, X } from "lucide-react";
-import type { QueuedMessage } from "@cortex/shared";
+import { splitSource, type QueuedMessage } from "@cortex/shared";
 import { api, errorMessage, extractError } from "../lib/api.ts";
 import { cn } from "../lib/cn.ts";
 import { isPlainEnter } from "../lib/keys.ts";
@@ -99,6 +99,8 @@ export function Composer({
     }
   }
 
+  // Messages the app wrote for the agent (an approval answer) are not the user's to see in the queue.
+  const waiting = queued.filter((q) => !splitSource(q.text).source);
   const canSend = !sending && uploading === 0 && (text.trim().length > 0 || files.length > 0);
 
   return (
@@ -111,9 +113,9 @@ export function Composer({
         </div>
       )}
       <div className="mx-auto grid max-w-3xl gap-2">
-        {queued.length > 0 && (
+        {waiting.length > 0 && (
           <ul className="grid gap-1" aria-label="Messages waiting for the agent">
-            {queued.map((q) => (
+            {waiting.map((q) => (
               <li key={q.id} className="truncate rounded-lg border border-dashed px-3 py-1.5 text-xs text-muted-foreground">
                 Waiting: {q.text}
               </li>

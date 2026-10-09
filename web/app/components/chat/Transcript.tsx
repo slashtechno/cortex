@@ -234,7 +234,7 @@ export function Transcript({
   onResume: () => void;
 }) {
   return (
-    <div className="mx-auto grid w-full max-w-3xl gap-4 px-4 py-6">
+    <div className="mx-auto grid w-full max-w-3xl grid-cols-[minmax(0,1fr)] gap-4 px-4 py-6">
       {items.map((item, i) => {
         switch (item.kind) {
           case "user":
