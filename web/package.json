@@ -5,6 +5,7 @@
   "version": "0.0.0",
   "scripts": {
     "dev": "react-router dev",
+    "dev:mock": "bun mock/server.ts",
     "build": "react-router build",
     "typecheck": "react-router typegen && tsc",
     "generate-icons": "node scripts/generate-icons.mjs"
