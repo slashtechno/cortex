@@ -91,7 +91,7 @@ export async function startRuntime(): Promise<AgentRuntime> {
   const catalog = createCortexModelCatalog();
   const deps: RuntimeDeps = {
     box: getBox(),
-    policy: createPolicy({ mode: async (id) => getMode(id), review: async (call) => review(call, await reviewConfig()) }),
+    policy: createPolicy({ mode: async (id) => getMode(id), review: async (call, signal) => review(call, await reviewConfig(), undefined, signal) }),
     secrets: vaultSecrets,
     host,
     tools: builtinTools,

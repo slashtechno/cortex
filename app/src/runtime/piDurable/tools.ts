@@ -45,7 +45,7 @@ async function gate(spec: ToolSpec, args: unknown, api: ToolExecutionApi, contex
   }, context);
   if (granted) return null;
 
-  const verdict = await deps.policy.check({ sessionId, tool: spec.name, ...info, args });
+  const verdict = await deps.policy.check({ sessionId, tool: spec.name, ...info, args }, context.abortSignal);
   if (verdict.run) return null;
 
   if (!deps.host.attended(sessionId)) {

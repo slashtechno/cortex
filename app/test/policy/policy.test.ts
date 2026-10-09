@@ -83,3 +83,18 @@ describe("policy modes", () => {
     expect(asked).toEqual({ run: false, reason: "because" });
   });
 });
+
+describe("stopping", () => {
+  it("cancels a review in flight instead of waiting for the model", async () => {
+    const slow: Experimental_DecisionModelV4 = {
+      ...scripted({}),
+      doDecide: ({ abortSignal }) => new Promise((_, reject) => abortSignal?.addEventListener("abort", () => reject(new Error("aborted")))),
+    };
+    const ctl = new AbortController();
+    const started = Date.now();
+    const pending = review(shell("ls"), { ...cfg, timeoutMs: 30_000 }, slow, ctl.signal).catch((e) => e);
+    setTimeout(() => ctl.abort(), 50);
+    expect(await pending).toBeInstanceOf(Error);
+    expect(Date.now() - started).toBeLessThan(2000);
+  });
+});

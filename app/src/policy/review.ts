@@ -61,15 +61,16 @@ export function describeCall(call: PolicyCall): string {
 
 const cautionOnFailure = (why: string): ReviewResult => ({ caution: true, reason: `The review model could not judge this call (${why}).` });
 
-export async function review(call: PolicyCall, cfg: ReviewConfig, model: DecisionModel = ollamaDecisionModel(cfg.model, { url: cfg.url })): Promise<ReviewResult> {
+export async function review(call: PolicyCall, cfg: ReviewConfig, model: DecisionModel = ollamaDecisionModel(cfg.model, { url: cfg.url }), signal?: AbortSignal): Promise<ReviewResult> {
   const state = describeCall(call);
   if (state.length > cfg.maxChars) return cautionOnFailure("too long to read whole");
   const questions = Object.fromEntries(QUESTION_IDS.map((id) => [id, { type: "boolean" as const, instructions: QUESTIONS[id].instructions }]));
 
   let result;
   try {
-    result = await experimental_decide({ model, state, questions, abortSignal: AbortSignal.timeout(cfg.timeoutMs) });
+    result = await experimental_decide({ model, state, questions, abortSignal: signal ? AbortSignal.any([signal, AbortSignal.timeout(cfg.timeoutMs)]) : AbortSignal.timeout(cfg.timeoutMs) });
   } catch (e) {
+    if (signal?.aborted) throw e;
     return cautionOnFailure(e instanceof Error && e.name === "TimeoutError" ? "timed out" : "unreachable");
   }
 

@@ -18,5 +18,6 @@ export interface PolicyCall {
 export type Verdict = { run: true } | { run: false; reason: string };
 
 export interface Policy {
-  check(call: PolicyCall): Promise<Verdict>;
+  // `signal` aborts a check in flight, so Stop does not wait for the decision model.
+  check(call: PolicyCall, signal?: AbortSignal): Promise<Verdict>;
 }
