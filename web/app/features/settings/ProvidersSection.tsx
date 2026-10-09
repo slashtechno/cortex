@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, extractError } from "../../lib/api.ts";
-import { useVaultKeys } from "../../lib/useVaultKeys.ts";
+import { useVaultInfo } from "../shared/useVaultInfo.ts";
 import { FormSection } from "../../components/FormSection.tsx";
 import { Button } from "../../components/ui/button.tsx";
 import { Input } from "../../components/ui/input.tsx";
@@ -27,7 +27,7 @@ const PROVIDER_KIND_LABELS: Record<ProviderKind, string> = {
 // Every provider names its own vault secret; credentials are not shared between providers.
 export function ProvidersSection() {
   const [providers, setProviders] = useState<ProviderEntry[]>([]);
-  const { keys: vaultKeys, refresh: refreshVaultKeys } = useVaultKeys();
+  const { names: vaultKeys, refresh: refreshVaultKeys } = useVaultInfo();
   const [id, setId] = useState("");
   const [baseUrl, setBaseUrl] = useState("");
   const [label, setLabel] = useState("");

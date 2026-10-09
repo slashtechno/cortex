@@ -1,9 +1,6 @@
 import { useEffect, useState } from "react";
 import { Field } from "../../components/Field.tsx";
-import { FormSection } from "../../components/FormSection.tsx";
 import { Input } from "../../components/ui/input.tsx";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../../components/ui/select.tsx";
-import { useConfigSection } from "./useConfigSection.ts";
 
 /** Number input that saves on blur when the value changed and is at least `min`; otherwise it reverts. */
 export function NumberField({
@@ -63,43 +60,5 @@ export function TextField({
         onBlur={() => draft !== (value ?? "") && onSave(draft)}
       />
     </Field>
-  );
-}
-
-/** A `[agent]` enum setting rendered as a titled section with a select. */
-export function EnumSetting<K extends string>({
-  field,
-  labels,
-  fallback,
-  title,
-  description,
-  placeholder,
-}: {
-  field: string;
-  labels: Record<K, string>;
-  fallback: K;
-  title: string;
-  description: string;
-  placeholder: string;
-}) {
-  const { value, save, error } = useConfigSection<{ agent?: Record<string, K | undefined> }>(
-    `failed to change ${title.toLowerCase()} setting`
-  );
-  const current = value ? (value.agent?.[field] ?? fallback) : "";
-  return (
-    <FormSection title={title} description={description} error={error}>
-      <Select value={current} disabled={!value} onValueChange={(v) => save({ agent: { [field]: v } })}>
-        <SelectTrigger className="max-w-md">
-          <SelectValue placeholder={placeholder} />
-        </SelectTrigger>
-        <SelectContent>
-          {(Object.entries(labels) as [K, string][]).map(([key, label]) => (
-            <SelectItem key={key} value={key}>
-              {label}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-    </FormSection>
   );
 }

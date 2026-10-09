@@ -15,7 +15,7 @@ export function NotificationsSection() {
   return (
     <FormSection
       title="Notifications"
-      description="Where to send a notice when an approval is waiting, or when a scheduled task fails for good or is deactivated after repeated failures. Leave the URL empty for no notices. A link back to the chat is included when CORTEX_PUBLIC_URL is set."
+      description="Where to send a notice when a chat reports it is blocked, or when a scheduled task fails for good or is deactivated after repeated failures. An empty URL sends no notices. The notice links back to the chat when CORTEX_PUBLIC_URL is set."
       error={error}
     >
       <div className="flex max-w-xl flex-col gap-4">
