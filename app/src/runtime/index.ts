@@ -29,7 +29,7 @@ export function createBox(): Box {
 export async function reviewConfig(): Promise<ReviewConfig> {
   const r = (await loadConfig()).review ?? {};
   return {
-    url: r.url ?? "http://localhost:11434",
+    url: r.url ?? process.env.CORTEX_REVIEW_URL ?? "http://localhost:11434",
     model: r.model ?? "tev1",
     timeoutMs: (r.timeout_s ?? 20) * 1000,
     maxChars: r.max_chars ?? 6000,

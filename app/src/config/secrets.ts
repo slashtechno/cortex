@@ -1,5 +1,5 @@
 // Generates CORTEX_VAULT_PASSWORD and EXEC_TOKEN when the environment leaves them unset and
-// persists them to data/.secrets.json (0600), so the vault stays decryptable and sandboxes keep
+// persists them to data/.secrets.json (0600), so the vault stays decryptable and the box keeps
 // authenticating across restarts. An explicit env value always wins and is never written here.
 import { dataPath } from "./paths.ts";
 import { generateSecret } from "../auth/password.ts";
@@ -37,4 +37,6 @@ export async function ensureGeneratedSecrets(): Promise<void> {
   }
 
   if (dirty) await saveStored(stored);
+  // The box is a separate container and reads the token from this folder, the only part of data/ it sees.
+  await writeAtomic(dataPath("box", "token"), process.env.EXEC_TOKEN!, { mode: 0o600 });
 }

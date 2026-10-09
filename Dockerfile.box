@@ -1,0 +1,42 @@
+# syntax=docker/dockerfile:1
+# box: the one container where the agent's files live and its commands run. It holds the workspace volume and
+# EXEC_TOKEN, nothing else. `app` reaches it over HTTP; there is no Docker socket anywhere.
+FROM oven/bun:1
+WORKDIR /repo
+
+# git and gh for repositories, poppler-utils for pdftotext, curl and wget for fetching, openssh-client for ssh remotes.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      git poppler-utils curl wget ca-certificates gnupg openssh-client build-essential \
+    && curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg -o /usr/share/keyrings/githubcli-archive-keyring.gpg \
+    && echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" > /etc/apt/sources.list.d/github-cli.list \
+    && apt-get update && apt-get install -y --no-install-recommends gh \
+    && rm -rf /var/lib/apt/lists/*
+
+# uv: Python tooling for agent shell commands.
+RUN curl -LsSf https://astral.sh/uv/install.sh | sh && \
+    mv /root/.local/bin/uv /root/.local/bin/uvx /usr/local/bin/
+
+# git over https uses gh as its credential helper, so `git clone https://github.com/...` works when a command names
+# GITHUB_TOKEN (or GH_TOKEN) in its secrets. The identity is a default; set your own with git config.
+RUN git config --system credential.https://github.com.helper '!gh auth git-credential' \
+ && git config --system credential.https://gist.github.com.helper '!gh auth git-credential' \
+ && git config --system user.name "Cortex" \
+ && git config --system user.email "cortex@localhost" \
+ && git config --system init.defaultBranch main \
+ && git config --system --add safe.directory '*'
+
+# Only the daemon's own dependencies, resolved from the workspace lockfile.
+COPY package.json bun.lock* ./
+COPY app/package.json app/
+COPY exec/package.json exec/
+COPY web/package.json web/
+COPY shared/package.json shared/
+RUN --mount=type=cache,target=/root/.bun/install/cache \
+    bun install --frozen-lockfile --production --filter ./exec
+
+COPY exec/src exec/src
+
+ENV BOX_WORKSPACE=/workspace
+WORKDIR /workspace
+EXPOSE 8104
+CMD ["bun", "run", "/repo/exec/src/server.ts"]

@@ -97,7 +97,6 @@ export function deriveView(view: ConversationView, opts: DeriveOptions): ChatVie
           }
         });
         if (msg?.stopReason === "error") items.push({ kind: "error", id: `${entry.id}:error`, message: lastError! });
-        else if (msg?.stopReason === "aborted") items.push({ kind: "note", id: `${entry.id}:stopped`, text: "Stopped.", tone: "info" });
         break;
       }
       case "pi.tool-result": {

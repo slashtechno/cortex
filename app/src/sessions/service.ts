@@ -109,8 +109,13 @@ export function systemMessage(source: "heartbeat" | "scheduled" | "system", text
   return tagSource(source, text);
 }
 
+export const STOPPED_NOTE = "Stopped by the user.";
+
+// Stops the work and leaves a line in the chat, which the agent also reads on its next turn.
 export async function stopChat(sessionId: string): Promise<void> {
-  await getRuntime().abort(conversationOf(sessionId));
+  const conversation = conversationOf(sessionId);
+  await getRuntime().abort(conversation);
+  await getRuntime().note(conversation, STOPPED_NOTE);
 }
 
 export async function moveToProject(sessionId: string, projectId: string | null): Promise<Session> {

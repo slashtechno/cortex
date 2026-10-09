@@ -1,12 +1,17 @@
-# Topology: `app` (API, vault, event log, scheduler), `web` (Caddy: SPA + /api proxy), and one
-# sandbox container per active session, created by app/src/sandbox/manager.ts rather than listed here.
-# See docs/architecture.md's "Containers" section.
-name: cortex-ts
+# Topology: `web` (Caddy: SPA + /api proxy), `app` (API, vault, run store, scheduler, model calls) and `box`
+# (the one container where the agent's files live and its commands run). No Docker socket is mounted anywhere.
+# `ollama` is optional: `docker compose --profile ollama up`.
+#
+# A second copy can run beside this one (a trial of a new version) with its own names, data and port:
+#   COMPOSE_PROJECT_NAME=cortex-next WORKSPACE_VOLUME=cortex_next_workspace DATA_DIR=./data-next WEB_PORT=8792 docker compose up --build
+# See docs/operations.md.
+name: ${COMPOSE_PROJECT_NAME:-cortex-ts}
 
 volumes:
-  # Fixed name so manager.ts can reference it in its own `docker run -v` calls.
+  # Fixed by default so an upgrade keeps finding the same workspace.
   ts_workspace:
-    name: cortex_ts_workspace
+    name: ${WORKSPACE_VOLUME:-cortex_ts_workspace}
+  ollama:
 
 services:
   app:
@@ -15,29 +20,45 @@ services:
       dockerfile: Dockerfile.app
     # No published port: `web` is the only entry point, and `app` stays reachable on the network at app:8102.
     volumes:
-      - ./data:/repo/data
-      - ts_workspace:/repo/data/workspace
+      - ${DATA_DIR:-./data}:/repo/data
       # Bun loads .env only from its cwd (/repo/app). If ./.env is missing, Docker mounts an empty directory here, which Bun ignores.
       - ./.env:/repo/app/.env:ro
-      # Lets app's docker CLI create and destroy sandbox containers on the host daemon.
-      - /var/run/docker.sock:/var/run/docker.sock
     environment:
-      # Forwarded into every sandbox container. Empty is fine: app generates and persists one on first boot.
+      # Shared with the box. Empty is fine: app generates and persists one on first boot.
       EXEC_TOKEN: ${EXEC_TOKEN:-}
+      BOX_URL: http://box:8104
+      BOX_WORKSPACE: /workspace
+      # The decision model for auto mode lives on an Ollama server: the host's, or the `ollama` service.
+      CORTEX_REVIEW_URL: ${CORTEX_REVIEW_URL:-http://host.docker.internal:11434}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on: [box]
     restart: unless-stopped
 
-  # Not started by `docker compose up`. `docker compose --profile image-only build exec` pre-builds
-  # the sandbox image that app otherwise builds itself the first time a session needs it.
-  exec:
+  box:
     build:
       context: .
-      dockerfile: Dockerfile.exec
-    profiles: ["image-only"]
+      dockerfile: Dockerfile.box
+    volumes:
+      - ts_workspace:/workspace
+      # The app writes the token here; it is the only part of data/ the box sees.
+      - ${DATA_DIR:-./data}/box:/run/box:ro
+    environment:
+      EXEC_TOKEN: ${EXEC_TOKEN:-}
+      EXEC_TOKEN_FILE: /run/box/token
+    restart: unless-stopped
 
   web:
     build:
       context: .
       dockerfile: Dockerfile.web
-    ports: ["0.0.0.0:8791:8103"]
+    ports: ["0.0.0.0:${WEB_PORT:-8791}:8103"]
     depends_on: [app]
+    restart: unless-stopped
+
+  ollama:
+    image: ollama/ollama:latest
+    profiles: ["ollama"]
+    volumes:
+      - ollama:/root/.ollama
     restart: unless-stopped

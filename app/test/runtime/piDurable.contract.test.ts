@@ -80,6 +80,7 @@ describe("AgentRuntime contract: pi-durable adapter", () => {
     const t0 = Date.now();
     await rig.runtime.abort(id);
     const v = await until(() => rig!.runtime.view(id), (x) => x.status !== "RUNNING");
+    console.log(`abort settled in ${Date.now() - t0}ms`);
     expect(Date.now() - t0).toBeLessThan(5000);
     expect(v.status).not.toBe("ERROR");
     await Bun.sleep(300);

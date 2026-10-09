@@ -258,7 +258,9 @@ export async function createPiDurableRuntime(deps: RuntimeDeps, opts: PiDurableO
     },
 
     async view(id) {
-      return (await track(id)).view;
+      const t = await track(id);
+      // Derived from the live state, not the throttled copy, so a read right after a change sees it.
+      return deriveView(t.state.value, { sessionId: t.sessionId, contextWindow: windowOf(t.state.value) });
     },
 
     watch(id, on) {

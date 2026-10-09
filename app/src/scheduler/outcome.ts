@@ -1,6 +1,6 @@
 // How a finished scheduled or heartbeat run ended; shared so both apply the same failure policy.
 import { getRuntime } from "../runtime/index.ts";
-import { conversationOf } from "../sessions/service.ts";
+import { STOPPED_NOTE, conversationOf } from "../sessions/service.ts";
 
 // A run that fails this many times in a row is switched off, so a broken task cannot fire forever.
 export const MAX_CONSECUTIVE_FAILURES = 10;
@@ -19,7 +19,7 @@ export async function runOutcome(sessionId: string): Promise<RunOutcome> {
   const view = await getRuntime().view(conversationOf(sessionId));
   if (view.status === "FINISHED") {
     const last = view.items.at(-1);
-    return last?.kind === "note" && last.text === "Stopped." ? { kind: "stopped" } : { kind: "finished" };
+    return last?.kind === "note" && last.text === STOPPED_NOTE ? { kind: "stopped" } : { kind: "finished" };
   }
   if (view.status !== "ERROR") return { kind: "pending" };
   return { kind: "failed", message: view.error, retryable: !PERMANENT.test(view.error ?? "") };
