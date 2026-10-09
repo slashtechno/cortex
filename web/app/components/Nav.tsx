@@ -1,111 +1,83 @@
-import { useEffect, useState } from "react";
-import { Link, useLocation, useSearchParams } from "react-router";
-import { Menu } from "lucide-react";
-import { cn } from "../lib/cn.ts";
+import { Link, useLocation } from "react-router";
+import { toast } from "sonner";
+import { LogOut, Monitor, Moon, Sun } from "lucide-react";
 import { api } from "../lib/api.ts";
 import { APP_NAME } from "../lib/appName.ts";
+import { cn } from "../lib/cn.ts";
+import { useTheme, type ThemePref } from "../lib/theme.ts";
 import { Button } from "./ui/button.tsx";
-import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "./ui/sheet.tsx";
+import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover.tsx";
+import { SegmentedControl } from "./SegmentedControl.tsx";
 
 const LINKS = [
-  { to: "/", label: "Chat", withSession: true },
-  { to: "/settings", label: "Settings", withSession: true },
-  { to: "/skills", label: "Skills", withSession: false },
-  { to: "/tools", label: "Tools", withSession: false },
-  { to: "/mcp", label: "MCP", withSession: false },
-  { to: "/schedule", label: "Schedule", withSession: false },
-  { to: "/vault", label: "Vault", withSession: false },
+  { to: "/", label: "Chat", match: (p: string) => p === "/" || p.startsWith("/projects") },
+  { to: "/mcp", label: "Connections", match: (p: string) => p.startsWith("/mcp") },
+  { to: "/schedule", label: "Schedule", match: (p: string) => p.startsWith("/schedule") },
+  { to: "/vault", label: "Vault", match: (p: string) => p.startsWith("/vault") },
+  { to: "/settings", label: "Settings", match: (p: string) => p.startsWith("/settings") },
+];
+
+const THEMES: { value: ThemePref; label: string }[] = [
+  { value: "system", label: "System" },
+  { value: "light", label: "Light" },
+  { value: "dark", label: "Dark" },
 ];
 
 export function Nav() {
-  const [searchParams] = useSearchParams();
-  const session = searchParams.get("session");
-  const [open, setOpen] = useState(false);
-  // An approved skill can fail its integrity check without its status changing, so the count is
-  // re-checked on every navigation and flagged here, not only on the Skills page.
-  const [brokenSkillCount, setBrokenSkillCount] = useState(0);
-  const location = useLocation();
-
-  useEffect(() => {
-    api.skills
-      .$get()
-      .then(async (r) => {
-        if (!r.ok) return;
-        const skills = (await r.json()) as { integrityOk: boolean | null }[];
-        setBrokenSkillCount(skills.filter((s) => s.integrityOk === false).length);
-      })
-      .catch(() => {
-        // The dot is advisory; the Skills page reports the real state.
-      });
-  }, [location.pathname]);
+  const { pathname } = useLocation();
+  const { pref, resolved, setPref } = useTheme();
+  const ThemeIcon = pref === "system" ? Monitor : resolved === "dark" ? Moon : Sun;
 
   async function logout() {
-    await api.auth.logout.$post();
+    try {
+      await api.auth.logout.$post();
+    } catch {
+      toast.error("Could not sign out. Check your connection.");
+      return;
+    }
     window.location.reload();
   }
 
-  function linkClassName(extra?: string) {
-    return cn(
-      "rounded-md px-2 py-1.5 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground sm:px-3",
-      extra
-    );
-  }
-
-  const links = LINKS.map((link) => ({
-    ...link,
-    href: link.withSession && session ? `${link.to}?session=${session}` : link.to,
-  }));
-
-  function brokenSkillsDot() {
-    if (brokenSkillCount === 0) return null;
-    return (
-      <span
-        role="img"
-        className="ml-1 inline-block size-1.5 rounded-full bg-destructive align-middle"
-        aria-label={`${brokenSkillCount} approved skill${brokenSkillCount === 1 ? "" : "s"} won't load`}
-        title={`${brokenSkillCount} approved skill${brokenSkillCount === 1 ? "" : "s"} won't load — its files no longer match what was approved. See Skills.`}
-      />
-    );
-  }
-
   return (
-    <nav className="sticky top-0 z-10 flex items-center justify-between gap-2 border-b border-border bg-background px-3 py-2 sm:px-4">
-      {/* Full horizontal nav — sm:+ only, mobile gets the Sheet drawer below. */}
-      <div className="hidden flex-wrap gap-1 sm:flex">
-        {links.map((link) => (
-          <Link key={link.to} to={link.href} className={linkClassName()}>
-            {link.label}
-            {link.to === "/skills" && brokenSkillsDot()}
-          </Link>
-        ))}
+    <nav aria-label="Main" className="sticky top-0 z-30 flex h-14 shrink-0 items-center gap-3 border-b bg-background/90 px-3 backdrop-blur sm:px-4">
+      <Link to="/" className="focus-ring hidden shrink-0 rounded text-sm font-semibold tracking-tight lg:block">
+        {APP_NAME}
+      </Link>
+      {/* Scrolls sideways inside the bar on a narrow phone; the page itself never does. */}
+      <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto [scrollbar-width:none]">
+        {LINKS.map((l) => {
+          const active = l.match(pathname);
+          return (
+            <Link
+              key={l.to}
+              to={l.to}
+              aria-current={active ? "page" : undefined}
+              className={cn(
+                "focus-ring shrink-0 rounded-full px-3 py-1.5 text-sm font-medium transition-colors",
+                active ? "bg-foreground/90 text-background" : "text-muted-foreground hover:bg-muted hover:text-foreground"
+              )}
+            >
+              {l.label}
+            </Link>
+          );
+        })}
       </div>
-      <button onClick={logout} className={cn(linkClassName(), "hidden sm:inline-block")}>
-        Sign out
-      </button>
-
-      <Sheet open={open} onOpenChange={setOpen}>
-        <SheetTrigger asChild>
-          <Button variant="ghost" size="sm" className="sm:hidden" aria-label="Open navigation">
-            <Menu className="size-5" />
+      <Popover>
+        <PopoverTrigger asChild>
+          <Button variant="ghost" size="sm" className="h-9 w-9 shrink-0 px-0" aria-label="Appearance and account">
+            <ThemeIcon />
           </Button>
-        </SheetTrigger>
-        <SheetContent side="left" className="w-64">
-          <SheetHeader>
-            <SheetTitle>{APP_NAME}</SheetTitle>
-          </SheetHeader>
-          <div className="flex flex-col gap-1 px-2">
-            {links.map((link) => (
-              <Link key={link.to} to={link.href} onClick={() => setOpen(false)} className={linkClassName("py-2")}>
-                {link.label}
-                {link.to === "/skills" && brokenSkillsDot()}
-              </Link>
-            ))}
-            <button onClick={logout} className={linkClassName("mt-2 border-t border-border py-2 pt-3 text-left")}>
-              Sign out
-            </button>
+        </PopoverTrigger>
+        <PopoverContent className="grid w-60 gap-3">
+          <div className="grid gap-1.5">
+            <p className="text-xs font-medium text-muted-foreground">Appearance</p>
+            <SegmentedControl compact label="Theme" value={pref} onChange={setPref} options={THEMES} className="w-fit" />
           </div>
-        </SheetContent>
-      </Sheet>
+          <Button variant="outline" size="sm" className="justify-start gap-2" onClick={() => void logout()}>
+            <LogOut className="size-3.5" /> Sign out
+          </Button>
+        </PopoverContent>
+      </Popover>
     </nav>
   );
 }

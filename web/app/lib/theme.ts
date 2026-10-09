@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 
 export type ThemePref = "system" | "light" | "dark";
 const KEY = "theme";
@@ -23,28 +23,39 @@ export function applyTheme(resolved: "light" | "dark") {
   document.querySelector('meta[name="theme-color"]')?.setAttribute("content", THEME_COLORS[resolved]);
 }
 
-export function useTheme() {
-  const [pref, setPrefState] = useState<ThemePref>(readPref);
-  const [systemDark, setSystemDark] = useState(() => matchMedia("(prefers-color-scheme: dark)").matches);
+// One store for the whole page, so the nav's toggle and the toaster agree.
+const listeners = new Set<() => void>();
+let pref: ThemePref | null = null;
+const current = () => (pref ??= readPref());
+const emit = () => listeners.forEach((l) => l());
 
-  useEffect(() => {
-    const mq = matchMedia("(prefers-color-scheme: dark)");
-    const on = () => setSystemDark(mq.matches);
-    mq.addEventListener("change", on);
-    return () => mq.removeEventListener("change", on);
-  }, []);
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  const mq = matchMedia("(prefers-color-scheme: dark)");
+  mq.addEventListener("change", listener);
+  return () => {
+    listeners.delete(listener);
+    mq.removeEventListener("change", listener);
+  };
+}
 
-  const resolved = resolveTheme(pref, systemDark);
-  useEffect(() => applyTheme(resolved), [resolved]);
+const systemDark = () => matchMedia("(prefers-color-scheme: dark)").matches;
 
-  function setPref(next: ThemePref) {
-    setPrefState(next);
-    try {
-      if (next === "system") localStorage.removeItem(KEY);
-      else localStorage.setItem(KEY, next);
-    } catch {
-      // Private mode: the choice lasts until reload.
-    }
+export function setThemePref(next: ThemePref) {
+  pref = next;
+  try {
+    if (next === "system") localStorage.removeItem(KEY);
+    else localStorage.setItem(KEY, next);
+  } catch {
+    // Private mode: the choice lasts until reload.
   }
-  return { pref, resolved, setPref };
+  emit();
+}
+
+export function useTheme() {
+  const p = useSyncExternalStore(subscribe, current, () => "system" as ThemePref);
+  const dark = useSyncExternalStore(subscribe, systemDark, () => false);
+  const resolved = resolveTheme(p, dark);
+  useEffect(() => applyTheme(resolved), [resolved]);
+  return { pref: p, resolved, setPref: setThemePref };
 }

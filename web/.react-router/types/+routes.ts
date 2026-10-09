@@ -14,19 +14,18 @@ type Pages = {
   "/": {
     params: {};
   };
-  "/settings": {
-    params: {};
+  "/projects/:id": {
+    params: {
+      "id": string;
+    };
   };
-  "/skills": {
+  "/settings": {
     params: {};
   };
   "/schedule": {
     params: {};
   };
   "/vault": {
-    params: {};
-  };
-  "/tools": {
     params: {};
   };
   "/mcp": {
@@ -37,19 +36,19 @@ type Pages = {
 type RouteFiles = {
   "root.tsx": {
     id: "root";
-    page: "/" | "/settings" | "/skills" | "/schedule" | "/vault" | "/tools" | "/mcp";
+    page: "/" | "/projects/:id" | "/settings" | "/schedule" | "/vault" | "/mcp";
   };
   "routes/chat.tsx": {
     id: "routes/chat";
     page: "/";
   };
+  "routes/project.tsx": {
+    id: "routes/project";
+    page: "/projects/:id";
+  };
   "routes/settings.tsx": {
     id: "routes/settings";
     page: "/settings";
-  };
-  "routes/skills.tsx": {
-    id: "routes/skills";
-    page: "/skills";
   };
   "routes/schedule.tsx": {
     id: "routes/schedule";
@@ -58,10 +57,6 @@ type RouteFiles = {
   "routes/vault.tsx": {
     id: "routes/vault";
     page: "/vault";
-  };
-  "routes/tools.tsx": {
-    id: "routes/tools";
-    page: "/tools";
   };
   "routes/mcp.tsx": {
     id: "routes/mcp";
@@ -72,10 +67,9 @@ type RouteFiles = {
 type RouteModules = {
   "root": typeof import("./app/root.tsx");
   "routes/chat": typeof import("./app/routes/chat.tsx");
+  "routes/project": typeof import("./app/routes/project.tsx");
   "routes/settings": typeof import("./app/routes/settings.tsx");
-  "routes/skills": typeof import("./app/routes/skills.tsx");
   "routes/schedule": typeof import("./app/routes/schedule.tsx");
   "routes/vault": typeof import("./app/routes/vault.tsx");
-  "routes/tools": typeof import("./app/routes/tools.tsx");
   "routes/mcp": typeof import("./app/routes/mcp.tsx");
 };

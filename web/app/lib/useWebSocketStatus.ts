@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { defaultBackoffMs } from "./sessionStream.ts";
+import { defaultBackoffMs } from "./chatViewStream.ts";
 
 export type SocketStatus = "connecting" | "live" | "error";
 
