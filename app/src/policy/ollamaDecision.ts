@@ -1,18 +1,19 @@
-// An AI SDK evaluation model over Ollama's System One endpoint (POST /v1/systemone), so `experimental_evaluate`
+// An AI SDK decision model over Ollama's System One endpoint (POST /v1/systemone), so `experimental_decide`
 // can ask a local decision model (laya, tev1, nimble, clef) yes/no, choice and score questions.
-import type { Experimental_EvaluationModelV4 } from "@ai-sdk/provider";
+import type { Experimental_DecisionModelV4 } from "@ai-sdk/provider";
 
-type EvaluationModel = Experimental_EvaluationModelV4;
-type Options = Parameters<EvaluationModel["doEvaluate"]>[0];
+type DecisionModel = Experimental_DecisionModelV4;
+type Options = Parameters<DecisionModel["doDecide"]>[0];
 
-export function ollamaEvaluationModel(modelId: string, opts: { url: string; fetch?: typeof fetch }): EvaluationModel {
+export function ollamaDecisionModel(modelId: string, opts: { url: string; fetch?: typeof fetch }): DecisionModel {
   const doFetch = opts.fetch ?? fetch;
   return {
     specificationVersion: "v4",
     provider: "ollama",
     modelId,
     supportedQuestionTypes: ["choice", "score", "boolean"],
-    async doEvaluate({ state, questions, abortSignal, headers }: Options) {
+    async doDecide({ state, questions, abortSignal, headers }: Options) {
+      const text = state.map((part) => (part.type === "text" ? part.text : part.type === "json" ? JSON.stringify(part.value) : "")).filter(Boolean).join("\n\n");
       const wire = Object.fromEntries(
         Object.entries(questions).map(([id, q]) => {
           if (q.type === "boolean") {
@@ -24,7 +25,7 @@ export function ollamaEvaluationModel(modelId: string, opts: { url: string; fetc
       const res = await doFetch(`${opts.url.replace(/\/+$/, "")}/v1/systemone`, {
         method: "POST",
         headers: { "Content-Type": "application/json", ...(headers as Record<string, string> | undefined) },
-        body: JSON.stringify({ model: modelId, state, questions: wire }),
+        body: JSON.stringify({ model: modelId, state: text, questions: wire }),
         signal: abortSignal,
       });
       if (!res.ok) throw new Error(`Ollama System One returned ${res.status}: ${(await res.text().catch(() => "")).slice(0, 200)}`);
@@ -32,7 +33,7 @@ export function ollamaEvaluationModel(modelId: string, opts: { url: string; fetc
         answers: Record<string, { type: string; noul?: number; choice?: string; score?: number; probabilities?: Record<string, number> }>;
         usage?: { input_tokens?: number; output_tokens?: number };
       };
-      const answers: Awaited<ReturnType<EvaluationModel["doEvaluate"]>>["answers"] = {};
+      const answers: Awaited<ReturnType<DecisionModel["doDecide"]>>["answers"] = {};
       for (const id of Object.keys(questions)) {
         const a = body.answers[id];
         if (!a) throw new Error(`Ollama System One did not answer question "${id}"`);

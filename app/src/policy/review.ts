@@ -1,12 +1,12 @@
-// The decision model behind auto mode: a small model on Ollama's System One endpoint (through the AI SDK's experimental_evaluate) answers a few yes/no
+// The decision model behind auto mode: a small model on Ollama's System One endpoint (through the AI SDK's experimental_decide) answers a few yes/no
 // questions about one call. It sees the tool, the command or arguments and the secret names, never secret values.
 // Any failure, a timeout or a call too long for the model counts as caution, so the user is asked.
-import type { Experimental_EvaluationModelV4 } from "@ai-sdk/provider";
-import { experimental_evaluate } from "ai";
-import { ollamaEvaluationModel } from "./ollamaEvaluation.ts";
+import type { Experimental_DecisionModelV4 } from "@ai-sdk/provider";
+import { experimental_decide } from "ai";
+import { ollamaDecisionModel } from "./ollamaDecision.ts";
 import type { PolicyCall } from "./types.ts";
 
-type EvaluationModel = Experimental_EvaluationModelV4;
+type DecisionModel = Experimental_DecisionModelV4;
 
 export interface ReviewConfig {
   url: string;
@@ -64,14 +64,14 @@ export function describeCall(call: PolicyCall, maxChars: number): string {
 
 const cautionOnFailure = (why: string): ReviewResult => ({ caution: true, reason: `The review model could not judge this call (${why}).` });
 
-export async function review(call: PolicyCall, cfg: ReviewConfig, model: EvaluationModel = ollamaEvaluationModel(cfg.model, { url: cfg.url })): Promise<ReviewResult> {
+export async function review(call: PolicyCall, cfg: ReviewConfig, model: DecisionModel = ollamaDecisionModel(cfg.model, { url: cfg.url })): Promise<ReviewResult> {
   const state = describeCall(call, cfg.maxChars);
   if (state.length > cfg.maxChars * 1.5) return cautionOnFailure("too long");
   const questions = Object.fromEntries(QUESTION_IDS.map((id) => [id, { type: "boolean" as const, instructions: QUESTIONS[id].instructions }]));
 
   let result;
   try {
-    result = await experimental_evaluate({ model, state, questions, abortSignal: AbortSignal.timeout(cfg.timeoutMs) });
+    result = await experimental_decide({ model, state, questions, abortSignal: AbortSignal.timeout(cfg.timeoutMs) });
   } catch (e) {
     return cautionOnFailure(e instanceof Error && e.name === "TimeoutError" ? "timed out" : "unreachable");
   }

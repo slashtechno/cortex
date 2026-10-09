@@ -1,4 +1,5 @@
 import type { SessionStatus, RunTrigger, AttachmentKind } from "./events.ts";
+import type { ApprovalMode } from "./api.ts";
 
 export interface Session {
   id: string;
@@ -14,6 +15,11 @@ export interface Session {
   jobId: string | null;
   // Per-session opt-in for the user's own logged-in browser (CDP attach); never auto-detected.
   realBrowserEnabled: boolean;
+  // strict asks before every shell command and connection write; auto lets a decision model choose.
+  mode: ApprovalMode;
+  // The project this chat belongs to, or null for a chat on its own.
+  projectId: string | null;
+  archived: boolean;
   heartbeatEnabled: boolean;
   heartbeatIntervalMinutes: number;
   heartbeatLastFiredAt: string | null;
@@ -32,6 +38,9 @@ export interface SessionRow {
   trigger: string;
   job_id: string | null;
   real_browser_enabled: number;
+  mode: string;
+  project_id: string | null;
+  archived: number;
   heartbeat_enabled: number;
   heartbeat_interval_minutes: number;
   heartbeat_last_fired_at: string | null;
@@ -51,6 +60,9 @@ export function rowToSession(row: SessionRow): Session {
     trigger: row.trigger as RunTrigger,
     jobId: row.job_id,
     realBrowserEnabled: row.real_browser_enabled === 1,
+    mode: row.mode === "auto" ? "auto" : "strict",
+    projectId: row.project_id,
+    archived: row.archived === 1,
     heartbeatEnabled: row.heartbeat_enabled === 1,
     heartbeatIntervalMinutes: row.heartbeat_interval_minutes,
     heartbeatLastFiredAt: row.heartbeat_last_fired_at,
@@ -59,16 +71,6 @@ export function rowToSession(row: SessionRow): Session {
   };
 }
 
-// One entry per file under a session's data dir (data/session-data/<sessionId>/)
-// — both human uploads and agent-written files live there and are listed
-// together, since the files panel doesn't distinguish who created a file.
-export interface SessionFileMeta {
-  path: string; // relative to the session's data dir, e.g. "uploads/report.pdf" or "logo.svg"
-  kind: AttachmentKind;
-  size: number;
-  createdBy: "user" | "agent";
-  updatedAt: string;
-}
-
 export * from "./events.ts";
 export * from "./chatView.ts";
+export * from "./api.ts";

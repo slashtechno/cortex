@@ -1,19 +1,19 @@
 import { describe, expect, it } from "bun:test";
-import type { Experimental_EvaluationModelV4 } from "@ai-sdk/provider";
+import type { Experimental_DecisionModelV4 } from "@ai-sdk/provider";
 import { createPolicy } from "../../src/policy/modes.ts";
 import { DEFAULT_THRESHOLDS, describeCall, review, type ReviewConfig } from "../../src/policy/review.ts";
-import { ollamaEvaluationModel } from "../../src/policy/ollamaEvaluation.ts";
+import { ollamaDecisionModel } from "../../src/policy/ollamaDecision.ts";
 import type { PolicyCall } from "../../src/policy/types.ts";
 
 const cfg: ReviewConfig = { url: "http://x", model: "m", timeoutMs: 2000, maxChars: 1200, thresholds: DEFAULT_THRESHOLDS };
 const shell = (summary: string, extra: Partial<PolicyCall> = {}): PolicyCall => ({ sessionId: "s", tool: "bash", kind: "shell", summary, args: { command: summary }, ...extra });
 
-const scripted = (probabilities: Partial<Record<string, number>>): Experimental_EvaluationModelV4 => ({
+const scripted = (probabilities: Partial<Record<string, number>>): Experimental_DecisionModelV4 => ({
   specificationVersion: "v4",
   provider: "test",
   modelId: "t",
   supportedQuestionTypes: ["boolean"],
-  doEvaluate: async ({ questions }) => ({
+  doDecide: async ({ questions }) => ({
     answers: Object.fromEntries(Object.keys(questions).map((id) => [id, { type: "boolean" as const, probability: probabilities[id] ?? 0.01 }])),
     warnings: [],
   }),
@@ -34,7 +34,7 @@ describe("review", () => {
     expect((await review(shell("buy"), lax, scripted({ spend: 0.9 }))).caution).toBe(false);
   });
   it("asks when the model fails, times out, or the call is too long", async () => {
-    const broken: Experimental_EvaluationModelV4 = { ...scripted({}), doEvaluate: async () => { throw new Error("down"); } };
+    const broken: Experimental_DecisionModelV4 = { ...scripted({}), doDecide: async () => { throw new Error("down"); } };
     expect((await review(shell("ls"), cfg, broken)).caution).toBe(true);
     expect((await review(shell("x".repeat(5000)), { ...cfg, maxChars: 100 }, scripted({}))).reason).toContain("too long");
   });
@@ -44,22 +44,22 @@ describe("review", () => {
   });
 });
 
-describe("ollama evaluation model", () => {
+describe("ollama decision model", () => {
   it("sends noul questions to /v1/systemone and maps the answers back", async () => {
     let sent: { url: string; body: any } | undefined;
     const fakeFetch = (async (url: string, init: RequestInit) => {
       sent = { url, body: JSON.parse(init.body as string) };
       return Response.json({ model: "m", answers: { a: { type: "noul", noul: 0.25 } }, usage: { input_tokens: 5, output_tokens: 0 } });
     }) as unknown as typeof fetch;
-    const model = ollamaEvaluationModel("laya", { url: "http://ollama:11434/", fetch: fakeFetch });
-    const out = await model.doEvaluate({ state: "s", questions: { a: { type: "boolean", instructions: "q?" } } });
+    const model = ollamaDecisionModel("laya", { url: "http://ollama:11434/", fetch: fakeFetch });
+    const out = await model.doDecide({ state: [{ type: "text", text: "s" }], questions: { a: { type: "boolean", instructions: "q?" } } });
     expect(sent!.url).toBe("http://ollama:11434/v1/systemone");
     expect(sent!.body.questions.a.type).toBe("noul");
     expect(out.answers.a).toEqual({ type: "boolean", probability: 0.25 });
   });
   it("throws on an HTTP error", async () => {
-    const model = ollamaEvaluationModel("laya", { url: "http://x", fetch: (async () => new Response("no", { status: 404 })) as unknown as typeof fetch });
-    await expect(model.doEvaluate({ state: "s", questions: { a: { type: "boolean", instructions: "q" } } })).rejects.toThrow("404");
+    const model = ollamaDecisionModel("laya", { url: "http://x", fetch: (async () => new Response("no", { status: 404 })) as unknown as typeof fetch });
+    await expect(model.doDecide({ state: [{ type: "text", text: "s" }], questions: { a: { type: "boolean", instructions: "q" } } })).rejects.toThrow("404");
   });
 });
 
