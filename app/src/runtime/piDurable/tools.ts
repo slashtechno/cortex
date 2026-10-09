@@ -32,7 +32,7 @@ const blocked = (text: string, approvalId?: string): ToolExecutionResult => ({
 
 // Returns a result when the call must not run now, or null when it may.
 async function gate(spec: ToolSpec, args: unknown, api: ToolExecutionApi, context: Context, deps: RuntimeDeps, sessionId: string): Promise<ToolExecutionResult | null> {
-  const info = spec.gate?.(args as never);
+  const info = await spec.gate?.(args as never);
   if (!info) return null;
   const hash = callHash(spec.name, args);
 

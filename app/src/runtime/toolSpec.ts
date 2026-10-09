@@ -26,6 +26,8 @@ export interface ToolContext {
   output(chunk: string): void;
 }
 
+export type Gate = Omit<PolicyCall, "sessionId" | "tool">;
+
 export interface ToolSpec<S extends z.ZodTypeAny = z.ZodTypeAny> {
   name: string;
   description: string;
@@ -35,6 +37,6 @@ export interface ToolSpec<S extends z.ZodTypeAny = z.ZodTypeAny> {
   // How much streamed output the result keeps. Default: the last 2000 lines or 50 KB.
   keep?: "head" | "tail";
   // What the approval policy sees for this call, or null when the call never needs a check.
-  gate?(args: z.infer<S>): Omit<PolicyCall, "sessionId" | "tool"> | null;
+  gate?(args: z.infer<S>): Gate | null | Promise<Gate | null>;
   run(args: z.infer<S>, ctx: ToolContext): Promise<ToolResult>;
 }

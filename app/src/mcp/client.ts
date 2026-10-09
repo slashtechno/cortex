@@ -14,6 +14,8 @@ export interface McpToolInfo {
   name: string;
   description: string;
   inputSchema: unknown; // JSON Schema, as MCP servers declare it
+  // Declared by the server: a read-only tool changes nothing.
+  readOnly: boolean;
 }
 
 export async function connectMcpServer(config: McpServerConfig): Promise<Client> {
@@ -38,6 +40,7 @@ export async function listMcpTools(client: Client): Promise<McpToolInfo[]> {
     name: t.name,
     description: t.description ?? "",
     inputSchema: t.inputSchema,
+    readOnly: t.annotations?.readOnlyHint === true,
   }));
 }
 

@@ -12,7 +12,7 @@ export interface ReviewConfig {
   url: string;
   model: string;
   timeoutMs: number;
-  // Longest state sent; a call over it is not reviewed. laya reads 512 tokens, tev1 about 2k.
+  // Longest call text the model reads; a longer call is not reviewed and always asks. laya reads 512 tokens, tev1 about 2k.
   maxChars: number;
   // Per question: asking starts above this probability of "true".
   thresholds: Record<QuestionId, number>;
@@ -49,15 +49,12 @@ export interface ReviewResult {
   scores?: Partial<Record<QuestionId, number>>;
 }
 
-function clip(text: string, max: number): string {
-  return text.length <= max ? text : `${text.slice(0, Math.floor(max * 0.7))}\n[... ${text.length - max} characters omitted ...]\n${text.slice(-Math.floor(max * 0.3))}`;
-}
-
-// What the model reads. Names of secrets, never values.
-export function describeCall(call: PolicyCall, maxChars: number): string {
+// What the model reads, in full. Names of secrets, never values. Nothing is clipped: a judgment on part of a call
+// is no judgment, so a call too long to read whole is not reviewed (see `review`).
+export function describeCall(call: PolicyCall): string {
   const lines = [`Tool: ${call.tool}`];
-  if (call.kind === "shell") lines.push(`Shell command:\n${clip(call.summary, maxChars)}`);
-  else lines.push(`Action: ${call.summary}`, `Arguments:\n${clip(JSON.stringify(call.args ?? {}), maxChars)}`);
+  if (call.kind === "shell") lines.push(`Shell command:\n${call.summary}`);
+  else lines.push(`Action: ${call.summary}`, `Arguments:\n${JSON.stringify(call.args ?? {})}`);
   if (call.secrets?.length) lines.push(`Secrets requested by name: ${call.secrets.join(", ")}`);
   return lines.join("\n");
 }
@@ -65,8 +62,8 @@ export function describeCall(call: PolicyCall, maxChars: number): string {
 const cautionOnFailure = (why: string): ReviewResult => ({ caution: true, reason: `The review model could not judge this call (${why}).` });
 
 export async function review(call: PolicyCall, cfg: ReviewConfig, model: DecisionModel = ollamaDecisionModel(cfg.model, { url: cfg.url })): Promise<ReviewResult> {
-  const state = describeCall(call, cfg.maxChars);
-  if (state.length > cfg.maxChars * 1.5) return cautionOnFailure("too long");
+  const state = describeCall(call);
+  if (state.length > cfg.maxChars) return cautionOnFailure("too long to read whole");
   const questions = Object.fromEntries(QUESTION_IDS.map((id) => [id, { type: "boolean" as const, instructions: QUESTIONS[id].instructions }]));
 
   let result;

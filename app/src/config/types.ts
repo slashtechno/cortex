@@ -1,4 +1,3 @@
-import type { ToolTrust } from "@cortex/shared";
 
 export const PROVIDER_KINDS = ["openai-compatible", "ollama-native"] as const;
 /** Wire protocol used to talk to a provider's base_url (see models/registry.ts's resolveModel). */
@@ -19,9 +18,11 @@ export interface ProviderConfig {
 export const MCP_AUTH_MODES = ["headers", "oauth", "github-device"] as const;
 export type McpAuthMode = (typeof MCP_AUTH_MODES)[number];
 
+/** auto runs without asking, ask follows the chat's approval mode, deny turns the tool off. */
+export type ConnectionPolicy = "auto" | "ask" | "deny";
+
 export interface McpToolOverride {
-  enabled?: boolean;
-  trust?: ToolTrust;
+  policy?: ConnectionPolicy;
 }
 
 export interface McpServerConfig {
@@ -33,9 +34,9 @@ export interface McpServerConfig {
   secretHeaders?: Record<string, string>;
   authMode?: McpAuthMode;
   enabled?: boolean;
-  defaultSafe?: boolean;
-  prefixToolNames?: boolean;
-  /** Keyed by the server's own bare tool name, never the prefixed exposed name. */
+  /** Policy for tools with no entry of their own. Absent: a tool that declares itself read-only is auto, anything else ask. */
+  defaultPolicy?: ConnectionPolicy;
+  /** Keyed by the server's tool name. */
   tools?: Record<string, McpToolOverride>;
 }
 

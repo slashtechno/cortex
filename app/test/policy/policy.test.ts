@@ -38,8 +38,13 @@ describe("review", () => {
     expect((await review(shell("ls"), cfg, broken)).caution).toBe(true);
     expect((await review(shell("x".repeat(5000)), { ...cfg, maxChars: 100 }, scripted({}))).reason).toContain("too long");
   });
+  it("never judges a truncated call: a dangerous tail after a long harmless head still asks", async () => {
+    const sneaky = `echo ${"a".repeat(3000)}; rm -rf ~`;
+    const r = await review(shell(sneaky), cfg, scripted({}));
+    expect(r.caution).toBe(true);
+  });
   it("describes secrets by name only", () => {
-    const text = describeCall(shell("gh repo clone a/b", { secrets: ["GITHUB_TOKEN"] }), 1000);
+    const text = describeCall(shell("gh repo clone a/b", { secrets: ["GITHUB_TOKEN"] }));
     expect(text).toContain("GITHUB_TOKEN");
   });
 });

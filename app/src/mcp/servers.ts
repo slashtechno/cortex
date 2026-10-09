@@ -1,12 +1,13 @@
 // Persisted MCP server configuration (config.toml [mcp_servers]), plus the built-in servers every
 // install starts with. Connecting lives in connect.ts; tool loading in registry.ts.
 import { loadConfig, updateConfigOverride, deleteConfigOverrideKey } from "../config/load.ts";
-import type { McpServerConfig, McpToolOverride } from "../config/types.ts";
+import type { ConnectionPolicy, McpServerConfig, McpToolOverride } from "../config/types.ts";
 
 export type { McpToolOverride } from "../config/types.ts";
 
 // A configured server with every field resolved against the built-in defaults.
-export interface McpServerEntry extends Required<Omit<McpServerConfig, "description">> {
+export interface McpServerEntry extends Required<Omit<McpServerConfig, "description" | "defaultPolicy">> {
+  defaultPolicy?: ConnectionPolicy;
   id: string;
   description?: string;
   /** Ships with Cortex: can be disabled but not deleted. */
@@ -25,9 +26,7 @@ const BUILTIN_SERVERS: Record<string, Omit<McpServerEntry, "id" | "builtin">> = 
     secretHeaders: {},
     authMode: "github-device",
     enabled: true,
-    defaultSafe: true,
-    // GitHub's tool names are generic enough to collide with another server's.
-    prefixToolNames: true,
+    defaultPolicy: "auto",
     tools: {},
   },
   exa: {
@@ -37,8 +36,7 @@ const BUILTIN_SERVERS: Record<string, Omit<McpServerEntry, "id" | "builtin">> = 
     secretHeaders: { EXA_API_KEY: "x-api-key" },
     authMode: "headers",
     enabled: true,
-    defaultSafe: true,
-    prefixToolNames: false,
+    defaultPolicy: "auto",
     tools: {},
   },
 };
@@ -58,9 +56,8 @@ export async function listMcpServers(): Promise<McpServerEntry[]> {
       secretHeaders: cfg.secretHeaders ?? builtinDefaults?.secretHeaders ?? {},
       authMode: cfg.authMode ?? builtinDefaults?.authMode ?? "headers",
       enabled: cfg.enabled ?? builtinDefaults?.enabled ?? true,
-      defaultSafe: cfg.defaultSafe ?? builtinDefaults?.defaultSafe ?? false,
+      defaultPolicy: cfg.defaultPolicy ?? builtinDefaults?.defaultPolicy,
       builtin: !!builtinDefaults,
-      prefixToolNames: cfg.prefixToolNames ?? builtinDefaults?.prefixToolNames ?? false,
       tools: cfg.tools ?? builtinDefaults?.tools ?? {},
     };
   });
@@ -84,8 +81,7 @@ export async function upsertMcpServer(id: string, entry: McpServerInput): Promis
         secretHeaders: entry.secretHeaders ?? {},
         authMode: entry.authMode ?? existing?.authMode ?? "headers",
         enabled: entry.enabled ?? existing?.enabled ?? true,
-        defaultSafe: entry.defaultSafe ?? existing?.defaultSafe ?? false,
-        prefixToolNames: entry.prefixToolNames ?? existing?.prefixToolNames ?? false,
+        ...((entry.defaultPolicy ?? existing?.defaultPolicy) ? { defaultPolicy: entry.defaultPolicy ?? existing?.defaultPolicy } : {}),
         tools: entry.tools ?? existing?.tools ?? {},
       },
     },
@@ -102,7 +98,7 @@ export async function setMcpToolOverride(
   const existing = await getMcpServer(serverId);
   if (!existing) return null;
   const nextTools = { ...existing.tools };
-  if (override === null || (override.enabled === undefined && override.trust === undefined)) {
+  if (override === null || override.policy === undefined) {
     delete nextTools[toolName];
   } else {
     nextTools[toolName] = override;
@@ -111,18 +107,16 @@ export async function setMcpToolOverride(
   return (await getMcpServer(serverId)) ?? null;
 }
 
-// Sets the same `enabled` on every named tool in one write.
-export async function setAllMcpToolOverrides(
+// Sets the same policy on every named tool in one write.
+export async function setAllMcpToolPolicies(
   serverId: string,
   toolNames: string[],
-  enabled: boolean
+  policy: ConnectionPolicy
 ): Promise<McpServerEntry | null> {
   const existing = await getMcpServer(serverId);
   if (!existing) return null;
   const nextTools = { ...existing.tools };
-  for (const toolName of toolNames) {
-    nextTools[toolName] = { ...nextTools[toolName], enabled };
-  }
+  for (const toolName of toolNames) nextTools[toolName] = { policy };
   await upsertMcpServer(serverId, { ...existing, tools: nextTools });
   return (await getMcpServer(serverId)) ?? null;
 }
