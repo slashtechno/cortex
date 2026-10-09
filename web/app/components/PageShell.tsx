@@ -1,30 +1,37 @@
-import * as React from "react";
+import type { ReactNode } from "react";
 import { cn } from "../lib/cn.ts";
 
-// The one place page width and padding are defined. `wide` suits table-heavy pages; `fill` makes
-// the shell exactly as tall as the space below Nav, so chat can pin its composer and scroll only the message list.
+const WIDTHS = { narrow: "max-w-md", form: "max-w-2xl", default: "max-w-5xl", wide: "max-w-none" } as const;
+
+/** The one place page width and padding are defined. */
 export function PageShell({
+  size = "default",
+  className,
   children,
-  wide = false,
-  fill = false,
 }: {
-  children: React.ReactNode;
-  wide?: boolean;
-  fill?: boolean;
+  size?: keyof typeof WIDTHS;
+  className?: string;
+  children: ReactNode;
 }) {
-  return (
-    <div
-      className={cn(
-        "mx-auto p-3 sm:p-6",
-        wide ? "max-w-6xl" : "max-w-4xl",
-        fill && "flex h-full min-h-0 flex-col"
-      )}
-    >
-      {children}
-    </div>
-  );
+  return <main className={cn("animate-rise mx-auto grid w-full grid-cols-[minmax(0,1fr)] gap-6 px-4 py-6 sm:px-6", WIDTHS[size], className)}>{children}</main>;
 }
 
-export function PageTitle({ children }: { children: React.ReactNode }) {
-  return <h1 className="mb-4 text-xl font-semibold">{children}</h1>;
+export function PageHeader({
+  title,
+  description,
+  actions,
+}: {
+  title: string;
+  description?: ReactNode;
+  actions?: ReactNode;
+}) {
+  return (
+    <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+      <div className="grid min-w-0 gap-1">
+        <h1 className="truncate text-2xl font-semibold tracking-tight">{title}</h1>
+        {description && <div className="max-w-prose text-sm text-muted-foreground">{description}</div>}
+      </div>
+      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+    </header>
+  );
 }
