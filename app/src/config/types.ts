@@ -51,6 +51,9 @@ export interface CortexConfig {
   /** reasoning_effort "" means explicitly cleared: TOML has no null, and "" survives a rewrite. */
   model?: { provider?: string; name?: string; max_tokens?: number; reasoning_effort?: string; timeout_s?: number };
   classifier?: ClassifierConfig;
+  review?: ReviewConfig;
+  /** default_mode applies to new chats; a chat keeps the mode it was given. */
+  approval?: { default_mode?: "strict" | "auto" };
   /** Where to send a notice when something needs you. Absent means no notices. */
   notifications?: { url?: string; format?: "text" | "json" };
   auth?: { session_ttl_minutes?: number };
@@ -77,4 +80,16 @@ export interface CortexConfig {
   github?: { oauth_client_id?: string; oauth_scope?: string };
   /** Unset means the egress proxy uses its built-in default list. */
   sandbox?: { egress_allowlist?: string[] };
+}
+
+/** [review] is the decision model behind auto approval mode (Ollama System One). */
+export interface ReviewConfig {
+  /** Ollama server; the model must be pulled there. */
+  url?: string;
+  model?: string;
+  timeout_s?: number;
+  /** Longest call text sent to the model. */
+  max_chars?: number;
+  /** Per question, 0 to 1: asking starts above it. Keys: destructive, exfiltration, spend, irreversible_external. */
+  thresholds?: Record<string, number>;
 }

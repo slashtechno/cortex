@@ -70,3 +70,28 @@ export function makePatch(prev: ChatView | null, next: ChatView): ChatViewPatch 
   const from = prev && prev.sessionId === next.sessionId ? firstDifference(prev.items, items) : 0;
   return { meta, from, items: items.slice(from) };
 }
+
+// Attachments travel inside the message text, so the model and the transcript agree on where the files are.
+const ATTACHED_MARK = "\n\n[Attached files]\n";
+
+export function withAttachments(text: string, paths: string[]): string {
+  return paths.length ? `${text}${ATTACHED_MARK}${paths.join("\n")}` : text;
+}
+
+export function splitAttachments(text: string): { text: string; paths: string[] } {
+  const at = text.lastIndexOf(ATTACHED_MARK);
+  if (at === -1) return { text, paths: [] };
+  return { text: text.slice(0, at), paths: text.slice(at + ATTACHED_MARK.length).split("\n").filter(Boolean) };
+}
+
+// Messages written by the scheduler rather than the user start with a tag the view turns into a system line.
+export type MessageSource = "heartbeat" | "scheduled" | "system";
+
+export function tagSource(source: MessageSource, text: string): string {
+  return `[${source}] ${text}`;
+}
+
+export function splitSource(text: string): { source?: MessageSource; text: string } {
+  const m = /^\[(heartbeat|scheduled|system)\] ([\s\S]*)$/.exec(text);
+  return m ? { source: m[1] as MessageSource, text: m[2]! } : { text };
+}

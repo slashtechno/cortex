@@ -10,7 +10,7 @@ afterEach(async () => {
   rig = undefined;
 });
 
-const send = (r: Rig, id: string, text: string, requestId = crypto.randomUUID(), whenBusy: "steer" | "queue" | "reject" = "queue") =>
+const send = (r: Rig, id: string, text: string, requestId: string = crypto.randomUUID(), whenBusy: "steer" | "queue" | "reject" = "queue") =>
   r.runtime.submit(id, { text, requestId, whenBusy });
 const finished = (r: Rig, id: string) => until(() => r.runtime.view(id), (v) => v.status !== "RUNNING" && v.items.some((i) => i.kind === "assistant" || i.kind === "error"), 15000, "the run to settle");
 

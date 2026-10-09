@@ -7,18 +7,19 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
-    "@ai-sdk/openai-compatible": "^3.0.25",
+    "@ai-sdk/openai-compatible": "^3.0.62",
+    "@ai-sdk/provider": "^4.0.26",
     "@cortex-js/compute-engine": "^0.102.0",
-    "@earendil-works/chord": "1.0.0",
-    "@earendil-works/pi-ai": "1.0.0",
-    "@earendil-works/pi-durable": "1.0.0",
-    "@modelcontextprotocol/sdk": "^1.30.0",
-    "ai": "^7.0.55",
-    "cron-parser": "^5.7.0",
-    "hono": "^4.13.0",
+    "@earendil-works/chord": "1.1.0",
+    "@earendil-works/pi-ai": "1.1.0",
+    "@earendil-works/pi-durable": "1.1.0",
+    "@modelcontextprotocol/sdk": "^1.31.0",
+    "ai": "7.0.136",
+    "cron-parser": "^5.10.1",
+    "hono": "^4.13.12",
     "ollama-ai-provider-v2": "^4.0.1",
-    "otpauth": "^9.5.1",
-    "smol-toml": "^1.7.1",
-    "zod": "^4.4.3"
+    "otpauth": "^9.5.2",
+    "smol-toml": "^1.9.0",
+    "zod": "^4.6.5"
   }
 }
