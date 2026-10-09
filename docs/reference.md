@@ -44,13 +44,20 @@ Device-flow OAuth for the built-in GitHub MCP server. client_id is public; point
 |---|---|---|
 | `cdp_port` | `9222` | Host browser's remote-debugging port; setup steps are in the chat page's real-browser popover. Under docker-compose set cdp_host = "host.docker.internal" in data/config.toml (127.0.0.1 is the app container's own loopback). |
 
-### `[classifier]`
+### `[approval]`
 
 | Key | Default | Description |
 |---|---|---|
-| `provider` | `"ollama-cloud"` | Small, cheap model for auxiliary calls: judging egress tool calls, the auto-continue check, and session titles. `provider` is a [providers.<id>] key. Set provider or name to "" to use [model] for these calls instead. A local model needs a longer timeout_s than a hosted one while it loads. |
-| `name` | `"gemma4:31b-cloud"` |  |
+| `default_mode` | `"strict"` | Mode for new chats. strict asks before every shell command and every change made through a connection. auto lets the [review] model decide which calls ask. A chat keeps the mode it was given and can change it. |
+
+### `[review]`
+
+| Key | Default | Description |
+|---|---|---|
+| `url` | `"http://localhost:11434"` | The decision model behind auto mode: a small model on an Ollama server (version 0.35 or later) with the model pulled (`ollama pull tev1`). Under docker-compose the server is the host's unless CORTEX_REVIEW_URL says otherwise. |
+| `model` | `"tev1"` |  |
 | `timeout_s` | `20` |  |
+| `max_chars` | `6000` | A call longer than this is not reviewed and always asks. tev1 reads about 2k tokens; laya reads 512. |
 
 ### `[notifications]`
 
@@ -69,8 +76,7 @@ Device-flow OAuth for the built-in GitHub MCP server. client_id is public; point
 
 | Key | Default | Description |
 |---|---|---|
-| `auto_compact` | `true` | When history outgrows the model's context window, compact it and continue (true) or stop the run with an error (false). The manual Compact action works regardless. |
-| `auto_continue` | `"always"` | When a turn ends in text with no tool call, the [classifier] model judges whether the reply reads as unfinished and, if so, the run continues. "always", "chat" (chat runs only) or "never". A judge failure counts as finished. |
+| `auto_compact` | `true` | When history outgrows the model's context window, summarize older messages and continue (true) or stop the run with an error (false). The manual Compact action works regardless. |
 
 ### `[web]`
 
@@ -89,14 +95,7 @@ Device-flow OAuth for the built-in GitHub MCP server. client_id is public; point
 
 | Key | Default | Description |
 |---|---|---|
-| `retention_days` | `30` | Sessions and their events older than this are pruned at boot. Unset or 0 disables pruning. |
-| `cross_session` | `true` | false removes `search_chats` and the `session_files_*_other_session` tools from every run and stops mounting `shared/` into sandboxes; `shared/x` then resolves inside the session's own workspace. A sandbox already running keeps its mount until it restarts. Files written to a private `shared/` while the setting was off are hidden by the shared folder once it is on again. It does not cover Memory. |
-
-### `[sandbox]`
-
-| Key | Default | Description |
-|---|---|---|
-| `egress_allowlist` | `7 items: "registry.npmjs.org", "pypi.org", "files.pythonhosted.org", "raw.githubusercontent.com", "github.com", "api.github.com", "objects.githubusercontent.com"` | Hosts a session's sandbox may reach through the egress proxy; anything else is denied (the chat can allow it once or add it here), and a subdomain of an entry is allowed too. Editable in Settings -> Sandbox. |
+| `cross_session` | `true` | false removes search_chats, which searches every chat's history. |
 
 ## Environment variables
 
@@ -105,7 +104,8 @@ Set in `.env` at the repo root. Restart `app` to apply a change.
 | Variable | Read by | Description |
 |---|---|---|
 | `CORTEX_VAULT_PASSWORD` | app | Password that decrypts the vault (data/vault.json.enc). Optional: when unset, one is generated on first boot and kept in data/.secrets.json. It cannot be rotated once secrets exist. |
-| `EXEC_TOKEN` | app, exec | Bearer token shared by `app` and each sandbox container. Optional: when unset, one is generated on first boot and kept in data/.secrets.json. Generate your own with: openssl rand -hex 32 |
+| `EXEC_TOKEN` | app, exec | Bearer token shared by `app` and the box container. Optional: when unset, one is generated on first boot and kept in data/.secrets.json (the box reads it from data/box/token). Generate your own with: openssl rand -hex 32 |
+| `CORTEX_REVIEW_URL` | app | Ollama server that hosts the auto-mode decision model ([review] in config.toml). Under docker-compose the default is the host's Ollama; use http://ollama:11434 with `docker compose --profile ollama up`. |
 | `CORTEX_PASSWORD_OVERRIDE` | app | Leave commented out: a random password is generated on first boot (see `docker compose logs app`) and can be changed in Settings -> Password. This forces a password on every startup, overwriting UI changes, for scripted deploys (see docs/operations.md). |
 | `CORTEX_COOKIE_SECURE` | app | Set to 1 once served over HTTPS so the session cookie is marked Secure. |
 | `CORTEX_TRUST_PROXY` | app | Set to 1 only behind a trusted reverse proxy (Caddy in docker-compose.yml) that sets X-Forwarded-For. Otherwise a client can spoof the header and dodge the login rate limiter. |
@@ -121,10 +121,12 @@ Read by the code but not meant for `.env`.
 
 | Variable | Read by | Purpose |
 |---|---|---|
-| `CORTEX_DATA_DIR` | app | directory location; Dockerfile.app sets it. Default data/ beside the repo. Must sit directly under the repo root: skills import app/src by a relative path |
-| `EXEC_TERMINAL_IDLE_MS` | exec | sandbox tuning in exec; default 90000 |
-| `EXEC_URL_TEST_OVERRIDE` | app | test-only: points the exec client at a local server |
-| `HOSTNAME` | app | set by Docker; app reads it to find its own container |
+| `BOX_URL` | app | where app reaches the box; docker-compose sets http://box:8104 |
+| `BOX_WORKSPACE` | app | the workspace folder inside the box; default /workspace |
+| `CORTEX_DATA_DIR` | app | directory location; Dockerfile.app sets it. Default data/ beside the repo |
+| `CORTEX_SKIP_BOX_SETUP` | app | test-only: skips workspace setup and the old-design migration at boot |
+| `EXEC_TERMINAL_IDLE_MS` | exec | box terminal tuning; default 90000 |
+| `EXEC_TOKEN_FILE` | exec | box only: file holding the token when EXEC_TOKEN is unset; docker-compose mounts it |
 | `NODE_ENV` | app | set to test by bun test; sends data paths to a scratch directory |
 
 ## HTTP routes
@@ -144,16 +146,13 @@ Scanned from `app/src/routes/*.ts` (importing the app would run migrations and s
 | POST | `/api/auth/totp/disable` | yes | `app/src/routes/auth.ts` |
 | GET | `/api/browser/ws` | yes | `app/src/routes/browserWs.ts` |
 | GET | `/api/sessions` | yes | `app/src/routes/chat.ts` |
-| GET | `/api/sessions/:id/context` | yes | `app/src/routes/chat.ts` |
 | PATCH | `/api/sessions/:id/title` | yes | `app/src/routes/chat.ts` |
-| DELETE | `/api/sessions/:id` | yes | `app/src/routes/chat.ts` |
+| PATCH | `/api/sessions/:id/archived` | yes | `app/src/routes/chat.ts` |
+| PUT | `/api/sessions/:id/project` | yes | `app/src/routes/chat.ts` |
 | PATCH | `/api/sessions/:id/real-browser` | yes | `app/src/routes/chat.ts` |
 | PATCH | `/api/sessions/:id/heartbeat` | yes | `app/src/routes/chat.ts` |
 | PATCH | `/api/sessions/:id/settings` | yes | `app/src/routes/chat.ts` |
 | POST | `/api/sessions` | yes | `app/src/routes/chat.ts` |
-| GET | `/api/exec-env` | yes | `app/src/routes/execEnv.ts` |
-| POST | `/api/exec-env` | yes | `app/src/routes/execEnv.ts` |
-| DELETE | `/api/exec-env/:key` | yes | `app/src/routes/execEnv.ts` |
 | GET | `/api/mcp/servers` | yes | `app/src/routes/mcp.ts` |
 | PUT | `/api/mcp/servers/:id` | yes | `app/src/routes/mcp.ts` |
 | DELETE | `/api/mcp/servers/:id` | yes | `app/src/routes/mcp.ts` |
@@ -167,6 +166,9 @@ Scanned from `app/src/routes/*.ts` (importing the app would run migrations and s
 | POST | `/api/mcp/servers/:id/oauth/disconnect` | yes | `app/src/routes/mcp.ts` |
 | POST | `/api/mcp/servers/:id/oauth/device/start` | yes | `app/src/routes/mcp.ts` |
 | POST | `/api/mcp/servers/:id/oauth/device/poll` | yes | `app/src/routes/mcp.ts` |
+| GET | `/api/projects` | yes | `app/src/routes/projects.ts` |
+| POST | `/api/projects` | yes | `app/src/routes/projects.ts` |
+| PATCH | `/api/projects/:id` | yes | `app/src/routes/projects.ts` |
 | GET | `/api/jobs` | yes | `app/src/routes/scheduler.ts` |
 | POST | `/api/jobs` | yes | `app/src/routes/scheduler.ts` |
 | PATCH | `/api/jobs/:id` | yes | `app/src/routes/scheduler.ts` |
@@ -175,51 +177,28 @@ Scanned from `app/src/routes/*.ts` (importing the app would run migrations and s
 | POST | `/api/jobs/:id/deactivate` | yes | `app/src/routes/scheduler.ts` |
 | POST | `/api/jobs/:id/reactivate` | yes | `app/src/routes/scheduler.ts` |
 | POST | `/api/jobs/:id/run` | yes | `app/src/routes/scheduler.ts` |
-| GET | `/api/jobs/:id/approvals` | yes | `app/src/routes/scheduler.ts` |
-| POST | `/api/jobs/:id/approvals/decide` | yes | `app/src/routes/scheduler.ts` |
 | DELETE | `/api/jobs/:id/sessions` | yes | `app/src/routes/scheduler.ts` |
-| POST | `/api/sessions/:id/upload` | yes | `app/src/routes/sessionFiles.ts` |
-| GET | `/api/sessions/:id/upload` | yes | `app/src/routes/sessionFiles.ts` |
-| DELETE | `/api/sessions/:id/upload/:attachmentId` | yes | `app/src/routes/sessionFiles.ts` |
-| GET | `/api/sessions/:id/files` | yes | `app/src/routes/sessionFiles.ts` |
-| GET | `/api/sessions/:id/files/:path{.+}` | yes | `app/src/routes/sessionFiles.ts` |
-| DELETE | `/api/sessions/:id/files/:path{.+}` | yes | `app/src/routes/sessionFiles.ts` |
-| GET | `/api/sessions/:id/processes` | yes | `app/src/routes/sessionFiles.ts` |
-| POST | `/api/sessions/:id/processes/:processId/kill` | yes | `app/src/routes/sessionFiles.ts` |
 | POST | `/api/sessions/:id/messages` | yes | `app/src/routes/sessionRuns.ts` |
-| POST | `/api/sessions/:id/messages/:seq/retry` | yes | `app/src/routes/sessionRuns.ts` |
-| POST | `/api/sessions/:id/resume` | yes | `app/src/routes/sessionRuns.ts` |
 | POST | `/api/sessions/:id/stop` | yes | `app/src/routes/sessionRuns.ts` |
+| POST | `/api/sessions/:id/resume` | yes | `app/src/routes/sessionRuns.ts` |
 | POST | `/api/sessions/:id/compact` | yes | `app/src/routes/sessionRuns.ts` |
-| POST | `/api/sessions/:id/approvals/:callId` | yes | `app/src/routes/sessionRuns.ts` |
-| POST | `/api/sessions/:id/egress` | yes | `app/src/routes/sessionRuns.ts` |
+| POST | `/api/sessions/:id/approvals/:approvalId` | yes | `app/src/routes/sessionRuns.ts` |
 | GET | `/api/providers` | yes | `app/src/routes/settings.ts` |
 | GET | `/api/providers/:id/models` | yes | `app/src/routes/settings.ts` |
 | PUT | `/api/providers/:id` | yes | `app/src/routes/settings.ts` |
 | DELETE | `/api/providers/:id` | yes | `app/src/routes/settings.ts` |
 | GET | `/api/config` | yes | `app/src/routes/settings.ts` |
 | PATCH | `/api/config` | yes | `app/src/routes/settings.ts` |
-| GET | `/api/sandbox/egress-denials` | yes | `app/src/routes/settings.ts` |
-| GET | `/api/memory` | yes | `app/src/routes/settings.ts` |
-| POST | `/api/memory` | yes | `app/src/routes/settings.ts` |
-| PUT | `/api/memory/:id` | yes | `app/src/routes/settings.ts` |
-| DELETE | `/api/memory/:id` | yes | `app/src/routes/settings.ts` |
+| GET | `/api/settings/review` | yes | `app/src/routes/settings.ts` |
+| PATCH | `/api/settings/review` | yes | `app/src/routes/settings.ts` |
 | GET | `/api/system-prompt` | yes | `app/src/routes/settings.ts` |
 | GET | `/api/skills` | yes | `app/src/routes/skills.ts` |
-| GET | `/api/skills/:name/files` | yes | `app/src/routes/skills.ts` |
-| GET | `/api/skills/:name/review` | yes | `app/src/routes/skills.ts` |
-| PUT | `/api/skills/:name/files` | yes | `app/src/routes/skills.ts` |
-| POST | `/api/skills/:name/approve` | yes | `app/src/routes/skills.ts` |
-| DELETE | `/api/skills/:name` | yes | `app/src/routes/skills.ts` |
-| POST | `/api/skills/:name/deactivate` | yes | `app/src/routes/skills.ts` |
-| POST | `/api/skills/:name/reactivate` | yes | `app/src/routes/skills.ts` |
-| POST | `/api/skills/:name/repair` | yes | `app/src/routes/skills.ts` |
-| GET | `/api/sessions/:id` | yes | `app/src/routes/sse.ts` |
-| GET | `/api/sessions/:id/stream` | yes | `app/src/routes/sse.ts` |
 | GET | `/api/sessions/:id/terminal/ws` | yes | `app/src/routes/terminalWs.ts` |
 | POST | `/api/sessions/:id/terminal/close` | yes | `app/src/routes/terminalWs.ts` |
-| GET | `/api/tools` | yes | `app/src/routes/tools.ts` |
 | GET | `/api/vault` | yes | `app/src/routes/vault.ts` |
 | POST | `/api/vault` | yes | `app/src/routes/vault.ts` |
+| PUT | `/api/vault/:key/shell` | yes | `app/src/routes/vault.ts` |
 | DELETE | `/api/vault/:key` | yes | `app/src/routes/vault.ts` |
 | GET | `/api/vault/:key/usage` | yes | `app/src/routes/vault.ts` |
+| GET | `/api/sessions/:id/view` | yes | `app/src/routes/view.ts` |
+| GET | `/api/sessions/:id/stream` | yes | `app/src/routes/view.ts` |

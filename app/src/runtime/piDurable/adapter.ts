@@ -110,6 +110,14 @@ export async function createPiDurableRuntime(deps: RuntimeDeps, opts: PiDurableO
     ctx
   );
 
+  // Models register lazily, so a conversation's model is made known again before it is submitted to or resumed.
+  async function ensureConversationModel(conversation: Conversation): Promise<void> {
+    const m = (await conversation.agent(ctx)).model;
+    if (!m) return;
+    const { contextWindow } = await opts.ensureModel({ provider: m.provider, model: m.modelId });
+    windows.set(`${m.provider}/${m.modelId}`, contextWindow);
+  }
+
   const trackers = new Map<string, Tracker>();
   const lastStatus = new Map<string, SessionStatus>();
 
@@ -200,6 +208,12 @@ export async function createPiDurableRuntime(deps: RuntimeDeps, opts: PiDurableO
 
   const runtime: AgentRuntime = {
     async start() {
+      // Work left unfinished needs its models registered before the scheduler picks it up.
+      const unfinished = new Set((await harness.inspect(ctx)).tasks.map((t) => t.record.conversationId));
+      for (const id of unfinished) {
+        const conversation = await harness.conversation(id, ctx);
+        if (conversation) await ensureConversationModel(conversation).catch((e) => console.error("[runtime] could not prepare the model for", id, e));
+      }
       harness.resume();
       for (const c of opts.liveChats?.() ?? []) void track(c.conversationId).catch((e) => console.error("[runtime] could not track", c.conversationId, e));
     },
@@ -238,6 +252,7 @@ export async function createPiDurableRuntime(deps: RuntimeDeps, opts: PiDurableO
 
     async submit(id, input: SubmitInput) {
       const conversation = await conversationOf(id);
+      await ensureConversationModel(conversation);
       const content = input.images?.length
         ? [{ type: "text" as const, text: input.text }, ...input.images.map((i) => ({ type: "image" as const, data: i.data, mimeType: i.mimeType }))]
         : input.text;
@@ -286,6 +301,7 @@ export async function createPiDurableRuntime(deps: RuntimeDeps, opts: PiDurableO
 
     async decide(id, approvalId, answer) {
       const conversation = await conversationOf(id);
+      await ensureConversationModel(conversation);
       await conversation.commit(async (tx) => {
         const doc = await tx.doc(ApprovalsDoc, conversation.id);
         const at = doc.pending.findIndex((p) => p.approvalId === approvalId);

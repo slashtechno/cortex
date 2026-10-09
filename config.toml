@@ -30,13 +30,19 @@ oauth_scope = "read:org read:user"
 # Under docker-compose set cdp_host = "host.docker.internal" in data/config.toml (127.0.0.1 is the app container's own loopback).
 cdp_port = 9222
 
-[classifier]
-# Small, cheap model for auxiliary calls: judging egress tool calls, the auto-continue check, and
-# session titles. `provider` is a [providers.<id>] key. Set provider or name to "" to use [model]
-# for these calls instead. A local model needs a longer timeout_s than a hosted one while it loads.
-provider = "ollama-cloud"
-name = "gemma4:31b-cloud"
+[approval]
+# Mode for new chats. strict asks before every shell command and every change made through a connection.
+# auto lets the [review] model decide which calls ask. A chat keeps the mode it was given and can change it.
+default_mode = "strict"
+
+[review]
+# The decision model behind auto mode: a small model on an Ollama server (version 0.35 or later) with the model pulled
+# (`ollama pull tev1`). Under docker-compose the server is the host's unless CORTEX_REVIEW_URL says otherwise.
+url = "http://localhost:11434"
+model = "tev1"
 timeout_s = 20
+# A call longer than this is not reviewed and always asks. tev1 reads about 2k tokens; laya reads 512.
+max_chars = 6000
 
 [notifications]
 # Where to POST a notice when something needs you: an approval waiting, or a scheduled task that failed
@@ -50,13 +56,9 @@ format = "text"
 session_ttl_minutes = 43200 # 30 days
 
 [agent]
-# When history outgrows the model's context window, compact it and continue (true) or stop the run
+# When history outgrows the model's context window, summarize older messages and continue (true) or stop the run
 # with an error (false). The manual Compact action works regardless.
 auto_compact = true
-# When a turn ends in text with no tool call, the [classifier] model judges whether the reply reads
-# as unfinished and, if so, the run continues. "always", "chat" (chat runs only) or "never".
-# A judge failure counts as finished.
-auto_continue = "always"
 
 [web]
 # Bind address and port; the PORT and HOST env vars win. Under the shipped docker-compose.yml,
@@ -69,18 +71,5 @@ port = 8102
 enabled = true
 
 [sessions]
-# Sessions and their events older than this are pruned at boot. Unset or 0 disables pruning.
-retention_days = 30
-
-[sandbox]
-# Hosts a session's sandbox may reach through the egress proxy; anything else is denied, and a
-# subdomain of an entry is allowed too. Editable in Settings -> Sandbox.
-egress_allowlist = [
-  "registry.npmjs.org",
-  "pypi.org",
-  "files.pythonhosted.org",
-  "raw.githubusercontent.com",
-  "github.com",
-  "api.github.com",
-  "objects.githubusercontent.com",
-]
+# false removes search_chats, which searches every chat's history.
+cross_session = true

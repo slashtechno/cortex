@@ -106,10 +106,12 @@ export async function startRuntime(): Promise<AgentRuntime> {
       return {
         autoCompact: cfg?.agent?.auto_compact === false || cfg?.agent?.auto_compact === "never" ? false : true,
         timeoutMs: (cfg?.model?.timeout_s ?? 120) * 1000,
-        maxRetries: (cfg?.agent as { max_model_retries?: number } | undefined)?.max_model_retries ?? 3,
+        maxRetries: cfg?.agent?.max_model_retries ?? 3,
       };
     },
     liveChats: listActiveConversations,
   });
+  // Resumes whatever an earlier process left unfinished.
+  await runtime.start();
   return runtime;
 }
