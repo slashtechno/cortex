@@ -35,7 +35,7 @@ async function headersFor(entry: McpServerEntry): Promise<Record<string, string>
 
 // The one place that opens a connection for each authMode. The caller closes the client; prefer
 // withMcpClient.
-export async function connectToMcpServer(entry: McpServerEntry): Promise<Client> {
+async function connectToMcpServer(entry: McpServerEntry): Promise<Client> {
   await assertSafeMcpUrl(entry.url);
   if (entry.authMode === "oauth") {
     // Not interactive: a background load may refresh a connected server but never starts a new flow.

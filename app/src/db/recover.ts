@@ -2,7 +2,7 @@ import { Database } from "bun:sqlite";
 import { copyFileSync, existsSync, renameSync, rmSync } from "node:fs";
 
 // Detects on-disk corruption (seen under Docker Desktop bind mounts) before client.ts opens its
-// connection, since once SQLITE_CORRUPT hits even the error-path appendEvent() fails.
+// connection; once SQLITE_CORRUPT hits, no later write can record what happened.
 // quick_check is the cheap boot gate; integrity_check (`thorough`) verifies a rebuilt file.
 function isHealthy(dbPath: string, thorough = false): boolean {
   try {
@@ -31,8 +31,8 @@ function runSqliteCli(args: string[], stdin?: string): string {
   return proc.stdout.toString();
 }
 
-// `.recover` walks pages directly and salvages rows. events_fts is dropped: it is a derived index
-// that may be the damaged table, and the migration run after this recreates it empty.
+// `.recover` walks pages directly and salvages rows. The chat_fts index is dropped: it is derived
+// and may be the damaged table; chatSearch.ts recreates it empty and it refills as chats settle.
 function salvageViaRecoverCli(dbPath: string, tmpPath: string): void {
   const recoverSql = runSqliteCli([dbPath, ".recover"]);
   runSqliteCli([tmpPath], recoverSql);
@@ -40,7 +40,7 @@ function salvageViaRecoverCli(dbPath: string, tmpPath: string): void {
   const rebuilt = new Database(tmpPath);
   try {
     // lost_and_found holds rows .recover could not place in a real table.
-    rebuilt.exec("DROP TABLE IF EXISTS lost_and_found; DROP TABLE IF EXISTS events_fts;");
+    rebuilt.exec("DROP TABLE IF EXISTS lost_and_found; DROP TABLE IF EXISTS chat_fts;");
   } finally {
     rebuilt.close();
   }

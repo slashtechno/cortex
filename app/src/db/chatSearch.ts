@@ -4,6 +4,11 @@ import type { ChatItem } from "@cortex/shared";
 import { db } from "./client.ts";
 import { getSession } from "./sessions.ts";
 
+// Created here rather than in a migration: a derived index that recovery may drop comes back on the next boot.
+db.exec(`CREATE VIRTUAL TABLE IF NOT EXISTS chat_fts USING fts5(
+  session_id UNINDEXED, role UNINDEXED, text, tokenize = 'porter unicode61'
+)`);
+
 export interface ChatSearchResult {
   sessionId: string;
   sessionTitle: string | null;
@@ -46,6 +51,3 @@ export function reindexChat(sessionId: string, items: ChatItem[]): void {
   write();
 }
 
-export function forgetChat(sessionId: string): void {
-  db.query("DELETE FROM chat_fts WHERE session_id = ?").run(sessionId);
-}

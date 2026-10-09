@@ -40,21 +40,13 @@ CREATE TABLE secret_uses (
 );
 CREATE INDEX idx_secret_uses_name ON secret_uses(name, used_at);
 
--- Derived from the run store when a chat settles (search_chats); rebuildable, never read as the record.
-CREATE VIRTUAL TABLE chat_fts USING fts5(
-  session_id UNINDEXED,
-  role UNINDEXED,
-  text,
-  tokenize = 'porter unicode61'
-);
-
 ALTER TABLE jobs ADD COLUMN mode TEXT NOT NULL DEFAULT 'strict' CHECK (mode IN ('strict','auto'));
 ALTER TABLE jobs ADD COLUMN project_id TEXT;
 
 -- migrate:down
 ALTER TABLE jobs DROP COLUMN project_id;
 ALTER TABLE jobs DROP COLUMN mode;
-DROP TABLE chat_fts;
+DROP TABLE IF EXISTS chat_fts;
 DROP INDEX idx_secret_uses_name;
 DROP TABLE secret_uses;
 DROP TABLE secret_settings;

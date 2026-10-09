@@ -125,6 +125,6 @@ export async function ensureStream(sessionId: string, mode: BrowserMode): Promis
   return runJson(sessionId, mode, ["stream", "enable"]);
 }
 
-export async function streamStatus(sessionId: string, mode: BrowserMode): Promise<{ port?: number; enabled?: boolean }> {
+async function streamStatus(sessionId: string, mode: BrowserMode): Promise<{ port?: number; enabled?: boolean }> {
   return runJson(sessionId, mode, ["stream", "status"]);
 }

@@ -22,7 +22,7 @@ import { scheduleTools } from "./tools/schedule.ts";
 import { searchChatsTool } from "./tools/searchChats.ts";
 import type { ToolSpec } from "./toolSpec.ts";
 
-export function createBox(): Box {
+function createBox(): Box {
   return new HttpBox({ url: process.env.BOX_URL ?? "http://box:8104", token: () => process.env.EXEC_TOKEN ?? "" });
 }
 

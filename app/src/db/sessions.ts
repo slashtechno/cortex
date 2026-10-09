@@ -49,11 +49,6 @@ export function createSession(opts: {
   return getSession(id)!;
 }
 
-export function getSessionAllowedTools(id: string): string[] | null {
-  const row = db.query<{ allowed_tools: string | null }, [string]>("SELECT allowed_tools FROM sessions WHERE id = ?").get(id);
-  return row?.allowed_tools ? (JSON.parse(row.allowed_tools) as string[]) : null;
-}
-
 export function getSession(id: string): Session | null {
   const row = db.query<SessionRow, [string]>(`${SESSION_SELECT} WHERE s.id = ?`).get(id);
   return row ? rowToSession(row) : null;
@@ -96,10 +91,6 @@ export function listActiveConversations(): { sessionId: string; conversationId: 
     )
     .all()
     .map((r) => ({ sessionId: r.id, conversationId: r.conversation_id }));
-}
-
-export function findSessionByConversation(conversationId: string): string | null {
-  return db.query<{ id: string }, [string]>("SELECT id FROM sessions WHERE conversation_id = ?").get(conversationId)?.id ?? null;
 }
 
 // The runtime reports each change of status; this is the only writer of `status`.

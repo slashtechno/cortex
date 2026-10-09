@@ -65,11 +65,6 @@ function writeOverrideFile(merged: Record<string, unknown>): Promise<void> {
   return writeAtomic(OVERRIDE_CONFIG_PATH, stringify(merged));
 }
 
-// Whether sessions may see each other's chats, session files and the shared/ folder; default on.
-export async function crossSessionEnabled(): Promise<boolean> {
-  return (await loadConfig()).sessions?.cross_session !== false;
-}
-
 // Writes the override file only, shallow-merging into what is already there so a partial update
 // (e.g. just [model]) keeps other sections.
 export async function updateConfigOverride(patch: Record<string, unknown>): Promise<CortexConfig> {

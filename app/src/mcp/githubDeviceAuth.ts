@@ -10,7 +10,7 @@ const TOKEN_URL = "https://github.com/login/oauth/access_token";
 // GitHub App ignores the scope string; set its Repository permissions to read-only instead.
 const DEFAULT_SCOPE = "read:org read:user";
 
-export async function resolveGithubClientId(): Promise<string> {
+async function resolveGithubClientId(): Promise<string> {
   const config = await loadConfig();
   const clientId = process.env.CORTEX_GITHUB_OAUTH_CLIENT_ID || config.github?.oauth_client_id;
   if (!clientId) {

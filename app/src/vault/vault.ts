@@ -22,13 +22,7 @@ async function load(): Promise<Record<string, string>> {
   return cache;
 }
 
-// Synchronous snapshot for scrubSecrets, because appendEvent() cannot await. Empty until
-// warmVaultCache() has run.
-export function vaultCacheSnapshot(): Record<string, string> {
-  return cache ?? {};
-}
-
-// Call once at boot, before any durable event is appended; an unwarmed cache makes scrubbing a no-op.
+// Call once at boot so a wrong vault password fails loudly there rather than on first use.
 export async function warmVaultCache(): Promise<void> {
   await load();
 }
