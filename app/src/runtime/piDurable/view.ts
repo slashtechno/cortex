@@ -180,6 +180,20 @@ export function deriveView(view: ConversationView, opts: DeriveOptions): ChatVie
   else if (lastStop === "error") status = "ERROR";
   else status = "FINISHED";
 
+  // A run that ended on the user's message, on thinking, or on a command with no answer after it did not finish:
+  // the process stopped or the model could not be reached. Stopping on purpose and report_blocked end this way too.
+  const last = items.at(-1);
+  if (status === "FINISHED" && last) {
+    const unanswered =
+      last.kind === "user" ||
+      last.kind === "reasoning" ||
+      (last.kind === "tool" && last.name !== "report_blocked" && !/was aborted/.test(last.output ?? ""));
+    if (unanswered) {
+      status = "ERROR";
+      lastError = "The run stopped before the agent answered.";
+    }
+  }
+
   const inbox = (view.docs["pi.inbox"] ?? {}) as { items?: { id: string; mode: string; content?: unknown }[] };
   const queued = (inbox.items ?? []).filter((q) => q.mode !== "write").map((q) => ({ id: q.id, text: splitAttachments(textOf(q.content)).text }));
 
