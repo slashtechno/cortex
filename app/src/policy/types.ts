@@ -1,0 +1,21 @@
+// What the approval policy is asked, and what it answers. policy/modes.ts decides by the session's mode.
+
+export type Mode = "strict" | "auto";
+
+export interface PolicyCall {
+  sessionId: string;
+  tool: string;
+  // shell: a command in the box. connection-write: a connection call that changes something. connection-read: one that only reads.
+  kind: "shell" | "connection-write" | "connection-read";
+  // One line for the approval card.
+  summary: string;
+  args: unknown;
+  // Names of shell secrets the call asks for; never values.
+  secrets?: string[];
+}
+
+export type Verdict = { run: true } | { run: false; reason: string };
+
+export interface Policy {
+  check(call: PolicyCall): Promise<Verdict>;
+}

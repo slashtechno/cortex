@@ -1,0 +1,329 @@
+// The Pi Durable adapter: the only code that talks to the agent runtime package. It owns the run store (runs.db),
+// turns Cortex's tool specs into Pi Durable tools, and derives ChatView from Pi Durable's view of a conversation.
+import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
+import type { Models } from "@earendil-works/pi-ai";
+import {
+  ConversationBusy as PiConversationBusy,
+  Harness,
+  createRegistry,
+  defineExtension,
+  section,
+  type Conversation,
+  type ConversationId as PiConversationId,
+  type ConversationView,
+  type Storage,
+} from "@earendil-works/pi-durable";
+import { createEditTool, createReadTool, createWriteTool } from "@earendil-works/pi-durable/tools";
+import { tagSource, type ChatView, type SessionStatus } from "@cortex/shared";
+import {
+  ConversationBusy,
+  type AgentRuntime,
+  type ConversationId,
+  type ModelRef,
+  type RuntimeDeps,
+  type SubmitInput,
+} from "../port.ts";
+import { reportBlockedTool, setTitleTool } from "../tools/session.ts";
+import { bashTool } from "../tools/bash.ts";
+import { BoxExecutionEnv } from "./boxEnv.ts";
+import { openBunSqliteStorage } from "./bunSqlite.ts";
+import { ApprovalsDoc, ChatDoc } from "./state.ts";
+import { toPiTool } from "./tools.ts";
+import { APPROVAL_DECISION, NOTE, deriveView, type ApprovalDecisionData, type NoteData } from "./view.ts";
+
+const ctx = BACKGROUND_CONTEXT;
+const THINKING_LEVELS = new Set(["minimal", "low", "medium", "high", "xhigh", "max"]);
+const IDLE_DROP_MS = 30_000;
+const EMIT_EVERY_MS = 80;
+
+export interface PiDurableOptions {
+  // Where runs.db lives, or an already open store (tests use memory).
+  dbPath?: string;
+  storage?: Storage;
+  models: Models;
+  // Makes a model known to `models` and reports its context window.
+  ensureModel(ref: ModelRef): Promise<{ contextWindow: number }>;
+  settings?: () => { autoCompact?: boolean; timeoutMs?: number; maxRetries?: number };
+  // Chats the sessions index believes are still active, refreshed at start.
+  liveChats?: () => { sessionId: string; conversationId: string }[];
+}
+
+interface Tracker {
+  conversationId: string;
+  sessionId: string;
+  conversation: Conversation;
+  state: { value: ConversationView; subscribe(cb: () => void): () => void; dispose(): void };
+  unsubscribe: () => void;
+  view: ChatView;
+  listeners: Set<(v: ChatView) => void>;
+  timer?: ReturnType<typeof setTimeout>;
+  idleTimer?: ReturnType<typeof setTimeout>;
+}
+
+export async function createPiDurableRuntime(deps: RuntimeDeps, opts: PiDurableOptions): Promise<AgentRuntime> {
+  const storage = opts.storage ?? (await openBunSqliteStorage(opts.dbPath ?? ":memory:"));
+  const specs = [bashTool, setTitleTool(deps.host), reportBlockedTool(deps.host), ...(await deps.tools())];
+  const windows = new Map<string, number>();
+
+  const registry = createRegistry();
+  registry.install(defineExtension({ name: "files", tools: [createReadTool(), createWriteTool(), createEditTool()] }));
+  registry.install(
+    defineExtension({
+      name: "cortex",
+      tools: specs.map((s) => toPiTool(s, deps)),
+      sections: [
+        section(
+          "cortex",
+          async (input) => {
+            const sessionId = (await input.read.snapshot(ChatDoc, input.conversationId, ctx))?.sessionId;
+            return sessionId ? deps.systemPrompt(sessionId) : undefined;
+          },
+          { tag: false }
+        ),
+      ],
+    })
+  );
+
+  const harness = await Harness.open(
+    storage,
+    {
+      models: opts.models,
+      registry,
+      settings: {
+        get compaction() {
+          return { enabled: opts.settings?.().autoCompact ?? true };
+        },
+        get stream() {
+          return { timeoutMs: opts.settings?.().timeoutMs };
+        },
+        get retry() {
+          return { maxRetries: opts.settings?.().maxRetries ?? 3 };
+        },
+      },
+      env: async ({ conversationId, read }) => {
+        const sessionId = (await read.snapshot(ChatDoc, conversationId, ctx))?.sessionId;
+        return sessionId ? new BoxExecutionEnv(deps.box, await deps.host.cwd(sessionId)) : undefined;
+      },
+      onReport: (e) => console.error("[pi-durable]", e),
+    },
+    ctx
+  );
+
+  const trackers = new Map<string, Tracker>();
+  const lastStatus = new Map<string, SessionStatus>();
+
+  const conversationOf = async (id: string): Promise<Conversation> => {
+    const c = await harness.conversation(Number(id) as PiConversationId, ctx);
+    if (!c) throw new Error(`Unknown conversation ${id}`);
+    return c;
+  };
+
+  const windowOf = (c: ConversationView): number | undefined => {
+    const m = (c.docs["pi.agent"] as { model?: { provider: string; modelId: string } } | undefined)?.model;
+    return m ? windows.get(`${m.provider}/${m.modelId}`) : undefined;
+  };
+
+  function publish(t: Tracker) {
+    t.timer = undefined;
+    const value = t.state.value;
+    t.view = deriveView(value, { sessionId: t.sessionId, contextWindow: windowOf(value) });
+    const previous = lastStatus.get(t.sessionId);
+    if (previous !== t.view.status) {
+      lastStatus.set(t.sessionId, t.view.status);
+      deps.host.onStatus(t.sessionId, t.view.status, t.view.error);
+    }
+    for (const on of t.listeners) on(t.view);
+    scheduleIdleDrop(t);
+  }
+
+  function scheduleIdleDrop(t: Tracker) {
+    clearTimeout(t.idleTimer);
+    if (t.listeners.size === 0 && t.view.status !== "RUNNING") {
+      t.idleTimer = setTimeout(() => dropTracker(t.conversationId), IDLE_DROP_MS);
+    }
+  }
+
+  function dropTracker(id: string) {
+    const t = trackers.get(id);
+    if (!t || t.listeners.size > 0 || t.view.status === "RUNNING") return;
+    clearTimeout(t.timer);
+    clearTimeout(t.idleTimer);
+    t.unsubscribe();
+    t.state.dispose();
+    trackers.delete(id);
+  }
+
+  const tracking = new Map<string, Promise<Tracker>>();
+
+  // One live derived view per active conversation, shared by every watcher and by the status index.
+  function track(id: string): Promise<Tracker> {
+    const existing = trackers.get(id);
+    if (existing) return Promise.resolve(existing);
+    let pending = tracking.get(id);
+    if (!pending) {
+      pending = (async () => {
+        const conversation = await conversationOf(id);
+        const sessionId = (await harness.snapshot(ChatDoc, Number(id) as PiConversationId, ctx))?.sessionId;
+        if (!sessionId) throw new Error(`Conversation ${id} has no chat`);
+        const state = await conversation.viewState(ctx);
+        const t: Tracker = {
+          conversationId: id,
+          sessionId,
+          conversation,
+          state,
+          unsubscribe: () => {},
+          view: deriveView(state.value, { sessionId, contextWindow: windowOf(state.value) }),
+          listeners: new Set(),
+        };
+        t.unsubscribe = state.subscribe(() => {
+          if (!t.timer) t.timer = setTimeout(() => publish(t), EMIT_EVERY_MS);
+        });
+        trackers.set(id, t);
+        publish(t);
+        return t;
+      })().finally(() => tracking.delete(id));
+      tracking.set(id, pending);
+    }
+    return pending;
+  }
+
+  // Any commit to a conversation keeps its tracker, and so the sessions index, current.
+  const stopCommits = harness.subscribeCommits((pub) => {
+    const touched = new Set<string>();
+    for (const change of pub.changes) {
+      const conv = "conversationId" in change ? change.conversationId : "value" in change && change.value && "conversationId" in change.value ? change.value.conversationId : undefined;
+      if (conv) touched.add(String(conv));
+    }
+    for (const id of touched) if (!trackers.has(id)) void track(id).catch(() => {});
+  });
+
+  const runtime: AgentRuntime = {
+    async start() {
+      harness.resume();
+      for (const c of opts.liveChats?.() ?? []) void track(c.conversationId).catch((e) => console.error("[runtime] could not track", c.conversationId, e));
+    },
+
+    async create({ sessionId, model }) {
+      const { contextWindow } = await opts.ensureModel(model);
+      windows.set(`${model.provider}/${model.model}`, contextWindow);
+      const conversation = await harness.createConversation(
+        {
+          ownership: { kind: "ownerless" },
+          agent: {
+            model: { provider: model.provider, modelId: model.model },
+            thinkingLevel: model.reasoningEffort && THINKING_LEVELS.has(model.reasoningEffort) ? (model.reasoningEffort as never) : undefined,
+          },
+          init: async (tx, id) => {
+            (await tx.doc(ChatDoc, id)).sessionId = sessionId;
+          },
+        },
+        ctx
+      );
+      return String(conversation.id);
+    },
+
+    async configure(id, { model }) {
+      const { contextWindow } = await opts.ensureModel(model);
+      windows.set(`${model.provider}/${model.model}`, contextWindow);
+      await (await conversationOf(id)).configure(
+        {
+          model: { provider: model.provider, modelId: model.model },
+          thinkingLevel: model.reasoningEffort && THINKING_LEVELS.has(model.reasoningEffort) ? (model.reasoningEffort as never) : null,
+        },
+        ctx
+      );
+    },
+
+    async submit(id, input: SubmitInput) {
+      const conversation = await conversationOf(id);
+      const content = input.images?.length
+        ? [{ type: "text" as const, text: input.text }, ...input.images.map((i) => ({ type: "image" as const, data: i.data, mimeType: i.mimeType }))]
+        : input.text;
+      try {
+        await conversation.submit(
+          { type: "input", content, requestId: input.requestId, whenBusy: input.whenBusy === "queue" ? "followUp" : input.whenBusy },
+          ctx
+        );
+      } catch (e) {
+        if (e instanceof PiConversationBusy) throw new ConversationBusy();
+        throw e;
+      }
+      void track(id).catch(() => {});
+    },
+
+    async abort(id) {
+      await (await conversationOf(id)).abort(ctx);
+    },
+
+    async view(id) {
+      return (await track(id)).view;
+    },
+
+    watch(id, on) {
+      let closed = false;
+      let attached: Tracker | undefined;
+      void track(id)
+        .then((t) => {
+          if (closed) return;
+          attached = t;
+          clearTimeout(t.idleTimer);
+          t.listeners.add(on);
+          on(t.view);
+        })
+        .catch((e) => console.error("[runtime] watch failed", id, e));
+      return () => {
+        closed = true;
+        if (attached) {
+          attached.listeners.delete(on);
+          scheduleIdleDrop(attached);
+        }
+      };
+    },
+
+    async decide(id, approvalId, answer) {
+      const conversation = await conversationOf(id);
+      await conversation.commit(async (tx) => {
+        const doc = await tx.doc(ApprovalsDoc, conversation.id);
+        const at = doc.pending.findIndex((p) => p.approvalId === approvalId);
+        if (at < 0) throw new Error("No pending approval with that id");
+        const [pending] = doc.pending.splice(at, 1);
+        if (answer === "approve") doc.approved.push({ hash: pending!.hash, at: Date.now() });
+        const data: ApprovalDecisionData = { approvalId, answer };
+        await tx.appendEntry(conversation.id, { kind: APPROVAL_DECISION, data });
+      }, ctx);
+      const text =
+        answer === "approve"
+          ? "Approved. Run that call again exactly as before."
+          : "The user declined that call. Do not retry it; continue another way or ask what they want.";
+      await conversation.submit({ type: "input", content: tagSource("system", text), requestId: `approval:${approvalId}`, whenBusy: "followUp" }, ctx);
+      void track(id).catch(() => {});
+    },
+
+    async note(id, text) {
+      const data: NoteData = { text, tone: "info" };
+      await (await conversationOf(id)).submit(
+        { type: "write", entry: { kind: NOTE, data, model: [{ role: "user", content: tagSource("system", text), timestamp: Date.now() }] } },
+        ctx
+      );
+      void track(id).catch(() => {});
+    },
+
+    async compact(id, instructions) {
+      const conversation = await conversationOf(id);
+      const taskId = await conversation.compact(instructions, ctx);
+      await harness.waitForTask(taskId, ctx);
+    },
+
+    async close() {
+      stopCommits();
+      for (const id of [...trackers.keys()]) {
+        const t = trackers.get(id)!;
+        t.listeners.clear();
+        t.view = { ...t.view, status: "FINISHED" };
+        dropTracker(id);
+      }
+      await harness.close(ctx);
+    },
+  };
+  return runtime;
+}

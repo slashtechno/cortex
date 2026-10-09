@@ -1,0 +1,71 @@
+// runtime/port.ts: all the rest of Cortex knows about the agent runtime. Only runtime/<adapter>/ imports a runtime package.
+import type { ChatView, SessionStatus } from "@cortex/shared";
+import type { Box } from "../box/port.ts";
+import type { Policy } from "../policy/types.ts";
+import type { Secrets } from "../secrets/types.ts";
+import type { ToolSpec } from "./toolSpec.ts";
+
+export type ConversationId = string;
+
+export interface ModelRef {
+  provider: string;
+  model: string;
+  reasoningEffort?: string | null;
+}
+
+export class ConversationBusy extends Error {
+  constructor() {
+    super("the chat is busy");
+    this.name = "ConversationBusy";
+  }
+}
+
+export interface SubmitInput {
+  text: string;
+  // Images sent to the model as part of the message.
+  images?: { data: string; mimeType: string }[];
+  // Idempotency key: a retry of the same submission returns the first.
+  requestId: string;
+  // steer: join the running turn. queue: run after it. reject: throw ConversationBusy.
+  whenBusy: "steer" | "queue" | "reject";
+}
+
+export interface AgentRuntime {
+  // Resumes unfinished work on boot.
+  start(): Promise<void>;
+  create(o: { sessionId: string; model: ModelRef }): Promise<ConversationId>;
+  // Changes the model of a chat that is not running.
+  configure(id: ConversationId, o: { model: ModelRef }): Promise<void>;
+  submit(id: ConversationId, input: SubmitInput): Promise<void>;
+  abort(id: ConversationId): Promise<void>;
+  view(id: ConversationId): Promise<ChatView>;
+  // Calls `on` with the current view, then again after each change. Returns the unsubscribe function.
+  watch(id: ConversationId, on: (view: ChatView) => void): () => void;
+  decide(id: ConversationId, approvalId: string, answer: "approve" | "reject"): Promise<void>;
+  // A system note the model sees on its next turn.
+  note(id: ConversationId, text: string): Promise<void>;
+  // Writes a compaction summary now; only between runs.
+  compact(id: ConversationId, instructions?: string): Promise<void>;
+  close(): Promise<void>;
+}
+
+// What the host application provides to a runtime.
+export interface RuntimeHost {
+  // The chat's working folder in the box, looked up on every call so a project move needs no migration.
+  cwd(sessionId: string): Promise<string>;
+  // False for scheduled and heartbeat runs: nobody is there to answer an approval.
+  attended(sessionId: string): boolean;
+  setTitle(sessionId: string, title: string): void;
+  notify(sessionId: string, kind: "blocked" | "failed", message: string): void;
+  // Called when a chat's status changes, so the sessions index stays current.
+  onStatus(sessionId: string, status: SessionStatus, error?: string): void;
+}
+
+export interface RuntimeDeps {
+  box: Box;
+  policy: Policy;
+  secrets: Secrets;
+  host: RuntimeHost;
+  tools: () => Promise<ToolSpec[]>;
+  systemPrompt(sessionId: string): Promise<string>;
+}
