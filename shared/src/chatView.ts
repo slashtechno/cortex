@@ -1,0 +1,72 @@
+// What the web renders: Cortex's own view of one chat, independent of the agent runtime behind it.
+// The runtime adapter derives it from its store; live updates and a page reload deliver the same value.
+
+import type { AttachmentMeta, SessionStatus } from "./events.ts";
+
+export type ToolStatus = "running" | "done" | "error" | "blocked" | "interrupted";
+
+export type ApprovalState = "pending" | "approved" | "rejected";
+
+export type ChatItem =
+  | { kind: "user"; id: string; text: string; attachments?: AttachmentMeta[]; source?: "heartbeat" | "scheduled" | "system"; lateBy?: string }
+  | { kind: "assistant"; id: string; text: string; streaming: boolean }
+  | { kind: "reasoning"; id: string; text: string; streaming: boolean; elapsedMs?: number }
+  | { kind: "tool"; id: string; name: string; args: unknown; status: ToolStatus; output?: string; secrets?: string[]; durationMs?: number }
+  | { kind: "approval"; id: string; approvalId: string; tool: string; args: unknown; reason: string; secrets?: string[]; state: ApprovalState }
+  | { kind: "artifact"; id: string; artifact: "mermaid" | "html" | "svg" | "markdown"; title?: string; content?: string; path?: string }
+  | { kind: "note"; id: string; text: string; tone: "info" | "warn" }
+  | { kind: "error"; id: string; message: string; retryable?: boolean }
+  | { kind: "summary"; id: string; text: string };
+
+export interface QueuedMessage {
+  id: string;
+  text: string;
+}
+
+export interface ChatUsage {
+  inputTokens: number;
+  outputTokens: number;
+  costUsd: number;
+}
+
+export interface ChatView {
+  sessionId: string;
+  status: SessionStatus;
+  items: ChatItem[];
+  // Messages sent while a run is working, waiting for the next boundary.
+  queued: QueuedMessage[];
+  usage: ChatUsage;
+  // Tokens of the newest request, and the model's window when known.
+  contextTokens?: number;
+  contextWindow?: number;
+  // Set while status is ERROR.
+  error?: string;
+}
+
+// The part of a view that is not the item list; sent whole with every patch.
+export type ChatViewMeta = Omit<ChatView, "items">;
+
+// The stream sends only the tail that changed: the client keeps items[0..from) and appends `items`.
+export interface ChatViewPatch {
+  meta: ChatViewMeta;
+  from: number;
+  items: ChatItem[];
+}
+
+export function applyPatch(current: ChatView | null, patch: ChatViewPatch): ChatView {
+  const kept = current && current.sessionId === patch.meta.sessionId ? current.items.slice(0, patch.from) : [];
+  return { ...patch.meta, items: [...kept, ...patch.items] };
+}
+
+// Index of the first item that differs from `prev`, or the length of the shorter list when one extends the other.
+export function firstDifference(prev: ChatItem[], next: ChatItem[]): number {
+  const n = Math.min(prev.length, next.length);
+  for (let i = 0; i < n; i++) if (prev[i] !== next[i] && JSON.stringify(prev[i]) !== JSON.stringify(next[i])) return i;
+  return n;
+}
+
+export function makePatch(prev: ChatView | null, next: ChatView): ChatViewPatch {
+  const { items, ...meta } = next;
+  const from = prev && prev.sessionId === next.sessionId ? firstDifference(prev.items, items) : 0;
+  return { meta, from, items: items.slice(from) };
+}

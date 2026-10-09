@@ -71,3 +71,4 @@ export interface SessionFileMeta {
 }
 
 export * from "./events.ts";
+export * from "./chatView.ts";

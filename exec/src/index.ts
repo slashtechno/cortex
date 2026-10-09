@@ -4,6 +4,7 @@ import { upgradeWebSocket } from "hono/bun";
 import type { WSContext } from "hono/ws";
 import { timingSafeEqual } from "node:crypto";
 import { runForeground, runDetached, kill } from "./run.ts";
+import { runFsOp, runShell, type ExecRequest } from "./rpc.ts";
 import { getOrCreateTerminal, attach, detach, closeTerminal, resize, write, hasTerminal } from "./terminal.ts";
 
 // The only service `app` talks to in this container: submit a command, get output back (streamed).
@@ -53,6 +54,31 @@ async function parseRunBody(c: Context): Promise<RunBody | Response> {
   }
   return { command, cwd: body?.cwd, env: body?.env };
 }
+
+// File operations for pi-durable's ExecutionEnv and the Files panel. Body: { op, cwd, args }.
+app.post("/fs", async (c) => {
+  const body = await c.req.json<{ op?: string; cwd?: string; args?: unknown[] }>().catch(() => null);
+  if (!body?.op || typeof body.cwd !== "string" || !Array.isArray(body.args)) return c.json({ error: "op, cwd and args required" }, 400);
+  const controller = new AbortController();
+  c.req.raw.signal.addEventListener("abort", () => controller.abort());
+  return c.json(await runFsOp(body.op, body.cwd, body.args, controller.signal));
+});
+
+// One shell command, streamed as SSE: `out` events while it runs, then one `result`. The caller disconnecting kills it.
+app.post("/exec", async (c) => {
+  const body = await c.req.json<Partial<ExecRequest>>().catch(() => null);
+  if (!body || typeof body.command !== "string" || typeof body.cwd !== "string") return c.json({ error: "command and cwd required" }, 400);
+  const controller = new AbortController();
+  c.req.raw.signal.addEventListener("abort", () => controller.abort());
+  return streamSSE(c, async (stream) => {
+    const pending: Promise<void>[] = [];
+    const result = await runShell(body as ExecRequest, controller.signal, (text, from) => {
+      pending.push(stream.writeSSE({ event: "out", data: JSON.stringify({ text, stream: from }) }));
+    });
+    await Promise.all(pending);
+    await stream.writeSSE({ event: "result", data: JSON.stringify(result) });
+  });
+});
 
 app.post("/run", async (c) => {
   const body = await parseRunBody(c);
