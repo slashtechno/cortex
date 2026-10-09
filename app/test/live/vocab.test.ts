@@ -3,7 +3,7 @@
 //   bun test app/test/live/vocab.test.ts      (needs Ollama with the model pulled)
 import { expect, test } from "bun:test";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createModels, createProvider } from "@earendil-works/pi-ai";
@@ -14,7 +14,7 @@ import { openBunSqliteStorage } from "../../src/runtime/piDurable/bunSqlite.ts";
 import { vaultSecrets } from "../../src/secrets/vaultSecrets.ts";
 
 process.env.EXEC_TOKEN = "t";
-const MODEL = process.env.VOCAB_MODEL ?? "ministral-3:8b";
+const MODEL = process.env.VOCAB_MODEL ?? "qwen3.5:4b";
 const OLLAMA = process.env.VOCAB_OLLAMA ?? "http://localhost:11434";
 const available = await fetch(`${OLLAMA}/api/tags`, { signal: AbortSignal.timeout(1500) })
   .then(async (r) => ((await r.json()) as { models: { name: string }[] }).models.some((m) => m.name === MODEL))
@@ -66,11 +66,13 @@ test.skipIf(!available)(`${MODEL} with a 32k window clones, reads and writes in 
     }
     const calls = view.items.filter((i) => i.kind === "tool");
     console.log(`${MODEL}: ${view.status}, ${calls.length} tool calls, context ${view.contextTokens ?? "?"} tokens`);
+    for (const c of calls) console.log(`  ${(c as { status: string }).status} ${JSON.stringify((c as { args: unknown }).args).slice(0, 150)}`);
     expect(view.status).toBe("FINISHED");
     expect(calls.length).toBeLessThanOrEqual(12);
-    const out = join(dir, "vocab-repo", "definitions.md");
-    const clone = existsSync(out) ? out : join(dir, "definitions.md");
-    const text = readFileSync(clone, "utf-8");
+    // The agent names the clone; find the file it wrote anywhere under the working folder.
+    const found = execFileSync("find", [dir, "-name", "definitions.md", "-not", "-path", `${repo}/*`]).toString().trim().split("\n")[0];
+    expect(found).toBeTruthy();
+    const text = readFileSync(found!, "utf-8");
     for (const w of ["ephemeral", "laconic", "perfunctory", "salient"]) expect(text).toContain(w);
     expect(view.contextTokens ?? 0).toBeLessThan(32768);
   } finally {
