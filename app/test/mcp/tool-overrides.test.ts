@@ -3,7 +3,7 @@
 import { expect, test } from "bun:test";
 import { withServer } from "../helpers/mcpServers.ts";
 
-const { setMcpToolOverride, setAllMcpToolOverrides, pruneOrphanedToolOverrides, listMcpServers } = await import(
+const { setMcpToolOverride, setAllMcpToolPolicies, pruneOrphanedToolOverrides, listMcpServers } = await import(
   "../../src/mcp/registry.ts"
 );
 
@@ -13,74 +13,81 @@ const entryFor = async (id: string) => (await listMcpServers()).find((s) => s.id
 test("setMcpToolOverride preserves the rest of the server's config (secrets, authMode, etc.)", () =>
   withServer(
     "test_overrides_preserve",
-    { url: URL_, secrets: ["SOME_SECRET"], secretHeaders: { SOME_SECRET: "x-api-key" }, authMode: "headers", defaultSafe: true },
+    { url: URL_, secrets: ["SOME_SECRET"], secretHeaders: { SOME_SECRET: "x-api-key" }, authMode: "headers", defaultPolicy: "auto" },
     async (id) => {
-      await setMcpToolOverride(id, "some_tool", { enabled: false });
+      await setMcpToolOverride(id, "some_tool", { policy: "deny" });
 
       const entry = await entryFor(id);
       expect(entry?.url).toBe(URL_);
       expect(entry?.secrets).toEqual(["SOME_SECRET"]);
       expect(entry?.secretHeaders).toEqual({ SOME_SECRET: "x-api-key" });
       expect(entry?.authMode).toBe("headers");
-      expect(entry?.defaultSafe).toBe(true);
-      expect(entry?.tools.some_tool).toEqual({ enabled: false });
+      expect(entry?.defaultPolicy).toBe("auto");
+      expect(entry?.tools.some_tool).toEqual({ policy: "deny" });
     }
   ));
 
 test("setMcpToolOverride with an empty override clears the entry instead of storing a no-op", () =>
   withServer("test_overrides_clear", { url: URL_ }, async (id) => {
-    await setMcpToolOverride(id, "some_tool", { enabled: false });
+    await setMcpToolOverride(id, "some_tool", { policy: "deny" });
     await setMcpToolOverride(id, "some_tool", null);
     expect((await entryFor(id))?.tools.some_tool).toBeUndefined();
   }));
 
 test("setMcpToolOverride against an unknown server returns null and writes nothing", async () => {
-  expect(await setMcpToolOverride("does_not_exist_at_all", "some_tool", { enabled: false })).toBeNull();
+  expect(await setMcpToolOverride("does_not_exist_at_all", "some_tool", { policy: "deny" })).toBeNull();
 });
 
 test("pruneOrphanedToolOverrides removes only overrides for tools no longer in the live list", () =>
   withServer("test_overrides_prune", { url: URL_ }, async (id) => {
-    await setMcpToolOverride(id, "still_here", { enabled: false });
-    await setMcpToolOverride(id, "removed_upstream", { enabled: false });
+    await setMcpToolOverride(id, "still_here", { policy: "deny" });
+    await setMcpToolOverride(id, "removed_upstream", { policy: "deny" });
 
     await pruneOrphanedToolOverrides(id, ["still_here", "a_new_tool"]);
 
     const entry = await entryFor(id);
-    expect(entry?.tools.still_here).toEqual({ enabled: false });
+    expect(entry?.tools.still_here).toEqual({ policy: "deny" });
     expect(entry?.tools.removed_upstream).toBeUndefined();
   }));
 
 test("pruneOrphanedToolOverrides is a no-op against an empty live tool list", () =>
   withServer("test_overrides_prune_empty_guard", { url: URL_ }, async (id) => {
-    await setMcpToolOverride(id, "some_tool", { enabled: false });
+    await setMcpToolOverride(id, "some_tool", { policy: "deny" });
     await pruneOrphanedToolOverrides(id, []);
-    expect((await entryFor(id))?.tools.some_tool).toEqual({ enabled: false });
+    expect((await entryFor(id))?.tools.some_tool).toEqual({ policy: "deny" });
   }));
 
 test("pruneOrphanedToolOverrides preserves the rest of the server's config too", () =>
-  withServer("test_overrides_prune_preserve", { url: URL_, secrets: ["SOME_SECRET"], defaultSafe: true }, async (id) => {
-    await setMcpToolOverride(id, "removed_upstream", { enabled: false });
+  withServer("test_overrides_prune_preserve", { url: URL_, secrets: ["SOME_SECRET"], defaultPolicy: "auto" }, async (id) => {
+    await setMcpToolOverride(id, "removed_upstream", { policy: "deny" });
     await pruneOrphanedToolOverrides(id, ["a_new_tool"]);
 
     const entry = await entryFor(id);
     expect(entry?.url).toBe(URL_);
     expect(entry?.secrets).toEqual(["SOME_SECRET"]);
-    expect(entry?.defaultSafe).toBe(true);
+    expect(entry?.defaultPolicy).toBe("auto");
     expect(entry?.tools.removed_upstream).toBeUndefined();
   }));
 
-test("setAllMcpToolOverrides sets enabled across every named tool in one write, keeping existing trust overrides", () =>
+test("setAllMcpToolPolicies sets one policy across every named tool in one write", () =>
   withServer("test_overrides_set_all", { url: URL_ }, async (id) => {
-    await setMcpToolOverride(id, "tool_c", { trust: "sandboxed" });
-
-    await setAllMcpToolOverrides(id, ["tool_a", "tool_b", "tool_c"], false);
+    await setAllMcpToolPolicies(id, ["tool_a", "tool_b"], "ask");
 
     const entry = await entryFor(id);
-    expect(entry?.tools.tool_a).toEqual({ enabled: false });
-    expect(entry?.tools.tool_b).toEqual({ enabled: false });
-    expect(entry?.tools.tool_c).toEqual({ enabled: false, trust: "sandboxed" });
+    expect(entry?.tools.tool_a).toEqual({ policy: "ask" });
+    expect(entry?.tools.tool_b).toEqual({ policy: "ask" });
   }));
 
-test("setAllMcpToolOverrides against an unknown server returns null and writes nothing", async () => {
-  expect(await setAllMcpToolOverrides("does_not_exist_at_all", ["a"], false)).toBeNull();
+test("setAllMcpToolPolicies against an unknown server returns null and writes nothing", async () => {
+  expect(await setAllMcpToolPolicies("does_not_exist_at_all", ["a"], "deny")).toBeNull();
+});
+
+test("a tool's own policy wins over its service's default, which wins over what the tool declares", async () => {
+  const { resolvePolicy } = await import("../../src/mcp/registry.ts");
+  const tool = (readOnly: boolean) => ({ name: "t", description: "", inputSchema: {}, readOnly });
+  const server = (over: object) => ({ id: "s", url: URL_, tools: {}, ...over }) as never;
+  expect(resolvePolicy(server({}), tool(true))).toBe("auto");
+  expect(resolvePolicy(server({}), tool(false))).toBe("ask");
+  expect(resolvePolicy(server({ defaultPolicy: "deny" }), tool(true))).toBe("deny");
+  expect(resolvePolicy(server({ defaultPolicy: "deny", tools: { t: { policy: "auto" } } }), tool(false))).toBe("auto");
 });

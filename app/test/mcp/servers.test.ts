@@ -12,7 +12,7 @@ test("upsert/list/remove round-trip", async () => {
   expect(entry).toBeTruthy();
   expect(entry?.url).toBe("https://mcp.example.com/mcp");
   expect(entry?.enabled).toBe(true);
-  expect(entry?.defaultSafe).toBe(false);
+  expect(entry?.defaultPolicy).toBeUndefined();
 
   const removed = await removeMcpServer("test_server");
   expect(removed).toBe(true);

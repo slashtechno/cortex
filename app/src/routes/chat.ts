@@ -2,36 +2,33 @@ import { Hono } from "hono";
 import type { MiddlewareHandler } from "hono/types";
 import { z } from "zod";
 import { jsonBody, badRequest, errorMessage } from "./validate.ts";
-import {
-  createSession,
-  listSessions,
-  getSession,
-  renameSession,
-  setRealBrowserEnabled,
-  updateSessionSettings,
-} from "../db/sessions.ts";
+import { getSession, listSessions, renameSession, setArchived, setMode, setRealBrowserEnabled, updateSessionSettings } from "../db/sessions.ts";
 import { setHeartbeat } from "../db/heartbeat.ts";
-import { deleteSession } from "../sessions/lifecycle.ts";
-import { loadConfig, requireDefaultModel } from "../config/load.ts";
-import { computeContextBreakdown } from "../run/contextBreakdown.ts";
+import { ChatError, conversationOf, createChat, moveToProject } from "../sessions/service.ts";
+import { getRuntime } from "../runtime/index.ts";
 
 const titleSchema = z.object({ title: z.string().optional() });
 const realBrowserSchema = z.object({ enabled: z.boolean().optional() });
 const heartbeatSchema = z.object({ enabled: z.boolean().optional(), intervalMinutes: z.number().optional() });
+const modeSchema = z.enum(["strict", "auto"]);
 const sessionCreateSchema = z.object({
   provider: z.string().optional(),
   model: z.string().optional(),
   reasoningEffort: z.string().optional(),
   title: z.string().optional(),
+  mode: modeSchema.optional(),
+  projectId: z.string().nullable().optional(),
 });
 const sessionSettingsSchema = z.object({
   provider: z.string().optional(),
   model: z.string().optional(),
   reasoningEffort: z.string().nullable().optional(),
+  mode: modeSchema.optional(),
 });
+const archivedSchema = z.object({ archived: z.boolean() });
+const projectSchema = z.object({ projectId: z.string().nullable() });
 
-// Session creation takes every field as optional, so a missing, empty or malformed body means
-// "all defaults". hono/validator's "json" target would 400 on malformed JSON before running.
+// Session creation takes every field as optional, so a missing, empty or malformed body means "all defaults".
 function defaultingJsonBody<T extends z.ZodTypeAny>(
   schema: T
 ): MiddlewareHandler<any, string, { in: { json: z.input<T> }; out: { json: z.output<T> } }> {
@@ -50,18 +47,12 @@ function defaultingJsonBody<T extends z.ZodTypeAny>(
   };
 }
 
-// Session CRUD and per-session settings. Reading one session (with its events) is in sse.ts.
+const failure = (c: any, err: unknown) =>
+  err instanceof ChatError ? c.json({ error: err.message }, err.status) : c.json({ error: errorMessage(err) }, 500);
+
+// Chat CRUD and per-chat settings. The chat itself (view, stream, messages) is in view.ts and sessionRuns.ts.
 export const chatRoutes = new Hono()
   .get("/sessions", (c) => c.json(listSessions()))
-  .get("/sessions/:id/context", async (c) => {
-    const id = c.req.param("id");
-    if (!getSession(id)) return c.notFound();
-    try {
-      return c.json(await computeContextBreakdown(id));
-    } catch (err) {
-      return badRequest(c, err);
-    }
-  })
   .patch("/sessions/:id/title", jsonBody(titleSchema), async (c) => {
     const id = c.req.param("id");
     if (!getSession(id)) return c.notFound();
@@ -73,13 +64,21 @@ export const chatRoutes = new Hono()
       return badRequest(c, err);
     }
   })
-  .delete("/sessions/:id", async (c) => {
+  // Chats are archived, never deleted: the run record is append-only.
+  .patch("/sessions/:id/archived", jsonBody(archivedSchema), (c) => {
     const id = c.req.param("id");
     if (!getSession(id)) return c.notFound();
-    await deleteSession(id);
-    return c.json({ deleted: true });
+    return c.json(setArchived(id, c.req.valid("json").archived));
   })
-  // Per-session opt-in to attach to the user's own browser instead of the isolated one.
+  .put("/sessions/:id/project", jsonBody(projectSchema), async (c) => {
+    const id = c.req.param("id");
+    if (!getSession(id)) return c.notFound();
+    try {
+      return c.json(await moveToProject(id, c.req.valid("json").projectId));
+    } catch (err) {
+      return failure(c, err);
+    }
+  })
   .patch("/sessions/:id/real-browser", jsonBody(realBrowserSchema), async (c) => {
     const id = c.req.param("id");
     if (!getSession(id)) return c.notFound();
@@ -87,7 +86,6 @@ export const chatRoutes = new Hono()
     if (typeof enabled !== "boolean") return c.json({ error: "enabled (boolean) required" }, 400);
     return c.json(setRealBrowserEnabled(id, enabled));
   })
-  // The human-facing counterpart of the set_heartbeat tool.
   .patch("/sessions/:id/heartbeat", jsonBody(heartbeatSchema), async (c) => {
     const id = c.req.param("id");
     if (!getSession(id)) return c.notFound();
@@ -102,25 +100,23 @@ export const chatRoutes = new Hono()
   .patch("/sessions/:id/settings", jsonBody(sessionSettingsSchema), async (c) => {
     const id = c.req.param("id");
     if (!getSession(id)) return c.notFound();
+    const { mode, ...model } = c.req.valid("json");
     try {
-      return c.json(updateSessionSettings(id, c.req.valid("json")));
+      // The mode applies from the next call, so it can change while the chat works; the model only between runs.
+      if (mode) setMode(id, mode);
+      if (Object.keys(model).length) {
+        const session = updateSessionSettings(id, model);
+        await getRuntime().configure(conversationOf(id), { model: { provider: session.provider, model: session.model, reasoningEffort: session.reasoningEffort } });
+      }
+      return c.json(getSession(id));
     } catch (err) {
       return c.json({ error: errorMessage(err) }, 409);
     }
   })
   .post("/sessions", defaultingJsonBody(sessionCreateSchema), async (c) => {
-    const body = c.req.valid("json");
-    const cfg = await loadConfig();
-    const defaults = requireDefaultModel(cfg);
-    const reasoningEffort = body.reasoningEffort ?? cfg.model?.reasoning_effort;
-    return c.json(
-      createSession({
-        provider: body.provider ?? defaults.provider,
-        model: body.model ?? defaults.name,
-        // "" is config.toml's "explicitly cleared" sentinel, so `||` collapses it to null.
-        reasoningEffort: reasoningEffort || null,
-        trigger: "chat",
-        title: body.title,
-      })
-    );
+    try {
+      return c.json(await createChat(c.req.valid("json")));
+    } catch (err) {
+      return failure(c, err);
+    }
   });

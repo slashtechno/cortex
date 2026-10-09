@@ -3,7 +3,6 @@ import { afterAll, expect, test } from "bun:test";
 import { startAuthedServer } from "../helpers/routeServer.ts";
 
 const { default: app } = await import("../../src/index.ts");
-const { proposeSkill } = await import("../../src/skills/propose.ts");
 
 const ctx = await startAuthedServer();
 const { base, authedFetch } = ctx;
@@ -91,20 +90,12 @@ test("providers: add, edit, delete via data/config.toml overrides", async () => 
   expect(providers.some((p: any) => p.id === "admin-route-test-provider")).toBe(false);
 });
 
-test("skills: propose, list, read files, approve", async () => {
-  await proposeSkill("admin-route-test-skill", { "index.ts": "export const TOOLS = [];", "SKILL.md": "test" });
-
+test("skills: the list reads SKILL.md files from the workspace", async () => {
+  const { getBox } = await import("../../src/runtime/index.ts");
+  const fs = getBox().fs("/workspace/skills");
+  await fs.writeFile("admin-route-test-skill/SKILL.md", "---\nname: admin-route-test-skill\ndescription: Does a test thing\n---\n\n# Test");
   const skills = await (await authedFetch("/api/skills")).json();
-  expect(skills.map((s: any) => [s.name, s.status])).toContainEqual(["admin-route-test-skill", "proposed"]);
-
-  const files = await (
-    await authedFetch("/api/skills/admin-route-test-skill/files?status=proposed")
-  ).json();
-  expect(Object.keys(files).sort()).toEqual(["SKILL.md", "index.ts"]);
-
-  const approveRes = await authedFetch("/api/skills/admin-route-test-skill/approve", { method: "POST" });
-  expect(approveRes.status).toBe(200);
-  expect((await approveRes.json()).approved).toBe(true);
+  expect(skills).toContainEqual({ name: "admin-route-test-skill", description: "Does a test thing", path: "/workspace/skills/admin-route-test-skill" });
 });
 
 test("scheduler: create, list, deactivate, delete a job", async () => {
@@ -131,7 +122,7 @@ test("scheduler: create, list, deactivate, delete a job", async () => {
   expect(deleteRes.status).toBe(200);
 });
 
-test("vault: set a secret, list keys, never leak the value over GET", async () => {
+test("vault: set a secret, switch it on for commands, never leak the value over GET", async () => {
   const setRes = await authedFetch("/api/vault", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -139,37 +130,29 @@ test("vault: set a secret, list keys, never leak the value over GET", async () =
   });
   expect(setRes.status).toBe(200);
 
-  const keysRes = await authedFetch("/api/vault");
-  const body = await keysRes.text();
-  expect(JSON.parse(body).keys).toContain("TEST_KEY_FROM_ROUTE");
+  const body = await (await authedFetch("/api/vault")).text();
+  const entry = JSON.parse(body).keys.find((k: { name: string }) => k.name === "TEST_KEY_FROM_ROUTE");
+  expect(entry).toEqual({ name: "TEST_KEY_FROM_ROUTE", shell: false, lastUsedAt: null });
   expect(body).not.toContain("some-value"); // SECURITY: value must never appear in the response
 
-  const deleteRes = await authedFetch("/api/vault/TEST_KEY_FROM_ROUTE", { method: "DELETE" });
-  expect(deleteRes.status).toBe(200);
-  const afterDelete = await (await authedFetch("/api/vault")).json();
-  expect(afterDelete.keys).not.toContain("TEST_KEY_FROM_ROUTE");
+  const on = await ctx.json("/vault/TEST_KEY_FROM_ROUTE/shell", "PUT", { enabled: true });
+  expect((await on.json()).shell).toBe(true);
+  expect((await ctx.json("/vault/NOT_THERE/shell", "PUT", { enabled: true })).status).toBe(404);
 
-  const missingRes = await authedFetch("/api/vault/TEST_KEY_FROM_ROUTE", { method: "DELETE" });
-  expect(missingRes.status).toBe(404);
+  expect((await authedFetch("/api/vault/TEST_KEY_FROM_ROUTE", { method: "DELETE" })).status).toBe(200);
+  const afterDelete = await (await authedFetch("/api/vault")).json();
+  expect(afterDelete.keys.some((k: { name: string }) => k.name === "TEST_KEY_FROM_ROUTE")).toBe(false);
+  expect((await authedFetch("/api/vault/TEST_KEY_FROM_ROUTE", { method: "DELETE" })).status).toBe(404);
 });
 
-test("exec-env: set/list/delete via its own route, and /api/vault never lists an exec_env: key", async () => {
-  const setRes = await authedFetch("/api/exec-env", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ key: "TEST_EXEC_VAR", value: "some-value" }),
-  });
-  expect(setRes.status).toBe(200);
+test("internal vault keys cannot be created through the API", async () => {
+  const res = await ctx.json("/vault", "POST", { key: "mcp_oauth_state:x", value: "v" });
+  expect(res.status).toBe(400);
+});
 
-  const execKeys = await (await authedFetch("/api/exec-env")).json();
-  expect(execKeys.keys).toContain("TEST_EXEC_VAR");
-
-  const vaultKeys = await (await authedFetch("/api/vault")).json();
-  expect(vaultKeys.keys).not.toContain("exec_env:TEST_EXEC_VAR");
-  expect(vaultKeys.keys).not.toContain("TEST_EXEC_VAR");
-
-  const deleteRes = await authedFetch("/api/exec-env/TEST_EXEC_VAR", { method: "DELETE" });
-  expect(deleteRes.status).toBe(200);
-  const afterDelete = await (await authedFetch("/api/exec-env")).json();
-  expect(afterDelete.keys).not.toContain("TEST_EXEC_VAR");
+test("review settings: the default mode and decision model round-trip", async () => {
+  const res = await ctx.json("/settings/review", "PATCH", { defaultMode: "auto", model: "tev1" });
+  expect(await res.json()).toMatchObject({ defaultMode: "auto", model: "tev1" });
+  await ctx.json("/settings/review", "PATCH", { defaultMode: "strict" });
+  expect((await (await authedFetch("/api/settings/review")).json()).defaultMode).toBe("strict");
 });

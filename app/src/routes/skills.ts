@@ -1,107 +1,25 @@
+import { posix } from "node:path";
 import { Hono } from "hono";
-import { validator } from "hono/validator";
-import { z } from "zod";
-import { listSkills } from "../skills/list.ts";
-import { readSkillFiles } from "../skills/readFiles.ts";
-import { editPendingSkill } from "../skills/propose.ts";
-import { extractDeclaredHosts } from "../skills/declaredHosts.ts";
-import {
-  approveSkill,
-  deletePendingSkill,
-  deactivateSkill,
-  reactivateSkill,
-  editDeactivatedSkill,
-  deleteDeactivatedSkill,
-  repairSkillIntegrity,
-} from "../skills/approve.ts";
-import { getSkillStatus } from "../skills/status.ts";
-import { jsonBody, badRequest } from "./validate.ts";
+import type { SkillInfo } from "@cortex/shared";
+import { getBox } from "../runtime/index.ts";
+import { skillsDir } from "../workspace/layout.ts";
 
-const editFilesSchema = z.object({ files: z.record(z.string(), z.string()) });
+// "description:" from a SKILL.md front matter, or the first prose line.
+function describe(markdown: string): string {
+  const front = /^---\n([\s\S]*?)\n---/.exec(markdown)?.[1];
+  const fromFront = front && /^description:\s*(.+)$/m.exec(front)?.[1]?.trim();
+  if (fromFront) return fromFront.replace(/^["']|["']$/g, "");
+  return markdown.split("\n").map((l) => l.replace(/^#+\s*/, "").trim()).find((l) => l && l !== "---") ?? "";
+}
 
-// Anything other than "approved" reads the proposed copy.
-const statusQuery = validator("query", (value) => {
-  const status: "approved" | "proposed" = value.status === "approved" ? "approved" : "proposed";
-  return { status };
+// The skills in the workspace, read-only. The agent writes them; the Files editor in Settings changes them by hand.
+export const skillsRoutes = new Hono().get("/skills", async (c) => {
+  const fs = getBox().fs(skillsDir());
+  const dirs = await fs.listDir(".").catch(() => []);
+  const skills: SkillInfo[] = [];
+  for (const d of dirs.filter((e) => e.kind === "directory")) {
+    const text = await fs.readTextFile(posix.join(d.name, "SKILL.md")).catch(() => null);
+    if (text !== null) skills.push({ name: d.name, description: describe(text).slice(0, 300), path: posix.join(skillsDir(), d.name) });
+  }
+  return c.json(skills.sort((a, b) => a.name.localeCompare(b.name)));
 });
-
-export const skillsRoutes = new Hono()
-  .get("/skills", async (c) => c.json(await listSkills()))
-  .get("/skills/:name/files", statusQuery, async (c) => {
-    try {
-      return c.json(await readSkillFiles(c.req.param("name"), c.req.valid("query").status));
-    } catch {
-      return c.notFound();
-    }
-  })
-  // Review-card data: the hosts the skill declares, read from its .ts/.tsx source only.
-  .get("/skills/:name/review", statusQuery, async (c) => {
-    try {
-      const files = await readSkillFiles(c.req.param("name"), c.req.valid("query").status);
-      const source = Object.entries(files)
-        .filter(([path]) => path.endsWith(".ts") || path.endsWith(".tsx"))
-        .map(([, content]) => content)
-        .join("\n");
-      const hosts = extractDeclaredHosts(source);
-      return c.json({ hosts });
-    } catch {
-      return c.notFound();
-    }
-  })
-  // Edits a proposed or deactivated skill. Never an approved one: its hash is what the integrity
-  // check trusts, so a live edit would need re-approval anyway.
-  .put("/skills/:name/files", jsonBody(editFilesSchema), async (c) => {
-    const name = c.req.param("name");
-    const body = c.req.valid("json");
-    try {
-      if (getSkillStatus(name) === "deactivated") await editDeactivatedSkill(name, body.files);
-      else await editPendingSkill(name, body.files);
-      return c.json({ edited: true });
-    } catch (err) {
-      return badRequest(c, err);
-    }
-  })
-  .post("/skills/:name/approve", async (c) => {
-    try {
-      await approveSkill(c.req.param("name"));
-      return c.json({ approved: true });
-    } catch (err) {
-      return badRequest(c, err);
-    }
-  })
-  // Rejects a pending proposal or permanently deletes a deactivated skill. An approved skill must be deactivated first.
-  .delete("/skills/:name", async (c) => {
-    const name = c.req.param("name");
-    try {
-      if (getSkillStatus(name) === "deactivated") await deleteDeactivatedSkill(name);
-      else await deletePendingSkill(name);
-      return c.json({ deleted: true });
-    } catch (err) {
-      return badRequest(c, err);
-    }
-  })
-  .post("/skills/:name/deactivate", async (c) => {
-    try {
-      await deactivateSkill(c.req.param("name"));
-      return c.json({ deactivated: true });
-    } catch (err) {
-      return badRequest(c, err);
-    }
-  })
-  .post("/skills/:name/reactivate", async (c) => {
-    try {
-      await reactivateSkill(c.req.param("name"));
-      return c.json({ reactivated: true });
-    } catch (err) {
-      return badRequest(c, err);
-    }
-  })
-  // Re-approves an approved skill's current on-disk content in one call.
-  .post("/skills/:name/repair", async (c) => {
-    try {
-      await repairSkillIntegrity(c.req.param("name"));
-      return c.json({ repaired: true });
-    } catch (err) {
-      return badRequest(c, err);
-    }
-  });

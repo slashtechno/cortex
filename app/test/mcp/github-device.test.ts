@@ -31,7 +31,7 @@ test("a config override on a builtin wins over its default (e.g. fixing a stale 
     url: "https://api.githubcopilot.com/mcp/readonly",
     authMode: "github-device",
     enabled: true,
-    defaultSafe: true,
+    defaultPolicy: "auto",
   });
   const github = (await listMcpServers()).find((s) => s.id === "github");
   expect(github?.authMode).toBe("github-device");

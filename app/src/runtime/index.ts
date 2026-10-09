@@ -1,0 +1,115 @@
+// Wires the runtime to the rest of the app: the box, the approval policy, shell secrets and the sessions index.
+// This is the only place that names an adapter, so swapping the agent runtime is a change here.
+import { HttpBox } from "../box/http.ts";
+import type { Box } from "../box/port.ts";
+import { loadConfig, peekConfig } from "../config/load.ts";
+import { cacheStatus, getConversationId, getMode, getSession, listActiveConversations, setModelTitle } from "../db/sessions.ts";
+import { reindexChat } from "../db/chatSearch.ts";
+import { dataPath } from "../config/paths.ts";
+import { notify } from "../notifications/notify.ts";
+import { createPolicy } from "../policy/modes.ts";
+import { DEFAULT_THRESHOLDS, review, type QuestionId, type ReviewConfig } from "../policy/review.ts";
+import { vaultSecrets } from "../secrets/vaultSecrets.ts";
+import { ensureChatDir } from "../workspace/layout.ts";
+import type { AgentRuntime, RuntimeDeps, RuntimeHost } from "./port.ts";
+import { createPiDurableRuntime } from "./piDurable/adapter.ts";
+import { createCortexModelCatalog } from "./piDurable/models.ts";
+import { buildSystemPrompt } from "./systemPrompt.ts";
+import { renderArtifactTool, renderImageTool } from "./tools/artifacts.ts";
+import { browserTools } from "./tools/browser.ts";
+import { connectionCallTool, connectionSearchTool } from "./tools/connections.ts";
+import { scheduleTools } from "./tools/schedule.ts";
+import { searchChatsTool } from "./tools/searchChats.ts";
+import type { ToolSpec } from "./toolSpec.ts";
+
+export function createBox(): Box {
+  return new HttpBox({ url: process.env.BOX_URL ?? "http://box:8104", token: () => process.env.EXEC_TOKEN ?? "" });
+}
+
+export async function reviewConfig(): Promise<ReviewConfig> {
+  const r = (await loadConfig()).review ?? {};
+  return {
+    url: r.url ?? "http://localhost:11434",
+    model: r.model ?? "tev1",
+    timeoutMs: (r.timeout_s ?? 20) * 1000,
+    maxChars: r.max_chars ?? 6000,
+    thresholds: { ...DEFAULT_THRESHOLDS, ...(r.thresholds as Partial<Record<QuestionId, number>> | undefined) },
+  };
+}
+
+export async function builtinTools(): Promise<ToolSpec[]> {
+  const cfg = await loadConfig();
+  return [
+    connectionSearchTool,
+    connectionCallTool,
+    renderArtifactTool,
+    renderImageTool,
+    ...scheduleTools,
+    ...browserTools,
+    ...(cfg.sessions?.cross_session === false ? [] : [searchChatsTool]),
+  ] as ToolSpec[];
+}
+
+let box: Box | undefined;
+let runtime: AgentRuntime | undefined;
+
+export const getBox = (): Box => (box ??= createBox());
+
+export function getRuntime(): AgentRuntime {
+  if (!runtime) throw new Error("The runtime has not started");
+  return runtime;
+}
+
+// Tests install their own runtime and box.
+export function setRuntimeForTest(r: AgentRuntime | undefined, b?: Box): void {
+  runtime = r;
+  if (b) box = b;
+}
+
+const host: RuntimeHost = {
+  cwd: (sessionId) => ensureChatDir(getBox(), sessionId),
+  attended: (sessionId) => getSession(sessionId)?.trigger === "chat",
+  setTitle: (sessionId, title) => setModelTitle(sessionId, title),
+  notify: (sessionId, kind, message) => {
+    void notify({ title: kind === "blocked" ? "A chat is blocked" : "A chat failed", message, sessionId });
+  },
+  onStatus: (sessionId, status, error) => {
+    cacheStatus(sessionId, status, error);
+    // A chat that settled is searchable; the index is derived, so a failure here never matters to the run.
+    if (status !== "RUNNING") void runtime?.view(getConversation(sessionId)).then((v) => reindexChat(sessionId, v.items)).catch(() => {});
+  },
+};
+
+const getConversation = (sessionId: string) => {
+  const id = getConversationId(sessionId);
+  if (!id) throw new Error(`Session ${sessionId} has no conversation`);
+  return id;
+};
+
+export async function startRuntime(): Promise<AgentRuntime> {
+  if (runtime) return runtime;
+  const catalog = createCortexModelCatalog();
+  const deps: RuntimeDeps = {
+    box: getBox(),
+    policy: createPolicy({ mode: async (id) => getMode(id), review: async (call) => review(call, await reviewConfig()) }),
+    secrets: vaultSecrets,
+    host,
+    tools: builtinTools,
+    systemPrompt: buildSystemPrompt,
+  };
+  runtime = await createPiDurableRuntime(deps, {
+    dbPath: dataPath("runs.db"),
+    models: catalog.models,
+    ensureModel: catalog.ensure,
+    settings: () => {
+      const cfg = peekConfig();
+      return {
+        autoCompact: cfg?.agent?.auto_compact === false || cfg?.agent?.auto_compact === "never" ? false : true,
+        timeoutMs: (cfg?.model?.timeout_s ?? 120) * 1000,
+        maxRetries: (cfg?.agent as { max_model_retries?: number } | undefined)?.max_model_retries ?? 3,
+      };
+    },
+    liveChats: listActiveConversations,
+  });
+  return runtime;
+}

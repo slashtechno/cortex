@@ -1,6 +1,7 @@
 // In-process HTTP server around the real app, plus a logged-in session cookie.
 // Each server logs in from its own random X-Forwarded-For IP, so rate-limit buckets never overlap between files.
 import { websocket } from "hono/bun";
+import { installFakes } from "./fakeRuntime.ts";
 
 const randomIp = () => {
   const [a, b, c] = crypto.getRandomValues(new Uint8Array(3));
@@ -27,6 +28,8 @@ export async function loginAs(base: string, ip: string): Promise<string> {
 }
 
 export async function startAuthedServer(ip = randomIp()) {
+  // The app boots against an in-memory runtime and box; the agent itself is tested in test/runtime.
+  installFakes();
   const { default: app } = await import("../../src/index.ts");
   const server = Bun.serve({ port: 0, fetch: app.fetch, websocket, idleTimeout: 0 });
   const base = `http://localhost:${server.port}`;

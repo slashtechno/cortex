@@ -6,7 +6,15 @@ The message is delivered **unread** and searchable in the user's own inbox. It i
 
 ## How to use it
 
-Call `deliver_email_to_self` with a `subject` and an `elements` array describing the body as a list of blocks. The tool renders the blocks into both a plain-text body and an HTML body (multipart/alternative) automatically, so you never hand it raw text/html.
+Run the script with bash, naming the secrets it needs, and pass the message as JSON on stdin:
+
+```bash
+bun /workspace/skills/deliver_email_to_self/run.ts <<'JSON'
+{ "subject": "Daily Briefing", "elements": [ { "type": "heading-one", "content": "Today" } ] }
+JSON
+```
+
+Call bash with `secrets: ["IMAP_USER", "IMAP_PASS"]`, plus `"IMAP_HOST"` and `"IMAP_PORT"` when the user set them. The script renders the blocks into both a plain-text body and an HTML body (multipart/alternative), so you never hand it raw text or HTML.
 
 ## Elements format
 
@@ -20,9 +28,9 @@ Consecutive `bullet` / `numbered` items are grouped into one list.
 
 ### Example
 
-```ts
+```json
 {
-  subject: "🌤️ Daily Briefing",
+  "subject": "Daily Briefing",
   elements: [
     { type: "heading-one", content: "Today's Forecast" },
     { type: "bullet", content: "☀️ High 72°F / Low 58°F" },
@@ -51,7 +59,7 @@ The connection uses implicit TLS; STARTTLS is not supported.
 
 ## Notes
 
-- If `IMAP_USER` or `IMAP_PASS` is missing, the tool returns an error telling the user to add them in Vault.
+- If `IMAP_USER` or `IMAP_PASS` is missing, the script exits with an error saying to add them in the Vault and switch them on for commands.
 - If the server refuses the message (full mailbox, unknown `mailbox` label), the tool fails with the server's reply.
 - Non-ASCII subjects (emoji, accents) are encoded for email headers automatically.
 - Pair it with a data-fetching skill (weather, calendar, news) to compose and deliver a summary.

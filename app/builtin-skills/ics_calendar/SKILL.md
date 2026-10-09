@@ -4,7 +4,7 @@ Use this when the user wants their upcoming calendar events — e.g. "what's on 
 
 ## How to use it
 
-Call `calendar_events` with an optional `icsUrl` and `daysAhead` (default 3). It returns events from today through the next N days, sorted by start time, each with:
+Run `echo '{"daysAhead": 7}' | bun /workspace/skills/ics_calendar/run.ts` with bash. Input is JSON on stdin with an optional `icsUrl` and `daysAhead` (default 3, max 365). When `CALENDAR_ICS_URL` is a vault secret switched on for commands, call bash with `secrets: ["CALENDAR_ICS_URL"]`. It prints events from today through the next N days, sorted by start time, each with:
 - `summary` — event title
 - `start` — start date (Date)
 - `end` — end date, or `null` if the feed has none
@@ -25,9 +25,9 @@ So a weekly class or meeting set to repeat in Google Calendar will show up on ea
 
 ## Optional secrets (Vault)
 
-- `CALENDAR_ICS_URL` — the calendar's ICS feed URL (Google Calendar → Settings → the calendar → "Secret address in iCal format"). If set, `calendar_events` uses it automatically; otherwise pass `icsUrl` per call. If neither is set, the tool returns `null`.
+- `CALENDAR_ICS_URL` — the calendar's ICS feed URL (Google Calendar → Settings → the calendar → "Secret address in iCal format"). If set, the script uses it automatically; otherwise pass `icsUrl` in the input. If neither is set, it prints `null`.
 
 ## Notes
 
-- Pair it with `deliver_email_to_self` (or any delivery tool) to compose and deliver a calendar summary.
+- Pair it with `deliver_email_to_self` to compose and deliver a calendar summary.
 - Times with a `TZID` are converted to UTC. Floating times with no `TZID` are treated as UTC. An unrecognised `TZID` is also treated as UTC.

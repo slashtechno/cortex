@@ -1,9 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { rm } from "node:fs/promises";
-import { join } from "node:path";
 import { CronExpressionParser } from "cron-parser";
 import { db } from "../db/client.ts";
-import { SESSIONS_ROOT } from "../sessionData/workspacePaths.ts";
 
 export interface Job {
   id: string;
@@ -27,6 +24,9 @@ export interface Job {
   // A heartbeat is a job aimed at an existing session on a fixed interval instead of a cron (db/heartbeat.ts).
   targetSessionId: string | null;
   everyMinutes: number | null;
+  // Approval mode the job's runs keep, and the project whose folder they work in.
+  mode: "strict" | "auto";
+  projectId: string | null;
 }
 
 interface JobRow {
@@ -47,6 +47,8 @@ interface JobRow {
   allowed_tools: string | null;
   target_session_id: string | null;
   every_minutes: number | null;
+  mode: string;
+  project_id: string | null;
 }
 
 function rowToJob(row: JobRow): Job {
@@ -68,6 +70,8 @@ function rowToJob(row: JobRow): Job {
     allowedTools: row.allowed_tools === null ? null : (JSON.parse(row.allowed_tools) as string[]),
     targetSessionId: row.target_session_id,
     everyMinutes: row.every_minutes,
+    mode: row.mode === "auto" ? "auto" : "strict",
+    projectId: row.project_id,
   };
 }
 
@@ -131,6 +135,8 @@ interface NewJobOpts {
   reasoningEffort?: string;
   runOnce?: boolean;
   allowedTools?: string[];
+  mode?: "strict" | "auto";
+  projectId?: string | null;
 }
 
 function insertJob(opts: NewJobOpts, status: Job["status"]): Job {
@@ -142,8 +148,8 @@ function insertJob(opts: NewJobOpts, status: Job["status"]): Job {
     () =>
       db
         .query(
-          `INSERT INTO jobs (id, name, cron, goal, provider, model, reasoning_effort, status, run_once, last_run_at, next_run_at, created_at, allowed_tools)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?)`
+          `INSERT INTO jobs (id, name, cron, goal, provider, model, reasoning_effort, status, run_once, last_run_at, next_run_at, created_at, allowed_tools, mode, project_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?)`
         )
         .run(
           id,
@@ -157,7 +163,9 @@ function insertJob(opts: NewJobOpts, status: Job["status"]): Job {
           opts.runOnce ? 1 : 0,
           nextRunAt,
           now,
-          opts.allowedTools ? JSON.stringify(opts.allowedTools) : null
+          opts.allowedTools ? JSON.stringify(opts.allowedTools) : null,
+          opts.mode ?? "strict",
+          opts.projectId ?? null
         )
   );
   return getJob(id)!;
@@ -242,13 +250,15 @@ export function updateJob(
     model: string | null;
     reasoningEffort: string | null;
     allowedTools: string[] | null;
+    mode: "strict" | "auto";
+    projectId: string | null;
   }>
 ): Job {
   const job = requireJob(id);
   const merged = { ...job, ...updates };
   const { nextRunAt, retryPending } = scheduleFields(job, updates.cron);
   db.query(
-    `UPDATE jobs SET name = ?, cron = ?, goal = ?, provider = ?, model = ?, reasoning_effort = ?, next_run_at = ?, retry_pending = ?, allowed_tools = ? WHERE id = ?`
+    `UPDATE jobs SET name = ?, cron = ?, goal = ?, provider = ?, model = ?, reasoning_effort = ?, next_run_at = ?, retry_pending = ?, allowed_tools = ?, mode = ?, project_id = ? WHERE id = ?`
   ).run(
     merged.name,
     merged.cron,
@@ -259,6 +269,8 @@ export function updateJob(
     nextRunAt,
     retryPending,
     merged.allowedTools ? JSON.stringify(merged.allowedTools) : null,
+    merged.mode,
+    merged.projectId,
     id
   );
   return getJob(id)!;
@@ -321,8 +333,7 @@ export function deleteDeactivatedJob(id: string): void {
 }
 
 // Unchecked delete, for the functions above and tick.ts's run-once self-delete. Not for routes.
+// The job's folder (chats/job-<id>) stays in the workspace; files are deleted from the Files panel.
 export function deleteJob(id: string): boolean {
-  const deleted = db.query("DELETE FROM jobs WHERE id = ?").run(id).changes > 0;
-  if (deleted) void rm(join(SESSIONS_ROOT, `job-${id}`), { recursive: true, force: true }).catch(() => {});
-  return deleted;
+  return db.query("DELETE FROM jobs WHERE id = ?").run(id).changes > 0;
 }

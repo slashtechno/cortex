@@ -8,7 +8,9 @@ import {
   isBuiltinMcpServer,
   withMcpClient,
   setMcpToolOverride,
-  setAllMcpToolOverrides,
+  setAllMcpToolPolicies,
+  resolvePolicy,
+  forgetServerListing,
   pruneOrphanedToolOverrides,
 } from "../mcp/registry.ts";
 import { finishMcpOAuth, listMcpTools } from "../mcp/client.ts";
@@ -35,8 +37,7 @@ const upsertServerSchema = z.object({
   secretHeaders: z.record(z.string(), z.string()).optional(),
   authMode: z.enum(["headers", "oauth", "github-device"]).optional(),
   enabled: z.boolean().optional(),
-  defaultSafe: z.boolean().optional(),
-  prefixToolNames: z.boolean().optional(),
+  defaultPolicy: z.enum(["auto", "ask", "deny"]).optional(),
 });
 
 const urlError = (err: unknown) => (err instanceof UnsafeMcpUrlError ? err.message : "url must be a valid URL");
@@ -60,8 +61,7 @@ export const mcpRoutes = new Hono()
       secretHeaders: body.secretHeaders ?? {},
       authMode: body.authMode,
       enabled: body.enabled ?? true,
-      defaultSafe: body.defaultSafe ?? false,
-      prefixToolNames: body.prefixToolNames,
+      defaultPolicy: body.defaultPolicy,
     });
     return c.json({ servers: await listMcpServers() });
   })
@@ -103,43 +103,37 @@ export const mcpRoutes = new Hono()
         tools: liveTools.map((t) => ({
           name: t.name,
           description: t.description,
-          enabled: overrides[t.name]?.enabled ?? true,
-          // null means no override (inherits the server's defaultSafe), distinct from an explicit "egress".
-          trust: overrides[t.name]?.trust ?? null,
+          readOnly: t.readOnly,
+          // What applies now, and the tool's own setting (null: it follows the service's default).
+          policy: resolvePolicy(server, t),
+          override: overrides[t.name]?.policy ?? null,
         })),
       });
     } catch (err) {
       return c.json({ ok: false, error: errorMessage(err) }, 502);
     }
   })
-  // Sets or clears one tool's override. trust: null clears the trust override; an omitted field is left as is.
+  // Sets or clears one tool's policy. policy: null clears it, so the tool follows the service's default again.
   .patch(
     "/mcp/servers/:id/tools/:toolName",
-    jsonBody(z.object({ enabled: z.boolean().optional(), trust: z.enum(["sandboxed", "egress"]).nullable().optional() })),
+    jsonBody(z.object({ policy: z.enum(["auto", "ask", "deny"]).nullable() })),
     async (c) => {
       const id = c.req.param("id");
       const toolName = c.req.param("toolName");
-      const body = c.req.valid("json");
-      const current = (await listMcpServers()).find((s) => s.id === id)?.tools?.[toolName];
-      const nextEnabled = body.enabled !== undefined ? body.enabled : current?.enabled;
-      const nextTrust = body.trust !== undefined ? (body.trust ?? undefined) : current?.trust;
-      const updated = await setMcpToolOverride(
-        id,
-        toolName,
-        nextEnabled === undefined && nextTrust === undefined ? null : { enabled: nextEnabled, trust: nextTrust }
-      );
+      const { policy } = c.req.valid("json");
+      const updated = await setMcpToolOverride(id, toolName, policy ? { policy } : null);
       if (!updated) return c.notFound();
       return c.json({ ok: true, override: updated.tools[toolName] ?? null });
     }
   )
-  // Select all / deselect all in one config write instead of one PATCH per tool.
+  // The same policy for several tools in one config write.
   .patch(
     "/mcp/servers/:id/tools",
-    jsonBody(z.object({ toolNames: z.array(z.string()), enabled: z.boolean() })),
+    jsonBody(z.object({ toolNames: z.array(z.string()), policy: z.enum(["auto", "ask", "deny"]) })),
     async (c) => {
       const id = c.req.param("id");
       const body = c.req.valid("json");
-      const updated = await setAllMcpToolOverrides(id, body.toolNames, body.enabled);
+      const updated = await setAllMcpToolPolicies(id, body.toolNames, body.policy);
       if (!updated) return c.notFound();
       return c.json({ ok: true, tools: updated.tools });
     }

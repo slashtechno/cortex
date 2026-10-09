@@ -1,7 +1,3 @@
-import { createSession, getSession } from "../db/sessions.ts";
-import { appendEvent, getSnapshot } from "../db/events.ts";
-import { startRun } from "../run/startRun.ts";
-import { loadConfig, requireDefaultModel } from "../config/load.ts";
 import {
   listDueJobs,
   markRun,
@@ -14,12 +10,12 @@ import {
   type Job,
 } from "./jobs.ts";
 import { notify } from "../notifications/notify.ts";
-import { reconcileStaleRunningSessions } from "../run/recovery.ts";
-import { USER_STOPPED } from "../run/failRun.ts";
 import { formatDuration } from "../lib/duration.ts";
+import { getRuntime } from "../runtime/index.ts";
+import { conversationOf, createChat, systemMessage } from "../sessions/service.ts";
 import { fireOneHeartbeat } from "./heartbeat.ts";
-import { MAX_CONSECUTIVE_FAILURES, runOutcome } from "./outcome.ts";
-import { createRepeating, resolveTools, type SchedulerOpts } from "./interval.ts";
+import { MAX_CONSECUTIVE_FAILURES, awaitOutcome, type RunOutcome } from "./outcome.ts";
+import { createRepeating } from "./interval.ts";
 
 // A run that failed with a retryable error (the model call's own retries are already spent) is retried
 // after the delay for how many runs in a row have failed, instead of waiting for the next cron slot.
@@ -34,34 +30,12 @@ const LATE_THRESHOLD_MS = 10 * 60 * 1000;
 // Gap between starting jobs that are due together (e.g. after a long sleep), so they don't hit the model provider at once.
 const CATCHUP_GAP_MS = 5_000;
 
-// Timers do not advance while the host is suspended, so a tick arriving far later than its
-// interval means the machine slept. The floor keeps a GC pause or slow query at a short
-// interval from reading as a sleep; real suspends are far longer than 60s.
-const RESUME_GAP_FLOOR_MS = 60_000;
-
-// Exported for direct unit testing with fake numbers, no real timers involved.
-export function detectResumeGap(lastTickAt: number, now: number, intervalMs: number): number | null {
-  const gap = now - lastTickAt;
-  const threshold = Math.max(intervalMs * 3, RESUME_GAP_FLOOR_MS);
-  if (gap <= threshold) return null;
-  return gap - intervalMs;
-}
-
-// Runs already settled. A run reaches recordJobOutcome twice when a sleep reconcile settles it and the
-// aborted run then finishes on its own.
-const settledSessions = new Set<string>();
-
-// Settles a job's failure count once its run has ended, and decides what happens next. Exported for
-// direct unit testing without a real network failure to trigger it.
-export function recordJobOutcome(job: Job, sessionId: string): void {
+// Settles a job's failure count once its run has ended, and decides what happens next. Exported for direct unit testing.
+export function recordJobOutcome(job: Job, sessionId: string, outcome: RunOutcome): void {
   if (job.runOnce) return; // already deleted itself before the run started
-  if (settledSessions.has(sessionId)) return;
-  const outcome = runOutcome(sessionId);
   if (outcome.kind === "pending") return;
-  settledSessions.add(sessionId);
   if (outcome.kind === "finished") return resetJobFailures(job.id);
   if (outcome.kind === "stopped") return;
-  const failure = outcome;
   const failures = recordJobFailure(job.id);
 
   if (failures >= MAX_CONSECUTIVE_FAILURES) {
@@ -72,50 +46,45 @@ export function recordJobOutcome(job: Job, sessionId: string): void {
     }
     void notify({
       title: "Scheduled task deactivated",
-      message: `"${job.name}" failed ${failures} runs in a row and was deactivated. Last error: ${failure?.message ?? "unknown"}`,
+      message: `"${job.name}" failed ${failures} runs in a row and was deactivated. Last error: ${outcome.message ?? "unknown"}`,
       sessionId,
     });
     return;
   }
-  if (failure?.retryable) {
+  if (outcome.retryable) {
     rescheduleSooner(job.id, RETRY_LADDER_MS[Math.min(failures, RETRY_LADDER_MS.length) - 1]!);
   } else {
-    void notify({
-      title: "Scheduled task failed",
-      message: `"${job.name}" failed: ${failure?.message ?? "unknown error"}`,
-      sessionId,
-    });
+    void notify({ title: "Scheduled task failed", message: `"${job.name}" failed: ${outcome.message ?? "unknown error"}`, sessionId });
   }
 }
 
-// Scheduled runs go through the same startRun() as chat, tagged trigger "scheduled".
-async function runJob(job: Job, opts: SchedulerOpts): Promise<{ sessionId: string; done: Promise<void> }> {
-  const cfg = await loadConfig();
-  const defaults = requireDefaultModel(cfg);
-  const provider = job.provider ?? defaults.provider;
-  const model = job.model ?? defaults.name;
-  // A job pinned to another provider/model must not inherit the default's reasoning effort, which
-  // may be invalid there. "" is the config's "cleared" sentinel and collapses to null.
-  const reasoningEffort = job.reasoningEffort ?? (cfg.model?.reasoning_effort || null);
-
-  const session = createSession({
-    provider,
-    model,
-    reasoningEffort,
+// A run is a new chat each time, tagged trigger "scheduled": unattended, so a call that needs approval is denied.
+async function runJob(job: Job): Promise<{ sessionId: string; done: Promise<void> }> {
+  // A job pinned to another provider/model must not inherit the default's reasoning effort, which may be invalid there.
+  const pinned = job.provider || job.model;
+  const session = await createChat({
+    provider: job.provider ?? undefined,
+    model: job.model ?? undefined,
+    reasoningEffort: job.reasoningEffort ?? (pinned ? null : undefined),
     trigger: "scheduled",
     title: job.name,
     jobId: job.id,
     allowedTools: job.allowedTools,
+    mode: job.mode,
+    projectId: job.projectId,
   });
   // Measured before markRun moves nextRunAt forward. A retry-pending job is late relative to the retry time.
   const lateMs = job.nextRunAt ? Date.now() - new Date(job.nextRunAt).getTime() : 0;
-  const lateBy = lateMs > LATE_THRESHOLD_MS ? formatDuration(lateMs) : undefined;
-  appendEvent(session.id, { type: "user.message", text: job.goal, source: "scheduled", lateBy });
+  const late = lateMs > LATE_THRESHOLD_MS ? ` (started ${formatDuration(lateMs)} late)` : "";
   // Advanced (or deleted, for run-once) before the run starts so a long run cannot be picked up again.
   if (job.runOnce) deleteJob(job.id);
   else markRun(job.id);
-  const tools = await resolveTools(opts.tools);
-  const done = startRun(session.id, { tools, checkPermission: opts.checkPermission });
+  await getRuntime().submit(conversationOf(session.id), {
+    text: systemMessage("scheduled", `${job.goal}${late}`),
+    requestId: `job:${job.id}:${session.id}`,
+    whenBusy: "reject",
+  });
+  const done = awaitOutcome(session.id).then((outcome) => recordJobOutcome(job, session.id, outcome));
   return { sessionId: session.id, done };
 }
 
@@ -124,7 +93,7 @@ let dispatching = false;
 
 // Starts every due job and heartbeat and resolves once all their runs finish. Jobs run concurrently, so a
 // long job never delays or duplicates the others, and the returned promise need not be awaited.
-export async function runDueJobs(opts: SchedulerOpts, gapMs = CATCHUP_GAP_MS): Promise<string[]> {
+export async function runDueJobs(gapMs = CATCHUP_GAP_MS): Promise<string[]> {
   if (dispatching) return [];
   dispatching = true;
   const ranJobIds: string[] = [];
@@ -139,20 +108,16 @@ export async function runDueJobs(opts: SchedulerOpts, gapMs = CATCHUP_GAP_MS): P
       if (!job || job.status !== "approved" || !job.nextRunAt || job.nextRunAt > new Date().toISOString()) continue;
       if (job.targetSessionId) {
         runs.push(
-          fireOneHeartbeat(job.targetSessionId, opts).catch((err) =>
+          fireOneHeartbeat(job.targetSessionId).catch((err) =>
             console.error(`heartbeat error (session ${job.targetSessionId}):`, err)
           )
         );
         continue;
       }
       try {
-        const { sessionId, done } = await runJob(job, opts);
+        const { done } = await runJob(job);
         ranJobIds.push(job.id);
-        runs.push(
-          done
-            .then(() => recordJobOutcome(job, sessionId))
-            .catch((err) => console.error(`scheduled job ${job.id} run error:`, err))
-        );
+        runs.push(done.catch((err) => console.error(`scheduled job ${job.id} run error:`, err)));
       } catch (err) {
         console.error(`scheduled job ${job.id} failed to start:`, err);
       }
@@ -165,41 +130,18 @@ export async function runDueJobs(opts: SchedulerOpts, gapMs = CATCHUP_GAP_MS): P
 }
 
 // Manual "run now": returns the session id immediately and the caller follows the run over SSE.
-export async function triggerJob(id: string, opts: SchedulerOpts): Promise<string> {
+export async function triggerJob(id: string): Promise<string> {
   const job = getJob(id);
   if (!job) throw new Error(`Unknown job "${id}"`);
   // Running an unreviewed proposal on demand would defeat the review step.
   if (job.status !== "approved") throw new Error(`Job "${id}" is not approved`);
-  const { sessionId, done } = await runJob(job, opts);
+  const { sessionId, done } = await runJob(job);
   done.catch((err) => console.error("job run error:", err));
   return sessionId;
 }
 
-const ticker = createRepeating((opts, intervalMs) => {
-  // Seeded to now, not 0, or the first tick would read as a decades-long sleep.
-  let lastTickAt = Date.now();
-  return () => {
-    const now = Date.now();
-    const asleepForMs = detectResumeGap(lastTickAt, now, intervalMs);
-    lastTickAt = now;
-    (async () => {
-      if (asleepForMs != null) {
-        const { reconciled } = reconcileStaleRunningSessions(asleepForMs);
-        if (reconciled.length) {
-          console.log(
-            `Resumed from sleep (~${formatDuration(asleepForMs)}); reconciled ${reconciled.length} stale RUNNING session(s).`
-          );
-        }
-        // A recurring job's next_run_at already moved past the aborted run, so it gets its retry here.
-        for (const sessionId of reconciled) {
-          const jobId = getSession(sessionId)?.jobId;
-          const job = jobId ? getJob(jobId) : null;
-          if (job) recordJobOutcome(job, sessionId);
-        }
-      }
-      await runDueJobs(opts);
-    })().catch((err) => console.error("scheduler tick error:", err));
-  };
+const ticker = createRepeating(() => () => {
+  runDueJobs().catch((err) => console.error("scheduler tick error:", err));
 });
 
 export const startSchedulerTick = ticker.start;

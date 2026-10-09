@@ -3,12 +3,10 @@ import { z } from "zod";
 import { listProviders } from "../models/registry.ts";
 import { listModels, getModelCapabilities, invalidateModelListCache } from "../models/discovery.ts";
 import { loadConfig, updateConfigOverride, deleteConfigOverrideKey } from "../config/load.ts";
-import { getRecentDenials } from "../sandbox/egressProxy.ts";
-import { MEMORY_MAX_CHARS, addMemoryEntry, editMemoryEntry, readMemory, removeMemoryEntry } from "../memory/memory.ts";
-import { buildSystemPrompt } from "../run/systemPrompt.ts";
+import { buildSystemPrompt } from "../runtime/systemPrompt.ts";
+import type { ReviewSettings } from "@cortex/shared";
+import { reviewConfig } from "../runtime/index.ts";
 import { jsonBody } from "./validate.ts";
-
-const memoryTextSchema = z.object({ text: z.string().trim().min(1) });
 
 const upsertProviderSchema = z.object({
   base_url: z.string().optional(),
@@ -26,19 +24,7 @@ const patchConfigSchema = z.object({
       reasoning_effort: z.string().nullable().optional(),
     })
     .optional(),
-  classifier: z
-    .object({
-      provider: z.string().optional(),
-      name: z.string().optional(),
-      timeout_s: z.number().positive().optional(),
-    })
-    .optional(),
-  agent: z
-    .object({
-      auto_compact: z.boolean().optional(),
-      auto_continue: z.enum(["never", "chat", "always"]).optional(),
-    })
-    .optional(),
+  agent: z.object({ auto_compact: z.boolean().optional() }).optional(),
   notifications: z
     .object({
       url: z.string().refine((u) => /^https?:\/\//.test(u) || u === "", "must be an http(s) URL").optional(),
@@ -47,8 +33,12 @@ const patchConfigSchema = z.object({
     .optional(),
   sessions: z.object({ cross_session: z.boolean().optional() }).optional(),
   identity: z.object({ name: z.string().optional(), timezone: z.string().optional() }).optional(),
-  // The full list: updateConfigOverride's shallow merge replaces the whole key.
-  sandbox: z.object({ egress_allowlist: z.array(z.string()).optional() }).optional(),
+});
+
+const reviewSchema = z.object({
+  defaultMode: z.enum(["strict", "auto"]).optional(),
+  url: z.string().url().optional(),
+  model: z.string().min(1).optional(),
 });
 
 export const settingsRoutes = new Hono()
@@ -111,14 +101,20 @@ export const settingsRoutes = new Hono()
     }
     return c.json(await updateConfigOverride(patch));
   })
-  // In-memory, newest first, capped at 50.
-  .get("/sandbox/egress-denials", async (c) => c.json({ denials: getRecentDenials() }))
-  // Memory entries: what the model sees in its system prompt every turn. No size cap here; the cap is on the agent's own changes.
-  .get("/memory", async (c) => c.json({ entries: await readMemory(), agentLimit: MEMORY_MAX_CHARS }))
-  .post("/memory", jsonBody(memoryTextSchema), async (c) => c.json(await addMemoryEntry(c.req.valid("json").text)))
-  .put("/memory/:id", jsonBody(memoryTextSchema), async (c) =>
-    (await editMemoryEntry(c.req.param("id"), c.req.valid("json").text)) ? c.json({ ok: true }) : c.notFound()
-  )
-  .delete("/memory/:id", async (c) => ((await removeMemoryEntry(c.req.param("id"))) ? c.json({ ok: true }) : c.notFound()))
+  // Default approval mode for new chats, and the decision model auto mode asks.
+  .get("/settings/review", async (c) => c.json(await reviewSettings()))
+  .patch("/settings/review", jsonBody(reviewSchema), async (c) => {
+    const body = c.req.valid("json");
+    await updateConfigOverride({
+      ...(body.defaultMode ? { approval: { default_mode: body.defaultMode } } : {}),
+      ...(body.url || body.model ? { review: { ...(body.url ? { url: body.url } : {}), ...(body.model ? { model: body.model } : {}) } } : {}),
+    });
+    return c.json(await reviewSettings());
+  })
   // Preview for Settings. The placeholder id has no session, so the real-browser note reads "isolated".
   .get("/system-prompt", async (c) => c.json({ prompt: await buildSystemPrompt("settings-preview") }));
+
+async function reviewSettings(): Promise<ReviewSettings> {
+  const cfg = await reviewConfig();
+  return { defaultMode: (await loadConfig()).approval?.default_mode ?? "strict", url: cfg.url, model: cfg.model };
+}

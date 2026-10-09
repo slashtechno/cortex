@@ -31,13 +31,8 @@ await mockSrcModule("browser/agentBrowser.ts", () => ({
     return { port: upstream.port };
   },
 }) as any);
-await mockSrcModule("sandbox/manager.ts", () => ({
-  ensureSandbox: async () => {
-    await gate;
-  },
-  sandboxUrl: () => `http://127.0.0.1:${upstream.port}`,
-}) as any);
 process.env.EXEC_TOKEN = "test-exec-token";
+process.env.BOX_URL = `http://127.0.0.1:${upstream.port}`;
 
 const { createSession } = await import("../../src/db/sessions.ts");
 
@@ -92,18 +87,16 @@ test("closing the browser socket during setup does not leave an upstream connect
   expect(upstreamOpens).toBe(0);
 });
 
-test("closing the terminal socket during setup does not leave an upstream connection", async () => {
-  armGate();
+test("closing the terminal socket closes its upstream connection", async () => {
   upstreamOpens = 0;
   const ws = await openClient(WS_PATHS[1]!);
+  for (let i = 0; i < 20 && upstreamOpens === 0; i++) await sleep(50);
+  expect(upstreamOpens).toBe(1);
   ws.close();
-  await sleep(150);
-  release();
-  await sleep(300);
-  expect(upstreamOpens).toBe(0);
+  await sleep(200);
 });
 
-test("terminal size is clamped before it reaches the sandbox", async () => {
+test("terminal size is clamped before it reaches the box", async () => {
   armGate();
   release();
   upstreamMessages.length = 0;

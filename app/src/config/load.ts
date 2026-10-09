@@ -30,6 +30,9 @@ function mergeSections(base: Record<string, unknown>, patch: Record<string, unkn
 
 let cached: CortexConfig | null = null;
 
+// The config as last loaded, for synchronous readers such as runtime settings. Null before the first load.
+export const peekConfig = (): CortexConfig | null => cached;
+
 export async function loadConfig(): Promise<CortexConfig> {
   if (cached) return cached;
   const base = await readTomlIfExists(REPO_CONFIG_PATH);

@@ -5,8 +5,9 @@ export type Mode = "strict" | "auto";
 export interface PolicyCall {
   sessionId: string;
   tool: string;
+  // human: only a person can do it (CAPTCHA, login), so it always asks.
   // shell: a command in the box. connection-write: a connection call that changes something. connection-read: one that only reads.
-  kind: "shell" | "connection-write" | "connection-read";
+  kind: "shell" | "connection-write" | "connection-read" | "human";
   // One line for the approval card.
   summary: string;
   args: unknown;

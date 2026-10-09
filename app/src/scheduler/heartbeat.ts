@@ -1,22 +1,16 @@
-// A heartbeat is a job row aimed at one session (db/heartbeat.ts): on its interval, tick.ts calls
-// fireOneHeartbeat, which adds a "continue autonomously" turn to that session's own event log.
-// Enabled from the chat UI or the set_heartbeat tool. Failed runs are counted like a job's (outcome.ts).
+// A heartbeat is a job row aimed at one chat (db/heartbeat.ts): on its interval, tick.ts calls fireOneHeartbeat,
+// which sends that chat a "continue autonomously" message. Enabled from the chat UI or the set_heartbeat tool.
+// Failed runs are counted like a job's (outcome.ts).
 import { getSession } from "../db/sessions.ts";
-import {
-  markHeartbeatFired,
-  recordHeartbeatFailure,
-  resetHeartbeatFailures,
-  setHeartbeat,
-} from "../db/heartbeat.ts";
-import { appendEvent } from "../db/events.ts";
-import { startRun } from "../run/startRun.ts";
+import { markHeartbeatFired, recordHeartbeatFailure, resetHeartbeatFailures, setHeartbeat } from "../db/heartbeat.ts";
 import { notify } from "../notifications/notify.ts";
-import { MAX_CONSECUTIVE_FAILURES, runOutcome } from "./outcome.ts";
-import { resolveTools, type SchedulerOpts } from "./interval.ts";
+import { ConversationBusy } from "../runtime/port.ts";
+import { getRuntime } from "../runtime/index.ts";
+import { conversationOf, systemMessage } from "../sessions/service.ts";
+import { MAX_CONSECUTIVE_FAILURES, awaitOutcome, type RunOutcome } from "./outcome.ts";
 
 // A failed beat counts toward the limit; at it the heartbeat is turned off and the user is told. Exported for tests.
-export function recordHeartbeatOutcome(sessionId: string): void {
-  const outcome = runOutcome(sessionId);
+export function recordHeartbeatOutcome(sessionId: string, outcome: RunOutcome): void {
   if (outcome.kind === "finished") return resetHeartbeatFailures(sessionId);
   if (outcome.kind !== "failed") return;
   const failures = recordHeartbeatFailure(sessionId);
@@ -29,21 +23,25 @@ export function recordHeartbeatOutcome(sessionId: string): void {
   });
 }
 
-// Exported for the status-guard regression test.
-export async function fireOneHeartbeat(sessionId: string, opts: SchedulerOpts) {
+const HEARTBEAT_TEXT = "Continue autonomously on whatever you were doing, or check in on anything you're tracking.";
+
+export async function fireOneHeartbeat(sessionId: string, tick = new Date()): Promise<void> {
   const session = getSession(sessionId);
   if (!session) return;
-
-  // A beat must not interrupt a pending approval or double-drive a running loop; the next tick retries.
+  // A beat must not interrupt a pending approval or a running turn; the next tick retries.
   if (session.status === "RUNNING" || session.status === "WAITING_FOR_CONFIRMATION") return;
 
-  markHeartbeatFired(sessionId);
-  appendEvent(sessionId, {
-    type: "user.message",
-    text: "Continue autonomously on whatever you were doing, or check in on anything you're tracking.",
-    source: "heartbeat",
-  });
-  const tools = await resolveTools(opts.tools);
-  await startRun(sessionId, { tools, checkPermission: opts.checkPermission });
-  recordHeartbeatOutcome(sessionId);
+  markHeartbeatFired(sessionId, tick);
+  try {
+    // The request id is the tick, so a repeated tick never sends a second beat.
+    await getRuntime().submit(conversationOf(sessionId), {
+      text: systemMessage("heartbeat", HEARTBEAT_TEXT),
+      requestId: `heartbeat:${sessionId}:${tick.toISOString()}`,
+      whenBusy: "reject",
+    });
+  } catch (err) {
+    if (err instanceof ConversationBusy) return;
+    throw err;
+  }
+  recordHeartbeatOutcome(sessionId, await awaitOutcome(sessionId));
 }

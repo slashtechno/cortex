@@ -12,13 +12,8 @@ import {
   deleteDeactivatedJob,
 } from "../scheduler/jobs.ts";
 import { triggerJob } from "../scheduler/tick.ts";
-import { assembleTools, currentTools } from "../tools/index.ts";
-import { checkPermission } from "../permissions/tiers.ts";
 import { jsonBody, badRequest } from "./validate.ts";
-import { listSessions } from "../db/sessions.ts";
-import { deleteSession } from "../sessions/lifecycle.ts";
-import { getSnapshot } from "../db/events.ts";
-import { decideApproval } from "../run/resume.ts";
+import { listSessions, setArchived } from "../db/sessions.ts";
 
 const createJobSchema = z.object({
   name: z.string(),
@@ -30,6 +25,8 @@ const createJobSchema = z.object({
   runOnce: z.boolean().optional(),
   // Tool names a run may use; omitted or null means every tool.
   allowedTools: z.array(z.string()).optional(),
+  mode: z.enum(["strict", "auto"]).optional(),
+  projectId: z.string().nullable().optional(),
 });
 
 const updateJobSchema = z.object({
@@ -40,20 +37,9 @@ const updateJobSchema = z.object({
   model: z.string().nullable().optional(),
   reasoningEffort: z.string().nullable().optional(),
   allowedTools: z.array(z.string()).nullable().optional(),
+  mode: z.enum(["strict", "auto"]).optional(),
+  projectId: z.string().nullable().optional(),
 });
-
-const batchDecideSchema = z.object({ approved: z.boolean() });
-
-// The latest approval.requested event in a session, found server-side so the batch endpoints
-// need not ship whole event logs to the browser.
-function latestPendingApproval(sessionId: string) {
-  const events = getSnapshot(sessionId);
-  for (let i = events.length - 1; i >= 0; i--) {
-    const payload = events[i]!.payload;
-    if (payload.type === "approval.requested") return payload;
-  }
-  return null;
-}
 
 export const schedulerRoutes = new Hono()
   .get("/jobs", (c) => c.json(listJobs()))
@@ -122,58 +108,16 @@ export const schedulerRoutes = new Hono()
   // streams over SSE like any other.
   .post("/jobs/:id/run", async (c) => {
     try {
-      const sessionId = await triggerJob(c.req.param("id"), {
-        tools: async () => (await assembleTools()).tools,
-        checkPermission,
-      });
+      const sessionId = await triggerJob(c.req.param("id"));
       return c.json({ sessionId }, 202);
     } catch (err) {
       return badRequest(c, err);
     }
   })
-  // Pending approvals across this job's sessions, one entry per waiting session.
-  .get("/jobs/:id/approvals", (c) => {
+  // Archives every chat this job created, not the job itself; an approved job keeps firing.
+  .delete("/jobs/:id/sessions", (c) => {
     const jobId = c.req.param("id");
-    const sessions = listSessions().filter((s) => s.jobId === jobId && s.status === "WAITING_FOR_CONFIRMATION");
-    const approvals = sessions
-      .map((s) => {
-        const approval = latestPendingApproval(s.id);
-        if (!approval) return null;
-        return {
-          sessionId: s.id,
-          sessionTitle: s.title,
-          callId: approval.callId,
-          toolName: approval.toolName,
-          args: approval.args,
-          reason: approval.reason,
-          alwaysRequiresHuman: approval.alwaysRequiresHuman ?? false,
-        };
-      })
-      .filter((a): a is NonNullable<typeof a> => a !== null);
-    return c.json(approvals);
-  })
-  // Applies one decision to every pending approval of this job, each through decideApproval().
-  // An alwaysRequiresHuman approval (e.g. a browser takeover) is skipped: it needs a person driving that session.
-  .post("/jobs/:id/approvals/decide", jsonBody(batchDecideSchema), async (c) => {
-    const jobId = c.req.param("id");
-    const { approved } = c.req.valid("json");
-    const sessions = listSessions().filter((s) => s.jobId === jobId && s.status === "WAITING_FOR_CONFIRMATION");
-    const tools = await currentTools();
-    let decided = 0;
-    for (const s of sessions) {
-      const approval = latestPendingApproval(s.id);
-      if (!approval || approval.alwaysRequiresHuman) continue;
-      decided++;
-      decideApproval(s.id, { callId: approval.callId, approved }, { tools, checkPermission }).catch((err) =>
-        console.error("batch resume error:", err)
-      );
-    }
-    return c.json({ decided }, 202);
-  })
-  // Deletes every session this job created, not the job itself; an approved job keeps firing.
-  .delete("/jobs/:id/sessions", async (c) => {
-    const jobId = c.req.param("id");
-    const sessions = listSessions().filter((s) => s.jobId === jobId);
-    for (const s of sessions) await deleteSession(s.id);
-    return c.json({ deleted: sessions.length });
+    const sessions = listSessions().filter((s) => s.jobId === jobId && !s.archived);
+    for (const s of sessions) setArchived(s.id, true);
+    return c.json({ archived: sessions.length });
   });

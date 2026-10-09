@@ -11,6 +11,7 @@ process.env.CORTEX_DATA_DIR = CORTEX_DATA_DIR;
 process.env.CORTEX_VAULT_PASSWORD = CORTEX_VAULT_PASSWORD;
 process.env.CORTEX_PASSWORD_OVERRIDE = CORTEX_PASSWORD_OVERRIDE;
 process.env.CORTEX_PUBLIC_URL = CORTEX_PUBLIC_URL;
+process.env.CORTEX_SKIP_BOX_SETUP = "1";
 process.env.CORTEX_TRUST_PROXY = "1"; // every login-performing test spoofs its own X-Forwarded-For
 
 if (!process.env.CORTEX_TEST_INITIALIZED) {

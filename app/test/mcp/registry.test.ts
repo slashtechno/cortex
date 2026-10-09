@@ -1,7 +1,7 @@
 import { afterAll, afterEach, expect, spyOn, test } from "bun:test";
 import * as clientModule from "../../src/mcp/client.ts";
 import * as urlSafety from "../../src/mcp/urlSafety.ts";
-import { getMcpServer, loadAllMcpTools, removeMcpServer, upsertMcpServer, withMcpClient } from "../../src/mcp/registry.ts";
+import { getMcpServer, listAllServerTools, callServerTool, removeMcpServer, upsertMcpServer, withMcpClient } from "../../src/mcp/registry.ts";
 
 const ID = "registry_close_test";
 
@@ -29,11 +29,11 @@ afterAll(() => {
 });
 
 test("an edit that omits enabled keeps a disabled server disabled", async () => {
-  await upsertMcpServer(ID, { url: "https://mcp.example.com/mcp", enabled: false, defaultSafe: true });
+  await upsertMcpServer(ID, { url: "https://mcp.example.com/mcp", enabled: false, defaultPolicy: "auto" });
   await upsertMcpServer(ID, { url: "https://mcp.example.com/mcp", description: "edited" });
   const entry = await getMcpServer(ID);
   expect(entry?.enabled).toBe(false);
-  expect(entry?.defaultSafe).toBe(true);
+  expect(entry?.defaultPolicy).toBe("auto");
   expect(entry?.description).toBe("edited");
 });
 
@@ -50,14 +50,14 @@ test("withMcpClient closes the client when the callback succeeds and when it thr
   expect(closed).toBe(2);
 });
 
-test("loading tools leaves no client open, and each tool call opens and closes its own", async () => {
-  await upsertMcpServer(ID, { url: "https://mcp.example.com/mcp", defaultSafe: true });
-  const results = await loadAllMcpTools();
-  const loaded = results.find((r) => r.serverId === ID)!;
+test("listing tools leaves no client open, and each tool call opens and closes its own", async () => {
+  await upsertMcpServer(ID, { url: "https://mcp.example.com/mcp", defaultPolicy: "auto" });
+  const loaded = (await listAllServerTools()).find((r) => r.server.id === ID)!;
   expect(loaded.error).toBeUndefined();
+  expect(loaded.tools[0]!.name).toBe("ping");
   expect(opened).toBe(closed);
   const before = opened;
-  const out = await loaded.tools[0].execute({});
+  const out = await callServerTool(ID, "ping", {});
   expect(out).toEqual([{ type: "text", text: "pong" }]);
   expect(opened).toBe(before + 1);
   expect(closed).toBe(opened);

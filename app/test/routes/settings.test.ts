@@ -18,16 +18,15 @@ afterAll(async () => {
   ctx.stop();
 });
 
-test("PATCH /config writes and reads back the compaction and auto-continue settings", async () => {
+test("PATCH /config writes and reads back the compaction setting", async () => {
   const patched = await (
     await authedFetch("/api/config", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ agent: { auto_compact: false, auto_continue: "chat" } }),
+      body: JSON.stringify({ agent: { auto_compact: false } }),
     })
   ).json();
   expect(patched.agent.auto_compact).toBe(false);
-  expect(patched.agent.auto_continue).toBe("chat");
   expect((await (await authedFetch("/api/config")).json()).agent.auto_compact).toBe(false);
 });
 
