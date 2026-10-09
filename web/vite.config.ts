@@ -6,6 +6,16 @@ import { VitePWA } from "vite-plugin-pwa";
 
 export default defineConfig({
   plugins: [
+    // The manifest only exists in a build; asking the dev router for it would crash the dev server.
+    {
+      name: "dev-no-manifest",
+      configureServer(server) {
+        server.middlewares.use("/manifest.webmanifest", (_req, res) => {
+          res.statusCode = 404;
+          res.end();
+        });
+      },
+    },
     tailwindcss(),
     reactRouter(),
     tsconfigPaths(),
@@ -29,8 +39,8 @@ export default defineConfig({
         scope: "/",
         display: "standalone",
         orientation: "any",
-        background_color: "#150e09",
-        theme_color: "#150e09",
+        background_color: "#fafafa",
+        theme_color: "#fafafa",
         // icon-{192,512}.png, icon-512-maskable.png, apple-touch-icon.png,
         // and favicon-{16,32}.png/favicon.ico are all generated from
         // icon.svg / icon-maskable.svg — see `bun run generate-icons`.
@@ -54,5 +64,9 @@ export default defineConfig({
       },
     }),
   ],
-  server: { port: 5173 },
+  // Development talks to the running app (a trial instance, or `bun run` in app/); override with APP_URL.
+  server: {
+    port: 5173,
+    proxy: { "/api": { target: process.env.APP_URL ?? "http://127.0.0.1:8102", changeOrigin: false, ws: true } },
+  },
 });

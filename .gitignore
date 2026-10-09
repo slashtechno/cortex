@@ -27,3 +27,4 @@ Thumbs.db
 # Pi subagent scratch (transcripts/artifacts from an unrelated tool)
 .pi-subagents/
 data-next/
+web/.react-router/

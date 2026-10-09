@@ -1,0 +1,283 @@
+import { useState } from "react";
+import { Bot, Check, ChevronRight, Clock, FileText, Info, LoaderCircle, TriangleAlert, X } from "lucide-react";
+import type { ChatItem } from "@cortex/shared";
+import { cn } from "../../lib/cn.ts";
+import { fileUrl } from "../../lib/api.ts";
+import { Button } from "../ui/button.tsx";
+import { Callout } from "../Callout.tsx";
+import { Markdown } from "../Markdown.tsx";
+import { Pill } from "../Pill.tsx";
+import { ArtifactItem } from "./ArtifactItem.tsx";
+
+type Item<K extends ChatItem["kind"]> = Extract<ChatItem, { kind: K }>;
+
+const TOOL_DOT = {
+  running: "bg-running",
+  done: "bg-success",
+  error: "bg-destructive",
+  blocked: "bg-warning",
+  interrupted: "bg-muted-foreground",
+} as const;
+
+const TOOL_LABEL = { running: "Running", done: "Done", error: "Failed", blocked: "Waiting for approval", interrupted: "Interrupted" } as const;
+
+/** The command a call stands for, as one line. */
+export function summarizeArgs(name: string, args: unknown): string {
+  const a = (args ?? {}) as Record<string, unknown>;
+  if (name === "bash" && typeof a.command === "string") return a.command.split("\n")[0]!;
+  const first = Object.values(a).find((v) => typeof v === "string") as string | undefined;
+  return first?.split("\n")[0] ?? (Object.keys(a).length ? JSON.stringify(a) : "");
+}
+
+/** What goes in the mono block: the whole command for a shell call, the arguments for anything else. */
+export function describeCall(name: string, args: unknown): string {
+  const a = (args ?? {}) as Record<string, unknown>;
+  if (name === "bash" && typeof a.command === "string") return a.command;
+  return JSON.stringify(args ?? {}, null, 2);
+}
+
+// The near-black "stage" surface for anything a terminal would show.
+function Stage({ children, className }: { children: string; className?: string }) {
+  return (
+    <pre className={cn("max-h-72 overflow-auto rounded-lg bg-stage p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap break-words text-stage-foreground", className)}>
+      {children}
+    </pre>
+  );
+}
+
+function SecretPills({ names }: { names?: string[] }) {
+  if (!names?.length) return null;
+  return (
+    <span className="flex flex-wrap items-center gap-1">
+      {names.map((n) => (
+        <Pill key={n} className="font-mono" title="Secret passed to this command">
+          {n}
+        </Pill>
+      ))}
+    </span>
+  );
+}
+
+function UserItem({ item, sessionId }: { item: Item<"user">; sessionId: string }) {
+  if (item.source) {
+    const Icon = item.source === "system" ? Info : Clock;
+    return (
+      <div className="flex items-start justify-center gap-2 px-4 text-center text-xs text-muted-foreground">
+        <Icon className="mt-0.5 size-3.5 shrink-0" />
+        <span className="line-clamp-2 max-w-prose">
+          {item.source === "heartbeat" ? "Heartbeat: " : item.source === "scheduled" ? "Scheduled: " : ""}
+          {item.text}
+        </span>
+      </div>
+    );
+  }
+  return (
+    <div className="flex flex-col items-end gap-1.5">
+      {item.attachments && item.attachments.length > 0 && (
+        <div className="flex max-w-[85%] flex-wrap justify-end gap-1.5">
+          {item.attachments.map((a) =>
+            a.kind === "image" ? (
+              <a key={a.relPath} href={fileUrl(sessionId, "chat", a.relPath)} target="_blank" rel="noreferrer">
+                <img src={fileUrl(sessionId, "chat", a.relPath)} alt={a.filename} className="max-h-40 rounded-lg border object-cover" />
+              </a>
+            ) : (
+              <a
+                key={a.relPath}
+                href={fileUrl(sessionId, "chat", a.relPath, true)}
+                className="focus-ring inline-flex max-w-full items-center gap-1.5 rounded-lg border bg-card px-2 py-1 text-xs hover:bg-muted"
+              >
+                <FileText className="size-3.5 shrink-0 text-muted-foreground" />
+                <span className="truncate">{a.filename}</span>
+              </a>
+            )
+          )}
+        </div>
+      )}
+      {item.text && <div className="max-w-[85%] rounded-2xl rounded-br-md bg-secondary px-3.5 py-2 text-sm break-words whitespace-pre-wrap">{item.text}</div>}
+    </div>
+  );
+}
+
+function AssistantItem({ item }: { item: Item<"assistant"> }) {
+  return (
+    <div className="flex gap-3">
+      <Bot className="mt-1 size-4 shrink-0 text-muted-foreground" aria-hidden />
+      <Markdown className="min-w-0 flex-1 text-sm">{item.text}</Markdown>
+    </div>
+  );
+}
+
+function ReasoningItem({ item }: { item: Item<"reasoning"> }) {
+  return (
+    <details className="group text-sm text-muted-foreground" open={item.streaming && undefined}>
+      <summary className="focus-ring flex w-fit cursor-pointer list-none items-center gap-1.5 rounded text-xs select-none hover:text-foreground">
+        <ChevronRight className="size-3.5 transition-transform group-open:rotate-90" />
+        {item.streaming ? "Thinking…" : "Thought"}
+        {item.streaming && <LoaderCircle className="size-3 animate-spin" />}
+      </summary>
+      <div className="mt-1.5 ml-5 border-l pl-3 text-xs leading-relaxed whitespace-pre-wrap">{item.text}</div>
+    </details>
+  );
+}
+
+function ToolItem({ item }: { item: Item<"tool"> }) {
+  const [open, setOpen] = useState(false);
+  const summary = summarizeArgs(item.name, item.args);
+  const lastLine = item.status === "running" ? item.output?.trimEnd().split("\n").at(-1) : undefined;
+  return (
+    <div className="rounded-xl border bg-card text-sm">
+      <button
+        type="button"
+        onClick={() => setOpen(!open)}
+        aria-expanded={open}
+        className="focus-ring flex w-full min-w-0 items-center gap-2 rounded-xl px-3 py-2 text-left hover:bg-muted/50"
+      >
+        <ChevronRight className={cn("size-3.5 shrink-0 text-muted-foreground transition-transform", open && "rotate-90")} />
+        <span
+          role="img"
+          aria-label={TOOL_LABEL[item.status]}
+          title={TOOL_LABEL[item.status]}
+          className={cn("size-2 shrink-0 rounded-full", TOOL_DOT[item.status], item.status === "running" && "animate-ring-pulse")}
+        />
+        <span className="shrink-0 font-medium">{item.name}</span>
+        <span className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground">{summary}</span>
+        {item.durationMs !== undefined && <span className="hidden shrink-0 text-xs text-muted-foreground sm:inline">{formatDuration(item.durationMs)}</span>}
+      </button>
+      {(item.secrets?.length || lastLine) && !open && (
+        <div className="flex flex-wrap items-center gap-2 px-3 pb-2 pl-9">
+          <SecretPills names={item.secrets} />
+          {lastLine && <span className="min-w-0 truncate font-mono text-xs text-muted-foreground">{lastLine}</span>}
+        </div>
+      )}
+      {open && (
+        <div className="grid gap-2 border-t p-3">
+          <SecretPills names={item.secrets} />
+          <Stage>{describeCall(item.name, item.args)}</Stage>
+          {item.output ? <Stage>{item.output}</Stage> : <p className="text-xs text-muted-foreground">{item.status === "running" ? "No output yet." : "No output."}</p>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function formatDuration(ms: number): string {
+  return ms < 1000 ? `${ms} ms` : ms < 60_000 ? `${(ms / 1000).toFixed(1)} s` : `${Math.round(ms / 60_000)} min`;
+}
+
+function ApprovalItem({
+  item,
+  busy,
+  onDecide,
+}: {
+  item: Item<"approval">;
+  busy: boolean;
+  onDecide: (approvalId: string, answer: "approve" | "reject") => void;
+}) {
+  const takeover = item.tool === "browser_request_takeover";
+  const call = describeCall(item.tool, item.args);
+  if (item.state !== "pending") {
+    const approved = item.state === "approved";
+    return (
+      <div className="flex items-center gap-2 px-1 text-xs text-muted-foreground">
+        {approved ? <Check className="size-3.5 text-success" /> : <X className="size-3.5 text-destructive" />}
+        <span className="min-w-0 truncate">
+          {approved ? "Approved" : "Declined"}: <span className="font-mono">{summarizeArgs(item.tool, item.args) || item.tool}</span>
+        </span>
+      </div>
+    );
+  }
+  return (
+    <Callout
+      tone="warn"
+      title={takeover ? "The agent needs you in the browser" : "Approval needed"}
+      actions={
+        <>
+          <Button size="sm" disabled={busy} onClick={() => onDecide(item.approvalId, "approve")}>
+            {takeover ? "I'm done" : "Approve"}
+          </Button>
+          <Button size="sm" variant="outline" disabled={busy} onClick={() => onDecide(item.approvalId, "reject")}>
+            Decline
+          </Button>
+        </>
+      }
+    >
+      <p className="text-muted-foreground">{item.reason}</p>
+      {!takeover && <Stage className="mt-2 max-h-48">{call}</Stage>}
+      <SecretPills names={item.secrets} />
+    </Callout>
+  );
+}
+
+function SummaryItem({ item }: { item: Item<"summary"> }) {
+  return (
+    <details className="group rounded-xl border border-dashed px-3 py-2 text-sm text-muted-foreground">
+      <summary className="focus-ring flex cursor-pointer list-none items-center gap-1.5 rounded text-xs select-none hover:text-foreground">
+        <ChevronRight className="size-3.5 transition-transform group-open:rotate-90" />
+        Earlier messages were summarized
+      </summary>
+      <div className="mt-2 text-xs leading-relaxed whitespace-pre-wrap">{item.text}</div>
+    </details>
+  );
+}
+
+export function Transcript({
+  sessionId,
+  items,
+  deciding,
+  onDecide,
+  onResume,
+}: {
+  sessionId: string;
+  items: ChatItem[];
+  deciding: boolean;
+  onDecide: (approvalId: string, answer: "approve" | "reject") => void;
+  onResume: () => void;
+}) {
+  return (
+    <div className="mx-auto grid w-full max-w-3xl grid-cols-[minmax(0,1fr)] gap-4 px-4 py-6">
+      {items.map((item, i) => {
+        switch (item.kind) {
+          case "user":
+            return <UserItem key={item.id} item={item} sessionId={sessionId} />;
+          case "assistant":
+            return <AssistantItem key={item.id} item={item} />;
+          case "reasoning":
+            return <ReasoningItem key={item.id} item={item} />;
+          case "tool":
+            return <ToolItem key={item.id} item={item} />;
+          case "approval":
+            return <ApprovalItem key={item.id} item={item} busy={deciding} onDecide={onDecide} />;
+          case "artifact":
+            return <ArtifactItem key={item.id} sessionId={sessionId} artifact={item.artifact} title={item.title} content={item.content} path={item.path} />;
+          case "note":
+            return (
+              <p key={item.id} className={cn("flex items-center justify-center gap-1.5 text-xs", item.tone === "warn" ? "text-warning" : "text-muted-foreground")}>
+                {item.tone === "warn" ? <TriangleAlert className="size-3.5" /> : <Info className="size-3.5" />}
+                {item.text}
+              </p>
+            );
+          case "error":
+            return (
+              <Callout
+                key={item.id}
+                tone="error"
+                title="The run stopped with an error"
+                actions={
+                  i === items.length - 1 ? (
+                    <Button size="sm" variant="outline" onClick={onResume}>
+                      Resume
+                    </Button>
+                  ) : undefined
+                }
+              >
+                {item.message}
+              </Callout>
+            );
+          case "summary":
+            return <SummaryItem key={item.id} item={item} />;
+        }
+      })}
+    </div>
+  );
+}
+
