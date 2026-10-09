@@ -1,106 +1,80 @@
 # Extending Cortex
 
-A skill adds tools at runtime. The agent proposes one with `propose_skill`, a human approves it on `/skills`, and its tools are available on the next message.
+Core stays small. The agent grows its own capability as skills and memory (files in the workspace), reaches outside services through connections, and you add a built-in tool or a runtime adapter only when a file cannot do the job.
 
-| Piece | Where | Notes |
-|---|---|---|
-| Proposed skills | `data/skills-proposed/<name>/` | Awaiting review. Nothing in here runs. |
-| Approved skills | `data/skills/<name>/` | Hash-checked on every load. |
-| Built-in examples | `app/builtin-skills/deliver_email_to_self/`, `app/builtin-skills/ics_calendar/` | Staged as pending proposals at first boot. A human still approves each. |
-| Code | `app/src/skills/` | Propose, approve, load, `getSecret`. |
+| To add | Do this |
+|---|---|
+| A repeatable procedure | [A skill](#skills) |
+| An outside service | [A connection](#connections) |
+| A tool that must run in `app` | [A built-in tool](#built-in-tools) |
+| A different agent runtime | [A runtime adapter](#runtime-adapters) |
 
-## Layout
+## Skills
 
-A skill is a directory. Name: letters, digits, `_` and `-`, starting with a letter or digit, at most 64 characters.
+A skill is a folder in the workspace: `/workspace/skills/<name>/SKILL.md` plus any scripts. The agent reads the `SKILL.md` of a skill that matches its task and runs the scripts with `bash`. It writes new skills itself with the file tools; there is no proposal or approval step. You can edit them in Settings → Memory and skills, or in the box (`/workspace/skills`). Settings → Skills lists them read-only (name and description).
 
-| File | Required | Purpose |
-|---|---|---|
-| `index.ts` | yes | Exports `TOOLS`, and `REQUIRES` if the skill needs secrets or declares hosts. |
-| `SKILL.md` | no | Usage notes the agent reads on demand. |
-| other `.ts` files | no | Imported from `index.ts`. Split a large skill the way `deliver_email_to_self` does (`imap.ts`, `render.ts`, `message.ts`). |
-
-`propose_skill` takes the whole file set as `{ "relative/path": "content" }` and must include `index.ts`. Proposing an existing name replaces every file and sends the skill back for approval, so call `read_skill_files` first and resend the files you want to keep.
-
-## Tools
-
-```ts
-import { z } from "zod";
-
-export const TOOLS = [
-  {
-    name: "greet",
-    description: "Greet someone. Args: name (string).",
-    inputSchema: z.object({ name: z.string() }),
-    trust: "sandboxed",
-    execute: async ({ name }: { name: string }) => `Hello, ${name}!`,
-  },
-];
-```
-
-All five fields are required. `inputSchema` is a zod schema. Approval fails if it cannot be converted to JSON Schema.
-
-`trust` is explicit on every tool:
-
-| Value | Meaning | Checked |
-|---|---|---|
-| `"sandboxed"` | Effects stay inside this session's sandbox or app-local storage; nothing leaves the machine. | Never gated. |
-| `"egress"` | Crosses the network boundary with a real-world effect: sends an email, posts data, writes to a remote service. | Classified on destination and payload before every call. A flagged call pauses for human approval. |
-
-Reading from a URL changes nothing, so fetching weather or a calendar feed is `"sandboxed"`. Delivering an email is `"egress"` even when the destination is the user's own inbox, unless the recipient is fixed in code and never a model argument (`deliver_email_to_self` does this and is `"sandboxed"`).
-
-Tool results become durable events. Return data, never secret values.
-
-## Secrets
-
-Declare secrets in `REQUIRES` and read them at call time, never at module load. Skills run inside the `app` process, so the import path is relative to the repo root: `data/skills/<name>/index.ts` reaches `app/src` through `../../../`. A copy kept anywhere else will not resolve it. For the same reason `CORTEX_DATA_DIR` must sit directly under the repo root.
-
-```ts
-import { getSecret } from "../../../app/src/skills/getSecret.ts";
-
-export const REQUIRES = {
-  secrets: ["MY_API_KEY", "MY_REGION"],  // every secret the skill reads
-  hosts: ["api.example.com"],            // the author's claim, shown on the review card
-};
-
-async function call() {
-  const key = await getSecret("MY_API_KEY"); // throws if unset
-  const region = await getSecret("MY_REGION", { optional: true }); // undefined if unset
-}
-```
-
-- A name must be declared to be read. An undeclared name is denied even if it exists in the vault.
-- A name cannot start with `mcp_oauth_state:` or `exec_env:`. `REQUIRES.optionalSecrets` and `getOptionalSecret()` no longer exist; approval rejects a skill that declares the old list.
-- `getSecret()` is not callable by the model.
-- Every successful read adds a `secret.used` event, shown on the Vault page under that key.
-- Do not keep a secret in a variable that outlives the call, write it to a file, or return it. Stored events are scrubbed of vault values as a backstop, not as a design.
-
-`REQUIRES.hosts` is not enforced. Approval records the declared hosts, and the review card shows them next to the secrets.
-
-For fetching URLs, `safeFetch` in `../../../app/src/net/safeFetch.ts` checks every hop against the private-network blocklist. `ics_calendar` uses it.
-
-## `SKILL.md`
-
-Add one only when the tool descriptions do not tell the agent enough: when to use the skill, setup steps, nuances.
-
-When a skill has a `SKILL.md`, loading appends a pointer to `read_skill_notes` onto each tool description, so the file is read on demand and never added to the system prompt. The human reviewer also sees it on `/skills`.
+`SKILL.md` starts with front matter, then plain instructions:
 
 ```markdown
-# My skill
+---
+name: ics_calendar
+description: Upcoming events from an ICS calendar feed.
+---
 
-Use this when [trigger]. Explain what the tool descriptions do not.
+# ICS Calendar
+Run `echo '{"daysAhead": 7}' | bun /workspace/skills/ics_calendar/run.ts` with bash.
+Call bash with `secrets: ["CALENDAR_ICS_URL"]` when that secret is set.
 ```
 
-## Lifecycle
+A script is an ordinary program (Bun, Python through `uv`, shell). It reads input from stdin or arguments and secrets from environment variables, and prints its result. The built-in skills in `app/builtin-skills/` (`deliver_email_to_self`, `ics_calendar`) are the worked examples; they are copied into `/workspace/skills/` on first boot and are yours to change afterwards.
 
-1. Propose: the agent writes files to `data/skills-proposed/<name>/`. The agent can only propose, never install.
-2. Review: `/skills` shows every file, and the declared secrets and hosts. Nothing in the review is enforced; the declared hosts are shown, not checked.
-3. Approve: the tree is re-hashed, the module is imported and validated, the secrets and hosts are recorded, and the tree moves to `data/skills/<name>/`. Reject deletes the proposal.
-4. Load: every load re-hashes the directory and compares it to the recorded hash. A mismatch, including a hand edit after approval, refuses to load the skill. `/skills` flags it, and the repair action re-approves the files on disk.
-5. Change: deactivate, edit, and reactivate approved skills from `/skills`. Edits are validated before they replace the live files, and reactivation re-checks the hash. Delete needs the skill deactivated first.
+### Secrets
 
+A command asks for a vault secret by name:
 
-## Skills and MCP servers
+```json
+{ "command": "bun /workspace/skills/deliver_email_to_self/run.ts < msg.json", "secrets": ["IMAP_USER", "IMAP_PASS"] }
+```
 
-A skill is local TypeScript reviewed and hash-pinned by a human. An MCP server is a remote connector configured on the `/mcp` page (`app/src/mcp/`), authenticated with OAuth or a static header held in the vault. Its tools are converted to `ToolDef`s with per-server trust.
+`app` passes exactly those names, as environment variables of that one command, and only if the secret's switch on the Vault page is on ("Commands can use this", off by default). A secret that is unknown or switched off makes the call fail with a message saying so. In strict mode the approval card lists the names. Each use is recorded. A script must not print or store a secret: output is kept as printed, there is no scrubber. Use narrow tokens.
 
-Do not wrap an MCP server in a skill. It duplicates the registry, gives every tool one fixed trust value, and gives the review flow a mixed local and third-party case it does not check for.
+### Memory
+
+Memory is markdown in `/workspace/memory/`. The system prompt names the folder; the agent reads what is relevant at the start of a task and saves durable facts there.
+
+## Connections
+
+A connection is an MCP server (Connections page): URL, header secrets or OAuth, and a policy per tool. The agent sees two tools, `connection_search` and `connection_call`, however many services are connected. Policy per tool is `auto`, `ask` or `deny`; unset, a tool the server declares read-only is `auto` and anything else is `ask`. Tokens stay in `app`.
+
+## Built-in tools
+
+Write a `ToolSpec` (`app/src/runtime/toolSpec.ts`) and add it to `builtinTools()` in `app/src/runtime/index.ts`:
+
+```ts
+const schema = z.object({ query: z.string() });
+
+export const searchChatsTool: ToolSpec<typeof schema> = {
+  name: "search_chats",
+  description: "Full-text search across every chat's history.",
+  schema,
+  replay: "safe",   // a call interrupted by a restart may run again
+  gate: (args, { sessionId }) => null,   // or { kind: "shell" | "connection-write" | "connection-read" | "human", summary, args }
+  run: async (args, ctx) => ({ text: "..." }),
+};
+```
+
+- `run` gets `ctx` (`sessionId`, `callId`, `signal`, `cwd`, `box`, `secrets`, `output`). Throwing gives the model an error result. `details.artifact` puts a card in the chat. `terminate: true` ends the run.
+- `gate` returns what the approval policy sees, or null. Anything that changes the world on the user's behalf should return `connection-write`; `human` always asks.
+- Keep descriptions short; every tool's schema is sent on every request.
+- Add a test under `app/test/` using the fake runtime and box (`app/test/helpers/fakeRuntime.ts`).
+
+## Runtime adapters
+
+`app/src/runtime/port.ts` is the contract. To add one (for example plain Pi or eve):
+
+1. Create `app/src/runtime/<name>/` and implement `AgentRuntime` there. Only that folder may import the runtime's packages (`app/test/runtime/boundaries.test.ts` checks it). Convert `ToolSpec`s with the same rules as `piDurable/tools.ts` (gate inside execution; `report_blocked` terminates).
+2. Derive `ChatView` from your store. Status comes from run state, a pending approval, and whether the run ended unanswered.
+3. Point `app/test/runtime/helpers.ts` at your factory and run `bun test app/test/runtime/` from the repo root. The contract cases (idempotent submit, steer, reject when busy, stop, approvals across a restart, equal live and reloaded views, a killed process finishing on restart) must pass unchanged. Fix the adapter, not the test.
+4. Record the runtime on the session (`sessions.runtime`) so existing chats keep using theirs; `app/src/runtime/index.ts` is the only place that picks one.
+
+A new runtime also needs its own store. The plan's fallbacks (Pi with a Cortex-owned log, a slimmer Cortex loop) are in `claude-plans/next-design.md`.

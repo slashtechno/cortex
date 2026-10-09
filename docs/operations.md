@@ -4,10 +4,13 @@
 |---|---|
 | Look up a config option, env var or route | [reference.md](./reference.md) |
 | Log in, reset the password, turn on two-factor | [Login](#login) |
+| Use Ollama and set up the decision model | [Ollama](#ollama-and-the-decision-model) |
 | Change a timeout or retry count | [Timeouts and retries](#timeouts-and-retries) |
 | Connect GitHub | [GitHub access](#github-access-mcp) |
 | Change `.env`, rebuild, update | [Apply changes](#apply-changes) |
+| Try a new version beside the live one | [Side-by-side trial](#side-by-side-trial) |
 | Back up and restore | [Back up and restore](#back-up-and-restore) |
+| Upgrade from the previous design | [Upgrading from the previous design](#upgrading-from-the-previous-design) |
 
 First run is in [README.md](../README.md). How the services fit together is in [architecture.md](./architecture.md).
 
@@ -17,7 +20,7 @@ Config options and environment variables are listed, with defaults, in [referenc
 
 `config.toml` at the repo root holds the defaults. `data/config.toml` holds runtime overrides and is merged over it one level deep, per section. Settings writes to the override file. Config changes apply immediately without a restart. Editing `.env` needs a restart ([below](#apply-changes)).
 
-Real browser mode attaches to a Chromium-based browser on the host over its remote-debugging port. Fully quit the browser, then relaunch it with `--remote-debugging-port=9222` (macOS: `open -a "Google Chrome" --args --remote-debugging-port=9222`; Linux: `google-chrome --remote-debugging-port=9222`; Windows: append the flag to the shortcut's Target). Firefox and Safari are not supported. Then turn on "real browser" in the chat's Automation controls.
+Real browser mode attaches to a Chromium-based browser on the host over its remote-debugging port. Fully quit the browser, then relaunch it with `--remote-debugging-port=9222` (macOS: `open -a "Google Chrome" --args --remote-debugging-port=9222`; Linux: `google-chrome --remote-debugging-port=9222`; Windows: append the flag to the shortcut's Target). Firefox and Safari are not supported. Then turn on "real browser" in the chat's controls. Calls through the real browser ask like a connection write.
 
 Some sections have no shipped default and appear only in `data/config.toml`: `[identity]`, `[real_browser].cdp_host` and `[mcp_servers.*]`.
 
@@ -33,84 +36,98 @@ The LLM API key is not configured here. Add it on the Vault page as `LLM_API_KEY
 - Set `CORTEX_COOKIE_SECURE=1` once `app` is served over HTTPS. It is off by default so plain-HTTP LAN access works.
 - Set `CORTEX_TRUST_PROXY=1` only behind a reverse proxy that sets `X-Forwarded-For`. `Dockerfile.app` sets it, since `web` always sits in front. Without a trusted proxy, a client could spoof the header and avoid the login rate limit.
 
-## Vault password
+## Vault password and the box token
 
 The vault password derives the encryption key, so it cannot be rotated once secrets exist. Changing it orphans every stored secret.
 
 If `CORTEX_VAULT_PASSWORD` is unset, `app` generates one into `data/.secrets.json`. Setting an explicit value after the vault already holds secrets under the generated one counts as changing it.
 
-`EXEC_TOKEN` is generated the same way. It is the bearer token between `app` and each sandbox container.
+`EXEC_TOKEN` is generated the same way. It is the bearer token between `app` and the box. `app` also writes it to `data/box/token` on every boot; the box container mounts that folder read-only (`EXEC_TOKEN_FILE=/run/box/token`) and waits for the file, so the two always agree and no `.env` entry is needed.
+
+## Ollama and the decision model
+
+Local chat models: add a provider in Settings with kind `ollama-native` and the base URL ending in `/api` (for example `http://host.docker.internal:11434/api`). Cortex talks to Ollama's OpenAI-compatible `/v1` path, which ignores per-request `num_ctx`. Set the context length on the server instead, for example `OLLAMA_CONTEXT_LENGTH=32768`, and `context_length` on the provider so Cortex knows the window.
+
+Auto mode needs a decision model on an Ollama server (version 0.35 or later):
+
+```bash
+ollama pull tev1          # about 4.5 GB; reads about 2k tokens
+```
+
+`[review].url` and `[review].model` select it (also Settings → Models → Approvals). Under compose, `app` reaches the host's Ollama at `http://host.docker.internal:11434` unless `CORTEX_REVIEW_URL` says otherwise; `docker compose --profile ollama up` starts an `ollama` service at `http://ollama:11434`. `laya` (512-token window) needs Ollama 0.40 or later and a smaller `[review].max_chars`. With no reachable decision model, auto mode asks for every call.
 
 ## Timeouts and retries
 
-- `[model].timeout_s` is an idle timeout. A model call fails when the provider sends no data for that long. A call that keeps streaming is never cut off, however long it runs.
-- `[classifier].timeout_s` bounds the whole call to the classifier model, which also writes session titles and judges auto-continue. A classifier failure denies the egress call it was checking. A model that has to load first needs a longer timeout than a hosted one. Set `provider` or `name` to `""` to use `[model]` for these calls.
-- A model call that fails with a transient error, including a dropped connection, is retried up to 6 times. A throwing tool call is retried up to 3 times. A cut-off, invalid or empty turn is retried up to 2 times. A run that makes 100 tool-using turns without a new message or approval from you stops with an error. These limits are fixed in code.
-- A scheduled job whose run fails with a retryable error, such as a stalled stream or a network failure after the model retries ran out, is retried 5, 15, then 30 minutes later, and again every 30 minutes while it keeps failing. A task that fails 10 runs in a row is deactivated.
-- A scheduler or heartbeat tick that arrives long after it was due, as when the machine slept, reconciles runs left in `RUNNING`.
-- Finished sessions older than `[sessions].retention_days` are deleted when `app` boots. A long-running instance does not prune until its next restart.
-
-The mechanism is in [architecture.md](./architecture.md).
+- `[model].timeout_s` is an idle timeout. A model call fails when the provider sends no data for that long. A call that keeps streaming is never cut off.
+- `[agent].max_model_retries` (default 3) is how many times a failed model request is retried before the run fails.
+- `[review].timeout_s` bounds a decision-model call. A failure asks the user.
+- A scheduled job whose run fails with a retryable error is retried 5, 15, then 30 minutes later, and again every 30 minutes while it keeps failing. A task that fails 10 runs in a row is deactivated and you are notified.
+- A run left unfinished by a restart, a crash or a sleeping machine continues on its own when `app` starts again.
 
 ## Settings pages
 
 | Section | What it controls |
 |---|---|
-| Providers | Model endpoints and which vault secret holds each key |
-| Default model | The provider and model every new session starts with. A session can override it, and a scheduled job can pin its own. |
-| Classifier | The small model for egress checks, auto-continue and titles |
-| Compaction, Auto-continue | What happens when history fills the context window, and whether an unfinished-looking stop continues |
-| Runtime | Session length, retention, model timeout, retry counts and the scheduler interval |
-| Identity | The user's name and timezone, shown to the agent. Unset omits it from the prompt. |
-| Memory | A list of short entries, each with an id (`memory.json`), all shown to the agent every turn. It changes them with `update_memory` (add, edit or remove an entry), up to 3,000 characters of entries. The Settings page edits entries without that limit |
-| System prompt | Read-only view of what each run sends as the system message, with a token estimate |
-| Sandbox | The hosts a session's shell may reach, and recently denied destinations |
-| Password, Two-factor authentication | Login |
+| Models | Providers, the default model and reasoning effort, the default approval mode and the decision model |
+| Agent | Identity, compaction, notifications and the read-only system prompt |
+| Memory and skills | The files in `/workspace/memory` and `/workspace/skills`, and a read-only list of skills |
+| Security | Password and two-factor authentication |
 
 Other pages:
 
-- **Vault**: stored secrets. Only key names are shown. Each key lists which skills read it and when.
-- **Vault → Exec env vars**: forwarded into every `workspace_exec` and `spawn_process` shell, readable by that shell. Use only low-value credentials.
-- **Skills**: review, approve and reject proposals. Deactivate, edit, reactivate and delete approved ones.
-- **Schedule**: review, approve and reject proposed cron jobs. Deactivate, delete and run approved ones on demand.
-- **MCP**: remote tool servers and their OAuth or header credentials.
+- **Vault**: stored secrets. Only key names are shown. Each key has a switch for whether commands may ask for it by name (off by default), its last use, and the chats that used it.
+- **Connections**: remote tool servers (MCP), their OAuth or header credentials, and the auto, ask or deny setting of each tool.
+- **Schedule**: review, approve and reject proposed cron jobs; set a job's mode and project; deactivate, delete and run approved ones.
 
 ## GitHub access (MCP)
 
-GitHub is a built-in server on the MCP page. Choose "connect via device code", enter the code at github.com, and the token is stored in the vault under `mcp_oauth_state:github`. The server URL ends in `/readonly`, which limits it to read tools.
+GitHub is a built-in server on the Connections page. Choose "connect via device code", enter the code at github.com, and the token is stored in the vault under `mcp_oauth_state:github`. The server URL ends in `/readonly`, which limits it to read tools.
 
 The device flow uses the public client id in `[github].oauth_client_id`, or `CORTEX_GITHUB_OAUTH_CLIENT_ID`. It points at a GitHub App, and GitHub Apps ignore the OAuth scope. Access is whatever the App's repository permissions grant on github.com (Developer settings → GitHub Apps → Permissions & events). If the consent screen lists write access, set those permissions to read-only there, then reconnect.
+
+For `git` and `gh` inside the box, store a narrow token in the Vault as `GITHUB_TOKEN`, switch on "Commands can use this", and the agent names it in `bash` (`secrets: ["GITHUB_TOKEN"]`).
 
 ## Apply changes
 
 | Change | Command |
 |---|---|
-| `.env` value (except `EXEC_TOKEN`) | `docker compose restart app` |
-| `EXEC_TOKEN` | `docker compose up -d --force-recreate app` |
+| `.env` value | `docker compose restart app` |
 | Code change | `docker compose build && docker compose up -d` |
 | New base images | `docker compose pull && docker compose build && docker compose up -d` |
 | Rebuild without layer cache | `docker compose build --no-cache && docker compose up -d` |
 
-`EXEC_TOKEN` is substituted into `docker-compose.yml` when the container is created, so it needs a recreate. `app` forwards it into each new sandbox container.
+`app`, `box` and `web` rebuild independently. The box keeps the workspace volume across rebuilds; its running shell commands end when it restarts.
 
-`app` and `web` rebuild independently. Sandbox containers use the image from `Dockerfile.exec`. `app` builds it on first use, or run `docker compose --profile image-only build exec` to build it ahead.
+## Side-by-side trial
+
+A second copy runs beside the live one with its own project name, data folder, workspace volume and port. Copy `data/` and, for realism, the workspace volume, then start it:
+
+```bash
+export COMPOSE_PROJECT_NAME=cortex-next WORKSPACE_VOLUME=cortex_next_workspace DATA_DIR=./data-next WEB_PORT=8792
+mkdir data-next && cp data/{cortex.db,vault.json.enc,config.toml,auth.json,memory.json} data/.secrets.json data-next/
+docker volume create cortex_next_workspace
+docker run --rm -v cortex_ts_workspace:/from:ro -v cortex_next_workspace:/to alpine cp -a /from/. /to/
+docker compose up --build
+```
+
+The first boot of the copy runs the [migration](#upgrading-from-the-previous-design) against the copy only. The live instance, its data and its volume are not touched. `data-next/` is gitignored.
 
 ## Back up and restore
 
-State is in `./data` (a bind mount) and the `cortex_ts_workspace` Docker volume. The volume holds one workspace folder per chat (`sessions/<id>`), one per scheduled job (`sessions/job-<id>`), and the `shared` folder every chat sees. It is mounted at `data/workspace` inside `app`.
+State is in `./data` (a bind mount) and the workspace Docker volume (`cortex_ts_workspace` by default; `WORKSPACE_VOLUME` renames it). The volume holds `memory/`, `skills/`, `chats/`, `projects/` and `archive/`. `app` does not mount it.
 
 | Path in `data/` | Contents |
 |---|---|
 | `auth.json` | Password hash, TOTP secret, recovery code hashes |
-| `cortex.db` | Sessions, events, jobs, skill metadata, login sessions |
+| `cortex.db` | Sessions index, jobs, projects, secret switches and uses, login sessions |
+| `runs.db` | The run store: every conversation, tool call, approval and compaction |
 | `config.toml` | Runtime config overrides |
-| `memory.json` | Memory entries. A `memory.md` from an earlier version is converted to one entry per line on first read and kept as `memory.md.migrated` |
 | `vault.json.enc` | Encrypted secrets |
-| `.secrets.json` | Generated vault password and `EXEC_TOKEN`. Losing it while `vault.json.enc` survives orphans every secret. |
-| `skills/`, `skills-proposed/` | Approved and pending skill source |
-| `session-data/` | Per-session uploads and agent-written files |
+| `.secrets.json` | Generated vault password and `EXEC_TOKEN`. Losing it while `vault.json.enc` survives orphans every secret |
+| `box/token` | Copy of `EXEC_TOKEN` for the box, rewritten at every boot |
+| `legacy-migrated.json` | Marker that the previous design's data was moved |
 
-Back up with `app` stopped so the database is not mid-write:
+Back up with `app` stopped so the databases are not mid-write:
 
 ```bash
 docker compose stop
@@ -132,3 +149,21 @@ docker compose up -d
 ```
 
 The vault password must match the one used when the backup was made. When it is generated, it travels inside `data/.secrets.json`. When it is set in `.env`, keep that value with the backup.
+
+Chats are archived, never deleted (the run record is append-only), so `runs.db` only grows.
+
+## Upgrading from the previous design
+
+The previous design kept every step in an `events` table, ran a sandbox container per chat and kept skills as approved TypeScript. The first boot of the new version, once the box answers, does this once (`app/src/migrate/legacy.ts`); the repo is tagged `pre-next-design` at the old code:
+
+1. Backs up `cortex.db` to `data/cortex.db.pre-next-design.bak`.
+2. Exports every old chat to a markdown file in `/workspace/archive/chats/` and checks the count before removing anything. Old per-chat files from `data/session-data/` go to `/workspace/archive/files/<id>/`.
+3. Moves the old per-chat workspaces (`sessions/<id>`) to `/workspace/archive/workspaces/<id>`, and the global `shared/` folder into a project called "Shared files".
+4. Converts `memory.json` to `/workspace/memory/memory.md` (the file is kept as `memory.json.migrated`).
+5. Copies the built-in skills into `/workspace/skills/` (`SKILL.md` plus a `run.ts` script). Your own skills are copied with a generated `SKILL.md` and the original TypeScript in `legacy/`; that code called helpers that no longer exist, so rewrite what you need.
+6. Turns each exec env var (`exec_env:NAME` in the vault) into a vault secret `NAME` with its shell switch on.
+7. Removes the old chats from the index, drops the `events`, `events_fts`, `skills` and `processes` tables, and writes `data/legacy-migrated.json`.
+
+Old chats are not resumable; they start fresh in the new design and the archive is how you read the old ones. If the box is not reachable the migration is skipped and runs on the next start.
+
+To start over, stop the stack, delete `data/runs.db` and the workspace volume, and remove the `sessions` rows in `cortex.db` (or restore `cortex.db.pre-next-design.bak` and delete `data/legacy-migrated.json` to run the migration again).

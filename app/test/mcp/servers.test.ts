@@ -46,3 +46,12 @@ test("resolveHeaders throws instead of silently dropping a colliding secret", as
   await setVaultSecret("MCP_TEST_B", "value-b");
   await expect(resolveHeaders(["MCP_TEST_A", "MCP_TEST_B"])).rejects.toThrow(/both resolve to the "Authorization" header/);
 });
+
+test("a service default can be set and cleared", async () => {
+  const { upsertMcpServer, removeMcpServer, getMcpServer } = await import("../../src/mcp/registry.ts");
+  await upsertMcpServer("policy_clear", { url: "https://mcp.example.com/mcp", defaultPolicy: "deny" });
+  expect((await getMcpServer("policy_clear"))?.defaultPolicy).toBe("deny");
+  await upsertMcpServer("policy_clear", { url: "https://mcp.example.com/mcp", defaultPolicy: null });
+  expect((await getMcpServer("policy_clear"))?.defaultPolicy).toBeUndefined();
+  await removeMcpServer("policy_clear");
+});

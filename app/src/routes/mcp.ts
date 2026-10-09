@@ -37,7 +37,7 @@ const upsertServerSchema = z.object({
   secretHeaders: z.record(z.string(), z.string()).optional(),
   authMode: z.enum(["headers", "oauth", "github-device"]).optional(),
   enabled: z.boolean().optional(),
-  defaultPolicy: z.enum(["auto", "ask", "deny"]).optional(),
+  defaultPolicy: z.enum(["auto", "ask", "deny"]).nullable().optional(),
 });
 
 const urlError = (err: unknown) => (err instanceof UnsafeMcpUrlError ? err.message : "url must be a valid URL");
