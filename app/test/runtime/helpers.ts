@@ -14,7 +14,8 @@ import { createPiDurableRuntime } from "../../src/runtime/piDurable/adapter.ts";
 import { openBunSqliteStorage } from "../../src/runtime/piDurable/bunSqlite.ts";
 
 process.env.EXEC_TOKEN = "t";
-const daemon = (await import("../../../exec/src/index.ts")).default;
+const { default: daemon, setToken } = await import("../../../exec/src/index.ts");
+setToken(() => "t");
 
 export { fauxAssistantMessage, fauxToolCall };
 export const say = (text: string) => fauxAssistantMessage(text);

@@ -15,6 +15,13 @@ if (!process.env.EXEC_TOKEN && tokenFile) {
   }
 }
 
+if (!process.env.EXEC_TOKEN) {
+  throw new Error(
+    "EXEC_TOKEN not set; refusing to start unauthenticated. This service accepts arbitrary shell commands; " +
+      "every caller must present it as `Authorization: Bearer <EXEC_TOKEN>`."
+  );
+}
+
 const { default: app } = await import("./index.ts");
 
 const port = Number(process.env.PORT ?? 8104);

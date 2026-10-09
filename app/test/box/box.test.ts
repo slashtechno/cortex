@@ -5,7 +5,8 @@ import { join } from "node:path";
 
 // Runs the real box daemon in this process against a scratch directory: the same code the box container runs.
 process.env.EXEC_TOKEN = "t";
-const daemon = (await import("../../../exec/src/index.ts")).default;
+const { default: daemon, setToken } = await import("../../../exec/src/index.ts");
+setToken(() => "t");
 const { HttpBox } = await import("../../src/box/http.ts");
 const { BoxError } = await import("../../src/box/port.ts");
 

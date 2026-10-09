@@ -28,7 +28,8 @@ test.skipIf(!available)(`${MODEL} with a 32k window clones, reads and writes in 
   execFileSync("git", ["-C", repo, "add", "."]);
   execFileSync("git", ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "words"]);
 
-  const daemon = (await import("../../../exec/src/index.ts")).default;
+  const { default: daemon, setToken } = await import("../../../exec/src/index.ts");
+setToken(() => "t");
   const server = Bun.serve({ port: 0, fetch: daemon.fetch, idleTimeout: 0 });
   const models = createModels();
   models.setProvider(

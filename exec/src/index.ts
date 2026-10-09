@@ -10,21 +10,19 @@ import { getOrCreateTerminal, attach, detach, closeTerminal, resize, write, hasT
 // The only service `app` talks to in this container: submit a command, get output back (streamed).
 // EXEC_TOKEN keeps anything other than `app` on the docker network from running commands here; it
 // guards no data. /run and /spawn's `env` is forwarded per call and never stored in this process.
-const EXEC_TOKEN = process.env.EXEC_TOKEN;
-if (!EXEC_TOKEN) {
-  throw new Error(
-    "EXEC_TOKEN not set — refusing to start unauthenticated. This service accepts arbitrary shell " +
-      "commands; every caller must present it as `Authorization: Bearer <EXEC_TOKEN>`."
-  );
+// Read per request, so a test can set its own; with no token every request is refused.
+let currentToken: () => string | undefined = () => process.env.EXEC_TOKEN;
+export function setToken(read: () => string | undefined): void {
+  currentToken = read;
 }
 
-const EXEC_TOKEN_BUF = Buffer.from(`Bearer ${EXEC_TOKEN}`);
-
 function isAuthorized(header: string | undefined): boolean {
-  if (!header) return false;
+  const token = currentToken();
+  if (!token || !header) return false;
+  const expected = Buffer.from(`Bearer ${token}`);
   const buf = Buffer.from(header);
   // timingSafeEqual throws on a length mismatch, so compare lengths first.
-  return buf.length === EXEC_TOKEN_BUF.length && timingSafeEqual(buf, EXEC_TOKEN_BUF);
+  return buf.length === expected.length && timingSafeEqual(buf, expected);
 }
 
 const app = new Hono();
