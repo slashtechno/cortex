@@ -11,7 +11,7 @@ Core stays small. The agent grows its own capability as skills and memory (files
 
 ## Skills
 
-A skill is a folder in the workspace: `/workspace/skills/<name>/SKILL.md` plus any scripts. The agent reads the `SKILL.md` of a skill that matches its task and runs the scripts with `bash`. It writes new skills itself with the file tools; there is no proposal or approval step. You can edit them in Settings → Memory and skills, or in the box (`/workspace/skills`). Settings → Skills lists them read-only (name and description).
+A skill is a folder in the workspace: `/workspace/skills/<name>/SKILL.md` plus any scripts. The agent reads the `SKILL.md` of a skill that matches its task and runs the scripts with `bash`. It writes new skills itself with the file tools; there is no proposal or approval step. You can edit them in Settings → Memory and skills, or in the box (`/workspace/skills`). Settings → Memory and skills also lists them read-only (name and description).
 
 `SKILL.md` starts with front matter, then plain instructions:
 

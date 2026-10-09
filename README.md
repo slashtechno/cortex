@@ -1,8 +1,8 @@
 # Cortex
 
-A personal, single-user autonomous agent. Give it a goal and it works in the background — searching the web, reading/writing files, running commands, scheduling itself to wake up later — you review the results.
+A personal, single-user autonomous agent that works with local or hosted models. Give it a goal and it works in the background: running commands and editing files in its own container, using your connected services (Notion, Gmail, GitHub and others), scheduling itself to wake up later. You review the results, and approve the calls that need you.
 
-TypeScript + Bun end to end: Hono API, React Router SPA frontend, SQLite (event-sourced) storage, and the Vercel AI SDK for model calls. Runs as three containers/processes split along a trust boundary — `app` (holds secrets, never runs agent-authored shell), `exec` (root, full internet, zero secrets), and `web` (Caddy — serves the built frontend and reverse-proxies `/api/*` to `app`, so the browser only ever talks to one origin) — see [docs/architecture.md](docs/architecture.md) for why.
+TypeScript and Bun end to end: a Hono API, a React Router SPA, SQLite, and [Pi Durable](https://github.com/earendil-works/pi) as the agent runtime, behind a port so it can be swapped. It runs as three containers: `app` (API, vault, run store, scheduler), `box` (the one container where files live and commands run) and `web` (Caddy: serves the frontend and proxies `/api/*`). See [docs/architecture.md](docs/architecture.md).
 
 ## Run
 
@@ -10,30 +10,38 @@ TypeScript + Bun end to end: Hono API, React Router SPA frontend, SQLite (event-
 docker compose up -d
 ```
 
-No `.env` required — `CORTEX_VAULT_PASSWORD` and `EXEC_TOKEN` are generated on first boot and persisted under `data/`. Copy `.env.example` to `.env` first only if you want to set either explicitly (e.g. for a scripted deploy) or configure an optional setting like `CORTEX_PUBLIC_URL`.
+No `.env` is required: `CORTEX_VAULT_PASSWORD` and `EXEC_TOKEN` are generated on first boot and kept under `data/`. Copy `.env.example` to `.env` only to set either explicitly or to configure an optional setting such as `CORTEX_PUBLIC_URL`.
 
-Open http://localhost:8791 and log in with the generated password (`docker compose logs app 2>&1 | grep "generated one"`; changeable later from Settings). Then add your provider's API key under **Vault**, under the key name that provider's Settings entry specifies (the default Ollama Cloud provider uses `LLM_API_KEY`) — the agent reads it from there at call time, not from `.env`. Ollama Cloud isn't special-cased; any OpenAI-compatible endpoint works the same way, each with its own key name (see **Settings** → Providers).
+Open http://localhost:8791 and log in with the generated password (`docker compose logs app 2>&1 | grep "generated one"`; change it in Settings). Then add your provider's API key under **Vault** with the key name the provider's Settings entry names (the default Ollama Cloud provider uses `LLM_API_KEY`). Any OpenAI-compatible endpoint works the same way, and local Ollama models are added as a provider in **Settings → Models**.
 
-## Trust model
+For auto mode, pull the decision model on an Ollama server: `ollama pull tev1` (see [docs/operations.md](docs/operations.md#ollama-and-the-decision-model)). `docker compose --profile ollama up` also starts an Ollama container.
 
-Every tool call falls into one of three tiers — not a per-session setting, a property of the call itself:
+## Using it
 
-| Tier | Covers | Gating |
-|---|---|---|
-| Sandboxed | Effects that stay inside the session's own disposable sandbox — filesystem, shell, package installs | None — always runs |
-| Vault-gated | A skill reading a stored secret (API key, credential) | Approved once, when the skill itself is approved — not per call |
-| Egress | Crosses the sandbox's network boundary with a real-world effect — a message sent, a purchase, an account change | Classified on that call's destination and payload before it runs |
+- **Chat.** The sidebar lists chats grouped by project. A chat's header shows its status, a Strict | Auto switch, the model and the project. Tool calls are collapsed rows; a call that needs you appears as a card with the command and Approve and Decline. Send a message while the agent is working to steer it; Stop ends the work.
+- **Projects.** A project is a folder with files every chat in it can use, plus a folder per chat. Move a chat in or out at any time while it is not running.
+- **Files.** Drop, paste or pick files into the composer; they land in the chat's folder. The Files panel shows the chat's files and its project's.
+- **Connections.** Connect a service once; the agent searches and calls its tools. Each tool is set to auto, ask or deny.
+- **Schedule.** Cron jobs start unattended chats. The agent can propose a job; it does nothing until you approve it.
+- **Vault.** Secrets, with a switch per secret for whether commands may use it.
 
-A CAPTCHA, 2FA prompt, or login wall always pauses for you regardless of tier — those need a human to complete directly.
+## Safety model
+
+- **Strict mode** asks before every shell command and every change made through a connection. It is a guarantee that you see each of them first.
+- **Auto mode** lets a small decision model choose which calls ask. It is not a security boundary.
+- **The box** holds only the workspace and an access token for `app`. It has open network access and no Docker socket. What limits a hijacked agent is what is in the workspace.
+- **Secrets** are either app-only (model keys, connection tokens: never visible to commands) or shell secrets you switch on per entry, which a command receives only by naming them. There is no output scrubber: a command that prints a secret keeps it in the chat record. Use narrow tokens.
+- **Unattended runs** (scheduled jobs, heartbeats) cannot ask. A call that needs approval is denied, and the agent may report that it is blocked, which notifies you.
+- **Crashes and sleep.** The run record is durable. A run interrupted by a restart or a sleeping machine continues on its own.
 
 ## Docs
 
 | Doc | Covers |
 |---|---|
-| [docs/architecture.md](docs/architecture.md) | Containers, event log, agent loop, permissions, skills. Update when `app/src/run`, `sandbox`, `permissions` or `skills` change. |
-| [docs/operations.md](docs/operations.md) | Configuration, updating, backup and restore. Update when `config.toml`, Docker files or `.env.example` change. |
+| [docs/architecture.md](docs/architecture.md) | Containers, runtime port, state, approvals, secrets, projects. Update when `app/src/runtime`, `policy`, `box`, `workspace` or `exec` change. |
+| [docs/operations.md](docs/operations.md) | Configuration, Ollama, updating, side-by-side trial, backup, upgrading from the previous design. Update when `config.toml`, Docker files or `.env.example` change. |
 | [docs/reference.md](docs/reference.md) | Generated config, env var and route reference. Run `bun run docs:gen`. |
-| [docs/extending.md](docs/extending.md) | Writing skills. Update when `app/src/skills` changes. |
+| [docs/extending.md](docs/extending.md) | Skills, connections, built-in tools, runtime adapters. |
 | [docs/gotchas.md](docs/gotchas.md) | Implementation details that caused bugs. |
 | [docs/conventions.md](docs/conventions.md) | Code and test conventions. |
 | [docs/checklist.md](docs/checklist.md) | Manual end-to-end checks. |

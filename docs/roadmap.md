@@ -4,31 +4,26 @@ Open work only. Delete an item when it ships.
 
 | Area | Items |
 |---|---|
-| Agents | Sub-agents |
-| Scheduler | Result webhooks |
-| Safety | Classifier retry, skill integrity signal in chat |
-| Product | Home page, wakeup unification, first-run flow, reproducibility |
-| Storage | Git-backed memory, archive instead of delete, rotatable secrets |
+| Agents | Sub-agents, forks in the UI |
+| Runtime | Stop latency, native Ollama provider, a second adapter |
+| Safety | Continuation judge, `laya` as the decision model |
+| Product | Home page, project memory and skills, git-backed memory, hosted mini-apps |
 
 ## Near term
 
-- **Sub-agents.** A lead agent delegates to specialised peers in parallel. Nothing exists yet.
-- **Scheduler output.** Webhook delivery of a job's result. Failures and waiting approvals already notify (`[notifications]`).
-- **Classifier retry.** `callAuxModelObject` in `app/src/classifier/auxModel.ts` throws when the model skips its forced result tool. The call fails closed, which is correct, but one bounded retry would cut spurious pauses.
-- **Skill integrity in chat.** A skill that fails its hash check is flagged on `/skills` but silently missing from chats. Chats need a visible signal.
-- **Model capability gaps.** Context window and vision come from models.dev, matched by provider `base_url` (`app/src/models/modelsDev.ts`). A model missing from the catalog has an unknown context window, so history is not trimmed for it, and its vision support reads as unsupported. Only `ollama-native` providers have a live fallback for the context window.
+- **Stop latency.** On the real stack, Stop took about 4.5 s with a running command; the scripted-model contract test settles in about 20 ms. Find what the abort waits for (`abort()` resolves when the conversation is idle) and bring it under 1 s. If it is the provider request, wrap the provider's fetch with the abort signal; the box already kills the command when the client disconnects.
+- **Native Ollama provider.** Cortex uses pi-ai's OpenAI-compatible `/v1` path for `ollama-native` providers, which ignores `num_ctx` and drops reasoning controls other than the effort level. A pi-ai provider over Ollama's `/api` would restore both.
+- **`laya` as the decision model.** It reads 512 tokens, so `[review].max_chars` must be about 1,500, and it needs Ollama 0.40 or later. `tev1` is the default and is the model with measured results.
+- **Continuation judge.** An optional yes/no decision question that asks whether a text-only stop looks unfinished. Not built; a stop is final.
 
-## Larger phases
+## Out of scope for now
 
-In rough dependency order.
-
-1. **Home page.** The app opens straight to chat.
-   - A "needs you" list: sessions waiting for approval across the install.
-   - A "while you were away" list: recent finishes with a one-line summary.
-   - Web Push for both. The PWA service worker exists (precache only), but no push subscription code does.
-   - Failure cards with a one-click fix: rejected API key, revoked MCP OAuth, a skill changed on disk, a newer image.
-2. **First-run flow.** Name, timezone and provider in three fields, one-click connectors, routine templates.
-3. **Git-backed memory.** Memory is a list of entries (`app/src/memory/memory.ts`) all injected every turn. Missing: a repo where each agent edit is a commit, a `pinned/` directory that stays in the prompt, and retrieval for the rest.
-4. **Reproducibility.** Write a `run.manifest` event at the start of each run: provider, model, effort, tool list with source and hash, relevant config, system prompt text, memory hash. A past run currently shows only the session's current settings.
-5. **Settings for file-only knobs.** Rotate the vault password and `EXEC_TOKEN` from Settings. Detect `CORTEX_TRUST_PROXY`, `CORTEX_COOKIE_SECURE` and `CORTEX_PUBLIC_URL` from the request. Make retention archive (keep a summary and manifest, drop bulk payloads) instead of deleting in `pruneSessionsOlderThan` (`app/src/sessions/lifecycle.ts`), and run it on a timer, not only at boot.
-6. **Hosted mini-apps.**
+- **Sub-agents and forks in the UI.** Pi Durable supports child conversations; nothing in Cortex uses them.
+- **Home page.** A "needs you" list across chats, a "while you were away" list, Web Push (the PWA has a precache-only service worker).
+- **First-run flow.** Name, timezone and provider in three fields.
+- **Project memory, skills or instructions.** A project's shared folder can hold notes the agent reads; nothing is injected.
+- **Git-backed memory.** Memory is files in the workspace; each edit as a commit would add history and review.
+- **Hosted mini-apps.** Serve a small app the agent built from the box behind the web service.
+- **Rotatable secrets.** Rotate the vault password and `EXEC_TOKEN` from Settings.
+- **Result webhooks** for scheduled jobs. Failures and blocked runs already notify (`[notifications]`).
+- **A second runtime adapter** (plain Pi with a Cortex-owned log, or eve). The port and its contract suite make it a contained change; see [extending.md](./extending.md).

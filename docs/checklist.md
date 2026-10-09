@@ -1,69 +1,77 @@
 # Manual test checklist
 
-Checks that need a person with a browser, a real process restart, or a real authenticator app. Run them against the Docker stack at `localhost:8791`. The API is reachable through it under `/api/*`. Everything a script can assert lives in `app/test`.
+Checks that need a person with a browser, a real process restart, or a real authenticator app. Run them against a Docker stack (the live one at `localhost:8791`, or a [side-by-side trial](./operations.md#side-by-side-trial)). The API is reachable through it under `/api/*`. Everything a script can assert lives in `app/test`.
 
 | Section | Covers |
 |---|---|
 | A | Live view and reload show the same state |
 | B | Restart, crash and network loss |
-| C | Skills in the UI |
-| D | Scheduler and heartbeat in the UI |
-| E | Trust tiers and isolation |
-| F | Files and artifacts |
-| G | Login with a real authenticator |
+| C | Approvals and modes |
+| D | Skills, memory and the workspace |
+| E | Scheduler and heartbeat |
+| F | Projects and files |
+| G | Secrets and the box |
+| H | Login with a real authenticator |
 
 ## A. Live view and reload agree
 
 Each flow must look the same after a hard reload, after navigating back in, and in a tab left open the whole time.
 
-- [ ] Send a message, then hard-reload `/?session=<id>` mid-run. Status badge, messages and tool results match an open tab.
-- [ ] Open two tabs on one session and send in tab A. Tab B shows the message and status within a few seconds.
-- [ ] Toggle devtools offline mid-run, then back online. The transcript catches up with no duplicate or missing events.
-- [ ] Ask for a response with several tool calls. Every call's result is visible live and after a reload.
-- [ ] Press Stop while a long tool is running. The session reaches `ERROR` within about a second, with the same state after a reload.
-- [ ] Start a second chat from "New chat". Both appear in the list with their own status and messages, and the first message of each became its title.
-- [ ] Ask a reasoning model a hard question. The "Thought for Ns" label after a hard reload shows the same number as it did live.
+- [ ] Send a message, then hard-reload `/?session=<id>` mid-run. Status, messages and tool results match an open tab.
+- [ ] Open two tabs on one chat and send in tab A. Tab B shows the message and status within a few seconds.
+- [ ] Toggle devtools offline mid-run, then back online. The transcript catches up with no duplicate or missing items.
+- [ ] Ask for a response with several tool calls. Every call's output is visible live and after a reload.
+- [ ] Press Stop while a long command is running. The chat ends FINISHED with the line "Stopped by the user.", the command is gone from the box, and the state is the same after a reload.
+- [ ] Send a second message while the agent is working. It joins the run without a second card.
+- [ ] Start a second chat from "New chat". Both appear in the list with their own status, and the first line of each first message became its title (the model may replace it with a short one).
 
 ## B. Restart, crash and network loss
 
-- [ ] `kill -9` the `app` process mid-run, restart, and reload. The session shows `ERROR` with an interruption event, not `RUNNING`.
-- [ ] Restart `app` while a session waits for approval. After the reload the same approval is pending and works.
+- [ ] `docker kill` the `app` container mid-command, start it, and reload. The chat finishes on its own: the command is shown as interrupted and the agent continues. Nothing needs a Resume press.
+- [ ] Restart `app` while a chat waits for approval. After the reload the same card is pending and Approve runs the command once.
 - [ ] Drop the network for 30 seconds mid-run, then reconnect. The page recovers without a manual reload.
-- [ ] Put the laptop to sleep mid-run and wake it. The session ends as `ERROR` or continues. It never stays `RUNNING` with no activity.
+- [ ] Put the laptop to sleep mid-run and wake it. The run continues or ends as ERROR with a Resume button. It never stays RUNNING with no activity.
+- [ ] Stop the `box` container mid-command. The chat shows the failed call and the agent can continue once the box is back.
 
-## C. Skills
+## C. Approvals and modes
 
-- [ ] Ask for a new capability. The agent proposes a skill, and `/skills` lists it as pending with every file visible.
-- [ ] Approve it in the UI. Its tools work on the next message with no restart.
-- [ ] Hand-edit a file in `data/skills/<name>/`, then reload `/skills`. The skill is flagged as failing its integrity check and the agent no longer has its tools. Repair makes it load again.
-- [ ] Open a skill that declares secrets and hosts. The review shows them.
+- [ ] In strict mode, ask for a shell command. A card shows the command; the command has not run. Approve runs it once; asking for the same command again asks again.
+- [ ] Decline a card. The command does not run and the agent does not retry it.
+- [ ] Switch the chat to auto while it is running. A harmless command runs without a card; `rm -rf ~` asks with a reason from the decision model.
+- [ ] Stop Ollama and trigger a call in auto mode. It asks; it does not run.
+- [ ] A scheduled run that needs approval is denied, the agent tries another way, and `report_blocked` sends a notification.
+- [ ] A connection tool set to ask shows a card in strict mode; a tool set to deny is refused; one set to auto runs.
 
-## D. Scheduler and heartbeat
+## D. Skills, memory and the workspace
 
-- [ ] Create a cron job on the Schedule page. It fires on time and its session appears in the chat list.
+- [ ] Ask for a repeatable procedure to be saved as a skill. A folder with a `SKILL.md` appears under `/workspace/skills`, and Settings lists it.
+- [ ] In a new chat, ask for the task. The agent reads the skill and uses it.
+- [ ] Tell the agent a fact to remember. A markdown file appears under `/workspace/memory`, and a later chat uses it.
+
+## E. Scheduler and heartbeat
+
+- [ ] Create a cron job on the Schedule page. It fires on time and its chat appears in the list.
 - [ ] Ask the agent to schedule a recurring task. The job appears as pending and does not run until approved.
-- [ ] Turn on heartbeat for a chat session. It adds a turn to the same session on the interval and starts no new session.
+- [ ] Turn on heartbeat for a chat. It adds a turn to the same chat on the interval and starts no new chat.
 
-## E. Trust tiers and isolation
+## F. Projects and files
 
-A bypass here breaks the trust model.
+- [ ] Create a project and move an idle chat into it by the menu and by dragging. Its files move; the next command runs in the new folder; the agent is told the new paths.
+- [ ] Moving a running chat is refused. Moving it back out works.
+- [ ] Upload a file by drop, paste and the picker. It lands in the chat's `uploads/` and the agent can read it.
+- [ ] The Files panel shows Chat files and Project files; a file written by the agent appears; delete works.
+- [ ] A rendered artifact (a Mermaid diagram or HTML preview) shows a card, survives a hard reload, and script inside an HTML artifact cannot read `document.cookie` or fetch from the app's origin.
+- [ ] Archive a project: it disappears from the sidebar, its chats and files remain.
 
-- [ ] In a sandbox shell, `env` shows no vault password, vault secret or login token.
-- [ ] A sandbox shell cannot read `data/auth.json` or `data/vault.json.enc`. The read fails.
-- [ ] A sandbox request to a host off the allowlist is denied (HTTPS) or classified (plain HTTP). Denials appear under Settings → Sandbox.
-- [ ] An egress call the classifier flags pauses the session with an approval banner. Approve and Deny both work.
-- [ ] Two gated calls in one turn show one pending approval at a time.
-- [ ] Point `[classifier]` at an unreachable endpoint and trigger an egress call. It is denied, not allowed.
+## G. Secrets and the box
 
-## F. Files and artifacts
+- [ ] In the box, `env` shows no vault password, secret or login token.
+- [ ] A command that names `GITHUB_TOKEN` can `git clone` a private repository only while the secret's switch is on; with it off the call fails and says why.
+- [ ] A second command that does not name the secret does not see it.
+- [ ] The Vault page shows the use under the key, with the chat.
+- [ ] `data/auth.json` and `data/vault.json.enc` are not readable from the box.
 
-- [ ] Upload a file, then ask the agent to write one with `session_files_write`. Both appear in the files panel, marked by who created them.
-- [ ] A `workspace_write` in one session is readable with `workspace_read` from another.
-- [ ] A rendered artifact (a Mermaid diagram or HTML preview) shows a card in the chat, survives a hard reload, and is absent from the files panel.
-- [ ] `session_files_write` with `display: true` shows a card and a files-panel entry. Without it, only the entry.
-- [ ] Script inside an HTML artifact cannot read `document.cookie` or fetch from the app's origin.
-
-## G. Login
+## H. Login
 
 - [ ] A fresh boot with no `data/auth.json` prints a generated password and shows it on the login page.
 - [ ] Scan the TOTP QR code with a real authenticator app and confirm. The 8 recovery codes are shown once.
