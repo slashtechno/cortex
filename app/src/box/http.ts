@@ -1,4 +1,5 @@
 // Box over the daemon's HTTP API (exec/src/index.ts). The token marks `app` as the only legitimate caller.
+import { createParser } from "eventsource-parser";
 import { BoxError, type Box, type BoxErrorCode, type BoxExecOptions, type BoxFileInfo, type BoxFs, type BoxServiceInfo, type BoxServices } from "./port.ts";
 
 type Wire = { $b64: string };
@@ -28,12 +29,7 @@ export class HttpBox implements Box {
   private async fsCall<T>(op: string, cwd: string, args: unknown[], signal?: AbortSignal): Promise<T> {
     let res: Response;
     try {
-      res = await fetch(`${this.o.url}/fs`, {
-        method: "POST",
-        headers: this.headers(),
-        body: JSON.stringify({ op, cwd, args: args.map(enc) }),
-        signal,
-      });
+      res = await fetch(`${this.o.url}/fs`, { method: "POST", headers: this.headers(), body: JSON.stringify({ op, cwd, args: args.map(enc) }), signal });
     } catch (e) {
       if (signal?.aborted) throw new BoxError("aborted", "aborted");
       throw new BoxError("unavailable", `box unreachable: ${e instanceof Error ? e.message : e}`);
@@ -107,22 +103,18 @@ export class HttpBox implements Box {
     if (!res.ok || !res.body) throw new BoxError("unavailable", `box exec failed: ${res.status} ${await res.text().catch(() => "")}`);
     const reader = res.body.getReader();
     const decoder = new TextDecoder();
-    let buf = "";
     let result: WireResult | undefined;
+    const parser = createParser({
+      onEvent: ({ event, data }) => {
+        if (event === "out") o.onOutput?.((JSON.parse(data) as { text: string }).text);
+        else if (event === "result") result = JSON.parse(data) as WireResult;
+      },
+    });
     try {
       while (true) {
         const { value, done } = await reader.read();
         if (done) break;
-        buf += decoder.decode(value, { stream: true });
-        const frames = buf.split("\n\n");
-        buf = frames.pop() ?? "";
-        for (const frame of frames) {
-          const event = frame.split("\n").find((l) => l.startsWith("event:"))?.slice(6).trim();
-          const data = frame.split("\n").find((l) => l.startsWith("data:"))?.slice(5).trim();
-          if (!event || !data) continue;
-          if (event === "out") o.onOutput?.((JSON.parse(data) as { text: string }).text);
-          else if (event === "result") result = JSON.parse(data) as WireResult;
-        }
+        parser.feed(decoder.decode(value, { stream: true }));
       }
     } catch (e) {
       if (o.signal?.aborted) throw new BoxError("aborted", "aborted");

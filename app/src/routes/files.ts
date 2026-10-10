@@ -1,6 +1,7 @@
 // Files in the box workspace, for the Files panel and the memory and skills editors. The box daemon does the
 // reading and writing, so `app` never mounts the workspace.
 import { posix } from "node:path";
+import * as contentDisposition from "content-disposition";
 import { Hono } from "hono";
 import type { FileEntry, FileScope } from "@cortex/shared";
 import { BoxError } from "../box/port.ts";
@@ -11,9 +12,17 @@ import { chatDir, memoryDir, projectSharedDir, sharedDirFor, skillsDir, workspac
 import { errorMessage } from "./validate.ts";
 
 const CONTENT_TYPES: Record<string, string> = {
-  ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".gif": "image/gif",
-  ".pdf": "application/pdf", ".txt": "text/plain; charset=utf-8", ".md": "text/plain; charset=utf-8", ".json": "text/plain; charset=utf-8",
-  ".csv": "text/plain; charset=utf-8", ".log": "text/plain; charset=utf-8",
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".webp": "image/webp",
+  ".gif": "image/gif",
+  ".pdf": "application/pdf",
+  ".txt": "text/plain; charset=utf-8",
+  ".md": "text/plain; charset=utf-8",
+  ".json": "text/plain; charset=utf-8",
+  ".csv": "text/plain; charset=utf-8",
+  ".log": "text/plain; charset=utf-8",
 };
 const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
 
@@ -37,14 +46,24 @@ function cleanPath(raw: string | undefined): string | null {
   return p === ".." || p.startsWith("../") ? null : p;
 }
 
-const safeName = (name: string) => posix.basename(name).replace(/[^A-Za-z0-9._ -]/g, "_").slice(0, 200) || "file";
+const safeName = (name: string) =>
+  posix
+    .basename(name)
+    .replace(/[^A-Za-z0-9._ -]/g, "_")
+    .slice(0, 200) || "file";
 
 async function entries(base: string, path: string): Promise<FileEntry[]> {
   const fs = getBox().fs(base);
   const list = await fs.listDir(path).catch((e) => (e instanceof BoxError && e.code === "not_found" ? [] : Promise.reject(e)));
   return list
     .filter((f) => f.kind !== "symlink")
-    .map((f) => ({ name: f.name, path: posix.join(path === "." ? "" : path, f.name), kind: f.kind as "file" | "directory", size: f.size, updatedAt: new Date(f.mtimeMs).toISOString() }))
+    .map((f) => ({
+      name: f.name,
+      path: posix.join(path === "." ? "" : path, f.name),
+      kind: f.kind as "file" | "directory",
+      size: f.size,
+      updatedAt: new Date(f.mtimeMs).toISOString(),
+    }))
     .sort((a, b) => (a.kind === b.kind ? a.name.localeCompare(b.name) : a.kind === "directory" ? -1 : 1));
 }
 
@@ -78,7 +97,7 @@ function fileHandlers(app: Hono, prefix: string, owner: (c: any) => { sessionId?
         const inline = type.startsWith("image/") || c.req.query("download") !== "1";
         // The type comes from the extension, never from sniffing: an uploaded .html or .svg must not run as the app.
         const headers: Record<string, string> = { "Content-Type": type, "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "sandbox" };
-        if (!inline || type === "application/octet-stream") headers["Content-Disposition"] = `attachment; filename="${name.replace(/["\r\n]/g, "")}"`;
+        if (!inline || type === "application/octet-stream") headers["Content-Disposition"] = contentDisposition.create(name);
         return new Response(bytes as unknown as BodyInit, { headers });
       } catch {
         return c.notFound();

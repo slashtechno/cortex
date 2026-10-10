@@ -1,15 +1,32 @@
 import { posix } from "node:path";
 import { Hono } from "hono";
+import { parse as parseYaml } from "yaml";
 import type { SkillInfo } from "@cortex/shared";
 import { getBox } from "../runtime/index.ts";
 import { skillsDir } from "../workspace/layout.ts";
 
+// The YAML block between the opening and closing --- lines, or null when absent or not valid YAML.
+function frontMatter(markdown: string): Record<string, unknown> | null {
+  const block = /^---\r?\n([\s\S]*?)\r?\n---/.exec(markdown)?.[1];
+  if (block === undefined) return null;
+  try {
+    const parsed = parseYaml(block);
+    return parsed && typeof parsed === "object" ? (parsed as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}
+
 // "description:" from a SKILL.md front matter, or the first prose line.
-function describe(markdown: string): string {
-  const front = /^---\n([\s\S]*?)\n---/.exec(markdown)?.[1];
-  const fromFront = front && /^description:\s*(.+)$/m.exec(front)?.[1]?.trim();
-  if (fromFront) return fromFront.replace(/^["']|["']$/g, "");
-  return markdown.split("\n").map((l) => l.replace(/^#+\s*/, "").trim()).find((l) => l && l !== "---") ?? "";
+export function describe(markdown: string): string {
+  const fromFront = frontMatter(markdown)?.description;
+  if (typeof fromFront === "string" && fromFront.trim()) return fromFront.trim();
+  return (
+    markdown
+      .split("\n")
+      .map((l) => l.replace(/^#+\s*/, "").trim())
+      .find((l) => l && l !== "---") ?? ""
+  );
 }
 
 // The skills in the workspace, read-only. The agent writes them; the Files editor in Settings changes them by hand.
