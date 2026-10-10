@@ -27,11 +27,11 @@ function spawn(opts: RunOptions, stdio: "pipe" | "ignore"): Bun.Subprocess<"igno
   });
 }
 
-export function killGroup(proc: Bun.Subprocess): void {
+export function killGroup(proc: Bun.Subprocess, signal: NodeJS.Signals = "SIGTERM"): void {
   try {
-    process.kill(-proc.pid, "SIGTERM");
+    process.kill(-proc.pid, signal);
   } catch {
-    proc.kill();
+    proc.kill(signal);
   }
 }
 

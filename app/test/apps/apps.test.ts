@@ -95,12 +95,12 @@ test("the serve file lists only running apps and is rewritten only on change", (
     { port: 4000, status: "running" as const },
     { port: 4001, status: "stopped" as const },
   ];
-  const config = serveConfig(apps);
+  const config = serveConfig(apps, "box");
   expect(config.TCP).toEqual({ "4000": { HTTPS: true } });
   expect(config.Web["${TS_CERT_DOMAIN}:4000"]!.Handlers["/"]).toEqual({ Proxy: "http://box:4000" });
 
   const path = join(mkdtempSync(join(tmpdir(), "ts-")), "nested", "apps.json");
-  writeServeConfig(apps, path);
+  writeServeConfig(apps, "box", path);
   expect(JSON.parse(readFileSync(path, "utf-8")).TCP).toEqual({ "4000": { HTTPS: true } });
   expect(listApps()).toEqual([]);
 });

@@ -3,6 +3,7 @@
 import { isUnattended } from "../sessions/unattended.ts";
 import { HttpBox } from "../box/http.ts";
 import type { Box } from "../box/port.ts";
+import { boxUrl } from "../box/url.ts";
 import { loadConfig, peekConfig } from "../config/load.ts";
 import { cacheStatus, getConversationId, getMode, getSession, listActiveConversations, setModelTitle } from "../db/sessions.ts";
 import { reindexChat } from "../db/chatSearch.ts";
@@ -25,7 +26,7 @@ import { searchChatsTool } from "./tools/searchChats.ts";
 import type { ToolSpec } from "./toolSpec.ts";
 
 function createBox(): Box {
-  return new HttpBox({ url: process.env.BOX_URL ?? "http://box:8104", token: () => process.env.EXEC_TOKEN ?? "" });
+  return new HttpBox({ url: boxUrl(), token: () => process.env.EXEC_TOKEN ?? "" });
 }
 
 export async function reviewConfig(): Promise<ReviewConfig> {
@@ -79,7 +80,11 @@ const host: RuntimeHost = {
   onStatus: (sessionId, status, error) => {
     cacheStatus(sessionId, status, error);
     // A chat that settled becomes searchable. The index is derived, so a failure is logged and the run is unaffected.
-    if (status !== "RUNNING") void runtime?.view(getConversation(sessionId)).then((v) => reindexChat(sessionId, v.items)).catch((e) => console.error("[search] could not index", sessionId, e));
+    if (status !== "RUNNING")
+      void runtime
+        ?.view(getConversation(sessionId))
+        .then((v) => reindexChat(sessionId, v.items))
+        .catch((e) => console.error("[search] could not index", sessionId, e));
   },
 };
 

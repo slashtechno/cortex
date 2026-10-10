@@ -2,7 +2,6 @@
 import { z } from "zod";
 import { appUrl, describeApps } from "../../apps/status.ts";
 import { proposeApp } from "../../apps/store.ts";
-import { loadConfig } from "../../config/load.ts";
 import type { ToolSpec } from "../toolSpec.ts";
 
 const proposeSchema = z.object({
@@ -22,8 +21,7 @@ const proposeAppTool: ToolSpec<typeof proposeSchema> = {
   schema: proposeSchema,
   run: async (a, ctx) => {
     const app = proposeApp({ ...a, sessionId: ctx.sessionId });
-    const url = appUrl((await loadConfig()).apps?.host?.trim() || undefined, app.port);
-    return { text: JSON.stringify({ id: app.id, status: app.status, directory: app.directory, url }) };
+    return { text: JSON.stringify({ id: app.id, status: app.status, directory: app.directory, url: await appUrl(app.port) }) };
   },
 };
 

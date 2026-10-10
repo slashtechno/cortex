@@ -3,12 +3,12 @@
 import { Hono } from "hono";
 import { upgradeWebSocket } from "hono/bun";
 import type { WSContext } from "hono/ws";
+import { boxUrl } from "../box/url.ts";
 import { getSession } from "../db/sessions.ts";
 import { chatDir } from "../workspace/layout.ts";
 import { errorMessage } from "./validate.ts";
 import { wsOriginGuard } from "./originGuard.ts";
 
-const boxUrl = () => process.env.BOX_URL ?? "http://box:8104";
 const authHeader = () => ({ Authorization: `Bearer ${process.env.EXEC_TOKEN ?? ""}` });
 
 function clampDimension(raw: string | undefined, fallback: number): number {
@@ -35,7 +35,9 @@ export const terminalWsRoutes = new Hono()
           }
           try {
             // Bun's WebSocket accepts a non-standard `headers` option; the DOM typings don't know it.
-            upstream = new WebSocket(`${boxUrl().replace(/^http/, "ws")}/terminal/ws?session=${encodeURIComponent(sessionId)}`, { headers: authHeader() } as any);
+            upstream = new WebSocket(`${boxUrl().replace(/^http/, "ws")}/terminal/ws?session=${encodeURIComponent(sessionId)}`, {
+              headers: authHeader(),
+            } as any);
             upstream.binaryType = "arraybuffer";
             // The box reuses the chat's shell if one is running, so this is safe on every connect.
             upstream.onopen = () => upstream?.send(JSON.stringify({ type: "init", cwd: chatDir(sessionId), cols, rows }));

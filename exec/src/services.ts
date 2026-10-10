@@ -47,11 +47,7 @@ export async function stopService(slug: string): Promise<void> {
   killGroup(service.proc);
   const gone = await Promise.race([service.proc.exited.then(() => true), Bun.sleep(STOP_GRACE_MS).then(() => false)]);
   if (!gone) {
-    try {
-      process.kill(-service.proc.pid, "SIGKILL");
-    } catch {
-      service.proc.kill("SIGKILL");
-    }
+    killGroup(service.proc, "SIGKILL");
     await service.proc.exited;
   }
 }

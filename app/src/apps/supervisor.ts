@@ -1,5 +1,6 @@
 // Makes the box match the apps table: approved apps run, anything else does not. A crashed app is started again with a growing delay.
 import type { Box } from "../box/port.ts";
+import { boxHost } from "../box/url.ts";
 import { createRepeating } from "../scheduler/interval.ts";
 import { getBox } from "../runtime/index.ts";
 import { appLogPath, listApps } from "./store.ts";
@@ -46,7 +47,7 @@ async function reconcileOnce(box: Box, now: number): Promise<void> {
   }
   // A deleted app may still be running in the box.
   for (const service of live.values()) if (service.running && !apps.some((a) => a.id === service.slug)) await box.services.stop(service.slug);
-  writeServeConfig(apps);
+  writeServeConfig(apps, boxHost());
 }
 
 // Calls queue, so a tick and a button press never start the same app twice.

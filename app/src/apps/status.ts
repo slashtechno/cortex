@@ -2,6 +2,7 @@
 import { loadConfig } from "../config/load.ts";
 import { getBox } from "../runtime/index.ts";
 import type { Box } from "../box/port.ts";
+import { boxHost } from "../box/url.ts";
 import { listApps, type App } from "./store.ts";
 
 type AppState = "proposed" | "stopped" | "starting" | "running" | "crashed";
@@ -25,12 +26,13 @@ async function answers(host: string, port: number): Promise<boolean> {
   }
 }
 
-const boxHost = () => new URL(process.env.BOX_URL ?? "http://box:8104").hostname;
-
-export const appUrl = (host: string | undefined, port: number) => (host ? `https://${host}:${port}` : null);
+// Where an app is reachable on the tailnet, or null until [apps].host is set.
+export async function appUrl(port: number): Promise<string | null> {
+  const host = (await loadConfig()).apps?.host?.trim();
+  return host ? `https://${host}:${port}` : null;
+}
 
 export async function describeApps(box: Box = getBox()): Promise<AppView[]> {
-  const host = (await loadConfig()).apps?.host?.trim() || undefined;
   const services = new Map((await box.services.list()).map((s) => [s.slug, s]));
   return Promise.all(
     listApps().map(async (app): Promise<AppView> => {
@@ -40,7 +42,7 @@ export async function describeApps(box: Box = getBox()): Promise<AppView[]> {
         if (service?.running) state = (await answers(boxHost(), app.port)) ? "running" : "starting";
         else state = service ? "crashed" : "starting";
       }
-      return { ...app, state, exitCode: state === "crashed" ? (service?.exitCode ?? null) : null, url: appUrl(host, app.port) };
+      return { ...app, state, exitCode: state === "crashed" ? (service?.exitCode ?? null) : null, url: await appUrl(app.port) };
     })
   );
 }
