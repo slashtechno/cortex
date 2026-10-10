@@ -14,7 +14,7 @@ import {
   type Storage,
 } from "@earendil-works/pi-durable";
 import { createEditTool, createReadTool, createWriteTool } from "@earendil-works/pi-durable/tools";
-import { tagSource, type ChatView, type SessionStatus } from "@cortex/shared";
+import { APPROVED_FOLLOW_UP, DECLINED_FOLLOW_UP, tagSource, type ChatView, type SessionStatus } from "@cortex/shared";
 import {
   ConversationBusy,
   type AgentRuntime,
@@ -311,10 +311,7 @@ export async function createPiDurableRuntime(deps: RuntimeDeps, opts: PiDurableO
         const data: ApprovalDecisionData = { approvalId, answer };
         await tx.appendEntry(conversation.id, { kind: APPROVAL_DECISION, data });
       }, ctx);
-      const text =
-        answer === "approve"
-          ? "Approved. Run that call again exactly as before."
-          : "The user declined that call. Do not retry it; continue another way or ask what they want.";
+      const text = answer === "approve" ? APPROVED_FOLLOW_UP : DECLINED_FOLLOW_UP;
       await conversation.submit({ type: "input", content: tagSource("system", text), requestId: `approval:${approvalId}`, whenBusy: "followUp" }, ctx);
       void track(id).catch((e) => console.error("[runtime] could not track", id, e));
     },

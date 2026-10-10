@@ -97,6 +97,25 @@ test("a heartbeat sends one tick-keyed message, and the same tick sends nothing 
   expect(runtime.submitted[0]!.input.requestId).toBe(`heartbeat:${chat.id}:${tick.toISOString()}`);
 });
 
+test("a heartbeat run is unattended until it ends, and a message from the user makes the chat attended again", async () => {
+  const { isUnattended, markUnattended } = await import("../../src/sessions/unattended.ts");
+  const { sendMessage } = await import("../../src/sessions/service.ts");
+  const chat = makeSession();
+  let during = false;
+  const submit = runtime.submit.bind(runtime);
+  runtime.submit = async (id, input) => {
+    during = isUnattended(chat.id);
+    return submit(id, input);
+  };
+  await fireOneHeartbeat(chat.id, new Date());
+  expect(during).toBe(true);
+  expect(isUnattended(chat.id)).toBe(false);
+
+  markUnattended(chat.id);
+  await sendMessage(chat.id, { text: "hello", requestId: "user-1" });
+  expect(isUnattended(chat.id)).toBe(false);
+});
+
 test("a heartbeat does not interrupt a working or waiting chat", async () => {
   const chat = makeSession();
   setStatus(chat.id, "WAITING_FOR_CONFIRMATION");

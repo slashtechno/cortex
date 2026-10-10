@@ -1,6 +1,6 @@
 // Derives Cortex's ChatView from the Pi Durable view of one conversation. This is the only place that reads its entry shapes.
 import type { ChatItem, ChatView, SessionStatus, ToolStatus } from "@cortex/shared";
-import { splitAttachments, splitSource } from "@cortex/shared";
+import { APPROVED_FOLLOW_UP, DECLINED_FOLLOW_UP, splitAttachments, splitSource } from "@cortex/shared";
 import { basename, extname } from "node:path";
 import type { ConversationView } from "@earendil-works/pi-durable";
 
@@ -73,6 +73,7 @@ export function deriveView(view: ConversationView, opts: DeriveOptions): ChatVie
         const { source, text: tagged } = splitSource(textOf(msg?.content));
         const { text, paths } = splitAttachments(tagged);
         sawUser = true;
+        if (source === "system" && (text === APPROVED_FOLLOW_UP || text === DECLINED_FOLLOW_UP)) break;
         items.push({
           kind: "user",
           id: String(entry.id),

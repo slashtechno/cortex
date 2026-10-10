@@ -1,11 +1,11 @@
-import { Suspense, lazy, useMemo, useRef, useState } from "react";
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { toast } from "sonner";
 import { MessageSquare } from "lucide-react";
 import { api, extractError, errorMessage } from "../lib/api.ts";
 import { APP_NAME } from "../lib/appName.ts";
 import { chatOrder, groupChats } from "../lib/groupChats.ts";
-import { createChat, decideApproval, resumeChat, setChatMode, stopChat } from "../lib/chatActions.ts";
+import { createChat, decideApproval, resumeChat, setChatMode, stopChat, type ChatDraft } from "../lib/chatActions.ts";
 import { invalidateSessions, useProjects, useSessions } from "../lib/sessions.ts";
 import { useShortcuts } from "../lib/shortcuts.ts";
 import { useChatView } from "../lib/useChatView.ts";
@@ -41,6 +41,7 @@ export default function Chat() {
   const [sheetOpen, setSheetOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [deciding, setDeciding] = useState(false);
+  const [draft, setDraft] = useState<ChatDraft | null>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const { scrollRef, onScroll } = useStickToBottom(sessionId, view?.items);
 
@@ -54,9 +55,26 @@ export default function Chat() {
 
   const grouped = useMemo(() => groupChats(sessions, projects, { showArchived: false }), [sessions, projects]);
 
+  // A new chat starts from the defaults and whatever the header changed before the first message.
+  useEffect(() => {
+    if (sessionId) return setDraft(null);
+    let cancelled = false;
+    api.sessions.defaults
+      .$get()
+      .then(async (r) => {
+        if (r.ok && !cancelled) setDraft({ ...(await r.json()), realBrowserEnabled: false });
+      })
+      .catch(() => {
+        // Offline: the chat is created with the server's defaults.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [sessionId]);
+
   async function ensureSession(): Promise<string> {
     if (sessionId) return sessionId;
-    const created = await createChat({ projectId: projectParam });
+    const created = await createChat({ projectId: projectParam, draft: draft ?? undefined });
     if (!created) throw new Error("could not start a chat");
     setParams({ session: created.id }, { replace: true });
     return created.id;
@@ -105,7 +123,16 @@ export default function Chat() {
   });
 
   const sidebar = (
-    <ChatSidebar sessions={sessions} projects={projects} currentId={sessionId} onNavigate={() => setSheetOpen(false)} onNewChat={() => { setSheetOpen(false); navigate("/"); }} />
+    <ChatSidebar
+      sessions={sessions}
+      projects={projects}
+      currentId={sessionId}
+      onNavigate={() => setSheetOpen(false)}
+      onNewChat={() => {
+        setSheetOpen(false);
+        navigate("/");
+      }}
+    />
   );
   const project = projects.find((p) => p.id === (session?.projectId ?? projectParam));
 
@@ -124,6 +151,8 @@ export default function Chat() {
       <section className="flex min-w-0 flex-1 flex-col" aria-label="Chat">
         <ChatHeader
           session={session}
+          draft={draft}
+          onDraft={(patch) => setDraft((cur) => (cur ? { ...cur, ...patch } : cur))}
           view={view}
           connected={connected}
           projects={projects}
@@ -172,7 +201,9 @@ export default function Chat() {
                 <MessageSquare className="size-8 text-muted-foreground" />
                 <h1 className="text-lg font-semibold tracking-tight">{project ? project.name : APP_NAME}</h1>
                 <p className="text-sm text-muted-foreground">
-                  {project ? "A new chat in this project works in its own folder and can read the project's shared files." : "Ask for something to be done. Files, commands and connections are all within its reach."}
+                  {project
+                    ? "A new chat in this project works in its own folder and can read the project's shared files."
+                    : "Ask for something to be done. Files, commands and connections are all within its reach."}
                 </p>
               </div>
             </div>

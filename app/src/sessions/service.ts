@@ -1,4 +1,5 @@
 // What the routes, the scheduler and heartbeats share: creating a chat, sending to it, and the folder moves.
+import { clearUnattended } from "./unattended.ts";
 import { posix } from "node:path";
 import { tagSource, withAttachments, type ApprovalMode, type Session } from "@cortex/shared";
 import { loadConfig, requireDefaultModel } from "../config/load.ts";
@@ -36,6 +37,19 @@ interface NewChat {
   trigger?: Session["trigger"];
   jobId?: string | null;
   allowedTools?: string[] | null;
+}
+
+// What a chat starts with when nothing else is asked for.
+export async function chatDefaults(): Promise<Pick<Session, "provider" | "model" | "reasoningEffort" | "mode">> {
+  const cfg = await loadConfig();
+  const model = requireDefaultModel(cfg);
+  return {
+    provider: model.provider,
+    model: model.name,
+    // "" is config.toml's "explicitly cleared" sentinel, so `||` collapses it to null.
+    reasoningEffort: cfg.model?.reasoning_effort || null,
+    mode: cfg.approval?.default_mode ?? "strict",
+  };
 }
 
 export async function createChat(opts: NewChat = {}): Promise<Session> {
@@ -95,6 +109,7 @@ export async function sendMessage(sessionId: string, msg: OutgoingMessage): Prom
   setFallbackTitle(sessionId, msg.text.trim() || paths.map((p) => posix.basename(p)).join(", "));
 
   const wasBusy = session.status === "RUNNING";
+  clearUnattended(sessionId); // a person is here now
   try {
     await getRuntime().submit(conversationOf(sessionId), { text, images, requestId: msg.requestId, whenBusy: msg.whenBusy ?? "steer" });
   } catch (err) {

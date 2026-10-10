@@ -84,6 +84,10 @@ export function splitAttachments(text: string): { text: string; paths: string[] 
   return { text: text.slice(0, at), paths: text.slice(at + ATTACHED_MARK.length).split("\n").filter(Boolean) };
 }
 
+// The messages that follow an approval decision. The decision itself is already a line in the chat, so the view leaves these out.
+export const APPROVED_FOLLOW_UP = "Approved. Run that call again exactly as before.";
+export const DECLINED_FOLLOW_UP = "The user declined that call. Do not retry it; continue another way or ask what they want.";
+
 // Messages written by the scheduler rather than the user start with a tag the view turns into a system line.
 type MessageSource = "heartbeat" | "scheduled" | "system";
 

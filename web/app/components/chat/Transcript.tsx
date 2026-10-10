@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Bot, Check, ChevronRight, Clock, FileText, Info, LoaderCircle, TriangleAlert, X } from "lucide-react";
 import type { ChatItem } from "@cortex/shared";
 import { cn } from "../../lib/cn.ts";
+import { describeSteps, groupSteps, stepsActive, type Step } from "../../lib/groupSteps.ts";
 import { fileUrl } from "../../lib/api.ts";
 import { Button } from "../ui/button.tsx";
 import { Callout } from "../Callout.tsx";
@@ -11,13 +12,7 @@ import { ArtifactItem } from "./ArtifactItem.tsx";
 
 type Item<K extends ChatItem["kind"]> = Extract<ChatItem, { kind: K }>;
 
-const TOOL_DOT = {
-  running: "bg-running",
-  done: "bg-success",
-  error: "bg-destructive",
-  blocked: "bg-warning",
-  interrupted: "bg-muted-foreground",
-} as const;
+const TOOL_DOT = { running: "bg-running", done: "bg-success", error: "bg-destructive", blocked: "bg-warning", interrupted: "bg-muted-foreground" } as const;
 
 const TOOL_LABEL = { running: "Running", done: "Done", error: "Failed", blocked: "Waiting for approval", interrupted: "Interrupted" } as const;
 
@@ -39,7 +34,12 @@ export function describeCall(name: string, args: unknown): string {
 // The near-black "stage" surface for anything a terminal would show.
 function Stage({ children, className }: { children: string; className?: string }) {
   return (
-    <pre className={cn("max-h-72 overflow-auto rounded-lg bg-stage p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap break-words text-stage-foreground", className)}>
+    <pre
+      className={cn(
+        "max-h-72 overflow-auto rounded-lg bg-stage p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap break-words text-stage-foreground",
+        className
+      )}
+    >
       {children}
     </pre>
   );
@@ -153,7 +153,11 @@ function ToolItem({ item }: { item: Item<"tool"> }) {
         <div className="grid gap-2 border-t p-3">
           <SecretPills names={item.secrets} />
           <Stage>{describeCall(item.name, item.args)}</Stage>
-          {item.output ? <Stage>{item.output}</Stage> : <p className="text-xs text-muted-foreground">{item.status === "running" ? "No output yet." : "No output."}</p>}
+          {item.output ? (
+            <Stage>{item.output}</Stage>
+          ) : (
+            <p className="text-xs text-muted-foreground">{item.status === "running" ? "No output yet." : "No output."}</p>
+          )}
         </div>
       )}
     </div>
@@ -220,6 +224,40 @@ function SummaryItem({ item }: { item: Item<"summary"> }) {
   );
 }
 
+// Thinking and tool calls between two messages, folded to one line until something in them is running or the reader opens it.
+function StepsGroup({ steps, busy, onDecide }: { steps: Step[]; busy: boolean; onDecide: (approvalId: string, answer: "approve" | "reject") => void }) {
+  const active = stepsActive(steps);
+  const [manual, setManual] = useState<boolean | null>(null);
+  const open = manual ?? active;
+  return (
+    <div className="grid gap-2">
+      <button
+        type="button"
+        onClick={() => setManual(!open)}
+        aria-expanded={open}
+        className="focus-ring flex w-fit items-center gap-1.5 rounded text-xs text-muted-foreground select-none hover:text-foreground"
+      >
+        <ChevronRight className={cn("size-3.5 transition-transform", open && "rotate-90")} />
+        {active ? "Working…" : describeSteps(steps)}
+        {active && <LoaderCircle className="size-3 animate-spin" />}
+      </button>
+      {open && (
+        <div className="grid gap-2 border-l pl-3">
+          {steps.map((step) =>
+            step.kind === "reasoning" ? (
+              <ReasoningItem key={step.id} item={step} />
+            ) : step.kind === "tool" ? (
+              <ToolItem key={step.id} item={step} />
+            ) : (
+              <ApprovalItem key={step.id} item={step} busy={busy} onDecide={onDecide} />
+            )
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function Transcript({
   sessionId,
   items,
@@ -235,23 +273,24 @@ export function Transcript({
 }) {
   return (
     <div className="mx-auto grid w-full max-w-3xl grid-cols-[minmax(0,1fr)] gap-4 px-4 py-6">
-      {items.map((item, i) => {
+      {groupSteps(items).map((block) => {
+        if (block.kind === "steps") return <StepsGroup key={block.id} steps={block.steps} busy={deciding} onDecide={onDecide} />;
+        const { item, index: i } = block;
         switch (item.kind) {
           case "user":
             return <UserItem key={item.id} item={item} sessionId={sessionId} />;
           case "assistant":
             return <AssistantItem key={item.id} item={item} />;
-          case "reasoning":
-            return <ReasoningItem key={item.id} item={item} />;
-          case "tool":
-            return <ToolItem key={item.id} item={item} />;
           case "approval":
             return <ApprovalItem key={item.id} item={item} busy={deciding} onDecide={onDecide} />;
           case "artifact":
             return <ArtifactItem key={item.id} sessionId={sessionId} artifact={item.artifact} title={item.title} content={item.content} path={item.path} />;
           case "note":
             return (
-              <p key={item.id} className={cn("flex items-center justify-center gap-1.5 text-xs", item.tone === "warn" ? "text-warning" : "text-muted-foreground")}>
+              <p
+                key={item.id}
+                className={cn("flex items-center justify-center gap-1.5 text-xs", item.tone === "warn" ? "text-warning" : "text-muted-foreground")}
+              >
                 {item.tone === "warn" ? <TriangleAlert className="size-3.5" /> : <Info className="size-3.5" />}
                 {item.text}
               </p>
@@ -280,4 +319,3 @@ export function Transcript({
     </div>
   );
 }
-

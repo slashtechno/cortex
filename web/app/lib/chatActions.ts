@@ -33,6 +33,21 @@ export async function setChatMode(sessionId: string, mode: ApprovalMode): Promis
   return res ? ((await res.json()) as Session) : null;
 }
 
+export async function setRealBrowser(sessionId: string, enabled: boolean): Promise<boolean> {
+  const res = await attempt(api.sessions[":id"]["real-browser"].$patch({ param: { id: sessionId }, json: { enabled } }), "Could not change the browser");
+  invalidateSessions();
+  return res !== null;
+}
+
+export async function setHeartbeat(sessionId: string, enabled: boolean, intervalMinutes: number): Promise<boolean> {
+  const res = await attempt(
+    api.sessions[":id"].heartbeat.$patch({ param: { id: sessionId }, json: { enabled, intervalMinutes } }),
+    "Could not change the heartbeat"
+  );
+  invalidateSessions();
+  return res !== null;
+}
+
 export async function renameChat(sessionId: string, title: string): Promise<void> {
   await attempt(api.sessions[":id"].title.$patch({ param: { id: sessionId }, json: { title } }), "Could not rename the chat");
   invalidateSessions();
@@ -50,8 +65,29 @@ export async function moveChat(sessionId: string, projectId: string | null): Pro
   return res !== null;
 }
 
-export async function createChat(body: { projectId?: string | null } = {}): Promise<Session | null> {
-  const res = await attempt(api.sessions.$post({ json: body }), "Could not start a chat");
+/** One entry point for every per-chat setting; each goes to the route that owns it. */
+export async function applySettings(sessionId: string, patch: Partial<ChatDraft>): Promise<void> {
+  const { mode, realBrowserEnabled, ...model } = patch;
+  if (mode) await setChatMode(sessionId, mode);
+  if (realBrowserEnabled !== undefined) await setRealBrowser(sessionId, realBrowserEnabled);
+  if (Object.keys(model).length) {
+    await attempt(api.sessions[":id"].settings.$patch({ param: { id: sessionId }, json: model }), "Could not change the model");
+    invalidateSessions();
+  }
+}
+
+/** What a chat that has not been created yet will start with; the header edits it until the first message. */
+export type ChatDraft = Pick<Session, "provider" | "model" | "reasoningEffort" | "mode" | "realBrowserEnabled">;
+
+export async function createChat(body: { projectId?: string | null; draft?: ChatDraft } = {}): Promise<Session | null> {
+  const { draft, projectId } = body;
+  const json = {
+    projectId,
+    ...(draft && { provider: draft.provider, model: draft.model, mode: draft.mode, ...(draft.reasoningEffort && { reasoningEffort: draft.reasoningEffort }) }),
+  };
+  const res = await attempt(api.sessions.$post({ json }), "Could not start a chat");
+  const created = res ? ((await res.json()) as Session) : null;
+  if (created && draft?.realBrowserEnabled) await setRealBrowser(created.id, true);
   invalidateSessions();
-  return res ? ((await res.json()) as Session) : null;
+  return created;
 }

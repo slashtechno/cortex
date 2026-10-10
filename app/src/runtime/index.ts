@@ -1,5 +1,6 @@
 // Wires the runtime to the rest of the app: the box, the approval policy, shell secrets and the sessions index.
 // This is the only place that names an adapter, so swapping the agent runtime is a change here.
+import { isUnattended } from "../sessions/unattended.ts";
 import { HttpBox } from "../box/http.ts";
 import type { Box } from "../box/port.ts";
 import { loadConfig, peekConfig } from "../config/load.ts";
@@ -68,7 +69,7 @@ export function setRuntimeForTest(r: AgentRuntime | undefined, b?: Box): void {
 
 const host: RuntimeHost = {
   cwd: (sessionId) => ensureChatDir(getBox(), sessionId),
-  attended: (sessionId) => getSession(sessionId)?.trigger === "chat",
+  attended: (sessionId) => getSession(sessionId)?.trigger === "chat" && !isUnattended(sessionId),
   setTitle: (sessionId, title) => setModelTitle(sessionId, title),
   notify: (sessionId, kind, message) => {
     void notify({ title: kind === "blocked" ? "A chat is blocked" : "A chat failed", message, sessionId });

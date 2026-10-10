@@ -7,6 +7,7 @@ import { notify } from "../notifications/notify.ts";
 import { ConversationBusy } from "../runtime/port.ts";
 import { getRuntime } from "../runtime/index.ts";
 import { conversationOf, systemMessage } from "../sessions/service.ts";
+import { clearUnattended, markUnattended } from "../sessions/unattended.ts";
 import { MAX_CONSECUTIVE_FAILURES, awaitOutcome, type RunOutcome } from "./outcome.ts";
 
 // A failed beat counts toward the limit; at it the heartbeat is turned off and the user is told. Exported for tests.
@@ -32,6 +33,7 @@ export async function fireOneHeartbeat(sessionId: string, tick = new Date()): Pr
   if (session.status === "RUNNING" || session.status === "WAITING_FOR_CONFIRMATION") return;
 
   markHeartbeatFired(sessionId, tick);
+  markUnattended(sessionId);
   try {
     // The request id is the tick, so a repeated tick never sends a second beat.
     await getRuntime().submit(conversationOf(sessionId), {
@@ -39,9 +41,10 @@ export async function fireOneHeartbeat(sessionId: string, tick = new Date()): Pr
       requestId: `heartbeat:${sessionId}:${tick.toISOString()}`,
       whenBusy: "reject",
     });
+    recordHeartbeatOutcome(sessionId, await awaitOutcome(sessionId));
   } catch (err) {
-    if (err instanceof ConversationBusy) return;
-    throw err;
+    if (!(err instanceof ConversationBusy)) throw err;
+  } finally {
+    clearUnattended(sessionId);
   }
-  recordHeartbeatOutcome(sessionId, await awaitOutcome(sessionId));
 }

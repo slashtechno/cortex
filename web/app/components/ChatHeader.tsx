@@ -1,15 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
-import { toast } from "sonner";
 import { Archive, ArchiveRestore, Cpu, Eye, FolderKanban, FolderOpen, Menu, SquareTerminal, WifiOff } from "lucide-react";
 import type { ChatView, Project, Session } from "@cortex/shared";
-import { api, extractError } from "../lib/api.ts";
-import { archiveChat, setChatMode } from "../lib/chatActions.ts";
+import { applySettings, archiveChat, renameChat, type ChatDraft } from "../lib/chatActions.ts";
 import { cn } from "../lib/cn.ts";
-import { invalidateSessions } from "../lib/sessions.ts";
 import { statusLook } from "../lib/status.ts";
-import { renameChat } from "../lib/chatActions.ts";
 import { onEnter } from "../lib/keys.ts";
+import { ChatOptions } from "./ChatOptions.tsx";
 import { ContextMeter } from "./ContextMeter.tsx";
 import { Pill } from "./Pill.tsx";
 import { ProviderModelPicker, useModelsForProvider, useProviders } from "./ProviderModelPicker.tsx";
@@ -56,43 +53,48 @@ function TitleEditor({ session }: { session: Session }) {
     );
   }
   return (
-    <button type="button" onClick={() => setEditing(true)} title="Rename" className="focus-ring min-w-0 truncate rounded px-1 text-left text-sm font-medium hover:bg-muted">
+    <button
+      type="button"
+      onClick={() => setEditing(true)}
+      title="Rename"
+      className="focus-ring min-w-0 truncate rounded px-1 text-left text-sm font-medium hover:bg-muted"
+    >
       {session.title || "New chat"}
     </button>
   );
 }
 
-function ModelPopover({ session, disabled }: { session: Session; disabled: boolean }) {
-  const providers = useProviders();
-  const models = useModelsForProvider(session.provider);
-  const effortOptions = models.find((m) => m.id === session.model)?.reasoningEffortOptions ?? [];
+type ModelValue = Pick<ChatDraft, "provider" | "model" | "reasoningEffort">;
 
-  async function patch(json: Record<string, unknown>) {
-    const res = await api.sessions[":id"].settings.$patch({ param: { id: session.id }, json });
-    if (!res.ok) toast.error(await extractError(res, "Could not change the model"));
-    invalidateSessions();
-  }
+function ModelPopover({ value, disabled, onChange }: { value: ModelValue; disabled: boolean; onChange: (patch: Partial<ModelValue>) => void }) {
+  const providers = useProviders();
+  const models = useModelsForProvider(value.provider);
+  const effortOptions = models.find((m) => m.id === value.model)?.reasoningEffortOptions ?? [];
 
   return (
     <Popover>
       <PopoverTrigger asChild>
         <Button variant="outline" size="sm" className="h-8 max-w-44 gap-1.5 px-2.5" aria-label="Model">
           <Cpu className="size-3.5" />
-          <span className="truncate text-xs">{session.model}</span>
+          <span className="truncate text-xs">{value.model}</span>
         </Button>
       </PopoverTrigger>
       <PopoverContent className="grid gap-2">
         <ProviderModelPicker
           providers={providers}
           models={models}
-          provider={session.provider}
-          model={session.model}
+          provider={value.provider}
+          model={value.model}
           disabled={disabled}
-          onChangeProvider={(provider) => void patch({ provider })}
-          onChangeModel={(model) => void patch({ model })}
+          onChangeProvider={(provider) => onChange({ provider })}
+          onChangeModel={(model) => onChange({ model })}
         />
         {effortOptions.length > 0 && (
-          <Select value={session.reasoningEffort ?? "default"} disabled={disabled} onValueChange={(v) => void patch({ reasoningEffort: v === "default" ? null : v })}>
+          <Select
+            value={value.reasoningEffort ?? "default"}
+            disabled={disabled}
+            onValueChange={(v) => onChange({ reasoningEffort: v === "default" ? null : v })}
+          >
             <SelectTrigger aria-label="Reasoning effort">
               <SelectValue />
             </SelectTrigger>
@@ -115,6 +117,8 @@ function ModelPopover({ session, disabled }: { session: Session; disabled: boole
 /** Title, state, approval mode, model, project and panel toggles for one chat. */
 export function ChatHeader({
   session,
+  draft,
+  onDraft,
   view,
   connected,
   projects,
@@ -124,6 +128,9 @@ export function ChatHeader({
   onOpenSidebar,
 }: {
   session: Session | null;
+  // Settings for a chat that does not exist yet; `onDraft` changes them.
+  draft: ChatDraft | null;
+  onDraft: (patch: Partial<ChatDraft>) => void;
   view: ChatView | null;
   connected: boolean;
   projects: Project[];
@@ -136,6 +143,10 @@ export function ChatHeader({
   const look = statusLook(status);
   const project = session?.projectId ? projects.find((p) => p.id === session.projectId) : undefined;
   const working = status === "RUNNING" || status === "WAITING_FOR_CONFIRMATION";
+
+  const settings = session ?? draft;
+
+  const set = (patch: Partial<ChatDraft>) => (session ? void applySettings(session.id, patch) : onDraft(patch));
 
   const buttons: { panel: Panel; icon: typeof Eye; label: string }[] = [
     { panel: "files", icon: FolderOpen, label: "Files" },
@@ -167,25 +178,33 @@ export function ChatHeader({
         )}
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        {session && (
+        {settings && (
           <SegmentedControl
             compact
             label="Approval mode"
-            value={session.mode}
-            onChange={(mode) => void setChatMode(session.id, mode)}
+            value={settings.mode}
+            onChange={(mode) => set({ mode })}
             options={[
               { value: "strict", label: "Strict", hint: "Asks before every shell command and write." },
               { value: "auto", label: "Auto", hint: "A model decides which calls ask you. It is not a security boundary." },
             ]}
           />
         )}
-        {session && <ModelPopover session={session} disabled={working} />}
+        {settings && <ModelPopover value={settings} disabled={working} onChange={set} />}
+        {settings && <ChatOptions session={session} realBrowser={settings.realBrowserEnabled} onRealBrowser={(on) => set({ realBrowserEnabled: on })} />}
         {session && view && <ContextMeter sessionId={session.id} view={view} />}
         {session &&
           buttons
             .filter((b) => available[b.panel])
             .map(({ panel, icon: Icon, label }) => (
-              <Button key={panel} variant={open[panel] ? "default" : "outline"} size="sm" className="h-8 gap-1.5 px-2.5" aria-pressed={open[panel]} onClick={() => onToggle(panel)}>
+              <Button
+                key={panel}
+                variant={open[panel] ? "default" : "outline"}
+                size="sm"
+                className="h-8 gap-1.5 px-2.5"
+                aria-pressed={open[panel]}
+                onClick={() => onToggle(panel)}
+              >
                 <Icon className="size-3.5" />
                 <span className="hidden sm:inline">{label}</span>
                 <span className="sr-only sm:hidden">{label}</span>

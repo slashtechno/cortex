@@ -4,7 +4,7 @@ import { z } from "zod";
 import { jsonBody, badRequest, errorMessage } from "./validate.ts";
 import { getSession, listSessions, renameSession, setArchived, setMode, setRealBrowserEnabled, updateSessionSettings } from "../db/sessions.ts";
 import { setHeartbeat } from "../db/heartbeat.ts";
-import { ChatError, conversationOf, createChat, moveToProject } from "../sessions/service.ts";
+import { ChatError, chatDefaults, conversationOf, createChat, moveToProject } from "../sessions/service.ts";
 import { getRuntime } from "../runtime/index.ts";
 
 const titleSchema = z.object({ title: z.string().optional() });
@@ -113,6 +113,7 @@ export const chatRoutes = new Hono()
       return c.json({ error: errorMessage(err) }, 409);
     }
   })
+  .get("/sessions/defaults", async (c) => c.json(await chatDefaults()))
   .post("/sessions", defaultingJsonBody(sessionCreateSchema), async (c) => {
     try {
       return c.json(await createChat(c.req.valid("json")));
