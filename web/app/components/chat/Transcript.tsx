@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Bot, Check, ChevronRight, Clock, FileText, Info, LoaderCircle, TriangleAlert, X } from "lucide-react";
 import type { ChatItem } from "@cortex/shared";
 import { cn } from "../../lib/cn.ts";
-import { describeSteps, groupSteps, stepsActive, type Step } from "../../lib/groupSteps.ts";
+import { describeSteps, groupSteps, type Step } from "../../lib/groupSteps.ts";
 import { fileUrl } from "../../lib/api.ts";
 import { Button } from "../ui/button.tsx";
 import { Callout } from "../Callout.tsx";
@@ -224,11 +224,20 @@ function SummaryItem({ item }: { item: Item<"summary"> }) {
   );
 }
 
-// Thinking and tool calls between two messages, folded to one line until something in them is running or the reader opens it.
-function StepsGroup({ steps, busy, onDecide }: { steps: Step[]; busy: boolean; onDecide: (approvalId: string, answer: "approve" | "reject") => void }) {
-  const active = stepsActive(steps);
+// Thinking and tool calls between two messages, folded to one line. It stays open while it is the latest thing and the agent is working, so it does not flicker between steps.
+function StepsGroup({
+  steps,
+  live,
+  busy,
+  onDecide,
+}: {
+  steps: Step[];
+  live: boolean;
+  busy: boolean;
+  onDecide: (approvalId: string, answer: "approve" | "reject") => void;
+}) {
   const [manual, setManual] = useState<boolean | null>(null);
-  const open = manual ?? active;
+  const open = manual ?? live;
   return (
     <div className="grid gap-2">
       <button
@@ -238,8 +247,8 @@ function StepsGroup({ steps, busy, onDecide }: { steps: Step[]; busy: boolean; o
         className="focus-ring flex w-fit items-center gap-1.5 rounded text-xs text-muted-foreground select-none hover:text-foreground"
       >
         <ChevronRight className={cn("size-3.5 transition-transform", open && "rotate-90")} />
-        {active ? "Working…" : describeSteps(steps)}
-        {active && <LoaderCircle className="size-3 animate-spin" />}
+        {live ? "Working…" : describeSteps(steps)}
+        {live && <LoaderCircle className="size-3 animate-spin" />}
       </button>
       {open && (
         <div className="grid gap-2 border-l pl-3">
@@ -262,19 +271,23 @@ export function Transcript({
   sessionId,
   items,
   deciding,
+  running,
   onDecide,
   onResume,
 }: {
   sessionId: string;
   items: ChatItem[];
   deciding: boolean;
+  running: boolean;
   onDecide: (approvalId: string, answer: "approve" | "reject") => void;
   onResume: () => void;
 }) {
+  const blocks = groupSteps(items);
   return (
     <div className="mx-auto grid w-full max-w-3xl grid-cols-[minmax(0,1fr)] gap-4 px-4 py-6">
-      {groupSteps(items).map((block) => {
-        if (block.kind === "steps") return <StepsGroup key={block.id} steps={block.steps} busy={deciding} onDecide={onDecide} />;
+      {blocks.map((block, n) => {
+        if (block.kind === "steps")
+          return <StepsGroup key={block.id} steps={block.steps} live={running && n === blocks.length - 1} busy={deciding} onDecide={onDecide} />;
         const { item, index: i } = block;
         switch (item.kind) {
           case "user":
