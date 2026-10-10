@@ -23,7 +23,13 @@ For auto mode, pull the decision model on an Ollama server: `ollama pull tev1` (
 - **Files.** Drop, paste or pick files into the composer; they land in the chat's folder. The Files panel shows the chat's files and its project's.
 - **Connections.** Connect a service once; the agent searches and calls its tools. Each tool is set to auto, ask or deny.
 - **Schedule.** Cron jobs start unattended chats. The agent can propose a job; it does nothing until you approve it.
+- **Home.** What needs you, what is running and what changed while you were away.
+- **Apps.** Small web apps the agent builds; you approve them and they are published on your tailnet ([operations](docs/operations.md#apps-and-tailscale)). Push notifications are in Settings.
 - **Vault.** Secrets, with a switch per secret for whether commands may use it.
+
+## Develop
+
+`bun install`, then run the box (`bun run exec/src/server.ts`), the API (`cd app && CORTEX_DATA_DIR=/tmp/cortex-dev BOX_URL=http://localhost:8104 bun run src/server.ts`) and the web app (`cd web && bun run dev`, http://localhost:5173, which proxies `/api` to port 8102). Use a separate `CORTEX_DATA_DIR`: the default `data/` is the one the Docker stack uses. `bun test` from the repo root runs everything; `bun run test:offline` skips live-model tests.
 
 ## Safety model
 

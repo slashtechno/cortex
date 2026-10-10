@@ -228,10 +228,12 @@ Three compose services (`web`, `app`, `box`), two volumes (data bind mount, work
 
 ## UI direction
 
-The look comes from the `pics` project: neutral oklch tokens with one indigo `--primary`, light and dark following the OS with a toggle, Inter, a sticky 56 px nav with five pill links (Chat, Connections, Schedule, Vault, Settings), status shown as dots and rings, motion limited to opacity and transform. The chat sidebar groups chats by project. Every screen works at 390 px.
+The look comes from the `pics` project: neutral oklch tokens with one indigo `--primary`, light and dark following the OS with a toggle, Inter, a sticky 56 px nav with pill links (Chat, Home, Connections, Schedule, Apps, Vault, Settings), status shown as dots and rings, motion limited to opacity and transform. The chat sidebar groups chats by project. Every screen works at 390 px.
 
 ## Hosted apps
 
-The agent proposes an app with `propose_app` (name, command, port, folder under `/workspace`). The row in `cortex.db` (`apps`) holds the wanted state: `proposed`, `running` or `stopped`. Only the Apps page moves a proposal to `running`, and changing the command, folder or port sends it back to `proposed`. The state lives in `cortex.db` because the agent can write workspace files but not that table.
+The agent proposes an app with `propose_app` (name, command, port, folder under `/workspace`). The `apps` table in `cortex.db` holds the wanted state (`proposed`, `running`, `stopped`); the agent can write workspace files but not that table, so only the Apps page can approve. Changing the command, folder or port sends an app back to `proposed`.
 
-`app/src/apps/supervisor.ts` reconciles every 10 s and after each button press: it starts wanted apps the box is not running, stops the rest, and restarts a crashed app after 5 s doubling to 5 min (reset after 30 s of uptime). It then writes `data/tailscale/apps.json` atomically, the serve config for the `ts-apps` sidecar, which proxies `https://<apps host>:<port>` to `box:<port>` for running apps only. `data/tailscale/` is not mounted in the box. An app is `running` on the Apps page only when `app` gets an HTTP answer from its port.
+`app/src/apps/supervisor.ts` makes the box match the table every 10 s and after each button press: it starts wanted apps, stops the rest, and restarts a crash after 5 s doubling to 5 min (reset after 30 s up). It then writes `data/tailscale/apps.json` atomically for the `ts-apps` sidecar, which publishes each running app at `https://<apps host>:<port>` and proxies it to `box:<port>`. `data/tailscale/` is not mounted in the box. The page shows an app as running only when its port answers HTTP.
+
+Browser cookies are scoped to a hostname, not a port, and nodes in one tailnet share a site, so a page served by an app could send requests to Cortex with the session cookie. `csrfGuard` (`routes/originGuard.ts`) rejects `/api` writes whose `Sec-Fetch-Site` is not `same-origin` or `none`; WebSockets get the same check on `Origin`.

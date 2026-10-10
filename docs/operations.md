@@ -93,28 +93,26 @@ For `git` and `gh` inside the box, store a narrow token in the Vault as `GITHUB_
 
 ## Push notifications
 
-Settings → Agent → Push notifications turns on notices for the browser you are using: a chat waiting for approval or blocked, and a scheduled task that failed. Each browser turns it on for itself and can be turned off the same way. A browser needs HTTPS or `localhost` to subscribe; on a phone, serve the UI over HTTPS with `tailscale serve` ([Apps and Tailscale](#apps-and-tailscale)), and on iOS add it to the Home Screen first. The server's keys are in `data/vapid.json`; deleting it makes every browser turn push on again. The `[notifications]` URL keeps working beside push.
+Settings → Agent → Push notifications turns on notices for the current browser: a chat waiting for approval or blocked, and a failed scheduled task. Browsers need HTTPS or `localhost` to subscribe, so on a phone put the UI behind any HTTPS front (for example `tailscale serve`), and on iOS add it to the Home Screen first. Keys live in `data/vapid.json`; deleting it makes every browser turn push on again. The `[notifications]` URL keeps working beside push.
 
 ## Apps and Tailscale
 
-The `tailscale` profile adds one node, `cortex-apps`, to your existing tailnet. It publishes the apps the agent builds, each at `https://cortex-apps.<tailnet>.ts.net:<port>`, to your tailnet devices only. The box is never on the tailnet, and the auth key lives only in that container.
+The `tailscale` profile adds one node, `cortex-apps`, to your tailnet. It publishes the apps you approve at `https://cortex-apps.<tailnet>.ts.net:<port>`, to your tailnet devices only. The box is never on the tailnet, and the host's own Tailscale is not touched.
 
 1. In the Tailscale admin console, turn on MagicDNS and HTTPS certificates (DNS page).
-2. Create an auth key (Settings → Keys; not ephemeral) and put it in `.env` as `TS_AUTHKEY` (read by compose only). The node keeps its login in a volume, so the key is used once.
-3. Run `docker compose --profile tailscale up -d`.
-4. On the `cortex-apps` machine page, disable key expiry so the node stays signed in.
+2. Create a non-ephemeral auth key and put it in `.env` as `TS_AUTHKEY` (compose reads it; the node keeps its login in a volume).
+3. `docker compose --profile tailscale up -d`.
+4. On the `cortex-apps` machine page, disable key expiry.
 5. Set `[apps].host` in `config.toml` to the node's MagicDNS name so the Apps page shows links.
 
-Only apps you approve on the Apps page are published. Changing an app's command, folder or port sends it back for approval. Ports 1024–65535 are available except 8102–8104. Apps have no login of their own, so the agent is told to password-protect anything private.
-
-To limit who reaches apps, name the node in the policy file with an entry under `hosts` (its 100.x address from the machine page) and allow only your devices to it:
+Ports 1024–65535 are available except 8102–8104. Apps have no login of their own; the agent is told to password-protect anything private. To limit who reaches them, name the node under `hosts` in your policy file (its 100.x address) and grant only your devices:
 
 ```json
 "hosts": { "cortex-apps": "100.x.y.z" },
 "grants": [{ "src": ["autogroup:member"], "dst": ["cortex-apps"], "ip": ["443", "1024-65535"] }]
 ```
 
-The Cortex UI is not on this node. To open it over HTTPS from a phone, run `tailscale serve --https=443 http://localhost:8791` on the computer that runs Cortex; it is then at `https://<that computer>.<tailnet>.ts.net`. Keep it on a different hostname from `cortex-apps`; Cortex rejects write requests sent by pages on other hostnames.
+Cortex rejects write requests sent by pages on other hostnames, so serve the UI from a different hostname than `cortex-apps`.
 
 ## Apply changes
 

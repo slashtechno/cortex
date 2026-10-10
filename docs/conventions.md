@@ -18,4 +18,4 @@ Rules this codebase follows. Each is checked in review.
 | Tests | One command runs everything: `bun test` from the repo root. Tests that call a live model or Ollama (`*.live.test.ts`) skip themselves when it is unavailable; `bun run test:offline` skips the live folder. Fake the runtime and box with `app/test/helpers/fakeRuntime.ts`. |
 | Auth | Public routes and authed routes are separate routers in `app/src/index.ts`; a new route is authed unless added to a public router. |
 | Paths | A path that comes from a request or from the agent is resolved against a base folder and rejected if it leaves it (`cleanPath` in `routes/files.ts`); file access goes through the box port. |
-| Dependencies | Runtime packages are pinned exactly. |
+| Dependencies | Pin exactly. Prefer a maintained library over a hand-rolled helper whenever the task has edge cases (parsing, escaping, headers, slugs, atomic writes); size only matters if egregious. |
