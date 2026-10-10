@@ -1,7 +1,7 @@
 // Hosted mini-apps: what the agent proposed and what the user approved. The status here is the wanted state; supervisor.ts makes the box match it.
-import slugifyText from "@sindresorhus/slugify";
 import { posix } from "node:path";
 import { db } from "../db/client.ts";
+import { slugify } from "../lib/slug.ts";
 
 export interface App {
   id: string;
@@ -44,8 +44,6 @@ const RESERVED_PORTS = new Set([8102, 8103, 8104]);
 
 export const appFolder = (id: string) => `${WORKSPACE}/apps/${id}`;
 export const appLogPath = (id: string) => `${appFolder(id)}/app.log`;
-
-export const slugify = (name: string) => slugifyText(name, { decamelize: false }).slice(0, 40).replace(/-+$/, "");
 
 export const listApps = (): App[] => db.query<AppRow, []>("SELECT * FROM apps ORDER BY created_at").all().map(rowToApp);
 

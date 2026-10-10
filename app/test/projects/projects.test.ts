@@ -19,6 +19,12 @@ test("a project gets a slug that never changes when it is renamed", () => {
   expect(updateProject(p.id, { name: "Renamed" }).slug).toBe("essay-frankenstein");
 });
 
+test("accented and non-Latin letters are transliterated, and a name with nothing usable falls back", () => {
+  expect(createProject("Café Notes").slug).toBe("cafe-notes");
+  expect(createProject("Привет мир").slug).toBe("privet-mir");
+  expect(createProject("!!!").slug).toBe("project");
+});
+
 test("two projects with the same name get different folders", () => {
   const a = createProject("Same name");
   const b = createProject("Same name");

@@ -17,29 +17,14 @@ const upsertProviderSchema = z.object({
 });
 
 const patchConfigSchema = z.object({
-  model: z
-    .object({
-      provider: z.string().optional(),
-      name: z.string().optional(),
-      reasoning_effort: z.string().nullable().optional(),
-    })
-    .optional(),
+  model: z.object({ provider: z.string().optional(), name: z.string().optional(), reasoning_effort: z.string().nullable().optional() }).optional(),
   agent: z.object({ auto_compact: z.boolean().optional() }).optional(),
-  notifications: z
-    .object({
-      url: z.string().refine((u) => /^https?:\/\//.test(u) || u === "", "must be an http(s) URL").optional(),
-      format: z.enum(["text", "json"]).optional(),
-    })
-    .optional(),
+  notifications: z.object({ url: z.httpUrl().or(z.literal("")).optional(), format: z.enum(["text", "json"]).optional() }).optional(),
   sessions: z.object({ cross_session: z.boolean().optional() }).optional(),
   identity: z.object({ name: z.string().optional(), timezone: z.string().optional() }).optional(),
 });
 
-const reviewSchema = z.object({
-  defaultMode: z.enum(["strict", "auto"]).optional(),
-  url: z.string().url().optional(),
-  model: z.string().min(1).optional(),
-});
+const reviewSchema = z.object({ defaultMode: z.enum(["strict", "auto"]).optional(), url: z.string().url().optional(), model: z.string().min(1).optional() });
 
 export const settingsRoutes = new Hono()
   .get("/providers", async (c) => c.json({ providers: await listProviders() }))
@@ -47,9 +32,7 @@ export const settingsRoutes = new Hono()
   .get("/providers/:id/models", async (c) => {
     const providerId = c.req.param("id");
     const models = await listModels(providerId);
-    const withCapabilities = await Promise.all(
-      models.map(async (m) => ({ id: m.id, ...(await getModelCapabilities(providerId, m.id)) }))
-    );
+    const withCapabilities = await Promise.all(models.map(async (m) => ({ id: m.id, ...(await getModelCapabilities(providerId, m.id)) })));
     return c.json({ models: withCapabilities });
   })
   // Creates or overwrites one provider; the id is its config.toml table key.

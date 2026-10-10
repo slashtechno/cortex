@@ -8,6 +8,7 @@ import { join, posix } from "node:path";
 import type { Box } from "../box/port.ts";
 import { dataPath } from "../config/paths.ts";
 import { db } from "../db/client.ts";
+import { slugify } from "../lib/slug.ts";
 import { createProject, getProject, listProjects } from "../projects/projects.ts";
 import { setShellEnabled } from "../secrets/vaultSecrets.ts";
 import { deleteVaultSecret, getVaultSecret, listVaultKeys, setVaultSecret } from "../vault/vault.ts";
@@ -16,28 +17,74 @@ import { archiveDir, ensureProjectDirs, memoryDir, skillsDir, workspaceRoot } fr
 const MARKER = () => dataPath("legacy-migrated.json");
 const BUILTIN = new Set(["deliver_email_to_self", "ics_calendar"]);
 
-interface OldSession { id: string; title: string | null; provider: string; model: string; status: string; created_at: string }
-interface OldEvent { type: string; payload: string; ts: string }
+interface OldSession {
+  id: string;
+  title: string | null;
+  provider: string;
+  model: string;
+  status: string;
+  created_at: string;
+}
+interface OldEvent {
+  type: string;
+  payload: string;
+  ts: string;
+}
 
-const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "chat";
+const slug = (s: string) => slugify(s) || "chat";
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n)}… [${s.length - n} more characters]` : s);
-const json = (v: unknown) => { try { return JSON.stringify(v); } catch { return String(v); } };
+const json = (v: unknown) => {
+  try {
+    return JSON.stringify(v);
+  } catch {
+    return String(v);
+  }
+};
 
 export function renderChatMarkdown(session: OldSession, events: OldEvent[]): string {
-  const out: string[] = [`# ${session.title ?? "Untitled chat"}`, "", `- Model: ${session.provider}/${session.model}`, `- Started: ${session.created_at}`, `- Ended as: ${session.status}`, ""];
+  const out: string[] = [
+    `# ${session.title ?? "Untitled chat"}`,
+    "",
+    `- Model: ${session.provider}/${session.model}`,
+    `- Started: ${session.created_at}`,
+    `- Ended as: ${session.status}`,
+    "",
+  ];
   for (const e of events) {
     let p: any;
-    try { p = JSON.parse(e.payload); } catch { continue; }
+    try {
+      p = JSON.parse(e.payload);
+    } catch {
+      continue;
+    }
     switch (p.type) {
-      case "user.message": out.push(p.source && p.source !== "user" ? `## ${p.source}` : "## You", "", p.text ?? "", ""); break;
-      case "assistant.message": if (p.text) out.push("## Agent", "", p.text, ""); break;
-      case "tool.call": out.push(`> Tool call: \`${p.toolName}\` ${clip(json(p.args), 400)}`, ""); break;
-      case "tool.result": out.push(`> Result${p.isError ? " (error)" : ""}: ${clip(typeof p.result === "string" ? p.result : json(p.result), 1000).replace(/\n/g, "\n> ")}`, ""); break;
-      case "approval.requested": out.push(`> Asked to approve \`${p.toolName}\`: ${p.reason}`, ""); break;
-      case "approval.decided": out.push(`> ${p.approved ? "Approved" : "Declined"}`, ""); break;
-      case "error": out.push(`> Error: ${p.message}`, ""); break;
-      case "artifact": out.push(`> Showed ${p.kind}${p.title ? `: ${p.title}` : ""}`, ""); break;
-      case "history.compacted": out.push("## Summary of earlier messages", "", p.summary ?? "", ""); break;
+      case "user.message":
+        out.push(p.source && p.source !== "user" ? `## ${p.source}` : "## You", "", p.text ?? "", "");
+        break;
+      case "assistant.message":
+        if (p.text) out.push("## Agent", "", p.text, "");
+        break;
+      case "tool.call":
+        out.push(`> Tool call: \`${p.toolName}\` ${clip(json(p.args), 400)}`, "");
+        break;
+      case "tool.result":
+        out.push(`> Result${p.isError ? " (error)" : ""}: ${clip(typeof p.result === "string" ? p.result : json(p.result), 1000).replace(/\n/g, "\n> ")}`, "");
+        break;
+      case "approval.requested":
+        out.push(`> Asked to approve \`${p.toolName}\`: ${p.reason}`, "");
+        break;
+      case "approval.decided":
+        out.push(`> ${p.approved ? "Approved" : "Declined"}`, "");
+        break;
+      case "error":
+        out.push(`> Error: ${p.message}`, "");
+        break;
+      case "artifact":
+        out.push(`> Showed ${p.kind}${p.title ? `: ${p.title}` : ""}`, "");
+        break;
+      case "history.compacted":
+        out.push("## Summary of earlier messages", "", p.summary ?? "", "");
+        break;
     }
   }
   return out.join("\n");
@@ -79,7 +126,11 @@ export async function runLegacyMigration(box: Box, log: (m: string) => void = co
     await fs.createDir(chats, { recursive: true });
     const names: string[] = [];
     for (const s of legacy) {
-      const events = db.query<OldEvent, [string]>("SELECT type, payload, ts FROM events WHERE session_id = ? AND type NOT IN ('assistant.delta','assistant.reasoning_delta') ORDER BY seq").all(s.id);
+      const events = db
+        .query<OldEvent, [string]>(
+          "SELECT type, payload, ts FROM events WHERE session_id = ? AND type NOT IN ('assistant.delta','assistant.reasoning_delta') ORDER BY seq"
+        )
+        .all(s.id);
       const name = `${s.created_at.slice(0, 10)}-${slug(s.title ?? "chat")}-${s.id.slice(0, 8)}.md`;
       await fs.writeFile(posix.join(chats, name), renderChatMarkdown(s, events));
       names.push(name);
@@ -107,7 +158,8 @@ export async function runLegacyMigration(box: Box, log: (m: string) => void = co
     const project = listProjects().find((p) => p.slug === "shared-files") ?? createProject("Shared files", "shared-files");
     await ensureProjectDirs(box, project.slug);
     const target = posix.join("projects", project.slug, "shared");
-    for (const e of await fs.listDir("shared")) if (!(await fs.exists(posix.join(target, e.name)))) await fs.renameFile(posix.join("shared", e.name), posix.join(target, e.name));
+    for (const e of await fs.listDir("shared"))
+      if (!(await fs.exists(posix.join(target, e.name)))) await fs.renameFile(posix.join("shared", e.name), posix.join(target, e.name));
     await fs.remove("shared", { recursive: true, force: true });
     void getProject;
   }
@@ -159,7 +211,9 @@ export async function runLegacyMigration(box: Box, log: (m: string) => void = co
     db.exec("DELETE FROM jobs WHERE target_session_id IN (SELECT id FROM sessions WHERE conversation_id IS NULL)");
     if (hasLegacyTables()) {
       db.exec("DELETE FROM sessions WHERE conversation_id IS NULL");
-      db.exec("DROP TRIGGER IF EXISTS events_fts_cleanup; DROP TABLE IF EXISTS events_fts; DROP TABLE IF EXISTS events; DROP TABLE IF EXISTS processes; DROP TABLE IF EXISTS skills;");
+      db.exec(
+        "DROP TRIGGER IF EXISTS events_fts_cleanup; DROP TABLE IF EXISTS events_fts; DROP TABLE IF EXISTS events; DROP TABLE IF EXISTS processes; DROP TABLE IF EXISTS skills;"
+      );
     }
   })();
   await Bun.write(MARKER(), JSON.stringify({ at: new Date().toISOString(), exported: legacy.length }));

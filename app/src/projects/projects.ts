@@ -2,6 +2,7 @@
 import { randomUUID } from "node:crypto";
 import type { Project } from "@cortex/shared";
 import { db } from "../db/client.ts";
+import { slugify } from "../lib/slug.ts";
 
 interface Row {
   id: string;
@@ -16,11 +17,6 @@ const SELECT = `SELECT p.*, (SELECT COUNT(*) FROM sessions s WHERE s.project_id 
 
 const toProject = (r: Row): Project => ({ id: r.id, name: r.name, slug: r.slug, archived: r.archived === 1, chatCount: r.chat_count, createdAt: r.created_at });
 
-function slugify(name: string): string {
-  const base = name.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
-  return base || "project";
-}
-
 export function listProjects(): Project[] {
   return db.query<Row, []>(`${SELECT} ORDER BY p.created_at DESC, p.rowid DESC`).all().map(toProject);
 }
@@ -33,7 +29,7 @@ export function getProject(id: string): Project | null {
 export function createProject(name: string, fixedSlug?: string): Project {
   const trimmed = name.trim().slice(0, 80);
   if (!trimmed) throw new Error("name required");
-  const base = fixedSlug ?? slugify(trimmed);
+  const base = fixedSlug ?? (slugify(trimmed) || "project");
   let slug = base;
   for (let n = 2; db.query("SELECT 1 FROM projects WHERE slug = ?").get(slug); n++) slug = `${base}-${n}`;
   const id = randomUUID();
