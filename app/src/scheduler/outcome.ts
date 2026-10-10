@@ -15,7 +15,7 @@ export type RunOutcome =
 // Errors that retrying later cannot fix.
 const PERMANENT = /unauthori|forbidden|invalid api key|\b40[0134]\b|unknown provider|not found|no such model/i;
 
-export async function runOutcome(sessionId: string): Promise<RunOutcome> {
+async function runOutcome(sessionId: string): Promise<RunOutcome> {
   const view = await getRuntime().view(conversationOf(sessionId));
   if (view.status === "FINISHED") {
     const last = view.items.at(-1);

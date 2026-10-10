@@ -37,7 +37,7 @@ export async function reviewConfig(): Promise<ReviewConfig> {
   };
 }
 
-export async function builtinTools(): Promise<ToolSpec[]> {
+async function builtinTools(): Promise<ToolSpec[]> {
   const cfg = await loadConfig();
   return [
     connectionSearchTool,
@@ -75,8 +75,8 @@ const host: RuntimeHost = {
   },
   onStatus: (sessionId, status, error) => {
     cacheStatus(sessionId, status, error);
-    // A chat that settled is searchable; the index is derived, so a failure here never matters to the run.
-    if (status !== "RUNNING") void runtime?.view(getConversation(sessionId)).then((v) => reindexChat(sessionId, v.items)).catch(() => {});
+    // A chat that settled becomes searchable. The index is derived, so a failure is logged and the run is unaffected.
+    if (status !== "RUNNING") void runtime?.view(getConversation(sessionId)).then((v) => reindexChat(sessionId, v.items)).catch((e) => console.error("[search] could not index", sessionId, e));
   },
 };
 

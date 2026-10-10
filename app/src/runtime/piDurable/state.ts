@@ -10,8 +10,8 @@ export const ChatDoc = defineDoc<{ sessionId: string }>({
   initial: () => ({ sessionId: "" }),
 });
 
-export type PendingApproval = { approvalId: string; hash: string; tool: string };
-export type GrantedApproval = { hash: string; at: number };
+type PendingApproval = { approvalId: string; hash: string; tool: string };
+type GrantedApproval = { hash: string; at: number };
 
 // `pending` waits for the user. `approved` lets exactly one retry of that call through.
 export const ApprovalsDoc = defineDoc<{ pending: PendingApproval[]; approved: GrantedApproval[] }>({

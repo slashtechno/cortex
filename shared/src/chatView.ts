@@ -5,7 +5,7 @@ import type { AttachmentMeta, SessionStatus } from "./events.ts";
 
 export type ToolStatus = "running" | "done" | "error" | "blocked" | "interrupted";
 
-export type ApprovalState = "pending" | "approved" | "rejected";
+type ApprovalState = "pending" | "approved" | "rejected";
 
 export type ChatItem =
   | { kind: "user"; id: string; text: string; attachments?: AttachmentMeta[]; source?: "heartbeat" | "scheduled" | "system"; lateBy?: string }
@@ -23,7 +23,7 @@ export interface QueuedMessage {
   text: string;
 }
 
-export interface ChatUsage {
+interface ChatUsage {
   inputTokens: number;
   outputTokens: number;
   costUsd: number;
@@ -44,7 +44,7 @@ export interface ChatView {
 }
 
 // The part of a view that is not the item list; sent whole with every patch.
-export type ChatViewMeta = Omit<ChatView, "items">;
+type ChatViewMeta = Omit<ChatView, "items">;
 
 // The stream sends only the tail that changed: the client keeps items[0..from) and appends `items`.
 export interface ChatViewPatch {
@@ -59,7 +59,7 @@ export function applyPatch(current: ChatView | null, patch: ChatViewPatch): Chat
 }
 
 // Index of the first item that differs from `prev`, or the length of the shorter list when one extends the other.
-export function firstDifference(prev: ChatItem[], next: ChatItem[]): number {
+function firstDifference(prev: ChatItem[], next: ChatItem[]): number {
   const n = Math.min(prev.length, next.length);
   for (let i = 0; i < n; i++) if (prev[i] !== next[i] && JSON.stringify(prev[i]) !== JSON.stringify(next[i])) return i;
   return n;
@@ -85,7 +85,7 @@ export function splitAttachments(text: string): { text: string; paths: string[] 
 }
 
 // Messages written by the scheduler rather than the user start with a tag the view turns into a system line.
-export type MessageSource = "heartbeat" | "scheduled" | "system";
+type MessageSource = "heartbeat" | "scheduled" | "system";
 
 export function tagSource(source: MessageSource, text: string): string {
   return `[${source}] ${text}`;

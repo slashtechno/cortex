@@ -51,7 +51,7 @@ function secretsOf(args: unknown): string[] | undefined {
   return Array.isArray(s) && s.length ? s.filter((x): x is string => typeof x === "string") : undefined;
 }
 
-export interface DeriveOptions {
+interface DeriveOptions {
   sessionId: string;
   contextWindow?: number;
 }

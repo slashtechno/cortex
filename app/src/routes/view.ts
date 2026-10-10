@@ -7,7 +7,7 @@ import { getSession } from "../db/sessions.ts";
 import { getRuntime } from "../runtime/index.ts";
 import { conversationOf } from "../sessions/service.ts";
 
-export const KEEPALIVE_MS = 15_000;
+const KEEPALIVE_MS = 15_000;
 
 export const viewRoutes = new Hono()
   .get("/sessions/:id/view", async (c) => {

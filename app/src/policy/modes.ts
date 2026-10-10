@@ -3,7 +3,7 @@
 import type { Mode, Policy, PolicyCall } from "./types.ts";
 import type { ReviewResult } from "./review.ts";
 
-export interface PolicyDeps {
+interface PolicyDeps {
   mode(sessionId: string): Promise<Mode>;
   review(call: PolicyCall, signal?: AbortSignal): Promise<ReviewResult>;
 }

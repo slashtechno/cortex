@@ -7,7 +7,7 @@ export function generateSecret(byteLength = 16): string {
   return randomBytes(byteLength).toString("base64url");
 }
 
-export interface InitResult {
+interface InitResult {
   password: string;
   wasGenerated: boolean;
 }

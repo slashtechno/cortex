@@ -13,7 +13,7 @@ function unwrap(r: WireResult): unknown {
   throw new BoxError(r.error.code as BoxErrorCode, r.error.message, r.error.path);
 }
 
-export interface HttpBoxOptions {
+interface HttpBoxOptions {
   url: string;
   token: () => string;
 }

@@ -2,14 +2,14 @@
 // provider or model missing from it means "unknown", never an error.
 import type { ProviderKind } from "../config/types.ts";
 
-export interface ModelsDevModel {
+interface ModelsDevModel {
   modalities?: { input?: string[] };
   limit?: { context?: number };
   reasoning?: boolean;
   reasoning_options?: { type?: string; values?: string[] }[];
 }
 
-export interface ModelsDevProvider {
+interface ModelsDevProvider {
   api?: string;
   models?: Record<string, ModelsDevModel>;
 }

@@ -87,5 +87,5 @@ const app = new Hono()
   .use("/*", cors({ origin: process.env.WEB_ORIGIN ?? "http://localhost:5173", credentials: true }))
   .route("/api", api);
 
-export type AppType = typeof app;
+type AppType = typeof app;
 export default app;

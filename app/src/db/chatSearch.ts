@@ -9,7 +9,7 @@ db.exec(`CREATE VIRTUAL TABLE IF NOT EXISTS chat_fts USING fts5(
   session_id UNINDEXED, role UNINDEXED, text, tokenize = 'porter unicode61'
 )`);
 
-export interface ChatSearchResult {
+interface ChatSearchResult {
   sessionId: string;
   sessionTitle: string | null;
   snippet: string;

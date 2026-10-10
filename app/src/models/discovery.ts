@@ -10,7 +10,7 @@ import { ollamaNativeContextLength } from "./ollama.ts";
 export { listModels, type ModelListing } from "./list.ts";
 export { ollamaNativeContextLength } from "./ollama.ts";
 
-export interface ModelCapabilities {
+interface ModelCapabilities {
   vision: boolean | null;
   contextLength: number | null;
   reasoning: boolean | null;

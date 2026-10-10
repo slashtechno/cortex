@@ -8,7 +8,7 @@ import { SecretError, type Secrets } from "./types.ts";
 
 // Vault keys owned by other subsystems (live OAuth state). They are not secrets a user manages or a command may ask for.
 const INTERNAL_PREFIXES = ["mcp_oauth_state:"];
-export const isInternalKey = (key: string) => INTERNAL_PREFIXES.some((p) => key.startsWith(p));
+const isInternalKey = (key: string) => INTERNAL_PREFIXES.some((p) => key.startsWith(p));
 
 export function assertUserKey(key: string): void {
   if (isInternalKey(key)) throw new Error(`"${key}" is reserved for internal use.`);

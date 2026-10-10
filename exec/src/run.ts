@@ -1,13 +1,13 @@
 import { randomUUID } from "node:crypto";
 
-export interface RunOptions {
+interface RunOptions {
   command: string[];
   cwd?: string;
   // Extra env vars merged over this process's own; app forwards exec env vars per call.
   env?: Record<string, string>;
 }
 
-export interface RunHandle {
+interface RunHandle {
   id: string;
   pid: number;
 }

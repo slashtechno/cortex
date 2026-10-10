@@ -4,7 +4,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { db } from "../db/client.ts";
 import { loadConfig } from "../config/load.ts";
 
-export type TokenKind = "session" | "trust";
+type TokenKind = "session" | "trust";
 
 const TRUST_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
 

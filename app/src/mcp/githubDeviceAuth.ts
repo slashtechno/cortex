@@ -22,7 +22,7 @@ async function resolveGithubClientId(): Promise<string> {
   return clientId;
 }
 
-export interface DeviceCodeResult {
+interface DeviceCodeResult {
   deviceCode: string;
   userCode: string;
   verificationUri: string;
@@ -55,7 +55,7 @@ export async function requestDeviceCode(): Promise<DeviceCodeResult> {
   };
 }
 
-export type DevicePollResult =
+type DevicePollResult =
   | { status: "connected"; tokens: OAuthTokens }
   | { status: "pending"; intervalSeconds?: number }
   | { status: "error"; error: string };

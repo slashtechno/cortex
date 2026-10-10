@@ -16,7 +16,7 @@ const SELECT = `SELECT p.*, (SELECT COUNT(*) FROM sessions s WHERE s.project_id 
 
 const toProject = (r: Row): Project => ({ id: r.id, name: r.name, slug: r.slug, archived: r.archived === 1, chatCount: r.chat_count, createdAt: r.created_at });
 
-export function slugify(name: string): string {
+function slugify(name: string): string {
   const base = name.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
   return base || "project";
 }

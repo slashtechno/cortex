@@ -10,9 +10,9 @@ import { ApprovalsDoc, ChatDoc } from "./state.ts";
 import { APPROVAL_REQUEST, type ApprovalRequestData } from "./view.ts";
 
 // A granted approval covers one retry of that exact call, and only for a while.
-export const APPROVAL_TTL_MS = 60 * 60 * 1000;
+const APPROVAL_TTL_MS = 60 * 60 * 1000;
 
-export function callHash(tool: string, args: unknown): string {
+function callHash(tool: string, args: unknown): string {
   const canonical = JSON.stringify(args, (_k, v) =>
     v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a.localeCompare(b))) : v
   );

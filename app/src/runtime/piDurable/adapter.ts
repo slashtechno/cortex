@@ -37,7 +37,7 @@ const ALWAYS_ON = new Set(["set_title", "report_blocked"]);
 const IDLE_DROP_MS = 30_000;
 const EMIT_EVERY_MS = 80;
 
-export interface PiDurableOptions {
+interface PiDurableOptions {
   // Where runs.db lives, or an already open store (tests use memory).
   dbPath?: string;
   storage?: Storage;
@@ -203,7 +203,7 @@ export async function createPiDurableRuntime(deps: RuntimeDeps, opts: PiDurableO
       const conv = "conversationId" in change ? change.conversationId : "value" in change && change.value && "conversationId" in change.value ? change.value.conversationId : undefined;
       if (conv) touched.add(String(conv));
     }
-    for (const id of touched) if (!trackers.has(id)) void track(id).catch(() => {});
+    for (const id of touched) if (!trackers.has(id)) void track(id).catch((e) => console.error("[runtime] could not track", id, e));
   });
 
   const runtime: AgentRuntime = {
@@ -265,7 +265,7 @@ export async function createPiDurableRuntime(deps: RuntimeDeps, opts: PiDurableO
         if (e instanceof PiConversationBusy) throw new ConversationBusy();
         throw e;
       }
-      void track(id).catch(() => {});
+      void track(id).catch((e) => console.error("[runtime] could not track", id, e));
     },
 
     async abort(id) {
@@ -316,7 +316,7 @@ export async function createPiDurableRuntime(deps: RuntimeDeps, opts: PiDurableO
           ? "Approved. Run that call again exactly as before."
           : "The user declined that call. Do not retry it; continue another way or ask what they want.";
       await conversation.submit({ type: "input", content: tagSource("system", text), requestId: `approval:${approvalId}`, whenBusy: "followUp" }, ctx);
-      void track(id).catch(() => {});
+      void track(id).catch((e) => console.error("[runtime] could not track", id, e));
     },
 
     async note(id, text) {
@@ -325,7 +325,7 @@ export async function createPiDurableRuntime(deps: RuntimeDeps, opts: PiDurableO
         { type: "write", entry: { kind: NOTE, data, model: [{ role: "user", content: tagSource("system", text), timestamp: Date.now() }] } },
         ctx
       );
-      void track(id).catch(() => {});
+      void track(id).catch((e) => console.error("[runtime] could not track", id, e));
     },
 
     async compact(id, instructions) {

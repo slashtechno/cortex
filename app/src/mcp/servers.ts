@@ -15,7 +15,7 @@ export interface McpServerEntry extends Required<Omit<McpServerConfig, "descript
 }
 
 // defaultPolicy null clears the service default, so its tools follow what they declare about themselves again.
-export type McpServerInput = Pick<McpServerConfig, "url"> & Partial<Omit<McpServerConfig, "url" | "defaultPolicy">> & { defaultPolicy?: ConnectionPolicy | null };
+type McpServerInput = Pick<McpServerConfig, "url"> & Partial<Omit<McpServerConfig, "url" | "defaultPolicy">> & { defaultPolicy?: ConnectionPolicy | null };
 
 // Added to the MCP page without setup. config.mcp_servers can override any field, including
 // disabling one, but cannot remove the row.

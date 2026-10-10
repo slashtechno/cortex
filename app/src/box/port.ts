@@ -60,4 +60,4 @@ export interface Box {
   exec(command: string, opts: BoxExecOptions): Promise<{ exitCode: number }>;
 }
 
-export const WORKSPACE = "/workspace";
+const WORKSPACE = "/workspace";

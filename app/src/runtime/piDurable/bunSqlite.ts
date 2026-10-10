@@ -95,7 +95,7 @@ class Tx extends Executor {
 }
 
 /** `SqliteDatabase` over `bun:sqlite` (Pi Durable only ships a `node:sqlite` adapter). */
-export class BunSqliteDatabase extends Executor implements SqliteDatabase {
+class BunSqliteDatabase extends Executor implements SqliteDatabase {
   private readonly access = new SerialQueue();
   private closed = false;
 
@@ -142,7 +142,7 @@ export class BunSqliteDatabase extends Executor implements SqliteDatabase {
   }
 }
 
-export async function openBunSqliteDatabase(path: string) {
+async function openBunSqliteDatabase(path: string) {
   if (path !== ":memory:") await mkdir(dirname(path), { recursive: true });
   const adapter = new BunSqliteDatabase(new Database(path));
   try {

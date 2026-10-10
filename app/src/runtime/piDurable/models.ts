@@ -9,14 +9,14 @@ import type { ModelRef } from "../port.ts";
 
 const FALLBACK_CONTEXT_WINDOW = 65_536;
 
-export interface ModelCatalog {
+interface ModelCatalog {
   models: Models;
   // Makes the model known to `models`; call before a conversation uses it.
   ensure(ref: ModelRef): Promise<{ contextWindow: number }>;
 }
 
 // Ollama's native base URL ends in /api; its OpenAI-compatible endpoint is the same host at /v1.
-export function openAiBaseUrl(baseUrl: string, kind: string): string {
+function openAiBaseUrl(baseUrl: string, kind: string): string {
   return kind === "ollama-native" ? baseUrl.replace(/\/api\/?$/, "/v1") : baseUrl;
 }
 

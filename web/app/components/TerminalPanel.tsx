@@ -1,6 +1,6 @@
-// Human-facing terminal into a session's exec sandbox: routes/terminalWs.ts proxies exec's PTY
-// to an xterm.js Terminal. Every tab for a session attaches to the same shell, and a dropped
-// connection reattaches to it; exec replays its buffer, so the screen is reset on each open.
+// Human-facing terminal into the box: routes/terminalWs.ts proxies the box's PTY to an xterm.js
+// Terminal. Every tab for a chat attaches to the same shell, and a dropped connection reattaches
+// to it; the box replays its buffer, so the screen is reset on each open.
 import { useEffect, useRef, useState } from "react";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";

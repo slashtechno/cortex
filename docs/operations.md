@@ -154,7 +154,7 @@ Chats are archived, never deleted (the run record is append-only), so `runs.db` 
 
 ## Upgrading from the previous design
 
-The previous design kept every step in an `events` table, ran a sandbox container per chat and kept skills as approved TypeScript. The first boot of the new version, once the box answers, does this once (`app/src/migrate/legacy.ts`); the repo is tagged `pre-next-design` at the old code:
+The previous design kept every step in an `events` table, ran a sandbox container per chat and kept skills as approved TypeScript. The first boot of the new version, once the box answers, does this once (`app/src/migrate/legacy.ts`); the repo is tagged `pre-pi-durable` at the exact commit the previous design ran from (check it out to go back; the migration's backup of `cortex.db` is the matching data):
 
 1. Backs up `cortex.db` to `data/cortex.db.pre-next-design.bak`.
 2. Exports every old chat to a markdown file in `/workspace/archive/chats/` and checks the count before removing anything. Old per-chat files from `data/session-data/` go to `/workspace/archive/files/<id>/`.

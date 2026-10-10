@@ -1,5 +1,5 @@
 // Milliseconds between scheduler checks for due jobs and heartbeats.
-export const DEFAULT_LOOP_INTERVAL_MS = 5_000;
+const DEFAULT_LOOP_INTERVAL_MS = 5_000;
 
 // A start/stop-able setInterval.
 export function createRepeating(makeTick: (intervalMs: number) => () => void) {

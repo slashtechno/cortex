@@ -1,4 +1,4 @@
-export interface ProcResult {
+interface ProcResult {
   code: number;
   stdout: string;
   stderr: string;

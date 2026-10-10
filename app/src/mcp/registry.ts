@@ -25,7 +25,7 @@ export function forgetServerListing(id: string): void {
   listings.delete(id);
 }
 
-export interface ServerTools {
+interface ServerTools {
   server: McpServerEntry;
   tools: McpToolInfo[];
   error?: string;

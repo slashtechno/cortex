@@ -28,7 +28,7 @@ function placement(sessionId: string): { folder: string; slug: string | null } {
   return { folder: row.folder, slug: row.slug };
 }
 
-export function chatDirIn(slug: string | null, folder: string): string {
+function chatDirIn(slug: string | null, folder: string): string {
   return slug ? `${workspaceRoot()}/projects/${slug}/chats/${folder}` : `${workspaceRoot()}/chats/${folder}`;
 }
 
@@ -43,7 +43,7 @@ export function sharedDirFor(sessionId: string): string | null {
   return slug ? projectSharedDir(slug) : null;
 }
 
-export async function ensureDir(box: Box, path: string): Promise<void> {
+async function ensureDir(box: Box, path: string): Promise<void> {
   await box.fs(workspaceRoot()).createDir(path, { recursive: true });
 }
 
@@ -116,6 +116,6 @@ export async function moveChat(box: Box, sessionId: string, projectId: string | 
   return { from, to };
 }
 
-export function isNotFound(err: unknown): boolean {
+function isNotFound(err: unknown): boolean {
   return err instanceof BoxError && err.code === "not_found";
 }

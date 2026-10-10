@@ -1,6 +1,5 @@
-// One blocklist for every URL that comes from an untrusted source: the sandbox egress proxy,
-// safeFetch, and MCP server URLs. Callers connect to the address resolvePublicAddress returns,
-// so DNS cannot answer differently between the check and the connection.
+// One blocklist for MCP server URLs. The check resolves the name once; the connection resolves it
+// again, so a name that changes its answer between the two is not caught.
 import { BlockList, isIP } from "node:net";
 import { lookup as dnsLookup } from "node:dns/promises";
 
@@ -58,26 +57,15 @@ export function ipInBlockedRange(ip: string): boolean {
   return BLOCKED.check(version === 6 ? ip.split("%")[0] : ip, version === 6 ? "ipv6" : "ipv4");
 }
 
-export interface PublicAddress {
-  address: string;
-  family: 4 | 6;
-}
-
-// Every record must be public, or none is used: DNS could return a benign address first and an
-// internal one second. Resolution failure returns null.
-export async function resolvePublicAddress(host: string): Promise<PublicAddress | null> {
+// Every record must be public, or the host is blocked: DNS could return a benign address first and an
+// internal one second. A name that does not resolve is blocked too.
+export async function resolvesToBlockedAddress(host: string): Promise<boolean> {
   const bare = host.replace(/^\[|\]$/g, "");
-  const literal = isIP(bare);
-  if (literal) return ipInBlockedRange(bare) ? null : { address: bare, family: literal as 4 | 6 };
+  if (isIP(bare)) return ipInBlockedRange(bare);
   try {
     const records = await dnsLookup(bare, { all: true });
-    if (records.length === 0 || records.some((r) => ipInBlockedRange(r.address))) return null;
-    return { address: records[0].address, family: records[0].family as 4 | 6 };
+    return records.length === 0 || records.some((r) => ipInBlockedRange(r.address));
   } catch {
-    return null;
+    return true;
   }
-}
-
-export async function resolvesToBlockedAddress(host: string): Promise<boolean> {
-  return (await resolvePublicAddress(host)) === null;
 }

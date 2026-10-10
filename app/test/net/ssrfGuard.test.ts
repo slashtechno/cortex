@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { ipInBlockedRange, resolvePublicAddress, resolvesToBlockedAddress } from "../../src/net/ssrfGuard.ts";
+import { ipInBlockedRange, resolvesToBlockedAddress } from "../../src/net/ssrfGuard.ts";
 
 const BLOCKED = [
   "0.0.0.0",
@@ -72,15 +72,14 @@ test("fails closed on anything that is not an IP", () => {
   }
 });
 
-test("resolvePublicAddress returns the literal for a public IP and strips IPv6 brackets", async () => {
-  expect(await resolvePublicAddress("8.8.8.8")).toEqual({ address: "8.8.8.8", family: 4 });
-  expect(await resolvePublicAddress("[2606:4700:4700::1111]")).toEqual({ address: "2606:4700:4700::1111", family: 6 });
+test("resolvesToBlockedAddress allows a public IP and strips IPv6 brackets", async () => {
+  expect(await resolvesToBlockedAddress("8.8.8.8")).toBe(false);
+  expect(await resolvesToBlockedAddress("[2606:4700:4700::1111]")).toBe(false);
 });
 
-test("resolvePublicAddress refuses blocked literals, loopback names and unresolvable names", async () => {
-  expect(await resolvePublicAddress("169.254.169.254")).toBeNull();
-  expect(await resolvePublicAddress("[::1]")).toBeNull();
-  expect(await resolvePublicAddress("localhost")).toBeNull();
-  expect(await resolvePublicAddress("does-not-exist.invalid")).toBeNull();
+test("resolvesToBlockedAddress refuses blocked literals, loopback names and unresolvable names", async () => {
+  expect(await resolvesToBlockedAddress("169.254.169.254")).toBe(true);
+  expect(await resolvesToBlockedAddress("[::1]")).toBe(true);
+  expect(await resolvesToBlockedAddress("localhost")).toBe(true);
   expect(await resolvesToBlockedAddress("does-not-exist.invalid")).toBe(true);
 });

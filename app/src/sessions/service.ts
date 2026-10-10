@@ -20,13 +20,13 @@ export class ChatError extends Error {
 
 const IMAGE_MIME: Record<string, string> = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".gif": "image/gif" };
 
-export const modelRefOf = (s: Pick<Session, "provider" | "model" | "reasoningEffort">): ModelRef => ({
+const modelRefOf = (s: Pick<Session, "provider" | "model" | "reasoningEffort">): ModelRef => ({
   provider: s.provider,
   model: s.model,
   reasoningEffort: s.reasoningEffort,
 });
 
-export interface NewChat {
+interface NewChat {
   provider?: string;
   model?: string;
   reasoningEffort?: string | null;
@@ -66,7 +66,7 @@ export function conversationOf(sessionId: string): string {
   return id;
 }
 
-export interface OutgoingMessage {
+interface OutgoingMessage {
   text: string;
   requestId: string;
   // Paths relative to the chat folder of files already uploaded.

@@ -98,7 +98,7 @@ export function cacheStatus(sessionId: string, status: SessionStatus, error?: st
   db.query("UPDATE sessions SET status = ?, last_error = ?, updated_at = ? WHERE id = ?").run(status, status === "ERROR" ? (error ?? null) : null, new Date().toISOString(), sessionId);
 }
 
-export function truncatedTitle(text: string): string {
+function truncatedTitle(text: string): string {
   const line = text.trim().split("\n")[0] ?? "";
   return line.length > 60 ? `${line.slice(0, 60)}…` : line;
 }

@@ -3,7 +3,7 @@
 import { dataPath } from "../config/paths.ts";
 import { readIfExists, writeAtomic } from "../lib/atomicFile.ts";
 
-export interface AuthStore {
+interface AuthStore {
   // Set by hand: the next boot hashes it into password_hash and deletes it.
   password?: string;
   password_hash?: string;

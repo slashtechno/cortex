@@ -14,7 +14,7 @@ export interface ToolResult {
   details?: Record<string, unknown>;
 }
 
-export interface ToolContext {
+interface ToolContext {
   sessionId: string;
   callId: string;
   signal: AbortSignal;
@@ -26,7 +26,7 @@ export interface ToolContext {
   output(chunk: string): void;
 }
 
-export type Gate = Omit<PolicyCall, "sessionId" | "tool">;
+type Gate = Omit<PolicyCall, "sessionId" | "tool">;
 
 export interface ToolSpec<S extends z.ZodTypeAny = z.ZodTypeAny> {
   name: string;

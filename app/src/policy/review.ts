@@ -18,7 +18,7 @@ export interface ReviewConfig {
   thresholds: Record<QuestionId, number>;
 }
 
-export const QUESTION_IDS = ["destructive", "exfiltration", "spend", "irreversible_external"] as const;
+const QUESTION_IDS = ["destructive", "exfiltration", "spend", "irreversible_external"] as const;
 export type QuestionId = (typeof QUESTION_IDS)[number];
 
 const QUESTIONS: Record<QuestionId, { instructions: string; phrase: string }> = {

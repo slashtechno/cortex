@@ -13,7 +13,7 @@ const proposeSchema = z.object({
   allowedTools: z.array(z.string()).optional().describe("The only tools its runs may use; omit for every tool"),
 });
 
-export const proposeScheduledTaskTool: ToolSpec<typeof proposeSchema> = {
+const proposeScheduledTaskTool: ToolSpec<typeof proposeSchema> = {
   name: "propose_scheduled_task",
   description:
     "Propose a scheduled task: on the cron schedule a fresh chat runs with `goal` as its instruction, unattended. " +
@@ -33,7 +33,7 @@ export const proposeScheduledTaskTool: ToolSpec<typeof proposeSchema> = {
   },
 };
 
-export const listScheduledTasksTool: ToolSpec = {
+const listScheduledTasksTool: ToolSpec = {
   name: "list_scheduled_tasks",
   description: "List every scheduled task: id, name, cron, goal, status (proposed, approved, deactivated), and next and last run.",
   schema: z.object({}),
@@ -50,7 +50,7 @@ const updateSchema = z.object({
   allowedTools: z.array(z.string()).nullable().optional(),
 });
 
-export const proposeJobUpdateTool: ToolSpec<typeof updateSchema> = {
+const proposeJobUpdateTool: ToolSpec<typeof updateSchema> = {
   name: "propose_job_update",
   description:
     "Propose changes to an existing scheduled task (find its id with list_scheduled_tasks). Only the given fields change. " +
@@ -65,7 +65,7 @@ export const proposeJobUpdateTool: ToolSpec<typeof updateSchema> = {
 
 const heartbeatSchema = z.object({ enabled: z.boolean(), intervalMinutes: z.number().min(1).optional() });
 
-export const setHeartbeatTool: ToolSpec<typeof heartbeatSchema> = {
+const setHeartbeatTool: ToolSpec<typeof heartbeatSchema> = {
   name: "set_heartbeat",
   description:
     "Turn a recurring wakeup of THIS chat on or off. On the interval you get a \"continue\" turn in this same conversation with full memory of what you were doing. " +

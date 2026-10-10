@@ -1,10 +1,10 @@
 // Wrapper around the `agent-browser` CLI (must be on PATH in the `app` container). The caller
 // (tools/browser.ts) picks a mode per call:
 //   real (--cdp <url>): drives a Chromium the user launched with remote debugging, so every
-//     action is the user's own logged-in session. Per-session opt-in; classified as egress.
+//     action is the user's own logged-in session. Per-chat opt-in; its calls ask for approval.
 //   isolated: agent-browser launches its own throwaway Chromium with no logins.
-// This is the only tool family that runs a local subprocess instead of going through exec, because
-// the vault and trust decisions live in `app`.
+// This is the only tool family that runs a local subprocess in `app` instead of going through the box,
+// because the live view bridges to it from here.
 import { lookup } from "node:dns/promises";
 import { loadConfig } from "../config/load.ts";
 import { runProcess } from "../lib/proc.ts";
@@ -32,7 +32,7 @@ async function cdpTarget(): Promise<string> {
   return `http://${resolved}:${rb.cdp_port}`;
 }
 
-export type BrowserMode = "real" | "isolated";
+type BrowserMode = "real" | "isolated";
 
 // agent-browser runs one daemon per container; --session scopes each Cortex session to its own
 // tab so concurrent chats do not navigate each other's pages.

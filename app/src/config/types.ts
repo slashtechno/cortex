@@ -1,5 +1,5 @@
 
-export const PROVIDER_KINDS = ["openai-compatible", "ollama-native"] as const;
+const PROVIDER_KINDS = ["openai-compatible", "ollama-native"] as const;
 /** Wire protocol used to talk to a provider's base_url (see models/registry.ts's resolveModel). */
 export type ProviderKind = (typeof PROVIDER_KINDS)[number];
 export const DEFAULT_PROVIDER_KIND: ProviderKind = "openai-compatible";
@@ -15,8 +15,8 @@ export interface ProviderConfig {
   context_length?: number;
 }
 
-export const MCP_AUTH_MODES = ["headers", "oauth", "github-device"] as const;
-export type McpAuthMode = (typeof MCP_AUTH_MODES)[number];
+const MCP_AUTH_MODES = ["headers", "oauth", "github-device"] as const;
+type McpAuthMode = (typeof MCP_AUTH_MODES)[number];
 
 /** auto runs without asking, ask follows the chat's approval mode, deny turns the tool off. */
 export type ConnectionPolicy = "auto" | "ask" | "deny";

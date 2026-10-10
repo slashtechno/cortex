@@ -45,7 +45,7 @@ function teardown(sessionId: string, only?: TerminalSession): void {
   session.terminal.close();
 }
 
-export interface TerminalSpawnOptions {
+interface TerminalSpawnOptions {
   cwd: string;
   cols: number;
   rows: number;
