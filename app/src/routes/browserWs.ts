@@ -7,7 +7,7 @@ import { getSession } from "../db/sessions.ts";
 import { browserModeFor } from "../browser/mode.ts";
 import { ensureStream } from "../browser/agentBrowser.ts";
 import { errorMessage } from "./validate.ts";
-import { wsOriginGuard } from "./wsOriginGuard.ts";
+import { wsOriginGuard } from "./originGuard.ts";
 
 export const browserWsRoutes = new Hono()
   .use("/browser/ws", wsOriginGuard)

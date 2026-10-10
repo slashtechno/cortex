@@ -6,7 +6,7 @@ import type { WSContext } from "hono/ws";
 import { getSession } from "../db/sessions.ts";
 import { chatDir } from "../workspace/layout.ts";
 import { errorMessage } from "./validate.ts";
-import { wsOriginGuard } from "./wsOriginGuard.ts";
+import { wsOriginGuard } from "./originGuard.ts";
 
 const boxUrl = () => process.env.BOX_URL ?? "http://box:8104";
 const authHeader = () => ({ Authorization: `Bearer ${process.env.EXEC_TOKEN ?? ""}` });
