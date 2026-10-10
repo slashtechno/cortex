@@ -1,4 +1,5 @@
 // The one system prompt: small, stable prose shown verbatim in Settings. A line per chat names its folders.
+import type { Box } from "../box/port.ts";
 import { loadConfig } from "../config/load.ts";
 import { browserModeFor } from "../browser/mode.ts";
 import { listMcpServers } from "../mcp/registry.ts";
@@ -6,8 +7,17 @@ import { listProviders } from "../models/registry.ts";
 import { getSession } from "../db/sessions.ts";
 import { chatDir, memoryDir, sharedDirFor, skillsDir } from "../workspace/layout.ts";
 
-export async function buildSystemPrompt(sessionId: string): Promise<string> {
-  const [cfg, servers, providers] = await Promise.all([loadConfig(), listMcpServers(), listProviders()]);
+// The box lists its own tools in /etc/box-tools (written by Dockerfile.box); an unreachable box just omits the line.
+async function boxTools(box: Box): Promise<string[]> {
+  try {
+    return (await box.fs("/").readTextFile("/etc/box-tools")).split("\n").filter(Boolean);
+  } catch {
+    return [];
+  }
+}
+
+export async function buildSystemPrompt(sessionId: string, box: Box): Promise<string> {
+  const [cfg, servers, providers, tools] = await Promise.all([loadConfig(), listMcpServers(), listProviders(), boxTools(box)]);
   const session = getSession(sessionId);
   const parts: string[] = [];
 
@@ -34,6 +44,9 @@ export async function buildSystemPrompt(sessionId: string): Promise<string> {
     `Memory is markdown files in ${memoryDir()}: read what is relevant at the start of a task, and save durable facts about the user or their work there. ` +
       `Skills are folders in ${skillsDir()}, each with a SKILL.md: read the ones that match your task, and write a new one when you work out something repeatable.`
   );
+
+  if (tools.length)
+    parts.push(`Your shell is a Linux box with these installed: ${tools.join(", ")}. Use uv for Python (uv run, uvx) and bun for JavaScript and TypeScript.`);
 
   parts.push(
     "Some calls ask the user for approval first, such as shell commands in strict mode. When a call comes back saying it needs approval, stop and wait for their answer. " +

@@ -1,4 +1,5 @@
 // What the Apps page shows: each app with whether it is really up, and its address.
+import { tailnetHost } from "./tailnet.ts";
 import { loadConfig } from "../config/load.ts";
 import { getBox } from "../runtime/index.ts";
 import type { Box } from "../box/port.ts";
@@ -26,9 +27,9 @@ async function answers(host: string, port: number): Promise<boolean> {
   }
 }
 
-// Where an app is reachable on the tailnet, or null until [apps].host is set.
+// Where an app is reachable on the tailnet: [apps].host if set, else the sidecar's own name; null when neither is known.
 export async function appUrl(port: number): Promise<string | null> {
-  const host = (await loadConfig()).apps?.host?.trim();
+  const host = (await loadConfig()).apps?.host?.trim() || (await tailnetHost());
   return host ? `https://${host}:${port}` : null;
 }
 

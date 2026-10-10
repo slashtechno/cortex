@@ -97,13 +97,14 @@ Settings → Agent → Push notifications turns on notices for the current brows
 
 ## Apps and Tailscale
 
-The `tailscale` profile adds one node, `cortex-apps`, to your tailnet. It publishes the apps you approve at `https://cortex-apps.<tailnet>.ts.net:<port>`, to your tailnet devices only. The box is never on the tailnet, and the host's own Tailscale is not touched.
+With `TS_AUTHKEY` set, the stack adds one node, `cortex-apps`, to your tailnet. It publishes the apps you approve at `https://cortex-apps.<tailnet>.ts.net:<port>`, to your tailnet devices only. The box is never on the tailnet, and the host's own Tailscale is not touched.
 
 1. In the Tailscale admin console, turn on MagicDNS and HTTPS certificates (DNS page).
 2. Create a non-ephemeral auth key and put it in `.env` as `TS_AUTHKEY` (compose reads it; the node keeps its login in a volume).
-3. `docker compose --profile tailscale up -d`.
+3. `docker compose up -d`.
 4. On the `cortex-apps` machine page, disable key expiry.
-5. Set `[apps].host` in `config.toml` to the node's MagicDNS name so the Apps page shows links.
+
+The Apps page reads the node's name from the sidecar; `[apps].host` overrides it.
 
 Ports 1024–65535 are available except 8102–8104. Apps have no login of their own; the agent is told to password-protect anything private. To limit who reaches them, name the node under `hosts` in your policy file (its 100.x address) and grant only your devices:
 

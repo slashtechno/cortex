@@ -103,7 +103,7 @@ export async function startRuntime(): Promise<AgentRuntime> {
     secrets: vaultSecrets,
     host,
     tools: builtinTools,
-    systemPrompt: buildSystemPrompt,
+    systemPrompt: (sessionId) => buildSystemPrompt(sessionId, getBox()),
   };
   runtime = await createPiDurableRuntime(deps, {
     dbPath: dataPath("runs.db"),

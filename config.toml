@@ -76,5 +76,5 @@ enabled = true
 cross_session = true
 
 [apps]
-# MagicDNS name of the Tailscale apps node, for example "cortex-apps.tail1234.ts.net". Apps open at https://<host>:<port>. Unset: apps have no link.
+# Overrides the apps node's MagicDNS name (read from the sidecar by default), for example "cortex-apps.tail1234.ts.net". Apps open at https://<host>:<port>.
 # host = ""

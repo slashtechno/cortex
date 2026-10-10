@@ -1,7 +1,6 @@
 # Topology: `web` (Caddy: SPA + /api proxy), `app` (API, vault, run store, scheduler, model calls) and `box`
 # (the one container where the agent's files live and its commands run). No Docker socket is mounted anywhere.
-# `ollama` and `tailscale` (one tailnet node, `cortex-apps`, that publishes hosted apps) are optional profiles:
-#   `docker compose --profile ollama up`, `docker compose --profile tailscale up`. See docs/operations.md.
+# `ollama` is an optional profile: `docker compose --profile ollama up`. See docs/operations.md.
 #
 # A second copy can run beside this one (a trial of a new version) with its own names, data and port:
 #   COMPOSE_PROJECT_NAME=cortex-next WORKSPACE_VOLUME=cortex_next_workspace DATA_DIR=./data-next WEB_PORT=8792 docker compose up --build
@@ -13,6 +12,7 @@ volumes:
   # Fixed by default so an upgrade keeps finding the same workspace.
   ts_workspace:
     name: ${WORKSPACE_VOLUME:-cortex_ts_workspace}
+  ts_socket:
   ollama:
 
 services:
@@ -25,6 +25,8 @@ services:
       - ${DATA_DIR:-./data}:/repo/data
       # Bun loads .env only from its cwd (/repo/app). If ./.env is missing, Docker mounts an empty directory here, which Bun ignores.
       - ./.env:/repo/app/.env:ro
+      # The apps node's tailscaled socket, to read its MagicDNS name.
+      - ts_socket:/var/run/tailscale
     environment:
       # Shared with the box. Empty is fine: app generates and persists one on first boot.
       EXEC_TOKEN: ${EXEC_TOKEN:-}
@@ -65,18 +67,20 @@ services:
       - ollama:/root/.ollama
     restart: unless-stopped
 
-  # Tailnet node that publishes approved apps from the box on https://cortex-apps.<tailnet>.ts.net:<port>. The box is not on the tailnet.
+  # Tailnet node (idle until TS_AUTHKEY is set) that publishes approved apps from the box on https://cortex-apps.<tailnet>.ts.net:<port>. The box is not on the tailnet.
   ts-apps:
     image: tailscale/tailscale:v1.84.0
-    profiles: ["tailscale"]
     hostname: cortex-apps
     environment:
       TS_AUTHKEY: ${TS_AUTHKEY:-}
       TS_STATE_DIR: /var/lib/tailscale
       TS_SERVE_CONFIG: /config/apps.json
       TS_USERSPACE: "true"
+      # In the volume shared with `app`, which reads the node's name from it.
+      TS_SOCKET: /var/run/tailscale/tailscaled.sock
     volumes:
       - ts_apps_state:/var/lib/tailscale
+      - ts_socket:/var/run/tailscale
       # A directory, not a file: the serve config is rewritten when apps change and the node reloads it.
       - ${DATA_DIR:-./data}/tailscale:/config:ro
     depends_on: [app, box]

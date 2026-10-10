@@ -5,7 +5,7 @@ import { listModels, getModelCapabilities, invalidateModelListCache } from "../m
 import { loadConfig, updateConfigOverride, deleteConfigOverrideKey } from "../config/load.ts";
 import { buildSystemPrompt } from "../runtime/systemPrompt.ts";
 import type { ReviewSettings } from "@cortex/shared";
-import { reviewConfig } from "../runtime/index.ts";
+import { getBox, reviewConfig } from "../runtime/index.ts";
 import { jsonBody } from "./validate.ts";
 
 const upsertProviderSchema = z.object({
@@ -95,7 +95,7 @@ export const settingsRoutes = new Hono()
     return c.json(await reviewSettings());
   })
   // Preview for Settings. The placeholder id has no session, so the real-browser note reads "isolated".
-  .get("/system-prompt", async (c) => c.json({ prompt: await buildSystemPrompt("settings-preview") }));
+  .get("/system-prompt", async (c) => c.json({ prompt: await buildSystemPrompt("settings-preview", getBox()) }));
 
 async function reviewSettings(): Promise<ReviewSettings> {
   const cfg = await reviewConfig();
