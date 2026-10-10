@@ -27,7 +27,7 @@ function spawn(opts: RunOptions, stdio: "pipe" | "ignore"): Bun.Subprocess<"igno
   });
 }
 
-function killGroup(proc: Bun.Subprocess): void {
+export function killGroup(proc: Bun.Subprocess): void {
   try {
     process.kill(-proc.pid, "SIGTERM");
   } catch {

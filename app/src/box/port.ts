@@ -55,7 +55,24 @@ export interface BoxFs {
   createTempFile(opts?: { prefix?: string; suffix?: string }): Promise<string>;
 }
 
+export interface BoxServiceInfo {
+  slug: string;
+  running: boolean;
+  startedAt: number;
+  // Set once the process has ended.
+  exitCode: number | null;
+}
+
+// Long-running processes (hosted apps), named by slug. The box starts, stops and reports; the caller decides what should run.
+export interface BoxServices {
+  start(service: { slug: string; command: string; cwd: string; logPath: string }): Promise<void>;
+  stop(slug: string): Promise<void>;
+  list(): Promise<BoxServiceInfo[]>;
+  log(logPath: string, lines?: number): Promise<string>;
+}
+
 export interface Box {
+  readonly services: BoxServices;
   fs(cwd: string, signal?: AbortSignal): BoxFs;
   exec(command: string, opts: BoxExecOptions): Promise<{ exitCode: number }>;
 }

@@ -17,6 +17,7 @@ import { createPiDurableRuntime } from "./piDurable/adapter.ts";
 import { createCortexModelCatalog } from "./piDurable/models.ts";
 import { buildSystemPrompt } from "./systemPrompt.ts";
 import { renderArtifactTool, renderImageTool } from "./tools/artifacts.ts";
+import { appTools } from "./tools/apps.ts";
 import { browserTools } from "./tools/browser.ts";
 import { connectionCallTool, connectionSearchTool } from "./tools/connections.ts";
 import { scheduleTools } from "./tools/schedule.ts";
@@ -46,6 +47,7 @@ async function builtinTools(): Promise<ToolSpec[]> {
     renderArtifactTool,
     renderImageTool,
     ...scheduleTools,
+    ...appTools,
     ...browserTools,
     ...(cfg.sessions?.cross_session === false ? [] : [searchChatsTool]),
   ] as ToolSpec[];

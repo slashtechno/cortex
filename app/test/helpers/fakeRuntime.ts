@@ -1,7 +1,7 @@
 // An in-memory runtime and box for tests that exercise the app around the agent (scheduler, routes), not the agent.
 import { posix } from "node:path";
 import type { ChatView, SessionStatus } from "@cortex/shared";
-import type { Box, BoxFs } from "../../src/box/port.ts";
+import type { Box, BoxFs, BoxServiceInfo } from "../../src/box/port.ts";
 import { BoxError } from "../../src/box/port.ts";
 import { ConversationBusy, type AgentRuntime, type SubmitInput } from "../../src/runtime/port.ts";
 import { setRuntimeForTest } from "../../src/runtime/index.ts";
@@ -77,9 +77,16 @@ export function makeFakeRuntime(): FakeRuntime {
   return rt;
 }
 
-// Files in a Map, enough for the folder operations the app performs.
-export function makeMemoryBox(): Box & { files: Map<string, Uint8Array | "dir"> } {
+// Files in a Map, enough for the folder operations the app performs. `running` is what the box would report for its services.
+export function makeMemoryBox(): Box & { files: Map<string, Uint8Array | "dir">; running: Map<string, BoxServiceInfo & { command: string }> } {
   const files = new Map<string, Uint8Array | "dir">();
+  const running = new Map<string, BoxServiceInfo & { command: string }>();
+  const services: Box["services"] = {
+    async start(s) { running.set(s.slug, { slug: s.slug, running: true, startedAt: Date.now(), exitCode: null, command: s.command }); },
+    async stop(slug) { running.delete(slug); },
+    async list() { return [...running.values()]; },
+    async log() { return ""; },
+  };
   const norm = (cwd: string, p: string) => posix.normalize(p.startsWith("/") ? p : `${cwd}/${p}`).replace(/\/$/, "") || "/";
   const dirs = (path: string) => {
     const parts = path.split("/").filter(Boolean);
@@ -116,7 +123,7 @@ export function makeMemoryBox(): Box & { files: Map<string, Uint8Array | "dir"> 
       },
       async remove(p: string) { const base = norm(cwd, p); for (const k of [...files.keys()]) if (k === base || k.startsWith(`${base}/`)) files.delete(k); },
     }) as unknown as BoxFs;
-  return { files, fs: (cwd) => fs(cwd), exec: async () => ({ exitCode: 0 }) };
+  return { files, running, services, fs: (cwd) => fs(cwd), exec: async () => ({ exitCode: 0 }) };
 }
 
 export function installFakes() {

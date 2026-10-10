@@ -54,8 +54,7 @@ Device-flow OAuth for the built-in GitHub MCP server. client_id is public; point
 
 | Key | Default | Description |
 |---|---|---|
-| `url` | unset | The Ollama server for the decision model behind auto mode (version 0.35 or later, with `ollama pull tev1` done). Unset, it is `CORTEX_REVIEW_URL`, else `http://localhost:11434`; under docker-compose that is the host's Ollama. A value here wins over the variable. |
-| `model` | `"tev1"` |  |
+| `model` | `"tev1"` | The decision model behind auto mode: a small model on an Ollama server (version 0.35 or later) with the model pulled (`ollama pull tev1`). The server is CORTEX_REVIEW_URL when set (the host's Ollama under docker-compose), else http://localhost:11434. Set `url` here only to override that. url = "http://localhost:11434" |
 | `timeout_s` | `20` |  |
 | `max_chars` | `6000` | A call longer than this is not reviewed and always asks. tev1 reads about 2k tokens; laya reads 512. |
 
@@ -97,6 +96,11 @@ Device-flow OAuth for the built-in GitHub MCP server. client_id is public; point
 |---|---|---|
 | `cross_session` | `true` | false removes search_chats, which searches every chat's history. |
 
+### `[apps]`
+
+| Key | Default | Description |
+|---|---|---|
+
 ## Environment variables
 
 Set in `.env` at the repo root. Restart `app` to apply a change.
@@ -135,6 +139,13 @@ Scanned from `app/src/routes/*.ts` (importing the app would run migrations and s
 
 | Method | Path | Login required | Defined in |
 |---|---|---|---|
+| GET | `/api/apps` | yes | `app/src/routes/apps.ts` |
+| POST | `/api/apps/:id/approve` | yes | `app/src/routes/apps.ts` |
+| POST | `/api/apps/:id/start` | yes | `app/src/routes/apps.ts` |
+| POST | `/api/apps/:id/stop` | yes | `app/src/routes/apps.ts` |
+| POST | `/api/apps/:id/restart` | yes | `app/src/routes/apps.ts` |
+| DELETE | `/api/apps/:id` | yes | `app/src/routes/apps.ts` |
+| GET | `/api/apps/:id/log` | yes | `app/src/routes/apps.ts` |
 | GET | `/api/auth/status` | no | `app/src/routes/auth.ts` |
 | POST | `/api/auth/login` | no | `app/src/routes/auth.ts` |
 | POST | `/api/auth/password` | yes | `app/src/routes/auth.ts` |
@@ -152,6 +163,7 @@ Scanned from `app/src/routes/*.ts` (importing the app would run migrations and s
 | PATCH | `/api/sessions/:id/real-browser` | yes | `app/src/routes/chat.ts` |
 | PATCH | `/api/sessions/:id/heartbeat` | yes | `app/src/routes/chat.ts` |
 | PATCH | `/api/sessions/:id/settings` | yes | `app/src/routes/chat.ts` |
+| GET | `/api/sessions/defaults` | yes | `app/src/routes/chat.ts` |
 | POST | `/api/sessions` | yes | `app/src/routes/chat.ts` |
 | GET | `/api/mcp/servers` | yes | `app/src/routes/mcp.ts` |
 | PUT | `/api/mcp/servers/:id` | yes | `app/src/routes/mcp.ts` |
@@ -169,6 +181,9 @@ Scanned from `app/src/routes/*.ts` (importing the app would run migrations and s
 | GET | `/api/projects` | yes | `app/src/routes/projects.ts` |
 | POST | `/api/projects` | yes | `app/src/routes/projects.ts` |
 | PATCH | `/api/projects/:id` | yes | `app/src/routes/projects.ts` |
+| GET | `/api/push` | yes | `app/src/routes/push.ts` |
+| POST | `/api/push/subscribe` | yes | `app/src/routes/push.ts` |
+| POST | `/api/push/unsubscribe` | yes | `app/src/routes/push.ts` |
 | GET | `/api/jobs` | yes | `app/src/routes/scheduler.ts` |
 | POST | `/api/jobs` | yes | `app/src/routes/scheduler.ts` |
 | PATCH | `/api/jobs/:id` | yes | `app/src/routes/scheduler.ts` |

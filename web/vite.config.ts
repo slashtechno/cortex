@@ -61,12 +61,11 @@ export default defineConfig({
         navigateFallback: "/index.html",
         navigateFallbackDenylist: [/^\/api\//],
         globIgnores: ["**/api/**"],
+        // Push and notification-click handlers.
+        importScripts: ["/push-sw.js"],
       },
     }),
   ],
   // Development talks to the running app (a trial instance, or `bun run` in app/); override with APP_URL.
-  server: {
-    port: 5173,
-    proxy: { "/api": { target: process.env.APP_URL ?? "http://127.0.0.1:8102", changeOrigin: false, ws: true } },
-  },
+  server: { port: 5173, proxy: { "/api": { target: process.env.APP_URL ?? "http://127.0.0.1:8102", changeOrigin: false, ws: true } } },
 });

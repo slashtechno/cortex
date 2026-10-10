@@ -1,5 +1,5 @@
 // Box over the daemon's HTTP API (exec/src/index.ts). The token marks `app` as the only legitimate caller.
-import { BoxError, type Box, type BoxErrorCode, type BoxExecOptions, type BoxFileInfo, type BoxFs } from "./port.ts";
+import { BoxError, type Box, type BoxErrorCode, type BoxExecOptions, type BoxFileInfo, type BoxFs, type BoxServiceInfo, type BoxServices } from "./port.ts";
 
 type Wire = { $b64: string };
 const isWire = (v: unknown): v is Wire => typeof v === "object" && v !== null && "$b64" in v;
@@ -41,6 +41,29 @@ export class HttpBox implements Box {
     if (!res.ok) throw new BoxError("unavailable", `box ${op} failed: ${res.status} ${await res.text().catch(() => "")}`);
     return unwrap((await res.json()) as WireResult) as T;
   }
+
+  private async serviceCall<T>(path: string, init?: { body?: unknown }): Promise<T> {
+    let res: Response;
+    try {
+      res = await fetch(`${this.o.url}${path}`, {
+        method: init?.body === undefined ? "GET" : "POST",
+        headers: this.headers(),
+        body: init?.body === undefined ? undefined : JSON.stringify(init.body),
+        signal: AbortSignal.timeout(15_000),
+      });
+    } catch (e) {
+      throw new BoxError("unavailable", `box unreachable: ${e instanceof Error ? e.message : e}`);
+    }
+    if (!res.ok) throw new BoxError("unavailable", `box ${path} failed: ${res.status} ${await res.text().catch(() => "")}`);
+    return (await res.json()) as T;
+  }
+
+  readonly services: BoxServices = {
+    start: async (service) => void (await this.serviceCall("/services/start", { body: service })),
+    stop: async (slug) => void (await this.serviceCall("/services/stop", { body: { slug } })),
+    list: () => this.serviceCall<BoxServiceInfo[]>("/services"),
+    log: async (logPath, lines = 200) => (await this.serviceCall<{ text: string }>(`/services/log?path=${encodeURIComponent(logPath)}&lines=${lines}`)).text,
+  };
 
   fs(cwd: string, signal?: AbortSignal): BoxFs {
     const call = <T>(op: string, ...args: unknown[]) => this.fsCall<T>(op, cwd, args, signal);

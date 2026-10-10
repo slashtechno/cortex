@@ -7,6 +7,8 @@
 | Use Ollama and set up the decision model | [Ollama](#ollama-and-the-decision-model) |
 | Change a timeout or retry count | [Timeouts and retries](#timeouts-and-retries) |
 | Connect GitHub | [GitHub access](#github-access-mcp) |
+| Get notifications on a phone | [Push notifications](#push-notifications) |
+| Publish the agent's apps on your tailnet, or open the UI over HTTPS | [Apps and Tailscale](#apps-and-tailscale) |
 | Change `.env`, rebuild, update | [Apply changes](#apply-changes) |
 | Try a new version beside the live one | [Side-by-side trial](#side-by-side-trial) |
 | Back up and restore | [Back up and restore](#back-up-and-restore) |
@@ -77,7 +79,9 @@ Other pages:
 
 - **Vault**: stored secrets. Only key names are shown. Each key has a switch for whether commands may ask for it by name (off by default), its last use, and the chats that used it.
 - **Connections**: remote tool servers (MCP), their OAuth or header credentials, and the auto, ask or deny setting of each tool.
+- **Home**: chats waiting for approval or stopped with an error, proposed tasks and apps, chats working now, and chats that finished since this browser last left the page.
 - **Schedule**: review, approve and reject proposed cron jobs; set a job's mode and project; deactivate, delete and run approved ones.
+- **Apps**: review, approve and reject apps the agent proposes; start, stop, restart, read the log of and delete approved ones.
 
 ## GitHub access (MCP)
 
@@ -86,6 +90,31 @@ GitHub is a built-in server on the Connections page. Choose "connect via device 
 The device flow uses the public client id in `[github].oauth_client_id`, or `CORTEX_GITHUB_OAUTH_CLIENT_ID`. It points at a GitHub App, and GitHub Apps ignore the OAuth scope. Access is whatever the App's repository permissions grant on github.com (Developer settings → GitHub Apps → Permissions & events). If the consent screen lists write access, set those permissions to read-only there, then reconnect.
 
 For `git` and `gh` inside the box, store a narrow token in the Vault as `GITHUB_TOKEN`, switch on "Commands can use this", and the agent names it in `bash` (`secrets: ["GITHUB_TOKEN"]`).
+
+## Push notifications
+
+Settings → Agent → Push notifications turns on notices for the browser you are using: a chat waiting for approval or blocked, and a scheduled task that failed. Each browser turns it on for itself and can be turned off the same way. A browser needs HTTPS or `localhost` to subscribe; on a phone, serve the UI over HTTPS with `tailscale serve` ([Apps and Tailscale](#apps-and-tailscale)), and on iOS add it to the Home Screen first. The server's keys are in `data/vapid.json`; deleting it makes every browser turn push on again. The `[notifications]` URL keeps working beside push.
+
+## Apps and Tailscale
+
+The `tailscale` profile adds one node, `cortex-apps`, to your existing tailnet. It publishes the apps the agent builds, each at `https://cortex-apps.<tailnet>.ts.net:<port>`, to your tailnet devices only. The box is never on the tailnet, and the auth key lives only in that container.
+
+1. In the Tailscale admin console, turn on MagicDNS and HTTPS certificates (DNS page).
+2. Create an auth key (Settings → Keys; not ephemeral) and put it in `.env` as `TS_AUTHKEY` (read by compose only). The node keeps its login in a volume, so the key is used once.
+3. Run `docker compose --profile tailscale up -d`.
+4. On the `cortex-apps` machine page, disable key expiry so the node stays signed in.
+5. Set `[apps].host` in `config.toml` to the node's MagicDNS name so the Apps page shows links.
+
+Only apps you approve on the Apps page are published. Changing an app's command, folder or port sends it back for approval. Ports 1024–65535 are available except 8102–8104. Apps have no login of their own, so the agent is told to password-protect anything private.
+
+To limit who reaches apps, name the node in the policy file with an entry under `hosts` (its 100.x address from the machine page) and allow only your devices to it:
+
+```json
+"hosts": { "cortex-apps": "100.x.y.z" },
+"grants": [{ "src": ["autogroup:member"], "dst": ["cortex-apps"], "ip": ["443", "1024-65535"] }]
+```
+
+The Cortex UI is not on this node. To open it over HTTPS from a phone, run `tailscale serve --https=443 http://localhost:8791` on the computer that runs Cortex; it is then at `https://<that computer>.<tailnet>.ts.net`. Keep it on a different hostname from `cortex-apps`; Cortex rejects write requests sent by pages on other hostnames.
 
 ## Apply changes
 

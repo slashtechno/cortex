@@ -1,6 +1,7 @@
 # Topology: `web` (Caddy: SPA + /api proxy), `app` (API, vault, run store, scheduler, model calls) and `box`
 # (the one container where the agent's files live and its commands run). No Docker socket is mounted anywhere.
-# `ollama` is optional: `docker compose --profile ollama up`.
+# `ollama` and `tailscale` (one tailnet node, `cortex-apps`, that publishes hosted apps) are optional profiles:
+#   `docker compose --profile ollama up`, `docker compose --profile tailscale up`. See docs/operations.md.
 #
 # A second copy can run beside this one (a trial of a new version) with its own names, data and port:
 #   COMPOSE_PROJECT_NAME=cortex-next WORKSPACE_VOLUME=cortex_next_workspace DATA_DIR=./data-next WEB_PORT=8792 docker compose up --build
@@ -8,6 +9,7 @@
 name: ${COMPOSE_PROJECT_NAME:-cortex-ts}
 
 volumes:
+  ts_apps_state:
   # Fixed by default so an upgrade keeps finding the same workspace.
   ts_workspace:
     name: ${WORKSPACE_VOLUME:-cortex_ts_workspace}
@@ -61,4 +63,21 @@ services:
     profiles: ["ollama"]
     volumes:
       - ollama:/root/.ollama
+    restart: unless-stopped
+
+  # Tailnet node that publishes approved apps from the box on https://cortex-apps.<tailnet>.ts.net:<port>. The box is not on the tailnet.
+  ts-apps:
+    image: tailscale/tailscale:v1.84.0
+    profiles: ["tailscale"]
+    hostname: cortex-apps
+    environment:
+      TS_AUTHKEY: ${TS_AUTHKEY:-}
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_SERVE_CONFIG: /config/apps.json
+      TS_USERSPACE: "true"
+    volumes:
+      - ts_apps_state:/var/lib/tailscale
+      # A directory, not a file: the serve config is rewritten when apps change and the node reloads it.
+      - ${DATA_DIR:-./data}/tailscale:/config:ro
+    depends_on: [app, box]
     restart: unless-stopped

@@ -63,6 +63,8 @@ export interface CortexConfig {
   web?: { host?: string; port?: number };
   /** Turns off the scheduler tick and per-session heartbeats. */
   schedule?: { enabled?: boolean };
+  /** host is the MagicDNS name of the Tailscale apps node; apps open at https://<host>:<port>. */
+  apps?: { host?: string };
   /** cross_session: false removes search_chats. Default true. */
   sessions?: { cross_session?: boolean };
   providers?: Record<string, ProviderConfig>;

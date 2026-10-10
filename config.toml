@@ -74,3 +74,7 @@ enabled = true
 [sessions]
 # false removes search_chats, which searches every chat's history.
 cross_session = true
+
+[apps]
+# MagicDNS name of the Tailscale apps node, for example "cortex-apps.tail1234.ts.net". Apps open at https://<host>:<port>. Unset: apps have no link.
+# host = ""

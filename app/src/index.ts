@@ -12,10 +12,14 @@ import { settingsRoutes } from "./routes/settings.ts";
 import { skillsRoutes } from "./routes/skills.ts";
 import { schedulerRoutes } from "./routes/scheduler.ts";
 import { vaultRoutes } from "./routes/vault.ts";
+import { appsRoutes } from "./routes/apps.ts";
+import { pushRoutes } from "./routes/push.ts";
 import { mcpRoutes } from "./routes/mcp.ts";
+import { csrfGuard } from "./routes/originGuard.ts";
 import { browserWsRoutes } from "./routes/browserWs.ts";
 import { terminalWsRoutes } from "./routes/terminalWs.ts";
 import { startSchedulerTick, stopSchedulerTick } from "./scheduler/tick.ts";
+import { startAppsTick, stopAppsTick } from "./apps/supervisor.ts";
 import { getBox, startRuntime } from "./runtime/index.ts";
 import { runLegacyMigration } from "./migrate/legacy.ts";
 import { seedWorkspace, waitForBox } from "./workspace/seed.ts";
@@ -36,23 +40,26 @@ await startRuntime();
 
 // The box starts beside the app and may need a moment. Its workspace is prepared, and the old design's
 // data moved over once, in the background; serving HTTP does not wait for either.
-if (process.env.CORTEX_SKIP_BOX_SETUP !== "1") void (async () => {
-  if (!(await waitForBox(getBox()))) return console.error("The box did not answer; workspace setup and migration will run on the next start.");
-  try {
-    await seedWorkspace(getBox());
-    const moved = await runLegacyMigration(getBox());
-    if (moved !== "skipped") console.log(`Migrated the previous design: ${moved.exported} chat(s) exported to archive/chats.`);
-  } catch (err) {
-    console.error("Workspace setup or migration failed:", err);
-  }
-})();
+if (process.env.CORTEX_SKIP_BOX_SETUP !== "1")
+  void (async () => {
+    if (!(await waitForBox(getBox()))) return console.error("The box did not answer; workspace setup and migration will run on the next start.");
+    try {
+      await seedWorkspace(getBox());
+      const moved = await runLegacyMigration(getBox());
+      if (moved !== "skipped") console.log(`Migrated the previous design: ${moved.exported} chat(s) exported to archive/chats.`);
+    } catch (err) {
+      console.error("Workspace setup or migration failed:", err);
+    }
+  })();
 
 if (cfg.schedule?.enabled !== false) startSchedulerTick();
+if (process.env.CORTEX_SKIP_BOX_SETUP !== "1") startAppsTick();
 
 // Without clearing the intervals, a plain SIGTERM or Ctrl-C leaves them holding the process open.
 for (const signal of ["SIGTERM", "SIGINT"] as const) {
   process.on(signal, () => {
     stopSchedulerTick();
+    stopAppsTick();
     process.exit(0);
   });
 }
@@ -78,6 +85,8 @@ const authedApi = new Hono()
   .route("/", schedulerRoutes)
   .route("/", vaultRoutes)
   .route("/", mcpRoutes)
+  .route("/", appsRoutes)
+  .route("/", pushRoutes)
   .route("/", browserWsRoutes)
   .route("/", terminalWsRoutes);
 
@@ -85,6 +94,7 @@ const api = new Hono().route("/", publicApi).route("/", authedApi);
 
 const app = new Hono()
   .use("/*", cors({ origin: process.env.WEB_ORIGIN ?? "http://localhost:5173", credentials: true }))
+  .use("/api/*", csrfGuard)
   .route("/api", api);
 
 type AppType = typeof app;

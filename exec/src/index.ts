@@ -5,6 +5,7 @@ import type { WSContext } from "hono/ws";
 import { timingSafeEqual } from "node:crypto";
 import { runForeground, runDetached, kill } from "./run.ts";
 import { runFsOp, runShell, type ExecRequest } from "./rpc.ts";
+import { listServices, startService, stopService, tailLog } from "./services.ts";
 import { getOrCreateTerminal, attach, detach, closeTerminal, resize, write, hasTerminal } from "./terminal.ts";
 
 // The only service `app` talks to in this container: submit a command, get output back (streamed).
@@ -114,6 +115,29 @@ app.post("/kill/:id", (c) => {
   const ok = kill(c.req.param("id"));
   return c.json({ killed: ok });
 });
+
+// Supervised long-running processes (see services.ts). The app decides which should run; the box only starts, stops and reports.
+app.post("/services/start", async (c) => {
+  const body = await c.req.json<{ slug?: string; command?: string; cwd?: string; logPath?: string }>().catch(() => null);
+  if (!body?.slug || !body.command || !body.cwd || !body.logPath) return c.json({ error: "slug, command, cwd and logPath required" }, 400);
+  try {
+    startService({ slug: body.slug, command: body.command, cwd: body.cwd, logPath: body.logPath });
+  } catch (err) {
+    return c.json({ error: err instanceof Error ? err.message : String(err) }, 409);
+  }
+  return c.json({ started: true });
+});
+
+app.post("/services/stop", async (c) => {
+  const body = await c.req.json<{ slug?: string }>().catch(() => null);
+  if (!body?.slug) return c.json({ error: "slug required" }, 400);
+  await stopService(body.slug);
+  return c.json({ stopped: true });
+});
+
+app.get("/services", (c) => c.json(listServices()));
+
+app.get("/services/log", async (c) => c.json({ text: await tailLog(c.req.query("path") ?? "", Number(c.req.query("lines") ?? 200)) }));
 
 // Explicit close kills the PTY now; a dropped connection keeps it for a grace window (see terminal.ts).
 app.post("/terminal/close", (c) => {

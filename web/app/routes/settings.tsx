@@ -8,6 +8,7 @@ import { ApprovalSection } from "../features/settings/ApprovalSection.tsx";
 import { CompactionSection } from "../features/settings/RunBehaviorSections.tsx";
 import { IdentitySection } from "../features/settings/IdentitySection.tsx";
 import { NotificationsSection } from "../features/settings/NotificationsSection.tsx";
+import { PushSection } from "../features/settings/PushSection.tsx";
 import { SystemPromptSection } from "../features/settings/PromptSections.tsx";
 import { WorkspaceFiles } from "../features/settings/WorkspaceFiles.tsx";
 import { SkillsListSection } from "../features/settings/SkillsListSection.tsx";
@@ -66,6 +67,7 @@ export default function Settings() {
             <IdentitySection />
             <CompactionSection />
             <NotificationsSection />
+            <PushSection />
             <SystemPromptSection />
           </>
         )}
@@ -98,7 +100,8 @@ export default function Settings() {
             description="Colors, type, radius and motion are tokens at the top of web/app/app.css. Edit the values there and rebuild the web image. Light and dark follow your system; the theme toggle in the navigation overrides it."
           >
             <p className="max-w-prose text-sm text-muted-foreground">
-              The accent is a single <code>--primary</code> value, and status colors are <code>--success</code>, <code>--warning</code> and <code>--running</code>.
+              The accent is a single <code>--primary</code> value, and status colors are <code>--success</code>, <code>--warning</code> and{" "}
+              <code>--running</code>.
             </p>
           </FormSection>
         )}

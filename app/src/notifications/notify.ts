@@ -1,7 +1,8 @@
-// One outbound notice to the URL in [notifications], for things that need a person: an approval waiting,
-// a scheduled run that failed for good. The text comes from tool names, titles and error messages,
+// One outbound notice, for things that need a person: an approval waiting, a scheduled run that failed for good.
+// It goes to the URL in [notifications] and to every browser that turned on push. The text comes from tool names, titles and error messages,
 // never from model output. The URL is set by the user in config, so it may be a private address.
 import { loadConfig } from "../config/load.ts";
+import { sendPush } from "../push/send.ts";
 
 export interface Notice {
   title: string;
@@ -15,7 +16,7 @@ const TIMEOUT_MS = 10_000;
 const clip = (text: string) => (text.length <= MAX_MESSAGE_CHARS ? text : `${text.slice(0, MAX_MESSAGE_CHARS - 1)}…`);
 
 // Never throws: a failed notice must not fail the run it is about.
-export async function notify(notice: Notice): Promise<void> {
+async function postWebhook(notice: Notice): Promise<void> {
   try {
     const cfg = (await loadConfig()).notifications;
     if (!cfg?.url) return;
@@ -32,4 +33,11 @@ export async function notify(notice: Notice): Promise<void> {
   } catch (err) {
     console.warn(`Notification failed: ${String(err).slice(0, 200)}`);
   }
+}
+
+export async function notify(notice: Notice): Promise<void> {
+  await Promise.all([
+    postWebhook(notice),
+    sendPush({ title: notice.title, body: clip(notice.message), url: notice.sessionId ? `/?session=${notice.sessionId}` : "/home" }),
+  ]);
 }

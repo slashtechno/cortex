@@ -51,7 +51,7 @@ flowchart LR
 
 No Docker socket is mounted anywhere. `app` does not mount the workspace: it lists, reads, writes and moves files through the box daemon, so a symlink planted in the workspace cannot lead outside the box. What limits a hijacked agent is that the box holds only the workspace; network from the box is open.
 
-The box daemon (`exec/src/index.ts`) authenticates with `Authorization: Bearer <EXEC_TOKEN>`. `POST /fs` runs one file operation and `POST /exec` streams one shell command; both are served by pi-durable's own `NodeExecutionEnv`, so the agent's file tools behave inside the box exactly as they do locally. A command is killed when its client disconnects. `/terminal/ws` is the PTY behind the Terminal panel.
+The box daemon (`exec/src/index.ts`) authenticates with `Authorization: Bearer <EXEC_TOKEN>`. `POST /fs` runs one file operation and `POST /exec` streams one shell command; both are served by pi-durable's own `NodeExecutionEnv`, so the agent's file tools behave inside the box exactly as they do locally. A command is killed when its client disconnects. `/terminal/ws` is the PTY behind the Terminal panel. `/services/*` runs long-lived app processes (start, stop, list, log tail) in their own process group; the daemon keeps no desired state.
 
 ## Runtime port
 
@@ -100,7 +100,7 @@ Rules:
 | Project and chat files | The workspace volume |
 | Secrets | The encrypted vault (`data/vault.json.enc`), app only |
 | Settings, providers, connections | `config.toml` and `data/config.toml`; tokens in the vault |
-| Sessions index, jobs, heartbeats, projects, logins, secret switches and uses | `data/cortex.db` |
+| Sessions index, jobs, heartbeats, projects, logins, secret switches and uses, hosted apps (the approved state), push subscriptions | `data/cortex.db` |
 
 `cortex.db`'s `sessions.status` and `last_error` are a cache of the run store, written by the runtime after each change (`runtime/index.ts`'s `onStatus`) so the sidebar needs no run-store read. `chat_fts` (search) is derived from a chat's view when it settles. Both are rebuildable and never read as the record.
 
@@ -220,12 +220,18 @@ A chat's `folder` (short id, or `job-<id>` for a scheduled job's runs) never cha
 
 ## Tools
 
-`bash` (with `secrets`), `read`, `write`, `edit` (Pi Durable's, acting on the box), `connection_search`, `connection_call`, `set_title`, `report_blocked`, `render_artifact`, `render_image`, `browser_*`, `propose_scheduled_task`, `list_scheduled_tasks`, `propose_job_update`, `set_heartbeat`, `search_chats`. The system prompt (`runtime/systemPrompt.ts`) is small and stable; a per-chat paragraph names the chat folder and the project's shared folder.
+`bash` (with `secrets`), `read`, `write`, `edit` (Pi Durable's, acting on the box), `connection_search`, `connection_call`, `set_title`, `report_blocked`, `render_artifact`, `render_image`, `browser_*`, `propose_scheduled_task`, `list_scheduled_tasks`, `propose_app`, `list_apps`, `propose_job_update`, `set_heartbeat`, `search_chats`. The system prompt (`runtime/systemPrompt.ts`) is small and stable; a per-chat paragraph names the chat folder and the project's shared folder.
 
 ## Packaging
 
-Three compose services (`web`, `app`, `box`), two volumes (data bind mount, workspace volume), Ollama as an optional profile. Tools (git, gh, uv, bun, poppler) are baked into `Dockerfile.box`. `app` reaches the box at `BOX_URL` with `EXEC_TOKEN`; it writes the token to `data/box/token`, the only part of `data/` the box mounts.
+Three compose services (`web`, `app`, `box`), two volumes (data bind mount, workspace volume), Ollama and Tailscale (`ts-apps`) as optional profiles. Tools (git, gh, uv, bun, poppler) are baked into `Dockerfile.box`. `app` reaches the box at `BOX_URL` with `EXEC_TOKEN`; it writes the token to `data/box/token`, the only part of `data/` the box mounts.
 
 ## UI direction
 
 The look comes from the `pics` project: neutral oklch tokens with one indigo `--primary`, light and dark following the OS with a toggle, Inter, a sticky 56 px nav with five pill links (Chat, Connections, Schedule, Vault, Settings), status shown as dots and rings, motion limited to opacity and transform. The chat sidebar groups chats by project. Every screen works at 390 px.
+
+## Hosted apps
+
+The agent proposes an app with `propose_app` (name, command, port, folder under `/workspace`). The row in `cortex.db` (`apps`) holds the wanted state: `proposed`, `running` or `stopped`. Only the Apps page moves a proposal to `running`, and changing the command, folder or port sends it back to `proposed`. The state lives in `cortex.db` because the agent can write workspace files but not that table.
+
+`app/src/apps/supervisor.ts` reconciles every 10 s and after each button press: it starts wanted apps the box is not running, stops the rest, and restarts a crashed app after 5 s doubling to 5 min (reset after 30 s of uptime). It then writes `data/tailscale/apps.json` atomically, the serve config for the `ts-apps` sidecar, which proxies `https://<apps host>:<port>` to `box:<port>` for running apps only. `data/tailscale/` is not mounted in the box. An app is `running` on the Apps page only when `app` gets an HTTP answer from its port.
