@@ -3,7 +3,7 @@ import type { ChatItem } from "@cortex/shared";
 import { describeSteps, groupSteps, stepsActive, type Step } from "./groupSteps.ts";
 
 const thought = (id: string): ChatItem => ({ kind: "reasoning", id, text: "hm", streaming: false });
-const tool = (id: string, name = "bash", status: "done" | "running" = "done"): ChatItem => ({ kind: "tool", id, name, args: {}, status });
+const tool = (id: string, name = "bash", status: "done" | "running" | "blocked" = "done"): ChatItem => ({ kind: "tool", id, name, args: {}, status });
 const said = (id: string): ChatItem => ({ kind: "assistant", id, text: "hi", streaming: false });
 const approval = (id: string, state: "pending" | "approved"): ChatItem => ({ kind: "approval", id, approvalId: id, tool: "bash", args: {}, reason: "", state });
 
@@ -22,6 +22,7 @@ test("a group with a running call is active, and labels count commands", () => {
   const steps = [thought("1"), tool("2"), tool("3", "bash", "running"), tool("4", "connection_call")] as Step[];
   expect(stepsActive(steps)).toBe(true);
   expect(stepsActive(steps.slice(0, 2))).toBe(false);
+  expect(stepsActive([tool("5", "bash", "blocked")] as Step[])).toBe(false);
   expect(describeSteps(steps)).toBe("2 commands, 1 tool call");
   expect(describeSteps([thought("1")] as Step[])).toBe("Thought");
 });

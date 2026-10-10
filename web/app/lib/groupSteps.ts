@@ -18,9 +18,9 @@ export function groupSteps(items: ChatItem[]): Block[] {
   return blocks;
 }
 
-/** Whether something in the group is still going, which keeps it open. */
+/** Whether something in the group is still going, which keeps it open. A blocked call is a finished result; its approval shows on its own. */
 export const stepsActive = (steps: Step[]): boolean =>
-  steps.some((s) => (s.kind === "tool" && (s.status === "running" || s.status === "blocked")) || (s.kind === "reasoning" && s.streaming));
+  steps.some((s) => (s.kind === "tool" && s.status === "running") || (s.kind === "reasoning" && s.streaming));
 
 /** "2 commands, 1 other call" style label for a collapsed group. */
 export function describeSteps(steps: Step[]): string {

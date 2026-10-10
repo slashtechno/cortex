@@ -14,7 +14,7 @@ type Item<K extends ChatItem["kind"]> = Extract<ChatItem, { kind: K }>;
 
 const TOOL_DOT = { running: "bg-running", done: "bg-success", error: "bg-destructive", blocked: "bg-warning", interrupted: "bg-muted-foreground" } as const;
 
-const TOOL_LABEL = { running: "Running", done: "Done", error: "Failed", blocked: "Waiting for approval", interrupted: "Interrupted" } as const;
+const TOOL_LABEL = { running: "Running", done: "Done", error: "Failed", blocked: "Not run, needed approval", interrupted: "Interrupted" } as const;
 
 /** The command a call stands for, as one line. */
 export function summarizeArgs(name: string, args: unknown): string {
