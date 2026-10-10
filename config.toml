@@ -37,8 +37,9 @@ default_mode = "strict"
 
 [review]
 # The decision model behind auto mode: a small model on an Ollama server (version 0.35 or later) with the model pulled
-# (`ollama pull tev1`). Under docker-compose the server is the host's unless CORTEX_REVIEW_URL says otherwise.
-url = "http://localhost:11434"
+# (`ollama pull tev1`). The server is CORTEX_REVIEW_URL when set (the host's Ollama under docker-compose), else http://localhost:11434.
+# Set `url` here only to override that.
+# url = "http://localhost:11434"
 model = "tev1"
 timeout_s = 20
 # A call longer than this is not reviewed and always asks. tev1 reads about 2k tokens; laya reads 512.

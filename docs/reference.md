@@ -54,7 +54,7 @@ Device-flow OAuth for the built-in GitHub MCP server. client_id is public; point
 
 | Key | Default | Description |
 |---|---|---|
-| `url` | `"http://localhost:11434"` | The decision model behind auto mode: a small model on an Ollama server (version 0.35 or later) with the model pulled (`ollama pull tev1`). Under docker-compose the server is the host's unless CORTEX_REVIEW_URL says otherwise. |
+| `url` | unset | The Ollama server for the decision model behind auto mode (version 0.35 or later, with `ollama pull tev1` done). Unset, it is `CORTEX_REVIEW_URL`, else `http://localhost:11434`; under docker-compose that is the host's Ollama. A value here wins over the variable. |
 | `model` | `"tev1"` |  |
 | `timeout_s` | `20` |  |
 | `max_chars` | `6000` | A call longer than this is not reviewed and always asks. tev1 reads about 2k tokens; laya reads 512. |

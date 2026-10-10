@@ -168,7 +168,19 @@ function formatDuration(ms: number): string {
   return ms < 1000 ? `${ms} ms` : ms < 60_000 ? `${(ms / 1000).toFixed(1)} s` : `${Math.round(ms / 60_000)} min`;
 }
 
-function ApprovalItem({
+function SettledApproval({ item }: { item: Item<"approval"> }) {
+  const approved = item.state === "approved";
+  return (
+    <div className="flex items-center gap-2 px-1 text-xs text-muted-foreground">
+      {approved ? <Check className="size-3.5 text-success" /> : <X className="size-3.5 text-destructive" />}
+      <span className="min-w-0 truncate">
+        {approved ? "Approved" : "Declined"}: <span className="font-mono">{summarizeArgs(item.tool, item.args) || item.tool}</span>
+      </span>
+    </div>
+  );
+}
+
+function ApprovalCard({
   item,
   busy,
   onDecide,
@@ -178,18 +190,6 @@ function ApprovalItem({
   onDecide: (approvalId: string, answer: "approve" | "reject") => void;
 }) {
   const takeover = item.tool === "browser_request_takeover";
-  const call = describeCall(item.tool, item.args);
-  if (item.state !== "pending") {
-    const approved = item.state === "approved";
-    return (
-      <div className="flex items-center gap-2 px-1 text-xs text-muted-foreground">
-        {approved ? <Check className="size-3.5 text-success" /> : <X className="size-3.5 text-destructive" />}
-        <span className="min-w-0 truncate">
-          {approved ? "Approved" : "Declined"}: <span className="font-mono">{summarizeArgs(item.tool, item.args) || item.tool}</span>
-        </span>
-      </div>
-    );
-  }
   return (
     <Callout
       tone="warn"
@@ -206,7 +206,7 @@ function ApprovalItem({
       }
     >
       <p className="text-muted-foreground">{item.reason}</p>
-      {!takeover && <Stage className="mt-2 max-h-48">{call}</Stage>}
+      {!takeover && <Stage className="mt-2 max-h-48">{describeCall(item.tool, item.args)}</Stage>}
       <SecretPills names={item.secrets} />
     </Callout>
   );
@@ -225,17 +225,7 @@ function SummaryItem({ item }: { item: Item<"summary"> }) {
 }
 
 // Thinking and tool calls between two messages, folded to one line. It stays open while it is the latest thing and the agent is working, so it does not flicker between steps.
-function StepsGroup({
-  steps,
-  live,
-  busy,
-  onDecide,
-}: {
-  steps: Step[];
-  live: boolean;
-  busy: boolean;
-  onDecide: (approvalId: string, answer: "approve" | "reject") => void;
-}) {
+function StepsGroup({ steps, live }: { steps: Step[]; live: boolean }) {
   const [manual, setManual] = useState<boolean | null>(null);
   const open = manual ?? live;
   return (
@@ -258,7 +248,7 @@ function StepsGroup({
             ) : step.kind === "tool" ? (
               <ToolItem key={step.id} item={step} />
             ) : (
-              <ApprovalItem key={step.id} item={step} busy={busy} onDecide={onDecide} />
+              <SettledApproval key={step.id} item={step} />
             )
           )}
         </div>
@@ -267,35 +257,43 @@ function StepsGroup({
   );
 }
 
-export function Transcript({
-  sessionId,
+const isPending = (item: ChatItem): item is Item<"approval"> => item.kind === "approval" && item.state === "pending";
+
+/** Calls waiting on the user, docked by the composer so they are in view whatever the transcript has moved on to. */
+export function PendingApprovals({
   items,
-  deciding,
-  running,
+  busy,
   onDecide,
-  onResume,
 }: {
-  sessionId: string;
   items: ChatItem[];
-  deciding: boolean;
-  running: boolean;
+  busy: boolean;
   onDecide: (approvalId: string, answer: "approve" | "reject") => void;
-  onResume: () => void;
 }) {
-  const blocks = groupSteps(items);
+  const pending = items.filter(isPending);
+  if (pending.length === 0) return null;
+  return (
+    <div className="mx-auto grid max-h-[45vh] w-full max-w-3xl gap-2 overflow-y-auto px-4 pb-3">
+      {pending.map((item) => (
+        <ApprovalCard key={item.id} item={item} busy={busy} onDecide={onDecide} />
+      ))}
+    </div>
+  );
+}
+
+export function Transcript({ sessionId, items, running, onResume }: { sessionId: string; items: ChatItem[]; running: boolean; onResume: () => void }) {
+  // Calls waiting on the user are shown by PendingApprovals.
+  const visible = items.filter((i) => !isPending(i));
+  const blocks = groupSteps(visible);
   return (
     <div className="mx-auto grid w-full max-w-3xl grid-cols-[minmax(0,1fr)] gap-4 px-4 py-6">
       {blocks.map((block, n) => {
-        if (block.kind === "steps")
-          return <StepsGroup key={block.id} steps={block.steps} live={running && n === blocks.length - 1} busy={deciding} onDecide={onDecide} />;
+        if (block.kind === "steps") return <StepsGroup key={block.id} steps={block.steps} live={running && n === blocks.length - 1} />;
         const { item, index: i } = block;
         switch (item.kind) {
           case "user":
             return <UserItem key={item.id} item={item} sessionId={sessionId} />;
           case "assistant":
             return <AssistantItem key={item.id} item={item} />;
-          case "approval":
-            return <ApprovalItem key={item.id} item={item} busy={deciding} onDecide={onDecide} />;
           case "artifact":
             return <ArtifactItem key={item.id} sessionId={sessionId} artifact={item.artifact} title={item.title} content={item.content} path={item.path} />;
           case "note":
@@ -315,7 +313,7 @@ export function Transcript({
                 tone="error"
                 title="The run stopped with an error"
                 actions={
-                  i === items.length - 1 ? (
+                  i === visible.length - 1 ? (
                     <Button size="sm" variant="outline" onClick={onResume}>
                       Resume
                     </Button>

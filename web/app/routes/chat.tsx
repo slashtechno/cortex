@@ -16,7 +16,7 @@ import { ChatSidebar } from "../components/ChatSidebar.tsx";
 import { Composer } from "../components/Composer.tsx";
 import { FilesPanel } from "../components/FilesPanel.tsx";
 import { ShortcutsDialog } from "../components/ShortcutsDialog.tsx";
-import { Transcript } from "../components/chat/Transcript.tsx";
+import { PendingApprovals, Transcript } from "../components/chat/Transcript.tsx";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "../components/ui/sheet.tsx";
 import { Skeleton } from "../components/ui/skeleton.tsx";
 
@@ -183,14 +183,7 @@ export default function Chat() {
         <div ref={scrollRef} onScroll={onScroll} className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto">
           {sessionId && view ? (
             <>
-              <Transcript
-                sessionId={sessionId}
-                items={items}
-                deciding={deciding}
-                running={status === "RUNNING"}
-                onDecide={decide}
-                onResume={() => void resumeChat(sessionId)}
-              />
+              <Transcript sessionId={sessionId} items={items} running={status === "RUNNING"} onResume={() => void resumeChat(sessionId)} />
               {status === "RUNNING" && !items.some((i) => (i.kind === "assistant" || i.kind === "reasoning") && i.streaming) && (
                 <p className="mx-auto max-w-3xl px-4 pb-4 text-xs text-muted-foreground" aria-live="polite">
                   Working…
@@ -216,6 +209,8 @@ export default function Chat() {
             </div>
           )}
         </div>
+
+        <PendingApprovals items={items} busy={deciding} onDecide={decide} />
 
         <Composer
           sessionId={sessionId}
