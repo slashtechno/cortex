@@ -11,7 +11,7 @@ import { SegmentedControl } from "./SegmentedControl.tsx";
 
 const LINKS = [
   { to: "/", label: "Chat", match: (p: string) => p === "/" || p.startsWith("/projects") },
-  { to: "/home", label: "Home", match: (p: string) => p.startsWith("/home") },
+  { to: "/inbox", label: "Inbox", match: (p: string) => p.startsWith("/inbox") },
   { to: "/mcp", label: "Connections", match: (p: string) => p.startsWith("/mcp") },
   { to: "/schedule", label: "Schedule", match: (p: string) => p.startsWith("/schedule") },
   { to: "/apps", label: "Apps", match: (p: string) => p.startsWith("/apps") },

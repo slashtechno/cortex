@@ -79,7 +79,7 @@ Other pages:
 
 - **Vault**: stored secrets. Only key names are shown. Each key has a switch for whether commands may ask for it by name (off by default), its last use, and the chats that used it.
 - **Connections**: remote tool servers (MCP), their OAuth or header credentials, and the auto, ask or deny setting of each tool.
-- **Home**: chats waiting for approval or stopped with an error, proposed tasks and apps, chats working now, and chats that finished since this browser last left the page.
+- **Inbox**: chats waiting for approval or stopped with an error, proposed tasks and apps, chats working now, and chats that finished since this browser last left the page.
 - **Schedule**: review, approve and reject proposed cron jobs; set a job's mode and project; deactivate, delete and run approved ones.
 - **Apps**: review, approve and reject apps the agent proposes; start, stop, restart, read the log of and delete approved ones.
 

@@ -38,6 +38,6 @@ async function postWebhook(notice: Notice): Promise<void> {
 export async function notify(notice: Notice): Promise<void> {
   await Promise.all([
     postWebhook(notice),
-    sendPush({ title: notice.title, body: clip(notice.message), url: notice.sessionId ? `/?session=${notice.sessionId}` : "/home" }),
+    sendPush({ title: notice.title, body: clip(notice.message), url: notice.sessionId ? `/?session=${notice.sessionId}` : "/inbox" }),
   ]);
 }

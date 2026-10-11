@@ -18,7 +18,7 @@ function write(iso: string) {
   }
 }
 
-/** When this browser last left the Home page. Fixed for the visit, and moved to now when the visit ends. */
+/** When this browser last left the Inbox page. Fixed for the visit, and moved to now when the visit ends. */
 export function useLastVisit(): string | null {
   const [since] = useState(read);
   useEffect(() => {

@@ -228,7 +228,7 @@ Three compose services (`web`, `app`, `box`), two volumes (data bind mount, work
 
 ## UI direction
 
-The look comes from the `pics` project: neutral oklch tokens with one indigo `--primary`, light and dark following the OS with a toggle, Inter, a sticky 56 px nav with pill links (Chat, Home, Connections, Schedule, Apps, Vault, Settings), status shown as dots and rings, motion limited to opacity and transform. The chat sidebar groups chats by project. Every screen works at 390 px.
+The look comes from the `pics` project: neutral oklch tokens with one indigo `--primary`, light and dark following the OS with a toggle, Inter, a sticky 56 px nav with pill links (Chat, Inbox, Connections, Schedule, Apps, Vault, Settings), status shown as dots and rings, motion limited to opacity and transform. The chat sidebar groups chats by project. Every screen works at 390 px.
 
 ## Hosted apps
 

@@ -38,7 +38,7 @@ test("a push goes to every subscription, and a gone endpoint is forgotten", asyn
     ["https://ok.test/push/1", (url) => (seen.push(url), new Response(null, { status: 201 }))],
     ["https://gone.test/push/1", (url) => (seen.push(url), new Response(null, { status: 410 }))],
   ]);
-  await sendPush({ title: "T", body: "B", url: "/home" });
+  await sendPush({ title: "T", body: "B", url: "/inbox" });
   expect(seen.sort()).toEqual(["https://gone.test/push/1", "https://ok.test/push/1"]);
   expect(listSubscriptions().map((s) => s.endpoint)).toEqual(["https://ok.test/push/1"]);
 });
