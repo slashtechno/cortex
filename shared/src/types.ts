@@ -74,3 +74,10 @@ export function rowToSession(row: SessionRow): Session {
 export * from "./events.ts";
 export * from "./chatView.ts";
 export * from "./api.ts";
+
+/** Whether the user's own browser answers on its remote-debugging port. */
+export interface RealBrowserStatus {
+  endpoint: string | null;
+  reachable: boolean;
+  browser?: string;
+}

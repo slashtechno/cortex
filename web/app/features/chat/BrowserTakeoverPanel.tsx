@@ -2,19 +2,32 @@
 // `frame` messages and accepts `input_mouse`/`input_keyboard` back, for both the isolated and
 // the real browser.
 import { useEffect, useRef, useState } from "react";
-import { Lock } from "lucide-react";
-import { wsUrl } from "../lib/api.ts";
-import { cn } from "../lib/cn.ts";
-import { useWebSocketStatus } from "../lib/useWebSocketStatus.ts";
+import { ExternalLink, Lock } from "lucide-react";
+import { wsUrl } from "../../lib/api.ts";
+import { cn } from "../../lib/cn.ts";
+import { useWebSocketStatus } from "../../lib/useWebSocketStatus.ts";
+import { IconButton } from "../../components/IconButton.tsx";
+import { openBrowserWindow } from "./browser.ts";
 
 interface FrameMeta {
   deviceWidth: number;
   deviceHeight: number;
 }
 
+// The page is sized by height so it fits without scrolling: a strip above the chat, or most of a window of its own.
+const FRAME_HEIGHT = { strip: "max-h-[32vh]", window: "max-h-[calc(100dvh-7rem)]" } as const;
+
 // `interactive` gates click/keyboard forwarding: false while the agent is driving, so a human
 // click cannot land in the middle of its click/fill sequence.
-export function BrowserTakeoverPanel({ sessionId, interactive }: { sessionId: string; interactive: boolean }) {
+export function BrowserTakeoverPanel({
+  sessionId,
+  interactive,
+  size = "strip",
+}: {
+  sessionId: string;
+  interactive: boolean;
+  size?: keyof typeof FRAME_HEIGHT;
+}) {
   const [frameUrl, setFrameUrl] = useState<string | null>(null);
   const [meta, setMeta] = useState<FrameMeta | null>(null);
   const [focused, setFocused] = useState(false);
@@ -25,7 +38,11 @@ export function BrowserTakeoverPanel({ sessionId, interactive }: { sessionId: st
     setMeta(null);
   }, [sessionId]);
 
-  const { status, errorMessage, send: sendRaw } = useWebSocketStatus(wsUrl(`/api/browser/ws?session=${sessionId}`), {
+  const {
+    status,
+    errorMessage,
+    send: sendRaw,
+  } = useWebSocketStatus(wsUrl(`/api/browser/ws?session=${sessionId}`), {
     onMessage(evt, fail) {
       if (typeof evt.data !== "string") return;
       let msg: Record<string, unknown>;
@@ -78,18 +95,25 @@ export function BrowserTakeoverPanel({ sessionId, interactive }: { sessionId: st
   }
 
   return (
-    <div className="mb-3 flex flex-col gap-2 rounded-md border border-border p-3">
+    <div className="flex flex-col gap-2 rounded-md border border-border p-3">
       <div className="flex items-center gap-1.5 text-sm text-muted-foreground">
-        {status === "connecting" && "Connecting to the browser…"}
-        {status === "live" && !interactive && "View only — the agent is actively driving this browser right now."}
-        {status === "live" && interactive && focused && (
-          <>
-            <Lock className="size-3.5 shrink-0" />
-            Keyboard captured — typing goes to the page. Press Esc to release.
-          </>
+        <div className="flex min-w-0 flex-1 items-center gap-1.5">
+          {status === "connecting" && "Connecting to the browser…"}
+          {status === "live" && !interactive && "View only — the agent is actively driving this browser right now."}
+          {status === "live" && interactive && focused && (
+            <>
+              <Lock className="size-3.5 shrink-0" />
+              Keyboard captured — typing goes to the page. Press Esc to release.
+            </>
+          )}
+          {status === "live" && interactive && !focused && "Click into the page below to click/type into it."}
+          {status === "error" && (errorMessage ?? "Live view disconnected.")}
+        </div>
+        {size === "strip" && (
+          <IconButton label="Open in a new window" className="hover:bg-muted hover:text-foreground" onClick={() => openBrowserWindow(sessionId)}>
+            <ExternalLink className="size-4" />
+          </IconButton>
         )}
-        {status === "live" && interactive && !focused && "Click into the page below to click/type into it."}
-        {status === "error" && (errorMessage ?? "Live view disconnected.")}
       </div>
       {frameUrl && (
         <div
@@ -98,7 +122,7 @@ export function BrowserTakeoverPanel({ sessionId, interactive }: { sessionId: st
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
           className={cn(
-            "relative outline-none rounded",
+            "relative mx-auto w-fit max-w-full rounded outline-none",
             interactive && focused && "ring-2 ring-primary",
             interactive && !focused && "ring-1 ring-border"
           )}
@@ -108,7 +132,7 @@ export function BrowserTakeoverPanel({ sessionId, interactive }: { sessionId: st
             src={frameUrl}
             onClick={handleClick}
             alt="Live browser view"
-            className={cn("w-full rounded border border-border", interactive ? "cursor-pointer" : "cursor-default")}
+            className={cn("block h-auto w-auto max-w-full rounded border border-border", FRAME_HEIGHT[size], interactive ? "cursor-pointer" : "cursor-default")}
           />
           {interactive && !focused && (
             <div className="pointer-events-none absolute inset-0 flex items-center justify-center rounded bg-background/40">

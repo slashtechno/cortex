@@ -42,7 +42,7 @@ Device-flow OAuth for the built-in GitHub MCP server. client_id is public; point
 
 | Key | Default | Description |
 |---|---|---|
-| `cdp_port` | `9222` | Host browser's remote-debugging port; setup steps are in the chat page's real-browser popover. Under docker-compose set cdp_host = "host.docker.internal" in data/config.toml (127.0.0.1 is the app container's own loopback). |
+| `cdp_port` | `9222` | Host browser's remote-debugging port; setup steps are behind the help button next to "Use my browser" in the chat options. Under docker-compose set cdp_host = "host.docker.internal" in data/config.toml (127.0.0.1 is the app container's own loopback). |
 
 ### `[approval]`
 
@@ -155,6 +155,7 @@ Scanned from `app/src/routes/*.ts` (importing the app would run migrations and s
 | POST | `/api/auth/totp/setup` | yes | `app/src/routes/auth.ts` |
 | POST | `/api/auth/totp/confirm` | yes | `app/src/routes/auth.ts` |
 | POST | `/api/auth/totp/disable` | yes | `app/src/routes/auth.ts` |
+| GET | `/api/browser/real` | yes | `app/src/routes/browserWs.ts` |
 | GET | `/api/browser/ws` | yes | `app/src/routes/browserWs.ts` |
 | GET | `/api/sessions` | yes | `app/src/routes/chat.ts` |
 | PATCH | `/api/sessions/:id/title` | yes | `app/src/routes/chat.ts` |
@@ -197,6 +198,7 @@ Scanned from `app/src/routes/*.ts` (importing the app would run migrations and s
 | POST | `/api/sessions/:id/stop` | yes | `app/src/routes/sessionRuns.ts` |
 | POST | `/api/sessions/:id/resume` | yes | `app/src/routes/sessionRuns.ts` |
 | POST | `/api/sessions/:id/compact` | yes | `app/src/routes/sessionRuns.ts` |
+| GET | `/api/sessions/:id/context` | yes | `app/src/routes/sessionRuns.ts` |
 | POST | `/api/sessions/:id/approvals/:approvalId` | yes | `app/src/routes/sessionRuns.ts` |
 | GET | `/api/providers` | yes | `app/src/routes/settings.ts` |
 | GET | `/api/providers/:id/models` | yes | `app/src/routes/settings.ts` |

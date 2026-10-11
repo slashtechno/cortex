@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { toast } from "sonner";
 import { ArrowUp, FileText, Paperclip, Square, Upload, X } from "lucide-react";
 import { splitSource, type QueuedMessage } from "@cortex/shared";
@@ -26,6 +26,7 @@ export function Composer({
   queued,
   inputRef,
   placeholder,
+  toolbar,
   onSend,
   onStop,
 }: {
@@ -36,6 +37,8 @@ export function Composer({
   queued: QueuedMessage[];
   inputRef: RefObject<HTMLTextAreaElement | null>;
   placeholder?: string;
+  // Settings shown under the box.
+  toolbar?: ReactNode;
   onSend: (text: string, attachments: string[], requestId: string) => Promise<boolean>;
   onStop: () => void;
 }) {
@@ -89,7 +92,11 @@ export function Composer({
     setSending(true);
     setText("");
     setFiles([]);
-    const ok = await onSend(message, attached.map((f) => f.path), requestId);
+    const ok = await onSend(
+      message,
+      attached.map((f) => f.path),
+      requestId
+    );
     setSending(false);
     if (ok) failedRef.current = null;
     else {
@@ -170,12 +177,19 @@ export function Composer({
               <Square className="size-3.5 fill-current" /> Stop
             </Button>
           ) : (
-            <Button type="button" onClick={() => void send()} disabled={!canSend} aria-label={running ? "Send to the running agent" : "Send"} className={cn("w-9 px-0", running && "w-auto gap-1.5 px-3")}>
+            <Button
+              type="button"
+              onClick={() => void send()}
+              disabled={!canSend}
+              aria-label={running ? "Send to the running agent" : "Send"}
+              className={cn("w-9 px-0", running && "w-auto gap-1.5 px-3")}
+            >
               <ArrowUp />
               {running && <span>Steer</span>}
             </Button>
           )}
         </div>
+        {toolbar}
       </div>
     </div>
   );

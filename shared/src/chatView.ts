@@ -43,6 +43,16 @@ export interface ChatView {
   error?: string;
 }
 
+// Where the newest request's tokens went. `system` and `tools` are estimates; `messages` is what remains of the exact total.
+export interface ContextBreakdown {
+  used?: number;
+  window?: number;
+  system: number;
+  tools: number;
+  toolCount: number;
+  messages: number;
+}
+
 // The part of a view that is not the item list; sent whole with every patch.
 type ChatViewMeta = Omit<ChatView, "items">;
 
@@ -81,7 +91,13 @@ export function withAttachments(text: string, paths: string[]): string {
 export function splitAttachments(text: string): { text: string; paths: string[] } {
   const at = text.lastIndexOf(ATTACHED_MARK);
   if (at === -1) return { text, paths: [] };
-  return { text: text.slice(0, at), paths: text.slice(at + ATTACHED_MARK.length).split("\n").filter(Boolean) };
+  return {
+    text: text.slice(0, at),
+    paths: text
+      .slice(at + ATTACHED_MARK.length)
+      .split("\n")
+      .filter(Boolean),
+  };
 }
 
 // The messages that follow an approval decision. The decision itself is already a line in the chat, so the view leaves these out.

@@ -22,7 +22,7 @@ function checkValue(value: string, label: string): string {
 }
 
 // CDP's Host-header check only accepts "localhost" or a bare IP, so resolve hostnames (e.g. host.docker.internal) first.
-async function cdpTarget(): Promise<string> {
+export async function cdpTarget(): Promise<string> {
   const cfg = await loadConfig();
   const rb = cfg.real_browser ?? {};
   // cdp_host has no config.toml default, so this is the real fallback; cdp_port ships one.
@@ -36,12 +36,7 @@ type BrowserMode = "real" | "isolated";
 
 // agent-browser runs one daemon per container; --session scopes each Cortex session to its own
 // tab so concurrent chats do not navigate each other's pages.
-async function run(
-  sessionId: string,
-  mode: BrowserMode,
-  args: string[],
-  opts: { timeoutMs?: number; stdin?: string } = {}
-): Promise<string> {
+async function run(sessionId: string, mode: BrowserMode, args: string[], opts: { timeoutMs?: number; stdin?: string } = {}): Promise<string> {
   const modeArgs = mode === "real" ? ["--cdp", await cdpTarget()] : [];
   let result;
   try {
@@ -56,19 +51,12 @@ async function run(
     );
   }
   if (result.code !== 0) {
-    throw new BrowserError(
-      (result.stderr || result.stdout).trim() || `agent-browser ${args.join(" ")} failed (exit ${result.code})`
-    );
+    throw new BrowserError((result.stderr || result.stdout).trim() || `agent-browser ${args.join(" ")} failed (exit ${result.code})`);
   }
   return result.stdout.trim();
 }
 
-async function runJson(
-  sessionId: string,
-  mode: BrowserMode,
-  args: string[],
-  opts: { timeoutMs?: number } = {}
-): Promise<Record<string, unknown>> {
+async function runJson(sessionId: string, mode: BrowserMode, args: string[], opts: { timeoutMs?: number } = {}): Promise<Record<string, unknown>> {
   const raw = await run(sessionId, mode, [...args, "--json"], opts);
   try {
     const parsed = JSON.parse(raw);
@@ -90,9 +78,7 @@ export async function click(sessionId: string, mode: BrowserMode, selector: stri
 // The text goes through `batch` on stdin as JSON, so a value like "-5" or "--profile" is never
 // parsed as a flag. A failed step is reported in the JSON, not the exit code.
 export async function fill(sessionId: string, mode: BrowserMode, selector: string, text: string): Promise<string> {
-  const out = await run(sessionId, mode, ["batch", "--json"], {
-    stdin: JSON.stringify([["fill", checkValue(selector, "selector"), text]]),
-  });
+  const out = await run(sessionId, mode, ["batch", "--json"], { stdin: JSON.stringify([["fill", checkValue(selector, "selector"), text]]) });
   let steps: { success?: boolean; error?: string | null }[];
   try {
     steps = JSON.parse(out);

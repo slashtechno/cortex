@@ -1,15 +1,17 @@
 // Live-view proxy: the browser opens one cookie-authenticated WebSocket to this app, which pipes
-// it to agent-browser's local stream server so the client never needs that port.
+// it to agent-browser's local stream server so the client never needs that port. Also reports whether the real browser answers.
 import { Hono } from "hono";
 import { upgradeWebSocket } from "hono/bun";
 import type { WSContext } from "hono/ws";
 import { getSession } from "../db/sessions.ts";
 import { browserModeFor } from "../browser/mode.ts";
 import { ensureStream } from "../browser/agentBrowser.ts";
+import { probeRealBrowser } from "../browser/probe.ts";
 import { errorMessage } from "./validate.ts";
 import { wsOriginGuard } from "./originGuard.ts";
 
 export const browserWsRoutes = new Hono()
+  .get("/browser/real", async (c) => c.json(await probeRealBrowser()))
   .use("/browser/ws", wsOriginGuard)
   .get(
     "/browser/ws",

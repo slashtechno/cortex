@@ -11,7 +11,8 @@ const { getConversationId } = await import("../../src/db/sessions.ts");
 const runtime = getRuntime() as FakeRuntime;
 afterAll(() => ctx.stop());
 
-const newChat = async (body: object = {}) => (await (await ctx.json("/sessions", "POST", body)).json()) as { id: string; mode: string; projectId: string | null; status: string };
+const newChat = async (body: object = {}) =>
+  (await (await ctx.json("/sessions", "POST", body)).json()) as { id: string; mode: string; projectId: string | null; status: string };
 const send = (id: string, body: object) => ctx.json(`/sessions/${id}/messages`, "POST", body);
 
 test("a new chat defaults to strict mode, has no project and gets a runtime conversation", async () => {
@@ -144,3 +145,12 @@ test("an uploaded html file is served as an attachment, never as a page", async 
 });
 
 beforeAll(() => {});
+
+test("the context breakdown splits the newest request into messages, system prompt and tools", async () => {
+  const chat = await newChat();
+  const res = await ctx.api(`/sessions/${chat.id}/context`);
+  expect(res.status).toBe(200);
+  // The fake runtime reports no usage yet, so only the estimated parts are known.
+  expect(await res.json()).toEqual({ system: 100, tools: 200, toolCount: 3, messages: 0 });
+  expect((await ctx.api("/sessions/nope/context")).status).toBe(404);
+});

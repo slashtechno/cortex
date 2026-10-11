@@ -1,7 +1,6 @@
 import * as React from "react";
 import { api } from "../lib/api.ts";
 import { LoginForm } from "./LoginForm.tsx";
-import { Nav } from "./Nav.tsx";
 
 type Status = "checking" | "authed" | "anon";
 
@@ -21,11 +20,5 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
   if (status === "checking") return null;
   if (status === "anon") return <LoginForm onSuccess={check} />;
 
-  return (
-    // The route gets the viewport height below the nav and scrolls inside it; chat pins its composer to the bottom this way.
-    <div className="flex h-dvh flex-col overflow-hidden">
-      <Nav />
-      <div className="min-h-0 flex-1 overflow-y-auto">{children}</div>
-    </div>
-  );
+  return <div className="flex h-dvh flex-col overflow-hidden">{children}</div>;
 }

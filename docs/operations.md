@@ -22,7 +22,7 @@ Config options and environment variables are listed, with defaults, in [referenc
 
 `config.toml` at the repo root holds the defaults. `data/config.toml` holds runtime overrides and is merged over it one level deep, per section. Settings writes to the override file. Config changes apply immediately without a restart. Editing `.env` needs a restart ([below](#apply-changes)).
 
-Real browser mode attaches to a Chromium-based browser on the host over its remote-debugging port. Fully quit the browser, then relaunch it with `--remote-debugging-port=9222` (macOS: `open -a "Google Chrome" --args --remote-debugging-port=9222`; Linux: `google-chrome --remote-debugging-port=9222`; Windows: append the flag to the shortcut's Target). Firefox and Safari are not supported. Then turn on "real browser" in the chat's controls. Calls through the real browser ask like a connection write.
+Real browser mode attaches to a Chromium-based browser on the host over its remote-debugging port, using a profile of its own. Start it with `--remote-debugging-port=9222 --user-data-dir="$HOME/.cortex-browser"` (macOS: `open -na "Google Chrome" --args …`; Linux: `google-chrome …`; Windows: `chrome.exe …`) and sign in to your sites in that window once. Firefox and Safari are not supported. Then turn on "Use my browser" in the chat's options; its help dialog shows the exact command and whether the port answers. Calls through the real browser ask like a connection write.
 
 Some sections have no shipped default and appear only in `data/config.toml`: `[identity]`, `[real_browser].cdp_host` and `[mcp_servers.*]`.
 

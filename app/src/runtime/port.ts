@@ -43,6 +43,8 @@ export interface AgentRuntime {
   // Calls `on` with the current view, then again after each change. Returns the unsubscribe function.
   watch(id: ConversationId, on: (view: ChatView) => void): () => void;
   decide(id: ConversationId, approvalId: string, answer: "approve" | "reject"): Promise<void>;
+  // Estimated tokens every request carries besides the messages: the system prompt and the tool definitions.
+  footprint(id: ConversationId): Promise<{ system: number; tools: number; toolCount: number }>;
   // A system note the model sees on its next turn.
   note(id: ConversationId, text: string): Promise<void>;
   // Writes a compaction summary now; only between runs.

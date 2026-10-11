@@ -10,11 +10,13 @@ import { invalidateSessions, useProjects, useSessions } from "../lib/sessions.ts
 import { useShortcuts } from "../lib/shortcuts.ts";
 import { useChatView } from "../lib/useChatView.ts";
 import { useStickToBottom } from "../lib/useStickToBottom.ts";
-import { BrowserTakeoverPanel } from "../components/BrowserTakeoverPanel.tsx";
-import { ChatHeader, type Panel } from "../components/ChatHeader.tsx";
 import { ChatSidebar } from "../components/ChatSidebar.tsx";
 import { Composer } from "../components/Composer.tsx";
 import { FilesPanel } from "../components/FilesPanel.tsx";
+import { BrowserTakeoverPanel } from "../features/chat/BrowserTakeoverPanel.tsx";
+import { browserActivity } from "../features/chat/browser.ts";
+import { ChatHeader, type Panel } from "../features/chat/ChatHeader.tsx";
+import { ChatToolbar } from "../features/chat/ChatToolbar.tsx";
 import { ShortcutsDialog } from "../components/ShortcutsDialog.tsx";
 import { PendingApprovals, Transcript } from "../components/chat/Transcript.tsx";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "../components/ui/sheet.tsx";
@@ -48,8 +50,8 @@ export default function Chat() {
   const status = view?.status ?? session?.status ?? "IDLE";
   const running = status === "RUNNING" || status === "WAITING_FOR_CONFIRMATION";
   const items = view?.items ?? [];
-  const usedBrowser = items.some((i) => i.kind === "tool" && i.name.startsWith("browser_"));
-  const takeover = items.some((i) => i.kind === "approval" && i.state === "pending" && i.tool === "browser_request_takeover");
+  const { used: usedBrowser, takeover: takeoverApproval } = browserActivity(items);
+  const takeover = !!takeoverApproval;
   const available: Record<Panel, boolean> = { files: !!sessionId, terminal: !!sessionId, browser: !!sessionId && (usedBrowser || takeover) };
   const openPanels: Record<Panel, boolean> = { ...panels, browser: panels.browser || takeover };
 
@@ -151,8 +153,6 @@ export default function Chat() {
       <section className="flex min-w-0 flex-1 flex-col" aria-label="Chat">
         <ChatHeader
           session={session}
-          draft={draft}
-          onDraft={(patch) => setDraft((cur) => (cur ? { ...cur, ...patch } : cur))}
           view={view}
           connected={connected}
           projects={projects}
@@ -218,6 +218,15 @@ export default function Chat() {
           running={running}
           queued={view?.queued ?? []}
           inputRef={inputRef}
+          toolbar={
+            <ChatToolbar
+              session={session}
+              draft={draft}
+              onDraft={(patch) => setDraft((cur) => (cur ? { ...cur, ...patch } : cur))}
+              view={view}
+              working={running}
+            />
+          }
           onSend={send}
           onStop={() => sessionId && void stopChat(sessionId)}
         />

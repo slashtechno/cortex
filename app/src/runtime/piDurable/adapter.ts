@@ -15,14 +15,7 @@ import {
 } from "@earendil-works/pi-durable";
 import { createEditTool, createReadTool, createWriteTool } from "@earendil-works/pi-durable/tools";
 import { APPROVED_FOLLOW_UP, DECLINED_FOLLOW_UP, tagSource, type ChatView, type SessionStatus } from "@cortex/shared";
-import {
-  ConversationBusy,
-  type AgentRuntime,
-  type ConversationId,
-  type ModelRef,
-  type RuntimeDeps,
-  type SubmitInput,
-} from "../port.ts";
+import { ConversationBusy, type AgentRuntime, type ConversationId, type ModelRef, type RuntimeDeps, type SubmitInput } from "../port.ts";
 import { reportBlockedTool, setTitleTool } from "../tools/session.ts";
 import { bashTool } from "../tools/bash.ts";
 import { BoxExecutionEnv } from "./boxEnv.ts";
@@ -36,6 +29,8 @@ const THINKING_LEVELS = new Set(["minimal", "low", "medium", "high", "xhigh", "m
 const ALWAYS_ON = new Set(["set_title", "report_blocked"]);
 const IDLE_DROP_MS = 30_000;
 const EMIT_EVERY_MS = 80;
+// Four characters to a token is close enough to show where a context window goes.
+const estimateTokens = (text: string) => Math.ceil(text.length / 4);
 
 interface PiDurableOptions {
   // Where runs.db lives, or an already open store (tests use memory).
@@ -200,7 +195,12 @@ export async function createPiDurableRuntime(deps: RuntimeDeps, opts: PiDurableO
   const stopCommits = harness.subscribeCommits((pub) => {
     const touched = new Set<string>();
     for (const change of pub.changes) {
-      const conv = "conversationId" in change ? change.conversationId : "value" in change && change.value && "conversationId" in change.value ? change.value.conversationId : undefined;
+      const conv =
+        "conversationId" in change
+          ? change.conversationId
+          : "value" in change && change.value && "conversationId" in change.value
+            ? change.value.conversationId
+            : undefined;
       if (conv) touched.add(String(conv));
     }
     for (const id of touched) if (!trackers.has(id)) void track(id).catch((e) => console.error("[runtime] could not track", id, e));
@@ -227,7 +227,15 @@ export async function createPiDurableRuntime(deps: RuntimeDeps, opts: PiDurableO
           agent: {
             model: { provider: model.provider, modelId: model.model },
             thinkingLevel: model.reasoningEffort && THINKING_LEVELS.has(model.reasoningEffort) ? (model.reasoningEffort as never) : undefined,
-            ...(allowedTools ? { tools: registry.snapshot().tools().map((t) => t.tool).filter((t) => ALWAYS_ON.has(t.name) || allowedTools.includes(t.name)) } : {}),
+            ...(allowedTools
+              ? {
+                  tools: registry
+                    .snapshot()
+                    .tools()
+                    .map((t) => t.tool)
+                    .filter((t) => ALWAYS_ON.has(t.name) || allowedTools.includes(t.name)),
+                }
+              : {}),
           },
           init: async (tx, id) => {
             (await tx.doc(ChatDoc, id)).sessionId = sessionId;
@@ -241,7 +249,9 @@ export async function createPiDurableRuntime(deps: RuntimeDeps, opts: PiDurableO
     async configure(id, { model }) {
       const { contextWindow } = await opts.ensureModel(model);
       windows.set(`${model.provider}/${model.model}`, contextWindow);
-      await (await conversationOf(id)).configure(
+      await (
+        await conversationOf(id)
+      ).configure(
         {
           model: { provider: model.provider, modelId: model.model },
           thinkingLevel: model.reasoningEffort && THINKING_LEVELS.has(model.reasoningEffort) ? (model.reasoningEffort as never) : null,
@@ -316,12 +326,24 @@ export async function createPiDurableRuntime(deps: RuntimeDeps, opts: PiDurableO
       void track(id).catch((e) => console.error("[runtime] could not track", id, e));
     },
 
+    async footprint(id) {
+      const sessionId = (await harness.snapshot(ChatDoc, Number(id) as PiConversationId, ctx))?.sessionId;
+      const tools = registry
+        .snapshot()
+        .tools()
+        .map((t) => t.tool);
+      return {
+        system: sessionId ? estimateTokens(await deps.systemPrompt(sessionId)) : 0,
+        tools: estimateTokens(JSON.stringify(tools.map(({ name, description, parameters }) => ({ name, description, parameters })))),
+        toolCount: tools.length,
+      };
+    },
+
     async note(id, text) {
       const data: NoteData = { text, tone: "info" };
-      await (await conversationOf(id)).submit(
-        { type: "write", entry: { kind: NOTE, data, model: [{ role: "user", content: tagSource("system", text), timestamp: Date.now() }] } },
-        ctx
-      );
+      await (
+        await conversationOf(id)
+      ).submit({ type: "write", entry: { kind: NOTE, data, model: [{ role: "user", content: tagSource("system", text), timestamp: Date.now() }] } }, ctx);
       void track(id).catch((e) => console.error("[runtime] could not track", id, e));
     },
 

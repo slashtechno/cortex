@@ -57,32 +57,87 @@ const user = (id: string, t: string, extra: object = {}): ChatItem => ({ kind: "
 const finishedItems: ChatItem[] = [
   user("u1", "Draw the deploy flow for the recipe site as a diagram."),
   { kind: "reasoning", id: "r1", text: "The user wants a flow diagram. I'll write a mermaid flowchart and show it inline.", streaming: false },
-  { kind: "tool", id: "t1", name: "bash", args: { command: "ls recipe-site && git -C recipe-site log --oneline | head -3" }, status: "done", output: "app\npublic\n3f2c1a0 Add search\n9d0b7e1 Style the cards\n", durationMs: 412 },
+  {
+    kind: "tool",
+    id: "t1",
+    name: "bash",
+    args: { command: "ls recipe-site && git -C recipe-site log --oneline | head -3" },
+    status: "done",
+    output: "app\npublic\n3f2c1a0 Add search\n9d0b7e1 Style the cards\n",
+    durationMs: 412,
+  },
   { kind: "artifact", id: "a1", artifact: "mermaid", title: "Deploy flow", content: "flowchart LR\n  push --> build --> test --> deploy" },
-  text("m1", "Here is the flow. Pushing to `main` builds the site, runs the tests, then deploys.\n\n- **build** runs `bun run build`\n- **test** runs the unit tests\n- **deploy** uploads `dist/`"),
+  text(
+    "m1",
+    "Here is the flow. Pushing to `main` builds the site, runs the tests, then deploys.\n\n- **build** runs `bun run build`\n- **test** runs the unit tests\n- **deploy** uploads `dist/`"
+  ),
 ];
 
 const waitingItems: ChatItem[] = [
   user("u1", "Archive every newsletter older than a month."),
-  { kind: "tool", id: "t1", name: "connection_search", args: { query: "gmail search" }, status: "done", output: "gmail.search_messages (read-only)\nSearch messages.", durationMs: 220 },
-  { kind: "tool", id: "t2", name: "connection_call", args: { server: "gmail", tool: "archive_messages", args: { ids: ["m1", "m2", "m3"] } }, status: "blocked", output: "This call needs the user's approval and was not run.", durationMs: 12 },
-  { kind: "approval", id: "ap1", approvalId: "ap-1", tool: "connection_call", args: { server: "gmail", tool: "archive_messages", args: { ids: ["m1", "m2", "m3"] } }, reason: "Strict mode asks before every change made through a connection.", state: "pending" },
+  {
+    kind: "tool",
+    id: "t1",
+    name: "connection_search",
+    args: { query: "gmail search" },
+    status: "done",
+    output: "gmail.search_messages (read-only)\nSearch messages.",
+    durationMs: 220,
+  },
+  {
+    kind: "tool",
+    id: "t2",
+    name: "connection_call",
+    args: { server: "gmail", tool: "archive_messages", args: { ids: ["m1", "m2", "m3"] } },
+    status: "blocked",
+    output: "This call needs the user's approval and was not run.",
+    durationMs: 12,
+  },
+  {
+    kind: "approval",
+    id: "ap1",
+    approvalId: "ap-1",
+    tool: "connection_call",
+    args: { server: "gmail", tool: "archive_messages", args: { ids: ["m1", "m2", "m3"] } },
+    reason: "Strict mode asks before every change made through a connection.",
+    state: "pending",
+  },
   text("m1", "I found 3 newsletters older than a month. I need your approval to archive them."),
 ];
 
 const errorItems: ChatItem[] = [
-  user("u1", "Summarize the quarterly report in uploads.", { attachments: [{ filename: "q3-report.pdf", relPath: "uploads/q3-report.pdf", kind: "pdf", size: 482113 }] }),
-  { kind: "tool", id: "t1", name: "bash", args: { command: "pdftotext uploads/q3-report.pdf - | head -200", secrets: [] }, status: "done", output: "Quarterly report\nRevenue grew 12% ...", durationMs: 1840 },
+  user("u1", "Summarize the quarterly report in uploads.", {
+    attachments: [{ filename: "q3-report.pdf", relPath: "uploads/q3-report.pdf", kind: "pdf", size: 482113 }],
+  }),
+  {
+    kind: "tool",
+    id: "t1",
+    name: "bash",
+    args: { command: "pdftotext uploads/q3-report.pdf - | head -200", secrets: [] },
+    status: "done",
+    output: "Quarterly report\nRevenue grew 12% ...",
+    durationMs: 1840,
+  },
   { kind: "error", id: "e1", message: "The model request failed: 503 service unavailable", retryable: true },
 ];
 
 function runningItems(tick: number): ChatItem[] {
-  const full = "Cloning the repository now. The clone finished in the chat folder, so I'll read its README to see how the vocabulary files are organised and then list the lessons.";
+  const full =
+    "Cloning the repository now. The clone finished in the chat folder, so I'll read its README to see how the vocabulary files are organised and then list the lessons.";
   const shown = full.slice(0, Math.min(full.length, tick * 12));
   const items: ChatItem[] = [
     user("u1", "Clone github.com/me/vocab and tell me how it is organised."),
     { kind: "reasoning", id: "r1", text: "I need to clone the repo with the GitHub token, then read the README.", streaming: false },
-    { kind: "tool", id: "t1", name: "bash", args: { command: "gh repo clone me/vocab", secrets: ["GITHUB_TOKEN"] }, status: tick > 2 ? "done" : "running", output: tick > 2 ? "Cloning into 'vocab'...\nremote: Enumerating objects: 214, done.\n" : "Cloning into 'vocab'...", secrets: ["GITHUB_TOKEN"], durationMs: tick > 2 ? 3100 : undefined },
+    {
+      kind: "tool",
+      id: "t1",
+      name: "bash",
+      args: { command: "gh repo clone me/vocab", secrets: ["GITHUB_TOKEN"] },
+      status: tick > 2 ? "done" : "running",
+      output: tick > 2 ? "Cloning into 'vocab'...\nremote: Enumerating objects: 214, done.\n" : "Cloning into 'vocab'...",
+      secrets: ["GITHUB_TOKEN"],
+      durationMs: tick > 2 ? 3100 : undefined,
+    },
   ];
   if (tick > 2) items.push({ kind: "assistant", id: "m1", text: shown, streaming: shown.length < full.length });
   return items;
@@ -93,7 +148,15 @@ function viewOf(id: string, tick = 0): ChatView {
   const s = sessions.find((x) => x.id === id);
   if (!s) throw new Error("unknown session");
   const items =
-    id === "s-running" ? runningItems(tick) : id === "s-waiting" ? waitingItems : id === "s-error" ? errorItems : id === "s-idle" ? [] : (views.get(id)?.items ?? finishedItems);
+    id === "s-running"
+      ? runningItems(tick)
+      : id === "s-waiting"
+        ? waitingItems
+        : id === "s-error"
+          ? errorItems
+          : id === "s-idle"
+            ? []
+            : (views.get(id)?.items ?? finishedItems);
   const running = id === "s-running" && (tick <= 2 || (items.at(-1) as { streaming?: boolean } | undefined)?.streaming);
   return {
     sessionId: id,
@@ -115,7 +178,10 @@ const files = new Map<string, string>([
   ["project/p-site/shared/README.md", "# Recipe site\n\nShared notes for every chat in this project."],
   ["project/p-site/shared/data/recipes.json", '[{"name":"Dal"}]'],
   ["memory/memory.md", "# Memory\n\n- Prefers metric units\n- Lives in Berlin\n"],
-  ["skills/deliver_email_to_self/SKILL.md", "---\nname: deliver_email_to_self\ndescription: Deliver a formatted message to the user's own inbox over IMAP\n---\n\n# Deliver email to self\n"],
+  [
+    "skills/deliver_email_to_self/SKILL.md",
+    "---\nname: deliver_email_to_self\ndescription: Deliver a formatted message to the user's own inbox over IMAP\n---\n\n# Deliver email to self\n",
+  ],
   ["skills/deliver_email_to_self/run.ts", "// reads JSON on stdin\n"],
   ["skills/ics_calendar/SKILL.md", "---\nname: ics_calendar\ndescription: Upcoming events from an ICS feed\n---\n\n# ICS calendar\n"],
 ]);
@@ -161,9 +227,41 @@ interface MockServer {
   tools: Record<string, { policy?: Policy }>;
 }
 const servers: MockServer[] = [
-  { id: "github", url: "https://api.githubcopilot.com/mcp/readonly", description: "GitHub — issues, PRs, code search (read-only).", secrets: [], secretHeaders: {}, authMode: "github-device", enabled: true, defaultPolicy: "auto", builtin: true, tools: {} },
-  { id: "exa", url: "https://mcp.exa.ai/mcp", description: "Exa — web search and content retrieval.", secrets: ["EXA_API_KEY"], secretHeaders: { EXA_API_KEY: "x-api-key" }, authMode: "headers", enabled: true, defaultPolicy: "auto", builtin: true, tools: {} },
-  { id: "notion", url: "https://mcp.notion.com/mcp", description: "Notion workspace", secrets: [], secretHeaders: {}, authMode: "oauth", enabled: true, builtin: false, tools: { "notion-delete-pages": { policy: "deny" } } },
+  {
+    id: "github",
+    url: "https://api.githubcopilot.com/mcp/readonly",
+    description: "GitHub — issues, PRs, code search (read-only).",
+    secrets: [],
+    secretHeaders: {},
+    authMode: "github-device",
+    enabled: true,
+    defaultPolicy: "auto",
+    builtin: true,
+    tools: {},
+  },
+  {
+    id: "exa",
+    url: "https://mcp.exa.ai/mcp",
+    description: "Exa — web search and content retrieval.",
+    secrets: ["EXA_API_KEY"],
+    secretHeaders: { EXA_API_KEY: "x-api-key" },
+    authMode: "headers",
+    enabled: true,
+    defaultPolicy: "auto",
+    builtin: true,
+    tools: {},
+  },
+  {
+    id: "notion",
+    url: "https://mcp.notion.com/mcp",
+    description: "Notion workspace",
+    secrets: [],
+    secretHeaders: {},
+    authMode: "oauth",
+    enabled: true,
+    builtin: false,
+    tools: { "notion-delete-pages": { policy: "deny" } },
+  },
 ];
 const TOOL_CATALOG: Record<string, { name: string; description: string; readOnly: boolean }[]> = {
   github: [
@@ -183,17 +281,82 @@ const TOOL_CATALOG: Record<string, { name: string; description: string; readOnly
     { name: "notion-delete-pages", description: "Move pages to the trash.", readOnly: false },
   ],
 };
-const resolvePolicy = (s: MockServer, t: { name: string; readOnly: boolean }): Policy => s.tools[t.name]?.policy ?? s.defaultPolicy ?? (t.readOnly ? "auto" : "ask");
+const resolvePolicy = (s: MockServer, t: { name: string; readOnly: boolean }): Policy =>
+  s.tools[t.name]?.policy ?? s.defaultPolicy ?? (t.readOnly ? "auto" : "ask");
 
 interface MockJob {
-  id: string; name: string; cron: string; goal: string; status: "proposed" | "approved" | "deactivated"; runOnce: boolean;
-  lastRunAt: string | null; nextRunAt: string | null; retryPending: boolean; provider: string | null; model: string | null;
-  reasoningEffort: string | null; consecutiveFailures: number; allowedTools: string[] | null; mode: ApprovalMode; projectId: string | null;
+  id: string;
+  name: string;
+  cron: string;
+  goal: string;
+  status: "proposed" | "approved" | "deactivated";
+  runOnce: boolean;
+  lastRunAt: string | null;
+  nextRunAt: string | null;
+  retryPending: boolean;
+  provider: string | null;
+  model: string | null;
+  reasoningEffort: string | null;
+  consecutiveFailures: number;
+  allowedTools: string[] | null;
+  mode: ApprovalMode;
+  projectId: string | null;
 }
 const jobs: MockJob[] = [
-  { id: "j-news", name: "morning-news", cron: "0 8 * * *", goal: "Search the web for today's top technology news and email me a five-item digest.", status: "approved", runOnce: false, lastRunAt: ago(400), nextRunAt: new Date(now + 3600_000 * 15).toISOString(), retryPending: false, provider: null, model: null, reasoningEffort: null, consecutiveFailures: 0, allowedTools: null, mode: "auto", projectId: null },
-  { id: "j-inbox", name: "inbox-triage", cron: "*/30 * * * *", goal: "Label and archive newsletters in my inbox. Leave anything from a person.", status: "proposed", runOnce: false, lastRunAt: null, nextRunAt: null, retryPending: false, provider: null, model: null, reasoningEffort: null, consecutiveFailures: 0, allowedTools: ["connection_search", "connection_call"], mode: "strict", projectId: null },
-  { id: "j-backup", name: "weekly-backup-check", cron: "0 9 * * 1", goal: "Check that last night's backup finished and tell me if it did not.", status: "deactivated", runOnce: false, lastRunAt: ago(20000), nextRunAt: null, retryPending: false, provider: "ollama-local", model: "qwen3.5:4b", reasoningEffort: null, consecutiveFailures: 3, allowedTools: null, mode: "strict", projectId: "p-site" },
+  {
+    id: "j-news",
+    name: "morning-news",
+    cron: "0 8 * * *",
+    goal: "Search the web for today's top technology news and email me a five-item digest.",
+    status: "approved",
+    runOnce: false,
+    lastRunAt: ago(400),
+    nextRunAt: new Date(now + 3600_000 * 15).toISOString(),
+    retryPending: false,
+    provider: null,
+    model: null,
+    reasoningEffort: null,
+    consecutiveFailures: 0,
+    allowedTools: null,
+    mode: "auto",
+    projectId: null,
+  },
+  {
+    id: "j-inbox",
+    name: "inbox-triage",
+    cron: "*/30 * * * *",
+    goal: "Label and archive newsletters in my inbox. Leave anything from a person.",
+    status: "proposed",
+    runOnce: false,
+    lastRunAt: null,
+    nextRunAt: null,
+    retryPending: false,
+    provider: null,
+    model: null,
+    reasoningEffort: null,
+    consecutiveFailures: 0,
+    allowedTools: ["connection_search", "connection_call"],
+    mode: "strict",
+    projectId: null,
+  },
+  {
+    id: "j-backup",
+    name: "weekly-backup-check",
+    cron: "0 9 * * 1",
+    goal: "Check that last night's backup finished and tell me if it did not.",
+    status: "deactivated",
+    runOnce: false,
+    lastRunAt: ago(20000),
+    nextRunAt: null,
+    retryPending: false,
+    provider: "ollama-local",
+    model: "qwen3.5:4b",
+    reasoningEffort: null,
+    consecutiveFailures: 3,
+    allowedTools: null,
+    mode: "strict",
+    projectId: "p-site",
+  },
 ];
 
 let config: Record<string, unknown> = {
@@ -227,7 +390,11 @@ const err = (status: number, error: string) => Response.json({ error }, { status
 const projectCount = () => projects.map((p) => ({ ...p, chatCount: sessions.filter((s) => s.projectId === p.id && !s.archived).length }));
 
 route("GET", "/auth/status", () => ({ passwordSet: true, totpEnabled: false }));
-route("POST", "/auth/login", async (c) => ((await c.body()).password === PASSWORD ? new Response(JSON.stringify({ ok: true }), { headers: { "Content-Type": "application/json", "Set-Cookie": "cortex_session=mock; Path=/; HttpOnly" } }) : err(401, "wrong password")));
+route("POST", "/auth/login", async (c) =>
+  (await c.body()).password === PASSWORD
+    ? new Response(JSON.stringify({ ok: true }), { headers: { "Content-Type": "application/json", "Set-Cookie": "cortex_session=mock; Path=/; HttpOnly" } })
+    : err(401, "wrong password")
+);
 route("POST", "/auth/logout", () => ({ ok: true }));
 route("GET", "/auth/session", () => ({ ok: true }));
 route("GET", "/auth/totp/status", () => ({ enabled: false }));
@@ -235,12 +402,26 @@ route("GET", "/auth/totp/status", () => ({ enabled: false }));
 route("GET", "/sessions", () => sessions);
 route("POST", "/sessions", async (c) => {
   const b = await c.body();
-  const s = session(`s-${crypto.randomUUID().slice(0, 6)}`, null, "IDLE", { mode: b.mode ?? review.defaultMode, projectId: b.projectId ?? null, updatedAt: new Date().toISOString() });
+  const s = session(`s-${crypto.randomUUID().slice(0, 6)}`, null, "IDLE", {
+    mode: b.mode ?? review.defaultMode,
+    projectId: b.projectId ?? null,
+    updatedAt: new Date().toISOString(),
+  });
   sessions.unshift(s);
   return s;
 });
-route("PATCH", "/sessions/:id/title", async (c) => Object.assign(sessions.find((s) => s.id === c.params[0])!, { title: (await c.body()).title }));
-route("PATCH", "/sessions/:id/archived", async (c) => Object.assign(sessions.find((s) => s.id === c.params[0])!, { archived: (await c.body()).archived }));
+route("PATCH", "/sessions/:id/title", async (c) =>
+  Object.assign(
+    sessions.find((s) => s.id === c.params[0])!,
+    { title: (await c.body()).title }
+  )
+);
+route("PATCH", "/sessions/:id/archived", async (c) =>
+  Object.assign(
+    sessions.find((s) => s.id === c.params[0])!,
+    { archived: (await c.body()).archived }
+  )
+);
 route("PUT", "/sessions/:id/project", async (c) => {
   const s = sessions.find((x) => x.id === c.params[0])!;
   if (s.status === "RUNNING") return err(409, "The chat is running. Stop it or wait for it to finish before moving it.");
@@ -251,11 +432,22 @@ route("PUT", "/sessions/:id/project", async (c) => {
 route("PATCH", "/sessions/:id/settings", async (c) => {
   const s = sessions.find((x) => x.id === c.params[0])!;
   const b = await c.body();
-  if ((b.model || b.provider) && (s.status === "RUNNING" || s.status === "WAITING_FOR_CONFIRMATION")) return err(409, `Cannot change settings while session is ${s.status}`);
+  if ((b.model || b.provider) && (s.status === "RUNNING" || s.status === "WAITING_FOR_CONFIRMATION"))
+    return err(409, `Cannot change settings while session is ${s.status}`);
   return Object.assign(s, b);
 });
-route("PATCH", "/sessions/:id/real-browser", async (c) => Object.assign(sessions.find((s) => s.id === c.params[0])!, { realBrowserEnabled: (await c.body()).enabled }));
-route("PATCH", "/sessions/:id/heartbeat", async (c) => Object.assign(sessions.find((s) => s.id === c.params[0])!, { heartbeatEnabled: (await c.body()).enabled }));
+route("PATCH", "/sessions/:id/real-browser", async (c) =>
+  Object.assign(
+    sessions.find((s) => s.id === c.params[0])!,
+    { realBrowserEnabled: (await c.body()).enabled }
+  )
+);
+route("PATCH", "/sessions/:id/heartbeat", async (c) =>
+  Object.assign(
+    sessions.find((s) => s.id === c.params[0])!,
+    { heartbeatEnabled: (await c.body()).enabled }
+  )
+);
 route("GET", "/sessions/:id/view", (c) => viewOf(c.params[0]!));
 route("POST", "/sessions/:id/messages", async (c) => {
   const id = c.params[0]!;
@@ -263,7 +455,15 @@ route("POST", "/sessions/:id/messages", async (c) => {
   const s = sessions.find((x) => x.id === id)!;
   const wasRunning = s.status === "RUNNING";
   const current = viewOf(id);
-  const items = [...current.items, user(`u-${Date.now()}`, b.text, b.attachments?.length ? { attachments: b.attachments.map((p: string) => ({ filename: p.split("/").pop(), relPath: p, kind: "other", size: 0 })) } : {}), text(`m-${Date.now()}`, "Done. (mock reply)")];
+  const items = [
+    ...current.items,
+    user(
+      `u-${Date.now()}`,
+      b.text,
+      b.attachments?.length ? { attachments: b.attachments.map((p: string) => ({ filename: p.split("/").pop(), relPath: p, kind: "other", size: 0 })) } : {}
+    ),
+    text(`m-${Date.now()}`, "Done. (mock reply)"),
+  ];
   views.set(id, { ...current, status: "FINISHED", items });
   if (!wasRunning) s.status = "FINISHED";
   if (!s.title) s.title = String(b.text).split("\n")[0]!.slice(0, 60);
@@ -271,10 +471,15 @@ route("POST", "/sessions/:id/messages", async (c) => {
 });
 route("POST", "/sessions/:id/stop", () => ({ stopped: true }));
 route("POST", "/sessions/:id/resume", (c) => {
-  Object.assign(sessions.find((s) => s.id === c.params[0])!, { status: "FINISHED" });
+  Object.assign(
+    sessions.find((s) => s.id === c.params[0])!,
+    { status: "FINISHED" }
+  );
   return Response.json({ started: true }, { status: 202 });
 });
 route("POST", "/sessions/:id/compact", () => ({ compacted: true }));
+route("GET", "/sessions/:id/context", () => ({ used: 14200, window: 65536, system: 2100, tools: 3800, toolCount: 14, messages: 8300 }));
+route("GET", "/browser/real", () => ({ endpoint: "http://192.168.65.254:9222", reachable: false }));
 route("POST", "/sessions/:id/approvals/:approvalId", async (c) => {
   const s = sessions.find((x) => x.id === c.params[0])!;
   s.status = "FINISHED";
@@ -288,15 +493,34 @@ route("GET", "/projects", () => projectCount());
 route("POST", "/projects", async (c) => {
   const name = String((await c.body()).name ?? "").trim();
   if (!name) return err(400, "name required");
-  const p: Project = { id: `p-${crypto.randomUUID().slice(0, 6)}`, name, slug: name.toLowerCase().replace(/[^a-z0-9]+/g, "-"), archived: false, chatCount: 0, createdAt: new Date().toISOString() };
+  const p: Project = {
+    id: `p-${crypto.randomUUID().slice(0, 6)}`,
+    name,
+    slug: name.toLowerCase().replace(/[^a-z0-9]+/g, "-"),
+    archived: false,
+    chatCount: 0,
+    createdAt: new Date().toISOString(),
+  };
   projects.unshift(p);
   return p;
 });
-route("PATCH", "/projects/:id", async (c) => Object.assign(projects.find((p) => p.id === c.params[0])!, await c.body()));
+route("PATCH", "/projects/:id", async (c) =>
+  Object.assign(
+    projects.find((p) => p.id === c.params[0])!,
+    await c.body()
+  )
+);
 
 // Files for a chat (scope chat/project/memory/skills) or a project (scope project).
-for (const [prefix, kind] of [["/sessions", "session"], ["/projects", "project"]] as const) {
-  const owner = (c: Ctx) => ownerOf(c.url.searchParams.get("scope") ?? (kind === "project" ? "project" : "chat"), kind === "project" ? `${c.params[0]}` : c.params[0]!).replace(/^project\/(.*)$/, kind === "project" ? `project/${c.params[0]}` : "project/$1");
+for (const [prefix, kind] of [
+  ["/sessions", "session"],
+  ["/projects", "project"],
+] as const) {
+  const owner = (c: Ctx) =>
+    ownerOf(c.url.searchParams.get("scope") ?? (kind === "project" ? "project" : "chat"), kind === "project" ? `${c.params[0]}` : c.params[0]!).replace(
+      /^project\/(.*)$/,
+      kind === "project" ? `project/${c.params[0]}` : "project/$1"
+    );
   route("GET", `${prefix}/:id/files`, (c) => listFiles(owner(c), c.url.searchParams.get("path") ?? ""));
   route("GET", `${prefix}/:id/files/content`, (c) => {
     const content = files.get(`${owner(c)}/${c.url.searchParams.get("path")}`);
@@ -393,14 +617,52 @@ route("POST", "/mcp/servers/:id/oauth/start", () => ({ url: "https://example.tes
 route("GET", "/jobs", () => jobs);
 route("POST", "/jobs", async (c) => {
   const b = await c.body();
-  const j: MockJob = { id: `j-${crypto.randomUUID().slice(0, 6)}`, status: "approved", runOnce: false, lastRunAt: null, nextRunAt: new Date(now + 3600_000).toISOString(), retryPending: false, provider: null, model: null, reasoningEffort: null, consecutiveFailures: 0, allowedTools: null, mode: "strict", projectId: null, ...b };
+  const j: MockJob = {
+    id: `j-${crypto.randomUUID().slice(0, 6)}`,
+    status: "approved",
+    runOnce: false,
+    lastRunAt: null,
+    nextRunAt: new Date(now + 3600_000).toISOString(),
+    retryPending: false,
+    provider: null,
+    model: null,
+    reasoningEffort: null,
+    consecutiveFailures: 0,
+    allowedTools: null,
+    mode: "strict",
+    projectId: null,
+    ...b,
+  };
   jobs.unshift(j);
   return j;
 });
-route("PATCH", "/jobs/:id", async (c) => Object.assign(jobs.find((j) => j.id === c.params[0])!, await c.body()) && { ok: true });
-route("POST", "/jobs/:id/approve", (c) => Object.assign(jobs.find((j) => j.id === c.params[0])!, { status: "approved", nextRunAt: new Date(now + 3600_000).toISOString() }));
-route("POST", "/jobs/:id/deactivate", (c) => Object.assign(jobs.find((j) => j.id === c.params[0])!, { status: "deactivated", nextRunAt: null }));
-route("POST", "/jobs/:id/reactivate", (c) => Object.assign(jobs.find((j) => j.id === c.params[0])!, { status: "approved", nextRunAt: new Date(now + 3600_000).toISOString() }));
+route(
+  "PATCH",
+  "/jobs/:id",
+  async (c) =>
+    Object.assign(
+      jobs.find((j) => j.id === c.params[0])!,
+      await c.body()
+    ) && { ok: true }
+);
+route("POST", "/jobs/:id/approve", (c) =>
+  Object.assign(
+    jobs.find((j) => j.id === c.params[0])!,
+    { status: "approved", nextRunAt: new Date(now + 3600_000).toISOString() }
+  )
+);
+route("POST", "/jobs/:id/deactivate", (c) =>
+  Object.assign(
+    jobs.find((j) => j.id === c.params[0])!,
+    { status: "deactivated", nextRunAt: null }
+  )
+);
+route("POST", "/jobs/:id/reactivate", (c) =>
+  Object.assign(
+    jobs.find((j) => j.id === c.params[0])!,
+    { status: "approved", nextRunAt: new Date(now + 3600_000).toISOString() }
+  )
+);
 route("DELETE", "/jobs/:id", (c) => {
   const i = jobs.findIndex((j) => j.id === c.params[0]);
   if (i >= 0 && jobs[i]!.status === "approved") return err(400, "This task is approved and live — deactivate it before deleting.");

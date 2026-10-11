@@ -65,6 +65,9 @@ export function makeFakeRuntime(): FakeRuntime {
       void rt.view(id).then(on);
       return () => {};
     },
+    async footprint() {
+      return { system: 100, tools: 200, toolCount: 3 };
+    },
     async decide(id, approvalId, answer) {
       rt.decided.push({ id, approvalId, answer });
     },
@@ -82,10 +85,18 @@ export function makeMemoryBox(): Box & { files: Map<string, Uint8Array | "dir">;
   const files = new Map<string, Uint8Array | "dir">();
   const running = new Map<string, BoxServiceInfo & { command: string }>();
   const services: Box["services"] = {
-    async start(s) { running.set(s.slug, { slug: s.slug, running: true, startedAt: Date.now(), exitCode: null, command: s.command }); },
-    async stop(slug) { running.delete(slug); },
-    async list() { return [...running.values()]; },
-    async log() { return ""; },
+    async start(s) {
+      running.set(s.slug, { slug: s.slug, running: true, startedAt: Date.now(), exitCode: null, command: s.command });
+    },
+    async stop(slug) {
+      running.delete(slug);
+    },
+    async list() {
+      return [...running.values()];
+    },
+    async log() {
+      return "";
+    },
   };
   const norm = (cwd: string, p: string) => posix.normalize(p.startsWith("/") ? p : `${cwd}/${p}`).replace(/\/$/, "") || "/";
   const dirs = (path: string) => {
@@ -95,8 +106,12 @@ export function makeMemoryBox(): Box & { files: Map<string, Uint8Array | "dir">;
   const fs = (cwd: string): BoxFs =>
     ({
       cwd,
-      async createDir(p: string) { dirs(norm(cwd, p)); },
-      async exists(p: string) { return files.has(norm(cwd, p)); },
+      async createDir(p: string) {
+        dirs(norm(cwd, p));
+      },
+      async exists(p: string) {
+        return files.has(norm(cwd, p));
+      },
       async writeFile(p: string, c: string | Uint8Array) {
         const path = norm(cwd, p);
         dirs(path.split("/").slice(0, -1).join("/"));
@@ -113,15 +128,31 @@ export function makeMemoryBox(): Box & { files: Map<string, Uint8Array | "dir">;
         return new TextDecoder().decode(f);
       },
       async renameFile(a: string, b: string) {
-        const from = norm(cwd, a), to = norm(cwd, b);
+        const from = norm(cwd, a),
+          to = norm(cwd, b);
         if (!files.has(from)) throw new BoxError("not_found", "not found");
-        for (const [k, v] of [...files]) if (k === from || k.startsWith(`${from}/`)) { files.delete(k); files.set(to + k.slice(from.length), v); }
+        for (const [k, v] of [...files])
+          if (k === from || k.startsWith(`${from}/`)) {
+            files.delete(k);
+            files.set(to + k.slice(from.length), v);
+          }
       },
       async listDir(p: string) {
         const base = norm(cwd, p);
-        return [...files].filter(([k]) => k.startsWith(`${base}/`) && !k.slice(base.length + 1).includes("/")).map(([k, v]) => ({ name: k.split("/").pop()!, path: k, kind: v === "dir" ? ("directory" as const) : ("file" as const), size: v === "dir" ? 0 : v.length, mtimeMs: 0 }));
+        return [...files]
+          .filter(([k]) => k.startsWith(`${base}/`) && !k.slice(base.length + 1).includes("/"))
+          .map(([k, v]) => ({
+            name: k.split("/").pop()!,
+            path: k,
+            kind: v === "dir" ? ("directory" as const) : ("file" as const),
+            size: v === "dir" ? 0 : v.length,
+            mtimeMs: 0,
+          }));
       },
-      async remove(p: string) { const base = norm(cwd, p); for (const k of [...files.keys()]) if (k === base || k.startsWith(`${base}/`)) files.delete(k); },
+      async remove(p: string) {
+        const base = norm(cwd, p);
+        for (const k of [...files.keys()]) if (k === base || k.startsWith(`${base}/`)) files.delete(k);
+      },
     }) as unknown as BoxFs;
   return { files, running, services, fs: (cwd) => fs(cwd), exec: async () => ({ exitCode: 0 }) };
 }

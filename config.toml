@@ -26,7 +26,7 @@ oauth_client_id = "Ov23liFu5zrGIx9GXeyj"
 oauth_scope = "read:org read:user"
 
 [real_browser]
-# Host browser's remote-debugging port; setup steps are in the chat page's real-browser popover.
+# Host browser's remote-debugging port; setup steps are behind the help button next to "Use my browser" in the chat options.
 # Under docker-compose set cdp_host = "host.docker.internal" in data/config.toml (127.0.0.1 is the app container's own loopback).
 cdp_port = 9222
 
