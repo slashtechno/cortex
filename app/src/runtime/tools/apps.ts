@@ -5,7 +5,7 @@ import { proposeApp } from "../../apps/store.ts";
 import type { ToolSpec } from "../toolSpec.ts";
 
 const proposeSchema = z.object({
-  name: z.string(),
+  name: z.string().describe("The app's name; proposing the same name again updates that app"),
   command: z.string().describe("Shell command that starts the server and keeps running"),
   port: z.number().describe("The port the server listens on, on all interfaces (0.0.0.0). Each app needs its own"),
   directory: z.string().optional().describe("Where the command runs, inside /workspace. Default /workspace/apps/<name>"),

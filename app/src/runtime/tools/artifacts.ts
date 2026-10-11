@@ -4,7 +4,11 @@ import { z } from "zod";
 import type { ToolSpec } from "../toolSpec.ts";
 
 const kinds = z.enum(["mermaid", "html", "svg", "markdown"]);
-const artifactSchema = z.object({ kind: kinds, content: z.string().min(1), title: z.string().optional() });
+const artifactSchema = z.object({
+  kind: kinds.describe("mermaid for diagrams; html, svg or markdown for previews"),
+  content: z.string().min(1).describe("The source of the diagram or preview"),
+  title: z.string().optional().describe("Shown above it"),
+});
 
 export const renderArtifactTool: ToolSpec<typeof artifactSchema> = {
   name: "render_artifact",

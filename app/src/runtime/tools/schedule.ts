@@ -6,7 +6,7 @@ import { listJobs, proposeJob, proposeJobUpdate } from "../../scheduler/jobs.ts"
 import type { ToolSpec } from "../toolSpec.ts";
 
 const proposeSchema = z.object({
-  name: z.string(),
+  name: z.string().describe("Short name shown on the Schedule page; must be unique"),
   cron: z.string().describe("Standard 5-field cron expression"),
   goal: z.string().describe("The instruction the future chat receives"),
   runOnce: z.boolean().optional().describe("Delete the task after it fires once; the cron still decides when"),
@@ -47,7 +47,7 @@ const updateSchema = z.object({
   cron: z.string().optional(),
   goal: z.string().optional(),
   runOnce: z.boolean().optional(),
-  allowedTools: z.array(z.string()).nullable().optional(),
+  allowedTools: z.array(z.string()).nullable().optional().describe("Replaces the list of allowed tools; null removes the restriction"),
 });
 
 const proposeJobUpdateTool: ToolSpec<typeof updateSchema> = {
@@ -63,7 +63,7 @@ const proposeJobUpdateTool: ToolSpec<typeof updateSchema> = {
   },
 };
 
-const heartbeatSchema = z.object({ enabled: z.boolean(), intervalMinutes: z.number().min(1).optional() });
+const heartbeatSchema = z.object({ enabled: z.boolean(), intervalMinutes: z.number().min(1).optional().describe("Minutes between wakeups; keeps the current value, 30 for a new heartbeat") });
 
 const setHeartbeatTool: ToolSpec<typeof heartbeatSchema> = {
   name: "set_heartbeat",

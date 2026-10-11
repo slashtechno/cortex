@@ -18,11 +18,11 @@ const mode = (sessionId: string) => browserModeFor(sessionId);
 const realBrowserGate = (summary: string): ToolSpec["gate"] => (args, { sessionId }) =>
   isRealBrowserActive(sessionId) ? { kind: "connection-write", summary, args } : null;
 
-const openSchema = z.object({ url: z.string() });
-const clickSchema = z.object({ selector: z.string() });
-const fillSchema = z.object({ selector: z.string(), text: z.string() });
+const openSchema = z.object({ url: z.string().describe("The page to open") });
+const clickSchema = z.object({ selector: z.string().describe("CSS selector, XPath, or an @eN ref from browser_read") });
+const fillSchema = z.object({ selector: z.string().describe("CSS selector, XPath, or an @eN ref from browser_read"), text: z.string().describe("The text to enter") });
 const emptySchema = z.object({});
-const takeoverSchema = z.object({ reason: z.string() });
+const takeoverSchema = z.object({ reason: z.string().describe("What the user needs to do") });
 
 export const browserTools: ToolSpec[] = [
   tool({
@@ -44,7 +44,7 @@ export const browserTools: ToolSpec[] = [
   }),
   tool({
     name: "browser_click",
-    description: "Click an element by CSS selector, XPath, or an @eN ref from browser_read.",
+    description: "Click an element. Returns no page content; call browser_read to see the result.",
     schema: clickSchema,
     summary: "Click that page in your browser",
     run: async (a, ctx) => {
@@ -54,7 +54,7 @@ export const browserTools: ToolSpec[] = [
   }),
   tool({
     name: "browser_fill",
-    description: "Clear and fill an input by CSS selector, XPath, or ref.",
+    description: "Clear an input and type into it. Returns no page content; call browser_read to see the result.",
     schema: fillSchema,
     summary: "Type into that page in your browser",
     run: async (a, ctx) => {

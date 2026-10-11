@@ -3,7 +3,6 @@ import type { Box } from "../box/port.ts";
 import { loadConfig } from "../config/load.ts";
 import { browserModeFor } from "../browser/mode.ts";
 import { listMcpServers } from "../mcp/registry.ts";
-import { listProviders } from "../models/registry.ts";
 import { getSession } from "../db/sessions.ts";
 import { chatDir, memoryDir, sharedDirFor, skillsDir } from "../workspace/layout.ts";
 
@@ -17,12 +16,12 @@ async function boxTools(box: Box): Promise<string[]> {
 }
 
 export async function buildSystemPrompt(sessionId: string, box: Box): Promise<string> {
-  const [cfg, servers, providers, tools] = await Promise.all([loadConfig(), listMcpServers(), listProviders(), boxTools(box)]);
+  const [cfg, servers, tools] = await Promise.all([loadConfig(), listMcpServers(), boxTools(box)]);
   const session = getSession(sessionId);
   const parts: string[] = [];
 
   parts.push(
-    "You are Cortex, a personal AI agent running on the user's own machine, not a stateless one-off chatbot. " +
+    "You are Cortex, a personal AI agent running on the user's own machine. " +
       "Day to day you organize the user's inbox, edit their Notion, do research, and build small full-stack apps, in long unattended runs and quick asks alike."
   );
 
@@ -57,12 +56,8 @@ export async function buildSystemPrompt(sessionId: string, box: Box): Promise<st
     parts.push("Your browser tool is currently driving the user's real, logged-in browser, not a disposable one.");
   }
 
-  const services: string[] = [];
   const connected = servers.filter((s) => s.enabled).map((s) => s.id);
-  if (connected.length) services.push(`connections: ${connected.join(", ")} (use connection_search, then connection_call)`);
-  const names = providers.map((p) => p.label ?? p.id);
-  if (names.length) services.push(`model providers: ${names.join(", ")}`);
-  if (services.length) parts.push(`Currently connected: ${services.join("; ")}.`);
+  if (connected.length) parts.push(`Connected services: ${connected.join(", ")}. Use connection_search, then connection_call.`);
 
   return parts.join("\n\n");
 }

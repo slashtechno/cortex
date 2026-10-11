@@ -4,7 +4,7 @@ import type { ToolSpec } from "../toolSpec.ts";
 
 const schema = z.object({
   command: z.string().describe("Bash command to execute"),
-  timeout: z.number().positive().optional().describe("Timeout in seconds (optional, no default timeout)"),
+  timeout: z.number().positive().optional().describe("Seconds before the command is stopped. Without it a command runs until it exits, so run servers in the background with output redirected (cmd > log 2>&1 &)"),
   secrets: z
     .array(z.string())
     .optional()
@@ -15,7 +15,7 @@ export const bashTool: ToolSpec<typeof schema> = {
   name: "bash",
   description:
     "Execute a bash command in the current working directory (this chat's folder). Returns combined stdout and stderr, " +
-    "the last 2000 lines or 50KB. git, gh, uv, bun, curl and Python tooling are installed, and the network is open. " +
+    "the last 2000 lines or 50KB. The network is open. " +
     "To use a vault secret such as a token, name it in `secrets`.",
   schema,
   keep: "tail",
