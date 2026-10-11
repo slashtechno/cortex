@@ -143,6 +143,11 @@
     box-shadow: 0 0 0 4px color-mix(in oklch, var(--running) 0%, transparent);
   }
 }
+/* A grid whose one column can shrink below its content, so long lines truncate or scroll instead of widening the page. */
+@utility stack {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
 @utility animate-appear {
   animation: appear 150ms ease-out both;
 }

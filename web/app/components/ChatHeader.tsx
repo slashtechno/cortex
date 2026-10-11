@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
-import { Archive, ArchiveRestore, Cpu, Eye, FolderKanban, FolderOpen, Menu, SquareTerminal, WifiOff } from "lucide-react";
+import { Archive, ArchiveRestore, Cpu, Eye, FolderKanban, FolderOpen, Menu, MoreHorizontal, SquareTerminal } from "lucide-react";
 import type { ChatView, Project, Session } from "@cortex/shared";
 import { applySettings, archiveChat, renameChat, type ChatDraft } from "../lib/chatActions.ts";
-import { cn } from "../lib/cn.ts";
 import { statusLook } from "../lib/status.ts";
 import { onEnter } from "../lib/keys.ts";
 import { ChatOptions } from "./ChatOptions.tsx";
@@ -13,6 +12,14 @@ import { ProviderModelPicker, useModelsForProvider, useProviders } from "./Provi
 import { SegmentedControl } from "./SegmentedControl.tsx";
 import { Button } from "./ui/button.tsx";
 import { Input } from "./ui/input.tsx";
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "./ui/dropdown-menu.tsx";
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover.tsx";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select.tsx";
 
@@ -114,6 +121,16 @@ function ModelPopover({ value, disabled, onChange }: { value: ModelValue; disabl
   );
 }
 
+function PanelButton({ icon: Icon, label, active, onClick }: { icon: typeof Eye; label: string; active: boolean; onClick: () => void }) {
+  return (
+    <Button variant={active ? "default" : "outline"} size="sm" className="h-8 gap-1.5 px-2.5" aria-pressed={active} onClick={onClick}>
+      <Icon className="size-3.5" />
+      <span className="hidden sm:inline">{label}</span>
+      <span className="sr-only sm:hidden">{label}</span>
+    </Button>
+  );
+}
+
 /** Title, state, approval mode, model, project and panel toggles for one chat. */
 export function ChatHeader({
   session,
@@ -148,34 +165,30 @@ export function ChatHeader({
 
   const set = (patch: Partial<ChatDraft>) => (session ? void applySettings(session.id, patch) : onDraft(patch));
 
-  const buttons: { panel: Panel; icon: typeof Eye; label: string }[] = [
-    { panel: "files", icon: FolderOpen, label: "Files" },
-    { panel: "terminal", icon: SquareTerminal, label: "Terminal" },
-    { panel: "browser", icon: Eye, label: "Browser" },
-  ];
-
   return (
-    <header className="sticky top-0 z-10 flex flex-wrap items-center gap-x-3 gap-y-2 border-b bg-background/90 px-3 py-2 backdrop-blur sm:px-4">
-      <Button variant="ghost" size="sm" className="h-8 w-8 px-0 md:hidden" aria-label="Open chats" onClick={onOpenSidebar}>
-        <Menu />
-      </Button>
-      <div className="flex min-w-0 flex-1 items-center gap-2">
-        {session ? <TitleEditor session={session} /> : <span className="px-1 text-sm font-medium">New chat</span>}
-        <Pill dot={look.dot} ring={look.ring}>
-          {look.label}
-        </Pill>
-        {!connected && (
-          <Pill dot="bg-warning" ring className="gap-1">
-            <WifiOff className="inline size-3" /> Reconnecting
+    <header className="sticky top-0 z-10 grid gap-2 border-b bg-background/90 px-3 py-2 backdrop-blur sm:px-4">
+      <div className="flex items-center gap-2">
+        <Button variant="ghost" size="sm" className="h-8 w-8 shrink-0 px-0 md:hidden" aria-label="Open chats" onClick={onOpenSidebar}>
+          <Menu />
+        </Button>
+        <div className="flex min-w-0 flex-1 items-center gap-2">
+          {session ? <TitleEditor session={session} /> : <span className="px-1 text-sm font-medium">New chat</span>}
+          <Pill dot={look.dot} ring={look.ring}>
+            {look.label}
           </Pill>
-        )}
-        {project && (
-          <Link to={`/projects/${project.id}`} className="focus-ring hidden min-w-0 rounded-full sm:block">
-            <Pill className="gap-1 hover:bg-muted">
-              <FolderKanban className="inline size-3" /> {project.name}
+          {!connected && (
+            <Pill dot="bg-warning" ring>
+              Reconnecting
             </Pill>
-          </Link>
-        )}
+          )}
+          {project && (
+            <Link to={`/projects/${project.id}`} className="focus-ring min-w-0 rounded-full">
+              <Pill icon={<FolderKanban className="size-3 shrink-0" />} className="hover:bg-muted">
+                {project.name}
+              </Pill>
+            </Link>
+          )}
+        </div>
       </div>
       <div className="flex flex-wrap items-center gap-2">
         {settings && (
@@ -193,34 +206,34 @@ export function ChatHeader({
         {settings && <ModelPopover value={settings} disabled={working} onChange={set} />}
         {settings && <ChatOptions session={session} realBrowser={settings.realBrowserEnabled} onRealBrowser={(on) => set({ realBrowserEnabled: on })} />}
         {session && view && <ContextMeter sessionId={session.id} view={view} />}
-        {session &&
-          buttons
-            .filter((b) => available[b.panel])
-            .map(({ panel, icon: Icon, label }) => (
-              <Button
-                key={panel}
-                variant={open[panel] ? "default" : "outline"}
-                size="sm"
-                className="h-8 gap-1.5 px-2.5"
-                aria-pressed={open[panel]}
-                onClick={() => onToggle(panel)}
-              >
-                <Icon className="size-3.5" />
-                <span className="hidden sm:inline">{label}</span>
-                <span className="sr-only sm:hidden">{label}</span>
-              </Button>
-            ))}
         {session && (
-          <Button
-            variant="ghost"
-            size="sm"
-            className={cn("h-8 w-8 px-0")}
-            aria-label={session.archived ? "Restore chat" : "Archive chat"}
-            title={session.archived ? "Restore chat" : "Archive chat"}
-            onClick={() => void archiveChat(session.id, !session.archived)}
-          >
-            {session.archived ? <ArchiveRestore /> : <Archive />}
-          </Button>
+          <div className="ml-auto flex items-center gap-2">
+            {available.files && <PanelButton icon={FolderOpen} label="Files" active={open.files} onClick={() => onToggle("files")} />}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" size="sm" className="h-8 w-8 px-0" aria-label="More">
+                  <MoreHorizontal />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent>
+                {available.terminal && (
+                  <DropdownMenuCheckboxItem checked={open.terminal} onCheckedChange={() => onToggle("terminal")}>
+                    <SquareTerminal className="size-3.5" /> Terminal
+                  </DropdownMenuCheckboxItem>
+                )}
+                {available.browser && (
+                  <DropdownMenuCheckboxItem checked={open.browser} onCheckedChange={() => onToggle("browser")}>
+                    <Eye className="size-3.5" /> Browser
+                  </DropdownMenuCheckboxItem>
+                )}
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onSelect={() => void archiveChat(session.id, !session.archived)}>
+                  {session.archived ? <ArchiveRestore className="size-3.5" /> : <Archive className="size-3.5" />}
+                  {session.archived ? "Restore chat" : "Archive chat"}
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
         )}
       </div>
     </header>

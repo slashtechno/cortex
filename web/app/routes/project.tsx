@@ -4,10 +4,10 @@ import { toast } from "sonner";
 import { Archive, ArchiveRestore, ChevronLeft, MessageSquarePlus, Pencil } from "lucide-react";
 import { api, extractError } from "../lib/api.ts";
 import { createChat } from "../lib/chatActions.ts";
-import { cn } from "../lib/cn.ts";
 import { onEnter } from "../lib/keys.ts";
 import { invalidateSessions, useProjects, useSessions } from "../lib/sessions.ts";
 import { statusLook } from "../lib/status.ts";
+import { StatusDot } from "../components/StatusDot.tsx";
 import { EmptyState } from "../components/EmptyState.tsx";
 import { FilesBrowser } from "../components/FilesPanel.tsx";
 import { PageHeader, PageShell } from "../components/PageShell.tsx";
@@ -40,7 +40,14 @@ export default function ProjectPage() {
   if (!project) {
     return (
       <PageShell>
-        <EmptyState title="No such project" action={<Button asChild variant="outline"><Link to="/">Back to chats</Link></Button>}>
+        <EmptyState
+          title="No such project"
+          action={
+            <Button asChild variant="outline">
+              <Link to="/">Back to chats</Link>
+            </Button>
+          }
+        >
           It may have been renamed or removed.
         </EmptyState>
       </PageShell>
@@ -54,7 +61,11 @@ export default function ProjectPage() {
       </Link>
       <PageHeader
         title={project.name}
-        description={project.archived ? "Archived. Its chats and files are kept." : `${chats.length} ${chats.length === 1 ? "chat" : "chats"}. Every chat here can use the shared files.`}
+        description={
+          project.archived
+            ? "Archived. Its chats and files are kept."
+            : `${chats.length} ${chats.length === 1 ? "chat" : "chats"}. Every chat here can use the shared files.`
+        }
         actions={
           <>
             <Button variant="outline" size="sm" className="gap-1.5" onClick={() => setEditing(!editing)}>
@@ -79,15 +90,26 @@ export default function ProjectPage() {
           }}
         >
           <Input autoFocus aria-label="Project name" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={onEnter(() => {})} />
-          <Button type="submit" disabled={!name.trim()}>Save</Button>
+          <Button type="submit" disabled={!name.trim()}>
+            Save
+          </Button>
         </form>
       )}
 
       <div className="grid gap-6 md:grid-cols-2">
         <section aria-labelledby="project-chats" className="grid content-start gap-2">
-          <h2 id="project-chats" className="text-sm font-semibold">Chats</h2>
+          <h2 id="project-chats" className="text-sm font-semibold">
+            Chats
+          </h2>
           {chats.length === 0 ? (
-            <EmptyState title="No chats yet" action={<Button size="sm" onClick={() => void newChat()}>Start one</Button>}>
+            <EmptyState
+              title="No chats yet"
+              action={
+                <Button size="sm" onClick={() => void newChat()}>
+                  Start one
+                </Button>
+              }
+            >
               Chats you move here, or start here, appear in this list.
             </EmptyState>
           ) : (
@@ -97,7 +119,7 @@ export default function ProjectPage() {
                 return (
                   <li key={c.id}>
                     <Link to={`/?session=${c.id}`} className="focus-ring flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm hover:bg-muted/60">
-                      <span role="img" aria-label={look.label} className={cn("size-2 shrink-0 rounded-full", look.dot, look.ring && "animate-ring-pulse")} />
+                      <StatusDot status={c.status} />
                       <span className="min-w-0 flex-1 truncate">{c.title || "New chat"}</span>
                       <span className="shrink-0 text-xs text-muted-foreground">{look.label}</span>
                     </Link>
@@ -108,7 +130,9 @@ export default function ProjectPage() {
           )}
         </section>
         <section aria-labelledby="project-files" className="grid content-start gap-2">
-          <h2 id="project-files" className="text-sm font-semibold">Shared files</h2>
+          <h2 id="project-files" className="text-sm font-semibold">
+            Shared files
+          </h2>
           <div className="rounded-xl border">
             <FilesBrowser owner={{ base: "projects", id }} scope="project" />
           </div>

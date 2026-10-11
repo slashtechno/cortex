@@ -1,10 +1,12 @@
 import type { ReactNode } from "react";
 import { cn } from "../lib/cn.ts";
+import { Dot } from "./Dot.tsx";
 
 /** A small label with an optional coloured dot. `dot` is a Tailwind background class such as `bg-success`. */
 export function Pill({
   dot,
   ring,
+  icon,
   className,
   children,
   title,
@@ -12,6 +14,8 @@ export function Pill({
   dot?: string;
   // Pulses the dot's ring, for a run in progress.
   ring?: boolean;
+  // Shown before the label and never truncated.
+  icon?: ReactNode;
   className?: string;
   children: ReactNode;
   title?: string;
@@ -24,7 +28,8 @@ export function Pill({
         className
       )}
     >
-      {dot && <span className={cn("size-1.5 shrink-0 rounded-full", dot, ring && "animate-ring-pulse")} />}
+      {dot && <Dot color={dot} pulse={ring} className="size-1.5" />}
+      {icon}
       <span className="truncate">{children}</span>
     </span>
   );

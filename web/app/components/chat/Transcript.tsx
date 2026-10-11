@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Bot, Check, ChevronRight, Clock, FileText, Info, LoaderCircle, TriangleAlert, X } from "lucide-react";
 import type { ChatItem } from "@cortex/shared";
+import { Dot } from "../Dot.tsx";
 import { cn } from "../../lib/cn.ts";
 import { describeSteps, groupSteps, type Step } from "../../lib/groupSteps.ts";
 import { fileUrl } from "../../lib/api.ts";
@@ -115,7 +116,7 @@ function ReasoningItem({ item }: { item: Item<"reasoning"> }) {
         {item.streaming ? "Thinking…" : "Thought"}
         {item.streaming && <LoaderCircle className="size-3 animate-spin" />}
       </summary>
-      <div className="mt-1.5 ml-5 border-l pl-3 text-xs leading-relaxed whitespace-pre-wrap">{item.text}</div>
+      <div className="mt-1.5 ml-5 border-l pl-3 text-xs leading-relaxed break-words whitespace-pre-wrap">{item.text}</div>
     </details>
   );
 }
@@ -133,12 +134,7 @@ function ToolItem({ item }: { item: Item<"tool"> }) {
         className="focus-ring flex w-full min-w-0 items-center gap-2 rounded-xl px-3 py-2 text-left hover:bg-muted/50"
       >
         <ChevronRight className={cn("size-3.5 shrink-0 text-muted-foreground transition-transform", open && "rotate-90")} />
-        <span
-          role="img"
-          aria-label={TOOL_LABEL[item.status]}
-          title={TOOL_LABEL[item.status]}
-          className={cn("size-2 shrink-0 rounded-full", TOOL_DOT[item.status], item.status === "running" && "animate-ring-pulse")}
-        />
+        <Dot color={TOOL_DOT[item.status]} pulse={item.status === "running"} label={TOOL_LABEL[item.status]} />
         <span className="shrink-0 font-medium">{item.name}</span>
         <span className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground">{summary}</span>
         {item.durationMs !== undefined && <span className="hidden shrink-0 text-xs text-muted-foreground sm:inline">{formatDuration(item.durationMs)}</span>}
@@ -150,7 +146,7 @@ function ToolItem({ item }: { item: Item<"tool"> }) {
         </div>
       )}
       {open && (
-        <div className="grid gap-2 border-t p-3">
+        <div className="stack gap-2 border-t p-3">
           <SecretPills names={item.secrets} />
           <Stage>{describeCall(item.name, item.args)}</Stage>
           {item.output ? (
@@ -229,7 +225,7 @@ function StepsGroup({ steps, live }: { steps: Step[]; live: boolean }) {
   const [manual, setManual] = useState<boolean | null>(null);
   const open = manual ?? live;
   return (
-    <div className="grid gap-2">
+    <div className="stack gap-2">
       <button
         type="button"
         onClick={() => setManual(!open)}
@@ -241,7 +237,7 @@ function StepsGroup({ steps, live }: { steps: Step[]; live: boolean }) {
         {live && <LoaderCircle className="size-3 animate-spin" />}
       </button>
       {open && (
-        <div className="grid gap-2 border-l pl-3">
+        <div className="stack gap-2 border-l pl-3">
           {steps.map((step) =>
             step.kind === "reasoning" ? (
               <ReasoningItem key={step.id} item={step} />
@@ -285,7 +281,7 @@ export function Transcript({ sessionId, items, running, onResume }: { sessionId:
   const visible = items.filter((i) => !isPending(i));
   const blocks = groupSteps(visible);
   return (
-    <div className="mx-auto grid w-full max-w-3xl grid-cols-[minmax(0,1fr)] gap-4 px-4 py-6">
+    <div className="mx-auto stack w-full max-w-3xl gap-4 px-4 py-6">
       {blocks.map((block, n) => {
         if (block.kind === "steps") return <StepsGroup key={block.id} steps={block.steps} live={running && n === blocks.length - 1} />;
         const { item, index: i } = block;

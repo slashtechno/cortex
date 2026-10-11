@@ -18,6 +18,7 @@ test("approvals, errors and proposals need the user; running chats are working",
   });
   expect(home.needsYou.map((i) => i.key)).toEqual(["chat:a", "chat:b", "job:j1", "app:x"]);
   expect(home.working.map((i) => i.key)).toEqual(["chat:c"]);
+  expect(home.working[0]).toMatchObject({ kind: "chat", status: "RUNNING" });
 });
 
 test("archived chats never show", () => {

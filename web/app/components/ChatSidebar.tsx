@@ -8,7 +8,7 @@ import { archiveChat, moveChat } from "../lib/chatActions.ts";
 import { cn } from "../lib/cn.ts";
 import { groupChats, type ChatGroup } from "../lib/groupChats.ts";
 import { invalidateSessions } from "../lib/sessions.ts";
-import { statusLook } from "../lib/status.ts";
+import { StatusDot } from "./StatusDot.tsx";
 import { Button } from "./ui/button.tsx";
 import { Input } from "./ui/input.tsx";
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover.tsx";
@@ -17,7 +17,6 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 const DRAG_TYPE = "application/x-cortex-chat";
 
 function ChatRow({ chat, projects, active, onNavigate }: { chat: Session; projects: Project[]; active: boolean; onNavigate: () => void }) {
-  const look = statusLook(chat.status);
   const [menu, setMenu] = useState(false);
   const targets = projects.filter((p) => !p.archived && p.id !== chat.projectId);
   return (
@@ -26,8 +25,13 @@ function ChatRow({ chat, projects, active, onNavigate }: { chat: Session; projec
       onDragStart={(e) => e.dataTransfer.setData(DRAG_TYPE, chat.id)}
       className={cn("group relative flex items-center rounded-lg", active ? "bg-muted" : "hover:bg-muted/60", chat.archived && "opacity-60")}
     >
-      <Link to={`/?session=${chat.id}`} onClick={onNavigate} aria-current={active ? "page" : undefined} className="focus-ring flex min-w-0 flex-1 items-center gap-2.5 rounded-lg px-2.5 py-2">
-        <span role="img" aria-label={look.label} title={look.label} className={cn("size-2 shrink-0 rounded-full", look.dot, look.ring && "animate-ring-pulse")} />
+      <Link
+        to={`/?session=${chat.id}`}
+        onClick={onNavigate}
+        aria-current={active ? "page" : undefined}
+        className="focus-ring flex min-w-0 flex-1 items-center gap-2.5 rounded-lg px-2.5 py-2"
+      >
+        <StatusDot status={chat.status} />
         <span className="min-w-0 flex-1 truncate text-sm">{chat.title || "New chat"}</span>
         {chat.trigger !== "chat" && <Clock className="size-3 shrink-0 text-muted-foreground" aria-label="Started by a schedule" />}
       </Link>
@@ -47,17 +51,35 @@ function ChatRow({ chat, projects, active, onNavigate }: { chat: Session; projec
           </p>
           <div className="max-h-48 overflow-y-auto">
             {targets.map((p) => (
-              <MenuButton key={p.id} onClick={() => { setMenu(false); void moveChat(chat.id, p.id); }}>
+              <MenuButton
+                key={p.id}
+                onClick={() => {
+                  setMenu(false);
+                  void moveChat(chat.id, p.id);
+                }}
+              >
                 {p.name}
               </MenuButton>
             ))}
             {chat.projectId && (
-              <MenuButton onClick={() => { setMenu(false); void moveChat(chat.id, null); }}>No project</MenuButton>
+              <MenuButton
+                onClick={() => {
+                  setMenu(false);
+                  void moveChat(chat.id, null);
+                }}
+              >
+                No project
+              </MenuButton>
             )}
             {targets.length === 0 && !chat.projectId && <p className="px-2 py-1.5 text-xs text-muted-foreground">No projects yet.</p>}
           </div>
           <div className="my-1 border-t" />
-          <MenuButton onClick={() => { setMenu(false); void archiveChat(chat.id, !chat.archived); }}>
+          <MenuButton
+            onClick={() => {
+              setMenu(false);
+              void archiveChat(chat.id, !chat.archived);
+            }}
+          >
             {chat.archived ? <ArchiveRestore className="size-3.5" /> : <Archive className="size-3.5" />}
             {chat.archived ? "Restore" : "Archive"}
           </MenuButton>
@@ -96,7 +118,7 @@ function Group({ group, projects, currentId, onNavigate }: { group: ChatGroup; p
       }}
       className={cn("rounded-lg transition-colors", over && "bg-primary/10 ring-2 ring-primary/40")}
     >
-      <div className="flex items-center gap-1 px-1">
+      <div className="sticky top-0 z-[1] flex items-center gap-1 bg-card px-1 py-0.5">
         <button
           type="button"
           onClick={() => setOpen(!open)}
@@ -107,7 +129,11 @@ function Group({ group, projects, currentId, onNavigate }: { group: ChatGroup; p
           {open ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
         </button>
         {group.project ? (
-          <Link to={`/projects/${group.project.id}`} onClick={onNavigate} className="focus-ring min-w-0 flex-1 truncate rounded text-xs font-semibold tracking-wide text-muted-foreground uppercase hover:text-foreground">
+          <Link
+            to={`/projects/${group.project.id}`}
+            onClick={onNavigate}
+            className="focus-ring min-w-0 flex-1 truncate rounded text-xs font-semibold tracking-wide text-muted-foreground uppercase hover:text-foreground"
+          >
             {label}
           </Link>
         ) : (
@@ -115,17 +141,24 @@ function Group({ group, projects, currentId, onNavigate }: { group: ChatGroup; p
         )}
         <span className="rounded-full bg-muted px-1.5 text-[11px] text-muted-foreground tabular-nums">{group.chats.length}</span>
         {group.project && (
-          <Link to={`/?project=${group.project.id}`} onClick={onNavigate} aria-label={`New chat in ${label}`} className="focus-ring rounded p-1 text-muted-foreground hover:text-foreground">
+          <Link
+            to={`/?project=${group.project.id}`}
+            onClick={onNavigate}
+            aria-label={`New chat in ${label}`}
+            className="focus-ring rounded p-1 text-muted-foreground hover:text-foreground"
+          >
             <Plus className="size-3.5" />
           </Link>
         )}
       </div>
       {open && (
-        <ul className="grid gap-0.5 pt-0.5">
+        <ul className="stack gap-0.5 pt-0.5">
           {group.chats.map((c) => (
             <ChatRow key={c.id} chat={c} projects={projects} active={c.id === currentId} onNavigate={onNavigate} />
           ))}
-          {group.chats.length === 0 && <li className="px-3 py-1.5 text-xs text-muted-foreground">{group.project ? "Drop a chat here." : "Every chat is in a project."}</li>}
+          {group.chats.length === 0 && (
+            <li className="px-3 py-1.5 text-xs text-muted-foreground">{group.project ? "Drop a chat here." : "Every chat is in a project."}</li>
+          )}
         </ul>
       )}
     </section>
@@ -150,11 +183,20 @@ function NewProjectDialog({ open, onClose }: { open: boolean; onClose: () => voi
         <DialogHeader>
           <DialogTitle>New project</DialogTitle>
         </DialogHeader>
-        <form onSubmit={(e) => { e.preventDefault(); void create(); }}>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void create();
+          }}
+        >
           <Input autoFocus placeholder="Project name" value={name} onChange={(e) => setName(e.target.value)} aria-label="Project name" />
           <DialogFooter>
-            <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
-            <Button type="submit" disabled={busy || !name.trim()}>Create</Button>
+            <Button type="button" variant="ghost" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={busy || !name.trim()}>
+              Create
+            </Button>
           </DialogFooter>
         </form>
       </DialogContent>
@@ -191,19 +233,24 @@ export function ChatSidebar({
           <FolderPlus />
         </Button>
       </div>
-      <nav aria-label="Chats" className="grid min-h-0 flex-1 content-start gap-3 overflow-y-auto pb-4">
+      <nav aria-label="Chats" className="stack min-h-0 flex-1 content-start gap-3 overflow-y-auto pb-4">
         {grouped.groups.map((g) => (
           <Group key={g.key} group={g} projects={projects} currentId={currentId} onNavigate={onNavigate} />
         ))}
         {grouped.scheduled.length > 0 && (
           <section aria-label="Scheduled runs">
-            <button type="button" onClick={() => setShowScheduled(!showScheduled)} aria-expanded={showScheduled} className="focus-ring flex w-full items-center gap-1 rounded px-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase hover:text-foreground">
+            <button
+              type="button"
+              onClick={() => setShowScheduled(!showScheduled)}
+              aria-expanded={showScheduled}
+              className="focus-ring flex w-full items-center gap-1 rounded px-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase hover:text-foreground"
+            >
               {showScheduled ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
               Scheduled runs
               <span className="ml-auto rounded-full bg-muted px-1.5 text-[11px] font-normal tabular-nums">{grouped.scheduled.length}</span>
             </button>
             {showScheduled && (
-              <ul className="grid gap-0.5 pt-0.5">
+              <ul className="stack gap-0.5 pt-0.5">
                 {grouped.scheduled.map((c) => (
                   <ChatRow key={c.id} chat={c} projects={projects} active={c.id === currentId} onNavigate={onNavigate} />
                 ))}
@@ -213,7 +260,12 @@ export function ChatSidebar({
         )}
       </nav>
       {grouped.archivedCount > 0 && (
-        <button type="button" onClick={() => setShowArchived(!showArchived)} aria-pressed={showArchived} className="focus-ring rounded px-2 py-1 text-left text-xs text-muted-foreground hover:text-foreground">
+        <button
+          type="button"
+          onClick={() => setShowArchived(!showArchived)}
+          aria-pressed={showArchived}
+          className="focus-ring rounded px-2 py-1 text-left text-xs text-muted-foreground hover:text-foreground"
+        >
           {showArchived ? "Hide" : "Show"} archived ({grouped.archivedCount})
         </button>
       )}

@@ -64,11 +64,13 @@ export const chatRoutes = new Hono()
       return badRequest(c, err);
     }
   })
-  // Chats are archived, never deleted: the run record is append-only.
+  // Chats are archived, never deleted: the run record is append-only. An archived chat stops its heartbeat.
   .patch("/sessions/:id/archived", jsonBody(archivedSchema), (c) => {
     const id = c.req.param("id");
     if (!getSession(id)) return c.notFound();
-    return c.json(setArchived(id, c.req.valid("json").archived));
+    const { archived } = c.req.valid("json");
+    if (archived) setHeartbeat(id, { enabled: false });
+    return c.json(setArchived(id, archived));
   })
   .put("/sessions/:id/project", jsonBody(projectSchema), async (c) => {
     const id = c.req.param("id");

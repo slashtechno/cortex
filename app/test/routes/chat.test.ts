@@ -87,6 +87,13 @@ test("archiving marks the chat and keeps it", async () => {
   expect((await res.json()).archived).toBe(true);
 });
 
+test("archiving turns the heartbeat off", async () => {
+  const chat = await newChat();
+  expect((await (await ctx.json(`/sessions/${chat.id}/heartbeat`, "PATCH", { enabled: true, intervalMinutes: 30 })).json()).heartbeatEnabled).toBe(true);
+  const res = await ctx.json(`/sessions/${chat.id}/archived`, "PATCH", { archived: true });
+  expect((await res.json()).heartbeatEnabled).toBe(false);
+});
+
 test("projects: create, move a chat in with a note for the model, refuse while running, move out", async () => {
   const project = (await (await ctx.json("/projects", "POST", { name: "Route project" })).json()) as { id: string; slug: string };
   const chat = await newChat();
