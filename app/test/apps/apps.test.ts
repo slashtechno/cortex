@@ -31,7 +31,7 @@ test("proposing the same values again changes nothing; changing the command or p
 
 test("a port outside the range, reserved, or used by another app is refused", () => {
   expect(() => propose("a", 80)).toThrow("1024");
-  expect(() => propose("a", 8102)).toThrow("belongs to Cortex");
+  expect(() => propose("a", 8104)).toThrow("belongs to Cortex");
   propose("first", 4000);
   expect(() => propose("second", 4000)).toThrow('used by the app "first"');
 });

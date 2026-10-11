@@ -39,8 +39,8 @@ const rowToApp = (r: AppRow): App => ({
 
 const WORKSPACE = "/workspace";
 const MIN_PORT = 1024;
-// The Cortex services themselves: app, web and the box daemon.
-const RESERVED_PORTS = new Set([8102, 8103, 8104]);
+// The box daemon listens here, in the same network namespace as the apps.
+const RESERVED_PORTS = new Set([8104]);
 
 export const appFolder = (id: string) => `${WORKSPACE}/apps/${id}`;
 export const appLogPath = (id: string) => `${appFolder(id)}/app.log`;

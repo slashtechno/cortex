@@ -15,7 +15,7 @@ test("propose_app records a proposal for the chat and reports it is waiting", as
 });
 
 test("propose_app refuses a reserved port with the reason", async () => {
-  await expect(propose.run({ name: "Todo", command: "bun server.ts", port: 8103 }, ctx)).rejects.toThrow("belongs to Cortex");
+  await expect(propose.run({ name: "Todo", command: "bun server.ts", port: 8104 }, ctx)).rejects.toThrow("belongs to Cortex");
 });
 
 test("list_apps may be replayed after a crash; propose_app is not marked safe", () => {

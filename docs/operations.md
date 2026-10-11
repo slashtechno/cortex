@@ -106,7 +106,7 @@ With `TS_AUTHKEY` set, the stack adds one node, `cortex-apps`, to your tailnet. 
 
 The Apps page reads the node's name from the sidecar; `[apps].host` overrides it.
 
-Ports 1024–65535 are available except 8102–8104. Apps have no login of their own; the agent is told to password-protect anything private. To limit who reaches them, name the node under `hosts` in your policy file (its 100.x address) and grant only your devices:
+Ports 1024–65535 are available except 8104. Apps have no login of their own; the agent is told to password-protect anything private. To limit who reaches them, name the node under `hosts` in your policy file (its 100.x address) and grant only your devices:
 
 ```json
 "hosts": { "cortex-apps": "100.x.y.z" },
