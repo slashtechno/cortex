@@ -70,7 +70,9 @@ export function getOrCreateTerminal(sessionId: string, opts: TerminalSpawnOption
     data: (_term, data) => broadcast(session, data),
     exit: () => teardown(sessionId),
   });
-  const proc = Bun.spawn(["bash"], {
+  // setsid --ctty makes the PTY the shell's controlling terminal; without it bash warns about job control on start. macOS has no setsid.
+  const shell = Bun.which("setsid") ? ["setsid", "--ctty", "bash"] : ["bash"];
+  const proc = Bun.spawn(shell, {
     terminal,
     cwd: opts.cwd,
     // TERM must match the PTY's name or full-screen programs (vim, less) misrender.

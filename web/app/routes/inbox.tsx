@@ -29,13 +29,13 @@ export default function InboxPage() {
     const timer = setInterval(() => setBeat((n) => n + 1), PROPOSALS_POLL_MS);
     return () => clearInterval(timer);
   }, []);
-  const proposals = useAsyncResource(loadProposals, "home", beat);
+  const proposals = useAsyncResource(loadProposals, "inbox", beat);
 
-  const home = useMemo(
+  const inbox = useMemo(
     () => buildInbox({ sessions, jobs: proposals.data?.jobs ?? [], apps: proposals.data?.apps ?? [], since }),
     [sessions, proposals.data, since]
   );
-  const empty = home.needsYou.length + home.working.length + home.away.length === 0;
+  const empty = inbox.needsYou.length + inbox.working.length + inbox.away.length === 0;
 
   return (
     <PageShell size="form">
@@ -48,9 +48,9 @@ export default function InboxPage() {
         </EmptyState>
       ) : (
         <>
-          <InboxSection title="Needs you" items={home.needsYou} />
-          <InboxSection title="Working now" items={home.working} />
-          <InboxSection title="While you were away" items={home.away} />
+          <InboxSection title="Needs you" items={inbox.needsYou} />
+          <InboxSection title="Working now" items={inbox.working} />
+          <InboxSection title="While you were away" items={inbox.away} />
         </>
       )}
     </PageShell>
