@@ -10,6 +10,7 @@ import { IdentitySection } from "../features/settings/IdentitySection.tsx";
 import { NotificationsSection } from "../features/settings/NotificationsSection.tsx";
 import { PushSection } from "../features/settings/PushSection.tsx";
 import { SystemPromptSection } from "../features/settings/PromptSections.tsx";
+import { MemorySection } from "../features/settings/MemorySection.tsx";
 import { WorkspaceFiles } from "../features/settings/WorkspaceFiles.tsx";
 import { SkillsListSection } from "../features/settings/SkillsListSection.tsx";
 import { PasswordSection } from "../features/settings/security/PasswordSection.tsx";
@@ -73,12 +74,7 @@ export default function Settings() {
         )}
         {tab === "workspace" && (
           <>
-            <WorkspaceFiles
-              scope="memory"
-              title="Memory"
-              description="Markdown files the agent reads at the start of a task and writes durable facts to. The same files are in the workspace under memory/."
-              newFileHint="Add a file such as memory.md, or let the agent write one."
-            />
+            <MemorySection />
             <SkillsListSection />
             <WorkspaceFiles
               scope="skills"

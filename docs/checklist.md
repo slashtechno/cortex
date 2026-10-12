@@ -46,7 +46,7 @@ Each flow must look the same after a hard reload, after navigating back in, and 
 
 - [ ] Ask for a repeatable procedure to be saved as a skill. A folder with a `SKILL.md` appears under `/workspace/skills`, and Settings lists it.
 - [ ] In a new chat, ask for the task. The agent reads the skill and uses it.
-- [ ] Tell the agent a fact to remember. A markdown file appears under `/workspace/memory`, and a later chat uses it.
+- [ ] Tell the agent a fact to remember. The agent calls `remember` (strict asks first), the note appears in Settings → Memory, and a later chat lists it.
 
 ## E. Scheduler and heartbeat
 
@@ -77,3 +77,9 @@ Each flow must look the same after a hard reload, after navigating back in, and 
 - [ ] Scan the TOTP QR code with a real authenticator app and confirm. The 8 recovery codes are shown once.
 - [ ] A live code logs in. "Remember this browser" skips the code on the next login from that browser.
 - [ ] A hard reload with a valid cookie stays logged in.
+
+## Deleting
+
+- [ ] Delete a finished chat from the sidebar and from the header menu. The open chat returns to the empty start page, and the chat is gone from search.
+- [ ] Delete a running chat. A toast says to stop it first and nothing is removed.
+- [ ] Delete a project with chats, a scheduled job and notes. The dialog shows the counts, and after confirming the chats, job, notes and the project's folder are gone.

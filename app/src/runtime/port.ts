@@ -49,6 +49,8 @@ export interface AgentRuntime {
   note(id: ConversationId, text: string): Promise<void>;
   // Writes a compaction summary now; only between runs.
   compact(id: ConversationId, instructions?: string): Promise<void>;
+  // Removes the conversation and everything it owns from the run store. Does nothing if it is already gone; throws ConversationBusy while it has unfinished work.
+  delete(id: ConversationId): Promise<void>;
   close(): Promise<void>;
 }
 

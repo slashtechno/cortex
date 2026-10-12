@@ -12,6 +12,7 @@ export interface FakeRuntime extends AgentRuntime {
   notes: { id: string; text: string }[];
   decided: { id: string; approvalId: string; answer: string }[];
   aborted: string[];
+  deleted: string[];
   statusOf: Map<string, SessionStatus>;
   errorOf: Map<string, string>;
   lastItems: Map<string, ChatView["items"]>;
@@ -29,6 +30,7 @@ export function makeFakeRuntime(): FakeRuntime {
     notes: [],
     decided: [],
     aborted: [],
+    deleted: [],
     statusOf,
     errorOf,
     lastItems,
@@ -40,6 +42,9 @@ export function makeFakeRuntime(): FakeRuntime {
       return id;
     },
     async configure() {},
+    async delete(id) {
+      rt.deleted.push(id);
+    },
     async submit(id, input) {
       if (seen.has(`${id}:${input.requestId}`)) return;
       seen.add(`${id}:${input.requestId}`);

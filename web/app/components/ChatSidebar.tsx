@@ -1,13 +1,14 @@
 import { useMemo, useState } from "react";
-import { Link } from "react-router";
+import { Link, useNavigate } from "react-router";
 import { toast } from "sonner";
-import { Archive, ArchiveRestore, ChevronDown, ChevronRight, Clock, FolderInput, FolderPlus, MoreHorizontal, Plus } from "lucide-react";
+import { Archive, ArchiveRestore, ChevronDown, ChevronRight, Clock, FolderInput, FolderPlus, MoreHorizontal, Plus, Trash2 } from "lucide-react";
 import type { Project, Session } from "@cortex/shared";
 import { api, extractError } from "../lib/api.ts";
 import { archiveChat, moveChat } from "../lib/chatActions.ts";
 import { cn } from "../lib/cn.ts";
 import { groupChats, type ChatGroup } from "../lib/groupChats.ts";
 import { invalidateSessions } from "../lib/sessions.ts";
+import { DeleteChatDialog } from "../features/chat/DeleteChatDialog.tsx";
 import { StatusDot } from "./StatusDot.tsx";
 import { Button } from "./ui/button.tsx";
 import { Input } from "./ui/input.tsx";
@@ -18,6 +19,8 @@ const DRAG_TYPE = "application/x-cortex-chat";
 
 function ChatRow({ chat, projects, active, onNavigate }: { chat: Session; projects: Project[]; active: boolean; onNavigate: () => void }) {
   const [menu, setMenu] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const navigate = useNavigate();
   const targets = projects.filter((p) => !p.archived && p.id !== chat.projectId);
   return (
     <li
@@ -83,8 +86,18 @@ function ChatRow({ chat, projects, active, onNavigate }: { chat: Session; projec
             {chat.archived ? <ArchiveRestore className="size-3.5" /> : <Archive className="size-3.5" />}
             {chat.archived ? "Restore" : "Archive"}
           </MenuButton>
+          <MenuButton
+            onClick={() => {
+              setMenu(false);
+              setDeleting(true);
+            }}
+          >
+            <Trash2 className="size-3.5" />
+            Delete
+          </MenuButton>
         </PopoverContent>
       </Popover>
+      <DeleteChatDialog chatId={deleting ? chat.id : null} title={chat.title ?? ""} onClose={() => setDeleting(false)} onDeleted={() => active && navigate("/", { replace: true })} />
     </li>
   );
 }

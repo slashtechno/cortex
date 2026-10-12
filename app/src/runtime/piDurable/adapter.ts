@@ -11,7 +11,6 @@ import {
   type Conversation,
   type ConversationId as PiConversationId,
   type ConversationView,
-  type Storage,
 } from "@earendil-works/pi-durable";
 import { createEditTool, createReadTool, createWriteTool } from "@earendil-works/pi-durable/tools";
 import { APPROVED_FOLLOW_UP, DECLINED_FOLLOW_UP, tagSource, type ChatView, type SessionStatus } from "@cortex/shared";
@@ -19,7 +18,7 @@ import { ConversationBusy, type AgentRuntime, type ConversationId, type ModelRef
 import { reportBlockedTool, setTitleTool } from "../tools/session.ts";
 import { bashTool } from "../tools/bash.ts";
 import { BoxExecutionEnv } from "./boxEnv.ts";
-import { openBunSqliteStorage } from "./bunSqlite.ts";
+import { openBunSqliteStorage, type RunStore } from "./bunSqlite.ts";
 import { ApprovalsDoc, ChatDoc } from "./state.ts";
 import { toPiTool } from "./tools.ts";
 import { APPROVAL_DECISION, NOTE, deriveView, type ApprovalDecisionData, type NoteData } from "./view.ts";
@@ -35,7 +34,7 @@ const estimateTokens = (text: string) => Math.ceil(text.length / 4);
 interface PiDurableOptions {
   // Where runs.db lives, or an already open store (tests use memory).
   dbPath?: string;
-  storage?: Storage;
+  storage?: RunStore;
   models: Models;
   // Makes a model known to `models` and reports its context window.
   ensureModel(ref: ModelRef): Promise<{ contextWindow: number }>;
@@ -351,6 +350,17 @@ export async function createPiDurableRuntime(deps: RuntimeDeps, opts: PiDurableO
       const conversation = await conversationOf(id);
       const taskId = await conversation.compact(instructions, ctx);
       await harness.waitForTask(taskId, ctx);
+    },
+
+    async delete(id) {
+      const t = trackers.get(id);
+      if (t) {
+        if (t.view.status === "RUNNING") throw new ConversationBusy();
+        t.listeners.clear();
+        dropTracker(id);
+        lastStatus.delete(t.sessionId);
+      }
+      await storage.deleteConversation(Number(id));
     },
 
     async close() {

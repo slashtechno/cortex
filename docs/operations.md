@@ -81,7 +81,8 @@ One benchmark, October 2026, on an M4 Mac with 16 GB and Ollama 0.35. It used an
 |---|---|
 | Models | Providers, the default model and reasoning effort, the default approval mode and the decision model |
 | Agent | Identity, compaction, notifications and the read-only system prompt |
-| Memory and skills | The files in `/workspace/memory` and `/workspace/skills`, and a read-only list of skills |
+| Memory | The saved notes: add one for everything or a project, delete one |
+| Skills | The files in `/workspace/skills`, and a read-only list of skills |
 | Security | Password and two-factor authentication |
 
 Other pages:
@@ -141,7 +142,7 @@ A second copy runs beside the live one with its own project name, data folder, w
 
 ```bash
 export COMPOSE_PROJECT_NAME=cortex-next WORKSPACE_VOLUME=cortex_next_workspace DATA_DIR=./data-next WEB_PORT=8792
-mkdir data-next && cp data/{cortex.db,vault.json.enc,config.toml,auth.json,memory.json} data/.secrets.json data-next/
+mkdir data-next && cp data/{cortex.db,vault.json.enc,config.toml,auth.json} data/.secrets.json data-next/
 docker volume create cortex_next_workspace
 docker run --rm -v cortex_ts_workspace:/from:ro -v cortex_next_workspace:/to alpine cp -a /from/. /to/
 docker compose up --build
@@ -151,7 +152,7 @@ The live instance, its data and its volume are not touched. `data-next/` is giti
 
 ## Back up and restore
 
-State is in `./data` (a bind mount) and the workspace Docker volume (`cortex_ts_workspace` by default; `WORKSPACE_VOLUME` renames it). The volume holds `memory/`, `skills/`, `chats/`, `projects/` and `archive/`. `app` does not mount it.
+State is in `./data` (a bind mount) and the workspace Docker volume (`cortex_ts_workspace` by default; `WORKSPACE_VOLUME` renames it). The volume holds `skills/`, `chats/`, `projects/` and `archive/`. `app` does not mount it.
 
 | Path in `data/` | Contents |
 |---|---|
@@ -186,4 +187,4 @@ docker compose up -d
 
 The vault password must match the one used when the backup was made. When it is generated, it travels inside `data/.secrets.json`. When it is set in `.env`, keep that value with the backup.
 
-Chats are archived, never deleted (the run record is append-only), so `runs.db` only grows.
+Archiving a chat keeps its run record, so `runs.db` grows until a chat or project is deleted. Deleting removes the rows from `runs.db`, `cortex.db` and the search index, and the chat's folder from the workspace. It does not shrink the file on disk; run `VACUUM` on a stopped instance to reclaim space.

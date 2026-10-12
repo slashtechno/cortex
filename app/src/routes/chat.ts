@@ -5,6 +5,7 @@ import { jsonBody, badRequest, errorMessage } from "./validate.ts";
 import { getSession, listSessions, renameSession, setArchived, setMode, setRealBrowserEnabled, updateSessionSettings } from "../db/sessions.ts";
 import { setHeartbeat } from "../db/heartbeat.ts";
 import { ChatError, chatDefaults, conversationOf, createChat, moveToProject } from "../sessions/service.ts";
+import { deleteChat } from "../sessions/delete.ts";
 import { getRuntime } from "../runtime/index.ts";
 
 const titleSchema = z.object({ title: z.string().optional() });
@@ -64,13 +65,21 @@ export const chatRoutes = new Hono()
       return badRequest(c, err);
     }
   })
-  // Chats are archived, never deleted: the run record is append-only. An archived chat stops its heartbeat.
+  // Archiving hides a chat and stops its heartbeat; deleting removes it for good.
   .patch("/sessions/:id/archived", jsonBody(archivedSchema), (c) => {
     const id = c.req.param("id");
     if (!getSession(id)) return c.notFound();
     const { archived } = c.req.valid("json");
     if (archived) setHeartbeat(id, { enabled: false });
     return c.json(setArchived(id, archived));
+  })
+  .delete("/sessions/:id", async (c) => {
+    try {
+      await deleteChat(c.req.param("id"));
+      return c.json({ ok: true });
+    } catch (err) {
+      return failure(c, err);
+    }
   })
   .put("/sessions/:id/project", jsonBody(projectSchema), async (c) => {
     const id = c.req.param("id");

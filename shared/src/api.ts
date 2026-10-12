@@ -12,6 +12,15 @@ export interface Project {
   createdAt: string;
 }
 
+// A fact the agent saved. projectSlug is null when it is about the user in general.
+export interface MemoryEntry {
+  id: number;
+  text: string;
+  projectSlug: string | null;
+  projectName: string | null;
+  createdAt: string;
+}
+
 export interface FileEntry {
   name: string;
   // Path relative to the scope's root, with forward slashes.
@@ -21,7 +30,7 @@ export interface FileEntry {
   updatedAt: string;
 }
 
-export type FileScope = "chat" | "project" | "memory" | "skills";
+export type FileScope = "chat" | "project" | "skills";
 
 export interface VaultKeyInfo {
   name: string;

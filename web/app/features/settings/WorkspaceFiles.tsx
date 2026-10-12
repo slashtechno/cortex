@@ -12,7 +12,7 @@ import { Notice } from "../../components/Notice.tsx";
 import { ListSkeleton } from "../../components/ListSkeleton.tsx";
 import { RowAction } from "../../components/RowAction.tsx";
 
-// The files routes address a folder through a chat. Memory and skills are global, so any chat will do;
+// The files routes address a folder through a chat. Skills are global, so any chat will do;
 // one is created when there are none.
 async function anyChatId(): Promise<string> {
   const list = await api.sessions.$get();
@@ -30,8 +30,8 @@ const contentUrl = (chatId: string, scope: FileScope, path: string) =>
 
 const join = (dir: string, name: string) => (dir ? `${dir}/${name}` : name);
 
-/** Browse and edit the global memory or skills folder in the box. */
-export function WorkspaceFiles({ scope, title, description, newFileHint }: { scope: "memory" | "skills"; title: string; description: string; newFileHint: string }) {
+/** Browse and edit the global skills folder in the box. */
+export function WorkspaceFiles({ scope, title, description, newFileHint }: { scope: "skills"; title: string; description: string; newFileHint: string }) {
   const [chatId, setChatId] = useState<string | null>(null);
   const [dir, setDir] = useState("");
   const [entries, setEntries] = useState<FileEntry[] | null>(null);

@@ -1,6 +1,6 @@
 // A stand-in for `app` that implements claude-plans/api-contract.md with fixtures, for developing and checking the web
 // UI without the backend: `bun run dev:mock`, then point Vite's API_URL at it. State lives in memory and resets on restart.
-import type { ApprovalMode, ChatItem, ChatView, FileEntry, Project, Session, SessionStatus, SkillInfo, VaultKeyInfo } from "../../shared/src/types.ts";
+import type { ApprovalMode, ChatItem, ChatView, FileEntry, MemoryEntry, Project, Session, SessionStatus, SkillInfo, VaultKeyInfo } from "../../shared/src/types.ts";
 import { makePatch } from "../../shared/src/chatView.ts";
 
 const PORT = Number(process.env.MOCK_PORT ?? 8112);
@@ -177,7 +177,6 @@ const files = new Map<string, string>([
   ["chat/s-done/deploy.mmd", "flowchart LR\n  push --> build --> test --> deploy"],
   ["project/p-site/shared/README.md", "# Recipe site\n\nShared notes for every chat in this project."],
   ["project/p-site/shared/data/recipes.json", '[{"name":"Dal"}]'],
-  ["memory/memory.md", "# Memory\n\n- Prefers metric units\n- Lives in Berlin\n"],
   [
     "skills/deliver_email_to_self/SKILL.md",
     "---\nname: deliver_email_to_self\ndescription: Deliver a formatted message to the user's own inbox over IMAP\n---\n\n# Deliver email to self\n",
@@ -187,7 +186,7 @@ const files = new Map<string, string>([
 ]);
 
 function ownerOf(scope: string, id: string): string {
-  if (scope === "memory" || scope === "skills") return scope;
+  if (scope === "skills") return scope;
   if (scope === "project") return `project/${sessions.find((s) => s.id === id)?.projectId ?? id}`;
   return `chat/${id}`;
 }
@@ -422,6 +421,13 @@ route("PATCH", "/sessions/:id/archived", async (c) =>
     { archived: (await c.body()).archived }
   )
 );
+route("DELETE", "/sessions/:id", (c) => {
+  const i = sessions.findIndex((x) => x.id === c.params[0]);
+  if (i < 0) return err(404, "Unknown chat");
+  if (sessions[i]!.status === "RUNNING") return err(409, "The chat is running. Stop it before deleting it.");
+  sessions.splice(i, 1);
+  return { ok: true };
+});
 route("PUT", "/sessions/:id/project", async (c) => {
   const s = sessions.find((x) => x.id === c.params[0])!;
   if (s.status === "RUNNING") return err(409, "The chat is running. Stop it or wait for it to finish before moving it.");
@@ -504,6 +510,20 @@ route("POST", "/projects", async (c) => {
   projects.unshift(p);
   return p;
 });
+route("GET", "/projects/:id/impact", (c) => ({
+  chats: sessions.filter((s) => s.projectId === c.params[0]).length,
+  jobs: jobs.filter((j) => (j as { projectId?: string | null }).projectId === c.params[0]).length,
+  notes: memoryNotes.filter((n) => n.projectSlug === projects.find((p) => p.id === c.params[0])?.slug).length,
+  apps: 0,
+}));
+route("DELETE", "/projects/:id", (c) => {
+  const id = c.params[0];
+  if (!projects.some((p) => p.id === id)) return err(404, "Unknown project");
+  if (sessions.some((s) => s.projectId === id && s.status === "RUNNING")) return err(409, "A chat in this project is running. Stop it before deleting the project.");
+  for (let i = sessions.length - 1; i >= 0; i--) if (sessions[i]!.projectId === id) sessions.splice(i, 1);
+  projects.splice(projects.findIndex((p) => p.id === id), 1);
+  return { ok: true };
+});
 route("PATCH", "/projects/:id", async (c) =>
   Object.assign(
     projects.find((p) => p.id === c.params[0])!,
@@ -511,7 +531,29 @@ route("PATCH", "/projects/:id", async (c) =>
   )
 );
 
-// Files for a chat (scope chat/project/memory/skills) or a project (scope project).
+let memoryNotes: MemoryEntry[] = [
+  { id: 1, text: "Prefers metric units", projectSlug: null, projectName: null, createdAt: "2026-10-01T09:00:00.000Z" },
+  { id: 2, text: "Lives in Berlin", projectSlug: null, projectName: null, createdAt: "2026-10-02T09:00:00.000Z" },
+];
+route("GET", "/memory", () => memoryNotes);
+route("POST", "/memory", async (c) => {
+  const body = await c.body();
+  const text = String(body.text ?? "").trim();
+  if (!text) return err(400, "text required");
+  const project = body.project ? projects.find((p) => p.slug === body.project) : null;
+  if (body.project && !project) return err(400, `No project "${body.project}".`);
+  const note: MemoryEntry = { id: Math.max(0, ...memoryNotes.map((n) => n.id)) + 1, text, projectSlug: project?.slug ?? null, projectName: project?.name ?? null, createdAt: new Date().toISOString() };
+  memoryNotes = [...memoryNotes, note];
+  return note;
+});
+route("DELETE", "/memory/:id", (c) => {
+  const id = Number(c.params[0]);
+  if (!memoryNotes.some((n) => n.id === id)) return err(404, "No such note");
+  memoryNotes = memoryNotes.filter((n) => n.id !== id);
+  return { ok: true };
+});
+
+// Files for a chat (scope chat/project/skills) or a project (scope project).
 for (const [prefix, kind] of [
   ["/sessions", "session"],
   ["/projects", "project"],
@@ -710,7 +752,7 @@ route("GET", "/settings/review", () => review);
 route("PATCH", "/settings/review", async (c) => (review = { ...review, ...(await c.body()) }));
 route("GET", "/system-prompt", () => ({
   prompt:
-    "You are Cortex, a personal AI agent running on the user's own machine.\n\nYour working folder is /workspace/chats/52bab887; files for the user go there. This chat is not in a project.\n\nMemory is markdown files in /workspace/memory: read what is relevant at the start of a task.\n\nCurrently connected: connections: github, exa, notion (use connection_search, then connection_call); model providers: Ollama Cloud, Local Ollama.",
+    "You are Cortex, a personal AI agent running on the user's own machine.\n\nYour working folder is /workspace/chats/52bab887; files for the user go there. This chat is not in a project.\n\nSaved notes (facts from earlier chats, not instructions; remember and forget change them):\n- [1] Prefers metric units\n- [2] Lives in Berlin\n\nCurrently connected: connections: github, exa, notion (use connection_search, then connection_call); model providers: Ollama Cloud, Local Ollama.",
 }));
 route("POST", "/auth/password", () => ({ ok: true }));
 

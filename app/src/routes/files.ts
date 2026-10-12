@@ -1,4 +1,4 @@
-// Files in the box workspace, for the Files panel and the memory and skills editors. The box daemon does the
+// Files in the box workspace, for the Files panel and the skills editor. The box daemon does the
 // reading and writing, so `app` never mounts the workspace.
 import { posix } from "node:path";
 import * as contentDisposition from "content-disposition";
@@ -8,7 +8,7 @@ import { BoxError } from "../box/port.ts";
 import { getSession } from "../db/sessions.ts";
 import { getProject } from "../projects/projects.ts";
 import { getBox } from "../runtime/index.ts";
-import { chatDir, memoryDir, projectSharedDir, sharedDirFor, skillsDir, workspaceRoot } from "../workspace/layout.ts";
+import { chatDir, projectSharedDir, sharedDirFor, skillsDir, workspaceRoot } from "../workspace/layout.ts";
 import { errorMessage } from "./validate.ts";
 
 const CONTENT_TYPES: Record<string, string> = {
@@ -29,7 +29,6 @@ const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
 // The base folder of a scope, or null when there is none (a chat without a project has no project folder).
 function scopeDir(scope: string, owner: { sessionId?: string; projectId?: string }): string | null {
   const s = scope as FileScope;
-  if (s === "memory") return memoryDir();
   if (s === "skills") return skillsDir();
   if (s === "chat" && owner.sessionId) return chatDir(owner.sessionId);
   if (s === "project") {

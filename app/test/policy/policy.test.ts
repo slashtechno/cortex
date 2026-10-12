@@ -77,6 +77,10 @@ describe("policy modes", () => {
     expect((await p.check({ ...shell("x"), kind: "connection-write" })).run).toBe(false);
     expect((await p.check({ ...shell("x"), kind: "connection-read" })).run).toBe(true);
   });
+  it("strict asks before a memory change and says so", async () => {
+    const r = await make("strict", false).check({ ...shell("x"), kind: "memory-write" });
+    expect(r).toEqual({ run: false, reason: "Strict mode asks before every change to memory." });
+  });
   it("auto follows the decision model", async () => {
     expect((await make("auto", false).check(shell("ls"))).run).toBe(true);
     const asked = await make("auto", true).check(shell("rm -rf /"));

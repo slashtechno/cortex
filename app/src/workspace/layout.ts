@@ -1,6 +1,5 @@
 // Where things live in the box workspace, and how a chat moves between projects.
 //
-//   <root>/memory/                    global memory
 //   <root>/skills/                    global skills
 //   <root>/chats/<folder>/            chats with no project
 //   <root>/projects/<slug>/shared/    files every chat in the project can use
@@ -13,7 +12,6 @@ import { getSession } from "../db/sessions.ts";
 import { setSessionProject } from "../projects/projects.ts";
 
 export const workspaceRoot = () => (process.env.BOX_WORKSPACE ?? "/workspace").replace(/\/+$/, "");
-export const memoryDir = () => `${workspaceRoot()}/memory`;
 export const skillsDir = () => `${workspaceRoot()}/skills`;
 export const archiveDir = () => `${workspaceRoot()}/archive`;
 export const projectSharedDir = (slug: string) => `${workspaceRoot()}/projects/${slug}/shared`;
@@ -54,7 +52,7 @@ export async function ensureChatDir(box: Box, sessionId: string): Promise<string
 }
 
 export async function ensureWorkspaceDirs(box: Box): Promise<void> {
-  for (const dir of [memoryDir(), skillsDir(), `${workspaceRoot()}/chats`, `${workspaceRoot()}/projects`]) await ensureDir(box, dir);
+  for (const dir of [skillsDir(), `${workspaceRoot()}/chats`, `${workspaceRoot()}/projects`]) await ensureDir(box, dir);
 }
 
 export async function ensureProjectDirs(box: Box, slug: string): Promise<void> {

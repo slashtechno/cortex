@@ -6,6 +6,7 @@ import { requireAuth } from "./auth/middleware.ts";
 import { viewRoutes } from "./routes/view.ts";
 import { chatRoutes } from "./routes/chat.ts";
 import { filesRoutes } from "./routes/files.ts";
+import { memoryRoutes } from "./routes/memory.ts";
 import { projectRoutes } from "./routes/projects.ts";
 import { sessionRunRoutes } from "./routes/sessionRuns.ts";
 import { settingsRoutes } from "./routes/settings.ts";
@@ -76,6 +77,7 @@ const authedApi = new Hono()
   .route("/", viewRoutes)
   .route("/", filesRoutes)
   .route("/", projectRoutes)
+  .route("/", memoryRoutes)
   .route("/", sessionRunRoutes)
   .route("/", settingsRoutes)
   .route("/", skillsRoutes)

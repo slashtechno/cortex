@@ -24,3 +24,10 @@ Details that caused bugs. Read before changing the runtime adapter, approvals, t
 | Docker | `Dockerfile.box` installs only `exec`'s dependencies (`--filter ./exec`). The app image does not contain the box daemon's tools. No Docker socket anywhere. |
 | Tests | Run `bun test` from the repo root: `bunfig.toml` preloads `app/test/setup.ts`, which sets the data dir and vault password. Running it from `app/` fails with "CORTEX_VAULT_PASSWORD not set". Route tests use `installFakes()` (`app/test/helpers/fakeRuntime.ts`): an in-memory runtime and box. The agent itself is tested in `app/test/runtime/` against the real box daemon in process. |
 | Tests | `app/test/setup.ts` sets `CORTEX_SKIP_BOX_SETUP=1` so importing the app does not wait for a box. Tests that touch `mock.module` go through `app/test/helpers/mockModule.ts`. |
+
+## Deleting chats and projects
+
+- `sessions/delete.ts` is the one place that removes a chat or project: folder and apps inside it, the run-store conversation, then the `cortex.db` rows in one transaction. A running chat is refused (409); deletion is idempotent.
+- `app/test/db/deletion.test.ts` fails when a column named `session_id`, `project_id`, `job_id`, `conversation_id` or `target_session_id` appears without a foreign-key rule or an entry in its `HANDLED` list. Add the cleanup to `removeChat`/`deleteProject` first, then the entry.
+- `runtime/piDurable/bunSqlite.ts` deletes from Pi Durable's own tables by name. Bumping the Pi Durable package can change that schema; the delete refuses to run on an unknown `durable_schema` version, and `deleteConversation.test.ts` checks that every non-`durable_` table returns to empty.
+- `secret_uses` keeps its rows after a delete on purpose (audit log). `agent-browser` sessions named `cortex-<id>` are not closed.

@@ -40,7 +40,7 @@ A command asks for a vault secret by name:
 
 ### Memory
 
-Memory is markdown in `/workspace/memory/`. The system prompt names the folder; the agent reads what is relevant at the start of a task and saves durable facts there.
+Memory is rows in the `memory` table, written by the `remember` and `forget` tools (`app/src/runtime/tools/memory.ts`) and listed in every chat's system prompt. `remember` takes an optional project slug; without one the note is user-wide.
 
 ## Connections
 

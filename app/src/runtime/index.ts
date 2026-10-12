@@ -19,6 +19,7 @@ import { createCortexModelCatalog } from "./piDurable/models.ts";
 import { buildSystemPrompt } from "./systemPrompt.ts";
 import { renderArtifactTool, renderImageTool } from "./tools/artifacts.ts";
 import { appTools } from "./tools/apps.ts";
+import { memoryTools } from "./tools/memory.ts";
 import { browserTools } from "./tools/browser.ts";
 import { connectionCallTool, connectionSearchTool } from "./tools/connections.ts";
 import { scheduleTools } from "./tools/schedule.ts";
@@ -49,6 +50,7 @@ async function builtinTools(): Promise<ToolSpec[]> {
     renderImageTool,
     ...scheduleTools,
     ...appTools,
+    ...memoryTools,
     ...browserTools,
     ...(cfg.sessions?.cross_session === false ? [] : [searchChatsTool]),
   ] as ToolSpec[];
@@ -79,11 +81,11 @@ const host: RuntimeHost = {
   },
   onStatus: (sessionId, status, error) => {
     cacheStatus(sessionId, status, error);
-    // A chat that settled becomes searchable. The index is derived, so a failure is logged and the run is unaffected.
+    // A chat that settled becomes searchable (unless it was deleted meanwhile). The index is derived, so a failure is logged and the run is unaffected.
     if (status !== "RUNNING")
       void runtime
         ?.view(getConversation(sessionId))
-        .then((v) => reindexChat(sessionId, v.items))
+        .then((v) => getSession(sessionId) && reindexChat(sessionId, v.items))
         .catch((e) => console.error("[search] could not index", sessionId, e));
   },
 };

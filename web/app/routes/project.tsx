@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { toast } from "sonner";
-import { Archive, ArchiveRestore, ChevronLeft, MessageSquarePlus, Pencil } from "lucide-react";
+import { Archive, ArchiveRestore, ChevronLeft, MessageSquarePlus, Pencil, Trash2 } from "lucide-react";
 import { api, extractError } from "../lib/api.ts";
-import { createChat } from "../lib/chatActions.ts";
+import { createChat, deleteProject } from "../lib/chatActions.ts";
 import { onEnter } from "../lib/keys.ts";
 import { invalidateSessions, useProjects, useSessions } from "../lib/sessions.ts";
 import { statusLook } from "../lib/status.ts";
+import { ConfirmDialog } from "../components/ConfirmDialog.tsx";
 import { StatusDot } from "../components/StatusDot.tsx";
 import { EmptyState } from "../components/EmptyState.tsx";
 import { FilesBrowser } from "../components/FilesPanel.tsx";
@@ -24,12 +25,35 @@ export default function ProjectPage() {
   const chats = sessions.filter((s) => s.projectId === id && !s.archived && s.trigger === "chat");
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState("");
+  const [deleting, setDeleting] = useState<{ chats: number; jobs: number; notes: number; apps: number } | "loading" | null>(null);
+  const [busy, setBusy] = useState(false);
   useEffect(() => setName(project?.name ?? ""), [project?.name]);
 
   async function patch(json: { name?: string; archived?: boolean }) {
     const res = await api.projects[":id"].$patch({ param: { id }, json });
     if (!res.ok) toast.error(await extractError(res, "Could not update the project"));
     invalidateSessions();
+  }
+
+  async function askDelete() {
+    setDeleting("loading");
+    const res = await api.projects[":id"].impact.$get({ param: { id } }).catch(() => null);
+    if (!res?.ok) {
+      setDeleting(null);
+      toast.error(res ? await extractError(res, "Could not check the project") : "Could not check the project");
+      return;
+    }
+    setDeleting(await res.json());
+  }
+
+  async function confirmDelete() {
+    setBusy(true);
+    const ok = await deleteProject(id);
+    setBusy(false);
+    if (ok) {
+      setDeleting(null);
+      navigate("/", { replace: true });
+    }
   }
 
   async function newChat() {
@@ -74,6 +98,9 @@ export default function ProjectPage() {
             <Button variant="outline" size="sm" className="gap-1.5" onClick={() => void patch({ archived: !project.archived })}>
               {project.archived ? <ArchiveRestore className="size-3.5" /> : <Archive className="size-3.5" />}
               {project.archived ? "Restore" : "Archive"}
+            </Button>
+            <Button variant="outline" size="sm" className="gap-1.5" disabled={deleting === "loading"} onClick={() => void askDelete()}>
+              <Trash2 className="size-3.5" /> Delete
             </Button>
             <Button size="sm" className="gap-1.5" onClick={() => void newChat()}>
               <MessageSquarePlus className="size-3.5" /> New chat
@@ -138,6 +165,28 @@ export default function ProjectPage() {
           </div>
         </section>
       </div>
+      <ConfirmDialog
+        open={typeof deleting === "object" && deleting !== null}
+        title={`Delete "${project.name}"?`}
+        description="The project, its chats, its scheduled jobs, its notes, its apps and its files are removed for good."
+        confirmLabel="Delete project"
+        busyLabel="Deleting…"
+        destructive
+        busy={busy}
+        onConfirm={() => void confirmDelete()}
+        onCancel={() => setDeleting(null)}
+      >
+        {typeof deleting === "object" && deleting !== null && (
+          <ul className="list-disc pl-5">
+            <li>{plural(deleting.chats, "chat")} (archived included)</li>
+            <li>{plural(deleting.jobs, "scheduled job")}</li>
+            <li>{plural(deleting.notes, "note")}</li>
+            <li>{plural(deleting.apps, "app")} stored in the project folder</li>
+          </ul>
+        )}
+      </ConfirmDialog>
     </PageShell>
   );
 }
+
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;

@@ -160,6 +160,7 @@ Scanned from `app/src/routes/*.ts` (importing the app would run migrations and s
 | GET | `/api/sessions` | yes | `app/src/routes/chat.ts` |
 | PATCH | `/api/sessions/:id/title` | yes | `app/src/routes/chat.ts` |
 | PATCH | `/api/sessions/:id/archived` | yes | `app/src/routes/chat.ts` |
+| DELETE | `/api/sessions/:id` | yes | `app/src/routes/chat.ts` |
 | PUT | `/api/sessions/:id/project` | yes | `app/src/routes/chat.ts` |
 | PATCH | `/api/sessions/:id/real-browser` | yes | `app/src/routes/chat.ts` |
 | PATCH | `/api/sessions/:id/heartbeat` | yes | `app/src/routes/chat.ts` |
@@ -179,8 +180,13 @@ Scanned from `app/src/routes/*.ts` (importing the app would run migrations and s
 | POST | `/api/mcp/servers/:id/oauth/disconnect` | yes | `app/src/routes/mcp.ts` |
 | POST | `/api/mcp/servers/:id/oauth/device/start` | yes | `app/src/routes/mcp.ts` |
 | POST | `/api/mcp/servers/:id/oauth/device/poll` | yes | `app/src/routes/mcp.ts` |
+| GET | `/api/memory` | yes | `app/src/routes/memory.ts` |
+| POST | `/api/memory` | yes | `app/src/routes/memory.ts` |
+| DELETE | `/api/memory/:id` | yes | `app/src/routes/memory.ts` |
 | GET | `/api/projects` | yes | `app/src/routes/projects.ts` |
 | POST | `/api/projects` | yes | `app/src/routes/projects.ts` |
+| GET | `/api/projects/:id/impact` | yes | `app/src/routes/projects.ts` |
+| DELETE | `/api/projects/:id` | yes | `app/src/routes/projects.ts` |
 | PATCH | `/api/projects/:id` | yes | `app/src/routes/projects.ts` |
 | GET | `/api/push` | yes | `app/src/routes/push.ts` |
 | POST | `/api/push/subscribe` | yes | `app/src/routes/push.ts` |

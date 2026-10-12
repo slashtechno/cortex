@@ -104,6 +104,11 @@ export async function screenshotPng(sessionId: string, mode: BrowserMode): Promi
   return bytes;
 }
 
+// Ends the chat's browser session. Best effort: a session that never opened has nothing to close.
+export async function closeSession(sessionId: string): Promise<void> {
+  await run(sessionId, "isolated", ["close"], { timeoutMs: 10_000 }).catch(() => {});
+}
+
 // Returns this browser's live WebSocket stream info. Checks status first because enabling twice errors.
 export async function ensureStream(sessionId: string, mode: BrowserMode): Promise<{ port?: number; enabled?: boolean }> {
   const status = await streamStatus(sessionId, mode);

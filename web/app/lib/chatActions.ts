@@ -91,3 +91,17 @@ export async function createChat(body: { projectId?: string | null; draft?: Chat
   invalidateSessions();
   return created;
 }
+
+export async function deleteChat(sessionId: string): Promise<boolean> {
+  const res = await attempt(api.sessions[":id"].$delete({ param: { id: sessionId } }), "Could not delete the chat");
+  invalidateSessions();
+  if (res) toast.success("Chat deleted");
+  return res !== null;
+}
+
+export async function deleteProject(projectId: string): Promise<boolean> {
+  const res = await attempt(api.projects[":id"].$delete({ param: { id: projectId } }), "Could not delete the project");
+  invalidateSessions();
+  if (res) toast.success("Project deleted");
+  return res !== null;
+}

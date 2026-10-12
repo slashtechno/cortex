@@ -3,6 +3,7 @@
 import { Hono } from "hono";
 import { upgradeWebSocket } from "hono/bun";
 import type { WSContext } from "hono/ws";
+import { closeTerminal } from "../box/terminal.ts";
 import { boxUrl } from "../box/url.ts";
 import { getSession } from "../db/sessions.ts";
 import { chatDir } from "../workspace/layout.ts";
@@ -67,6 +68,6 @@ export const terminalWsRoutes = new Hono()
   .post("/sessions/:id/terminal/close", async (c) => {
     const id = c.req.param("id");
     if (!getSession(id)) return c.notFound();
-    await fetch(`${boxUrl()}/terminal/close?session=${encodeURIComponent(id)}`, { method: "POST", headers: authHeader() }).catch(() => {});
+    await closeTerminal(id);
     return c.json({ closed: true });
   });

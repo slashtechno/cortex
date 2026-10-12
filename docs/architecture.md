@@ -80,7 +80,7 @@ Rules:
 3. Tools, policy, secrets, connections, the scheduler and the system prompt are runtime-independent. A tool is a `ToolSpec` (`runtime/toolSpec.ts`): schema, `gate`, `run`. The adapter converts it.
 4. `Box` (`box/port.ts`) is its own port: `exec` with per-call env and an abort signal, plus file operations. `box/http.ts` is the implementation.
 5. One contract suite (`app/test/runtime/piDurable.contract.test.ts`) runs against the adapter: submit idempotent on `requestId`, steer, reject when busy, abort, approvals across a restart, live and reloaded views equal. A second adapter must pass the same cases.
-6. Sessions record their owning runtime. Sessions are archived, never deleted: the run record is append-only.
+6. Sessions record their owning runtime. Sessions are archived to hide them or deleted for good. The run store has no delete API, so `runtime/piDurable/bunSqlite.ts` removes a conversation, its child conversations, tasks, documents and record ids in one transaction, guarded by the store's schema version.
 7. The port cannot hide where state lives. A plain-Pi adapter would need its own store.
 
 `app/src/runtime/index.ts` is the one place that names the adapter and wires its dependencies (box, policy, secrets, host, tools, system prompt).
@@ -95,7 +95,7 @@ Rules:
 
 | Durable: outlives every run | Lives in |
 |---|---|
-| Memory | Markdown files in `/workspace/memory/` |
+| Memory | The `memory` table in `cortex.db` |
 | Skills | `SKILL.md` and scripts in `/workspace/skills/` |
 | Project and chat files | The workspace volume |
 | Secrets | The encrypted vault (`data/vault.json.enc`), app only |
@@ -199,7 +199,6 @@ There is no scrubber. Output is stored as printed. A command that prints a secre
 
 ```text
 /workspace/
-  memory/                    global memory
   skills/                    global skills
   chats/<folder>/            chats with no project
   projects/<slug>/shared/    files every chat in the project can use
@@ -216,7 +215,7 @@ A chat's `folder` (short id, or `job-<id>` for a scheduled job's runs) never cha
 ## Titles, memory, skills
 
 - **Titles.** The first line of the first message is the title at once. The model replaces it by calling `set_title` once on its first turn; a title the user typed is never replaced.
-- **Memory** is `/workspace/memory/*.md`, read on demand. **Skills** are `/workspace/skills/<name>/SKILL.md` plus scripts. One system prompt paragraph names both locations; there is no approval to author them. The built-in skills (`app/builtin-skills/`) are copied into the workspace on first boot.
+- **Memory** is short notes in the `memory` table (`project_id` NULL means user-wide; a project's notes are deleted with it). Every chat's system prompt lists the user-wide notes and its own project's, each under 300 characters, set by the gated `remember` and `forget` tools and by Settings → Memory. There is no entry cap; if the injected notes pass about 2k tokens, add retire or search. **Skills** are `/workspace/skills/<name>/SKILL.md` plus scripts; there is no approval to author them. The built-in skills (`app/builtin-skills/`) are copied into the workspace on first boot.
 
 ## Tools
 

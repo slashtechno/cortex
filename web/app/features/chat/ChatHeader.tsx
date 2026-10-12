@@ -1,5 +1,6 @@
-import { Link } from "react-router";
-import { Archive, ArchiveRestore, ChevronRight, Eye, FolderOpen, Menu, MoreHorizontal, SquareTerminal, type LucideIcon } from "lucide-react";
+import { useState } from "react";
+import { Link, useNavigate } from "react-router";
+import { Archive, ArchiveRestore, ChevronRight, Eye, FolderOpen, Menu, MoreHorizontal, SquareTerminal, Trash2, type LucideIcon } from "lucide-react";
 import type { ChatView, Project, Session } from "@cortex/shared";
 import { archiveChat } from "../../lib/chatActions.ts";
 import { cn } from "../../lib/cn.ts";
@@ -15,6 +16,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "../../components/ui/dropdown-menu.tsx";
+import { DeleteChatDialog } from "./DeleteChatDialog.tsx";
 import { TitleEditor } from "./TitleEditor.tsx";
 
 export type Panel = "files" | "terminal" | "browser";
@@ -55,6 +57,8 @@ export function ChatHeader({
   onToggle: (panel: Panel) => void;
   onOpenSidebar: () => void;
 }) {
+  const [deleting, setDeleting] = useState(false);
+  const navigate = useNavigate();
   const look = statusLook(view?.status ?? session?.status ?? "IDLE");
   const project = session?.projectId ? projects.find((p) => p.id === session.projectId) : undefined;
 
@@ -90,7 +94,7 @@ export function ChatHeader({
       {session && (
         <div className="flex shrink-0 items-center gap-0.5">
           {available.files && <PanelButton icon={FolderOpen} label="Files" active={open.files} onClick={() => onToggle("files")} />}
-          <DropdownMenu>
+          <DropdownMenu modal={false}>
             <DropdownMenuTrigger asChild>
               <Button variant="ghost" size="sm" className="h-8 w-8 px-0 text-muted-foreground" aria-label="More">
                 <MoreHorizontal />
@@ -112,10 +116,14 @@ export function ChatHeader({
                 {session.archived ? <ArchiveRestore className="size-3.5" /> : <Archive className="size-3.5" />}
                 {session.archived ? "Restore chat" : "Archive chat"}
               </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => setDeleting(true)}>
+                <Trash2 className="size-3.5" /> Delete chat
+              </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
       )}
+      <DeleteChatDialog chatId={deleting && session ? session.id : null} title={session?.title ?? ""} onClose={() => setDeleting(false)} onDeleted={() => navigate("/", { replace: true })} />
     </header>
   );
 }

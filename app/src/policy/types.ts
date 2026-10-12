@@ -7,7 +7,8 @@ export interface PolicyCall {
   tool: string;
   // human: only a person can do it (CAPTCHA, login), so it always asks.
   // shell: a command in the box. connection-write: a connection call that changes something. connection-read: one that only reads.
-  kind: "shell" | "connection-write" | "connection-read" | "human";
+  // memory-write: a change to the notes every later chat is told.
+  kind: "shell" | "connection-write" | "connection-read" | "memory-write" | "human";
   // One line for the approval card.
   summary: string;
   args: unknown;
