@@ -13,7 +13,7 @@ const artifactSchema = z.object({
 export const renderArtifactTool: ToolSpec<typeof artifactSchema> = {
   name: "render_artifact",
   description:
-    "Show a diagram or an HTML, SVG or markdown preview inline in the chat. It is not saved as a file; to keep something, write it to a file. " +
+    "Show a diagram or an HTML, SVG or markdown preview inline in the chat. Use it for every mermaid diagram; a ```mermaid code block in a reply is not drawn. It is not saved as a file; to keep something, write it to a file. " +
     "To show an existing image file use render_image.",
   schema: artifactSchema,
   replay: "safe",
