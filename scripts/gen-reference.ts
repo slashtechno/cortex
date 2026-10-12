@@ -15,7 +15,7 @@ const INTERNAL_ENV: Record<string, string> = {
   BOX_WORKSPACE: "the workspace folder inside the box; default /workspace",
   EXEC_TOKEN_FILE: "box only: file holding the token when EXEC_TOKEN is unset; docker-compose mounts it",
   EXEC_TERMINAL_IDLE_MS: "box terminal tuning; default 90000",
-  CORTEX_SKIP_BOX_SETUP: "test-only: skips workspace setup and the old-design migration at boot",
+  CORTEX_SKIP_BOX_SETUP: "test-only: skips workspace setup at boot",
   NODE_ENV: "set to test by bun test; sends data paths to a scratch directory",
 };
 

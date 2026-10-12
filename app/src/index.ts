@@ -21,7 +21,6 @@ import { terminalWsRoutes } from "./routes/terminalWs.ts";
 import { startSchedulerTick, stopSchedulerTick } from "./scheduler/tick.ts";
 import { startAppsTick, stopAppsTick } from "./apps/supervisor.ts";
 import { getBox, startRuntime } from "./runtime/index.ts";
-import { runLegacyMigration } from "./migrate/legacy.ts";
 import { seedWorkspace, waitForBox } from "./workspace/seed.ts";
 import { warmVaultCache } from "./vault/vault.ts";
 import { ensureGeneratedSecrets } from "./config/secrets.ts";
@@ -38,17 +37,15 @@ await warmVaultCache().catch((err) => console.error("Failed to read the vault at
 // The run store opens first: it resumes any run an earlier process left unfinished.
 await startRuntime();
 
-// The box starts beside the app and may need a moment. Its workspace is prepared, and the old design's
-// data moved over once, in the background; serving HTTP does not wait for either.
+// The box starts beside the app and may need a moment. Its workspace is prepared in the background;
+// serving HTTP does not wait for it.
 if (process.env.CORTEX_SKIP_BOX_SETUP !== "1")
   void (async () => {
-    if (!(await waitForBox(getBox()))) return console.error("The box did not answer; workspace setup and migration will run on the next start.");
+    if (!(await waitForBox(getBox()))) return console.error("The box did not answer; workspace setup will run on the next start.");
     try {
       await seedWorkspace(getBox());
-      const moved = await runLegacyMigration(getBox());
-      if (moved !== "skipped") console.log(`Migrated the previous design: ${moved.exported} chat(s) exported to archive/chats.`);
     } catch (err) {
-      console.error("Workspace setup or migration failed:", err);
+      console.error("Workspace setup failed:", err);
     }
   })();
 

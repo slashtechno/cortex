@@ -147,7 +147,7 @@ docker run --rm -v cortex_ts_workspace:/from:ro -v cortex_next_workspace:/to alp
 docker compose up --build
 ```
 
-The first boot of the copy runs the [migration](#upgrading-from-the-previous-design) against the copy only. The live instance, its data and its volume are not touched. `data-next/` is gitignored.
+The live instance, its data and its volume are not touched. `data-next/` is gitignored.
 
 ## Back up and restore
 
@@ -162,7 +162,6 @@ State is in `./data` (a bind mount) and the workspace Docker volume (`cortex_ts_
 | `vault.json.enc` | Encrypted secrets |
 | `.secrets.json` | Generated vault password and `EXEC_TOKEN`. Losing it while `vault.json.enc` survives orphans every secret |
 | `box/token` | Copy of `EXEC_TOKEN` for the box, rewritten at every boot |
-| `legacy-migrated.json` | Marker that the previous design's data was moved |
 
 Back up with `app` stopped so the databases are not mid-write:
 
@@ -188,19 +187,3 @@ docker compose up -d
 The vault password must match the one used when the backup was made. When it is generated, it travels inside `data/.secrets.json`. When it is set in `.env`, keep that value with the backup.
 
 Chats are archived, never deleted (the run record is append-only), so `runs.db` only grows.
-
-## Upgrading from the previous design
-
-The previous design kept every step in an `events` table, ran a sandbox container per chat and kept skills as approved TypeScript. The first boot of the new version, once the box answers, does this once (`app/src/migrate/legacy.ts`); the repo is tagged `pre-pi-durable` at the exact commit the previous design ran from (check it out to go back; the migration's backup of `cortex.db` is the matching data):
-
-1. Backs up `cortex.db` to `data/cortex.db.pre-next-design.bak`.
-2. Exports every old chat to a markdown file in `/workspace/archive/chats/` and checks the count before removing anything. Old per-chat files from `data/session-data/` go to `/workspace/archive/files/<id>/`.
-3. Moves the old per-chat workspaces (`sessions/<id>`) to `/workspace/archive/workspaces/<id>`, and the global `shared/` folder into a project called "Shared files".
-4. Converts `memory.json` to `/workspace/memory/memory.md` (the file is kept as `memory.json.migrated`).
-5. Copies the built-in skills into `/workspace/skills/` (`SKILL.md` plus a `run.ts` script). Your own skills are copied with a generated `SKILL.md` and the original TypeScript in `legacy/`; that code called helpers that no longer exist, so rewrite what you need.
-6. Turns each exec env var (`exec_env:NAME` in the vault) into a vault secret `NAME` with its shell switch on.
-7. Removes the old chats from the index, drops the `events`, `events_fts`, `skills` and `processes` tables, and writes `data/legacy-migrated.json`.
-
-Old chats are not resumable; they start fresh in the new design and the archive is how you read the old ones. If the box is not reachable the migration is skipped and runs on the next start.
-
-To start over, stop the stack, delete `data/runs.db` and the workspace volume, and remove the `sessions` rows in `cortex.db` (or restore `cortex.db.pre-next-design.bak` and delete `data/legacy-migrated.json` to run the migration again).

@@ -128,7 +128,7 @@ Read by the code but not meant for `.env`.
 | `BOX_URL` | app | where app reaches the box; docker-compose sets http://box:8104 |
 | `BOX_WORKSPACE` | app | the workspace folder inside the box; default /workspace |
 | `CORTEX_DATA_DIR` | app | directory location; Dockerfile.app sets it. Default data/ beside the repo |
-| `CORTEX_SKIP_BOX_SETUP` | app | test-only: skips workspace setup and the old-design migration at boot |
+| `CORTEX_SKIP_BOX_SETUP` | app | test-only: skips workspace setup at boot |
 | `EXEC_TERMINAL_IDLE_MS` | exec | box terminal tuning; default 90000 |
 | `EXEC_TOKEN_FILE` | exec | box only: file holding the token when EXEC_TOKEN is unset; docker-compose mounts it |
 | `NODE_ENV` | app | set to test by bun test; sends data paths to a scratch directory |
