@@ -15,7 +15,8 @@ export function DropdownMenuContent({ className, align = "end", sideOffset = 4, 
       <DropdownMenuPrimitive.Content
         align={align}
         sideOffset={sideOffset}
-        className={cn("z-20 min-w-44 rounded-md border border-border bg-card p-1 text-card-foreground shadow-lg", className)}
+        collisionPadding={8}
+        className={cn("z-50 min-w-44 rounded-md border border-border bg-card p-1 text-card-foreground shadow-lg", className)}
         {...props}
       />
     </DropdownMenuPrimitive.Portal>
