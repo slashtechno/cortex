@@ -475,6 +475,17 @@ route("POST", "/sessions/:id/messages", async (c) => {
   if (!s.title) s.title = String(b.text).split("\n")[0]!.slice(0, 60);
   return Response.json(wasRunning ? { queued: true } : { started: true }, { status: 202 });
 });
+route("POST", "/sessions/:id/rewind", async (c) => {
+  const id = c.params[0]!;
+  const b = await c.body();
+  const current = viewOf(id);
+  const at = current.items.findIndex((i: { id: string }) => i.id === b.itemId);
+  if (at < 0) return Response.json({ error: "That message is no longer in the chat." }, { status: 404 });
+  const original = current.items[at];
+  const items = [...current.items.slice(0, at), user(`u-${Date.now()}`, b.text ?? original.text, original.attachments ? { attachments: original.attachments } : {}), text(`m-${Date.now()}`, "Done. (mock reply)")];
+  views.set(id, { ...current, status: "FINISHED", items });
+  return Response.json({ started: true }, { status: 202 });
+});
 route("POST", "/sessions/:id/stop", () => ({ stopped: true }));
 route("POST", "/sessions/:id/resume", (c) => {
   Object.assign(

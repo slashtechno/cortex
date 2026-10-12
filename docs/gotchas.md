@@ -27,3 +27,7 @@ Details that caused bugs. Read before changing the runtime adapter, approvals, t
 | Storage | Reclaim space (`storage/vacuum.ts`) runs `VACUUM` on both databases and needs free disk about the size of the larger one. |
 | Tests | Run `bun test` from the repo root: `bunfig.toml` preloads `app/test/setup.ts`, which sets the data dir and vault password. Running it from `app/` fails with "CORTEX_VAULT_PASSWORD not set". Route tests use `installFakes()` (`app/test/helpers/fakeRuntime.ts`): an in-memory runtime and box. The agent itself is tested in `app/test/runtime/` against the real box daemon in process. |
 | Tests | `app/test/setup.ts` sets `CORTEX_SKIP_BOX_SETUP=1` so importing the app does not wait for a box. Tests that touch `mock.module` go through `app/test/helpers/mockModule.ts`. |
+
+## Rewound turns
+
+Edit and retry hide entries with `omit` edits instead of deleting them, so the run store still holds them. Any new code that reads a conversation's raw entries must skip `omittedIds(entries)` (`runtime/piDurable/rewind.ts`); today only `deriveView` reads them, and everything else goes through `ChatView`. A message must be fully prepared (attachments read) before `rewind` runs, because the rewind cannot be undone.

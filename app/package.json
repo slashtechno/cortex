@@ -8,9 +8,9 @@
   },
   "dependencies": {
     "@ai-sdk/provider": "^4.0.26",
-    "@earendil-works/chord": "1.1.0",
-    "@earendil-works/pi-ai": "1.1.0",
-    "@earendil-works/pi-durable": "1.1.0",
+    "@earendil-works/chord": "1.2.0",
+    "@earendil-works/pi-ai": "1.2.0",
+    "@earendil-works/pi-durable": "1.2.0",
     "@modelcontextprotocol/sdk": "^1.31.0",
     "@pushforge/builder": "2.0.5",
     "@sindresorhus/slugify": "3.0.1",

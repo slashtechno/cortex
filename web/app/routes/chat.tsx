@@ -183,7 +183,7 @@ export default function Chat() {
         <div ref={scrollRef} onScroll={onScroll} className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto">
           {sessionId && view ? (
             <>
-              <Transcript sessionId={sessionId} items={items} running={status === "RUNNING"} onResume={() => void resumeChat(sessionId)} />
+              <Transcript sessionId={sessionId} items={items} running={status === "RUNNING"} rewindable={!running} onResume={() => void resumeChat(sessionId)} />
               {status === "RUNNING" && !items.some((i) => (i.kind === "assistant" || i.kind === "reasoning") && i.streaming) && (
                 <p className="mx-auto max-w-3xl px-4 pb-4 text-xs text-muted-foreground" aria-live="polite">
                   Working…

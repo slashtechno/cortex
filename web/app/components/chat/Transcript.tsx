@@ -10,6 +10,7 @@ import { Callout } from "../Callout.tsx";
 import { Markdown } from "../Markdown.tsx";
 import { Pill } from "../Pill.tsx";
 import { ArtifactItem } from "./ArtifactItem.tsx";
+import { UserMessageEditor, UserMessageTools } from "./UserMessageTools.tsx";
 
 type Item<K extends ChatItem["kind"]> = Extract<ChatItem, { kind: K }>;
 
@@ -59,7 +60,8 @@ function SecretPills({ names }: { names?: string[] }) {
   );
 }
 
-function UserItem({ item, sessionId }: { item: Item<"user">; sessionId: string }) {
+function UserItem({ item, sessionId, rewindable, lastTurn }: { item: Item<"user">; sessionId: string; rewindable: boolean; lastTurn: boolean }) {
+  const [editing, setEditing] = useState(false);
   if (item.source) {
     const Icon = item.source === "system" ? Info : Clock;
     return (
@@ -73,7 +75,7 @@ function UserItem({ item, sessionId }: { item: Item<"user">; sessionId: string }
     );
   }
   return (
-    <div className="flex flex-col items-end gap-1.5">
+    <div className="group flex flex-col items-end gap-1.5">
       {item.attachments && item.attachments.length > 0 && (
         <div className="flex max-w-[85%] flex-wrap justify-end gap-1.5">
           {item.attachments.map((a) =>
@@ -94,7 +96,14 @@ function UserItem({ item, sessionId }: { item: Item<"user">; sessionId: string }
           )}
         </div>
       )}
-      {item.text && <div className="max-w-[85%] rounded-2xl rounded-br-md bg-secondary px-3.5 py-2 text-sm break-words whitespace-pre-wrap">{item.text}</div>}
+      {editing ? (
+        <UserMessageEditor sessionId={sessionId} itemId={item.id} initial={item.text} hasAttachments={Boolean(item.attachments?.length)} onDone={() => setEditing(false)} />
+      ) : (
+        <>
+          {item.text && <div className="max-w-[85%] rounded-2xl rounded-br-md bg-secondary px-3.5 py-2 text-sm break-words whitespace-pre-wrap">{item.text}</div>}
+          {rewindable && <UserMessageTools sessionId={sessionId} itemId={item.id} lastTurn={lastTurn} onEdit={() => setEditing(true)} />}
+        </>
+      )}
     </div>
   );
 }
@@ -276,10 +285,26 @@ export function PendingApprovals({
   );
 }
 
-export function Transcript({ sessionId, items, running, onResume }: { sessionId: string; items: ChatItem[]; running: boolean; onResume: () => void }) {
+export function Transcript({
+  sessionId,
+  items,
+  running,
+  rewindable,
+  onResume,
+}: {
+  sessionId: string;
+  items: ChatItem[];
+  running: boolean;
+  /** Whether the chat is between runs, so its messages can be edited or retried. */
+  rewindable: boolean;
+  onResume: () => void;
+}) {
   // Calls waiting on the user are shown by PendingApprovals.
   const visible = items.filter((i) => !isPending(i));
   const blocks = groupSteps(visible);
+  const lastUser = visible.findLastIndex((i) => i.kind === "user" && !i.source);
+  // A compaction summary stands in for the turns before it, so those cannot be rewound.
+  const lastSummary = visible.findLastIndex((i) => i.kind === "summary");
   return (
     <div className="mx-auto stack w-full max-w-3xl gap-4 px-4 py-6">
       {blocks.map((block, n) => {
@@ -287,7 +312,7 @@ export function Transcript({ sessionId, items, running, onResume }: { sessionId:
         const { item, index: i } = block;
         switch (item.kind) {
           case "user":
-            return <UserItem key={item.id} item={item} sessionId={sessionId} />;
+            return <UserItem key={item.id} item={item} sessionId={sessionId} rewindable={rewindable && i > lastSummary} lastTurn={i === lastUser} />;
           case "assistant":
             return <AssistantItem key={item.id} item={item} />;
           case "artifact":

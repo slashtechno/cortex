@@ -81,7 +81,8 @@ Rules:
 4. `Box` (`box/port.ts`) is its own port: `exec` with per-call env and an abort signal, plus file operations. `box/http.ts` is the implementation.
 5. One contract suite (`app/test/runtime/piDurable.contract.test.ts`) runs against the adapter: submit idempotent on `requestId`, steer, reject when busy, abort, approvals across a restart, live and reloaded views equal. A second adapter must pass the same cases.
 6. Sessions record their owning runtime. Sessions are archived to hide them or deleted for good; the delete traps are in [gotchas.md](./gotchas.md).
-7. The port cannot hide where state lives. A plain-Pi adapter would need its own store.
+7. Editing or retrying a message is `rewind(id, itemId)`: the adapter appends a `cortex.rewind` entry whose `omit` edits hide the message and everything after it from the model and from `ChatView`, and clears pending approvals in the same commit. Nothing is deleted from the store. `piDurable/rewind.ts` is the only code that knows about `edits`; it refuses compaction or reset in the tail, source-tagged messages, and a chat that is working. A native rewind or branching API replaces that one file.
+8. The port cannot hide where state lives. A plain-Pi adapter would need its own store.
 
 `app/src/runtime/index.ts` is the one place that names the adapter and wires its dependencies (box, policy, secrets, host, tools, system prompt).
 

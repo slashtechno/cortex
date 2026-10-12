@@ -7,7 +7,7 @@ import { loadConfig, requireDefaultModel } from "../config/load.ts";
 import { createSession, getConversationId, getSession, setConversationId, setFallbackTitle } from "../db/sessions.ts";
 import { supportsVision } from "../models/discovery.ts";
 import { getProject } from "../projects/projects.ts";
-import { ConversationBusy, type ModelRef } from "../runtime/port.ts";
+import { ConversationBusy, RewindRefused, type ModelRef } from "../runtime/port.ts";
 import { getBox, getRuntime } from "../runtime/index.ts";
 import { chatDir, ensureChatDir, MoveError, moveChat, moveNote } from "../workspace/layout.ts";
 
@@ -80,8 +80,16 @@ interface OutgoingMessage {
   whenBusy?: "steer" | "queue" | "reject";
 }
 
-// Returns whether the message started a run or joined one in progress.
-export async function sendMessage(sessionId: string, msg: OutgoingMessage): Promise<"started" | "queued"> {
+interface PreparedMessage {
+  text: string;
+  images: { data: string; mimeType: string }[];
+  title: string;
+  requestId: string;
+  whenBusy: "steer" | "queue" | "reject";
+}
+
+// Everything that can reject a message except the run store, so a rewind can check it before forgetting anything.
+async function prepareMessage(sessionId: string, msg: OutgoingMessage): Promise<PreparedMessage> {
   const session = getSession(sessionId);
   if (!session) throw new ChatError("Unknown chat", 404);
   const paths = (msg.attachments ?? []).map((p) => posix.normalize(p));
@@ -97,18 +105,56 @@ export async function sendMessage(sessionId: string, msg: OutgoingMessage): Prom
       if (mimeType) images.push({ data: Buffer.from(await fs.readBinaryFile(p)).toString("base64"), mimeType });
     }
   }
-  const text = withAttachments(msg.text, paths);
-  setFallbackTitle(sessionId, msg.text.trim() || paths.map((p) => posix.basename(p)).join(", "));
+  return {
+    text: withAttachments(msg.text, paths),
+    images,
+    title: msg.text.trim() || paths.map((p) => posix.basename(p)).join(", "),
+    requestId: msg.requestId,
+    whenBusy: msg.whenBusy ?? "steer",
+  };
+}
 
-  const wasBusy = session.status === "RUNNING";
+async function deliverMessage(sessionId: string, msg: PreparedMessage): Promise<"started" | "queued"> {
+  const wasBusy = getSession(sessionId)?.status === "RUNNING";
+  setFallbackTitle(sessionId, msg.title);
   clearUnattended(sessionId); // a person is here now
   try {
-    await getRuntime().submit(conversationOf(sessionId), { text, images, requestId: msg.requestId, whenBusy: msg.whenBusy ?? "steer" });
+    await getRuntime().submit(conversationOf(sessionId), { text: msg.text, images: msg.images, requestId: msg.requestId, whenBusy: msg.whenBusy });
   } catch (err) {
     if (err instanceof ConversationBusy) throw new ChatError("The chat is busy.", 409);
     throw err;
   }
   return wasBusy ? "queued" : "started";
+}
+
+// Returns whether the message started a run or joined one in progress.
+export async function sendMessage(sessionId: string, msg: OutgoingMessage): Promise<"started" | "queued"> {
+  return deliverMessage(sessionId, await prepareMessage(sessionId, msg));
+}
+
+// Edit (with `text`) or retry (without) one of the user's messages: the chat forgets it and everything after it, then the message is sent again.
+export async function rewindChat(sessionId: string, itemId: string, edit: { text?: string; requestId: string }): Promise<void> {
+  const session = getSession(sessionId);
+  if (!session) throw new ChatError("Unknown chat", 404);
+  const runtime = getRuntime();
+  const conversation = conversationOf(sessionId);
+  const original = (await runtime.view(conversation)).items.find((i) => i.kind === "user" && i.id === itemId);
+  if (original?.kind !== "user") throw new ChatError("That message is no longer in the chat.", 404);
+  const outgoing = await prepareMessage(sessionId, {
+    text: edit.text ?? original.text,
+    requestId: edit.requestId,
+    attachments: original.attachments?.map((a) => a.relPath),
+    whenBusy: "reject",
+  });
+  try {
+    const next = await runtime.rewind(conversation, itemId);
+    if (next !== conversation) setConversationId(sessionId, next);
+  } catch (err) {
+    if (err instanceof ConversationBusy) throw new ChatError("Stop the chat before editing or retrying a message.", 409);
+    if (err instanceof RewindRefused) throw new ChatError(err.message, err.status);
+    throw err;
+  }
+  await deliverMessage(sessionId, outgoing);
 }
 
 // A message the scheduler writes for the chat, shown as a system line.

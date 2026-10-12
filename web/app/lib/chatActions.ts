@@ -25,6 +25,16 @@ export const stopChat = (sessionId: string) => attempt(api.sessions[":id"].stop.
 
 export const resumeChat = (sessionId: string) => attempt(api.sessions[":id"].resume.$post({ param: { id: sessionId } }), "Could not resume the chat");
 
+/** Edits (with `text`) or retries one of the user's messages. The chat forgets it and what came after, then sends it again. */
+export async function rewindChat(sessionId: string, itemId: string, text?: string): Promise<boolean> {
+  const res = await attempt(
+    api.sessions[":id"].rewind.$post({ param: { id: sessionId }, json: { itemId, requestId: crypto.randomUUID(), ...(text !== undefined ? { text } : {}) } }),
+    text === undefined ? "Could not retry the message" : "Could not edit the message"
+  );
+  invalidateSessions();
+  return res !== null;
+}
+
 export const compactChat = (sessionId: string) => attempt(api.sessions[":id"].compact.$post({ param: { id: sessionId } }), "Could not compact the chat");
 
 export async function setChatMode(sessionId: string, mode: ApprovalMode): Promise<Session | null> {

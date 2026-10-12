@@ -25,7 +25,7 @@ function jsonSchemaOf(spec: ToolSpec) {
 }
 
 const blocked = (text: string, approvalId?: string): ToolExecutionResult => ({
-  content: [{ type: "text", text }],
+  output: [{ type: "text", text }],
   isError: true,
   details: { cortex: { blocked: true, ...(approvalId ? { approvalId } : {}) } },
 });
@@ -67,7 +67,7 @@ async function gate(spec: ToolSpec, args: unknown, api: ToolExecutionApi, contex
 
 function toResult(r: ToolResult): ToolExecutionResult {
   return {
-    ...(r.text !== undefined ? { content: [{ type: "text" as const, text: r.text }] } : {}),
+    ...(r.text !== undefined ? { output: [{ type: "text" as const, text: r.text }] } : {}),
     ...(r.isError ? { isError: true } : {}),
     ...(r.details ? { details: { cortex: r.details } as never } : {}),
     ...(r.terminate ? { control: { terminate: true as const } } : {}),

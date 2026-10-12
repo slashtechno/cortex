@@ -13,6 +13,7 @@ export interface FakeRuntime extends AgentRuntime {
   decided: { id: string; approvalId: string; answer: string }[];
   aborted: string[];
   deleted: string[];
+  rewound: { id: string; itemId: string }[];
   reclaimed: number;
   // When set, delete() refuses as a run store with unfinished work does.
   busy: boolean;
@@ -34,6 +35,7 @@ export function makeFakeRuntime(): FakeRuntime {
     decided: [],
     aborted: [],
     deleted: [],
+    rewound: [],
     reclaimed: 0,
     busy: false,
     statusOf,
@@ -81,6 +83,11 @@ export function makeFakeRuntime(): FakeRuntime {
     },
     async footprint() {
       return { system: 100, tools: 200, toolCount: 3 };
+    },
+    async rewind(id, itemId) {
+      if (statusOf.get(id) === "RUNNING") throw new ConversationBusy();
+      rt.rewound.push({ id, itemId });
+      return id;
     },
     async decide(id, approvalId, answer) {
       rt.decided.push({ id, approvalId, answer });

@@ -20,6 +20,17 @@ export class ConversationBusy extends Error {
   }
 }
 
+// Why a chat cannot be rewound to a message. `status` is the HTTP status the caller answers with.
+export class RewindRefused extends Error {
+  constructor(
+    message: string,
+    readonly status: 404 | 409
+  ) {
+    super(message);
+    this.name = "RewindRefused";
+  }
+}
+
 export interface SubmitInput {
   text: string;
   // Images sent to the model as part of the message.
@@ -42,6 +53,8 @@ export interface AgentRuntime {
   view(id: ConversationId): Promise<ChatView>;
   // Calls `on` with the current view, then again after each change. Returns the unsubscribe function.
   watch(id: ConversationId, on: (view: ChatView) => void): () => void;
+  // Forgets the chat from the user message `itemId` onward, for edit and retry; only between runs. Returns the conversation to use afterwards. Throws RewindRefused.
+  rewind(id: ConversationId, itemId: string): Promise<ConversationId>;
   decide(id: ConversationId, approvalId: string, answer: "approve" | "reject"): Promise<void>;
   // Estimated tokens every request carries besides the messages: the system prompt and the tool definitions.
   footprint(id: ConversationId): Promise<{ system: number; tools: number; toolCount: number }>;

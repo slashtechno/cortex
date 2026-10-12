@@ -154,3 +154,43 @@ test("the context breakdown splits the newest request into messages, system prom
   expect(await res.json()).toEqual({ system: 100, tools: 200, toolCount: 3, messages: 0 });
   expect((await ctx.api("/sessions/nope/context")).status).toBe(404);
 });
+
+const rewind = (id: string, body: object) => ctx.json(`/sessions/${id}/rewind`, "POST", body);
+const withUserMessage = async (text: string, attachments: { filename: string; relPath: string; kind: "other"; size: number }[] = []) => {
+  const chat = await newChat();
+  runtime.lastItems.set(getConversationId(chat.id)!, [{ kind: "user", id: "41", text, ...(attachments.length ? { attachments } : {}) }]);
+  return chat;
+};
+
+test("editing a message rewinds the chat to it and sends the new text with the same attachments", async () => {
+  const file = { filename: "report.pdf", relPath: "uploads/report.pdf", kind: "other" as const, size: 0 };
+  const chat = await withUserMessage("first draft", [file]);
+  const res = await rewind(chat.id, { itemId: "41", text: "second draft", requestId: "e1" });
+  expect(res.status).toBe(202);
+  expect(runtime.rewound.at(-1)).toEqual({ id: getConversationId(chat.id)!, itemId: "41" });
+  expect(runtime.submitted.at(-1)!.input).toMatchObject({ text: "second draft\n\n[Attached files]\nuploads/report.pdf", requestId: "e1", whenBusy: "reject" });
+});
+
+test("retrying sends the original text again", async () => {
+  const chat = await withUserMessage("do the thing");
+  expect((await rewind(chat.id, { itemId: "41", requestId: "e2" })).status).toBe(202);
+  expect(runtime.submitted.at(-1)!.input.text).toBe("do the thing");
+});
+
+test("a rewind of a message that is gone, an empty edit, or a running chat changes nothing", async () => {
+  const chat = await withUserMessage("keep me");
+  const rewound = runtime.rewound.length;
+  expect((await rewind(chat.id, { itemId: "99", requestId: "e3" })).status).toBe(404);
+  expect((await rewind(chat.id, { itemId: "41", text: "  ", requestId: "e4" })).status).toBe(400);
+  runtime.statusOf.set(getConversationId(chat.id)!, "RUNNING");
+  expect((await rewind(chat.id, { itemId: "41", requestId: "e5" })).status).toBe(409);
+  expect(runtime.rewound.length).toBe(rewound);
+  expect((await rewind("nope", { itemId: "41", requestId: "e6" })).status).toBe(404);
+});
+
+test("a message that cannot be sent again is checked before the chat forgets anything", async () => {
+  const chat = await withUserMessage("look", [{ filename: "x", relPath: "../x", kind: "other", size: 1 }]);
+  const rewound = runtime.rewound.length;
+  expect((await rewind(chat.id, { itemId: "41", requestId: "e7" })).status).toBe(400);
+  expect(runtime.rewound.length).toBe(rewound);
+});

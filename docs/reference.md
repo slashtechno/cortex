@@ -201,6 +201,7 @@ Scanned from `app/src/routes/*.ts` (importing the app would run migrations and s
 | POST | `/api/jobs/:id/run` | yes | `app/src/routes/scheduler.ts` |
 | DELETE | `/api/jobs/:id/sessions` | yes | `app/src/routes/scheduler.ts` |
 | POST | `/api/sessions/:id/messages` | yes | `app/src/routes/sessionRuns.ts` |
+| POST | `/api/sessions/:id/rewind` | yes | `app/src/routes/sessionRuns.ts` |
 | POST | `/api/sessions/:id/stop` | yes | `app/src/routes/sessionRuns.ts` |
 | POST | `/api/sessions/:id/resume` | yes | `app/src/routes/sessionRuns.ts` |
 | POST | `/api/sessions/:id/compact` | yes | `app/src/routes/sessionRuns.ts` |

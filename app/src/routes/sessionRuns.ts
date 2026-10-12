@@ -4,9 +4,10 @@ import { z } from "zod";
 import { jsonBody, errorMessage, failure } from "./validate.ts";
 import { getSession } from "../db/sessions.ts";
 import { getRuntime } from "../runtime/index.ts";
-import { conversationOf, sendMessage, stopChat, systemMessage } from "../sessions/service.ts";
+import { conversationOf, rewindChat, sendMessage, stopChat, systemMessage } from "../sessions/service.ts";
 
 const sendSchema = z.object({ text: z.string().default(""), requestId: z.string().min(1).max(100), attachments: z.array(z.string()).max(20).optional() });
+const rewindSchema = z.object({ itemId: z.string().min(1).max(40), text: z.string().optional(), requestId: z.string().min(1).max(100) });
 const approvalSchema = z.object({ answer: z.enum(["approve", "reject"]) });
 
 // Message, stop, resume, compact and approval routes: everything that starts, steers or ends a run.
@@ -18,6 +19,18 @@ export const sessionRunRoutes = new Hono()
     try {
       const outcome = await sendMessage(id, c.req.valid("json"));
       return c.json(outcome === "started" ? { started: true } : { queued: true }, 202);
+    } catch (err) {
+      return failure(c, err);
+    }
+  })
+  // Edit (with text) or retry (without) one of the user's messages; the chat forgets it and what came after.
+  .post("/sessions/:id/rewind", jsonBody(rewindSchema), async (c) => {
+    const id = c.req.param("id");
+    if (!getSession(id)) return c.notFound();
+    const { itemId, text, requestId } = c.req.valid("json");
+    try {
+      await rewindChat(id, itemId, { text, requestId });
+      return c.json({ started: true }, 202);
     } catch (err) {
       return failure(c, err);
     }

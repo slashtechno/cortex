@@ -3,6 +3,7 @@ import type { ChatItem, ChatView, SessionStatus, ToolStatus } from "@cortex/shar
 import { APPROVED_FOLLOW_UP, DECLINED_FOLLOW_UP, splitAttachments, splitSource } from "@cortex/shared";
 import { basename, extname } from "node:path";
 import type { ConversationView } from "@earendil-works/pi-durable";
+import { omittedIds } from "./rewind.ts";
 
 type Json = unknown;
 type Entry = ConversationView["entries"][number];
@@ -65,7 +66,9 @@ export function deriveView(view: ConversationView, opts: DeriveOptions): ChatVie
   let lastError: string | undefined;
   let contextTokens: number | undefined;
 
+  const rewound = omittedIds(view.entries);
   for (const entry of view.entries as readonly Entry[]) {
+    if (rewound.has(entry.id)) continue;
     const model = entry.model as readonly Json[] | undefined;
     switch (entry.kind) {
       case "pi.user": {

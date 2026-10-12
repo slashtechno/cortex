@@ -20,6 +20,7 @@ import { bashTool } from "../tools/bash.ts";
 import { BoxExecutionEnv } from "./boxEnv.ts";
 import { openBunSqliteStorage, type RunStore } from "./bunSqlite.ts";
 import { ApprovalsDoc, ChatDoc } from "./state.ts";
+import { REWIND, planRewind, type RewindData } from "./rewind.ts";
 import { toPiTool } from "./tools.ts";
 import { APPROVAL_DECISION, NOTE, deriveView, type ApprovalDecisionData, type NoteData } from "./view.ts";
 
@@ -306,6 +307,21 @@ export async function createPiDurableRuntime(deps: RuntimeDeps, opts: PiDurableO
           scheduleIdleDrop(attached);
         }
       };
+    },
+
+    async rewind(id, itemId) {
+      const t = await track(id);
+      const view = deriveView(t.state.value, { sessionId: t.sessionId });
+      if (view.status === "RUNNING" || view.status === "WAITING_FOR_CONFIRMATION" || view.queued.length) throw new ConversationBusy();
+      const doomed = planRewind(t.state.value.entries, itemId);
+      const data: RewindData = { from: Number(itemId) };
+      await t.conversation.commit(async (tx) => {
+        const approvals = await tx.doc(ApprovalsDoc, t.conversation.id);
+        approvals.pending = [];
+        approvals.approved = [];
+        await tx.appendEntry(t.conversation.id, { kind: REWIND, data, edits: doomed.map((e) => ({ target: e.id, action: "omit" as const })) });
+      }, ctx);
+      return id;
     },
 
     async decide(id, approvalId, answer) {
