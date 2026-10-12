@@ -1,15 +1,13 @@
 import { Hono } from "hono";
 import type { ContextBreakdown } from "@cortex/shared";
 import { z } from "zod";
-import { jsonBody, errorMessage } from "./validate.ts";
+import { jsonBody, errorMessage, failure } from "./validate.ts";
 import { getSession } from "../db/sessions.ts";
 import { getRuntime } from "../runtime/index.ts";
-import { ChatError, conversationOf, sendMessage, stopChat, systemMessage } from "../sessions/service.ts";
+import { conversationOf, sendMessage, stopChat, systemMessage } from "../sessions/service.ts";
 
 const sendSchema = z.object({ text: z.string().default(""), requestId: z.string().min(1).max(100), attachments: z.array(z.string()).max(20).optional() });
 const approvalSchema = z.object({ answer: z.enum(["approve", "reject"]) });
-
-const failure = (c: any, err: unknown) => (err instanceof ChatError ? c.json({ error: err.message }, err.status) : c.json({ error: errorMessage(err) }, 500));
 
 // Message, stop, resume, compact and approval routes: everything that starts, steers or ends a run.
 export const sessionRunRoutes = new Hono()

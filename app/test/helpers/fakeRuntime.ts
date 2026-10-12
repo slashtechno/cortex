@@ -14,6 +14,8 @@ export interface FakeRuntime extends AgentRuntime {
   aborted: string[];
   deleted: string[];
   reclaimed: number;
+  // When set, delete() refuses as a run store with unfinished work does.
+  busy: boolean;
   statusOf: Map<string, SessionStatus>;
   errorOf: Map<string, string>;
   lastItems: Map<string, ChatView["items"]>;
@@ -33,6 +35,7 @@ export function makeFakeRuntime(): FakeRuntime {
     aborted: [],
     deleted: [],
     reclaimed: 0,
+    busy: false,
     statusOf,
     errorOf,
     lastItems,
@@ -48,6 +51,7 @@ export function makeFakeRuntime(): FakeRuntime {
       rt.reclaimed++;
     },
     async delete(id) {
+      if (rt.busy) throw new ConversationBusy();
       rt.deleted.push(id);
     },
     async submit(id, input) {

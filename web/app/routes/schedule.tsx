@@ -11,7 +11,7 @@ import { JobRow } from "../components/JobRow.tsx";
 import { Callout } from "../components/Callout.tsx";
 import { ListSkeleton } from "../components/ListSkeleton.tsx";
 import { useLifecycleActions } from "../features/shared/useLifecycleActions.ts";
-import { useProjects } from "../features/shared/useProjects.ts";
+import { useProjects } from "../lib/sessions.ts";
 import { JobForm } from "../features/schedule/JobForm.tsx";
 import type { Job } from "../features/schedule/types.ts";
 
@@ -26,7 +26,7 @@ export default function Schedule() {
   const [error, setError] = useState("");
   const [pendingReject, setPendingReject] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<string | null>(null);
-  const projects = useProjects();
+  const [projects] = useProjects();
 
   const refresh = useCallback(async () => {
     try {

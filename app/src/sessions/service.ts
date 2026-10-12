@@ -1,5 +1,6 @@
 // What the routes, the scheduler and heartbeats share: creating a chat, sending to it, and the folder moves.
 import { clearUnattended } from "./unattended.ts";
+import { ChatError } from "../errors.ts";
 import { posix } from "node:path";
 import { tagSource, withAttachments, type ApprovalMode, type Session } from "@cortex/shared";
 import { loadConfig, requireDefaultModel } from "../config/load.ts";
@@ -9,15 +10,6 @@ import { getProject } from "../projects/projects.ts";
 import { ConversationBusy, type ModelRef } from "../runtime/port.ts";
 import { getBox, getRuntime } from "../runtime/index.ts";
 import { chatDir, ensureChatDir, MoveError, moveChat, moveNote } from "../workspace/layout.ts";
-
-export class ChatError extends Error {
-  constructor(
-    message: string,
-    readonly status: 400 | 404 | 409 = 400
-  ) {
-    super(message);
-  }
-}
 
 const IMAGE_MIME: Record<string, string> = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".gif": "image/gif" };
 

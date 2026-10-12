@@ -6,7 +6,7 @@
 //   <root>/projects/<slug>/chats/<folder>/
 //   <root>/archive/                   old chats exported as markdown, and their old workspaces
 import { posix } from "node:path";
-import { BoxError, type Box } from "../box/port.ts";
+import type { Box } from "../box/port.ts";
 import { db } from "../db/client.ts";
 import { getSession } from "../db/sessions.ts";
 import { setSessionProject } from "../projects/projects.ts";
@@ -112,8 +112,4 @@ export async function moveChat(box: Box, sessionId: string, projectId: string | 
     throw err;
   }
   return { from, to };
-}
-
-function isNotFound(err: unknown): boolean {
-  return err instanceof BoxError && err.code === "not_found";
 }

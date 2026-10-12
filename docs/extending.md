@@ -1,6 +1,6 @@
 # Extending Cortex
 
-Core stays small. The agent grows its own capability as skills and memory (files in the workspace), reaches outside services through connections, and you add a built-in tool or a runtime adapter only when a file cannot do the job.
+Core stays small. The agent grows its own capability as skills (files in the workspace) and memory (notes), reaches outside services through connections, and you add a built-in tool or a runtime adapter only when a file cannot do the job.
 
 | To add | Do this |
 |---|---|

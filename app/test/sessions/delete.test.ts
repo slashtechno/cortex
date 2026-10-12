@@ -1,10 +1,11 @@
 // Deleting a chat or project: the run, the index rows, the folder, and whatever pointed at them are gone; neighbours are untouched.
-import { beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, test } from "bun:test";
 import { installFakes } from "../helpers/fakeRuntime.ts";
 import { makeSession, setStatus } from "../helpers/fixtures.ts";
 import { mockSrcModule } from "../helpers/mockModule.ts";
 
 process.env.BOX_WORKSPACE = "/workspace";
+// The real one runs the agent-browser CLI.
 await mockSrcModule("browser/agentBrowser.ts", () => ({ closeSession: async () => {} }));
 const { db } = await import("../../src/db/client.ts");
 const { createProject } = await import("../../src/projects/projects.ts");
@@ -13,13 +14,17 @@ const { reindexChat, searchChats } = await import("../../src/db/chatSearch.ts");
 const { getSession, setConversationId } = await import("../../src/db/sessions.ts");
 const { chatDir, ensureChatDir } = await import("../../src/workspace/layout.ts");
 const { deleteChat, deleteProject, projectImpact } = await import("../../src/sessions/delete.ts");
-const { ChatError } = await import("../../src/sessions/service.ts");
+const { ChatError } = await import("../../src/errors.ts");
 const { proposeApp, getApp } = await import("../../src/apps/store.ts");
 const { setHeartbeat } = await import("../../src/db/heartbeat.ts");
 
 let fakes: ReturnType<typeof installFakes>;
 beforeEach(() => {
   fakes = installFakes();
+});
+// A refused delete leaves its running chat behind; later files in this process must not see it.
+afterEach(() => {
+  db.query("UPDATE sessions SET status = 'IDLE'").run();
 });
 
 async function chatWithFiles(projectId?: string) {
@@ -61,6 +66,16 @@ test("a running chat is refused and nothing is removed", async () => {
   expect(getSession(s.id)).not.toBeNull();
   expect(await fakes.box.fs("/workspace").exists(`${dir}/notes.txt`)).toBe(true);
   expect(fakes.runtime.deleted).toEqual([]);
+});
+
+test("a run store that is still working turns into a 409 and nothing else is removed", async () => {
+  const { s, dir } = await chatWithFiles();
+  fakes.runtime.busy = true;
+  const err = await deleteChat(s.id).catch((e) => e);
+  expect(err).toBeInstanceOf(ChatError);
+  expect(err.status).toBe(409);
+  expect(getSession(s.id)).not.toBeNull();
+  expect(await fakes.box.fs("/workspace").exists(`${dir}/notes.txt`)).toBe(true);
 });
 
 test("an unknown chat is a 404, and deleting twice is the same as once", async () => {

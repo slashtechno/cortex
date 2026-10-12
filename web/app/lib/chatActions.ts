@@ -92,16 +92,13 @@ export async function createChat(body: { projectId?: string | null; draft?: Chat
   return created;
 }
 
-export async function deleteChat(sessionId: string): Promise<boolean> {
-  const res = await attempt(api.sessions[":id"].$delete({ param: { id: sessionId } }), "Could not delete the chat");
+async function remove(call: Promise<Response>, noun: "chat" | "project"): Promise<boolean> {
+  const res = await attempt(call, `Could not delete the ${noun}`);
   invalidateSessions();
-  if (res) toast.success("Chat deleted");
+  if (res) toast.success(`${noun === "chat" ? "Chat" : "Project"} deleted`);
   return res !== null;
 }
 
-export async function deleteProject(projectId: string): Promise<boolean> {
-  const res = await attempt(api.projects[":id"].$delete({ param: { id: projectId } }), "Could not delete the project");
-  invalidateSessions();
-  if (res) toast.success("Project deleted");
-  return res !== null;
-}
+export const deleteChat = (sessionId: string) => remove(api.sessions[":id"].$delete({ param: { id: sessionId } }), "chat");
+
+export const deleteProject = (projectId: string) => remove(api.projects[":id"].$delete({ param: { id: projectId } }), "project");

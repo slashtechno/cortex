@@ -1,7 +1,7 @@
 import { Database, type Statement } from "bun:sqlite";
 import { mkdir } from "node:fs/promises";
 import { dirname } from "node:path";
-import { ConversationBusy } from "../port.ts";
+import { deleteConversation } from "./deleteConversation.ts";
 import { SqliteStorage, type SqliteDatabase, type SqliteExecutor, type SqliteValue } from "@earendil-works/pi-durable/storage/sqlite";
 
 const ignore = () => {};
@@ -157,52 +157,13 @@ async function openBunSqliteDatabase(path: string) {
   }
 }
 
-// The run-store layout deleteConversation knows. Any other version refuses to delete rather than leave rows behind.
-const KNOWN_SCHEMA_VERSION = 1;
-
-// Pi Durable has no delete, so this removes a conversation's rows from its tables in one transaction. The
-// run-store test lists every table so a new one that points at a conversation fails there.
-async function deleteConversation(db: SqliteDatabase, id: number): Promise<void> {
-  await db.transaction(async (tx) => {
-    const version = (await tx.get<{ version: number }>("SELECT version FROM durable_schema"))?.version;
-    if (version !== KNOWN_SCHEMA_VERSION) throw new Error(`Cannot delete from a run store with schema version ${version}`);
-    // Conversations owned by this one, directly or through its tasks, go with it.
-    const all = [id];
-    for (const c of all) {
-      const owned = await tx.all<{ id: number }>(
-        "SELECT id FROM conversations WHERE owner_conversation_id = ? OR owner_task_id IN (SELECT id FROM tasks WHERE conversation_id = ?)",
-        c,
-        c
-      );
-      for (const o of owned) if (!all.includes(o.id)) all.push(o.id);
-    }
-    for (const c of all) {
-      const unfinished = await tx.get<{ n: number }>("SELECT COUNT(*) AS n FROM tasks WHERE conversation_id = ? AND status != 'terminal'", c);
-      if (unfinished?.n) throw new ConversationBusy();
-    }
-    const taskDocs = "scope_kind = 'task' AND owner_id IN (SELECT id FROM tasks WHERE conversation_id = ?)";
-    const docs = `(scope_kind = 'conversation' AND owner_id = ?) OR (${taskDocs})`;
-    for (const c of all) {
-      for (const [table, column] of [["entries", "conversation_id"], ["tasks", "conversation_id"], ["submissions", "conversation_id"]] as const) {
-        await tx.run(`DELETE FROM record_ids WHERE id IN (SELECT id FROM ${table} WHERE ${column} = ?)`, c);
-      }
-      await tx.run(`DELETE FROM record_ids WHERE id IN (SELECT id FROM documents WHERE ${docs})`, c, c);
-      await tx.run(`DELETE FROM document_revisions WHERE document_id IN (SELECT id FROM documents WHERE ${docs})`, c, c);
-      await tx.run(`DELETE FROM documents WHERE ${docs}`, c, c);
-      await tx.run("DELETE FROM entries WHERE conversation_id = ?", c);
-      await tx.run("DELETE FROM submissions WHERE conversation_id = ?", c);
-      await tx.run("DELETE FROM tasks WHERE conversation_id = ?", c);
-      await tx.run("DELETE FROM conversations WHERE id = ?", c);
-      await tx.run("DELETE FROM record_ids WHERE id = ?", c);
-    }
-  });
-}
-
 export type RunStore = SqliteStorage & { deleteConversation(id: number): Promise<void>; vacuum(): Promise<void> };
 
 export async function openBunSqliteStorage(path: string): Promise<RunStore> {
   const db = await openBunSqliteDatabase(path);
-  return Object.assign(await SqliteStorage.open(db), { deleteConversation: (id: number) => deleteConversation(db, id),
+  const storage = await SqliteStorage.open(db);
+  return Object.assign(storage, {
+    deleteConversation: (id: number) => deleteConversation(db, id),
     // Goes through the same queue as every write, so it waits for a transaction in progress.
     vacuum: () => db.exec("VACUUM"),
   });

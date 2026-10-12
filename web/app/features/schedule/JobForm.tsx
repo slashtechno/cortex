@@ -11,7 +11,7 @@ import { SettingSwitch } from "../../components/SettingSwitch.tsx";
 import { ProviderModelPicker, useProviders, useModelsForProvider } from "../../components/ProviderModelPicker.tsx";
 import { ReasoningEffortField } from "../shared/ReasoningEffortField.tsx";
 import { ApprovalModeControl, MODE_HINT } from "../shared/ApprovalModeControl.tsx";
-import { useProjects } from "../shared/useProjects.ts";
+import { useProjects } from "../../lib/sessions.ts";
 import type { Job } from "./types.ts";
 
 const DEFAULT_CRON = "0 8 * * *";
@@ -32,7 +32,8 @@ export function JobForm({ job, onSaved, onCancel }: { job: Job | null; onSaved: 
   const [tools, setTools] = useState(job?.allowedTools?.join(", ") ?? "");
   const [error, setError] = useState<string | null>(null);
   const providers = useProviders();
-  const projects = useProjects().filter((p) => !p.archived || p.id === projectId);
+  const [allProjects] = useProjects();
+  const projects = allProjects.filter((p) => !p.archived || p.id === projectId);
   const models = useModelsForProvider(modelProvider);
   const goalRef = useRef<HTMLTextAreaElement>(null);
   useAutosizeTextarea(goalRef, goal);

@@ -54,6 +54,10 @@ export function getSession(id: string): Session | null {
   return row ? rowToSession(row) : null;
 }
 
+export const isRunning = (id: string): boolean => getSession(id)?.status === "RUNNING";
+
+export const anyRunning = (): boolean => db.query("SELECT 1 FROM sessions WHERE status = 'RUNNING' LIMIT 1").get() !== null;
+
 export function requireSession(id: string): Session {
   const session = getSession(id);
   if (!session) throw new Error(`Unknown session ${id}`);

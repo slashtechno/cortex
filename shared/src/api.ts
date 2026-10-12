@@ -12,6 +12,14 @@ export interface Project {
   createdAt: string;
 }
 
+// What deleting a project removes, counted for the confirmation.
+export interface ProjectImpact {
+  chats: number;
+  jobs: number;
+  notes: number;
+  apps: number;
+}
+
 // A fact the agent saved. projectSlug is null when it is about the user in general.
 export interface MemoryEntry {
   id: number;

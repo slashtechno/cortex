@@ -12,7 +12,7 @@ import { ConfirmDialog } from "../../components/ConfirmDialog.tsx";
 import { EmptyState } from "../../components/EmptyState.tsx";
 import { ListSkeleton } from "../../components/ListSkeleton.tsx";
 import { RowAction } from "../../components/RowAction.tsx";
-import { useProjects } from "../shared/useProjects.ts";
+import { useProjects } from "../../lib/sessions.ts";
 
 const EVERYTHING = "__everything__";
 const MAX_CHARS = 300;
@@ -26,7 +26,8 @@ async function loadMemory(): Promise<MemoryEntry[]> {
 /** The notes the agent saved, and a way to add or delete one. */
 export function MemorySection() {
   const { data: notes, error: loadError, reload } = useAsyncResource(loadMemory, "memory");
-  const projects = useProjects().filter((p) => !p.archived);
+  const [allProjects] = useProjects();
+  const projects = allProjects.filter((p) => !p.archived);
   const [text, setText] = useState("");
   const [scope, setScope] = useState(EVERYTHING);
   const [pendingDelete, setPendingDelete] = useState<MemoryEntry | null>(null);
@@ -61,7 +62,7 @@ export function MemorySection() {
     <FormSection
       title="Memory"
       description="Notes the agent saves for later chats. A note for everything goes into every chat; a project's note goes into the chats in that project."
-      error={error || loadError || ""}
+      error={error || loadError || undefined}
     >
       <div className="grid max-w-3xl gap-3">
         {notes === null ? (

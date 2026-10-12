@@ -2,8 +2,9 @@
 import { statSync } from "node:fs";
 import { dataPath } from "../config/paths.ts";
 import { db } from "../db/client.ts";
+import { anyRunning } from "../db/sessions.ts";
 import { getRuntime } from "../runtime/index.ts";
-import { ChatError } from "../sessions/service.ts";
+import { ChatError } from "../errors.ts";
 
 export type StorageSizes = { cortexBytes: number; runsBytes: number };
 
@@ -14,8 +15,7 @@ export function storageSizes(): StorageSizes {
 
 // Refused while a chat is running; a chat waiting for an answer has nothing in flight.
 export async function reclaimSpace(): Promise<{ before: StorageSizes; after: StorageSizes }> {
-  const busy = db.query<{ n: number }, []>("SELECT COUNT(*) AS n FROM sessions WHERE status = 'RUNNING'").get()!.n;
-  if (busy) throw new ChatError("A chat is running. Try again when none are.", 409);
+  if (anyRunning()) throw new ChatError("A chat is running. Try again when none are.", 409);
   const before = storageSizes();
   await getRuntime().reclaimSpace();
   db.exec("VACUUM");

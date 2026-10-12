@@ -1,10 +1,10 @@
 import { Hono } from "hono";
 import type { MiddlewareHandler } from "hono/types";
 import { z } from "zod";
-import { jsonBody, badRequest, errorMessage } from "./validate.ts";
+import { jsonBody, badRequest, errorMessage, failure } from "./validate.ts";
 import { getSession, listSessions, renameSession, setArchived, setMode, setRealBrowserEnabled, updateSessionSettings } from "../db/sessions.ts";
 import { setHeartbeat } from "../db/heartbeat.ts";
-import { ChatError, chatDefaults, conversationOf, createChat, moveToProject } from "../sessions/service.ts";
+import { chatDefaults, conversationOf, createChat, moveToProject } from "../sessions/service.ts";
 import { deleteChat } from "../sessions/delete.ts";
 import { getRuntime } from "../runtime/index.ts";
 
@@ -47,9 +47,6 @@ function defaultingJsonBody<T extends z.ZodTypeAny>(
     await next();
   };
 }
-
-const failure = (c: any, err: unknown) =>
-  err instanceof ChatError ? c.json({ error: err.message }, err.status) : c.json({ error: errorMessage(err) }, 500);
 
 // Chat CRUD and per-chat settings. The chat itself (view, stream, messages) is in view.ts and sessionRuns.ts.
 export const chatRoutes = new Hono()

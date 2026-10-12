@@ -80,9 +80,8 @@ One benchmark, October 2026, on an M4 Mac with 16 GB and Ollama 0.35. It used an
 | Section | What it controls |
 |---|---|
 | Models | Providers, the default model and reasoning effort, the default approval mode and the decision model |
-| Agent | Identity, compaction, notifications and the read-only system prompt |
-| Memory | The saved notes: add one for everything or a project, delete one |
-| Skills | The files in `/workspace/skills`, and a read-only list of skills |
+| Agent | Identity, compaction, notifications, the read-only system prompt and storage |
+| Memory and skills | The saved notes (add one for everything or a project, delete one) and the files in `/workspace/skills`, plus a read-only list of skills. Files an earlier version kept in `/workspace/memory` are no longer read; add their notes as notes |
 | Security | Password and two-factor authentication |
 
 Other pages:
@@ -187,4 +186,4 @@ docker compose up -d
 
 The vault password must match the one used when the backup was made. When it is generated, it travels inside `data/.secrets.json`. When it is set in `.env`, keep that value with the backup.
 
-Archiving a chat keeps its run record, so `runs.db` grows until a chat or project is deleted. Deleting removes the rows from `runs.db`, `cortex.db` and the search index, and the chat's folder from the workspace. The files shrink when you run Settings → Agent → Storage → Reclaim space, which runs `VACUUM` on both databases. It is refused while a chat is running.
+Archiving a chat keeps its run record, so `runs.db` grows until a chat or project is deleted. Deleting removes the chat's run record, index rows and workspace folder. The files shrink after Settings → Agent → Storage → Reclaim space, which is refused while a chat is running.

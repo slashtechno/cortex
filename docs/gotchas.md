@@ -22,13 +22,8 @@ Details that caused bugs. Read before changing the runtime adapter, approvals, t
 | Vault | The password derives the key and cannot be rotated once secrets exist. `mcp_oauth_state:*` keys are internal: they never list on the Vault page and a command cannot ask for them. |
 | System prompt | One small prompt (`runtime/systemPrompt.ts`). A per-chat paragraph names the folders. Do not add a paragraph per feature; a move changes it, which re-sends a system entry, and `note()` tells the model the paths changed. |
 | Docker | `Dockerfile.box` installs only `exec`'s dependencies (`--filter ./exec`). The app image does not contain the box daemon's tools. No Docker socket anywhere. |
+| Deleting | `sessions/delete.ts` is the one place that removes a chat or project, and a running chat is refused (409). `app/test/db/deletion.test.ts` fails when a column named `session_id`, `project_id`, `job_id`, `conversation_id` or `target_session_id` appears without a foreign-key rule or an entry in its `HANDLED` list. Add the cleanup to `removeChat` or `deleteProject` first, then the entry. |
+| Deleting | Pi Durable has no delete, so `runtime/piDurable/deleteConversation.ts` deletes from its tables by name. It refuses an unknown `durable_schema` version and a conversation that owns others; `deleteConversation.test.ts` checks every non-`durable_` table returns to empty. Re-check both after bumping the package. |
+| Storage | Reclaim space (`storage/vacuum.ts`) runs `VACUUM` on both databases and needs free disk about the size of the larger one. |
 | Tests | Run `bun test` from the repo root: `bunfig.toml` preloads `app/test/setup.ts`, which sets the data dir and vault password. Running it from `app/` fails with "CORTEX_VAULT_PASSWORD not set". Route tests use `installFakes()` (`app/test/helpers/fakeRuntime.ts`): an in-memory runtime and box. The agent itself is tested in `app/test/runtime/` against the real box daemon in process. |
 | Tests | `app/test/setup.ts` sets `CORTEX_SKIP_BOX_SETUP=1` so importing the app does not wait for a box. Tests that touch `mock.module` go through `app/test/helpers/mockModule.ts`. |
-
-## Deleting chats and projects
-
-- `sessions/delete.ts` is the one place that removes a chat or project: folder and apps inside it, the run-store conversation, then the `cortex.db` rows in one transaction. A running chat is refused (409); deletion is idempotent.
-- `app/test/db/deletion.test.ts` fails when a column named `session_id`, `project_id`, `job_id`, `conversation_id` or `target_session_id` appears without a foreign-key rule or an entry in its `HANDLED` list. Add the cleanup to `removeChat`/`deleteProject` first, then the entry.
-- `runtime/piDurable/bunSqlite.ts` deletes from Pi Durable's own tables by name. Bumping the Pi Durable package can change that schema; the delete refuses to run on an unknown `durable_schema` version, and `deleteConversation.test.ts` checks that every non-`durable_` table returns to empty.
-- Reclaim space (`storage/vacuum.ts`) runs `VACUUM` on `cortex.db` and, through the run store's own queue, on `runs.db`. It needs free disk about the size of the database.
-- `secret_uses` rows go with their chat and with their secret. A chat's `agent-browser` session is closed on delete when one exists; a failure to close is ignored.
