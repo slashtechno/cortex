@@ -77,10 +77,19 @@ describe("policy modes", () => {
     expect((await p.check({ ...shell("x"), kind: "connection-write" })).run).toBe(false);
     expect((await p.check({ ...shell("x"), kind: "connection-read" })).run).toBe(true);
   });
-  it("auto follows the review model", async () => {
+  it("auto follows the decision model", async () => {
     expect((await make("auto", false).check(shell("ls"))).run).toBe(true);
     const asked = await make("auto", true).check(shell("rm -rf /"));
     expect(asked).toEqual({ run: false, reason: "because" });
+  });
+});
+
+describe("a model that is not a decision model", () => {
+  it("asks and names the model", async () => {
+    const chat: Experimental_DecisionModelV4 = { ...scripted({}), doDecide: async () => { throw new Error('Ollama System One returned 400: {"error":"qwen3.5:4b does not support decision"}'); } };
+    const r = await review(shell("ls"), { ...cfg, model: "qwen3.5:4b" }, chat);
+    expect(r.caution).toBe(true);
+    expect(r.reason).toContain("qwen3.5:4b is not a decision model");
   });
 });
 

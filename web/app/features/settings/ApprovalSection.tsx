@@ -67,7 +67,7 @@ export function ApprovalSection() {
           />
         </div>
         <p className="text-xs text-muted-foreground">
-          The model must be pulled on that server, for example <code>ollama pull tev1</code>. If it can't be reached, a call asks.
+          Use a decision model such as <code>tev1</code>, pulled on that server with <code>ollama pull tev1</code>. A chat model won't work. If the model can't be reached, a call asks.
         </p>
       </div>
     </FormSection>

@@ -6,7 +6,7 @@ export type Policy = "auto" | "ask" | "deny";
 /** What each connection policy does. */
 export const POLICY_HINT: Record<Policy, string> = {
   auto: "Runs without asking.",
-  ask: "Follows the chat's approval mode: Strict asks every time, Auto lets the review model decide.",
+  ask: "Follows the chat's approval mode: Strict asks every time, Auto lets the decision model decide.",
   deny: "Turned off. The agent cannot call it.",
 };
 

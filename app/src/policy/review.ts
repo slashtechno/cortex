@@ -59,7 +59,7 @@ export function describeCall(call: PolicyCall): string {
   return lines.join("\n");
 }
 
-const cautionOnFailure = (why: string): ReviewResult => ({ caution: true, reason: `The review model could not judge this call (${why}).` });
+const cautionOnFailure = (why: string): ReviewResult => ({ caution: true, reason: `The decision model could not judge this call (${why}).` });
 
 export async function review(call: PolicyCall, cfg: ReviewConfig, model: DecisionModel = ollamaDecisionModel(cfg.model, { url: cfg.url }), signal?: AbortSignal): Promise<ReviewResult> {
   const state = describeCall(call);
@@ -71,7 +71,9 @@ export async function review(call: PolicyCall, cfg: ReviewConfig, model: Decisio
     result = await experimental_decide({ model, state, questions, abortSignal: signal ? AbortSignal.any([signal, AbortSignal.timeout(cfg.timeoutMs)]) : AbortSignal.timeout(cfg.timeoutMs) });
   } catch (e) {
     if (signal?.aborted) throw e;
-    return cautionOnFailure(e instanceof Error && e.name === "TimeoutError" ? "timed out" : "unreachable");
+    if (e instanceof Error && e.name === "TimeoutError") return cautionOnFailure("timed out");
+    if (e instanceof Error && e.message.includes("does not support decision")) return cautionOnFailure(`${cfg.model} is not a decision model`);
+    return cautionOnFailure("unreachable");
   }
 
   const scores: Partial<Record<QuestionId, number>> = {};
@@ -81,7 +83,7 @@ export async function review(call: PolicyCall, cfg: ReviewConfig, model: Decisio
     scores[id] = answer.probability;
   }
   const over = QUESTION_IDS.filter((id) => scores[id]! > cfg.thresholds[id]).sort((a, b) => scores[b]! - scores[a]!);
-  if (over.length === 0) return { caution: false, reason: "The review model found nothing to ask about.", scores };
+  if (over.length === 0) return { caution: false, reason: "The decision model found nothing to ask about.", scores };
   const top = over[0]!;
-  return { caution: true, reason: `The review model thinks this may ${QUESTIONS[top].phrase} (${Math.round(scores[top]! * 100)}%).`, scores };
+  return { caution: true, reason: `The decision model thinks this may ${QUESTIONS[top].phrase} (${Math.round(scores[top]! * 100)}%).`, scores };
 }

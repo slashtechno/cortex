@@ -58,7 +58,7 @@ function HelpBody() {
       </DialogHeader>
       <p className="text-muted-foreground">
         Browser tools drive a Chromium-based browser on your machine through its remote-debugging port. Firefox and Safari are not supported. Its actions ask
-        like any other change: always in Strict, as the review model decides in Auto.
+        like any other change: always in Strict, as the decision model decides in Auto.
       </p>
       <StatusLine status={status} failed={!!error} />
       <div className="flex gap-2">
