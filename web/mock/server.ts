@@ -495,6 +495,8 @@ route("POST", "/sessions/:id/approvals/:approvalId", async (c) => {
   return Response.json({ accepted: true }, { status: 202 });
 });
 
+route("GET", "/storage", () => ({ cortexBytes: 3_400_000, runsBytes: 48_200_000 }));
+route("POST", "/storage/reclaim", () => ({ before: { cortexBytes: 3_400_000, runsBytes: 48_200_000 }, after: { cortexBytes: 3_100_000, runsBytes: 21_000_000 } }));
 route("GET", "/projects", () => projectCount());
 route("POST", "/projects", async (c) => {
   const name = String((await c.body()).name ?? "").trim();

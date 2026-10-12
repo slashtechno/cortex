@@ -11,6 +11,7 @@ import { NotificationsSection } from "../features/settings/NotificationsSection.
 import { PushSection } from "../features/settings/PushSection.tsx";
 import { SystemPromptSection } from "../features/settings/PromptSections.tsx";
 import { MemorySection } from "../features/settings/MemorySection.tsx";
+import { StorageSection } from "../features/settings/StorageSection.tsx";
 import { WorkspaceFiles } from "../features/settings/WorkspaceFiles.tsx";
 import { SkillsListSection } from "../features/settings/SkillsListSection.tsx";
 import { PasswordSection } from "../features/settings/security/PasswordSection.tsx";
@@ -70,6 +71,7 @@ export default function Settings() {
             <NotificationsSection />
             <PushSection />
             <SystemPromptSection />
+            <StorageSection />
           </>
         )}
         {tab === "workspace" && (

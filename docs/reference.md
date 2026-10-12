@@ -216,6 +216,8 @@ Scanned from `app/src/routes/*.ts` (importing the app would run migrations and s
 | PATCH | `/api/settings/review` | yes | `app/src/routes/settings.ts` |
 | GET | `/api/system-prompt` | yes | `app/src/routes/settings.ts` |
 | GET | `/api/skills` | yes | `app/src/routes/skills.ts` |
+| GET | `/api/storage` | yes | `app/src/routes/storage.ts` |
+| POST | `/api/storage/reclaim` | yes | `app/src/routes/storage.ts` |
 | GET | `/api/sessions/:id/terminal/ws` | yes | `app/src/routes/terminalWs.ts` |
 | POST | `/api/sessions/:id/terminal/close` | yes | `app/src/routes/terminalWs.ts` |
 | GET | `/api/vault` | yes | `app/src/routes/vault.ts` |

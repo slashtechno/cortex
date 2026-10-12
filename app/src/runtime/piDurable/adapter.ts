@@ -363,6 +363,10 @@ export async function createPiDurableRuntime(deps: RuntimeDeps, opts: PiDurableO
       await storage.deleteConversation(Number(id));
     },
 
+    async reclaimSpace() {
+      await storage.vacuum();
+    },
+
     async close() {
       stopCommits();
       for (const id of [...trackers.keys()]) {

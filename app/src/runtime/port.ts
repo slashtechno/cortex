@@ -51,6 +51,8 @@ export interface AgentRuntime {
   compact(id: ConversationId, instructions?: string): Promise<void>;
   // Removes the conversation and everything it owns from the run store. Does nothing if it is already gone; throws ConversationBusy while it has unfinished work.
   delete(id: ConversationId): Promise<void>;
+  // Gives the run store's unused space back to the disk.
+  reclaimSpace(): Promise<void>;
   close(): Promise<void>;
 }
 

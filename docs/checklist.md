@@ -83,3 +83,4 @@ Each flow must look the same after a hard reload, after navigating back in, and 
 - [ ] Delete a finished chat from the sidebar and from the header menu. The open chat returns to the empty start page, and the chat is gone from search.
 - [ ] Delete a running chat. A toast says to stop it first and nothing is removed.
 - [ ] Delete a project with chats, a scheduled job and notes. The dialog shows the counts, and after confirming the chats, job, notes and the project's folder are gone.
+- [ ] Settings → Agent → Storage shows both sizes. Reclaim space after deleting chats lowers them, and is refused while a chat is running.

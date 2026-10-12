@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { toast } from "sonner";
-import { Archive, ArchiveRestore, ChevronLeft, MessageSquarePlus, Pencil, Trash2 } from "lucide-react";
+import { Archive, ArchiveRestore, ChevronLeft, MessageSquarePlus, MoreHorizontal, Pencil, Trash2 } from "lucide-react";
 import { api, extractError } from "../lib/api.ts";
 import { createChat, deleteProject } from "../lib/chatActions.ts";
 import { onEnter } from "../lib/keys.ts";
@@ -13,6 +13,7 @@ import { EmptyState } from "../components/EmptyState.tsx";
 import { FilesBrowser } from "../components/FilesPanel.tsx";
 import { PageHeader, PageShell } from "../components/PageShell.tsx";
 import { Button } from "../components/ui/button.tsx";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "../components/ui/dropdown-menu.tsx";
 import { Input } from "../components/ui/input.tsx";
 
 /** One project: its shared files and its chats. */
@@ -92,16 +93,26 @@ export default function ProjectPage() {
         }
         actions={
           <>
-            <Button variant="outline" size="sm" className="gap-1.5" onClick={() => setEditing(!editing)}>
-              <Pencil className="size-3.5" /> Rename
-            </Button>
-            <Button variant="outline" size="sm" className="gap-1.5" onClick={() => void patch({ archived: !project.archived })}>
-              {project.archived ? <ArchiveRestore className="size-3.5" /> : <Archive className="size-3.5" />}
-              {project.archived ? "Restore" : "Archive"}
-            </Button>
-            <Button variant="outline" size="sm" className="gap-1.5" disabled={deleting === "loading"} onClick={() => void askDelete()}>
-              <Trash2 className="size-3.5" /> Delete
-            </Button>
+            <DropdownMenu modal={false}>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" size="sm" className="h-8 w-8 px-0" aria-label="More">
+                  <MoreHorizontal />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem onSelect={() => setEditing(!editing)}>
+                  <Pencil className="size-3.5" /> Rename
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => void patch({ archived: !project.archived })}>
+                  {project.archived ? <ArchiveRestore className="size-3.5" /> : <Archive className="size-3.5" />}
+                  {project.archived ? "Restore" : "Archive"}
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem disabled={deleting === "loading"} onSelect={() => void askDelete()}>
+                  <Trash2 className="size-3.5" /> Delete
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
             <Button size="sm" className="gap-1.5" onClick={() => void newChat()}>
               <MessageSquarePlus className="size-3.5" /> New chat
             </Button>

@@ -198,9 +198,12 @@ async function deleteConversation(db: SqliteDatabase, id: number): Promise<void>
   });
 }
 
-export type RunStore = SqliteStorage & { deleteConversation(id: number): Promise<void> };
+export type RunStore = SqliteStorage & { deleteConversation(id: number): Promise<void>; vacuum(): Promise<void> };
 
 export async function openBunSqliteStorage(path: string): Promise<RunStore> {
   const db = await openBunSqliteDatabase(path);
-  return Object.assign(await SqliteStorage.open(db), { deleteConversation: (id: number) => deleteConversation(db, id) });
+  return Object.assign(await SqliteStorage.open(db), { deleteConversation: (id: number) => deleteConversation(db, id),
+    // Goes through the same queue as every write, so it waits for a transaction in progress.
+    vacuum: () => db.exec("VACUUM"),
+  });
 }

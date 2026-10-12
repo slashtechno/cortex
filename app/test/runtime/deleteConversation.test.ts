@@ -1,6 +1,7 @@
 // Deleting a conversation leaves nothing of it in the run store, whatever tables Pi Durable has, and never touches another.
 import { Database } from "bun:sqlite";
 import { afterEach, expect, it } from "bun:test";
+import { statSync } from "node:fs";
 import { join } from "node:path";
 import { callBash, makeRig, MODEL, say, until, type Rig } from "./helpers.ts";
 
@@ -49,4 +50,16 @@ it("removes a conversation with a pending approval, its tasks and documents, and
   await rig.restart([]);
   expect(content(rowCounts(rig.dir))).toEqual(empty);
   await expect(rig.runtime.view(a)).rejects.toThrow();
+});
+
+it("gives the freed space back to the disk", async () => {
+  rig = await makeRig([say("a long answer ".repeat(4000))]);
+  const a = await rig.runtime.create({ sessionId: "sa", model: MODEL });
+  await rig.runtime.submit(a, { text: "talk", requestId: "r1", whenBusy: "queue" });
+  await settled(rig, a);
+  await rig.runtime.delete(a);
+  const size = () => statSync(join(rig!.dir, "runs.db")).size;
+  const before = size();
+  await rig.runtime.reclaimSpace();
+  expect(size()).toBeLessThan(before);
 });
