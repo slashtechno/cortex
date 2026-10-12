@@ -12,10 +12,10 @@ export function storageSizes(): StorageSizes {
   return { cortexBytes: size("cortex.db"), runsBytes: size("runs.db") };
 }
 
-// A rewrite needs the databases quiet, so it waits until no chat is working or waiting for an answer.
+// Refused while a chat is running; a chat waiting for an answer has nothing in flight.
 export async function reclaimSpace(): Promise<{ before: StorageSizes; after: StorageSizes }> {
-  const busy = db.query<{ n: number }, []>("SELECT COUNT(*) AS n FROM sessions WHERE status IN ('RUNNING','WAITING_FOR_CONFIRMATION')").get()!.n;
-  if (busy) throw new ChatError("A chat is running or waiting for an answer. Try again when none are.", 409);
+  const busy = db.query<{ n: number }, []>("SELECT COUNT(*) AS n FROM sessions WHERE status = 'RUNNING'").get()!.n;
+  if (busy) throw new ChatError("A chat is running. Try again when none are.", 409);
   const before = storageSizes();
   await getRuntime().reclaimSpace();
   db.exec("VACUUM");

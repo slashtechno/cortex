@@ -104,9 +104,12 @@ export async function screenshotPng(sessionId: string, mode: BrowserMode): Promi
   return bytes;
 }
 
-// Ends the chat's browser session. Best effort: a session that never opened has nothing to close.
+// Ends the chat's browser session if it has one; closing a session that never opened would start a browser for nothing.
 export async function closeSession(sessionId: string): Promise<void> {
-  await run(sessionId, "isolated", ["close"], { timeoutMs: 10_000 }).catch(() => {});
+  try {
+    const open = await run(sessionId, "isolated", ["session", "list"], { timeoutMs: 10_000 });
+    if (open.includes(`cortex-${sessionId}`)) await run(sessionId, "isolated", ["close"], { timeoutMs: 10_000 });
+  } catch {}
 }
 
 // Returns this browser's live WebSocket stream info. Checks status first because enabling twice errors.

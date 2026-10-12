@@ -22,8 +22,10 @@ export function setShellEnabled(name: string, enabled: boolean): void {
   db.query("INSERT INTO secret_settings (name, shell) VALUES (?, ?) ON CONFLICT(name) DO UPDATE SET shell = excluded.shell").run(name, enabled ? 1 : 0);
 }
 
-export function forgetSecretSettings(name: string): void {
+// What the app keeps about a secret goes when the secret does.
+export function forgetSecret(name: string): void {
   db.query("DELETE FROM secret_settings WHERE name = ?").run(name);
+  db.query("DELETE FROM secret_uses WHERE name = ?").run(name);
 }
 
 export async function listVaultInfo(): Promise<VaultKeyInfo[]> {

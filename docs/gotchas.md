@@ -31,4 +31,4 @@ Details that caused bugs. Read before changing the runtime adapter, approvals, t
 - `app/test/db/deletion.test.ts` fails when a column named `session_id`, `project_id`, `job_id`, `conversation_id` or `target_session_id` appears without a foreign-key rule or an entry in its `HANDLED` list. Add the cleanup to `removeChat`/`deleteProject` first, then the entry.
 - `runtime/piDurable/bunSqlite.ts` deletes from Pi Durable's own tables by name. Bumping the Pi Durable package can change that schema; the delete refuses to run on an unknown `durable_schema` version, and `deleteConversation.test.ts` checks that every non-`durable_` table returns to empty.
 - Reclaim space (`storage/vacuum.ts`) runs `VACUUM` on `cortex.db` and, through the run store's own queue, on `runs.db`. It needs free disk about the size of the database.
-- `secret_uses` keeps its rows after a delete on purpose (audit log). Closing a chat's `agent-browser` session on delete is best effort.
+- `secret_uses` rows go with their chat and with their secret. A chat's `agent-browser` session is closed on delete when one exists; a failure to close is ignored.

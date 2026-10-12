@@ -12,7 +12,7 @@ const HANDLED: Record<string, string> = {
   "apps.session_id": "deleteChat clears the link; the app keeps running",
   "jobs.target_session_id": "deleteChat deletes the heartbeat job aimed at the chat",
   "jobs.project_id": "deleteProject deletes the project's jobs",
-  "secret_uses.session_id": "an audit log; it outlives the chat on purpose",
+  "secret_uses.session_id": "removeChat deletes the chat's rows",
   "sessions.conversation_id": "deleteChat deletes the conversation from the run store",
 };
 

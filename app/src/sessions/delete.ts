@@ -43,6 +43,7 @@ async function removeChat(id: string): Promise<void> {
   await retireApps(dir);
   db.transaction(() => {
     db.query("UPDATE apps SET session_id = NULL WHERE session_id = ?").run(id);
+    db.query("DELETE FROM secret_uses WHERE session_id = ?").run(id);
     db.query("DELETE FROM chat_fts WHERE session_id = ?").run(id);
     db.query("DELETE FROM sessions WHERE id = ?").run(id);
   })();

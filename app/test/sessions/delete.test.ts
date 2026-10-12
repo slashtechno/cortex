@@ -2,8 +2,10 @@
 import { beforeEach, expect, test } from "bun:test";
 import { installFakes } from "../helpers/fakeRuntime.ts";
 import { makeSession, setStatus } from "../helpers/fixtures.ts";
+import { mockSrcModule } from "../helpers/mockModule.ts";
 
 process.env.BOX_WORKSPACE = "/workspace";
+await mockSrcModule("browser/agentBrowser.ts", () => ({ closeSession: async () => {} }));
 const { db } = await import("../../src/db/client.ts");
 const { createProject } = await import("../../src/projects/projects.ts");
 const { addMemory, listMemory } = await import("../../src/memory/memory.ts");
@@ -26,6 +28,7 @@ async function chatWithFiles(projectId?: string) {
   const dir = await ensureChatDir(fakes.box, s.id);
   await fakes.box.fs("/workspace").writeFile(`${dir}/notes.txt`, "hi");
   reindexChat(s.id, [{ kind: "user", text: "zebrafish migration" }] as never);
+  db.query("INSERT INTO secret_uses (name, session_id, tool, call_id, used_at) VALUES ('K', ?, 'bash', 'c', ?)").run(s.id, new Date().toISOString());
   db.query("INSERT INTO events (session_id, seq, ts, type, payload) VALUES (?, 1, ?, 'user_message', '{}')").run(s.id, new Date().toISOString());
   return { s, dir };
 }
@@ -43,6 +46,7 @@ test("deleting a chat removes its run, search rows, events and folder, and leave
   expect(await fakes.box.fs("/workspace").exists(a.dir)).toBe(false);
   expect(count("SELECT COUNT(*) AS n FROM chat_fts WHERE session_id = ?", a.s.id)).toBe(0);
   expect(count("SELECT COUNT(*) AS n FROM events WHERE session_id = ?", a.s.id)).toBe(0);
+  expect(count("SELECT COUNT(*) AS n FROM secret_uses WHERE session_id = ?", a.s.id)).toBe(0);
   expect(getSession(b.s.id)).not.toBeNull();
   expect(await fakes.box.fs("/workspace").exists(`${b.dir}/notes.txt`)).toBe(true);
   expect(count("SELECT COUNT(*) AS n FROM chat_fts WHERE session_id = ?", b.s.id)).toBe(1);

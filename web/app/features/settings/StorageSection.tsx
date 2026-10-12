@@ -39,7 +39,7 @@ export function StorageSection() {
   return (
     <FormSection
       title="Storage"
-      description="Deleting a chat or project frees space inside the databases. Reclaiming rewrites them so the disk space comes back. It waits until no chat is running or waiting for an answer."
+      description="Rewrites the databases so the space freed by deleted chats and projects returns to the disk. Not available while a chat is running."
       error={error || loadError || undefined}
     >
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">

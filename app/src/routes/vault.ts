@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { z } from "zod";
 import { deleteVaultSecret, setVaultSecret } from "../vault/vault.ts";
-import { assertUserKey, forgetSecretSettings, listVaultInfo, secretUsage, setShellEnabled } from "../secrets/vaultSecrets.ts";
+import { assertUserKey, forgetSecret, listVaultInfo, secretUsage, setShellEnabled } from "../secrets/vaultSecrets.ts";
 import { jsonBody, badRequest } from "./validate.ts";
 
 const setSecretSchema = z.object({ key: z.string().optional(), value: z.string().optional() });
@@ -31,7 +31,7 @@ export const vaultRoutes = new Hono()
   .delete("/vault/:key", async (c) => {
     const key = c.req.param("key");
     if (!(await deleteVaultSecret(key))) return c.notFound();
-    forgetSecretSettings(key);
+    forgetSecret(key);
     return c.json({ ok: true });
   })
   .get("/vault/:key/usage", (c) => c.json({ usage: secretUsage(c.req.param("key")) }));

@@ -187,4 +187,4 @@ docker compose up -d
 
 The vault password must match the one used when the backup was made. When it is generated, it travels inside `data/.secrets.json`. When it is set in `.env`, keep that value with the backup.
 
-Archiving a chat keeps its run record, so `runs.db` grows until a chat or project is deleted. Deleting removes the rows from `runs.db`, `cortex.db` and the search index, and the chat's folder from the workspace. The files shrink when you run Settings → Agent → Storage → Reclaim space, which runs `VACUUM` on both databases and waits until no chat is running or waiting for an answer.
+Archiving a chat keeps its run record, so `runs.db` grows until a chat or project is deleted. Deleting removes the rows from `runs.db`, `cortex.db` and the search index, and the chat's folder from the workspace. The files shrink when you run Settings → Agent → Storage → Reclaim space, which runs `VACUUM` on both databases. It is refused while a chat is running.

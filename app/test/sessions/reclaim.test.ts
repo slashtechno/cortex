@@ -19,14 +19,19 @@ test("rewrites the run store and reports both sizes", async () => {
   expect(after.cortexBytes).toBeLessThanOrEqual(before.cortexBytes);
 });
 
-test("a running chat, or one waiting for an answer, refuses it", async () => {
-  for (const status of ["RUNNING", "WAITING_FOR_CONFIRMATION"] as const) {
-    const s = makeSession({});
-    setStatus(s.id, status);
-    const err = await reclaimSpace().catch((e) => e);
-    expect(err).toBeInstanceOf(ChatError);
-    expect(err.status).toBe(409);
-    setStatus(s.id, "FINISHED");
-  }
+test("a running chat refuses it", async () => {
+  const s = makeSession({});
+  setStatus(s.id, "RUNNING");
+  const err = await reclaimSpace().catch((e) => e);
+  expect(err).toBeInstanceOf(ChatError);
+  expect(err.status).toBe(409);
   expect(fakes.runtime.reclaimed).toBe(0);
+  setStatus(s.id, "FINISHED");
+});
+
+test("a chat waiting for an answer does not", async () => {
+  const s = makeSession({});
+  setStatus(s.id, "WAITING_FOR_CONFIRMATION");
+  await reclaimSpace();
+  expect(fakes.runtime.reclaimed).toBe(1);
 });

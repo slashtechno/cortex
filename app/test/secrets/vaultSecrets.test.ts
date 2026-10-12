@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { makeSession } from "../helpers/fixtures.ts";
 
 const { setVaultSecret } = await import("../../src/vault/vault.ts");
-const { vaultSecrets, setShellEnabled, listVaultInfo, secretUsage, assertUserKey } = await import("../../src/secrets/vaultSecrets.ts");
+const { vaultSecrets, setShellEnabled, listVaultInfo, secretUsage, assertUserKey, forgetSecret } = await import("../../src/secrets/vaultSecrets.ts");
 const { SecretError } = await import("../../src/secrets/types.ts");
 
 test("a vault entry is not available to commands until its switch is on", async () => {
@@ -39,4 +39,13 @@ test("each use is recorded and shows in the key's list", async () => {
 test("internal vault keys cannot be created or asked for", async () => {
   expect(() => assertUserKey("mcp_oauth_state:github")).toThrow();
   expect(await vaultSecrets.resolveShell(["mcp_oauth_state:github"]).catch((e) => e)).toBeInstanceOf(SecretError);
+});
+
+test("a secret's uses go when the secret is deleted", () => {
+  forgetSecret("TEST_TOKEN_D");
+  const s = makeSession({});
+  vaultSecrets.recordUse({ name: "TEST_TOKEN_D", sessionId: s.id, tool: "bash", callId: "c1" });
+  expect(secretUsage("TEST_TOKEN_D")).toHaveLength(1);
+  forgetSecret("TEST_TOKEN_D");
+  expect(secretUsage("TEST_TOKEN_D")).toHaveLength(0);
 });
