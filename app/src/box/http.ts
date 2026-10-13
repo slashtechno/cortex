@@ -39,8 +39,8 @@ export class HttpBox implements Box {
   }
 
   // Streams a file body to or from `/fs/file`. A failure comes back as the same wire error the JSON calls use.
-  private async streamCall(method: "PUT" | "GET", cwd: string, path: string, init: { body?: ReadableStream<Uint8Array>; maxBytes?: number; signal?: AbortSignal }): Promise<Response> {
-    const query = new URLSearchParams({ cwd, path, ...(init.maxBytes ? { max: String(init.maxBytes) } : {}) });
+  private async streamCall(method: "PUT" | "GET", cwd: string, path: string, init: { body?: ReadableStream<Uint8Array>; signal?: AbortSignal }): Promise<Response> {
+    const query = new URLSearchParams({ cwd, path });
     let res: Response;
     try {
       res = await fetch(`${this.o.url}/fs/file?${query}`, {
@@ -101,7 +101,7 @@ export class HttpBox implements Box {
       readTextLines: (p, o) => call("readTextLines", p, o ?? null),
       readBinaryFile: (p) => call("readBinaryFile", p),
       writeFile: (p, c) => call("writeFile", p, c),
-      writeStream: async (p, body, o) => ((await (await this.streamCall("PUT", cwd, p, { body, maxBytes: o.maxBytes, signal })).json()) as { value: { size: number } }).value,
+      writeStream: async (p, body) => ((await (await this.streamCall("PUT", cwd, p, { body, signal })).json()) as { value: { size: number } }).value,
       readStream: async (p) => {
         const res = await this.streamCall("GET", cwd, p, { signal });
         return { body: res.body!, size: Number(res.headers.get("Content-Length")) };

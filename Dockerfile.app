@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 # app: vault, run store, model calls, MCP client, scheduler, API. Never runs agent-directed shell or touches the workspace.
-FROM oven/bun:1 AS base
+FROM oven/bun:1.4.3 AS base
 WORKDIR /repo
 
 COPY package.json bun.lock* ./

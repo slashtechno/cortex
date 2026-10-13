@@ -81,4 +81,4 @@ export interface RealBrowserStatus {
   reachable: boolean;
   browser?: string;
 }
-export * from "./limits.ts";
+export * from "./bytes.ts";

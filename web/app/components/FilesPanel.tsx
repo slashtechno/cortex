@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ChevronLeft, Download, File as FileIcon, Folder, Trash2, Upload } from "lucide-react";
-import { formatBytes, MAX_UPLOAD_BYTES, type FileEntry, type FileScope } from "@cortex/shared";
+import { formatBytes, type FileEntry, type FileScope } from "@cortex/shared";
 import { api, buildUrl, errorMessage, extractError } from "../lib/api.ts";
 import { uploadFiles } from "../lib/upload.ts";
 import { Button } from "./ui/button.tsx";
@@ -117,12 +117,7 @@ export function FilesBrowser({ owner, scope, refreshKey, uploadFolder }: { owner
                 <span className="truncate">{e.name}</span>
               </button>
               {e.kind === "file" && <span className="hidden shrink-0 text-xs text-muted-foreground sm:inline">{formatBytes(e.size)}</span>}
-              {e.kind === "file" && e.size > MAX_UPLOAD_BYTES && (
-                <span title={`Larger than ${formatBytes(MAX_UPLOAD_BYTES)}, so it cannot be downloaded here`} aria-label={`${e.name} is too large to download`} className="rounded p-1 text-muted-foreground/40">
-                  <Download className="size-3.5" />
-                </span>
-              )}
-              {e.kind === "file" && e.size <= MAX_UPLOAD_BYTES && (
+              {e.kind === "file" && (
                 <a href={filesUrl(owner, scope, e.path, true, true)} aria-label={`Download ${e.name}`} className="focus-ring rounded p-1 text-muted-foreground hover:text-foreground">
                   <Download className="size-3.5" />
                 </a>

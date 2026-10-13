@@ -3,7 +3,7 @@
 import { posix } from "node:path";
 import * as contentDisposition from "content-disposition";
 import { Hono } from "hono";
-import { formatBytes, MAX_UPLOAD_BYTES, type FileEntry, type FileScope } from "@cortex/shared";
+import type { FileEntry, FileScope } from "@cortex/shared";
 import { BoxError } from "../box/port.ts";
 import { getSession } from "../db/sessions.ts";
 import { getProject } from "../projects/projects.ts";
@@ -90,10 +90,6 @@ function fileHandlers(app: Hono, prefix: string, owner: (c: any) => { sessionId?
       if (!r || r.path === ".") return c.notFound();
       try {
         const { body, size } = await getBox().fs(r.base).readStream(r.path);
-        if (size > MAX_UPLOAD_BYTES) {
-          await body.cancel();
-          return c.json({ error: `"${posix.basename(r.path)}" is larger than ${formatBytes(MAX_UPLOAD_BYTES)} and cannot be downloaded here` }, 413);
-        }
         const name = posix.basename(r.path);
         const type = CONTENT_TYPES[posix.extname(name).toLowerCase()] ?? "application/octet-stream";
         const inline = type.startsWith("image/") || c.req.query("download") !== "1";
@@ -113,18 +109,16 @@ function fileHandlers(app: Hono, prefix: string, owner: (c: any) => { sessionId?
       const rawName = c.req.query("name");
       const body = c.req.raw.body;
       if (!rawName || !body) return c.json({ error: "name and a file body required" }, 400);
-      const tooLarge = () => c.json({ error: `"${rawName}" is larger than ${formatBytes(MAX_UPLOAD_BYTES)}` }, 413);
-      if (Number(c.req.header("Content-Length")) > MAX_UPLOAD_BYTES) return tooLarge();
       const fs = getBox().fs(r.base);
       try {
         await fs.createDir(folder, { recursive: true });
         const name = safeName(rawName);
         let path = posix.join(folder, name);
         for (let n = 2; await fs.exists(path); n++) path = posix.join(folder, `${posix.parse(name).name}-${n}${posix.parse(name).ext}`);
-        await fs.writeStream(path, body, { maxBytes: MAX_UPLOAD_BYTES });
+        await fs.writeStream(path, body);
         return c.json({ file: { name: posix.basename(path), path } });
       } catch (err) {
-        if (err instanceof BoxError && err.code === "too_large") return tooLarge();
+        if (err instanceof BoxError && err.code === "no_space") return c.json({ error: "The box is out of disk space" }, 507);
         return c.json({ error: errorMessage(err) }, 502);
       }
     })

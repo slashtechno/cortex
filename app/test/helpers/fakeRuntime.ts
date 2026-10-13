@@ -138,9 +138,8 @@ export function makeMemoryBox(): Box & { files: Map<string, Uint8Array | "dir">;
         dirs(path.split("/").slice(0, -1).join("/"));
         files.set(path, typeof c === "string" ? new TextEncoder().encode(c) : c);
       },
-      async writeStream(p: string, body: ReadableStream<Uint8Array>, o: { maxBytes: number }) {
+      async writeStream(p: string, body: ReadableStream<Uint8Array>) {
         const bytes = new Uint8Array(await new Response(body).arrayBuffer());
-        if (bytes.length > o.maxBytes) throw new BoxError("too_large", "file is too large");
         const path = norm(cwd, p);
         dirs(path.split("/").slice(0, -1).join("/"));
         files.set(path, bytes);

@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 # box: the one container where the agent's files live and its commands run. It holds the workspace volume and
 # EXEC_TOKEN, nothing else. `app` reaches it over HTTP; there is no Docker socket anywhere.
-FROM oven/bun:1
+FROM oven/bun:1.4.3
 WORKDIR /repo
 
 # git and gh for repositories, poppler-utils for pdftotext, curl and wget for fetching, openssh-client for ssh remotes,

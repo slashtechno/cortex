@@ -6,7 +6,7 @@ import { api, errorMessage } from "../lib/api.ts";
 import { cn } from "../lib/cn.ts";
 import { isPlainEnter } from "../lib/keys.ts";
 import { useAutosizeTextarea } from "../lib/useAutosizeTextarea.ts";
-import { assertUploadable, uploadFiles } from "../lib/upload.ts";
+import { uploadFiles } from "../lib/upload.ts";
 import { useFileDrop } from "../lib/useFileDrop.ts";
 import { Button } from "./ui/button.tsx";
 import { Textarea } from "./ui/textarea.tsx";
@@ -63,7 +63,6 @@ export function Composer({
     if (picked.length === 0) return;
     setUploading((n) => n + 1);
     try {
-      assertUploadable(picked);
       const id = await ensureSession();
       const saved = await uploadFiles({ base: "sessions", id }, "chat", picked);
       setFiles((current) => [...current, ...saved]);

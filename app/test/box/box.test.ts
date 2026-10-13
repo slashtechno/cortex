@@ -56,22 +56,14 @@ const bodyOf = (chunks: Uint8Array[]) =>
   });
 
 describe("box file streams", () => {
-  it("streams a file larger than the old 25MB cap in and back out unchanged", async () => {
+  it("streams a file in and back out unchanged", async () => {
     const fs = box.fs(dir);
     const chunk = new Uint8Array(1024 * 1024).fill(7);
-    const out = await fs.writeStream("big/blob.bin", bodyOf(Array.from({ length: 30 }, () => chunk)), { maxBytes: 100 * 1024 * 1024 });
+    const out = await fs.writeStream("big/blob.bin", bodyOf(Array.from({ length: 30 }, () => chunk)));
     expect(out.size).toBe(30 * 1024 * 1024);
     const back = await fs.readStream("big/blob.bin");
     expect(back.size).toBe(30 * 1024 * 1024);
     expect((await new Response(back.body).arrayBuffer()).byteLength).toBe(30 * 1024 * 1024);
-  });
-
-  it("refuses a body past maxBytes and leaves neither the file nor a partial one", async () => {
-    const fs = box.fs(dir);
-    const err = await fs.writeStream("cap/x.bin", bodyOf([new Uint8Array(600), new Uint8Array(600)]), { maxBytes: 1000 }).catch((e) => e);
-    expect(err).toBeInstanceOf(BoxError);
-    expect((err as InstanceType<typeof BoxError>).code).toBe("too_large");
-    expect(readdirSync(join(dir, "cap"))).toEqual([]);
   });
 
   it("an upload cut off mid-body leaves nothing, and keeps the file it would have replaced", async () => {
@@ -84,7 +76,7 @@ describe("box file streams", () => {
         setTimeout(() => abort.abort(), 50);
       },
     });
-    expect(await fs.writeStream("keep/x.txt", stalled, { maxBytes: 1000 }).catch((e) => e)).toBeInstanceOf(BoxError);
+    expect(await fs.writeStream("keep/x.txt", stalled).catch((e) => e)).toBeInstanceOf(BoxError);
     await Bun.sleep(600);
     expect(readFileSync(join(dir, "keep/x.txt"), "utf-8")).toBe("old");
     expect(readdirSync(join(dir, "keep"))).toEqual(["x.txt"]);
@@ -102,7 +94,7 @@ describe("box file streams", () => {
         c.error(new Error("client went away"));
       },
     });
-    await fs.writeStream("keep2/x.txt", broken, { maxBytes: 1000 }).catch((e) => e);
+    await fs.writeStream("keep2/x.txt", broken).catch((e) => e);
     await Bun.sleep(300);
     expect(readFileSync(join(dir, "keep2/x.txt"), "utf-8")).toBe("old");
     expect(readdirSync(join(dir, "keep2"))).toEqual(["x.txt"]);

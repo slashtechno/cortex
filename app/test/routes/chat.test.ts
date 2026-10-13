@@ -1,6 +1,6 @@
 // The chat routes against an in-memory runtime and box: sessions, messages, the view stream, projects and files.
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { applyPatch, MAX_UPLOAD_BYTES, type ChatView } from "@cortex/shared";
+import { applyPatch, type ChatView } from "@cortex/shared";
 import { startAuthedServer } from "../helpers/routeServer.ts";
 import type { FakeRuntime } from "../helpers/fakeRuntime.ts";
 import { setStatus } from "../helpers/fixtures.ts";
@@ -137,15 +137,6 @@ test("files: upload to the chat folder, list, read, delete; no way out of the fo
 
   expect((await ctx.api(`/sessions/${chat.id}/files/content?scope=chat&path=../../etc/passwd`)).status).toBe(404);
 
-  const huge = new Uint8Array(1);
-  Object.defineProperty(huge, "length", { value: MAX_UPLOAD_BYTES + 1 });
-  const { getBox } = await import("../../src/runtime/index.ts");
-  const { chatDir } = await import("../../src/workspace/layout.ts");
-  const real = getBox().fs(chatDir(chat.id));
-  await real.writeFile("uploads/huge.bin", huge);
-  const refused = await ctx.api(`/sessions/${chat.id}/files/content?scope=chat&path=uploads/huge.bin`);
-  expect(refused.status).toBe(413);
-  await real.remove("uploads/huge.bin");
   expect((await ctx.api(`/sessions/${chat.id}/files?scope=project`)).status).toBe(404);
 
   expect((await ctx.api(`/sessions/${chat.id}/files?scope=chat&path=uploads/note.txt`, { method: "DELETE" })).status).toBe(200);

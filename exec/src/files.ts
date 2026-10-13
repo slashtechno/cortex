@@ -5,12 +5,11 @@ import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { NodeExecutionEnv } from "@earendil-works/pi-durable/env/node";
 
 type Failure = { code: string; message: string };
-const STATUS: Record<string, number> = { not_found: 404, too_large: 413, invalid: 400, permission_denied: 403 };
+const STATUS: Record<string, number> = { not_found: 404, no_space: 507, invalid: 400, permission_denied: 403 };
 
 // An error can answer before the client has sent the whole body; closing keeps that connection from being reused mid-body.
 const fail = (f: Failure) => Response.json({ ok: false, error: f }, { status: STATUS[f.code] ?? 500, headers: { Connection: "close" } });
 
-class TooLarge extends Error {}
 class Stalled extends Error {}
 
 // A body that stops arriving for this long is dropped, so a connection that died silently cannot hold a temp file open.
@@ -22,8 +21,8 @@ export function setUploadIdleMs(ms: number): void {
 function failureOf(e: unknown): Failure {
   const code = (e as { code?: string }).code;
   const message = e instanceof Error ? e.message : String(e);
-  if (e instanceof TooLarge) return { code: "too_large", message: "file is too large" };
   if (e instanceof Stalled) return { code: "timeout", message: "upload stalled" };
+  if (code === "ENOSPC") return { code: "no_space", message: "the box is out of disk space" };
   if (code === "ENOENT") return { code: "not_found", message };
   if (code === "EACCES" || code === "EPERM") return { code: "permission_denied", message };
   if (code === "EISDIR") return { code: "is_directory", message };
@@ -40,9 +39,9 @@ async function resolvePath(url: URL): Promise<string | Failure> {
   return r.ok ? (r.value as string) : { code: "invalid", message: r.error.message };
 }
 
-// Writes the body to `temp`, stopping past `max` bytes, when no chunk arrives for `idleMs`, or when the caller goes away.
+// Writes the body to `temp`, when no chunk arrives for `idleMs`, or when the caller goes away.
 // Bun's Node write streams do not apply backpressure, so a flushed Bun file writer keeps memory flat.
-async function receive(body: ReadableStream<Uint8Array>, temp: string, max: number, signal: AbortSignal): Promise<number> {
+async function receive(body: ReadableStream<Uint8Array>, temp: string, signal: AbortSignal): Promise<number> {
   const reader = body.getReader();
   const writer = Bun.file(temp).writer();
   let stop: Error | undefined;
@@ -60,7 +59,6 @@ async function receive(body: ReadableStream<Uint8Array>, temp: string, max: numb
       if (stop) throw stop;
       if (done) break;
       size += value.length;
-      if (size > max) throw new TooLarge();
       writer.write(value);
       await writer.flush();
     }
@@ -80,12 +78,11 @@ export async function putFile(req: Request): Promise<Response> {
   const url = new URL(req.url);
   const target = await resolvePath(url);
   if (typeof target !== "string") return fail(target);
-  const max = Number(url.searchParams.get("max"));
-  if (!Number.isFinite(max) || max <= 0 || !req.body) return fail({ code: "invalid", message: "max and a body required" });
+  if (!req.body) return fail({ code: "invalid", message: "a body is required" });
   const temp = join(dirname(target), `.${basename(target)}.${crypto.randomUUID()}.part`);
   try {
     await mkdir(dirname(target), { recursive: true });
-    const size = await receive(req.body, temp, max, req.signal);
+    const size = await receive(req.body, temp, req.signal);
     await rename(temp, target);
     return Response.json({ ok: true, value: { size } });
   } catch (e) {

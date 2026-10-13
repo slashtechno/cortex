@@ -7,7 +7,7 @@ const { putFile, setUploadIdleMs } = await import("../src/files.ts");
 
 const dir = mkdtempSync(join(tmpdir(), "files-"));
 const put = (body: ReadableStream<Uint8Array>) =>
-  putFile(new Request(`http://box/fs/file?${new URLSearchParams({ cwd: dir, path: "up/x.bin", max: "1000" })}`, { method: "PUT", body, duplex: "half" } as RequestInit));
+  putFile(new Request(`http://box/fs/file?${new URLSearchParams({ cwd: dir, path: "up/x.bin" })}`, { method: "PUT", body, duplex: "half" } as RequestInit));
 
 test("an upload that stops sending is dropped and leaves no temp file", async () => {
   setUploadIdleMs(100);

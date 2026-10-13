@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 # web: static SPA build served by Caddy, which also proxies /api/* to `app` so the browser sees one origin.
-FROM oven/bun:1 AS deps
+FROM oven/bun:1.4.3 AS deps
 WORKDIR /repo
 
 COPY package.json bun.lock* ./
