@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ChevronLeft, Download, File as FileIcon, Folder, Trash2, Upload } from "lucide-react";
-import { formatBytes, type FileEntry, type FileScope } from "@cortex/shared";
+import { formatBytes, MAX_UPLOAD_BYTES, type FileEntry, type FileScope } from "@cortex/shared";
 import { api, buildUrl, errorMessage, extractError } from "../lib/api.ts";
 import { uploadFiles } from "../lib/upload.ts";
 import { Button } from "./ui/button.tsx";
@@ -14,6 +14,7 @@ type Owner = { base: "sessions" | "projects"; id: string };
 const TEXT_EXT = /\.(txt|md|json|csv|log|py|ts|tsx|js|jsx|html|css|sh|yaml|yml|toml|xml)$/i;
 const IMAGE_EXT = /\.(png|jpe?g|gif|webp)$/i;
 const PREVIEW_LIMIT = 200_000;
+const PREVIEW_FETCH_MAX = 5_000_000;
 
 const filesUrl = (o: Owner, scope: FileScope, path: string, content = false, download = false) =>
   buildUrl([o.base, o.id, "files", ...(content ? ["content"] : [])], { query: { scope, path: path || undefined, download: download ? "1" : undefined } });
@@ -56,9 +57,10 @@ export function FilesBrowser({ owner, scope, refreshKey, uploadFolder }: { owner
       return;
     }
     if (IMAGE_EXT.test(entry.name)) return setPreview({ entry });
-    if (!TEXT_EXT.test(entry.name)) return setPreview({ entry });
+    if (!TEXT_EXT.test(entry.name) || entry.size > PREVIEW_FETCH_MAX) return setPreview({ entry });
     try {
       const res = await fetch(filesUrl(owner, scope, entry.path, true), { credentials: "include" });
+      if (!res.ok) throw new Error(await extractError(res, "could not read the file"));
       const text = await res.text();
       setPreview({ entry, text: text.length > PREVIEW_LIMIT ? `${text.slice(0, PREVIEW_LIMIT)}\n[…]` : text });
     } catch (err) {
@@ -115,7 +117,12 @@ export function FilesBrowser({ owner, scope, refreshKey, uploadFolder }: { owner
                 <span className="truncate">{e.name}</span>
               </button>
               {e.kind === "file" && <span className="hidden shrink-0 text-xs text-muted-foreground sm:inline">{formatBytes(e.size)}</span>}
-              {e.kind === "file" && (
+              {e.kind === "file" && e.size > MAX_UPLOAD_BYTES && (
+                <span title={`Larger than ${formatBytes(MAX_UPLOAD_BYTES)}, so it cannot be downloaded here`} aria-label={`${e.name} is too large to download`} className="rounded p-1 text-muted-foreground/40">
+                  <Download className="size-3.5" />
+                </span>
+              )}
+              {e.kind === "file" && e.size <= MAX_UPLOAD_BYTES && (
                 <a href={filesUrl(owner, scope, e.path, true, true)} aria-label={`Download ${e.name}`} className="focus-ring rounded p-1 text-muted-foreground hover:text-foreground">
                   <Download className="size-3.5" />
                 </a>
