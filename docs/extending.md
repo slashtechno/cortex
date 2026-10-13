@@ -26,7 +26,7 @@ Run `echo '{"daysAhead": 7}' | bun /workspace/skills/ics_calendar/run.ts` with b
 Call bash with `secrets: ["CALENDAR_ICS_URL"]` when that secret is set.
 ```
 
-A script is an ordinary program (Bun, Python through `uv`, shell). It reads input from stdin or arguments and secrets from environment variables, and prints its result. The built-in skills in `app/builtin-skills/` (`deliver_email_to_self`, `ics_calendar`) are the worked examples; they are copied into `/workspace/skills/` on first boot and are yours to change afterwards.
+A script is an ordinary program (Bun, Python through `uv`, shell). It reads input from stdin or arguments and secrets from environment variables, and prints its result. The built-in skills in `app/builtin-skills/` (`deliver_email_to_self`, `ics_calendar`, `symbolic_math`) are the worked examples; they are copied into `/workspace/skills/` on boot when their folder is missing, and are yours to change afterwards.
 
 ### Secrets
 

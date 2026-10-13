@@ -19,6 +19,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 RUN curl -LsSf https://astral.sh/uv/install.sh | sh && \
     mv /root/.local/bin/uv /root/.local/bin/uvx /usr/local/bin/
 
+# A Python with sympy at /opt/py/bin/python for the symbolic_math skill; not on PATH, so uv and python3 behave as usual.
+RUN UV_PYTHON_INSTALL_DIR=/opt/uv-python uv venv /opt/py && uv pip install --python /opt/py/bin/python "sympy==1.14.0" \
+ && /opt/py/bin/python -c "import sympy"
+
 # The tools the agent is told about (/etc/box-tools). The build fails if one is missing, so the list cannot drift from the image.
 RUN tools="git gh uv uvx bun curl wget ssh rg fd jq sqlite3 tree zip unzip rsync pdftotext make gcc" \
  && for t in $tools; do command -v "$t" >/dev/null || { echo "box tool missing: $t" >&2; exit 1; }; done \

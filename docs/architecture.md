@@ -216,7 +216,7 @@ A chat's `folder` (short id, or `job-<id>` for a scheduled job's runs) never cha
 ## Titles, memory, skills
 
 - **Titles.** The first line of the first message is the title at once. The model replaces it by calling `set_title` once on its first turn; a title the user typed is never replaced.
-- **Memory** is short notes in the `memory` table (`project_id` NULL means user-wide; a project's notes are deleted with it). Every chat's system prompt lists the user-wide notes and its own project's, each under 300 characters, set by the gated `remember` and `forget` tools and by Settings → Memory. **Skills** are `/workspace/skills/<name>/SKILL.md` plus scripts; there is no approval to author them. The built-in skills (`app/builtin-skills/`) are copied into the workspace on first boot.
+- **Memory** is short notes in the `memory` table (`project_id` NULL means user-wide; a project's notes are deleted with it). Every chat's system prompt lists the user-wide notes and its own project's, each under 300 characters, set by the gated `remember` and `forget` tools and by Settings → Memory. **Skills** are `/workspace/skills/<name>/SKILL.md` plus scripts; there is no approval to author them. The built-in skills (`app/builtin-skills/`) are copied into the workspace on boot when their folder is missing.
 
 ## Tools
 

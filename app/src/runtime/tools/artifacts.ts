@@ -4,20 +4,37 @@ import { z } from "zod";
 import type { ToolSpec } from "../toolSpec.ts";
 
 const kinds = z.enum(["mermaid", "html", "svg", "markdown"]);
-const artifactSchema = z.object({
-  kind: kinds.describe("mermaid for diagrams; html, svg or markdown for previews"),
-  content: z.string().min(1).describe("The source of the diagram or preview"),
-  title: z.string().optional().describe("Shown above it"),
-});
+const artifactSchema = z
+  .object({
+    kind: kinds.describe("mermaid for diagrams; html, svg or markdown for previews"),
+    content: z.string().min(1).optional().describe("The source of the diagram or preview"),
+    path: z.string().min(1).optional().describe("A file in the chat folder holding the source, for anything long"),
+    title: z.string().optional().describe("Shown above it"),
+  })
+  .refine((a) => (a.content !== undefined) !== (a.path !== undefined), { message: "Provide exactly one of content (the source) or path (a file holding it)." });
+
+const MAX_ARTIFACT_BYTES = 1_000_000;
 
 export const renderArtifactTool: ToolSpec<typeof artifactSchema> = {
   name: "render_artifact",
   description:
-    "Show a diagram or an HTML, SVG or markdown preview inline in the chat. Use it for every mermaid diagram; a ```mermaid code block in a reply is not drawn. It is not saved as a file; to keep something, write it to a file. " +
-    "To show an existing image file use render_image.",
+    "Show a diagram or an HTML, SVG or markdown preview inline in the chat. Use it for every mermaid diagram; a ```mermaid code block in a reply is not drawn. " +
+    "Pass the source as `content`, or write it to a file and pass `path`: the file is read when you call this, and later edits to it do not change what is shown. " +
+    "Markdown typesets math written as $$..$$ (inline or on its own lines), \\(..\\) or \\[..\\]; a single $ is plain text.",
   schema: artifactSchema,
   replay: "safe",
-  run: async (a) => ({ text: `Rendered ${a.kind}.`, details: { artifact: { artifact: a.kind, content: a.content, title: a.title } } }),
+  run: async (a, ctx) => {
+    if (a.path !== undefined) {
+      const size = (await ctx.box.fs(ctx.cwd).fileInfo(a.path)).size;
+      if (size > MAX_ARTIFACT_BYTES) throw new Error(`"${a.path}" is ${(size / 1_000_000).toFixed(1)}MB, over the 1MB limit.`);
+    }
+    const content = a.content ?? (await ctx.box.fs(ctx.cwd).readTextFile(a.path!));
+    // A path or a stand-in word in `content` would otherwise render as text and report success.
+    if ((a.kind === "html" || a.kind === "svg") && !content.includes("<"))
+      return { isError: true, text: `That ${a.kind} has no markup: "${content.slice(0, 80)}". Pass the markup as content, or write it to a file and pass path.` };
+    if (content.length > MAX_ARTIFACT_BYTES) throw new Error(`The source is ${(content.length / 1_000_000).toFixed(1)}M characters, over the 1M limit.`);
+    return { text: `Rendered ${a.kind}.`, details: { artifact: { artifact: a.kind, content, title: a.title } } };
+  },
 };
 
 const imageSchema = z

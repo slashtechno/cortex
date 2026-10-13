@@ -170,6 +170,11 @@ export function makeMemoryBox(): Box & { files: Map<string, Uint8Array | "dir">;
             mtimeMs: 0,
           }));
       },
+      async fileInfo(p: string) {
+        const f = files.get(norm(cwd, p));
+        if (!f || f === "dir") throw new BoxError("not_found", "not found");
+        return { size: f.length };
+      },
       async remove(p: string) {
         const base = norm(cwd, p);
         for (const k of [...files.keys()]) if (k === base || k.startsWith(`${base}/`)) files.delete(k);
