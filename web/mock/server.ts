@@ -586,16 +586,11 @@ for (const [prefix, kind] of [
     return { ok: true };
   });
   route("POST", `${prefix}/:id/files`, async (c) => {
-    const form = await c.req.formData();
     const folder = c.url.searchParams.get("path") || ((c.url.searchParams.get("scope") ?? "chat") === "chat" ? "uploads" : "");
-    const saved: { name: string; path: string }[] = [];
-    for (const f of form.getAll("files[]")) {
-      if (!(f instanceof File)) continue;
-      const path = folder ? `${folder}/${f.name}` : f.name;
-      files.set(`${owner(c)}/${path}`, await f.text());
-      saved.push({ name: f.name, path });
-    }
-    return { files: saved };
+    const name = c.url.searchParams.get("name") ?? "file";
+    const path = folder ? `${folder}/${name}` : name;
+    files.set(`${owner(c)}/${path}`, await c.req.text());
+    return { file: { name, path } };
   });
   route("DELETE", `${prefix}/:id/files`, (c) => {
     const target = `${owner(c)}/${c.url.searchParams.get("path")}`;

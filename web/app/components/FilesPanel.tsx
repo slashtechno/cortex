@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ChevronLeft, Download, File as FileIcon, Folder, Trash2, Upload } from "lucide-react";
-import type { FileEntry, FileScope } from "@cortex/shared";
+import { formatBytes, type FileEntry, type FileScope } from "@cortex/shared";
 import { api, buildUrl, errorMessage, extractError } from "../lib/api.ts";
+import { uploadFiles } from "../lib/upload.ts";
 import { Button } from "./ui/button.tsx";
 import { ConfirmDialog } from "./ConfirmDialog.tsx";
 import { EmptyState } from "./EmptyState.tsx";
@@ -16,10 +17,6 @@ const PREVIEW_LIMIT = 200_000;
 
 const filesUrl = (o: Owner, scope: FileScope, path: string, content = false, download = false) =>
   buildUrl([o.base, o.id, "files", ...(content ? ["content"] : [])], { query: { scope, path: path || undefined, download: download ? "1" : undefined } });
-
-function formatSize(bytes: number): string {
-  return bytes < 1024 ? `${bytes} B` : bytes < 1024 ** 2 ? `${(bytes / 1024).toFixed(1)} KB` : `${(bytes / 1024 ** 2).toFixed(1)} MB`;
-}
 
 /** One folder tree in the box: browse, preview, upload and delete. */
 export function FilesBrowser({ owner, scope, refreshKey, uploadFolder }: { owner: Owner; scope: FileScope; refreshKey?: unknown; uploadFolder?: string }) {
@@ -71,11 +68,11 @@ export function FilesBrowser({ owner, scope, refreshKey, uploadFolder }: { owner
 
   async function upload(picked: File[]) {
     if (!picked.length) return;
-    const form = new FormData();
-    for (const f of picked) form.append("files[]", f);
-    const target = path || uploadFolder;
-    const res = await api[owner.base][":id"].files.$post({ param: { id: owner.id }, query: { scope, path: target }, form });
-    if (!res.ok) toast.error(await extractError(res, "Upload failed"));
+    try {
+      await uploadFiles(owner, scope, picked, path || uploadFolder);
+    } catch (err) {
+      toast.error(errorMessage(err));
+    }
     await load();
   }
 
@@ -117,7 +114,7 @@ export function FilesBrowser({ owner, scope, refreshKey, uploadFolder }: { owner
                 {e.kind === "directory" ? <Folder className="size-4 shrink-0 text-muted-foreground" /> : <FileIcon className="size-4 shrink-0 text-muted-foreground" />}
                 <span className="truncate">{e.name}</span>
               </button>
-              {e.kind === "file" && <span className="hidden shrink-0 text-xs text-muted-foreground sm:inline">{formatSize(e.size)}</span>}
+              {e.kind === "file" && <span className="hidden shrink-0 text-xs text-muted-foreground sm:inline">{formatBytes(e.size)}</span>}
               {e.kind === "file" && (
                 <a href={filesUrl(owner, scope, e.path, true, true)} aria-label={`Download ${e.name}`} className="focus-ring rounded p-1 text-muted-foreground hover:text-foreground">
                   <Download className="size-3.5" />

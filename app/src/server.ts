@@ -1,4 +1,5 @@
 import { websocket } from "hono/bun";
+import { MAX_UPLOAD_BYTES } from "@cortex/shared";
 import app from "./index.ts";
 import { loadConfig } from "./config/load.ts";
 
@@ -20,6 +21,8 @@ const hostname = process.env.HOST ?? cfg.web?.host ?? "0.0.0.0";
 // websocket: hono/bun's handler for routes/browserWs.ts's upgradeWebSocket
 // route (real-browser mode's live-view proxy) — Bun.serve needs this passed
 // explicitly, separate from the fetch handler, to actually perform upgrades.
-Bun.serve({ port, hostname, fetch: app.fetch, websocket, idleTimeout: 0 });
+//
+// maxRequestBodySize: Bun's 128MB default would refuse uploads before the route sees them.
+Bun.serve({ port, hostname, fetch: app.fetch, websocket, idleTimeout: 0, maxRequestBodySize: MAX_UPLOAD_BYTES + 1_000_000 });
 
 console.log(`app listening on ${hostname}:${port}`);

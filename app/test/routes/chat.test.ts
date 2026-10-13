@@ -1,6 +1,6 @@
 // The chat routes against an in-memory runtime and box: sessions, messages, the view stream, projects and files.
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { applyPatch, type ChatView } from "@cortex/shared";
+import { applyPatch, MAX_UPLOAD_BYTES, type ChatView } from "@cortex/shared";
 import { startAuthedServer } from "../helpers/routeServer.ts";
 import type { FakeRuntime } from "../helpers/fakeRuntime.ts";
 import { setStatus } from "../helpers/fixtures.ts";
@@ -114,12 +114,20 @@ test("projects: create, move a chat in with a note for the model, refuse while r
   expect(await renamed.json()).toMatchObject({ name: "Renamed", slug: project.slug });
 });
 
+const upload = (chatId: string, name: string, body: BodyInit) =>
+  fetch(`${ctx.base}/api/sessions/${chatId}/files?scope=chat&name=${encodeURIComponent(name)}`, { method: "POST", headers: { Cookie: ctx.cookie }, body });
+
+test("uploading a name that exists keeps both files, and a missing name or body is refused", async () => {
+  const chat = await newChat();
+  await upload(chat.id, "a.txt", "one");
+  expect(await (await upload(chat.id, "a.txt", "two")).json()).toEqual({ file: { name: "a-2.txt", path: "uploads/a-2.txt" } });
+  expect((await upload(chat.id, "", "x")).status).toBe(400);
+});
+
 test("files: upload to the chat folder, list, read, delete; no way out of the folder; no project folder without a project", async () => {
   const chat = await newChat();
-  const form = new FormData();
-  form.append("files[]", new File(["hello world"], "note.txt"));
-  const up = await fetch(`${ctx.base}/api/sessions/${chat.id}/files?scope=chat`, { method: "POST", headers: { Cookie: ctx.cookie }, body: form });
-  expect(await up.json()).toEqual({ files: [{ name: "note.txt", path: "uploads/note.txt" }] });
+  const up = await upload(chat.id, "note.txt", "hello world");
+  expect(await up.json()).toEqual({ file: { name: "note.txt", path: "uploads/note.txt" } });
 
   const list = (await (await ctx.api(`/sessions/${chat.id}/files?scope=chat&path=uploads`)).json()) as { name: string }[];
   expect(list.map((f) => f.name)).toEqual(["note.txt"]);
@@ -128,6 +136,16 @@ test("files: upload to the chat folder, list, read, delete; no way out of the fo
   expect(content.headers.get("x-content-type-options")).toBe("nosniff");
 
   expect((await ctx.api(`/sessions/${chat.id}/files/content?scope=chat&path=../../etc/passwd`)).status).toBe(404);
+
+  const huge = new Uint8Array(1);
+  Object.defineProperty(huge, "length", { value: MAX_UPLOAD_BYTES + 1 });
+  const { getBox } = await import("../../src/runtime/index.ts");
+  const { chatDir } = await import("../../src/workspace/layout.ts");
+  const real = getBox().fs(chatDir(chat.id));
+  await real.writeFile("uploads/huge.bin", huge);
+  const refused = await ctx.api(`/sessions/${chat.id}/files/content?scope=chat&path=uploads/huge.bin`);
+  expect(refused.status).toBe(413);
+  await real.remove("uploads/huge.bin");
   expect((await ctx.api(`/sessions/${chat.id}/files?scope=project`)).status).toBe(404);
 
   expect((await ctx.api(`/sessions/${chat.id}/files?scope=chat&path=uploads/note.txt`, { method: "DELETE" })).status).toBe(200);
@@ -136,9 +154,7 @@ test("files: upload to the chat folder, list, read, delete; no way out of the fo
 
 test("an uploaded html file is served as an attachment, never as a page", async () => {
   const chat = await newChat();
-  const form = new FormData();
-  form.append("files[]", new File(["<script>alert(1)</script>"], "x.html"));
-  await fetch(`${ctx.base}/api/sessions/${chat.id}/files?scope=chat`, { method: "POST", headers: { Cookie: ctx.cookie }, body: form });
+  await upload(chat.id, "x.html", "<script>alert(1)</script>");
   const res = await ctx.api(`/sessions/${chat.id}/files/content?scope=chat&path=uploads/x.html`);
   expect(res.headers.get("content-type")).toBe("application/octet-stream");
   expect(res.headers.get("content-disposition")).toContain("attachment");

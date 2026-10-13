@@ -4,6 +4,7 @@ import { upgradeWebSocket } from "hono/bun";
 import type { WSContext } from "hono/ws";
 import { timingSafeEqual } from "node:crypto";
 import { runForeground, runDetached, kill } from "./run.ts";
+import { getFile, putFile } from "./files.ts";
 import { runFsOp, runShell, type ExecRequest } from "./rpc.ts";
 import { listServices, startService, stopService, tailLog } from "./services.ts";
 import { getOrCreateTerminal, attach, detach, closeTerminal, resize, write, hasTerminal } from "./terminal.ts";
@@ -62,6 +63,10 @@ app.post("/fs", async (c) => {
   c.req.raw.signal.addEventListener("abort", () => controller.abort());
   return c.json(await runFsOp(body.op, body.cwd, body.args, controller.signal));
 });
+
+// File bodies stream here, not through /fs: the JSON calls hold a whole file in memory on both sides.
+app.put("/fs/file", (c) => putFile(c.req.raw));
+app.get("/fs/file", (c) => getFile(c.req.raw));
 
 // One shell command, streamed as SSE: `out` events while it runs, then one `result`. The caller disconnecting kills it.
 app.post("/exec", async (c) => {

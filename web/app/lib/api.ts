@@ -9,7 +9,8 @@ interface CallOptions {
   param?: Record<string, string>;
   query?: Record<string, string | undefined>;
   json?: unknown;
-  form?: FormData;
+  /** A raw request body, such as a `File`, sent as is. */
+  body?: BodyInit;
   signal?: AbortSignal;
 }
 
@@ -38,8 +39,8 @@ function node(segments: string[]): ApiNode {
             method: VERBS[prop as Method],
             credentials: "include",
             signal: opts.signal,
-            ...(opts.form
-              ? { body: opts.form }
+            ...(opts.body !== undefined
+              ? { body: opts.body }
               : opts.json !== undefined
                 ? { body: JSON.stringify(opts.json), headers: { "Content-Type": "application/json" } }
                 : {}),

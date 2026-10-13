@@ -3,7 +3,7 @@
 import { posix } from "node:path";
 import * as contentDisposition from "content-disposition";
 import { Hono } from "hono";
-import type { FileEntry, FileScope } from "@cortex/shared";
+import { formatBytes, MAX_UPLOAD_BYTES, type FileEntry, type FileScope } from "@cortex/shared";
 import { BoxError } from "../box/port.ts";
 import { getSession } from "../db/sessions.ts";
 import { getProject } from "../projects/projects.ts";
@@ -24,7 +24,6 @@ const CONTENT_TYPES: Record<string, string> = {
   ".csv": "text/plain; charset=utf-8",
   ".log": "text/plain; charset=utf-8",
 };
-const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
 
 // The base folder of a scope, or null when there is none (a chat without a project has no project folder).
 function scopeDir(scope: string, owner: { sessionId?: string; projectId?: string }): string | null {
@@ -90,42 +89,44 @@ function fileHandlers(app: Hono, prefix: string, owner: (c: any) => { sessionId?
       const r = resolve(c);
       if (!r || r.path === ".") return c.notFound();
       try {
-        const bytes = await getBox().fs(r.base).readBinaryFile(r.path);
+        const { body, size } = await getBox().fs(r.base).readStream(r.path);
+        if (size > MAX_UPLOAD_BYTES) {
+          await body.cancel();
+          return c.json({ error: `"${posix.basename(r.path)}" is larger than ${formatBytes(MAX_UPLOAD_BYTES)} and cannot be downloaded here` }, 413);
+        }
         const name = posix.basename(r.path);
         const type = CONTENT_TYPES[posix.extname(name).toLowerCase()] ?? "application/octet-stream";
         const inline = type.startsWith("image/") || c.req.query("download") !== "1";
         // The type comes from the extension, never from sniffing: an uploaded .html or .svg must not run as the app.
-        const headers: Record<string, string> = { "Content-Type": type, "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "sandbox" };
+        const headers: Record<string, string> = { "Content-Type": type, "Content-Length": String(size), "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "sandbox" };
         if (!inline || type === "application/octet-stream") headers["Content-Disposition"] = contentDisposition.create(name);
-        return new Response(bytes as unknown as BodyInit, { headers });
+        return new Response(body, { headers });
       } catch {
         return c.notFound();
       }
     })
+    // One file per request, as the raw body with its name in the query; the bytes stream to the box and never sit in `app`.
     .post(`${prefix}/files`, async (c) => {
       const r = resolve(c);
       if (!r) return c.notFound();
       const folder = c.req.query("path") ? r.path : (c.req.query("scope") ?? "chat") === "chat" ? "uploads" : ".";
-      const body = await c.req.parseBody({ all: true });
-      const raw = body["files[]"] ?? body.files ?? body.file;
-      const files = (Array.isArray(raw) ? raw : raw ? [raw] : []).filter((f): f is File => f instanceof File);
-      if (!files.length) return c.json({ error: "files required" }, 400);
+      const rawName = c.req.query("name");
+      const body = c.req.raw.body;
+      if (!rawName || !body) return c.json({ error: "name and a file body required" }, 400);
+      const tooLarge = () => c.json({ error: `"${rawName}" is larger than ${formatBytes(MAX_UPLOAD_BYTES)}` }, 413);
+      if (Number(c.req.header("Content-Length")) > MAX_UPLOAD_BYTES) return tooLarge();
       const fs = getBox().fs(r.base);
-      const saved: { name: string; path: string }[] = [];
       try {
         await fs.createDir(folder, { recursive: true });
-        for (const f of files) {
-          if (f.size > MAX_UPLOAD_BYTES) return c.json({ error: `"${f.name}" is larger than ${MAX_UPLOAD_BYTES / 1024 / 1024}MB` }, 413);
-          const name = safeName(f.name);
-          let path = posix.join(folder, name);
-          for (let n = 2; await fs.exists(path); n++) path = posix.join(folder, `${posix.parse(name).name}-${n}${posix.parse(name).ext}`);
-          await fs.writeFile(path, new Uint8Array(await f.arrayBuffer()));
-          saved.push({ name: posix.basename(path), path });
-        }
+        const name = safeName(rawName);
+        let path = posix.join(folder, name);
+        for (let n = 2; await fs.exists(path); n++) path = posix.join(folder, `${posix.parse(name).name}-${n}${posix.parse(name).ext}`);
+        await fs.writeStream(path, body, { maxBytes: MAX_UPLOAD_BYTES });
+        return c.json({ file: { name: posix.basename(path), path } });
       } catch (err) {
+        if (err instanceof BoxError && err.code === "too_large") return tooLarge();
         return c.json({ error: errorMessage(err) }, 502);
       }
-      return c.json({ files: saved });
     })
     .put(`${prefix}/files/content`, async (c) => {
       const r = resolve(c);

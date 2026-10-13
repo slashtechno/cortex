@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
-import { mkdtempSync, writeFileSync, readFileSync, existsSync } from "node:fs";
+import { mkdtempSync, writeFileSync, readFileSync, existsSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -44,6 +44,76 @@ describe("box files", () => {
   it("rejects calls without the token", async () => {
     const bad = new HttpBox({ url: `http://localhost:${server.port}`, token: () => "wrong" });
     expect(await bad.fs(dir).exists("x").catch((e) => e)).toBeInstanceOf(BoxError);
+  });
+});
+
+const bodyOf = (chunks: Uint8Array[]) =>
+  new ReadableStream<Uint8Array>({
+    start(c) {
+      for (const chunk of chunks) c.enqueue(chunk);
+      c.close();
+    },
+  });
+
+describe("box file streams", () => {
+  it("streams a file larger than the old 25MB cap in and back out unchanged", async () => {
+    const fs = box.fs(dir);
+    const chunk = new Uint8Array(1024 * 1024).fill(7);
+    const out = await fs.writeStream("big/blob.bin", bodyOf(Array.from({ length: 30 }, () => chunk)), { maxBytes: 100 * 1024 * 1024 });
+    expect(out.size).toBe(30 * 1024 * 1024);
+    const back = await fs.readStream("big/blob.bin");
+    expect(back.size).toBe(30 * 1024 * 1024);
+    expect((await new Response(back.body).arrayBuffer()).byteLength).toBe(30 * 1024 * 1024);
+  });
+
+  it("refuses a body past maxBytes and leaves neither the file nor a partial one", async () => {
+    const fs = box.fs(dir);
+    const err = await fs.writeStream("cap/x.bin", bodyOf([new Uint8Array(600), new Uint8Array(600)]), { maxBytes: 1000 }).catch((e) => e);
+    expect(err).toBeInstanceOf(BoxError);
+    expect((err as InstanceType<typeof BoxError>).code).toBe("too_large");
+    expect(readdirSync(join(dir, "cap"))).toEqual([]);
+  });
+
+  it("an upload cut off mid-body leaves nothing, and keeps the file it would have replaced", async () => {
+    const abort = new AbortController();
+    const fs = box.fs(dir, abort.signal);
+    await fs.writeFile("keep/x.txt", "old");
+    const stalled = new ReadableStream<Uint8Array>({
+      start(c) {
+        c.enqueue(new Uint8Array(10));
+        setTimeout(() => abort.abort(), 50);
+      },
+    });
+    expect(await fs.writeStream("keep/x.txt", stalled, { maxBytes: 1000 }).catch((e) => e)).toBeInstanceOf(BoxError);
+    await Bun.sleep(600);
+    expect(readFileSync(join(dir, "keep/x.txt"), "utf-8")).toBe("old");
+    expect(readdirSync(join(dir, "keep"))).toEqual(["x.txt"]);
+  });
+
+  it("a body that errors mid-way leaves the file it would have replaced untouched", async () => {
+    const fs = box.fs(dir);
+    await fs.writeFile("keep2/x.txt", "old");
+    const broken = new ReadableStream<Uint8Array>({
+      start(c) {
+        c.enqueue(new Uint8Array(10));
+      },
+      async pull(c) {
+        await Bun.sleep(20);
+        c.error(new Error("client went away"));
+      },
+    });
+    await fs.writeStream("keep2/x.txt", broken, { maxBytes: 1000 }).catch((e) => e);
+    await Bun.sleep(300);
+    expect(readFileSync(join(dir, "keep2/x.txt"), "utf-8")).toBe("old");
+    expect(readdirSync(join(dir, "keep2"))).toEqual(["x.txt"]);
+  });
+
+  it("reports a missing file and a directory as errors", async () => {
+    const fs = box.fs(dir);
+    await fs.createDir("somedir");
+    const miss = (await fs.readStream("nope.bin").catch((e) => e)) as InstanceType<typeof BoxError>;
+    expect(miss.code).toBe("not_found");
+    expect(((await fs.readStream("somedir").catch((e) => e)) as InstanceType<typeof BoxError>).code).toBe("is_directory");
   });
 });
 

@@ -27,5 +27,6 @@ const { default: app } = await import("./index.ts");
 const port = Number(process.env.PORT ?? 8104);
 // idleTimeout: 0 because Bun's 10s default would kill a long, quiet /exec stream (e.g. a slow build).
 // `websocket` is required separately from `fetch` for /terminal/ws upgrades.
-Bun.serve({ port, fetch: app.fetch, websocket, idleTimeout: 0 });
+// maxRequestBodySize: only `app` reaches this port, and it passes the size cap with each upload.
+Bun.serve({ port, fetch: app.fetch, websocket, idleTimeout: 0, maxRequestBodySize: Number.MAX_SAFE_INTEGER });
 console.log(`box listening on :${port}`);

@@ -138,6 +138,19 @@ export function makeMemoryBox(): Box & { files: Map<string, Uint8Array | "dir">;
         dirs(path.split("/").slice(0, -1).join("/"));
         files.set(path, typeof c === "string" ? new TextEncoder().encode(c) : c);
       },
+      async writeStream(p: string, body: ReadableStream<Uint8Array>, o: { maxBytes: number }) {
+        const bytes = new Uint8Array(await new Response(body).arrayBuffer());
+        if (bytes.length > o.maxBytes) throw new BoxError("too_large", "file is too large");
+        const path = norm(cwd, p);
+        dirs(path.split("/").slice(0, -1).join("/"));
+        files.set(path, bytes);
+        return { size: bytes.length };
+      },
+      async readStream(p: string) {
+        const f = files.get(norm(cwd, p));
+        if (!f || f === "dir") throw new BoxError("not_found", "not found");
+        return { body: new Response(f as unknown as BodyInit).body!, size: f.length };
+      },
       async readBinaryFile(p: string) {
         const f = files.get(norm(cwd, p));
         if (!f || f === "dir") throw new BoxError("not_found", "not found");

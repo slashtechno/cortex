@@ -2,7 +2,7 @@
 // through this port; box/http.ts is the implementation over the box daemon.
 
 export type BoxErrorCode =
-  | "aborted" | "not_found" | "permission_denied" | "not_directory" | "is_directory" | "invalid" | "timeout" | "unavailable" | "unknown";
+  | "aborted" | "not_found" | "permission_denied" | "not_directory" | "is_directory" | "invalid" | "too_large" | "timeout" | "unavailable" | "unknown";
 
 export class BoxError extends Error {
   constructor(
@@ -44,6 +44,10 @@ export interface BoxFs {
   appendFile(path: string, content: string | Uint8Array): Promise<void>;
   truncateFile(path: string, size: number): Promise<void>;
   flushFile(path: string): Promise<void>;
+  // File bodies stream instead of riding the JSON calls, so neither side holds a whole file.
+  // writeStream replaces `path` only when the body arrived whole, and throws too_large past `maxBytes`.
+  writeStream(path: string, body: ReadableStream<Uint8Array>, opts: { maxBytes: number }): Promise<{ size: number }>;
+  readStream(path: string): Promise<{ body: ReadableStream<Uint8Array>; size: number }>;
   renameFile(from: string, to: string): Promise<void>;
   fileInfo(path: string): Promise<BoxFileInfo>;
   listDir(path: string): Promise<BoxFileInfo[]>;

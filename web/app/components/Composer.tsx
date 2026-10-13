@@ -2,10 +2,11 @@ import { useEffect, useRef, useState, type ReactNode, type RefObject } from "rea
 import { toast } from "sonner";
 import { ArrowUp, FileText, Paperclip, Square, Upload, X } from "lucide-react";
 import { splitSource, type QueuedMessage } from "@cortex/shared";
-import { api, errorMessage, extractError } from "../lib/api.ts";
+import { api, errorMessage } from "../lib/api.ts";
 import { cn } from "../lib/cn.ts";
 import { isPlainEnter } from "../lib/keys.ts";
 import { useAutosizeTextarea } from "../lib/useAutosizeTextarea.ts";
+import { assertUploadable, uploadFiles } from "../lib/upload.ts";
 import { useFileDrop } from "../lib/useFileDrop.ts";
 import { Button } from "./ui/button.tsx";
 import { Textarea } from "./ui/textarea.tsx";
@@ -62,13 +63,10 @@ export function Composer({
     if (picked.length === 0) return;
     setUploading((n) => n + 1);
     try {
+      assertUploadable(picked);
       const id = await ensureSession();
-      const form = new FormData();
-      for (const f of picked) form.append("files[]", f);
-      const res = await api.sessions[":id"].files.$post({ param: { id }, query: { scope: "chat" }, form });
-      if (!res.ok) throw new Error(await extractError(res, "upload failed"));
-      const body = (await res.json()) as { files: Attached[] };
-      setFiles((current) => [...current, ...body.files]);
+      const saved = await uploadFiles({ base: "sessions", id }, "chat", picked);
+      setFiles((current) => [...current, ...saved]);
     } catch (err) {
       toast.error(`Could not attach the file: ${errorMessage(err)}`);
     } finally {
