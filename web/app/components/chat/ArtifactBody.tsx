@@ -23,6 +23,7 @@ function loadMermaid() {
 // Mermaid sizes its SVG with width="100%", which an image cannot resolve, so the viewBox gives it a size.
 function mermaidImage(svg: string): string {
   const root = new DOMParser().parseFromString(svg, "image/svg+xml").documentElement;
+  if (root.nodeName !== "svg") throw new Error("The diagram could not be drawn");
   const [, , w, h] = (root.getAttribute("viewBox") ?? "").split(/\s+/).map(Number);
   if (w && h) {
     root.setAttribute("width", String(w));
