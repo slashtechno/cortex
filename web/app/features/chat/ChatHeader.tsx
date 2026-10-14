@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";
-import { Archive, ArchiveRestore, ChevronRight, Eye, FolderOpen, Menu, MoreHorizontal, SquareTerminal, Trash2, type LucideIcon } from "lucide-react";
+import { Archive, ArchiveRestore, ChevronRight, Eye, FolderOpen, LayoutPanelTop, Menu, MoreHorizontal, SquareTerminal, Trash2, type LucideIcon } from "lucide-react";
 import type { ChatView, Project, Session } from "@cortex/shared";
 import { archiveChat } from "../../lib/chatActions.ts";
 import { cn } from "../../lib/cn.ts";
@@ -19,20 +19,21 @@ import {
 import { DeleteChatDialog } from "./DeleteChatDialog.tsx";
 import { TitleEditor } from "./TitleEditor.tsx";
 
-export type Panel = "files" | "terminal" | "browser";
+export type Panel = "files" | "artifacts" | "terminal" | "browser";
 
-function PanelButton({ icon: Icon, label, active, onClick }: { icon: LucideIcon; label: string; active: boolean; onClick: () => void }) {
+function PanelButton({ icon: Icon, label, active, count, onClick }: { icon: LucideIcon; label: string; active: boolean; count?: number; onClick: () => void }) {
   return (
     <Button
       variant="ghost"
       size="sm"
-      className={cn("h-8 w-8 px-0", active ? "bg-muted text-foreground" : "text-muted-foreground")}
+      className={cn("h-8 gap-1 px-2", active ? "bg-muted text-foreground" : "text-muted-foreground")}
       aria-label={label}
       title={label}
       aria-pressed={active}
       onClick={onClick}
     >
       <Icon className="size-4" />
+      {!!count && <span className="text-xs tabular-nums">{count}</span>}
     </Button>
   );
 }
@@ -45,6 +46,7 @@ export function ChatHeader({
   projects,
   open,
   available,
+  artifactCount,
   onToggle,
   onOpenSidebar,
 }: {
@@ -54,6 +56,7 @@ export function ChatHeader({
   projects: Project[];
   open: Record<Panel, boolean>;
   available: Record<Panel, boolean>;
+  artifactCount: number;
   onToggle: (panel: Panel) => void;
   onOpenSidebar: () => void;
 }) {
@@ -94,6 +97,7 @@ export function ChatHeader({
       {session && (
         <div className="flex shrink-0 items-center gap-0.5">
           {available.files && <PanelButton icon={FolderOpen} label="Files" active={open.files} onClick={() => onToggle("files")} />}
+          {available.artifacts && <PanelButton icon={LayoutPanelTop} label="Artifacts" active={open.artifacts} count={artifactCount} onClick={() => onToggle("artifacts")} />}
           <DropdownMenu modal={false}>
             <DropdownMenuTrigger asChild>
               <Button variant="ghost" size="sm" className="h-8 w-8 px-0 text-muted-foreground" aria-label="More">

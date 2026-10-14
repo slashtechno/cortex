@@ -21,5 +21,5 @@ export const AttachmentMeta = z.object({
 });
 export type AttachmentMeta = z.infer<typeof AttachmentMeta>;
 
-const ArtifactKind = z.enum(["mermaid", "html", "svg", "markdown"]);
-type ArtifactKind = z.infer<typeof ArtifactKind>;
+export const ArtifactKind = z.enum(["mermaid", "html", "svg", "markdown"]);
+export type ArtifactKind = z.infer<typeof ArtifactKind>;

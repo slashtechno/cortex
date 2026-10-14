@@ -67,10 +67,20 @@ const finishedItems: ChatItem[] = [
     durationMs: 412,
   },
   { kind: "artifact", id: "a1", artifact: "mermaid", title: "Deploy flow", content: "flowchart LR\n  push --> build --> test --> deploy" },
+  { kind: "tool", id: "t2", name: "render_artifact", args: { kind: "markdown" }, status: "done", output: "Rendered markdown.", durationMs: 8 },
+  { kind: "artifact", id: "a2", artifact: "markdown", title: "Release notes for a recipe site with a very long descriptive title", content: "## 1.2\n\n- Search\n- Card styles" },
+  { kind: "tool", id: "t3", name: "render_artifact", args: { kind: "html" }, status: "done", output: "Rendered html.", durationMs: 8 },
+  { kind: "artifact", id: "a3", artifact: "html", content: "<h1 style='font-family:sans-serif'>Preview</h1>" },
   text(
     "m1",
     "Here is the flow. Pushing to `main` builds the site, runs the tests, then deploys.\n\n- **build** runs `bun run build`\n- **test** runs the unit tests\n- **deploy** uploads `dist/`"
   ),
+  user("u2", "Add a rollback diagram."),
+  { kind: "artifact", id: "a4", artifact: "mermaid", title: "Rollback", content: "flowchart LR\n  fail --> revert --> redeploy" },
+  text("m2", "Added."),
+  user("u3", "Check the deploy.", { source: "heartbeat" }),
+  { kind: "artifact", id: "a5", artifact: "image", title: "Status", content: "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='240' height='120'><rect width='240' height='120' fill='%23dfd'/><text x='20' y='65' font-size='24'>All green</text></svg>" },
+  text("m3", "Everything is healthy."),
 ];
 
 const waitingItems: ChatItem[] = [

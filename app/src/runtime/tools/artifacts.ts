@@ -1,12 +1,12 @@
 // Shows content inline in the chat. The content rides on the tool result's details, which the chat view turns into an artifact card.
 import { extname } from "node:path";
+import { ArtifactKind } from "@cortex/shared";
 import { z } from "zod";
 import type { ToolSpec } from "../toolSpec.ts";
 
-const kinds = z.enum(["mermaid", "html", "svg", "markdown"]);
 const artifactSchema = z
   .object({
-    kind: kinds.describe("mermaid for diagrams; html, svg or markdown for previews"),
+    kind: ArtifactKind.describe("mermaid for diagrams; html, svg or markdown for previews"),
     content: z.string().min(1).optional().describe("The source of the diagram or preview"),
     path: z.string().min(1).optional().describe("A file in the chat folder holding the source, for anything long"),
     title: z.string().optional().describe("Shown above it"),
@@ -46,8 +46,6 @@ const MAX_IMAGE_BYTES = 3 * 1024 * 1024;
 const PROXY = "https://wsrv.nl/";
 const MIME: Record<string, string> = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp", ".bmp": "image/bmp", ".svg": "image/svg+xml" };
 
-const img = (src: string) => `<img src="${src}" style="max-width:100%;height:auto;display:block;margin:0 auto" />`;
-
 export const renderImageTool: ToolSpec<typeof imageSchema> = {
   name: "render_image",
   description: "Show an image inline in the chat: `path` for a file in the chat folder (max 3MB), or `url` for a remote image (http or https). Provide exactly one.",
@@ -57,13 +55,13 @@ export const renderImageTool: ToolSpec<typeof imageSchema> = {
     if (a.url !== undefined) {
       const u = new URL(a.url);
       if (u.protocol !== "http:" && u.protocol !== "https:") throw new Error("Only http(s) image URLs are supported.");
-      return { text: "Rendered image.", details: { artifact: { artifact: "html", content: img(`${PROXY}?url=${encodeURIComponent(a.url)}&w=1200`), title: a.title ?? a.url } } };
+      return { text: "Rendered image.", details: { artifact: { artifact: "image", content: `${PROXY}?url=${encodeURIComponent(a.url)}&w=1200`, title: a.title ?? a.url } } };
     }
     const fs = ctx.box.fs(ctx.cwd);
     const info = await fs.fileInfo(a.path!);
     if (info.size > MAX_IMAGE_BYTES) throw new Error(`"${a.path}" is ${(info.size / 1_000_000).toFixed(1)}MB, over the 3MB limit.`);
     const bytes = await fs.readBinaryFile(a.path!);
     const mime = MIME[extname(a.path!).toLowerCase()] ?? "application/octet-stream";
-    return { text: "Rendered image.", details: { artifact: { artifact: "html", content: img(`data:${mime};base64,${Buffer.from(bytes).toString("base64")}`), title: a.title ?? a.path } } };
+    return { text: "Rendered image.", details: { artifact: { artifact: "image", content: `data:${mime};base64,${Buffer.from(bytes).toString("base64")}`, title: a.title ?? a.path } } };
   },
 };

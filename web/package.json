@@ -29,7 +29,6 @@
     "@xterm/xterm": "^6.0.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
-    "dompurify": "^3.4.13",
     "hono": "^4.13.0",
     "isbot": "^5.1.31",
     "js-base64": "3.9.4",
@@ -42,6 +41,7 @@
     "react-dropzone": "^20.1.2",
     "react-markdown": "^10.1.0",
     "react-router": "^7.12.0",
+    "react-zoom-pan-pinch": "4.2.0",
     "rehype-katex": "^7.0.1",
     "remark-gfm": "^4.0.1",
     "remark-math-extended": "^6.1.1",
@@ -53,7 +53,6 @@
   },
   "devDependencies": {
     "@react-router/dev": "^7.12.0",
-    "@types/dompurify": "^3.2.0",
     "@types/node": "^22",
     "@types/qrcode": "^1.5.6",
     "@types/react": "^19.2.7",

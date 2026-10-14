@@ -12,12 +12,15 @@ import { useChatView } from "../lib/useChatView.ts";
 import { useStickToBottom } from "../lib/useStickToBottom.ts";
 import { ChatSidebar } from "../components/ChatSidebar.tsx";
 import { Composer } from "../components/Composer.tsx";
+import { artifactsIn } from "../lib/artifacts.ts";
 import { FilesPanel } from "../components/FilesPanel.tsx";
 import { BrowserTakeoverPanel } from "../features/chat/BrowserTakeoverPanel.tsx";
 import { browserActivity } from "../features/chat/browser.ts";
 import { ChatHeader, type Panel } from "../features/chat/ChatHeader.tsx";
 import { ChatToolbar } from "../features/chat/ChatToolbar.tsx";
 import { ShortcutsDialog } from "../components/ShortcutsDialog.tsx";
+import { ArtifactViewer } from "../components/chat/ArtifactViewer.tsx";
+import { ArtifactsPanel } from "../components/chat/ArtifactsPanel.tsx";
 import { PendingApprovals, Transcript } from "../components/chat/Transcript.tsx";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "../components/ui/sheet.tsx";
 import { Skeleton } from "../components/ui/skeleton.tsx";
@@ -25,7 +28,7 @@ import { Skeleton } from "../components/ui/skeleton.tsx";
 // Loaded when the terminal first opens: xterm is a large dependency most chats never use.
 const TerminalPanel = lazy(() => import("../components/TerminalPanel.tsx").then((m) => ({ default: m.TerminalPanel })));
 
-const NO_PANELS: Record<Panel, boolean> = { files: false, terminal: false, browser: false };
+const NO_PANELS: Record<Panel, boolean> = { files: false, artifacts: false, terminal: false, browser: false };
 
 export default function Chat() {
   // The chat id lives in the URL so a reload reattaches to the same chat.
@@ -40,6 +43,8 @@ export default function Chat() {
   const { view, connected } = useChatView(sessionId);
 
   const [panels, setPanels] = useState(NO_PANELS);
+  const [viewing, setViewing] = useState<string | null>(null);
+  useEffect(() => setViewing(null), [sessionId]);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [deciding, setDeciding] = useState(false);
@@ -52,8 +57,9 @@ export default function Chat() {
   const items = view?.items ?? [];
   const { used: usedBrowser, takeover: takeoverApproval } = browserActivity(items);
   const takeover = !!takeoverApproval;
-  const available: Record<Panel, boolean> = { files: !!sessionId, terminal: !!sessionId, browser: !!sessionId && (usedBrowser || takeover) };
-  const openPanels: Record<Panel, boolean> = { ...panels, browser: panels.browser || takeover };
+  const artifacts = useMemo(() => artifactsIn(items), [items]);
+  const available: Record<Panel, boolean> = { files: !!sessionId, artifacts: artifacts.length > 0, terminal: !!sessionId, browser: !!sessionId && (usedBrowser || takeover) };
+  const openPanels: Record<Panel, boolean> = { ...panels, artifacts: panels.artifacts && available.artifacts, browser: panels.browser || takeover };
 
   const grouped = useMemo(() => groupChats(sessions, projects, { showArchived: false }), [sessions, projects]);
 
@@ -158,11 +164,12 @@ export default function Chat() {
           projects={projects}
           open={openPanels}
           available={available}
+          artifactCount={artifacts.length}
           onToggle={(p) => setPanels((cur) => ({ ...cur, [p]: !openPanels[p] }))}
           onOpenSidebar={() => setSheetOpen(true)}
         />
 
-        {sessionId && (openPanels.files || openPanels.terminal || (openPanels.browser && available.browser)) && (
+        {sessionId && (openPanels.files || openPanels.artifacts || openPanels.terminal || (openPanels.browser && available.browser)) && (
           <div className="max-h-[45vh] shrink-0 overflow-y-auto border-b bg-card/40">
             {openPanels.browser && available.browser && (
               <div className="p-3">
@@ -170,6 +177,7 @@ export default function Chat() {
               </div>
             )}
             {openPanels.files && <FilesPanel sessionId={sessionId} projectId={session?.projectId ?? null} refreshKey={view?.status} />}
+            {openPanels.artifacts && <ArtifactsPanel artifacts={artifacts} onOpen={setViewing} />}
             {openPanels.terminal && (
               <div className="p-3">
                 <Suspense fallback={<Skeleton className="h-40 w-full" />}>
@@ -183,7 +191,7 @@ export default function Chat() {
         <div ref={scrollRef} onScroll={onScroll} className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto">
           {sessionId && view ? (
             <>
-              <Transcript sessionId={sessionId} items={items} running={status === "RUNNING"} rewindable={!running} onResume={() => void resumeChat(sessionId)} />
+              <Transcript sessionId={sessionId} items={items} running={status === "RUNNING"} rewindable={!running} onResume={() => void resumeChat(sessionId)} onOpenArtifact={setViewing} />
               {status === "RUNNING" && !items.some((i) => (i.kind === "assistant" || i.kind === "reasoning") && i.streaming) && (
                 <p className="mx-auto max-w-3xl px-4 pb-4 text-xs text-muted-foreground" aria-live="polite">
                   Working…
@@ -231,6 +239,7 @@ export default function Chat() {
           onStop={() => sessionId && void stopChat(sessionId)}
         />
       </section>
+      {sessionId && <ArtifactViewer sessionId={sessionId} artifact={artifacts.find((a) => a.id === viewing) ?? null} onClose={() => setViewing(null)} />}
       <ShortcutsDialog open={helpOpen} onOpenChange={setHelpOpen} />
     </div>
   );

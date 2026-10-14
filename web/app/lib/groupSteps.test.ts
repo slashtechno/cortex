@@ -23,3 +23,17 @@ test("labels count commands and tool calls", () => {
   expect(describeSteps(steps)).toBe("2 commands, 1 tool call");
   expect(describeSteps([thought("1")] as Step[])).toBe("Thought");
 });
+
+const art = (id: string): ChatItem => ({ kind: "artifact", id, artifact: "mermaid", content: "graph TD" });
+
+test("artifacts between calls form one steps block and one artifacts block", () => {
+  const blocks = groupSteps([tool("1", "render_artifact"), art("a"), tool("2", "render_artifact"), art("b"), said("3")]);
+  expect(blocks.map((b) => b.kind)).toEqual(["steps", "artifacts", "item"]);
+  const group = blocks[1]!;
+  expect(group.kind === "artifacts" && group.artifacts.map((a) => a.id)).toEqual(["a", "b"]);
+  expect(group.kind === "artifacts" && group.index).toBe(1);
+});
+
+test("a message splits artifact runs", () => {
+  expect(groupSteps([art("a"), said("1"), art("b")]).map((b) => b.kind)).toEqual(["artifacts", "item", "artifacts"]);
+});

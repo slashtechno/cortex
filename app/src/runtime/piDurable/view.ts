@@ -111,7 +111,7 @@ export function deriveView(view: ConversationView, opts: DeriveOptions): ChatVie
         const output = tail(textOf(msg?.content));
         const status: ToolStatus = msg?.details?.cortex?.blocked ? "blocked" : msg?.isError ? "error" : "done";
         items[at] = { ...item, status, output: output || undefined, durationMs: msg?.durationMs };
-        const artifact = msg?.details?.cortex?.artifact as { artifact: "mermaid" | "html" | "svg" | "markdown"; title?: string; content?: string; path?: string } | undefined;
+        const artifact = msg?.details?.cortex?.artifact as Omit<Extract<ChatItem, { kind: "artifact" }>, "kind" | "id"> | undefined;
         if (artifact) items.push({ kind: "artifact", id: `${entry.id}:artifact`, ...artifact });
         break;
       }

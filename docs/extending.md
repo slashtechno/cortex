@@ -63,7 +63,7 @@ export const searchChatsTool: ToolSpec<typeof schema> = {
 };
 ```
 
-- `run` gets `ctx` (`sessionId`, `callId`, `signal`, `cwd`, `box`, `secrets`, `output`). Throwing gives the model an error result. `details.artifact` puts a card in the chat. `terminate: true` ends the run.
+- `run` gets `ctx` (`sessionId`, `callId`, `signal`, `cwd`, `box`, `secrets`, `output`). Throwing gives the model an error result. `details.artifact` adds to the chat's artifacts: a run of them shares one transcript card, and each is a row in the Artifacts panel. `terminate: true` ends the run.
 - `gate` returns what the approval policy sees, or null. Anything that changes the world on the user's behalf should return `connection-write`; `human` always asks.
 - Keep descriptions short; every tool's schema is sent on every request.
 - Add a test under `app/test/` using the fake runtime and box (`app/test/helpers/fakeRuntime.ts`).

@@ -9,7 +9,8 @@ import { Button } from "../ui/button.tsx";
 import { Callout } from "../Callout.tsx";
 import { Markdown } from "../Markdown.tsx";
 import { Pill } from "../Pill.tsx";
-import { ArtifactItem } from "./ArtifactItem.tsx";
+import { lastTurnStart, openByDefault } from "../../lib/artifacts.ts";
+import { ArtifactCard } from "./ArtifactCard.tsx";
 import { UserMessageEditor, UserMessageTools } from "./UserMessageTools.tsx";
 
 type Item<K extends ChatItem["kind"]> = Extract<ChatItem, { kind: K }>;
@@ -291,6 +292,7 @@ export function Transcript({
   running,
   rewindable,
   onResume,
+  onOpenArtifact,
 }: {
   sessionId: string;
   items: ChatItem[];
@@ -298,25 +300,27 @@ export function Transcript({
   /** Whether the chat is between runs, so its messages can be edited or retried. */
   rewindable: boolean;
   onResume: () => void;
+  onOpenArtifact: (id: string) => void;
 }) {
   // Calls waiting on the user are shown by PendingApprovals.
   const visible = items.filter((i) => !isPending(i));
   const blocks = groupSteps(visible);
   const lastUser = visible.findLastIndex((i) => i.kind === "user" && !i.source);
+  const turnStart = lastTurnStart(visible);
   // A compaction summary stands in for the turns before it, so those cannot be rewound.
   const lastSummary = visible.findLastIndex((i) => i.kind === "summary");
   return (
     <div className="mx-auto stack w-full max-w-3xl gap-4 px-4 py-6">
       {blocks.map((block, n) => {
-        if (block.kind === "steps") return <StepsGroup key={block.id} steps={block.steps} live={running && n === blocks.length - 1} />;
+        if (block.kind === "steps") return <StepsGroup key={block.id} steps={block.steps} live={running && blocks.slice(n + 1).every((b) => b.kind === "artifacts")} />;
+        if (block.kind === "artifacts")
+          return <ArtifactCard key={block.id} sessionId={sessionId} artifacts={block.artifacts} defaultOpen={openByDefault(block.index, turnStart)} onOpen={onOpenArtifact} />;
         const { item, index: i } = block;
         switch (item.kind) {
           case "user":
             return <UserItem key={item.id} item={item} sessionId={sessionId} rewindable={rewindable && i > lastSummary} lastTurn={i === lastUser} />;
           case "assistant":
             return <AssistantItem key={item.id} item={item} />;
-          case "artifact":
-            return <ArtifactItem key={item.id} sessionId={sessionId} artifact={item.artifact} title={item.title} content={item.content} path={item.path} />;
           case "note":
             return (
               <p

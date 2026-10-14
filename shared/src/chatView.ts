@@ -1,7 +1,7 @@
 // What the web renders: Cortex's own view of one chat, independent of the agent runtime behind it.
 // The runtime adapter derives it from its store; live updates and a page reload deliver the same value.
 
-import type { AttachmentMeta, SessionStatus } from "./events.ts";
+import type { ArtifactKind, AttachmentMeta, SessionStatus } from "./events.ts";
 
 export type ToolStatus = "running" | "done" | "error" | "blocked" | "interrupted";
 
@@ -13,7 +13,7 @@ export type ChatItem =
   | { kind: "reasoning"; id: string; text: string; streaming: boolean; elapsedMs?: number }
   | { kind: "tool"; id: string; name: string; args: unknown; status: ToolStatus; output?: string; secrets?: string[]; durationMs?: number }
   | { kind: "approval"; id: string; approvalId: string; tool: string; args: unknown; reason: string; secrets?: string[]; state: ApprovalState }
-  | { kind: "artifact"; id: string; artifact: "mermaid" | "html" | "svg" | "markdown"; title?: string; content?: string; path?: string }
+  | { kind: "artifact"; id: string; artifact: ArtifactKind | "image"; title?: string; content?: string; path?: string }
   | { kind: "note"; id: string; text: string; tone: "info" | "warn" }
   | { kind: "error"; id: string; message: string; retryable?: boolean }
   | { kind: "summary"; id: string; text: string };
