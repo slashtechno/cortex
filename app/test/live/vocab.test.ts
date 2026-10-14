@@ -22,7 +22,8 @@ const available = await fetch(`${OLLAMA}/api/tags`, { signal: AbortSignal.timeou
 
 test.skipIf(!available)(`${MODEL} with a 32k window clones, reads and writes in few calls`, async () => {
   const dir = mkdtempSync(join(tmpdir(), "vocab-"));
-  const repo = join(dir, "vocab-repo");
+  // The origin lives outside the agent's folder, so a clone is the only way to get its files.
+  const repo = join(mkdtempSync(join(tmpdir(), "vocab-origin-")), "vocab-repo");
   execFileSync("git", ["init", "-q", "-b", "main", repo]);
   writeFileSync(join(repo, "words.txt"), "ephemeral\nlaconic\nperfunctory\nsalient\n");
   execFileSync("git", ["-C", repo, "add", "."]);
@@ -71,7 +72,7 @@ setToken(() => "t");
     expect(view.status).toBe("FINISHED");
     expect(calls.length).toBeLessThanOrEqual(12);
     // The agent names the clone; find the file it wrote anywhere under the working folder.
-    const found = execFileSync("find", [dir, "-name", "definitions.md", "-not", "-path", `${repo}/*`]).toString().trim().split("\n")[0];
+    const found = execFileSync("find", [dir, "-name", "definitions.md"]).toString().trim().split("\n")[0];
     expect(found).toBeTruthy();
     const text = readFileSync(found!, "utf-8");
     for (const w of ["ephemeral", "laconic", "perfunctory", "salient"]) expect(text).toContain(w);
