@@ -55,6 +55,7 @@ export const connectionCallTool: ToolSpec<typeof callSchema> = {
   name: "connection_call",
   description: "Call a tool of a connected service, using its input schema from connection_search.",
   schema: callSchema,
+  invalidHint: "Pass server and tool as returned by connection_search, and put the tool's own arguments inside args. Call connection_search first if you do not know them.",
   async gate(a) {
     const server = await getMcpServer(a.server);
     const tool = server && (await listServerTools(server).catch(() => [])).find((t) => t.name === a.tool);

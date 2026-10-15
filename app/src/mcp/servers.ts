@@ -64,6 +64,9 @@ export async function listMcpServers(): Promise<McpServerEntry[]> {
   });
 }
 
+/** How a service is named to the model: its id, with what it does when known, so `exa` reads as web search. */
+export const serviceLabel = (s: Pick<McpServerEntry, "id" | "description">) => (s.description ? `${s.id} (${s.description})` : s.id);
+
 export async function getMcpServer(id: string): Promise<McpServerEntry | undefined> {
   return (await listMcpServers()).find((s) => s.id === id);
 }

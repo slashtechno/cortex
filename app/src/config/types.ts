@@ -11,7 +11,7 @@ export interface ProviderConfig {
   api_key_secret?: string;
   /** Absent means DEFAULT_PROVIDER_KIND. */
   kind?: ProviderKind;
-  /** Context window in tokens. Replaces the detected window as the history budget, and ollama-native also sends it as `num_ctx` on every request. */
+  /** Context window in tokens. Replaces the detected window as the history budget (Ollama's `/v1` ignores `num_ctx`; set it on the server). */
   context_length?: number;
 }
 

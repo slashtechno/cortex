@@ -2,7 +2,7 @@
 import type { Box } from "../box/port.ts";
 import { loadConfig } from "../config/load.ts";
 import { browserModeFor } from "../browser/mode.ts";
-import { listMcpServers } from "../mcp/registry.ts";
+import { listMcpServers, serviceLabel } from "../mcp/registry.ts";
 import { getSession } from "../db/sessions.ts";
 import { memoryFor } from "../memory/memory.ts";
 import { chatDir, sharedDirFor, skillsDir } from "../workspace/layout.ts";
@@ -63,8 +63,8 @@ export async function buildSystemPrompt(sessionId: string, box: Box): Promise<st
     parts.push("Your browser tool is currently driving the user's real, logged-in browser, not a disposable one.");
   }
 
-  const connected = servers.filter((s) => s.enabled).map((s) => s.id);
-  if (connected.length) parts.push(`Connected services: ${connected.join(", ")}. Use connection_search, then connection_call.`);
+  const connected = servers.filter((s) => s.enabled).map(serviceLabel);
+  if (connected.length) parts.push(`Connected services: ${connected.join("; ")}. Use connection_search, then connection_call.`);
 
   return parts.join("\n\n");
 }
