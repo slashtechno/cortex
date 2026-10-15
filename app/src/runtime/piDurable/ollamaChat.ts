@@ -16,6 +16,8 @@ import {
   type StopReason,
   type TranscriptContext,
 } from "@earendil-works/pi-ai";
+import { retryProviderRequest } from "@earendil-works/pi-ai/utils/provider-retry";
+import { NO_KEY } from "../../models/resolveApiKey.ts";
 import { Ollama, type ChatRequest, type Message as OllamaMessage } from "ollama";
 
 export const OLLAMA_CHAT_API = "ollama-chat";
@@ -69,11 +71,19 @@ const errorText = (e: unknown) => {
 
 const mapStop = (reason: string | undefined, hasToolCall: boolean): StopReason => (hasToolCall ? "toolUse" : reason === "length" ? "length" : "stop");
 
-// Thinking is on unless the caller asked for off; models that cannot think are never sent the field.
-function thinkFor(model: Model<Api>, reasoning: SimpleStreamOptions["reasoning"]): boolean | undefined {
-  if (!model.reasoning) return undefined;
-  return reasoning === ("off" as string) ? false : reasoning ? true : undefined;
+// Omitted unless the run asks: a model that cannot think is never sent the field, and a named level goes through only where the model lists it.
+function thinkFor(model: Model<Api>, reasoning: SimpleStreamOptions["reasoning"]): ChatRequest["think"] {
+  if (!model.reasoning || !reasoning) return undefined;
+  if (reasoning === ("off" as string)) return false;
+  const named = model.thinkingLevelMap?.[reasoning];
+  return named === "low" || named === "medium" || named === "high" ? named : true;
 }
+
+// pi-ai's retry helper reads `status` and `headers` off the error; ollama-js carries the status as `status_code`.
+const asProviderError = (e: unknown) => {
+  const status = (e as { status_code?: number }).status_code;
+  return status === undefined || !(e instanceof Error) ? e : Object.assign(e, { status, headers: undefined });
+};
 
 /** pi-ai streams for Ollama's native chat API. */
 export function ollamaChatApi(config: OllamaChatConfig = {}): ProviderStreams {
@@ -105,13 +115,21 @@ export function ollamaChatApi(config: OllamaChatConfig = {}): ProviderStreams {
             ...(options?.maxTokens ? { num_predict: options.maxTokens } : {}),
           } as never,
         };
+        // Stop must also cut a request still waiting on a cold model load, before any chunk exists.
+        const baseFetch = (options?.fetch as typeof fetch | undefined) ?? fetch;
+        const withStop = ((input: Parameters<typeof fetch>[0], init?: RequestInit) =>
+          baseFetch(input, options?.signal ? { ...init, signal: init?.signal ? AbortSignal.any([init.signal, options.signal]) : options.signal } : init)) as typeof fetch;
         const client = new Ollama({
           host: model.baseUrl.replace(/\/api\/?$/, ""),
-          ...(options?.fetch ? { fetch: options.fetch as typeof fetch } : {}),
-          ...(options?.apiKey ? { headers: { Authorization: `Bearer ${options.apiKey}` } } : {}),
+          fetch: withStop,
+          ...(options?.apiKey && options.apiKey !== NO_KEY ? { headers: { Authorization: `Bearer ${options.apiKey}` } } : {}),
         });
         if (options?.signal?.aborted) throw new Error("Request was aborted");
-        const chunks = await client.chat(request);
+        const chunks = await retryProviderRequest(() => client.chat(request).catch((e) => Promise.reject(asProviderError(e))), {
+          maxRetries: options?.maxRetries,
+          maxRetryDelayMs: options?.maxRetryDelayMs,
+          signal: options?.signal,
+        });
         options?.signal?.addEventListener("abort", () => chunks.abort(), { once: true });
         stream.push({ type: "start", partial: output });
 
@@ -154,9 +172,13 @@ export function ollamaChatApi(config: OllamaChatConfig = {}): ProviderStreams {
           if (chunk.done) {
             finished = true;
             doneReason = chunk.done_reason;
-            output.usage.input = chunk.prompt_eval_count ?? 0;
+            // Ollama's prompt count includes the cached tokens; pi counts them separately.
+            const prompt = chunk.prompt_eval_count ?? 0;
+            const cached = Math.min((chunk as { prompt_eval_cached_count?: number }).prompt_eval_cached_count ?? 0, prompt);
+            output.usage.input = prompt - cached;
+            output.usage.cacheRead = cached;
             output.usage.output = chunk.eval_count ?? 0;
-            output.usage.totalTokens = output.usage.input + output.usage.output;
+            output.usage.totalTokens = prompt + output.usage.output;
           }
         }
         close();

@@ -48,13 +48,15 @@ export function createCortexModelCatalog(): ModelCatalog {
         cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
         contextWindow,
         maxTokens: cfg.model?.max_tokens ?? 16_384,
+        // Named levels (gpt-oss) go to Ollama as the same word; binary-thinking models list none.
+        ...(native && caps.reasoningEffortOptions.length ? { thinkingLevelMap: Object.fromEntries(caps.reasoningEffortOptions.map((l) => [l, l])) } : {}),
         ...(native ? {} : { compat: { supportsDeveloperRole: false, supportsReasoningEffort: caps.reasoning === true } }),
       };
       byId.set(ref.model, model);
 
       // Rebuild the provider only when something about it changed.
       const numCtx = sendsNumCtx(kind) ? conf.context_length : undefined;
-      const signature = JSON.stringify([baseUrl, numCtx, conf.api_key_secret, [...byId.entries()].map(([id, m]) => [id, m.contextWindow, m.reasoning, m.input])]);
+      const signature = JSON.stringify([kind, baseUrl, numCtx, conf.api_key_secret, [...byId.entries()].map(([id, m]) => [id, m.contextWindow, m.reasoning, m.input, m.thinkingLevelMap])]);
       if (built.get(ref.provider) !== signature) {
         models.setProvider(
           createProvider({

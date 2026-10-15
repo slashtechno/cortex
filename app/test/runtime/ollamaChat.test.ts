@@ -109,4 +109,55 @@ describe("ollama native chat", () => {
     expect(message.stopReason).toBe("error");
     expect(message.errorMessage).toContain("done");
   });
+
+  test("a stop while the request is still pending ends as aborted", async () => {
+    const ctl = new AbortController();
+    const hang = ((_: unknown, init: RequestInit) =>
+      new Promise((_, reject) => init.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError"))))) as unknown as typeof globalThis.fetch;
+    const s = ollamaChatApi().streamSimple(model, context, { fetch: hang, signal: ctl.signal } as never);
+    setTimeout(() => ctl.abort(), 20);
+    expect((await s.result()).stopReason).toBe("aborted");
+  });
+
+  test("a stop mid-stream ends as aborted", async () => {
+    const ctl = new AbortController();
+    const lines = fixture.trim().split("\n");
+    const fetch = (async (_: unknown, init: RequestInit) =>
+      new Response(
+        new ReadableStream({
+          async start(c) {
+            c.enqueue(new TextEncoder().encode(lines[0] + "\n"));
+            init.signal?.addEventListener("abort", () => c.error(new DOMException("aborted", "AbortError")));
+            await Bun.sleep(30);
+            ctl.abort();
+          },
+        })
+      )) as unknown as typeof globalThis.fetch;
+    const s = ollamaChatApi().streamSimple(model, context, { fetch, signal: ctl.signal } as never);
+    expect((await s.result()).stopReason).toBe("aborted");
+  });
+
+  test("a 503 is retried and the next answer is used", async () => {
+    let calls = 0;
+    const fetch = (async () => (++calls === 1 ? new Response("busy", { status: 503 }) : new Response(fixture))) as unknown as typeof globalThis.fetch;
+    const { message } = await run(ollamaChatApi(), fetch, { maxRetries: 2, maxRetryDelayMs: 10 });
+    expect(calls).toBe(2);
+    expect(message.stopReason).toBe("toolUse");
+  });
+
+  test("a named thinking level is sent where the model lists it, else thinking is a boolean", async () => {
+    const levelled = { ...model, thinkingLevelMap: { high: "high" } } as never;
+    const a = serve(fixture);
+    await ollamaChatApi().streamSimple(levelled, context, { fetch: a.fetch, reasoning: "high" } as never).result();
+    expect(a.seen[0]!.body.think).toBe("high");
+    const b = serve(fixture);
+    await ollamaChatApi().streamSimple({ ...model, reasoning: false }, context, { fetch: b.fetch, reasoning: "high" } as never).result();
+    expect("think" in b.seen[0]!.body).toBe(false);
+  });
+
+  test("cached prompt tokens are reported as cacheRead and still count toward the total", async () => {
+    const done = JSON.stringify({ message: { role: "assistant", content: "hi" }, done: true, done_reason: "stop", prompt_eval_count: 15, prompt_eval_cached_count: 10, eval_count: 2 });
+    const { message } = await run(ollamaChatApi(), serve(done).fetch);
+    expect(message.usage).toMatchObject({ input: 5, cacheRead: 10, output: 2, totalTokens: 17 });
+  });
 });
