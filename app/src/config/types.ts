@@ -18,7 +18,7 @@ export interface ProviderConfig {
   api_key_secret?: string;
   /** Absent means DEFAULT_PROVIDER_KIND. */
   kind?: ProviderKind;
-  /** Context window in tokens. Replaces the detected window as the history budget (Ollama's `/v1` ignores `num_ctx`; set it on the server). */
+  /** Context window in tokens. Replaces the detected window as the history budget (sent as `num_ctx` for `ollama-local`). */
   context_length?: number;
   /** Profile name per model id (see shared/profiles.ts). A model not listed is detected from its size. */
   model_profiles?: Record<string, string>;

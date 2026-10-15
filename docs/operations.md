@@ -48,7 +48,7 @@ If `CORTEX_VAULT_PASSWORD` is unset, `app` generates one into `data/.secrets.jso
 
 ## Ollama and the decision model
 
-Local chat models: add a provider in Settings with kind `ollama-local` (`ollama-cloud` for ollama.com) and the base URL ending in `/api` (for example `http://host.docker.internal:11434/api`). Cortex talks to Ollama's OpenAI-compatible `/v1` path, which ignores per-request `num_ctx`. Set the context length on the server instead, for example `OLLAMA_CONTEXT_LENGTH=32768`, and `context_length` on the provider so Cortex knows the window. For a server that must be reached through `/v1` as-is, use kind `openai-compatible` with the base URL ending in `/v1`.
+Local chat models: add a provider in Settings with kind `ollama-local` (`ollama-cloud` for ollama.com) and the base URL ending in `/api` (for example `http://host.docker.internal:11434/api`). Cortex talks to Ollama's native `/api/chat`. Set `context_length` on an `ollama-local` provider and Cortex sends it as `num_ctx`, so the server loads the model at that window; without it the server's own default applies (`OLLAMA_CONTEXT_LENGTH`). `ollama-cloud` never gets `num_ctx`. For a server that must be reached through `/v1` as-is, use kind `openai-compatible` with the base URL ending in `/v1`.
 
 Auto mode needs a decision model (a System One model such as `tev1`; a chat model is rejected and every call asks) on an Ollama server (version 0.35 or later):
 
@@ -65,7 +65,7 @@ One benchmark, October 2026, on an M4 Mac with 16 GB and Ollama 0.35. It used an
 - `qwen3.5:4b` was the best all-rounder (26/30 tool tasks, 23–27 tok/s). `gemma4:e2b`, `lfm2.5` and `ministral-3:8b` were within noise on tool use; ministral was 3–4× slower. Thinking cost 3–9× the time for no gain.
 - Small models are unreliable at saving state: gemma and ministral reported saves they never made, qwen and lfm overwrote whole files. Check the file.
 - Tool schemas dominated the prompt (about 65% at 41 tools). Ollama reuses the cached prefix, so a repeat takes under 1 s, but a change near the start of the prompt or tool list re-reads everything (10–30 s). Keep the prefix stable.
-- A `num_ctx` smaller than the prompt truncates silently with `done_reason: "stop"`; keep `OLLAMA_CONTEXT_LENGTH` at 32768.
+- A `num_ctx` smaller than the prompt truncates silently with `done_reason: "stop"`; set `context_length = 32768` on the provider (or `OLLAMA_CONTEXT_LENGTH` on the server).
 
 ## Timeouts and retries
 
