@@ -76,5 +76,5 @@ export const deleteArtifactTool: ToolSpec<typeof deleteSchema> = {
   description: "Remove an artifact you rendered with an id from the chat's artifacts. It stays in your own history.",
   schema: deleteSchema,
   replay: "safe",
-  run: async (a) => ({ text: `Removed artifact "${a.id}" from the chat.`, details: { artifactHide: a.id } }),
+  run: async (a) => ({ text: `Hid every artifact rendered with id "${a.id}", if there was one.`, details: { artifactHide: a.id } }),
 };

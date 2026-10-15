@@ -5,6 +5,7 @@ import { cn } from "../../lib/cn.ts";
 import { Button } from "../ui/button.tsx";
 import { ArtifactBody } from "./ArtifactBody.tsx";
 import { ArtifactMenu } from "./ArtifactMenu.tsx";
+import { ReplacedBadge } from "./ReplacedBadge.tsx";
 
 /** A run of artifacts as one card: one shows at a time, and a collapsed card draws nothing. */
 export function ArtifactCard({ sessionId, artifacts, defaultOpen, onOpen }: { sessionId: string; artifacts: Artifact[]; defaultOpen: boolean; onOpen: (id: string) => void }) {
@@ -29,7 +30,7 @@ export function ArtifactCard({ sessionId, artifacts, defaultOpen, onOpen }: { se
           <ChevronRight className={cn("size-3.5 shrink-0 transition-transform", open && "rotate-90")} />
           <Icon className="size-3.5 shrink-0" />
           <span className="truncate">{artifactTitle(current)}</span>
-          {current.supersededBy && <span title="Replaced by a newer version" className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] font-normal">Replaced</span>}
+          {current.supersededBy && <ReplacedBadge />}
         </button>
         {artifacts.length > 1 && (
           <div className="flex shrink-0 items-center text-xs text-muted-foreground">

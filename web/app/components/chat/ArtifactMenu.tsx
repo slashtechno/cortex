@@ -22,7 +22,7 @@ export function ArtifactMenu({ sessionId, artifact, onDeleted }: { sessionId: st
 
   return (
     <>
-      <DropdownMenu modal={false}>
+      <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button variant="ghost" size="sm" className="size-8 shrink-0 px-0 text-muted-foreground md:size-7" aria-label="Artifact actions" title="Artifact actions">
             <MoreHorizontal className="size-4" />
