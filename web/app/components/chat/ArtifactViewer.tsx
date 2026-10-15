@@ -5,6 +5,7 @@ import { useFullscreen } from "../../lib/useFullscreen.ts";
 import { Button } from "../ui/button.tsx";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "../ui/sheet.tsx";
 import { ArtifactBody } from "./ArtifactBody.tsx";
+import { ArtifactMenu } from "./ArtifactMenu.tsx";
 
 /** One artifact at full size, from the transcript card or the Artifacts panel. */
 export function ArtifactViewer({ sessionId, artifact, onClose }: { sessionId: string; artifact: Artifact | null; onClose: () => void }) {
@@ -18,6 +19,8 @@ export function ArtifactViewer({ sessionId, artifact, onClose }: { sessionId: st
           <>
             <SheetHeader className="h-14 flex-row items-center gap-1 border-b py-0 pr-12">
               <SheetTitle className="min-w-0 flex-1 truncate text-sm">{artifactTitle(artifact)}</SheetTitle>
+              {artifact.supersededBy && <span title="Replaced by a newer version" className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">Replaced</span>}
+              <ArtifactMenu sessionId={sessionId} artifact={artifact} onDeleted={onClose} />
               {fullscreen.supported && (
                 <Button variant="ghost" size="sm" className="size-8 shrink-0 px-0 text-muted-foreground" aria-label={label} title={label} onClick={fullscreen.toggle}>
                   {fullscreen.active ? <Minimize className="size-4" /> : <Maximize className="size-4" />}
@@ -25,7 +28,7 @@ export function ArtifactViewer({ sessionId, artifact, onClose }: { sessionId: st
               )}
             </SheetHeader>
             <div className="min-h-0 flex-1 overflow-auto">
-              <ArtifactBody sessionId={sessionId} artifact={artifact} fill />
+              <ArtifactBody artifact={artifact} fill />
             </div>
           </>
         )}

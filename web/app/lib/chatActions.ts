@@ -112,3 +112,6 @@ async function remove(call: Promise<Response>, noun: "chat" | "project"): Promis
 export const deleteChat = (sessionId: string) => remove(api.sessions[":id"].$delete({ param: { id: sessionId } }), "chat");
 
 export const deleteProject = (projectId: string) => remove(api.projects[":id"].$delete({ param: { id: projectId } }), "project");
+
+export const deleteArtifact = (sessionId: string, target: string) =>
+  attempt(api.sessions[":id"].artifacts[":target"].$delete({ param: { id: sessionId, target } }), "Could not delete the artifact");

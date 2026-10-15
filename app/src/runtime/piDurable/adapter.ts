@@ -22,7 +22,7 @@ import { openBunSqliteStorage, type RunStore } from "./bunSqlite.ts";
 import { ApprovalsDoc, ChatDoc } from "./state.ts";
 import { REWIND, planRewind, type RewindData } from "./rewind.ts";
 import { toPiTool } from "./tools.ts";
-import { APPROVAL_DECISION, NOTE, deriveView, type ApprovalDecisionData, type NoteData } from "./view.ts";
+import { APPROVAL_DECISION, ARTIFACT_HIDE, NOTE, deriveView, type ApprovalDecisionData, type ArtifactHideData, type NoteData } from "./view.ts";
 
 const ctx = BACKGROUND_CONTEXT;
 const THINKING_LEVELS = new Set(["minimal", "low", "medium", "high", "xhigh", "max"]);
@@ -338,6 +338,15 @@ export async function createPiDurableRuntime(deps: RuntimeDeps, opts: PiDurableO
       }, ctx);
       const text = answer === "approve" ? APPROVED_FOLLOW_UP : DECLINED_FOLLOW_UP;
       await conversation.submit({ type: "input", content: tagSource("system", text), requestId: `approval:${approvalId}`, whenBusy: "followUp" }, ctx);
+      void track(id).catch((e) => console.error("[runtime] could not track", id, e));
+    },
+
+    async hideArtifact(id, target) {
+      const data: ArtifactHideData = { target };
+      const conversation = await conversationOf(id);
+      await conversation.commit(async (tx) => {
+        await tx.appendEntry(conversation.id, { kind: ARTIFACT_HIDE, data });
+      }, ctx);
       void track(id).catch((e) => console.error("[runtime] could not track", id, e));
     },
 

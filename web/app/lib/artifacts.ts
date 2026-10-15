@@ -12,7 +12,10 @@ const KINDS: Record<Artifact["artifact"], { label: string; icon: LucideIcon }> =
 };
 
 export const artifactKind = (a: Artifact) => KINDS[a.artifact];
-export const artifactTitle = (a: Artifact) => a.title ?? a.path ?? KINDS[a.artifact].label;
+export const artifactTitle = (a: Artifact) => a.title ?? KINDS[a.artifact].label;
+
+/** What the server hides: every version when the agent named the artifact, else just this card. */
+export const artifactTarget = (a: Artifact) => a.key ?? a.id;
 
 export const artifactsIn = (items: ChatItem[]) => items.filter((i): i is Artifact => i.kind === "artifact");
 

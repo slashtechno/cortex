@@ -13,7 +13,7 @@ export type ChatItem =
   | { kind: "reasoning"; id: string; text: string; streaming: boolean; elapsedMs?: number }
   | { kind: "tool"; id: string; name: string; args: unknown; status: ToolStatus; output?: string; secrets?: string[]; durationMs?: number }
   | { kind: "approval"; id: string; approvalId: string; tool: string; args: unknown; reason: string; secrets?: string[]; state: ApprovalState }
-  | { kind: "artifact"; id: string; artifact: ArtifactKind | "image"; title?: string; content?: string; path?: string }
+  | { kind: "artifact"; id: string; artifact: ArtifactKind | "image"; title?: string; content: string; key?: string; supersededBy?: string }
   | { kind: "note"; id: string; text: string; tone: "info" | "warn" }
   | { kind: "error"; id: string; message: string; retryable?: boolean }
   | { kind: "summary"; id: string; text: string };

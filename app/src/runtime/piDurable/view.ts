@@ -11,9 +11,12 @@ type Entry = ConversationView["entries"][number];
 export const APPROVAL_REQUEST = "cortex.approval";
 export const APPROVAL_DECISION = "cortex.approval-decision";
 export const NOTE = "cortex.note";
+export const ARTIFACT_HIDE = "cortex.artifact-hide";
 
 export type ApprovalRequestData = { approvalId: string; tool: string; args: unknown; reason: string; secrets?: string[] };
 export type ApprovalDecisionData = { approvalId: string; answer: "approve" | "reject" };
+// `target` is an artifact id (a card) or the key the agent gave it (every version).
+export type ArtifactHideData = { target: string };
 export type NoteData = { text: string; tone: "info" | "warn" };
 
 const OUTPUT_CAP = 20_000;
@@ -61,6 +64,11 @@ export function deriveView(view: ConversationView, opts: DeriveOptions): ChatVie
   const items: ChatItem[] = [];
   const toolAt = new Map<string, number>();
   const requests = new Map<string, { index: number; data: ApprovalRequestData }>();
+  const hidden = new Set<ChatItem>();
+  // Hides what has been shown so far; a later render with the same key shows again.
+  const hide = (target: string) => {
+    for (const it of items) if (it.kind === "artifact" && (it.id === target || it.key === target)) hidden.add(it);
+  };
   let sawUser = false;
   let lastStop: string | undefined;
   let lastError: string | undefined;
@@ -104,7 +112,7 @@ export function deriveView(view: ConversationView, opts: DeriveOptions): ChatVie
         break;
       }
       case "pi.tool-result": {
-        const msg = model?.[0] as { toolCallId?: string; content?: unknown; isError?: boolean; durationMs?: number; details?: { cortex?: { blocked?: boolean; artifact?: Json } } } | undefined;
+        const msg = model?.[0] as { toolCallId?: string; content?: unknown; isError?: boolean; durationMs?: number; details?: { cortex?: { blocked?: boolean; artifact?: Json; artifactHide?: string } } } | undefined;
         const at = msg?.toolCallId ? toolAt.get(msg.toolCallId) : undefined;
         if (at === undefined) break;
         const item = items[at] as Extract<ChatItem, { kind: "tool" }>;
@@ -113,6 +121,7 @@ export function deriveView(view: ConversationView, opts: DeriveOptions): ChatVie
         items[at] = { ...item, status, output: output || undefined, durationMs: msg?.durationMs };
         const artifact = msg?.details?.cortex?.artifact as Omit<Extract<ChatItem, { kind: "artifact" }>, "kind" | "id"> | undefined;
         if (artifact) items.push({ kind: "artifact", id: `${entry.id}:artifact`, ...artifact });
+        if (msg?.details?.cortex?.artifactHide) hide(msg.details.cortex.artifactHide);
         break;
       }
       case "pi.compaction": {
@@ -132,6 +141,9 @@ export function deriveView(view: ConversationView, opts: DeriveOptions): ChatVie
         if (req) items[req.index] = { ...(items[req.index] as Extract<ChatItem, { kind: "approval" }>), state: d.answer === "approve" ? "approved" : "rejected" };
         break;
       }
+      case ARTIFACT_HIDE:
+        hide((entry.data as unknown as ArtifactHideData).target);
+        break;
       case NOTE: {
         const d = entry.data as unknown as NoteData;
         items.push({ kind: "note", id: String(entry.id), text: d.text, tone: d.tone });
@@ -172,6 +184,12 @@ export function deriveView(view: ConversationView, opts: DeriveOptions): ChatVie
       if (it.kind === "tool" && it.status === "running") items[i] = { ...it, status: "interrupted" };
     });
   }
+
+  // An artifact is replaced when a later one carries the same key; derived here so a rewound newer version leaves the older current.
+  const latestByKey = new Map<string, string>();
+  const shown = items.filter((it) => !hidden.has(it));
+  for (const it of shown) if (it.kind === "artifact" && it.key) latestByKey.set(it.key, it.id);
+  items.splice(0, items.length, ...shown.map((it) => (it.kind === "artifact" && it.key && latestByKey.get(it.key) !== it.id ? { ...it, supersededBy: latestByKey.get(it.key) } : it)));
 
   const decided = new Set<string>();
   for (const it of items) if (it.kind === "approval" && it.state !== "pending") decided.add(it.approvalId);

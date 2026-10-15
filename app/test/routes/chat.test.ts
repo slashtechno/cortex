@@ -75,6 +75,13 @@ test("stop, resume and approvals go to the runtime; resume only after an error",
   expect(runtime.decided.at(-1)).toMatchObject({ approvalId: "abc", answer: "approve" });
 });
 
+test("deleting an artifact asks the runtime to hide it; an unknown chat is a 404", async () => {
+  const chat = await newChat();
+  expect((await ctx.api(`/sessions/${chat.id}/artifacts/${encodeURIComponent("12:artifact")}`, { method: "DELETE" })).status).toBe(202);
+  expect(runtime.hidden.at(-1)).toMatchObject({ target: "12:artifact" });
+  expect((await ctx.api("/sessions/nope/artifacts/x", { method: "DELETE" })).status).toBe(404);
+});
+
 test("mode changes while the chat works, the model does not", async () => {
   const chat = await newChat();
   setStatus(chat.id, "RUNNING");

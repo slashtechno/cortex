@@ -206,6 +206,7 @@ Scanned from `app/src/routes/*.ts` (importing the app would run migrations and s
 | POST | `/api/sessions/:id/resume` | yes | `app/src/routes/sessionRuns.ts` |
 | POST | `/api/sessions/:id/compact` | yes | `app/src/routes/sessionRuns.ts` |
 | GET | `/api/sessions/:id/context` | yes | `app/src/routes/sessionRuns.ts` |
+| DELETE | `/api/sessions/:id/artifacts/:target` | yes | `app/src/routes/sessionRuns.ts` |
 | POST | `/api/sessions/:id/approvals/:approvalId` | yes | `app/src/routes/sessionRuns.ts` |
 | GET | `/api/providers` | yes | `app/src/routes/settings.ts` |
 | GET | `/api/providers/:id/models` | yes | `app/src/routes/settings.ts` |

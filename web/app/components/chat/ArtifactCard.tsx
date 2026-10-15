@@ -4,6 +4,7 @@ import { artifactKind, artifactTitle, type Artifact } from "../../lib/artifacts.
 import { cn } from "../../lib/cn.ts";
 import { Button } from "../ui/button.tsx";
 import { ArtifactBody } from "./ArtifactBody.tsx";
+import { ArtifactMenu } from "./ArtifactMenu.tsx";
 
 /** A run of artifacts as one card: one shows at a time, and a collapsed card draws nothing. */
 export function ArtifactCard({ sessionId, artifacts, defaultOpen, onOpen }: { sessionId: string; artifacts: Artifact[]; defaultOpen: boolean; onOpen: (id: string) => void }) {
@@ -28,6 +29,7 @@ export function ArtifactCard({ sessionId, artifacts, defaultOpen, onOpen }: { se
           <ChevronRight className={cn("size-3.5 shrink-0 transition-transform", open && "rotate-90")} />
           <Icon className="size-3.5 shrink-0" />
           <span className="truncate">{artifactTitle(current)}</span>
+          {current.supersededBy && <span title="Replaced by a newer version" className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] font-normal">Replaced</span>}
         </button>
         {artifacts.length > 1 && (
           <div className="flex shrink-0 items-center text-xs text-muted-foreground">
@@ -45,8 +47,9 @@ export function ArtifactCard({ sessionId, artifacts, defaultOpen, onOpen }: { se
         <Button variant="ghost" size="sm" className="size-7 shrink-0 px-0 text-muted-foreground" aria-label="Open artifact" title="Open artifact" onClick={() => onOpen(current.id)}>
           <Maximize2 className="size-3.5" />
         </Button>
+        <ArtifactMenu sessionId={sessionId} artifact={current} />
       </figcaption>
-      {open && <ArtifactBody key={current.id} sessionId={sessionId} artifact={current} />}
+      {open && <ArtifactBody key={current.id} artifact={current} />}
     </figure>
   );
 }

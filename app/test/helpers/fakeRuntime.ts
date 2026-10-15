@@ -11,6 +11,7 @@ export interface FakeRuntime extends AgentRuntime {
   submitted: { id: string; input: SubmitInput }[];
   notes: { id: string; text: string }[];
   decided: { id: string; approvalId: string; answer: string }[];
+  hidden: { id: string; target: string }[];
   aborted: string[];
   deleted: string[];
   rewound: { id: string; itemId: string }[];
@@ -33,6 +34,7 @@ export function makeFakeRuntime(): FakeRuntime {
     submitted: [],
     notes: [],
     decided: [],
+    hidden: [],
     aborted: [],
     deleted: [],
     rewound: [],
@@ -88,6 +90,9 @@ export function makeFakeRuntime(): FakeRuntime {
       if (statusOf.get(id) === "RUNNING") throw new ConversationBusy();
       rt.rewound.push({ id, itemId });
       return id;
+    },
+    async hideArtifact(id, target) {
+      rt.hidden.push({ id, target });
     },
     async decide(id, approvalId, answer) {
       rt.decided.push({ id, approvalId, answer });

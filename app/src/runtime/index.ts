@@ -19,7 +19,7 @@ import type { AgentRuntime, RuntimeDeps, RuntimeHost } from "./port.ts";
 import { createPiDurableRuntime } from "./piDurable/adapter.ts";
 import { createCortexModelCatalog } from "./piDurable/models.ts";
 import { buildSystemPrompt } from "./systemPrompt.ts";
-import { renderArtifactTool, renderImageTool } from "./tools/artifacts.ts";
+import { deleteArtifactTool, renderArtifactTool, renderImageTool } from "./tools/artifacts.ts";
 import { appTools } from "./tools/apps.ts";
 import { memoryTools } from "./tools/memory.ts";
 import { browserTools } from "./tools/browser.ts";
@@ -50,6 +50,7 @@ async function builtinTools(): Promise<ToolSpec[]> {
     connectionCallTool,
     renderArtifactTool,
     renderImageTool,
+    deleteArtifactTool,
     ...scheduleTools,
     ...appTools,
     ...memoryTools,

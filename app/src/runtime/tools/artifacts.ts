@@ -4,12 +4,15 @@ import { ArtifactKind } from "@cortex/shared";
 import { z } from "zod";
 import type { ToolSpec } from "../toolSpec.ts";
 
+const ID = z.string().min(1).max(60).optional().describe("A name for this artifact. Rendering again with the same id replaces it, and delete_artifact removes it by id.");
+
 const artifactSchema = z
   .object({
     kind: ArtifactKind.describe("mermaid for diagrams; html, svg or markdown for previews"),
     content: z.string().min(1).optional().describe("The source of the diagram or preview"),
     path: z.string().min(1).optional().describe("A file in the chat folder holding the source, for anything long"),
     title: z.string().optional().describe("Shown above it"),
+    id: ID,
   })
   .refine((a) => (a.content !== undefined) !== (a.path !== undefined), { message: "Provide exactly one of content (the source) or path (a file holding it)." });
 
@@ -33,12 +36,12 @@ export const renderArtifactTool: ToolSpec<typeof artifactSchema> = {
     if ((a.kind === "html" || a.kind === "svg") && !content.includes("<"))
       return { isError: true, text: `That ${a.kind} has no markup: "${content.slice(0, 80)}". Pass the markup as content, or write it to a file and pass path.` };
     if (content.length > MAX_ARTIFACT_BYTES) throw new Error(`The source is ${(content.length / 1_000_000).toFixed(1)}M characters, over the 1M limit.`);
-    return { text: `Rendered ${a.kind}.`, details: { artifact: { artifact: a.kind, content, title: a.title } } };
+    return { text: `Rendered ${a.kind}.`, details: { artifact: { artifact: a.kind, content, title: a.title, key: a.id } } };
   },
 };
 
 const imageSchema = z
-  .object({ path: z.string().optional(), url: z.string().url().optional(), title: z.string().optional() })
+  .object({ path: z.string().optional(), url: z.string().url().optional(), title: z.string().optional(), id: ID })
   .refine((a) => (a.path !== undefined) !== (a.url !== undefined), { message: "Provide exactly one of path (a file in the chat folder) or url (a remote image)." });
 
 const MAX_IMAGE_BYTES = 3 * 1024 * 1024;
@@ -55,13 +58,23 @@ export const renderImageTool: ToolSpec<typeof imageSchema> = {
     if (a.url !== undefined) {
       const u = new URL(a.url);
       if (u.protocol !== "http:" && u.protocol !== "https:") throw new Error("Only http(s) image URLs are supported.");
-      return { text: "Rendered image.", details: { artifact: { artifact: "image", content: `${PROXY}?url=${encodeURIComponent(a.url)}&w=1200`, title: a.title ?? a.url } } };
+      return { text: "Rendered image.", details: { artifact: { artifact: "image", content: `${PROXY}?url=${encodeURIComponent(a.url)}&w=1200`, title: a.title ?? a.url, key: a.id } } };
     }
     const fs = ctx.box.fs(ctx.cwd);
     const info = await fs.fileInfo(a.path!);
     if (info.size > MAX_IMAGE_BYTES) throw new Error(`"${a.path}" is ${(info.size / 1_000_000).toFixed(1)}MB, over the 3MB limit.`);
     const bytes = await fs.readBinaryFile(a.path!);
     const mime = MIME[extname(a.path!).toLowerCase()] ?? "application/octet-stream";
-    return { text: "Rendered image.", details: { artifact: { artifact: "image", content: `data:${mime};base64,${Buffer.from(bytes).toString("base64")}`, title: a.title ?? a.path } } };
+    return { text: "Rendered image.", details: { artifact: { artifact: "image", content: `data:${mime};base64,${Buffer.from(bytes).toString("base64")}`, title: a.title ?? a.path, key: a.id } } };
   },
+};
+
+const deleteSchema = z.object({ id: z.string().min(1).describe("The id the artifact was rendered with.") });
+
+export const deleteArtifactTool: ToolSpec<typeof deleteSchema> = {
+  name: "delete_artifact",
+  description: "Remove an artifact you rendered with an id from the chat's artifacts. It stays in your own history.",
+  schema: deleteSchema,
+  replay: "safe",
+  run: async (a) => ({ text: `Removed artifact "${a.id}" from the chat.`, details: { artifactHide: a.id } }),
 };

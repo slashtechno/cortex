@@ -177,7 +177,7 @@ export default function Chat() {
               </div>
             )}
             {openPanels.files && <FilesPanel sessionId={sessionId} projectId={session?.projectId ?? null} refreshKey={view?.status} />}
-            {openPanels.artifacts && <ArtifactsPanel artifacts={artifacts} onOpen={setViewing} />}
+            {openPanels.artifacts && <ArtifactsPanel sessionId={sessionId} artifacts={artifacts} onOpen={setViewing} />}
             {openPanels.terminal && (
               <div className="p-3">
                 <Suspense fallback={<Skeleton className="h-40 w-full" />}>

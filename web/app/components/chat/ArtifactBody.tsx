@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { errorMessage, fileUrl } from "../../lib/api.ts";
+import { errorMessage } from "../../lib/api.ts";
 import type { Artifact } from "../../lib/artifacts.ts";
 import { cn } from "../../lib/cn.ts";
 import { Markdown } from "../Markdown.tsx";
@@ -88,29 +88,10 @@ function ArtifactImage({ src, title, zoomable, className }: { src: string; title
 }
 
 /** The drawn artifact, without a frame around it. `fill` stretches it to its container and lets diagrams and images zoom and pan. */
-export function ArtifactBody({ sessionId, artifact, fill }: { sessionId: string; artifact: Artifact; fill?: boolean }) {
-  const { artifact: kind, content, path, title } = artifact;
-  const [fetched, setFetched] = useState<string | null>(content ?? null);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (content !== undefined || !path) return;
-    fetch(fileUrl(sessionId, "chat", path), { credentials: "include" })
-      .then((r) => (r.ok ? r.text() : Promise.reject(new Error(`${r.status}`))))
-      .then(setFetched)
-      .catch((err) => setError(errorMessage(err)));
-  }, [content, path, sessionId]);
-
-  if (error) return <p className="p-3 text-xs text-destructive">This preview could not be loaded: {error}</p>;
-  if (fetched === null)
-    return (
-      <div className="grid gap-2 p-3">
-        <Skeleton className="h-3 w-4/5" />
-        <Skeleton className="h-3 w-3/5" />
-      </div>
-    );
-  if (kind === "mermaid") return <MermaidDiagram source={fetched} title={title} zoomable={fill} />;
-  if (kind === "image") return <ArtifactImage src={fetched} title={title} zoomable={fill} className={fill ? undefined : "p-3"} />;
-  if (kind === "markdown") return <Markdown className="p-3 text-sm">{fetched}</Markdown>;
-  return <SandboxedFrame content={kind === "svg" ? `<body style="margin:0">${fetched}</body>` : fetched} title={title} fill={fill} />;
+export function ArtifactBody({ artifact, fill }: { artifact: Artifact; fill?: boolean }) {
+  const { artifact: kind, content, title } = artifact;
+  if (kind === "mermaid") return <MermaidDiagram source={content} title={title} zoomable={fill} />;
+  if (kind === "image") return <ArtifactImage src={content} title={title} zoomable={fill} className={fill ? undefined : "p-3"} />;
+  if (kind === "markdown") return <Markdown className="p-3 text-sm">{content}</Markdown>;
+  return <SandboxedFrame content={kind === "svg" ? `<body style="margin:0">${content}</body>` : content} title={title} fill={fill} />;
 }

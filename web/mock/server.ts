@@ -66,7 +66,7 @@ const finishedItems: ChatItem[] = [
     output: "app\npublic\n3f2c1a0 Add search\n9d0b7e1 Style the cards\n",
     durationMs: 412,
   },
-  { kind: "artifact", id: "a1", artifact: "mermaid", title: "Deploy flow", content: "flowchart LR\n  push --> build --> test --> deploy" },
+  { kind: "artifact", id: "a1", artifact: "mermaid", key: "flow", supersededBy: "a4", title: "Deploy flow", content: "flowchart LR\n  push --> build --> test --> deploy" },
   { kind: "tool", id: "t2", name: "render_artifact", args: { kind: "markdown" }, status: "done", output: "Rendered markdown.", durationMs: 8 },
   { kind: "artifact", id: "a2", artifact: "markdown", title: "Release notes for a recipe site with a very long descriptive title", content: "## 1.2\n\n- Search\n- Card styles" },
   { kind: "tool", id: "t3", name: "render_artifact", args: { kind: "html" }, status: "done", output: "Rendered html.", durationMs: 8 },
@@ -76,7 +76,7 @@ const finishedItems: ChatItem[] = [
     "Here is the flow. Pushing to `main` builds the site, runs the tests, then deploys.\n\n- **build** runs `bun run build`\n- **test** runs the unit tests\n- **deploy** uploads `dist/`"
   ),
   user("u2", "Add a rollback diagram."),
-  { kind: "artifact", id: "a4", artifact: "mermaid", title: "Rollback", content: "flowchart LR\n  fail --> revert --> redeploy" },
+  { kind: "artifact", id: "a4", artifact: "mermaid", key: "flow", title: "Rollback", content: "flowchart LR\n  fail --> revert --> redeploy" },
   text("m2", "Added."),
   user("u3", "Check the deploy.", { source: "heartbeat" }),
   { kind: "artifact", id: "a5", artifact: "image", title: "Status", content: "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='240' height='120'><rect width='240' height='120' fill='%23dfd'/><text x='20' y='65' font-size='24'>All green</text></svg>" },
@@ -373,11 +373,11 @@ let config: Record<string, unknown> = {
   agent: { auto_compact: true },
   notifications: { url: "", format: "text" },
   identity: { name: "Alex", timezone: "Europe/Berlin" },
-  providers: { "ollama-cloud": { base_url: "https://ollama.com/api", kind: "ollama-native" } },
+  providers: { "ollama-cloud": { base_url: "https://ollama.com/api", kind: "ollama-cloud" } },
 };
 const providers = [
-  { id: "ollama-cloud", label: "Ollama Cloud", base_url: "https://ollama.com/api", api_key_secret: "LLM_API_KEY", kind: "ollama-native" },
-  { id: "ollama-local", label: "Local Ollama", base_url: "http://host.docker.internal:11434/api", kind: "ollama-native" },
+  { id: "ollama-cloud", label: "Ollama Cloud", base_url: "https://ollama.com/api", api_key_secret: "LLM_API_KEY", kind: "ollama-cloud" },
+  { id: "ollama-local", label: "Local Ollama", base_url: "http://host.docker.internal:11434/api", kind: "ollama-local" },
 ];
 let review = { defaultMode: "strict" as ApprovalMode, url: "http://host.docker.internal:11434", model: "tev1" };
 
@@ -513,6 +513,14 @@ route("POST", "/sessions/:id/approvals/:approvalId", async (c) => {
   const answer = (await c.body()).answer;
   const items = waitingItems.map((i) => (i.kind === "approval" ? { ...i, state: answer === "approve" ? ("approved" as const) : ("rejected" as const) } : i));
   views.set(s.id, { ...viewOf(s.id), status: "FINISHED", items });
+  return Response.json({ accepted: true }, { status: 202 });
+});
+
+route("DELETE", "/sessions/:id/artifacts/:target", (c) => {
+  const id = c.params[0]!;
+  const target = decodeURIComponent(c.params[1]!);
+  const v = viewOf(id);
+  views.set(id, { ...v, items: v.items.filter((i) => !(i.kind === "artifact" && (i.id === target || i.key === target))) });
   return Response.json({ accepted: true }, { status: 202 });
 });
 
@@ -739,13 +747,25 @@ route("GET", "/skills", () =>
   }))
 );
 route("GET", "/providers", () => ({ providers }));
+const modelProfiles: Record<string, string> = { "qwen3.5:4b": "small", "retired-model:7b": "small" };
 route("GET", "/providers/:id/models", () => ({
   models: [
     { id: "deepseek-v4.1-flash", vision: false, contextLength: 131072, reasoning: true, reasoningEffortOptions: ["low", "medium", "high"] },
     { id: "qwen3.5:4b", vision: false, contextLength: 32768, reasoning: true, reasoningEffortOptions: [] },
     { id: "ministral-3:8b", vision: true, contextLength: 65536, reasoning: false, reasoningEffortOptions: [] },
-  ],
+  ].map((m) => {
+    const assigned = modelProfiles[m.id] ?? null;
+    const detected = m.id === "ministral-3:8b";
+    return { ...m, profile: { assigned, effective: assigned ?? (detected ? "small" : "default"), source: assigned ? "assigned" : detected ? "detected" : "default" } };
+  }),
+  staleProfiles: Object.entries(modelProfiles).filter(([m]) => m === "retired-model:7b").map(([model, profile]) => ({ model, profile })),
 }));
+route("PUT", "/providers/:id/model-profile", async (c) => {
+  const b = await c.body();
+  if (b.profile) modelProfiles[b.model] = b.profile;
+  else delete modelProfiles[b.model];
+  return { ok: true };
+});
 route("PUT", "/providers/:id", async (c) => {
   const b = await c.body();
   const i = providers.findIndex((p) => p.id === c.params[0]);

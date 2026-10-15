@@ -1,13 +1,17 @@
 import { expect, test } from "bun:test";
 import type { ChatItem } from "@cortex/shared";
-import { artifactTitle, lastTurnStart, openByDefault, type Artifact } from "./artifacts.ts";
+import { artifactTarget, artifactTitle, lastTurnStart, openByDefault, type Artifact } from "./artifacts.ts";
 
-const a = (over: Partial<Artifact>): Artifact => ({ kind: "artifact", id: "1", artifact: "mermaid", ...over });
+const a = (over: Partial<Artifact>): Artifact => ({ kind: "artifact", id: "1", artifact: "mermaid", content: "graph TD", ...over });
 
-test("a title falls back to the file, then to the kind", () => {
-  expect(artifactTitle(a({ title: "Flow", path: "x.mmd" }))).toBe("Flow");
-  expect(artifactTitle(a({ path: "x.mmd" }))).toBe("x.mmd");
+test("a title falls back to the kind", () => {
+  expect(artifactTitle(a({ title: "Flow" }))).toBe("Flow");
   expect(artifactTitle(a({}))).toBe("Diagram");
+});
+
+test("deleting a named artifact targets every version, an unnamed one just its card", () => {
+  expect(artifactTarget(a({ key: "plan" }))).toBe("plan");
+  expect(artifactTarget(a({}))).toBe("1");
 });
 
 test("only artifacts after the last user message start open", () => {
