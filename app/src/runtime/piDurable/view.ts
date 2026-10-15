@@ -219,10 +219,10 @@ export function deriveView(view: ConversationView, opts: DeriveOptions): ChatVie
   const inbox = (view.docs["pi.inbox"] ?? {}) as { items?: { id: string; mode: string; content?: unknown }[] };
   const queued = (inbox.items ?? []).filter((q) => q.mode !== "write").map((q) => ({ id: q.id, text: splitAttachments(textOf(q.content)).text }));
 
-  const usageDoc = (view.docs["pi.usage"] ?? {}) as { models?: Record<string, { input?: number; output?: number; cost?: { total?: number } }> };
+  const usageDoc = (view.docs["pi.usage"] ?? {}) as { models?: Record<string, { input?: number; cacheRead?: number; cacheWrite?: number; output?: number; cost?: { total?: number } }> };
   let inputTokens = 0, outputTokens = 0, costUsd = 0;
   for (const u of Object.values(usageDoc.models ?? {})) {
-    inputTokens += u.input ?? 0;
+    inputTokens += (u.input ?? 0) + (u.cacheRead ?? 0) + (u.cacheWrite ?? 0);
     outputTokens += u.output ?? 0;
     costUsd += u.cost?.total ?? 0;
   }

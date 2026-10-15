@@ -65,7 +65,9 @@ const emptyUsage = () => ({ input: 0, output: 0, cacheRead: 0, cacheWrite: 0, to
 // Ollama's own message, plus the status when it is an HTTP error, so a missing model reads as one.
 const errorText = (e: unknown) => {
   const status = (e as { status_code?: number }).status_code;
-  const msg = e instanceof Error ? e.message : String(e);
+  const raw = e instanceof Error ? e.message : String(e);
+  // Worded so Pi Durable's retry classifier treats a dropped connection as transient.
+  const msg = /did not receive done/i.test(raw) ? "Ollama stream ended before a terminal response event" : raw;
   return status ? `Ollama ${status}: ${msg}` : msg;
 };
 
@@ -183,7 +185,7 @@ export function ollamaChatApi(config: OllamaChatConfig = {}): ProviderStreams {
         }
         close();
         if (options?.signal?.aborted) throw new Error("Request was aborted");
-        if (!finished) throw new Error("Ollama ended the stream before the response finished");
+        if (!finished) throw new Error("Ollama stream ended before a terminal response event");
         output.stopReason = mapStop(doneReason, output.content.some((c) => c.type === "toolCall"));
         output.rawStopReason = doneReason;
         stream.push({ type: "done", reason: output.stopReason as "stop" | "length" | "toolUse", message: output });

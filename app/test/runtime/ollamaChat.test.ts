@@ -107,7 +107,7 @@ describe("ollama native chat", () => {
     const { fetch } = serve(JSON.stringify({ message: { role: "assistant", content: "par" }, done: false }));
     const { message } = await run(ollamaChatApi(), fetch);
     expect(message.stopReason).toBe("error");
-    expect(message.errorMessage).toContain("done");
+    expect(message.errorMessage).toContain("ended before a terminal response event");
   });
 
   test("a stop while the request is still pending ends as aborted", async () => {
