@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { normalizeContext, type Model } from "@earendil-works/pi-ai";
+import { isRetryableAssistantError, normalizeContext, type Model } from "@earendil-works/pi-ai";
 import { OLLAMA_CHAT_API, ollamaChatApi } from "../../src/runtime/piDurable/ollamaChat.ts";
 
 const model: Model<string> = {
@@ -137,12 +137,15 @@ describe("ollama native chat", () => {
     expect((await s.result()).stopReason).toBe("aborted");
   });
 
-  test("a 503 is retried and the next answer is used", async () => {
-    let calls = 0;
-    const fetch = (async () => (++calls === 1 ? new Response("busy", { status: 503 }) : new Response(fixture))) as unknown as typeof globalThis.fetch;
-    const { message } = await run(ollamaChatApi(), fetch, { maxRetries: 2, maxRetryDelayMs: 10 });
-    expect(calls).toBe(2);
-    expect(message.stopReason).toBe("toolUse");
+  test("failures are worded so the run's retry classifier retries transient ones only", async () => {
+    const msg = async (fetch: typeof globalThis.fetch) => ({ ...(await run(ollamaChatApi(), fetch)).message, role: "assistant" as const });
+    const refused = await msg((async () => Promise.reject(Object.assign(new Error("Unable to connect. Is the computer able to access the url?"), { code: "ECONNREFUSED" }))) as never);
+    const cut = await msg(serve(JSON.stringify({ message: { role: "assistant", content: "p" }, done: false })).fetch);
+    const busy = await msg(serve("busy", 503).fetch);
+    const missing = await msg(serve(JSON.stringify({ error: "model not found" }), 404).fetch);
+    expect(refused.errorMessage).toStartWith("Ollama connection error: ");
+    for (const m of [refused, cut, busy]) expect(isRetryableAssistantError(m as never)).toBe(true);
+    expect(isRetryableAssistantError(missing as never)).toBe(false);
   });
 
   test("a named thinking level is sent where the model lists it, else thinking is a boolean", async () => {

@@ -16,7 +16,6 @@ import {
   type StopReason,
   type TranscriptContext,
 } from "@earendil-works/pi-ai";
-import { retryProviderRequest } from "@earendil-works/pi-ai/utils/provider-retry";
 import { NO_KEY } from "../../models/resolveApiKey.ts";
 import { Ollama, type ChatRequest, type Message as OllamaMessage } from "ollama";
 
@@ -62,13 +61,14 @@ function toOllamaTools(context: TranscriptContext): ChatRequest["tools"] {
 
 const emptyUsage = () => ({ input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } });
 
-// Ollama's own message, plus the status when it is an HTTP error, so a missing model reads as one.
+// Ollama's own message with the status for an HTTP error; the run retries by matching this text (pi-ai's classifier), so a transport failure is worded as a connection error.
 const errorText = (e: unknown) => {
-  const status = (e as { status_code?: number }).status_code;
+  const { status_code: status, code } = e as { status_code?: number; code?: unknown };
   const raw = e instanceof Error ? e.message : String(e);
-  // Worded so Pi Durable's retry classifier treats a dropped connection as transient.
-  const msg = /did not receive done/i.test(raw) ? "Ollama stream ended before a terminal response event" : raw;
-  return status ? `Ollama ${status}: ${msg}` : msg;
+  if (status) return `Ollama ${status}: ${raw}`;
+  if (/did not receive done/i.test(raw)) return "Ollama stream ended before a terminal response event";
+  if (typeof code === "string" && /^E[A-Z]+$/.test(code)) return `Ollama connection error: ${raw}`;
+  return raw;
 };
 
 const mapStop = (reason: string | undefined, hasToolCall: boolean): StopReason => (hasToolCall ? "toolUse" : reason === "length" ? "length" : "stop");
@@ -80,12 +80,6 @@ function thinkFor(model: Model<Api>, reasoning: SimpleStreamOptions["reasoning"]
   const named = model.thinkingLevelMap?.[reasoning];
   return named === "low" || named === "medium" || named === "high" ? named : true;
 }
-
-// pi-ai's retry helper reads `status` and `headers` off the error; ollama-js carries the status as `status_code`.
-const asProviderError = (e: unknown) => {
-  const status = (e as { status_code?: number }).status_code;
-  return status === undefined || !(e instanceof Error) ? e : Object.assign(e, { status, headers: undefined });
-};
 
 /** pi-ai streams for Ollama's native chat API. */
 export function ollamaChatApi(config: OllamaChatConfig = {}): ProviderStreams {
@@ -127,11 +121,7 @@ export function ollamaChatApi(config: OllamaChatConfig = {}): ProviderStreams {
           ...(options?.apiKey && options.apiKey !== NO_KEY ? { headers: { Authorization: `Bearer ${options.apiKey}` } } : {}),
         });
         if (options?.signal?.aborted) throw new Error("Request was aborted");
-        const chunks = await retryProviderRequest(() => client.chat(request).catch((e) => Promise.reject(asProviderError(e))), {
-          maxRetries: options?.maxRetries,
-          maxRetryDelayMs: options?.maxRetryDelayMs,
-          signal: options?.signal,
-        });
+        const chunks = await client.chat(request);
         options?.signal?.addEventListener("abort", () => chunks.abort(), { once: true });
         stream.push({ type: "start", partial: output });
 
