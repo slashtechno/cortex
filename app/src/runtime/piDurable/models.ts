@@ -2,7 +2,8 @@
 import { createModels, createProvider, type Model, type Models } from "@earendil-works/pi-ai";
 import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completions.lazy";
 import { loadConfig } from "../../config/load.ts";
-import { DEFAULT_PROVIDER_KIND } from "../../config/types.ts";
+import { isOllamaKind, type ProviderKind } from "@cortex/shared";
+import { providerKind } from "../../config/types.ts";
 import { getModelCapabilities } from "../../models/discovery.ts";
 import { resolveApiKey } from "../../models/resolveApiKey.ts";
 import type { ModelRef } from "../port.ts";
@@ -16,8 +17,8 @@ interface ModelCatalog {
 }
 
 // Ollama's native base URL ends in /api; its OpenAI-compatible endpoint is the same host at /v1.
-function openAiBaseUrl(baseUrl: string, kind: string): string {
-  return kind === "ollama-native" ? baseUrl.replace(/\/api\/?$/, "/v1") : baseUrl;
+function openAiBaseUrl(baseUrl: string, kind: ProviderKind): string {
+  return isOllamaKind(kind) ? baseUrl.replace(/\/api\/?$/, "/v1") : baseUrl;
 }
 
 export function createCortexModelCatalog(): ModelCatalog {
@@ -31,7 +32,7 @@ export function createCortexModelCatalog(): ModelCatalog {
       const cfg = await loadConfig();
       const conf = cfg.providers?.[ref.provider];
       if (!conf) throw new Error(`Unknown provider: ${ref.provider}`);
-      const kind = conf.kind ?? DEFAULT_PROVIDER_KIND;
+      const kind = providerKind(ref.provider, conf);
       const baseUrl = openAiBaseUrl(conf.base_url, kind);
       const caps = await getModelCapabilities(ref.provider, ref.model);
       const contextWindow = conf.context_length ?? caps.contextLength ?? FALLBACK_CONTEXT_WINDOW;

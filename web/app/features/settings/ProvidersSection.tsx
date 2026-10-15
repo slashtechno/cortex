@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { PROVIDER_KINDS, type ProviderKind } from "@cortex/shared";
 import { api, extractError } from "../../lib/api.ts";
 import { useVaultInfo } from "../shared/useVaultInfo.ts";
 import { FormSection } from "../../components/FormSection.tsx";
@@ -7,8 +8,6 @@ import { Input } from "../../components/ui/input.tsx";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../../components/ui/select.tsx";
 import { SecretField } from "../../components/SecretField.tsx";
 import { RowAction } from "../../components/RowAction.tsx";
-
-type ProviderKind = "openai-compatible" | "ollama-native";
 
 interface ProviderEntry {
   id: string;
@@ -21,7 +20,8 @@ interface ProviderEntry {
 
 const PROVIDER_KIND_LABELS: Record<ProviderKind, string> = {
   "openai-compatible": "OpenAI-compatible",
-  "ollama-native": "Ollama",
+  "ollama-local": "Ollama (local)",
+  "ollama-cloud": "Ollama Cloud",
 };
 
 // Every provider names its own vault secret; credentials are not shared between providers.
@@ -168,9 +168,9 @@ export function ProvidersSection() {
             <SelectValue placeholder="Protocol" />
           </SelectTrigger>
           <SelectContent>
-            {(Object.entries(PROVIDER_KIND_LABELS) as [ProviderKind, string][]).map(([value, label]) => (
+            {PROVIDER_KINDS.map((value) => (
               <SelectItem key={value} value={value}>
-                {label}
+                {PROVIDER_KIND_LABELS[value]}
               </SelectItem>
             ))}
           </SelectContent>

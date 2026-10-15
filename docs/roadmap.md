@@ -12,7 +12,7 @@ Open work only. Delete an item when it ships.
 ## Near term
 
 - **Stop latency.** Measured at 19–43 ms against the real model, box and runtime; an earlier 4.5 s was not reproduced. The remaining suspect is the browser's six-connection limit on plain HTTP behind Caddy. Measure in the browser before changing anything.
-- **Native Ollama provider.** Cortex uses pi-ai's OpenAI-compatible `/v1` path for `ollama-native` providers, which ignores `num_ctx` and drops reasoning controls other than the effort level. A pi-ai provider over Ollama's `/api` would restore both.
+- **Native Ollama provider.** Cortex uses pi-ai's OpenAI-compatible `/v1` path for Ollama providers, which ignores `num_ctx` and drops reasoning controls other than the effort level. A pi-ai provider over Ollama's `/api` would restore both.
 - **`laya` as the decision model.** It reads 512 tokens, so `[review].max_chars` must be about 1,500, and it needs Ollama 0.40 or later. `tev1` is the default and is the model with measured results.
 - **Continuation judge.** An optional yes/no decision question that asks whether a text-only stop looks unfinished. Not built; a stop is final.
 

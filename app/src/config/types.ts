@@ -1,8 +1,15 @@
 
-const PROVIDER_KINDS = ["openai-compatible", "ollama-native"] as const;
-/** Wire protocol used to talk to a provider's base_url (see models/registry.ts's resolveModel). */
-export type ProviderKind = (typeof PROVIDER_KINDS)[number];
+import { PROVIDER_KINDS, type ProviderKind } from "@cortex/shared";
+
+export type { ProviderKind };
 export const DEFAULT_PROVIDER_KIND: ProviderKind = "openai-compatible";
+
+/** The provider's kind, defaulted. config.toml is not schema-checked, so a kind this version does not know (an old name) fails here, visibly, instead of being treated as OpenAI-compatible. */
+export function providerKind(providerId: string, conf: { kind?: string } | undefined): ProviderKind {
+  const kind = conf?.kind ?? DEFAULT_PROVIDER_KIND;
+  if (!(PROVIDER_KINDS as readonly string[]).includes(kind)) throw new Error(`Provider "${providerId}" has kind "${kind}", which is not one of: ${PROVIDER_KINDS.join(", ")}. Fix it in Settings or config.toml.`);
+  return kind as ProviderKind;
+}
 
 export interface ProviderConfig {
   base_url: string;

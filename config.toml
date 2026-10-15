@@ -14,8 +14,8 @@ timeout_s = 120
 # `provider`) references. Each provider names its own vault secret via api_key_secret.
 [providers.ollama-cloud]
 label = "Ollama Cloud"
-# Ollama's native /api, not the /v1 shim, which drops or leaks structured tool calls for some models.
-kind = "ollama-native"
+# One of openai-compatible, ollama-local, ollama-cloud.
+kind = "ollama-cloud"
 base_url = "https://ollama.com/api"
 api_key_secret = "LLM_API_KEY"
 

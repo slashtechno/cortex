@@ -48,7 +48,7 @@ If `CORTEX_VAULT_PASSWORD` is unset, `app` generates one into `data/.secrets.jso
 
 ## Ollama and the decision model
 
-Local chat models: add a provider in Settings with kind `ollama-native` and the base URL ending in `/api` (for example `http://host.docker.internal:11434/api`). Cortex talks to Ollama's OpenAI-compatible `/v1` path, which ignores per-request `num_ctx`. Set the context length on the server instead, for example `OLLAMA_CONTEXT_LENGTH=32768`, and `context_length` on the provider so Cortex knows the window.
+Local chat models: add a provider in Settings with kind `ollama-local` (`ollama-cloud` for ollama.com) and the base URL ending in `/api` (for example `http://host.docker.internal:11434/api`). Cortex talks to Ollama's OpenAI-compatible `/v1` path, which ignores per-request `num_ctx`. Set the context length on the server instead, for example `OLLAMA_CONTEXT_LENGTH=32768`, and `context_length` on the provider so Cortex knows the window.
 
 Auto mode needs a decision model (a System One model such as `tev1`; a chat model is rejected and every call asks) on an Ollama server (version 0.35 or later):
 

@@ -1,5 +1,6 @@
 // models.dev catalog (https://models.dev/api.json), keyed like config.toml's provider ids. A
 // provider or model missing from it means "unknown", never an error.
+import { isOllamaKind } from "@cortex/shared";
 import type { ProviderKind } from "../config/types.ts";
 
 interface ModelsDevModel {
@@ -70,9 +71,9 @@ export async function findModelsDevProvider(
   }
   const byId = all[providerId];
   if (!byId) return null;
-  // ollama-native's base_url is Ollama's /api, but the catalog records only the /v1 endpoint for
+  // An Ollama provider's base_url is Ollama's /api, but the catalog records only the /v1 endpoint for
   // the same model set, so the id match is trusted without URL agreement.
-  if (kind === "ollama-native") return remember(byId);
+  if (isOllamaKind(kind)) return remember(byId);
   // Otherwise the id match needs a matching or unknown `api`, so a self-hosted server named
   // "openai" does not borrow the real OpenAI entry.
   if (!byId.api || !normalized || trimSlashes(byId.api) === normalized) return remember(byId);

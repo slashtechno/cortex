@@ -25,7 +25,7 @@ Every endpoint the agent can talk to, keyed by the id that [model].provider (or 
 | Key | Default | Description |
 |---|---|---|
 | `label` | `"Ollama Cloud"` |  |
-| `kind` | `"ollama-native"` | Ollama's native /api, not the /v1 shim, which drops or leaks structured tool calls for some models. |
+| `kind` | `"ollama-cloud"` | One of openai-compatible, ollama-local, ollama-cloud. |
 | `base_url` | `"https://ollama.com/api"` |  |
 | `api_key_secret` | `"LLM_API_KEY"` |  |
 

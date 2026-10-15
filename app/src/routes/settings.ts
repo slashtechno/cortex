@@ -4,7 +4,7 @@ import { listProviders } from "../models/registry.ts";
 import { listModels, getModelCapabilities, invalidateModelListCache } from "../models/discovery.ts";
 import { loadConfig, updateConfigOverride, deleteConfigOverrideKey } from "../config/load.ts";
 import { buildSystemPrompt } from "../runtime/systemPrompt.ts";
-import type { ReviewSettings } from "@cortex/shared";
+import { PROVIDER_KINDS, type ReviewSettings } from "@cortex/shared";
 import { getBox, reviewConfig } from "../runtime/index.ts";
 import { jsonBody } from "./validate.ts";
 
@@ -12,7 +12,7 @@ const upsertProviderSchema = z.object({
   base_url: z.string().optional(),
   label: z.string().optional(),
   api_key_secret: z.string().optional(),
-  kind: z.enum(["openai-compatible", "ollama-native"]).optional(),
+  kind: z.enum(PROVIDER_KINDS).optional(),
   context_length: z.number().int().positive().optional(),
 });
 

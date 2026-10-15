@@ -2,10 +2,12 @@
 // for local models. Unknown is null, not false: run/tokenBudget.ts skips the history budget check when the
 // context window is unknown, and supportsVision() treats unknown as "no".
 import { loadConfig } from "../config/load.ts";
-import { DEFAULT_PROVIDER_KIND } from "../config/types.ts";
+import { isOllamaKind } from "@cortex/shared";
+import { providerKind } from "../config/types.ts";
 import { findModelsDevProvider, forgetModelsDevProvider } from "./modelsDev.ts";
 import { forgetModelList } from "./list.ts";
-import { ollamaNativeContextLength } from "./ollama.ts";
+import { ollamaModelFacts, ollamaNativeContextLength } from "./ollama.ts";
+import { resolveApiKey } from "./resolveApiKey.ts";
 
 export { listModels, type ModelListing } from "./list.ts";
 export { ollamaNativeContextLength } from "./ollama.ts";
@@ -48,15 +50,18 @@ export async function getModelCapabilities(providerId: string, modelId: string):
 
   // An explicit window is authoritative: it is what the server was started with.
   const configured = providerConfig?.context_length;
-  const provider = await findModelsDevProvider(providerId, baseUrl, providerConfig?.kind ?? DEFAULT_PROVIDER_KIND);
+  const kind = providerKind(providerId, providerConfig);
+  const provider = await findModelsDevProvider(providerId, baseUrl, kind);
   const model = provider?.models?.[modelId];
 
   // Not cached: unlike a models.dev result, this reflects Ollama's live state. The first lookup
   // can run before the model loads and see /api/show's architectural maximum (observed 262144
   // against 32768 configured); caching that would disable the over-budget check for the process.
-  if (!model && providerConfig?.kind === "ollama-native") {
-    const contextLength = configured ?? (await ollamaNativeContextLength(baseUrl, modelId));
-    return contextLength !== null ? { ...unknown, contextLength } : unknown;
+  if (!model && isOllamaKind(kind)) {
+    const apiKey = await resolveApiKey(providerConfig?.api_key_secret);
+    const [contextLength, facts] = await Promise.all([configured ?? ollamaNativeContextLength(baseUrl, modelId, apiKey), ollamaModelFacts(baseUrl, modelId, apiKey)]);
+    // Ollama reports thinking and vision itself, which models.dev has no entry for.
+    return { vision: facts?.vision ?? null, contextLength, reasoning: facts?.reasoning ?? null, reasoningEffortOptions: facts?.thinkingLevels ?? [] };
   }
 
   const result: ModelCapabilities = model
