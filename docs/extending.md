@@ -46,6 +46,12 @@ Memory is rows in the `memory` table, written by the `remember` and `forget` too
 
 A connection is an MCP server (Connections page): URL, header secrets or OAuth, and a policy per tool. The agent sees two tools, `connection_search` and `connection_call`, however many services are connected. Policy per tool is `auto`, `ask` or `deny`; unset, a tool the server declares read-only is `auto` and anything else is `ask`. Tokens stay in `app`.
 
+## Model profiles
+
+A profile (`shared/src/profiles.ts`) is a fixed bundle of limits for models with little room: how many characters of a connection result the model sees and how many tools a search returns. A tool reads `ctx.profile`; add a field to `ModelProfile` and to each entry in `MODEL_PROFILES`, never a per-tool constant.
+
+`resolveProfile` (`app/src/models/profiles.ts`) picks per model: the profile assigned in Settings (`[providers.<id>] model_profiles`, model id to profile name), else `small` for an Ollama model under 10 billion parameters (read from `/api/show`), else `default`. An assignment naming a profile that no longer exists is ignored; one for a model the server stopped listing is shown in Settings with a Remove action. Editing a provider keeps its assignments and deleting it removes them.
+
 ## Built-in tools
 
 Write a `ToolSpec` (`app/src/runtime/toolSpec.ts`) and add it to `builtinTools()` in `app/src/runtime/index.ts`:

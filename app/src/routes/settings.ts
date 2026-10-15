@@ -3,8 +3,9 @@ import { z } from "zod";
 import { listProviders } from "../models/registry.ts";
 import { listModels, getModelCapabilities, invalidateModelListCache } from "../models/discovery.ts";
 import { loadConfig, updateConfigOverride, deleteConfigOverrideKey } from "../config/load.ts";
+import { assignedProfile, resolveProfile, setModelProfile } from "../models/profiles.ts";
 import { buildSystemPrompt } from "../runtime/systemPrompt.ts";
-import { PROVIDER_KINDS, type ReviewSettings } from "@cortex/shared";
+import { PROFILE_NAMES, PROVIDER_KINDS, type ReviewSettings } from "@cortex/shared";
 import { getBox, reviewConfig } from "../runtime/index.ts";
 import { jsonBody } from "./validate.ts";
 
@@ -15,6 +16,8 @@ const upsertProviderSchema = z.object({
   kind: z.enum(PROVIDER_KINDS).optional(),
   context_length: z.number().int().positive().optional(),
 });
+
+const modelProfileSchema = z.object({ model: z.string().min(1), profile: z.enum(PROFILE_NAMES).nullable() });
 
 const patchConfigSchema = z.object({
   model: z.object({ provider: z.string().optional(), name: z.string().optional(), reasoning_effort: z.string().nullable().optional() }).optional(),
@@ -32,8 +35,27 @@ export const settingsRoutes = new Hono()
   .get("/providers/:id/models", async (c) => {
     const providerId = c.req.param("id");
     const models = await listModels(providerId);
-    const withCapabilities = await Promise.all(models.map(async (m) => ({ id: m.id, ...(await getModelCapabilities(providerId, m.id)) })));
-    return c.json({ models: withCapabilities });
+    const withCapabilities = await Promise.all(
+      models.map(async (m) => {
+        const [capabilities, effective, assigned] = await Promise.all([getModelCapabilities(providerId, m.id), resolveProfile(providerId, m.id), assignedProfile(providerId, m.id)]);
+        return { id: m.id, ...capabilities, profile: { assigned, effective: effective.name, source: effective.source } };
+      })
+    );
+    // Assignments for models the server no longer lists; only knowable when it listed any.
+    const assignments = Object.entries((await loadConfig()).providers?.[providerId]?.model_profiles ?? {});
+    const staleProfiles = models.length ? assignments.filter(([model]) => !models.some((m) => m.id === model)).map(([model, profile]) => ({ model, profile })) : [];
+    return c.json({ models: withCapabilities, staleProfiles });
+  })
+  // Assigns a profile to one model, or clears it with null.
+  .put("/providers/:id/model-profile", jsonBody(modelProfileSchema), async (c) => {
+    const id = c.req.param("id");
+    const { model, profile } = c.req.valid("json");
+    try {
+      await setModelProfile(id, model, profile);
+    } catch (e) {
+      return c.json({ error: (e as Error).message }, 404);
+    }
+    return c.json({ providers: await listProviders() });
   })
   // Creates or overwrites one provider; the id is its config.toml table key.
   .put("/providers/:id", jsonBody(upsertProviderSchema), async (c) => {
@@ -47,6 +69,7 @@ export const settingsRoutes = new Hono()
     }
     // Optional: a server that needs no key names none. Providers never share a secret.
     const apiKeySecret = body.api_key_secret?.trim();
+    const modelProfiles = (await loadConfig()).providers?.[id]?.model_profiles;
     await updateConfigOverride({
       providers: {
         [id]: {
@@ -55,6 +78,8 @@ export const settingsRoutes = new Hono()
           ...(apiKeySecret ? { api_key_secret: apiKeySecret } : {}),
           ...(body.context_length ? { context_length: body.context_length } : {}),
           kind: body.kind ?? "openai-compatible",
+          // The form does not edit these; the table is replaced whole, so they are carried over.
+          ...(modelProfiles ? { model_profiles: modelProfiles } : {}),
         },
       },
     });

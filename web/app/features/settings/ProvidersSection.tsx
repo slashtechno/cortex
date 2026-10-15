@@ -8,6 +8,7 @@ import { Input } from "../../components/ui/input.tsx";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../../components/ui/select.tsx";
 import { SecretField } from "../../components/SecretField.tsx";
 import { RowAction } from "../../components/RowAction.tsx";
+import { ModelProfiles } from "./ModelProfiles.tsx";
 
 interface ProviderEntry {
   id: string;
@@ -34,6 +35,7 @@ export function ProvidersSection() {
   const [apiKeySecret, setApiKeySecret] = useState("");
   const [kind, setKind] = useState<ProviderKind>("openai-compatible");
   const [contextLength, setContextLength] = useState("");
+  const [profilesFor, setProfilesFor] = useState<string | null>(null);
   const [error, setError] = useState("");
 
   async function refresh() {
@@ -123,6 +125,9 @@ export function ProvidersSection() {
             {p.api_key_secret && (
               <SecretField name={p.api_key_secret} set={vaultKeys.includes(p.api_key_secret)} onSaved={refreshVaultKeys} />
             )}
+            <RowAction onClick={() => setProfilesFor(profilesFor === p.id ? null : p.id)}>
+              {profilesFor === p.id ? "hide profiles" : "profiles"}
+            </RowAction>
             <RowAction onClick={() => edit(p)}>edit</RowAction>
             <RowAction
               tone="destructive"
@@ -131,6 +136,7 @@ export function ProvidersSection() {
             >
               delete
             </RowAction>
+            {profilesFor === p.id && <ModelProfiles providerId={p.id} />}
           </li>
         ))}
       </ul>
@@ -161,7 +167,7 @@ export function ProvidersSection() {
           className="sm:col-span-2"
         />
         <p className="text-xs text-muted-foreground sm:col-span-2">
-          Sets the history budget for this provider's models. Ollama providers also load the model at this size.
+          Sets the history budget for this provider's models.
         </p>
         <Select value={kind} onValueChange={(v) => setKind(v as ProviderKind)}>
           <SelectTrigger className="sm:col-span-2">

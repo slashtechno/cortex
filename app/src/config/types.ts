@@ -20,6 +20,8 @@ export interface ProviderConfig {
   kind?: ProviderKind;
   /** Context window in tokens. Replaces the detected window as the history budget (Ollama's `/v1` ignores `num_ctx`; set it on the server). */
   context_length?: number;
+  /** Profile name per model id (see shared/profiles.ts). A model not listed is detected from its size. */
+  model_profiles?: Record<string, string>;
 }
 
 const MCP_AUTH_MODES = ["headers", "oauth", "github-device"] as const;

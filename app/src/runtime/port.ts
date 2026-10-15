@@ -1,5 +1,5 @@
 // runtime/port.ts: all the rest of Cortex knows about the agent runtime. Only runtime/<adapter>/ imports a runtime package.
-import type { ChatView, SessionStatus } from "@cortex/shared";
+import type { ChatView, ModelProfile, SessionStatus } from "@cortex/shared";
 import type { Box } from "../box/port.ts";
 import type { Policy } from "../policy/types.ts";
 import type { Secrets } from "../secrets/types.ts";
@@ -73,6 +73,8 @@ export interface AgentRuntime {
 export interface RuntimeHost {
   // The chat's working folder in the box, looked up on every call so a project move needs no migration.
   cwd(sessionId: string): Promise<string>;
+  // The limits for the chat's current model, looked up on every call so a profile change applies at once.
+  profile(sessionId: string): Promise<ModelProfile>;
   // False for scheduled and heartbeat runs: nobody is there to answer an approval.
   attended(sessionId: string): boolean;
   setTitle(sessionId: string, title: string): void;

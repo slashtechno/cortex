@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createModels, createProvider } from "@earendil-works/pi-ai";
 import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completions.lazy";
+import { MODEL_PROFILES } from "@cortex/shared";
 import { HttpBox } from "../../src/box/http.ts";
 import { createPiDurableRuntime } from "../../src/runtime/piDurable/adapter.ts";
 import { openBunSqliteStorage } from "../../src/runtime/piDurable/bunSqlite.ts";
@@ -48,7 +49,7 @@ setToken(() => "t");
       box: new HttpBox({ url: `http://localhost:${server.port}`, token: () => "t" }),
       policy: { check: async () => ({ run: true }) },
       secrets: vaultSecrets,
-      host: { cwd: async () => dir, attended: () => true, setTitle: () => {}, notify: () => {}, onStatus: () => {} },
+      host: { cwd: async () => dir, profile: async () => MODEL_PROFILES.default, attended: () => true, setTitle: () => {}, notify: () => {}, onStatus: () => {} },
       tools: async () => [],
       systemPrompt: async () => `You are a coding agent. Your working folder is ${dir}. Use the bash tool and the file tools.`,
     },

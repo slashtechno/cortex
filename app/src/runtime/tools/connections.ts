@@ -3,9 +3,6 @@ import { z } from "zod";
 import { getMcpServer, listAllServerTools, listServerTools, callServerTool, resolvePolicy } from "../../mcp/registry.ts";
 import type { ToolSpec } from "../toolSpec.ts";
 
-const RESULT_CAP = 20_000;
-const SEARCH_LIMIT = 12;
-
 function textOf(content: unknown): string {
   if (!Array.isArray(content)) return JSON.stringify(content);
   return content.map((c: { type?: string; text?: string }) => (c.type === "text" ? (c.text ?? "") : `[${c.type ?? "content"} omitted]`)).join("\n");
@@ -23,7 +20,7 @@ export const connectionSearchTool: ToolSpec<typeof searchSchema> = {
     "Call a tool with connection_call.",
   schema: searchSchema,
   replay: "safe",
-  run: async (a) => {
+  run: async (a, ctx) => {
     const all = (await listAllServerTools()).filter((s) => !a.server || s.server.id === a.server);
     if (!a.query) {
       const lines = all.map((s) => `${s.server.id}: ${s.error ? `unreachable (${s.error})` : `${s.tools.length} tools`}${s.server.description ? ` - ${s.server.description}` : ""}`);
@@ -35,7 +32,7 @@ export const connectionSearchTool: ToolSpec<typeof searchSchema> = {
       .map((h) => ({ ...h, score: words.filter((w) => `${h.tool.name} ${h.tool.description}`.toLowerCase().includes(w)).length }))
       .filter((h) => h.score > 0 && resolvePolicy(h.server, h.tool) !== "deny")
       .sort((x, y) => y.score - x.score)
-      .slice(0, SEARCH_LIMIT);
+      .slice(0, ctx.profile.searchResults);
     if (!hits.length) return { text: "No matching tools." };
     return {
       text: hits
@@ -64,13 +61,14 @@ export const connectionCallTool: ToolSpec<typeof callSchema> = {
     if (policy === "deny") return null; // run refuses it
     return { kind: policy === "auto" ? "connection-read" : "connection-write", summary: `${a.server}.${a.tool}`, args: a };
   },
-  run: async (a) => {
+  run: async (a, ctx) => {
+    const cap = ctx.profile.toolResultChars;
     const server = await getMcpServer(a.server);
     if (!server || !server.enabled) return { text: `No connection named "${a.server}" is turned on. Use connection_search to see the connected services.`, isError: true };
     const tool = (await listServerTools(server)).find((t) => t.name === a.tool);
     if (!tool) return { text: `"${a.server}" has no tool named "${a.tool}". Use connection_search to find the right one.`, isError: true };
     if (resolvePolicy(server, tool) === "deny") return { text: `"${a.server}.${a.tool}" is turned off in Connections.`, isError: true };
     const text = textOf(await callServerTool(a.server, a.tool, a.args ?? {}));
-    return { text: text.length > RESULT_CAP ? `${text.slice(0, RESULT_CAP)}\n[... ${text.length - RESULT_CAP} more characters omitted]` : text };
+    return { text: text.length > cap ? `${text.slice(0, cap)}\n[... ${text.length - cap} more characters omitted]` : text };
   },
 };

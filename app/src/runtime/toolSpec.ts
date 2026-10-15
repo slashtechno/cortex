@@ -3,6 +3,7 @@ import type { z } from "zod";
 import type { Box } from "../box/port.ts";
 import type { Secrets } from "../secrets/types.ts";
 import type { PolicyCall } from "../policy/types.ts";
+import type { ModelProfile } from "@cortex/shared";
 
 export interface ToolResult {
   // Omitted: the output streamed through ctx.output becomes the result.
@@ -22,6 +23,8 @@ interface ToolContext {
   cwd: string;
   box: Box;
   secrets: Secrets;
+  // Limits for the model running this chat (see shared/profiles.ts).
+  profile: ModelProfile;
   // Streams running output into the chat view.
   output(chunk: string): void;
 }

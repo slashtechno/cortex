@@ -100,6 +100,7 @@ export function toPiTool(spec: ToolSpec, deps: RuntimeDeps): ToolRegistration {
         callId: api.callId,
         signal: context.abortSignal ?? new AbortController().signal,
         cwd: await deps.host.cwd(sessionId),
+        profile: await deps.host.profile(sessionId),
         box: deps.box,
         secrets: deps.secrets,
         output: (chunk) => api.output(chunk),

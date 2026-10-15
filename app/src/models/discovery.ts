@@ -6,6 +6,7 @@ import { isOllamaKind } from "@cortex/shared";
 import { providerKind } from "../config/types.ts";
 import { findModelsDevProvider, forgetModelsDevProvider } from "./modelsDev.ts";
 import { forgetModelList } from "./list.ts";
+import { forgetProfileSizes } from "./profiles.ts";
 import { ollamaModelFacts, ollamaNativeContextLength } from "./ollama.ts";
 import { resolveApiKey } from "./resolveApiKey.ts";
 
@@ -29,6 +30,7 @@ const capabilitiesCache = new Map<string, ModelCapabilities>();
 export function invalidateModelListCache(providerId: string): void {
   forgetModelList(providerId);
   forgetModelsDevProvider(providerId);
+  forgetProfileSizes(providerId);
   for (const key of capabilitiesCache.keys()) {
     if (key.startsWith(`${providerId}:`)) capabilitiesCache.delete(key);
   }

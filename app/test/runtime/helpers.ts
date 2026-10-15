@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createModels } from "@earendil-works/pi-ai";
 import { fauxAssistantMessage, fauxProvider, fauxToolCall, type FauxResponseStep } from "@earendil-works/pi-ai/providers/faux";
-import type { SessionStatus } from "@cortex/shared";
+import { MODEL_PROFILES, type SessionStatus } from "@cortex/shared";
 import { HttpBox } from "../../src/box/http.ts";
 import type { Policy, PolicyCall, Verdict } from "../../src/policy/types.ts";
 import type { Secrets } from "../../src/secrets/types.ts";
@@ -79,6 +79,7 @@ export async function makeRig(responses: FauxResponseStep[], opts: { dir?: strin
   };
   const host: RuntimeHost = {
     cwd: async () => dir,
+    profile: async () => MODEL_PROFILES.default,
     attended: () => attended,
     setTitle: (_s, t) => void rig.titles.push(t),
     notify: (_s, kind, message) => void rig.notices.push({ kind, message }),
