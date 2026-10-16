@@ -21,7 +21,8 @@ function callHash(tool: string, args: unknown): string {
 }
 
 function jsonSchemaOf(spec: ToolSpec) {
-  const { $schema: _drop, ...schema } = z.toJSONSchema(spec.schema) as Record<string, unknown>;
+  // Input side: what the model sends, so a field with a default is optional.
+  const { $schema: _drop, ...schema } = spec.parameters ?? (z.toJSONSchema(spec.schema, { io: "input" }) as Record<string, unknown>);
   return Type.Unsafe(schema);
 }
 
@@ -81,6 +82,7 @@ export function toPiTool(spec: ToolSpec, deps: RuntimeDeps, viewOf: (conversatio
     description: spec.description,
     parameters: jsonSchemaOf(spec),
     replay: spec.replay ?? "unsafe",
+    ...(spec.deferred ? { deferred: true as const } : {}),
     ...(spec.keep ? { outputLimits: { retain: spec.keep } } : {}),
     execute: async (args, api, context) => {
       const sessionId = (await api.snapshot(ChatDoc, api.conversationId, context))?.sessionId;

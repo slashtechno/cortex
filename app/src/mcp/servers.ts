@@ -6,16 +6,18 @@ import type { ConnectionPolicy, McpServerConfig, McpToolOverride } from "../conf
 export type { McpToolOverride } from "../config/types.ts";
 
 // A configured server with every field resolved against the built-in defaults.
-export interface McpServerEntry extends Required<Omit<McpServerConfig, "description" | "defaultPolicy">> {
+export interface McpServerEntry extends Required<Omit<McpServerConfig, "description" | "defaultPolicy" | "deferTools">> {
   defaultPolicy?: ConnectionPolicy;
+  deferTools?: boolean;
   id: string;
   description?: string;
   /** Ships with Cortex: can be disabled but not deleted. */
   builtin: boolean;
 }
 
-// defaultPolicy null clears the service default, so its tools follow what they declare about themselves again.
-type McpServerInput = Pick<McpServerConfig, "url"> & Partial<Omit<McpServerConfig, "url" | "defaultPolicy">> & { defaultPolicy?: ConnectionPolicy | null };
+// null clears a setting: defaultPolicy so tools follow what they declare about themselves again, deferTools so the tool count decides.
+type McpServerInput = Pick<McpServerConfig, "url"> &
+  Partial<Omit<McpServerConfig, "url" | "defaultPolicy" | "deferTools">> & { defaultPolicy?: ConnectionPolicy | null; deferTools?: boolean | null };
 
 // Added to the MCP page without setup. config.mcp_servers can override any field, including
 // disabling one, but cannot remove the row.
@@ -58,6 +60,7 @@ export async function listMcpServers(): Promise<McpServerEntry[]> {
       authMode: cfg.authMode ?? builtinDefaults?.authMode ?? "headers",
       enabled: cfg.enabled ?? builtinDefaults?.enabled ?? true,
       defaultPolicy: cfg.defaultPolicy ?? builtinDefaults?.defaultPolicy,
+      deferTools: cfg.deferTools ?? builtinDefaults?.deferTools,
       builtin: !!builtinDefaults,
       tools: cfg.tools ?? builtinDefaults?.tools ?? {},
     };
@@ -70,6 +73,12 @@ export const serviceLabel = (s: Pick<McpServerEntry, "id" | "description">) => (
 export async function getMcpServer(id: string): Promise<McpServerEntry | undefined> {
   return (await listMcpServers()).find((s) => s.id === id);
 }
+
+// An omitted field keeps the saved value, null clears it.
+const kept = <K extends string, V>(next: V | null | undefined, saved: V | undefined, key: K) => {
+  const v = next === null ? undefined : (next ?? saved);
+  return v === undefined ? {} : ({ [key]: v } as Record<K, V>);
+};
 
 // updateConfigOverride replaces the whole [id] table, so a field the caller omits keeps the
 // server's existing value; resetting it would flip an OAuth server back to header auth or
@@ -85,7 +94,8 @@ export async function upsertMcpServer(id: string, entry: McpServerInput): Promis
         secretHeaders: entry.secretHeaders ?? {},
         authMode: entry.authMode ?? existing?.authMode ?? "headers",
         enabled: entry.enabled ?? existing?.enabled ?? true,
-        ...(((entry.defaultPolicy === null ? undefined : (entry.defaultPolicy ?? existing?.defaultPolicy))) ? { defaultPolicy: entry.defaultPolicy ?? existing?.defaultPolicy } : {}),
+        ...kept(entry.defaultPolicy, existing?.defaultPolicy, "defaultPolicy"),
+        ...kept(entry.deferTools, existing?.deferTools, "deferTools"),
         tools: entry.tools ?? existing?.tools ?? {},
       },
     },

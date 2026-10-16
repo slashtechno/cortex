@@ -74,7 +74,7 @@ export function useMcpServers() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [callbackResult]);
 
-  async function put(s: McpServerEntry, updates: Partial<Omit<McpServerEntry, "defaultPolicy">> & { defaultPolicy?: Policy | null }): Promise<void> {
+  async function put(s: McpServerEntry, updates: Partial<Omit<McpServerEntry, "defaultPolicy" | "deferTools">> & { defaultPolicy?: Policy | null; deferTools?: boolean | null }): Promise<void> {
     setError("");
     try {
       const res = await api.mcp.servers[":id"].$put({
@@ -86,6 +86,7 @@ export function useMcpServers() {
           secretHeaders: s.secretHeaders,
           authMode: s.authMode,
           defaultPolicy: s.defaultPolicy,
+          deferTools: s.deferTools,
           enabled: s.enabled,
           ...updates,
         },
@@ -136,6 +137,7 @@ export function useMcpServers() {
   const actions: McpServerCtx["actions"] = {
     toggleEnabled: (s) => put(s, { enabled: !s.enabled }),
     setDefaultPolicy: (s, defaultPolicy) => put(s, { defaultPolicy }),
+    setDeferTools: (s, deferTools) => put(s, { deferTools }),
     setAuthMode: (s, authMode) => put(s, { authMode }),
     addSecretRow: (s, header, secret) => {
       const update = addSecretRow(s, header, secret);

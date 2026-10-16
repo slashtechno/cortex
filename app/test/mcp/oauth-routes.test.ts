@@ -96,14 +96,19 @@ test("oauth callback passes through an explicit error= from the authorization se
 });
 
 
-test("PUT refuses a connection named like a built-in tool and says why", async () => {
-  for (const id of ["bash", "Connection-Search"]) {
-    const res = await fetch(`${base}/api/mcp/servers/${id}`, {
+test("PUT refuses a connection whose name is the same as another's after cleanup, and one with no letters", async () => {
+  const put = (id: string) =>
+    fetch(`${base}/api/mcp/servers/${id}`, {
       method: "PUT",
       headers: { "Content-Type": "application/json", Cookie: sessionCookie },
       body: JSON.stringify({ url: "https://8.8.8.8/mcp" }),
     });
-    expect(res.status).toBe(400);
-    expect((await res.json()).error).toContain("already the name");
-  }
+  expect((await put("name_clash")).status).toBe(200);
+  const clash = await put("Name-Clash");
+  expect(clash.status).toBe(400);
+  expect((await clash.json()).error).toContain("Another connection");
+  const bare = await put("!!!");
+  expect(bare.status).toBe(400);
+  expect((await bare.json()).error).toContain("letters or numbers");
+  await fetch(`${base}/api/mcp/servers/name_clash`, { method: "DELETE", headers: { Cookie: sessionCookie } });
 });

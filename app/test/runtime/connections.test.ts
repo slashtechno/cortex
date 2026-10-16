@@ -1,20 +1,21 @@
-// Each enabled connection is a tool named after it (it lists its tools, calls one by name, says what is wrong on a miss), and connection_search finds tools across them.
+// Each tool of an enabled connection is a tool named mcp__<service>__<tool>, gated and run by its own policy; a large service's tools are deferred.
 import { afterAll, afterEach, beforeAll, expect, spyOn, test } from "bun:test";
+import { Type, validateToolArguments } from "@earendil-works/pi-ai";
 import * as clientModule from "../../src/mcp/client.ts";
 import * as urlSafety from "../../src/mcp/urlSafety.ts";
-import { removeMcpServer, upsertMcpServer } from "../../src/mcp/registry.ts";
-import { serviceToolConflict, serviceToolName, connectionTools } from "../../src/runtime/tools/connections.ts";
+import { forgetServerListing, getMcpServer, listMcpServers, removeMcpServer, upsertMcpServer } from "../../src/mcp/registry.ts";
+import { connectionToolName, connectionTools, isDeferred, serviceNameConflict, serviceToolName } from "../../src/runtime/tools/connections.ts";
 import type { ToolContext } from "../../src/runtime/toolSpec.ts";
 
 const ID = "svc_tools_test";
+const URL_ = "https://mcp.example.com/mcp";
 const calls: { name: string; args: unknown }[] = [];
+let listed = [
+  { name: "search", description: "Search the web.", inputSchema: { type: "object", properties: { query: { type: "string" }, limit: { type: "number" } }, required: ["query"] } },
+  { name: "wipe", description: "Delete everything.", inputSchema: { type: "object" } },
+];
 const fakeClient = {
-  listTools: async () => ({
-    tools: [
-      { name: "search", description: "Search the web.\nSecond line.", inputSchema: { type: "object", properties: { query: { type: "string" }, limit: { type: "number" } }, required: ["query"] } },
-      { name: "wipe", description: "Delete everything.", inputSchema: { type: "object" } },
-    ],
-  }),
+  listTools: async () => ({ tools: listed }),
   callTool: async (c: { name: string; arguments: unknown }) => {
     calls.push({ name: c.name, args: c.arguments });
     return { content: [{ type: "text", text: "x".repeat(50) }] };
@@ -25,81 +26,111 @@ const spies = [
   spyOn(clientModule, "connectMcpServer").mockImplementation((async () => fakeClient) as never),
   spyOn(urlSafety, "assertSafeMcpUrl").mockImplementation(async () => {}),
 ];
-afterAll(() => spies.forEach((s) => s.mockRestore()));
-beforeAll(() => upsertMcpServer(ID, { url: "https://mcp.example.com/mcp", description: "Example search.", defaultPolicy: "allow", tools: { wipe: { policy: "deny" } } }));
-afterEach(() => void (calls.length = 0));
-afterAll(() => removeMcpServer(ID));
+const save = (extra: object = {}) => upsertMcpServer(ID, { url: URL_, defaultPolicy: "allow", tools: { wipe: { policy: "deny" } }, ...extra });
+beforeAll(() => save());
+afterEach(() => {
+  calls.length = 0;
+  forgetServerListing(ID);
+});
+afterAll(async () => {
+  spies.forEach((s) => s.mockRestore());
+  await removeMcpServer(ID);
+});
 
 const ctx = { profile: { toolResultChars: 20 } } as unknown as ToolContext;
-const mine = async () => (await connectionTools(["bash"])).find((t) => t.name === ID)!;
+const mine = async () => (await connectionTools()).filter((t) => t.name.startsWith(`mcp__${ID}__`));
+const search = async () => (await mine()).find((t) => t.name === `mcp__${ID}__search`)!;
 
-test("a service is a tool named after it, and its description says what it is and how to call it", async () => {
-  const spec = await mine();
-  expect(spec.description).toContain(`${ID} (Example search.)`);
-  expect(spec.description).toContain(`${ID}({"tool":"<tool>","args":{...}})`);
+test("each usable tool is named after its service, shows the service's own schema, and a denied tool has none", async () => {
+  const specs = await mine();
+  expect(specs.map((s) => s.name)).toEqual([`mcp__${ID}__search`]);
+  expect(specs[0]!.parameters).toEqual(listed[0]!.inputSchema);
+  expect(specs[0]!.deferred).toBeUndefined();
 });
 
-test("calling it with no tool, or a wrong one, lists the tools that can be called and leaves out denied ones", async () => {
-  const spec = await mine();
-  for (const args of [{}, { tool: "nope" }, { query: "pi nas" }]) {
-    const r = await spec.run(spec.schema.parse(args), ctx);
-    expect(r.isError).toBe(true);
-    expect(r.text).toContain("- search(query, limit?): Search the web.");
-    expect(r.text).not.toContain("wipe");
-    expect(r.text).not.toContain("Second line");
-  }
-  expect(calls).toEqual([]);
-});
-
-test("a call reaches the tool with its args and the result is cut to the profile's limit", async () => {
-  const spec = await mine();
-  const r = await spec.run(spec.schema.parse({ tool: "search", args: { query: "q" } }), ctx);
+test("a call reaches the service with its args and the result is cut to the profile's limit", async () => {
+  const spec = await search();
+  const r = await spec.run(spec.schema.parse({ query: "q" }), ctx);
   expect(calls).toEqual([{ name: "search", args: { query: "q" } }]);
   expect(r.text).toContain("30 more characters omitted");
 });
 
-test("a denied tool is refused like a missing one", async () => {
-  const spec = await mine();
-  const r = await spec.run(spec.schema.parse({ tool: "wipe" }), ctx);
+test("the approval policy sees the service and tool, by the tool's own policy at call time", async () => {
+  const spec = await search();
+  expect(await spec.gate!({ query: "q" }, { sessionId: "s" })).toMatchObject({ kind: "connection-read", summary: `${ID}.search`, args: { query: "q" } });
+  await save({ defaultPolicy: "ask" });
+  expect(await spec.gate!({ query: "q" }, { sessionId: "s" })).toMatchObject({ kind: "connection-write" });
+  await save({ defaultPolicy: "deny" });
+  expect(await spec.gate!({ query: "q" }, { sessionId: "s" })).toBeNull();
+  const r = await spec.run({ query: "q" }, ctx);
   expect(r.isError).toBe(true);
   expect(calls).toEqual([]);
+  await save();
 });
 
-test("the approval policy sees the service and tool, by the tool's own policy", async () => {
-  const spec = await mine();
-  expect(await spec.gate!(spec.schema.parse({ tool: "search", args: { query: "q" } }), { sessionId: "s" })).toMatchObject({ kind: "connection-read", summary: `${ID}.search` });
-  await upsertMcpServer(ID, { url: "https://mcp.example.com/mcp", description: "Example search.", defaultPolicy: "ask", tools: { wipe: { policy: "deny" } } });
-  expect(await spec.gate!(spec.schema.parse({ tool: "search" }), { sessionId: "s" })).toMatchObject({ kind: "connection-write" });
-  expect(await spec.gate!(spec.schema.parse({}), { sessionId: "s" })).toBeNull();
-  await upsertMcpServer(ID, { url: "https://mcp.example.com/mcp", description: "Example search.", defaultPolicy: "allow", tools: { wipe: { policy: "deny" } } });
+test("a disabled service has no tools", async () => {
+  await save({ enabled: false });
+  expect(await mine()).toEqual([]);
+  await save({ enabled: true });
 });
 
-test("a disabled service has no tool, and a name that collides with a built-in tool is left out", async () => {
-  await upsertMcpServer(ID, { url: "https://mcp.example.com/mcp", enabled: false });
-  expect((await connectionTools([])).some((t) => t.name === ID)).toBe(false);
-  await upsertMcpServer(ID, { url: "https://mcp.example.com/mcp", enabled: true });
-  expect((await connectionTools([ID])).some((t) => t.name === ID)).toBe(false);
+test("a service that cannot be listed has no tools for now and keeps its settings", async () => {
+  const failing = spyOn(fakeClient, "listTools").mockRejectedValueOnce(new Error("down"));
+  const quiet = spyOn(console, "error").mockImplementation(() => {});
+  expect(await mine()).toEqual([]);
+  failing.mockRestore();
+  quiet.mockRestore();
+  expect((await getMcpServer(ID))?.tools.wipe).toEqual({ policy: "deny" });
 });
 
-test("an id becomes a tool name, and one that collides is a visible conflict", () => {
+test("a tool the service stopped listing loses its setting", async () => {
+  const before = listed;
+  listed = [listed[0]!];
+  await mine();
+  expect((await getMcpServer(ID))?.tools.wipe).toBeUndefined();
+  listed = before;
+  await save();
+});
+
+test("tools are deferred by the service's setting, else when it has many", () => {
+  expect(isDeferred({}, 10)).toBe(false);
+  expect(isDeferred({}, 11)).toBe(true);
+  expect(isDeferred({ deferTools: true }, 2)).toBe(true);
+  expect(isDeferred({ deferTools: false }, 40)).toBe(false);
+});
+
+test("a service's deferral setting survives edits that do not mention it, and null clears it", async () => {
+  await save({ deferTools: true });
+  await upsertMcpServer(ID, { url: URL_ });
+  expect((await getMcpServer(ID))?.deferTools).toBe(true);
+  await upsertMcpServer(ID, { url: URL_, deferTools: null });
+  expect((await getMcpServer(ID))?.deferTools).toBeUndefined();
+  await save();
+});
+
+test("a long tool name keeps a hash so two with the same start stay different, and stays within 64 characters", () => {
+  const a = connectionToolName("github", `${"x".repeat(80)}_one`);
+  const b = connectionToolName("github", `${"x".repeat(80)}_two`);
+  expect(a.length).toBeLessThanOrEqual(64);
+  expect(a).not.toBe(b);
+  expect(connectionToolName("My Service.v2", "Get-Thing")).toBe("mcp__my_service_v2__get_thing");
+});
+
+test("a service id that collides with another after cleanup is a visible conflict", () => {
   expect(serviceToolName("My Service.v2")).toBe("my_service_v2");
-  expect(serviceToolConflict("bash", [], ["bash"])).toContain("already the name");
-  expect(serviceToolConflict("A-b", ["a_b"], [])).toContain("Another connection");
-  expect(serviceToolConflict("a_b", ["a_b"], [])).toBeNull();
-  expect(serviceToolConflict("!!!", [], [])).toContain("letters or numbers");
+  expect(serviceNameConflict("A-b", ["a_b"])).toContain("Another connection");
+  expect(serviceNameConflict("a_b", ["a_b"])).toBeNull();
+  expect(serviceNameConflict("!!!", [])).toContain("letters or numbers");
 });
 
-test("connection_search names a service by its tool name and leaves out one that has no tool", async () => {
-  const dashed = "My-Svc-Test";
-  await upsertMcpServer(dashed, { url: "https://mcp.example.com/mcp", description: "Dashed." });
-  try {
-  const search = (await connectionTools(["bash"])).find((t) => t.name === "connection_search")!;
-  const text = (await search.run(search.schema.parse({ query: "search" }), ctx)).text ?? "";
-  expect(text).toContain("my_svc_test.search");
-  expect(text).not.toContain(dashed);
-  const skipped = (await (await connectionTools(["bash", "my_svc_test"])).find((t) => t.name === "connection_search")!.run(search.schema.parse({ query: "search" }), ctx)).text ?? "";
-  expect(skipped).not.toContain("my_svc_test.");
-  } finally {
-    await removeMcpServer(dashed);
+test("schemas MCP servers commonly send compile as tool parameters", () => {
+  const schemas = [
+    { type: "object", properties: { urls: { type: "array", items: { type: "string" } }, n: { type: "number", default: 5 } }, required: ["urls"], additionalProperties: false },
+    { type: "object", properties: { mode: { enum: ["a", "b"] }, x: { anyOf: [{ type: "string" }, { type: "null" }] } } },
+    { type: "object", properties: { o: { $ref: "#/$defs/o" } }, $defs: { o: { type: "object", properties: { k: { type: "string" } } } } },
+  ];
+  for (const s of schemas) {
+    const tool = { name: "t", description: "", parameters: Type.Unsafe(s) } as never;
+    expect(() => validateToolArguments(tool, { type: "toolCall", id: "1", name: "t", arguments: { urls: ["u"] } })).not.toThrow();
   }
 });

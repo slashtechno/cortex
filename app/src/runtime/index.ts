@@ -16,14 +16,14 @@ import { DEFAULT_THRESHOLDS, review, type QuestionId, type ReviewConfig } from "
 import { vaultSecrets } from "../secrets/vaultSecrets.ts";
 import { ensureChatDir } from "../workspace/layout.ts";
 import type { AgentRuntime, RuntimeDeps, RuntimeHost } from "./port.ts";
-import { createPiDurableRuntime, runtimeToolNames } from "./piDurable/adapter.ts";
+import { createPiDurableRuntime } from "./piDurable/adapter.ts";
 import { createCortexModelCatalog } from "./piDurable/models.ts";
 import { buildSystemPrompt } from "./systemPrompt.ts";
 import { deleteArtifactTool, listArtifactsTool, renderArtifactTool, renderImageTool } from "./tools/artifacts.ts";
 import { appTools } from "./tools/apps.ts";
 import { memoryTools } from "./tools/memory.ts";
 import { browserTools } from "./tools/browser.ts";
-import { CONNECTION_SEARCH, connectionTools } from "./tools/connections.ts";
+import { connectionTools } from "./tools/connections.ts";
 import { scheduleTools } from "./tools/schedule.ts";
 import { searchChatsTool } from "./tools/searchChats.ts";
 import type { ToolSpec } from "./toolSpec.ts";
@@ -58,14 +58,9 @@ const staticTools = async (): Promise<ToolSpec[]> => {
   ] as ToolSpec[];
 };
 
-// The tool names a connected service cannot take; search_chats counts even while it is turned off.
-export async function reservedToolNames(): Promise<string[]> {
-  return [...runtimeToolNames(), CONNECTION_SEARCH, searchChatsTool.name, ...(await staticTools()).map((t) => t.name)];
-}
-
 // Read again before each run, so a service connected later shows up without a restart.
 async function builtinTools(): Promise<ToolSpec[]> {
-  return [...(await staticTools()), ...(await connectionTools(await reservedToolNames()))];
+  return [...(await staticTools()), ...(await connectionTools())];
 }
 
 let box: Box | undefined;

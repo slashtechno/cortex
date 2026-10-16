@@ -12,6 +12,7 @@ import {
   type ConversationId as PiConversationId,
   type ConversationView,
 } from "@earendil-works/pi-durable";
+import { createToolSearchTool } from "@earendil-works/pi-durable/tool-search";
 import { createEditTool, createReadTool, createWriteTool } from "@earendil-works/pi-durable/tools";
 import { APPROVED_FOLLOW_UP, DECLINED_FOLLOW_UP, tagSource, type ChatView, type SessionStatus } from "@cortex/shared";
 import { ConversationBusy, type AgentRuntime, type ConversationId, type ModelRef, type RuntimeDeps, type SubmitInput } from "../port.ts";
@@ -55,9 +56,6 @@ interface Tracker {
   idleTimer?: ReturnType<typeof setTimeout>;
 }
 
-/** Names the runtime installs itself, which a connection cannot take. */
-export const runtimeToolNames = () => [bashTool.name, SET_TITLE, REPORT_BLOCKED, ...[createReadTool(), createWriteTool(), createEditTool()].map((t) => t.name)];
-
 export async function createPiDurableRuntime(deps: RuntimeDeps, opts: PiDurableOptions): Promise<AgentRuntime> {
   const storage = opts.storage ?? (await openBunSqliteStorage(opts.dbPath ?? ":memory:"));
   const windows = new Map<string, number>();
@@ -69,12 +67,12 @@ export async function createPiDurableRuntime(deps: RuntimeDeps, opts: PiDurableO
   let installed = "";
   async function installCortexTools(): Promise<void> {
     const specs = [bashTool, setTitleTool(deps.host), reportBlockedTool(deps.host), ...(await deps.tools())];
-    const signature = JSON.stringify(specs.map((s) => [s.name, s.description]));
+    const signature = JSON.stringify(specs.map((s) => [s.name, s.description, s.parameters, s.deferred]));
     if (signature === installed) return;
     registry.install(
       defineExtension({
         name: "cortex",
-        tools: specs.map((s) => toPiTool(s, deps, (id) => runtime.view(String(id)))),
+        tools: [...specs.map((s) => toPiTool(s, deps, (id) => runtime.view(String(id)))), ...(specs.some((s) => s.deferred) ? [createToolSearchTool()] : [])],
         sections: [
           section(
             "cortex",
@@ -366,7 +364,8 @@ export async function createPiDurableRuntime(deps: RuntimeDeps, opts: PiDurableO
       const tools = registry
         .snapshot()
         .tools()
-        .map((t) => t.tool);
+        .map((t) => t.tool)
+        .filter((t) => !t.deferred);
       return {
         system: sessionId ? estimateTokens(await deps.systemPrompt(sessionId)) : 0,
         tools: estimateTokens(JSON.stringify(tools.map(({ name, description, parameters }) => ({ name, description, parameters })))),

@@ -12,6 +12,8 @@ export interface McpServerEntry {
   enabled: boolean;
   /** For tools with no policy of their own. Absent: a tool that declares itself read-only is Allow, any other is Ask. */
   defaultPolicy?: Policy;
+  /** Load its tools on demand (true) or all up front (false); absent: decided by how many it has. */
+  deferTools?: boolean;
   /** Ships with Cortex: can be turned off but not removed. */
   builtin: boolean;
 }
@@ -44,6 +46,7 @@ export interface McpServerCtx {
   actions: {
     toggleEnabled: (s: McpServerEntry) => Promise<void>;
     setDefaultPolicy: (s: McpServerEntry, policy: Policy | null) => Promise<void>;
+    setDeferTools: (s: McpServerEntry, defer: boolean | null) => Promise<void>;
     setAuthMode: (s: McpServerEntry, mode: "headers" | "oauth") => void;
     addSecretRow: (s: McpServerEntry, header: string, secret: string) => void;
     renameSecretHeader: (s: McpServerEntry, secret: string, header: string) => void;

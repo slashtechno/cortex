@@ -4,6 +4,7 @@ import { Pill } from "../../components/Pill.tsx";
 import { SettingSwitch } from "../../components/SettingSwitch.tsx";
 import { SectionLabel } from "../../components/SectionLabel.tsx";
 import { AuthCell } from "./AuthCell.tsx";
+import { DeferControl, deferHint } from "./DeferControl.tsx";
 import { McpToolsPanel } from "./McpToolsPanel.tsx";
 import { PolicyControl, POLICY_HINT, SERVICE_DEFAULT_HINT } from "../shared/policy.tsx";
 import type { McpServerCtx, McpServerEntry } from "./types.ts";
@@ -46,6 +47,14 @@ export function ConnectionCard({ server: s, ctx }: { server: McpServerEntry; ctx
           <p className="min-w-0 flex-1 basis-56 text-xs text-muted-foreground">
             {s.defaultPolicy ? POLICY_HINT[s.defaultPolicy] : SERVICE_DEFAULT_HINT}
           </p>
+        </div>
+      </section>
+
+      <section className="grid gap-2">
+        <SectionLabel>Search for its tools</SectionLabel>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+          <DeferControl label={`Search for the tools of ${s.id}`} value={s.deferTools ?? null} onChange={(d) => ctx.actions.setDeferTools(s, d)} />
+          <p className="min-w-0 flex-1 basis-56 text-xs text-muted-foreground">{deferHint(s.deferTools ?? null)}</p>
         </div>
       </section>
 

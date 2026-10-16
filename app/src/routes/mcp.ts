@@ -27,8 +27,7 @@ import {
   verifyPendingState,
 } from "../mcp/oauth.ts";
 import { requestDeviceCode, pollForToken } from "../mcp/githubDeviceAuth.ts";
-import { reservedToolNames } from "../runtime/index.ts";
-import { serviceToolConflict } from "../runtime/tools/connections.ts";
+import { serviceNameConflict } from "../runtime/tools/connections.ts";
 import { assertSafeMcpUrl, UnsafeMcpUrlError } from "../mcp/urlSafety.ts";
 import { auth as driveOAuth } from "@modelcontextprotocol/sdk/client/auth.js";
 
@@ -40,6 +39,7 @@ const upsertServerSchema = z.object({
   authMode: z.enum(["headers", "oauth", "github-device"]).optional(),
   enabled: z.boolean().optional(),
   defaultPolicy: z.enum(["allow", "ask", "deny"]).nullable().optional(),
+  deferTools: z.boolean().nullable().optional(),
 });
 
 const urlError = (err: unknown) => (err instanceof UnsafeMcpUrlError ? err.message : "url must be a valid URL");
@@ -51,7 +51,7 @@ export const mcpRoutes = new Hono()
     const id = c.req.param("id");
     const body = c.req.valid("json");
     if (!body.url) return c.json({ error: "url required" }, 400);
-    const taken = serviceToolConflict(id, (await listMcpServers()).map((s) => s.id), await reservedToolNames());
+    const taken = serviceNameConflict(id, (await listMcpServers()).map((s) => s.id));
     if (taken) return c.json({ error: taken }, 400);
     try {
       await assertSafeMcpUrl(body.url);
@@ -66,6 +66,7 @@ export const mcpRoutes = new Hono()
       authMode: body.authMode,
       enabled: body.enabled ?? true,
       defaultPolicy: body.defaultPolicy,
+      deferTools: body.deferTools,
     });
     return c.json({ servers: await listMcpServers() });
   })

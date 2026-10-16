@@ -7,7 +7,7 @@ import { browserModeFor, isRealBrowserActive } from "../../browser/mode.ts";
 import { compactSnapshot } from "../../browser/snapshotCompact.ts";
 import type { ToolSpec } from "../toolSpec.ts";
 
-const tool = <S extends z.ZodTypeAny>(spec: ToolSpec<S> & { summary: string }): ToolSpec => {
+const tool = <S extends z.ZodTypeAny>(spec: ToolSpec<S> & { summary: string | ((args: z.infer<S>) => string) }): ToolSpec => {
   const { summary, ...rest } = spec;
   return { ...rest, gate: realBrowserGate(summary) } as ToolSpec;
 };
@@ -15,8 +15,8 @@ const tool = <S extends z.ZodTypeAny>(spec: ToolSpec<S> & { summary: string }): 
 const mode = (sessionId: string) => browserModeFor(sessionId);
 
 // The isolated browser holds no login state and never asks. The real one is the user's own session.
-const realBrowserGate = (summary: string): ToolSpec["gate"] => (args, { sessionId }) =>
-  isRealBrowserActive(sessionId) ? { kind: "connection-write", summary, args } : null;
+const realBrowserGate = (summary: string | ((args: never) => string)): ToolSpec["gate"] => (args, { sessionId }) =>
+  isRealBrowserActive(sessionId) ? { kind: "connection-write", summary: typeof summary === "function" ? summary(args as never) : summary, args } : null;
 
 const openSchema = z.object({ url: z.string().describe("The page to open") });
 const clickSchema = z.object({ selector: z.string().describe("CSS selector, XPath, or an @eN ref from browser_read") });
@@ -29,7 +29,7 @@ export const browserTools: ToolSpec[] = [
     name: "browser_open",
     description: "Navigate to a URL in this chat's browser: an isolated one with no login state, or the user's real browser when real-browser mode is on.",
     schema: openSchema,
-    summary: "Open that page in your browser",
+    summary: (a) => `Open ${a.url} in your browser`,
     run: async (a, ctx) => {
       await agentBrowser.openUrl(ctx.sessionId, mode(ctx.sessionId), a.url);
       return { text: `Opened ${a.url}` };
@@ -46,7 +46,7 @@ export const browserTools: ToolSpec[] = [
     name: "browser_click",
     description: "Click an element. Returns no page content; call browser_read to see the result.",
     schema: clickSchema,
-    summary: "Click that page in your browser",
+    summary: (a) => `Click ${a.selector} in your browser`,
     run: async (a, ctx) => {
       await agentBrowser.click(ctx.sessionId, mode(ctx.sessionId), a.selector);
       return { text: "Clicked." };
@@ -56,7 +56,7 @@ export const browserTools: ToolSpec[] = [
     name: "browser_fill",
     description: "Clear an input and type into it. Returns no page content; call browser_read to see the result.",
     schema: fillSchema,
-    summary: "Type into that page in your browser",
+    summary: (a) => `Type into ${a.selector} in your browser`,
     run: async (a, ctx) => {
       await agentBrowser.fill(ctx.sessionId, mode(ctx.sessionId), a.selector, a.text);
       return { text: "Filled." };

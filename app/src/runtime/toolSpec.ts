@@ -37,6 +37,10 @@ export interface ToolSpec<S extends z.ZodTypeAny = z.ZodTypeAny> {
   name: string;
   description: string;
   schema: S;
+  // The JSON Schema the model is shown, for a tool whose arguments `schema` only passes through (MCP tools). Default: derived from `schema`.
+  parameters?: Record<string, unknown>;
+  // Not offered to the model until it finds the tool with tool_search.
+  deferred?: true;
   // "safe": a call interrupted by a restart may run again. Default: the model is told it was interrupted.
   replay?: "safe" | "unsafe";
   // How much streamed output the result keeps. Default: the last 2000 lines or 50 KB.
