@@ -10,7 +10,6 @@ const proposeSchema = z.object({
   cron: z.string().describe("Standard 5-field cron expression"),
   goal: z.string().describe("The instruction the future chat receives"),
   runOnce: z.boolean().optional().describe("Delete the task after it fires once; the cron still decides when"),
-  allowedTools: z.array(z.string()).optional().describe("The only tools its runs may use; omit for every tool"),
 });
 
 const proposeScheduledTaskTool: ToolSpec<typeof proposeSchema> = {
@@ -29,7 +28,7 @@ const proposeScheduledTaskTool: ToolSpec<typeof proposeSchema> = {
       mode: session?.mode,
       projectId: session?.projectId ?? undefined,
     });
-    return { text: JSON.stringify({ id: job.id, name: job.name, status: job.status, runOnce: job.runOnce, allowedTools: job.allowedTools }) };
+    return { text: JSON.stringify({ id: job.id, name: job.name, status: job.status, runOnce: job.runOnce }) };
   },
 };
 
@@ -47,7 +46,6 @@ const updateSchema = z.object({
   cron: z.string().optional(),
   goal: z.string().optional(),
   runOnce: z.boolean().optional(),
-  allowedTools: z.array(z.string()).nullable().optional().describe("Replaces the list of allowed tools; null removes the restriction"),
 });
 
 const proposeJobUpdateTool: ToolSpec<typeof updateSchema> = {

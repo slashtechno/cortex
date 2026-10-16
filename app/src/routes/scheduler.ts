@@ -23,8 +23,6 @@ const createJobSchema = z.object({
   model: z.string().optional(),
   reasoningEffort: z.string().optional(),
   runOnce: z.boolean().optional(),
-  // Tool names a run may use; omitted or null means every tool.
-  allowedTools: z.array(z.string()).optional(),
   mode: z.enum(["strict", "auto"]).optional(),
   projectId: z.string().nullable().optional(),
 });
@@ -36,7 +34,6 @@ const updateJobSchema = z.object({
   provider: z.string().nullable().optional(),
   model: z.string().nullable().optional(),
   reasoningEffort: z.string().nullable().optional(),
-  allowedTools: z.array(z.string()).nullable().optional(),
   mode: z.enum(["strict", "auto"]).optional(),
   projectId: z.string().nullable().optional(),
 });

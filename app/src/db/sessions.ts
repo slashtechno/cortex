@@ -20,16 +20,14 @@ export function createSession(opts: {
   jobId?: string | null;
   mode?: ApprovalMode;
   projectId?: string | null;
-  // Tool names this session's runs may use; omitted means every tool.
-  allowedTools?: string[] | null;
 }): Session {
   const id = randomUUID();
   const now = new Date().toISOString();
   // A scheduled job's runs share one folder named for the job; a chat gets a short id that never changes.
   const folder = opts.jobId ? `job-${opts.jobId}` : id.slice(0, 8);
   db.query(
-    `INSERT INTO sessions (id, user, title, title_source, status, provider, model, reasoning_effort, trigger, job_id, allowed_tools, mode, project_id, folder, created_at, updated_at)
-     VALUES (?, 'default', ?, ?, 'IDLE', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    `INSERT INTO sessions (id, user, title, title_source, status, provider, model, reasoning_effort, trigger, job_id, mode, project_id, folder, created_at, updated_at)
+     VALUES (?, 'default', ?, ?, 'IDLE', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   ).run(
     id,
     opts.title ?? null,
@@ -39,7 +37,6 @@ export function createSession(opts: {
     opts.reasoningEffort ?? null,
     opts.trigger ?? "chat",
     opts.jobId ?? null,
-    opts.allowedTools ? JSON.stringify(opts.allowedTools) : null,
     opts.mode ?? "strict",
     opts.projectId ?? null,
     folder,

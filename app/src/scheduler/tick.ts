@@ -69,7 +69,6 @@ async function runJob(job: Job): Promise<{ sessionId: string; done: Promise<void
     trigger: "scheduled",
     title: job.name,
     jobId: job.id,
-    allowedTools: job.allowedTools,
     mode: job.mode,
     projectId: job.projectId,
   });

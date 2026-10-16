@@ -28,7 +28,6 @@ interface NewChat {
   title?: string;
   trigger?: Session["trigger"];
   jobId?: string | null;
-  allowedTools?: string[] | null;
 }
 
 // What a chat starts with when nothing else is asked for.
@@ -58,10 +57,9 @@ export async function createChat(opts: NewChat = {}): Promise<Session> {
     title: opts.title,
     trigger: opts.trigger,
     jobId: opts.jobId,
-    allowedTools: opts.allowedTools,
   });
   await ensureChatDir(getBox(), session.id);
-  const conversationId = await getRuntime().create({ sessionId: session.id, model: modelRefOf(session), allowedTools: opts.allowedTools });
+  const conversationId = await getRuntime().create({ sessionId: session.id, model: modelRefOf(session) });
   setConversationId(session.id, conversationId);
   return getSession(session.id)!;
 }

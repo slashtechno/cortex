@@ -44,8 +44,7 @@ export interface SubmitInput {
 export interface AgentRuntime {
   // Resumes unfinished work on boot.
   start(): Promise<void>;
-  // allowedTools limits the chat to those tool names (plus set_title and report_blocked); omitted means every tool.
-  create(o: { sessionId: string; model: ModelRef; allowedTools?: string[] | null }): Promise<ConversationId>;
+  create(o: { sessionId: string; model: ModelRef }): Promise<ConversationId>;
   // Changes the model of a chat that is not running.
   configure(id: ConversationId, o: { model: ModelRef }): Promise<void>;
   submit(id: ConversationId, input: SubmitInput): Promise<void>;

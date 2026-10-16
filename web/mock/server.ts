@@ -307,7 +307,6 @@ interface MockJob {
   model: string | null;
   reasoningEffort: string | null;
   consecutiveFailures: number;
-  allowedTools: string[] | null;
   mode: ApprovalMode;
   projectId: string | null;
 }
@@ -326,7 +325,6 @@ const jobs: MockJob[] = [
     model: null,
     reasoningEffort: null,
     consecutiveFailures: 0,
-    allowedTools: null,
     mode: "auto",
     projectId: null,
   },
@@ -344,7 +342,6 @@ const jobs: MockJob[] = [
     model: null,
     reasoningEffort: null,
     consecutiveFailures: 0,
-    allowedTools: ["connection_search", "connection_call"],
     mode: "strict",
     projectId: null,
   },
@@ -362,7 +359,6 @@ const jobs: MockJob[] = [
     model: "qwen3.5:4b",
     reasoningEffort: null,
     consecutiveFailures: 3,
-    allowedTools: null,
     mode: "strict",
     projectId: "p-site",
   },
@@ -696,7 +692,6 @@ route("POST", "/jobs", async (c) => {
     model: null,
     reasoningEffort: null,
     consecutiveFailures: 0,
-    allowedTools: null,
     mode: "strict",
     projectId: null,
     ...b,

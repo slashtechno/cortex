@@ -48,12 +48,6 @@ test("a run-once job deletes itself before it runs", async () => {
   expect(runtime.submitted.length).toBe(1);
 });
 
-test("the tools a job allows are passed to the runtime", async () => {
-  dueJob({ allowedTools: ["bash", "read"] });
-  await runDueJobs(0);
-  expect(runtime.created.at(-1)!.allowedTools).toEqual(["bash", "read"]);
-});
-
 test("overlapping ticks start a job once", async () => {
   const job = dueJob();
   await Promise.all([runDueJobs(0), runDueJobs(0)]);

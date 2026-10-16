@@ -26,7 +26,6 @@ import { APPROVAL_DECISION, ARTIFACT_HIDE, NOTE, deriveView, type ApprovalDecisi
 
 const ctx = BACKGROUND_CONTEXT;
 const THINKING_LEVELS = new Set(["minimal", "low", "medium", "high", "xhigh", "max"]);
-const ALWAYS_ON = new Set(["set_title", "report_blocked"]);
 const IDLE_DROP_MS = 30_000;
 const EMIT_EVERY_MS = 80;
 // Four characters to a token is close enough to show where a context window goes.
@@ -218,7 +217,7 @@ export async function createPiDurableRuntime(deps: RuntimeDeps, opts: PiDurableO
       for (const c of opts.liveChats?.() ?? []) void track(c.conversationId).catch((e) => console.error("[runtime] could not track", c.conversationId, e));
     },
 
-    async create({ sessionId, model, allowedTools }) {
+    async create({ sessionId, model }) {
       const { contextWindow } = await opts.ensureModel(model);
       windows.set(`${model.provider}/${model.model}`, contextWindow);
       const conversation = await harness.createConversation(
@@ -227,15 +226,6 @@ export async function createPiDurableRuntime(deps: RuntimeDeps, opts: PiDurableO
           agent: {
             model: { provider: model.provider, modelId: model.model },
             thinkingLevel: model.reasoningEffort && THINKING_LEVELS.has(model.reasoningEffort) ? (model.reasoningEffort as never) : undefined,
-            ...(allowedTools
-              ? {
-                  tools: registry
-                    .snapshot()
-                    .tools()
-                    .map((t) => t.tool)
-                    .filter((t) => ALWAYS_ON.has(t.name) || allowedTools.includes(t.name)),
-                }
-              : {}),
           },
           init: async (tx, id) => {
             (await tx.doc(ChatDoc, id)).sessionId = sessionId;

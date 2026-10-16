@@ -60,7 +60,7 @@ The box daemon (`exec/src/index.ts`) authenticates with `Authorization: Bearer <
 ```ts
 interface AgentRuntime {
   start(): Promise<void>;                       // register models, then resume unfinished work
-  create(o: { sessionId; model; allowedTools? }): Promise<ConversationId>;
+  create(o: { sessionId; model }): Promise<ConversationId>;
   configure(id, o: { model }): Promise<void>;   // change a chat's model (not while running)
   submit(id, i: { text; images?; requestId; whenBusy: "steer" | "queue" | "reject" }): Promise<void>;
   abort(id): Promise<void>;

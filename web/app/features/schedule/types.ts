@@ -14,7 +14,6 @@ export interface Job {
   model: string | null;
   reasoningEffort: string | null;
   consecutiveFailures: number;
-  allowedTools: string[] | null;
   /** Approval mode the job's runs keep. */
   mode: ApprovalMode;
   /** The project whose folder its runs work in. */

@@ -51,7 +51,6 @@ export function JobRow({
         </Pill>
         {projectName && <Pill>{projectName}</Pill>}
         {job.runOnce && <Pill>Runs once</Pill>}
-        {job.allowedTools && <Pill title={job.allowedTools.join(", ") || "none"}>Limited tools</Pill>}
       </header>
 
       {proposed && (
@@ -100,22 +99,6 @@ export function JobRow({
             </dd>
           </>
         )}
-        <dt>Tools</dt>
-        <dd>
-          {job.allowedTools ? (
-            job.allowedTools.length > 0 ? (
-              job.allowedTools.map((name) => (
-                <code key={name} className="mr-1.5">
-                  {name}
-                </code>
-              ))
-            ) : (
-              "none"
-            )
-          ) : (
-            "every tool"
-          )}
-        </dd>
         <dt>Model</dt>
         <dd>
           {job.provider ? (

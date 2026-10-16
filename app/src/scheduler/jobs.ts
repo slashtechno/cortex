@@ -19,8 +19,6 @@ export interface Job {
   retryPending: boolean;
   // Runs in a row that ended in ERROR; at MAX_CONSECUTIVE_FAILURES the job is deactivated.
   consecutiveFailures: number;
-  // Tool names a run of this job may use; null means every tool.
-  allowedTools: string[] | null;
   // A heartbeat is a job aimed at an existing session on a fixed interval instead of a cron (db/heartbeat.ts).
   targetSessionId: string | null;
   everyMinutes: number | null;
@@ -44,7 +42,6 @@ interface JobRow {
   created_at: string;
   retry_pending: number;
   consecutive_failures: number;
-  allowed_tools: string | null;
   target_session_id: string | null;
   every_minutes: number | null;
   mode: string;
@@ -67,7 +64,6 @@ function rowToJob(row: JobRow): Job {
     createdAt: row.created_at,
     retryPending: row.retry_pending === 1,
     consecutiveFailures: row.consecutive_failures,
-    allowedTools: row.allowed_tools === null ? null : (JSON.parse(row.allowed_tools) as string[]),
     targetSessionId: row.target_session_id,
     everyMinutes: row.every_minutes,
     mode: row.mode === "auto" ? "auto" : "strict",
@@ -134,7 +130,6 @@ interface NewJobOpts {
   model?: string;
   reasoningEffort?: string;
   runOnce?: boolean;
-  allowedTools?: string[];
   mode?: "strict" | "auto";
   projectId?: string | null;
 }
@@ -148,8 +143,8 @@ function insertJob(opts: NewJobOpts, status: Job["status"]): Job {
     () =>
       db
         .query(
-          `INSERT INTO jobs (id, name, cron, goal, provider, model, reasoning_effort, status, run_once, last_run_at, next_run_at, created_at, allowed_tools, mode, project_id)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?)`
+          `INSERT INTO jobs (id, name, cron, goal, provider, model, reasoning_effort, status, run_once, last_run_at, next_run_at, created_at, mode, project_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?)`
         )
         .run(
           id,
@@ -163,7 +158,6 @@ function insertJob(opts: NewJobOpts, status: Job["status"]): Job {
           opts.runOnce ? 1 : 0,
           nextRunAt,
           now,
-          opts.allowedTools ? JSON.stringify(opts.allowedTools) : null,
           opts.mode ?? "strict",
           opts.projectId ?? null
         )
@@ -249,7 +243,6 @@ export function updateJob(
     provider: string | null;
     model: string | null;
     reasoningEffort: string | null;
-    allowedTools: string[] | null;
     mode: "strict" | "auto";
     projectId: string | null;
   }>
@@ -258,7 +251,7 @@ export function updateJob(
   const merged = { ...job, ...updates };
   const { nextRunAt, retryPending } = scheduleFields(job, updates.cron);
   db.query(
-    `UPDATE jobs SET name = ?, cron = ?, goal = ?, provider = ?, model = ?, reasoning_effort = ?, next_run_at = ?, retry_pending = ?, allowed_tools = ?, mode = ?, project_id = ? WHERE id = ?`
+    `UPDATE jobs SET name = ?, cron = ?, goal = ?, provider = ?, model = ?, reasoning_effort = ?, next_run_at = ?, retry_pending = ?, mode = ?, project_id = ? WHERE id = ?`
   ).run(
     merged.name,
     merged.cron,
@@ -268,7 +261,6 @@ export function updateJob(
     merged.reasoningEffort,
     nextRunAt,
     retryPending,
-    merged.allowedTools ? JSON.stringify(merged.allowedTools) : null,
     merged.mode,
     merged.projectId,
     id
@@ -281,7 +273,7 @@ export function updateJob(
 // row, old values included.
 export function proposeJobUpdate(
   id: string,
-  updates: Partial<{ name: string; cron: string; goal: string; runOnce: boolean; allowedTools: string[] | null }>
+  updates: Partial<{ name: string; cron: string; goal: string; runOnce: boolean }>
 ): Job {
   const job = requireJob(id);
   const merged = { ...job, ...updates };
@@ -289,7 +281,7 @@ export function proposeJobUpdate(
   withUniqueName(`A job named "${merged.name}" already exists.`, () =>
     db
       .query(
-        `UPDATE jobs SET name = ?, cron = ?, goal = ?, run_once = ?, status = 'proposed', next_run_at = ?, retry_pending = ?, allowed_tools = ? WHERE id = ?`
+        `UPDATE jobs SET name = ?, cron = ?, goal = ?, run_once = ?, status = 'proposed', next_run_at = ?, retry_pending = ? WHERE id = ?`
       )
       .run(
         merged.name,
@@ -298,7 +290,6 @@ export function proposeJobUpdate(
         merged.runOnce ? 1 : 0,
         nextRunAt,
         retryPending,
-        merged.allowedTools ? JSON.stringify(merged.allowedTools) : null,
         id
       )
   );

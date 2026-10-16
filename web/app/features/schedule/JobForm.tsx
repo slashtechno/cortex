@@ -29,7 +29,6 @@ export function JobForm({ job, onSaved, onCancel }: { job: Job | null; onSaved: 
   const [modelProvider, setModelProvider] = useState<string | null>(job?.provider ?? null);
   const [modelId, setModelId] = useState<string | null>(job?.model ?? null);
   const [reasoningEffort, setReasoningEffort] = useState<string | null>(job?.reasoningEffort ?? null);
-  const [tools, setTools] = useState(job?.allowedTools?.join(", ") ?? "");
   const [error, setError] = useState<string | null>(null);
   const providers = useProviders();
   const [allProjects] = useProjects();
@@ -51,8 +50,6 @@ export function JobForm({ job, onSaved, onCancel }: { job: Job | null; onSaved: 
   async function submit() {
     if (!name.trim() || !goal.trim()) return;
     setError(null);
-    // Empty means every tool; names are separated by commas or spaces.
-    const allowedTools = tools.split(/[\s,]+/).filter(Boolean);
     // runOnce is creation-only: editing can't turn a recurring job into one that deletes itself.
     try {
       const res = job
@@ -67,7 +64,6 @@ export function JobForm({ job, onSaved, onCancel }: { job: Job | null; onSaved: 
               provider: pinModel ? modelProvider : null,
               model: pinModel ? modelId : null,
               reasoningEffort: pinModel ? reasoningEffort : null,
-              allowedTools: allowedTools.length > 0 ? allowedTools : null,
             },
           })
         : await api.jobs.$post({
@@ -78,7 +74,6 @@ export function JobForm({ job, onSaved, onCancel }: { job: Job | null; onSaved: 
               runOnce,
               mode,
               projectId,
-              ...(allowedTools.length > 0 ? { allowedTools } : {}),
               ...(pinModel
                 ? {
                     provider: modelProvider ?? undefined,
@@ -132,10 +127,6 @@ export function JobForm({ job, onSaved, onCancel }: { job: Job | null; onSaved: 
               ))}
             </SelectContent>
           </Select>
-        </Field>
-
-        <Field label="Allowed tools (optional)" hint="Tool names separated by commas, for example bash, connection_call. Empty allows every tool." className="sm:col-span-2">
-          <Input value={tools} onChange={(e) => setTools(e.target.value)} />
         </Field>
 
         {!job && (

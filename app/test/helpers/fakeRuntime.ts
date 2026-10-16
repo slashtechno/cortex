@@ -7,7 +7,7 @@ import { ConversationBusy, type AgentRuntime, type SubmitInput } from "../../src
 import { setRuntimeForTest } from "../../src/runtime/index.ts";
 
 export interface FakeRuntime extends AgentRuntime {
-  created: { sessionId: string; allowedTools?: string[] | null }[];
+  created: { sessionId: string }[];
   submitted: { id: string; input: SubmitInput }[];
   notes: { id: string; text: string }[];
   decided: { id: string; approvalId: string; answer: string }[];
@@ -45,7 +45,7 @@ export function makeFakeRuntime(): FakeRuntime {
     lastItems,
     async start() {},
     async create(o) {
-      rt.created.push({ sessionId: o.sessionId, allowedTools: o.allowedTools });
+      rt.created.push({ sessionId: o.sessionId });
       const id = `conv-${++n}`;
       statusOf.set(id, "IDLE");
       return id;
