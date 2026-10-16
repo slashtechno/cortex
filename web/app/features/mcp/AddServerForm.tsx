@@ -3,7 +3,7 @@ import { Button } from "../../components/ui/button.tsx";
 import { Input } from "../../components/ui/input.tsx";
 import { Field } from "../../components/Field.tsx";
 import { Notice } from "../../components/Notice.tsx";
-import { PolicyControl, type Policy } from "../shared/policy.tsx";
+import { PolicyControl, SERVICE_DEFAULT_HINT, type Policy } from "../shared/policy.tsx";
 
 export function AddServerForm({
   onAdd,
@@ -48,11 +48,9 @@ export function AddServerForm({
         <div className="grid gap-1 sm:col-span-2">
           <span className="text-xs font-medium">Policy for its tools (optional)</span>
           <div>
-            <PolicyControl label="Policy for the new service" value={defaultPolicy} onChange={setDefaultPolicy} />
+            <PolicyControl label="Policy for the new service" value={defaultPolicy} defaultHint={SERVICE_DEFAULT_HINT} onChange={setDefaultPolicy} />
           </div>
-          <span className="text-xs text-muted-foreground">
-            Left unset, a tool that declares itself read-only is Auto and any other tool is Ask.
-          </span>
+          <span className="text-xs text-muted-foreground">{SERVICE_DEFAULT_HINT}</span>
         </div>
         <div className="grid gap-1 sm:col-span-2">
           <Button size="sm" onClick={save} className="justify-self-start" disabled={!id.trim() || !url.trim()}>

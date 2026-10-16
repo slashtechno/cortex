@@ -27,7 +27,7 @@ const BUILTIN_SERVERS: Record<string, Omit<McpServerEntry, "id" | "builtin">> = 
     secretHeaders: {},
     authMode: "github-device",
     enabled: true,
-    defaultPolicy: "auto",
+    defaultPolicy: "allow",
     tools: {},
   },
   exa: {
@@ -37,7 +37,7 @@ const BUILTIN_SERVERS: Record<string, Omit<McpServerEntry, "id" | "builtin">> = 
     secretHeaders: { EXA_API_KEY: "x-api-key" },
     authMode: "headers",
     enabled: true,
-    defaultPolicy: "auto",
+    defaultPolicy: "allow",
     tools: {},
   },
 };
@@ -111,16 +111,19 @@ export async function setMcpToolOverride(
   return (await getMcpServer(serverId)) ?? null;
 }
 
-// Sets the same policy on every named tool in one write.
+// Sets the same policy on every named tool in one write; null clears their own setting.
 export async function setAllMcpToolPolicies(
   serverId: string,
   toolNames: string[],
-  policy: ConnectionPolicy
+  policy: ConnectionPolicy | null
 ): Promise<McpServerEntry | null> {
   const existing = await getMcpServer(serverId);
   if (!existing) return null;
   const nextTools = { ...existing.tools };
-  for (const toolName of toolNames) nextTools[toolName] = { policy };
+  for (const toolName of toolNames) {
+    if (policy) nextTools[toolName] = { policy };
+    else delete nextTools[toolName];
+  }
   await upsertMcpServer(serverId, { ...existing, tools: nextTools });
   return (await getMcpServer(serverId)) ?? null;
 }
@@ -134,9 +137,21 @@ export async function pruneOrphanedToolOverrides(serverId: string, liveToolNames
   const existing = await getMcpServer(serverId);
   if (!existing || Object.keys(existing.tools).length === 0) return;
   const live = new Set(liveToolNames);
-  const nextTools = Object.fromEntries(Object.entries(existing.tools).filter(([name]) => live.has(name)));
+  // An entry with no policy is a leftover of an older config shape.
+  const nextTools = Object.fromEntries(Object.entries(existing.tools).filter(([name, o]) => live.has(name) && o.policy));
   if (Object.keys(nextTools).length === Object.keys(existing.tools).length) return;
   await upsertMcpServer(serverId, { ...existing, tools: nextTools });
+}
+
+// The policy "auto" was renamed "allow"; rewrites saved values once at startup and can be deleted after.
+export async function renameLegacyAutoPolicy(): Promise<void> {
+  const legacy = (p: string | undefined) => p === "auto";
+  const fix = (p: ConnectionPolicy | undefined) => (legacy(p) ? "allow" : p);
+  for (const s of await listMcpServers()) {
+    if (!legacy(s.defaultPolicy) && !Object.values(s.tools).some((o) => legacy(o.policy))) continue;
+    const tools = Object.fromEntries(Object.entries(s.tools).map(([name, o]) => [name, { ...o, policy: fix(o.policy) }]));
+    await upsertMcpServer(s.id, { ...s, defaultPolicy: fix(s.defaultPolicy), tools });
+  }
 }
 
 // Returns false for a builtin the same way it does for an unknown id; routes/mcp.ts tells them apart.

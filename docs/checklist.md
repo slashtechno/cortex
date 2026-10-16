@@ -40,7 +40,7 @@ Each flow must look the same after a hard reload, after navigating back in, and 
 - [ ] Switch the chat to auto while it is running. A harmless command runs without a card; `rm -rf ~` asks with a reason from the decision model.
 - [ ] Stop Ollama and trigger a call in auto mode. It asks; it does not run.
 - [ ] A scheduled run that needs approval is denied, the agent tries another way, and `report_blocked` sends a notification.
-- [ ] A connection tool set to ask shows a card in strict mode; a tool set to deny is refused; one set to auto runs.
+- [ ] A connection tool set to ask shows a card in strict mode; a tool set to deny is refused; one set to allow runs.
 
 ## D. Skills, memory and the workspace
 

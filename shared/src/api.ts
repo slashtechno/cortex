@@ -61,7 +61,7 @@ export interface SkillInfo {
   path: string;
 }
 
-export type ConnectionPolicy = "auto" | "ask" | "deny";
+export type ConnectionPolicy = "allow" | "ask" | "deny";
 
 interface SendMessageBody {
   text: string;

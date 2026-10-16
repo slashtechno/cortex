@@ -5,7 +5,7 @@ import { SettingSwitch } from "../../components/SettingSwitch.tsx";
 import { SectionLabel } from "../../components/SectionLabel.tsx";
 import { AuthCell } from "./AuthCell.tsx";
 import { McpToolsPanel } from "./McpToolsPanel.tsx";
-import { PolicyControl, POLICY_HINT } from "../shared/policy.tsx";
+import { PolicyControl, POLICY_HINT, SERVICE_DEFAULT_HINT } from "../shared/policy.tsx";
 import type { McpServerCtx, McpServerEntry } from "./types.ts";
 
 /** One connected service: its sign-in, the policy for its tools, and a list of those tools. */
@@ -40,12 +40,11 @@ export function ConnectionCard({ server: s, ctx }: { server: McpServerEntry; ctx
           <PolicyControl
             label={`Policy for ${s.id}`}
             value={s.defaultPolicy ?? null}
+            defaultHint={SERVICE_DEFAULT_HINT}
             onChange={(p) => ctx.actions.setDefaultPolicy(s, p)}
           />
           <p className="min-w-0 flex-1 basis-56 text-xs text-muted-foreground">
-            {s.defaultPolicy
-              ? POLICY_HINT[s.defaultPolicy]
-              : "Each tool follows what it declares: a read-only tool is Auto, any other is Ask."}
+            {s.defaultPolicy ? POLICY_HINT[s.defaultPolicy] : SERVICE_DEFAULT_HINT}
           </p>
         </div>
       </section>

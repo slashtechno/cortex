@@ -44,7 +44,7 @@ Memory is rows in the `memory` table, written by the `remember` and `forget` too
 
 ## Connections
 
-A connection is an MCP server (Connections page): URL, header secrets or OAuth, and a policy per tool. The agent sees one tool per enabled connection, named after it (`exa`, `github`), and `connection_search` to search across them. Connection names become tool names, so a name that clashes with a built-in tool is refused. Policy per tool is `auto`, `ask` or `deny`; unset, a tool the server declares read-only is `auto` and anything else is `ask`. Tokens stay in `app`.
+A connection is an MCP server (Connections page): URL, header secrets or OAuth, and a policy per tool. The agent sees one tool per enabled connection, named after it (`exa`, `github`), and `connection_search` to search across them. Connection names become tool names, so a name that clashes with a built-in tool is refused. Policy per tool is `allow`, `ask` or `deny`; unset, a tool the server declares read-only is `allow` and anything else is `ask`. Tokens stay in `app`.
 
 ## Model profiles
 

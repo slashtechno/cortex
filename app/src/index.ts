@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { loadConfig } from "./config/load.ts";
+import { renameLegacyAutoPolicy } from "./mcp/servers.ts";
 import { publicAuthRoutes, authedAuthRoutes, bootstrapAuth } from "./routes/auth.ts";
 import { requireAuth } from "./auth/middleware.ts";
 import { viewRoutes } from "./routes/view.ts";
@@ -34,6 +35,7 @@ await ensureGeneratedSecrets();
 // db/client.ts runs migrations as a side effect of being imported.
 await bootstrapAuth();
 const cfg = await loadConfig();
+await renameLegacyAutoPolicy();
 await warmVaultCache().catch((err) => console.error("Failed to read the vault at boot:", err));
 
 // The run store opens first: it resumes any run an earlier process left unfinished.

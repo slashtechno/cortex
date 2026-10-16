@@ -29,11 +29,11 @@ afterAll(() => {
 });
 
 test("an edit that omits enabled keeps a disabled server disabled", async () => {
-  await upsertMcpServer(ID, { url: "https://mcp.example.com/mcp", enabled: false, defaultPolicy: "auto" });
+  await upsertMcpServer(ID, { url: "https://mcp.example.com/mcp", enabled: false, defaultPolicy: "allow" });
   await upsertMcpServer(ID, { url: "https://mcp.example.com/mcp", description: "edited" });
   const entry = await getMcpServer(ID);
   expect(entry?.enabled).toBe(false);
-  expect(entry?.defaultPolicy).toBe("auto");
+  expect(entry?.defaultPolicy).toBe("allow");
   expect(entry?.description).toBe("edited");
 });
 
@@ -51,7 +51,7 @@ test("withMcpClient closes the client when the callback succeeds and when it thr
 });
 
 test("listing tools leaves no client open, and each tool call opens and closes its own", async () => {
-  await upsertMcpServer(ID, { url: "https://mcp.example.com/mcp", defaultPolicy: "auto" });
+  await upsertMcpServer(ID, { url: "https://mcp.example.com/mcp", defaultPolicy: "allow" });
   const loaded = (await listAllServerTools()).find((r) => r.server.id === ID)!;
   expect(loaded.error).toBeUndefined();
   expect(loaded.tools[0]!.name).toBe("ping");

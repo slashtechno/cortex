@@ -10,7 +10,7 @@ export interface McpServerEntry {
   secretHeaders?: Record<string, string>;
   authMode?: AuthMode;
   enabled: boolean;
-  /** For tools with no policy of their own. Absent: a tool that declares itself read-only is Auto, any other is Ask. */
+  /** For tools with no policy of their own. Absent: a tool that declares itself read-only is Allow, any other is Ask. */
   defaultPolicy?: Policy;
   /** Ships with Cortex: can be turned off but not removed. */
   builtin: boolean;
@@ -39,11 +39,11 @@ export interface McpServerCtx {
   onRemove: (id: string) => void;
   onToggleToolsPanel: (id: string) => void;
   onSetToolPolicy: (id: string, toolName: string, policy: Policy | null) => void;
-  onSetAllToolPolicies: (id: string, policy: Policy) => void;
+  onSetAllToolPolicies: (id: string, policy: Policy | null) => void;
   onAuthChanged: () => void;
   actions: {
     toggleEnabled: (s: McpServerEntry) => Promise<void>;
-    setDefaultPolicy: (s: McpServerEntry, policy: Policy) => Promise<void>;
+    setDefaultPolicy: (s: McpServerEntry, policy: Policy | null) => Promise<void>;
     setAuthMode: (s: McpServerEntry, mode: "headers" | "oauth") => void;
     addSecretRow: (s: McpServerEntry, header: string, secret: string) => void;
     renameSecretHeader: (s: McpServerEntry, secret: string, header: string) => void;

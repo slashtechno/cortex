@@ -91,7 +91,7 @@ function serviceTool(server: McpServerEntry): ToolSpec<typeof serviceSchema> {
       if (!current || !tool) return null; // run explains what is missing
       const policy = resolvePolicy(current, tool);
       if (policy === "deny") return null; // run refuses it
-      return { kind: policy === "auto" ? "connection-read" : "connection-write", summary: `${server.id}.${a.tool}`, args: { server: server.id, tool: a.tool, args: a.args } };
+      return { kind: policy === "allow" ? "connection-read" : "connection-write", summary: `${server.id}.${a.tool}`, args: { server: server.id, tool: a.tool, args: a.args } };
     },
     run: async (a, ctx) => {
       const current = await getMcpServer(server.id);

@@ -77,8 +77,8 @@ export function useMcpTools(
       api.mcp.servers[":id"].tools[":toolName"].$patch({ param: { id: serverId, toolName }, json: { policy } })
     );
 
-  // One batch PATCH (a single read-modify-write server-side), never one request per tool.
-  function setAllToolPolicies(serverId: string, policy: Policy) {
+  // policy: null clears every tool's own setting. One batch PATCH (a single read-modify-write server-side), never one request per tool.
+  function setAllToolPolicies(serverId: string, policy: Policy | null) {
     const list = toolLists[serverId];
     if (!Array.isArray(list)) return;
     return applyOverride(serverId, () =>

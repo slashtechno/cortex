@@ -21,7 +21,7 @@ For auto mode, pull the decision model on an Ollama server: `ollama pull tev1` (
 - **Chat.** The sidebar lists chats grouped by project. A chat's header shows its status, a Strict | Auto switch, the model and the project. Tool calls are collapsed rows; a call that needs you appears as a card with the command and Approve and Decline. Send a message while the agent is working to steer it; Stop ends the work.
 - **Projects.** A project is a folder with files every chat in it can use, plus a folder per chat. Move a chat in or out at any time while it is not running.
 - **Files.** Drop, paste or pick files into the composer; they land in the chat's folder. The Files panel shows the chat's files and its project's.
-- **Connections.** Connect a service once; the agent searches and calls its tools. Each tool is set to auto, ask or deny.
+- **Connections.** Connect a service once; the agent searches and calls its tools. Each tool is set to allow, ask or deny.
 - **Schedule.** Cron jobs start unattended chats. The agent can propose a job; it does nothing until you approve it.
 - **Inbox.** What needs you, what is running and what changed while you were away.
 - **Apps.** Small web apps the agent builds; you approve them and they are published on your tailnet ([operations](docs/operations.md#apps-and-tailscale)). Push notifications are in Settings.

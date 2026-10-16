@@ -39,7 +39,7 @@ const upsertServerSchema = z.object({
   secretHeaders: z.record(z.string(), z.string()).optional(),
   authMode: z.enum(["headers", "oauth", "github-device"]).optional(),
   enabled: z.boolean().optional(),
-  defaultPolicy: z.enum(["auto", "ask", "deny"]).nullable().optional(),
+  defaultPolicy: z.enum(["allow", "ask", "deny"]).nullable().optional(),
 });
 
 const urlError = (err: unknown) => (err instanceof UnsafeMcpUrlError ? err.message : "url must be a valid URL");
@@ -120,7 +120,7 @@ export const mcpRoutes = new Hono()
   // Sets or clears one tool's policy. policy: null clears it, so the tool follows the service's default again.
   .patch(
     "/mcp/servers/:id/tools/:toolName",
-    jsonBody(z.object({ policy: z.enum(["auto", "ask", "deny"]).nullable() })),
+    jsonBody(z.object({ policy: z.enum(["allow", "ask", "deny"]).nullable() })),
     async (c) => {
       const id = c.req.param("id");
       const toolName = c.req.param("toolName");
@@ -130,10 +130,10 @@ export const mcpRoutes = new Hono()
       return c.json({ ok: true, override: updated.tools[toolName] ?? null });
     }
   )
-  // The same policy for several tools in one config write.
+  // The same policy for several tools in one config write; null clears their own setting.
   .patch(
     "/mcp/servers/:id/tools",
-    jsonBody(z.object({ toolNames: z.array(z.string()), policy: z.enum(["auto", "ask", "deny"]) })),
+    jsonBody(z.object({ toolNames: z.array(z.string()), policy: z.enum(["allow", "ask", "deny"]).nullable() })),
     async (c) => {
       const id = c.req.param("id");
       const body = c.req.valid("json");

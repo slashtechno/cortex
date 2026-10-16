@@ -74,7 +74,7 @@ export function useMcpServers() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [callbackResult]);
 
-  async function put(s: McpServerEntry, updates: Partial<McpServerEntry>): Promise<void> {
+  async function put(s: McpServerEntry, updates: Partial<Omit<McpServerEntry, "defaultPolicy">> & { defaultPolicy?: Policy | null }): Promise<void> {
     setError("");
     try {
       const res = await api.mcp.servers[":id"].$put({

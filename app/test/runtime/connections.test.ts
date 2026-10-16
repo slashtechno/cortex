@@ -26,7 +26,7 @@ const spies = [
   spyOn(urlSafety, "assertSafeMcpUrl").mockImplementation(async () => {}),
 ];
 afterAll(() => spies.forEach((s) => s.mockRestore()));
-beforeAll(() => upsertMcpServer(ID, { url: "https://mcp.example.com/mcp", description: "Example search.", defaultPolicy: "auto", tools: { wipe: { policy: "deny" } } }));
+beforeAll(() => upsertMcpServer(ID, { url: "https://mcp.example.com/mcp", description: "Example search.", defaultPolicy: "allow", tools: { wipe: { policy: "deny" } } }));
 afterEach(() => void (calls.length = 0));
 afterAll(() => removeMcpServer(ID));
 
@@ -71,7 +71,7 @@ test("the approval policy sees the service and tool, by the tool's own policy", 
   await upsertMcpServer(ID, { url: "https://mcp.example.com/mcp", description: "Example search.", defaultPolicy: "ask", tools: { wipe: { policy: "deny" } } });
   expect(await spec.gate!(spec.schema.parse({ tool: "search" }), { sessionId: "s" })).toMatchObject({ kind: "connection-write" });
   expect(await spec.gate!(spec.schema.parse({}), { sessionId: "s" })).toBeNull();
-  await upsertMcpServer(ID, { url: "https://mcp.example.com/mcp", description: "Example search.", defaultPolicy: "auto", tools: { wipe: { policy: "deny" } } });
+  await upsertMcpServer(ID, { url: "https://mcp.example.com/mcp", description: "Example search.", defaultPolicy: "allow", tools: { wipe: { policy: "deny" } } });
 });
 
 test("a disabled service has no tool, and a name that collides with a built-in tool is left out", async () => {

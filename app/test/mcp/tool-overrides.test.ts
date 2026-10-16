@@ -3,7 +3,7 @@
 import { expect, test } from "bun:test";
 import { withServer } from "../helpers/mcpServers.ts";
 
-const { setMcpToolOverride, setAllMcpToolPolicies, pruneOrphanedToolOverrides, listMcpServers } = await import(
+const { setMcpToolOverride, setAllMcpToolPolicies, pruneOrphanedToolOverrides, renameLegacyAutoPolicy, listMcpServers } = await import(
   "../../src/mcp/registry.ts"
 );
 
@@ -13,7 +13,7 @@ const entryFor = async (id: string) => (await listMcpServers()).find((s) => s.id
 test("setMcpToolOverride preserves the rest of the server's config (secrets, authMode, etc.)", () =>
   withServer(
     "test_overrides_preserve",
-    { url: URL_, secrets: ["SOME_SECRET"], secretHeaders: { SOME_SECRET: "x-api-key" }, authMode: "headers", defaultPolicy: "auto" },
+    { url: URL_, secrets: ["SOME_SECRET"], secretHeaders: { SOME_SECRET: "x-api-key" }, authMode: "headers", defaultPolicy: "allow" },
     async (id) => {
       await setMcpToolOverride(id, "some_tool", { policy: "deny" });
 
@@ -22,7 +22,7 @@ test("setMcpToolOverride preserves the rest of the server's config (secrets, aut
       expect(entry?.secrets).toEqual(["SOME_SECRET"]);
       expect(entry?.secretHeaders).toEqual({ SOME_SECRET: "x-api-key" });
       expect(entry?.authMode).toBe("headers");
-      expect(entry?.defaultPolicy).toBe("auto");
+      expect(entry?.defaultPolicy).toBe("allow");
       expect(entry?.tools.some_tool).toEqual({ policy: "deny" });
     }
   ));
@@ -58,14 +58,14 @@ test("pruneOrphanedToolOverrides is a no-op against an empty live tool list", ()
   }));
 
 test("pruneOrphanedToolOverrides preserves the rest of the server's config too", () =>
-  withServer("test_overrides_prune_preserve", { url: URL_, secrets: ["SOME_SECRET"], defaultPolicy: "auto" }, async (id) => {
+  withServer("test_overrides_prune_preserve", { url: URL_, secrets: ["SOME_SECRET"], defaultPolicy: "allow" }, async (id) => {
     await setMcpToolOverride(id, "removed_upstream", { policy: "deny" });
     await pruneOrphanedToolOverrides(id, ["a_new_tool"]);
 
     const entry = await entryFor(id);
     expect(entry?.url).toBe(URL_);
     expect(entry?.secrets).toEqual(["SOME_SECRET"]);
-    expect(entry?.defaultPolicy).toBe("auto");
+    expect(entry?.defaultPolicy).toBe("allow");
     expect(entry?.tools.removed_upstream).toBeUndefined();
   }));
 
@@ -78,6 +78,26 @@ test("setAllMcpToolPolicies sets one policy across every named tool in one write
     expect(entry?.tools.tool_b).toEqual({ policy: "ask" });
   }));
 
+test("setAllMcpToolPolicies with null clears the named tools' own settings and leaves the others", () =>
+  withServer("test_overrides_set_all_default", { url: URL_, tools: { tool_a: { policy: "deny" }, tool_b: { policy: "ask" }, tool_c: { policy: "deny" } } }, async (id) => {
+    await setAllMcpToolPolicies(id, ["tool_a", "tool_b"], null);
+    expect((await entryFor(id))?.tools).toEqual({ tool_c: { policy: "deny" } });
+  }));
+
+test("pruneOrphanedToolOverrides also drops an entry with no policy", () =>
+  withServer("test_overrides_prune_empty", { url: URL_, tools: { kept: { policy: "ask" }, leftover: {} } }, async (id) => {
+    await pruneOrphanedToolOverrides(id, ["kept", "leftover"]);
+    expect((await entryFor(id))?.tools).toEqual({ kept: { policy: "ask" } });
+  }));
+
+test("renameLegacyAutoPolicy rewrites a saved auto as allow, on the service and on its tools", () =>
+  withServer("test_overrides_rename", { url: URL_, defaultPolicy: "auto" as never, tools: { t: { policy: "auto" as never }, u: { policy: "deny" } } }, async (id) => {
+    await renameLegacyAutoPolicy();
+    const entry = await entryFor(id);
+    expect(entry?.defaultPolicy).toBe("allow");
+    expect(entry?.tools).toEqual({ t: { policy: "allow" }, u: { policy: "deny" } });
+  }));
+
 test("setAllMcpToolPolicies against an unknown server returns null and writes nothing", async () => {
   expect(await setAllMcpToolPolicies("does_not_exist_at_all", ["a"], "deny")).toBeNull();
 });
@@ -86,8 +106,8 @@ test("a tool's own policy wins over its service's default, which wins over what 
   const { resolvePolicy } = await import("../../src/mcp/registry.ts");
   const tool = (readOnly: boolean) => ({ name: "t", description: "", inputSchema: {}, readOnly });
   const server = (over: object) => ({ id: "s", url: URL_, tools: {}, ...over }) as never;
-  expect(resolvePolicy(server({}), tool(true))).toBe("auto");
+  expect(resolvePolicy(server({}), tool(true))).toBe("allow");
   expect(resolvePolicy(server({}), tool(false))).toBe("ask");
   expect(resolvePolicy(server({ defaultPolicy: "deny" }), tool(true))).toBe("deny");
-  expect(resolvePolicy(server({ defaultPolicy: "deny", tools: { t: { policy: "auto" } } }), tool(false))).toBe("auto");
+  expect(resolvePolicy(server({ defaultPolicy: "deny", tools: { t: { policy: "allow" } } }), tool(false))).toBe("allow");
 });

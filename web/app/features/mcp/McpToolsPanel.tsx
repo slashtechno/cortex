@@ -3,7 +3,7 @@ import { Pill } from "../../components/Pill.tsx";
 import { ToolNameCode, ToolDescriptionText } from "../../components/ToolText.tsx";
 import { ListSkeleton } from "../../components/ListSkeleton.tsx";
 import { RowAction } from "../../components/RowAction.tsx";
-import { PolicyPill, ToolPolicyControl, type Policy } from "../shared/policy.tsx";
+import { PolicyPill, PolicyControl, TOOL_DEFAULT_HINT, type Policy } from "../shared/policy.tsx";
 import type { ToolsState } from "./types.ts";
 
 // Each tool of a service with the policy that applies and its own setting. A tool set to Default follows the service.
@@ -14,7 +14,7 @@ export function McpToolsPanel({
 }: {
   state: ToolsState | undefined;
   onSetPolicy: (toolName: string, policy: Policy | null) => void;
-  onSetAll: (policy: Policy) => void;
+  onSetAll: (policy: Policy | null) => void;
 }) {
   if (!state || state === "loading") return <ListSkeleton rows={2} rowClassName="h-10" />;
   if ("error" in state) return <Notice className="py-1">Couldn't connect: {state.error}</Notice>;
@@ -24,9 +24,10 @@ export function McpToolsPanel({
     <div className="grid gap-2">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
         <span>Set every tool to</span>
-        <RowAction onClick={() => onSetAll("auto")}>Auto</RowAction>
+        <RowAction onClick={() => onSetAll("allow")}>Allow</RowAction>
         <RowAction onClick={() => onSetAll("ask")}>Ask</RowAction>
         <RowAction onClick={() => onSetAll("deny")}>Deny</RowAction>
+        <RowAction onClick={() => onSetAll(null)}>Default</RowAction>
       </div>
       {/* Capped so a 40-tool service scrolls inside the panel instead of stretching the page. */}
       <ul className="grid max-h-96 gap-2 overflow-y-auto pr-1">
@@ -40,7 +41,7 @@ export function McpToolsPanel({
               </div>
               <ToolDescriptionText description={t.description} className="line-clamp-3" />
             </div>
-            <ToolPolicyControl override={t.override} label={`Policy for ${t.name}`} onChange={(p) => onSetPolicy(t.name, p)} />
+            <PolicyControl value={t.override} label={`Policy for ${t.name}`} defaultHint={TOOL_DEFAULT_HINT} onChange={(p) => onSetPolicy(t.name, p)} />
           </li>
         ))}
       </ul>

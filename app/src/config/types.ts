@@ -27,8 +27,8 @@ export interface ProviderConfig {
 const MCP_AUTH_MODES = ["headers", "oauth", "github-device"] as const;
 type McpAuthMode = (typeof MCP_AUTH_MODES)[number];
 
-/** auto runs without asking, ask follows the chat's approval mode, deny turns the tool off. */
-export type ConnectionPolicy = "auto" | "ask" | "deny";
+/** allow runs without asking, ask follows the chat's approval mode, deny turns the tool off. */
+export type ConnectionPolicy = "allow" | "ask" | "deny";
 
 export interface McpToolOverride {
   policy?: ConnectionPolicy;
@@ -43,7 +43,7 @@ export interface McpServerConfig {
   secretHeaders?: Record<string, string>;
   authMode?: McpAuthMode;
   enabled?: boolean;
-  /** Policy for tools with no entry of their own. Absent: a tool that declares itself read-only is auto, anything else ask. */
+  /** Policy for tools with no entry of their own. Absent: a tool that declares itself read-only is allow, anything else ask. */
   defaultPolicy?: ConnectionPolicy;
   /** Keyed by the server's tool name. */
   tools?: Record<string, McpToolOverride>;

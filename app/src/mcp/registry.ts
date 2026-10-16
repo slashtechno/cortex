@@ -47,7 +47,7 @@ export async function listAllServerTools(): Promise<ServerTools[]> {
 
 // A tool's own setting wins, then its server's default, then what the tool declares about itself.
 export function resolvePolicy(server: McpServerEntry, tool: McpToolInfo): ConnectionPolicy {
-  return server.tools[tool.name]?.policy ?? server.defaultPolicy ?? (tool.readOnly ? "auto" : "ask");
+  return server.tools[tool.name]?.policy ?? server.defaultPolicy ?? (tool.readOnly ? "allow" : "ask");
 }
 
 export async function callServerTool(serverId: string, toolName: string, args: unknown): Promise<unknown> {
