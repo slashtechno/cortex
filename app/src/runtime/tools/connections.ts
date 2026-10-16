@@ -14,17 +14,20 @@ const searchSchema = z.object({
   server: z.string().optional().describe("Limit the search to one connected service."),
 });
 
-export const connectionSearchTool: ToolSpec<typeof searchSchema> = {
-  name: "connection_search",
+export const CONNECTION_SEARCH = "connection_search";
+
+const searchTool = (reserved: string[]): ToolSpec<typeof searchSchema> => ({
+  name: CONNECTION_SEARCH,
   description:
     "Find tools of the connected services (for example Notion, Gmail, GitHub). Returns each tool's service, name, description and input schema. " +
     "Call a tool through the tool named after its service.",
   schema: searchSchema,
   replay: "safe",
   run: async (a, ctx) => {
-    const all = (await listAllServerTools()).filter((s) => !a.server || s.server.id === a.server);
+    const served = new Set((await servedServers(reserved)).map((s) => s.id));
+    const all = (await listAllServerTools()).filter((s) => served.has(s.server.id) && (!a.server || serviceToolName(s.server.id) === serviceToolName(a.server)));
     if (!a.query) {
-      const lines = all.map((s) => `${s.server.id}: ${s.error ? `unreachable (${s.error})` : `${s.tools.length} tools`}${s.server.description ? ` - ${s.server.description}` : ""}`);
+      const lines = all.map((s) => `${serviceToolName(s.server.id)}: ${s.error ? `unreachable (${s.error})` : `${s.tools.length} tools`}${s.server.description ? ` - ${s.server.description}` : ""}`);
       return { text: lines.length ? lines.join("\n") : "No services are connected." };
     }
     const words = a.query.toLowerCase().split(/\s+/).filter(Boolean);
@@ -37,11 +40,11 @@ export const connectionSearchTool: ToolSpec<typeof searchSchema> = {
     if (!hits.length) return { text: "No matching tools." };
     return {
       text: hits
-        .map((h) => `${h.server.id}.${h.tool.name}${h.tool.readOnly ? " (read-only)" : ""}\n${h.tool.description.slice(0, 300)}\nInput schema: ${JSON.stringify(h.tool.inputSchema)}`)
+        .map((h) => `${serviceToolName(h.server.id)}.${h.tool.name}${h.tool.readOnly ? " (read-only)" : ""}\n${h.tool.description.slice(0, 300)}\nInput schema: ${JSON.stringify(h.tool.inputSchema)}`)
         .join("\n\n"),
     };
   },
-};
+});
 
 /** The tool name a service is reached by: its id, limited to characters every model API accepts. */
 export const serviceToolName = (id: string) => id.toLowerCase().replace(/[^a-z0-9_]/g, "_").slice(0, 64);
@@ -106,18 +109,21 @@ function serviceTool(server: McpServerEntry): ToolSpec<typeof serviceSchema> {
   };
 }
 
-/** One tool per enabled service. A service whose name collides with a built-in tool or another service is left out and logged. */
-export async function serviceTools(reserved: string[]): Promise<ToolSpec[]> {
-  const servers = (await listMcpServers()).filter((s) => s.enabled && s.url);
+/** The enabled services that get a tool. One whose name collides with a built-in tool or another service is left out and logged. */
+async function servedServers(reserved: string[]): Promise<McpServerEntry[]> {
   const taken = [...reserved];
-  const specs: ToolSpec[] = [];
-  for (const s of servers) {
-    const conflict = serviceToolConflict(s.id, [], taken);
+  const served: McpServerEntry[] = [];
+  for (const s of (await listMcpServers()).filter((s) => s.enabled && s.url)) {
+    const conflict = serviceToolConflict(s.id, served.map((o) => o.id), taken);
     if (conflict) console.error(`[connections] "${s.id}" has no tool: ${conflict}`);
     else {
       taken.push(serviceToolName(s.id));
-      specs.push(serviceTool(s) as ToolSpec);
+      served.push(s);
     }
   }
-  return specs;
+  return served;
+}
+
+export async function connectionTools(reserved: string[]): Promise<ToolSpec[]> {
+  return [searchTool(reserved), ...(await servedServers(reserved)).map((s) => serviceTool(s) as ToolSpec)];
 }

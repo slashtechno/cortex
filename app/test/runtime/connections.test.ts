@@ -1,9 +1,9 @@
-// Each enabled connection is a tool named after it: it lists its tools when asked, calls one by name, and says what is wrong when a call misses.
+// Each enabled connection is a tool named after it (it lists its tools, calls one by name, says what is wrong on a miss), and connection_search finds tools across them.
 import { afterAll, afterEach, beforeAll, expect, spyOn, test } from "bun:test";
 import * as clientModule from "../../src/mcp/client.ts";
 import * as urlSafety from "../../src/mcp/urlSafety.ts";
 import { removeMcpServer, upsertMcpServer } from "../../src/mcp/registry.ts";
-import { serviceToolConflict, serviceToolName, serviceTools } from "../../src/runtime/tools/connections.ts";
+import { serviceToolConflict, serviceToolName, connectionTools } from "../../src/runtime/tools/connections.ts";
 import type { ToolContext } from "../../src/runtime/toolSpec.ts";
 
 const ID = "svc_tools_test";
@@ -31,7 +31,7 @@ afterEach(() => void (calls.length = 0));
 afterAll(() => removeMcpServer(ID));
 
 const ctx = { profile: { toolResultChars: 20 } } as unknown as ToolContext;
-const mine = async () => (await serviceTools(["bash"])).find((t) => t.name === ID)!;
+const mine = async () => (await connectionTools(["bash"])).find((t) => t.name === ID)!;
 
 test("a service is a tool named after it, and its description says what it is and how to call it", async () => {
   const spec = await mine();
@@ -76,9 +76,9 @@ test("the approval policy sees the service and tool, by the tool's own policy", 
 
 test("a disabled service has no tool, and a name that collides with a built-in tool is left out", async () => {
   await upsertMcpServer(ID, { url: "https://mcp.example.com/mcp", enabled: false });
-  expect((await serviceTools([])).some((t) => t.name === ID)).toBe(false);
+  expect((await connectionTools([])).some((t) => t.name === ID)).toBe(false);
   await upsertMcpServer(ID, { url: "https://mcp.example.com/mcp", enabled: true });
-  expect((await serviceTools([ID])).some((t) => t.name === ID)).toBe(false);
+  expect((await connectionTools([ID])).some((t) => t.name === ID)).toBe(false);
 });
 
 test("an id becomes a tool name, and one that collides is a visible conflict", () => {
@@ -87,4 +87,19 @@ test("an id becomes a tool name, and one that collides is a visible conflict", (
   expect(serviceToolConflict("A-b", ["a_b"], [])).toContain("Another connection");
   expect(serviceToolConflict("a_b", ["a_b"], [])).toBeNull();
   expect(serviceToolConflict("!!!", [], [])).toContain("letters or numbers");
+});
+
+test("connection_search names a service by its tool name and leaves out one that has no tool", async () => {
+  const dashed = "My-Svc-Test";
+  await upsertMcpServer(dashed, { url: "https://mcp.example.com/mcp", description: "Dashed." });
+  try {
+  const search = (await connectionTools(["bash"])).find((t) => t.name === "connection_search")!;
+  const text = (await search.run(search.schema.parse({ query: "search" }), ctx)).text ?? "";
+  expect(text).toContain("my_svc_test.search");
+  expect(text).not.toContain(dashed);
+  const skipped = (await (await connectionTools(["bash", "my_svc_test"])).find((t) => t.name === "connection_search")!.run(search.schema.parse({ query: "search" }), ctx)).text ?? "";
+  expect(skipped).not.toContain("my_svc_test.");
+  } finally {
+    await removeMcpServer(dashed);
+  }
 });

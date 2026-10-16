@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { callLabel } from "./Transcript.tsx";
+import { callLabel } from "./toolCall.ts";
 
 test("a shell command stands alone, and any other call is named by its tool", () => {
   expect(callLabel("bash", { command: "ls -la\npwd" })).toBe("ls -la");

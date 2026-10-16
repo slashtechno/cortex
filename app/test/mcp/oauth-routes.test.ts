@@ -1,4 +1,4 @@
-// routes/mcp.ts's OAuth endpoints over real HTTP: authMode persistence, status/disconnect and callback validation.
+// routes/mcp.ts over real HTTP: authMode persistence, OAuth status/disconnect, callback validation and tool-name conflicts.
 import { afterAll, expect, test } from "bun:test";
 import { startAuthedServer } from "../helpers/routeServer.ts";
 
@@ -95,3 +95,15 @@ test("oauth callback passes through an explicit error= from the authorization se
   expect(location).toContain("access_denied");
 });
 
+
+test("PUT refuses a connection named like a built-in tool and says why", async () => {
+  for (const id of ["bash", "Connection-Search"]) {
+    const res = await fetch(`${base}/api/mcp/servers/${id}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", Cookie: sessionCookie },
+      body: JSON.stringify({ url: "https://8.8.8.8/mcp" }),
+    });
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toContain("already the name");
+  }
+});

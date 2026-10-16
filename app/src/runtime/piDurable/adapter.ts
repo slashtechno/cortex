@@ -15,7 +15,7 @@ import {
 import { createEditTool, createReadTool, createWriteTool } from "@earendil-works/pi-durable/tools";
 import { APPROVED_FOLLOW_UP, DECLINED_FOLLOW_UP, tagSource, type ChatView, type SessionStatus } from "@cortex/shared";
 import { ConversationBusy, type AgentRuntime, type ConversationId, type ModelRef, type RuntimeDeps, type SubmitInput } from "../port.ts";
-import { reportBlockedTool, setTitleTool } from "../tools/session.ts";
+import { REPORT_BLOCKED, SET_TITLE, reportBlockedTool, setTitleTool } from "../tools/session.ts";
 import { bashTool } from "../tools/bash.ts";
 import { BoxExecutionEnv } from "./boxEnv.ts";
 import { openBunSqliteStorage, type RunStore } from "./bunSqlite.ts";
@@ -54,6 +54,9 @@ interface Tracker {
   timer?: ReturnType<typeof setTimeout>;
   idleTimer?: ReturnType<typeof setTimeout>;
 }
+
+/** Names the runtime installs itself, which a connection cannot take. */
+export const runtimeToolNames = () => [bashTool.name, SET_TITLE, REPORT_BLOCKED, ...[createReadTool(), createWriteTool(), createEditTool()].map((t) => t.name)];
 
 export async function createPiDurableRuntime(deps: RuntimeDeps, opts: PiDurableOptions): Promise<AgentRuntime> {
   const storage = opts.storage ?? (await openBunSqliteStorage(opts.dbPath ?? ":memory:"));

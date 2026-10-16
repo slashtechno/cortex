@@ -16,15 +16,14 @@ import { DEFAULT_THRESHOLDS, review, type QuestionId, type ReviewConfig } from "
 import { vaultSecrets } from "../secrets/vaultSecrets.ts";
 import { ensureChatDir } from "../workspace/layout.ts";
 import type { AgentRuntime, RuntimeDeps, RuntimeHost } from "./port.ts";
-import { createPiDurableRuntime } from "./piDurable/adapter.ts";
+import { createPiDurableRuntime, runtimeToolNames } from "./piDurable/adapter.ts";
 import { createCortexModelCatalog } from "./piDurable/models.ts";
 import { buildSystemPrompt } from "./systemPrompt.ts";
 import { deleteArtifactTool, listArtifactsTool, renderArtifactTool, renderImageTool } from "./tools/artifacts.ts";
 import { appTools } from "./tools/apps.ts";
 import { memoryTools } from "./tools/memory.ts";
-import { bashTool } from "./tools/bash.ts";
 import { browserTools } from "./tools/browser.ts";
-import { connectionSearchTool, serviceTools } from "./tools/connections.ts";
+import { CONNECTION_SEARCH, connectionTools } from "./tools/connections.ts";
 import { scheduleTools } from "./tools/schedule.ts";
 import { searchChatsTool } from "./tools/searchChats.ts";
 import type { ToolSpec } from "./toolSpec.ts";
@@ -47,7 +46,6 @@ export async function reviewConfig(): Promise<ReviewConfig> {
 const staticTools = async (): Promise<ToolSpec[]> => {
   const cfg = await loadConfig();
   return [
-    connectionSearchTool,
     renderArtifactTool,
     renderImageTool,
     deleteArtifactTool,
@@ -60,14 +58,14 @@ const staticTools = async (): Promise<ToolSpec[]> => {
   ] as ToolSpec[];
 };
 
-// The tool names a connected service cannot take: ours, the runtime's own (bash, set_title, report_blocked) and the file tools.
+// The tool names a connected service cannot take; search_chats counts even while it is turned off.
 export async function reservedToolNames(): Promise<string[]> {
-  return [bashTool.name, "set_title", "report_blocked", "read", "write", "edit", ...(await staticTools()).map((t) => t.name)];
+  return [...runtimeToolNames(), CONNECTION_SEARCH, searchChatsTool.name, ...(await staticTools()).map((t) => t.name)];
 }
 
 // Read again before each run, so a service connected later shows up without a restart.
 async function builtinTools(): Promise<ToolSpec[]> {
-  return [...(await staticTools()), ...(await serviceTools(await reservedToolNames()))];
+  return [...(await staticTools()), ...(await connectionTools(await reservedToolNames()))];
 }
 
 let box: Box | undefined;
