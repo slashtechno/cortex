@@ -64,7 +64,7 @@ export async function buildSystemPrompt(sessionId: string, box: Box): Promise<st
   }
 
   const connected = servers.filter((s) => s.enabled).map(serviceLabel);
-  if (connected.length) parts.push(`Connected services: ${connected.join("; ")}. Use connection_search, then connection_call.`);
+  if (connected.length) parts.push(`Connected services: ${connected.join("; ")}. These are not tools: use connection_search to find a service's tools, then connection_call to run one.`);
 
   return parts.join("\n\n");
 }
