@@ -41,7 +41,7 @@ export interface Rig {
   close(): Promise<void>;
 }
 
-export async function makeRig(responses: FauxResponseStep[], opts: { dir?: string; tools?: ToolSpec[] } = {}): Promise<Rig> {
+export async function makeRig(responses: FauxResponseStep[], opts: { dir?: string; tools?: ToolSpec[] | (() => ToolSpec[]) } = {}): Promise<Rig> {
   const dir = opts.dir ?? mkdtempSync(join(tmpdir(), "rt-"));
   const server = Bun.serve({ port: 0, fetch: daemon.fetch, idleTimeout: 0 });
   const box = new HttpBox({ url: `http://localhost:${server.port}`, token: () => "t" });
@@ -86,7 +86,7 @@ export async function makeRig(responses: FauxResponseStep[], opts: { dir?: strin
     notify: (_s, kind, message) => void rig.notices.push({ kind, message }),
     onStatus: (_s, status) => void rig.statuses.push(status),
   };
-  const deps: RuntimeDeps = { box, policy, secrets, host, tools: async () => opts.tools ?? [], systemPrompt: async () => "You are a test agent." };
+  const deps: RuntimeDeps = { box, policy, secrets, host, tools: async () => (typeof opts.tools === "function" ? opts.tools() : (opts.tools ?? [])), systemPrompt: async () => "You are a test agent." };
 
   async function open(steps: FauxResponseStep[]) {
     const faux = fauxProvider();

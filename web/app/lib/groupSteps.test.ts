@@ -19,7 +19,7 @@ test("a pending approval is never folded into a group", () => {
 });
 
 test("labels count commands and tool calls", () => {
-  const steps = [thought("1"), tool("2"), tool("3", "bash", "running"), tool("4", "connection_call")] as Step[];
+  const steps = [thought("1"), tool("2"), tool("3", "bash", "running"), tool("4", "exa")] as Step[];
   expect(describeSteps(steps)).toBe("2 commands, 1 tool call");
   expect(describeSteps([thought("1")] as Step[])).toBe("Thought");
 });

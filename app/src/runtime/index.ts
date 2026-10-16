@@ -22,8 +22,9 @@ import { buildSystemPrompt } from "./systemPrompt.ts";
 import { deleteArtifactTool, listArtifactsTool, renderArtifactTool, renderImageTool } from "./tools/artifacts.ts";
 import { appTools } from "./tools/apps.ts";
 import { memoryTools } from "./tools/memory.ts";
+import { bashTool } from "./tools/bash.ts";
 import { browserTools } from "./tools/browser.ts";
-import { connectionCallTool, connectionSearchTool } from "./tools/connections.ts";
+import { connectionSearchTool, serviceTools } from "./tools/connections.ts";
 import { scheduleTools } from "./tools/schedule.ts";
 import { searchChatsTool } from "./tools/searchChats.ts";
 import type { ToolSpec } from "./toolSpec.ts";
@@ -43,11 +44,10 @@ export async function reviewConfig(): Promise<ReviewConfig> {
   };
 }
 
-async function builtinTools(): Promise<ToolSpec[]> {
+const staticTools = async (): Promise<ToolSpec[]> => {
   const cfg = await loadConfig();
   return [
     connectionSearchTool,
-    connectionCallTool,
     renderArtifactTool,
     renderImageTool,
     deleteArtifactTool,
@@ -58,6 +58,16 @@ async function builtinTools(): Promise<ToolSpec[]> {
     ...browserTools,
     ...(cfg.sessions?.cross_session === false ? [] : [searchChatsTool]),
   ] as ToolSpec[];
+};
+
+// The tool names a connected service cannot take: ours, the runtime's own (bash, set_title, report_blocked) and the file tools.
+export async function reservedToolNames(): Promise<string[]> {
+  return [bashTool.name, "set_title", "report_blocked", "read", "write", "edit", ...(await staticTools()).map((t) => t.name)];
+}
+
+// Read again before each run, so a service connected later shows up without a restart.
+async function builtinTools(): Promise<ToolSpec[]> {
+  return [...(await staticTools()), ...(await serviceTools(await reservedToolNames()))];
 }
 
 let box: Box | undefined;

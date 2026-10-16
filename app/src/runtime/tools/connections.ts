@@ -1,6 +1,7 @@
-// Two tools stand for every connected service, so the model's tool list stays small however many services are connected.
+// Each connected service is one tool named after it, plus connection_search to find tools across services.
 import { z } from "zod";
-import { getMcpServer, listAllServerTools, listServerTools, callServerTool, resolvePolicy } from "../../mcp/registry.ts";
+import { getMcpServer, listAllServerTools, listMcpServers, listServerTools, callServerTool, resolvePolicy, serviceLabel, type McpServerEntry } from "../../mcp/registry.ts";
+import type { McpToolInfo } from "../../mcp/client.ts";
 import type { ToolSpec } from "../toolSpec.ts";
 
 function textOf(content: unknown): string {
@@ -17,7 +18,7 @@ export const connectionSearchTool: ToolSpec<typeof searchSchema> = {
   name: "connection_search",
   description:
     "Find tools of the connected services (for example Notion, Gmail, GitHub). Returns each tool's service, name, description and input schema. " +
-    "Call a tool with connection_call.",
+    "Call a tool through the tool named after its service.",
   schema: searchSchema,
   replay: "safe",
   run: async (a, ctx) => {
@@ -42,33 +43,81 @@ export const connectionSearchTool: ToolSpec<typeof searchSchema> = {
   },
 };
 
-const callSchema = z.object({
-  server: z.string().describe("The connected service, as returned by connection_search."),
-  tool: z.string().describe("The tool's name."),
-  args: z.record(z.string(), z.unknown()).optional().describe("Arguments matching the tool's input schema."),
-});
+/** The tool name a service is reached by: its id, limited to characters every model API accepts. */
+export const serviceToolName = (id: string) => id.toLowerCase().replace(/[^a-z0-9_]/g, "_").slice(0, 64);
 
-export const connectionCallTool: ToolSpec<typeof callSchema> = {
-  name: "connection_call",
-  description: "Call a tool of a connected service, using its input schema from connection_search.",
-  schema: callSchema,
-  invalidHint: "Pass server and tool as returned by connection_search, and put the tool's own arguments inside args. Call connection_search first if you do not know them.",
-  async gate(a) {
-    const server = await getMcpServer(a.server);
-    const tool = server && (await listServerTools(server).catch(() => [])).find((t) => t.name === a.tool);
-    if (!server || !tool) return null; // run reports the missing tool
-    const policy = resolvePolicy(server, tool);
-    if (policy === "deny") return null; // run refuses it
-    return { kind: policy === "auto" ? "connection-read" : "connection-write", summary: `${a.server}.${a.tool}`, args: a };
-  },
-  run: async (a, ctx) => {
-    const cap = ctx.profile.toolResultChars;
-    const server = await getMcpServer(a.server);
-    if (!server || !server.enabled) return { text: `No connection named "${a.server}" is turned on. Use connection_search to see the connected services.`, isError: true };
-    const tool = (await listServerTools(server)).find((t) => t.name === a.tool);
-    if (!tool) return { text: `"${a.server}" has no tool named "${a.tool}". Use connection_search to find the right one.`, isError: true };
-    if (resolvePolicy(server, tool) === "deny") return { text: `"${a.server}.${a.tool}" is turned off in Connections.`, isError: true };
-    const text = textOf(await callServerTool(a.server, a.tool, a.args ?? {}));
-    return { text: text.length > cap ? `${text.slice(0, cap)}\n[... ${text.length - cap} more characters omitted]` : text };
-  },
-};
+/** Why a service id cannot become a tool, or null. `others` are the other services' ids. */
+export function serviceToolConflict(id: string, others: string[], reserved: string[]): string | null {
+  const name = serviceToolName(id);
+  if (!/[a-z0-9]/.test(name)) return "The name needs letters or numbers.";
+  if (reserved.includes(name)) return `"${name}" is already the name of another tool.`;
+  if (others.some((o) => o !== id && serviceToolName(o) === name)) return `Another connection already uses the name "${name}".`;
+  return null;
+}
+
+const serviceSchema = z
+  .object({
+    tool: z.string().optional().describe("The tool to call. Omit to list this service's tools."),
+    args: z.record(z.string(), z.unknown()).optional().describe("The tool's arguments."),
+  })
+  .loose();
+
+const firstLine = (s: string) => (s.split("\n")[0] ?? "").slice(0, 120);
+
+function signature(tool: McpToolInfo): string {
+  const schema = tool.inputSchema as { properties?: Record<string, unknown>; required?: string[] } | undefined;
+  const required = new Set(schema?.required ?? []);
+  const params = Object.keys(schema?.properties ?? {}).map((k) => (required.has(k) ? k : `${k}?`));
+  return `- ${tool.name}(${params.join(", ")}): ${firstLine(tool.description)}`;
+}
+
+const callForm = (name: string) => `${name}({"tool":"<tool>","args":{...}})`;
+
+/** The model-visible tools of a service the policy has not turned off. */
+const usable = async (server: McpServerEntry) => (await listServerTools(server)).filter((t) => resolvePolicy(server, t) !== "deny");
+
+function serviceTool(server: McpServerEntry): ToolSpec<typeof serviceSchema> {
+  const name = serviceToolName(server.id);
+  return {
+    name,
+    description: `${serviceLabel(server)}. Call ${callForm(name)}; omit tool to list its tools.`,
+    schema: serviceSchema,
+    async gate(a) {
+      const current = await getMcpServer(server.id);
+      const tool = current && a.tool ? (await listServerTools(current).catch(() => [])).find((t) => t.name === a.tool) : undefined;
+      if (!current || !tool) return null; // run explains what is missing
+      const policy = resolvePolicy(current, tool);
+      if (policy === "deny") return null; // run refuses it
+      return { kind: policy === "auto" ? "connection-read" : "connection-write", summary: `${server.id}.${a.tool}`, args: { server: server.id, tool: a.tool, args: a.args } };
+    },
+    run: async (a, ctx) => {
+      const current = await getMcpServer(server.id);
+      if (!current || !current.enabled) return { text: `"${server.id}" is turned off in Connections.`, isError: true };
+      const tools = await usable(current);
+      const tool = tools.find((t) => t.name === a.tool);
+      if (!tool) {
+        const lead = a.tool ? `"${server.id}" has no tool named "${a.tool}".` : `Name the tool to call.`;
+        return { text: `${lead} Its tools:\n${tools.map(signature).join("\n") || "none"}\nCall: ${callForm(name)}`, isError: true };
+      }
+      const cap = ctx.profile.toolResultChars;
+      const text = textOf(await callServerTool(server.id, tool.name, a.args ?? {}));
+      return { text: text.length > cap ? `${text.slice(0, cap)}\n[... ${text.length - cap} more characters omitted]` : text };
+    },
+  };
+}
+
+/** One tool per enabled service. A service whose name collides with a built-in tool or another service is left out and logged. */
+export async function serviceTools(reserved: string[]): Promise<ToolSpec[]> {
+  const servers = (await listMcpServers()).filter((s) => s.enabled && s.url);
+  const taken = [...reserved];
+  const specs: ToolSpec[] = [];
+  for (const s of servers) {
+    const conflict = serviceToolConflict(s.id, [], taken);
+    if (conflict) console.error(`[connections] "${s.id}" has no tool: ${conflict}`);
+    else {
+      taken.push(serviceToolName(s.id));
+      specs.push(serviceTool(s) as ToolSpec);
+    }
+  }
+  return specs;
+}

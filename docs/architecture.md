@@ -194,7 +194,7 @@ There is no scrubber. Output is stored as printed. A command that prints a secre
 
 ## Connections
 
-`connection_search` and `connection_call` stand for every connected service (MCP servers), so the tool list stays small. A tool's policy is `auto`, `ask` or `deny`: its own setting, else the service's `defaultPolicy`, else `auto` if the server declares it read-only and `ask` otherwise. `auto` is a read (never asks); `ask` is a write (strict asks, auto decides). `deny` refuses. Connections connect per call; results are capped at 20,000 characters. Tokens never enter the box.
+Each enabled connection (MCP server) is one tool named after it, for example `exa`. Called with no `tool` it lists the service's tools, and `{"tool", "args"}` runs one. `connection_search` searches the tools of every service at once. The set is read again before each message, so a connection added, edited or removed reaches chats that already exist. A service whose name collides with a built-in tool or another service is refused when it is saved. A tool's policy is `auto`, `ask` or `deny`: its own setting, else the service's `defaultPolicy`, else `auto` if the server declares it read-only and `ask` otherwise. `auto` is a read (never asks); `ask` is a write (strict asks, auto decides). `deny` refuses. Connections connect per call; results are capped at 20,000 characters. Tokens never enter the box.
 
 ## Projects and the workspace
 
@@ -220,7 +220,7 @@ A chat's `folder` (short id, or `job-<id>` for a scheduled job's runs) never cha
 
 ## Tools
 
-`bash` (with `secrets`), `read`, `write`, `edit` (Pi Durable's, acting on the box), `connection_search`, `connection_call`, `set_title`, `report_blocked`, `render_artifact`, `render_image`, `list_artifacts`, `delete_artifact`, `browser_*`, `propose_scheduled_task`, `list_scheduled_tasks`, `propose_app`, `list_apps`, `propose_job_update`, `set_heartbeat`, `search_chats`. The system prompt (`runtime/systemPrompt.ts`) is small and stable; a per-chat paragraph names the chat folder and the project's shared folder.
+`bash` (with `secrets`), `read`, `write`, `edit` (Pi Durable's, acting on the box), `connection_search`, one tool per connection, `set_title`, `report_blocked`, `render_artifact`, `render_image`, `list_artifacts`, `delete_artifact`, `browser_*`, `propose_scheduled_task`, `list_scheduled_tasks`, `propose_app`, `list_apps`, `propose_job_update`, `set_heartbeat`, `search_chats`. The system prompt (`runtime/systemPrompt.ts`) is small and stable; a per-chat paragraph names the chat folder and the project's shared folder.
 
 ## Packaging
 

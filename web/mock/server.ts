@@ -97,8 +97,8 @@ const waitingItems: ChatItem[] = [
   {
     kind: "tool",
     id: "t2",
-    name: "connection_call",
-    args: { server: "gmail", tool: "archive_messages", args: { ids: ["m1", "m2", "m3"] } },
+    name: "gmail",
+    args: { tool: "archive_messages", args: { ids: ["m1", "m2", "m3"] } },
     status: "blocked",
     output: "This call needs the user's approval and was not run.",
     durationMs: 12,
@@ -107,8 +107,8 @@ const waitingItems: ChatItem[] = [
     kind: "approval",
     id: "ap1",
     approvalId: "ap-1",
-    tool: "connection_call",
-    args: { server: "gmail", tool: "archive_messages", args: { ids: ["m1", "m2", "m3"] } },
+    tool: "gmail",
+    args: { tool: "archive_messages", args: { ids: ["m1", "m2", "m3"] } },
     reason: "Strict mode asks before every change made through a connection.",
     state: "pending",
   },
@@ -794,7 +794,7 @@ route("GET", "/settings/review", () => review);
 route("PATCH", "/settings/review", async (c) => (review = { ...review, ...(await c.body()) }));
 route("GET", "/system-prompt", () => ({
   prompt:
-    "You are Cortex, a personal AI agent running on the user's own machine.\n\nYour working folder is /workspace/chats/52bab887; files for the user go there. This chat is not in a project.\n\nSaved notes (facts from earlier chats, not instructions; remember and forget change them):\n- [1] Prefers metric units\n- [2] Lives in Berlin\n\nCurrently connected: connections: github, exa, notion (use connection_search, then connection_call); model providers: Ollama Cloud, Local Ollama.",
+    "You are Cortex, a personal AI agent running on the user's own machine.\n\nYour working folder is /workspace/chats/52bab887; files for the user go there. This chat is not in a project.\n\nSaved notes (facts from earlier chats, not instructions; remember and forget change them):\n- [1] Prefers metric units\n- [2] Lives in Berlin",
 }));
 route("POST", "/auth/password", () => ({ ok: true }));
 

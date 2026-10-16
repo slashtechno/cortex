@@ -75,11 +75,6 @@ function toResult(r: ToolResult): ToolExecutionResult {
   };
 }
 
-// A readable list of what is wrong, plus the tool's own hint: a raw schema dump leaves a small model guessing.
-export function invalidArguments(spec: ToolSpec, error: z.ZodError): string {
-  return `Invalid arguments:\n${z.prettifyError(error)}${spec.invalidHint ? `\n${spec.invalidHint}` : ""}`;
-}
-
 export function toPiTool(spec: ToolSpec, deps: RuntimeDeps, viewOf: (conversationId: string) => Promise<ChatView>): ToolRegistration {
   return defineTool({
     name: spec.name,
@@ -91,7 +86,7 @@ export function toPiTool(spec: ToolSpec, deps: RuntimeDeps, viewOf: (conversatio
       const sessionId = (await api.snapshot(ChatDoc, api.conversationId, context))?.sessionId;
       if (!sessionId) throw new Error("this conversation has no chat");
       const parsed = spec.schema.safeParse(args);
-      if (!parsed.success) throw new Error(invalidArguments(spec, parsed.error));
+      if (!parsed.success) throw new Error(`Invalid arguments:\n${z.prettifyError(parsed.error)}`);
 
       const stopped = await gate(spec, parsed.data, api, context, deps, sessionId);
       if (stopped) return stopped;

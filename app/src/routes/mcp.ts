@@ -27,6 +27,8 @@ import {
   verifyPendingState,
 } from "../mcp/oauth.ts";
 import { requestDeviceCode, pollForToken } from "../mcp/githubDeviceAuth.ts";
+import { reservedToolNames } from "../runtime/index.ts";
+import { serviceToolConflict } from "../runtime/tools/connections.ts";
 import { assertSafeMcpUrl, UnsafeMcpUrlError } from "../mcp/urlSafety.ts";
 import { auth as driveOAuth } from "@modelcontextprotocol/sdk/client/auth.js";
 
@@ -49,6 +51,8 @@ export const mcpRoutes = new Hono()
     const id = c.req.param("id");
     const body = c.req.valid("json");
     if (!body.url) return c.json({ error: "url required" }, 400);
+    const taken = serviceToolConflict(id, (await listMcpServers()).map((s) => s.id), await reservedToolNames());
+    if (taken) return c.json({ error: taken }, 400);
     try {
       await assertSafeMcpUrl(body.url);
     } catch (err) {

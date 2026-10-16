@@ -39,8 +39,6 @@ export interface ToolSpec<S extends z.ZodTypeAny = z.ZodTypeAny> {
   schema: S;
   // "safe": a call interrupted by a restart may run again. Default: the model is told it was interrupted.
   replay?: "safe" | "unsafe";
-  // Appended to the "Invalid arguments" error, to point the model at how to build a valid call.
-  invalidHint?: string;
   // How much streamed output the result keeps. Default: the last 2000 lines or 50 KB.
   keep?: "head" | "tail";
   // What the approval policy sees for this call, or null when the call never needs a check.

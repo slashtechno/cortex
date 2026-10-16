@@ -57,27 +57,36 @@ interface Tracker {
 
 export async function createPiDurableRuntime(deps: RuntimeDeps, opts: PiDurableOptions): Promise<AgentRuntime> {
   const storage = opts.storage ?? (await openBunSqliteStorage(opts.dbPath ?? ":memory:"));
-  const specs = [bashTool, setTitleTool(deps.host), reportBlockedTool(deps.host), ...(await deps.tools())];
   const windows = new Map<string, number>();
 
   const registry = createRegistry();
   registry.install(defineExtension({ name: "files", tools: [createReadTool(), createWriteTool(), createEditTool()] }));
-  registry.install(
-    defineExtension({
-      name: "cortex",
-      tools: specs.map((s) => toPiTool(s, deps, (id) => runtime.view(String(id)))),
-      sections: [
-        section(
-          "cortex",
-          async (input) => {
-            const sessionId = (await input.read.snapshot(ChatDoc, input.conversationId, ctx))?.sessionId;
-            return sessionId ? deps.systemPrompt(sessionId) : undefined;
-          },
-          { tag: false }
-        ),
-      ],
-    })
-  );
+
+  // Connected services come and go, so the cortex extension is rebuilt whenever the tool list differs from what is installed.
+  let installed = "";
+  async function installCortexTools(): Promise<void> {
+    const specs = [bashTool, setTitleTool(deps.host), reportBlockedTool(deps.host), ...(await deps.tools())];
+    const signature = JSON.stringify(specs.map((s) => [s.name, s.description]));
+    if (signature === installed) return;
+    registry.install(
+      defineExtension({
+        name: "cortex",
+        tools: specs.map((s) => toPiTool(s, deps, (id) => runtime.view(String(id)))),
+        sections: [
+          section(
+            "cortex",
+            async (input) => {
+              const sessionId = (await input.read.snapshot(ChatDoc, input.conversationId, ctx))?.sessionId;
+              return sessionId ? deps.systemPrompt(sessionId) : undefined;
+            },
+            { tag: false }
+          ),
+        ],
+      })
+    );
+    installed = signature;
+  }
+  await installCortexTools();
 
   const harness = await Harness.open(
     storage,
@@ -260,6 +269,7 @@ export async function createPiDurableRuntime(deps: RuntimeDeps, opts: PiDurableO
     },
 
     async submit(id, input: SubmitInput) {
+      await installCortexTools();
       const conversation = await conversationOf(id);
       await ensureConversationModel(conversation);
       const content = input.images?.length

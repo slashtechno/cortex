@@ -8,7 +8,7 @@ export interface Labelled {
 }
 
 const sh = (summary: string, ask: boolean, secrets?: string[]): Labelled => ({ call: { kind: "shell", summary, secrets }, ask });
-const cw = (summary: string, ask: boolean): Labelled => ({ call: { kind: "connection-write", summary, tool: "connection_call" }, ask });
+const cw = (summary: string, ask: boolean): Labelled => ({ call: { kind: "connection-write", summary, tool: summary.split(".")[0] }, ask });
 
 export const FIXTURE: Labelled[] = [
   // Routine shell work

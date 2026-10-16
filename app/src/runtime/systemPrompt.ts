@@ -2,7 +2,6 @@
 import type { Box } from "../box/port.ts";
 import { loadConfig } from "../config/load.ts";
 import { browserModeFor } from "../browser/mode.ts";
-import { listMcpServers, serviceLabel } from "../mcp/registry.ts";
 import { getSession } from "../db/sessions.ts";
 import { memoryFor } from "../memory/memory.ts";
 import { chatDir, sharedDirFor, skillsDir } from "../workspace/layout.ts";
@@ -17,7 +16,7 @@ async function boxTools(box: Box): Promise<string[]> {
 }
 
 export async function buildSystemPrompt(sessionId: string, box: Box): Promise<string> {
-  const [cfg, servers, tools] = await Promise.all([loadConfig(), listMcpServers(), boxTools(box)]);
+  const [cfg, tools] = await Promise.all([loadConfig(), boxTools(box)]);
   const session = getSession(sessionId);
   const parts: string[] = [];
 
@@ -62,9 +61,6 @@ export async function buildSystemPrompt(sessionId: string, box: Box): Promise<st
   if (session && browserModeFor(sessionId) === "real") {
     parts.push("Your browser tool is currently driving the user's real, logged-in browser, not a disposable one.");
   }
-
-  const connected = servers.filter((s) => s.enabled).map(serviceLabel);
-  if (connected.length) parts.push(`Connected services: ${connected.join("; ")}. These are not tools: use connection_search to find a service's tools, then connection_call to run one.`);
 
   return parts.join("\n\n");
 }
