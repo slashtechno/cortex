@@ -23,6 +23,7 @@ import { openBunSqliteStorage, type RunStore } from "./bunSqlite.ts";
 import { ApprovalsDoc, ChatDoc } from "./state.ts";
 import { REWIND, planRewind, type RewindData } from "./rewind.ts";
 import { toPiTool } from "./tools.ts";
+import type { ToolSpec } from "../toolSpec.ts";
 import { APPROVAL_DECISION, ARTIFACT_HIDE, ARTIFACT_RENAME, NOTE, deriveView, type ApprovalDecisionData, type ArtifactHideData, type ArtifactRenameData, type NoteData } from "./view.ts";
 
 const ctx = BACKGROUND_CONTEXT;
@@ -56,6 +57,13 @@ interface Tracker {
   idleTimer?: ReturnType<typeof setTimeout>;
 }
 
+// Pi's tool_search says only that some tools are not offered; this names where they come from, so the model knows what to search for.
+function toolSearchTool(specs: ToolSpec[]) {
+  const tool = createToolSearchTool();
+  const groups = [...new Set(specs.filter((s) => s.deferred && s.group).map((s) => s.group))].sort();
+  return groups.length ? { ...tool, description: `${tool.description}\n\nTools not offered upfront come from: ${groups.join("; ")}.` } : tool;
+}
+
 export async function createPiDurableRuntime(deps: RuntimeDeps, opts: PiDurableOptions): Promise<AgentRuntime> {
   const storage = opts.storage ?? (await openBunSqliteStorage(opts.dbPath ?? ":memory:"));
   const windows = new Map<string, number>();
@@ -67,12 +75,12 @@ export async function createPiDurableRuntime(deps: RuntimeDeps, opts: PiDurableO
   let installed = "";
   async function installCortexTools(): Promise<void> {
     const specs = [bashTool, setTitleTool(deps.host), reportBlockedTool(deps.host), ...(await deps.tools())];
-    const signature = JSON.stringify(specs.map((s) => [s.name, s.description, s.parameters, s.deferred]));
+    const signature = JSON.stringify(specs.map((s) => [s.name, s.description, s.parameters, s.deferred, s.group]));
     if (signature === installed) return;
     registry.install(
       defineExtension({
         name: "cortex",
-        tools: [...specs.map((s) => toPiTool(s, deps, (id) => runtime.view(String(id)))), ...(specs.some((s) => s.deferred) ? [createToolSearchTool()] : [])],
+        tools: [...specs.map((s) => toPiTool(s, deps, (id) => runtime.view(String(id)))), ...(specs.some((s) => s.deferred) ? [toolSearchTool(specs)] : [])],
         sections: [
           section(
             "cortex",

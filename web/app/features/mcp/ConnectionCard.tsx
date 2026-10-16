@@ -54,7 +54,7 @@ export function ConnectionCard({ server: s, ctx }: { server: McpServerEntry; ctx
         <SectionLabel>Search for its tools</SectionLabel>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
           <DeferControl label={`Search for the tools of ${s.id}`} value={s.deferTools ?? null} onChange={(d) => ctx.actions.setDeferTools(s, d)} />
-          <p className="min-w-0 flex-1 basis-56 text-xs text-muted-foreground">{deferHint(s.deferTools ?? null)}</p>
+          <p className="min-w-0 flex-1 basis-56 text-xs text-muted-foreground">{deferHint(s.deferTools ?? null, Array.isArray(tools) ? tools.length : undefined)}</p>
         </div>
       </section>
 

@@ -41,3 +41,16 @@ it("does not offer tool_search when nothing is deferred", async () => {
   expect(seen[0]).toContain("plain");
   expect(seen[0]).not.toContain("tool_search");
 });
+
+it("names where deferred tools come from in tool_search, so the model knows what to look for", async () => {
+  let description = "";
+  const peek = (ctx: { messages: never[] }) => {
+    description = getCurrentTools(ctx.messages).find((t) => t.name === "tool_search")?.description ?? "";
+    return fauxAssistantMessage("hi");
+  };
+  rig = await makeRig([peek as never], { tools: [tool("mcp__gh__issues", { deferred: true, group: "gh (GitHub)" }), tool("mcp__gh__prs", { deferred: true, group: "gh (GitHub)" })] });
+  const id = await rig.runtime.create({ sessionId: "d2", model: MODEL });
+  await rig.runtime.submit(id, { text: "hi", requestId: crypto.randomUUID(), whenBusy: "queue" });
+  await until(() => rig!.runtime.view(id), (v) => v.status !== "RUNNING" && v.items.some((i) => i.kind === "assistant"), 15000, "settled");
+  expect(description).toContain("come from: gh (GitHub).");
+});

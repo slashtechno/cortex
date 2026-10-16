@@ -41,6 +41,8 @@ export interface ToolSpec<S extends z.ZodTypeAny = z.ZodTypeAny> {
   parameters?: Record<string, unknown>;
   // Not offered to the model until it finds the tool with tool_search.
   deferred?: true;
+  // What a deferred tool belongs to, named in tool_search so the model knows there is something to search for.
+  group?: string;
   // "safe": a call interrupted by a restart may run again. Default: the model is told it was interrupted.
   replay?: "safe" | "unsafe";
   // How much streamed output the result keeps. Default: the last 2000 lines or 50 KB.

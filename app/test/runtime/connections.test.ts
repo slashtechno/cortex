@@ -83,6 +83,25 @@ test("a service that cannot be listed has no tools for now and keeps its setting
   expect((await getMcpServer(ID))?.tools.wipe).toEqual({ policy: "deny" });
 });
 
+test("a service that fails is not asked again right away", async () => {
+  const failing = spyOn(fakeClient, "listTools").mockRejectedValue(new Error("down"));
+  expect(await mine()).toEqual([]);
+  const asked = failing.mock.calls.length;
+  expect(await mine()).toEqual([]);
+  expect(failing.mock.calls.length).toBe(asked);
+  failing.mockRestore();
+  forgetServerListing(ID);
+  expect((await mine()).length).toBe(1);
+});
+
+test("tools of a deferred service name the service for tool_search", async () => {
+  await save({ deferTools: true });
+  const spec = await search();
+  expect(spec.deferred).toBe(true);
+  expect(spec.group).toBe(`${ID}`);
+  await save();
+});
+
 test("a tool the service stopped listing loses its setting", async () => {
   const before = listed;
   listed = [listed[0]!];

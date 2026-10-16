@@ -10,6 +10,10 @@ export * from "./connect.ts";
 
 const LISTING_TTL_MS = 5 * 60 * 1000;
 const listings = new Map<string, { at: number; tools: McpToolInfo[] }>();
+// A chat starts with every service's tools, so a service that does not answer is skipped quickly and not asked again for a while.
+const LIST_TIMEOUT_MS = 10_000;
+const FAILURE_MEMORY_MS = 30_000;
+const failures = new Map<string, { at: number; error: string }>();
 
 // Tools connect per call rather than holding a client open, so nothing leaks and a server-side
 // session expiry cannot break a long run.
@@ -23,6 +27,7 @@ export async function listServerTools(entry: McpServerEntry, fresh = false): Pro
 
 export function forgetServerListing(id: string): void {
   listings.delete(id);
+  failures.delete(id);
 }
 
 interface ServerTools {
@@ -36,10 +41,20 @@ export async function listAllServerTools(): Promise<ServerTools[]> {
   const servers = (await listMcpServers()).filter((s) => s.enabled && s.url);
   return Promise.all(
     servers.map(async (server) => {
+      const failed = failures.get(server.id);
+      if (failed && Date.now() - failed.at < FAILURE_MEMORY_MS) return { server, tools: [], error: failed.error };
+      let timer: ReturnType<typeof setTimeout> | undefined;
       try {
-        return { server, tools: await listServerTools(server) };
+        const late = new Promise<never>((_, reject) => (timer = setTimeout(() => reject(new Error("did not answer in time")), LIST_TIMEOUT_MS)));
+        const tools = await Promise.race([listServerTools(server), late]);
+        failures.delete(server.id);
+        return { server, tools };
       } catch (err) {
-        return { server, tools: [], error: err instanceof Error ? err.message : String(err) };
+        const error = err instanceof Error ? err.message : String(err);
+        failures.set(server.id, { at: Date.now(), error });
+        return { server, tools: [], error };
+      } finally {
+        clearTimeout(timer);
       }
     })
   );

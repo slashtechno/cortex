@@ -2,7 +2,7 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { DEFER_TOOLS_ABOVE } from "@cortex/shared";
-import { callServerTool, getMcpServer, listAllServerTools, pruneOrphanedToolOverrides, resolvePolicy, type McpServerEntry } from "../../mcp/registry.ts";
+import { callServerTool, getMcpServer, listAllServerTools, pruneOrphanedToolOverrides, resolvePolicy, serviceLabel, type McpServerEntry } from "../../mcp/registry.ts";
 import type { McpToolInfo } from "../../mcp/client.ts";
 import type { ToolSpec } from "../toolSpec.ts";
 
@@ -38,13 +38,14 @@ export const isDeferred = (server: Pick<McpServerEntry, "deferTools">, toolCount
 // The model's arguments go to the service as given; the service's own schema, shown to the model, describes them.
 const passThrough = z.record(z.string(), z.unknown());
 
-function toolSpec(serverId: string, tool: McpToolInfo, deferred: boolean): ToolSpec<typeof passThrough> {
+function toolSpec(server: McpServerEntry, tool: McpToolInfo, deferred: boolean): ToolSpec<typeof passThrough> {
+  const serverId = server.id;
   return {
     name: connectionToolName(serverId, tool.name),
     description: tool.description || tool.name,
     schema: passThrough,
     parameters: (tool.inputSchema as Record<string, unknown> | undefined) ?? { type: "object" },
-    ...(deferred ? { deferred: true as const } : {}),
+    ...(deferred ? { deferred: true as const, group: serviceLabel(server) } : {}),
     async gate(a) {
       const current = await getMcpServer(serverId);
       const policy = current ? resolvePolicy(current, tool) : "deny";
@@ -74,7 +75,7 @@ export async function connectionTools(): Promise<ToolSpec[]> {
     const deferred = isDeferred(server, tools.length);
     for (const tool of [...tools].sort((a, b) => a.name.localeCompare(b.name))) {
       if (resolvePolicy(server, tool) === "deny") continue;
-      const spec = toolSpec(server.id, tool, deferred);
+      const spec = toolSpec(server, tool, deferred);
       if (seen.has(spec.name)) console.error(`[connections] "${server.id}" tool "${tool.name}" has no tool: its name is taken`);
       else {
         seen.add(spec.name);
