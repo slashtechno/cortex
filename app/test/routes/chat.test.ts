@@ -82,6 +82,15 @@ test("deleting an artifact asks the runtime to hide it; an unknown chat is a 404
   expect((await ctx.api("/sessions/nope/artifacts/x", { method: "DELETE" })).status).toBe(404);
 });
 
+test("renaming an artifact asks the runtime to rename it by key; a blank title is refused", async () => {
+  const chat = await newChat();
+  const url = `/sessions/${chat.id}/artifacts/${encodeURIComponent("ab12cd34")}`;
+  expect((await ctx.json(url, "PATCH", { title: "  Plan  " })).status).toBe(202);
+  expect(runtime.renamed.at(-1)).toMatchObject({ key: "ab12cd34", title: "Plan" });
+  expect((await ctx.json(url, "PATCH", { title: "  " })).status).toBe(400);
+  expect((await ctx.json("/sessions/nope/artifacts/x", "PATCH", { title: "a" })).status).toBe(404);
+});
+
 test("mode changes while the chat works, the model does not", async () => {
   const chat = await newChat();
   setStatus(chat.id, "RUNNING");

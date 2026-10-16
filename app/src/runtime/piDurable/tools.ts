@@ -4,6 +4,7 @@ import { z } from "zod";
 import { Type } from "@earendil-works/pi-ai";
 import { defineTool, type ToolExecutionApi, type ToolExecutionResult, type ToolRegistration } from "@earendil-works/pi-durable";
 import type { Context } from "@earendil-works/chord";
+import type { ChatView } from "@cortex/shared";
 import type { RuntimeDeps } from "../port.ts";
 import type { ToolResult, ToolSpec } from "../toolSpec.ts";
 import { ApprovalsDoc, ChatDoc } from "./state.ts";
@@ -79,7 +80,7 @@ export function invalidArguments(spec: ToolSpec, error: z.ZodError): string {
   return `Invalid arguments:\n${z.prettifyError(error)}${spec.invalidHint ? `\n${spec.invalidHint}` : ""}`;
 }
 
-export function toPiTool(spec: ToolSpec, deps: RuntimeDeps): ToolRegistration {
+export function toPiTool(spec: ToolSpec, deps: RuntimeDeps, viewOf: (conversationId: string) => Promise<ChatView>): ToolRegistration {
   return defineTool({
     name: spec.name,
     description: spec.description,
@@ -104,6 +105,8 @@ export function toPiTool(spec: ToolSpec, deps: RuntimeDeps): ToolRegistration {
         box: deps.box,
         secrets: deps.secrets,
         output: (chunk) => api.output(chunk),
+        artifacts: async () =>
+          (await viewOf(String(api.conversationId))).items.flatMap((i) => (i.kind === "artifact" && !i.supersededBy ? [{ id: i.key, kind: i.artifact, title: i.title }] : [])),
       });
       return toResult(result);
     },

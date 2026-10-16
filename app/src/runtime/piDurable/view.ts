@@ -12,11 +12,13 @@ export const APPROVAL_REQUEST = "cortex.approval";
 export const APPROVAL_DECISION = "cortex.approval-decision";
 export const NOTE = "cortex.note";
 export const ARTIFACT_HIDE = "cortex.artifact-hide";
+export const ARTIFACT_RENAME = "cortex.artifact-rename";
 
 export type ApprovalRequestData = { approvalId: string; tool: string; args: unknown; reason: string; secrets?: string[] };
 export type ApprovalDecisionData = { approvalId: string; answer: "approve" | "reject" };
-// `target` is an artifact id (a card) or the key the agent gave it (every version).
+// `target` is an artifact key: every version of it.
 export type ArtifactHideData = { target: string };
+export type ArtifactRenameData = { target: string; title: string };
 export type NoteData = { text: string; tone: "info" | "warn" };
 
 const OUTPUT_CAP = 20_000;
@@ -65,9 +67,12 @@ export function deriveView(view: ConversationView, opts: DeriveOptions): ChatVie
   const toolAt = new Map<string, number>();
   const requests = new Map<string, { index: number; data: ApprovalRequestData }>();
   const hidden = new Set<ChatItem>();
-  // Hides what has been shown so far; a later render with the same key shows again.
+  // The name an artifact carries across versions: a render without a title keeps it, and a rename sets it.
+  const titleByKey = new Map<string, string>();
+  // Hides what has been shown so far; a later render with the same key starts a fresh artifact.
   const hide = (target: string) => {
-    for (const it of items) if (it.kind === "artifact" && (it.id === target || it.key === target)) hidden.add(it);
+    for (const it of items) if (it.kind === "artifact" && it.key === target) hidden.add(it);
+    titleByKey.delete(target);
   };
   let sawUser = false;
   let lastStop: string | undefined;
@@ -119,8 +124,15 @@ export function deriveView(view: ConversationView, opts: DeriveOptions): ChatVie
         const output = tail(textOf(msg?.content));
         const status: ToolStatus = msg?.details?.cortex?.blocked ? "blocked" : msg?.isError ? "error" : "done";
         items[at] = { ...item, status, output: output || undefined, durationMs: msg?.durationMs };
-        const artifact = msg?.details?.cortex?.artifact as Omit<Extract<ChatItem, { kind: "artifact" }>, "kind" | "id"> | undefined;
-        if (artifact) items.push({ kind: "artifact", id: `${entry.id}:artifact`, ...artifact });
+        const artifact = msg?.details?.cortex?.artifact as (Omit<Extract<ChatItem, { kind: "artifact" }>, "kind" | "id" | "key"> & { key?: string }) | undefined;
+        if (artifact) {
+          const id = `${entry.id}:artifact`;
+          // Artifacts rendered before keys existed are keyed by their card id, which is also what a hide recorded for them targets.
+          const key = artifact.key ?? id;
+          const title = artifact.title ?? titleByKey.get(key);
+          if (title !== undefined) titleByKey.set(key, title);
+          items.push({ kind: "artifact", ...artifact, id, key, ...(title !== undefined ? { title } : {}) });
+        }
         if (msg?.details?.cortex?.artifactHide) hide(msg.details.cortex.artifactHide);
         break;
       }
@@ -144,6 +156,14 @@ export function deriveView(view: ConversationView, opts: DeriveOptions): ChatVie
       case ARTIFACT_HIDE:
         hide((entry.data as unknown as ArtifactHideData).target);
         break;
+      case ARTIFACT_RENAME: {
+        const d = entry.data as unknown as ArtifactRenameData;
+        titleByKey.set(d.target, d.title);
+        items.forEach((it, i) => {
+          if (it.kind === "artifact" && it.key === d.target) items[i] = { ...it, title: d.title };
+        });
+        break;
+      }
       case NOTE: {
         const d = entry.data as unknown as NoteData;
         items.push({ kind: "note", id: String(entry.id), text: d.text, tone: d.tone });
@@ -188,8 +208,8 @@ export function deriveView(view: ConversationView, opts: DeriveOptions): ChatVie
   // An artifact is replaced when a later one carries the same key; derived here so a rewound newer version leaves the older current.
   const latestByKey = new Map<string, string>();
   const shown = items.filter((it) => !hidden.has(it));
-  for (const it of shown) if (it.kind === "artifact" && it.key) latestByKey.set(it.key, it.id);
-  items.splice(0, items.length, ...shown.map((it) => (it.kind === "artifact" && it.key && latestByKey.get(it.key) !== it.id ? { ...it, supersededBy: latestByKey.get(it.key) } : it)));
+  for (const it of shown) if (it.kind === "artifact") latestByKey.set(it.key, it.id);
+  items.splice(0, items.length, ...shown.map((it) => (it.kind === "artifact" && latestByKey.get(it.key) !== it.id ? { ...it, supersededBy: latestByKey.get(it.key) } : it)));
 
   const decided = new Set<string>();
   for (const it of items) if (it.kind === "approval" && it.state !== "pending") decided.add(it.approvalId);

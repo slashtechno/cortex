@@ -93,10 +93,16 @@ export const sessionRunRoutes = new Hono()
       return c.json({ error: errorMessage(err) }, 502);
     }
   })
-  .delete("/sessions/:id/artifacts/:target", async (c) => {
+  .delete("/sessions/:id/artifacts/:key", async (c) => {
     const id = c.req.param("id");
     if (!getSession(id)) return c.notFound();
-    await getRuntime().hideArtifact(conversationOf(id), c.req.param("target"));
+    await getRuntime().hideArtifact(conversationOf(id), c.req.param("key"));
+    return c.json({ accepted: true }, 202);
+  })
+  .patch("/sessions/:id/artifacts/:key", jsonBody(z.object({ title: z.string().trim().min(1).max(200) })), async (c) => {
+    const id = c.req.param("id");
+    if (!getSession(id)) return c.notFound();
+    await getRuntime().renameArtifact(conversationOf(id), c.req.param("key"), c.req.valid("json").title);
     return c.json({ accepted: true }, 202);
   })
   .post("/sessions/:id/approvals/:approvalId", jsonBody(approvalSchema), async (c) => {

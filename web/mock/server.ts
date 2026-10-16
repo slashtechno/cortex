@@ -68,9 +68,9 @@ const finishedItems: ChatItem[] = [
   },
   { kind: "artifact", id: "a1", artifact: "mermaid", key: "flow", supersededBy: "a4", title: "Deploy flow", content: "flowchart LR\n  push --> build --> test --> deploy" },
   { kind: "tool", id: "t2", name: "render_artifact", args: { kind: "markdown" }, status: "done", output: "Rendered markdown.", durationMs: 8 },
-  { kind: "artifact", id: "a2", artifact: "markdown", title: "Release notes for a recipe site with a very long descriptive title", content: "## 1.2\n\n- Search\n- Card styles" },
+  { kind: "artifact", id: "a2", key: "a2", artifact: "markdown", title: "Release notes for a recipe site with a very long descriptive title", content: "## 1.2\n\n- Search\n- Card styles" },
   { kind: "tool", id: "t3", name: "render_artifact", args: { kind: "html" }, status: "done", output: "Rendered html.", durationMs: 8 },
-  { kind: "artifact", id: "a3", artifact: "html", content: "<h1 style='font-family:sans-serif'>Preview</h1>" },
+  { kind: "artifact", id: "a3", key: "a3", artifact: "html", content: "<h1 style='font-family:sans-serif'>Preview</h1>" },
   text(
     "m1",
     "Here is the flow. Pushing to `main` builds the site, runs the tests, then deploys.\n\n- **build** runs `bun run build`\n- **test** runs the unit tests\n- **deploy** uploads `dist/`"
@@ -79,7 +79,7 @@ const finishedItems: ChatItem[] = [
   { kind: "artifact", id: "a4", artifact: "mermaid", key: "flow", title: "Rollback", content: "flowchart LR\n  fail --> revert --> redeploy" },
   text("m2", "Added."),
   user("u3", "Check the deploy.", { source: "heartbeat" }),
-  { kind: "artifact", id: "a5", artifact: "image", title: "Status", content: "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='240' height='120'><rect width='240' height='120' fill='%23dfd'/><text x='20' y='65' font-size='24'>All green</text></svg>" },
+  { kind: "artifact", id: "a5", key: "a5", artifact: "image", title: "Status", content: "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='240' height='120'><rect width='240' height='120' fill='%23dfd'/><text x='20' y='65' font-size='24'>All green</text></svg>" },
   text("m3", "Everything is healthy."),
 ];
 
@@ -512,11 +512,20 @@ route("POST", "/sessions/:id/approvals/:approvalId", async (c) => {
   return Response.json({ accepted: true }, { status: 202 });
 });
 
-route("DELETE", "/sessions/:id/artifacts/:target", (c) => {
+route("DELETE", "/sessions/:id/artifacts/:key", (c) => {
   const id = c.params[0]!;
-  const target = decodeURIComponent(c.params[1]!);
+  const key = decodeURIComponent(c.params[1]!);
   const v = viewOf(id);
-  views.set(id, { ...v, items: v.items.filter((i) => !(i.kind === "artifact" && (i.id === target || i.key === target))) });
+  views.set(id, { ...v, items: v.items.filter((i) => !(i.kind === "artifact" && i.key === key)) });
+  return Response.json({ accepted: true }, { status: 202 });
+});
+
+route("PATCH", "/sessions/:id/artifacts/:key", async (c) => {
+  const id = c.params[0]!;
+  const key = decodeURIComponent(c.params[1]!);
+  const title = String((await c.body()).title);
+  const v = viewOf(id);
+  views.set(id, { ...v, items: v.items.map((i) => (i.kind === "artifact" && i.key === key ? { ...i, title } : i)) });
   return Response.json({ accepted: true }, { status: 202 });
 });
 

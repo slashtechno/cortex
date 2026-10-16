@@ -54,8 +54,10 @@ export interface AgentRuntime {
   watch(id: ConversationId, on: (view: ChatView) => void): () => void;
   // Forgets the chat from the user message `itemId` onward, for edit and retry; only between runs. Returns the conversation to use afterwards. Throws RewindRefused.
   rewind(id: ConversationId, itemId: string): Promise<ConversationId>;
-  // Removes an artifact card (or every version sharing a key) from the chat. The model's own history is unchanged.
-  hideArtifact(id: ConversationId, target: string): Promise<void>;
+  // Removes every version of the artifact with this key from the chat. The model's own history is unchanged.
+  hideArtifact(id: ConversationId, key: string): Promise<void>;
+  // Renames the artifact with this key; its key and versions stay.
+  renameArtifact(id: ConversationId, key: string, title: string): Promise<void>;
   decide(id: ConversationId, approvalId: string, answer: "approve" | "reject"): Promise<void>;
   // Estimated tokens every request carries besides the messages: the system prompt and the tool definitions.
   footprint(id: ConversationId): Promise<{ system: number; tools: number; toolCount: number }>;

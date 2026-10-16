@@ -220,7 +220,7 @@ A chat's `folder` (short id, or `job-<id>` for a scheduled job's runs) never cha
 
 ## Tools
 
-`bash` (with `secrets`), `read`, `write`, `edit` (Pi Durable's, acting on the box), `connection_search`, `connection_call`, `set_title`, `report_blocked`, `render_artifact`, `render_image`, `delete_artifact`, `browser_*`, `propose_scheduled_task`, `list_scheduled_tasks`, `propose_app`, `list_apps`, `propose_job_update`, `set_heartbeat`, `search_chats`. The system prompt (`runtime/systemPrompt.ts`) is small and stable; a per-chat paragraph names the chat folder and the project's shared folder.
+`bash` (with `secrets`), `read`, `write`, `edit` (Pi Durable's, acting on the box), `connection_search`, `connection_call`, `set_title`, `report_blocked`, `render_artifact`, `render_image`, `list_artifacts`, `delete_artifact`, `browser_*`, `propose_scheduled_task`, `list_scheduled_tasks`, `propose_app`, `list_apps`, `propose_job_update`, `set_heartbeat`, `search_chats`. The system prompt (`runtime/systemPrompt.ts`) is small and stable; a per-chat paragraph names the chat folder and the project's shared folder.
 
 ## Packaging
 

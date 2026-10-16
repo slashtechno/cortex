@@ -2,9 +2,26 @@
 import { extname } from "node:path";
 import { ArtifactKind } from "@cortex/shared";
 import { z } from "zod";
-import type { ToolSpec } from "../toolSpec.ts";
+import type { ToolContext, ToolResult, ToolSpec } from "../toolSpec.ts";
 
-const ID = z.string().min(1).max(60).optional().describe("A name for this artifact. Rendering again with the same id replaces it, and delete_artifact removes it by id.");
+const ID = z.string().min(1).max(60).optional().describe("Omit to create a new artifact. Pass the id of an existing one (from a render result or list_artifacts) to replace it.");
+
+const describeAll = (all: Awaited<ReturnType<ToolContext["artifacts"]>>) => (all.length ? all.map((a) => `${a.id} · ${a.kind} · ${a.title ?? "untitled"}`).join("\n") : "none");
+
+// A new artifact gets a short id of its own; an id the chat does not have is an error, not a silent create.
+async function claimId(id: string | undefined, ctx: ToolContext): Promise<{ key: string; created: boolean } | { error: ToolResult }> {
+  const all = await ctx.artifacts();
+  if (id === undefined) {
+    let key: string;
+    do key = crypto.randomUUID().slice(0, 8);
+    while (all.some((a) => a.id === key));
+    return { key, created: true };
+  }
+  if (all.some((a) => a.id === id)) return { key: id, created: false };
+  return { error: { isError: true, text: `No artifact with id "${id}". This chat's artifacts:\n${describeAll(all)}\nOmit id to create a new one.` } };
+}
+
+const rendered = (what: string, key: string, created: boolean) => `${created ? "Rendered" : "Updated"} ${what}, id "${key}". Render with this id to replace it.`;
 
 const artifactSchema = z
   .object({
@@ -27,6 +44,8 @@ export const renderArtifactTool: ToolSpec<typeof artifactSchema> = {
   schema: artifactSchema,
   replay: "safe",
   run: async (a, ctx) => {
+    const claim = await claimId(a.id, ctx);
+    if ("error" in claim) return claim.error;
     if (a.path !== undefined) {
       const size = (await ctx.box.fs(ctx.cwd).fileInfo(a.path)).size;
       if (size > MAX_ARTIFACT_BYTES) throw new Error(`"${a.path}" is ${(size / 1_000_000).toFixed(1)}MB, over the 1MB limit.`);
@@ -36,7 +55,7 @@ export const renderArtifactTool: ToolSpec<typeof artifactSchema> = {
     if ((a.kind === "html" || a.kind === "svg") && !content.includes("<"))
       return { isError: true, text: `That ${a.kind} has no markup: "${content.slice(0, 80)}". Pass the markup as content, or write it to a file and pass path.` };
     if (content.length > MAX_ARTIFACT_BYTES) throw new Error(`The source is ${(content.length / 1_000_000).toFixed(1)}M characters, over the 1M limit.`);
-    return { text: `Rendered ${a.kind}.`, details: { artifact: { artifact: a.kind, content, title: a.title, key: a.id } } };
+    return { text: rendered(a.kind, claim.key, claim.created), details: { artifact: { artifact: a.kind, content, title: a.title, key: claim.key } } };
   },
 };
 
@@ -55,26 +74,45 @@ export const renderImageTool: ToolSpec<typeof imageSchema> = {
   schema: imageSchema,
   replay: "safe",
   run: async (a, ctx) => {
+    const claim = await claimId(a.id, ctx);
+    if ("error" in claim) return claim.error;
+    const done = (content: string, fallbackTitle: string) => ({
+      text: rendered("image", claim.key, claim.created),
+      // A replacement keeps the name the artifact already has unless it is given a new one.
+      details: { artifact: { artifact: "image", content, title: a.title ?? (claim.created ? fallbackTitle : undefined), key: claim.key } },
+    });
     if (a.url !== undefined) {
       const u = new URL(a.url);
       if (u.protocol !== "http:" && u.protocol !== "https:") throw new Error("Only http(s) image URLs are supported.");
-      return { text: "Rendered image.", details: { artifact: { artifact: "image", content: `${PROXY}?url=${encodeURIComponent(a.url)}&w=1200`, title: a.title ?? a.url, key: a.id } } };
+      return done(`${PROXY}?url=${encodeURIComponent(a.url)}&w=1200`, a.url);
     }
     const fs = ctx.box.fs(ctx.cwd);
     const info = await fs.fileInfo(a.path!);
     if (info.size > MAX_IMAGE_BYTES) throw new Error(`"${a.path}" is ${(info.size / 1_000_000).toFixed(1)}MB, over the 3MB limit.`);
     const bytes = await fs.readBinaryFile(a.path!);
     const mime = MIME[extname(a.path!).toLowerCase()] ?? "application/octet-stream";
-    return { text: "Rendered image.", details: { artifact: { artifact: "image", content: `data:${mime};base64,${Buffer.from(bytes).toString("base64")}`, title: a.title ?? a.path, key: a.id } } };
+    return done(`data:${mime};base64,${Buffer.from(bytes).toString("base64")}`, a.path!);
   },
 };
 
-const deleteSchema = z.object({ id: z.string().min(1).describe("The id the artifact was rendered with.") });
+const deleteSchema = z.object({ id: z.string().min(1).describe("The id of the artifact, from a render result or list_artifacts.") });
 
 export const deleteArtifactTool: ToolSpec<typeof deleteSchema> = {
   name: "delete_artifact",
-  description: "Remove an artifact you rendered with an id from the chat's artifacts. It stays in your own history.",
+  description: "Remove an artifact from the chat's artifacts. It stays in your own history.",
   schema: deleteSchema,
   replay: "safe",
-  run: async (a) => ({ text: `Hid every artifact rendered with id "${a.id}", if there was one.`, details: { artifactHide: a.id } }),
+  run: async (a, ctx) => {
+    const all = await ctx.artifacts();
+    if (!all.some((x) => x.id === a.id)) return { isError: true, text: `No artifact with id "${a.id}". This chat's artifacts:\n${describeAll(all)}` };
+    return { text: `Deleted artifact "${a.id}".`, details: { artifactHide: a.id } };
+  },
+};
+
+export const listArtifactsTool: ToolSpec = {
+  name: "list_artifacts",
+  description: "List this chat's artifacts: the id, kind and title of each. Use it to find the id of one to replace or delete.",
+  schema: z.object({}),
+  replay: "safe",
+  run: async (_a, ctx) => ({ text: JSON.stringify(await ctx.artifacts()) }),
 };

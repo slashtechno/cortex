@@ -113,5 +113,8 @@ export const deleteChat = (sessionId: string) => remove(api.sessions[":id"].$del
 
 export const deleteProject = (projectId: string) => remove(api.projects[":id"].$delete({ param: { id: projectId } }), "project");
 
-export const deleteArtifact = (sessionId: string, target: string) =>
-  attempt(api.sessions[":id"].artifacts[":target"].$delete({ param: { id: sessionId, target } }), "Could not delete the artifact");
+export const deleteArtifact = (sessionId: string, key: string) =>
+  attempt(api.sessions[":id"].artifacts[":key"].$delete({ param: { id: sessionId, key } }), "Could not delete the artifact");
+
+export const renameArtifact = (sessionId: string, key: string, title: string) =>
+  attempt(api.sessions[":id"].artifacts[":key"].$patch({ param: { id: sessionId, key }, json: { title } }), "Could not rename the artifact");

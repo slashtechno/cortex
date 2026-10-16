@@ -15,7 +15,7 @@ export interface ToolResult {
   details?: Record<string, unknown>;
 }
 
-interface ToolContext {
+export interface ToolContext {
   sessionId: string;
   callId: string;
   signal: AbortSignal;
@@ -27,6 +27,8 @@ interface ToolContext {
   profile: ModelProfile;
   // Streams running output into the chat view.
   output(chunk: string): void;
+  // The chat's artifacts as the user sees them: the current version of each, deleted ones gone.
+  artifacts(): Promise<{ id: string; kind: string; title?: string }[]>;
 }
 
 type Gate = Omit<PolicyCall, "sessionId" | "tool">;

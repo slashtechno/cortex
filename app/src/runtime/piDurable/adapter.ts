@@ -22,7 +22,7 @@ import { openBunSqliteStorage, type RunStore } from "./bunSqlite.ts";
 import { ApprovalsDoc, ChatDoc } from "./state.ts";
 import { REWIND, planRewind, type RewindData } from "./rewind.ts";
 import { toPiTool } from "./tools.ts";
-import { APPROVAL_DECISION, ARTIFACT_HIDE, NOTE, deriveView, type ApprovalDecisionData, type ArtifactHideData, type NoteData } from "./view.ts";
+import { APPROVAL_DECISION, ARTIFACT_HIDE, ARTIFACT_RENAME, NOTE, deriveView, type ApprovalDecisionData, type ArtifactHideData, type ArtifactRenameData, type NoteData } from "./view.ts";
 
 const ctx = BACKGROUND_CONTEXT;
 const THINKING_LEVELS = new Set(["minimal", "low", "medium", "high", "xhigh", "max"]);
@@ -65,7 +65,7 @@ export async function createPiDurableRuntime(deps: RuntimeDeps, opts: PiDurableO
   registry.install(
     defineExtension({
       name: "cortex",
-      tools: specs.map((s) => toPiTool(s, deps)),
+      tools: specs.map((s) => toPiTool(s, deps, (id) => runtime.view(String(id)))),
       sections: [
         section(
           "cortex",
@@ -205,6 +205,15 @@ export async function createPiDurableRuntime(deps: RuntimeDeps, opts: PiDurableO
     for (const id of touched) if (!trackers.has(id)) void track(id).catch((e) => console.error("[runtime] could not track", id, e));
   });
 
+  // A user edit of an artifact is a log entry like any other, so reloads, restarts and rewinds agree on it.
+  async function recordArtifactEdit(id: string, kind: string, data: ArtifactHideData | ArtifactRenameData) {
+    const conversation = await conversationOf(id);
+    await conversation.commit(async (tx) => {
+      await tx.appendEntry(conversation.id, { kind, data });
+    }, ctx);
+    void track(id).catch((e) => console.error("[runtime] could not track", id, e));
+  }
+
   const runtime: AgentRuntime = {
     async start() {
       // Work left unfinished needs its models registered before the scheduler picks it up.
@@ -331,13 +340,12 @@ export async function createPiDurableRuntime(deps: RuntimeDeps, opts: PiDurableO
       void track(id).catch((e) => console.error("[runtime] could not track", id, e));
     },
 
-    async hideArtifact(id, target) {
-      const data: ArtifactHideData = { target };
-      const conversation = await conversationOf(id);
-      await conversation.commit(async (tx) => {
-        await tx.appendEntry(conversation.id, { kind: ARTIFACT_HIDE, data });
-      }, ctx);
-      void track(id).catch((e) => console.error("[runtime] could not track", id, e));
+    async hideArtifact(id, key) {
+      await recordArtifactEdit(id, ARTIFACT_HIDE, { target: key } satisfies ArtifactHideData);
+    },
+
+    async renameArtifact(id, key, title) {
+      await recordArtifactEdit(id, ARTIFACT_RENAME, { target: key, title } satisfies ArtifactRenameData);
     },
 
     async footprint(id) {

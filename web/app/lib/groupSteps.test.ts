@@ -24,7 +24,7 @@ test("labels count commands and tool calls", () => {
   expect(describeSteps([thought("1")] as Step[])).toBe("Thought");
 });
 
-const art = (id: string): ChatItem => ({ kind: "artifact", id, artifact: "mermaid", content: "graph TD" });
+const art = (id: string): ChatItem => ({ kind: "artifact", id, key: id, artifact: "mermaid", content: "graph TD" });
 
 test("artifacts between calls form one steps block and one artifacts block", () => {
   const blocks = groupSteps([tool("1", "render_artifact"), art("a"), tool("2", "render_artifact"), art("b"), said("3")]);
