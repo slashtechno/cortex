@@ -29,17 +29,17 @@ it("a chat created before a tool existed offers it on its next message, and drop
   };
   rig = await makeRig([peek as never, peek as never, peek as never, peek as never], { tools: () => list });
   const id = await rig.runtime.create({ sessionId: "r1", model: MODEL });
-  const send = async (text: string) => {
+  const send = async (text: string, replies: number) => {
     await rig!.runtime.submit(id, { text, requestId: crypto.randomUUID(), whenBusy: "queue" });
-    await until(() => rig!.runtime.view(id), (v) => v.status !== "RUNNING" && v.items.filter((i) => i.kind === "assistant").length >= seen.length, 15000, text);
+    await until(() => rig!.runtime.view(id), (v) => v.status !== "RUNNING" && v.items.filter((i) => i.kind === "assistant").length === replies, 15000, text);
   };
-  await send("one");
+  await send("one", 1);
   list = [tool("alpha"), tool("exa", "exa (web search)")];
-  await send("two");
+  await send("two", 2);
   list = [tool("alpha"), tool("exa", "exa (web search, edited)")];
-  await send("three");
+  await send("three", 3);
   list = [tool("alpha")];
-  await send("four");
+  await send("four", 4);
   const names = (i: number) => seen[i]!.map((t) => t.split(":")[0]);
   expect(names(0)).toContain("alpha");
   expect(names(0)).not.toContain("exa");

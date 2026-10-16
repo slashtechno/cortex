@@ -27,6 +27,9 @@ export function summarizeArgs(name: string, args: unknown): string {
   return first?.split("\n")[0] ?? (Object.keys(a).length ? JSON.stringify(a) : "");
 }
 
+/** One line naming the tool and what it was asked to do; a shell command stands alone. */
+export const callLabel = (name: string, args: unknown) => (name === "bash" ? summarizeArgs(name, args) || name : [name, summarizeArgs(name, args)].filter(Boolean).join(" "));
+
 /** What goes in the mono block: the whole command for a shell call, the arguments for anything else. */
 export function describeCall(name: string, args: unknown): string {
   const a = (args ?? {}) as Record<string, unknown>;
@@ -180,7 +183,7 @@ function SettledApproval({ item }: { item: Item<"approval"> }) {
     <div className="flex items-center gap-2 px-1 text-xs text-muted-foreground">
       {approved ? <Check className="size-3.5 text-success" /> : <X className="size-3.5 text-destructive" />}
       <span className="min-w-0 truncate">
-        {approved ? "Approved" : "Declined"}: <span className="font-mono">{summarizeArgs(item.tool, item.args) || item.tool}</span>
+        {approved ? "Approved" : "Declined"}: <span className="font-mono">{callLabel(item.tool, item.args)}</span>
       </span>
     </div>
   );
@@ -212,7 +215,7 @@ function ApprovalCard({
       }
     >
       <p className="text-muted-foreground">{item.reason}</p>
-      {!takeover && <Stage className="mt-2 max-h-48">{describeCall(item.tool, item.args)}</Stage>}
+      {!takeover && <Stage className="mt-2 max-h-48">{item.tool === "bash" ? describeCall(item.tool, item.args) : `${item.tool}\n${describeCall(item.tool, item.args)}`}</Stage>}
       <SecretPills names={item.secrets} />
     </Callout>
   );
