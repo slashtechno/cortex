@@ -105,7 +105,9 @@ export function makeFakeRuntime(): FakeRuntime {
     async note(id, text) {
       rt.notes.push({ id, text });
     },
-    async compact() {},
+    async compact() {
+      return true;
+    },
     async close() {},
   };
   return rt;

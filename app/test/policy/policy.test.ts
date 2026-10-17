@@ -62,6 +62,17 @@ describe("ollama decision model", () => {
     expect(sent!.body.questions.a.type).toBe("noul");
     expect(out.answers.a).toEqual({ type: "boolean", probability: 0.25 });
   });
+  it("sends the key as a Bearer token when one is configured, and none otherwise", async () => {
+    const seen: (string | null)[] = [];
+    const fakeFetch = (async (_url: string, init: RequestInit) => {
+      seen.push(new Headers(init.headers).get("authorization"));
+      return Response.json({ model: "m", answers: { a: { type: "noul", noul: 0.5 } }, usage: { input_tokens: 1, output_tokens: 0 } });
+    }) as unknown as typeof fetch;
+    const ask = { state: [{ type: "text" as const, text: "s" }], questions: { a: { type: "boolean" as const, instructions: "q?" } } };
+    await ollamaDecisionModel("clef:cloud", { url: "https://ollama.com", apiKey: async () => "k1", fetch: fakeFetch }).doDecide(ask);
+    await ollamaDecisionModel("tev1", { url: "http://x", fetch: fakeFetch }).doDecide(ask);
+    expect(seen).toEqual(["Bearer k1", null]);
+  });
   it("throws on an HTTP error", async () => {
     const model = ollamaDecisionModel("laya", { url: "http://x", fetch: (async () => new Response("no", { status: 404 })) as unknown as typeof fetch });
     await expect(model.doDecide({ state: [{ type: "text", text: "s" }], questions: { a: { type: "boolean", instructions: "q" } } })).rejects.toThrow("404");

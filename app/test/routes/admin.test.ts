@@ -79,10 +79,8 @@ test("providers: add, edit, delete via data/config.toml overrides", async () => 
   expect(keyless.api_key_secret).toBeUndefined();
   await authedFetch("/api/providers/admin-route-test-provider-3", { method: "DELETE" });
 
-  // The shipped default lives only in the base config.toml, not the
-  // override — deleting it here should 404, not silently no-op.
-  const undeletableRes = await authedFetch("/api/providers/ollama-cloud", { method: "DELETE" });
-  expect(undeletableRes.status).toBe(404);
+  const unknownRes = await authedFetch("/api/providers/no-such-provider", { method: "DELETE" });
+  expect(unknownRes.status).toBe(404);
 
   const deleteRes = await authedFetch("/api/providers/admin-route-test-provider", { method: "DELETE" });
   expect(deleteRes.status).toBe(200);

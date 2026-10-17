@@ -1,11 +1,11 @@
 // An AI SDK decision model over Ollama's System One endpoint (POST /v1/systemone), so `experimental_decide`
-// can ask a local decision model (laya, tev1, nimble, clef) yes/no, choice and score questions.
+// can ask a local decision model (laya, tev1, nimble, clef), local or on Ollama Cloud yes/no, choice and score questions.
 import type { Experimental_DecisionModelV4 } from "@ai-sdk/provider";
 
 type DecisionModel = Experimental_DecisionModelV4;
 type Options = Parameters<DecisionModel["doDecide"]>[0];
 
-export function ollamaDecisionModel(modelId: string, opts: { url: string; fetch?: typeof fetch }): DecisionModel {
+export function ollamaDecisionModel(modelId: string, opts: { url: string; apiKey?: () => Promise<string>; fetch?: typeof fetch }): DecisionModel {
   const doFetch = opts.fetch ?? fetch;
   return {
     specificationVersion: "v4",
@@ -22,9 +22,10 @@ export function ollamaDecisionModel(modelId: string, opts: { url: string; fetch?
           return [id, { type: q.type, instructions: q.instructions, criteria: q.criteria }];
         })
       );
+      const key = await opts.apiKey?.();
       const res = await doFetch(`${opts.url.replace(/\/+$/, "")}/v1/systemone`, {
         method: "POST",
-        headers: { "Content-Type": "application/json", ...(headers as Record<string, string> | undefined) },
+        headers: { "Content-Type": "application/json", ...(key ? { Authorization: `Bearer ${key}` } : {}), ...(headers as Record<string, string> | undefined) },
         body: JSON.stringify({ model: modelId, state: text, questions: wire }),
         signal: abortSignal,
       });

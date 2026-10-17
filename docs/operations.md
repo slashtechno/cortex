@@ -26,7 +26,7 @@ Real browser mode attaches to a Chromium-based browser on the host over its remo
 
 Some sections have no shipped default and appear only in `data/config.toml`: `[identity]`, `[real_browser].cdp_host` and `[mcp_servers.*]`.
 
-The LLM API key is not configured here. Add it on the Vault page as `LLM_API_KEY`, or under the secret name a provider names in `api_key_secret`.
+No provider ships in `config.toml`; Settings → Models adds them to `data/config.toml` (preset seed values live in `app/src/models/presets.ts`). An install that relied on the old shipped Ollama Cloud entry re-adds it with the Add Ollama Cloud button. The LLM API key is not configured here. Add it on the Vault page as `LLM_API_KEY`, or under the secret name a provider names in `api_key_secret`.
 
 ## Login
 
@@ -48,7 +48,7 @@ If `CORTEX_VAULT_PASSWORD` is unset, `app` generates one into `data/.secrets.jso
 
 ## Ollama and the decision model
 
-Local chat models: **Settings → Models → Add local Ollama** adds the host's Ollama in one click (`http://host.docker.internal:11434/api`). Or add a provider in Settings with kind `ollama-local` (`ollama-cloud` for ollama.com) and the base URL ending in `/api` (for example `http://host.docker.internal:11434/api`). Cortex talks to Ollama's native `/api/chat`. Set `context_length` on an `ollama-local` provider and Cortex sends it as `num_ctx`, so the server loads the model at that window; without it the server's own default applies (`OLLAMA_CONTEXT_LENGTH`). `ollama-cloud` never gets `num_ctx`. For a server that must be reached through `/v1` as-is, use kind `openai-compatible` with the base URL ending in `/v1`. A provider still set to the retired kind `ollama-native` fails with the list of valid kinds; change it to `ollama-local`.
+Local chat models: with `docker compose --profile ollama up`, **Settings → Models → Add Ollama (compose)** adds that container (`http://ollama:11434/api`). **Settings → Models → Add Ollama (local)** adds the host's Ollama in one click (`http://host.docker.internal:11434/api`). Or add a provider in Settings with kind `ollama-local` (`ollama-cloud` for ollama.com) and the base URL ending in `/api` (for example `http://host.docker.internal:11434/api`). Cortex talks to Ollama's native `/api/chat`. Set `context_length` on an `ollama-local` provider and Cortex sends it as `num_ctx`, so the server loads the model at that window; without it the server's own default applies (`OLLAMA_CONTEXT_LENGTH`). `ollama-cloud` never gets `num_ctx`. For a server that must be reached through `/v1` as-is, use kind `openai-compatible` with the base URL ending in `/v1`. A provider still set to the retired kind `ollama-native` fails with the list of valid kinds; change it to `ollama-local`.
 
 Auto mode needs a decision model (a System One model such as `tev1`; a chat model is rejected and every call asks) on an Ollama server (version 0.35 or later):
 
@@ -56,7 +56,7 @@ Auto mode needs a decision model (a System One model such as `tev1`; a chat mode
 ollama pull tev1          # about 4.5 GB; reads about 2k tokens
 ```
 
-`[review].url` and `[review].model` select it (also Settings → Models → Approvals). Under compose, `app` reaches the host's Ollama at `http://host.docker.internal:11434` unless `CORTEX_REVIEW_URL` says otherwise; `docker compose --profile ollama up` starts an `ollama` service at `http://ollama:11434`. `laya` (512-token window) needs Ollama 0.40 or later and a smaller `[review].max_chars`. With no reachable decision model, auto mode asks for every call.
+`[review].provider` (a configured Ollama provider, local or Ollama Cloud with `clef:cloud`) or `[review].url`, and `[review].model` select it (also Settings → Models → Approvals); a named provider overrides `url` and `CORTEX_REVIEW_URL`. Under compose, `app` reaches the host's Ollama at `http://host.docker.internal:11434` unless `CORTEX_REVIEW_URL` says otherwise; `docker compose --profile ollama up` starts an `ollama` service at `http://ollama:11434`. `laya` (512-token window) needs Ollama 0.40 or later and a smaller `[review].max_chars`. With no reachable decision model, auto mode asks for every call.
 
 ### Local model measurements
 

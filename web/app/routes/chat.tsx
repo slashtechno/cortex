@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router";
+import { Link, useNavigate, useSearchParams } from "react-router";
 import { toast } from "sonner";
 import { MessageSquare } from "lucide-react";
 import { api, extractError, errorMessage } from "../lib/api.ts";
@@ -11,6 +11,7 @@ import { useShortcuts } from "../lib/shortcuts.ts";
 import { useChatView } from "../lib/useChatView.ts";
 import { usePanelDock } from "../lib/usePanelDock.ts";
 import { useStickToBottom } from "../lib/useStickToBottom.ts";
+import { Callout } from "../components/Callout.tsx";
 import { ChatSidebar } from "../components/ChatSidebar.tsx";
 import { Composer } from "../components/Composer.tsx";
 import { artifactsIn } from "../lib/artifacts.ts";
@@ -216,6 +217,15 @@ export default function Chat() {
         </div>
 
         <PendingApprovals items={items} busy={deciding} onDecide={decide} />
+
+        {!sessionId && draft && !draft.model && (
+          <Callout tone="warn" title="No model is set up" className="mx-auto mb-2 w-full max-w-3xl">
+            Add a provider and choose a default model before sending a message.{" "}
+            <Link to="/settings" className="font-medium underline">
+              Open Settings
+            </Link>
+          </Callout>
+        )}
 
         <Composer
           sessionId={sessionId}

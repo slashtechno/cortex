@@ -9,19 +9,9 @@ export interface ModelListing {
   id: string;
 }
 
-// Failures are cached too: this runs on every loop iteration, so an uncached failed probe
-// would be a network round trip per turn.
-const modelListCache = new Map<string, ModelListing[]>();
-
-export function forgetModelList(providerId: string): void {
-  modelListCache.delete(providerId);
-}
-
 // Ollama providers list from /api/tags; others from the OpenAI-compatible GET /models.
+// Never cached: only the model pickers ask, and a model pulled or added since must show at once.
 export async function listModels(providerId: string): Promise<ModelListing[]> {
-  const cached = modelListCache.get(providerId);
-  if (cached) return cached;
-
   const cfg = await loadConfig();
   const providerConfig = cfg.providers?.[providerId];
   const baseUrl = providerConfig?.base_url;
@@ -29,9 +19,7 @@ export async function listModels(providerId: string): Promise<ModelListing[]> {
   const apiKey = await resolveApiKey(providerConfig?.api_key_secret);
   if (isOllamaKind(providerKind(providerId, providerConfig))) {
     const ids = (await ollamaModelIds(baseUrl, apiKey)) ?? [];
-    const models = ids.map((id) => ({ id }));
-    modelListCache.set(providerId, models);
-    return models;
+    return ids.map((id) => ({ id }));
   }
 
   try {
@@ -41,11 +29,8 @@ export async function listModels(providerId: string): Promise<ModelListing[]> {
     });
     if (!res.ok) throw new Error(`${res.status}`);
     const body = (await res.json()) as { data?: { id: string }[] };
-    const models = (body.data ?? []).map((m) => ({ id: m.id }));
-    modelListCache.set(providerId, models);
-    return models;
+    return (body.data ?? []).map((m) => ({ id: m.id }));
   } catch {
-    modelListCache.set(providerId, []);
     return [];
   }
 }

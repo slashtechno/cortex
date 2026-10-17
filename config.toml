@@ -1,8 +1,7 @@
 # Cortex default config. Overrides go in data/config.toml (gitignored), merged per section.
 
 [model]
-provider = "ollama-cloud"
-name = "deepseek-v4.1-flash"
+# provider and name are set when the first provider is added (Settings -> Models) and can be changed there.
 # Valid values depend on the model (Settings -> Default model lists them). Unset omits the option.
 reasoning_effort = "high"
 # Max output tokens per response. Keep at or under the model's output cap: some servers (e.g. vLLM) reject larger values with a 400.
@@ -10,14 +9,9 @@ max_tokens = 65536
 # Seconds the provider may send no data before the model call is abandoned.
 timeout_s = 120
 
-# Every endpoint the agent can talk to, keyed by the id that [model].provider (or a session's
-# `provider`) references. Each provider names its own vault secret via api_key_secret.
-[providers.ollama-cloud]
-label = "Ollama Cloud"
-# One of openai-compatible, ollama-local, ollama-cloud.
-kind = "ollama-cloud"
-base_url = "https://ollama.com/api"
-api_key_secret = "LLM_API_KEY"
+# No provider ships. Settings -> Models adds one (Ollama local or cloud in one click, anything OpenAI-compatible by hand); it is stored in data/config.toml as
+#   [providers.<id>]   label, kind (openai-compatible | ollama-local | ollama-cloud), base_url, api_key_secret
+# <id> is what [model].provider and a session's `provider` reference. Each provider names its own vault secret.
 
 # Device-flow OAuth for the built-in GitHub MCP server. client_id is public; point it at your own GitHub App here.
 [github]
@@ -36,9 +30,10 @@ cdp_port = 9222
 default_mode = "strict"
 
 [review]
-# The decision model behind auto mode: a small model on an Ollama server (version 0.35 or later) with the model pulled
-# (`ollama pull tev1`). The server is CORTEX_REVIEW_URL when set (the host's Ollama under docker-compose), else http://localhost:11434.
-# Set `url` here only to override that.
+# The decision model behind auto mode. Pick an Ollama provider in Settings (`provider`; Ollama Cloud runs clef:cloud), or run
+# a small model on a server of your own (version 0.35 or later) with the model pulled (`ollama pull tev1`). Without a provider the
+# server is CORTEX_REVIEW_URL when set (the host's Ollama under docker-compose), else http://localhost:11434; `url` overrides that.
+# provider = "ollama-cloud"
 # url = "http://localhost:11434"
 model = "tev1"
 timeout_s = 20

@@ -40,7 +40,7 @@ export default function Vault() {
         />
       )}
       <p className="text-xs text-muted-foreground">
-        Each model provider (see Settings) names the key it reads. Ollama Cloud's entry uses <code>LLM_API_KEY</code>.
+        Each model provider (see Settings) names the key it reads. The Ollama Cloud preset uses <code>LLM_API_KEY</code>.
       </p>
     </PageShell>
   );

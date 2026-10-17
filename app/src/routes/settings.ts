@@ -1,13 +1,13 @@
 import { Hono } from "hono";
 import { z } from "zod";
-import { listProviders } from "../models/registry.ts";
-import { listModels, getModelCapabilities, invalidateModelListCache } from "../models/discovery.ts";
+import { listProviders, removeProvider, saveProvider } from "../models/registry.ts";
+import { listModels, getModelCapabilities } from "../models/discovery.ts";
 import { loadConfig, updateConfigOverride, deleteConfigOverrideKey } from "../config/load.ts";
-import { ollamaReachable } from "../models/ollama.ts";
-import { LOCAL_OLLAMA_ID, localOllamaPreset } from "../models/presets.ts";
+import { providerKind } from "../config/types.ts";
+import { addPreset, PresetUnavailable } from "../models/presets.ts";
 import { assignedProfile, resolveProfile, setModelProfile } from "../models/profiles.ts";
 import { buildSystemPrompt } from "../runtime/systemPrompt.ts";
-import { PROFILE_NAMES, PROVIDER_KINDS, type ReviewSettings } from "@cortex/shared";
+import { DEFAULT_DECISION_MODEL, isOllamaKind, isPresetId, PROFILE_NAMES, PROVIDER_KINDS, type ReviewSettings } from "@cortex/shared";
 import { getBox, reviewConfig } from "../runtime/index.ts";
 import { jsonBody } from "./validate.ts";
 
@@ -19,27 +19,6 @@ const upsertProviderSchema = z.object({
   context_length: z.number().int().positive().optional(),
 });
 
-type ProviderBody = z.infer<typeof upsertProviderSchema>;
-
-async function saveProvider(id: string, body: ProviderBody) {
-  // Optional: a server that needs no key names none. Providers never share a secret.
-  const apiKeySecret = body.api_key_secret?.trim();
-  const modelProfiles = (await loadConfig()).providers?.[id]?.model_profiles;
-  await updateConfigOverride({
-    providers: {
-      [id]: {
-        base_url: body.base_url,
-        label: body.label,
-        ...(apiKeySecret ? { api_key_secret: apiKeySecret } : {}),
-        ...(body.context_length ? { context_length: body.context_length } : {}),
-        kind: body.kind ?? "openai-compatible",
-        // The form does not edit these; the table is replaced whole, so they are carried over.
-        ...(modelProfiles ? { model_profiles: modelProfiles } : {}),
-      },
-    },
-  });
-}
-
 const modelProfileSchema = z.object({ model: z.string().min(1), profile: z.enum(PROFILE_NAMES).nullable() });
 
 const patchConfigSchema = z.object({
@@ -50,7 +29,7 @@ const patchConfigSchema = z.object({
   identity: z.object({ name: z.string().optional(), timezone: z.string().optional() }).optional(),
 });
 
-const reviewSchema = z.object({ defaultMode: z.enum(["strict", "auto"]).optional(), url: z.string().url().optional(), model: z.string().min(1).optional() });
+const reviewSchema = z.object({ defaultMode: z.enum(["strict", "auto"]).optional(), provider: z.string().min(1).nullable().optional(), url: z.string().url().optional(), model: z.string().min(1).optional() });
 
 export const settingsRoutes = new Hono()
   .get("/providers", async (c) => c.json({ providers: await listProviders() }))
@@ -91,22 +70,23 @@ export const settingsRoutes = new Hono()
       return c.json({ error: "base_url must be a valid URL" }, 400);
     }
     await saveProvider(id, body);
-    invalidateModelListCache(id);
     return c.json({ providers: await listProviders() });
   })
-  // One-click local Ollama: the server's own default URL, saved only when an Ollama answers there.
-  .post("/providers/local-ollama", async (c) => {
-    const { serverUrl, entry } = localOllamaPreset();
-    if (!(await ollamaReachable(serverUrl))) return c.json({ error: `No Ollama answered at ${serverUrl}. Start it, then try again.` }, 502);
-    await saveProvider(LOCAL_OLLAMA_ID, entry);
-    return c.json({ providers: await listProviders() });
-  })
-  // Only removes providers in data/config.toml; one defined only in the base config.toml 404s.
-  .delete("/providers/:id", async (c) => {
+  // Adds a preset from PROVIDER_PRESETS; a local server is saved only when it answers.
+  .post("/providers/presets/:id", async (c) => {
     const id = c.req.param("id");
-    const removed = await deleteConfigOverrideKey("providers", id);
-    if (!removed) return c.json({ error: "not found in data/config.toml overrides" }, 404);
-    invalidateModelListCache(id);
+    if (!isPresetId(id)) return c.json({ error: `unknown preset "${id}"` }, 404);
+    try {
+      await addPreset(id);
+    } catch (e) {
+      if (e instanceof PresetUnavailable) return c.json({ error: e.message }, 502);
+      throw e;
+    }
+    return c.json({ providers: await listProviders() });
+  })
+  // Also clears the default model and decision model when they named this provider.
+  .delete("/providers/:id", async (c) => {
+    if (!(await removeProvider(c.req.param("id")))) return c.json({ error: "no such provider" }, 404);
     return c.json({ providers: await listProviders() });
   })
   .get("/config", async (c) => c.json(await loadConfig()))
@@ -128,9 +108,24 @@ export const settingsRoutes = new Hono()
   .get("/settings/review", async (c) => c.json(await reviewSettings()))
   .patch("/settings/review", jsonBody(reviewSchema), async (c) => {
     const body = c.req.valid("json");
+    if (body.provider === null) {
+      await deleteConfigOverrideKey("review", "provider");
+      if (!body.model) await deleteConfigOverrideKey("review", "model"); // the provider's decision model means nothing on the fallback server
+    }
+    let model = body.model;
+    if (body.provider) {
+      const conf = (await loadConfig()).providers?.[body.provider];
+      if (!conf) return c.json({ error: `no provider "${body.provider}"` }, 404);
+      const kind = providerKind(body.provider, conf);
+      if (!isOllamaKind(kind)) return c.json({ error: "a decision model runs on an Ollama provider" }, 400);
+      // The previous provider's model name rarely exists on the new one.
+      model ??= DEFAULT_DECISION_MODEL[kind];
+    }
     await updateConfigOverride({
       ...(body.defaultMode ? { approval: { default_mode: body.defaultMode } } : {}),
-      ...(body.url || body.model ? { review: { ...(body.url ? { url: body.url } : {}), ...(body.model ? { model: body.model } : {}) } } : {}),
+      ...(body.provider || body.url || model
+        ? { review: { ...(body.provider ? { provider: body.provider } : {}), ...(body.url ? { url: body.url } : {}), ...(model ? { model } : {}) } }
+        : {}),
     });
     return c.json(await reviewSettings());
   })
@@ -139,5 +134,7 @@ export const settingsRoutes = new Hono()
 
 async function reviewSettings(): Promise<ReviewSettings> {
   const cfg = await reviewConfig();
-  return { defaultMode: (await loadConfig()).approval?.default_mode ?? "strict", url: cfg.url, model: cfg.model };
+  const config = await loadConfig();
+  const provider = config.review?.provider && config.providers?.[config.review.provider] ? config.review.provider : null;
+  return { defaultMode: config.approval?.default_mode ?? "strict", provider, url: cfg.url, model: cfg.model };
 }

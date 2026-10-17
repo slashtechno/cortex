@@ -87,13 +87,14 @@ export async function applySettings(sessionId: string, patch: Partial<ChatDraft>
 }
 
 /** What a chat that has not been created yet will start with; the header edits it until the first message. */
-export type ChatDraft = Pick<Session, "provider" | "model" | "reasoningEffort" | "mode" | "realBrowserEnabled">;
+// provider and model are null until a provider is set up.
+export type ChatDraft = Pick<Session, "reasoningEffort" | "mode" | "realBrowserEnabled"> & { provider: string | null; model: string | null };
 
 export async function createChat(body: { projectId?: string | null; draft?: ChatDraft } = {}): Promise<Session | null> {
   const { draft, projectId } = body;
   const json = {
     projectId,
-    ...(draft && { provider: draft.provider, model: draft.model, mode: draft.mode, ...(draft.reasoningEffort && { reasoningEffort: draft.reasoningEffort }) }),
+    ...(draft && { provider: draft.provider ?? undefined, model: draft.model ?? undefined, mode: draft.mode, ...(draft.reasoningEffort && { reasoningEffort: draft.reasoningEffort }) }),
   };
   const res = await attempt(api.sessions.$post({ json }), "Could not start a chat");
   const created = res ? ((await res.json()) as Session) : null;

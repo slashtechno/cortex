@@ -69,8 +69,7 @@ export const sessionRunRoutes = new Hono()
     if (!session) return c.notFound();
     if (session.status === "RUNNING") return c.json({ error: "cannot compact while the chat is running" }, 409);
     try {
-      await getRuntime().compact(conversationOf(id));
-      return c.json({ compacted: true });
+      return c.json({ compacted: await getRuntime().compact(conversationOf(id)) });
     } catch (err) {
       return c.json({ error: errorMessage(err) }, 502);
     }

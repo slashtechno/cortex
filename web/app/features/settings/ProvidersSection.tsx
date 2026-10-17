@@ -8,7 +8,8 @@ import { Input } from "../../components/ui/input.tsx";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../../components/ui/select.tsx";
 import { SecretField } from "../../components/SecretField.tsx";
 import { RowAction } from "../../components/RowAction.tsx";
-import { LocalOllamaButton } from "./LocalOllamaButton.tsx";
+import { invalidateProviders } from "../../components/ProviderModelPicker.tsx";
+import { PresetButtons } from "./PresetButtons.tsx";
 import { ModelProfiles } from "./ModelProfiles.tsx";
 
 interface ProviderEntry {
@@ -49,6 +50,12 @@ export function ProvidersSection() {
     }
   }
 
+  // After a change, the pickers elsewhere on the page reload too.
+  async function changed() {
+    await refresh();
+    invalidateProviders();
+  }
+
   useEffect(() => {
     refresh();
   }, []);
@@ -79,7 +86,7 @@ export function ProvidersSection() {
       setApiKeySecret("");
       setKind("openai-compatible");
       setContextLength("");
-      await refresh();
+      await changed();
     } catch {
       setError("failed to save provider — check your connection");
     }
@@ -94,12 +101,11 @@ export function ProvidersSection() {
     setContextLength(p.context_length ? String(p.context_length) : "");
   }
 
-  // Fails for a provider that exists only in the shipped config.toml: there is no override to remove.
   async function remove(providerId: string) {
     setError("");
     try {
       const res = await api.providers[":id"].$delete({ param: { id: providerId } });
-      if (res.ok) await refresh();
+      if (res.ok) await changed();
       else setError(await extractError(res, "failed to delete provider"));
     } catch {
       setError("failed to delete provider — check your connection");
@@ -130,11 +136,7 @@ export function ProvidersSection() {
               {profilesFor === p.id ? "hide profiles" : "profiles"}
             </RowAction>
             <RowAction onClick={() => edit(p)}>edit</RowAction>
-            <RowAction
-              tone="destructive"
-              onClick={() => remove(p.id)}
-              title="Only works for providers added in Settings, not the shipped default"
-            >
+            <RowAction tone="destructive" onClick={() => remove(p.id)}>
               delete
             </RowAction>
             {profilesFor === p.id && <ModelProfiles providerId={p.id} />}
@@ -142,11 +144,7 @@ export function ProvidersSection() {
         ))}
       </ul>
 
-      {!providers.some((p) => p.kind === "ollama-local") && (
-        <div className="mb-3">
-          <LocalOllamaButton onAdded={refresh} onError={setError} />
-        </div>
-      )}
+      <PresetButtons added={providers.map((p) => p.id)} onAdded={changed} onError={setError} />
 
       <div className="grid max-w-xl grid-cols-1 gap-2 sm:grid-cols-2">
         <Input placeholder="id, required (e.g. openrouter)" value={id} onChange={(e) => setId(e.target.value)} />

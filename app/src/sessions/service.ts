@@ -3,7 +3,7 @@ import { clearUnattended } from "./unattended.ts";
 import { ChatError } from "../errors.ts";
 import { posix } from "node:path";
 import { tagSource, withAttachments, type ApprovalMode, type Session } from "@cortex/shared";
-import { loadConfig, requireDefaultModel } from "../config/load.ts";
+import { loadConfig, defaultModel } from "../config/load.ts";
 import { createSession, getConversationId, getSession, setConversationId, setFallbackTitle } from "../db/sessions.ts";
 import { supportsVision } from "../models/discovery.ts";
 import { getProject } from "../projects/projects.ts";
@@ -31,12 +31,15 @@ interface NewChat {
 }
 
 // What a chat starts with when nothing else is asked for.
-export async function chatDefaults(): Promise<Pick<Session, "provider" | "model" | "reasoningEffort" | "mode">> {
+// provider and model are null until a provider is set up; the chat page then asks for one before a message is sent.
+export type ChatDefaults = Pick<Session, "reasoningEffort" | "mode"> & { provider: string | null; model: string | null };
+
+export async function chatDefaults(): Promise<ChatDefaults> {
   const cfg = await loadConfig();
-  const model = requireDefaultModel(cfg);
+  const model = defaultModel(cfg);
   return {
-    provider: model.provider,
-    model: model.name,
+    provider: model?.provider ?? null,
+    model: model?.name ?? null,
     // "" is config.toml's "explicitly cleared" sentinel, so `||` collapses it to null.
     reasoningEffort: cfg.model?.reasoning_effort || null,
     mode: cfg.approval?.default_mode ?? "strict",
@@ -45,11 +48,14 @@ export async function chatDefaults(): Promise<Pick<Session, "provider" | "model"
 
 export async function createChat(opts: NewChat = {}): Promise<Session> {
   const cfg = await loadConfig();
-  const defaults = requireDefaultModel(cfg);
+  const defaults = defaultModel(cfg);
+  const provider = opts.provider ?? defaults?.provider;
+  const model = opts.model ?? defaults?.name;
+  if (!provider || !model) throw new ChatError("No model is set up. Add a provider under Settings → Models.", 409);
   if (opts.projectId && !getProject(opts.projectId)) throw new ChatError("Unknown project", 404);
   const session = createSession({
-    provider: opts.provider ?? defaults.provider,
-    model: opts.model ?? defaults.name,
+    provider,
+    model,
     // "" is config.toml's "explicitly cleared" sentinel, so `||` collapses it to null.
     reasoningEffort: opts.reasoningEffort !== undefined ? opts.reasoningEffort : cfg.model?.reasoning_effort || null,
     mode: opts.mode ?? cfg.approval?.default_mode ?? "strict",

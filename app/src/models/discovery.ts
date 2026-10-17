@@ -5,7 +5,6 @@ import { loadConfig } from "../config/load.ts";
 import { isOllamaKind } from "@cortex/shared";
 import { providerKind } from "../config/types.ts";
 import { findModelsDevProvider, forgetModelsDevProvider } from "./modelsDev.ts";
-import { forgetModelList } from "./list.ts";
 import { forgetProfileSizes } from "./profiles.ts";
 import { ollamaModelFacts, ollamaNativeContextLength } from "./ollama.ts";
 import { resolveApiKey } from "./resolveApiKey.ts";
@@ -26,9 +25,8 @@ const capabilitiesCache = new Map<string, ModelCapabilities>();
 
 
 // Call when a provider's config changes, or a cached result (e.g. from a base_url typo) would
-// outlive the fix until restart. Clears the model list, the models.dev match and capabilities.
+// outlive the fix until restart. Clears the models.dev match, profile sizes and capabilities.
 export function invalidateModelListCache(providerId: string): void {
-  forgetModelList(providerId);
   forgetModelsDevProvider(providerId);
   forgetProfileSizes(providerId);
   for (const key of capabilitiesCache.keys()) {

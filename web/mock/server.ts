@@ -380,7 +380,7 @@ let config: Record<string, unknown> = {
 const providers = [
   { id: "ollama-cloud", label: "Ollama Cloud", base_url: "https://ollama.com/api", api_key_secret: "LLM_API_KEY", kind: "ollama-cloud" },
 ];
-let review = { defaultMode: "strict" as ApprovalMode, url: "http://host.docker.internal:11434", model: "tev1" };
+let review = { defaultMode: "strict" as ApprovalMode, provider: null as string | null, url: "http://host.docker.internal:11434", model: "tev1" };
 
 // ---- plumbing ----------------------------------------------------------------------------------------------------
 
@@ -776,8 +776,15 @@ route("PUT", "/providers/:id/model-profile", async (c) => {
   else delete modelProfiles[b.model];
   return { ok: true };
 });
-route("POST", "/providers/local-ollama", () => {
-  providers.push({ id: "ollama", label: "Ollama (local)", base_url: "http://host.docker.internal:11434/api", kind: "ollama-local", context_length: 32768 } as (typeof providers)[number]);
+const presets: Record<string, (typeof providers)[number]> = {
+  ollama: { id: "ollama", label: "Ollama (local)", base_url: "http://host.docker.internal:11434/api", kind: "ollama-local", context_length: 32768 } as (typeof providers)[number],
+  "ollama-compose": { id: "ollama-compose", label: "Ollama (compose)", base_url: "http://ollama:11434/api", kind: "ollama-local", context_length: 32768 } as (typeof providers)[number],
+  "ollama-cloud": { id: "ollama-cloud", label: "Ollama Cloud", base_url: "https://ollama.com/api", api_key_secret: "LLM_API_KEY", kind: "ollama-cloud" },
+};
+route("POST", "/providers/presets/:id", (c) => {
+  const preset = presets[c.params[0]!];
+  if (!preset) return err(404, `unknown preset "${c.params[0]}"`);
+  providers.push(preset);
   return { providers };
 });
 route("PUT", "/providers/:id", async (c) => {
@@ -790,7 +797,7 @@ route("PUT", "/providers/:id", async (c) => {
 });
 route("DELETE", "/providers/:id", (c) => {
   const i = providers.findIndex((p) => p.id === c.params[0]);
-  if (i < 2) return err(404, "not found in data/config.toml overrides");
+  if (i < 0) return err(404, "no such provider");
   providers.splice(i, 1);
   return { providers };
 });

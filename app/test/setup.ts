@@ -1,6 +1,6 @@
 // Bun preload, run once per file. Every file must share the same env: modules read it at import time, and whichever
 // file loads one first pins its value for the rest of the process. The wipe and seed below run once per process
-// (sentinel in process.env). The data directory is wiped first, so the config override never exists and every machine uses the shipped defaults.
+// (sentinel in process.env). The data directory is wiped first, so the config override holds only the seed below and every machine behaves alike.
 // Inside the repo, two levels under the root, so test skills can import app/src by their usual relative path.
 export const CORTEX_DATA_DIR = new URL("../../.test-data", import.meta.url).pathname;
 export const CORTEX_VAULT_PASSWORD = "test-shared-vault-password";
@@ -18,6 +18,12 @@ if (!process.env.CORTEX_TEST_INITIALIZED) {
   process.env.CORTEX_TEST_INITIALIZED = "1";
   const { rm } = await import("node:fs/promises");
   await rm(CORTEX_DATA_DIR, { recursive: true, force: true });
+
+  // No provider ships, so every test process starts with the one most tests expect, as a user would have after "Add Ollama Cloud".
+  await Bun.write(
+    `${CORTEX_DATA_DIR}/config.toml`,
+    `[model]\nprovider = "ollama-cloud"\nname = "deepseek-v4.1-flash"\n\n[providers.ollama-cloud]\nlabel = "Ollama Cloud"\nkind = "ollama-cloud"\nbase_url = "https://ollama.com/api"\napi_key_secret = "LLM_API_KEY"\n`
+  );
 
   // Migrations run on import of db/client.ts, so it must come after the cleanup above.
   await import("../src/db/client.ts");

@@ -80,7 +80,8 @@ interface ApprovalBody {
 
 export interface ReviewSettings {
   defaultMode: ApprovalMode;
-  // Ollama server and decision model used by auto mode.
+  // The decision model used by auto mode, on a configured Ollama provider, else on the server at `url`.
+  provider: string | null;
   url: string;
   model: string;
 }

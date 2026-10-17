@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import type { ProviderKind } from "@cortex/shared";
 import { api } from "../lib/api.ts";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select.tsx";
 import { onEnter } from "../lib/keys.ts";
@@ -12,22 +13,47 @@ export interface ModelOption {
   reasoningEffortOptions: string[];
 }
 
-// Shared by every provider/model picker: Settings, an open chat, a job's pinned model.
-export function useProviders() {
-  const [providers, setProviders] = useState<{ id: string; label?: string }[]>([]);
+const PROVIDERS_CHANGED = "cortex:providers-changed";
+
+/** Asks every picker on screen to reload now, after Settings added, edited or removed a provider. */
+export function invalidateProviders() {
+  window.dispatchEvent(new Event(PROVIDERS_CHANGED));
+}
+
+/** Runs `load` on mount and again when providers change or the tab regains focus (a model pulled in a terminal shows up on return). */
+function useLiveLoad(load: (isCancelled: () => boolean) => void, deps: unknown[]) {
   useEffect(() => {
     let cancelled = false;
+    const run = () => load(() => cancelled);
+    run();
+    window.addEventListener(PROVIDERS_CHANGED, run);
+    window.addEventListener("focus", run);
+    return () => {
+      cancelled = true;
+      window.removeEventListener(PROVIDERS_CHANGED, run);
+      window.removeEventListener("focus", run);
+    };
+  }, deps);
+}
+
+// Shared by every provider/model picker: Settings, an open chat, a job's pinned model.
+export interface ProviderOption {
+  id: string;
+  label?: string;
+  kind?: ProviderKind;
+}
+
+export function useProviders() {
+  const [providers, setProviders] = useState<ProviderOption[]>([]);
+  useLiveLoad((cancelled) => {
     api.providers
       .$get()
       .then(async (r) => {
-        if (r.ok && !cancelled) setProviders((await r.json()).providers);
+        if (r.ok && !cancelled()) setProviders((await r.json()).providers);
       })
       .catch(() => {
         // Offline: the picker stays empty and the page's own requests report the error.
       });
-    return () => {
-      cancelled = true;
-    };
   }, []);
   return providers;
 }
@@ -35,21 +61,17 @@ export function useProviders() {
 // Empty when the provider doesn't list its models; ProviderModelPicker then offers free-text entry.
 export function useModelsForProvider(provider: string | null) {
   const [models, setModels] = useState<ModelOption[]>([]);
-  useEffect(() => {
-    let cancelled = false;
-    setModels([]);
+  useEffect(() => setModels([]), [provider]);
+  useLiveLoad((cancelled) => {
     if (!provider) return;
     api.providers[":id"].models
       .$get({ param: { id: provider } })
       .then(async (r) => {
-        if (r.ok && !cancelled) setModels((await r.json()).models);
+        if (r.ok && !cancelled()) setModels((await r.json()).models);
       })
       .catch(() => {
         // Offline: fall back to free-text entry.
       });
-    return () => {
-      cancelled = true;
-    };
   }, [provider]);
   return models;
 }
@@ -63,7 +85,7 @@ export function ProviderModelPicker({
   onChangeProvider,
   onChangeModel,
 }: {
-  providers: { id: string; label?: string }[];
+  providers: ProviderOption[];
   models: ModelOption[];
   provider: string | null;
   model: string | null;

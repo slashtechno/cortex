@@ -12,22 +12,9 @@ Defaults from `config.toml`. Runtime overrides live in `data/config.toml` and me
 
 | Key | Default | Description |
 |---|---|---|
-| `provider` | `"ollama-cloud"` |  |
-| `name` | `"deepseek-v4.1-flash"` |  |
-| `reasoning_effort` | `"high"` | Valid values depend on the model (Settings -> Default model lists them). Unset omits the option. |
+| `reasoning_effort` | `"high"` | provider and name are set when the first provider is added (Settings -> Models) and can be changed there. Valid values depend on the model (Settings -> Default model lists them). Unset omits the option. |
 | `max_tokens` | `65536` | Max output tokens per response. Keep at or under the model's output cap: some servers (e.g. vLLM) reject larger values with a 400. |
 | `timeout_s` | `120` | Seconds the provider may send no data before the model call is abandoned. |
-
-### `[providers.ollama-cloud]`
-
-Every endpoint the agent can talk to, keyed by the id that [model].provider (or a session's `provider`) references. Each provider names its own vault secret via api_key_secret.
-
-| Key | Default | Description |
-|---|---|---|
-| `label` | `"Ollama Cloud"` |  |
-| `kind` | `"ollama-cloud"` | One of openai-compatible, ollama-local, ollama-cloud. |
-| `base_url` | `"https://ollama.com/api"` |  |
-| `api_key_secret` | `"LLM_API_KEY"` |  |
 
 ### `[github]`
 
@@ -54,7 +41,7 @@ Device-flow OAuth for the built-in GitHub MCP server. client_id is public; point
 
 | Key | Default | Description |
 |---|---|---|
-| `model` | `"tev1"` | The decision model behind auto mode: a small model on an Ollama server (version 0.35 or later) with the model pulled (`ollama pull tev1`). The server is CORTEX_REVIEW_URL when set (the host's Ollama under docker-compose), else http://localhost:11434. Set `url` here only to override that. url = "http://localhost:11434" |
+| `model` | `"tev1"` | The decision model behind auto mode. Pick an Ollama provider in Settings (`provider`; Ollama Cloud runs clef:cloud), or run a small model on a server of your own (version 0.35 or later) with the model pulled (`ollama pull tev1`). Without a provider the server is CORTEX_REVIEW_URL when set (the host's Ollama under docker-compose), else http://localhost:11434; `url` overrides that. provider = "ollama-cloud" url = "http://localhost:11434" |
 | `timeout_s` | `20` |  |
 | `max_chars` | `6000` | A call longer than this is not reviewed and always asks. tev1 reads about 2k tokens; laya reads 512. |
 
@@ -213,7 +200,7 @@ Scanned from `app/src/routes/*.ts` (importing the app would run migrations and s
 | GET | `/api/providers/:id/models` | yes | `app/src/routes/settings.ts` |
 | PUT | `/api/providers/:id/model-profile` | yes | `app/src/routes/settings.ts` |
 | PUT | `/api/providers/:id` | yes | `app/src/routes/settings.ts` |
-| POST | `/api/providers/local-ollama` | yes | `app/src/routes/settings.ts` |
+| POST | `/api/providers/presets/:id` | yes | `app/src/routes/settings.ts` |
 | DELETE | `/api/providers/:id` | yes | `app/src/routes/settings.ts` |
 | GET | `/api/config` | yes | `app/src/routes/settings.ts` |
 | PATCH | `/api/config` | yes | `app/src/routes/settings.ts` |

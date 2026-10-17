@@ -30,6 +30,8 @@ const ctx = BACKGROUND_CONTEXT;
 const THINKING_LEVELS = new Set(["minimal", "low", "medium", "high", "xhigh", "max"]);
 const IDLE_DROP_MS = 30_000;
 const EMIT_EVERY_MS = 80;
+// A manual compaction keeps only the latest turn; the library default keeps 20000 tokens, so short chats would never shrink.
+const MANUAL_KEEP_RECENT_TOKENS = 1;
 // Four characters to a token is close enough to show where a context window goes.
 const estimateTokens = (text: string) => Math.ceil(text.length / 4);
 
@@ -111,6 +113,8 @@ export async function createPiDurableRuntime(deps: RuntimeDeps, opts: PiDurableO
     await conversation.configure({ modelTools: { add, remove } }, ctx);
   }
 
+  // The policy is harness-wide, so it applies to any compaction that starts while a manual one runs.
+  let manualCompactions = 0;
   const harness = await Harness.open(
     storage,
     {
@@ -118,7 +122,7 @@ export async function createPiDurableRuntime(deps: RuntimeDeps, opts: PiDurableO
       registry,
       settings: {
         get compaction() {
-          return { enabled: opts.settings?.().autoCompact ?? true };
+          return { enabled: opts.settings?.().autoCompact ?? true, ...(manualCompactions > 0 && { keepRecentTokens: MANUAL_KEEP_RECENT_TOKENS }) };
         },
         get stream() {
           return { timeoutMs: opts.settings?.().timeoutMs };
@@ -402,8 +406,15 @@ export async function createPiDurableRuntime(deps: RuntimeDeps, opts: PiDurableO
 
     async compact(id, instructions) {
       const conversation = await conversationOf(id);
-      const taskId = await conversation.compact(instructions, ctx);
-      await harness.waitForTask(taskId, ctx);
+      manualCompactions++;
+      try {
+        const { state } = await harness.waitForTask(await conversation.compact(instructions, ctx), ctx);
+        const outcome = state.outcome;
+        if (outcome.status !== "completed") throw new Error(outcome.status === "failed" ? outcome.error.message : `compaction ${outcome.status}`);
+        return Boolean(outcome.result.entryId ?? outcome.result.submissionId);
+      } finally {
+        manualCompactions--;
+      }
     },
 
     async delete(id) {

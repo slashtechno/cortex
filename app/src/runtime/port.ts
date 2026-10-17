@@ -63,8 +63,8 @@ export interface AgentRuntime {
   footprint(id: ConversationId): Promise<{ system: number; tools: number; toolCount: number }>;
   // A system note the model sees on its next turn.
   note(id: ConversationId, text: string): Promise<void>;
-  // Writes a compaction summary now; only between runs.
-  compact(id: ConversationId, instructions?: string): Promise<void>;
+  // Writes a compaction summary now, keeping only the latest turn; only between runs. False when there was nothing to summarize.
+  compact(id: ConversationId, instructions?: string): Promise<boolean>;
   // Removes the conversation and everything it owns from the run store. Does nothing if it is already gone; throws ConversationBusy while it has unfinished work.
   delete(id: ConversationId): Promise<void>;
   // Gives the run store's unused space back to the disk.

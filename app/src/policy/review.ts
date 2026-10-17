@@ -10,6 +10,8 @@ type DecisionModel = Experimental_DecisionModelV4;
 
 export interface ReviewConfig {
   url: string;
+  // Bearer key for the server (Ollama Cloud), read at call time; absent for a server that needs none.
+  apiKey?: () => Promise<string>;
   model: string;
   timeoutMs: number;
   // Longest call text the model reads; a longer call is not reviewed and always asks. laya reads 512 tokens, tev1 about 2k.
@@ -61,7 +63,7 @@ export function describeCall(call: PolicyCall): string {
 
 const cautionOnFailure = (why: string): ReviewResult => ({ caution: true, reason: `The decision model could not judge this call (${why}).` });
 
-export async function review(call: PolicyCall, cfg: ReviewConfig, model: DecisionModel = ollamaDecisionModel(cfg.model, { url: cfg.url }), signal?: AbortSignal): Promise<ReviewResult> {
+export async function review(call: PolicyCall, cfg: ReviewConfig, model: DecisionModel = ollamaDecisionModel(cfg.model, { url: cfg.url, apiKey: cfg.apiKey }), signal?: AbortSignal): Promise<ReviewResult> {
   const state = describeCall(call);
   if (state.length > cfg.maxChars) return cautionOnFailure("too long to read whole");
   const questions = Object.fromEntries(QUESTION_IDS.map((id) => [id, { type: "boolean" as const, instructions: QUESTIONS[id].instructions }]));

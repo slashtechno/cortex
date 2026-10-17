@@ -41,11 +41,9 @@ export async function loadConfig(): Promise<CortexConfig> {
   return cached;
 }
 
-// config.toml ships [model].provider/name, so callers need no hardcoded fallback of their own.
-export function requireDefaultModel(cfg: CortexConfig): { provider: string; name: string } {
-  if (!cfg.model?.provider || !cfg.model?.name) {
-    throw new Error("model.provider and model.name must be set in config.toml");
-  }
+// No provider ships: the default is set when the first provider is added (models/presets.ts) or in Settings. Null until then.
+export function defaultModel(cfg: CortexConfig): { provider: string; name: string } | null {
+  if (!cfg.model?.provider || !cfg.model?.name) return null;
   return { provider: cfg.model.provider, name: cfg.model.name };
 }
 

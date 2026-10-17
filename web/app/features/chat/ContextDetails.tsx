@@ -45,7 +45,7 @@ export function ContextDetails({ sessionId, refreshKey, working }: { sessionId: 
     setBusy(true);
     const res = await compactChat(sessionId);
     setBusy(false);
-    if (res) toast.success("Earlier messages were summarized");
+    if (res) toast.success(((await res.json()) as { compacted: boolean }).compacted ? "Earlier messages were summarized" : "Nothing to summarize yet");
   }
 
   if (!data) return <p className="text-sm text-muted-foreground">{error ? "Could not load the breakdown." : "Loading…"}</p>;

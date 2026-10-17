@@ -217,3 +217,14 @@ test("a message that cannot be sent again is checked before the chat forgets any
   expect((await rewind(chat.id, { itemId: "41", requestId: "e7" })).status).toBe(400);
   expect(runtime.rewound.length).toBe(rewound);
 });
+
+test("a chat cannot be created while no default model is set", async () => {
+  const { deleteConfigOverrideKey, updateConfigOverride } = await import("../../src/config/load.ts");
+  await deleteConfigOverrideKey("model", "provider");
+  await deleteConfigOverrideKey("model", "name");
+  try {
+    expect((await ctx.json("/sessions", "POST", {})).status).toBe(409);
+  } finally {
+    await updateConfigOverride({ model: { provider: "ollama-cloud", name: "deepseek-v4.1-flash" } });
+  }
+});

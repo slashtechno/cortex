@@ -1,14 +1,17 @@
 import { useCallback, useEffect, useState } from "react";
-import type { ApprovalMode, ReviewSettings } from "@cortex/shared";
+import { isOllamaKind, type ApprovalMode, type ReviewSettings } from "@cortex/shared";
 import { api, extractError } from "../../lib/api.ts";
 import { FormSection } from "../../components/FormSection.tsx";
 import { ApprovalModeControl, MODE_HINT } from "../shared/ApprovalModeControl.tsx";
+import { ProviderModelPicker, useModelsForProvider, useProviders } from "../../components/ProviderModelPicker.tsx";
 import { TextField } from "./fields.tsx";
 
 /** The approval mode new chats start with, and the model auto mode asks. */
 export function ApprovalSection() {
   const [settings, setSettings] = useState<ReviewSettings | null>(null);
   const [error, setError] = useState("");
+  const ollamaProviders = useProviders().filter((p) => isOllamaKind(p.kind));
+  const models = useModelsForProvider(settings?.provider ?? null);
 
   useEffect(() => {
     api.settings.review
@@ -50,24 +53,31 @@ export function ApprovalSection() {
           </div>
           <span className="text-xs text-muted-foreground">{MODE_HINT[settings?.defaultMode ?? "strict"]} A chat can change its own mode at any time.</span>
         </div>
-        <div className="flex flex-wrap gap-4">
-          <TextField
-            label="Decision model"
-            value={settings?.model}
-            placeholder="tev1"
-            className="w-56"
-            onSave={(model) => model.trim() && save({ model: model.trim() })}
-          />
+        <div className="grid gap-1.5">
+          <span className="text-xs font-medium">Decision model</span>
+          <div className="flex flex-wrap items-center gap-2">
+            <ProviderModelPicker
+              providers={ollamaProviders}
+              models={models}
+              provider={settings?.provider ?? null}
+              model={settings?.model ?? null}
+              disabled={!settings}
+              onChangeProvider={(provider) => save({ provider })}
+              onChangeModel={(model) => save({ model })}
+            />
+          </div>
+        </div>
+        {settings && !settings.provider && (
           <TextField
             label="Ollama server"
-            value={settings?.url}
+            value={settings.url}
             placeholder="http://localhost:11434"
             className="w-72 max-w-full"
             onSave={(url) => url.trim() && save({ url: url.trim() })}
           />
-        </div>
+        )}
         <p className="text-xs text-muted-foreground">
-          Use a decision model such as <code>tev1</code>, pulled on that server with <code>ollama pull tev1</code>. A chat model won't work. If the model can't be reached, a call asks.
+          Pick an Ollama provider from Providers above, local or Ollama Cloud. A local server needs the model pulled (<code>ollama pull tev1</code>); Ollama Cloud runs <code>clef:cloud</code>. A chat model won't work. If the model can't be reached, a call asks.
         </p>
       </div>
     </FormSection>

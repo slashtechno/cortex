@@ -18,7 +18,7 @@ export function ModelPopover({ value, disabled, onChange }: { value: ModelValue;
       <PopoverTrigger asChild>
         <Button variant="ghost" size="sm" className="h-8 min-w-0 max-w-40 gap-1.5 px-2 text-muted-foreground" aria-label="Model">
           <Cpu className="size-3.5 shrink-0" />
-          <span className="truncate text-xs">{value.model}</span>
+          <span className="truncate text-xs">{value.model ?? "No model"}</span>
         </Button>
       </PopoverTrigger>
       <PopoverContent className="grid gap-2">

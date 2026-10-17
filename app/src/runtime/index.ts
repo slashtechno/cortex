@@ -1,6 +1,6 @@
 // Wires the runtime to the rest of the app: the box, the approval policy, shell secrets and the sessions index.
 // This is the only place that names an adapter, so swapping the agent runtime is a change here.
-import { MODEL_PROFILES } from "@cortex/shared";
+import { DEFAULT_DECISION_MODEL, MODEL_PROFILES } from "@cortex/shared";
 import { resolveProfile } from "../models/profiles.ts";
 import { isUnattended } from "../sessions/unattended.ts";
 import { HttpBox } from "../box/http.ts";
@@ -26,7 +26,8 @@ import { browserTools } from "./tools/browser.ts";
 import { connectionTools } from "./tools/connections.ts";
 import { scheduleTools } from "./tools/schedule.ts";
 import { searchChatsTool } from "./tools/searchChats.ts";
-import { defaultOllamaServerUrl } from "../models/ollama.ts";
+import { defaultOllamaServerUrl, ollamaServerUrl } from "../models/ollama.ts";
+import { resolveApiKey } from "../models/resolveApiKey.ts";
 import { forSmallModelsOnDemand, type ToolSpec } from "./toolSpec.ts";
 
 function createBox(): Box {
@@ -34,10 +35,15 @@ function createBox(): Box {
 }
 
 export async function reviewConfig(): Promise<ReviewConfig> {
-  const r = (await loadConfig()).review ?? {};
+  const cfg = await loadConfig();
+  const r = cfg.review ?? {};
+  // A named provider wins; one that has since vanished falls back to the url setting.
+  const provider = r.provider ? cfg.providers?.[r.provider] : undefined;
+  const secret = provider?.api_key_secret;
   return {
-    url: r.url ?? defaultOllamaServerUrl(),
-    model: r.model ?? "tev1",
+    url: provider ? ollamaServerUrl(provider.base_url) : (r.url ?? defaultOllamaServerUrl()),
+    ...(secret ? { apiKey: () => resolveApiKey(secret) } : {}),
+    model: r.model ?? DEFAULT_DECISION_MODEL["ollama-local"],
     timeoutMs: (r.timeout_s ?? 20) * 1000,
     maxChars: r.max_chars ?? 6000,
     thresholds: { ...DEFAULT_THRESHOLDS, ...(r.thresholds as Partial<Record<QuestionId, number>> | undefined) },

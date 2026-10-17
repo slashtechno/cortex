@@ -34,6 +34,10 @@ export async function ollamaReachable(serverUrl: string): Promise<boolean> {
 
 const trimSlashes = (url: string) => url.replace(/\/+$/, "");
 
+/** A provider's base_url (the native API, ending /api) from its server root, and back: System One lives at the root. */
+export const ollamaApiUrl = (serverUrl: string) => `${trimSlashes(serverUrl)}/api`;
+export const ollamaServerUrl = (apiUrl: string) => trimSlashes(apiUrl).replace(/\/api$/, "");
+
 async function getJson<T>(url: string, init: RequestInit & { apiKey?: string }): Promise<T | null> {
   try {
     const { apiKey, ...rest } = init;
