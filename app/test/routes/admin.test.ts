@@ -149,8 +149,10 @@ test("internal vault keys cannot be created through the API", async () => {
 });
 
 test("review settings: the default mode and decision model round-trip", async () => {
-  const res = await ctx.json("/settings/review", "PATCH", { defaultMode: "auto", model: "tev1" });
-  expect(await res.json()).toMatchObject({ defaultMode: "auto", model: "tev1" });
+  expect(await (await authedFetch("/api/settings/review")).json()).toMatchObject({ provider: null, model: null });
+  const res = await ctx.json("/settings/review", "PATCH", { defaultMode: "auto", provider: "ollama-cloud", model: "clef:cloud" });
+  expect(await res.json()).toMatchObject({ defaultMode: "auto", provider: "ollama-cloud", model: "clef:cloud" });
+  await ctx.json("/settings/review", "PATCH", { provider: null });
   await ctx.json("/settings/review", "PATCH", { defaultMode: "strict" });
   expect((await (await authedFetch("/api/settings/review")).json()).defaultMode).toBe("strict");
 });

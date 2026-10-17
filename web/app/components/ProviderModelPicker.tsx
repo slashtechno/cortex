@@ -100,9 +100,9 @@ export function ProviderModelPicker({
 
   return (
     <>
-      <Select value={provider ?? ""} disabled={disabled || provider === null} onValueChange={onChangeProvider}>
+      <Select value={provider ?? ""} disabled={disabled} onValueChange={onChangeProvider}>
         <SelectTrigger>
-          <SelectValue />
+          <SelectValue placeholder="Choose a provider" />
         </SelectTrigger>
         <SelectContent>
           {providers.map((p) => (

@@ -32,8 +32,8 @@ services:
       EXEC_TOKEN: ${EXEC_TOKEN:-}
       BOX_URL: http://box:8104
       BOX_WORKSPACE: /workspace
-      # The decision model for auto mode lives on an Ollama server: the host's, or the `ollama` service.
-      CORTEX_REVIEW_URL: ${CORTEX_REVIEW_URL:-http://host.docker.internal:11434}
+      # The Ollama server the "Add Ollama (local)" button points at: the host's. The `ollama` profile has its own button.
+      CORTEX_OLLAMA_URL: ${CORTEX_OLLAMA_URL:-http://host.docker.internal:11434}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     depends_on: [box]

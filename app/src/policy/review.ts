@@ -63,6 +63,9 @@ export function describeCall(call: PolicyCall): string {
 
 const cautionOnFailure = (why: string): ReviewResult => ({ caution: true, reason: `The decision model could not judge this call (${why}).` });
 
+/** What auto mode answers while no Ollama provider is chosen. */
+export const NO_DECISION_MODEL = cautionOnFailure("none is set up; choose an Ollama provider under Settings → Approvals");
+
 export async function review(call: PolicyCall, cfg: ReviewConfig, model: DecisionModel = ollamaDecisionModel(cfg.model, { url: cfg.url, apiKey: cfg.apiKey }), signal?: AbortSignal): Promise<ReviewResult> {
   const state = describeCall(call);
   if (state.length > cfg.maxChars) return cautionOnFailure("too long to read whole");

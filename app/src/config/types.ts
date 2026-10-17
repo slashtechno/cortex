@@ -87,10 +87,8 @@ export interface CortexConfig {
 
 /** [review] is the decision model behind auto approval mode (Ollama System One). */
 export interface ReviewConfig {
-  /** A configured Ollama provider (local or cloud) that hosts the model. When set, `url` is ignored. */
+  /** A configured Ollama provider (local or cloud) that hosts the model. Absent: auto mode asks for every call. */
   provider?: string;
-  /** Ollama server for when no provider is named; the model must be pulled there. */
-  url?: string;
   model?: string;
   timeout_s?: number;
   /** Longest call text sent to the model. */

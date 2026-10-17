@@ -41,8 +41,7 @@ Device-flow OAuth for the built-in GitHub MCP server. client_id is public; point
 
 | Key | Default | Description |
 |---|---|---|
-| `model` | `"tev1"` | The decision model behind auto mode. Pick an Ollama provider in Settings (`provider`; Ollama Cloud runs clef:cloud), or run a small model on a server of your own (version 0.35 or later) with the model pulled (`ollama pull tev1`). Without a provider the server is CORTEX_REVIEW_URL when set (the host's Ollama under docker-compose), else http://localhost:11434; `url` overrides that. provider = "ollama-cloud" url = "http://localhost:11434" |
-| `timeout_s` | `20` |  |
+| `timeout_s` | `20` | The decision model behind auto mode. Pick an Ollama provider in Settings (`provider`; Ollama Cloud runs clef:cloud, a local server needs the model pulled: `ollama pull tev1`, version 0.35 or later). `model` overrides the provider's default. Without a provider every call asks. provider = "ollama-cloud" model = "clef:cloud" |
 | `max_chars` | `6000` | A call longer than this is not reviewed and always asks. tev1 reads about 2k tokens; laya reads 512. |
 
 ### `[notifications]`
@@ -96,7 +95,7 @@ Set in `.env` at the repo root. Restart `app` to apply a change.
 |---|---|---|
 | `CORTEX_VAULT_PASSWORD` | app | Password that decrypts the vault (data/vault.json.enc). Optional: when unset, one is generated on first boot and kept in data/.secrets.json. It cannot be rotated once secrets exist. |
 | `EXEC_TOKEN` | app, exec | Bearer token shared by `app` and the box container. Optional: when unset, one is generated on first boot and kept in data/.secrets.json (the box reads it from data/box/token). Generate your own with: openssl rand -hex 32 |
-| `CORTEX_REVIEW_URL` | app | Ollama server that hosts the auto-mode decision model ([review] in config.toml). Under docker-compose the default is the host's Ollama; use http://ollama:11434 with `docker compose --profile ollama up`. |
+| `CORTEX_OLLAMA_URL` | app | Ollama server the "Add Ollama (local)" button in Settings points at. Under docker-compose the default is the host's Ollama. |
 | `CORTEX_PASSWORD_OVERRIDE` | app | Leave commented out: a random password is generated on first boot (see `docker compose logs app`) and can be changed in Settings -> Password. This forces a password on every startup, overwriting UI changes, for scripted deploys (see docs/operations.md). |
 | `CORTEX_COOKIE_SECURE` | app | Set to 1 once served over HTTPS so the session cookie is marked Secure. |
 | `CORTEX_TRUST_PROXY` | app | Set to 1 only behind a trusted reverse proxy (Caddy in docker-compose.yml) that sets X-Forwarded-For. Otherwise a client can spoof the header and dodge the login rate limiter. |

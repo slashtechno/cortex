@@ -24,8 +24,8 @@ interface ShowResponse {
   thinking?: { values?: unknown[] };
 }
 
-/** The Ollama server this deployment reaches: the host's under compose (CORTEX_REVIEW_URL), else localhost. */
-export const defaultOllamaServerUrl = () => process.env.CORTEX_REVIEW_URL ?? "http://localhost:11434";
+/** The Ollama server this deployment reaches: the host's under compose (CORTEX_OLLAMA_URL), else localhost. */
+export const defaultOllamaServerUrl = () => process.env.CORTEX_OLLAMA_URL ?? "http://localhost:11434";
 
 /** Whether an Ollama server answers at `serverUrl` (its root, without /api). */
 export async function ollamaReachable(serverUrl: string): Promise<boolean> {

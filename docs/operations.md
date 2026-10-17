@@ -56,7 +56,7 @@ Auto mode needs a decision model (a System One model such as `tev1`; a chat mode
 ollama pull tev1          # about 4.5 GB; reads about 2k tokens
 ```
 
-`[review].provider` (a configured Ollama provider, local or Ollama Cloud with `clef:cloud`) or `[review].url`, and `[review].model` select it (also Settings → Models → Approvals); a named provider overrides `url` and `CORTEX_REVIEW_URL`. Under compose, `app` reaches the host's Ollama at `http://host.docker.internal:11434` unless `CORTEX_REVIEW_URL` says otherwise; `docker compose --profile ollama up` starts an `ollama` service at `http://ollama:11434`. `laya` (512-token window) needs Ollama 0.40 or later and a smaller `[review].max_chars`. With no reachable decision model, auto mode asks for every call.
+`[review].provider` (a configured Ollama provider, local or Ollama Cloud with `clef:cloud`) and `[review].model` select it (also Settings → Approvals). Under compose, "Add Ollama (local)" points at the host's Ollama (`http://host.docker.internal:11434`, or `CORTEX_OLLAMA_URL`); `docker compose --profile ollama up` starts an `ollama` service at `http://ollama:11434`, added by "Add Ollama (compose)". `laya` (512-token window) needs Ollama 0.40 or later and a smaller `[review].max_chars`. With no provider chosen or no reachable decision model, auto mode asks for every call.
 
 ### Local model measurements
 

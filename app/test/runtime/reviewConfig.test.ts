@@ -1,28 +1,30 @@
-// The shipped config must not pin the decision-model URL, or it beats CORTEX_REVIEW_URL and auto mode cannot reach the host's Ollama from the container.
-import { afterEach, expect, test } from "bun:test";
+// auto mode's decision model comes from a configured Ollama provider; without one every call asks.
+import { expect, test } from "bun:test";
+import { deleteConfigOverrideKey, updateConfigOverride } from "../../src/config/load.ts";
+import { setVaultSecret } from "../../src/vault/vault.ts";
 
 const { reviewConfig } = await import("../../src/runtime/index.ts");
 
-const saved = process.env.CORTEX_REVIEW_URL;
-afterEach(() => {
-  if (saved === undefined) delete process.env.CORTEX_REVIEW_URL;
-  else process.env.CORTEX_REVIEW_URL = saved;
+test("no provider chosen means no decision model", async () => {
+  await deleteConfigOverrideKey("review", "provider");
+  expect(await reviewConfig()).toBeNull();
 });
 
-test("the decision model URL follows CORTEX_REVIEW_URL", async () => {
-  process.env.CORTEX_REVIEW_URL = "http://host.docker.internal:11434";
-  expect((await reviewConfig()).url).toBe("http://host.docker.internal:11434");
+test("a provider that was removed means no decision model", async () => {
+  await updateConfigOverride({ review: { provider: "gone" } });
+  expect(await reviewConfig()).toBeNull();
+  await deleteConfigOverrideKey("review", "provider");
 });
 
-test("a named provider supplies the server root and its key; the url setting is ignored", async () => {
-  const { updateConfigOverride } = await import("../../src/config/load.ts");
-  const { setVaultSecret } = await import("../../src/vault/vault.ts");
+test("a named provider supplies the server root, its key and its kind's default model", async () => {
   await setVaultSecret("REVIEW_TEST_KEY", "secret-123");
   await updateConfigOverride({
     providers: { "review-test": { base_url: "https://ollama.example/api", kind: "ollama-cloud", api_key_secret: "REVIEW_TEST_KEY" } },
-    review: { provider: "review-test", url: "http://ignored:1" },
+    review: { provider: "review-test" },
   });
   const cfg = await reviewConfig();
-  expect(cfg.url).toBe("https://ollama.example");
-  expect(await cfg.apiKey?.()).toBe("secret-123");
+  expect(cfg?.url).toBe("https://ollama.example");
+  expect(cfg?.model).toBe("clef:cloud");
+  expect(await cfg?.apiKey?.()).toBe("secret-123");
+  await deleteConfigOverrideKey("review", "provider");
 });

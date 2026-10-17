@@ -1,6 +1,6 @@
 // Wires the runtime to the rest of the app: the box, the approval policy, shell secrets and the sessions index.
 // This is the only place that names an adapter, so swapping the agent runtime is a change here.
-import { DEFAULT_DECISION_MODEL, MODEL_PROFILES } from "@cortex/shared";
+import { DEFAULT_DECISION_MODEL, isOllamaKind, MODEL_PROFILES } from "@cortex/shared";
 import { resolveProfile } from "../models/profiles.ts";
 import { isUnattended } from "../sessions/unattended.ts";
 import { HttpBox } from "../box/http.ts";
@@ -10,9 +10,10 @@ import { loadConfig, peekConfig } from "../config/load.ts";
 import { cacheStatus, getConversationId, getMode, getSession, listActiveConversations, setModelTitle } from "../db/sessions.ts";
 import { reindexChat } from "../db/chatSearch.ts";
 import { dataPath } from "../config/paths.ts";
+import { providerKind } from "../config/types.ts";
 import { notify } from "../notifications/notify.ts";
 import { createPolicy } from "../policy/modes.ts";
-import { DEFAULT_THRESHOLDS, review, type QuestionId, type ReviewConfig } from "../policy/review.ts";
+import { DEFAULT_THRESHOLDS, NO_DECISION_MODEL, review, type QuestionId, type ReviewConfig } from "../policy/review.ts";
 import { vaultSecrets } from "../secrets/vaultSecrets.ts";
 import { ensureChatDir } from "../workspace/layout.ts";
 import type { AgentRuntime, RuntimeDeps, RuntimeHost } from "./port.ts";
@@ -26,7 +27,7 @@ import { browserTools } from "./tools/browser.ts";
 import { connectionTools } from "./tools/connections.ts";
 import { scheduleTools } from "./tools/schedule.ts";
 import { searchChatsTool } from "./tools/searchChats.ts";
-import { defaultOllamaServerUrl, ollamaServerUrl } from "../models/ollama.ts";
+import { ollamaServerUrl } from "../models/ollama.ts";
 import { resolveApiKey } from "../models/resolveApiKey.ts";
 import { forSmallModelsOnDemand, type ToolSpec } from "./toolSpec.ts";
 
@@ -34,16 +35,18 @@ function createBox(): Box {
   return new HttpBox({ url: boxUrl(), token: () => process.env.EXEC_TOKEN ?? "" });
 }
 
-export async function reviewConfig(): Promise<ReviewConfig> {
+// Null when no Ollama provider is chosen (or the chosen one was removed): auto mode then asks for every call.
+export async function reviewConfig(): Promise<ReviewConfig | null> {
   const cfg = await loadConfig();
   const r = cfg.review ?? {};
-  // A named provider wins; one that has since vanished falls back to the url setting.
   const provider = r.provider ? cfg.providers?.[r.provider] : undefined;
-  const secret = provider?.api_key_secret;
+  const kind = r.provider ? providerKind(r.provider, provider) : undefined;
+  if (!provider || !isOllamaKind(kind)) return null;
+  const secret = provider.api_key_secret;
   return {
-    url: provider ? ollamaServerUrl(provider.base_url) : (r.url ?? defaultOllamaServerUrl()),
+    url: ollamaServerUrl(provider.base_url),
     ...(secret ? { apiKey: () => resolveApiKey(secret) } : {}),
-    model: r.model ?? DEFAULT_DECISION_MODEL["ollama-local"],
+    model: r.model ?? DEFAULT_DECISION_MODEL[kind],
     timeoutMs: (r.timeout_s ?? 20) * 1000,
     maxChars: r.max_chars ?? 6000,
     thresholds: { ...DEFAULT_THRESHOLDS, ...(r.thresholds as Partial<Record<QuestionId, number>> | undefined) },
@@ -116,7 +119,13 @@ export async function startRuntime(): Promise<AgentRuntime> {
   const catalog = createCortexModelCatalog();
   const deps: RuntimeDeps = {
     box: getBox(),
-    policy: createPolicy({ mode: async (id) => getMode(id), review: async (call, signal) => review(call, await reviewConfig(), undefined, signal) }),
+    policy: createPolicy({
+      mode: async (id) => getMode(id),
+      review: async (call, signal) => {
+        const cfg = await reviewConfig();
+        return cfg ? review(call, cfg, undefined, signal) : NO_DECISION_MODEL;
+      },
+    }),
     secrets: vaultSecrets,
     host,
     tools: builtinTools,

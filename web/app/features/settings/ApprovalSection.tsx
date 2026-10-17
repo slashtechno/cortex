@@ -4,7 +4,6 @@ import { api, extractError } from "../../lib/api.ts";
 import { FormSection } from "../../components/FormSection.tsx";
 import { ApprovalModeControl, MODE_HINT } from "../shared/ApprovalModeControl.tsx";
 import { ProviderModelPicker, useModelsForProvider, useProviders } from "../../components/ProviderModelPicker.tsx";
-import { TextField } from "./fields.tsx";
 
 /** The approval mode new chats start with, and the model auto mode asks. */
 export function ApprovalSection() {
@@ -67,17 +66,8 @@ export function ApprovalSection() {
             />
           </div>
         </div>
-        {settings && !settings.provider && (
-          <TextField
-            label="Ollama server"
-            value={settings.url}
-            placeholder="http://localhost:11434"
-            className="w-72 max-w-full"
-            onSave={(url) => url.trim() && save({ url: url.trim() })}
-          />
-        )}
         <p className="text-xs text-muted-foreground">
-          Pick an Ollama provider from Providers above, local or Ollama Cloud. A local server needs the model pulled (<code>ollama pull tev1</code>); Ollama Cloud runs <code>clef:cloud</code>. A chat model won't work. If the model can't be reached, a call asks.
+          Pick an Ollama provider from Providers above, local or Ollama Cloud. A local server needs the model pulled (<code>ollama pull tev1</code>); Ollama Cloud runs <code>clef:cloud</code>. A chat model won't work. With no provider chosen, or if the model can't be reached, every call asks.
         </p>
       </div>
     </FormSection>

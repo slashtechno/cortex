@@ -30,12 +30,11 @@ cdp_port = 9222
 default_mode = "strict"
 
 [review]
-# The decision model behind auto mode. Pick an Ollama provider in Settings (`provider`; Ollama Cloud runs clef:cloud), or run
-# a small model on a server of your own (version 0.35 or later) with the model pulled (`ollama pull tev1`). Without a provider the
-# server is CORTEX_REVIEW_URL when set (the host's Ollama under docker-compose), else http://localhost:11434; `url` overrides that.
+# The decision model behind auto mode. Pick an Ollama provider in Settings (`provider`; Ollama Cloud runs clef:cloud, a local
+# server needs the model pulled: `ollama pull tev1`, version 0.35 or later). `model` overrides the provider's default.
+# Without a provider every call asks.
 # provider = "ollama-cloud"
-# url = "http://localhost:11434"
-model = "tev1"
+# model = "clef:cloud"
 timeout_s = 20
 # A call longer than this is not reviewed and always asks. tev1 reads about 2k tokens; laya reads 512.
 max_chars = 6000

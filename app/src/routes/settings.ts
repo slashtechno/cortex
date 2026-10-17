@@ -29,7 +29,7 @@ const patchConfigSchema = z.object({
   identity: z.object({ name: z.string().optional(), timezone: z.string().optional() }).optional(),
 });
 
-const reviewSchema = z.object({ defaultMode: z.enum(["strict", "auto"]).optional(), provider: z.string().min(1).nullable().optional(), url: z.string().url().optional(), model: z.string().min(1).optional() });
+const reviewSchema = z.object({ defaultMode: z.enum(["strict", "auto"]).optional(), provider: z.string().min(1).nullable().optional(), model: z.string().min(1).optional() });
 
 export const settingsRoutes = new Hono()
   .get("/providers", async (c) => c.json({ providers: await listProviders() }))
@@ -110,7 +110,7 @@ export const settingsRoutes = new Hono()
     const body = c.req.valid("json");
     if (body.provider === null) {
       await deleteConfigOverrideKey("review", "provider");
-      if (!body.model) await deleteConfigOverrideKey("review", "model"); // the provider's decision model means nothing on the fallback server
+      await deleteConfigOverrideKey("review", "model");
     }
     let model = body.model;
     if (body.provider) {
@@ -123,9 +123,7 @@ export const settingsRoutes = new Hono()
     }
     await updateConfigOverride({
       ...(body.defaultMode ? { approval: { default_mode: body.defaultMode } } : {}),
-      ...(body.provider || body.url || model
-        ? { review: { ...(body.provider ? { provider: body.provider } : {}), ...(body.url ? { url: body.url } : {}), ...(model ? { model } : {}) } }
-        : {}),
+      ...(body.provider || model ? { review: { ...(body.provider ? { provider: body.provider } : {}), ...(model ? { model } : {}) } } : {}),
     });
     return c.json(await reviewSettings());
   })
@@ -135,6 +133,5 @@ export const settingsRoutes = new Hono()
 async function reviewSettings(): Promise<ReviewSettings> {
   const cfg = await reviewConfig();
   const config = await loadConfig();
-  const provider = config.review?.provider && config.providers?.[config.review.provider] ? config.review.provider : null;
-  return { defaultMode: config.approval?.default_mode ?? "strict", provider, url: cfg.url, model: cfg.model };
+  return { defaultMode: config.approval?.default_mode ?? "strict", provider: cfg ? (config.review?.provider ?? null) : null, model: cfg?.model ?? null };
 }

@@ -380,7 +380,7 @@ let config: Record<string, unknown> = {
 const providers = [
   { id: "ollama-cloud", label: "Ollama Cloud", base_url: "https://ollama.com/api", api_key_secret: "LLM_API_KEY", kind: "ollama-cloud" },
 ];
-let review = { defaultMode: "strict" as ApprovalMode, provider: null as string | null, url: "http://host.docker.internal:11434", model: "tev1" };
+let review = { defaultMode: "strict" as ApprovalMode, provider: null as string | null, model: null as string | null };
 
 // ---- plumbing ----------------------------------------------------------------------------------------------------
 
