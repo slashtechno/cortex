@@ -184,6 +184,10 @@ function viewOf(id: string, tick = 0): ChatView {
 
 const files = new Map<string, string>([
   ["chat/s-error/uploads/q3-report.pdf", "%PDF-1.4 (mock)"],
+  ["chat/s-done/notes.md", "# Findings\n\nThe fit is $$E = mc^2$$.\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n- one\n- two\n\n```ts\nconst x = 1;\n```"],
+  ["chat/s-done/dot.png", ""],
+  ["chat/s-done/config.json", JSON.stringify({ name: "demo", retries: 3, tags: ["a", "b"] }, null, 2)],
+  ["chat/s-done/logo.svg", '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" width="80"><circle cx="20" cy="20" r="16" fill="#6366f1"/></svg>'],
   ["chat/s-done/deploy.mmd", "flowchart LR\n  push --> build --> test --> deploy"],
   ["project/p-site/shared/README.md", "# Recipe site\n\nShared notes for every chat in this project."],
   ["project/p-site/shared/data/recipes.json", '[{"name":"Dal"}]'],
@@ -194,6 +198,8 @@ const files = new Map<string, string>([
   ["skills/deliver_email_to_self/run.ts", "// reads JSON on stdin\n"],
   ["skills/ics_calendar/SKILL.md", "---\nname: ics_calendar\ndescription: Upcoming events from an ICS feed\n---\n\n# ICS calendar\n"],
 ]);
+
+const PNG_1X1 = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
 
 function ownerOf(scope: string, id: string): string {
   if (scope === "skills") return scope;
@@ -373,7 +379,6 @@ let config: Record<string, unknown> = {
 };
 const providers = [
   { id: "ollama-cloud", label: "Ollama Cloud", base_url: "https://ollama.com/api", api_key_secret: "LLM_API_KEY", kind: "ollama-cloud" },
-  { id: "ollama-local", label: "Local Ollama", base_url: "http://host.docker.internal:11434/api", kind: "ollama-local" },
 ];
 let review = { defaultMode: "strict" as ApprovalMode, url: "http://host.docker.internal:11434", model: "tev1" };
 
@@ -602,6 +607,7 @@ for (const [prefix, kind] of [
   route("GET", `${prefix}/:id/files`, (c) => listFiles(owner(c), c.url.searchParams.get("path") ?? ""));
   route("GET", `${prefix}/:id/files/content`, (c) => {
     const content = files.get(`${owner(c)}/${c.url.searchParams.get("path")}`);
+    if (content !== undefined && /\.png$/.test(c.url.searchParams.get("path") ?? "")) return new Response(PNG_1X1, { headers: { "Content-Type": "image/png" } });
     return content === undefined ? err(404, "not found") : new Response(content, { headers: { "Content-Type": "text/plain; charset=utf-8" } });
   });
   route("PUT", `${prefix}/:id/files/content`, async (c) => {
@@ -769,6 +775,10 @@ route("PUT", "/providers/:id/model-profile", async (c) => {
   if (b.profile) modelProfiles[b.model] = b.profile;
   else delete modelProfiles[b.model];
   return { ok: true };
+});
+route("POST", "/providers/local-ollama", () => {
+  providers.push({ id: "ollama", label: "Ollama (local)", base_url: "http://host.docker.internal:11434/api", kind: "ollama-local", context_length: 32768 } as (typeof providers)[number]);
+  return { providers };
 });
 route("PUT", "/providers/:id", async (c) => {
   const b = await c.body();

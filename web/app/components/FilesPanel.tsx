@@ -6,25 +6,26 @@ import { api, buildUrl, errorMessage, extractError } from "../lib/api.ts";
 import { uploadFiles } from "../lib/upload.ts";
 import { Button } from "./ui/button.tsx";
 import { ConfirmDialog } from "./ConfirmDialog.tsx";
-import { EmptyState } from "./EmptyState.tsx";
+import { FilePreviewPane } from "./FilePreviewPane.tsx";
+import { PanelList } from "./PanelList.tsx";
+import { PanelRow } from "./PanelRow.tsx";
 import { SegmentedControl } from "./SegmentedControl.tsx";
 
 type Owner = { base: "sessions" | "projects"; id: string };
-
-const TEXT_EXT = /\.(txt|md|json|csv|log|py|ts|tsx|js|jsx|html|css|sh|yaml|yml|toml|xml)$/i;
-const IMAGE_EXT = /\.(png|jpe?g|gif|webp)$/i;
-const PREVIEW_LIMIT = 200_000;
-const PREVIEW_FETCH_MAX = 5_000_000;
 
 const filesUrl = (o: Owner, scope: FileScope, path: string, content = false, download = false) =>
   buildUrl([o.base, o.id, "files", ...(content ? ["content"] : [])], { query: { scope, path: path || undefined, download: download ? "1" : undefined } });
 
 /** One folder tree in the box: browse, preview, upload and delete. */
-export function FilesBrowser({ owner, scope, refreshKey, uploadFolder }: { owner: Owner; scope: FileScope; refreshKey?: unknown; uploadFolder?: string }) {
+export function FilesBrowser({ owner, scope, refreshKey, uploadFolder, onPreviewing }: { owner: Owner; scope: FileScope; refreshKey?: unknown; uploadFolder?: string; onPreviewing?: (previewing: boolean) => void }) {
   const [path, setPath] = useState("");
   const [entries, setEntries] = useState<FileEntry[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [preview, setPreview] = useState<{ entry: FileEntry; text?: string } | null>(null);
+  const [previewPath, setPreviewPath] = useState<string | null>(null);
+  // Looked up in the polled listing, so the preview follows the file as it changes.
+  const preview = entries?.find((e) => e.kind === "file" && e.path === previewPath) ?? null;
+  const previewing = preview !== null;
+  useEffect(() => onPreviewing?.(previewing), [previewing, onPreviewing]);
   const [removing, setRemoving] = useState<FileEntry | null>(null);
   const pickerRef = useRef<HTMLInputElement>(null);
 
@@ -39,33 +40,26 @@ export function FilesBrowser({ owner, scope, refreshKey, uploadFolder }: { owner
     }
   }, [owner.base, owner.id, scope, path]);
 
+  // The listing is cleared only when the folder changes, so a refresh never closes an open preview.
+  useEffect(() => setEntries(null), [load]);
   useEffect(() => {
-    setEntries(null);
     void load();
     const timer = setInterval(() => void load(), 5000);
     return () => clearInterval(timer);
   }, [load, refreshKey]);
   useEffect(() => {
     setPath("");
-    setPreview(null);
+    setPreviewPath(null);
   }, [owner.id, scope]);
 
-  async function open(entry: FileEntry) {
-    if (entry.kind === "directory") {
-      setPath(entry.path);
-      setPreview(null);
-      return;
-    }
-    if (IMAGE_EXT.test(entry.name)) return setPreview({ entry });
-    if (!TEXT_EXT.test(entry.name) || entry.size > PREVIEW_FETCH_MAX) return setPreview({ entry });
-    try {
-      const res = await fetch(filesUrl(owner, scope, entry.path, true), { credentials: "include" });
-      if (!res.ok) throw new Error(await extractError(res, "could not read the file"));
-      const text = await res.text();
-      setPreview({ entry, text: text.length > PREVIEW_LIMIT ? `${text.slice(0, PREVIEW_LIMIT)}\n[…]` : text });
-    } catch (err) {
-      toast.error(`Could not open ${entry.name}: ${errorMessage(err)}`);
-    }
+  function go(next: string) {
+    setPath(next);
+    setPreviewPath(null);
+  }
+
+  function open(entry: FileEntry) {
+    if (entry.kind === "directory") go(entry.path);
+    else setPreviewPath(entry.path);
   }
 
   async function upload(picked: File[]) {
@@ -82,7 +76,7 @@ export function FilesBrowser({ owner, scope, refreshKey, uploadFolder }: { owner
     const res = await api[owner.base][":id"].files.$delete({ param: { id: owner.id }, query: { scope, path: entry.path } });
     setRemoving(null);
     if (!res.ok) toast.error(await extractError(res, "Could not delete"));
-    if (preview?.entry.path === entry.path) setPreview(null);
+    if (previewPath === entry.path) setPreviewPath(null);
     await load();
   }
 
@@ -90,56 +84,49 @@ export function FilesBrowser({ owner, scope, refreshKey, uploadFolder }: { owner
 
   return (
     <div className="grid gap-2 p-3">
-      <div className="flex min-w-0 items-center gap-2">
-        {path && (
-          <Button variant="ghost" size="sm" aria-label="Up one folder" className="h-7 w-7 px-0" onClick={() => setPath(parent)}>
-            <ChevronLeft />
-          </Button>
-        )}
-        <span className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground">/{path}</span>
-        <input ref={pickerRef} type="file" multiple hidden onChange={(e) => { void upload(Array.from(e.target.files ?? [])); e.target.value = ""; }} />
-        <Button variant="outline" size="sm" onClick={() => pickerRef.current?.click()} className="gap-1.5">
-          <Upload className="size-3.5" /> Upload
-        </Button>
-      </div>
-      {error ? (
-        <p className="text-sm text-destructive">{error}</p>
-      ) : entries === null ? (
-        <p className="text-sm text-muted-foreground">Loading…</p>
-      ) : entries.length === 0 ? (
-        <EmptyState title="Nothing here yet">Files the agent writes and files you upload appear here.</EmptyState>
+      {preview ? (
+        <FilePreviewPane
+          entry={preview}
+          url={filesUrl(owner, scope, preview.path, true)}
+          downloadUrl={filesUrl(owner, scope, preview.path, true, true)}
+          onBack={() => setPreviewPath(null)}
+        />
       ) : (
-        <ul className="grid divide-y rounded-lg border">
-          {entries.map((e) => (
-            <li key={e.path} className="group flex min-w-0 items-center gap-2 px-2 py-1.5 text-sm">
-              <button type="button" onClick={() => void open(e)} className="focus-ring flex min-w-0 flex-1 items-center gap-2 rounded text-left hover:text-primary">
-                {e.kind === "directory" ? <Folder className="size-4 shrink-0 text-muted-foreground" /> : <FileIcon className="size-4 shrink-0 text-muted-foreground" />}
-                <span className="truncate">{e.name}</span>
-              </button>
-              {e.kind === "file" && <span className="hidden shrink-0 text-xs text-muted-foreground sm:inline">{formatBytes(e.size)}</span>}
-              {e.kind === "file" && (
-                <a href={filesUrl(owner, scope, e.path, true, true)} aria-label={`Download ${e.name}`} className="focus-ring rounded p-1 text-muted-foreground hover:text-foreground">
-                  <Download className="size-3.5" />
-                </a>
+        <>
+          <div className="flex min-w-0 items-center gap-2">
+            {path && (
+              <Button variant="ghost" size="sm" aria-label="Up one folder" className="h-7 w-7 px-0" onClick={() => go(parent)}>
+                <ChevronLeft />
+              </Button>
+            )}
+            <span className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground">/{path}</span>
+            <input ref={pickerRef} type="file" multiple hidden onChange={(e) => { void upload(Array.from(e.target.files ?? [])); e.target.value = ""; }} />
+            <Button variant="outline" size="sm" onClick={() => pickerRef.current?.click()} className="gap-1.5">
+              <Upload className="size-3.5" /> Upload
+            </Button>
+          </div>
+          <div className="rounded-lg border">
+            <PanelList
+              className="max-h-none overflow-visible"
+              items={entries}
+              error={error}
+              empty="Nothing here yet. Files the agent writes and files you upload appear here."
+              getKey={(e) => e.path}
+              renderItem={(e) => (
+                <PanelRow icon={e.kind === "directory" ? Folder : FileIcon} name={e.name} hint={e.kind === "file" ? formatBytes(e.size) : undefined} onOpen={() => open(e)}>
+                  {e.kind === "file" && (
+                    <a href={filesUrl(owner, scope, e.path, true, true)} aria-label={`Download ${e.name}`} className="focus-ring rounded p-1 text-muted-foreground hover:text-foreground">
+                      <Download className="size-3.5" />
+                    </a>
+                  )}
+                  <button type="button" aria-label={`Delete ${e.name}`} onClick={() => setRemoving(e)} className="focus-ring rounded p-1 text-muted-foreground hover:text-destructive">
+                    <Trash2 className="size-3.5" />
+                  </button>
+                </PanelRow>
               )}
-              <button type="button" aria-label={`Delete ${e.name}`} onClick={() => setRemoving(e)} className="focus-ring rounded p-1 text-muted-foreground hover:text-destructive">
-                <Trash2 className="size-3.5" />
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-      {preview && (
-        <div className="animate-appear grid gap-1.5">
-          <p className="truncate text-xs font-medium">{preview.entry.name}</p>
-          {IMAGE_EXT.test(preview.entry.name) ? (
-            <img src={filesUrl(owner, scope, preview.entry.path, true)} alt={preview.entry.name} className="max-h-72 rounded-lg border object-contain" />
-          ) : preview.text !== undefined ? (
-            <pre className="max-h-72 overflow-auto rounded-lg bg-stage p-3 font-mono text-xs whitespace-pre-wrap break-words text-stage-foreground">{preview.text}</pre>
-          ) : (
-            <p className="text-xs text-muted-foreground">This file type has no preview. Download it to open it.</p>
-          )}
-        </div>
+            />
+          </div>
+        </>
       )}
       <ConfirmDialog
         open={removing !== null}
@@ -159,12 +146,13 @@ type Tab = "chat" | "project";
 /** A chat's files, and its project's shared files when it is in a project. */
 export function FilesPanel({ sessionId, projectId, refreshKey }: { sessionId: string; projectId: string | null; refreshKey?: unknown }) {
   const [tab, setTab] = useState<Tab>("chat");
+  const [previewing, setPreviewing] = useState(false);
   useEffect(() => {
     if (!projectId) setTab("chat");
   }, [projectId]);
   return (
     <div>
-      {projectId && (
+      {projectId && !previewing && (
         <div className="px-3 pt-3">
           <SegmentedControl
             compact
@@ -179,7 +167,7 @@ export function FilesPanel({ sessionId, projectId, refreshKey }: { sessionId: st
           />
         </div>
       )}
-      <FilesBrowser owner={{ base: "sessions", id: sessionId }} scope={tab} refreshKey={refreshKey} uploadFolder={tab === "chat" ? "uploads" : undefined} />
+      <FilesBrowser owner={{ base: "sessions", id: sessionId }} scope={tab} refreshKey={refreshKey} uploadFolder={tab === "chat" ? "uploads" : undefined} onPreviewing={setPreviewing} />
     </div>
   );
 }

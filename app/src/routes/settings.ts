@@ -3,6 +3,8 @@ import { z } from "zod";
 import { listProviders } from "../models/registry.ts";
 import { listModels, getModelCapabilities, invalidateModelListCache } from "../models/discovery.ts";
 import { loadConfig, updateConfigOverride, deleteConfigOverrideKey } from "../config/load.ts";
+import { ollamaReachable } from "../models/ollama.ts";
+import { LOCAL_OLLAMA_ID, localOllamaPreset } from "../models/presets.ts";
 import { assignedProfile, resolveProfile, setModelProfile } from "../models/profiles.ts";
 import { buildSystemPrompt } from "../runtime/systemPrompt.ts";
 import { PROFILE_NAMES, PROVIDER_KINDS, type ReviewSettings } from "@cortex/shared";
@@ -16,6 +18,27 @@ const upsertProviderSchema = z.object({
   kind: z.enum(PROVIDER_KINDS).optional(),
   context_length: z.number().int().positive().optional(),
 });
+
+type ProviderBody = z.infer<typeof upsertProviderSchema>;
+
+async function saveProvider(id: string, body: ProviderBody) {
+  // Optional: a server that needs no key names none. Providers never share a secret.
+  const apiKeySecret = body.api_key_secret?.trim();
+  const modelProfiles = (await loadConfig()).providers?.[id]?.model_profiles;
+  await updateConfigOverride({
+    providers: {
+      [id]: {
+        base_url: body.base_url,
+        label: body.label,
+        ...(apiKeySecret ? { api_key_secret: apiKeySecret } : {}),
+        ...(body.context_length ? { context_length: body.context_length } : {}),
+        kind: body.kind ?? "openai-compatible",
+        // The form does not edit these; the table is replaced whole, so they are carried over.
+        ...(modelProfiles ? { model_profiles: modelProfiles } : {}),
+      },
+    },
+  });
+}
 
 const modelProfileSchema = z.object({ model: z.string().min(1), profile: z.enum(PROFILE_NAMES).nullable() });
 
@@ -67,23 +90,15 @@ export const settingsRoutes = new Hono()
     } catch {
       return c.json({ error: "base_url must be a valid URL" }, 400);
     }
-    // Optional: a server that needs no key names none. Providers never share a secret.
-    const apiKeySecret = body.api_key_secret?.trim();
-    const modelProfiles = (await loadConfig()).providers?.[id]?.model_profiles;
-    await updateConfigOverride({
-      providers: {
-        [id]: {
-          base_url: body.base_url,
-          label: body.label,
-          ...(apiKeySecret ? { api_key_secret: apiKeySecret } : {}),
-          ...(body.context_length ? { context_length: body.context_length } : {}),
-          kind: body.kind ?? "openai-compatible",
-          // The form does not edit these; the table is replaced whole, so they are carried over.
-          ...(modelProfiles ? { model_profiles: modelProfiles } : {}),
-        },
-      },
-    });
+    await saveProvider(id, body);
     invalidateModelListCache(id);
+    return c.json({ providers: await listProviders() });
+  })
+  // One-click local Ollama: the server's own default URL, saved only when an Ollama answers there.
+  .post("/providers/local-ollama", async (c) => {
+    const { serverUrl, entry } = localOllamaPreset();
+    if (!(await ollamaReachable(serverUrl))) return c.json({ error: `No Ollama answered at ${serverUrl}. Start it, then try again.` }, 502);
+    await saveProvider(LOCAL_OLLAMA_ID, entry);
     return c.json({ providers: await listProviders() });
   })
   // Only removes providers in data/config.toml; one defined only in the base config.toml 404s.

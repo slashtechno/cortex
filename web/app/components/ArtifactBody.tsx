@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { errorMessage } from "../../lib/api.ts";
-import type { Artifact } from "../../lib/artifacts.ts";
-import { cn } from "../../lib/cn.ts";
-import { Markdown } from "../Markdown.tsx";
-import { Skeleton } from "../ui/skeleton.tsx";
-import { ZoomPan } from "../ZoomPan.tsx";
+import { errorMessage } from "../lib/api.ts";
+import type { ArtifactContent } from "../lib/artifacts.ts";
+import { cn } from "../lib/cn.ts";
+import { Markdown } from "./Markdown.tsx";
+import { Skeleton } from "./ui/skeleton.tsx";
+import { ZoomPan } from "./ZoomPan.tsx";
 
 let mermaidSeq = 0;
 
@@ -87,8 +87,8 @@ function ArtifactImage({ src, title, zoomable, className }: { src: string; title
   return zoomable ? <ZoomPan>{img}</ZoomPan> : img;
 }
 
-/** The drawn artifact, without a frame around it. `fill` stretches it to its container and lets diagrams and images zoom and pan. */
-export function ArtifactBody({ artifact, fill }: { artifact: Artifact; fill?: boolean }) {
+/** The drawn artifact or file, without a frame around it. `fill` stretches it to its container and lets diagrams and images zoom and pan. */
+export function ArtifactBody({ artifact, fill }: { artifact: ArtifactContent; fill?: boolean }) {
   const { artifact: kind, content, title } = artifact;
   if (kind === "mermaid") return <MermaidDiagram source={content} title={title} zoomable={fill} />;
   if (kind === "image") return <ArtifactImage src={content} title={title} zoomable={fill} className={fill ? undefined : "p-3"} />;

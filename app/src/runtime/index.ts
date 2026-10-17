@@ -26,6 +26,7 @@ import { browserTools } from "./tools/browser.ts";
 import { connectionTools } from "./tools/connections.ts";
 import { scheduleTools } from "./tools/schedule.ts";
 import { searchChatsTool } from "./tools/searchChats.ts";
+import { defaultOllamaServerUrl } from "../models/ollama.ts";
 import { forSmallModelsOnDemand, type ToolSpec } from "./toolSpec.ts";
 
 function createBox(): Box {
@@ -35,7 +36,7 @@ function createBox(): Box {
 export async function reviewConfig(): Promise<ReviewConfig> {
   const r = (await loadConfig()).review ?? {};
   return {
-    url: r.url ?? process.env.CORTEX_REVIEW_URL ?? "http://localhost:11434",
+    url: r.url ?? defaultOllamaServerUrl(),
     model: r.model ?? "tev1",
     timeoutMs: (r.timeout_s ?? 20) * 1000,
     maxChars: r.max_chars ?? 6000,

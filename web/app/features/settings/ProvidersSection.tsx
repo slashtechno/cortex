@@ -8,6 +8,7 @@ import { Input } from "../../components/ui/input.tsx";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../../components/ui/select.tsx";
 import { SecretField } from "../../components/SecretField.tsx";
 import { RowAction } from "../../components/RowAction.tsx";
+import { LocalOllamaButton } from "./LocalOllamaButton.tsx";
 import { ModelProfiles } from "./ModelProfiles.tsx";
 
 interface ProviderEntry {
@@ -140,6 +141,12 @@ export function ProvidersSection() {
           </li>
         ))}
       </ul>
+
+      {!providers.some((p) => p.kind === "ollama-local") && (
+        <div className="mb-3">
+          <LocalOllamaButton onAdded={refresh} onError={setError} />
+        </div>
+      )}
 
       <div className="grid max-w-xl grid-cols-1 gap-2 sm:grid-cols-2">
         <Input placeholder="id, required (e.g. openrouter)" value={id} onChange={(e) => setId(e.target.value)} />

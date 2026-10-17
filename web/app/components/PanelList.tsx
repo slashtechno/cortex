@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { cn } from "../lib/cn.ts";
 import { ListSkeleton } from "./ListSkeleton.tsx";
 import { Notice } from "./Notice.tsx";
 
@@ -34,6 +35,7 @@ export function PanelList<T>({
   getKey,
   renderItem,
   footer,
+  className,
 }: {
   items: T[] | null;
   error?: string | null;
@@ -41,10 +43,11 @@ export function PanelList<T>({
   getKey: (item: T) => string;
   renderItem: (item: T) => ReactNode;
   footer?: ReactNode;
+  className?: string;
 }) {
   if (!items?.length) return <ListState items={items} error={error} empty={empty} />;
   return (
-    <div className="flex max-h-96 flex-col gap-1 overflow-y-auto p-2">
+    <div className={cn("flex max-h-96 flex-col gap-1 overflow-y-auto p-2", className)}>
       <Notice className="px-1">{error}</Notice>
       {items.map((item) => (
         <div key={getKey(item)}>{renderItem(item)}</div>

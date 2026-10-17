@@ -213,6 +213,7 @@ Scanned from `app/src/routes/*.ts` (importing the app would run migrations and s
 | GET | `/api/providers/:id/models` | yes | `app/src/routes/settings.ts` |
 | PUT | `/api/providers/:id/model-profile` | yes | `app/src/routes/settings.ts` |
 | PUT | `/api/providers/:id` | yes | `app/src/routes/settings.ts` |
+| POST | `/api/providers/local-ollama` | yes | `app/src/routes/settings.ts` |
 | DELETE | `/api/providers/:id` | yes | `app/src/routes/settings.ts` |
 | GET | `/api/config` | yes | `app/src/routes/settings.ts` |
 | PATCH | `/api/config` | yes | `app/src/routes/settings.ts` |

@@ -3,6 +3,9 @@ import type { ChatItem } from "@cortex/shared";
 
 export type Artifact = Extract<ChatItem, { kind: "artifact" }>;
 
+/** What `ArtifactBody` draws: a chat's artifact, or a file mapped onto the same kinds. */
+export type ArtifactContent = Pick<Artifact, "artifact" | "content" | "title">;
+
 const KINDS: Record<Artifact["artifact"], { label: string; icon: LucideIcon }> = {
   mermaid: { label: "Diagram", icon: Workflow },
   html: { label: "HTML preview", icon: Globe },

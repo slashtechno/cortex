@@ -3,7 +3,7 @@ import { ChevronLeft, ChevronRight, Maximize2 } from "lucide-react";
 import { artifactKind, artifactTitle, type Artifact } from "../../lib/artifacts.ts";
 import { cn } from "../../lib/cn.ts";
 import { Button } from "../ui/button.tsx";
-import { ArtifactBody } from "./ArtifactBody.tsx";
+import { ArtifactBody } from "../ArtifactBody.tsx";
 import { ArtifactMenu } from "./ArtifactMenu.tsx";
 import { ReplacedBadge } from "./ReplacedBadge.tsx";
 

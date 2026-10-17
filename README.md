@@ -12,7 +12,7 @@ docker compose up -d
 
 No `.env` is required: `CORTEX_VAULT_PASSWORD` and `EXEC_TOKEN` are generated on first boot and kept under `data/`. Copy `.env.example` to `.env` only to set either explicitly or to configure an optional setting such as `CORTEX_PUBLIC_URL`.
 
-Open http://localhost:8791 and log in with the generated password (`docker compose logs app 2>&1 | grep "generated one"`; change it in Settings). Then add your provider's API key under **Vault** with the key name the provider's Settings entry names (the default Ollama Cloud provider uses `LLM_API_KEY`). Any OpenAI-compatible endpoint works the same way, and local Ollama models are added as a provider in **Settings → Models**.
+Open http://localhost:8791 and log in with the generated password (`docker compose logs app 2>&1 | grep "generated one"`; change it in Settings). Then add your provider's API key under **Vault** with the key name the provider's Settings entry names (the default Ollama Cloud provider uses `LLM_API_KEY`). Any OpenAI-compatible endpoint works the same way, and local Ollama models are one click away: **Settings → Models → Add local Ollama**.
 
 For auto mode, pull the decision model on an Ollama server: `ollama pull tev1` (see [docs/operations.md](docs/operations.md#ollama-and-the-decision-model)). `docker compose --profile ollama up` also starts an Ollama container.
 

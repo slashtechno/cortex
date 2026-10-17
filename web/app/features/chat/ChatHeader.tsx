@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";
-import { Archive, ArchiveRestore, ChevronRight, Eye, FolderOpen, LayoutPanelTop, Menu, MoreHorizontal, SquareTerminal, Trash2, type LucideIcon } from "lucide-react";
+import { Archive, ArchiveRestore, ChevronRight, Eye, FolderOpen, PanelRight, LayoutPanelTop, Menu, MoreHorizontal, SquareTerminal, Trash2, type LucideIcon } from "lucide-react";
 import type { ChatView, Project, Session } from "@cortex/shared";
 import { archiveChat } from "../../lib/chatActions.ts";
 import { cn } from "../../lib/cn.ts";
@@ -16,6 +16,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "../../components/ui/dropdown-menu.tsx";
+import type { Dock } from "../../lib/usePanelDock.ts";
 import { DeleteChatDialog } from "./DeleteChatDialog.tsx";
 import { TitleEditor } from "./TitleEditor.tsx";
 
@@ -49,6 +50,8 @@ export function ChatHeader({
   artifactCount,
   onToggle,
   onOpenSidebar,
+  dock,
+  onDock,
 }: {
   session: Session | null;
   view: ChatView | null;
@@ -59,6 +62,8 @@ export function ChatHeader({
   artifactCount: number;
   onToggle: (panel: Panel) => void;
   onOpenSidebar: () => void;
+  dock: Dock;
+  onDock: (dock: Dock) => void;
 }) {
   const [deleting, setDeleting] = useState(false);
   const navigate = useNavigate();
@@ -115,6 +120,9 @@ export function ChatHeader({
                   <Eye className="size-3.5" /> Browser
                 </DropdownMenuCheckboxItem>
               )}
+              <DropdownMenuCheckboxItem className="max-xl:hidden" checked={dock === "side"} onCheckedChange={(on) => onDock(on ? "side" : "top")}>
+                <PanelRight className="size-3.5" /> Panels in sidebar
+              </DropdownMenuCheckboxItem>
               <DropdownMenuSeparator />
               <DropdownMenuItem onSelect={() => void archiveChat(session.id, !session.archived)}>
                 {session.archived ? <ArchiveRestore className="size-3.5" /> : <Archive className="size-3.5" />}

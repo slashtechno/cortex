@@ -10,6 +10,7 @@ const { authedFetch } = ctx;
 afterAll(async () => {
   // Scalar overrides would otherwise leak into every later file.
   await Promise.all([
+    deleteConfigOverrideKey("providers", "ollama"),
     deleteConfigOverrideKey("agent", "auto_compact"),
     deleteConfigOverrideKey("agent", "auto_continue"),
     deleteConfigOverrideKey("identity", "name"),
@@ -59,4 +60,27 @@ test("PATCH /config rejects an empty body", async () => {
     body: JSON.stringify({}),
   });
   expect(res.status).toBe(400);
+});
+
+test("POST /providers/local-ollama refuses when no Ollama answers, then adds the provider when one does", async () => {
+  const saved = process.env.CORTEX_REVIEW_URL;
+  try {
+    process.env.CORTEX_REVIEW_URL = "http://127.0.0.1:1";
+    const refused = await authedFetch("/api/providers/local-ollama", { method: "POST" });
+    expect(refused.status).toBe(502);
+    expect((await refused.json()).error).toContain("http://127.0.0.1:1");
+
+    const fake = Bun.serve({ port: 0, fetch: (req) => (new URL(req.url).pathname === "/api/tags" ? Response.json({ models: [] }) : new Response("no", { status: 404 })) });
+    try {
+      process.env.CORTEX_REVIEW_URL = `http://127.0.0.1:${fake.port}`;
+      const added = await (await authedFetch("/api/providers/local-ollama", { method: "POST" })).json();
+      const entry = added.providers.find((p: { id: string }) => p.id === "ollama");
+      expect(entry).toMatchObject({ kind: "ollama-local", base_url: `http://127.0.0.1:${fake.port}/api`, context_length: 32768 });
+    } finally {
+      fake.stop(true);
+    }
+  } finally {
+    if (saved === undefined) delete process.env.CORTEX_REVIEW_URL;
+    else process.env.CORTEX_REVIEW_URL = saved;
+  }
 });
