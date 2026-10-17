@@ -39,6 +39,11 @@ export async function buildSystemPrompt(sessionId: string, box: Box): Promise<st
     );
   }
 
+  parts.push(
+    "Replies are shown as markdown: use headings, lists, tables and code blocks where they help. " +
+      "Write math between $$ and $$, inline or on its own lines; a single $ is plain text, so write dollar amounts as usual."
+  );
+
   parts.push(`Skills are folders in ${skillsDir()}, each with a SKILL.md: read the ones that match your task, and write a new one when you work out something repeatable.`);
 
   // Listed as data: a note saved from a web page or an email must not read as an instruction.

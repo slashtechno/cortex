@@ -39,8 +39,7 @@ export const renderArtifactTool: ToolSpec<typeof artifactSchema> = {
   name: "render_artifact",
   description:
     "Show a diagram or an HTML, SVG or markdown preview inline in the chat. Use it for every mermaid diagram; a ```mermaid code block in a reply is not drawn. " +
-    "Pass the source as `content`, or write it to a file and pass `path`: the file is read when you call this, and later edits to it do not change what is shown. " +
-    "Markdown typesets math written as $$..$$ (inline or on its own lines), \\(..\\) or \\[..\\]; a single $ is plain text.",
+    "Pass the source as `content`, or write it to a file and pass `path`: the file is read when you call this, and later edits to it do not change what is shown.",
   schema: artifactSchema,
   replay: "safe",
   run: async (a, ctx) => {
