@@ -12,8 +12,8 @@ export interface ResolvedProfile {
   source: ProfileSource;
 }
 
-// A pulled model's size does not change, so a successful reading is kept; failures are retried.
-const sizeCache = new Map<string, number>();
+// A pulled model's size does not change, so a successful reading is kept, also one that gives no size; failures are retried.
+const sizeCache = new Map<string, number | null>();
 
 export function forgetProfileSizes(providerId: string): void {
   for (const key of sizeCache.keys()) if (key.startsWith(`${providerId}\n`)) sizeCache.delete(key);
@@ -25,9 +25,10 @@ async function parameterBillions(providerId: string, modelId: string): Promise<n
   if (cached !== undefined) return cached;
   const cfg = (await loadConfig()).providers?.[providerId];
   if (!cfg || !isOllamaKind(providerKind(providerId, cfg))) return null;
-  const size = (await ollamaModelFacts(cfg.base_url, modelId, await resolveApiKey(cfg.api_key_secret)))?.parameterBillions ?? null;
-  if (size !== null) sizeCache.set(key, size);
-  return size;
+  const facts = await ollamaModelFacts(cfg.base_url, modelId, await resolveApiKey(cfg.api_key_secret));
+  if (!facts) return null;
+  sizeCache.set(key, facts.parameterBillions);
+  return facts.parameterBillions;
 }
 
 const resolved = (name: ProfileName, source: ProfileSource): ResolvedProfile => ({ name, profile: MODEL_PROFILES[name], source });

@@ -3,6 +3,7 @@ import { afterEach, expect, it, setDefaultTimeout } from "bun:test";
 import { z } from "zod";
 import { getCurrentTools } from "@earendil-works/pi-ai";
 import { fauxAssistantMessage, fauxToolCall, makeRig, MODEL, until, type Rig } from "./helpers.ts";
+import type { ProfileName } from "@cortex/shared";
 import type { ToolSpec } from "../../src/runtime/toolSpec.ts";
 
 let rig: Rig | undefined;
@@ -14,14 +15,14 @@ setDefaultTimeout(30000);
 
 const tool = (name: string, extra: Partial<ToolSpec> = {}): ToolSpec => ({ name, description: `${name} forecast`, schema: z.object({}), run: async () => ({ text: "ok" }), ...extra });
 
-async function offeredPerRequest(tools: ToolSpec[], first: ReturnType<typeof fauxAssistantMessage>): Promise<string[][]> {
+async function offeredPerRequest(tools: ToolSpec[], first: ReturnType<typeof fauxAssistantMessage>, profile?: ProfileName | "unreadable"): Promise<string[][]> {
   const seen: string[][] = [];
   // The same replay Cortex's Ollama adapter uses to build each request's tool list.
   const peek = (reply: ReturnType<typeof fauxAssistantMessage>) => (ctx: { messages: never[] }) => {
     seen.push(getCurrentTools(ctx.messages).map((t) => t.name));
     return reply;
   };
-  rig = await makeRig([peek(first) as never, peek(fauxAssistantMessage("done")) as never], { tools });
+  rig = await makeRig([peek(first) as never, peek(fauxAssistantMessage("done")) as never], { tools, profile });
   const id = await rig.runtime.create({ sessionId: "d1", model: MODEL });
   await rig.runtime.submit(id, { text: "weather?", requestId: crypto.randomUUID(), whenBusy: "queue" });
   await until(() => rig!.runtime.view(id), (v) => v.status !== "RUNNING" && v.items.some((i) => i.kind === "assistant"), 15000, "settled");
@@ -53,4 +54,33 @@ it("names where deferred tools come from in tool_search, so the model knows what
   await rig.runtime.submit(id, { text: "hi", requestId: crypto.randomUUID(), whenBusy: "queue" });
   await until(() => rig!.runtime.view(id), (v) => v.status !== "RUNNING" && v.items.some((i) => i.kind === "assistant"), 15000, "settled");
   expect(description).toContain("come from: gh (GitHub).");
+});
+
+const onDemandForSmall = tool("mcp__big__lookup", { deferred: true, deferForSmall: true, group: "big" });
+
+it("offers a tool that only small models need deferred up front to other models, without tool_search", async () => {
+  const seen = await offeredPerRequest([onDemandForSmall], fauxAssistantMessage("hi"), "default");
+  expect(seen[0]).toContain("mcp__big__lookup");
+  expect(seen[0]).not.toContain("tool_search");
+});
+
+it("still runs when the model's profile cannot be read, with the tool left on demand", async () => {
+  const seen = await offeredPerRequest([onDemandForSmall], fauxAssistantMessage("hi"), "unreadable");
+  expect(seen[0]).toContain("tool_search");
+  expect(seen[0]).not.toContain("mcp__big__lookup");
+});
+
+it("defers that tool for a small model, which finds it with tool_search", async () => {
+  const search = fauxAssistantMessage(fauxToolCall("tool_search", { query: "lookup" }), { stopReason: "toolUse" });
+  const seen = await offeredPerRequest([onDemandForSmall], search, "small");
+  expect(seen[0]).toContain("tool_search");
+  expect(seen[0]).not.toContain("mcp__big__lookup");
+  expect(seen[1]).toContain("mcp__big__lookup");
+});
+
+it("keeps tool_search for a service the user set to always defer, and still offers the size-deferred tool up front", async () => {
+  const seen = await offeredPerRequest([onDemandForSmall, tool("mcp__always__x", { deferred: true })], fauxAssistantMessage("hi"), "default");
+  expect(seen[0]).toContain("tool_search");
+  expect(seen[0]).toContain("mcp__big__lookup");
+  expect(seen[0]).not.toContain("mcp__always__x");
 });

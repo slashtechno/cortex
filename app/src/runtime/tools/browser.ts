@@ -32,7 +32,7 @@ export const browserTools: ToolSpec[] = [
     summary: (a) => `Open ${a.url} in your browser`,
     run: async (a, ctx) => {
       await agentBrowser.openUrl(ctx.sessionId, mode(ctx.sessionId), a.url);
-      return { text: `Opened ${a.url}` };
+      return { text: `Opened ${a.url}. Call browser_read to see the page.` };
     },
   }),
   tool({

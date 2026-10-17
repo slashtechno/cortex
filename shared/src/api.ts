@@ -63,7 +63,7 @@ export interface SkillInfo {
 
 export type ConnectionPolicy = "allow" | "ask" | "deny";
 
-/** A service with more tools than this has them loaded on demand, unless its own setting says otherwise. */
+/** A service with more tools than this has them found with tool_search by small models, unless its own setting says otherwise. */
 export const DEFER_TOOLS_ABOVE = 10;
 
 interface SendMessageBody {

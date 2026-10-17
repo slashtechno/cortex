@@ -41,6 +41,8 @@ export interface ToolSpec<S extends z.ZodTypeAny = z.ZodTypeAny> {
   parameters?: Record<string, unknown>;
   // Not offered to the model until it finds the tool with tool_search.
   deferred?: true;
+  // With `deferred`: offered up front to models whose profile does not defer tools, found with tool_search by the rest.
+  deferForSmall?: true;
   // What a deferred tool belongs to, named in tool_search so the model knows there is something to search for.
   group?: string;
   // "safe": a call interrupted by a restart may run again. Default: the model is told it was interrupted.
@@ -51,3 +53,7 @@ export interface ToolSpec<S extends z.ZodTypeAny = z.ZodTypeAny> {
   gate?(args: z.infer<S>, call: { sessionId: string }): Gate | null | Promise<Gate | null>;
   run(args: z.infer<S>, ctx: ToolContext): Promise<ToolResult>;
 }
+
+/** Tools a small model finds with tool_search instead of being offered, so its prompt stays short. */
+export const forSmallModelsOnDemand = (group: string, tools: ToolSpec[]): ToolSpec[] =>
+  tools.map((t) => ({ ...t, deferred: true as const, deferForSmall: true as const, group }));

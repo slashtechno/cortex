@@ -32,20 +32,23 @@ export function serviceNameConflict(id: string, others: string[]): string | null
   return null;
 }
 
-/** Whether a service's tools are found with tool_search: its own setting, else when it has many. */
-export const isDeferred = (server: Pick<McpServerEntry, "deferTools">, toolCount: number) => server.deferTools ?? toolCount > DEFER_TOOLS_ABOVE;
+/** How a service's tools are offered: its own setting ("always" found with tool_search, or all up front), else only to small models when it has many. */
+export function deferral(server: Pick<McpServerEntry, "deferTools">, toolCount: number): "always" | "small" | false {
+  if (server.deferTools !== undefined) return server.deferTools ? "always" : false;
+  return toolCount > DEFER_TOOLS_ABOVE ? "small" : false;
+}
 
 // The model's arguments go to the service as given; the service's own schema, shown to the model, describes them.
 const passThrough = z.record(z.string(), z.unknown());
 
-function toolSpec(server: McpServerEntry, tool: McpToolInfo, deferred: boolean): ToolSpec<typeof passThrough> {
+function toolSpec(server: McpServerEntry, tool: McpToolInfo, deferred: ReturnType<typeof deferral>): ToolSpec<typeof passThrough> {
   const serverId = server.id;
   return {
     name: connectionToolName(serverId, tool.name),
     description: tool.description || tool.name,
     schema: passThrough,
     parameters: (tool.inputSchema as Record<string, unknown> | undefined) ?? { type: "object" },
-    ...(deferred ? { deferred: true as const, group: serviceLabel(server) } : {}),
+    ...(deferred ? { deferred: true as const, group: serviceLabel(server), ...(deferred === "small" ? { deferForSmall: true as const } : {}) } : {}),
     async gate(a) {
       const current = await getMcpServer(serverId);
       const policy = current ? resolvePolicy(current, tool) : "deny";
@@ -72,7 +75,7 @@ export async function connectionTools(): Promise<ToolSpec[]> {
     if (error) continue; // Connections shows why
     // Only a successful listing says a tool is gone from the service.
     await pruneOrphanedToolOverrides(server.id, tools.map((t) => t.name));
-    const deferred = isDeferred(server, tools.length);
+    const deferred = deferral(server, tools.length);
     for (const tool of [...tools].sort((a, b) => a.name.localeCompare(b.name))) {
       if (resolvePolicy(server, tool) === "deny") continue;
       const spec = toolSpec(server, tool, deferred);

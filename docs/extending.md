@@ -44,7 +44,7 @@ Memory is rows in the `memory` table, written by the `remember` and `forget` too
 
 ## Connections
 
-A connection is an MCP server (Connections page): URL, header secrets or OAuth, and a policy per tool. The agent sees each tool of an enabled connection as its own tool named `mcp__<service>__<tool>`. A service with more than 10 tools, or one set to On under "Search for its tools", has them loaded on demand through `tool_search`; Off offers them all up front. Two connections whose names are the same after cleanup (`A-b`, `a_b`) are refused. Policy per tool is `allow`, `ask` or `deny`; unset, a tool the server declares read-only is `allow` and anything else is `ask`. Tokens stay in `app`.
+A connection is an MCP server (Connections page): URL, header secrets or OAuth, and a policy per tool. The agent sees each tool of an enabled connection as its own tool named `mcp__<service>__<tool>`. A service set to On under "Search for its tools" has them loaded on demand through `tool_search` for every model; Off offers them all up front. Default: small models search when the service has more than 10 tools, other models are offered all of them. Two connections whose names are the same after cleanup (`A-b`, `a_b`) are refused. Policy per tool is `allow`, `ask` or `deny`; unset, a tool the server declares read-only is `allow` and anything else is `ask`. Tokens stay in `app`.
 
 ## Model profiles
 

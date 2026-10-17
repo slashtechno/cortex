@@ -45,7 +45,7 @@ export interface McpServerConfig {
   enabled?: boolean;
   /** Policy for tools with no entry of their own. Absent: a tool that declares itself read-only is allow, anything else ask. */
   defaultPolicy?: ConnectionPolicy;
-  /** Load the service's tools on demand (true) or offer them all up front (false). Absent: on demand above DEFER_TOOLS_ABOVE tools. */
+  /** Load the service's tools on demand for every model (true) or offer them all up front (false). Absent: on demand for small models above DEFER_TOOLS_ABOVE tools. */
   deferTools?: boolean;
   /** Keyed by the server's tool name. */
   tools?: Record<string, McpToolOverride>;

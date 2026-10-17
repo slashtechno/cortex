@@ -4,7 +4,7 @@ import { Type, validateToolArguments } from "@earendil-works/pi-ai";
 import * as clientModule from "../../src/mcp/client.ts";
 import * as urlSafety from "../../src/mcp/urlSafety.ts";
 import { forgetServerListing, getMcpServer, listMcpServers, removeMcpServer, upsertMcpServer } from "../../src/mcp/registry.ts";
-import { connectionToolName, connectionTools, isDeferred, serviceNameConflict, serviceToolName } from "../../src/runtime/tools/connections.ts";
+import { connectionToolName, connectionTools, deferral, serviceNameConflict, serviceToolName } from "../../src/runtime/tools/connections.ts";
 import type { ToolContext } from "../../src/runtime/toolSpec.ts";
 
 const ID = "svc_tools_test";
@@ -111,11 +111,11 @@ test("a tool the service stopped listing loses its setting", async () => {
   await save();
 });
 
-test("tools are deferred by the service's setting, else when it has many", () => {
-  expect(isDeferred({}, 10)).toBe(false);
-  expect(isDeferred({}, 11)).toBe(true);
-  expect(isDeferred({ deferTools: true }, 2)).toBe(true);
-  expect(isDeferred({ deferTools: false }, 40)).toBe(false);
+test("a service's setting decides how its tools are offered, else only small models get them on demand when it has many", () => {
+  expect(deferral({}, 10)).toBe(false);
+  expect(deferral({}, 11)).toBe("small");
+  expect(deferral({ deferTools: true }, 2)).toBe("always");
+  expect(deferral({ deferTools: false }, 40)).toBe(false);
 });
 
 test("a service's deferral setting survives edits that do not mention it, and null clears it", async () => {

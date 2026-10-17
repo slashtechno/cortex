@@ -26,7 +26,7 @@ import { browserTools } from "./tools/browser.ts";
 import { connectionTools } from "./tools/connections.ts";
 import { scheduleTools } from "./tools/schedule.ts";
 import { searchChatsTool } from "./tools/searchChats.ts";
-import type { ToolSpec } from "./toolSpec.ts";
+import { forSmallModelsOnDemand, type ToolSpec } from "./toolSpec.ts";
 
 function createBox(): Box {
   return new HttpBox({ url: boxUrl(), token: () => process.env.EXEC_TOKEN ?? "" });
@@ -48,10 +48,7 @@ const staticTools = async (): Promise<ToolSpec[]> => {
   return [
     renderArtifactTool,
     renderImageTool,
-    deleteArtifactTool,
-    listArtifactsTool,
-    ...scheduleTools,
-    ...appTools,
+    ...forSmallModelsOnDemand("Cortex extras (scheduled tasks, apps, managing artifacts)", [deleteArtifactTool, listArtifactsTool, ...scheduleTools, ...appTools]),
     ...memoryTools,
     ...browserTools,
     ...(cfg.sessions?.cross_session === false ? [] : [searchChatsTool]),

@@ -12,7 +12,7 @@ export interface McpServerEntry {
   enabled: boolean;
   /** For tools with no policy of their own. Absent: a tool that declares itself read-only is Allow, any other is Ask. */
   defaultPolicy?: Policy;
-  /** Load its tools on demand (true) or all up front (false); absent: decided by how many it has. */
+  /** Load its tools on demand for every model (true) or all up front (false); absent: on demand for small models when it has many. */
   deferTools?: boolean;
   /** Ships with Cortex: can be turned off but not removed. */
   builtin: boolean;

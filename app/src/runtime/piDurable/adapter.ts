@@ -12,7 +12,7 @@ import {
   type ConversationId as PiConversationId,
   type ConversationView,
 } from "@earendil-works/pi-durable";
-import { createToolSearchTool } from "@earendil-works/pi-durable/tool-search";
+import { createToolSearchTool, TOOL_SEARCH_TOOL_NAME } from "@earendil-works/pi-durable/tool-search";
 import { createEditTool, createReadTool, createWriteTool } from "@earendil-works/pi-durable/tools";
 import { APPROVED_FOLLOW_UP, DECLINED_FOLLOW_UP, tagSource, type ChatView, type SessionStatus } from "@cortex/shared";
 import { ConversationBusy, type AgentRuntime, type ConversationId, type ModelRef, type RuntimeDeps, type SubmitInput } from "../port.ts";
@@ -73,8 +73,10 @@ export async function createPiDurableRuntime(deps: RuntimeDeps, opts: PiDurableO
 
   // Connected services come and go, so the cortex extension is rebuilt whenever the tool list differs from what is installed.
   let installed = "";
+  let offered: ToolSpec[] = [];
   async function installCortexTools(): Promise<void> {
     const specs = [bashTool, setTitleTool(deps.host), reportBlockedTool(deps.host), ...(await deps.tools())];
+    offered = specs;
     const signature = JSON.stringify(specs.map((s) => [s.name, s.description, s.parameters, s.deferred, s.group]));
     if (signature === installed) return;
     registry.install(
@@ -96,6 +98,19 @@ export async function createPiDurableRuntime(deps: RuntimeDeps, opts: PiDurableO
     installed = signature;
   }
   await installCortexTools();
+
+  // Tools marked deferForSmall are registered deferred; a chat whose model does not need them deferred is given them up front, and tool_search only while something else is deferred.
+  async function offerTools(conversation: Conversation): Promise<void> {
+    const sessionId = (await harness.snapshot(ChatDoc, conversation.id, ctx))?.sessionId;
+    const profile = sessionId ? await deps.host.profile(sessionId).catch((e) => console.error("[runtime] no model profile, tools stay on demand", sessionId, e)) : undefined;
+    if (!profile || profile.deferTools) return; // a lookup that fails must not stop the run
+    const agent = await conversation.agent(ctx);
+    const upfront = new Set(offered.filter((s) => s.deferForSmall).map((s) => s.name));
+    const add = [...agent.tools, ...agent.deferred].filter((t) => t.deferred === true && (upfront.has(t.name) || agent.tools.includes(t)));
+    const search = offered.some((s) => s.deferred && !s.deferForSmall);
+    const remove = search ? [] : agent.tools.filter((t) => t.name === TOOL_SEARCH_TOOL_NAME);
+    await conversation.configure({ modelTools: { add, remove } }, ctx);
+  }
 
   const harness = await Harness.open(
     storage,
@@ -281,6 +296,7 @@ export async function createPiDurableRuntime(deps: RuntimeDeps, opts: PiDurableO
       await installCortexTools();
       const conversation = await conversationOf(id);
       await ensureConversationModel(conversation);
+      await offerTools(conversation);
       const content = input.images?.length
         ? [{ type: "text" as const, text: input.text }, ...input.images.map((i) => ({ type: "image" as const, data: i.data, mimeType: i.mimeType }))]
         : input.text;
