@@ -45,7 +45,7 @@ test("each usable tool is named after its service, shows the service's own schem
   const specs = await mine();
   expect(specs.map((s) => s.name)).toEqual([`mcp__${ID}__search`]);
   expect(specs[0]!.parameters).toEqual(listed[0]!.inputSchema);
-  expect(specs[0]!.deferred).toBeUndefined();
+  expect(specs[0]!.defer).toBeUndefined();
 });
 
 test("a call reaches the service with its args and the result is cut to the profile's limit", async () => {
@@ -97,7 +97,7 @@ test("a service that fails is not asked again right away", async () => {
 test("tools of a deferred service name the service for tool_search", async () => {
   await save({ deferTools: true });
   const spec = await search();
-  expect(spec.deferred).toBe(true);
+  expect(spec.defer).toBe("always");
   expect(spec.group).toBe(`${ID}`);
   await save();
 });

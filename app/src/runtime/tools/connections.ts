@@ -48,7 +48,7 @@ function toolSpec(server: McpServerEntry, tool: McpToolInfo, deferred: ReturnTyp
     description: tool.description || tool.name,
     schema: passThrough,
     parameters: (tool.inputSchema as Record<string, unknown> | undefined) ?? { type: "object" },
-    ...(deferred ? { deferred: true as const, group: serviceLabel(server), ...(deferred === "small" ? { deferForSmall: true as const } : {}) } : {}),
+    ...(deferred ? { defer: deferred, group: serviceLabel(server) } : {}),
     async gate(a) {
       const current = await getMcpServer(serverId);
       const policy = current ? resolvePolicy(current, tool) : "deny";

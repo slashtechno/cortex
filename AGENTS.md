@@ -32,7 +32,7 @@ How to build, for every change. Mechanical rules live in [conventions](docs/conv
 
 ## Patterns
 
-**Adding a built-in tool**: a `ToolSpec` (`app/src/runtime/toolSpec.ts`: `name`, `description`, `schema`, `gate`, `run`) registered in `builtinTools()` in `app/src/runtime/index.ts`. Declare `replay: "safe"` only if a rerun after a crash is harmless. `gate` returns what the approval policy should see, or null.
+**Adding a built-in tool**: a `ToolSpec` (`app/src/runtime/toolSpec.ts`: `name`, `description`, `schema`, `gate`, `run`) registered in `builtinTools()` in `app/src/runtime/index.ts`. Declare `replay: "safe"` only if a rerun after a crash is harmless. `gate` returns what the approval policy should see, or null. Wrap a rarely used tool in `forSmallModelsOnDemand` so small models find it with `tool_search`, and update `app/test/runtime/toolOffering.test.ts`.
 
 **Per-chat model and mode**: `PATCH /api/sessions/:id/settings`. The mode may change at any time; the model only while the chat is not running.
 

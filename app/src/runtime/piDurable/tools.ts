@@ -82,7 +82,7 @@ export function toPiTool(spec: ToolSpec, deps: RuntimeDeps, viewOf: (conversatio
     description: spec.description,
     parameters: jsonSchemaOf(spec),
     replay: spec.replay ?? "unsafe",
-    ...(spec.deferred ? { deferred: true as const } : {}),
+    ...(spec.defer ? { deferred: true as const } : {}), // registered deferred for every profile; offerTools preloads it where it is not
     ...(spec.keep ? { outputLimits: { retain: spec.keep } } : {}),
     execute: async (args, api, context) => {
       const sessionId = (await api.snapshot(ChatDoc, api.conversationId, context))?.sessionId;

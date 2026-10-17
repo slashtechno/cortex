@@ -43,7 +43,7 @@ export async function reviewConfig(): Promise<ReviewConfig> {
   };
 }
 
-const staticTools = async (): Promise<ToolSpec[]> => {
+export const staticTools = async (): Promise<ToolSpec[]> => {
   const cfg = await loadConfig();
   return [
     renderArtifactTool,

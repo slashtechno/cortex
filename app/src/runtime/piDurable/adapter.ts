@@ -23,7 +23,7 @@ import { openBunSqliteStorage, type RunStore } from "./bunSqlite.ts";
 import { ApprovalsDoc, ChatDoc } from "./state.ts";
 import { REWIND, planRewind, type RewindData } from "./rewind.ts";
 import { toPiTool } from "./tools.ts";
-import type { ToolSpec } from "../toolSpec.ts";
+import { deferredFor, type ToolSpec } from "../toolSpec.ts";
 import { APPROVAL_DECISION, ARTIFACT_HIDE, ARTIFACT_RENAME, NOTE, deriveView, type ApprovalDecisionData, type ArtifactHideData, type ArtifactRenameData, type NoteData } from "./view.ts";
 
 const ctx = BACKGROUND_CONTEXT;
@@ -60,7 +60,7 @@ interface Tracker {
 // Pi's tool_search says only that some tools are not offered; this names where they come from, so the model knows what to search for.
 function toolSearchTool(specs: ToolSpec[]) {
   const tool = createToolSearchTool();
-  const groups = [...new Set(specs.filter((s) => s.deferred && s.group).map((s) => s.group))].sort();
+  const groups = [...new Set(specs.filter((s) => s.defer && s.group).map((s) => s.group))].sort();
   return groups.length ? { ...tool, description: `${tool.description}\n\nTools not offered upfront come from: ${groups.join("; ")}.` } : tool;
 }
 
@@ -77,12 +77,12 @@ export async function createPiDurableRuntime(deps: RuntimeDeps, opts: PiDurableO
   async function installCortexTools(): Promise<void> {
     const specs = [bashTool, setTitleTool(deps.host), reportBlockedTool(deps.host), ...(await deps.tools())];
     offered = specs;
-    const signature = JSON.stringify(specs.map((s) => [s.name, s.description, s.parameters, s.deferred, s.group]));
+    const signature = JSON.stringify(specs.map((s) => [s.name, s.description, s.parameters, s.defer, s.group]));
     if (signature === installed) return;
     registry.install(
       defineExtension({
         name: "cortex",
-        tools: [...specs.map((s) => toPiTool(s, deps, (id) => runtime.view(String(id)))), ...(specs.some((s) => s.deferred) ? [toolSearchTool(specs)] : [])],
+        tools: [...specs.map((s) => toPiTool(s, deps, (id) => runtime.view(String(id)))), ...(specs.some((s) => s.defer) ? [toolSearchTool(specs)] : [])],
         sections: [
           section(
             "cortex",
@@ -99,16 +99,15 @@ export async function createPiDurableRuntime(deps: RuntimeDeps, opts: PiDurableO
   }
   await installCortexTools();
 
-  // Tools marked deferForSmall are registered deferred; a chat whose model does not need them deferred is given them up front, and tool_search only while something else is deferred.
+  // Every deferred tool is registered deferred; a chat whose profile does not defer some of them is given those up front, and tool_search only while something is still deferred for it.
   async function offerTools(conversation: Conversation): Promise<void> {
     const sessionId = (await harness.snapshot(ChatDoc, conversation.id, ctx))?.sessionId;
     const profile = sessionId ? await deps.host.profile(sessionId).catch((e) => console.error("[runtime] no model profile, tools stay on demand", sessionId, e)) : undefined;
     if (!profile || profile.deferTools) return; // a lookup that fails must not stop the run
+    const upfront = new Set(offered.filter((s) => s.defer && !deferredFor(s, profile)).map((s) => s.name));
     const agent = await conversation.agent(ctx);
-    const upfront = new Set(offered.filter((s) => s.deferForSmall).map((s) => s.name));
     const add = [...agent.tools, ...agent.deferred].filter((t) => t.deferred === true && (upfront.has(t.name) || agent.tools.includes(t)));
-    const search = offered.some((s) => s.deferred && !s.deferForSmall);
-    const remove = search ? [] : agent.tools.filter((t) => t.name === TOOL_SEARCH_TOOL_NAME);
+    const remove = offered.some((s) => deferredFor(s, profile)) ? [] : agent.tools.filter((t) => t.name === TOOL_SEARCH_TOOL_NAME);
     await conversation.configure({ modelTools: { add, remove } }, ctx);
   }
 
@@ -385,11 +384,7 @@ export async function createPiDurableRuntime(deps: RuntimeDeps, opts: PiDurableO
 
     async footprint(id) {
       const sessionId = (await harness.snapshot(ChatDoc, Number(id) as PiConversationId, ctx))?.sessionId;
-      const tools = registry
-        .snapshot()
-        .tools()
-        .map((t) => t.tool)
-        .filter((t) => !t.deferred);
+      const tools = (await (await conversationOf(id)).agent(ctx)).tools; // what the model is sent, so a deferred tool counts only once loaded or preloaded
       return {
         system: sessionId ? estimateTokens(await deps.systemPrompt(sessionId)) : 0,
         tools: estimateTokens(JSON.stringify(tools.map(({ name, description, parameters }) => ({ name, description, parameters })))),
