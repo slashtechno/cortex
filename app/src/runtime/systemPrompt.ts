@@ -41,7 +41,7 @@ export async function buildSystemPrompt(sessionId: string, box: Box): Promise<st
 
   parts.push(
     "Replies are shown as markdown: use headings, lists, tables and code blocks where they help. " +
-      "Write math between $$ and $$, inline or on its own lines; a single $ is plain text, so write dollar amounts as usual."
+      "Write math between $ and $ inline, or between $$ and $$ on its own lines. Escape a literal dollar sign only when two could pair up, as in \\$HOME/\\$USER."
   );
 
   parts.push(`Skills are folders in ${skillsDir()}, each with a SKILL.md: read the ones that match your task, and write a new one when you work out something repeatable.`);

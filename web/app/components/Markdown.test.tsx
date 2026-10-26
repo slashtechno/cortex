@@ -17,6 +17,13 @@ describe("Markdown math", () => {
     expect(mathCount(h)).toBe(0);
     expect(h).toContain("$20 or $30");
   });
+  test("a single-dollar span typesets when it looks like math, prices stay text", () => {
+    expect(mathCount(html("So $Q = 2.3\\times10^{5}\\ \\text{J}$ and $L_v (\\text{O}_2) = 2.1$."))).toBe(2);
+    expect(mathCount(html("From $5 to $10, or $5-$10."))).toBe(0);
+    expect(mathCount(html("| a |\n|---|\n| $m c \\Delta T$ |"))).toBe(1);
+    expect(mathCount(html("`$x$` and\n\n```\n$y$\n```"))).toBe(0);
+    expect(mathCount(html("a $$x$$ b"))).toBe(1);
+  });
   test("a backslash escapes a delimiter", () => {
     expect(mathCount(html("price \\$\\$5 and \\$\\$6"))).toBe(0);
     const h = html("literal \\\\(x\\\\)");
