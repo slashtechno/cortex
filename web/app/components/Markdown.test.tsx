@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { createRequire } from "node:module";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Markdown } from "./Markdown.tsx";
 
@@ -35,5 +36,13 @@ describe("Markdown math", () => {
   });
   test("bad TeX shows an error and does not throw", () => {
     expect(html("$$\\frac{$$")).toContain("katex-error");
+  });
+});
+
+describe("KaTeX stylesheet", () => {
+  test("matches the KaTeX version rehype-katex renders with", () => {
+    const req = createRequire(import.meta.url);
+    const renderer = createRequire(req.resolve("rehype-katex"))("katex/package.json").version;
+    expect(req("katex/package.json").version).toBe(renderer);
   });
 });
