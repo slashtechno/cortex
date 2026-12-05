@@ -1,10 +1,16 @@
 // Admin commands for the CLI, served only on a Unix socket in the data folder: reaching it already means holding the data.
 import { Hono } from "hono";
-import { resetPassword } from "../auth/index.ts";
+import { resetPassword, setPassword } from "../auth/index.ts";
 import type { Store } from "../store/index.ts";
 
 export function adminRoutes(o: { store: Store; passwordFile: string }) {
   const app = new Hono();
   app.post("/password/reset", async (c) => c.json({ password: await resetPassword(o.store, o.passwordFile) }));
+  app.post("/password/set", async (c) => {
+    const b = (await c.req.json().catch(() => null)) as { password?: unknown } | null;
+    if (typeof b?.password !== "string" || !b.password) return c.json({ error: "The password cannot be empty." }, 400);
+    await setPassword(o.store, b.password, { file: o.passwordFile });
+    return c.body(null, 204);
+  });
   return app;
 }

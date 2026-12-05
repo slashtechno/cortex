@@ -28,6 +28,17 @@ export async function resetPassword(store: Store, file: string): Promise<string>
   return password;
 }
 
+/** Sets a password the owner chose, of any length, and signs out every device but `keep`; the generated-password file goes. */
+export async function setPassword(store: Store, password: string, o: { file?: string; keep?: string } = {}) {
+  if (!password) throw new Error("The password cannot be empty.");
+  const hash = await Bun.password.hash(password);
+  store.tx(() => {
+    store.setHome({ passwordHash: hash });
+    store.deleteDevices(o.keep);
+  });
+  if (o.file) rmSync(o.file, { force: true });
+}
+
 export async function verifyPassword(store: Store, password: string): Promise<boolean> {
   const hash = store.home().passwordHash;
   return !!hash && Bun.password.verify(password, hash);

@@ -1,4 +1,4 @@
-// `cortex password show|reset`, with core stopped (opens the data) and running (through the admin socket).
+// `cortex password show|reset|set`, with core stopped (opens the data) and running (through the admin socket).
 import { expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -43,4 +43,23 @@ test("reset goes through the running core's admin socket, which holds the databa
     store.close();
     cleanup(dir);
   }
+});
+
+test("set reads the new password from stdin, signs every device out, and refuses an empty one", async () => {
+  const dir = tempDir();
+  const store = createStore(join(dir, "cortex.db"));
+  await ensurePassword(store, join(dir, "initial-password"));
+  store.createDevice({ sessionHash: "h", label: "phone", expiresAt: Date.now() + 1e9 });
+  store.close();
+  const set = (input: string) => Bun.spawnSync(["bun", join(import.meta.dir, "../src/cli.ts"), "password", "set"], { env: { ...process.env, CORTEX_DATA: dir }, stdin: new TextEncoder().encode(input) });
+  expect(set("\n").exitCode).toBe(1);
+  const ok = set("a\n");
+  expect(ok.exitCode).toBe(0);
+  expect(ok.stdout.toString()).not.toContain("a\n");
+  const after = createStore(join(dir, "cortex.db"));
+  expect(await verifyPassword(after, "a")).toBe(true);
+  expect(after.device("h")).toBeNull();
+  expect(existsSync(join(dir, "initial-password"))).toBe(false);
+  after.close();
+  cleanup(dir);
 });
