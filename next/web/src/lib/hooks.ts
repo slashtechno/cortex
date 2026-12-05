@@ -5,7 +5,16 @@ import { openStream, type StreamState } from "./stream.ts";
 import { api } from "./api.ts";
 
 /** Which queries a changed row touches. Activity shows runs, jobs and ports, so it follows tasks and jobs. */
-const TOUCHES: Record<string, string[]> = { task: ["tasks", "activity"], job: ["activity"], project: ["projects", "tasks", "files"], file: ["files", "trash", "preview"] };
+const TOUCHES: Record<string, string[]> = {
+  task: ["tasks", "activity"],
+  job: ["activity"],
+  project: ["projects", "tasks", "files"],
+  file: ["files", "trash", "preview"],
+  staged: ["staged"],
+  provider: ["providers", "models", "choices", "setup"],
+  models: ["models", "choices", "setup"],
+  connection: ["connections"],
+};
 const timers = new Map<string, ReturnType<typeof setTimeout>>();
 
 // A streaming run changes its task many times a second; refetch each list at most every 300 ms.
@@ -31,9 +40,3 @@ export function useLive(taskId: string | null): StreamState {
   }, [taskId, qc]);
   return state;
 }
-
-const DEFAULT_MODEL = "cortex.defaultModel";
-export const defaultModel = {
-  get: () => localStorage.getItem(DEFAULT_MODEL),
-  set: (id: string) => localStorage.setItem(DEFAULT_MODEL, id),
-};

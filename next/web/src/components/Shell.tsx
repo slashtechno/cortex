@@ -44,7 +44,7 @@ const DESTINATIONS: { to: string; label: string; icon: LucideIcon }[] = [
 
 function RailLink({ to, label, icon: Icon }: (typeof DESTINATIONS)[number]) {
   return (
-    <NavLink to={to} end className={({ isActive }) => cn("press flex h-[var(--row)] items-center gap-2 rounded-1 px-3 text-3", isActive ? "bg-ink-wash text-ink" : "text-ink-2")}>
+    <NavLink to={to} end={to === "/"} className={({ isActive }) => cn("press flex h-[var(--row)] items-center gap-2 rounded-1 px-3 text-3", isActive ? "bg-ink-wash text-ink" : "text-ink-2")}>
       <Icon size={16} strokeWidth={1.75} aria-hidden /> {label}
     </NavLink>
   );
@@ -55,7 +55,7 @@ export function BottomBar({ preview = false }: { preview?: boolean }) {
   return (
     <nav aria-label="Main" className={cn("inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-rule bg-paper-sunk pb-[env(safe-area-inset-bottom)]", preview ? "absolute" : "fixed md:hidden")}>
       {DESTINATIONS.map(({ to, label, icon: Icon }) => (
-        <NavLink key={to} to={to} end className={({ isActive }) => cn("press flex h-14 flex-col items-center justify-center gap-0.5 text-1", isActive ? "text-ink" : "text-ink-3")}>
+        <NavLink key={to} to={to} end={to === "/"} className={({ isActive }) => cn("press flex h-14 flex-col items-center justify-center gap-0.5 text-1", isActive ? "text-ink" : "text-ink-3")}>
           <Icon size={20} strokeWidth={1.75} aria-hidden />
           {label}
         </NavLink>

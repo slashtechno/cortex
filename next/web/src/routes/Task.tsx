@@ -3,7 +3,8 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useStickToBottom } from "use-stick-to-bottom";
-import { ArrowDown, ChevronLeft, CornerLeftUp } from "lucide-react";
+import { ArrowDown, ChevronLeft, ChevronRight, CornerLeftUp, RotateCcw } from "lucide-react";
+import { cn } from "cn";
 import type { TaskItem, TaskView, ToolItem } from "@cortex/shared";
 import { api } from "../lib/api.ts";
 import { useLiveView } from "../components/Shell.tsx";
@@ -14,6 +15,8 @@ import { StatusGlyph, type State } from "../components/Status.tsx";
 import { Block, ToolLine, Disclosure, settledTool } from "../components/ToolLine.tsx";
 import { Steps } from "../components/Steps.tsx";
 import { ApprovalItem } from "../components/Slip.tsx";
+import { StagedItem } from "../components/StagedItem.tsx";
+import { ModeSwitch } from "../components/ModeSwitch.tsx";
 import { UserEntry } from "../components/UserEntry.tsx";
 import { TaskMenu } from "../components/TaskMenu.tsx";
 import { ownershipPath, useProjects } from "../lib/ownership.ts";
@@ -35,9 +38,42 @@ function CompactEntry({ summary }: { summary: string }) {
   );
 }
 
+/** The model's reasoning for a step, folded under one line. */
+function Reasoning({ text }: { text: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="mb-1">
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="press -mx-1.5 flex items-center gap-1.5 rounded-1 px-1.5 font-mono text-1 text-ink-3">
+        <ChevronRight size={12} strokeWidth={1.75} aria-hidden className={cn("transition-transform duration-[var(--dur-fast)] ease-[var(--ease-out)]", open && "rotate-90")} />
+        Reasoning
+      </button>
+      <Disclosure open={open} id={`reasoning-${text.length}`}>
+        <p className="mt-1 border-l border-rule pl-3 text-2 whitespace-pre-wrap text-ink-3">{text}</p>
+      </Disclosure>
+    </div>
+  );
+}
+
+/** A reply that was only reasoning and ended the run: said plainly, with Retry. */
+function NoReply({ onRetry }: { onRetry?: () => Promise<void> }) {
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+      <p className="text-2 text-ink-3">No reply text</p>
+      {onRetry && (
+        <button type="button" onClick={() => onRetry().catch((e: Error) => setError(e.message))} className="press -mx-1.5 inline-flex items-center gap-1 rounded-1 px-1.5 text-2 text-ink-2">
+          <RotateCcw size={12} strokeWidth={1.75} aria-hidden /> Retry
+        </button>
+      )}
+      {error && <p role="alert" className="text-2 text-fail">{error}</p>}
+    </div>
+  );
+}
+
 /** A notice's first line; a job's output or a child's reply opens below it. */
 function NoticeEntry({ item }: { item: Extract<TaskItem, { kind: "notice" }> }) {
   const [open, setOpen] = useState(false);
+  if (item.nudge) return <Entry label="system"><p className="text-2 text-ink-3">Asked for a reply after a step with only reasoning.</p></Entry>;
   const [first, ...rest] = item.text.split("\n");
   const more = rest.join("\n").trim();
   return (
@@ -69,14 +105,16 @@ function NoticeEntry({ item }: { item: Extract<TaskItem, { kind: "notice" }> }) 
   );
 }
 
-export function LogItem({ item, onRetry }: { item: Exclude<TaskItem, ToolItem>; onRetry?: (seq: number, text: string) => Promise<void> }) {
+export function LogItem({ item, onRetry, noReply }: { item: Exclude<TaskItem, ToolItem>; onRetry?: (seq: number, text: string) => Promise<void>; noReply?: { retry?: () => Promise<void> } }) {
   switch (item.kind) {
     case "user":
       return <UserEntry text={item.text} onRetry={onRetry && ((text) => onRetry(item.seq, text))} />;
     case "assistant":
       return (
         <Entry state="done">
-          <Markdown text={item.text} />
+          {item.thinking?.trim() && <Reasoning text={item.thinking} />}
+          {item.text.trim() && <Markdown text={item.text} />}
+          {noReply && <NoReply {...(noReply.retry ? { onRetry: noReply.retry } : {})} />}
         </Entry>
       );
     case "notice":
@@ -102,7 +140,11 @@ function render(view: TaskView, onRetry?: (seq: number, text: string) => Promise
   for (let i = 0; i < items.length; ) {
     const item = items[i]!;
     if (item.kind !== "tool") {
-      out.push(<LogItem key={`${item.kind}:${item.seq}`} item={item} onRetry={onRetry} />);
+      // The run ended on a step with only reasoning: offer to retry the last message.
+      const lastUser = items.findLast((x) => x.kind === "user");
+      const noReply = item.kind === "assistant" && i === items.length - 1 && !view.run && !item.text.trim() && !!item.thinking?.trim();
+      const retry = onRetry && lastUser?.kind === "user" ? () => onRetry(lastUser.seq, lastUser.text) : undefined;
+      out.push(<LogItem key={`${item.kind}:${item.seq}`} item={item} onRetry={onRetry} {...(noReply ? { noReply: retry ? { retry } : {} } : {})} />);
       i++;
       continue;
     }
@@ -114,7 +156,7 @@ function render(view: TaskView, onRetry?: (seq: number, text: string) => Promise
     else
       for (const t of group) {
         const live = view.live?.tool?.callId === t.callId ? view.live.tool.output : undefined;
-        out.push(t.actionId ? <ApprovalItem key={t.callId} item={t} live={live} /> : <ToolLine key={t.callId} item={t} live={live} />);
+        out.push(t.state === "staged" ? <StagedItem key={t.callId} item={t} /> : t.actionId ? <ApprovalItem key={t.callId} item={t} live={live} /> : <ToolLine key={t.callId} item={t} live={live} />);
       }
     i = j;
   }
@@ -205,6 +247,15 @@ export function Task() {
           {path}
         </p>
         {state && <StatusGlyph state={state} withWord className="shrink-0 max-sm:[&>span:last-child]:sr-only" />}
+        {task && (
+          <ModeSwitch
+            value={task.mode}
+            onChange={async (mode) => {
+              await api.setTaskMode(taskId, mode);
+              await qc.invalidateQueries({ queryKey: ["tasks"] });
+            }}
+          />
+        )}
         {view && (
           <span className="max-sm:hidden">
             <Measure>

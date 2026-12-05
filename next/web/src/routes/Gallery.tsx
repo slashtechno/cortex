@@ -14,7 +14,7 @@ import { LoginForm } from "./Login.tsx";
 import { TaskRow } from "../components/ProjectTree.tsx";
 import { Log } from "./Task.tsx";
 import { JobRow, PortRow, RunRow } from "./Activity.tsx";
-import { NumberField } from "./Settings.tsx";
+import { NumberField } from "./settings/Limits.tsx";
 import { TrashRow } from "./Trash.tsx";
 import { InlineName } from "../components/InlineName.tsx";
 import { Empty, Tabs } from "../components/Page.tsx";
@@ -25,6 +25,7 @@ import { PreviewBody, TreeRow } from "./Files.tsx";
 import { TaskGone } from "./Task.tsx";
 import { ProjectSection } from "../components/ProjectTree.tsx";
 import type { Row } from "../lib/files.ts";
+import { AutoGallery } from "./GalleryAuto.tsx";
 
 const STATES: State[] = ["running", "waiting", "failed", "done", "staged", "idle"];
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -331,6 +332,7 @@ export function Gallery() {
       </Section>
       <Ownership />
       <FilesGallery />
+      <AutoGallery />
       <Section title="toasts">
         <Toasts />
       </Section>

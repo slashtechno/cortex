@@ -1,6 +1,6 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { createBrowserRouter, RouterProvider } from "react-router";
+import { createBrowserRouter, Navigate, RouterProvider } from "react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import "./styles.css";
 import { Shell } from "./components/Shell.tsx";
@@ -10,6 +10,14 @@ import { Gallery } from "./routes/Gallery.tsx";
 import { Files } from "./routes/Files.tsx";
 import { Activity } from "./routes/Activity.tsx";
 import { Settings } from "./routes/Settings.tsx";
+import { Setup } from "./routes/Setup.tsx";
+import { Providers } from "./routes/settings/Providers.tsx";
+import { Models } from "./routes/settings/Models.tsx";
+import { Connections } from "./routes/settings/Connections.tsx";
+import { Secrets } from "./routes/settings/Secrets.tsx";
+import { Rules } from "./routes/settings/Rules.tsx";
+import { Limits } from "./routes/settings/Limits.tsx";
+import { Account } from "./routes/settings/Account.tsx";
 import { Login } from "./routes/Login.tsx";
 import { AuthGate } from "./components/AuthGate.tsx";
 import { Toaster } from "./components/Toaster.tsx";
@@ -26,6 +34,7 @@ const router = createBrowserRouter([
   {
     element: <AuthGate />,
     children: [
+      { path: "/setup", element: <Setup /> },
       {
         element: <Shell />,
         children: [
@@ -33,7 +42,20 @@ const router = createBrowserRouter([
           { path: "/t/:taskId", element: <Task /> },
           { path: "/files", element: <Files /> },
           { path: "/activity", element: <Activity /> },
-          { path: "/settings", element: <Settings /> },
+          {
+            path: "/settings",
+            element: <Settings />,
+            children: [
+              { index: true, element: <Navigate to="providers" replace /> },
+              { path: "providers", element: <Providers /> },
+              { path: "models", element: <Models /> },
+              { path: "connections", element: <Connections /> },
+              { path: "secrets", element: <Secrets /> },
+              { path: "rules", element: <Rules /> },
+              { path: "limits", element: <Limits /> },
+              { path: "account", element: <Account /> },
+            ],
+          },
         ],
       },
     ],

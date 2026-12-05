@@ -1,10 +1,15 @@
 // The API client. Framework-free, so a UI framework change touches only components.
-import type { Activity, AuthState, CompactResult, FileListing, FilePreview, Impact, JobLog, ProjectSummary, SettingsState, Settings, TaskSummary, TrashEntry } from "@cortex/shared";
+import type {
+  Activity, AuthState, CompactResult, ConnectionInput, ConnectionSummary, FileListing, FilePreview, Impact, JobLog, Mode, ModelChoices, ModelRef, ProjectSummary, ProviderInput, ProviderModels,
+  ProviderSummary, Rule, RuleVerdict, SecretSummary, SecretUse, SettingsState, Settings, SetupState, StagedDecision, StagedSummary, TaskSummary, TrashEntry,
+} from "@cortex/shared";
 
 export class ApiError extends Error {
   constructor(
     message: string,
     readonly status = 0,
+    /** The form field the error is about, when the server names one. */
+    readonly field?: string,
   ) {
     super(message);
   }
@@ -22,7 +27,10 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
     throw new ApiError("Cortex is unreachable. Check the connection and try again.");
   }
   if (res.status === 401 && path !== "/auth/login") unauthorized.forEach((fn) => fn());
-  if (!res.ok) throw new ApiError(((await res.json().catch(() => null)) as { error?: string } | null)?.error ?? `Request failed (${res.status})`, res.status);
+  if (!res.ok) {
+    const b = (await res.json().catch(() => null)) as { error?: string; field?: string } | null;
+    throw new ApiError(b?.error ?? `Request failed (${res.status})`, res.status, b?.field);
+  }
   return (res.status === 204 || (res.status === 202 && !res.headers.get("content-type")?.includes("json")) ? undefined : await res.json()) as T;
 }
 
@@ -30,14 +38,45 @@ export const api = {
   auth: () => call<AuthState>("GET", "/auth"),
   login: (password: string) => call<void>("POST", "/auth/login", { password }),
   logout: () => call<void>("POST", "/auth/logout"),
-  models: () => call<{ id: string }[]>("GET", "/models"),
+  changePassword: (current: string, password: string) => call<void>("POST", "/auth/password", { current, password }),
+  setup: () => call<SetupState>("GET", "/setup"),
+  providers: () => call<ProviderSummary[]>("GET", "/providers"),
+  addProvider: (p: ProviderInput) => call<{ provider: ProviderSummary; models: ProviderModels }>("POST", "/providers", p),
+  updateProvider: (id: string, p: ProviderInput) => call<{ provider: ProviderSummary; models: ProviderModels }>("PATCH", `/providers/${id}`, p),
+  deleteProvider: (id: string) => call<void>("DELETE", `/providers/${id}`),
+  models: () => call<ProviderModels[]>("GET", "/models"),
+  choices: () => call<ModelChoices>("GET", "/models/choices"),
+  setChoices: (c: Partial<Record<keyof ModelChoices, ModelRef | null>>) => call<ModelChoices>("PATCH", "/models/choices", c),
+  searchKey: () => call<{ hasKey: boolean }>("GET", "/settings/search"),
+  setSearchKey: (key: string | null) => call<{ hasKey: boolean }>("PUT", "/settings/search", { key }),
+  secrets: () => call<SecretSummary[]>("GET", "/secrets"),
+  putSecret: (name: string, value: string) => call<SecretSummary[]>("PUT", "/secrets", { name, value }),
+  setSecretShell: (id: string, shell: boolean) => call<SecretSummary[]>("PATCH", `/secrets/${id}`, { shell }),
+  deleteSecret: (id: string) => call<void>("DELETE", `/secrets/${id}`),
+  secretUses: (id: string) => call<SecretUse[]>("GET", `/secrets/${id}/uses`),
+  rules: () => call<Rule[]>("GET", "/rules"),
+  addRule: (r: { tool: string; pattern: string | null; verdict: RuleVerdict }) => call<Rule>("POST", "/rules", r),
+  deleteRule: (id: string) => call<void>("DELETE", `/rules/${id}`),
+  connections: () => call<ConnectionSummary[]>("GET", "/connections"),
+  addConnection: (c: ConnectionInput) => call<ConnectionSummary>("POST", "/connections", c),
+  deleteConnection: (id: string) => call<void>("DELETE", `/connections/${id}`),
+  refreshConnection: (id: string) => call<ConnectionSummary>("POST", `/connections/${id}/refresh`),
+  setConnectionToken: (id: string, token: string) => call<ConnectionSummary>("PUT", `/connections/${id}/token`, { token }),
+  authorizeConnection: (id: string) => call<{ url: string } | { ready: true; connection: ConnectionSummary }>("POST", `/connections/${id}/authorize`),
+  setToolPolicy: (id: string, tool: string, policy: RuleVerdict | null) => call<ConnectionSummary>("PATCH", `/connections/${id}/tools/${encodeURIComponent(tool)}`, { policy }),
+  setConnectionProjects: (id: string, projectIds: string[]) => call<ConnectionSummary>("PUT", `/connections/${id}/projects`, { projectIds }),
+  staged: () => call<StagedSummary[]>("GET", "/staged"),
+  decideStaged: (actionId: string, decision: StagedDecision) => call<{ state: string }>("POST", `/staged/${actionId}`, { decision }),
   projects: () => call<ProjectSummary[]>("GET", "/projects"),
   tasks: () => call<TaskSummary[]>("GET", "/tasks"),
   createProject: (name: string) => call<ProjectSummary>("POST", "/projects", { name }),
   renameProject: (id: string, name: string) => call<ProjectSummary>("PATCH", `/projects/${id}`, { name }),
+  setProjectMode: (id: string, mode: Mode) => call<ProjectSummary>("PATCH", `/projects/${id}`, { mode }),
   deleteProject: (id: string) => call<void>("DELETE", `/projects/${id}`),
   projectImpact: (id: string) => call<Impact>("GET", `/projects/${id}/impact`),
-  createTask: (model: string, projectId?: string) => call<{ id: string }>("POST", "/tasks", { model, ...(projectId ? { projectId } : {}) }),
+  createTask: (o: { model?: ModelRef; projectId?: string }) => call<TaskSummary>("POST", "/tasks", { ...(o.model ?? {}), ...(o.projectId ? { projectId: o.projectId } : {}) }),
+  setTaskMode: (id: string, mode: Mode) => call<TaskSummary>("PATCH", `/tasks/${id}`, { mode }),
+  setTaskModel: (id: string, model: ModelRef) => call<TaskSummary>("PATCH", `/tasks/${id}`, model),
   deleteTask: (id: string) => call<void>("DELETE", `/tasks/${id}`),
   taskImpact: (id: string) => call<Impact>("GET", `/tasks/${id}/impact`),
   moveTask: (id: string, projectId: string) => call<void>("POST", `/tasks/${id}/move`, { projectId }),

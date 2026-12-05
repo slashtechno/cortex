@@ -15,6 +15,8 @@ export const toolState = (t: ToolItem): State =>
     ? "running"
     : t.state === "waiting"
       ? "waiting"
+      : t.state === "staged" && !t.decision
+        ? "staged"
       : t.state === "error" || t.job?.state === "failed" || t.job?.state === "lost" || t.child?.state === "failed"
         ? "failed"
         : t.state === "ok"
@@ -35,6 +37,7 @@ function jobOutcome(j: NonNullable<ToolItem["job"]>): string {
 function outcome(t: ToolItem): string {
   if (t.job) return jobOutcome(t.job);
   if (t.child) return t.child.state === "running" ? "Running" : t.child.state === "done" ? "Done" : t.child.state === "stopped" ? "Stopped" : "Failed";
+  if (t.state === "staged") return t.decision === "denied" ? "Discarded" : t.decision === "expired" ? "Expired" : "Staged";
   if (t.decision === "denied") return "Denied";
   if (t.decision === "expired") return "Not run";
   if (t.maybeRan) return "May have run";
@@ -56,7 +59,17 @@ export function Disclosure({ open, id, children }: { open: boolean; id: string; 
 
 export function ToolArgs({ item }: { item: ToolItem }) {
   const a = item.args;
-  if (item.tool === "bash") return <Block label="command">{String(a.command ?? "")}</Block>;
+  if (item.tool === "bash")
+    return (
+      <>
+        <Block label="command">{String(a.command ?? "")}</Block>
+        {Array.isArray(a.secrets) && a.secrets.length > 0 && (
+          <p className="mt-2 font-mono text-1 text-ink-3">
+            secrets · <span className="text-ink-2">{a.secrets.map(String).join(", ")}</span>
+          </p>
+        )}
+      </>
+    );
   if (item.tool === "write") return <Block label={`content · ${String(a.path ?? "")}`}>{String(a.content ?? "")}</Block>;
   if (item.tool === "edit")
     return (
@@ -118,6 +131,21 @@ export function Refs({ item }: { item: ToolItem }) {
   );
 }
 
+const DECIDER: Record<NonNullable<ToolItem["gate"]>["by"], string> = { mode: "mode", rule: "rule", parser: "read-only list", connection: "connection", reviewer: "reviewer" };
+const VERDICT: Record<NonNullable<ToolItem["gate"]>["verdict"], string> = { run: "ran", ask: "asked", stage: "staged", deny: "denied" };
+
+/** Who decided whether the call ran, and why. */
+export function GateNote({ gate }: { gate: NonNullable<ToolItem["gate"]> }) {
+  return (
+    <p className="mt-2 text-2 text-ink-3">
+      <span className="font-mono text-1">
+        {VERDICT[gate.verdict]} · {DECIDER[gate.by]}
+      </span>{" "}
+      · {gate.reason}
+    </p>
+  );
+}
+
 export function ToolLine({ item, live, bare = false }: { item: ToolItem; live?: string; bare?: boolean }) {
   const [open, setOpen] = useState(false);
   const id = useId();
@@ -134,7 +162,7 @@ export function ToolLine({ item, live, bare = false }: { item: ToolItem; live?: 
         <span className="shrink-0 text-ink">{item.tool}</span>
         <span className="min-w-0 flex-1 truncate text-ink-2">{toolSubject(item)}</span>
         <Measure>
-          <span className={cn(item.state === "waiting" && "text-signal-ink", (item.maybeRan || item.decision === "denied" || toolState(item) === "failed") && "text-fail")}>{outcome(item)}</span>
+          <span className={cn(item.state === "waiting" && "text-signal-ink", item.state === "staged" && "text-ink-2", (item.maybeRan || item.decision === "denied" || toolState(item) === "failed") && "text-fail")}>{outcome(item)}</span>
         </Measure>
       </button>
       <Refs item={item} />
@@ -146,7 +174,7 @@ export function ToolLine({ item, live, bare = false }: { item: ToolItem; live?: 
           <ToolArgs item={item} />
           {item.maybeRan && <p className="mt-2 text-2 text-fail">Cortex restarted while this ran. It may or may not have finished.</p>}
           {(item.output || live) && <Block label="output">{item.output ?? live}</Block>}
-          {item.gate && <p className="mt-2 font-mono text-1 text-ink-3">gate · {item.gate.by} · {item.gate.reason}</p>}
+          {item.gate && <GateNote gate={item.gate} />}
         </div>
       </Disclosure>
     </div>

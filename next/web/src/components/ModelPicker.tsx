@@ -1,0 +1,45 @@
+// Models grouped by provider, as one select; a provider that did not answer says so instead of listing nothing.
+import { useQuery } from "@tanstack/react-query";
+import type { ModelRef, ProviderModels } from "@cortex/shared";
+import { api } from "../lib/api.ts";
+import { Select, type OptionGroup } from "./Form.tsx";
+
+const SEP = "\u0000";
+export const refKey = (r: ModelRef | null | undefined) => (r ? `${r.providerId}${SEP}${r.model}` : "");
+export const parseRef = (k: string): ModelRef | null => {
+  const [providerId, model] = k.split(SEP);
+  return providerId && model ? { providerId, model } : null;
+};
+
+export function modelGroups(lists: ProviderModels[], filter?: (p: ProviderModels) => boolean): OptionGroup[] {
+  return lists.filter((p) => p.models.length && (!filter || filter(p))).map((p) => ({ label: p.providerName, options: p.models.map((m) => ({ value: refKey({ providerId: p.providerId, model: m.id }), label: m.id })) }));
+}
+
+export const useModelLists = () => useQuery({ queryKey: ["models"], queryFn: api.models, staleTime: 30_000 });
+
+/** The lists' problems, one line each: a provider that failed to answer, or one with no models pulled. */
+export function ModelListNotes({ lists }: { lists: ProviderModels[] }) {
+  const notes = lists.filter((p) => p.error || !p.models.length);
+  if (!notes.length) return null;
+  return (
+    <ul className="grid gap-1 text-2">
+      {notes.map((p) => (
+        <li key={p.providerId} className={p.error ? "text-fail" : "text-ink-3"}>
+          <span className="font-medium">{p.providerName}</span>:{" "}
+          {p.error ?? (p.kind === "ollama" ? <>no models yet. Pull one with <code className="font-mono">ollama pull gemma4:e2b</code>.</> : "no models listed.")}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function ModelPicker({ id, value, onChange, lists, filter, placeholder, label }: { id?: string; value: ModelRef | null; onChange: (r: ModelRef) => void; lists: ProviderModels[]; filter?: (p: ProviderModels) => boolean; placeholder?: string; label?: string }) {
+  const groups = modelGroups(lists, filter);
+  // A chosen model the server no longer lists stays visible, so the choice is never silently replaced.
+  const key = refKey(value);
+  if (value && !groups.some((g) => g.options.some((o) => o.value === key))) {
+    const name = lists.find((p) => p.providerId === value.providerId)?.providerName ?? "Removed provider";
+    groups.push({ label: name, options: [{ value: key, label: value.model, detail: "Not listed by the server now" }] });
+  }
+  return <Select id={id} label={label} mono value={key} onChange={(k) => { const r = parseRef(k); if (r) onChange(r); }} groups={groups} placeholder={placeholder ?? (groups.length ? "Choose a model" : "No models")} disabled={!groups.length} />;
+}

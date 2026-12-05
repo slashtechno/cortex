@@ -3,14 +3,16 @@ import { useState } from "react";
 import { NavLink } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { cn } from "cn";
-import { Pencil, Plus, Trash2 } from "lucide-react";
+import { Check, Pencil, Plus, Trash2 } from "lucide-react";
+import type { Mode } from "@cortex/shared";
 import type { ProjectSummary, TaskSummary } from "@cortex/shared";
 import { api } from "../lib/api.ts";
 import { ownershipPath, useProjects, useTasks } from "../lib/ownership.ts";
 import { StatusGlyph, stateOf } from "./Status.tsx";
 import { InlineName } from "./InlineName.tsx";
+import { useToast } from "./Toaster.tsx";
 import { DeleteConfirm } from "./DeleteConfirm.tsx";
-import { MenuButton, MenuItem, MenuSeparator, menuDanger, menuItem } from "./Menu.tsx";
+import { MenuButton, MenuGroupLabel, MenuItem, MenuSeparator, menuDanger, menuItem } from "./Menu.tsx";
 
 /** One task in the list; a parked task says it is waiting under its title. */
 export function TaskRow({ task: t, child = false }: { task: Pick<TaskSummary, "id" | "title" | "status">; child?: boolean }) {
@@ -31,6 +33,7 @@ export function TaskRow({ task: t, child = false }: { task: Pick<TaskSummary, "i
 
 export function ProjectSection({ project: p, tasks, projects }: { project: ProjectSummary; tasks: TaskSummary[]; projects: ProjectSummary[] }) {
   const qc = useQueryClient();
+  const toast = useToast();
   const [renaming, setRenaming] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const mine = tasks.filter((t) => t.projectId === p.id);
@@ -50,17 +53,38 @@ export function ProjectSection({ project: p, tasks, projects }: { project: Proje
       ) : (
         <div className="group flex h-8 items-center gap-1 pr-1 pl-3">
           <h2 className="min-w-0 flex-1 truncate font-mono text-1 text-ink-3">{p.isHome ? "home" : p.name}</h2>
-          {!p.isHome && (
-            <MenuButton label={`${p.name} menu`} size="sm">
-              <MenuItem className={menuItem} onClick={() => setRenaming(true)}>
-                <Pencil size={16} strokeWidth={1.75} aria-hidden /> Rename
+          <MenuButton label={`${p.isHome ? "Home" : p.name} menu`} size="sm">
+            <MenuGroupLabel>new tasks start in</MenuGroupLabel>
+            {(["strict", "auto"] as Mode[]).map((m) => (
+              <MenuItem
+                key={m}
+                className={menuItem}
+                onClick={async () => {
+                  try {
+                    await api.setProjectMode(p.id, m);
+                    await qc.invalidateQueries({ queryKey: ["projects"] });
+                  } catch (e) {
+                    toast.add({ title: "Could not change the default mode", description: e instanceof Error ? e.message : String(e), type: "error" });
+                  }
+                }}
+              >
+                <span className="inline-flex size-4 items-center justify-center">{p.mode === m && <Check size={14} strokeWidth={1.75} aria-hidden />}</span>
+                {m === "strict" ? "Strict" : "Auto"}
               </MenuItem>
-              <MenuSeparator />
-              <MenuItem className={menuDanger} onClick={() => setDeleting(true)}>
-                <Trash2 size={16} strokeWidth={1.75} aria-hidden /> Delete
-              </MenuItem>
-            </MenuButton>
-          )}
+            ))}
+            {!p.isHome && (
+              <>
+                <MenuSeparator />
+                <MenuItem className={menuItem} onClick={() => setRenaming(true)}>
+                  <Pencil size={16} strokeWidth={1.75} aria-hidden /> Rename
+                </MenuItem>
+                <MenuSeparator />
+                <MenuItem className={menuDanger} onClick={() => setDeleting(true)}>
+                  <Trash2 size={16} strokeWidth={1.75} aria-hidden /> Delete
+                </MenuItem>
+              </>
+            )}
+          </MenuButton>
         </div>
       )}
       {top.length === 0 && <p className="px-3 pb-1 text-2 text-ink-3">No tasks.</p>}

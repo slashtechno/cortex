@@ -78,9 +78,10 @@ export function ApprovalItem({ item, live, onDecide = decide }: { item: ToolItem
         <div className="relative">
           <p className="text-3 font-medium text-ink">
             {TITLE[item.tool] ?? `Use ${item.tool}`}
-            {item.tool !== "bash" && <span className="ml-2 font-mono text-2 font-normal text-ink-2">{toolSubject(item)}</span>}
+            {item.tool !== "bash" && <span className="ml-2 font-mono text-2 font-normal break-all text-ink-2">{toolSubject(item)}</span>}
           </p>
           <ToolArgs item={item} />
+          {item.gate && <p className="mt-2 text-2 text-ink-2">{item.gate.reason}</p>}
           {error && (
             <p role="alert" className="mt-2 text-2 text-fail">
               {error}
