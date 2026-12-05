@@ -1,0 +1,49 @@
+// The home row's settings and secrets, and the devices (signed-in browsers) that hang off it.
+import type { Database } from "bun:sqlite";
+import { newId } from "./db.ts";
+
+export type Home = { passwordHash: string | null; generatedPassword: string | null; boxToken: string | null; sessionDays: number };
+type HomeRow = { password_hash: string | null; generated_password: string | null; box_token: string | null; session_days: number };
+
+const COLUMNS: Record<keyof Home, string> = { passwordHash: "password_hash", generatedPassword: "generated_password", boxToken: "box_token", sessionDays: "session_days" };
+
+export type Device = { id: string; label: string; expiresAt: number };
+
+export function createHomeRows(db: Database, now: () => number) {
+  return {
+    home(): Home {
+      const r = db.query<HomeRow, []>("SELECT password_hash, generated_password, box_token, session_days FROM home").get()!;
+      return { passwordHash: r.password_hash, generatedPassword: r.generated_password, boxToken: r.box_token, sessionDays: r.session_days };
+    },
+
+    setHome(patch: Partial<Home>) {
+      const keys = Object.keys(patch) as (keyof Home)[];
+      if (!keys.length) return;
+      db.run(`UPDATE home SET ${keys.map((k) => `${COLUMNS[k]} = ?`).join(", ")}`, keys.map((k) => patch[k] ?? null));
+    },
+
+    createDevice(o: { sessionHash: string; label: string; expiresAt: number }): string {
+      const id = newId("d");
+      db.run("INSERT INTO devices (id, home_id, session_hash, label, created_at, seen_at, expires_at) VALUES (?, 'home', ?, ?, ?, ?, ?)", [id, o.sessionHash, o.label, now(), now(), o.expiresAt]);
+      return id;
+    },
+
+    /** The device for a session hash, if it has not expired. */
+    device(sessionHash: string): Device | null {
+      const r = db.query<{ id: string; label: string; expires_at: number }, [string, number]>("SELECT id, label, expires_at FROM devices WHERE session_hash = ? AND expires_at > ?").get(sessionHash, now());
+      return r ? { id: r.id, label: r.label, expiresAt: r.expires_at } : null;
+    },
+
+    touchDevice(id: string, expiresAt: number) {
+      db.run("UPDATE devices SET seen_at = ?, expires_at = ? WHERE id = ?", [now(), expiresAt, id]);
+    },
+
+    deleteDevice(sessionHash: string) {
+      db.run("DELETE FROM devices WHERE session_hash = ?", [sessionHash]);
+    },
+
+    sweepDevices() {
+      db.run("DELETE FROM devices WHERE expires_at <= ?", [now()]);
+    },
+  };
+}

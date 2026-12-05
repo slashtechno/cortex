@@ -8,9 +8,21 @@ export type ProjectSummary = { id: string; slug: string; name: string; isHome: b
 
 export type SendMessage = { text: string; requestId: string };
 
-/** Frames on GET /api/stream?task=<id>. A reconnect starts again from a snapshot. */
+/** Replaces the user message at `seq` and everything after it. */
+export type RetryRequest = { seq: number; text: string; requestId: string };
+
+export type DecideRequest = { decision: "approve" | "deny" };
+
+export type CompactResult = { compacted: true } | { compacted: false; reason: string };
+
+/** GET /api/auth: whether this browser is signed in, and the generated password until its first use. */
+export type AuthState = { signedIn: boolean; generatedPassword: string | null };
+
+export type LoginRequest = { password: string };
+
+/** Frames on GET /api/stream?task=<id>. A reconnect or an epoch change starts again from a snapshot. */
 export type StreamFrame =
   | { type: "snapshot"; view: TaskView }
-  | { type: "event"; event: TaskEvent }
+  | { type: "event"; epoch: number; event: TaskEvent }
   | { type: "delta"; delta: Delta | null }
   | { type: "changed"; resource: "task"; id: string };

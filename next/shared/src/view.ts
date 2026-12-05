@@ -1,17 +1,39 @@
 // One reducer from events to the task view, used by the server snapshot, the live stream and the web.
-import type { Delta, RunTrigger, TaskEvent, Usage } from "./events.ts";
+import type { Decision, Delta, GateBy, RunTrigger, TaskEvent, Usage, Verdict } from "./events.ts";
+
+export type ToolState = "queued" | "waiting" | "running" | "ok" | "error";
+
+export type ToolItem = {
+  kind: "tool";
+  seq: number;
+  callId: string;
+  tool: string;
+  args: Record<string, unknown>;
+  state: ToolState;
+  output?: string;
+  gate?: { verdict: Verdict; by: GateBy; reason: string };
+  actionId?: string;
+  decision?: Decision;
+  maybeRan?: boolean;
+  filesChanged?: string[];
+  startedAt?: number;
+  finishedAt?: number;
+};
 
 export type TaskItem =
   | { kind: "user"; seq: number; text: string }
   | { kind: "assistant"; seq: number; text: string; thinking?: string }
-  | { kind: "tool"; seq: number; callId: string; tool: string; args: Record<string, unknown>; state: "running" | "ok" | "error"; output?: string }
+  | ToolItem
   | { kind: "notice"; seq: number; source: string; text: string }
+  | { kind: "compact"; seq: number; summary: string }
   | { kind: "error"; seq: number; text: string };
 
-export type TaskStatus = "idle" | "running" | "error";
+export type TaskStatus = "idle" | "running" | "waiting" | "error";
 
 export type TaskView = {
   seq: number;
+  /** Bumped by edit-and-retry; a client holding another epoch must take a fresh snapshot. */
+  epoch: number;
   status: TaskStatus;
   run: { id: string; trigger: RunTrigger; model: string } | null;
   items: TaskItem[];
@@ -19,17 +41,22 @@ export type TaskView = {
   live: Delta | null;
 };
 
-export const emptyView = (): TaskView => ({ seq: 0, status: "idle", run: null, items: [], usage: { input: 0, cached: 0, output: 0 }, live: null });
+export const emptyView = (epoch = 0): TaskView => ({ seq: 0, epoch, status: "idle", run: null, items: [], usage: { input: 0, cached: 0, output: 0 }, live: null });
 
 const addUsage = (a: Usage, b: Usage): Usage => ({ input: a.input + b.input, cached: a.cached + b.cached, output: a.output + b.output });
+
+const settledStatus = (v: TaskView) => (v.items.some((i) => i.kind === "tool" && i.state === "waiting") ? "waiting" : v.run ? "running" : "idle");
 
 /** Pure: returns a new view. Events at or below the view's seq are ignored, so replays are harmless. */
 export function reduce(view: TaskView, e: TaskEvent): TaskView {
   if (e.seq <= view.seq) return view;
   const v: TaskView = { ...view, seq: e.seq, items: view.items };
   const push = (item: TaskItem) => (v.items = [...v.items, item]);
+  const tool = (callId: string, patch: (t: ToolItem) => Partial<ToolItem>) =>
+    (v.items = v.items.map((i) => (i.kind === "tool" && i.callId === callId ? { ...i, ...patch(i) } : i)));
   switch (e.type) {
     case "context.set":
+      if (e.data.summary) push({ kind: "compact", seq: e.seq, summary: e.data.summary });
       break;
     case "message.user":
       push({ kind: "user", seq: e.seq, text: e.data.text });
@@ -38,21 +65,37 @@ export function reduce(view: TaskView, e: TaskEvent): TaskView {
       push({ kind: "notice", seq: e.seq, source: e.data.source, text: e.data.text });
       break;
     case "run.started":
-      v.status = "running";
       v.run = { id: e.data.runId, trigger: e.data.trigger, model: e.data.model };
+      v.status = settledStatus(v);
       break;
     case "message.assistant":
       v.live = null;
       if (e.data.text || e.data.thinking) push({ kind: "assistant", seq: e.seq, text: e.data.text, thinking: e.data.thinking });
-      for (const c of e.data.toolCalls) push({ kind: "tool", seq: e.seq, callId: c.callId, tool: c.tool, args: c.args, state: "running" });
+      for (const c of e.data.toolCalls) push({ kind: "tool", seq: e.seq, callId: c.callId, tool: c.tool, args: c.args, state: "queued" });
       break;
-    case "tool.finished":
-      v.items = v.items.map((i) => (i.kind === "tool" && i.callId === e.data.callId ? { ...i, state: e.data.ok ? "ok" : "error", output: e.data.output } : i));
+    case "tool.gated": {
+      const { verdict, by, reason, actionId } = e.data;
+      tool(e.data.callId, () => ({ gate: { verdict, by, reason }, ...(verdict === "ask" ? { state: "waiting" as const, actionId } : {}) }));
+      if (verdict === "ask") v.status = "waiting";
       break;
+    }
+    case "action.settled":
+      tool(e.data.callId, (t) => ({ decision: e.data.decision, state: e.data.decision === "approved" && t.state === "waiting" ? "queued" : t.state }));
+      v.status = settledStatus(v);
+      break;
+    case "tool.started":
+      tool(e.data.callId, () => ({ state: "running", startedAt: e.at, finishedAt: undefined }));
+      break;
+    case "tool.finished": {
+      const { ok, output, maybeRan, filesChanged } = e.data;
+      tool(e.data.callId, (t) => ({ state: ok ? "ok" : "error", output, maybeRan, filesChanged, startedAt: t.startedAt ?? e.at, finishedAt: e.at }));
+      v.status = settledStatus(v);
+      break;
+    }
     case "run.finished":
-      v.status = e.data.status === "error" ? "error" : "idle";
       v.run = null;
       v.live = null;
+      v.status = e.data.status === "error" ? "error" : "idle";
       v.usage = addUsage(v.usage, e.data.usage);
       if (e.data.status === "error") push({ kind: "error", seq: e.seq, text: e.data.error ?? "The run failed." });
       if (e.data.status === "aborted") push({ kind: "notice", seq: e.seq, source: "system", text: "Stopped." });

@@ -1,7 +1,7 @@
-// A scripted model for tests: each call takes the next reply; a reply can wait on a gate to simulate a slow stream.
+// A scripted model for tests: each call takes the next reply; a reply can call tools, or wait on a gate to simulate a slow stream.
 import type { ModelChunk, ModelProvider, StreamRequest } from "../../ports/model.ts";
 
-export type FakeReply = { text: string; gate?: Promise<void> };
+export type FakeReply = { text: string; calls?: { tool: string; args: Record<string, unknown> }[]; gate?: Promise<void> };
 
 export function fakeModel(replies: FakeReply[]): ModelProvider & { requests: StreamRequest[] } {
   const requests: StreamRequest[] = [];
@@ -17,7 +17,8 @@ export function fakeModel(replies: FakeReply[]): ModelProvider & { requests: Str
       yield { type: "text", delta: words[0] ?? "" };
       if (reply.gate) await Promise.race([reply.gate, new Promise((_, no) => r.signal.addEventListener("abort", () => no(new Error("Stopped")), { once: true }))]);
       for (const w of words.slice(1)) yield { type: "text", delta: w };
-      yield { type: "done", toolCalls: [], usage: { input: 10, cached: 0, output: words.length }, stop: "stop" };
+      const toolCalls = (reply.calls ?? []).map((c) => ({ callId: `call_${Bun.randomUUIDv7()}`, tool: c.tool, args: c.args }));
+      yield { type: "done", toolCalls, usage: { input: 10, cached: 0, output: words.length }, stop: toolCalls.length ? "tool" : "stop" };
     },
   };
 }

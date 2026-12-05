@@ -9,6 +9,7 @@ const STATES: State[] = ["running", "waiting", "failed", "done", "staged", "idle
 
 const VIEW: TaskView = {
   seq: 9,
+  epoch: 0,
   status: "running",
   run: { id: "r", trigger: "message", model: "gemma4:e2b" },
   usage: { input: 120, cached: 900, output: 340 },

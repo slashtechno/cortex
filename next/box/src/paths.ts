@@ -1,0 +1,29 @@
+// Resolves a caller's path inside the box root; anything that lands outside, including through a symlink, is refused.
+import { realpathSync } from "node:fs";
+import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
+import { BoxError } from "./errors.ts";
+
+const inside = (root: string, p: string) => p === root || p.startsWith(root + sep);
+
+// The deepest ancestor that exists, resolved through symlinks.
+function realAncestor(p: string): string {
+  for (let cur = p; ; cur = dirname(cur)) {
+    try {
+      return realpathSync(cur);
+    } catch {
+      if (dirname(cur) === cur) return cur;
+    }
+  }
+}
+
+/** Absolute path for `path` taken relative to `cwd`, both under `root`. `root` must already be a real path. */
+export function resolveIn(root: string, cwd: string, path = "."): string {
+  const base = resolve(root, cwd);
+  const target = isAbsolute(path) ? resolve(path) : resolve(base, path);
+  if (!inside(root, base) || !inside(root, target) || !inside(root, realAncestor(target)))
+    throw new BoxError("outside_root", `${path} is outside the workspace`);
+  return target;
+}
+
+/** The path as callers see it: relative to the root. */
+export const shown = (root: string, abs: string) => relative(root, abs) || ".";

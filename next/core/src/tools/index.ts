@@ -1,0 +1,11 @@
+// The built-in tools, by name. A task freezes the list it was offered in its first context.set.
+import { bash } from "./bash.ts";
+import { read } from "./read.ts";
+import { write } from "./write.ts";
+import { edit } from "./edit.ts";
+import type { ToolSpec } from "./spec.ts";
+
+export type { ToolSpec, ToolContext, ToolResult, GateInfo } from "./spec.ts";
+export { toToolDef } from "./spec.ts";
+
+export const builtinTools = (): Map<string, ToolSpec> => new Map([bash, read, write, edit].map((t) => [t.name, t]));

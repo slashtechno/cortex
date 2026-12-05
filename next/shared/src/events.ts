@@ -4,13 +4,26 @@ export type Usage = { input: number; cached: number; output: number };
 
 export type ToolCall = { callId: string; tool: string; args: Record<string, unknown> };
 
+/** Who decided a gate verdict. Only `mode` exists until rules and the reviewer arrive. */
+export type GateBy = "mode" | "rule" | "parser" | "reviewer";
+
+export type Verdict = "run" | "ask" | "deny";
+
+/** How a pending action ended: the user's tap, or the task moving on without it. */
+export type Decision = "approved" | "denied" | "expired";
+
 export type EventData = {
-  "context.set": { system: string; tools: ToolDef[]; summary?: string };
+  /** `summary` replaces the history before `keepFrom` (a compaction); without it, only the prefix changes. */
+  "context.set": { system: string; tools: ToolDef[]; summary?: string; keepFrom?: number };
   "message.user": { text: string; requestId: string };
   notice: { source: "job" | "wake" | "system"; ref?: string; text: string };
   "run.started": { runId: string; trigger: RunTrigger; model: string; attended: boolean };
-  "message.assistant": { runId: string; text: string; thinking?: string; toolCalls: ToolCall[]; usage: Usage };
-  "tool.finished": { callId: string; ok: boolean; output: string; maybeRan?: boolean };
+  /** `readSeq`: the last event the step had read, so input that arrived during the step is still answered. */
+  "message.assistant": { runId: string; text: string; thinking?: string; toolCalls: ToolCall[]; usage: Usage; readSeq?: number };
+  "tool.gated": { callId: string; verdict: Verdict; by: GateBy; reason: string; actionId?: string };
+  "tool.started": { callId: string; executionId: string };
+  "tool.finished": { callId: string; ok: boolean; output: string; maybeRan?: boolean; filesChanged?: string[] };
+  "action.settled": { actionId: string; callId: string; decision: Decision; note?: string };
   "run.finished": { runId: string; status: "done" | "error" | "aborted"; error?: string; usage: Usage };
 };
 
@@ -22,5 +35,5 @@ export type RunTrigger = "message" | "wake" | "job" | "action" | "resume";
 
 export type ToolDef = { name: string; description: string; parameters: Record<string, unknown> };
 
-/** A live frame that is never stored: the text of the model step in progress. */
-export type Delta = { runId: string; text: string; thinking: string };
+/** A live frame that is never stored: the model step in progress, or the tail of a running tool's output. */
+export type Delta = { runId: string; text: string; thinking: string; tool?: { callId: string; output: string } };

@@ -67,10 +67,10 @@ The rewrite lives in `next/`, a self-contained Bun workspace root with its own l
 | `store/` | Database, migrations, the log, typed row functions. Only place with SQL. | `shared` |
 | `ports/` | Interfaces: `ModelProvider`, `Reviewer`, `Box` (including `listeners()`), `Connections`, `Web` (search, fetch), `Browser`, `Notifier`, `Clock`. | `shared` |
 | `adapters/<name>/` | One per port implementation (`ollama`, `aiSdk`, `boxHttp`, `mcp`, `web`, `browser`, `webPush`, `fake`). | `ports`, its SDK |
-| `tasks/` | `submit` and run claims. | `store` |
-| `runner/` | Claims queued runs, drives `loop`, stop, resume; wired in `main.ts`. | `store`, `ports`, `tasks`, `loop` |
+| `tasks/` | `submit` and run claims; a reply to a parked task closes its pending calls through `gate`. | `store`, `gate` |
+| `runner/` | Claims queued runs, drives `loop`, stop, resume, approve and deny, edit-and-retry, compaction; wired in `main.ts`. | `store`, `ports`, `tasks`, `gate`, `loop` |
 | `loop/` | Runs one claimed run: context, model, tools through the gate, events. | `store`, `ports`, `gate`, `tools`, `notes` |
-| `gate/` | Mode, rules, command parser, reviewer; returns run, ask, stage or deny. Owns `actions`. | `store`, `ports` |
+| `gate/` | Mode, rules, command parser, reviewer; returns run, ask, stage or deny. Owns `actions` (its SQL lives in `store`). | `store`, `ports` |
 | `tools/` | One file per tool spec. | `store`, `ports`, `jobs`, `wakes`, `notes`, `vault` |
 | `jobs/`, `wakes/`, `notes/` | Job rows and notices; the wake tick; memory. | `store`, `ports`, `tasks` (never `runner` or `loop`) |
 | `lifecycle/` | Delete, the reconciler, Trash, retention, backups, storage sizes. | `store`, `ports` |
@@ -108,8 +108,8 @@ Files, not rows: project and task folders under `/work/projects/<slug>/`, skills
 ## 6. Core flows
 
 - **Submit.** One transaction: skip a repeated `requestId`, append the input, queue a run if none is live, and start it.
-- **Loop.** Claim the run with the boot id. Ensure a `context.set`. Each step: read the log, render the prefix and messages, stream, append `message.assistant`, run tools. End when a step has no tool calls and no input arrived after that step read the log. On boot, runs owned by an older boot id are re-queued; a `tool.started` without a result reruns only if the tool declares `replay: "safe"`, otherwise it records "may have run".
-- **Tool call.** Gate, then append `tool.gated`. Run: `tool.started`, effect, `tool.finished`. Ask (attended): insert an action, park the run, exit; nothing held in memory. Stage (unattended): insert an action and tell the model it was staged. Approve or Apply: claim the action atomically (two taps run once), check the precondition, execute the stored call, append the result, re-queue a parked run.
+- **Loop.** Claim the run with the boot id. Ensure a `context.set`. Each step: read the log, render the prefix and messages, stream, append `message.assistant`, run tools. End when a step has no tool calls and no input arrived after that step read the log. One core per data folder: `cortex.db` is held with an exclusive lock, so a run owned by another boot id is orphaned, and two resumers racing for it take it over with one conditional update; a `tool.started` without a result reruns only if the tool declares `replay: "safe"`, otherwise it records "may have run".
+- **Tool call.** Gate, then append `tool.gated`. Run: `tool.started`, effect, `tool.finished`. Ask (attended): insert an action, park the run, exit; nothing held in memory. Stage (unattended): insert an action and tell the model it was staged. Approve: claim the action atomically (two taps run once), append `action.settled`, and re-queue the parked run, which executes the stored call before its next model step, so a crash mid-approval follows the same `tool.started` rules. Apply (staged, M4) executes the stored call with no run. A reply to a parked task closes its pending calls first.
 - **Gate order, Auto.** User rules, then the parsed-command allowlist (read-only commands only), then connection send or delete always asks, then the `tev1` reviewer; any failure or timeout asks.
 - **Job finished.** The box writes an exit file; reconcile (tick and boot) sets the row and submits a notice to the owning task once. A child task finishing does the same toward its parent.
 - **Wake.** The tick takes due rows, sets the next `next_at` first, then for a `source` reads new items past the cursor and asks `object()` for surface or skip per item (staging is a gate verdict, not a noticing outcome). All skips means no run. Updates runs build their context fresh (due wakes, surfaced items, notes, the last few posts).

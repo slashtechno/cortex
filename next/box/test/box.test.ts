@@ -1,0 +1,129 @@
+import { afterAll, expect, test } from "bun:test";
+import { existsSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { ExecResult } from "@cortex/shared";
+import { createBoxApp } from "../src/app.ts";
+import { _address } from "../src/listeners.ts";
+
+const root = realpathSync(mkdtempSync(join(tmpdir(), "cortex-box-")));
+afterAll(() => rmSync(root, { recursive: true, force: true }));
+
+const app = createBoxApp({ root, token: () => "secret-token", version: "test" });
+const auth = { authorization: "Bearer secret-token", "content-type": "application/json" };
+const owner = { projectId: "p_home", taskId: "t_1" };
+
+const fs = (body: object) => app.request("/fs", { method: "POST", headers: auth, body: JSON.stringify(body) });
+
+async function exec(body: object, signal?: AbortSignal, base?: string): Promise<{ out: string; result?: ExecResult; error?: unknown }> {
+  const res = base
+    ? await fetch(`${base}/exec`, { method: "POST", headers: auth, body: JSON.stringify(body), signal })
+    : await app.request("/exec", { method: "POST", headers: auth, body: JSON.stringify(body) });
+  const text = await res.text();
+  let out = "";
+  let result: ExecResult | undefined;
+  let error: unknown;
+  for (const block of text.split("\n\n")) {
+    const event = block.match(/^event: (.*)$/m)?.[1];
+    const data = block.match(/^data: (.*)$/m)?.[1];
+    if (!data) continue;
+    if (event === "out") out += JSON.parse(data).text;
+    if (event === "result") result = JSON.parse(data);
+    if (event === "error") error = JSON.parse(data);
+  }
+  return { out, result, error };
+}
+
+test("health answers without a token; everything else needs it", async () => {
+  expect((await app.request("/health")).status).toBe(200);
+  expect((await app.request("/listeners")).status).toBe(401);
+  expect((await app.request("/listeners", { headers: { authorization: "Bearer wrong-token!" } })).status).toBe(401);
+  const early = createBoxApp({ root, token: () => null, version: "test" });
+  expect((await early.request("/health")).status).toBe(200);
+  expect((await early.request("/listeners", { headers: auth })).status).toBe(503);
+});
+
+test("files: write, read, list, stat, move and remove inside a task folder", async () => {
+  const cwd = "projects/home/t_1";
+  expect(await (await fs({ op: "write", cwd, path: "notes/a.txt", content: "hello" })).json()).toEqual({ path: `${cwd}/notes/a.txt`, size: 5, created: true });
+  expect(await (await fs({ op: "write", cwd, path: "notes/a.txt", content: "hello again" })).json()).toMatchObject({ created: false });
+  expect(await (await fs({ op: "read", cwd, path: "notes/a.txt" })).json()).toMatchObject({ text: "hello again", size: 11, truncated: false, binary: false });
+  expect(await (await fs({ op: "read", cwd, path: "notes/a.txt", maxBytes: 5 })).json()).toMatchObject({ text: "hello", truncated: true });
+  expect((await (await fs({ op: "list", cwd, path: "." })).json()).entries).toMatchObject([{ name: "notes", type: "dir" }]);
+  expect(await (await fs({ op: "stat", cwd, path: "notes/a.txt" })).json()).toMatchObject({ type: "file", size: 11 });
+  expect((await fs({ op: "move", cwd, from: "notes/a.txt", to: "b/c.txt" })).status).toBe(200);
+  expect((await fs({ op: "read", cwd, path: "notes/a.txt" })).status).toBe(404);
+  await fs({ op: "write", cwd, path: "x.txt", content: "" });
+  const clash = await fs({ op: "move", cwd, from: "b/c.txt", to: "x.txt" });
+  expect(clash.status).toBe(409);
+  expect(await clash.json()).toMatchObject({ error: { code: "exists" } });
+  expect(await (await fs({ op: "remove", cwd, path: "b" })).json()).toMatchObject({ removed: true });
+  expect(existsSync(join(root, cwd, "b"))).toBe(false);
+  expect((await fs({ op: "read", cwd, path: "notes" })).status).toBe(409);
+  expect((await fs({ op: "remove", cwd: ".", path: "." })).status).toBe(400);
+});
+
+test("paths outside the root are refused, including through a symlink", async () => {
+  for (const path of ["../../../../etc/passwd", "/etc/passwd"]) {
+    const r = await fs({ op: "read", cwd: "projects/home/t_1", path });
+    expect(r.status).toBe(400);
+    expect(await r.json()).toMatchObject({ error: { code: "outside_root" } });
+  }
+  symlinkSync("/etc", join(root, "escape"));
+  expect((await fs({ op: "read", cwd: ".", path: "escape/passwd" })).status).toBe(400);
+  expect((await fs({ op: "write", cwd: "escape", path: "x", content: "no" })).status).toBe(400);
+  expect((await exec({ id: "x0", command: "pwd", cwd: "../..", owner })).error).toMatchObject({ error: { code: "outside_root" } });
+});
+
+test("exec streams output, reports the exit code, tags the owner and hides the daemon's secrets", async () => {
+  process.env.BOX_TOKEN = "must-not-leak";
+  const r = await exec({ id: "x1", command: "echo out; echo err >&2; echo \"[$CORTEX_TASK_ID $CORTEX_PROJECT_ID $CORTEX_EXEC_ID ${BOX_TOKEN:-none} $FOO]\"; exit 3", cwd: "projects/home/t_2", owner, env: { FOO: "bar" } });
+  delete process.env.BOX_TOKEN;
+  expect(r.result).toMatchObject({ exitCode: 3, timedOut: false });
+  expect(r.result!.output).toContain("err");
+  expect(r.result!.output).toContain("[t_1 p_home x1 none bar]");
+  expect(r.out).toContain("out");
+  expect(existsSync(join(root, "projects/home/t_2"))).toBe(true);
+});
+
+test("long output keeps the tail and spills the whole text to a file", async () => {
+  const r = await exec({ id: "x2", command: "seq 1 20000", cwd: "t3", owner, keepBytes: 1000, spillPath: ".out/x2.log" });
+  expect(r.result!.output.length).toBeLessThanOrEqual(1000);
+  expect(r.result!.output.trim().endsWith("20000")).toBe(true);
+  expect(r.result!.spilled).toBe("t3/.out/x2.log");
+  expect((await Bun.file(join(root, "t3/.out/x2.log")).text()).split("\n")[0]).toBe("1");
+  const short = await exec({ id: "x3", command: "echo hi", cwd: "t3", owner, keepBytes: 1000, spillPath: ".out/x3.log" });
+  expect(short.result!.spilled).toBeUndefined();
+  expect(existsSync(join(root, "t3/.out/x3.log"))).toBe(false);
+});
+
+test("a timeout kills the whole process group, grandchildren included", async () => {
+  const t0 = Date.now();
+  const r = await exec({ id: "x4", command: "(sleep 5; touch late) & sleep 5", cwd: "t4", owner, timeoutSec: 0.3 });
+  expect(r.result).toMatchObject({ exitCode: null, timedOut: true });
+  expect(Date.now() - t0).toBeLessThan(3000);
+  await Bun.sleep(5500);
+  expect(existsSync(join(root, "t4/late"))).toBe(false);
+}, 10_000);
+
+test("the caller hanging up kills the command", async () => {
+  const server = Bun.serve({ port: 0, hostname: "127.0.0.1", idleTimeout: 0, fetch: app.fetch });
+  try {
+    const ctl = new AbortController();
+    const pending = exec({ id: "x5", command: "sleep 2; touch survived", cwd: "t5", owner }, ctl.signal, `http://127.0.0.1:${server.port}`).catch(() => null);
+    await Bun.sleep(300);
+    ctl.abort();
+    await pending;
+    await Bun.sleep(2500);
+    expect(existsSync(join(root, "t5/survived"))).toBe(false);
+  } finally {
+    server.stop(true);
+  }
+}, 10_000);
+
+test("listener addresses decode from /proc's little-endian hex", () => {
+  expect(_address("0100007F")).toBe("127.0.0.1");
+  expect(_address("00000000")).toBe("0.0.0.0");
+  expect(_address("00000000000000000000000000000000")).toBe("[::]");
+  expect(_address("00000000000000000000000001000000")).toBe("[::1]");
+});

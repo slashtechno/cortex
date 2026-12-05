@@ -7,23 +7,24 @@ export const SYSTEM_TEXT = [
   "Write plainly and briefly. Use Markdown. Write math between $ and $.",
 ].join("\n");
 
-// The latest context.set gives the system text. Only one carrying a compaction summary replaces the history before it.
+// The latest context.set gives the system text. One carrying a summary replaces everything before its `keepFrom`.
 export function toMessages(events: TaskEvent[]): ChatMessage[] {
-  const contexts = events.filter((e) => e.type === "context.set");
-  const ctx = contexts.at(-1);
-  const compacted = contexts.findLast((e) => e.type === "context.set" && e.data.summary);
-  const start = compacted ? events.indexOf(compacted) : -1;
+  const ctx = events.findLast((e) => e.type === "context.set");
+  const compacted = events.findLast((e) => e.type === "context.set" && !!e.data.summary);
   const out: ChatMessage[] = ctx?.type === "context.set" ? [{ role: "system", text: ctx.data.system }] : [];
-  if (compacted?.type === "context.set") out.push({ role: "user", text: `Summary of the earlier conversation:\n${compacted.data.summary}` });
-  for (const e of events.slice(start + 1)) {
+  let from = 0;
+  if (compacted?.type === "context.set") {
+    out.push({ role: "user", text: `Summary of the earlier conversation:\n${compacted.data.summary}` });
+    from = compacted.data.keepFrom ?? compacted.seq + 1;
+  }
+  const toolOf = new Map<string, string>();
+  for (const e of events) {
+    if (e.type === "message.assistant") for (const c of e.data.toolCalls) toolOf.set(c.callId, c.tool);
+    if (e.seq < from) continue;
     if (e.type === "message.user") out.push({ role: "user", text: e.data.text });
     else if (e.type === "notice") out.push({ role: "user", text: `[${e.data.source}] ${e.data.text}` });
     else if (e.type === "message.assistant") out.push({ role: "assistant", text: e.data.text, toolCalls: e.data.toolCalls });
-    else if (e.type === "tool.finished") {
-      const call = events.find((x) => x.type === "message.assistant" && x.data.toolCalls.some((c) => c.callId === e.data.callId));
-      const tool = call?.type === "message.assistant" ? call.data.toolCalls.find((c) => c.callId === e.data.callId)!.tool : "tool";
-      out.push({ role: "tool", callId: e.data.callId, tool, text: e.data.output });
-    }
+    else if (e.type === "tool.finished") out.push({ role: "tool", callId: e.data.callId, tool: toolOf.get(e.data.callId) ?? "tool", text: e.data.output });
   }
   return out;
 }
