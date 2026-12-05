@@ -20,7 +20,11 @@ import { InlineName } from "../components/InlineName.tsx";
 import { Empty, Tabs } from "../components/Page.tsx";
 import { BottomBar } from "../components/Shell.tsx";
 import { DeleteConfirm, impactText } from "../components/DeleteConfirm.tsx";
-import type { JobSummary } from "@cortex/shared";
+import type { JobSummary, ProjectSummary, TaskSummary } from "@cortex/shared";
+import { PreviewBody, TreeRow } from "./Files.tsx";
+import { TaskGone } from "./Task.tsx";
+import { ProjectSection } from "../components/ProjectTree.tsx";
+import type { Row } from "../lib/files.ts";
 
 const STATES: State[] = ["running", "waiting", "failed", "done", "staged", "idle"];
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -63,6 +67,56 @@ const NOTICES: TaskView = {
 };
 
 const JOB = (o: Partial<JobSummary>): JobSummary => ({ id: "j_4k2m9x1a", projectId: "p_home", taskId: "t_1", taskTitle: "Build the landing page", command: "npm run dev -- --port 5173", state: "running", exitCode: null, startedAt: Date.now() - 95_000, finishedAt: null, logBytes: 2048, uiCursor: 0, ...o });
+const G_PROJECTS: ProjectSummary[] = [{ id: "p_home", slug: "home", name: "Home", isHome: true }, { id: "p_r", slug: "research", name: "Research", isHome: false }];
+const G_TASKS: TaskSummary[] = [
+  { id: "t_g1", projectId: "p_r", kind: "chat", parentId: null, title: "Research laptops", status: "done", updatedAt: 0 },
+  { id: "t_g2", projectId: "p_r", kind: "child", parentId: "t_g1", title: "Compare three laptops", status: "running", updatedAt: 0 },
+];
+const ROWS: { row: Row; open: boolean; empty?: boolean; selected?: boolean }[] = [
+  { row: { path: "projects/research", name: "research", label: "Research", depth: 0, type: "dir", size: null, kind: "project" }, open: true },
+  { row: { path: "projects/research/shared", name: "shared", label: "shared", depth: 1, type: "dir", size: null, kind: "shared" }, open: true, empty: true },
+  { row: { path: "projects/research/t_g1", name: "t_g1", label: "Research laptops", depth: 1, type: "dir", size: null, kind: "task", taskId: "t_g1" }, open: true },
+  { row: { path: "projects/research/t_g1/notes.md", name: "notes.md", label: "notes.md", depth: 2, type: "file", size: 2310, kind: "entry" }, open: false, selected: true },
+  { row: { path: "projects/research/t_g1/chart.png", name: "chart.png", label: "chart.png", depth: 2, type: "file", size: 48_210, kind: "entry" }, open: false },
+  { row: { path: "projects/research/t_g1/data", name: "data", label: "data", depth: 2, type: "dir", size: null, kind: "entry" }, open: false },
+];
+const PREVIEW = (text: string, o: { truncated?: boolean; binary?: boolean } = {}) => ({ path: "x", text, size: text.length, truncated: !!o.truncated, binary: !!o.binary });
+
+function FilesGallery() {
+  return (
+    <>
+      <Section title="file tree rows">
+        <div className="relative max-w-md" style={{ height: ROWS.length * 36 }}>
+          {ROWS.map((r, i) => (
+            <TreeRow key={r.row.path} row={r.row} open={r.open} selected={!!r.selected} empty={!!r.empty} style={{ top: i * 36, height: 36 }} onActivate={() => {}} projects={G_PROJECTS} tasks={G_TASKS} />
+          ))}
+        </div>
+      </Section>
+      <Section title="previews: markdown, text, truncated, binary, loading, error">
+        <div className="space-y-6">
+          <PreviewBody name="notes.md" src="" data={PREVIEW("# Notes\n\n- battery **14 h**\n- weight `1.2 kg`")} />
+          <PreviewBody name="run.log" src="" data={PREVIEW("ready on 5173\nGET / 200 4ms")} />
+          <PreviewBody name="big.csv" src="" data={PREVIEW("a,b,c\n1,2,3", { truncated: true })} />
+          <PreviewBody name="archive.zip" src="" data={PREVIEW("", { binary: true })} />
+          <PreviewBody name="slow.txt" src="" />
+          <PreviewBody name="gone.txt" src="" error={new Error("No such file: projects/home/shared/gone.txt")} />
+        </div>
+      </Section>
+      <Section title="project with menu, child task">
+        <div className="max-w-64">
+          <ProjectSection project={G_PROJECTS[1]!} projects={G_PROJECTS} tasks={G_TASKS} />
+          <ProjectSection project={{ ...G_PROJECTS[1]!, id: "p_e", name: "Empty project" }} projects={G_PROJECTS} tasks={[]} />
+        </div>
+      </Section>
+      <Section title="deleted task">
+        <div className="relative h-48 overflow-hidden rounded-2 border border-rule [&>div]:h-full!">
+          <TaskGone />
+        </div>
+      </Section>
+    </>
+  );
+}
+
 const LIMITS = { jobsPerTask: 10, jobMinutes: 30, jobLogMb: 50, jobRunsInARow: 5, trashDays: 30 };
 
 function Ownership() {
@@ -276,6 +330,7 @@ export function Gallery() {
         </div>
       </Section>
       <Ownership />
+      <FilesGallery />
       <Section title="toasts">
         <Toasts />
       </Section>

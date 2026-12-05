@@ -8,6 +8,7 @@ import { api } from "../lib/api.ts";
 import { useLive } from "../lib/hooks.ts";
 import type { StreamState } from "../lib/stream.ts";
 import { ProjectTree } from "./ProjectTree.tsx";
+import { useTasks } from "../lib/ownership.ts";
 
 const LiveContext = createContext<StreamState>({ view: null, connected: false });
 export const useLiveView = () => useContext(LiveContext);
@@ -65,7 +66,10 @@ export function BottomBar({ preview = false }: { preview?: boolean }) {
 
 export function Shell() {
   const { taskId = null } = useParams();
-  const live = useLive(taskId);
+  const tasks = useTasks();
+  // A deleted task has no stream; the page says so instead of reconnecting forever.
+  const gone = !!taskId && !!tasks.data && !tasks.data.some((t) => t.id === taskId);
+  const live = useLive(gone ? null : taskId);
   return (
     <LiveContext value={live}>
       <div className="flex min-h-dvh">
@@ -83,7 +87,7 @@ export function Shell() {
           <SignOut className="border-t border-rule px-2 py-2" />
         </aside>
         <main className={cn("min-w-0 flex-1", !taskId && "max-md:pb-[calc(3.5rem+env(safe-area-inset-bottom))]")}>
-          {!live.connected && taskId && (
+          {!live.connected && taskId && !gone && (
             <div role="status" className="flex items-center gap-2 border-b border-rule bg-signal-wash px-4 py-2 text-2 text-signal-ink">
               <WifiOff size={14} strokeWidth={1.75} aria-hidden /> Reconnecting
             </div>

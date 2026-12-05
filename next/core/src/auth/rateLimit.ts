@@ -1,5 +1,4 @@
-// Login attempts, in memory. Per address: a lockout after a few failures. In total: attempts are verified one at a time,
-// each after a delay that grows with recent attempts, and only a few may wait, so a flood slows guessing without locking the owner out.
+// Login attempts in memory: a per-address lockout, and a global one-at-a-time queue with a growing delay that never locks the owner out.
 const MAX_TRACKED = 1000;
 const WINDOW_MS = 15 * 60 * 1000;
 const MAX_ATTEMPTS = 5;

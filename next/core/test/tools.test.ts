@@ -2,7 +2,7 @@
 import { expect, test } from "bun:test";
 import { fakeBox, type FakeBox } from "../src/adapters/fake/box.ts";
 import { builtinTools, toToolDef, type ToolContext } from "../src/tools/index.ts";
-import { rig } from "./helpers.ts";
+import { pendingAction, rig, settled, waiting } from "./helpers.ts";
 
 const tools = builtinTools();
 
@@ -70,5 +70,17 @@ test("write creates and overwrites, reporting the changed file", async () => {
   const { run, cwd, r } = setup();
   expect(await run("write", { path: "n/x.md", content: "hi" })).toEqual({ ok: true, output: "Created n/x.md (2 bytes)", filesChanged: [`${cwd}/n/x.md`] });
   expect((await run("write", { path: "n/x.md", content: "hey" })).output).toBe("Wrote n/x.md (3 bytes)");
+  r.close();
+});
+
+test("a call that changes files tells list screens, once per path", async () => {
+  const r = rig([{ text: "", calls: [{ tool: "write", args: { path: "a.md", content: "x" } }] }, { text: "ok" }]);
+  const seen: string[] = [];
+  r.store.onChanged((resource, id) => resource === "file" && seen.push(id));
+  const t = r.store.createTask({ model: "fake" });
+  r.send(t.id, "go");
+  r.runner.decide(pendingAction(await waiting(r.store, t.id)), "approve");
+  await settled(r.store, t.id);
+  expect(seen).toEqual([`projects/home/${t.id}/a.md`]);
   r.close();
 });

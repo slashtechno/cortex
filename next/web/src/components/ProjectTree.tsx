@@ -29,7 +29,7 @@ export function TaskRow({ task: t, child = false }: { task: Pick<TaskSummary, "i
   );
 }
 
-function ProjectSection({ project: p, tasks, projects }: { project: ProjectSummary; tasks: TaskSummary[]; projects: ProjectSummary[] }) {
+export function ProjectSection({ project: p, tasks, projects }: { project: ProjectSummary; tasks: TaskSummary[]; projects: ProjectSummary[] }) {
   const qc = useQueryClient();
   const [renaming, setRenaming] = useState(false);
   const [deleting, setDeleting] = useState(false);

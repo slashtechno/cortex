@@ -154,6 +154,16 @@ function useStaticBatch(key: string) {
   return still;
 }
 
+/** A task deleted elsewhere, or a stale link. */
+export function TaskGone() {
+  return (
+    <div className="flex h-dvh flex-col items-center justify-center px-6 text-center">
+      <p className="text-3 text-ink-2">This task no longer exists.</p>
+      <Link to="/" className="press mt-3 rounded-1 px-3 py-1.5 text-3 text-ink">New task</Link>
+    </div>
+  );
+}
+
 export function Task() {
   const { taskId = "" } = useParams();
   const { view } = useLiveView();
@@ -178,13 +188,7 @@ export function Task() {
     await qc.invalidateQueries({ queryKey: ["tasks"] });
   }
 
-  if (tasks.data && !task)
-    return (
-      <div className="flex h-dvh flex-col items-center justify-center px-6 text-center">
-        <p className="text-3 text-ink-2">This task no longer exists.</p>
-        <Link to="/" className="press mt-3 rounded-1 px-3 py-1.5 text-3 text-ink">New task</Link>
-      </div>
-    );
+  if (tasks.data && !task) return <TaskGone />;
 
   return (
     <div className="relative flex h-dvh flex-col">

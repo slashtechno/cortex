@@ -1,11 +1,11 @@
 // Files: one tree per project and task, a preview beside it (in place of it on narrow screens), and Trash.
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Link, useSearchParams } from "react-router";
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { cn } from "cn";
 import { ChevronLeft, ChevronRight, Download, File, FileImage, FileText, Folder, FolderOpen, Trash2 } from "lucide-react";
-import type { ProjectSummary, TaskSummary } from "@cortex/shared";
+import type { FilePreview, ProjectSummary, TaskSummary } from "@cortex/shared";
 import { api } from "../lib/api.ts";
 import { bytes } from "../lib/format.ts";
 import { ancestors, filePath, flatten, isImage, isMarkdown, type Row } from "../lib/files.ts";
@@ -63,10 +63,27 @@ function TrashButton({ path, label, projects, tasks, onDone, compact = false }: 
   );
 }
 
+/** What a file shows: an image, rendered markdown, text, or a note when there is no preview. */
+export function PreviewBody({ name, src, data, error }: { name: string; src: string; data?: FilePreview; error?: Error | null }) {
+  if (isImage(name)) return <img src={src} alt={name} className="max-w-full rounded-1 border border-rule" />;
+  if (error) return <p role="alert" className="text-2 text-fail">{error.message}</p>;
+  if (!data) return <p className="text-2 text-ink-3">Loading</p>;
+  if (data.binary) return <Empty title="No preview for this file" detail="Download it to open it." />;
+  return (
+    <>
+      {isMarkdown(name) ? (
+        <div className="max-w-[var(--measure)] text-3"><Markdown text={data.text} /></div>
+      ) : (
+        <pre className="font-mono text-1 leading-relaxed whitespace-pre-wrap break-words text-ink-2">{data.text}</pre>
+      )}
+      {data.truncated && <p className="mt-3 font-mono text-1 text-ink-3">Showing the first {bytes(data.text.length)}. Download the file for all of it.</p>}
+    </>
+  );
+}
+
 function Preview({ path, projects, tasks, onClose }: { path: string; projects: ProjectSummary[]; tasks: TaskSummary[]; onClose: () => void }) {
   const name = path.split("/").at(-1) ?? path;
-  const image = isImage(name);
-  const preview = useQuery({ queryKey: ["preview", path], queryFn: () => api.preview(path), enabled: !image, retry: false });
+  const preview = useQuery({ queryKey: ["preview", path], queryFn: () => api.preview(path), enabled: !isImage(name), retry: false });
   return (
     <section aria-label={`Preview of ${name}`} className="flex min-h-0 min-w-0 flex-1 flex-col">
       <div className="flex min-h-14 flex-wrap items-center gap-2 border-b border-rule px-[var(--gutter)] py-2">
@@ -84,26 +101,49 @@ function Preview({ path, projects, tasks, onClose }: { path: string; projects: P
         <TrashButton path={path} label={name} projects={projects} tasks={tasks} onDone={onClose} />
       </div>
       <div className="min-h-0 flex-1 overflow-auto px-[var(--gutter)] py-4">
-        {image ? (
-          <img src={api.rawUrl(path)} alt={name} className="max-w-full rounded-1 border border-rule" />
-        ) : preview.error ? (
-          <p role="alert" className="text-2 text-fail">{preview.error.message}</p>
-        ) : !preview.data ? (
-          <p className="text-2 text-ink-3">Loading</p>
-        ) : preview.data.binary ? (
-          <Empty title="No preview for this file" detail="Download it to open it." />
-        ) : (
-          <>
-            {isMarkdown(name) ? (
-              <div className="max-w-[var(--measure)] text-3"><Markdown text={preview.data.text} /></div>
-            ) : (
-              <pre className="font-mono text-1 leading-relaxed whitespace-pre-wrap break-words text-ink-2">{preview.data.text}</pre>
-            )}
-            {preview.data.truncated && <p className="mt-3 font-mono text-1 text-ink-3">Showing the first {bytes(preview.data.text.length)}. Download the file for all of it.</p>}
-          </>
-        )}
+        <PreviewBody name={name} src={api.rawUrl(path)} data={preview.data} error={preview.error} />
       </div>
     </section>
+  );
+}
+
+/** One row of the tree, absolutely placed by the virtual list. */
+export function TreeRow({ row, open, selected, empty, style, onActivate, projects, tasks }: { row: Row; open: boolean; selected: boolean; empty: boolean; style: CSSProperties; onActivate: () => void; projects: ProjectSummary[]; tasks: TaskSummary[] }) {
+  return (
+    <div
+      role="treeitem"
+      aria-level={row.depth + 1}
+      aria-expanded={row.type === "dir" ? open : undefined}
+      aria-selected={selected}
+      className={cn("group absolute inset-x-0 flex items-center gap-1 rounded-1 pr-1", selected && "bg-ink-wash")}
+      style={style}
+    >
+      <button
+        type="button"
+        onClick={onActivate}
+        className="press flex h-full min-w-0 flex-1 items-center gap-1.5 rounded-1 text-left text-3"
+        style={{ paddingLeft: 8 + row.depth * 16 }}
+      >
+        {row.type === "dir" ? (
+          <ChevronRight size={14} strokeWidth={1.75} aria-hidden className={cn("shrink-0 text-ink-3 transition-transform duration-[var(--dur-fast)] ease-[var(--ease-out)]", open && "rotate-90")} />
+        ) : (
+          <span className="w-3.5 shrink-0" />
+        )}
+        <RowIcon row={row} open={open} />
+        <span className={cn("min-w-0 truncate", row.kind === "project" ? "font-mono text-2 text-ink" : "text-ink-2")}>{row.label}</span>
+        {row.kind === "task" && <span className="truncate font-mono text-1 text-ink-3 max-sm:hidden">{row.name}</span>}
+        {empty && <span className="font-mono text-1 text-ink-3">empty</span>}
+      </button>
+      {row.size !== null && <span className="shrink-0 font-mono text-1 text-ink-3 tabular-nums">{bytes(row.size)}</span>}
+      {row.kind === "entry" && (
+        <span className="shrink-0 opacity-100 [@media(pointer:fine)]:opacity-0 [@media(pointer:fine)]:group-hover:opacity-100 [@media(pointer:fine)]:group-focus-within:opacity-100">
+          <TrashButton compact path={row.path} label={row.name} projects={projects} tasks={tasks} />
+        </span>
+      )}
+      {row.kind === "task" && row.taskId && (
+        <Link to={`/t/${row.taskId}`} className="press shrink-0 rounded-1 px-2 py-1 font-mono text-1 text-ink-3">task</Link>
+      )}
+    </div>
   );
 }
 
@@ -132,43 +172,18 @@ function Tree({ selected, onSelect, initial }: { selected: string | null; onSele
         {v.getVirtualItems().map((vi) => {
           const row = rows[vi.index]!;
           const isOpen = expanded.has(row.path);
-          const empty = row.type === "dir" && isOpen && byPath.get(row.path)?.data?.entries.length === 0;
           return (
-            <div
+            <TreeRow
               key={row.path}
-              role="treeitem"
-              aria-level={row.depth + 1}
-              aria-expanded={row.type === "dir" ? isOpen : undefined}
-              aria-selected={selected === row.path}
-              className={cn("group absolute inset-x-0 flex items-center gap-1 rounded-1 pr-1", selected === row.path && "bg-ink-wash")}
+              row={row}
+              open={isOpen}
+              selected={selected === row.path}
+              empty={row.type === "dir" && isOpen && byPath.get(row.path)?.data?.entries.length === 0}
               style={{ top: vi.start, height: ROW }}
-            >
-              <button
-                type="button"
-                onClick={() => (row.type === "dir" ? toggle(row.path) : onSelect(row.path))}
-                className="press flex h-full min-w-0 flex-1 items-center gap-1.5 rounded-1 text-left text-3"
-                style={{ paddingLeft: 8 + row.depth * 16 }}
-              >
-                {row.type === "dir" ? (
-                  <ChevronRight size={14} strokeWidth={1.75} aria-hidden className={cn("shrink-0 text-ink-3 transition-transform duration-[var(--dur-fast)] ease-[var(--ease-out)]", isOpen && "rotate-90")} />
-                ) : (
-                  <span className="w-3.5 shrink-0" />
-                )}
-                <RowIcon row={row} open={isOpen} />
-                <span className={cn("min-w-0 truncate", row.kind === "project" ? "font-mono text-2 text-ink" : "text-ink-2")}>{row.label}</span>
-                {row.kind === "task" && <span className="truncate font-mono text-1 text-ink-3 max-sm:hidden">{row.name}</span>}
-                {empty && <span className="font-mono text-1 text-ink-3">empty</span>}
-              </button>
-              {row.size !== null && <span className="shrink-0 font-mono text-1 text-ink-3 tabular-nums">{bytes(row.size)}</span>}
-              {row.kind === "entry" && (
-                <span className="shrink-0 opacity-100 [@media(pointer:fine)]:opacity-0 [@media(pointer:fine)]:group-hover:opacity-100 [@media(pointer:fine)]:group-focus-within:opacity-100">
-                  <TrashButton compact path={row.path} label={row.name} projects={projects.data ?? []} tasks={tasks.data ?? []} />
-                </span>
-              )}
-              {row.kind === "task" && row.taskId && (
-                <Link to={`/t/${row.taskId}`} className="press shrink-0 rounded-1 px-2 py-1 font-mono text-1 text-ink-3">task</Link>
-              )}
-            </div>
+              onActivate={() => (row.type === "dir" ? toggle(row.path) : onSelect(row.path))}
+              projects={projects.data ?? []}
+              tasks={tasks.data ?? []}
+            />
           );
         })}
       </div>

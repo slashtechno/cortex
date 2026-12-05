@@ -58,6 +58,7 @@ export async function settleCall(deps: CallDeps, task: Task, run: Run, c: OpenCa
       });
       const { ok, output, filesChanged, ...refs } = r;
       finish(ok, output, { ...(filesChanged?.length ? { filesChanged } : {}), ...refs });
+      for (const path of filesChanged ?? []) deps.store.changed("file", path);
     } catch (e) {
       if (signal.aborted) {
         finish(false, tail ? `${tail.trimEnd()}\n[Stopped]` : "Stopped.");
