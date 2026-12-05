@@ -29,11 +29,13 @@ test("each Auto layer decides in order", async () => {
   ({ c, reviewer } = ctx());
   expect(await check(shell("ls -la && cat a.txt | grep x | wc -l"), c)).toMatchObject({ verdict: "run", by: "parser" });
   expect(reviewer.calls).toHaveLength(0);
+  // git reads the repository's own config, which can name programs to run, so it is always reviewed.
+  expect(await check(shell("git status"), c)).toMatchObject({ verdict: "run", by: "reviewer", reason: expect.stringMatching(/^Sent for review\. /) });
   // Script runners and a command given secrets go to the reviewer.
   expect(await check(shell("python3 x.py"), c)).toMatchObject({ verdict: "run", by: "reviewer" });
   expect(await check(shell("cat notes.txt", ["GH_TOKEN"]), c)).toMatchObject({ verdict: "run", by: "reviewer" });
-  expect(reviewer.calls.map((x) => x.summary)).toEqual(["python3 x.py", "cat notes.txt"]);
-  expect(reviewer.calls[1]!.secrets).toEqual(["GH_TOKEN"]);
+  expect(reviewer.calls.map((x) => x.summary)).toEqual(["git status", "python3 x.py", "cat notes.txt"]);
+  expect(reviewer.calls[2]!.secrets).toEqual(["GH_TOKEN"]);
 
   // 3. Connection writes that may send, publish or delete ask without review; reads run; declared-safe writes are reviewed.
   ({ c, reviewer } = ctx({ tool: "mcp__notes__update" }));
@@ -56,7 +58,7 @@ test("each Auto layer decides in order", async () => {
 });
 
 test("a missing, failing or slow reviewer asks", async () => {
-  expect(await check(shell("make"), ctx({ none: true }).c)).toMatchObject({ verdict: "ask", by: "reviewer", reason: expect.stringContaining("No reviewer") });
+  expect(await check(shell("make"), ctx({ none: true }).c)).toMatchObject({ verdict: "ask", by: "reviewer", reason: expect.stringContaining("no reviewer is chosen") });
   expect(await check(shell("make"), ctx({ judge: () => "fail" }).c)).toMatchObject({ verdict: "ask", by: "reviewer", reason: expect.stringContaining("failed") });
   expect(await check(shell("make"), ctx({ judge: () => "hang", reviewMs: 20 }).c)).toMatchObject({ verdict: "ask", by: "reviewer", reason: expect.stringContaining("in time") });
   // A stop is not a verdict: it propagates.
@@ -94,20 +96,15 @@ test("the command reader gives up on anything it does not read, so it never pass
     ["head -n 5 f", true],
     ["head -n5 f", true],
     ["tail -n +3 f", true],
-    ["git status", true],
-    ["git status --short", true],
-    ["git log --oneline", true],
-    ["git log -n 3 --format=%h", true],
     ["cat a | wc -l", true],
-    ["find . -name '*.md' -type f", true],
-    ["find . -mtime -7 ! -name x", true],
-    ["sort -rn a.txt", true],
-    ["sort -k 2 -t , a.csv", true],
     ["date +%Y-%m-%d", true],
-    ["date -u", true],
+    ["date", true],
+    ["file -b a.png", true],
+    ["df -h", true],
+    ["which bun", true],
+    ["stat -c %s f", true],
     ["tree -L 2", true],
     ["echo hi; date", true],
-    ["hostname", true],
     ["du -sh .", true],
     // Abbreviations and unknown options of known commands go to review.
     ["sort --out=x a", false],
@@ -129,7 +126,25 @@ test("the command reader gives up on anything it does not read, so it never pass
     ["ls --frobnicate", false],
     ["ls -lZ9", false],
     ["grep --devices=x y", false],
+    ["git status", false],
+    ["git status --short", false],
+    ["git log --oneline", false],
     ["git diff", false],
+    ["sed -n '1p' f", false],
+    ["awk '{print}' f", false],
+    ["less f", false],
+    ["more f", false],
+    ["man ls", false],
+    ["env", false],
+    ["make", false],
+    ["npm ls", false],
+    ["bun pm ls", false],
+    ["tar tf a.tar", false],
+    ["sort -rn a.txt", false],
+    ["find . -name x", false],
+    ["date -u", false],
+    ["date -d tomorrow", false],
+    ["printf x", false],
     ["git log -p", false],
     ["git -c core.pager=sh log", false],
     ["git push", false],

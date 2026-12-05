@@ -56,17 +56,17 @@ async function decide(input: GateInput, ctx: GateContext): Promise<GateVerdict> 
   }
 
   const reviewer = ctx.reviewer();
-  if (!reviewer) return v("ask", "reviewer", "No reviewer is chosen in Settings, Models, so Auto asks.");
+  if (!reviewer) return v("ask", "reviewer", "Sent for review, but no reviewer is chosen in Settings, Models, so Auto asks.");
   const call =
     input.kind === "shell"
       ? { tool: ctx.tool, kind: "shell" as const, summary: input.command, args: {}, secrets: input.secrets }
       : { tool: ctx.tool, kind: "connection" as const, summary: `${input.service}: ${input.tool}`, args: input.args, secrets: [] };
   try {
     const r = await reviewer.review(call, AbortSignal.any([ctx.signal, AbortSignal.timeout(ctx.reviewMs ?? REVIEW_MS)]));
-    return r.caution ? v("ask", "reviewer", r.reason) : v("run", "reviewer", r.reason);
+    return v(r.caution ? "ask" : "run", "reviewer", `Sent for review. ${r.reason}`);
   } catch (e) {
     if (ctx.signal.aborted) throw e;
     const timedOut = e instanceof Error && e.name === "TimeoutError";
-    return v("ask", "reviewer", timedOut ? "The reviewer did not answer in time, so Auto asks." : `The reviewer failed (${e instanceof Error ? e.message : e}), so Auto asks.`);
+    return v("ask", "reviewer", timedOut ? "Sent for review. The reviewer did not answer in time, so Auto asks." : `Sent for review. The reviewer failed (${e instanceof Error ? e.message : e}), so Auto asks.`);
   }
 }
