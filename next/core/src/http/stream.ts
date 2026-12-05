@@ -31,11 +31,13 @@ export function streamRoutes(o: ApiDeps) {
         const s = taskId === id ? snapshot(id) : null;
         if (s) push(s);
       });
+      const offChanged = store.onChanged((resource, rid) => push({ type: "changed", resource, id: rid }));
       const onDelta = (taskId: string, delta: Delta | null) => taskId === id && push({ type: "delta", delta });
       o.onDelta.add(onDelta);
       sse.onAbort(() => {
         offEvent();
         offReset();
+        offChanged();
         o.onDelta.delete(onDelta);
         wake();
       });

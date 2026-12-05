@@ -18,13 +18,28 @@ export function toMessages(events: TaskEvent[]): ChatMessage[] {
     from = compacted.data.keepFrom ?? compacted.seq + 1;
   }
   const toolOf = new Map<string, string>();
+  // Input that lands while a step's calls are still open (a notice to a parked run) waits until their results are in,
+  // since chat templates expect results right after the calls.
+  const open = new Set<string>();
+  let held: ChatMessage[] = [];
+  const input = (m: ChatMessage) => (open.size ? held.push(m) : out.push(m));
   for (const e of events) {
     if (e.type === "message.assistant") for (const c of e.data.toolCalls) toolOf.set(c.callId, c.tool);
     if (e.seq < from) continue;
-    if (e.type === "message.user") out.push({ role: "user", text: e.data.text });
-    else if (e.type === "notice") out.push({ role: "user", text: `[${e.data.source}] ${e.data.text}` });
-    else if (e.type === "message.assistant") out.push({ role: "assistant", text: e.data.text, toolCalls: e.data.toolCalls });
-    else if (e.type === "tool.finished") out.push({ role: "tool", callId: e.data.callId, tool: toolOf.get(e.data.callId) ?? "tool", text: e.data.output });
+    if (e.type === "message.user") input({ role: "user", text: e.data.text });
+    else if (e.type === "notice") input({ role: "user", text: `[${e.data.source}] ${e.data.text}` });
+    else if (e.type === "message.assistant") {
+      out.push(...held);
+      held = [];
+      open.clear();
+      for (const c of e.data.toolCalls) open.add(c.callId);
+      out.push({ role: "assistant", text: e.data.text, toolCalls: e.data.toolCalls });
+    } else if (e.type === "tool.finished") {
+      out.push({ role: "tool", callId: e.data.callId, tool: toolOf.get(e.data.callId) ?? "tool", text: e.data.output });
+      open.delete(e.data.callId);
+      if (!open.size) out.push(...held.splice(0));
+    }
   }
+  out.push(...held);
   return out;
 }

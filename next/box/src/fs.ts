@@ -1,10 +1,12 @@
-// File operations over the box root: list, stat, read, write, move, remove. Writes land atomically through a sibling temp file.
+// File operations over the box root, including Trash. Writes land atomically through a sibling temp file.
 import { lstat, mkdir, readdir, rename, rm } from "node:fs/promises";
 import type { Stats } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import type { FileEntry, FsRequest, FsResponse } from "@cortex/shared";
 import { BoxError } from "./errors.ts";
 import { resolveIn, shown } from "./paths.ts";
+import { usage } from "./scan.ts";
+import * as trash from "./trash.ts";
 
 const READ_DEFAULT = 1024 * 1024;
 
@@ -64,5 +66,22 @@ export async function runFs(root: string, r: FsRequest): Promise<FsResponse[FsRe
       await rm(p, { recursive: true, force: true });
       return { path: shown(root, p), removed };
     }
+    case "mkdir": {
+      const p = resolveIn(root, r.cwd, r.path);
+      await mkdir(p, { recursive: true });
+      return { path: shown(root, p) };
+    }
+    case "usage": {
+      const p = resolveIn(root, r.cwd, r.path);
+      return { path: shown(root, p), ...(await usage(p)) };
+    }
+    case "trash":
+      return trash.trash(root, r.cwd, r.path);
+    case "trashList":
+      return trash.list(root);
+    case "restore":
+      return trash.restore(root, r.id, r.to);
+    case "emptyTrash":
+      return trash.empty(root, r);
   }
 }

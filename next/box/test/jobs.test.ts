@@ -1,0 +1,115 @@
+// Jobs, promotion, the file scan and Trash, against the daemon's app in process.
+import { afterAll, expect, test } from "bun:test";
+import { existsSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { BoxJob, BoxTrashEntry, ExecResult, Proc } from "@cortex/shared";
+import { createBoxApp } from "../src/app.ts";
+
+const root = realpathSync(mkdtempSync(join(tmpdir(), "cortex-box-jobs-")));
+afterAll(() => rmSync(root, { recursive: true, force: true }));
+
+const app = createBoxApp({ root, token: () => "secret-token", version: "test" });
+const H = { authorization: "Bearer secret-token", "content-type": "application/json" };
+const owner = { projectId: "p_1", taskId: "t_1" };
+type Json = any;
+const post = async (path: string, body: object): Promise<Json> => (await app.request(path, { method: "POST", headers: H, body: JSON.stringify(body) })).json();
+const get = async (path: string): Promise<Json> => (await app.request(path, { headers: H })).json();
+const job = async (id: string) => ((await get("/jobs")) as BoxJob[]).find((j) => j.id === id);
+
+async function exec(body: object): Promise<ExecResult> {
+  const text = await (await app.request("/exec", { method: "POST", headers: H, body: JSON.stringify(body) })).text();
+  const block = text.split("\n\n").find((b) => /^event: result$/m.test(b));
+  return JSON.parse(block!.match(/^data: (.*)$/m)![1]!);
+}
+
+async function until<T>(f: () => Promise<T | undefined | false>, ms = 5000): Promise<T> {
+  for (const end = Date.now() + ms; Date.now() < end; await Bun.sleep(50)) {
+    const v = await f();
+    if (v) return v;
+  }
+  throw new Error("timed out");
+}
+
+test("a background job writes its log and exit file, and is listed with its owner", async () => {
+  await post("/jobs", { id: "j1", command: "echo one; sleep 0.3; echo two; exit 7", cwd: "projects/p/t_1", owner });
+  expect(await job("j1")).toMatchObject({ running: true, owner: { ...owner, jobId: "j1" }, exitCode: null });
+  const done = await until(async () => ((await job("j1"))?.running === false ? job("j1") : false));
+  expect(done).toMatchObject({ exitCode: 7, logBytes: 8 });
+  expect(await Bun.file(join(root, ".cortex/jobs/j1.log.exit")).text()).toBe("7");
+  expect(await get("/jobs/j1/log?from=4")).toEqual({ text: "two\n", from: 4, next: 8, size: 8 });
+  expect(await get("/jobs/j1/log?from=-4")).toMatchObject({ text: "two\n", from: 4 });
+  expect(await post("/jobs/forget", { ids: ["j1"] })).toEqual({ forgotten: ["j1"] });
+  expect(await job("j1")).toBeUndefined();
+});
+
+test("a log read never splits a character", async () => {
+  await post("/jobs", { id: "j2", command: "printf 'aé'", cwd: "t", owner });
+  await until(async () => (await job("j2"))?.exitCode === 0);
+  expect(await get("/jobs/j2/log?from=0&max=2")).toEqual({ text: "a", from: 0, next: 1, size: 3 });
+});
+
+test("stop ends the job's whole group; the exit file records the signal", async () => {
+  await post("/jobs", { id: "j3", command: "(sleep 5; touch late) & sleep 5", cwd: "t3", owner });
+  expect(await post("/jobs/j3/stop", {})).toEqual({ stopped: true });
+  const j = await until(async () => ((await job("j3"))?.running === false ? job("j3") : false));
+  expect(j.exitCode).toBe(143);
+  expect(await post("/jobs/j3/stop", {})).toEqual({ stopped: false });
+});
+
+test("a foreground command still running at promoteAfterMs keeps running as a job", async () => {
+  const r = await exec({ id: "x1", command: "echo started; sleep 0.6; echo finished", cwd: "t4", owner, promoteAfterMs: 200 });
+  expect(r).toMatchObject({ promoted: true, exitCode: null });
+  expect(r.output).toBe("started\n");
+  const j = await until(async () => ((await job("x1"))?.running === false ? job("x1") : false));
+  expect(j.exitCode).toBe(0);
+  expect((await get("/jobs/x1/log")).text).toBe("started\nfinished\n");
+  // A command that ends in time leaves no job behind.
+  expect(await exec({ id: "x2", command: "echo quick", cwd: "t4", owner, promoteAfterMs: 5000 })).toMatchObject({ exitCode: 0, output: "quick\n" });
+  expect(await job("x2")).toBeUndefined();
+});
+
+test("the scan lists files a command created, changed or removed", async () => {
+  await Bun.write(join(root, "t5/keep.txt"), "same");
+  await Bun.write(join(root, "t5/old.txt"), "x");
+  const r = await exec({ id: "x3", command: "echo new > new.txt; rm old.txt; mkdir -p sub node_modules/x; echo y > sub/a.md; echo z > node_modules/x/i.js", cwd: "t5", owner, scan: "." });
+  expect(r.filesChanged).toEqual(["t5/new.txt", "t5/old.txt", "t5/sub/a.md"]);
+});
+
+test("procs lists running jobs, and kill stops every process of the named tasks only", async () => {
+  await post("/jobs", { id: "j4", command: "sleep 5", cwd: "t6", owner: { projectId: "p_1", taskId: "t_gone" } });
+  await post("/jobs", { id: "j5", command: "sleep 5", cwd: "t6", owner: { projectId: "p_1", taskId: "t_kept" } });
+  const procs = await get("/procs");
+  expect(procs.map((p: Proc) => p.owner.taskId).sort()).toEqual(expect.arrayContaining(["t_gone", "t_kept"]));
+  const killed = await post("/kill", { tasks: ["t_gone"] });
+  expect(killed.pids).toHaveLength(1);
+  await until(async () => (await job("j4"))?.running === false);
+  expect((await job("j5"))?.running).toBe(true);
+  await post("/jobs/j5/stop", {});
+});
+
+test("Trash keeps where an item came from; restore puts it back and refuses to overwrite", async () => {
+  await Bun.write(join(root, "projects/p/t_7/report.md"), "# hi");
+  const e = await post("/fs", { op: "trash", cwd: "projects/p", path: "t_7" });
+  expect(e).toMatchObject({ path: "projects/p/t_7", name: "t_7", type: "dir", size: 4 });
+  expect(existsSync(join(root, "projects/p/t_7"))).toBe(false);
+  expect((await post("/fs", { op: "trashList" })).entries.map((x: BoxTrashEntry) => x.id)).toContain(e.id);
+  expect(await post("/fs", { op: "restore", id: e.id })).toEqual({ path: "projects/p/t_7" });
+  expect(await Bun.file(join(root, "projects/p/t_7/report.md")).text()).toBe("# hi");
+  const again = await post("/fs", { op: "trash", cwd: ".", path: "projects/p/t_7/report.md" });
+  await Bun.write(join(root, "projects/p/t_7/report.md"), "new");
+  expect(await post("/fs", { op: "restore", id: again.id })).toMatchObject({ error: { code: "exists" } });
+  expect(await post("/fs", { op: "restore", id: again.id, to: "projects/p/shared/report.md" })).toEqual({ path: "projects/p/shared/report.md" });
+  expect(await post("/fs", { op: "trash", cwd: ".", path: ".trash" })).toMatchObject({ error: { code: "invalid" } });
+  await post("/fs", { op: "trash", cwd: ".", path: "projects/p/shared" });
+  expect(await post("/fs", { op: "emptyTrash", before: Date.now() + 1 })).toEqual({ removed: 1 });
+  expect((await post("/fs", { op: "trashList" })).entries).toEqual([]);
+});
+
+test("raw serves a file's bytes and refuses folders", async () => {
+  await Bun.write(join(root, "r/a.bin"), new Uint8Array([0, 1, 2]));
+  const res = await app.request("/raw?path=r/a.bin", { headers: H });
+  expect(new Uint8Array(await res.arrayBuffer())).toEqual(new Uint8Array([0, 1, 2]));
+  expect((await app.request("/raw?path=r", { headers: H })).status).toBe(409);
+  expect((await app.request("/raw?path=../x", { headers: H })).status).toBe(400);
+});

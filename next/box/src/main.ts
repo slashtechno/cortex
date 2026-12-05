@@ -2,6 +2,7 @@
 import { mkdirSync, readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { createBoxApp } from "./app.ts";
+import { adoptJobs } from "./jobs.ts";
 
 const env = (k: string) => process.env[k] || undefined;
 const data = env("CORTEX_DATA") ?? new URL("../../data", import.meta.url).pathname;
@@ -23,6 +24,7 @@ const readToken = () => {
   return token;
 };
 
+await adoptJobs(realRoot);
 const app = createBoxApp({ root: realRoot, token: readToken, version: "0.0.0" });
 // idleTimeout 0: a quiet, long command must not have its stream cut.
 const server = Bun.serve({ hostname, port, idleTimeout: 0, fetch: app.fetch });

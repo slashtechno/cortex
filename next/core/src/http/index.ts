@@ -6,6 +6,10 @@ import { authRoutes } from "./auth.ts";
 import { healthRoutes } from "./health.ts";
 import { taskRoutes } from "./tasks.ts";
 import { streamRoutes } from "./stream.ts";
+import { projectRoutes } from "./projects.ts";
+import { jobRoutes } from "./jobs.ts";
+import { fileRoutes } from "./files.ts";
+import { settingsRoutes } from "./settings.ts";
 
 export type { ApiDeps } from "./deps.ts";
 export { PUBLIC_ROUTES } from "./auth.ts";
@@ -36,5 +40,9 @@ export function createApi(o: ApiDeps) {
   app.route("/", auth.app);
   app.route("/", taskRoutes(o));
   app.route("/", streamRoutes(o));
+  app.route("/", projectRoutes(o));
+  app.route("/", jobRoutes(o));
+  app.route("/", fileRoutes(o));
+  app.route("/", settingsRoutes(o));
   return app;
 }

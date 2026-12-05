@@ -1,10 +1,10 @@
 // The box protocol: what core sends the box daemon over HTTP and what comes back. Paths are relative to the box root.
 
-/** The row that owns a process; the box tags the process group with it so the reconciler can find it. */
-export type Owner = { projectId: string; taskId: string };
+/** The rows that own a process; the box tags the process with them so the reconciler can find it. */
+export type Owner = { projectId: string; taskId: string; jobId?: string };
 
 export type ExecRequest = {
-  /** Correlates the process with a `tool.started` event. */
+  /** Correlates the process with a `tool.started` event, and names its job if it is promoted. */
   id: string;
   command: string;
   cwd: string;
@@ -13,8 +13,12 @@ export type ExecRequest = {
   timeoutSec?: number;
   /** Bytes of output returned in `result`; the rest is only in the spill file. */
   keepBytes?: number;
-  /** Where the full output is written when it is longer than `keepBytes`. */
+  /** Where the full output is copied when it is longer than `keepBytes`. */
   spillPath?: string;
+  /** Still running after this long: the command keeps running as a background job and the call returns. */
+  promoteAfterMs?: number;
+  /** A folder, relative to `cwd`, whose files are compared before and after. */
+  scan?: string;
 };
 
 /** Server-sent events on POST /exec: `out` while running, then exactly one `result`. */
@@ -27,9 +31,25 @@ export type ExecResult = {
   totalBytes: number;
   /** Set when output went past `keepBytes` and the full text is in this file. */
   spilled?: string;
+  /** The command is still running as background job `id`. */
+  promoted?: boolean;
+  /** Files under `scan` that were created, changed or removed, relative to the root. */
+  filesChanged?: string[];
 };
 
+export type JobStart = { id: string; command: string; cwd: string; owner: Owner; env?: Record<string, string>; timeoutSec?: number };
+
+/** A job as the box sees it. `exitCode` is null while running, and when the process died without writing one. */
+export type BoxJob = { id: string; owner: Owner; command: string; pid: number; startedAt: number; running: boolean; exitCode: number | null; logBytes: number };
+
+export type BoxJobLog = { text: string; from: number; next: number; size: number };
+
+/** A process group the box started, or (on Linux) any process carrying an owner tag. */
+export type Proc = { pid: number; pgid: number; owner: Owner };
+
 export type FileEntry = { name: string; type: "file" | "dir" | "link" | "other"; size: number; mtime: number };
+
+export type BoxTrashEntry = { id: string; path: string; name: string; type: FileEntry["type"]; size: number; trashedAt: number };
 
 export type FsRequest =
   | { op: "list"; cwd: string; path: string }
@@ -37,7 +57,16 @@ export type FsRequest =
   | { op: "read"; cwd: string; path: string; maxBytes?: number }
   | { op: "write"; cwd: string; path: string; content: string }
   | { op: "move"; cwd: string; from: string; to: string }
-  | { op: "remove"; cwd: string; path: string };
+  | { op: "remove"; cwd: string; path: string }
+  | { op: "mkdir"; cwd: string; path: string }
+  /** Total size and file count under a folder. */
+  | { op: "usage"; cwd: string; path: string }
+  /** Moves a path into `.trash/<date>/`, recording where it came from. */
+  | { op: "trash"; cwd: string; path: string }
+  | { op: "trashList" }
+  | { op: "restore"; id: string; to?: string }
+  /** Removes one entry, entries trashed before `before`, or (with neither) all of Trash. */
+  | { op: "emptyTrash"; id?: string; before?: number };
 
 export type FsResponse = {
   list: { path: string; entries: FileEntry[] };
@@ -46,6 +75,12 @@ export type FsResponse = {
   write: { path: string; size: number; created: boolean };
   move: { from: string; to: string };
   remove: { path: string; removed: boolean };
+  mkdir: { path: string };
+  usage: { path: string; bytes: number; files: number };
+  trash: BoxTrashEntry;
+  trashList: { entries: BoxTrashEntry[]; bytes: number };
+  restore: { path: string };
+  emptyTrash: { removed: number };
 };
 
 export type FsOp = FsRequest["op"];

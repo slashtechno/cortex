@@ -11,7 +11,6 @@ export function createSessions(store: Store, now: () => number = Date.now) {
       const token = randomBytes(32).toString("base64url");
       const expiresAt = now() + days * DAY;
       store.tx(() => {
-        store.sweepDevices();
         store.createDevice({ sessionHash: hash(token), label: label.slice(0, 200), expiresAt });
         if (!store.home().firstLoginAt) store.setHome({ firstLoginAt: now() });
       });

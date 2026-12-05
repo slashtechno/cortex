@@ -28,6 +28,11 @@ export function createActionRows(db: Database, now: () => number) {
       return db.query<ActionRow, [string]>("SELECT * FROM actions WHERE task_id = ? AND state = 'pending' ORDER BY seq").all(taskId).map(toAction);
     },
 
+    /** Pending actions whose `expires_at` has passed. */
+    dueActions(): Action[] {
+      return db.query<ActionRow, [number]>("SELECT * FROM actions WHERE state = 'pending' AND expires_at <= ? ORDER BY created_at").all(now()).map(toAction);
+    },
+
     /** Moves a pending action to `state`; false when someone else settled it first. */
     claimAction(id: string, state: Decision): boolean {
       return db.run("UPDATE actions SET state = ?, settled_at = ? WHERE id = ? AND state = 'pending'", [state, now(), id]).changes === 1;

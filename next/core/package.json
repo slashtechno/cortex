@@ -4,6 +4,7 @@
   "type": "module",
   "dependencies": {
     "@cortex/shared": "workspace:*",
+    "@sindresorhus/slugify": "3.0.1",
     "dbmate": "2.35.0",
     "eventsource-parser": "4.1.1",
     "hono": "4.13.12",

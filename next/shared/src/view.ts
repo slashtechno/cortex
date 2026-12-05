@@ -1,5 +1,5 @@
 // One reducer from events to the task view, used by the server snapshot, the live stream and the web.
-import type { Decision, Delta, GateBy, RunTrigger, TaskEvent, Usage, Verdict } from "./events.ts";
+import type { ChildStatus, Decision, Delta, GateBy, JobStatus, NoticeSource, RunTrigger, TaskEvent, Usage, Verdict } from "./events.ts";
 
 export type ToolState = "queued" | "waiting" | "running" | "ok" | "error";
 
@@ -16,6 +16,10 @@ export type ToolItem = {
   decision?: Decision;
   maybeRan?: boolean;
   filesChanged?: string[];
+  /** The background job this call started, kept current by later notices and `job` calls. */
+  job?: JobStatus;
+  /** The child task this call started. */
+  child?: ChildStatus;
   startedAt?: number;
   finishedAt?: number;
 };
@@ -24,7 +28,7 @@ export type TaskItem =
   | { kind: "user"; seq: number; text: string }
   | { kind: "assistant"; seq: number; text: string; thinking?: string }
   | ToolItem
-  | { kind: "notice"; seq: number; source: string; text: string }
+  | { kind: "notice"; seq: number; source: NoticeSource; text: string; ref?: string }
   | { kind: "compact"; seq: number; summary: string }
   | { kind: "error"; seq: number; text: string };
 
@@ -37,6 +41,7 @@ export type TaskView = {
   status: TaskStatus;
   run: { id: string; trigger: RunTrigger; model: string } | null;
   items: TaskItem[];
+  /** Every model step so far, including the steps of a run still going or parked. */
   usage: Usage;
   live: Delta | null;
 };
@@ -54,6 +59,9 @@ export function reduce(view: TaskView, e: TaskEvent): TaskView {
   const push = (item: TaskItem) => (v.items = [...v.items, item]);
   const tool = (callId: string, patch: (t: ToolItem) => Partial<ToolItem>) =>
     (v.items = v.items.map((i) => (i.kind === "tool" && i.callId === callId ? { ...i, ...patch(i) } : i)));
+  // An end reported later updates the line that started the job or child.
+  const jobEnd = (j: JobStatus) => (v.items = v.items.map((i) => (i.kind === "tool" && i.job?.id === j.id ? { ...i, job: { ...i.job, ...j } } : i)));
+  const childEnd = (c: ChildStatus) => (v.items = v.items.map((i) => (i.kind === "tool" && i.child?.id === c.id ? { ...i, child: c } : i)));
   switch (e.type) {
     case "context.set":
       if (e.data.summary) push({ kind: "compact", seq: e.seq, summary: e.data.summary });
@@ -62,7 +70,9 @@ export function reduce(view: TaskView, e: TaskEvent): TaskView {
       push({ kind: "user", seq: e.seq, text: e.data.text });
       break;
     case "notice":
-      push({ kind: "notice", seq: e.seq, source: e.data.source, text: e.data.text });
+      push({ kind: "notice", seq: e.seq, source: e.data.source, text: e.data.text, ...(e.data.ref ? { ref: e.data.ref } : {}) });
+      if (e.data.job) jobEnd(e.data.job);
+      if (e.data.child) childEnd(e.data.child);
       break;
     case "run.started":
       v.run = { id: e.data.runId, trigger: e.data.trigger, model: e.data.model };
@@ -70,6 +80,7 @@ export function reduce(view: TaskView, e: TaskEvent): TaskView {
       break;
     case "message.assistant":
       v.live = null;
+      v.usage = addUsage(v.usage, e.data.usage);
       if (e.data.text || e.data.thinking) push({ kind: "assistant", seq: e.seq, text: e.data.text, thinking: e.data.thinking });
       for (const c of e.data.toolCalls) push({ kind: "tool", seq: e.seq, callId: c.callId, tool: c.tool, args: c.args, state: "queued" });
       break;
@@ -87,8 +98,9 @@ export function reduce(view: TaskView, e: TaskEvent): TaskView {
       tool(e.data.callId, () => ({ state: "running", startedAt: e.at, finishedAt: undefined }));
       break;
     case "tool.finished": {
-      const { ok, output, maybeRan, filesChanged } = e.data;
-      tool(e.data.callId, (t) => ({ state: ok ? "ok" : "error", output, maybeRan, filesChanged, startedAt: t.startedAt ?? e.at, finishedAt: e.at }));
+      const { ok, output, maybeRan, filesChanged, job, child } = e.data;
+      tool(e.data.callId, (t) => ({ state: ok ? "ok" : "error", output, maybeRan, filesChanged, job, child, startedAt: t.startedAt ?? e.at, finishedAt: e.at }));
+      for (const j of e.data.jobs ?? []) jobEnd(j);
       v.status = settledStatus(v);
       break;
     }
@@ -96,7 +108,6 @@ export function reduce(view: TaskView, e: TaskEvent): TaskView {
       v.run = null;
       v.live = null;
       v.status = e.data.status === "error" ? "error" : "idle";
-      v.usage = addUsage(v.usage, e.data.usage);
       if (e.data.status === "error") push({ kind: "error", seq: e.seq, text: e.data.error ?? "The run failed." });
       if (e.data.status === "aborted") push({ kind: "notice", seq: e.seq, source: "system", text: "Stopped." });
       break;

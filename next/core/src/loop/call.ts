@@ -2,10 +2,20 @@
 import type { Delta } from "@cortex/shared";
 import { newId, type Run, type Store, type Task } from "../store/index.ts";
 import type { Box } from "../ports/box.ts";
-import type { ToolSpec } from "../tools/index.ts";
-import { ask, check, type OpenCall } from "../gate/index.ts";
+import type { ToolContext, ToolResult, ToolSpec } from "../tools/index.ts";
+import { ask, check, notRun, type OpenCall } from "../gate/index.ts";
 
-export type CallDeps = { store: Store; box: Box; tools: Map<string, ToolSpec>; onDelta: (taskId: string, d: Delta | null) => void };
+export type CallDeps = {
+  store: Store;
+  box: Box;
+  tools: Map<string, ToolSpec>;
+  onDelta: (taskId: string, d: Delta | null) => void;
+  jobs: ToolContext["jobs"];
+  spawnChild: (parent: Task, o: { title: string; prompt: string }) => Task;
+};
+
+/** A task's folder; a child works in its parent's. */
+export const folderOf = (t: Task) => `projects/${t.projectSlug}/${t.parentId ?? t.id}`;
 
 export const MAYBE_RAN = "Cortex restarted while this was running, so it may or may not have finished. Check its effects before running it again.";
 const LIVE_TAIL = 4000;
@@ -16,7 +26,7 @@ export class Stopped extends Error {}
 export async function settleCall(deps: CallDeps, task: Task, run: Run, c: OpenCall, offered: Set<string>, signal: AbortSignal): Promise<"done" | "parked"> {
   const { store } = deps;
   const callId = c.call.callId;
-  const finish = (ok: boolean, output: string, extra: { maybeRan?: boolean; filesChanged?: string[] } = {}) =>
+  const finish = (ok: boolean, output: string, extra: Omit<ToolResult, "ok" | "output"> & { maybeRan?: boolean } = {}) =>
     void store.append(task.id, "tool.finished", { callId, ok, output, ...extra }, run.id);
 
   const spec = offered.has(c.call.tool) ? deps.tools.get(c.call.tool) : undefined;
@@ -33,8 +43,11 @@ export async function settleCall(deps: CallDeps, task: Task, run: Run, c: OpenCa
     try {
       const r = await spec.run(args, {
         box: deps.box,
-        cwd: `projects/${task.projectSlug}/${task.id}`,
+        task,
+        cwd: folderOf(task),
         owner: { projectId: task.projectId, taskId: task.id },
+        jobs: deps.jobs,
+        spawnChild: (o) => deps.spawnChild(task, o),
         callId,
         executionId,
         signal,
@@ -43,7 +56,8 @@ export async function settleCall(deps: CallDeps, task: Task, run: Run, c: OpenCa
           deps.onDelta(task.id, { ...live, tool: { callId, output: tail } });
         },
       });
-      finish(r.ok, r.output, r.filesChanged?.length ? { filesChanged: r.filesChanged } : {});
+      const { ok, output, filesChanged, ...refs } = r;
+      finish(ok, output, { ...(filesChanged?.length ? { filesChanged } : {}), ...refs });
     } catch (e) {
       if (signal.aborted) {
         finish(false, tail ? `${tail.trimEnd()}\n[Stopped]` : "Stopped.");
@@ -61,11 +75,11 @@ export async function settleCall(deps: CallDeps, task: Task, run: Run, c: OpenCa
 
   if (c.gated) {
     if (c.gated.verdict === "run") return execute();
-    if (c.gated.verdict === "deny") return finish(false, c.gated.reason), "done";
+    if (c.gated.verdict === "deny") return finish(false, notRun(c.call, c.gated.reason)), "done";
     const action = c.gated.actionId ? store.action(c.gated.actionId) : null;
     if (action?.state === "approved") return execute();
     if (action?.state === "pending") return store.parkRun(run.id), "parked";
-    return finish(false, "Not run."), "done";
+    return finish(false, notRun(c.call, "no approval was given")), "done";
   }
 
   const verdict = check(spec.gate(args), { mode: task.mode, attended: run.attended });
@@ -76,7 +90,7 @@ export async function settleCall(deps: CallDeps, task: Task, run: Run, c: OpenCa
   if (verdict.verdict === "deny") {
     store.tx(() => {
       store.append(task.id, "tool.gated", { callId, ...verdict }, run.id);
-      finish(false, `Denied: ${verdict.reason}`);
+      finish(false, notRun(c.call, verdict.reason));
     });
     return "done";
   }

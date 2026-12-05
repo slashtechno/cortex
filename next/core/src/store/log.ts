@@ -1,6 +1,6 @@
 // The task log: append inside a transaction, listeners after commit, and the one truncation edit-and-retry needs.
 import type { Database } from "bun:sqlite";
-import type { EventData, EventType, TaskEvent } from "@cortex/shared";
+import type { EventData, EventType, Resource, TaskEvent } from "@cortex/shared";
 
 type EventRow = { seq: number; type: EventType; data: string; at: number };
 
@@ -9,6 +9,7 @@ const toEvent = (r: EventRow) => ({ seq: r.seq, type: r.type, data: JSON.parse(r
 export function createLog(db: Database, now: () => number) {
   const listeners = new Set<(taskId: string, e: TaskEvent) => void>();
   const resetListeners = new Set<(taskId: string) => void>();
+  const changeListeners = new Set<(resource: Resource, id: string) => void>();
   let pending: (() => void)[] = [];
   let depth = 0;
 
@@ -16,19 +17,24 @@ export function createLog(db: Database, now: () => number) {
   const tx = <T>(fn: () => T): T => {
     if (depth > 0) return fn();
     depth++;
+    let out: T;
     try {
-      const out = db.transaction(fn)();
-      const done = pending;
-      pending = [];
-      for (const notify of done) notify();
-      return out;
+      out = db.transaction(fn)();
     } catch (err) {
       pending = [];
       throw err;
     } finally {
       depth--;
     }
+    // After commit and outside it, so a callback that writes gets its own transaction.
+    const done = pending;
+    pending = [];
+    for (const notify of done) notify();
+    return out;
   };
+
+  /** Runs `fn` once the current transaction commits, or now outside one. */
+  const afterCommit = (fn: () => void) => (depth > 0 ? void pending.push(fn) : fn());
 
   function append<K extends EventType>(taskId: string, type: K, data: EventData[K], runId?: string | null): TaskEvent {
     return tx(() => {
@@ -42,9 +48,20 @@ export function createLog(db: Database, now: () => number) {
     });
   }
 
+  /** Tells list screens a row (or a file) changed; inside a transaction, only once it commits. */
+  function changed(resource: Resource, id: string) {
+    afterCommit(() => changeListeners.forEach((l) => l(resource, id)));
+  }
+
   return {
     tx,
+    afterCommit,
     append,
+    changed,
+    onChanged(fn: (resource: Resource, id: string) => void) {
+      changeListeners.add(fn);
+      return () => void changeListeners.delete(fn);
+    },
     onEvent(fn: (taskId: string, e: TaskEvent) => void) {
       listeners.add(fn);
       return () => void listeners.delete(fn);

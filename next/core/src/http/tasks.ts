@@ -1,18 +1,17 @@
-// Tasks, messages, approvals, stop, edit-and-retry and compaction.
+// Tasks, messages, approvals, stop, edit-and-retry, compaction, move and delete.
 import { Hono, type Context } from "hono";
 import { z } from "zod";
 import { Busy, NotFound } from "../runner/index.ts";
+import { NotAllowed } from "../lifecycle/index.ts";
+import { Invalid } from "../projects/index.ts";
 import type { ApiDeps } from "./deps.ts";
+import { body } from "./body.ts";
 
 const Send = z.object({ text: z.string().trim().min(1).max(100_000), requestId: z.string().min(8).max(100) });
 const Retry = Send.extend({ seq: z.number().int().positive() });
 const Create = z.object({ model: z.string().min(1), projectId: z.string().optional() });
 const Decide = z.object({ decision: z.enum(["approve", "deny"]) });
-
-async function body<T>(c: Context, schema: z.ZodType<T>): Promise<T | Response> {
-  const r = schema.safeParse(await c.req.json().catch(() => null));
-  return r.success ? r.data : c.json({ error: r.error.issues[0]?.message ?? "Invalid request" }, 400);
-}
+const Move = z.object({ projectId: z.string().min(1) });
 
 export function taskRoutes(o: ApiDeps) {
   const { store, tasks, runner } = o;
@@ -33,12 +32,29 @@ export function taskRoutes(o: ApiDeps) {
   app.post("/tasks", async (c) => {
     const b = await body(c, Create);
     if (b instanceof Response) return b;
+    if (b.projectId && !store.project(b.projectId)) return c.json({ error: "No such project" }, 404);
     return c.json(store.createTask(b), 201);
   });
 
   app.delete("/tasks/:id", async (c) => {
     if (!known(c)) return missing(c);
-    await runner.remove(c.req.param("id"));
+    await o.lifecycle.deleteTask(c.req.param("id"));
+    return c.body(null, 204);
+  });
+
+  app.get("/tasks/:id/impact", async (c) => (known(c) ? c.json(await o.lifecycle.taskImpact(c.req.param("id"))) : missing(c)));
+
+  app.post("/tasks/:id/move", async (c) => {
+    if (!known(c)) return missing(c);
+    const b = await body(c, Move);
+    if (b instanceof Response) return b;
+    try {
+      await o.projects.moveTask(c.req.param("id"), b.projectId);
+    } catch (e) {
+      if (e instanceof NotAllowed) return c.json({ error: e.message }, 409);
+      if (e instanceof Invalid) return c.json({ error: e.message }, 404);
+      throw e;
+    }
     return c.body(null, 204);
   });
 

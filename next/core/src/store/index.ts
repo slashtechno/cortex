@@ -6,8 +6,10 @@ import { createTaskRows } from "./tasks.ts";
 import { createRunRows } from "./runs.ts";
 import { createActionRows } from "./actions.ts";
 import { createHomeRows } from "./home.ts";
+import { createJobRows } from "./jobs.ts";
 
-export type { Task, Mode } from "./tasks.ts";
+export type { Task, Mode, Project } from "./tasks.ts";
+export type { Job } from "./jobs.ts";
 export type { Run, RunStatus } from "./runs.ts";
 export type { Action } from "./actions.ts";
 export type { Home, Device } from "./home.ts";
@@ -22,10 +24,12 @@ export function createStore(path: string, now: () => number = Date.now) {
     db.run("INSERT OR IGNORE INTO projects (id, home_id, slug, name, is_home, created_at) VALUES ('p_home', 'home', 'home', 'Home', 1, ?)", [now()]);
   })();
 
+  const log = createLog(db, now);
   return {
     db,
-    ...createLog(db, now),
-    ...createTaskRows(db, now),
+    ...log,
+    ...createTaskRows(db, now, log.changed),
+    ...createJobRows(db, now, log.changed),
     ...createRunRows(db, now),
     ...createActionRows(db, now),
     ...createHomeRows(db, now),

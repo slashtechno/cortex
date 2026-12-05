@@ -41,6 +41,8 @@ test("the folded view shows the turn, its gate decisions and timings", () => {
 test("a pending ask makes the task wait, and settling it resumes", () => {
   const parked = replay(log.slice(0, 8));
   expect(parked.status).toBe("waiting");
+  // The usage of the steps so far shows while the run is parked.
+  expect(parked.usage).toEqual(U);
   expect(parked.run).not.toBeNull();
   expect(parked.items[2]).toMatchObject({ state: "waiting", actionId: "a1" });
   const approved = replay(log.slice(8, 9), parked);
@@ -70,4 +72,22 @@ test("a failed run leaves a visible error", () => {
   expect(v.status).toBe("error");
   expect(v.items.at(-1)).toEqual({ kind: "error", seq: 4, text: "Ollama 500" });
   expect(emptyView().items).toEqual([]);
+});
+
+test("a job's end, reported later by a notice or a job call, updates the line that started it", () => {
+  const start: TaskEvent[] = [
+    ...log.slice(0, 3),
+    { seq: 4, at: 4, type: "message.assistant", data: { runId: "r", text: "", toolCalls: [{ callId: "b", tool: "bash", args: { command: "sleep 20", background: true } }, { callId: "k", tool: "agent", args: {} }], usage: U } },
+    { seq: 5, at: 5, type: "tool.finished", data: { callId: "b", ok: true, output: "Started", job: { id: "j_1", state: "running" } } },
+    { seq: 6, at: 6, type: "tool.finished", data: { callId: "k", ok: true, output: "Started child", child: { id: "t_c", state: "running" } } },
+  ];
+  const v = replay(start);
+  expect(v.items[1]).toMatchObject({ job: { id: "j_1", state: "running" } });
+  const ended = replay([{ seq: 7, at: 9, type: "notice", data: { source: "job", ref: "j_1", text: "done", job: { id: "j_1", state: "done", exitCode: 0, ms: 4 } } }], v);
+  expect(ended.items[1]).toMatchObject({ job: { id: "j_1", state: "done", exitCode: 0, ms: 4 } });
+  expect(ended.items.at(-1)).toMatchObject({ kind: "notice", source: "job", ref: "j_1" });
+  const viaTool = replay([{ seq: 7, at: 9, type: "tool.finished", data: { callId: "zzz", ok: true, output: "", jobs: [{ id: "j_1", state: "stopped", exitCode: 143 }] } }], v);
+  expect(viaTool.items[1]).toMatchObject({ job: { state: "stopped" } });
+  const child = replay([{ seq: 7, at: 9, type: "notice", data: { source: "child", ref: "t_c", text: "x", child: { id: "t_c", state: "failed" } } }], v);
+  expect(child.items[2]).toMatchObject({ child: { id: "t_c", state: "failed" } });
 });

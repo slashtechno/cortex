@@ -2,15 +2,15 @@
 import type { Delta, TaskEvent, Usage } from "@cortex/shared";
 import type { Run, Store } from "../store/index.ts";
 import type { ModelChunk, ModelProvider } from "../ports/model.ts";
-import type { Box } from "../ports/box.ts";
-import { toToolDef, type ToolSpec } from "../tools/index.ts";
+import { toToolDef } from "../tools/index.ts";
 import { closeOpen, openCalls } from "../gate/index.ts";
 import { SYSTEM_TEXT, toMessages } from "./context.ts";
-import { settleCall, Stopped } from "./call.ts";
+import { settleCall, Stopped, type CallDeps } from "./call.ts";
 
 export { compact } from "./compact.ts";
+export { folderOf } from "./call.ts";
 
-export type LoopDeps = { store: Store; model: ModelProvider; box: Box; tools: Map<string, ToolSpec>; onDelta: (taskId: string, d: Delta | null) => void };
+export type LoopDeps = CallDeps & { model: ModelProvider };
 
 const MAX_STEPS = 50;
 
@@ -32,13 +32,13 @@ export async function runLoop(deps: LoopDeps, run: Run, signal: AbortSignal): Pr
   const total: Usage = { input: 0, cached: 0, output: 0 };
 
   if (!store.events(task.id).some((e) => e.type === "context.set"))
-    store.append(task.id, "context.set", { system: SYSTEM_TEXT, tools: [...deps.tools.values()].map(toToolDef) }, run.id);
+    store.append(task.id, "context.set", { system: SYSTEM_TEXT, tools: [...deps.tools.values()].filter((t) => !t.kinds || t.kinds.includes(task.kind)).map(toToolDef) }, run.id);
   store.append(task.id, "run.started", { runId: run.id, trigger: run.trigger, model: task.model, attended: run.attended }, run.id);
 
   const finish = (status: "done" | "error" | "aborted", error?: string) =>
     store.task(task.id) &&
     store.tx(() => {
-      if (status !== "done") closeOpen(store, task.id, status === "aborted" ? "Not run: the task was stopped." : "Not run: the run failed.", run.id);
+      if (status !== "done") closeOpen(store, task.id, status === "aborted" ? "the task was stopped" : "the run failed", run.id);
       store.append(task.id, "run.finished", { runId: run.id, status, usage: total, ...(error ? { error } : {}) }, run.id);
       store.finishRun(run.id, status);
     });
@@ -72,6 +72,7 @@ export async function runLoop(deps: LoopDeps, run: Run, signal: AbortSignal): Pr
       total.input += done.usage.input;
       total.cached += done.usage.cached;
       total.output += done.usage.output;
+      store.addRunUsage(run.id, done.usage);
       store.append(
         task.id,
         "message.assistant",

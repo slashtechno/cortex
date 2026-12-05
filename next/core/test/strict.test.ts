@@ -111,7 +111,7 @@ test("a reply while parked supersedes the pending calls and is answered", async 
   const v = await settled(r.store, t.id);
   expect(r.box.execs).toHaveLength(0);
   expect(r.store.action(id)?.state).toBe("expired");
-  expect(v.items.filter((i) => i.kind === "tool").map((i) => i.kind === "tool" && i.output)).toEqual(["Not run: a new message arrived first.", "Not run: a new message arrived first."]);
+  expect(v.items.filter((i) => i.kind === "tool").map((i) => i.kind === "tool" && i.output)).toEqual([expect.stringContaining("NOT RUN: bash (one) did not run, so nothing changed. Reason: a new message arrived first."), expect.stringContaining("NOT RUN: bash (two)")]);
   // Tool results stay right after their calls, before the new message.
   expect(r.model.requests[1]!.messages.slice(-4).map((m) => m.role)).toEqual(["assistant", "tool", "tool", "user"]);
   expect(v.items.at(-1)).toMatchObject({ kind: "assistant", text: "ok, doing that instead" });

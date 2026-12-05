@@ -58,7 +58,8 @@ async function ownerOf(pid: number): Promise<Owner | null> {
   const vars = new Map(env.split("\0").map((kv) => [kv.slice(0, kv.indexOf("=")), kv.slice(kv.indexOf("=") + 1)] as const));
   const taskId = vars.get("CORTEX_TASK_ID");
   const projectId = vars.get("CORTEX_PROJECT_ID");
-  return taskId && projectId ? { taskId, projectId } : null;
+  const jobId = vars.get("CORTEX_JOB_ID");
+  return taskId && projectId ? { taskId, projectId, ...(jobId ? { jobId } : {}) } : null;
 }
 
 export async function listeners(): Promise<Listener[]> {

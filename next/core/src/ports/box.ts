@@ -1,5 +1,5 @@
-// The box port: files, commands and listening ports in the one container that holds the workspace.
-import type { BoxErrorCode, BoxHealth, ExecRequest, ExecResult, FsRequest, FsResponse, Listener } from "@cortex/shared";
+// The box port: files, commands, background jobs and listening ports in the one container that holds the workspace.
+import type { BoxErrorCode, BoxHealth, BoxJob, BoxJobLog, ExecRequest, ExecResult, FsRequest, FsResponse, JobStart, Listener, Proc } from "@cortex/shared";
 
 export class BoxError extends Error {
   constructor(
@@ -11,9 +11,21 @@ export class BoxError extends Error {
 }
 
 export interface Box {
-  /** Runs a command; aborting `signal` kills its process group. */
+  /** Runs a command; aborting `signal` before a promotion kills its process group. */
   exec(req: ExecRequest, o: { signal: AbortSignal; onOutput?: (text: string) => void }): Promise<ExecResult>;
   fs<R extends FsRequest>(req: R, signal?: AbortSignal): Promise<FsResponse[R["op"]]>;
+  /** A file's bytes as a streaming body. */
+  raw(path: string): Promise<Response>;
+  startJob(req: JobStart): Promise<void>;
+  jobs(): Promise<BoxJob[]>;
+  jobLog(id: string, from: number, max: number): Promise<BoxJobLog>;
+  /** False when the job was not running. */
+  stopJob(id: string): Promise<boolean>;
+  /** Deletes the files of jobs that are no longer running. */
+  forgetJobs(ids: string[]): Promise<string[]>;
+  procs(): Promise<Proc[]>;
+  /** Stops every process owned by one of these tasks. */
+  kill(taskIds: string[]): Promise<number[]>;
   listeners(): Promise<Listener[]>;
   health(): Promise<BoxHealth>;
 }

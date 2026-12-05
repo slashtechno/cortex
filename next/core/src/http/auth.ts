@@ -5,7 +5,6 @@ import { rmSync } from "node:fs";
 import { z } from "zod";
 import type { AuthState } from "@cortex/shared";
 import { createRateLimit, createSessions, verifyPassword } from "../auth/index.ts";
-import { createSettings } from "../settings/index.ts";
 import type { ApiDeps } from "./deps.ts";
 import { clientIp } from "./peer.ts";
 
@@ -17,7 +16,7 @@ const Login = z.object({ password: z.string().min(1).max(1000) });
 
 export function authRoutes(o: ApiDeps) {
   const sessions = createSessions(o.store);
-  const settings = createSettings(o.store);
+  const { settings } = o;
   const limit = createRateLimit();
   const days = () => settings.get().sessionDays;
   const signedIn = (c: Context) => !!sessions.verify(getCookie(c, SESSION_COOKIE), days());
@@ -34,6 +33,8 @@ export function authRoutes(o: ApiDeps) {
     const ip = await clientIp(c, o.proxy);
     const wait = limit.retryAfter(ip);
     if (wait) return c.json({ error: `Too many attempts. Try again in ${Math.ceil(wait / 60)} min.` }, 429, { "retry-after": String(wait) });
+    const delay = limit.delay();
+    if (delay) await (o.sleep ?? Bun.sleep)(delay);
     const body = Login.safeParse(await c.req.json().catch(() => null));
     if (!body.success || !(await verifyPassword(o.store, body.data.password))) {
       limit.fail(ip);

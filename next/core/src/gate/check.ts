@@ -9,6 +9,6 @@ export type GateVerdict = { verdict: Verdict; by: GateBy; reason: string };
 export function check(input: GateInput, ctx: { mode: Mode; attended: boolean }): GateVerdict {
   if (!input) return { verdict: "run", by: "mode", reason: "Reads run without asking." };
   const what = input.kind === "shell" ? "command" : "file change";
-  if (!ctx.attended) return { verdict: "deny", by: "mode", reason: `Nobody is watching this run, and Strict asks before every ${what}.` };
+  if (!ctx.attended) return { verdict: "deny", by: "mode", reason: `nobody is watching this run, and Strict asks before every ${what}` };
   return { verdict: "ask", by: "mode", reason: `Strict asks before every ${what}.` };
 }

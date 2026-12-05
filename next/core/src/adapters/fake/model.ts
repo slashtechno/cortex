@@ -3,7 +3,8 @@ import type { ModelChunk, ModelProvider, StreamRequest } from "../../ports/model
 
 export type FakeReply = { text: string; calls?: { tool: string; args: Record<string, unknown> }[]; gate?: Promise<void> };
 
-export function fakeModel(replies: FakeReply[]): ModelProvider & { requests: StreamRequest[] } {
+/** Replies in order, or chosen per request (for tasks that run side by side). */
+export function fakeModel(replies: FakeReply[] | ((r: StreamRequest) => FakeReply)): ModelProvider & { requests: StreamRequest[] } {
   const requests: StreamRequest[] = [];
   return {
     requests,
@@ -12,7 +13,7 @@ export function fakeModel(replies: FakeReply[]): ModelProvider & { requests: Str
     },
     async *stream(r): AsyncGenerator<ModelChunk> {
       requests.push(r);
-      const reply = replies.shift() ?? { text: "ok" };
+      const reply = (typeof replies === "function" ? replies(r) : replies.shift()) ?? { text: "ok" };
       const words = reply.text.split(/(?<= )/);
       yield { type: "text", delta: words[0] ?? "" };
       if (reply.gate) await Promise.race([reply.gate, new Promise((_, no) => r.signal.addEventListener("abort", () => no(new Error("Stopped")), { once: true }))]);

@@ -5,9 +5,6 @@ import { join } from "node:path";
 import type { Subprocess } from "bun";
 import { boxHttp } from "../src/adapters/boxHttp/index.ts";
 import { BoxError } from "../src/ports/box.ts";
-import { createRunner } from "../src/runner/index.ts";
-import { createTasks } from "../src/tasks/index.ts";
-import { builtinTools } from "../src/tools/index.ts";
 import { cleanup, pendingAction, rig, settled, tempDir, waiting } from "./helpers.ts";
 
 const root = tempDir();
@@ -65,18 +62,38 @@ test("aborting exec kills the command", async () => {
 }, 10_000);
 
 test("Strict end to end: the command runs in the real box only after approval", async () => {
-  const r = rig([{ text: "", calls: [{ tool: "bash", args: { command: "echo approved > proof.txt && cat proof.txt" } }] }, { text: "done" }]);
   const box = boxHttp({ url, token: () => "test-token" });
-  const runner = createRunner({ store: r.store, model: r.model, box, tools: builtinTools(), bootId: "b", onDelta: () => {} });
-  const tasks = createTasks({ store: r.store, onQueued: (run) => runner.start(run) });
+  const r = rig([{ text: "", calls: [{ tool: "bash", args: { command: "echo approved > proof.txt && cat proof.txt" } }] }, { text: "done" }], { box });
   const t = r.store.createTask({ model: "fake" });
-  tasks.submit(t.id, { text: "go", requestId: "req-box-1" });
+  r.tasks.submit(t.id, { text: "go", requestId: "req-box-1" });
   const v = await waiting(r.store, t.id);
   const file = join(root, "projects/home", t.id, "proof.txt");
   expect(existsSync(file)).toBe(false);
-  runner.decide(pendingAction(v), "approve");
+  r.runner.decide(pendingAction(v), "approve");
   const done = await settled(r.store, t.id);
   expect(readFileSync(file, "utf8")).toBe("approved\n");
-  expect(done.items.find((i) => i.kind === "tool")).toMatchObject({ state: "ok", output: "approved" });
+  // The scan around the command lists the file it wrote.
+  expect(done.items.find((i) => i.kind === "tool")).toMatchObject({ state: "ok", output: "approved", filesChanged: [`projects/home/${t.id}/proof.txt`] });
   r.close();
 });
+
+test("in the real box, a command past the promotion time becomes a job whose end is told once", async () => {
+  const box = boxHttp({ url, token: () => "test-token" });
+  const r = rig([{ text: "", calls: [{ tool: "bash", args: { command: "echo begin; sleep 0.6; echo end" } }] }, { text: "running" }, { text: "finished" }], { box, promoteAfterMs: 150 });
+  const t = r.store.createTask({ model: "fake" });
+  r.tasks.submit(t.id, { text: "go", requestId: "req-box-2" });
+  r.runner.decide(pendingAction(await waiting(r.store, t.id)), "approve");
+  const v = await settled(r.store, t.id);
+  const item = v.items.find((i) => i.kind === "tool");
+  expect(item).toMatchObject({ output: expect.stringContaining("begin"), job: { state: "running" } });
+  const id = item?.kind === "tool" ? item.job!.id : "";
+  for (let i = 0; i < 40 && r.store.job(id)?.state === "running"; i++) {
+    await Bun.sleep(50);
+    await r.jobs.sync();
+  }
+  const done = await settled(r.store, t.id);
+  expect(r.store.job(id)).toMatchObject({ state: "done", exitCode: 0 });
+  expect(done.items.filter((i) => i.kind === "notice")).toMatchObject([{ source: "job", text: expect.stringContaining("begin\nend") }]);
+  expect(done.items.find((i) => i.kind === "tool")).toMatchObject({ job: { state: "done" } });
+  r.close();
+}, 10_000);

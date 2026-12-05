@@ -1,4 +1,4 @@
-// Behind the gateway: only it may call the API, only its X-Forwarded-For counts, and a global cap limits rotating addresses.
+// Behind the gateway: only it may call the API, only its X-Forwarded-For counts, and failures from many addresses add delay.
 import { expect, test } from "bun:test";
 import { join } from "node:path";
 import { ensurePassword } from "../src/auth/index.ts";
@@ -9,9 +9,9 @@ const GATEWAY = "172.20.0.2";
 const BOX = "172.21.0.3";
 const from = (address: string) => ({ requestIP: () => ({ address }) });
 
-function setup() {
+function setup(sleep: (ms: number) => Promise<void> = async () => {}) {
   const r = rig([]);
-  const api = createApi({ hosts: new Set(["localhost"]), store: r.store, tasks: r.tasks, runner: r.runner, model: r.model, box: r.box, deltas: new Map(), onDelta: new Set(), proxy: proxyCheck("gateway", async () => [GATEWAY]) });
+  const api = createApi({ ...r, hosts: new Set(["localhost"]), deltas: new Map(), onDelta: new Set(), proxy: proxyCheck("gateway", async () => [GATEWAY]), sleep });
   const login = (peer: string, password: string, xff?: string) =>
     api.request(
       "http://localhost/api/auth/login",
@@ -42,11 +42,15 @@ test("X-Forwarded-For is ignored from a peer that is not the trusted proxy", asy
   r.close();
 });
 
-test("a global cap trips when failures come from many addresses", async () => {
-  const { r, login } = setup();
+test("failures from many addresses slow every attempt, capped near 5 s, and never lock the owner out", async () => {
+  const waits: number[] = [];
+  const { r, login } = setup((ms) => (waits.push(ms), Promise.resolve()));
   await ensurePassword(r.store, join(r.dir, "pw"), "right");
-  for (let i = 0; i < 30; i++) expect((await login(GATEWAY, "wrong", `198.51.100.${i}`)).status).toBe(401);
+  for (let i = 0; i < 40; i++) expect((await login(GATEWAY, "wrong", `198.51.100.${i}`)).status).toBe(401);
+  expect(waits.slice(0, 3)).toEqual([250, 500, 750]);
+  expect(Math.max(...waits)).toBe(5000);
   const res = await login(GATEWAY, "right", "203.0.113.99");
-  expect(res.status).toBe(429);
+  expect(res.status).toBe(204);
+  expect(waits.at(-1)).toBe(5000);
   r.close();
 });

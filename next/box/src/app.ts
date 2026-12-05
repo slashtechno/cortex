@@ -2,23 +2,30 @@
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 import { timingSafeEqual } from "node:crypto";
+import { lstat } from "node:fs/promises";
 import { z } from "zod";
 import type { BoxHealth, ExecResult, FsRequest } from "@cortex/shared";
 import { runExec } from "./exec.ts";
 import { runFs } from "./fs.ts";
 import { listeners } from "./listeners.ts";
+import { forgetJobs, killOwners, listJobs, procs, readLog, spawnJob, stopProcess } from "./jobs.ts";
+import { resolveIn } from "./paths.ts";
 import { BoxError, toFailure } from "./errors.ts";
 
-const Owner = z.object({ projectId: z.string().min(1), taskId: z.string().min(1) });
-const Exec = z.object({
+const Owner = z.object({ projectId: z.string().min(1), taskId: z.string().min(1), jobId: z.string().min(1).optional() });
+const Start = z.object({
   id: z.string().min(1),
   command: z.string().min(1),
   cwd: z.string(),
   owner: Owner,
   env: z.record(z.string(), z.string()).optional(),
   timeoutSec: z.number().positive().optional(),
+});
+const Exec = Start.extend({
   keepBytes: z.number().int().positive().optional(),
   spillPath: z.string().min(1).optional(),
+  promoteAfterMs: z.number().int().positive().optional(),
+  scan: z.string().optional(),
 });
 const Fs = z.discriminatedUnion("op", [
   z.object({ op: z.literal("list"), cwd: z.string(), path: z.string() }),
@@ -27,7 +34,15 @@ const Fs = z.discriminatedUnion("op", [
   z.object({ op: z.literal("write"), cwd: z.string(), path: z.string(), content: z.string() }),
   z.object({ op: z.literal("move"), cwd: z.string(), from: z.string(), to: z.string() }),
   z.object({ op: z.literal("remove"), cwd: z.string(), path: z.string() }),
+  z.object({ op: z.literal("mkdir"), cwd: z.string(), path: z.string() }),
+  z.object({ op: z.literal("usage"), cwd: z.string(), path: z.string() }),
+  z.object({ op: z.literal("trash"), cwd: z.string(), path: z.string() }),
+  z.object({ op: z.literal("trashList") }),
+  z.object({ op: z.literal("restore"), id: z.string(), to: z.string().optional() }),
+  z.object({ op: z.literal("emptyTrash"), id: z.string().optional(), before: z.number().optional() }),
 ]);
+const Ids = z.object({ ids: z.array(z.string()).max(10_000) });
+const Kill = z.object({ tasks: z.array(z.string()).max(10_000) });
 
 const same = (a: string, b: string) => {
   const x = Buffer.from(a);
@@ -38,8 +53,9 @@ const same = (a: string, b: string) => {
 /** `token` is read per request, so the daemon can serve /health before core has written it. */
 export function createBoxApp(o: { root: string; token: () => string | null; version: string }) {
   const app = new Hono();
+  const root = o.root;
 
-  app.get("/health", (c) => c.json({ ok: true, root: o.root, version: o.version } satisfies BoxHealth));
+  app.get("/health", (c) => c.json({ ok: true, root, version: o.version } satisfies BoxHealth));
 
   app.use(async (c, next) => {
     const token = o.token();
@@ -59,9 +75,17 @@ export function createBoxApp(o: { root: string; token: () => string | null; vers
     return r.data;
   };
 
-  app.post("/fs", async (c) => c.json(await runFs(o.root, (await parse(Fs, c.req.raw)) as FsRequest)));
+  app.post("/fs", async (c) => c.json(await runFs(root, (await parse(Fs, c.req.raw)) as FsRequest)));
 
-  // Server-sent `out` frames while the command runs, then one `result` or `error`. The caller hanging up kills it.
+  // A file's bytes, for download and preview.
+  app.get("/raw", async (c) => {
+    const p = resolveIn(root, ".", c.req.query("path") ?? "");
+    const s = await lstat(p);
+    if (!s.isFile()) throw new BoxError("is_directory", `${c.req.query("path")} is not a file`);
+    return new Response(Bun.file(p), { headers: { "content-length": String(s.size), "content-type": "application/octet-stream" } });
+  });
+
+  // Server-sent `out` frames while the command runs, then one `result` or `error`. The caller hanging up before a promotion kills it.
   app.post("/exec", async (c) => {
     const req = await parse(Exec, c.req.raw);
     const abort = new AbortController();
@@ -70,7 +94,7 @@ export function createBoxApp(o: { root: string; token: () => string | null; vers
       sse.onAbort(() => abort.abort());
       let writes = Promise.resolve();
       try {
-        const result: ExecResult = await runExec(o.root, req, abort.signal, (text) => {
+        const result: ExecResult = await runExec(root, req, abort.signal, (text) => {
           writes = writes.then(() => sse.writeSSE({ event: "out", data: JSON.stringify({ text }) }));
         });
         await writes;
@@ -81,6 +105,19 @@ export function createBoxApp(o: { root: string; token: () => string | null; vers
       }
     });
   });
+
+  app.post("/jobs", async (c) => {
+    const req = await parse(Start, c.req.raw);
+    const { meta } = await spawnJob(root, req);
+    return c.json({ id: meta.id, pid: meta.pid, startedAt: meta.startedAt });
+  });
+  app.get("/jobs", async (c) => c.json(await listJobs(root)));
+  app.get("/jobs/:id/log", async (c) => c.json(await readLog(root, c.req.param("id"), Number(c.req.query("from") ?? 0), Math.min(Number(c.req.query("max") ?? 65_536), 1 << 20))));
+  app.post("/jobs/:id/stop", (c) => c.json({ stopped: stopProcess(root, c.req.param("id")) }));
+  app.post("/jobs/forget", async (c) => c.json({ forgotten: await forgetJobs(root, (await parse(Ids, c.req.raw)).ids) }));
+
+  app.get("/procs", async (c) => c.json(await procs(root)));
+  app.post("/kill", async (c) => c.json({ pids: await killOwners(root, (await parse(Kill, c.req.raw)).tasks) }));
 
   app.get("/listeners", async (c) => c.json(await listeners()));
 

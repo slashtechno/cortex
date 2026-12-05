@@ -4,26 +4,25 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { replay, type TaskView } from "@cortex/shared";
 import { createStore, type Store } from "../src/store/index.ts";
-import { createTasks } from "../src/tasks/index.ts";
-import { createRunner } from "../src/runner/index.ts";
 import { createApi } from "../src/http/index.ts";
-import { builtinTools } from "../src/tools/index.ts";
+import { wireCore } from "../src/wire.ts";
+import type { Box } from "../src/ports/box.ts";
 import { fakeModel, type FakeReply } from "../src/adapters/fake/model.ts";
-import { fakeBox, type FakeExec } from "../src/adapters/fake/box.ts";
+import { fakeBox, type FakeBox, type FakeExec } from "../src/adapters/fake/box.ts";
 
 export const tempDir = () => mkdtempSync(join(tmpdir(), "cortex-next-"));
 export const cleanup = (dir: string) => rmSync(dir, { recursive: true, force: true });
 
-export function rig(replies: FakeReply[], o: { dir?: string; exec?: FakeExec } = {}) {
+/** `box` reuses a fake box across a restart (it outlives core), or plugs in a real one. */
+export function rig<B extends Box = FakeBox>(replies: FakeReply[] | Parameters<typeof fakeModel>[0], o: { dir?: string; exec?: FakeExec; box?: B; promoteAfterMs?: number; sleep?: (ms: number) => Promise<void> } = {}) {
   const dir = o.dir ?? tempDir();
   const store = createStore(join(dir, "cortex.db"));
   const model = fakeModel(replies);
-  const box = fakeBox(o.exec);
-  const runner = createRunner({ store, model, box, tools: builtinTools(), bootId: Bun.randomUUIDv7(), onDelta: () => {} });
-  const tasks = createTasks({ store, onQueued: (run) => runner.start(run) });
-  const api = createApi({ hosts: new Set(["localhost"]), store, tasks, runner, model, box, deltas: new Map(), onDelta: new Set(), passwordFile: join(dir, "initial-password") });
-  const send = (taskId: string, text: string) => tasks.submit(taskId, { text, requestId: crypto.randomUUID() });
-  return { dir, store, model, box, runner, tasks, api, send, close: () => (store.close(), o.dir ? undefined : cleanup(dir)) };
+  const box = (o.box ?? fakeBox(o.exec)) as B;
+  const core = wireCore({ store, model, box, bootId: Bun.randomUUIDv7(), onDelta: () => {}, ...(o.promoteAfterMs ? { promoteAfterMs: o.promoteAfterMs } : {}) });
+  const api = createApi({ hosts: new Set(["localhost"]), store, ...core, model, box, deltas: new Map(), onDelta: new Set(), passwordFile: join(dir, "initial-password"), sleep: o.sleep ?? (async () => {}) });
+  const send = (taskId: string, text: string) => core.tasks.submit(taskId, { text, requestId: crypto.randomUUID() });
+  return { dir, store, model, box, ...core, api, send, close: () => (store.close(), o.dir ? undefined : cleanup(dir)) };
 }
 
 export const view = (store: Store, taskId: string) => replay(store.events(taskId));

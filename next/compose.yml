@@ -36,6 +36,8 @@ services:
 
   box:
     build: { context: ., dockerfile: Dockerfile.box }
+    # Jobs outlive the command that started them; an init reaps them once they exit.
+    init: true
     volumes:
       - work:/work
       # Core writes the token here; it is the only thing of core's the box sees.

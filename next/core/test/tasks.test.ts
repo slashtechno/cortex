@@ -11,7 +11,7 @@ test("a message gets one reply, and a resent request id is ignored", async () =>
   expect(r.model.requests[0]!.messages.map((m) => m.role)).toEqual(["system", "user"]);
   expect(r.model.requests[0]!.messages[1]).toMatchObject({ text: "hi" });
   expect(r.model.requests[0]!.messages[0]!.role === "system" && r.model.requests[0]!.messages[0]!.text).not.toMatch(/\byou are\b/i);
-  expect(r.model.requests[0]!.tools.map((t) => t.name).sort()).toEqual(["bash", "edit", "read", "write"]);
+  expect(r.model.requests[0]!.tools.map((t) => t.name).sort()).toEqual(["agent", "bash", "edit", "job", "read", "write"]);
   r.close();
 });
 
@@ -75,7 +75,7 @@ test("deleting a task during a run removes every row it owned", async () => {
   const t = r.store.createTask({ model: "fake" });
   r.send(t.id, "go");
   await Bun.sleep(10);
-  await r.runner.remove(t.id);
+  await r.lifecycle.deleteTask(t.id);
   for (const table of ["tasks", "runs", "events", "request_ids", "actions"])
     expect(r.store.db.query<{ n: number }, []>(`SELECT count(*) AS n FROM ${table}`).get()!.n).toBe(0);
   expect(view(r.store, t.id).items).toEqual([]);

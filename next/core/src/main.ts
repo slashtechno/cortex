@@ -3,10 +3,8 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import type { Delta } from "@cortex/shared";
 import { createStore } from "./store/index.ts";
-import { createTasks } from "./tasks/index.ts";
-import { createRunner } from "./runner/index.ts";
 import { createApi, adminRoutes, proxyCheck } from "./http/index.ts";
-import { builtinTools } from "./tools/index.ts";
+import { wireCore } from "./wire.ts";
 import { ensurePassword, generateSecret } from "./auth/index.ts";
 import { ollama } from "./adapters/ollama/index.ts";
 import { boxHttp } from "./adapters/boxHttp/index.ts";
@@ -40,13 +38,11 @@ const onDelta = (taskId: string, d: Delta | null) => {
   for (const l of deltaListeners) l(taskId, d);
 };
 
-const runner = createRunner({ store, model, box, tools: builtinTools(), bootId: Bun.randomUUIDv7(), onDelta });
-const tasks = createTasks({ store, onQueued: (run) => runner.start(run) });
+const core = wireCore({ store, model, box, bootId: Bun.randomUUIDv7(), onDelta });
 const api = createApi({
   hosts,
   store,
-  tasks,
-  runner,
+  ...core,
   model,
   box,
   deltas,
@@ -56,7 +52,8 @@ const api = createApi({
   passwordFile,
 });
 
-runner.resume();
+void core.boot();
+const stopTicks = core.startTicks();
 const server = Bun.serve({ hostname, port, idleTimeout: 0, fetch: (req, srv) => api.fetch(req, srv) });
 console.log(`core listening on ${hostname}:${server.port}, data in ${dataDir}`);
 const adminSocket = `${dataDir}/core.sock`;
@@ -67,6 +64,7 @@ const adminServer = Bun.serve({ unix: adminSocket, fetch: admin.fetch });
 // Runs stay marked running; the next boot takes them over.
 for (const sig of ["SIGINT", "SIGTERM"] as const)
   process.on(sig, () => {
+    stopTicks();
     server.stop(true);
     adminServer.stop(true);
     store.close();

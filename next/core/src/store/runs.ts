@@ -1,6 +1,6 @@
 // Run rows: queued, claimed by one process, parked on an approval, finished.
 import type { Database } from "bun:sqlite";
-import type { RunTrigger } from "@cortex/shared";
+import type { RunSummary, RunTrigger, Usage } from "@cortex/shared";
 import { newId } from "./db.ts";
 
 export type RunStatus = "queued" | "running" | "parked" | "done" | "error" | "aborted";
@@ -8,6 +8,21 @@ export type Run = { id: string; taskId: string; trigger: RunTrigger; attended: b
 
 type RunRow = { id: string; task_id: string; trigger: RunTrigger; attended: number; status: RunStatus; owner: string | null };
 const toRun = (r: RunRow): Run => ({ id: r.id, taskId: r.task_id, trigger: r.trigger, attended: !!r.attended, status: r.status, owner: r.owner });
+
+type SummaryRow = { id: string; task_id: string; title: string; project_id: string; trigger: RunTrigger; status: string; created_at: number; finished_at: number | null; tokens_in: number; tokens_out: number };
+const SUMMARY = "SELECT r.id, r.task_id, t.title, t.project_id, r.trigger, r.status, r.created_at, r.finished_at, r.tokens_in, r.tokens_out FROM runs r JOIN tasks t ON t.id = r.task_id";
+const toSummary = (r: SummaryRow): RunSummary => ({
+  id: r.id,
+  taskId: r.task_id,
+  taskTitle: r.title,
+  projectId: r.project_id,
+  trigger: r.trigger,
+  status: r.status,
+  createdAt: r.created_at,
+  finishedAt: r.finished_at,
+  tokensIn: r.tokens_in,
+  tokensOut: r.tokens_out,
+});
 
 export function createRunRows(db: Database, now: () => number) {
   return {
@@ -52,8 +67,29 @@ export function createRunRows(db: Database, now: () => number) {
       return db.run("UPDATE runs SET status = 'queued' WHERE id = ? AND status = 'parked'", [runId]).changes === 1;
     },
 
+    /** Token counts add up across the run's parked and resumed stretches. */
+    addRunUsage(runId: string, u: Usage) {
+      db.run("UPDATE runs SET tokens_in = tokens_in + ?, tokens_out = tokens_out + ? WHERE id = ?", [u.input + u.cached, u.output, runId]);
+    },
+
     finishRun(runId: string, status: "done" | "error" | "aborted") {
       db.run("UPDATE runs SET status = ?, finished_at = ? WHERE id = ?", [status, now(), runId]);
+    },
+
+    /** Runs that are queued, running or parked, across tasks. */
+    liveRuns(): RunSummary[] {
+      return db.query<SummaryRow, []>(`${SUMMARY} WHERE r.status IN ('queued','running','parked') ORDER BY r.created_at`).all().map(toSummary);
+    },
+
+    recentRuns(limit: number): RunSummary[] {
+      return db.query<SummaryRow, [number]>(`${SUMMARY} ORDER BY r.created_at DESC LIMIT ?`).all(limit).map(toSummary);
+    },
+
+    /** How many of the task's latest runs in a row a job or a child started, back to the last other trigger. */
+    noticeRunsInARow(taskId: string): number {
+      const triggers = db.query<{ trigger: RunTrigger }, [string]>("SELECT trigger FROM runs WHERE task_id = ? ORDER BY created_at DESC, id DESC LIMIT 100").all(taskId);
+      const i = triggers.findIndex((r) => r.trigger !== "job" && r.trigger !== "child");
+      return i < 0 ? triggers.length : i;
     },
   };
 }

@@ -2,18 +2,37 @@
 import type { Database } from "bun:sqlite";
 import { newId } from "./db.ts";
 
-export type Home = { passwordHash: string | null; firstLoginAt: number | null; boxToken: string | null; sessionDays: number };
-type HomeRow = { password_hash: string | null; first_login_at: number | null; box_token: string | null; session_days: number };
+export type Home = {
+  passwordHash: string | null;
+  firstLoginAt: number | null;
+  boxToken: string | null;
+  sessionDays: number;
+  jobsPerTask: number;
+  jobMinutes: number;
+  jobLogMb: number;
+  jobRunsInARow: number;
+  trashDays: number;
+};
 
-const COLUMNS: Record<keyof Home, string> = { passwordHash: "password_hash", firstLoginAt: "first_login_at", boxToken: "box_token", sessionDays: "session_days" };
+const COLUMNS: Record<keyof Home, string> = {
+  passwordHash: "password_hash",
+  firstLoginAt: "first_login_at",
+  boxToken: "box_token",
+  sessionDays: "session_days",
+  jobsPerTask: "jobs_per_task",
+  jobMinutes: "job_minutes",
+  jobLogMb: "job_log_mb",
+  jobRunsInARow: "job_runs_in_a_row",
+  trashDays: "trash_days",
+};
+const SELECT = `SELECT ${Object.entries(COLUMNS).map(([k, c]) => `${c} AS ${k}`).join(", ")} FROM home`;
 
 export type Device = { id: string; label: string; expiresAt: number };
 
 export function createHomeRows(db: Database, now: () => number) {
   return {
     home(): Home {
-      const r = db.query<HomeRow, []>("SELECT password_hash, first_login_at, box_token, session_days FROM home").get()!;
-      return { passwordHash: r.password_hash, firstLoginAt: r.first_login_at, boxToken: r.box_token, sessionDays: r.session_days };
+      return db.query<Home, []>(SELECT).get()!;
     },
 
     setHome(patch: Partial<Home>) {

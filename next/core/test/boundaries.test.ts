@@ -15,12 +15,16 @@ const ALLOW: Record<string, string[]> = {
   settings: ["store"],
   auth: ["store"],
   gate: ["store", "ports"],
-  tools: ["store", "ports"],
   tasks: ["store", "gate"],
+  jobs: ["store", "ports", "tasks"],
+  tools: ["store", "ports", "jobs"],
   loop: ["store", "ports", "gate", "tools"],
   runner: ["store", "ports", "tasks", "gate", "loop"],
-  http: ["store", "ports", "tasks", "runner", "auth", "settings"],
+  lifecycle: ["store", "ports"],
+  projects: ["store", "ports", "lifecycle"],
+  http: ["store", "ports", "tasks", "runner", "auth", "settings", "jobs", "lifecycle", "projects"],
   cli: ["store", "auth"],
+  wire: ["store", "ports", "settings", "tasks", "jobs", "runner", "lifecycle", "projects", "tools"],
   main: ["*"],
 };
 
@@ -28,6 +32,7 @@ const moduleOf = (file: string) => {
   const rel = relative(SRC, file);
   if (rel === "main.ts") return "main";
   if (rel === "cli.ts") return "cli";
+  if (rel === "wire.ts") return "wire";
   const [a, b] = rel.split("/");
   return a === "adapters" ? `adapters/${b}` : a!;
 };

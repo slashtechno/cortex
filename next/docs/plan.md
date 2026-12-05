@@ -74,8 +74,10 @@ The rewrite lives in `next/`, a self-contained Bun workspace root with its own l
 | `tools/` | One file per tool spec. | `store`, `ports`, `jobs`, `wakes`, `notes`, `vault` |
 | `jobs/`, `wakes/`, `notes/` | Job rows and notices; the wake tick; memory. | `store`, `ports`, `tasks` (never `runner` or `loop`) |
 | `lifecycle/` | Delete, the reconciler, Trash, retention, backups, storage sizes. | `store`, `ports` |
+| `projects/` | Create, rename and delete projects; move a task between them. | `store`, `ports`, `lifecycle` |
 | `vault/`, `auth/`, `settings/` | Secrets; login, TOTP, app cookies; typed settings. | `store` |
 | `http/` | Routes and the two live streams. Routes only translate. | all but `adapters` |
+| `wire.ts` | Builds the modules and their ticks around a store, model and box; shared by `main.ts` and tests. | all but `adapters`, `http` |
 | `main.ts` | Composition root; the only file that imports adapters. | all |
 
 Rules: `shared` imports nothing from the repo; `web` and `box` import only `shared`; work starts only through `tasks.submit`, which records input and queues a run, and only `runner/` imports `loop`. That keeps the graph acyclic. In `web/`, the API client and the stream fold are framework-free TypeScript, so a UI framework change touches only components. The store is a module boundary, not an interface: a second database is not planned.
@@ -94,12 +96,12 @@ Every table has a `NOT NULL ... ON DELETE CASCADE` key whose chain reaches `home
 | `notes` | `projects` | `kind`, `text`, `origin`, `source_event`, `archived_at` |
 | `wakes` | `projects` | `created_by` user or agent, `title`, `instruction`, `schedule`, `next_at`, `source?`, `cursor`, `target`, `notify`, `enabled` |
 | `tasks` | `projects` | `kind`, `parent_id?` (cascade), `wake_id?` (`SET NULL`, so deleting a routine keeps its results), `title`, `model`, `mode`, `seq`, `epoch` |
-| `runs` | `tasks` | `trigger`, `attended`, `status`, `owner` (boot id), usage |
+| `runs` | `tasks` | `trigger` (`message`, `job`, `child`, ...), `attended`, `status`, `owner` (boot id), usage |
 | `events` | `tasks` | (`task_id`, `seq`), `run_id?`, `type`, `data`, `at` |
 | `actions` | `tasks` | `run_id`, `call_id`, `tool`, `args`, `waits`, `state`, `verdict`, `expires_at` |
-| `jobs` | `projects` | `task_id?`, `command`, `name?`, `port?`, `keep`, `state`, `exit_code`, `log_path`, `notified`, `expires_at` |
+| `jobs` | `projects` | `task_id?`, `command`, `name?`, `port?`, `keep`, `state`, `exit_code`, `log_path`, `notified`, `model_cursor`, `ui_cursor`, `expires_at` |
 
-Files, not rows: project and task folders under `/work/projects/<slug>/`, skills, job logs, spilled tool output, `.trash/`.
+Files, not rows: project and task folders under `/work/projects/<slug>/` (a child task works in its parent's folder; a project's slug stays fixed when it is renamed), skills, job logs and exit files under `.cortex/jobs/`, spilled tool output under `.cortex/out/`, `.trash/<date>/`.
 
 **Events:** `context.set`, `message.user`, `notice`, `run.started`, `message.assistant`, `tool.gated`, `tool.started`, `tool.finished` (with `filesChanged`), `action.settled`, `post`, `run.finished`. Stream deltas are never stored; a reconnect gets a snapshot including the current partial text. Edit-and-retry deletes events after a `seq` and bumps `epoch`; pending actions from the deleted events expire, while jobs and files they made stay (they are owned by the task and visible in Activity and Files).
 
@@ -111,7 +113,7 @@ Files, not rows: project and task folders under `/work/projects/<slug>/`, skills
 - **Loop.** Claim the run with the boot id. Ensure a `context.set`. Each step: read the log, render the prefix and messages, stream, append `message.assistant`, run tools. End when a step has no tool calls and no input arrived after that step read the log. One core per data folder: `cortex.db` is held with an exclusive lock, so a run owned by another boot id is orphaned, and two resumers racing for it take it over with one conditional update; a `tool.started` without a result reruns only if the tool declares `replay: "safe"`, otherwise it records "may have run".
 - **Tool call.** Gate, then append `tool.gated`. Run: `tool.started`, effect, `tool.finished`. Ask (attended): insert an action, park the run, exit; nothing held in memory. Stage (unattended): insert an action and tell the model it was staged. Approve: claim the action atomically (two taps run once), append `action.settled`, and re-queue the parked run, which executes the stored call before its next model step, so a crash mid-approval follows the same `tool.started` rules. Apply (staged, M4) executes the stored call with no run. A reply to a parked task closes its pending calls first.
 - **Gate order, Auto.** User rules, then the parsed-command allowlist (read-only commands only), then connection send or delete always asks, then the `tev1` reviewer; any failure or timeout asks.
-- **Job finished.** The box writes an exit file; reconcile (tick and boot) sets the row and submits a notice to the owning task once. A child task finishing does the same toward its parent.
+- **Job finished.** The box writes an exit file; reconcile (tick and boot) sets the row and submits a notice to the owning task once. A child task finishing does the same toward its parent. Notice-started runs (trigger `job` or `child`) are attended. Jobs per task, job runtime and log size warn past their setting; consecutive notice-started runs stop at their setting with a note asking the user to reply. A job the user stops is noted without starting a run.
 - **Wake.** The tick takes due rows, sets the next `next_at` first, then for a `source` reads new items past the cursor and asks `object()` for surface or skip per item (staging is a gate verdict, not a noticing outcome). All skips means no run. Updates runs build their context fresh (due wakes, surfaced items, notes, the last few posts).
 - **Reply in Updates.** Reply on a post opens a normal task seeded with that post. The Updates thread is never replayed into a model. A routine that targets `new_task` posts a one-line link to its result in Updates.
 - **Delete.** Abort live runs below the node, delete the row in one transaction, then reconcile the box: kill process groups without an owner row, move folders without a row to `.trash/`.

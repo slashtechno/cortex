@@ -1,6 +1,6 @@
-// The box daemon over HTTP with the shared token: JSON for files, server-sent events for a running command.
+// The box daemon over HTTP with the shared token: JSON for files and jobs, server-sent events for a running command.
 import { EventSourceParserStream } from "eventsource-parser/stream";
-import type { BoxFailure, BoxHealth, ExecResult, Listener } from "@cortex/shared";
+import type { BoxFailure, BoxHealth, BoxJob, BoxJobLog, ExecResult, Listener, Proc } from "@cortex/shared";
 import { BoxError, type Box } from "../../ports/box.ts";
 
 export function boxHttp(o: { url: string; token: () => string }): Box {
@@ -20,6 +20,7 @@ export function boxHttp(o: { url: string; token: () => string }): Box {
     }
     return res;
   }
+  const json = async <T>(method: string, path: string, body?: unknown, signal?: AbortSignal) => (await (await call(method, path, body, signal)).json()) as T;
 
   return {
     async exec(req, { signal, onOutput }) {
@@ -36,17 +37,16 @@ export function boxHttp(o: { url: string; token: () => string }): Box {
       if (signal.aborted) throw new Error("Stopped");
       throw new BoxError("unreachable", "The box closed the command's stream before it finished");
     },
-
-    async fs(req, signal) {
-      return (await (await call("POST", "/fs", req, signal)).json()) as never;
-    },
-
-    async listeners() {
-      return (await (await call("GET", "/listeners")).json()) as Listener[];
-    },
-
-    async health() {
-      return (await (await call("GET", "/health", undefined, AbortSignal.timeout(3000))).json()) as BoxHealth;
-    },
+    fs: (req, signal) => json("POST", "/fs", req, signal),
+    raw: (path) => call("GET", `/raw?path=${encodeURIComponent(path)}`),
+    startJob: async (req) => void (await call("POST", "/jobs", req)),
+    jobs: () => json<BoxJob[]>("GET", "/jobs"),
+    jobLog: (id, from, max) => json<BoxJobLog>("GET", `/jobs/${encodeURIComponent(id)}/log?from=${from}&max=${max}`),
+    stopJob: async (id) => (await json<{ stopped: boolean }>("POST", `/jobs/${encodeURIComponent(id)}/stop`, {})).stopped,
+    forgetJobs: async (ids) => (await json<{ forgotten: string[] }>("POST", "/jobs/forget", { ids })).forgotten,
+    procs: () => json<Proc[]>("GET", "/procs"),
+    kill: async (tasks) => (await json<{ pids: number[] }>("POST", "/kill", { tasks })).pids,
+    listeners: () => json<Listener[]>("GET", "/listeners"),
+    health: () => json<BoxHealth>("GET", "/health", undefined, AbortSignal.timeout(3000)),
   };
 }

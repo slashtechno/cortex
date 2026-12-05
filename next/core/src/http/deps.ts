@@ -5,6 +5,10 @@ import type { Tasks } from "../tasks/index.ts";
 import type { Runner } from "../runner/index.ts";
 import type { ModelProvider } from "../ports/model.ts";
 import type { Box } from "../ports/box.ts";
+import type { Jobs } from "../jobs/index.ts";
+import type { Lifecycle } from "../lifecycle/index.ts";
+import type { Projects } from "../projects/index.ts";
+import type { SettingsApi } from "../settings/index.ts";
 import type { ProxyCheck } from "./peer.ts";
 
 export type ApiDeps = {
@@ -14,6 +18,10 @@ export type ApiDeps = {
   runner: Runner;
   model: ModelProvider;
   box: Box;
+  jobs: Jobs;
+  lifecycle: Lifecycle;
+  projects: Projects;
+  settings: SettingsApi;
   deltas: Map<string, Delta>;
   onDelta: Set<(taskId: string, d: Delta | null) => void>;
   /** The gateway. When set, only it (and loopback, for the healthcheck) may call the API, and only its X-Forwarded-For counts. */
@@ -23,4 +31,6 @@ export type ApiDeps = {
   secureCookies?: boolean;
   /** The generated password's file, removed after the first sign-in. */
   passwordFile?: string;
+  /** How a failed-login delay waits; tests record it instead. */
+  sleep?: (ms: number) => Promise<void>;
 };
