@@ -1,8 +1,8 @@
 // The frame: a side rail with tasks on wide screens; on narrow ones the task list is the home page.
-import { createContext, useContext } from "react";
+import { createContext, useContext, useState } from "react";
 import { Link, NavLink, Outlet, useParams } from "react-router";
-import { useQuery } from "@tanstack/react-query";
-import { Plus, WifiOff } from "lucide-react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { LogOut, Plus, WifiOff } from "lucide-react";
 import { cn } from "cn";
 import { api } from "../lib/api.ts";
 import { useLive } from "../lib/hooks.ts";
@@ -18,17 +18,45 @@ export function TaskList({ className }: { className?: string }) {
   if (tasks.data?.length === 0) return <p className="px-3 py-2 text-2 text-ink-3">No tasks yet.</p>;
   return (
     <nav aria-label="Tasks" className={cn("flex flex-col", className)}>
-      {tasks.data?.map((t) => (
-        <NavLink
-          key={t.id}
-          to={`/t/${t.id}`}
-          className={({ isActive }) => cn("press flex h-[var(--row)] items-center gap-2 rounded-1 px-3 text-3", isActive ? "bg-ink-wash text-ink" : "text-ink-2")}
-        >
-          <StatusGlyph state={stateOf(t.status)} />
-          <span className="min-w-0 flex-1 truncate">{t.title || "Untitled"}</span>
-        </NavLink>
-      ))}
+      {tasks.data?.map((t) => {
+        const state = stateOf(t.status);
+        return (
+          <NavLink
+            key={t.id}
+            to={`/t/${t.id}`}
+            className={({ isActive }) => cn("press flex min-h-[var(--row)] items-center gap-2 rounded-1 px-3 py-1 text-3", isActive ? "bg-ink-wash text-ink" : "text-ink-2")}
+          >
+            <StatusGlyph state={state} />
+            <span className="min-w-0 flex-1">
+              <span className="block truncate">{t.title || "Untitled"}</span>
+              {state === "waiting" && <span className="block font-mono text-1 text-signal-ink">Waiting for you</span>}
+            </span>
+          </NavLink>
+        );
+      })}
     </nav>
+  );
+}
+
+export function SignOut({ className }: { className?: string }) {
+  const qc = useQueryClient();
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <div className={className}>
+      <button
+        type="button"
+        onClick={() =>
+          api.logout().then(
+            () => qc.setQueryData(["auth"], { signedIn: false, firstLogin: false }),
+            (e: Error) => setError(e.message),
+          )
+        }
+        className="press flex h-[var(--row)] w-full items-center gap-2 rounded-1 px-3 text-3 text-ink-2"
+      >
+        <LogOut size={16} strokeWidth={1.75} aria-hidden /> Sign out
+      </button>
+      {error && <p role="alert" className="px-3 text-2 text-fail">{error}</p>}
+    </div>
   );
 }
 
@@ -49,6 +77,7 @@ export function Shell() {
           </div>
           <div className="mt-3 border-t border-rule px-2 pt-3 font-mono text-1 text-ink-3"><span className="px-3">tasks</span></div>
           <TaskList className="mt-1 min-h-0 flex-1 overflow-y-auto px-2 pb-4" />
+          <SignOut className="border-t border-rule px-2 py-2" />
         </aside>
         <main className="min-w-0 flex-1">
           {!live.connected && taskId && (

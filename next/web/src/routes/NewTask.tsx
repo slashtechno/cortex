@@ -5,7 +5,7 @@ import { useState } from "react";
 import { api } from "../lib/api.ts";
 import { defaultModel } from "../lib/hooks.ts";
 import { Composer } from "../components/Composer.tsx";
-import { TaskList } from "../components/Shell.tsx";
+import { SignOut, TaskList } from "../components/Shell.tsx";
 
 export function NewTask() {
   const navigate = useNavigate();
@@ -50,6 +50,7 @@ export function NewTask() {
       <div className="mt-10 border-t border-rule pt-3 md:hidden">
         <p className="px-3 font-mono text-1 text-ink-3">tasks</p>
         <TaskList className="mt-1" />
+        <SignOut className="mt-6 border-t border-rule pt-2" />
       </div>
     </div>
   );

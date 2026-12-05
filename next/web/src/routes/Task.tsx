@@ -1,50 +1,109 @@
 // A task's log: entries down one column, state on the rail, the composer pinned below.
+import { useEffect, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useStickToBottom } from "use-stick-to-bottom";
-import { ArrowDown, ChevronLeft, Trash2 } from "lucide-react";
-import type { TaskItem, TaskView } from "@cortex/shared";
+import { ArrowDown, ChevronLeft } from "lucide-react";
+import type { TaskItem, TaskView, ToolItem } from "@cortex/shared";
 import { api } from "../lib/api.ts";
 import { useLiveView } from "../components/Shell.tsx";
 import { Composer } from "../components/Composer.tsx";
 import { Entry, Measure } from "../components/Entry.tsx";
 import { Markdown } from "../components/Markdown.tsx";
-import { StatusGlyph } from "../components/Status.tsx";
-import { Confirm } from "../components/Confirm.tsx";
+import { StatusGlyph, type State } from "../components/Status.tsx";
+import { ToolLine, Disclosure } from "../components/ToolLine.tsx";
+import { Steps } from "../components/Steps.tsx";
+import { ApprovalItem } from "../components/Slip.tsx";
+import { UserEntry } from "../components/UserEntry.tsx";
+import { TaskMenu } from "../components/TaskMenu.tsx";
 
-export function LogItem({ item }: { item: TaskItem }) {
+const finished = (t: ToolItem) => t.state === "ok" || t.state === "error";
+
+function CompactEntry({ summary }: { summary: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Entry label="context">
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="press -mx-1.5 rounded-1 px-1.5 text-left text-2 text-ink-2">
+        Earlier turns compacted into a summary <span className="text-ink-3">· {open ? "Hide" : "Show"}</span>
+      </button>
+      <Disclosure open={open} id="summary">
+        <div className="pt-2 text-3 text-ink-2">
+          <Markdown text={summary} />
+        </div>
+      </Disclosure>
+    </Entry>
+  );
+}
+
+export function LogItem({ item, onRetry }: { item: Exclude<TaskItem, ToolItem>; onRetry?: (seq: number, text: string) => Promise<void> }) {
   switch (item.kind) {
     case "user":
-      return <Entry label="you"><p className="whitespace-pre-wrap text-4 md:text-3 font-medium">{item.text}</p></Entry>;
+      return <UserEntry text={item.text} onRetry={onRetry && ((text) => onRetry(item.seq, text))} />;
     case "assistant":
-      return <Entry state="done"><Markdown text={item.text} /></Entry>;
-    case "tool":
       return (
-        <Entry label="tool" state={item.state === "running" ? "running" : item.state === "error" ? "failed" : "done"}>
-          <p className="font-mono text-2 text-ink-2">{item.tool} {item.output && <span className="text-ink-3">· {item.output}</span>}</p>
+        <Entry state="done">
+          <Markdown text={item.text} />
         </Entry>
       );
     case "notice":
-      return <Entry label={item.source}><p className="text-2 text-ink-2">{item.text}</p></Entry>;
+      return (
+        <Entry label={item.source}>
+          <p className="text-2 text-ink-2">{item.text}</p>
+        </Entry>
+      );
+    case "compact":
+      return <CompactEntry summary={item.summary} />;
     case "error":
       return (
         <Entry label="error" state="failed">
-          <p className="flex items-start gap-2 text-3 text-fail"><StatusGlyph state="failed" />{item.text}</p>
+          <p className="flex items-start gap-2 text-3 text-fail">
+            <StatusGlyph state="failed" />
+            {item.text}
+          </p>
         </Entry>
       );
   }
 }
 
-export function Log({ view }: { view: TaskView }) {
+/** Consecutive finished calls fold into one line, except the group a live run is still adding to. */
+function render(view: TaskView, onRetry?: (seq: number, text: string) => Promise<void>): ReactNode[] {
+  const out: ReactNode[] = [];
+  const items = view.items;
+  for (let i = 0; i < items.length; ) {
+    const item = items[i]!;
+    if (item.kind !== "tool") {
+      out.push(<LogItem key={`${item.kind}:${item.seq}`} item={item} onRetry={onRetry} />);
+      i++;
+      continue;
+    }
+    let j = i;
+    while (j < items.length && items[j]!.kind === "tool") j++;
+    const group = items.slice(i, j) as ToolItem[];
+    const trailing = j === items.length && !!view.run;
+    if (group.length >= 2 && !trailing && group.every(finished)) out.push(<Steps key={`steps:${group[0]!.callId}`} items={group} />);
+    else
+      for (const t of group) {
+        const live = view.live?.tool?.callId === t.callId ? view.live.tool.output : undefined;
+        out.push(t.actionId ? <ApprovalItem key={t.callId} item={t} live={live} /> : <ToolLine key={t.callId} item={t} live={live} />);
+      }
+    i = j;
+  }
+  return out;
+}
+
+export function Log({ view, onRetry }: { view: TaskView; onRetry?: (seq: number, text: string) => Promise<void> }) {
+  const toolRunning = view.items.some((i) => i.kind === "tool" && (i.state === "running" || i.state === "queued"));
   return (
     <>
-      {view.items.map((item, i) => <LogItem key={`${item.seq}:${i}`} item={item} />)}
-      {view.run && (
+      {render(view, onRetry)}
+      {view.run && view.status === "running" && !toolRunning && (
         <Entry label={<span className="text-ink-2">run</span>} state="running">
           {view.live?.text ? (
             <Markdown text={view.live.text} streaming />
           ) : (
-            <p className="text-2 text-ink-2">{view.live?.thinking ? "Thinking" : "Running"} <Measure>{view.run.model}</Measure></p>
+            <p className="text-2 text-ink-2">
+              {view.live?.thinking ? "Thinking" : "Running"} <Measure>{view.run.model}</Measure>
+            </p>
           )}
         </Entry>
       )}
@@ -52,12 +111,30 @@ export function Log({ view }: { view: TaskView }) {
   );
 }
 
+const headerState = (v: TaskView): State | null => (v.status === "waiting" ? "waiting" : v.status === "running" ? "running" : v.status === "error" ? "failed" : null);
+
+// A snapshot (first load, reconnect, retry) renders statically; only entries that join afterwards animate in.
+function useStaticBatch(key: string) {
+  const [still, setStill] = useState(true);
+  useEffect(() => {
+    setStill(true);
+    const t = setTimeout(() => setStill(false), 300);
+    return () => clearTimeout(t);
+  }, [key]);
+  return still;
+}
+
 export function Task() {
   const { taskId = "" } = useParams();
   const { view } = useLiveView();
   const navigate = useNavigate();
   const qc = useQueryClient();
+  const tasks = useQuery({ queryKey: ["tasks"], queryFn: api.tasks });
+  const title = tasks.data?.find((t) => t.id === taskId)?.title || "Untitled";
+  const path = `home / ${title}`;
+  const still = useStaticBatch(`${taskId}:${view?.epoch ?? -1}`);
   const { scrollRef, contentRef, isAtBottom, scrollToBottom } = useStickToBottom({ initial: "instant", resize: "instant" });
+  const state = view ? headerState(view) : null;
 
   async function remove() {
     await api.deleteTask(taskId);
@@ -71,39 +148,32 @@ export function Task() {
         <Link to="/" aria-label="Tasks" className="press -ml-2 inline-flex size-9 items-center justify-center rounded-1 text-ink-2 md:hidden">
           <ChevronLeft size={18} strokeWidth={1.75} aria-hidden />
         </Link>
-        <p className="min-w-0 flex-1 truncate font-mono text-1 text-ink-3">home / {taskId.slice(-8)}</p>
-        {view && <Measure>{view.usage.input + view.usage.cached} in · {view.usage.output} out</Measure>}
-        <Confirm
-          title="Delete task"
-          path={`home / ${taskId.slice(-8)}`}
-          detail="Deletes the task, its log and its runs. This cannot be undone."
-          action="Delete"
-          onConfirm={remove}
-          trigger={
-            <button aria-label="Delete task" className="press inline-flex size-9 items-center justify-center rounded-1 text-ink-2">
-              <Trash2 size={16} strokeWidth={1.75} aria-hidden />
-            </button>
-          }
-        />
+        <p className="min-w-0 flex-1 truncate font-mono text-1 text-ink-3" title={path}>
+          {path}
+        </p>
+        {state && <StatusGlyph state={state} withWord className="shrink-0 max-sm:[&>span:last-child]:sr-only" />}
+        {view && (
+          <span className="max-sm:hidden">
+            <Measure>
+              {view.usage.input + view.usage.cached} in · {view.usage.output} out
+            </Measure>
+          </span>
+        )}
+        <TaskMenu path={path} live={!!view?.run} onStop={() => api.stop(taskId)} onCompact={() => api.compact(taskId)} onDelete={remove} />
       </header>
       <div ref={scrollRef} className="relative min-h-0 flex-1 overflow-y-auto">
-        <div ref={contentRef} className="mx-auto w-full max-w-[calc(var(--margin)+var(--measure)+2*var(--gutter))] px-[var(--gutter)] pt-6 pb-4">
-          {view ? <Log view={view} /> : <p className="py-10 text-center text-2 text-ink-3">Loading</p>}
+        <div ref={contentRef} data-static={still ? "" : undefined} className="mx-auto w-full max-w-[calc(var(--margin)+var(--measure)+2*var(--gutter))] px-[var(--gutter)] pt-6 pb-4">
+          {view ? <Log view={view} onRetry={(seq, text) => api.retry(taskId, seq, text, crypto.randomUUID())} /> : <p className="py-10 text-center text-2 text-ink-3">Loading</p>}
         </div>
       </div>
       {!isAtBottom && (
-        <button onClick={() => scrollToBottom()} className="press absolute bottom-28 left-1/2 inline-flex -translate-x-1/2 items-center gap-1 rounded-2 border border-rule-strong bg-raised px-3 py-1.5 text-2 shadow-float">
+        <button onClick={() => scrollToBottom({ animation: "smooth" })} className="press absolute bottom-28 left-1/2 inline-flex -translate-x-1/2 items-center gap-1 rounded-2 border border-rule-strong bg-raised px-3 py-1.5 text-2 shadow-float">
           <ArrowDown size={14} strokeWidth={1.75} aria-hidden /> Jump to latest
         </button>
       )}
       <div className="mx-auto grid w-full max-w-[calc(var(--margin)+var(--measure)+2*var(--gutter))] px-[var(--gutter)] pb-[max(1rem,env(safe-area-inset-bottom))] md:grid-cols-[var(--margin)_minmax(0,var(--measure))]">
         <div className="max-md:hidden" />
-        <Composer
-          placeholder="Reply"
-          running={!!view?.run}
-          onSend={(text) => api.send(taskId, text, crypto.randomUUID())}
-          onStop={() => void api.stop(taskId)}
-        />
+        <Composer placeholder="Reply" running={!!view?.run} onSend={(text) => api.send(taskId, text, crypto.randomUUID())} onStop={() => void api.stop(taskId)} />
       </div>
     </div>
   );

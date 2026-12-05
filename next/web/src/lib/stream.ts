@@ -7,7 +7,7 @@ const MAX_BACKOFF = 10_000;
 // The server pings every 15 s; silence past this means a half-open connection (a proxy, NAT or sleep).
 const SILENCE_LIMIT = 35_000;
 
-export function openStream(o: { taskId: string | null; onView: (s: StreamState) => void; onChanged: (resource: string, id: string) => void }): () => void {
+export function openStream(o: { taskId: string | null; onView: (s: StreamState) => void; onChanged: (resource: string, id: string) => void; onDrop?: () => void }): () => void {
   let state: StreamState = { view: null, connected: false };
   const emit = (next: StreamState) => o.onView((state = next));
   const url = o.taskId ? `/api/stream?task=${encodeURIComponent(o.taskId)}` : "/api/stream";
@@ -38,6 +38,8 @@ export function openStream(o: { taskId: string | null; onView: (s: StreamState) 
     // EventSource gives up for good on an HTTP error (a proxy's 502 while core restarts), so reconnecting is ours.
     es.onerror = () => {
       emit({ ...state, connected: false });
+      // EventSource cannot see a 401; the caller checks whether the session ended.
+      o.onDrop?.();
       if (es?.readyState === EventSource.CLOSED && !closed) {
         timer = setTimeout(connect, backoff);
         backoff = Math.min(backoff * 2, MAX_BACKOFF);
@@ -49,7 +51,10 @@ export function openStream(o: { taskId: string | null; onView: (s: StreamState) 
       if (f.type === "changed") return o.onChanged(f.resource, f.id);
       if (f.type === "snapshot") return emit({ view: f.view, connected: true });
       if (!state.view) return;
-      if (f.type === "event") emit({ ...state, view: reduce(state.view, f.event) });
+      // An event from another epoch means the log was rewritten; the server's fresh snapshot follows.
+      if (f.type === "event") {
+        if (f.epoch === state.view.epoch) emit({ ...state, view: reduce(state.view, f.event) });
+      }
       else emit({ ...state, view: withDelta(state.view, f.delta) });
     };
   }
