@@ -13,7 +13,7 @@ RUN --mount=type=cache,target=/root/.bun/install/cache \
 
 COPY shared/src shared/src
 COPY core/src core/src
-# `docker compose exec core cortex password show|reset`
+# `docker compose exec core cortex password show|reset|set`
 RUN printf '#!/bin/sh\nexec bun /app/core/src/cli.ts "$@"\n' > /usr/local/bin/cortex && chmod +x /usr/local/bin/cortex
 
 ENV CORTEX_DATA=/data CORTEX_PORT=8792
