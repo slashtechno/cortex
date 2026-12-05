@@ -1,0 +1,76 @@
+// The tab's one live connection, folded with the shared reducer. Framework-free.
+import { reduce, withDelta, type StreamFrame, type TaskView } from "@cortex/shared";
+
+export type StreamState = { view: TaskView | null; connected: boolean };
+
+const MAX_BACKOFF = 10_000;
+// The server pings every 15 s; silence past this means a half-open connection (a proxy, NAT or sleep).
+const SILENCE_LIMIT = 35_000;
+
+export function openStream(o: { taskId: string | null; onView: (s: StreamState) => void; onChanged: (resource: string, id: string) => void }): () => void {
+  let state: StreamState = { view: null, connected: false };
+  const emit = (next: StreamState) => o.onView((state = next));
+  const url = o.taskId ? `/api/stream?task=${encodeURIComponent(o.taskId)}` : "/api/stream";
+  let es: EventSource | null = null;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let backoff = 500;
+  let closed = false;
+  let watchdog: ReturnType<typeof setTimeout> | undefined;
+  const heard = () => {
+    clearTimeout(watchdog);
+    watchdog = setTimeout(() => {
+      emit({ ...state, connected: false });
+      connect();
+    }, SILENCE_LIMIT);
+  };
+
+  function connect() {
+    clearTimeout(timer);
+    es?.close();
+    es = new EventSource(url);
+    heard();
+    es.addEventListener("ping", heard);
+    es.onopen = () => {
+      backoff = 500;
+      emit({ ...state, connected: true });
+      o.onChanged("task", "*");
+    };
+    // EventSource gives up for good on an HTTP error (a proxy's 502 while core restarts), so reconnecting is ours.
+    es.onerror = () => {
+      emit({ ...state, connected: false });
+      if (es?.readyState === EventSource.CLOSED && !closed) {
+        timer = setTimeout(connect, backoff);
+        backoff = Math.min(backoff * 2, MAX_BACKOFF);
+      }
+    };
+    es.onmessage = (m) => {
+      heard();
+      const f = JSON.parse(m.data) as StreamFrame;
+      if (f.type === "changed") return o.onChanged(f.resource, f.id);
+      if (f.type === "snapshot") return emit({ view: f.view, connected: true });
+      if (!state.view) return;
+      if (f.type === "event") emit({ ...state, view: reduce(state.view, f.event) });
+      else emit({ ...state, view: withDelta(state.view, f.delta) });
+    };
+  }
+
+  // After sleep or a dropped network, reconnect at once instead of waiting out the backoff.
+  const wake = () => {
+    if (document.visibilityState === "visible" && !state.connected) {
+      backoff = 500;
+      connect();
+    }
+  };
+  document.addEventListener("visibilitychange", wake);
+  window.addEventListener("online", wake);
+  connect();
+
+  return () => {
+    closed = true;
+    clearTimeout(timer);
+    clearTimeout(watchdog);
+    es?.close();
+    document.removeEventListener("visibilitychange", wake);
+    window.removeEventListener("online", wake);
+  };
+}

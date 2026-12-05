@@ -11,6 +11,7 @@ export function createTasks(o: { store: Store; onQueued: (run: Run) => void }) {
       const run = store.tx(() => {
         if (!store.claimRequest(taskId, input.requestId)) return null;
         store.appendIn(taskId, "message.user", input);
+        if (!store.task(taskId)?.title) store.setTitle(taskId, input.text.replace(/\s+/g, " ").slice(0, 80));
         return store.liveRun(taskId) ? null : store.queueRun(taskId, "message");
       });
       if (run) o.onQueued(run);

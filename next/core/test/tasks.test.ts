@@ -36,7 +36,8 @@ test("a message gets one reply, and a resent request id is ignored", async () =>
   tasks.submit(t.id, { text: "hi", requestId: "req-00001" });
   const v = await idle(store, t.id);
   expect(v.items).toMatchObject([{ kind: "user", text: "hi" }, { kind: "assistant", text: "hello there" }]);
-  expect(model.requests[0]!.messages[0]).toMatchObject({ role: "system" });
+  expect(model.requests[0]!.messages.map((m) => m.role)).toEqual(["system", "user"]);
+  expect(model.requests[0]!.messages[1]).toMatchObject({ text: "hi" });
   expect(model.requests[0]!.messages[0]!.role === "system" && model.requests[0]!.messages[0]!.text).not.toMatch(/\byou are\b/i);
 });
 

@@ -3,7 +3,7 @@ import type { Delta, RunTrigger, TaskEvent, Usage } from "./events.ts";
 
 export type TaskItem =
   | { kind: "user"; seq: number; text: string }
-  | { kind: "assistant"; seq: number; text: string; thinking?: string; streaming: boolean }
+  | { kind: "assistant"; seq: number; text: string; thinking?: string }
   | { kind: "tool"; seq: number; callId: string; tool: string; args: Record<string, unknown>; state: "running" | "ok" | "error"; output?: string }
   | { kind: "notice"; seq: number; source: string; text: string }
   | { kind: "error"; seq: number; text: string };
@@ -43,7 +43,7 @@ export function reduce(view: TaskView, e: TaskEvent): TaskView {
       break;
     case "message.assistant":
       v.live = null;
-      if (e.data.text || e.data.thinking) push({ kind: "assistant", seq: e.seq, text: e.data.text, thinking: e.data.thinking, streaming: false });
+      if (e.data.text || e.data.thinking) push({ kind: "assistant", seq: e.seq, text: e.data.text, thinking: e.data.thinking });
       for (const c of e.data.toolCalls) push({ kind: "tool", seq: e.seq, callId: c.callId, tool: c.tool, args: c.args, state: "running" });
       break;
     case "tool.finished":
