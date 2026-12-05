@@ -3,7 +3,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useStickToBottom } from "use-stick-to-bottom";
-import { ArrowDown, ChevronLeft } from "lucide-react";
+import { ArrowDown, ChevronLeft, CornerLeftUp } from "lucide-react";
 import type { TaskItem, TaskView, ToolItem } from "@cortex/shared";
 import { api } from "../lib/api.ts";
 import { useLiveView } from "../components/Shell.tsx";
@@ -11,13 +11,13 @@ import { Composer } from "../components/Composer.tsx";
 import { Entry, Measure } from "../components/Entry.tsx";
 import { Markdown } from "../components/Markdown.tsx";
 import { StatusGlyph, type State } from "../components/Status.tsx";
-import { ToolLine, Disclosure } from "../components/ToolLine.tsx";
+import { Block, ToolLine, Disclosure, settledTool } from "../components/ToolLine.tsx";
 import { Steps } from "../components/Steps.tsx";
 import { ApprovalItem } from "../components/Slip.tsx";
 import { UserEntry } from "../components/UserEntry.tsx";
 import { TaskMenu } from "../components/TaskMenu.tsx";
+import { ownershipPath, useProjects } from "../lib/ownership.ts";
 
-const finished = (t: ToolItem) => t.state === "ok" || t.state === "error";
 
 function CompactEntry({ summary }: { summary: string }) {
   const [open, setOpen] = useState(false);
@@ -35,6 +35,40 @@ function CompactEntry({ summary }: { summary: string }) {
   );
 }
 
+/** A notice's first line; a job's output or a child's reply opens below it. */
+function NoticeEntry({ item }: { item: Extract<TaskItem, { kind: "notice" }> }) {
+  const [open, setOpen] = useState(false);
+  const [first, ...rest] = item.text.split("\n");
+  const more = rest.join("\n").trim();
+  return (
+    <Entry label={item.source}>
+      <p className="text-2 text-ink-2">
+        {first}
+        {item.ref && item.source === "child" && (
+          <Link to={`/t/${item.ref}`} className="ml-2 font-mono text-1 text-ink-3 underline-offset-2 hover:underline">
+            open child task
+          </Link>
+        )}
+        {item.ref && item.source === "job" && (
+          <Link to={`/activity#${item.ref}`} className="ml-2 font-mono text-1 text-ink-3 underline-offset-2 hover:underline">
+            {item.ref}
+          </Link>
+        )}
+      </p>
+      {more && (
+        <>
+          <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="press -mx-1.5 mt-1 rounded-1 px-1.5 font-mono text-1 text-ink-3">
+            {open ? "Hide" : "Show"} {item.source === "child" ? "reply" : "output"}
+          </button>
+          <Disclosure open={open} id={`notice-${item.seq}`}>
+            {item.source === "child" ? <div className="pt-2 text-3 text-ink-2"><Markdown text={more} /></div> : <Block label="output">{more}</Block>}
+          </Disclosure>
+        </>
+      )}
+    </Entry>
+  );
+}
+
 export function LogItem({ item, onRetry }: { item: Exclude<TaskItem, ToolItem>; onRetry?: (seq: number, text: string) => Promise<void> }) {
   switch (item.kind) {
     case "user":
@@ -46,11 +80,7 @@ export function LogItem({ item, onRetry }: { item: Exclude<TaskItem, ToolItem>; 
         </Entry>
       );
     case "notice":
-      return (
-        <Entry label={item.source}>
-          <p className="text-2 text-ink-2">{item.text}</p>
-        </Entry>
-      );
+      return <NoticeEntry item={item} />;
     case "compact":
       return <CompactEntry summary={item.summary} />;
     case "error":
@@ -80,7 +110,7 @@ function render(view: TaskView, onRetry?: (seq: number, text: string) => Promise
     while (j < items.length && items[j]!.kind === "tool") j++;
     const group = items.slice(i, j) as ToolItem[];
     const trailing = j === items.length && !!view.run;
-    if (group.length >= 2 && !trailing && group.every(finished)) out.push(<Steps key={`steps:${group[0]!.callId}`} items={group} />);
+    if (group.length >= 2 && !trailing && group.every(settledTool)) out.push(<Steps key={`steps:${group[0]!.callId}`} items={group} />);
     else
       for (const t of group) {
         const live = view.live?.tool?.callId === t.callId ? view.live.tool.output : undefined;
@@ -130,8 +160,9 @@ export function Task() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const tasks = useQuery({ queryKey: ["tasks"], queryFn: api.tasks });
-  const title = tasks.data?.find((t) => t.id === taskId)?.title || "Untitled";
-  const path = `home / ${title}`;
+  const projects = useProjects();
+  const task = tasks.data?.find((t) => t.id === taskId);
+  const path = ownershipPath(projects.data ?? [], tasks.data ?? [], { taskId });
   const still = useStaticBatch(`${taskId}:${view?.epoch ?? -1}`);
   const { scrollRef, contentRef, isAtBottom, scrollToBottom } = useStickToBottom({ initial: "instant", resize: "instant" });
   const state = view ? headerState(view) : null;
@@ -142,12 +173,30 @@ export function Task() {
     navigate("/");
   }
 
+  async function move(projectId: string) {
+    await api.moveTask(taskId, projectId);
+    await qc.invalidateQueries({ queryKey: ["tasks"] });
+  }
+
+  if (tasks.data && !task)
+    return (
+      <div className="flex h-dvh flex-col items-center justify-center px-6 text-center">
+        <p className="text-3 text-ink-2">This task no longer exists.</p>
+        <Link to="/" className="press mt-3 rounded-1 px-3 py-1.5 text-3 text-ink">New task</Link>
+      </div>
+    );
+
   return (
     <div className="relative flex h-dvh flex-col">
       <header className="flex h-14 shrink-0 items-center gap-2 border-b border-rule px-[var(--gutter)]">
         <Link to="/" aria-label="Tasks" className="press -ml-2 inline-flex size-9 items-center justify-center rounded-1 text-ink-2 md:hidden">
           <ChevronLeft size={18} strokeWidth={1.75} aria-hidden />
         </Link>
+        {task?.parentId && (
+          <Link to={`/t/${task.parentId}`} aria-label="Parent task" title="Parent task" className="press inline-flex size-8 shrink-0 items-center justify-center rounded-1 text-ink-2">
+            <CornerLeftUp size={16} strokeWidth={1.75} aria-hidden />
+          </Link>
+        )}
         <p className="min-w-0 flex-1 truncate font-mono text-1 text-ink-3" title={path}>
           {path}
         </p>
@@ -159,7 +208,15 @@ export function Task() {
             </Measure>
           </span>
         )}
-        <TaskMenu path={path} live={!!view?.run} onStop={() => api.stop(taskId)} onCompact={() => api.compact(taskId)} onDelete={remove} />
+        <TaskMenu
+          taskId={taskId}
+          path={path}
+          live={!!view?.run}
+          {...(task && !task.parentId && projects.data ? { move: { projects: projects.data, current: task.projectId, onMove: move } } : {})}
+          onStop={() => api.stop(taskId)}
+          onCompact={() => api.compact(taskId)}
+          onDelete={remove}
+        />
       </header>
       <div ref={scrollRef} className="relative min-h-0 flex-1 overflow-y-auto">
         <div ref={contentRef} data-static={still ? "" : undefined} className="mx-auto w-full max-w-[calc(var(--margin)+var(--measure)+2*var(--gutter))] px-[var(--gutter)] pt-6 pb-4">

@@ -5,7 +5,8 @@ import { useState } from "react";
 import { api } from "../lib/api.ts";
 import { defaultModel } from "../lib/hooks.ts";
 import { Composer } from "../components/Composer.tsx";
-import { SignOut, TaskList } from "../components/Shell.tsx";
+import { ProjectTree } from "../components/ProjectTree.tsx";
+import { useProjects } from "../lib/ownership.ts";
 
 export function NewTask() {
   const navigate = useNavigate();
@@ -13,10 +14,12 @@ export function NewTask() {
   const models = useQuery({ queryKey: ["models"], queryFn: api.models });
   const [chosen, setChosen] = useState(defaultModel.get());
   const model = models.data?.some((m) => m.id === chosen) ? chosen : (models.data?.[0]?.id ?? null);
+  const projects = useProjects();
+  const [projectId, setProjectId] = useState<string | null>(null);
 
   async function start(text: string) {
     if (!model) throw new Error("Choose a model first.");
-    const task = await api.createTask(model);
+    const task = await api.createTask(model, projectId ?? undefined);
     await api.send(task.id, text, crypto.randomUUID());
     defaultModel.set(model);
     await qc.invalidateQueries({ queryKey: ["tasks"] });
@@ -30,7 +33,8 @@ export function NewTask() {
       <div className="mt-6">
         <Composer placeholder="Research, write, or work through something" onSend={start} autoFocus />
       </div>
-      <div className="mt-3 flex flex-wrap items-center gap-2 text-2 text-ink-2">
+      <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-2 text-ink-2">
+        <span className="flex min-w-0 items-center gap-2">
         <label htmlFor="model" className="font-mono text-1 text-ink-3">model</label>
         {models.error ? (
           <span className="text-fail">{models.error.message}</span>
@@ -46,12 +50,17 @@ export function NewTask() {
             {models.data?.map((m) => <option key={m.id} value={m.id}>{m.id}</option>)}
           </select>
         )}
+        </span>
+        {(projects.data?.length ?? 0) > 1 && (
+          <span className="flex min-w-0 items-center gap-2">
+            <label htmlFor="project" className="font-mono text-1 text-ink-3">project</label>
+            <select id="project" value={projectId ?? ""} onChange={(e) => setProjectId(e.target.value || null)} className="h-8 max-w-48 rounded-1 border border-rule-strong bg-raised px-2 text-2 text-ink">
+              {projects.data?.map((p) => <option key={p.id} value={p.isHome ? "" : p.id}>{p.isHome ? "Home" : p.name}</option>)}
+            </select>
+          </span>
+        )}
       </div>
-      <div className="mt-10 border-t border-rule pt-3 md:hidden">
-        <p className="px-3 font-mono text-1 text-ink-3">tasks</p>
-        <TaskList className="mt-1" />
-        <SignOut className="mt-6 border-t border-rule pt-2" />
-      </div>
+      <ProjectTree className="mt-10 border-t border-rule pt-2 pb-6 md:hidden" />
     </div>
   );
 }

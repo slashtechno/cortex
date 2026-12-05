@@ -65,6 +65,8 @@ export function wireCore(o: { store: Store; model: ModelProvider; box: Box; boot
     /** Takes over unfinished runs, then reports what ended while core was down and converges the box. */
     async boot() {
       r.resume();
+      // Every project has its folder and shared/ from the start, Home included.
+      for (const p of store.projects()) await box.fs({ op: "mkdir", cwd: ".", path: `projects/${p.slug}/shared` }).catch(() => {});
       await fast();
       await slow();
     },

@@ -1,0 +1,190 @@
+// Activity: what runs now (runs, jobs and listening ports, each with its owner) and a timeline of recent runs.
+import { useEffect, useState } from "react";
+import { Link, useLocation } from "react-router";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { cn } from "cn";
+import { ChevronRight, Square, TriangleAlert } from "lucide-react";
+import type { JobState, JobSummary, ListenerSummary, RunSummary, Settings } from "@cortex/shared";
+import { api } from "../lib/api.ts";
+import { ago, bytes, duration } from "../lib/format.ts";
+import { useOwnership } from "../lib/ownership.ts";
+import { StatusGlyph, stateOf, type State } from "../components/Status.tsx";
+import { Block, Disclosure } from "../components/ToolLine.tsx";
+import { useToast } from "../components/Toaster.tsx";
+import { Empty, PageBody, PageHeader, SectionTitle } from "../components/Page.tsx";
+
+/** The current time, every second while something on screen is running. */
+function useNow(active: boolean) {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    if (!active) return;
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [active]);
+  return now;
+}
+
+const JOB_STATE: Record<JobState, State> = { running: "running", done: "done", failed: "failed", stopped: "idle", lost: "failed" };
+const JOB_WORD: Record<JobState, string> = { running: "Running", done: "Done", failed: "Failed", stopped: "Stopped", lost: "Lost" };
+const TRIGGER: Record<RunSummary["trigger"], string> = { message: "message", wake: "wake", job: "job ended", child: "child task", action: "approval", resume: "resumed" };
+
+function StopButton({ id, label = "Stop" }: { id: string; label?: string }) {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  return (
+    <button
+      type="button"
+      disabled={busy}
+      onClick={async () => {
+        setBusy(true);
+        try {
+          await api.stopJob(id);
+          await qc.invalidateQueries({ queryKey: ["activity"] });
+        } catch (e) {
+          toast.add({ title: "Stop failed", description: e instanceof Error ? e.message : String(e), type: "error" });
+        } finally {
+          setBusy(false);
+        }
+      }}
+      className="press inline-flex h-8 shrink-0 items-center gap-1.5 rounded-1 px-2.5 text-2 text-ink-2 disabled:opacity-50"
+    >
+      <Square size={14} strokeWidth={1.75} aria-hidden /> {busy ? "Stopping" : label}
+    </button>
+  );
+}
+
+function JobLogTail({ job }: { job: JobSummary }) {
+  const log = useQuery({ queryKey: ["activity", "log", job.id], queryFn: () => api.jobLog(job.id), refetchInterval: job.state === "running" ? 2000 : false });
+  if (log.error) return <p role="alert" className="mt-2 text-2 text-fail">{log.error.message}</p>;
+  if (!log.data) return <p className="mt-2 text-2 text-ink-3">Loading</p>;
+  return <Block label={log.data.from > 0 ? `log · last ${bytes(log.data.size - log.data.from)} of ${bytes(log.data.size)}` : "log"}>{log.data.text || "(no output yet)"}</Block>;
+}
+
+export function JobRow({ job, now, limits, path, initiallyOpen = false }: { job: JobSummary; now: number; limits?: Settings; path: string; initiallyOpen?: boolean }) {
+  const [open, setOpen] = useState(initiallyOpen);
+  const ms = (job.finishedAt ?? now) - job.startedAt;
+  const warnings = [
+    limits && job.state === "running" && ms > limits.jobMinutes * 60_000 && `${limits.jobMinutes} min runtime`,
+    limits && job.logBytes > limits.jobLogMb * 1_000_000 && `${limits.jobLogMb} MB log`,
+  ].filter(Boolean);
+  return (
+    <li id={job.id} className="scroll-mt-16 border-b border-rule py-2">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="press -mx-1.5 flex min-w-0 flex-1 basis-64 items-center gap-2 rounded-1 px-1.5 py-1 text-left">
+          <ChevronRight size={14} strokeWidth={1.75} aria-hidden className={cn("shrink-0 text-ink-3 transition-transform duration-[var(--dur-fast)] ease-[var(--ease-out)]", open && "rotate-90")} />
+          <StatusGlyph state={JOB_STATE[job.state]} />
+          <span className="min-w-0 flex-1">
+            <span className="block truncate font-mono text-2 text-ink">{job.command}</span>
+            <span className="block truncate font-mono text-1 text-ink-3">{path}</span>
+          </span>
+        </button>
+        <span className="font-mono text-1 text-ink-3 tabular-nums">
+          {JOB_WORD[job.state]}
+          {job.exitCode !== null && job.state !== "running" && ` · exit ${job.exitCode}`} · {duration(ms)}
+        </span>
+        {job.state === "running" && <StopButton id={job.id} />}
+      </div>
+      {warnings.length > 0 && (
+        <p className="mt-1 flex items-center gap-1.5 pl-6 text-2 text-signal-ink">
+          <TriangleAlert size={14} strokeWidth={1.75} aria-hidden /> Past the recommended {warnings.join(" and ")}
+        </p>
+      )}
+      <Disclosure open={open} id={`${job.id}-log`}>
+        <div className="pb-1 pl-6">{open && <JobLogTail job={job} />}</div>
+      </Disclosure>
+    </li>
+  );
+}
+
+export function RunRow({ run, now, path }: { run: RunSummary; now: number; path: string }) {
+  const live = run.status === "running" || run.status === "queued" || run.status === "parked";
+  return (
+    <li className="flex flex-wrap items-center gap-x-3 gap-y-0.5 border-b border-rule py-2">
+      <Link to={`/t/${run.taskId}`} className="press -mx-1.5 flex min-w-0 flex-1 basis-64 items-center gap-2 rounded-1 px-1.5 py-1">
+        <StatusGlyph state={stateOf(run.status)} />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-3">{run.taskTitle || "Untitled"}</span>
+          <span className="block truncate font-mono text-1 text-ink-3">{path}</span>
+        </span>
+      </Link>
+      <span className="font-mono text-1 text-ink-3 tabular-nums">
+        {TRIGGER[run.trigger] ?? run.trigger} · {live ? duration(now - run.createdAt) : ago(run.createdAt, now)} · {run.tokensIn + run.tokensOut} tokens
+      </span>
+    </li>
+  );
+}
+
+export function PortRow({ l, jobs, path }: { l: ListenerSummary; jobs: JobSummary[]; path: string }) {
+  const job = l.jobId ? jobs.find((j) => j.id === l.jobId) : undefined;
+  return (
+    <li className="flex flex-wrap items-center gap-x-3 gap-y-0.5 border-b border-rule py-2">
+      <span className="w-16 font-mono text-3 text-ink tabular-nums">{l.port}</span>
+      <span className="min-w-0 flex-1 basis-48">
+        <span className="block truncate font-mono text-1 text-ink-3">{l.taskId ? path : "not started by a task"}</span>
+        {job && <a href={`#${job.id}`} className="block truncate font-mono text-1 text-ink-2 underline-offset-2 hover:underline">{job.command}</a>}
+      </span>
+      <span className="font-mono text-1 text-ink-3">{l.address}</span>
+      {job?.state === "running" && <StopButton id={job.id} />}
+    </li>
+  );
+}
+
+export function Activity() {
+  const activity = useQuery({ queryKey: ["activity"], queryFn: api.activity, refetchInterval: 15_000 });
+  const settings = useQuery({ queryKey: ["settings"], queryFn: api.settings });
+  const pathOf = useOwnership();
+  const { hash } = useLocation();
+  const a = activity.data;
+  const running = a?.jobs.filter((j) => j.state === "running") ?? [];
+  const ended = a?.jobs.filter((j) => j.state !== "running") ?? [];
+  const now = useNow(!!a && (a.live.length > 0 || running.length > 0));
+  const limits = settings.data?.values;
+  const job = (j: JobSummary) => <JobRow key={j.id} job={j} now={now} limits={limits} path={pathOf({ projectId: j.projectId, taskId: j.taskId, jobId: j.id })} initiallyOpen={hash === `#${j.id}`} />;
+
+  useEffect(() => {
+    if (hash && a) document.getElementById(hash.slice(1))?.scrollIntoView({ block: "center" });
+  }, [hash, a]);
+
+  return (
+    <div className="flex h-dvh flex-col max-md:h-[calc(100dvh-3.5rem-env(safe-area-inset-bottom))]">
+      <PageHeader title="Activity" />
+      <PageBody>
+        {activity.error && <p role="alert" className="mb-4 text-2 text-fail">{activity.error.message}</p>}
+        {!a ? (
+          !activity.error && <p className="text-2 text-ink-3">Loading</p>
+        ) : (
+          <>
+            <SectionTitle>running now</SectionTitle>
+            {a.live.length + running.length === 0 ? (
+              <Empty className="py-6" title="Nothing is running" detail="Runs and background jobs show here while they work." />
+            ) : (
+              <ul>
+                {a.live.map((r) => <RunRow key={r.id} run={r} now={now} path={pathOf({ projectId: r.projectId, taskId: r.taskId })} />)}
+                {running.map(job)}
+              </ul>
+            )}
+
+            <SectionTitle>listening ports</SectionTitle>
+            {a.listenersError && <p role="alert" className="text-2 text-fail">{a.listenersError}</p>}
+            {a.listeners.length === 0 && !a.listenersError ? (
+              <p className="py-2 text-2 text-ink-3">No ports open in the box.</p>
+            ) : (
+              <ul>{a.listeners.map((l) => <PortRow key={`${l.address}:${l.port}`} l={l} jobs={a.jobs} path={pathOf({ taskId: l.taskId, jobId: l.jobId })} />)}</ul>
+            )}
+
+            {ended.length > 0 && (
+              <>
+                <SectionTitle>ended jobs</SectionTitle>
+                <ul>{ended.map(job)}</ul>
+              </>
+            )}
+
+            <SectionTitle>recent runs</SectionTitle>
+            {a.recent.length === 0 ? <p className="py-2 text-2 text-ink-3">No runs yet.</p> : <ul>{a.recent.map((r) => <RunRow key={r.id} run={r} now={now} path={pathOf({ projectId: r.projectId, taskId: r.taskId })} />)}</ul>}
+          </>
+        )}
+      </PageBody>
+    </div>
+  );
+}

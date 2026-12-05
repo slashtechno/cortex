@@ -7,6 +7,9 @@ import { Shell } from "./components/Shell.tsx";
 import { NewTask } from "./routes/NewTask.tsx";
 import { Task } from "./routes/Task.tsx";
 import { Gallery } from "./routes/Gallery.tsx";
+import { Files } from "./routes/Files.tsx";
+import { Activity } from "./routes/Activity.tsx";
+import { Settings } from "./routes/Settings.tsx";
 import { Login } from "./routes/Login.tsx";
 import { AuthGate } from "./components/AuthGate.tsx";
 import { Toaster } from "./components/Toaster.tsx";
@@ -28,6 +31,9 @@ const router = createBrowserRouter([
         children: [
           { path: "/", element: <NewTask /> },
           { path: "/t/:taskId", element: <Task /> },
+          { path: "/files", element: <Files /> },
+          { path: "/activity", element: <Activity /> },
+          { path: "/settings", element: <Settings /> },
         ],
       },
     ],

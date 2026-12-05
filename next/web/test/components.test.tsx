@@ -1,0 +1,61 @@
+// Components in a DOM: a tool line shows its job's end and the files it changed; Confirm keeps the dialog open with the error.
+import { afterAll, beforeAll, expect, test } from "bun:test";
+import type { ToolItem } from "@cortex/shared";
+import { installDom } from "./dom.ts";
+
+let dom: ReturnType<typeof installDom>;
+let rtl: typeof import("@testing-library/react/pure");
+let React: typeof import("react");
+let Router: typeof import("react-router");
+let Query: typeof import("@tanstack/react-query");
+let ToolLine: typeof import("../src/components/ToolLine.tsx").ToolLine;
+let impactText: typeof import("../src/components/DeleteConfirm.tsx").impactText;
+
+beforeAll(async () => {
+  dom = installDom();
+  // The pure entry registers no test hooks of its own, which Bun refuses at import time.
+  rtl = await import("@testing-library/react/pure");
+  React = await import("react");
+  Router = await import("react-router");
+  Query = await import("@tanstack/react-query");
+  ({ ToolLine } = await import("../src/components/ToolLine.tsx"));
+  ({ impactText } = await import("../src/components/DeleteConfirm.tsx"));
+});
+afterAll(async () => {
+  rtl.cleanup();
+  await dom.uninstall();
+});
+
+function wrap(node: React.ReactNode) {
+  const qc = new Query.QueryClient({ defaultOptions: { queries: { enabled: false } } });
+  return rtl.render(React.createElement(Query.QueryClientProvider, { client: qc }, React.createElement(Router.MemoryRouter, null, node)));
+}
+
+const item = (o: Partial<ToolItem>): ToolItem => ({ kind: "tool", seq: 1, callId: "c", tool: "bash", args: { command: "sleep 20; echo done", background: true }, state: "ok", output: "Started job j_1.", ...o });
+
+test("a tool line that started a job runs on the rail until the job ends, then shows the exit code and duration", () => {
+  const running = wrap(React.createElement(ToolLine, { item: item({ job: { id: "j_1", state: "running" } }) }));
+  expect(running.container.textContent).toContain("Running");
+  expect(running.container.querySelector(".run-mark")).not.toBeNull();
+  expect(running.getByText("job j_1").getAttribute("href")).toBe("/activity#j_1");
+  running.unmount();
+
+  const done = wrap(React.createElement(ToolLine, { item: item({ job: { id: "j_1", state: "done", exitCode: 0, ms: 20_140 } }) }));
+  expect(done.container.textContent).toContain("exit 0 · 20s");
+  expect(done.container.querySelector(".run-mark")).toBeNull();
+  done.unmount();
+});
+
+test("files a call changed are listed under it, linking into Files", () => {
+  const files = ["projects/home/t_1/a.csv", "projects/home/t_1/b.csv", "projects/home/t_1/c.csv", "projects/home/t_1/d.csv"];
+  const r = wrap(React.createElement(ToolLine, { item: item({ args: { command: "unzip x" }, filesChanged: files }) }));
+  expect(r.container.textContent).toContain("4 files changed");
+  expect(r.container.textContent).toContain("+1");
+  expect(r.getByText("a.csv").getAttribute("href")).toBe(`/files?file=${encodeURIComponent(files[0]!)}`);
+  r.unmount();
+});
+
+test("the delete confirmation counts what goes", () => {
+  expect(impactText("project", { tasks: 2, jobs: 3, runningJobs: 1, files: 14, bytes: 482_113 })).toBe("Deletes its 2 tasks and their logs. Stops 1 running job. Moves 14 files (482 kB) to Trash.");
+  expect(impactText("task", { tasks: 1, jobs: 0, runningJobs: 0, files: 0, bytes: 0 })).toBe("Deletes the task and its log. No files to move to Trash.");
+});

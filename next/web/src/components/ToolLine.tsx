@@ -1,17 +1,40 @@
 // One tool call as one mono line; the chevron opens its arguments and output.
 import { useId, useState, type ReactNode } from "react";
+import { Link } from "react-router";
 import { ChevronRight } from "lucide-react";
 import { cn } from "cn";
 import type { ToolItem } from "@cortex/shared";
 import { duration, elapsed, toolSubject } from "../lib/format.ts";
 import { Entry, Measure } from "./Entry.tsx";
 import type { State } from "./Status.tsx";
+import { useTasks } from "../lib/ownership.ts";
 
+/** A call that started a job or child task stays running on the rail until that ends. */
 export const toolState = (t: ToolItem): State =>
-  t.state === "running" ? "running" : t.state === "waiting" ? "waiting" : t.state === "error" ? "failed" : t.state === "ok" ? "done" : "idle";
+  t.state === "running" || t.job?.state === "running" || t.child?.state === "running"
+    ? "running"
+    : t.state === "waiting"
+      ? "waiting"
+      : t.state === "error" || t.job?.state === "failed" || t.job?.state === "lost" || t.child?.state === "failed"
+        ? "failed"
+        : t.state === "ok"
+          ? "done"
+          : "idle";
+
+/** Whether a finished call may fold into a "steps" line: not while its job or child still runs. */
+export const settledTool = (t: ToolItem) => (t.state === "ok" || t.state === "error") && t.job?.state !== "running" && t.child?.state !== "running";
+
+function jobOutcome(j: NonNullable<ToolItem["job"]>): string {
+  if (j.state === "running") return "Running";
+  if (j.state === "stopped") return j.ms === undefined ? "Stopped" : `Stopped · ${duration(j.ms)}`;
+  if (j.state === "lost") return "Lost";
+  return [`exit ${j.exitCode ?? "?"}`, j.ms === undefined ? null : duration(j.ms)].filter(Boolean).join(" · ");
+}
 
 /** What the right edge says: the time taken, or what happened instead. */
 function outcome(t: ToolItem): string {
+  if (t.job) return jobOutcome(t.job);
+  if (t.child) return t.child.state === "running" ? "Running" : t.child.state === "done" ? "Done" : t.child.state === "stopped" ? "Stopped" : "Failed";
   if (t.decision === "denied") return "Denied";
   if (t.decision === "expired") return "Not run";
   if (t.maybeRan) return "May have run";
@@ -57,6 +80,44 @@ export function Block({ label, children }: { label: string; children: ReactNode 
   );
 }
 
+const MAX_FILES = 3;
+
+/** What a call left behind, under its line: the job it started, the child task, the files it changed. */
+export function Refs({ item }: { item: ToolItem }) {
+  const files = item.filesChanged ?? [];
+  const tasks = useTasks();
+  const child = item.child && tasks.data?.find((t) => t.id === item.child!.id);
+  if (!item.job && !item.child && !files.length) return null;
+  return (
+    <div className="flex flex-col gap-0.5 pb-1 pl-5 font-mono text-1 text-ink-3">
+      {item.job && (
+        <Link to={`/activity#${item.job.id}`} className="w-fit underline-offset-2 hover:underline">
+          job {item.job.id}
+        </Link>
+      )}
+      {item.child && (
+        <Link to={`/t/${item.child.id}`} className="w-fit underline-offset-2 hover:underline">
+          child · {child ? child.title || "Untitled" : item.child.id}
+        </Link>
+      )}
+      {files.length > 0 && (
+        <p className="min-w-0 truncate">
+          {files.length === 1 ? "1 file changed" : `${files.length} files changed`} ·{" "}
+          {files.slice(0, MAX_FILES).map((f, i) => (
+            <span key={f}>
+              {i > 0 && ", "}
+              <Link to={`/files?file=${encodeURIComponent(f)}`} className="underline-offset-2 hover:underline">
+                {f.split("/").at(-1)}
+              </Link>
+            </span>
+          ))}
+          {files.length > MAX_FILES && ` +${files.length - MAX_FILES}`}
+        </p>
+      )}
+    </div>
+  );
+}
+
 export function ToolLine({ item, live, bare = false }: { item: ToolItem; live?: string; bare?: boolean }) {
   const [open, setOpen] = useState(false);
   const id = useId();
@@ -73,9 +134,10 @@ export function ToolLine({ item, live, bare = false }: { item: ToolItem; live?: 
         <span className="shrink-0 text-ink">{item.tool}</span>
         <span className="min-w-0 flex-1 truncate text-ink-2">{toolSubject(item)}</span>
         <Measure>
-          <span className={cn(item.state === "waiting" && "text-signal-ink", (item.maybeRan || item.decision === "denied") && "text-fail")}>{outcome(item)}</span>
+          <span className={cn(item.state === "waiting" && "text-signal-ink", (item.maybeRan || item.decision === "denied" || toolState(item) === "failed") && "text-fail")}>{outcome(item)}</span>
         </Measure>
       </button>
+      <Refs item={item} />
       {item.state === "running" && live && !open && (
         <pre className="mt-1 mb-1 max-h-28 overflow-hidden font-mono text-1 leading-relaxed whitespace-pre-wrap break-words text-ink-3">{live.split("\n").slice(-6).join("\n")}</pre>
       )}
