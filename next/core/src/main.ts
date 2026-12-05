@@ -10,6 +10,8 @@ const env = (k: string, d: string) => process.env[k] || d;
 const dataDir = env("CORTEX_DATA", new URL("../../data", import.meta.url).pathname);
 const port = Number(env("CORTEX_PORT", "8792"));
 const hostname = env("CORTEX_BIND", "127.0.0.1");
+// Hostnames the API answers to; add the names a proxy or tunnel uses, comma-separated.
+const hosts = new Set(["localhost", "127.0.0.1", "[::1]", ...env("CORTEX_HOSTS", "").split(",").map((h) => h.trim().toLowerCase()).filter(Boolean)]);
 
 const store = createStore(`${dataDir}/cortex.db`);
 const model = ollama({ url: env("CORTEX_OLLAMA_URL", "http://localhost:11434"), numCtx: Number(env("CORTEX_NUM_CTX", "16384")), keepAlive: env("CORTEX_KEEP_ALIVE", "15m") });
@@ -24,7 +26,7 @@ const onDelta = (taskId: string, d: Delta | null) => {
 
 const runner = createRunner({ store, model, bootId: Bun.randomUUIDv7(), onDelta });
 const tasks = createTasks({ store, onQueued: (run) => runner.start(run) });
-const api = createApi({ store, tasks, runner, model, deltas, onDelta: deltaListeners });
+const api = createApi({ hosts, store, tasks, runner, model, deltas, onDelta: deltaListeners });
 
 runner.resume();
 const server = Bun.serve({ hostname, port, idleTimeout: 0, fetch: api.fetch });

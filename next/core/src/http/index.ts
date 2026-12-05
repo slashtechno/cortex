@@ -11,16 +11,19 @@ import type { ModelProvider } from "../ports/model.ts";
 const Send = z.object({ text: z.string().trim().min(1).max(100_000), requestId: z.string().min(8).max(100) });
 const Create = z.object({ model: z.string().min(1), projectId: z.string().optional() });
 
-export function createApi(o: { store: Store; tasks: Tasks; runner: Runner; model: ModelProvider; deltas: Map<string, Delta>; onDelta: Set<(taskId: string, d: Delta | null) => void> }) {
+export function createApi(o: { hosts: Set<string>; store: Store; tasks: Tasks; runner: Runner; model: ModelProvider; deltas: Map<string, Delta>; onDelta: Set<(taskId: string, d: Delta | null) => void> }) {
   const { store, tasks, runner } = o;
   const app = new Hono().basePath("/api");
 
   app.onError((err, c) => c.json({ error: err.message }, 500));
 
-  // A page on another site must not drive the API, even with a simple text/plain POST.
+  // DNS rebinding sends a foreign hostname to a loopback address, so every request must name a host Cortex serves,
+  // and a state-changing one must also come from such an origin.
+  const allowed = (host: string | undefined) => !!host && o.hosts.has(new URL(`http://${host}`).hostname.toLowerCase());
   app.use(async (c, next) => {
+    if (!allowed(c.req.header("host"))) return c.json({ error: "Unknown host" }, 421);
     const origin = c.req.header("origin");
-    if (c.req.method !== "GET" && origin && new URL(origin).host !== c.req.header("host")) return c.json({ error: "Cross-origin request refused" }, 403);
+    if (c.req.method !== "GET" && origin && !(URL.canParse(origin) && allowed(new URL(origin).host))) return c.json({ error: "Cross-origin request refused" }, 403);
     await next();
   });
 
