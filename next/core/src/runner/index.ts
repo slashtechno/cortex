@@ -78,6 +78,8 @@ export function createRunner(o: { store: Store; model: ModelProvider; box: Box; 
         if (started?.type === "run.started" && !rest.some((e) => e.seq > started.seq && e.type === "run.finished"))
           store.append(taskId, "run.finished", { runId: started.data.runId, status: "aborted", usage: NO_USAGE }, started.data.runId);
         store.claimRequest(taskId, requestId);
+        // The title comes from the first message, so editing that one renames the task.
+        if (!rest.some((e) => e.type === "message.user")) store.setTitle(taskId, text.replace(/\s+/g, " ").slice(0, 80));
         store.append(taskId, "message.user", { text, requestId });
         return store.queueRun(taskId, "message");
       });

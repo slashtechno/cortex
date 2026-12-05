@@ -46,7 +46,7 @@ export async function settleCall(deps: CallDeps, task: Task, run: Run, c: OpenCa
       finish(r.ok, r.output, r.filesChanged?.length ? { filesChanged: r.filesChanged } : {});
     } catch (e) {
       if (signal.aborted) {
-        finish(false, "Stopped.");
+        finish(false, tail ? `${tail.trimEnd()}\n[Stopped]` : "Stopped.");
         throw new Stopped();
       }
       finish(false, e instanceof Error ? e.message : String(e));

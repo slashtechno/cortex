@@ -17,6 +17,7 @@ test("retry replaces a message and what followed, bumps the epoch, and old seqs 
   const after = await settled(r.store, t.id);
   expect(resets).toEqual([t.id]);
   expect(r.store.task(t.id)!.epoch).toBe(1);
+  expect(r.store.task(t.id)!.title).toBe("one");
   expect(after.items.map((i) => (i.kind === "user" || i.kind === "assistant" ? i.text : i.kind))).toEqual(["one", "first answer", "two, edited", "edited answer"]);
   expect(r.store.events(t.id).find((e) => e.type === "message.user" && e.data.text === "two, edited")!.seq).toBeGreaterThan(before.seq);
   expect(r.model.requests.at(-1)!.messages.filter((m) => m.role === "user").map((m) => m.text)).toEqual(["one", "two, edited"]);
@@ -37,6 +38,8 @@ test("retry while parked ends the run and expires the pending action, which can 
   expect(r.box.execs).toHaveLength(0);
   expect(after.items.map((i) => i.kind)).toEqual(["user", "assistant"]);
   expect(after.status).toBe("idle");
+  // Editing the first message renames the task.
+  expect(r.store.task(t.id)!.title).toBe("go, differently");
   r.close();
 });
 

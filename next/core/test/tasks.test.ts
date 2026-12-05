@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { rig, settled, view } from "./helpers.ts";
+import { pendingAction, rig, settled, until, view, waiting } from "./helpers.ts";
 
 test("a message gets one reply, and a resent request id is ignored", async () => {
   const r = rig([{ text: "hello there" }]);
@@ -79,5 +79,22 @@ test("deleting a task during a run removes every row it owned", async () => {
   for (const table of ["tasks", "runs", "events", "request_ids", "actions"])
     expect(r.store.db.query<{ n: number }, []>(`SELECT count(*) AS n FROM ${table}`).get()!.n).toBe(0);
   expect(view(r.store, t.id).items).toEqual([]);
+  r.close();
+});
+
+test("stop keeps the output a command printed before it was stopped", async () => {
+  const r = rig([{ text: "", calls: [{ tool: "bash", args: { command: "long" } }] }]);
+  r.box.exec = (async (_req, { signal, onOutput }) => {
+    onOutput?.("tick 1\n");
+    return new Promise((_, no) => signal.addEventListener("abort", () => no(new Error("aborted"))));
+  }) as typeof r.box.exec;
+  const t = r.store.createTask({ model: "fake" });
+  r.send(t.id, "go");
+  r.runner.decide(pendingAction(await waiting(r.store, t.id)), "approve");
+  await until(r.store, t.id, (v) => v.items.some((i) => i.kind === "tool" && i.state === "running"));
+  await Bun.sleep(20);
+  r.runner.stop(t.id);
+  const v = await settled(r.store, t.id);
+  expect(v.items.find((i) => i.kind === "tool")).toMatchObject({ state: "error", output: "tick 1\n[Stopped]" });
   r.close();
 });
