@@ -8,3 +8,5 @@
 # see app/test/setup.ts, run once (marker-guarded) via preload below.
 isolate = true
 preload = ["./app/test/setup.ts"]
+# The rewrite in next/ runs its own suite from there.
+pathIgnorePatterns = ["next/**"]

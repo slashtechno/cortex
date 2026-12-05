@@ -1,0 +1,90 @@
+// Ollama's native /api/chat behind the model port.
+import { Ollama, type Message, type Tool } from "ollama";
+import type { ToolCall } from "@cortex/shared";
+import type { ChatMessage, ModelChunk, ModelProvider, StreamRequest } from "../../ports/model.ts";
+
+export type OllamaConfig = {
+  url: string;
+  apiKey?: string;
+  /** Always sent: a different num_ctx between requests reloads the model. */
+  numCtx: number;
+  /** Always sent, so the model stays loaded between turns. */
+  keepAlive: string;
+};
+
+// Consecutive system messages become one, since many chat templates read only the first.
+export function toOllamaMessages(messages: ChatMessage[]): Message[] {
+  const out: Message[] = [];
+  for (const m of messages) {
+    const prev = out.at(-1);
+    if (m.role === "system" && prev?.role === "system") prev.content += `\n\n${m.text}`;
+    else if (m.role === "assistant")
+      out.push({ role: "assistant", content: m.text, ...(m.toolCalls.length ? { tool_calls: m.toolCalls.map((c) => ({ function: { name: c.tool, arguments: c.args } })) } : {}) });
+    else if (m.role === "tool") out.push({ role: "tool", content: m.text, tool_name: m.tool } as Message);
+    else out.push({ role: m.role, content: m.text });
+  }
+  return out;
+}
+
+const describe = (e: unknown) => {
+  const status = (e as { status_code?: number }).status_code;
+  const text = e instanceof Error ? e.message : String(e);
+  return status ? `Ollama ${status}: ${text}` : text;
+};
+
+export function ollama(config: OllamaConfig): ModelProvider {
+  const client = (signal?: AbortSignal) =>
+    new Ollama({
+      host: config.url,
+      ...(config.apiKey ? { headers: { Authorization: `Bearer ${config.apiKey}` } } : {}),
+      fetch: ((input: Parameters<typeof fetch>[0], init?: RequestInit) => fetch(input, signal ? { ...init, signal } : init)) as typeof fetch,
+    });
+
+  return {
+    async list() {
+      const r = await client().list();
+      return r.models.map((m) => ({ id: m.name }));
+    },
+
+    async *stream(r: StreamRequest): AsyncGenerator<ModelChunk> {
+      let chunks;
+      try {
+        chunks = await client(r.signal).chat({
+          model: r.model,
+          messages: toOllamaMessages(r.messages),
+          tools: r.tools.map((t): Tool => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.parameters as Tool["function"]["parameters"] } })),
+          stream: true,
+          keep_alive: config.keepAlive,
+          options: { num_ctx: config.numCtx },
+        });
+      } catch (e) {
+        throw new Error(describe(e));
+      }
+      r.signal.addEventListener("abort", () => chunks.abort(), { once: true });
+      const toolCalls: ToolCall[] = [];
+      try {
+        for await (const c of chunks) {
+          if (c.message?.thinking) yield { type: "thinking", delta: c.message.thinking };
+          if (c.message?.content) yield { type: "text", delta: c.message.content };
+          for (const t of c.message?.tool_calls ?? [])
+            toolCalls.push({ callId: (t as { id?: string }).id ?? `call_${Bun.randomUUIDv7()}`, tool: t.function.name, args: t.function.arguments ?? {} });
+          if (c.done) {
+            const prompt = c.prompt_eval_count ?? 0;
+            const cached = Math.min((c as { prompt_eval_cached_count?: number }).prompt_eval_cached_count ?? 0, prompt);
+            yield {
+              type: "done",
+              toolCalls,
+              usage: { input: prompt - cached, cached, output: c.eval_count ?? 0 },
+              stop: toolCalls.length ? "tool" : c.done_reason === "length" ? "length" : "stop",
+            };
+            return;
+          }
+        }
+      } catch (e) {
+        if (r.signal.aborted) throw new Error("Stopped");
+        throw new Error(describe(e));
+      }
+      throw new Error("Ollama ended the stream early");
+    },
+  };
+}

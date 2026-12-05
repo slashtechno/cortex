@@ -1,0 +1,22 @@
+// The model port: everything core knows about a model server.
+import type { ToolCall, ToolDef, Usage } from "@cortex/shared";
+
+export type ChatMessage =
+  | { role: "system"; text: string }
+  | { role: "user"; text: string }
+  | { role: "assistant"; text: string; toolCalls: ToolCall[] }
+  | { role: "tool"; callId: string; tool: string; text: string };
+
+export type ModelChunk =
+  | { type: "text"; delta: string }
+  | { type: "thinking"; delta: string }
+  | { type: "done"; toolCalls: ToolCall[]; usage: Usage; stop: "stop" | "length" | "tool" };
+
+export type StreamRequest = { model: string; messages: ChatMessage[]; tools: ToolDef[]; signal: AbortSignal };
+
+export type ModelInfo = { id: string; contextLength?: number };
+
+export interface ModelProvider {
+  list(): Promise<ModelInfo[]>;
+  stream(r: StreamRequest): AsyncIterable<ModelChunk>;
+}

@@ -1,0 +1,11 @@
+{
+  "name": "@cortex/core",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@cortex/shared": "workspace:*",
+    "hono": "4.13.12",
+    "ollama": "0.6.4",
+    "zod": "4.6.5"
+  }
+}
