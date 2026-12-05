@@ -5,6 +5,7 @@ import type { Tasks } from "../tasks/index.ts";
 import type { Runner } from "../runner/index.ts";
 import type { ModelProvider } from "../ports/model.ts";
 import type { Box } from "../ports/box.ts";
+import type { ProxyCheck } from "./peer.ts";
 
 export type ApiDeps = {
   hosts: Set<string>;
@@ -15,8 +16,10 @@ export type ApiDeps = {
   box: Box;
   deltas: Map<string, Delta>;
   onDelta: Set<(taskId: string, d: Delta | null) => void>;
-  /** Trust X-Forwarded-For for the client address; only behind the gateway. */
-  trustProxy?: boolean;
+  /** The gateway. When set, only it (and loopback, for the healthcheck) may call the API, and only its X-Forwarded-For counts. */
+  proxy?: ProxyCheck;
+  /** Core's own bind address: its healthcheck calls from there. */
+  self?: ProxyCheck;
   secureCookies?: boolean;
   /** The generated password's file, removed after the first sign-in. */
   passwordFile?: string;

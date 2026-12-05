@@ -1,29 +1,19 @@
 // Sign in, sign out, and the session check every other route sits behind.
 import { Hono, type Context, type MiddlewareHandler } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
-import { getConnInfo } from "hono/bun";
 import { rmSync } from "node:fs";
 import { z } from "zod";
 import type { AuthState } from "@cortex/shared";
 import { createRateLimit, createSessions, verifyPassword } from "../auth/index.ts";
 import { createSettings } from "../settings/index.ts";
 import type { ApiDeps } from "./deps.ts";
+import { clientIp } from "./peer.ts";
 
 export const SESSION_COOKIE = "cortex_session";
 /** Reachable without a session. */
 export const PUBLIC_ROUTES = new Set(["/api/health", "/api/health/live", "/api/health/ready", "/api/auth", "/api/auth/login", "/api/auth/logout"]);
 
 const Login = z.object({ password: z.string().min(1).max(1000) });
-
-function clientIp(c: Context, trustProxy: boolean): string {
-  const forwarded = trustProxy ? c.req.header("x-forwarded-for")?.split(",")[0]?.trim() : undefined;
-  if (forwarded) return forwarded;
-  try {
-    return getConnInfo(c).remote.address ?? "unknown";
-  } catch {
-    return "unknown";
-  }
-}
 
 export function authRoutes(o: ApiDeps) {
   const sessions = createSessions(o.store);
@@ -41,7 +31,7 @@ export function authRoutes(o: ApiDeps) {
   app.get("/auth", (c) => c.json({ signedIn: signedIn(c), firstLogin: !o.store.home().firstLoginAt } satisfies AuthState));
 
   app.post("/auth/login", async (c) => {
-    const ip = clientIp(c, !!o.trustProxy);
+    const ip = await clientIp(c, o.proxy);
     const wait = limit.retryAfter(ip);
     if (wait) return c.json({ error: `Too many attempts. Try again in ${Math.ceil(wait / 60)} min.` }, 429, { "retry-after": String(wait) });
     const body = Login.safeParse(await c.req.json().catch(() => null));

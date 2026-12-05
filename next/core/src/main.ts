@@ -5,7 +5,7 @@ import type { Delta } from "@cortex/shared";
 import { createStore } from "./store/index.ts";
 import { createTasks } from "./tasks/index.ts";
 import { createRunner } from "./runner/index.ts";
-import { createApi, adminRoutes } from "./http/index.ts";
+import { createApi, adminRoutes, proxyCheck } from "./http/index.ts";
 import { builtinTools } from "./tools/index.ts";
 import { ensurePassword, generateSecret } from "./auth/index.ts";
 import { ollama } from "./adapters/ollama/index.ts";
@@ -51,7 +51,7 @@ const api = createApi({
   box,
   deltas,
   onDelta: deltaListeners,
-  trustProxy: process.env.CORTEX_TRUST_PROXY === "1",
+  ...(process.env.CORTEX_TRUSTED_PROXY ? { proxy: proxyCheck(process.env.CORTEX_TRUSTED_PROXY), self: proxyCheck(hostname) } : {}),
   secureCookies: process.env.CORTEX_COOKIE_SECURE === "1",
   passwordFile,
 });

@@ -1,6 +1,7 @@
 // The API: the Host and Origin checks, the session gate, then the route groups.
 import { Hono } from "hono";
 import type { ApiDeps } from "./deps.ts";
+import { isLoopback, peerAddress } from "./peer.ts";
 import { authRoutes } from "./auth.ts";
 import { healthRoutes } from "./health.ts";
 import { taskRoutes } from "./tasks.ts";
@@ -9,6 +10,7 @@ import { streamRoutes } from "./stream.ts";
 export type { ApiDeps } from "./deps.ts";
 export { PUBLIC_ROUTES } from "./auth.ts";
 export { adminRoutes } from "./admin.ts";
+export { proxyCheck } from "./peer.ts";
 
 export function createApi(o: ApiDeps) {
   const app = new Hono().basePath("/api");
@@ -19,6 +21,9 @@ export function createApi(o: ApiDeps) {
   // and a state-changing one must also come from such an origin.
   const allowed = (host: string | undefined) => !!host && URL.canParse(`http://${host}`) && o.hosts.has(new URL(`http://${host}`).hostname.toLowerCase());
   app.use(async (c, next) => {
+    // The box shares a network with core; it must not reach the API, so behind a gateway only the gateway may.
+    const peer = peerAddress(c);
+    if (o.proxy && peer && !isLoopback(peer) && !(await o.proxy.isProxy(peer)) && !(await o.self?.isProxy(peer))) return c.json({ error: "Only the gateway may call core." }, 403);
     if (!allowed(c.req.header("host"))) return c.json({ error: "Unknown host" }, 421);
     const origin = c.req.header("origin");
     if (c.req.method !== "GET" && origin && !(URL.canParse(origin) && allowed(new URL(origin).host))) return c.json({ error: "Cross-origin request refused" }, 403);

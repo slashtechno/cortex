@@ -1,11 +1,14 @@
 # The rewrite's stack: gateway (Caddy: app and /api), core (store, loop, API) and box (workspace and commands).
 # No Docker socket anywhere. `up -d --wait` returns once all three are healthy.
+# Networks: `front` is gateway and core, `back` (internal) is core and box, `egress` is the box's open internet.
+# The box never shares a network with the gateway, and core answers the API only to the gateway.
 name: cortex-next
 
 services:
   gateway:
     build: { context: ., dockerfile: Dockerfile.gateway }
     ports: ["${CORTEX_BIND:-127.0.0.1}:${CORTEX_PORT:-8792}:8080"]
+    networks: [front]
     depends_on:
       core: { condition: service_healthy }
       box: { condition: service_healthy }
@@ -14,15 +17,18 @@ services:
   core:
     build: { context: ., dockerfile: Dockerfile.core }
     environment:
-      # Inside the compose network only; the host reaches core through the gateway.
-      CORTEX_BIND: 0.0.0.0
+      # Core's address on `front` only, so the box (on `back`) cannot even connect to the API.
+      CORTEX_BIND: core-front
       CORTEX_BOX_URL: http://box:8793
       CORTEX_BOX_TOKEN_FILE: /run/box/token
-      # Safe only because the gateway is the sole way in; it sets X-Forwarded-For.
-      CORTEX_TRUST_PROXY: "1"
+      # Only this peer may call the API, and only its X-Forwarded-For is believed.
+      CORTEX_TRUSTED_PROXY: gateway
       CORTEX_HOSTS: ${CORTEX_HOSTS:-}
       CORTEX_OLLAMA_URL: ${CORTEX_OLLAMA_URL:-http://host.docker.internal:11434}
     extra_hosts: ["host.docker.internal:host-gateway"]
+    networks:
+      front: { aliases: [core-front] }
+      back:
     volumes:
       - data:/data
       - boxkey:/run/box
@@ -34,9 +40,16 @@ services:
       - work:/work
       # Core writes the token here; it is the only thing of core's the box sees.
       - boxkey:/run/box:ro
+    networks: [back, egress]
     restart: unless-stopped
 
 volumes:
   data:
   work:
   boxkey:
+
+networks:
+  front:
+  back:
+    internal: true
+  egress:
