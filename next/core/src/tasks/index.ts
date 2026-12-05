@@ -71,7 +71,7 @@ export function createTasks(o: { store: Store; onQueued: (run: Run) => void; not
     /** Creates a child task in the parent's project and sends it its instructions. */
     spawnChild(parent: Task, o2: { title: string; prompt: string }): Task {
       const child = store.tx(() => {
-        const t = store.createTask({ projectId: parent.projectId, model: parent.model, mode: parent.mode, kind: "child", parentId: parent.id, title: title(o2.title) || title(o2.prompt) });
+        const t = store.createTask({ projectId: parent.projectId, providerId: parent.providerId, model: parent.model, mode: store.task(parent.id)?.mode ?? parent.mode, kind: "child", parentId: parent.id, title: title(o2.title) || title(o2.prompt) });
         return t;
       });
       tasks.submit(child.id, { text: o2.prompt, requestId: `child-start:${child.id}` });

@@ -24,7 +24,8 @@ services:
       # Only this peer may call the API, and only its X-Forwarded-For is believed.
       CORTEX_TRUSTED_PROXY: gateway
       CORTEX_HOSTS: ${CORTEX_HOSTS:-}
-      CORTEX_OLLAMA_URL: ${CORTEX_OLLAMA_URL:-http://host.docker.internal:11434}
+      # Optional: the vault key; without it core generates one into the data volume.
+      CORTEX_VAULT_PASSWORD: ${CORTEX_VAULT_PASSWORD:-}
     extra_hosts: ["host.docker.internal:host-gateway"]
     networks:
       front: { aliases: [core-front] }

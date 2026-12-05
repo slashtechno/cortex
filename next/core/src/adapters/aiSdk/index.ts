@@ -1,0 +1,80 @@
+// OpenAI-compatible servers (OpenAI, OpenRouter, Groq, LM Studio, vLLM, llama.cpp and others) through the AI SDK.
+import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
+import { generateObject, jsonSchema, streamText, tool, type ModelMessage } from "ai";
+import type { ToolCall } from "@cortex/shared";
+import type { ChatMessage, ModelChunk, ModelProvider } from "../../ports/model.ts";
+
+export type AiSdkConfig = { url: string; apiKey?: string };
+
+export function toModelMessages(messages: ChatMessage[]): ModelMessage[] {
+  return messages.map((m): ModelMessage => {
+    if (m.role === "system") return { role: "system", content: m.text };
+    if (m.role === "user") return { role: "user", content: m.text };
+    if (m.role === "tool") return { role: "tool", content: [{ type: "tool-result", toolCallId: m.callId, toolName: m.tool, output: { type: "text", value: m.text } }] };
+    return {
+      role: "assistant",
+      content: [...(m.text ? [{ type: "text" as const, text: m.text }] : []), ...m.toolCalls.map((c) => ({ type: "tool-call" as const, toolCallId: c.callId, toolName: c.tool, input: c.args }))],
+    };
+  });
+}
+
+const describe = (e: unknown) => {
+  const status = (e as { statusCode?: number }).statusCode;
+  const text = e instanceof Error ? e.message : String(e);
+  return status ? `The server answered ${status}: ${text}` : text;
+};
+
+export function aiSdk(config: AiSdkConfig): ModelProvider {
+  const provider = createOpenAICompatible({ name: "provider", baseURL: config.url, includeUsage: true, ...(config.apiKey ? { apiKey: config.apiKey } : {}) });
+  return {
+    async list(signal) {
+      const res = await fetch(`${config.url}/models`, { headers: config.apiKey ? { authorization: `Bearer ${config.apiKey}` } : {}, ...(signal ? { signal } : {}) });
+      if (!res.ok) throw new Error(`${config.url}/models answered ${res.status}: ${(await res.text().catch(() => "")).slice(0, 200)}`);
+      const body = (await res.json()) as { data?: { id: string }[] };
+      return (body.data ?? []).map((m) => ({ id: m.id })).sort((a, b) => a.id.localeCompare(b.id));
+    },
+
+    async object(r) {
+      try {
+        const out = await generateObject({ model: provider.chatModel(r.model), schema: jsonSchema(r.schema), prompt: r.prompt, ...(r.system ? { system: r.system } : {}), abortSignal: r.signal, maxRetries: 0 });
+        return out.object;
+      } catch (e) {
+        throw new Error(describe(e));
+      }
+    },
+
+    async *stream(r): AsyncGenerator<ModelChunk> {
+      const result = streamText({
+        model: provider.chatModel(r.model),
+        messages: toModelMessages(r.messages),
+        tools: Object.fromEntries(r.tools.map((t) => [t.name, tool({ description: t.description, inputSchema: jsonSchema(t.parameters) })])),
+        abortSignal: r.signal,
+        maxRetries: 0,
+      });
+      const toolCalls: ToolCall[] = [];
+      try {
+        for await (const p of result.fullStream) {
+          if (p.type === "text-delta") yield { type: "text", delta: p.text };
+          else if (p.type === "reasoning-delta") yield { type: "thinking", delta: p.text };
+          else if (p.type === "tool-call") toolCalls.push({ callId: p.toolCallId, tool: p.toolName, args: (p.input ?? {}) as Record<string, unknown> });
+          else if (p.type === "error") throw p.error;
+          else if (p.type === "finish") {
+            const u = p.totalUsage;
+            const cached = u.inputTokenDetails?.cacheReadTokens ?? 0;
+            yield {
+              type: "done",
+              toolCalls,
+              usage: { input: (u.inputTokens ?? 0) - cached, cached, output: u.outputTokens ?? 0 },
+              stop: toolCalls.length ? "tool" : p.finishReason === "length" ? "length" : "stop",
+            };
+            return;
+          }
+        }
+      } catch (e) {
+        if (r.signal.aborted) throw new Error("Stopped");
+        throw new Error(describe(e));
+      }
+      throw new Error("The server ended the stream early");
+    },
+  };
+}

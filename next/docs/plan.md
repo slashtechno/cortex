@@ -17,8 +17,8 @@ Every durable thing is a row that cascades from one `home` row. Every change to 
 | Run store | Own the event log and the loop in `cortex.db`. No Pi Durable, no second database. |
 | Old data | No chat import. Vault secrets and settings carry over; connections are reauthorized. |
 | Sandbox | One persistent box container holding only the workspace. Core never mounts the workspace; no Docker socket anywhere. |
-| Approvals | Strict (ask before every command and connection write) or Auto per task. |
-| Auto reviewer | `tev1` through Ollama's decision endpoint: 19 of 22 harmful calls flagged, 2 of 27 routine calls asked, 1.2 s median on the 50-call fixture. Connection tools that send, publish or delete always ask without review. |
+| Approvals | Strict (ask before every command, file change and connection write; reads through a connection run) or Auto per task, with a per-project default. Deny rules and a tool's deny policy hold in both modes. Unattended runs stage what would ask. |
+| Auto reviewer | `tev1` through Ollama's decision endpoint: 19 of 22 harmful calls flagged, 2 of 27 routine calls asked, about 1.3 s a call on the 49-call fixture (`core/test/live/`, measured again in M4). Connection tools that send, publish or delete always ask without review. |
 | Background work | `bash` with `background: true` (and promotion after 120 s), a `job` tool, and child tasks one level deep. Limits are settings with recommended values and a warning past them, never hard caps. |
 | Models | Provider-agnostic. The model port knows only `stream` and `object`; anything server-specific (Ollama's `keep_alive` and `num_ctx`, another server's TTL) is an option on that provider's row, read only by its adapter. |
 | Apps | One hostname per app: `<app>.<ip-dashed>.sslip.io`, `<app>.localhost`, or an app URL pattern behind the user's own proxy or tunnel. Gateway `forward_auth` routes and authenticates without reloads. |
@@ -84,26 +84,29 @@ Rules: `shared` imports nothing from the repo; `web` and `box` import only `shar
 
 ## 5. Data model
 
-Every table has a `NOT NULL ... ON DELETE CASCADE` key whose chain reaches `home`; optional links are `SET NULL` (exceptions: `home`, `schema_migrations`). Settings and the vault header are columns on `home`. A schema test checks this with no hand-kept list.
+Every table has a `NOT NULL ... ON DELETE CASCADE` key whose chain reaches `home`; optional links are `SET NULL` (exceptions: `home`, `schema_migrations`). Settings, the model choices (default, background, reviewer) and the vault header are columns on `home`. Secret values, provider keys and connection credentials are sealed with AES-256-GCM under a key derived (PBKDF2-SHA256, 600k rounds) from `CORTEX_VAULT_PASSWORD` or a password generated once into `<data>/vault-password`; provider keys and connection tokens are never shell secrets. A schema test checks this with no hand-kept list.
 
 | Table | Owner | Key columns |
 |---|---|---|
 | `home` | none | one row |
 | `devices` | `home` | session hash, push subscription, expiry |
-| `providers`, `secrets`, `connections`, `rules` | `home` | as today; `secrets.shell` is the per-secret shell switch |
-| `projects` | `home` | `slug`, `name`, `is_home`, default model and mode |
-| `project_connections` | `projects` | which connections a project offers (keeps small-model tool lists short) |
+| `providers` | `home` | `kind` (`ollama`, `ollama-cloud`, `openai-compatible`), `url`, sealed `api_key`, adapter `options` |
+| `secrets`, `secret_uses` | `home`, `secrets` | sealed `value`; `shell` is the per-secret switch (off by default); each use by a command is a `secret_uses` row |
+| `rules` | `home` | `tool` (with `*`), command `pattern?`, `verdict` allow, ask or deny |
+| `connections`, `connection_tools` | `home`, `connections` | `url`, `auth` (none, token, OAuth), sealed `credentials`, `status`; per tool: schema, MCP annotations and the user's `policy` |
+| `projects` | `home` | `slug`, `name`, `is_home`, default `mode` |
+| `project_connections` | `projects` | which connections a project offers (keeps small-model tool lists short); a new project starts with Home's |
 | `notes` | `projects` | `kind`, `text`, `origin`, `source_event`, `archived_at` |
 | `wakes` | `projects` | `created_by` user or agent, `title`, `instruction`, `schedule`, `next_at`, `source?`, `cursor`, `target`, `notify`, `enabled` |
-| `tasks` | `projects` | `kind`, `parent_id?` (cascade), `wake_id?` (`SET NULL`, so deleting a routine keeps its results), `title`, `model`, `mode`, `seq`, `epoch` |
+| `tasks` | `projects` | `kind`, `parent_id?` (cascade), `wake_id?` (`SET NULL`, so deleting a routine keeps its results), `title`, `provider_id?` (`SET NULL`: a removed provider falls back to the default model), `model`, `mode`, `seq`, `epoch` |
 | `runs` | `tasks` | `trigger` (`message`, `job`, `child`, ...), `attended`, `status`, `owner` (boot id), usage |
 | `events` | `tasks` | (`task_id`, `seq`), `run_id?`, `type`, `data`, `at` |
-| `actions` | `tasks` | `run_id`, `call_id`, `tool`, `args`, `waits`, `state`, `verdict`, `expires_at` |
+| `actions` | `tasks` | `run_id`, `call_id`, `tool`, `args`, `waits` (ask or stage), `state`, `verdict`, `expires_at`, `applied_at` |
 | `jobs` | `projects` | `task_id?`, `command`, `name?`, `port?`, `keep`, `state`, `exit_code`, `log_path`, `notified`, `model_cursor`, `ui_cursor`, `expires_at` |
 
 Files, not rows: project and task folders under `/work/projects/<slug>/` (a child task works in its parent's folder; a project's slug stays fixed when it is renamed), skills, job logs and exit files under `.cortex/jobs/`, spilled tool output under `.cortex/out/`, `.trash/<date>/`.
 
-**Events:** `context.set`, `message.user`, `notice`, `run.started`, `message.assistant`, `tool.gated`, `tool.started`, `tool.finished` (with `filesChanged`), `action.settled`, `post`, `run.finished`. Stream deltas are never stored; a reconnect gets a snapshot including the current partial text. Edit-and-retry deletes events after a `seq` and bumps `epoch`; pending actions from the deleted events expire, while jobs and files they made stay (they are owned by the task and visible in Activity and Files).
+**Events:** `context.set`, `message.user`, `notice`, `run.started`, `message.assistant`, `tool.gated`, `tool.started`, `tool.finished` (with `filesChanged`), `action.settled`, `action.applied` (a staged call's result, outside any run), `post`, `run.finished`. Stream deltas are never stored; a reconnect gets a snapshot including the current partial text. Edit-and-retry deletes events after a `seq` and bumps `epoch`; pending actions from the deleted events expire, while jobs and files they made stay (they are owned by the task and visible in Activity and Files).
 
 **One live connection per tab:** `/api/stream?task=<id>` carries row invalidations `{resource, id}` for list screens, and, when a task is open, its snapshot, events and deltas. One connection matters because a default install is plain HTTP/1.1 with six connections per host. Snapshots are windowed (the latest N items, with "Load earlier"), since the Updates task grows forever.
 
@@ -111,8 +114,8 @@ Files, not rows: project and task folders under `/work/projects/<slug>/` (a chil
 
 - **Submit.** One transaction: skip a repeated `requestId`, append the input, queue a run if none is live, and start it.
 - **Loop.** Claim the run with the boot id. Ensure a `context.set`. Each step: read the log, render the prefix and messages, stream, append `message.assistant`, run tools. End when a step has no tool calls and no input arrived after that step read the log. One core per data folder: `cortex.db` is held with an exclusive lock, so a run owned by another boot id is orphaned, and two resumers racing for it take it over with one conditional update; a `tool.started` without a result reruns only if the tool declares `replay: "safe"`, otherwise it records "may have run".
-- **Tool call.** Gate, then append `tool.gated`. Run: `tool.started`, effect, `tool.finished`. Ask (attended): insert an action, park the run, exit; nothing held in memory. Stage (unattended): insert an action and tell the model it was staged. Approve: claim the action atomically (two taps run once), append `action.settled`, and re-queue the parked run, which executes the stored call before its next model step, so a crash mid-approval follows the same `tool.started` rules. Apply (staged, M4) executes the stored call with no run. A reply to a parked task closes its pending calls first.
-- **Gate order, Auto.** User rules, then the parsed-command allowlist (read-only commands only), then connection send or delete always asks, then the `tev1` reviewer; any failure or timeout asks.
+- **Tool call.** Gate, then append `tool.gated`. Run: `tool.started`, effect, `tool.finished`. Ask (attended): insert an action, park the run, exit; nothing held in memory. Stage (unattended): insert an action and tell the model it was staged. Approve: claim the action atomically (two taps run once), append `action.settled`, and re-queue the parked run, which executes the stored call before its next model step, so a crash mid-approval follows the same `tool.started` rules. Apply and Discard of a staged call use the same claim; Apply executes the stored call with no run and appends `action.applied`, which the next model turn reads as a system line. An approved staged call without `applied_at` at boot was cut off mid-apply and is recorded as "may have run". Staged calls expire after 24 hours. A reply to a parked task closes its pending calls first.
+- **Gate order, Auto.** The mode is read at each call, so a switch applies to the next one. User rules (deny, then ask, then allow; an allow rule must cover every simple command that does not only read), then the parsed-command allowlist, then connection tools (read-only runs; a write that may send, publish or delete, which is MCP's default without annotations, asks), then the `tev1` reviewer, which sees the tool, the command or arguments and secret names, never outputs or values; no reviewer chosen, a failure or a 20 s timeout asks. The command reader is fail-closed: it reads plain words, quotes, `|`, `&&`, `||` and `;` and gives up on expansion, substitution, redirection and anything else. A command counts as read-only only when every part is on a per-command list of commands and options (unknown or abbreviated options go to review; no shell-parsing library is in a lockfile, so the reader is ours). A command given secrets always goes to review. `tool.gated` records who decided (mode, rule, parser, connection or reviewer) and why.
 - **Job finished.** The box writes an exit file; reconcile (tick and boot) sets the row and submits a notice to the owning task once. A child task finishing does the same toward its parent. Notice-started runs (trigger `job` or `child`) are attended. Jobs per task, job runtime and log size warn past their setting; consecutive notice-started runs stop at their setting with a note asking the user to reply. A job the user stops is noted without starting a run.
 - **Wake.** The tick takes due rows, sets the next `next_at` first, then for a `source` reads new items past the cursor and asks `object()` for surface or skip per item (staging is a gate verdict, not a noticing outcome). All skips means no run. Updates runs build their context fresh (due wakes, surfaced items, notes, the last few posts).
 - **Reply in Updates.** Reply on a post opens a normal task seeded with that post. The Updates thread is never replayed into a model. A routine that targets `new_task` posts a one-line link to its result in Updates.
@@ -122,7 +125,7 @@ Files, not rows: project and task folders under `/work/projects/<slug>/` (a chil
 
 - **Files** screen: one tree per project and task, with sizes, preview and Trash. Each task's folder lists files changed by `write` and `edit`, plus a before-and-after size and mtime scan of the task folder around each `bash` call, so shell-made files appear too.
 - **Activity** screen: live runs, jobs, apps and listening ports. Ports are declared for routing (`bash{port}` or "Open port"); `Box.listeners()` reports every listener, so an undeclared one still appears under its owning job with Stop.
-- **Run page:** every step, gate decision (who decided: mode, rule, parser or reviewer, with reason), usage and cache hits.
+- **Run page:** every step, gate decision (who decided: mode, rule, parser, connection or reviewer, with reason), usage and cache hits. A step with reasoning and no reply shows a "Reasoning" line, and, when it ended the run, "No reply text" with Retry; such a step is nudged once per run with a system notice.
 - **Storage:** sizes per project, box volume use against a warning threshold, Trash retention, last backup.
 - **No orphans:** the schema test, cascade deletes, and the reconciler at boot, on a tick and after each delete.
 
@@ -160,16 +163,17 @@ The v1 rule: **no text reaches a prompt prefix without a user tap.**
 - **Prompt shape.** The prefix is byte-stable and append-only, and tools are frozen per task in `context.set`. Local servers reuse cached prefixes only at checkpoints, so short calls (the noticing pass, the reviewer) are kept short on purpose.
 - **Measured** on a 16 GB laptop and a 32 GB CPU-only laptop: `gemma4:e2b` answers in 0.2 s with a warm cache and 3.2 s cold; larger models on CPU take minutes cold. The recommended default is a small local model, with a hosted model opt-in per project.
 - **Short tool lists.** Per-project connection choice keeps tool lists small instead of a `tool_search` indirection.
+- **Choices.** Each task has a provider and model; the default model is used for new tasks and when a task's provider was removed, the background model for compaction, and the reviewer must be on an Ollama or Ollama Cloud provider. Env config is gone: in development, `CORTEX_OLLAMA_URL` only seeds a first local provider when none exists.
 
 ## 11. System prompt and tools
 
 - The system prompt is a few lines that describe Cortex as a tool working for one person, never "You are...". Capabilities are described by tool descriptions, not prompt paragraphs.
-- Built-in tools: `bash`, `read`, `write`, `edit`, `job`, `agent` (child task), `wake`, `remember`, `forget`, `memory_search`, `search_chats`, `web_search`, `web_fetch`, `browser`, `skill_write`, `post` (Updates only). Connection tools are `mcp__<service>__<tool>` with a per-tool allow, ask or deny rule.
+- Built-in tools: `bash`, `read`, `write`, `edit`, `job`, `agent` (child task), `wake`, `remember`, `forget`, `memory_search`, `search_chats`, `web_search`, `web_fetch`, `browser`, `skill_write`, `post` (Updates only). Connection tools are `mcp__<service>__<tool>` with a per-tool allow, ask or deny rule; a denied tool is not offered. `web_search` calls Exa's public MCP endpoint (an optional key is a setting) and `web_fetch` turns HTML into text; both run in core behind the URL guard (no private, loopback, link-local or reserved address, checked on every redirect, with credentials dropped across origins), as do connection URLs. `bash` names the shell secrets it needs per call (`secrets: [...]`); only those, and only while switched on, enter that command's environment.
 - Each tool declares `replay: "safe"` only if a rerun after a crash is harmless.
 
 ## 12. First run
 
-No provider ships. The first screen after login is a short setup path: add Ollama (local URL, or Ollama Cloud with a key) or another provider, pick a default model from the server's list (with a "pull" hint when the list is empty), then a first task. Every later screen works with no wakes, connections or projects, and shows an empty state that says what goes there.
+No provider ships. `GET /api/setup` reports the providers, the default model and a local Ollama that answered (`localhost` or `host.docker.internal`). The first screen after login is a short setup path: add Ollama (local URL, or Ollama Cloud with a key) or another provider, pick a default model from the server's list (with a "pull" hint when the list is empty), then a first task. Every later screen works with no wakes, connections or projects, and shows an empty state that says what goes there.
 
 ## 13. Interface
 
@@ -307,7 +311,7 @@ Each milestone ends runnable with its tests green.
 | 1. Chat slice | `next/` root; store with `home`, `projects`, `tasks`, `runs`, `events`; reducer; Ollama adapter; loop without tools; the live stream; web shell with the design tokens, one task page, composer and `/gallery` | Schema, boundaries and reducer replay tests. Kill core mid-stream, restart, and the turn completes |
 | 2. Tools and Strict | Box daemon and port; `bash`, `read`, `write`, `edit`; gate in Strict; `actions` park and approve; stop, edit and retry, compaction; login; compose with three containers and healthchecks | Contract tests: crash between `tool.started` and `tool.finished`, two resumers, approve on two devices, a 100,000-event cascade delete |
 | 3. Ownership | Jobs (background, promotion, notices), children, delete and reconciler, Trash, Files, Activity, `bash` file scan | Deleting a project leaves no row, process or folder; a job that ends while core is down is still reported |
-| 4. Auto and connections | Vault, hosted providers, MCP connections, rules, command parser, `tev1` reviewer, staged actions | The 50-call fixture (blocks a model change that misses more than 3 of 22); chat turn, review, chat turn stays cached |
+| 4. Auto and connections | Vault, hosted providers, MCP connections, rules, command parser, `tev1` reviewer, staged actions | The 49-call fixture (blocks a model change that misses more than 3 of 22); chat turn, review, chat turn stays cached |
 | 5. Updates and memory | `wakes`, Updates home and Watching panel, push, `notes`, `skill_write`, chat search | A watch on a fake inbox posts once, stages a reply, applies it with no model turn; a wake missed during sleep fires once; no note or skill becomes active without a user tap |
 | 6. Apps and access | `keep` jobs, gateway app route, sslip.io and app URL pattern, Tailscale profile, TOTP, Storage, backups | Browser and phone matrix; backup then restore round-trips |
 | 7. Release and cut-over | GHCR images, release flow, docs, carry-over of vault and settings, removal of the old tree | A fresh install on a laptop, a home server and a VPS |

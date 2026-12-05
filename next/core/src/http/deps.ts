@@ -3,12 +3,14 @@ import type { Delta } from "@cortex/shared";
 import type { Store } from "../store/index.ts";
 import type { Tasks } from "../tasks/index.ts";
 import type { Runner } from "../runner/index.ts";
-import type { ModelProvider } from "../ports/model.ts";
 import type { Box } from "../ports/box.ts";
 import type { Jobs } from "../jobs/index.ts";
 import type { Lifecycle } from "../lifecycle/index.ts";
 import type { Projects } from "../projects/index.ts";
 import type { SettingsApi } from "../settings/index.ts";
+import type { Models } from "../models/index.ts";
+import type { Connections } from "../connections/index.ts";
+import type { Secrets, Vault } from "../vault/index.ts";
 import type { ProxyCheck } from "./peer.ts";
 
 export type ApiDeps = {
@@ -16,7 +18,10 @@ export type ApiDeps = {
   store: Store;
   tasks: Tasks;
   runner: Runner;
-  model: ModelProvider;
+  models: Models;
+  connections: Connections;
+  secrets: Secrets;
+  vault: Vault;
   box: Box;
   jobs: Jobs;
   lifecycle: Lifecycle;

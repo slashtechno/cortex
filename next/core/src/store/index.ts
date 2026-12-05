@@ -7,12 +7,19 @@ import { createRunRows } from "./runs.ts";
 import { createActionRows } from "./actions.ts";
 import { createHomeRows } from "./home.ts";
 import { createJobRows } from "./jobs.ts";
+import { createSecretRows } from "./secrets.ts";
+import { createRuleRows } from "./rules.ts";
+import { createProviderRows } from "./providers.ts";
+import { createConnectionRows } from "./connections.ts";
 
 export type { Task, Mode, Project } from "./tasks.ts";
 export type { Job } from "./jobs.ts";
 export type { Run, RunStatus } from "./runs.ts";
 export type { Action } from "./actions.ts";
 export type { Home, Device } from "./home.ts";
+export type { SecretRow } from "./secrets.ts";
+export type { Provider } from "./providers.ts";
+export type { Connection, ConnectionTool, ListedTool } from "./connections.ts";
 export { DataInUse, newId } from "./db.ts";
 
 export type Store = ReturnType<typeof createStore>;
@@ -33,6 +40,10 @@ export function createStore(path: string, now: () => number = Date.now) {
     ...createRunRows(db, now),
     ...createActionRows(db, now),
     ...createHomeRows(db, now),
+    ...createSecretRows(db, now, log.changed),
+    ...createRuleRows(db, now, log.changed),
+    ...createProviderRows(db, now, log.changed),
+    ...createConnectionRows(db, now, log.changed),
     close: () => db.close(),
   };
 }

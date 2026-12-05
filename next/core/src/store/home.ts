@@ -1,4 +1,4 @@
-// The home row's settings and secrets, and the devices (signed-in browsers) that hang off it.
+// The home row's settings, vault header and model choices, and the devices (signed-in browsers) that hang off it.
 import type { Database } from "bun:sqlite";
 import { newId } from "./db.ts";
 
@@ -12,6 +12,16 @@ export type Home = {
   jobLogMb: number;
   jobRunsInARow: number;
   trashDays: number;
+  vaultSalt: string | null;
+  vaultIterations: number | null;
+  vaultCheck: string | null;
+  defaultProviderId: string | null;
+  defaultModel: string | null;
+  backgroundProviderId: string | null;
+  backgroundModel: string | null;
+  reviewerProviderId: string | null;
+  reviewerModel: string | null;
+  searchKey: string | null;
 };
 
 const COLUMNS: Record<keyof Home, string> = {
@@ -24,6 +34,16 @@ const COLUMNS: Record<keyof Home, string> = {
   jobLogMb: "job_log_mb",
   jobRunsInARow: "job_runs_in_a_row",
   trashDays: "trash_days",
+  vaultSalt: "vault_salt",
+  vaultIterations: "vault_iterations",
+  vaultCheck: "vault_check",
+  defaultProviderId: "default_provider_id",
+  defaultModel: "default_model",
+  backgroundProviderId: "background_provider_id",
+  backgroundModel: "background_model",
+  reviewerProviderId: "reviewer_provider_id",
+  reviewerModel: "reviewer_model",
+  searchKey: "search_key",
 };
 const SELECT = `SELECT ${Object.entries(COLUMNS).map(([k, c]) => `${c} AS ${k}`).join(", ")} FROM home`;
 
@@ -57,8 +77,9 @@ export function createHomeRows(db: Database, now: () => number) {
       db.run("UPDATE devices SET seen_at = ?, expires_at = ? WHERE id = ?", [now(), expiresAt, id]);
     },
 
-    deleteDevices() {
-      db.run("DELETE FROM devices");
+    /** Signs out every device, or every one but `keep`. */
+    deleteDevices(keep?: string) {
+      db.run("DELETE FROM devices WHERE id IS NOT ?", [keep ?? null]);
     },
 
     deleteDevice(sessionHash: string) {

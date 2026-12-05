@@ -1,5 +1,5 @@
 // Composition root: reads config, builds adapters and modules, serves. The only file that imports adapters.
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import type { Delta } from "@cortex/shared";
 import { createStore } from "./store/index.ts";
@@ -7,7 +7,13 @@ import { createApi, adminRoutes, proxyCheck } from "./http/index.ts";
 import { wireCore } from "./wire.ts";
 import { ensurePassword, generateSecret } from "./auth/index.ts";
 import { ollama } from "./adapters/ollama/index.ts";
+import { aiSdk } from "./adapters/aiSdk/index.ts";
 import { boxHttp } from "./adapters/boxHttp/index.ts";
+import { decisionReviewer } from "./adapters/decision/index.ts";
+import { mcp } from "./adapters/mcp/index.ts";
+import { web } from "./adapters/web/index.ts";
+import { publicOnly } from "./net/ssrf.ts";
+import type { ModelFactory } from "./ports/model.ts";
 
 const env = (k: string, d: string) => process.env[k] || d;
 const dataDir = env("CORTEX_DATA", new URL("../../data", import.meta.url).pathname);
@@ -28,7 +34,18 @@ mkdirSync(dirname(tokenFile), { recursive: true });
 writeFileSync(tokenFile, store.home().boxToken!, { mode: 0o600 });
 const box = boxHttp({ url: env("CORTEX_BOX_URL", "http://127.0.0.1:8793"), token: () => store.home().boxToken! });
 
-const model = ollama({ url: env("CORTEX_OLLAMA_URL", "http://localhost:11434"), numCtx: Number(env("CORTEX_NUM_CTX", "16384")), keepAlive: env("CORTEX_KEEP_ALIVE", "15m") });
+// The vault key comes from CORTEX_VAULT_PASSWORD, or from a password generated once into the data folder.
+const vaultFile = `${dataDir}/vault-password`;
+if (!process.env.CORTEX_VAULT_PASSWORD && !existsSync(vaultFile)) writeFileSync(vaultFile, generateSecret(32), { mode: 0o600 });
+const vaultPassword = process.env.CORTEX_VAULT_PASSWORD || readFileSync(vaultFile, "utf8").trim();
+
+const makeModel: ModelFactory = (p) =>
+  p.kind === "openai-compatible"
+    ? aiSdk({ url: p.url, ...(p.apiKey ? { apiKey: p.apiKey } : {}) })
+    : ollama({ url: p.url, ...(p.apiKey ? { apiKey: p.apiKey } : {}), ...(p.kind === "ollama" ? { numCtx: p.options.numCtx, keepAlive: p.options.keepAlive } : {}) });
+const connections = mcp({ guard: publicOnly });
+let searchKey = (): string | null => null;
+const webPort = web({ guard: publicOnly, connections, searchKey: () => searchKey() });
 
 const deltas = new Map<string, Delta>();
 const deltaListeners = new Set<(taskId: string, d: Delta | null) => void>();
@@ -38,12 +55,27 @@ const onDelta = (taskId: string, d: Delta | null) => {
   for (const l of deltaListeners) l(taskId, d);
 };
 
-const core = wireCore({ store, model, box, bootId: Bun.randomUUIDv7(), onDelta });
+const core = wireCore({
+  store,
+  box,
+  makeModel,
+  makeReviewer: (p, model) => decisionReviewer({ url: p.url, model, ...(p.apiKey ? { apiKey: p.apiKey } : {}) }),
+  connections,
+  web: webPort,
+  guard: publicOnly,
+  vaultPassword,
+  // Where a local Ollama answers: this machine, or the host when core runs in a container.
+  ollamaCandidates: [...new Set([process.env.CORTEX_OLLAMA_URL, "http://localhost:11434", "http://host.docker.internal:11434"].filter((u): u is string => !!u))],
+  bootId: Bun.randomUUIDv7(),
+  onDelta,
+});
+searchKey = core.searchKey;
+// In development, CORTEX_OLLAMA_URL seeds a first provider so the setup can be skipped; it never changes one that exists.
+if (process.env.CORTEX_OLLAMA_URL && !store.providers().length) core.models.add({ kind: "ollama", name: "Ollama", url: process.env.CORTEX_OLLAMA_URL });
 const api = createApi({
   hosts,
   store,
   ...core,
-  model,
   box,
   deltas,
   onDelta: deltaListeners,

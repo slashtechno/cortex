@@ -2,38 +2,62 @@
 import type { Delta, TaskEvent, Usage } from "@cortex/shared";
 import type { Run, Store } from "../store/index.ts";
 import type { ModelChunk, ModelProvider } from "../ports/model.ts";
+import type { Task } from "../store/index.ts";
 import { toToolDef } from "../tools/index.ts";
 import { closeOpen, openCalls } from "../gate/index.ts";
 import { SYSTEM_TEXT, toMessages } from "./context.ts";
 import { settleCall, Stopped, type CallDeps } from "./call.ts";
 
 export { compact } from "./compact.ts";
-export { folderOf } from "./call.ts";
+export { folderOf, runTool, MAYBE_RAN } from "./call.ts";
 
-export type LoopDeps = CallDeps & { model: ModelProvider };
+/** Which server and model a task's steps go to; `background` is for compaction. */
+export type ModelFor = (task: Task) => { provider: ModelProvider; model: string };
+export type LoopDeps = CallDeps & { model: ModelFor; background: ModelFor };
+
+/** Said once when a step returns reasoning but no text and no tool calls. */
+export const NUDGE = "The last reply had reasoning but no text. Reply to the user with text now.";
+
+// A thinking-only step is nudged once per run: a nudge notice after this run started means it already was.
+function nudged(events: TaskEvent[], runId: string): boolean {
+  const start = events.findLastIndex((e) => e.type === "run.started" && e.data.runId === runId);
+  return events.slice(start + 1).some((e) => e.type === "notice" && !!e.data.nudge);
+}
 
 const MAX_STEPS = 50;
 
 const isInput = (e: TaskEvent) => e.type === "message.user" || e.type === "notice";
 
-// The model owes a step when input arrived after the last step read the log, or a tool result came back after it.
+// The model owes a step when input arrived after the last step read the log, or a tool result (or a staging) came back after it.
 function needsModel(events: TaskEvent[]): boolean {
   const i = events.findLastIndex((e) => e.type === "message.assistant");
   const last = events[i];
   if (last?.type !== "message.assistant") return events.some(isInput);
   const read = last.data.readSeq ?? last.seq - 1;
-  return events.some((e) => isInput(e) && e.seq > read) || events.slice(i + 1).some((e) => e.type === "tool.finished");
+  return events.some((e) => isInput(e) && e.seq > read) || events.slice(i + 1).some((e) => e.type === "tool.finished" || (e.type === "tool.gated" && e.data.verdict === "stage"));
 }
 
 export async function runLoop(deps: LoopDeps, run: Run, signal: AbortSignal): Promise<void> {
-  const { store, model } = deps;
+  const { store } = deps;
   const task = store.task(run.taskId);
   if (!task) return;
   const total: Usage = { input: 0, cached: 0, output: 0 };
 
+  // The tool list is frozen in the first context.set, so the prefix stays byte-stable for the model server's cache.
   if (!store.events(task.id).some((e) => e.type === "context.set"))
-    store.append(task.id, "context.set", { system: SYSTEM_TEXT, tools: [...deps.tools.values()].filter((t) => !t.kinds || t.kinds.includes(task.kind)).map(toToolDef) }, run.id);
-  store.append(task.id, "run.started", { runId: run.id, trigger: run.trigger, model: task.model, attended: run.attended }, run.id);
+    store.append(task.id, "context.set", { system: SYSTEM_TEXT, tools: [...deps.toolsFor(task).values()].filter((t) => !t.kinds || t.kinds.includes(task.kind)).map(toToolDef) }, run.id);
+  let target: ReturnType<ModelFor>;
+  try {
+    target = deps.model(task);
+  } catch (e) {
+    store.tx(() => {
+      store.append(task.id, "run.started", { runId: run.id, trigger: run.trigger, model: task.model, attended: run.attended }, run.id);
+      store.append(task.id, "run.finished", { runId: run.id, status: "error", error: e instanceof Error ? e.message : String(e), usage: total }, run.id);
+      store.finishRun(run.id, "error");
+    });
+    return;
+  }
+  store.append(task.id, "run.started", { runId: run.id, trigger: run.trigger, model: target.model, attended: run.attended }, run.id);
 
   const finish = (status: "done" | "error" | "aborted", error?: string) =>
     store.task(task.id) &&
@@ -61,7 +85,7 @@ export async function runLoop(deps: LoopDeps, run: Run, signal: AbortSignal): Pr
       const tools = ctx?.type === "context.set" ? ctx.data.tools : [];
       const live: Delta = { runId: run.id, text: "", thinking: "" };
       let done: Extract<ModelChunk, { type: "done" }> | undefined;
-      for await (const c of model.stream({ model: task.model, messages: toMessages(events), tools, signal })) {
+      for await (const c of target.provider.stream({ model: target.model, messages: toMessages(events), tools, signal })) {
         if (c.type === "text") live.text += c.delta;
         else if (c.type === "thinking") live.thinking += c.delta;
         else done = c;
@@ -79,6 +103,8 @@ export async function runLoop(deps: LoopDeps, run: Run, signal: AbortSignal): Pr
         { runId: run.id, text: live.text, ...(live.thinking ? { thinking: live.thinking } : {}), toolCalls: done.toolCalls, usage: done.usage, readSeq: events.at(-1)?.seq ?? 0 },
         run.id,
       );
+      if (!live.text.trim() && live.thinking.trim() && !done.toolCalls.length && !nudged(events, run.id))
+        store.append(task.id, "notice", { source: "system", text: NUDGE, nudge: true }, run.id);
     }
   } catch (e) {
     if (signal.aborted || e instanceof Stopped) return void finish("aborted");

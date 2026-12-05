@@ -9,7 +9,8 @@ import { body } from "./body.ts";
 
 const Send = z.object({ text: z.string().trim().min(1).max(100_000), requestId: z.string().min(8).max(100) });
 const Retry = Send.extend({ seq: z.number().int().positive() });
-const Create = z.object({ model: z.string().min(1), projectId: z.string().optional() });
+const Create = z.object({ providerId: z.string().min(1).optional(), model: z.string().min(1).max(300).optional(), projectId: z.string().optional() });
+const Patch = z.object({ mode: z.enum(["strict", "auto"]).optional(), providerId: z.string().min(1).optional(), model: z.string().min(1).max(300).optional() });
 const Decide = z.object({ decision: z.enum(["approve", "deny"]) });
 const Move = z.object({ projectId: z.string().min(1) });
 
@@ -19,21 +20,32 @@ export function taskRoutes(o: ApiDeps) {
   const known = (c: Context) => !!store.task(c.req.param("id")!);
   const missing = (c: Context) => c.json({ error: "No such task" }, 404);
 
-  app.get("/models", async (c) => {
-    try {
-      return c.json(await o.model.list());
-    } catch (e) {
-      return c.json({ error: `Model server unreachable: ${e instanceof Error ? e.message : e}` }, 502);
-    }
-  });
-  app.get("/projects", (c) => c.json(store.projects()));
   app.get("/tasks", (c) => c.json(store.tasks()));
 
   app.post("/tasks", async (c) => {
     const b = await body(c, Create);
     if (b instanceof Response) return b;
     if (b.projectId && !store.project(b.projectId)) return c.json({ error: "No such project" }, 404);
-    return c.json(store.createTask(b), 201);
+    const ref = b.providerId && b.model ? { providerId: b.providerId, model: b.model } : o.models.choices().default;
+    if (!ref) return c.json({ error: "No model is set up. Add a provider in Settings." }, 409);
+    if (!store.provider(ref.providerId)) return c.json({ error: "No such provider" }, 404);
+    return c.json(store.createTask({ ...(b.projectId ? { projectId: b.projectId } : {}), providerId: ref.providerId, model: ref.model }), 201);
+  });
+
+  // The mode may change at any time and applies to the next gated call; the model only while nothing runs.
+  app.patch("/tasks/:id", async (c) => {
+    if (!known(c)) return missing(c);
+    const b = await body(c, Patch);
+    if (b instanceof Response) return b;
+    const id = c.req.param("id");
+    if (b.providerId || b.model) {
+      if (!b.providerId || !b.model) return c.json({ error: "Give both the provider and the model." }, 400);
+      if (!store.provider(b.providerId)) return c.json({ error: "No such provider" }, 404);
+      if (store.liveRun(id)) return c.json({ error: "The task is running. Stop it or wait, then change the model." }, 409);
+      store.setTaskModel(id, b.providerId, b.model);
+    }
+    if (b.mode) store.setTaskMode(id, b.mode);
+    return c.json(store.tasks().find((t) => t.id === id) ?? null);
   });
 
   app.delete("/tasks/:id", async (c) => {

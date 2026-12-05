@@ -1,15 +1,16 @@
 // Ollama's native /api/chat behind the model port.
 import { Ollama, type Message, type Tool } from "ollama";
 import type { ToolCall } from "@cortex/shared";
-import type { ChatMessage, ModelChunk, ModelProvider, StreamRequest } from "../../ports/model.ts";
+import type { ChatMessage, ModelChunk, ModelProvider, ObjectRequest, StreamRequest } from "../../ports/model.ts";
 
+/** `numCtx` and `keepAlive` only for a server the user runs; Ollama Cloud manages loading itself and gets neither. */
 export type OllamaConfig = {
   url: string;
   apiKey?: string;
-  /** Always sent: a different num_ctx between requests reloads the model. */
-  numCtx: number;
-  /** Always sent, so the model stays loaded between turns. */
-  keepAlive: string;
+  /** Always sent when set: a different num_ctx between requests reloads the model. */
+  numCtx?: number;
+  /** Always sent when set, so the model stays loaded between turns. */
+  keepAlive?: string;
 };
 
 // Consecutive system messages become one, since many chat templates read only the first.
@@ -40,10 +41,34 @@ export function ollama(config: OllamaConfig): ModelProvider {
       fetch: ((input: Parameters<typeof fetch>[0], init?: RequestInit) => fetch(input, signal ? { ...init, signal } : init)) as typeof fetch,
     });
 
+  const loading = { ...(config.keepAlive ? { keep_alive: config.keepAlive } : {}) };
+  const options = config.numCtx ? { options: { num_ctx: config.numCtx } } : {};
+
   return {
-    async list() {
-      const r = await client().list();
-      return r.models.map((m) => ({ id: m.name }));
+    async list(signal) {
+      try {
+        const r = await client(signal).list();
+        return r.models.map((m) => ({ id: m.name }));
+      } catch (e) {
+        throw new Error(describe(e));
+      }
+    },
+
+    async object(r: ObjectRequest) {
+      try {
+        const res = await client(r.signal).chat({
+          model: r.model,
+          messages: [...(r.system ? [{ role: "system", content: r.system }] : []), { role: "user", content: r.prompt }],
+          format: r.schema,
+          stream: false,
+          think: false,
+          ...loading,
+          ...options,
+        });
+        return JSON.parse(res.message.content);
+      } catch (e) {
+        throw new Error(describe(e));
+      }
     },
 
     async *stream(r: StreamRequest): AsyncGenerator<ModelChunk> {
@@ -54,8 +79,8 @@ export function ollama(config: OllamaConfig): ModelProvider {
           messages: toOllamaMessages(r.messages),
           tools: r.tools.map((t): Tool => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.parameters as Tool["function"]["parameters"] } })),
           stream: true,
-          keep_alive: config.keepAlive,
-          options: { num_ctx: config.numCtx },
+          ...loading,
+          ...options,
         });
       } catch (e) {
         throw new Error(describe(e));

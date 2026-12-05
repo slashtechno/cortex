@@ -1,16 +1,10 @@
 // The ownership routes: projects, move, impact, files with safe headers, Trash, Activity and settings.
 import { expect, test } from "bun:test";
-import { join } from "node:path";
-import { ensurePassword } from "../src/auth/index.ts";
-import { rig } from "./helpers.ts";
+import { rig, signIn } from "./helpers.ts";
 
 async function signedIn() {
   const r = rig([]);
-  await ensurePassword(r.store, join(r.dir, "pw"), "pw");
-  const res = await r.api.request("http://localhost/api/auth/login", { method: "POST", headers: { host: "localhost", "content-type": "application/json" }, body: JSON.stringify({ password: "pw" }) });
-  const H = { host: "localhost", "content-type": "application/json", cookie: res.headers.get("set-cookie")!.split(";")[0]! };
-  const call = (method: string, path: string, body?: object) => r.api.request(`http://localhost/api${path}`, { method, headers: H, ...(body ? { body: JSON.stringify(body) } : {}) });
-  return { r, call };
+  return { r, call: await signIn(r) };
 }
 
 test("projects can be created, renamed, shown with their impact and deleted; Home cannot", async () => {

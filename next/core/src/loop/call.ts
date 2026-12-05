@@ -1,17 +1,24 @@
-// Takes one open tool call to its result: gate it, run it, or park on the user. Also finishes calls a crash cut off.
+// Takes one open tool call to its result: gate it, run it, park on the user or stage it. Also finishes calls a crash cut off.
 import type { Delta } from "@cortex/shared";
 import { newId, type Run, type Store, type Task } from "../store/index.ts";
 import type { Box } from "../ports/box.ts";
+import type { Reviewer } from "../ports/reviewer.ts";
+import type { Web } from "../ports/web.ts";
 import type { ToolContext, ToolResult, ToolSpec } from "../tools/index.ts";
-import { ask, check, notRun, type OpenCall } from "../gate/index.ts";
+import { ask, check, notRun, stage, type OpenCall } from "../gate/index.ts";
 
 export type CallDeps = {
   store: Store;
   box: Box;
-  tools: Map<string, ToolSpec>;
+  /** Every tool a task can call now: the built-ins and its project's connection tools. */
+  toolsFor: (task: Task) => Map<string, ToolSpec>;
   onDelta: (taskId: string, d: Delta | null) => void;
   jobs: ToolContext["jobs"];
   spawnChild: (parent: Task, o: { title: string; prompt: string }) => Task;
+  secrets: ToolContext["secrets"];
+  web: Web;
+  reviewer: () => Reviewer | null;
+  now: () => number;
 };
 
 /** A task's folder; a child works in its parent's. */
@@ -22,6 +29,42 @@ const LIVE_TAIL = 4000;
 
 export class Stopped extends Error {}
 
+/** Runs a tool's effect, streaming its output tail as a delta. Throws only when stopped. */
+export async function runTool(deps: CallDeps, task: Task, spec: ToolSpec, args: unknown, o: { callId: string; executionId: string; runId: string; signal: AbortSignal }): Promise<ToolResult> {
+  let tail = "";
+  const live: Delta = { runId: o.runId, text: "", thinking: "" };
+  try {
+    const r = await spec.run(args, {
+      box: deps.box,
+      task,
+      cwd: folderOf(task),
+      owner: { projectId: task.projectId, taskId: task.id },
+      jobs: deps.jobs,
+      spawnChild: (c) => deps.spawnChild(task, c),
+      secrets: deps.secrets,
+      web: deps.web,
+      callId: o.callId,
+      executionId: o.executionId,
+      signal: o.signal,
+      onOutput: (text) => {
+        tail = (tail + text).slice(-LIVE_TAIL);
+        deps.onDelta(task.id, { ...live, tool: { callId: o.callId, output: tail } });
+      },
+    });
+    for (const path of r.filesChanged ?? []) deps.store.changed("file", path);
+    return r;
+  } catch (e) {
+    if (o.signal.aborted) {
+      const err = new Stopped();
+      (err as Stopped & { tail?: string }).tail = tail;
+      throw err;
+    }
+    return { ok: false, output: e instanceof Error ? e.message : String(e) };
+  } finally {
+    deps.onDelta(task.id, null);
+  }
+}
+
 /** "parked" when the call now waits on the user; the run must exit holding nothing. */
 export async function settleCall(deps: CallDeps, task: Task, run: Run, c: OpenCall, offered: Set<string>, signal: AbortSignal): Promise<"done" | "parked"> {
   const { store } = deps;
@@ -29,7 +72,7 @@ export async function settleCall(deps: CallDeps, task: Task, run: Run, c: OpenCa
   const finish = (ok: boolean, output: string, extra: Omit<ToolResult, "ok" | "output"> & { maybeRan?: boolean } = {}) =>
     void store.append(task.id, "tool.finished", { callId, ok, output, ...extra }, run.id);
 
-  const spec = offered.has(c.call.tool) ? deps.tools.get(c.call.tool) : undefined;
+  const spec = offered.has(c.call.tool) ? deps.toolsFor(task).get(c.call.tool) : undefined;
   if (!spec) return finish(false, `There is no tool named ${c.call.tool}.`), "done";
   const parsed = spec.schema.safeParse(c.call.args);
   if (!parsed.success) return finish(false, `Invalid arguments: ${parsed.error.issues.map((i) => `${i.path.join(".") || "input"}: ${i.message}`).join("; ")}`), "done";
@@ -38,35 +81,14 @@ export async function settleCall(deps: CallDeps, task: Task, run: Run, c: OpenCa
   const execute = async () => {
     const executionId = newId("x");
     store.append(task.id, "tool.started", { callId, executionId }, run.id);
-    let tail = "";
-    const live: Delta = { runId: run.id, text: "", thinking: "" };
     try {
-      const r = await spec.run(args, {
-        box: deps.box,
-        task,
-        cwd: folderOf(task),
-        owner: { projectId: task.projectId, taskId: task.id },
-        jobs: deps.jobs,
-        spawnChild: (o) => deps.spawnChild(task, o),
-        callId,
-        executionId,
-        signal,
-        onOutput: (text) => {
-          tail = (tail + text).slice(-LIVE_TAIL);
-          deps.onDelta(task.id, { ...live, tool: { callId, output: tail } });
-        },
-      });
-      const { ok, output, filesChanged, ...refs } = r;
+      const { ok, output, filesChanged, ...refs } = await runTool(deps, task, spec, args, { callId, executionId, runId: run.id, signal });
       finish(ok, output, { ...(filesChanged?.length ? { filesChanged } : {}), ...refs });
-      for (const path of filesChanged ?? []) deps.store.changed("file", path);
     } catch (e) {
-      if (signal.aborted) {
-        finish(false, tail ? `${tail.trimEnd()}\n[Stopped]` : "Stopped.");
-        throw new Stopped();
-      }
-      finish(false, e instanceof Error ? e.message : String(e));
-    } finally {
-      deps.onDelta(task.id, null);
+      if (!(e instanceof Stopped)) throw e;
+      const tail = (e as Stopped & { tail?: string }).tail;
+      finish(false, tail ? `${tail.trimEnd()}\n[Stopped]` : "Stopped.");
+      throw e;
     }
     return "done" as const;
   };
@@ -83,7 +105,15 @@ export async function settleCall(deps: CallDeps, task: Task, run: Run, c: OpenCa
     return finish(false, notRun(c.call, "no approval was given")), "done";
   }
 
-  const verdict = check(spec.gate(args), { mode: task.mode, attended: run.attended });
+  // The mode may have changed since the run started; the gate reads it now.
+  const mode = store.task(task.id)?.mode ?? task.mode;
+  let verdict;
+  try {
+    verdict = await check(spec.gate(args), { tool: spec.name, mode, attended: run.attended, rules: store.rules(), reviewer: deps.reviewer, signal });
+  } catch (e) {
+    if (signal.aborted) throw new Stopped();
+    throw e;
+  }
   if (verdict.verdict === "run") {
     store.append(task.id, "tool.gated", { callId, ...verdict }, run.id);
     return execute();
@@ -93,6 +123,10 @@ export async function settleCall(deps: CallDeps, task: Task, run: Run, c: OpenCa
       store.append(task.id, "tool.gated", { callId, ...verdict }, run.id);
       finish(false, notRun(c.call, verdict.reason));
     });
+    return "done";
+  }
+  if (verdict.verdict === "stage") {
+    stage(store, { run, callId, tool: spec.name, args: c.call.args, verdict, now: deps.now() });
     return "done";
   }
   ask(store, { run, callId, tool: spec.name, args: c.call.args, verdict });

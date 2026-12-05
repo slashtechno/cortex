@@ -4,6 +4,9 @@ import type { ChildStatus, JobStatus, Owner, ToolDef } from "@cortex/shared";
 import type { Box } from "../ports/box.ts";
 import type { Task } from "../store/index.ts";
 import type { Jobs } from "../jobs/index.ts";
+import type { Secrets } from "../vault/index.ts";
+import type { Web } from "../ports/web.ts";
+import type { GateInput } from "../gate/index.ts";
 
 export type ToolContext = {
   box: Box;
@@ -18,12 +21,14 @@ export type ToolContext = {
   jobs: Jobs;
   /** Starts a child task with these instructions. */
   spawnChild: (o: { title: string; prompt: string }) => Task;
+  secrets: Pick<Secrets, "forShell" | "recordUse">;
+  web: Web;
 };
 
 export type ToolResult = { ok: boolean; output: string; filesChanged?: string[]; job?: JobStatus; jobs?: JobStatus[]; child?: ChildStatus };
 
 /** What the gate weighs; null means the call never needs a decision. */
-export type GateInfo = { kind: "shell" | "write"; summary: string } | null;
+export type GateInfo = GateInput;
 
 export interface ToolSpec<S extends z.ZodType = z.ZodType> {
   name: string;
@@ -33,6 +38,8 @@ export interface ToolSpec<S extends z.ZodType = z.ZodType> {
   replay?: "safe";
   /** Offered only to these task kinds; every kind when absent. */
   kinds?: Task["kind"][];
+  /** The JSON Schema the model sees, when it comes from elsewhere (a connection) rather than `schema`. */
+  parameters?: Record<string, unknown>;
   gate(args: z.infer<S>): GateInfo;
   run(args: z.infer<S>, ctx: ToolContext): Promise<ToolResult>;
 }
@@ -41,6 +48,7 @@ export const defineTool = <S extends z.ZodType>(spec: ToolSpec<S>): ToolSpec => 
 
 /** The definition the model sees: the input side of the schema, so a field with a default is optional. */
 export function toToolDef(spec: ToolSpec): ToolDef {
+  if (spec.parameters) return { name: spec.name, description: spec.description, parameters: spec.parameters };
   const { $schema: _drop, ...parameters } = z.toJSONSchema(spec.schema, { io: "input" }) as Record<string, unknown>;
   return { name: spec.name, description: spec.description, parameters };
 }

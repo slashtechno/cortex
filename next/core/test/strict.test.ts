@@ -133,8 +133,8 @@ test("stop while parked ends the run and expires the action", async () => {
   r.close();
 });
 
-test("an unattended run is denied instead of asking", async () => {
-  const r = rig([{ text: "", calls: [bash("x")] }, { text: "blocked" }]);
+test("an unattended run stages instead of asking, and goes on without the call", async () => {
+  const r = rig([{ text: "", calls: [bash("x")] }, { text: "staged it" }]);
   const t = r.store.createTask({ model: "fake" });
   const run = r.store.tx(() => {
     r.store.append(t.id, "message.user", { text: "nightly", requestId: "w1" });
@@ -143,6 +143,9 @@ test("an unattended run is denied instead of asking", async () => {
   r.runner.start(run);
   const v = await settled(r.store, t.id);
   expect(r.box.execs).toHaveLength(0);
-  expect(v.items.find((i) => i.kind === "tool")).toMatchObject({ state: "error", gate: { verdict: "deny" } });
+  expect(v.items.find((i) => i.kind === "tool")).toMatchObject({ state: "staged", gate: { verdict: "stage", by: "mode" } });
+  expect(r.model.requests[1]!.messages.at(-1)).toMatchObject({ role: "tool", text: expect.stringContaining("STAGED: bash (x) has not run") });
+  expect(v.items.at(-1)).toMatchObject({ kind: "assistant", text: "staged it" });
+  expect(r.store.stagedActions(t.id)).toHaveLength(1);
   r.close();
 });

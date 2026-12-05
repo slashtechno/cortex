@@ -1,8 +1,8 @@
 // Claims queued runs and drives them through the loop; owns stop, resume, approvals, edit-and-retry, compaction and delete-while-running.
 import type { CompactResult } from "@cortex/shared";
-import type { Run } from "../store/index.ts";
+import { newId, type Action, type Run } from "../store/index.ts";
 import { closeOpen, settle, type Settled } from "../gate/index.ts";
-import { compact, runLoop, type LoopDeps } from "../loop/index.ts";
+import { compact, runLoop, runTool, MAYBE_RAN, type LoopDeps } from "../loop/index.ts";
 
 export type Runner = ReturnType<typeof createRunner>;
 
@@ -37,6 +37,25 @@ export function createRunner(o: LoopDeps & { bootId: string; afterRun?: (taskId:
     await l.done;
   }
 
+  async function apply(a: Action) {
+    const record = (ok: boolean, output: string, filesChanged?: string[]) =>
+      store.tx(() => {
+        if (store.task(a.taskId)) store.append(a.taskId, "action.applied", { actionId: a.id, callId: a.callId, ok, output, ...(filesChanged?.length ? { filesChanged } : {}) });
+        store.markApplied(a.id);
+      });
+    const task = store.task(a.taskId);
+    if (!task) return;
+    const spec = deps.toolsFor(task).get(a.tool);
+    const parsed = spec?.schema.safeParse(a.args);
+    if (!spec || !parsed?.success) return void record(false, spec ? "The stored arguments are no longer valid for this tool." : `There is no tool named ${a.tool} now.`);
+    try {
+      const out = await runTool(deps, task, spec, parsed.data, { callId: a.callId, executionId: newId("x"), runId: a.runId ?? a.id, signal: new AbortController().signal });
+      record(out.ok, out.output, out.filesChanged);
+    } catch (e) {
+      record(false, e instanceof Error ? e.message : String(e));
+    }
+  }
+
   const runner = {
     start(run: Run) {
       if (store.claimRun(run.id, bootId)) drive(run);
@@ -65,13 +84,31 @@ export function createRunner(o: LoopDeps & { bootId: string; afterRun?: (taskId:
       });
     },
 
-    /** Takes over runs an earlier process left queued or running. */
+    /** Takes over runs an earlier process left queued or running, and closes applies it cut off. */
     resume() {
+      for (const a of store.unfinishedApplies())
+        store.tx(() => {
+          if (store.task(a.taskId)) store.append(a.taskId, "action.applied", { actionId: a.id, callId: a.callId, ok: false, maybeRan: true, output: MAYBE_RAN });
+          store.markApplied(a.id);
+        });
       for (const run of store.orphans(bootId)) if (store.takeOver(run.id, run.owner, bootId)) drive({ ...run, status: "running", owner: bootId });
+    },
+
+    /**
+     * Applies or discards a staged call; the same claim as an approval, so two taps run it once. Apply runs the stored
+     * call with no run and no model turn; `done` resolves when its result is in the log.
+     */
+    staged(actionId: string, decision: "apply" | "discard"): Settled & { done: Promise<void> } {
+      const a = store.action(actionId);
+      if (!a || a.waits !== "stage") return { ok: false, action: a && a.waits === "stage" ? a : null, done: Promise.resolve() };
+      const r = settle(store, actionId, decision === "apply" ? "approved" : "denied");
+      return { ...r, done: r.ok && decision === "apply" ? apply(r.action) : Promise.resolve() };
     },
 
     /** Approves or denies a pending action. The approved call runs inside the re-queued run, before its next model step. */
     decide(actionId: string, decision: "approve" | "deny"): Settled {
+      const a = store.action(actionId);
+      if (a?.waits === "stage") return { ok: false, action: a };
       const r = settle(store, actionId, decision === "approve" ? "approved" : "denied");
       if (r.ok && r.requeue) runner.start(r.requeue);
       return r;

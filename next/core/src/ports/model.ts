@@ -1,5 +1,5 @@
 // The model port: everything core knows about a model server.
-import type { ToolCall, ToolDef, Usage } from "@cortex/shared";
+import type { ProviderKind, ProviderOptions, ToolCall, ToolDef, Usage } from "@cortex/shared";
 
 export type ChatMessage =
   | { role: "system"; text: string }
@@ -16,7 +16,16 @@ export type StreamRequest = { model: string; messages: ChatMessage[]; tools: Too
 
 export type ModelInfo = { id: string; contextLength?: number };
 
+/** One JSON value that matches `schema` (a JSON Schema object). */
+export type ObjectRequest = { model: string; system?: string; prompt: string; schema: Record<string, unknown>; signal: AbortSignal };
+
 export interface ModelProvider {
-  list(): Promise<ModelInfo[]>;
+  list(signal?: AbortSignal): Promise<ModelInfo[]>;
   stream(r: StreamRequest): AsyncIterable<ModelChunk>;
+  object(r: ObjectRequest): Promise<unknown>;
 }
+
+/** A provider row with its key opened, as an adapter needs it. */
+export type ProviderConfig = { id: string; kind: ProviderKind; url: string; apiKey?: string; options: ProviderOptions };
+
+export type ModelFactory = (p: ProviderConfig) => ModelProvider;

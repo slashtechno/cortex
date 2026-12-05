@@ -7,6 +7,7 @@ import type { ApiDeps } from "./deps.ts";
 import { body } from "./body.ts";
 
 const Name = z.object({ name: z.string().max(200) });
+const Patch = z.object({ name: z.string().max(200).optional(), mode: z.enum(["strict", "auto"]).optional() });
 
 export function projectRoutes(o: ApiDeps) {
   const app = new Hono();
@@ -30,10 +31,15 @@ export function projectRoutes(o: ApiDeps) {
   });
 
   app.patch("/projects/:id", async (c) => {
-    const b = await body(c, Name);
+    const b = await body(c, Patch);
     if (b instanceof Response) return b;
     try {
-      return c.json(o.projects.rename(c.req.param("id"), b.name));
+      const id = c.req.param("id");
+      if (b.mode) {
+        if (!o.store.project(id)) return c.json({ error: "No such project" }, 404);
+        o.store.setProjectMode(id, b.mode);
+      }
+      return c.json(b.name !== undefined ? o.projects.rename(id, b.name) : o.store.project(id));
     } catch (e) {
       const f = fail(e);
       return c.json({ error: f.error }, f.status);

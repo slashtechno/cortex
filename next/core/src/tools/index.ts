@@ -5,9 +5,10 @@ import { write } from "./write.ts";
 import { edit } from "./edit.ts";
 import { job } from "./job.ts";
 import { agent } from "./agent.ts";
+import { webFetch, webSearch } from "./web.ts";
 import type { ToolSpec } from "./spec.ts";
 
 export type { ToolSpec, ToolContext, ToolResult, GateInfo } from "./spec.ts";
-export { toToolDef } from "./spec.ts";
+export { toToolDef, defineTool } from "./spec.ts";
 
-export const builtinTools = (): Map<string, ToolSpec> => new Map([bash, read, write, edit, job, agent].map((t) => [t.name, t]));
+export const builtinTools = (): Map<string, ToolSpec> => new Map([bash, read, write, edit, job, agent, webSearch, webFetch].map((t) => [t.name, t]));

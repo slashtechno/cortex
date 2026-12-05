@@ -1,6 +1,7 @@
 // Renders a task's log into model messages: the latest context.set is the prefix, and later events append to it.
-import type { TaskEvent } from "@cortex/shared";
+import type { TaskEvent, ToolCall } from "@cortex/shared";
 import type { ChatMessage } from "../ports/model.ts";
+import { staged } from "../gate/index.ts";
 
 export const SYSTEM_TEXT = [
   "Cortex is a tool that works for one person: it answers, researches and carries out tasks they ask for.",
@@ -17,14 +18,14 @@ export function toMessages(events: TaskEvent[]): ChatMessage[] {
     out.push({ role: "user", text: `Summary of the earlier conversation:\n${compacted.data.summary}` });
     from = compacted.data.keepFrom ?? compacted.seq + 1;
   }
-  const toolOf = new Map<string, string>();
+  const callOf = new Map<string, ToolCall>();
   // Input that lands while a step's calls are still open (a notice to a parked run) waits until their results are in,
   // since chat templates expect results right after the calls.
   const open = new Set<string>();
   let held: ChatMessage[] = [];
   const input = (m: ChatMessage) => (open.size ? held.push(m) : out.push(m));
   for (const e of events) {
-    if (e.type === "message.assistant") for (const c of e.data.toolCalls) toolOf.set(c.callId, c.tool);
+    if (e.type === "message.assistant") for (const c of e.data.toolCalls) callOf.set(c.callId, c);
     if (e.seq < from) continue;
     if (e.type === "message.user") input({ role: "user", text: e.data.text });
     else if (e.type === "notice") input({ role: "user", text: `[${e.data.source}] ${e.data.text}` });
@@ -34,10 +35,18 @@ export function toMessages(events: TaskEvent[]): ChatMessage[] {
       open.clear();
       for (const c of e.data.toolCalls) open.add(c.callId);
       out.push({ role: "assistant", text: e.data.text, toolCalls: e.data.toolCalls });
-    } else if (e.type === "tool.finished") {
-      out.push({ role: "tool", callId: e.data.callId, tool: toolOf.get(e.data.callId) ?? "tool", text: e.data.output });
+    } else if (e.type === "tool.finished" || (e.type === "tool.gated" && e.data.verdict === "stage")) {
+      const call = callOf.get(e.data.callId);
+      const text = e.type === "tool.finished" ? e.data.output : staged(call ?? { tool: "tool", args: {} }, e.data.reason);
+      out.push({ role: "tool", callId: e.data.callId, tool: call?.tool ?? "tool", text });
       open.delete(e.data.callId);
       if (!open.size) out.push(...held.splice(0));
+    } else if (e.type === "action.settled" && e.data.staged && e.data.decision !== "approved") {
+      const call = callOf.get(e.data.callId);
+      input({ role: "user", text: `[system] The staged ${call?.tool ?? "call"} ${e.data.decision === "denied" ? "was discarded by the user" : "expired"} and did not run.` });
+    } else if (e.type === "action.applied") {
+      const call = callOf.get(e.data.callId);
+      input({ role: "user", text: `[system] The user applied the staged ${call?.tool ?? "call"}; it ${e.data.ok ? "ran" : "failed"}. Result:\n${e.data.output}` });
     }
   }
   out.push(...held);

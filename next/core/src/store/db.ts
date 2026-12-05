@@ -55,4 +55,4 @@ export function openDb(path: string): Database {
   return db;
 }
 
-export const newId = (prefix: "p" | "t" | "r" | "a" | "x" | "d") => `${prefix}_${Bun.randomUUIDv7()}`;
+export const newId = (prefix: "p" | "t" | "r" | "a" | "x" | "d" | "s" | "u" | "m" | "c") => `${prefix}_${Bun.randomUUIDv7()}`;

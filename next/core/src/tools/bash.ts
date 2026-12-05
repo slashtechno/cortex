@@ -1,6 +1,7 @@
 // Runs a shell command in the task's folder. Long output keeps its end; a command still running after 120 s, or one asked to run in the background, becomes a job.
 import { z } from "zod";
 import { defineTool } from "./spec.ts";
+import { SecretRefused } from "../vault/index.ts";
 
 const KEEP_BYTES = 30_000;
 
@@ -8,24 +9,37 @@ export const bash = defineTool({
   name: "bash",
   description:
     "Run a bash command in the task's folder and return its combined output. Output past 30 KB keeps only its end, and the full text is saved to a file named in the result. " +
-    "A command still running after 120 seconds keeps running as a background job, and the result names it. Set background to true for servers and long work; use the job tool to read, wait for or stop a job. The network is open.",
+    "A command still running after 120 seconds keeps running as a background job, and the result names it. Set background to true for servers and long work; use the job tool to read, wait for or stop a job. The network is open. " +
+    "To use a secret the user stored (an API token), name it in secrets and read it as an environment variable; never ask for its value.",
   schema: z.object({
     command: z.string().min(1).describe("The command to run"),
     background: z.boolean().optional().describe("Start it as a background job and return at once"),
     timeout: z.number().positive().max(86_400).optional().describe("Seconds before the command is stopped (default: no limit)"),
+    secrets: z.array(z.string().min(1).max(64)).max(20).optional().describe("Names of secrets to pass as environment variables, only for this command"),
   }),
-  gate: (a) => ({ kind: "shell", summary: a.command }),
+  gate: (a) => ({ kind: "shell", command: a.command, secrets: a.secrets ?? [] }),
   async run(a, ctx) {
+    let env: Record<string, string> | undefined;
+    if (a.secrets?.length) {
+      try {
+        const s = ctx.secrets.forShell(a.secrets);
+        env = s.env;
+        ctx.secrets.recordUse(s.ids, { taskId: ctx.task.id, tool: "bash", callId: ctx.callId });
+      } catch (e) {
+        if (e instanceof SecretRefused) return { ok: false, output: `NOT RUN: the command did not run. ${e.message}` };
+        throw e;
+      }
+    }
     const id = ctx.jobs.newId();
     if (a.background) {
-      const { job, warning } = await ctx.jobs.start(ctx.task, { id, command: a.command, cwd: ctx.cwd, ...(a.timeout ? { timeoutSec: a.timeout } : {}) });
+      const { job, warning } = await ctx.jobs.start(ctx.task, { id, command: a.command, cwd: ctx.cwd, ...(env ? { env } : {}), ...(a.timeout ? { timeoutSec: a.timeout } : {}) });
       const lines = [`Started background job ${job.id}. Its end arrives as a notice; use job to read its output, wait for it or stop it.`, warning].filter(Boolean);
       return { ok: true, output: lines.join("\n"), job: ctx.jobs.status(job) };
     }
     const spillPath = `.cortex/out/${id}.log`;
     const startedAt = Date.now();
     const r = await ctx.box.exec(
-      { id, command: a.command, cwd: ctx.cwd, owner: ctx.owner, keepBytes: KEEP_BYTES, spillPath, promoteAfterMs: ctx.jobs.promoteAfterMs, scan: ".", ...(a.timeout ? { timeoutSec: a.timeout } : {}) },
+      { id, command: a.command, cwd: ctx.cwd, owner: ctx.owner, ...(env ? { env } : {}), keepBytes: KEEP_BYTES, spillPath, promoteAfterMs: ctx.jobs.promoteAfterMs, scan: ".", ...(a.timeout ? { timeoutSec: a.timeout } : {}) },
       { signal: ctx.signal, onOutput: ctx.onOutput },
     );
     const files = r.filesChanged?.length ? { filesChanged: r.filesChanged } : {};

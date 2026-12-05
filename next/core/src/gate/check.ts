@@ -1,14 +1,72 @@
-// The verdict for one call. Strict: anything that runs a command or writes asks; everything else runs.
-import type { GateBy, Verdict } from "@cortex/shared";
+// The verdict for one call. Strict asks before every command, file change and connection write.
+// Auto goes through user rules, the read-only command list, the connection rule and the reviewer; any failure asks.
+import type { GateBy, Rule, Verdict } from "@cortex/shared";
 import type { Mode } from "../store/index.ts";
+import type { Reviewer } from "../ports/reviewer.ts";
+import { readOnlyCommand } from "./parse.ts";
+import { allowingRule, describeRule, restrictingRule } from "./rules.ts";
 
-export type GateInput = { kind: "shell" | "write"; summary: string } | null;
+export type GateInput =
+  | { kind: "shell"; command: string; secrets: string[] }
+  | { kind: "write"; summary: string }
+  /** A connection tool with its annotations and the user's per-tool policy, read when the call is gated. */
+  | { kind: "connection"; service: string; tool: string; readOnly: boolean; destructive: boolean; openWorld: boolean; policy: "allow" | "ask" | "deny" | null; args: Record<string, unknown> }
+  | null;
+
 export type GateVerdict = { verdict: Verdict; by: GateBy; reason: string };
 
-// Auto mode arrives with the reviewer; until then it decides exactly like Strict.
-export function check(input: GateInput, ctx: { mode: Mode; attended: boolean }): GateVerdict {
-  if (!input) return { verdict: "run", by: "mode", reason: "Reads run without asking." };
-  const what = input.kind === "shell" ? "command" : "file change";
-  if (!ctx.attended) return { verdict: "deny", by: "mode", reason: `nobody is watching this run, and Strict asks before every ${what}` };
-  return { verdict: "ask", by: "mode", reason: `Strict asks before every ${what}.` };
+export type GateContext = { tool: string; mode: Mode; attended: boolean; rules: Rule[]; reviewer: () => Reviewer | null; signal: AbortSignal; reviewMs?: number };
+
+const REVIEW_MS = 20_000;
+const v = (verdict: Verdict, by: GateBy, reason: string): GateVerdict => ({ verdict, by, reason });
+
+/** Unattended runs stage what would ask, so nothing waits on a person who is not there. */
+export async function check(input: GateInput, ctx: GateContext): Promise<GateVerdict> {
+  const out = await decide(input, ctx);
+  return out.verdict === "ask" && !ctx.attended ? { ...out, verdict: "stage" } : out;
+}
+
+async function decide(input: GateInput, ctx: GateContext): Promise<GateVerdict> {
+  if (!input) return v("run", "mode", "Reads run without asking.");
+  const command = input.kind === "shell" ? input.command : null;
+
+  // Denials only tighten, so they hold in both modes.
+  const restricting = restrictingRule(ctx.rules, ctx.tool, command);
+  if (restricting?.verdict === "deny") return v("deny", "rule", `Denied by the rule ${describeRule(restricting)}.`);
+  if (input.kind === "connection" && input.policy === "deny") return v("deny", "rule", `Denied by this tool's setting in Settings, Connections.`);
+
+  if (ctx.mode === "strict") {
+    if (input.kind === "connection" && input.readOnly) return v("run", "mode", "Reads through a connection run without asking.");
+    const what = input.kind === "shell" ? "command" : input.kind === "write" ? "file change" : "change through a connection";
+    return v("ask", "mode", `Strict asks before every ${what}.`);
+  }
+
+  if (restricting) return v("ask", "rule", `Asked by the rule ${describeRule(restricting)}.`);
+  if (input.kind === "connection" && input.policy === "ask") return v("ask", "rule", "Asked by this tool's setting in Settings, Connections.");
+  const allowing = allowingRule(ctx.rules, ctx.tool, command);
+  if (allowing) return v("run", "rule", `Allowed by the rule ${describeRule(allowing)}.`);
+  if (input.kind === "connection" && input.policy === "allow") return v("run", "rule", "Allowed by this tool's setting in Settings, Connections.");
+
+  if (input.kind === "write") return v("run", "mode", "Auto runs file changes in the task's folder.");
+  if (input.kind === "shell" && !input.secrets.length && readOnlyCommand(input.command)) return v("run", "parser", "A read-only command.");
+  if (input.kind === "connection") {
+    if (input.readOnly) return v("run", "connection", "The tool declares that it only reads.");
+    // MCP's defaults: a tool that is not read-only may destroy data and reach outside its service unless it says otherwise.
+    if (input.destructive || input.openWorld) return v("ask", "connection", "Connection tools that send, publish or delete always ask.");
+  }
+
+  const reviewer = ctx.reviewer();
+  if (!reviewer) return v("ask", "reviewer", "No reviewer is chosen in Settings, Models, so Auto asks.");
+  const call =
+    input.kind === "shell"
+      ? { tool: ctx.tool, kind: "shell" as const, summary: input.command, args: {}, secrets: input.secrets }
+      : { tool: ctx.tool, kind: "connection" as const, summary: `${input.service}: ${input.tool}`, args: input.args, secrets: [] };
+  try {
+    const r = await reviewer.review(call, AbortSignal.any([ctx.signal, AbortSignal.timeout(ctx.reviewMs ?? REVIEW_MS)]));
+    return r.caution ? v("ask", "reviewer", r.reason) : v("run", "reviewer", r.reason);
+  } catch (e) {
+    if (ctx.signal.aborted) throw e;
+    const timedOut = e instanceof Error && e.name === "TimeoutError";
+    return v("ask", "reviewer", timedOut ? "The reviewer did not answer in time, so Auto asks." : `The reviewer failed (${e instanceof Error ? e.message : e}), so Auto asks.`);
+  }
 }

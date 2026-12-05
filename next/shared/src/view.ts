@@ -1,7 +1,8 @@
 // One reducer from events to the task view, used by the server snapshot, the live stream and the web.
 import type { ChildStatus, Decision, Delta, GateBy, JobStatus, NoticeSource, RunTrigger, TaskEvent, Usage, Verdict } from "./events.ts";
 
-export type ToolState = "queued" | "waiting" | "running" | "ok" | "error";
+/** `staged`: recorded for the user to apply; the run went on without it. */
+export type ToolState = "queued" | "waiting" | "staged" | "running" | "ok" | "error";
 
 export type ToolItem = {
   kind: "tool";
@@ -28,7 +29,7 @@ export type TaskItem =
   | { kind: "user"; seq: number; text: string }
   | { kind: "assistant"; seq: number; text: string; thinking?: string }
   | ToolItem
-  | { kind: "notice"; seq: number; source: NoticeSource; text: string; ref?: string }
+  | { kind: "notice"; seq: number; source: NoticeSource; text: string; ref?: string; nudge?: boolean }
   | { kind: "compact"; seq: number; summary: string }
   | { kind: "error"; seq: number; text: string };
 
@@ -70,7 +71,7 @@ export function reduce(view: TaskView, e: TaskEvent): TaskView {
       push({ kind: "user", seq: e.seq, text: e.data.text });
       break;
     case "notice":
-      push({ kind: "notice", seq: e.seq, source: e.data.source, text: e.data.text, ...(e.data.ref ? { ref: e.data.ref } : {}) });
+      push({ kind: "notice", seq: e.seq, source: e.data.source, text: e.data.text, ...(e.data.ref ? { ref: e.data.ref } : {}), ...(e.data.nudge ? { nudge: true } : {}) });
       if (e.data.job) jobEnd(e.data.job);
       if (e.data.child) childEnd(e.data.child);
       break;
@@ -86,14 +87,26 @@ export function reduce(view: TaskView, e: TaskEvent): TaskView {
       break;
     case "tool.gated": {
       const { verdict, by, reason, actionId } = e.data;
-      tool(e.data.callId, () => ({ gate: { verdict, by, reason }, ...(verdict === "ask" ? { state: "waiting" as const, actionId } : {}) }));
+      tool(e.data.callId, () => ({
+        gate: { verdict, by, reason },
+        ...(verdict === "ask" ? { state: "waiting" as const, actionId } : verdict === "stage" ? { state: "staged" as const, actionId, finishedAt: e.at } : {}),
+      }));
       if (verdict === "ask") v.status = "waiting";
       break;
     }
     case "action.settled":
-      tool(e.data.callId, (t) => ({ decision: e.data.decision, state: e.data.decision === "approved" && t.state === "waiting" ? "queued" : t.state }));
+      tool(e.data.callId, (t) => ({
+        decision: e.data.decision,
+        state: e.data.decision !== "approved" ? t.state : t.state === "waiting" ? "queued" : t.state === "staged" ? "running" : t.state,
+        ...(e.data.staged && e.data.decision === "approved" ? { startedAt: e.at, finishedAt: undefined } : {}),
+      }));
       v.status = settledStatus(v);
       break;
+    case "action.applied": {
+      const { ok, output, maybeRan, filesChanged } = e.data;
+      tool(e.data.callId, () => ({ state: ok ? "ok" : "error", output, maybeRan, filesChanged, finishedAt: e.at }));
+      break;
+    }
     case "tool.started":
       tool(e.data.callId, () => ({ state: "running", startedAt: e.at, finishedAt: undefined }));
       break;

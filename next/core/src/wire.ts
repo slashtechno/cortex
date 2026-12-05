@@ -1,37 +1,77 @@
-// Builds core's modules around a store, a model and a box, and the ticks that keep rows and the box in step. Used by main and tests.
+// Builds core's modules around a store, the box and the other ports, and the ticks that keep rows and the box in step. Used by main and tests.
 import type { Delta } from "@cortex/shared";
-import type { Store } from "./store/index.ts";
-import type { ModelProvider } from "./ports/model.ts";
+import type { Store, Task } from "./store/index.ts";
+import type { ModelFactory } from "./ports/model.ts";
+import type { ReviewerFactory } from "./ports/reviewer.ts";
+import type { Connections as ConnectionsPort } from "./ports/connections.ts";
+import type { Web } from "./ports/web.ts";
 import type { Box } from "./ports/box.ts";
+import type { UrlGuard } from "./net/ssrf.ts";
 import { createSettings } from "./settings/index.ts";
 import { createTasks } from "./tasks/index.ts";
 import { createJobs } from "./jobs/index.ts";
 import { createRunner, type Runner } from "./runner/index.ts";
 import { createLifecycle } from "./lifecycle/index.ts";
 import { createProjects } from "./projects/index.ts";
-import { builtinTools } from "./tools/index.ts";
+import { builtinTools, type ToolSpec } from "./tools/index.ts";
+import { createSecrets, openVault } from "./vault/index.ts";
+import { createModels } from "./models/index.ts";
+import { createConnections } from "./connections/index.ts";
 
 export type Core = ReturnType<typeof wireCore>;
 
-export function wireCore(o: { store: Store; model: ModelProvider; box: Box; bootId: string; onDelta: (taskId: string, d: Delta | null) => void; promoteAfterMs?: number; now?: () => number }) {
+export type WireOptions = {
+  store: Store;
+  box: Box;
+  makeModel: ModelFactory;
+  makeReviewer: ReviewerFactory;
+  connections: ConnectionsPort;
+  web: Web;
+  /** Checks connection and fetch addresses; tests allow their loopback servers. */
+  guard: UrlGuard;
+  vaultPassword: string;
+  /** PBKDF2 rounds for a new vault; tests use few. */
+  vaultIterations?: number;
+  /** Local Ollama addresses the first-run setup offers when one answers. */
+  ollamaCandidates?: string[];
+  bootId: string;
+  onDelta: (taskId: string, d: Delta | null) => void;
+  promoteAfterMs?: number;
+  now?: () => number;
+};
+
+export function wireCore(o: WireOptions) {
   const { store, box } = o;
+  const now = o.now ?? Date.now;
   const settings = createSettings(store);
+  const vault = openVault(store, o.vaultPassword, o.vaultIterations);
+  const secrets = createSecrets({ store, vault });
+  const models = createModels({ store, vault, make: o.makeModel, makeReviewer: o.makeReviewer, ollamaCandidates: o.ollamaCandidates ?? [] });
+  const connections = createConnections({ store, vault, port: o.connections, guard: o.guard });
+  const builtins = builtinTools();
+  const toolsFor = (task: Task): Map<string, ToolSpec> => new Map([...builtins, ...connections.toolsFor(task.projectId).map((t) => [t.name, t] as const)]);
+
   let runner: Runner | undefined;
   const tasks = createTasks({ store, onQueued: (run) => runner?.start(run), noticeRunLimit: () => settings.get().jobRunsInARow });
-  const jobs = createJobs({ store, box, tasks, limits: () => settings.get(), ...(o.now ? { now: o.now } : {}), ...(o.promoteAfterMs ? { promoteAfterMs: o.promoteAfterMs } : {}) });
+  const jobs = createJobs({ store, box, tasks, limits: () => settings.get(), now, ...(o.promoteAfterMs ? { promoteAfterMs: o.promoteAfterMs } : {}) });
   runner = createRunner({
     store,
-    model: o.model,
+    model: (t) => models.forTask(t),
+    background: (t) => models.forBackground(t),
     box,
-    tools: builtinTools(),
+    toolsFor,
     bootId: o.bootId,
     onDelta: o.onDelta,
     jobs,
+    secrets,
+    web: o.web,
+    reviewer: () => models.reviewer(),
+    now,
     spawnChild: (parent, c) => tasks.spawnChild(parent, c),
     afterRun: (taskId) => tasks.reportChildren(taskId),
   });
   const r = runner;
-  const lifecycle = createLifecycle({ store, box, trashDays: () => settings.get().trashDays, halt: (ids) => r.halt(ids), expire: (id) => void r.expire(id), ...(o.now ? { now: o.now } : {}) });
+  const lifecycle = createLifecycle({ store, box, trashDays: () => settings.get().trashDays, halt: (ids) => r.halt(ids), expire: (id) => void r.expire(id), now });
   const projects = createProjects({ store, box, lifecycle });
 
   const guard = (fn: () => Promise<unknown>) => {
@@ -57,11 +97,20 @@ export function wireCore(o: { store: Store; model: ModelProvider; box: Box; boot
 
   return {
     settings,
+    vault,
+    secrets,
+    models,
+    connections,
     tasks,
     jobs,
     runner: r,
     lifecycle,
     projects,
+    /** Web search's optional key, opened from the home row. */
+    searchKey: (): string | null => {
+      const k = store.home().searchKey;
+      return k ? vault.open(k) : null;
+    },
     /** Takes over unfinished runs, then reports what ended while core was down and converges the box. */
     async boot() {
       r.resume();

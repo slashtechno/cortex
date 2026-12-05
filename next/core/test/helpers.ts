@@ -2,6 +2,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { ensurePassword } from "../src/auth/index.ts";
 import { replay, type TaskView } from "@cortex/shared";
 import { createStore, type Store } from "../src/store/index.ts";
 import { createApi } from "../src/http/index.ts";
@@ -9,23 +10,78 @@ import { wireCore } from "../src/wire.ts";
 import type { Box } from "../src/ports/box.ts";
 import { fakeModel, type FakeReply } from "../src/adapters/fake/model.ts";
 import { fakeBox, type FakeBox, type FakeExec } from "../src/adapters/fake/box.ts";
+import { fakeReviewer, fakeWeb } from "../src/adapters/fake/web.ts";
+import type { Connections } from "../src/ports/connections.ts";
+import type { Web } from "../src/ports/web.ts";
+
+const noConnections: Connections = {
+  listTools: async () => [],
+  call: async () => ({ ok: false, output: "no connections in this test" }),
+  authorize: async () => null,
+  finishAuthorize: async () => {},
+};
 
 export const tempDir = () => mkdtempSync(join(tmpdir(), "cortex-next-"));
 export const cleanup = (dir: string) => rmSync(dir, { recursive: true, force: true });
 
-/** `box` reuses a fake box across a restart (it outlives core), or plugs in a real one. */
-export function rig<B extends Box = FakeBox>(replies: FakeReply[] | Parameters<typeof fakeModel>[0], o: { dir?: string; exec?: FakeExec; box?: B; promoteAfterMs?: number; sleep?: (ms: number) => Promise<void> } = {}) {
+type RigOptions<B> = {
+  dir?: string;
+  exec?: FakeExec;
+  box?: B;
+  promoteAfterMs?: number;
+  sleep?: (ms: number) => Promise<void>;
+  reviewer?: ReturnType<typeof fakeReviewer>;
+  connections?: Connections;
+  web?: Web;
+  now?: () => number;
+  /** No provider or model choices, as on a first run. */
+  bare?: boolean;
+  ollamaCandidates?: string[];
+};
+
+/** `box` reuses a fake box across a restart (it outlives core), or plugs in a real one. Every task runs on one fake provider, the default. */
+export function rig<B extends Box = FakeBox>(replies: FakeReply[] | Parameters<typeof fakeModel>[0], o: RigOptions<B> = {}) {
   const dir = o.dir ?? tempDir();
   const store = createStore(join(dir, "cortex.db"));
   const model = fakeModel(replies);
   const box = (o.box ?? fakeBox(o.exec)) as B;
-  const core = wireCore({ store, model, box, bootId: Bun.randomUUIDv7(), onDelta: () => {}, ...(o.promoteAfterMs ? { promoteAfterMs: o.promoteAfterMs } : {}) });
-  const api = createApi({ hosts: new Set(["localhost"]), store, ...core, model, box, deltas: new Map(), onDelta: new Set(), passwordFile: join(dir, "initial-password"), sleep: o.sleep ?? (async () => {}) });
+  const reviewer = o.reviewer ?? fakeReviewer();
+  const web = o.web ?? fakeWeb();
+  const core = wireCore({
+    store,
+    box,
+    makeModel: () => model,
+    makeReviewer: () => reviewer,
+    connections: o.connections ?? noConnections,
+    web,
+    guard: async (u) => new URL(u),
+    vaultPassword: "test vault password",
+    vaultIterations: 1000,
+    bootId: Bun.randomUUIDv7(),
+    onDelta: () => {},
+    ...(o.now ? { now: o.now } : {}),
+    ...(o.ollamaCandidates ? { ollamaCandidates: o.ollamaCandidates } : {}),
+    ...(o.promoteAfterMs ? { promoteAfterMs: o.promoteAfterMs } : {}),
+  });
+  if (!o.bare && !store.providers().length) {
+    const p = core.models.add({ kind: "ollama", name: "Fake", url: "http://fake.test" });
+    core.models.setChoice("default", { providerId: p.id, model: "fake" });
+    core.models.setChoice("reviewer", { providerId: p.id, model: "fake-reviewer" });
+  }
+  const api = createApi({ hosts: new Set(["localhost"]), store, ...core, box, deltas: new Map(), onDelta: new Set(), passwordFile: join(dir, "initial-password"), sleep: o.sleep ?? (async () => {}) });
   const send = (taskId: string, text: string) => core.tasks.submit(taskId, { text, requestId: crypto.randomUUID() });
-  return { dir, store, model, box, ...core, api, send, close: () => (store.close(), o.dir ? undefined : cleanup(dir)) };
+  return { dir, store, model, box, web, reviewer, ...core, api, send, close: () => (store.close(), o.dir ? undefined : cleanup(dir)) };
 }
 
 export const view = (store: Store, taskId: string) => replay(store.events(taskId));
+
+/** Signs in to a rig's API; `call` sends JSON with the session cookie. */
+export async function signIn(r: { store: Store; dir: string; api: { request: (url: string, init?: RequestInit) => Response | Promise<Response> } }) {
+  await ensurePassword(r.store, join(r.dir, "pw"), "pw");
+  const res = await r.api.request("http://localhost/api/auth/login", { method: "POST", headers: { host: "localhost", "content-type": "application/json" }, body: JSON.stringify({ password: "pw" }) });
+  const H = { host: "localhost", "content-type": "application/json", cookie: res.headers.get("set-cookie")!.split(";")[0]! };
+  return (method: string, path: string, body?: object) => r.api.request(`http://localhost/api${path}`, { method, headers: H, ...(body ? { body: JSON.stringify(body) } : {}) });
+}
 
 export async function until(store: Store, taskId: string, ok: (v: TaskView) => boolean, what = "the expected state"): Promise<TaskView> {
   for (let i = 0; i < 400; i++) {

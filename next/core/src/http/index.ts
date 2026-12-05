@@ -10,6 +10,11 @@ import { projectRoutes } from "./projects.ts";
 import { jobRoutes } from "./jobs.ts";
 import { fileRoutes } from "./files.ts";
 import { settingsRoutes } from "./settings.ts";
+import { modelRoutes } from "./models.ts";
+import { secretRoutes } from "./secrets.ts";
+import { ruleRoutes } from "./rules.ts";
+import { connectionRoutes } from "./connections.ts";
+import { stagedRoutes } from "./staged.ts";
 
 export type { ApiDeps } from "./deps.ts";
 export { PUBLIC_ROUTES } from "./auth.ts";
@@ -44,5 +49,10 @@ export function createApi(o: ApiDeps) {
   app.route("/", jobRoutes(o));
   app.route("/", fileRoutes(o));
   app.route("/", settingsRoutes(o));
+  app.route("/", modelRoutes(o));
+  app.route("/", secretRoutes(o));
+  app.route("/", ruleRoutes(o));
+  app.route("/", connectionRoutes(o));
+  app.route("/", stagedRoutes(o));
   return app;
 }

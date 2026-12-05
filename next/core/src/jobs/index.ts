@@ -102,10 +102,10 @@ export function createJobs(o: { store: Store; box: Box; tasks: Tasks; limits: ()
     newId: newJobId,
 
     /** Starts a background job: the row first, then the process. */
-    async start(task: Task, req: { id: string; command: string; cwd: string; timeoutSec?: number }): Promise<{ job: Job; warning?: string }> {
+    async start(task: Task, req: { id: string; command: string; cwd: string; env?: Record<string, string>; timeoutSec?: number }): Promise<{ job: Job; warning?: string }> {
       const job = store.createJob({ id: req.id, projectId: task.projectId, taskId: task.id, command: req.command, logPath: logPathOf(req.id) });
       try {
-        await box.startJob({ id: req.id, command: req.command, cwd: req.cwd, owner: { projectId: task.projectId, taskId: task.id }, ...(req.timeoutSec ? { timeoutSec: req.timeoutSec } : {}) });
+        await box.startJob({ id: req.id, command: req.command, cwd: req.cwd, owner: { projectId: task.projectId, taskId: task.id }, ...(req.env ? { env: req.env } : {}), ...(req.timeoutSec ? { timeoutSec: req.timeoutSec } : {}) });
       } catch (e) {
         store.tx(() => {
           store.endJob(req.id, { state: "failed", exitCode: null, expiresAt: now() + KEEP_MS });

@@ -11,6 +11,8 @@ export type FakeBox = Box & {
   files: Map<string, string>;
   dirs: Set<string>;
   execs: ExecRequest[];
+  /** Every background job start, env included. */
+  starts: JobStart[];
   reads: string[];
   boxJobs: Map<string, FakeJob>;
   /** Processes not started as jobs, such as a command's stray child. */
@@ -26,6 +28,7 @@ export function fakeBox(handler: FakeExec = (r) => ({ output: `ran: ${r.command}
   const files = new Map<string, string>();
   const dirs = new Set<string>();
   const execs: ExecRequest[] = [];
+  const starts: JobStart[] = [];
   const reads: string[] = [];
   const boxJobs = new Map<string, FakeJob>();
   const trashed: BoxTrashEntry[] = [];
@@ -145,6 +148,7 @@ export function fakeBox(handler: FakeExec = (r) => ({ output: `ran: ${r.command}
     files,
     dirs,
     execs,
+    starts,
     reads,
     boxJobs,
     strays: [],
@@ -179,6 +183,7 @@ export function fakeBox(handler: FakeExec = (r) => ({ output: `ran: ${r.command}
       return new Response(need(path));
     },
     async startJob(req: JobStart) {
+      starts.push(req);
       if (boxJobs.has(req.id)) throw new BoxError("exists", `Job ${req.id} already exists`);
       boxJobs.set(req.id, { id: req.id, owner: { ...req.owner, jobId: req.id }, command: req.command, startedAt: Date.now(), running: true, exitCode: null, log: "" });
     },

@@ -14,7 +14,8 @@ export function openCalls(events: TaskEvent[]): OpenCall[] {
   const last = events[i];
   if (last?.type !== "message.assistant" || !last.data.toolCalls.length) return [];
   const after = events.slice(i + 1);
-  const finished = new Set(after.flatMap((e) => (e.type === "tool.finished" ? [e.data.callId] : [])));
+  // A staged call is closed by its verdict: the model already read that it waits for the user.
+  const finished = new Set(after.flatMap((e) => (e.type === "tool.finished" || (e.type === "tool.gated" && e.data.verdict === "stage") ? [e.data.callId] : [])));
   return last.data.toolCalls
     .filter((c) => !finished.has(c.callId))
     .map((call) => {
