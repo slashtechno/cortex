@@ -14,7 +14,8 @@ export function healthRoutes(o: ApiDeps) {
         return false;
       }
     })();
-    const box = await o.box.health().then(() => true, () => false);
+    // An authenticated call, so a token mismatch shows as not ready.
+    const box = await o.box.listeners().then(() => true, () => false);
     return c.json({ ok: db && box, database: db, box }, db && box ? 200 : 503);
   });
   return app;

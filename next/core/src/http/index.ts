@@ -8,6 +8,7 @@ import { streamRoutes } from "./stream.ts";
 
 export type { ApiDeps } from "./deps.ts";
 export { PUBLIC_ROUTES } from "./auth.ts";
+export { adminRoutes } from "./admin.ts";
 
 export function createApi(o: ApiDeps) {
   const app = new Hono().basePath("/api");

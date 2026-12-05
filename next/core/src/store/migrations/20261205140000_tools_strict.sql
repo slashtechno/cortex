@@ -2,8 +2,8 @@
 
 -- Settings and internal secrets live on the one home row.
 ALTER TABLE home ADD COLUMN password_hash TEXT;
--- Shown on the login page until the first successful login, then cleared.
-ALTER TABLE home ADD COLUMN generated_password TEXT;
+-- Null until the first successful sign-in; the login page says where to find the password until then.
+ALTER TABLE home ADD COLUMN first_login_at INTEGER;
 ALTER TABLE home ADD COLUMN box_token TEXT;
 ALTER TABLE home ADD COLUMN session_days INTEGER NOT NULL DEFAULT 30;
 
@@ -55,5 +55,5 @@ ALTER TABLE tasks DROP COLUMN epoch;
 ALTER TABLE tasks DROP COLUMN mode;
 ALTER TABLE home DROP COLUMN session_days;
 ALTER TABLE home DROP COLUMN box_token;
-ALTER TABLE home DROP COLUMN generated_password;
+ALTER TABLE home DROP COLUMN first_login_at;
 ALTER TABLE home DROP COLUMN password_hash;

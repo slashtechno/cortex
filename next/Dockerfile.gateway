@@ -1,0 +1,21 @@
+# syntax=docker/dockerfile:1
+# gateway: Caddy serving the built web app and proxying /api to core, so the browser sees one origin.
+FROM oven/bun:1.4.3 AS build
+WORKDIR /app
+COPY package.json bun.lock bunfig.toml tsconfig.base.json ./
+COPY shared/package.json shared/
+COPY core/package.json core/
+COPY box/package.json box/
+COPY web/package.json web/
+RUN --mount=type=cache,target=/root/.bun/install/cache \
+    bun install --frozen-lockfile --filter ./web
+COPY shared/src shared/src
+COPY web web
+RUN cd web && bun run build
+
+FROM caddy:2.11.7-alpine
+COPY --from=build /app/web/dist /srv
+COPY web/Caddyfile /etc/caddy/Caddyfile
+EXPOSE 8080
+HEALTHCHECK --interval=5s --timeout=3s --start-period=5s --retries=12 \
+  CMD wget -qO- http://127.0.0.1:8080/api/health/live >/dev/null || exit 1

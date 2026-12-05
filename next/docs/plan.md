@@ -263,9 +263,9 @@ Not used: vaul and sonner (Base UI Drawer and Toast replace them; vaul is unmain
 **Install.**
 - Images published to GHCR, multi-arch (amd64 and arm64 on native runners), tagged `X.Y.Z`, `X.Y`, `X`, `latest`.
 - One `compose.yml` per release, images pinned to the exact version and third-party images by digest. `ollama` and `tailscale` are compose profiles. Build config lives in `compose.dev.yml`.
-- No `.env` needed: first boot generates the password and internal tokens; `.env` holds overrides only.
+- No `.env` needed: first boot generates the password and internal tokens (the box token is written to a volume only core and box share); `.env` holds overrides only.
 - The gateway binds `127.0.0.1` by default; `CORTEX_BIND=0.0.0.0` opts into the LAN. A containerized front (Traefik, cloudflared) joins the compose network instead.
-- The login page shows the generated password until first login; `cortex password reset` prints a new one.
+- First boot generates the password and stores only its hash. The plaintext is written once to `<data>/initial-password` (mode 0600), one log line says where, and the file is deleted after the first sign-in. It never travels over HTTP. `docker compose exec core cortex password show` prints it while the file exists; `cortex password reset` sets, saves and prints a new one and signs every device out (through core's admin socket in the data folder when core runs, since core holds the database lock). Until someone signs in, the login page says where to find it.
 
 **Updates.** A daily release check (switchable) shows a banner with the notes link and `docker compose pull && docker compose up -d --wait`. No self-update and no Watchtower (both need the Docker socket). When the image version differs from the last booted version, core writes `VACUUM INTO` snapshots before migrating and keeps the last 5; if the stored version is newer than the image, core refuses to start and says how to roll back.
 

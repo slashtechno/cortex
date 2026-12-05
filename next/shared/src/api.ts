@@ -15,8 +15,8 @@ export type DecideRequest = { decision: "approve" | "deny" };
 
 export type CompactResult = { compacted: true } | { compacted: false; reason: string };
 
-/** GET /api/auth: whether this browser is signed in, and the generated password until its first use. */
-export type AuthState = { signedIn: boolean; generatedPassword: string | null };
+/** GET /api/auth: whether this browser is signed in, and whether anyone has signed in yet. Never carries the password. */
+export type AuthState = { signedIn: boolean; firstLogin: boolean };
 
 export type LoginRequest = { password: string };
 

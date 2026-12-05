@@ -21,7 +21,7 @@ export function rig(replies: FakeReply[], o: { dir?: string; exec?: FakeExec } =
   const box = fakeBox(o.exec);
   const runner = createRunner({ store, model, box, tools: builtinTools(), bootId: Bun.randomUUIDv7(), onDelta: () => {} });
   const tasks = createTasks({ store, onQueued: (run) => runner.start(run) });
-  const api = createApi({ hosts: new Set(["localhost"]), store, tasks, runner, model, box, deltas: new Map(), onDelta: new Set() });
+  const api = createApi({ hosts: new Set(["localhost"]), store, tasks, runner, model, box, deltas: new Map(), onDelta: new Set(), passwordFile: join(dir, "initial-password") });
   const send = (taskId: string, text: string) => tasks.submit(taskId, { text, requestId: crypto.randomUUID() });
   return { dir, store, model, box, runner, tasks, api, send, close: () => (store.close(), o.dir ? undefined : cleanup(dir)) };
 }

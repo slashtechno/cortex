@@ -2,18 +2,18 @@
 import type { Database } from "bun:sqlite";
 import { newId } from "./db.ts";
 
-export type Home = { passwordHash: string | null; generatedPassword: string | null; boxToken: string | null; sessionDays: number };
-type HomeRow = { password_hash: string | null; generated_password: string | null; box_token: string | null; session_days: number };
+export type Home = { passwordHash: string | null; firstLoginAt: number | null; boxToken: string | null; sessionDays: number };
+type HomeRow = { password_hash: string | null; first_login_at: number | null; box_token: string | null; session_days: number };
 
-const COLUMNS: Record<keyof Home, string> = { passwordHash: "password_hash", generatedPassword: "generated_password", boxToken: "box_token", sessionDays: "session_days" };
+const COLUMNS: Record<keyof Home, string> = { passwordHash: "password_hash", firstLoginAt: "first_login_at", boxToken: "box_token", sessionDays: "session_days" };
 
 export type Device = { id: string; label: string; expiresAt: number };
 
 export function createHomeRows(db: Database, now: () => number) {
   return {
     home(): Home {
-      const r = db.query<HomeRow, []>("SELECT password_hash, generated_password, box_token, session_days FROM home").get()!;
-      return { passwordHash: r.password_hash, generatedPassword: r.generated_password, boxToken: r.box_token, sessionDays: r.session_days };
+      const r = db.query<HomeRow, []>("SELECT password_hash, first_login_at, box_token, session_days FROM home").get()!;
+      return { passwordHash: r.password_hash, firstLoginAt: r.first_login_at, boxToken: r.box_token, sessionDays: r.session_days };
     },
 
     setHome(patch: Partial<Home>) {
@@ -36,6 +36,10 @@ export function createHomeRows(db: Database, now: () => number) {
 
     touchDevice(id: string, expiresAt: number) {
       db.run("UPDATE devices SET seen_at = ?, expires_at = ? WHERE id = ?", [now(), expiresAt, id]);
+    },
+
+    deleteDevices() {
+      db.run("DELETE FROM devices");
     },
 
     deleteDevice(sessionHash: string) {

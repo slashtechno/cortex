@@ -1,13 +1,30 @@
-// The login password: generated on first boot and shown on the login page until it is first used.
+// The login password. Only its hash is stored; a generated one is written once to a 0600 file in the data folder.
+import { rmSync, writeFileSync } from "node:fs";
 import type { Store } from "../store/index.ts";
 import { generateSecret } from "./secret.ts";
 
-/** Makes sure a password exists; an explicit one (CORTEX_PASSWORD) replaces it on every boot. */
-export async function ensurePassword(store: Store, explicit?: string) {
-  if (explicit) return store.setHome({ passwordHash: await Bun.password.hash(explicit), generatedPassword: null });
-  if (store.home().passwordHash) return;
+/** Makes sure a password exists; an explicit one (CORTEX_PASSWORD) replaces it on every boot. Returns true when one was generated. */
+export async function ensurePassword(store: Store, file: string, explicit?: string): Promise<boolean> {
+  if (explicit) {
+    store.setHome({ passwordHash: await Bun.password.hash(explicit) });
+    rmSync(file, { force: true });
+    return false;
+  }
+  if (store.home().passwordHash) return false;
+  await resetPassword(store, file);
+  return true;
+}
+
+/** A new random password: hash stored, plaintext written to `file`, every device signed out. Returns the plaintext once. */
+export async function resetPassword(store: Store, file: string): Promise<string> {
   const password = generateSecret(12);
-  store.setHome({ passwordHash: await Bun.password.hash(password), generatedPassword: password });
+  const hash = await Bun.password.hash(password);
+  writeFileSync(file, `${password}\n`, { mode: 0o600 });
+  store.tx(() => {
+    store.setHome({ passwordHash: hash });
+    store.deleteDevices();
+  });
+  return password;
 }
 
 export async function verifyPassword(store: Store, password: string): Promise<boolean> {

@@ -1,7 +1,9 @@
 // The login gate: every route but health and sign-in needs a session; the generated password shows until first use.
 import { expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { ensurePassword } from "../src/auth/index.ts";
+import { existsSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { ensurePassword, resetPassword } from "../src/auth/index.ts";
 import { PUBLIC_ROUTES } from "../src/http/index.ts";
 import { rig } from "./helpers.ts";
 
@@ -22,18 +24,28 @@ test("every route except health and sign-in answers 401 without a session", asyn
   r.close();
 });
 
-test("the generated password shows until the first sign-in, which sets an HttpOnly session cookie", async () => {
+test("the generated password lives only in a 0600 file until the first sign-in, never in the API or the database", async () => {
   const r = rig([]);
-  await ensurePassword(r.store);
-  const state = (await (await r.api.request("http://localhost/api/auth", { headers: H })).json()) as { signedIn: boolean; generatedPassword: string };
-  expect(state.signedIn).toBe(false);
-  expect(state.generatedPassword.length).toBeGreaterThan(10);
-  await ensurePassword(r.store);
-  expect(r.store.home().generatedPassword).toBe(state.generatedPassword);
+  const file = join(r.dir, "initial-password");
+  expect(await ensurePassword(r.store, file)).toBe(true);
+  expect(await ensurePassword(r.store, file)).toBe(false);
+  const password = readFileSync(file, "utf8").trim();
+  expect(password.length).toBeGreaterThan(10);
+  expect(statSync(file).mode & 0o777).toBe(0o600);
+
+  const before = await (await r.api.request("http://localhost/api/auth", { headers: H })).text();
+  expect(before).not.toContain(password);
+  expect(JSON.parse(before)).toEqual({ signedIn: false, firstLogin: true });
+  // Only the hash is stored: no column anywhere holds the plaintext.
+  const columns = r.store.db.query<{ name: string }, []>("SELECT name FROM pragma_table_info('home')").all().map((c) => c.name);
+  expect(columns.filter((c) => /password/.test(c))).toEqual(["password_hash"]);
+  for (const table of r.store.db.query<{ name: string }, []>("SELECT name FROM sqlite_master WHERE type = 'table'").all())
+    expect(JSON.stringify(r.store.db.query(`SELECT * FROM "${table.name}"`).all())).not.toContain(password);
 
   expect((await login(r, "wrong")).status).toBe(401);
-  const ok = await login(r, state.generatedPassword);
+  const ok = await login(r, password);
   expect(ok.status).toBe(204);
+  expect(existsSync(file)).toBe(false);
   const cookie = ok.headers.get("set-cookie")!;
   expect(cookie).toMatch(/^cortex_session=[\w-]{40,};/);
   expect(cookie).toMatch(/HttpOnly/);
@@ -44,7 +56,7 @@ test("the generated password shows until the first sign-in, which sets an HttpOn
 
   const authed = { ...H, cookie: `cortex_session=${token}` };
   expect((await r.api.request("http://localhost/api/tasks", { headers: authed })).status).toBe(200);
-  expect(await (await r.api.request("http://localhost/api/auth", { headers: authed })).json()).toEqual({ signedIn: true, generatedPassword: null });
+  expect(await (await r.api.request("http://localhost/api/auth", { headers: authed })).json()).toEqual({ signedIn: true, firstLogin: false });
 
   expect((await r.api.request("http://localhost/api/auth/logout", { method: "POST", headers: authed })).status).toBe(204);
   expect((await r.api.request("http://localhost/api/tasks", { headers: authed })).status).toBe(401);
@@ -52,9 +64,22 @@ test("the generated password shows until the first sign-in, which sets an HttpOn
   r.close();
 });
 
+test("a password reset writes a new file and signs every device out", async () => {
+  const r = rig([]);
+  const file = join(r.dir, "initial-password");
+  await ensurePassword(r.store, file, "first one");
+  const token = (await login(r, "first one")).headers.get("set-cookie")!.split(";")[0]!.split("=")[1]!;
+  const next = await resetPassword(r.store, file);
+  expect(readFileSync(file, "utf8").trim()).toBe(next);
+  expect((await r.api.request("http://localhost/api/tasks", { headers: { ...H, cookie: `cortex_session=${token}` } })).status).toBe(401);
+  expect((await login(r, "first one")).status).toBe(401);
+  expect((await login(r, next)).status).toBe(204);
+  r.close();
+});
+
 test("an expired session is refused", async () => {
   const r = rig([]);
-  await ensurePassword(r.store, "correct horse");
+  await ensurePassword(r.store, join(r.dir, "pw"), "correct horse");
   const res = await login(r, "correct horse");
   const token = res.headers.get("set-cookie")!.split(";")[0]!.split("=")[1]!;
   r.store.db.run("UPDATE devices SET expires_at = 0");
@@ -64,7 +89,7 @@ test("an expired session is refused", async () => {
 
 test("five wrong passwords from one address lock it out for a while; other addresses are unaffected", async () => {
   const r = rig([]);
-  await ensurePassword(r.store, "right one");
+  await ensurePassword(r.store, join(r.dir, "pw"), "right one");
   for (let i = 0; i < 5; i++) expect((await login(r, "nope")).status).toBe(401);
   const limited = await login(r, "right one");
   expect(limited.status).toBe(429);

@@ -13,7 +13,7 @@ export function createSessions(store: Store, now: () => number = Date.now) {
       store.tx(() => {
         store.sweepDevices();
         store.createDevice({ sessionHash: hash(token), label: label.slice(0, 200), expiresAt });
-        store.setHome({ generatedPassword: null });
+        if (!store.home().firstLoginAt) store.setHome({ firstLoginAt: now() });
       });
       return { token, expiresAt };
     },

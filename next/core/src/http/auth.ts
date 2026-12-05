@@ -2,6 +2,7 @@
 import { Hono, type Context, type MiddlewareHandler } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { getConnInfo } from "hono/bun";
+import { rmSync } from "node:fs";
 import { z } from "zod";
 import type { AuthState } from "@cortex/shared";
 import { createRateLimit, createSessions, verifyPassword } from "../auth/index.ts";
@@ -37,7 +38,7 @@ export function authRoutes(o: ApiDeps) {
   };
 
   const app = new Hono();
-  app.get("/auth", (c) => c.json({ signedIn: signedIn(c), generatedPassword: o.store.home().generatedPassword } satisfies AuthState));
+  app.get("/auth", (c) => c.json({ signedIn: signedIn(c), firstLogin: !o.store.home().firstLoginAt } satisfies AuthState));
 
   app.post("/auth/login", async (c) => {
     const ip = clientIp(c, !!o.trustProxy);
@@ -50,6 +51,8 @@ export function authRoutes(o: ApiDeps) {
     }
     limit.clear(ip);
     const { token } = sessions.create(c.req.header("user-agent") ?? "", days());
+    // The generated password has done its job once someone signs in with it.
+    if (o.passwordFile) rmSync(o.passwordFile, { force: true });
     setCookie(c, SESSION_COOKIE, token, { httpOnly: true, sameSite: "Lax", path: "/", secure: !!o.secureCookies, maxAge: days() * 86_400 });
     return c.body(null, 204);
   });

@@ -1,11 +1,11 @@
 // Composition root: reads config, builds adapters and modules, serves. The only file that imports adapters.
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import type { Delta } from "@cortex/shared";
 import { createStore } from "./store/index.ts";
 import { createTasks } from "./tasks/index.ts";
 import { createRunner } from "./runner/index.ts";
-import { createApi } from "./http/index.ts";
+import { createApi, adminRoutes } from "./http/index.ts";
 import { builtinTools } from "./tools/index.ts";
 import { ensurePassword, generateSecret } from "./auth/index.ts";
 import { ollama } from "./adapters/ollama/index.ts";
@@ -19,7 +19,9 @@ const hostname = env("CORTEX_BIND", "127.0.0.1");
 const hosts = new Set(["localhost", "127.0.0.1", "[::1]", ...env("CORTEX_HOSTS", "").split(",").map((h) => h.trim().toLowerCase()).filter(Boolean)]);
 
 const store = createStore(`${dataDir}/cortex.db`);
-await ensurePassword(store, process.env.CORTEX_PASSWORD);
+const passwordFile = `${dataDir}/initial-password`;
+if (await ensurePassword(store, passwordFile, process.env.CORTEX_PASSWORD))
+  console.log(`core: generated a password in ${passwordFile}; \`cortex password show\` prints it`);
 
 // The box reads the shared token from a file only core writes.
 if (!store.home().boxToken) store.setHome({ boxToken: generateSecret(32) });
@@ -51,17 +53,22 @@ const api = createApi({
   onDelta: deltaListeners,
   trustProxy: process.env.CORTEX_TRUST_PROXY === "1",
   secureCookies: process.env.CORTEX_COOKIE_SECURE === "1",
+  passwordFile,
 });
 
 runner.resume();
 const server = Bun.serve({ hostname, port, idleTimeout: 0, fetch: (req, srv) => api.fetch(req, srv) });
 console.log(`core listening on ${hostname}:${server.port}, data in ${dataDir}`);
-if (store.home().generatedPassword) console.log("core: the login page shows the generated password until the first sign-in");
+const adminSocket = `${dataDir}/core.sock`;
+rmSync(adminSocket, { force: true });
+const admin = adminRoutes({ store, passwordFile });
+const adminServer = Bun.serve({ unix: adminSocket, fetch: admin.fetch });
 
 // Runs stay marked running; the next boot takes them over.
 for (const sig of ["SIGINT", "SIGTERM"] as const)
   process.on(sig, () => {
     server.stop(true);
+    adminServer.stop(true);
     store.close();
     process.exit(0);
   });

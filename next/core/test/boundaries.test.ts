@@ -20,12 +20,14 @@ const ALLOW: Record<string, string[]> = {
   loop: ["store", "ports", "gate", "tools"],
   runner: ["store", "ports", "tasks", "gate", "loop"],
   http: ["store", "ports", "tasks", "runner", "auth", "settings"],
+  cli: ["store", "auth"],
   main: ["*"],
 };
 
 const moduleOf = (file: string) => {
   const rel = relative(SRC, file);
   if (rel === "main.ts") return "main";
+  if (rel === "cli.ts") return "cli";
   const [a, b] = rel.split("/");
   return a === "adapters" ? `adapters/${b}` : a!;
 };

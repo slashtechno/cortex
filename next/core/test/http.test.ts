@@ -16,7 +16,7 @@ test("readiness reports the database and the box", async () => {
   const r = rig([]);
   const ok = await r.api.request("http://localhost/api/health/ready", { headers: { host: "localhost" } });
   expect(await ok.json()).toEqual({ ok: true, database: true, box: true });
-  r.box.health = async () => {
+  r.box.listeners = async () => {
     throw new Error("down");
   };
   const down = await r.api.request("http://localhost/api/health/ready", { headers: { host: "localhost" } });

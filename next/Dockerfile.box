@@ -1,0 +1,33 @@
+# syntax=docker/dockerfile:1
+# box: the one container where the agent's files live and its commands run. It holds the workspace and the box token, nothing else.
+FROM oven/bun:1.4.3
+
+# Everyday shell tools for the agent; the build fails if one is missing, so the list cannot drift from the image.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      git curl wget ca-certificates gnupg openssh-client build-essential procps \
+      ripgrep fd-find jq sqlite3 tree zip unzip rsync poppler-utils python3 \
+    && ln -s "$(command -v fdfind)" /usr/local/bin/fd \
+    && rm -rf /var/lib/apt/lists/*
+RUN curl -LsSf https://astral.sh/uv/install.sh | sh && mv /root/.local/bin/uv /root/.local/bin/uvx /usr/local/bin/
+RUN for t in git uv uvx bun curl wget ssh rg fd jq sqlite3 tree zip unzip rsync pdftotext make gcc python3 ps; do \
+      command -v "$t" >/dev/null || { echo "box tool missing: $t" >&2; exit 1; }; done
+RUN git config --system user.name "Cortex" && git config --system user.email "cortex@localhost" \
+ && git config --system init.defaultBranch main && git config --system --add safe.directory '*'
+
+WORKDIR /daemon
+COPY package.json bun.lock bunfig.toml tsconfig.base.json ./
+COPY shared/package.json shared/
+COPY core/package.json core/
+COPY box/package.json box/
+COPY web/package.json web/
+RUN --mount=type=cache,target=/root/.bun/install/cache \
+    bun install --frozen-lockfile --production --filter ./box
+COPY shared/src shared/src
+COPY box/src box/src
+
+ENV BOX_ROOT=/work BOX_BIND=0.0.0.0 BOX_PORT=8793 BOX_TOKEN_FILE=/run/box/token BOX_IN_CONTAINER=1
+WORKDIR /work
+EXPOSE 8793
+HEALTHCHECK --interval=5s --timeout=3s --start-period=10s --retries=12 \
+  CMD ["bun", "-e", "fetch('http://127.0.0.1:8793/health').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+CMD ["bun", "/daemon/box/src/main.ts"]

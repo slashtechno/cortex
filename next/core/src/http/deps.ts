@@ -18,4 +18,6 @@ export type ApiDeps = {
   /** Trust X-Forwarded-For for the client address; only behind the gateway. */
   trustProxy?: boolean;
   secureCookies?: boolean;
+  /** The generated password's file, removed after the first sign-in. */
+  passwordFile?: string;
 };

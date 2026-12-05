@@ -1,0 +1,20 @@
+# One origin for the app and its API, so the session cookie stays first-party.
+{
+	admin off
+}
+
+:8080 {
+	handle /api/* {
+		reverse_proxy core:8792 {
+			# The live stream is server-sent events: write each frame through at once.
+			flush_interval -1
+		}
+	}
+
+	handle {
+		root * /srv
+		encode zstd gzip
+		try_files {path} /index.html
+		file_server
+	}
+}
