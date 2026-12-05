@@ -33,14 +33,13 @@ export function authRoutes(o: ApiDeps) {
     const ip = await clientIp(c, o.proxy);
     const wait = limit.retryAfter(ip);
     if (wait) return c.json({ error: `Too many attempts. Try again in ${Math.ceil(wait / 60)} min.` }, 429, { "retry-after": String(wait) });
-    const delay = limit.delay();
-    if (delay) await (o.sleep ?? Bun.sleep)(delay);
+    const busy = limit.queueFull();
+    if (busy) return c.json({ error: `Too many sign-in attempts at once. Try again in ${busy} s.` }, 429, { "retry-after": String(busy) });
+    const attempt = limit.attempt(ip);
     const body = Login.safeParse(await c.req.json().catch(() => null));
-    if (!body.success || !(await verifyPassword(o.store, body.data.password))) {
-      limit.fail(ip);
-      return c.json({ error: "That password is not right." }, 401);
-    }
-    limit.clear(ip);
+    const ok = await limit.serial(o.sleep ?? Bun.sleep, async () => body.success && (await (o.verifyPassword ?? ((p: string) => verifyPassword(o.store, p)))(body.data.password)));
+    if (!ok) return c.json({ error: "That password is not right." }, 401);
+    attempt.succeeded();
     const { token } = sessions.create(c.req.header("user-agent") ?? "", days());
     // The generated password has done its job once someone signs in with it.
     if (o.passwordFile) rmSync(o.passwordFile, { force: true });

@@ -30,7 +30,7 @@ test("the generated password lives only in a 0600 file until the first sign-in, 
   expect(await ensurePassword(r.store, file)).toBe(true);
   expect(await ensurePassword(r.store, file)).toBe(false);
   const password = readFileSync(file, "utf8").trim();
-  expect(password.length).toBeGreaterThan(10);
+  expect(password).toMatch(/^[\w-]{22}$/);
   expect(statSync(file).mode & 0o777).toBe(0o600);
 
   const before = await (await r.api.request("http://localhost/api/auth", { headers: H })).text();

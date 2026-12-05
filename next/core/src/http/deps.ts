@@ -33,4 +33,6 @@ export type ApiDeps = {
   passwordFile?: string;
   /** How a failed-login delay waits; tests record it instead. */
   sleep?: (ms: number) => Promise<void>;
+  /** Checks a password; tests count how many run at once. */
+  verifyPassword?: (password: string) => Promise<boolean>;
 };

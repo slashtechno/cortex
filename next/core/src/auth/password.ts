@@ -17,7 +17,8 @@ export async function ensurePassword(store: Store, file: string, explicit?: stri
 
 /** A new random password: hash stored, plaintext written to `file`, every device signed out. Returns the plaintext once. */
 export async function resetPassword(store: Store, file: string): Promise<string> {
-  const password = generateSecret(12);
+  // 16 random bytes: 128 bits, 22 base64url characters.
+  const password = generateSecret(16);
   const hash = await Bun.password.hash(password);
   writeFileSync(file, `${password}\n`, { mode: 0o600 });
   store.tx(() => {

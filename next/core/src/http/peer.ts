@@ -20,13 +20,16 @@ const REFRESH_MS = 5000;
 export function proxyCheck(name: string, resolve = async (n: string) => (await lookup(n, { all: true })).map((a) => normalize(a.address))): ProxyCheck {
   let known = new Set<string>();
   let at = 0;
-  const refresh = async () => {
-    at = Date.now();
-    known = new Set(await resolve(name).catch(() => [...known]));
-  };
+  // Requests that miss while a lookup is in flight wait for it instead of seeing the old set.
+  let pending: Promise<void> | null = null;
+  const refresh = () =>
+    (pending ??= (async () => {
+      at = Date.now();
+      known = new Set(await resolve(name).catch(() => [...known]));
+    })().finally(() => (pending = null)));
   return {
     async isProxy(ip) {
-      if (!known.has(ip) && Date.now() - at > REFRESH_MS) await refresh();
+      if (!known.has(ip) && (pending || Date.now() - at > REFRESH_MS)) await refresh();
       return known.has(ip);
     },
   };
