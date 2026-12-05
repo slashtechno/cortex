@@ -39,8 +39,14 @@ export function ApprovalItem({ item, live, onDecide = decide }: { item: ToolItem
   useEffect(() => {
     if (phase !== "open" || !decided) return;
     setPhase("resolved");
-    timers.current.push(setTimeout(() => setPhase("draining"), HOLD_MS), setTimeout(() => setPhase("done"), HOLD_MS + DRAIN_MS));
+    timers.current.push(setTimeout(() => setPhase("draining"), HOLD_MS));
   }, [decided, phase]);
+  // The plain line replaces the slip only once the log has the decision, so it never reads "Waiting for you" again.
+  useEffect(() => {
+    if (phase !== "draining" || item.state === "waiting") return;
+    const t = setTimeout(() => setPhase("done"), DRAIN_MS);
+    return () => clearTimeout(t);
+  }, [phase, item.state]);
   useEffect(() => () => timers.current.forEach(clearTimeout), []);
 
   if (phase === "done") return <ToolLine item={item} live={live} />;

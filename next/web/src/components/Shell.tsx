@@ -4,6 +4,7 @@ import { Link, NavLink, Outlet, useParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { LogOut, Plus, WifiOff } from "lucide-react";
 import { cn } from "cn";
+import type { TaskSummary } from "@cortex/shared";
 import { api } from "../lib/api.ts";
 import { useLive } from "../lib/hooks.ts";
 import type { StreamState } from "../lib/stream.ts";
@@ -12,28 +13,30 @@ import { StatusGlyph, stateOf } from "./Status.tsx";
 const LiveContext = createContext<StreamState>({ view: null, connected: false });
 export const useLiveView = () => useContext(LiveContext);
 
+/** One task in the list; a parked task says it is waiting under its title. */
+export function TaskRow({ task: t }: { task: Pick<TaskSummary, "id" | "title" | "status"> }) {
+  const state = stateOf(t.status);
+  return (
+    <NavLink
+      to={`/t/${t.id}`}
+      className={({ isActive }) => cn("press flex min-h-[var(--row)] items-center gap-2 rounded-1 px-3 py-1 text-3", isActive ? "bg-ink-wash text-ink" : "text-ink-2")}
+    >
+      <StatusGlyph state={state} />
+      <span className="min-w-0 flex-1">
+        <span className="block truncate">{t.title || "Untitled"}</span>
+        {state === "waiting" && <span className="block font-mono text-1 text-signal-ink">Waiting for you</span>}
+      </span>
+    </NavLink>
+  );
+}
+
 export function TaskList({ className }: { className?: string }) {
   const tasks = useQuery({ queryKey: ["tasks"], queryFn: api.tasks });
   if (tasks.error) return <p className="px-3 py-2 text-2 text-fail">{tasks.error.message}</p>;
   if (tasks.data?.length === 0) return <p className="px-3 py-2 text-2 text-ink-3">No tasks yet.</p>;
   return (
     <nav aria-label="Tasks" className={cn("flex flex-col", className)}>
-      {tasks.data?.map((t) => {
-        const state = stateOf(t.status);
-        return (
-          <NavLink
-            key={t.id}
-            to={`/t/${t.id}`}
-            className={({ isActive }) => cn("press flex min-h-[var(--row)] items-center gap-2 rounded-1 px-3 py-1 text-3", isActive ? "bg-ink-wash text-ink" : "text-ink-2")}
-          >
-            <StatusGlyph state={state} />
-            <span className="min-w-0 flex-1">
-              <span className="block truncate">{t.title || "Untitled"}</span>
-              {state === "waiting" && <span className="block font-mono text-1 text-signal-ink">Waiting for you</span>}
-            </span>
-          </NavLink>
-        );
-      })}
+      {tasks.data?.map((t) => <TaskRow key={t.id} task={t} />)}
     </nav>
   );
 }

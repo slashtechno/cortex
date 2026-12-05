@@ -11,6 +11,7 @@ import { UserEntry } from "../components/UserEntry.tsx";
 import { TaskMenu } from "../components/TaskMenu.tsx";
 import { useToast } from "../components/Toaster.tsx";
 import { LoginForm } from "./Login.tsx";
+import { TaskRow } from "../components/Shell.tsx";
 import { Log } from "./Task.tsx";
 
 const STATES: State[] = ["running", "waiting", "failed", "done", "staged", "idle"];
@@ -70,14 +71,29 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
+/** A slip whose item settles the way the server's events would after a decision. */
+function GallerySlip({ item }: { item: ToolItem }) {
+  const [current, setCurrent] = useState(item);
+  return (
+    <ApprovalItem
+      item={current}
+      onDecide={async (_id, d) => {
+        await sleep(300);
+        const decision = d === "approve" ? "approved" : "denied";
+        setTimeout(() => setCurrent(d === "approve" ? { ...current, state: "ok", decision, output: "done", startedAt: T, finishedAt: T + 800 } : { ...current, state: "error", decision, output: "The user denied this call." }), 200);
+        return decision;
+      }}
+    />
+  );
+}
+
 function Slips() {
   const [round, setRound] = useState(0);
-  const ok = (state: "approved" | "denied") => async () => (await sleep(300), state);
   return (
     <div key={round}>
-      <ApprovalItem item={WAITING({ callId: "g1" })} onDecide={async (_id, d) => ok(d === "approve" ? "approved" : "denied")()} />
-      <ApprovalItem item={WAITING({ callId: "g2", tool: "write", args: { path: "notes/reply.md", content: "Hi,\n\nThanks for the invoice. Paid today.\n" } })} onDecide={async (_id, d) => ok(d === "approve" ? "approved" : "denied")()} />
-      <ApprovalItem item={WAITING({ callId: "g3", tool: "edit", args: { path: "src/config.ts", old_text: "const port = 3000;", new_text: "const port = 8080;" } })} onDecide={async (_id, d) => ok(d === "approve" ? "approved" : "denied")()} />
+      <GallerySlip item={WAITING({ callId: "g1" })} />
+      <GallerySlip item={WAITING({ callId: "g2", tool: "write", args: { path: "notes/reply.md", content: "Hi,\n\nThanks for the invoice. Paid today.\n" } })} />
+      <GallerySlip item={WAITING({ callId: "g3", tool: "edit", args: { path: "src/config.ts", old_text: "const port = 3000;", new_text: "const port = 8080;" } })} />
       <ApprovalItem
         item={WAITING({ callId: "g4", args: { command: "echo fails" } })}
         onDecide={async () => {
@@ -133,6 +149,10 @@ export function Gallery() {
         <Slips />
       </Section>
       <Section title="waiting for you">
+        <nav aria-label="Tasks" className="mb-4 flex max-w-64 flex-col">
+          <TaskRow task={{ id: "gallery-waiting", title: "Fetch the page and save it", status: "parked" }} />
+          <TaskRow task={{ id: "gallery-done", title: "Summarize the newest emails", status: "done" }} />
+        </nav>
         <Log view={PARKED} />
       </Section>
       <Section title="log">
