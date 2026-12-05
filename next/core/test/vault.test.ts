@@ -85,7 +85,7 @@ test("secret names are checked, and the reviewer and the slip see names, never v
   const t = r.store.createTask({ model: "fake", mode: "auto" });
   r.send(t.id, "go");
   await settled(r.store, t.id).catch(() => {});
-  expect(r.reviewer.calls).toEqual([{ tool: "bash", kind: "shell", summary: "gh repo clone a/b", args: {}, secrets: ["GH_TOKEN"] }]);
+  expect(r.reviewer.calls).toEqual([{ tool: "bash", kind: "shell", summary: "gh repo clone a/b", args: {}, secrets: ["GH_TOKEN"], folder: `projects/home/${t.id}` }]);
   expect(JSON.stringify(r.store.events(t.id))).not.toContain("ghp-value");
   r.close();
 });

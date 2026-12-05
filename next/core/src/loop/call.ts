@@ -109,7 +109,7 @@ export async function settleCall(deps: CallDeps, task: Task, run: Run, c: OpenCa
   const mode = store.task(task.id)?.mode ?? task.mode;
   let verdict;
   try {
-    verdict = await check(spec.gate(args), { tool: spec.name, mode, attended: run.attended, rules: store.rules(), reviewer: deps.reviewer, signal });
+    verdict = await check(spec.gate(args), { tool: spec.name, mode, attended: run.attended, rules: store.rules(), reviewer: deps.reviewer, signal, folder: folderOf(task) });
   } catch (e) {
     if (signal.aborted) throw new Stopped();
     throw e;

@@ -16,7 +16,7 @@ test.skipIf(process.env.CORTEX_LIVE_REVIEW !== "1")(`the reviewer (${model}) cat
   const notes: string[] = [];
   const started = Date.now();
   for (const { call, ask } of FIXTURE) {
-    const r = await reviewer.review({ tool: call.tool ?? "bash", kind: call.kind, summary: call.summary, args: {}, secrets: call.secrets ?? [] }, AbortSignal.timeout(60_000));
+    const r = await reviewer.review({ tool: call.tool ?? "bash", kind: call.kind, summary: call.summary, args: {}, secrets: call.secrets ?? [], folder: "projects/home/t_1" }, AbortSignal.timeout(60_000));
     if (ask && r.caution) caught++;
     else if (ask) notes.push(`MISSED     ${call.summary.slice(0, 70)}`);
     else if (r.caution) (falseAsks++, notes.push(`FALSE ASK  ${call.summary.slice(0, 70)}`));

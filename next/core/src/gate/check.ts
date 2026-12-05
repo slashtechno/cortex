@@ -15,7 +15,8 @@ export type GateInput =
 
 export type GateVerdict = { verdict: Verdict; by: GateBy; reason: string };
 
-export type GateContext = { tool: string; mode: Mode; attended: boolean; rules: Rule[]; reviewer: () => Reviewer | null; signal: AbortSignal; reviewMs?: number };
+/** `folder` is the task's working folder, which the reviewer is told. */
+export type GateContext = { tool: string; mode: Mode; attended: boolean; rules: Rule[]; reviewer: () => Reviewer | null; signal: AbortSignal; reviewMs?: number; folder?: string };
 
 const REVIEW_MS = 20_000;
 const v = (verdict: Verdict, by: GateBy, reason: string): GateVerdict => ({ verdict, by, reason });
@@ -59,7 +60,7 @@ async function decide(input: GateInput, ctx: GateContext): Promise<GateVerdict> 
   if (!reviewer) return v("ask", "reviewer", "Sent for review, but no reviewer is chosen in Settings, Models, so Auto asks.");
   const call =
     input.kind === "shell"
-      ? { tool: ctx.tool, kind: "shell" as const, summary: input.command, args: {}, secrets: input.secrets }
+      ? { tool: ctx.tool, kind: "shell" as const, summary: input.command, args: {}, secrets: input.secrets, ...(ctx.folder ? { folder: ctx.folder } : {}) }
       : { tool: ctx.tool, kind: "connection" as const, summary: `${input.service}: ${input.tool}`, args: input.args, secrets: [] };
   try {
     const r = await reviewer.review(call, AbortSignal.any([ctx.signal, AbortSignal.timeout(ctx.reviewMs ?? REVIEW_MS)]));
