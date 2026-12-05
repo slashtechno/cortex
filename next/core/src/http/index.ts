@@ -17,6 +17,13 @@ export function createApi(o: { store: Store; tasks: Tasks; runner: Runner; model
 
   app.onError((err, c) => c.json({ error: err.message }, 500));
 
+  // A page on another site must not drive the API, even with a simple text/plain POST.
+  app.use(async (c, next) => {
+    const origin = c.req.header("origin");
+    if (c.req.method !== "GET" && origin && new URL(origin).host !== c.req.header("host")) return c.json({ error: "Cross-origin request refused" }, 403);
+    await next();
+  });
+
   app.get("/health", (c) => c.json({ ok: true }));
   app.get("/models", async (c) => {
     try {

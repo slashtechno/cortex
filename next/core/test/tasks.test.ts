@@ -76,6 +76,7 @@ test("a run cut off by a crash is resumed by the next process and completes", as
   dirs.push(first.dir);
   second.runner.resume();
   const v = await idle(second.store, t.id);
+  expect(second.model.requests[0]!.messages.some((m) => m.role === "user" && m.text === "survive this")).toBe(true);
   expect(v.items).toMatchObject([{ kind: "user", text: "survive this" }, { kind: "assistant", text: "answered after restart" }]);
   expect(v.status).toBe("idle");
 });

@@ -9,6 +9,7 @@ import { ollama } from "./adapters/ollama/index.ts";
 const env = (k: string, d: string) => process.env[k] || d;
 const dataDir = env("CORTEX_DATA", new URL("../../data", import.meta.url).pathname);
 const port = Number(env("CORTEX_PORT", "8792"));
+const hostname = env("CORTEX_BIND", "127.0.0.1");
 
 const store = createStore(`${dataDir}/cortex.db`);
 const model = ollama({ url: env("CORTEX_OLLAMA_URL", "http://localhost:11434"), numCtx: Number(env("CORTEX_NUM_CTX", "16384")), keepAlive: env("CORTEX_KEEP_ALIVE", "15m") });
@@ -26,8 +27,8 @@ const tasks = createTasks({ store, onQueued: (run) => runner.start(run) });
 const api = createApi({ store, tasks, runner, model, deltas, onDelta: deltaListeners });
 
 runner.resume();
-const server = Bun.serve({ port, idleTimeout: 0, fetch: api.fetch });
-console.log(`core listening on :${server.port}, data in ${dataDir}`);
+const server = Bun.serve({ hostname, port, idleTimeout: 0, fetch: api.fetch });
+console.log(`core listening on ${hostname}:${server.port}, data in ${dataDir}`);
 
 for (const sig of ["SIGINT", "SIGTERM"] as const)
   process.on(sig, () => {
