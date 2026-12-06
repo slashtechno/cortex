@@ -5,11 +5,11 @@ FROM oven/bun:1.4.3
 # Everyday shell tools for the agent; the build fails if one is missing, so the list cannot drift from the image.
 RUN apt-get update && apt-get install -y --no-install-recommends \
       git curl wget ca-certificates gnupg openssh-client build-essential procps \
-      ripgrep fd-find jq sqlite3 tree zip unzip rsync poppler-utils python3 \
+      ripgrep fd-find jq sqlite3 tree zip unzip rsync poppler-utils python3 python-is-python3 \
     && ln -s "$(command -v fdfind)" /usr/local/bin/fd \
     && rm -rf /var/lib/apt/lists/*
 RUN curl -LsSf https://astral.sh/uv/install.sh | sh && mv /root/.local/bin/uv /root/.local/bin/uvx /usr/local/bin/
-RUN for t in git uv uvx bun curl wget ssh rg fd jq sqlite3 tree zip unzip rsync pdftotext make gcc python3 ps; do \
+RUN for t in git uv uvx bun curl wget ssh rg fd jq sqlite3 tree zip unzip rsync pdftotext make gcc python3 python ps; do \
       command -v "$t" >/dev/null || { echo "box tool missing: $t" >&2; exit 1; }; done
 RUN git config --system user.name "Cortex" && git config --system user.email "cortex@localhost" \
  && git config --system init.defaultBranch main && git config --system --add safe.directory '*'
