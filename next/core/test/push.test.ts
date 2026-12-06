@@ -1,11 +1,11 @@
 // Push: notifications come from posts that notify and from new waiting calls, carry a tag, are cleared everywhere when settled, and wait out quiet hours.
 import { expect, test } from "bun:test";
-import { messageFor } from "../src/push/index.ts";
+import { knownPushService, messageFor } from "../src/push/index.ts";
 import { webPush } from "../src/adapters/webPush/index.ts";
 import { fakeNotifier } from "../src/adapters/fake/notify.ts";
 import { pendingAction, rig, settled, signIn, waiting } from "./helpers.ts";
 
-const sub = (n: number) => ({ endpoint: `https://push.example/${n}`, keys: { p256dh: "BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7DkM", auth: "tBHItJI5svbpez7KI4CCXg" } });
+const sub = (n: number, endpoint = `https://fcm.googleapis.com/fcm/send/${n}`) => ({ endpoint, keys: { p256dh: "BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7DkM", auth: "tBHItJI5svbpez7KI4CCXg" } });
 const flush = () => Bun.sleep(20);
 
 test("a waiting call shows a tagged notification on every device, and deciding it clears it on each device that showed it", async () => {
@@ -20,7 +20,7 @@ test("a waiting call shows a tagged notification on every device, and deciding i
   const v = await waiting(r.store, t.id);
   await flush();
   const id = pendingAction(v);
-  expect(notifier.sent).toEqual([{ endpoint: "https://push.example/1", message: { kind: "show", tag: `action:${id}`, title: "Waiting for you", body: "Cleanup: bash rm -rf build", url: `/t/${t.id}` } }]);
+  expect(notifier.sent).toEqual([{ endpoint: "https://fcm.googleapis.com/fcm/send/1", message: { kind: "show", tag: `action:${id}`, title: "Waiting for you", body: "Cleanup: bash rm -rf build", url: `/t/${t.id}` } }]);
 
   // A device subscribed after the notice was shown gets no clear.
   const laptop = await signIn(r);
@@ -28,12 +28,12 @@ test("a waiting call shows a tagged notification on every device, and deciding i
   r.runner.decide(id, "approve");
   await settled(r.store, t.id);
   await flush();
-  expect(notifier.sent.slice(1)).toEqual([{ endpoint: "https://push.example/1", message: { kind: "clear", tag: `action:${id}` } }]);
+  expect(notifier.sent.slice(1)).toEqual([{ endpoint: "https://fcm.googleapis.com/fcm/send/1", message: { kind: "clear", tag: `action:${id}` } }]);
   r.close();
 });
 
 test("posts notify only when asked, a gone subscription is forgotten, and signing a device out ends its pushes", async () => {
-  const notifier = fakeNotifier(new Set(["https://push.example/9"]));
+  const notifier = fakeNotifier(new Set(["https://fcm.googleapis.com/fcm/send/9"]));
   const r = rig([], { notifier });
   const a = await signIn(r);
   await a("PUT", "/push", sub(1));
@@ -44,10 +44,10 @@ test("posts notify only when asked, a gone subscription is forgotten, and signin
   r.store.append(u, "post", { text: "**Your** [invoice](https://x.example) is due.", label: "watch", title: "Inbox", notify: true });
   await flush();
   expect(notifier.sent.map((s) => [s.endpoint, s.message.kind === "show" && s.message.body])).toEqual([
-    ["https://push.example/1", "Your invoice is due."],
-    ["https://push.example/9", "Your invoice is due."],
+    ["https://fcm.googleapis.com/fcm/send/1", "Your invoice is due."],
+    ["https://fcm.googleapis.com/fcm/send/9", "Your invoice is due."],
   ]);
-  expect(r.store.pushDevices().map((d) => d.subscription.endpoint)).toEqual(["https://push.example/1"]);
+  expect(r.store.pushDevices().map((d) => d.subscription.endpoint)).toEqual(["https://fcm.googleapis.com/fcm/send/1"]);
   expect((await a("POST", "/auth/logout")).status).toBeLessThan(300);
   expect(r.store.pushDevices()).toEqual([]);
   r.close();
@@ -91,4 +91,41 @@ test("messages carry the tag a later clear names, and the request asks the push 
   expect(seen[0]!.headers.get("topic")).toBe(seen[1]!.headers.get("topic"));
   expect(seen[0]!.headers.get("topic")).toMatch(/^[\w-]{32}$/);
   expect([seen[0]!.headers.get("urgency"), seen[1]!.headers.get("urgency")]).toEqual(["high", "low"]);
+});
+
+test("only https endpoints on a known push service are stored or sent to, through the address guard, and a 410 forgets the subscription", async () => {
+  for (const bad of ["http://fcm.googleapis.com/fcm/send/1", "https://169.254.169.254/latest", "https://localhost/push", "https://evil.example/push", "https://fcm.googleapis.com.evil.example/x", "https://push.apple.com.evil.example/x", "https://evilpush.apple.com/x", "https://user:pw@fcm.googleapis.com/x"])
+    expect([bad, knownPushService(bad)]).toEqual([bad, false]);
+  for (const good of ["https://fcm.googleapis.com/fcm/send/abc", "https://updates.push.services.mozilla.com/wpush/v2/x", "https://web.push.apple.com/Q", "https://wns2-par02p.notify.windows.com/w/?token=x"])
+    expect([good, knownPushService(good)]).toEqual([good, true]);
+
+  const blocked = new Set<string>();
+  const r = rig([], { guard: async (u: string) => { if (blocked.has(new URL(u).hostname)) throw new Error(`${new URL(u).hostname} is a private address.`); return new URL(u); } });
+  const call = await signIn(r);
+  for (const bad of ["http://fcm.googleapis.com/fcm/send/1", "https://169.254.169.254/latest", "https://localhost/push", "https://evil.example/push"]) {
+    const res = await call("PUT", "/push", sub(1, bad));
+    expect([bad, res.status]).toEqual([bad, 400]);
+  }
+  expect(r.store.pushDevices()).toEqual([]);
+  expect((await call("PUT", "/push", sub(1))).status).toBe(200);
+  // DNS that later points the push host somewhere private stops the send.
+  blocked.add("fcm.googleapis.com");
+  r.store.append(r.store.updatesTask().id, "post", { text: "x", label: "watch", title: "W", notify: true });
+  await flush();
+  expect(r.notifier.sent).toEqual([]);
+  r.close();
+
+  const seen: RequestInit[] = [];
+  const statuses = [410];
+  const r2 = rig([], { notifier: webPush({ fetch: (async (_u: string, init: RequestInit) => (seen.push(init), new Response(null, { status: statuses.shift() ?? 201 }))) as unknown as typeof fetch }) });
+  const c2 = await signIn(r2);
+  await c2("PUT", "/push", sub(2));
+  r2.store.append(r2.store.updatesTask().id, "post", { text: "x", label: "watch", title: "W", notify: true });
+  for (let i = 0; i < 100 && r2.store.pushDevices().length; i++) await Bun.sleep(5);
+  expect(seen[0]!.redirect).toBe("manual");
+  expect(r2.store.pushDevices()).toEqual([]);
+  r2.close();
+
+  const redirecting = webPush({ fetch: (async () => new Response(null, { status: 302, headers: { location: "http://127.0.0.1/" } })) as unknown as typeof fetch });
+  expect(await redirecting.send(sub(3), { kind: "clear", tag: "t" }, await redirecting.generateKeys())).toBe("failed");
 });

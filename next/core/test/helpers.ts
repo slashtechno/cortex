@@ -13,6 +13,7 @@ import { fakeBox, type FakeBox, type FakeExec } from "../src/adapters/fake/box.t
 import { fakeReviewer, fakeWeb } from "../src/adapters/fake/web.ts";
 import { fakeNotifier, fakeSkills } from "../src/adapters/fake/notify.ts";
 import type { ObjectRequest } from "../src/ports/model.ts";
+import type { Notifier } from "../src/ports/notifier.ts";
 import type { Connections } from "../src/ports/connections.ts";
 import type { Web } from "../src/ports/web.ts";
 
@@ -40,7 +41,9 @@ type RigOptions<B> = {
   bare?: boolean;
   /** Answers the model's structured calls (the noticing pass). */
   object?: (r: ObjectRequest) => unknown;
-  notifier?: ReturnType<typeof fakeNotifier>;
+  notifier?: Notifier;
+  /** The address guard; tests allow everything by default. */
+  guard?: (u: string) => Promise<URL>;
   skills?: ReturnType<typeof fakeSkills>;
   ollamaCandidates?: string[];
 };
@@ -50,7 +53,7 @@ export function rig<B extends Box = FakeBox>(replies: FakeReply[] | Parameters<t
   const dir = o.dir ?? tempDir();
   const store = createStore(join(dir, "cortex.db"));
   const model = fakeModel(replies, o.object);
-  const notifier = o.notifier ?? fakeNotifier();
+  const notifier = (o.notifier ?? fakeNotifier()) as ReturnType<typeof fakeNotifier>;
   const skills = o.skills ?? fakeSkills();
   const box = (o.box ?? fakeBox(o.exec)) as B;
   const reviewer = o.reviewer ?? fakeReviewer();
@@ -64,7 +67,7 @@ export function rig<B extends Box = FakeBox>(replies: FakeReply[] | Parameters<t
     web,
     notifier,
     skills,
-    guard: async (u) => new URL(u),
+    guard: o.guard ?? (async (u) => new URL(u)),
     vaultPassword: "test vault password",
     vaultIterations: 1000,
     bootId: Bun.randomUUIDv7(),

@@ -136,7 +136,7 @@ export function wireCore(o: WireOptions) {
     modelFor,
   });
   wakesRef = wakes;
-  const push = createPush({ store, vault, notifier: o.notifier, isQuiet: (at) => settings.isQuiet(at), now });
+  const push = createPush({ store, vault, notifier: o.notifier, guard: o.guard, isQuiet: (at) => settings.isQuiet(at), now });
   const stopPush = push.listen();
 
   runner = createRunner({

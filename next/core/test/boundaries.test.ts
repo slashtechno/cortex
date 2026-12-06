@@ -29,7 +29,7 @@ const ALLOW: Record<string, string[]> = {
   jobs: ["store", "ports", "tasks"],
   notes: ["store"],
   wakes: ["store", "ports", "tasks"],
-  push: ["store", "ports", "vault"],
+  push: ["store", "ports", "vault", "net"],
   tools: ["store", "ports", "jobs", "vault", "gate", "notes", "wakes"],
   connections: ["store", "ports", "vault", "net", "tools"],
   loop: ["store", "ports", "gate", "tools", "notes"],

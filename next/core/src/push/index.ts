@@ -3,6 +3,21 @@ import type { PushState, PushSubscriptionInput, TaskEvent } from "@cortex/shared
 import type { Store } from "../store/index.ts";
 import type { Notifier, PushMessage, VapidKeys } from "../ports/notifier.ts";
 import type { Vault } from "../vault/index.ts";
+import type { UrlGuard } from "../net/ssrf.ts";
+
+export class BadEndpoint extends Error {}
+
+// Browsers' push services; core only ever posts to these.
+const PUSH_HOSTS = ["fcm.googleapis.com"];
+const PUSH_SUFFIXES = [".push.services.mozilla.com", ".push.apple.com", ".notify.windows.com", ".wns.windows.com"];
+
+/** Whether an endpoint is https on a known push service, matched on a dot boundary. */
+export function knownPushService(endpoint: string): boolean {
+  if (!URL.canParse(endpoint)) return false;
+  const u = new URL(endpoint);
+  const host = u.hostname.toLowerCase();
+  return u.protocol === "https:" && !u.username && !u.password && (PUSH_HOSTS.includes(host) || PUSH_SUFFIXES.some((s) => host.endsWith(s) && host.length > s.length));
+}
 
 export type Push = ReturnType<typeof createPush>;
 
@@ -28,7 +43,7 @@ export function messageFor(taskId: string, taskTitle: string, e: TaskEvent, tool
   return null;
 }
 
-export function createPush(o: { store: Store; vault: Vault; notifier: Notifier; isQuiet: (at: number) => boolean; now: () => number }) {
+export function createPush(o: { store: Store; vault: Vault; notifier: Notifier; guard: UrlGuard; isQuiet: (at: number) => boolean; now: () => number }) {
   const { store, notifier } = o;
   let keys: Promise<VapidKeys> | null = null;
   // Held while quiet: what to sum up when quiet hours end.
@@ -43,6 +58,16 @@ export function createPush(o: { store: Store; vault: Vault; notifier: Notifier; 
       return k;
     })().catch((e) => ((keys = null), Promise.reject(e))));
 
+  /** A known push service that resolves to public addresses only; checked at subscribe and before each send, since DNS can change. */
+  async function checkEndpoint(endpoint: string) {
+    if (!knownPushService(endpoint)) throw new BadEndpoint("This browser's push service is not one Cortex sends to.");
+    try {
+      await o.guard(endpoint);
+    } catch (e) {
+      throw new BadEndpoint(e instanceof Error ? e.message : String(e));
+    }
+  }
+
   /** Sends to every subscribed device; a clear only to devices that were shown the tag. */
   async function deliver(m: PushMessage, only?: string) {
     const devices = store.pushDevices();
@@ -52,6 +77,11 @@ export function createPush(o: { store: Store; vault: Vault; notifier: Notifier; 
       devices.map(async (d) => {
         if (only && d.id !== only) return;
         if (m.kind === "clear" && !d.tags.includes(m.tag)) return;
+        try {
+          await checkEndpoint(d.subscription.endpoint);
+        } catch (e) {
+          return console.warn(`core: push skipped: ${e instanceof Error ? e.message : e}`);
+        }
         const r = await notifier.send(d.subscription, m, k);
         if (r === "gone") return store.setDevicePush(d.id, null);
         const tags = m.kind === "show" ? [...d.tags.filter((t) => t !== m.tag), m.tag].slice(-TAGS_KEPT) : d.tags.filter((t) => t !== m.tag);
@@ -66,7 +96,10 @@ export function createPush(o: { store: Store; vault: Vault; notifier: Notifier; 
     async state(deviceId: string): Promise<PushState> {
       return { publicKey: (await vapid()).publicKey, subscribed: store.devicePush(deviceId), quiet: null, timeZone: null };
     },
-    subscribe: (deviceId: string, s: PushSubscriptionInput) => store.setDevicePush(deviceId, s),
+    async subscribe(deviceId: string, s: PushSubscriptionInput) {
+      await checkEndpoint(s.endpoint);
+      store.setDevicePush(deviceId, s);
+    },
     unsubscribe: (deviceId: string) => store.setDevicePush(deviceId, null),
     test: (deviceId: string) => deliver({ kind: "show", tag: "test", title: "Cortex", body: "Notifications work on this device.", url: "/settings/notifications" }, deviceId),
 

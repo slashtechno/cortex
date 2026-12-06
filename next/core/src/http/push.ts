@@ -22,7 +22,11 @@ export function pushRoutes(o: ApiDeps, device: (c: Context) => Device | null) {
   app.put("/push", async (c) => {
     const b = await body(c, Subscription);
     if (b instanceof Response) return b;
-    push.subscribe(device(c)!.id, b);
+    try {
+      await push.subscribe(device(c)!.id, b);
+    } catch (e) {
+      return fail(c, e);
+    }
     return state(c);
   });
   app.delete("/push", async (c) => {

@@ -20,8 +20,13 @@ export function webPush(o: { fetch?: typeof fetch } = {}): Notifier {
           subscription: to,
           message: { payload: message, adminContact: CONTACT, options: { ttl: 24 * 3600, topic: topic(message.tag), urgency: message.kind === "show" ? "high" : "low" } },
         });
-        const res = await send(endpoint, { method: "POST", headers, body, signal: AbortSignal.timeout(TIMEOUT_MS) });
+        // A push service never redirects; following one would send the request somewhere unchecked.
+        const res = await send(endpoint, { method: "POST", headers, body, redirect: "manual", signal: AbortSignal.timeout(TIMEOUT_MS) });
         if (res.status === 404 || res.status === 410) return "gone";
+        if (res.status >= 300 && res.status < 400) {
+          console.warn(`core: push to ${new URL(to.endpoint).host} answered a redirect; not followed`);
+          return "failed";
+        }
         if (!res.ok) console.warn(`core: push to ${new URL(to.endpoint).host} failed: HTTP ${res.status}`);
         return res.ok ? "sent" : "failed";
       } catch (e) {
