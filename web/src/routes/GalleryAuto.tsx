@@ -40,6 +40,8 @@ const CONNECTIONS: ConnectionSummary[] = [
   {
     id: "c_1",
     name: "notes",
+    kind: "mcp",
+    mailboxes: null,
     url: "https://mcp.notes.example/mcp",
     auth: "oauth",
     allowHost: null,
@@ -59,6 +61,8 @@ const CONNECTIONS: ConnectionSummary[] = [
   {
     id: "c_2",
     name: "calendar",
+    kind: "mcp",
+    mailboxes: null,
     url: "https://mcp.calendar.example/mcp",
     auth: "oauth",
     allowHost: null,
@@ -73,6 +77,8 @@ const CONNECTIONS: ConnectionSummary[] = [
   {
     id: "c_3",
     name: "tickets",
+    kind: "mcp",
+    mailboxes: null,
     url: "https://tickets.example/mcp",
     auth: "token",
     allowHost: null,

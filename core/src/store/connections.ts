@@ -1,4 +1,4 @@
-// Connection rows (MCP servers), the tools each offered at its last listing, and which projects offer it.
+// Connection rows (MCP servers, mail accounts and calendar links), the tools each offered at its last listing, and which projects offer it.
 import type { Database } from "bun:sqlite";
 import type { ConnectionAuth, ConnectionStatus, RuleVerdict } from "@cortex/shared";
 import { newId } from "./db.ts";
@@ -11,6 +11,8 @@ export type Connection = {
   auth: ConnectionAuth;
   header: string | null;
   credentials: string | null;
+  /** For mail, the folders it may read and change; `*` is every folder. Null for other kinds. */
+  mailboxes: string[] | null;
   status: ConnectionStatus;
   error: string | null;
   listedAt: number | null;
@@ -36,6 +38,7 @@ type Row = {
   auth: ConnectionAuth;
   header: string | null;
   credentials: string | null;
+  config: string | null;
   status: ConnectionStatus;
   error: string | null;
   listed_at: number | null;
@@ -49,6 +52,7 @@ const toConnection = (r: Row): Connection => ({
   auth: r.auth,
   header: r.header,
   credentials: r.credentials,
+  mailboxes: r.config ? ((JSON.parse(r.config) as { mailboxes?: string[] }).mailboxes ?? null) : null,
   status: r.status,
   error: r.error,
   listedAt: r.listed_at,
@@ -97,6 +101,11 @@ export function createConnectionRows(db: Database, now: () => number, changed: (
       db.run("INSERT INTO project_connections (project_id, connection_id) SELECT id, ? FROM projects", [id]);
       changed("connection", id);
       return connection(id)!;
+    },
+
+    setMailboxes(id: string, mailboxes: string[]) {
+      db.run("UPDATE connections SET config = ? WHERE id = ?", [JSON.stringify({ mailboxes }), id]);
+      changed("connection", id);
     },
 
     setConnection(id: string, patch: Partial<Pick<Connection, "credentials" | "status" | "error" | "listedAt" | "url" | "header" | "allowHost">>) {

@@ -1,0 +1,249 @@
+// A mail account behind the connections port, over IMAP. It reads and changes only the folders on the connection's allowlist;
+// that check is here, on every call, and nothing a model sends can widen it. There is no send.
+import { NeedsAuth, type CallResult, type ConnectionTarget, type Connections, type RemoteTool } from "../../ports/connections.ts";
+import { publicAddress } from "../../net/ssrf.ts";
+import { compose, parse } from "./message.ts";
+import { openImap, serverText, type Account, type MailSession, type OpenMail } from "./session.ts";
+
+export const EVERY = "*";
+const BODY_CHARS = 20_000;
+const DEFAULT_LIMIT = 20;
+const MAX_LIMIT = 50;
+
+const canonical = (m: string) => (m.toUpperCase() === "INBOX" ? "INBOX" : m);
+
+/** `imaps://user@host:993`; a user name with an @ in it is percent-encoded. Plain `imap://` is for a local address only. */
+export function accountOf(t: ConnectionTarget): Omit<Account, "address"> {
+  const u = URL.canParse(t.url) ? new URL(t.url) : null;
+  if (!u || !/^imaps?:$/.test(u.protocol) || !u.hostname || !u.username) throw new Error("A mail address reads imaps://user@host:993.");
+  const secure = u.protocol === "imaps:";
+  if (!secure && !t.allowHost) throw new Error("imap:// without TLS is for a local address only. Use imaps://.");
+  return { host: u.hostname, port: Number(u.port) || (secure ? 993 : 143), secure, user: decodeURIComponent(u.username), pass: t.secret ?? "" };
+}
+
+/** A message is named by its folder and its number there, so the folder can be checked before anything is read. */
+const idOf = (mailbox: string, uid: number) => `${uid}@${mailbox}`;
+function parseId(id: unknown): { mailbox: string; uid: number } | null {
+  const m = typeof id === "string" ? /^(\d+)@(.+)$/s.exec(id) : null;
+  return m ? { mailbox: canonical(m[2]!), uid: Number(m[1]) } : null;
+}
+
+const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : undefined);
+const fail = (output: string): CallResult => ({ ok: false, output });
+
+function tools(allowed: string[]): RemoteTool[] {
+  const none = allowed.length === 0;
+  const folder = { type: "string", ...(allowed.length ? { enum: allowed } : {}) };
+  const id = { type: "string", description: "A message id from search, such as 12@INBOX." };
+  const where = none ? "No folder is allowed yet." : `Folders: ${allowed.join(", ")}.`;
+  const read = { readOnly: true, destructive: false, openWorld: false };
+  const write = { readOnly: false, destructive: false, openWorld: false };
+  return [
+    {
+      name: "search",
+      description: `Lists messages in one mail folder, newest first, with their ids. ${where}`,
+      schema: {
+        type: "object",
+        properties: {
+          mailbox: { ...folder, description: "Defaults to the first folder." },
+          text: { type: "string", description: "Words anywhere in the message." },
+          from: { type: "string" },
+          subject: { type: "string" },
+          since: { type: "string", description: "A date, YYYY-MM-DD." },
+          unread: { type: "boolean", description: "Only unread messages." },
+          limit: { type: "integer", minimum: 1, maximum: MAX_LIMIT },
+        },
+      },
+      ...read,
+    },
+    { name: "read", description: "Reads one message: who it is from and to, its date, subject, text and attachment names.", schema: { type: "object", properties: { id }, required: ["id"] }, ...read },
+    {
+      name: "draft",
+      description: "Saves a message to the account's Drafts folder for the user to review and send. Nothing is sent.",
+      schema: {
+        type: "object",
+        properties: { to: { type: "string" }, cc: { type: "string" }, subject: { type: "string" }, body: { type: "string" }, reply_to: { ...id, description: "The id of the message this answers." } },
+        required: ["to", "subject", "body"],
+      },
+      ...write,
+    },
+    {
+      name: "deliver_to_self",
+      description: "Puts a message in the user's own Inbox, such as a digest or a reminder. It goes to nobody else.",
+      schema: { type: "object", properties: { subject: { type: "string" }, body: { type: "string" } }, required: ["subject", "body"] },
+      ...write,
+    },
+    { name: "move", description: `Moves a message to another folder. ${where}`, schema: { type: "object", properties: { id, to: folder }, required: ["id", "to"] }, ...write },
+    {
+      name: "flag",
+      description: "Marks a message read or unread, or stars or unstars it.",
+      schema: { type: "object", properties: { id, read: { type: "boolean" }, starred: { type: "boolean" } }, required: ["id"] },
+      ...write,
+    },
+  ];
+}
+
+/** `open` and `resolve` are replaced in tests. */
+export function mail(o: { open?: OpenMail; resolve?: (host: string) => Promise<string> } = {}): Connections {
+  const open = o.open ?? openImap;
+  const resolve = o.resolve ?? publicAddress;
+
+  async function withSession<T>(t: ConnectionTarget, fn: (s: MailSession, a: Omit<Account, "address">) => Promise<T>, signal?: AbortSignal): Promise<T> {
+    const a = accountOf(t);
+    // Only the host the user allowed may be private or local; any other is connected to by its checked public address.
+    const local = !!t.allowHost && t.allowHost.toLowerCase() === new URL(t.url).host.toLowerCase();
+    const address = local ? undefined : await resolve(a.host);
+    let s: MailSession;
+    try {
+      s = await open({ ...a, ...(address ? { address } : {}) });
+    } catch (e) {
+      throw new Error(`${a.host} said: ${serverText(e)}`);
+    }
+    const stop = () => void s.close();
+    signal?.addEventListener("abort", stop, { once: true });
+    try {
+      return await fn(s, a);
+    } finally {
+      signal?.removeEventListener("abort", stop);
+      await s.close().catch(() => {});
+    }
+  }
+
+  /** The folders this connection may read and change, as the server names them. */
+  async function allowedIn(t: ConnectionTarget, s: MailSession): Promise<string[]> {
+    const list = t.mailboxes ?? [];
+    return list.includes(EVERY) ? (await s.folders()).map((f) => f.path) : list;
+  }
+  const allows = (t: ConnectionTarget, mailbox: string) => {
+    const list = t.mailboxes ?? [];
+    return list.includes(EVERY) || list.some((m) => canonical(m) === canonical(mailbox));
+  };
+  const refused = (mailbox: string) => fail(`The ${mailbox} folder is outside what this connection may read. The user chooses the folders in Settings, Connections.`);
+
+  async function call(t: ConnectionTarget, s: MailSession, a: Omit<Account, "address">, tool: string, args: Record<string, unknown>): Promise<CallResult> {
+    const me = a.user.includes("@") ? a.user : `${a.user}@${a.host.replace(/^imap\./, "")}`;
+    // Every tool that takes an id checks its folder first.
+    const target = () => {
+      const at = parseId(args.id);
+      if (!at) return fail("That is not a message id. Use an id from search, such as 12@INBOX.");
+      return allows(t, at.mailbox) ? at : refused(at.mailbox);
+    };
+
+    switch (tool) {
+      case "search": {
+        const mailbox = canonical(str(args.mailbox) ?? (t.mailboxes?.includes(EVERY) ? "INBOX" : (t.mailboxes?.[0] ?? "")));
+        if (!mailbox) return fail("No folder is allowed yet. The user chooses the folders in Settings, Connections.");
+        if (!allows(t, mailbox)) return refused(mailbox);
+        const since = str(args.since);
+        if (since && Number.isNaN(Date.parse(since))) return fail("since takes a date, YYYY-MM-DD.");
+        const limit = Math.min(MAX_LIMIT, Math.max(1, Number(args.limit) || DEFAULT_LIMIT));
+        const text = str(args.text);
+        const from = str(args.from);
+        const subject = str(args.subject);
+        const found = await s.search(
+          mailbox,
+          { ...(text ? { text } : {}), ...(from ? { from } : {}), ...(subject ? { subject } : {}), ...(since ? { since: new Date(since) } : {}), ...(args.unread === true ? { unread: true } : {}) },
+          limit,
+        );
+        if (!found.length) return { ok: true, output: `No messages match in ${mailbox}.` };
+        const lines = found.map((m) =>
+          [
+            idOf(mailbox, m.uid),
+            m.date ? m.date.toISOString().slice(0, 16).replace("T", " ") : "",
+            m.from,
+            m.subject,
+            [m.seen ? "" : "unread", m.flagged ? "starred" : ""].filter(Boolean).join(" "),
+          ].join(" | "),
+        );
+        return { ok: true, output: `${found.length} in ${mailbox}, newest first (id | date | from | subject | state):\n${lines.join("\n")}` };
+      }
+      case "read": {
+        const at = target();
+        if ("ok" in at) return at;
+        const raw = await s.source(at.mailbox, at.uid);
+        if (!raw) return fail(`No message ${args.id}.`);
+        const m = await parse(raw);
+        const body = m.text.length > BODY_CHARS ? `${m.text.slice(0, BODY_CHARS)}\n[Cut at ${BODY_CHARS} characters.]` : m.text;
+        const head = [
+          `From: ${m.from}`,
+          `To: ${m.to}`,
+          ...(m.cc ? [`Cc: ${m.cc}`] : []),
+          `Date: ${m.date}`,
+          `Subject: ${m.subject}`,
+          ...(m.attachments.length ? [`Attachments: ${m.attachments.join(", ")}`] : []),
+        ];
+        return { ok: true, output: `${head.join("\n")}\n\n${body}` };
+      }
+      case "draft": {
+        const to = str(args.to);
+        const subject = str(args.subject);
+        const body = str(args.body);
+        if (!to || !subject || !body) return fail("draft needs to, subject and body.");
+        let inReplyTo: string | undefined;
+        if (args.reply_to !== undefined) {
+          const at = parseId(args.reply_to);
+          if (!at) return fail("reply_to takes a message id from search.");
+          if (!allows(t, at.mailbox)) return refused(at.mailbox);
+          const raw = await s.source(at.mailbox, at.uid);
+          if (!raw) return fail(`No message ${args.reply_to}.`);
+          inReplyTo = (await parse(raw)).messageId || undefined;
+        }
+        const drafts = (await s.folders()).find((f) => f.specialUse === "\\Drafts") ?? (await s.folders()).find((f) => /^(drafts?|\[Gmail\]\/Drafts)$/i.test(f.path));
+        if (!drafts) return fail("This account has no Drafts folder.");
+        const cc = str(args.cc);
+        await s.append(drafts.path, await compose({ from: me, to, ...(cc ? { cc } : {}), subject, text: body, ...(inReplyTo ? { inReplyTo } : {}) }), ["\\Draft", "\\Seen"]);
+        return { ok: true, output: `Saved to ${drafts.path}. It is not sent; the user sends it from their mail app.` };
+      }
+      case "deliver_to_self": {
+        const subject = str(args.subject);
+        const body = str(args.body);
+        if (!subject || !body) return fail("deliver_to_self needs subject and body.");
+        await s.append("INBOX", await compose({ from: me, to: me, subject, text: body }), []);
+        return { ok: true, output: `Delivered to ${me}'s Inbox.` };
+      }
+      case "move": {
+        const at = target();
+        if ("ok" in at) return at;
+        const to = str(args.to);
+        if (!to) return fail("move needs the folder to move to.");
+        if (!allows(t, to)) return refused(to);
+        return (await s.move(at.mailbox, at.uid, canonical(to))) ? { ok: true, output: `Moved ${args.id} to ${canonical(to)}. It has a new id there.` } : fail(`No message ${args.id}.`);
+      }
+      case "flag": {
+        const at = target();
+        if ("ok" in at) return at;
+        const add: string[] = [];
+        const remove: string[] = [];
+        if (typeof args.read === "boolean") (args.read ? add : remove).push("\\Seen");
+        if (typeof args.starred === "boolean") (args.starred ? add : remove).push("\\Flagged");
+        if (!add.length && !remove.length) return fail("flag needs read or starred.");
+        return (await s.flag(at.mailbox, at.uid, add, remove)) ? { ok: true, output: `Updated ${args.id}.` } : fail(`No message ${args.id}.`);
+      }
+      default:
+        return fail(`The mail connection has no ${tool} tool.`);
+    }
+  }
+
+  return {
+    listTools: (t, signal) => withSession(t, async (s) => tools(await allowedIn(t, s)), signal),
+    call: (t, tool, args, signal) =>
+      withSession(
+        t,
+        async (s, a) => {
+          try {
+            return await call(t, s, a, tool, args);
+          } catch (e) {
+            return fail(`${a.host} said: ${serverText(e)}`);
+          }
+        },
+        signal,
+      ),
+    mailboxes: (t, signal) => withSession(t, async (s) => (await s.folders()).map((f) => ({ path: f.path, all: f.specialUse === "\\All" })), signal),
+    authorize: async () => {
+      throw new NeedsAuth("A mail connection signs in with an app password.");
+    },
+    finishAuthorize: async () => {
+      throw new NeedsAuth("A mail connection signs in with an app password.");
+    },
+  };
+}

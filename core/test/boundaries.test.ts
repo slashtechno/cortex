@@ -15,6 +15,8 @@ const ALLOW: Record<string, string[]> = {
   "adapters/aiSdk": ["ports"],
   "adapters/decision": ["ports"],
   "adapters/mcp": ["ports", "net"],
+  "adapters/mail": ["ports", "net"],
+  "adapters/calendar": ["ports", "net"],
   "adapters/web": ["ports", "net"],
   "adapters/browser": ["ports", "net"],
   "adapters/fake": ["ports"],

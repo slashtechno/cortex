@@ -1,0 +1,30 @@
+// The mail adapter against a real IMAP server, such as GreenMail in a throwaway container. Skipped unless CORTEX_LIVE_IMAP names one.
+import { expect, test } from "bun:test";
+import { mail } from "../../src/adapters/mail/index.ts";
+
+// imaps://user@host:port, or imap:// for a local server without TLS; IMAP_PASS is its password.
+const url = process.env.CORTEX_LIVE_IMAP ?? "";
+const none = new AbortController().signal;
+
+test.skipIf(!url)(
+  "signs in, lists folders, and searches, reads, flags and moves within the allowlist only",
+  async () => {
+    const host = new URL(url).host;
+    const port = mail();
+    const t = { url, secret: process.env.IMAP_PASS ?? "", allowHost: host, mailboxes: ["INBOX"] };
+    expect((await port.mailboxes!(t)).map((m) => m.path)).toContain("INBOX");
+    expect((await port.listTools(t)).map((x) => x.name)).toEqual(["search", "read", "draft", "deliver_to_self", "move", "flag"]);
+
+    const subject = `Live ${Date.now()}`;
+    expect(await port.call(t, "deliver_to_self", { subject, body: "The body." }, none)).toMatchObject({ ok: true });
+    const found = await port.call(t, "search", { subject, unread: true }, none);
+    const id = /^(\d+@INBOX) /m.exec(found.output)?.[1];
+    expect(id).toBeDefined();
+    expect((await port.call(t, "read", { id }, none)).output).toContain(`Subject: ${subject}\n\nThe body.`);
+    expect(await port.call(t, "flag", { id, read: true }, none)).toMatchObject({ ok: true });
+    expect((await port.call(t, "search", { subject, unread: true }, none)).output).toContain("No messages match");
+    expect((await port.call(t, "move", { id, to: "Drafts" }, none)).ok).toBe(false);
+    expect(port.listTools({ ...t, secret: "wrong-password" })).rejects.toThrow(`${new URL(url).hostname} said: `);
+  },
+  30_000,
+);

@@ -24,7 +24,7 @@ bun run dev
 | `bun run docs:check` | Fails when `docs/reference.md` is stale; `bun run docs:gen` rewrites it. |
 | `bun run check` | Lint, typecheck and docs check. CI runs these, the tests and an image build on every push and pull request. |
 
-Live tests call a real model and are skipped unless asked for: `CORTEX_LIVE_REVIEW=1 bun test core/test/live` runs the reviewer against the 49-call fixture (`REVIEW_URL` and `REVIEW_MODEL` choose the server and model).
+Live tests call a real model and are skipped unless asked for: `CORTEX_LIVE_REVIEW=1 bun test core/test/live` runs the reviewer against the 49-call fixture (`REVIEW_URL` and `REVIEW_MODEL` choose the server and model). `CORTEX_LIVE_IMAP=imap://user@127.0.0.1:3143 IMAP_PASS=... bun test core/test/live/mail.test.ts` runs the mail adapter against a real IMAP server, such as a GreenMail container.
 
 The browser test in `core/test/browserEgress.test.ts` drives a real Chromium when one is installed, and is skipped otherwise.
 

@@ -1,9 +1,9 @@
-// Connections (MCP servers): add, authorize, list tools, per-tool policy and which projects offer them,
+// Connections (MCP servers, mail accounts, calendar links): add, authorize, list tools, per-tool policy and which projects offer them,
 // and the mcp__<service>__<tool> tools a task is offered. Credentials stay sealed on the row and never reach the box.
 import { z } from "zod";
-import type { ConnectionInput, ConnectionSummary, ConnectionToolSummary, RuleVerdict } from "@cortex/shared";
+import { EVERY_MAILBOX, type ConnectionInput, type ConnectionSummary, type ConnectionToolSummary, type MailboxInfo, type RuleVerdict } from "@cortex/shared";
 import type { Connection, ConnectionTool, Store } from "../store/index.ts";
-import { NeedsAuth, type ConnectionTarget, type Connections as Port, type OAuthState, type OAuthStore } from "../ports/connections.ts";
+import { NeedsAuth, kindOf, type ConnectionTarget, type Connections as Port, type OAuthState, type OAuthStore } from "../ports/connections.ts";
 import type { Vault } from "../vault/index.ts";
 import { allowingHost, type UrlGuard } from "../net/ssrf.ts";
 import { defineTool, type ToolSpec } from "../tools/index.ts";
@@ -13,6 +13,11 @@ export type Connections = ReturnType<typeof createConnections>;
 export class Invalid extends Error {}
 
 const NAME = /^[a-z][a-z0-9_-]{0,23}$/;
+/** Choosing every folder replaces any other choice. */
+const cleanMailboxes = (list: string[]): string[] => {
+  const all = [...new Set(list.map((m) => m.trim()).filter(Boolean))];
+  return all.includes(EVERY_MAILBOX) ? [EVERY_MAILBOX] : all;
+};
 const LIST_MS = 15_000;
 
 /** A tool name the model can call: [a-zA-Z0-9_-], at most 64 characters. */
@@ -34,8 +39,17 @@ export function createConnections(o: { store: Store; vault: Vault; port: Port; g
   });
 
   const guardFor = (c: Pick<Connection, "allowHost">): UrlGuard => (c.allowHost ? allowingHost(c.allowHost, o.guard) : o.guard);
+  /** The address the guard checks: the mail server's host and port, the calendar's link, or the MCP server's URL. */
+  const probe = (url: string, secret?: string): string => {
+    const kind = kindOf(url);
+    if (kind === "calendar") return (secret ?? url).replace(/^webcal/i, "http");
+    return kind === "mail" ? `https://${new URL(url).host}/` : url;
+  };
+  const check = (c: Connection) => guardFor(c)(probe(c.url, credentials(c).token));
   const target = (c: Connection): ConnectionTarget => {
     const local = c.allowHost ? { allowHost: c.allowHost } : {};
+    const kind = kindOf(c.url);
+    if (kind !== "mcp") return { url: c.url, secret: credentials(c).token ?? "", ...(kind === "mail" ? { mailboxes: c.mailboxes ?? [] } : {}), ...local };
     if (c.auth === "oauth") return { url: c.url, oauth: oauthStore(c.id), ...local };
     const token = c.auth === "token" ? credentials(c).token : undefined;
     if (!token) return { url: c.url, ...local };
@@ -46,7 +60,9 @@ export function createConnections(o: { store: Store; vault: Vault; port: Port; g
   const summary = (c: Connection): ConnectionSummary => ({
     id: c.id,
     name: c.name,
+    kind: kindOf(c.url),
     url: c.url,
+    mailboxes: c.mailboxes,
     allowHost: c.allowHost,
     auth: c.auth,
     header: c.header,
@@ -77,17 +93,62 @@ export function createConnections(o: { store: Store; vault: Vault; port: Port; g
     list: (): ConnectionSummary[] => store.connections().map(summary),
     get: (id: string): ConnectionSummary => summary(need(id)),
 
+    /** Mail only: every folder the account has, before the connection is saved, to choose the allowlist from. Fails with the server's own words. */
+    async mailboxes(i: Pick<ConnectionInput, "url" | "token" | "allowLocal">): Promise<MailboxInfo[]> {
+      const url = i.url.trim();
+      if (kindOf(url) !== "mail" || !URL.canParse(url) || !new URL(url).username) throw new Invalid("A mail address reads imaps://user@host:993.");
+      if (!i.token) throw new Invalid("Enter the app password.");
+      const allowHost = i.allowLocal ? new URL(url).host.toLowerCase() : null;
+      try {
+        await guardFor({ allowHost })(probe(url));
+        return (await port.mailboxes?.({ url, secret: i.token, ...(allowHost ? { allowHost } : {}) }, AbortSignal.timeout(LIST_MS))) ?? [];
+      } catch (e) {
+        throw new Invalid(e instanceof Error && e.name === "TimeoutError" ? `No answer from ${new URL(url).host} in ${LIST_MS / 1000} s.` : e instanceof Error ? e.message : String(e));
+      }
+    },
+
+    /** The folders of a saved mail connection. */
+    async mailboxesOf(id: string): Promise<MailboxInfo[]> {
+      const c = need(id);
+      if (kindOf(c.url) !== "mail") throw new Invalid("This is not a mail connection.");
+      return api.mailboxes({ url: c.url, token: credentials(c).token ?? null, allowLocal: !!c.allowHost });
+    },
+
+    /** Replaces the folders a mail connection may read and change, then lists its tools again so they name the new ones. */
+    async setMailboxes(id: string, mailboxes: string[]): Promise<ConnectionSummary> {
+      const c = need(id);
+      if (kindOf(c.url) !== "mail") throw new Invalid("This is not a mail connection.");
+      store.setMailboxes(id, cleanMailboxes(mailboxes));
+      return api.refresh(id);
+    },
+
     /** Saves the row, then lists its tools; an OAuth connection waits for Authorize. */
     async add(i: ConnectionInput): Promise<ConnectionSummary> {
       const name = i.name.trim().toLowerCase();
       if (!NAME.test(name)) throw new Invalid("Name it with lowercase letters, digits, - or _, starting with a letter (at most 24).");
       if (store.connectionNameTaken(name)) throw new Invalid(`A connection named ${name} exists.`);
       if (!URL.canParse(i.url.trim())) throw new Invalid(`${i.url} is not a valid URL.`);
+      const kind = kindOf(i.url.trim());
       const allowHost = i.allowLocal ? new URL(i.url.trim()).host.toLowerCase() : null;
       try {
-        await guardFor({ allowHost })(i.url.trim());
+        await guardFor({ allowHost })(probe(i.url.trim()));
       } catch (e) {
         throw new Invalid(`${e instanceof Error ? e.message : String(e)}${allowHost ? "" : " For a server on this machine or the local network, turn on Allow local network address."}`);
+      }
+      if (kind === "mail") {
+        if (!new URL(i.url.trim()).username) throw new Invalid("A mail address reads imaps://user@host:993.");
+        if (!i.token) throw new Invalid("Enter the app password.");
+        const c = store.createConnection({ name, url: i.url.trim(), auth: "token", header: null, credentials: vault.seal(JSON.stringify({ token: i.token })) });
+        store.setMailboxes(c.id, cleanMailboxes(i.mailboxes ?? []));
+        if (allowHost) store.setConnection(c.id, { allowHost });
+        return api.refresh(c.id);
+      }
+      if (kind === "calendar") {
+        // The link is the credential: it is sealed, and the row keeps only its host.
+        const link = new URL(i.url.trim());
+        const c = store.createConnection({ name, url: `${link.protocol}//${link.host}`, auth: "token", header: null, credentials: vault.seal(JSON.stringify({ token: link.href })) });
+        if (allowHost) store.setConnection(c.id, { allowHost });
+        return api.refresh(c.id);
       }
       if (i.auth === "token" && !i.token) throw new Invalid("Enter the token.");
       const header = i.auth === "token" ? i.header?.trim() || "Authorization" : null;
@@ -113,6 +174,7 @@ export function createConnections(o: { store: Store; vault: Vault; port: Port; g
     setToken(id: string, token: string) {
       const c = need(id);
       if (c.auth !== "token") throw new Invalid("This connection does not use a token.");
+      if (kindOf(c.url) === "calendar") throw new Invalid("Remove this calendar and add the new link.");
       store.setConnection(id, { credentials: vault.seal(JSON.stringify({ token })) });
     },
 
@@ -120,7 +182,7 @@ export function createConnections(o: { store: Store; vault: Vault; port: Port; g
     async refresh(id: string): Promise<ConnectionSummary> {
       const c = need(id);
       try {
-        await guardFor(c)(c.url);
+        await check(c);
         const tools = await port.listTools(target(c), AbortSignal.timeout(LIST_MS));
         store.tx(() => {
           store.replaceConnectionTools(id, tools);
@@ -128,7 +190,7 @@ export function createConnections(o: { store: Store; vault: Vault; port: Port; g
         });
       } catch (e) {
         const needsAuth = e instanceof NeedsAuth;
-        const msg = e instanceof Error && e.name === "TimeoutError" ? `No answer from ${c.url} in ${LIST_MS / 1000} s.` : e instanceof Error ? e.message : String(e);
+        const msg = e instanceof Error && e.name === "TimeoutError" ? `No answer from ${new URL(c.url).host} in ${LIST_MS / 1000} s.` : e instanceof Error ? e.message : String(e);
         store.setConnection(id, { status: needsAuth ? "needs_auth" : "error", error: msg });
       }
       return api.get(id);
@@ -194,7 +256,7 @@ export function createConnections(o: { store: Store; vault: Vault; port: Port; g
           const c = store.connection(connectionId);
           if (!c) return { ok: false, output: `The ${service} connection was removed.` };
           try {
-            await guardFor(c)(c.url);
+            await check(c);
             return await port.call(target(c), tool, args, ctx.signal);
           } catch (e) {
             if (e instanceof NeedsAuth) store.setConnection(connectionId, { status: "needs_auth", error: e.message });

@@ -12,6 +12,9 @@ import { aiSdk } from "./adapters/aiSdk/index.ts";
 import { boxHttp } from "./adapters/boxHttp/index.ts";
 import { decisionReviewer } from "./adapters/decision/index.ts";
 import { mcp } from "./adapters/mcp/index.ts";
+import { mail } from "./adapters/mail/index.ts";
+import { calendar } from "./adapters/calendar/index.ts";
+import { byKind } from "./ports/connections.ts";
 import { web } from "./adapters/web/index.ts";
 import { agentBrowser } from "./adapters/browser/index.ts";
 import { webPush } from "./adapters/webPush/index.ts";
@@ -64,7 +67,8 @@ const makeModel: ModelFactory = (p) =>
   p.kind === "openai-compatible"
     ? aiSdk({ url: p.url, ...(p.apiKey ? { apiKey: p.apiKey } : {}) })
     : ollama({ url: p.url, ...(p.apiKey ? { apiKey: p.apiKey } : {}), ...(p.kind === "ollama" ? { numCtx: p.options.numCtx, keepAlive: p.options.keepAlive } : {}) });
-const connections = mcp({ guard: publicOnly });
+// One connections port: an MCP server, a mail account or a calendar link, by the address.
+const connections = byKind({ mcp: mcp({ guard: publicOnly }), mail: mail(), calendar: calendar({ guard: publicOnly }) });
 let searchKey = (): string | null => null;
 const webPort = web({ guard: publicOnly, connections, searchKey: () => searchKey() });
 

@@ -123,6 +123,12 @@ export type RuleVerdict = "allow" | "ask" | "deny";
 export type Rule = { id: string; tool: string; pattern: string | null; verdict: RuleVerdict; createdAt: number };
 
 export type ConnectionAuth = "none" | "token" | "oauth";
+/** What a connection reaches, told by its address: an MCP server, a mail account over IMAP, or a calendar link. */
+export type ConnectionKind = "mcp" | "mail" | "calendar";
+/** `all`: holds every message (Gmail's All Mail), so choosing it is choosing everything. */
+export type MailboxInfo = { path: string; all: boolean };
+/** The allowlist entry that stands for every folder. */
+export const EVERY_MAILBOX = "*";
 
 export type ConnectionStatus = "new" | "ready" | "needs_auth" | "error";
 
@@ -141,7 +147,11 @@ export type ConnectionToolSummary = {
 export type ConnectionSummary = {
   id: string;
   name: string;
+  kind: ConnectionKind;
+  /** A calendar link shows only its host; the full address is a credential. */
   url: string;
+  /** Mail only: the folders it may read and change. */
+  mailboxes: string[] | null;
   /** The private or local host this connection may reach; null keeps such addresses blocked. */
   allowHost: string | null;
   auth: ConnectionAuth;
@@ -155,7 +165,8 @@ export type ConnectionSummary = {
 };
 
 /** `allowLocal`: let it reach its own host on a private or local address. */
-export type ConnectionInput = { name: string; url: string; auth: ConnectionAuth; header?: string | null; token?: string | null; allowLocal?: boolean };
+/** Mail: `url` is `imaps://user@host:993`, `token` the app password. Calendar: `url` is the link, as `webcal://` or `https://`. */
+export type ConnectionInput = { name: string; url: string; auth: ConnectionAuth; header?: string | null; token?: string | null; allowLocal?: boolean; mailboxes?: string[] };
 
 /** A staged call waiting for Apply or Discard, across tasks. */
 export type StagedSummary = { actionId: string; taskId: string; taskTitle: string; tool: string; args: Record<string, unknown>; reason: string; createdAt: number; expiresAt: number | null };

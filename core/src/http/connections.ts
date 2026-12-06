@@ -1,4 +1,4 @@
-// Connections: add, authorize (OAuth, with the callback the authorization server sends the browser to), refresh, per-tool policy, projects, remove.
+// Connections: add, a mail account's folders and which of them it may use, authorize (OAuth, with the callback the authorization server sends the browser to), refresh, per-tool policy, projects, remove.
 import { Hono } from "hono";
 import { z } from "zod";
 import type { ApiDeps } from "./deps.ts";
@@ -12,7 +12,10 @@ const Add = z.object({
   header: z.string().max(64).nullable().optional(),
   token: z.string().max(10_000).nullable().optional(),
   allowLocal: z.boolean().optional(),
+  mailboxes: z.array(z.string().max(500)).max(500).optional(),
 });
+const Probe = z.object({ url: z.string().max(1000), token: z.string().max(10_000), allowLocal: z.boolean().optional() });
+const Mailboxes = z.object({ mailboxes: z.array(z.string().max(500)).max(500) });
 const Local = z.object({ on: z.boolean() });
 const Policy = z.object({ policy: z.enum(["allow", "ask", "deny"]).nullable() });
 const Projects = z.object({ projectIds: z.array(z.string()).max(1000) });
@@ -29,6 +32,32 @@ export function connectionRoutes(o: ApiDeps) {
     if (b instanceof Response) return b;
     try {
       return c.json(await connections.add(b), 201);
+    } catch (e) {
+      return fail(c, e);
+    }
+  });
+  // Signs in to a mail account that is not saved yet and lists its folders; the answer is what the allowlist is chosen from.
+  app.post("/connections/mailboxes", async (c) => {
+    const b = await body(c, Probe);
+    if (b instanceof Response) return b;
+    try {
+      return c.json({ mailboxes: await connections.mailboxes(b) });
+    } catch (e) {
+      return fail(c, e);
+    }
+  });
+  app.get("/connections/:id/mailboxes", async (c) => {
+    try {
+      return c.json({ mailboxes: await connections.mailboxesOf(c.req.param("id")) });
+    } catch (e) {
+      return fail(c, e);
+    }
+  });
+  app.put("/connections/:id/mailboxes", async (c) => {
+    const b = await body(c, Mailboxes);
+    if (b instanceof Response) return b;
+    try {
+      return c.json(await connections.setMailboxes(c.req.param("id"), b.mailboxes));
     } catch (e) {
       return fail(c, e);
     }
