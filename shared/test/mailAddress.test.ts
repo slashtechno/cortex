@@ -25,10 +25,12 @@ test("a hostile pattern against a hostile address answers at once", () => {
   expect(performance.now() - started).toBeLessThan(200);
 });
 
-test("what the receiving server wrote decides, when it is there", () => {
+test("any recipient header naming an allowed address admits the message", () => {
   const rules = ["*@duck.com"];
   expect(addressedTo(rules, { to: ["alias@duck.com"], delivered: [] })).toBe(true);
-  expect(addressedTo(rules, { to: ["alias@duck.com"], delivered: ["someone@else.example"] })).toBe(false);
+  // Gmail receiving a Duck forward: the server header is the mailbox, the alias is in To.
+  expect(addressedTo(rules, { to: ["alias@duck.com"], delivered: ["me@gmail.example"] })).toBe(true);
+  expect(addressedTo(rules, { to: ["friend@example.com"], delivered: ["me@gmail.example"] })).toBe(false);
   expect(addressedTo(rules, { to: ["list@news.example"], delivered: ["alias@duck.com"] })).toBe(true);
   expect(addressedTo([], { to: ["alias@duck.com"], delivered: [] })).toBe(false);
 });

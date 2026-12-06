@@ -35,11 +35,10 @@ export function badAddressPattern(pattern: string): string | null {
 /** The longest run without a *, which the server can search for before the full check here. */
 export const addressLiteral = (pattern: string): string => pattern.split("*").reduce((best, part) => (part.length > best.length ? part : best), "");
 
-/** `to`: the To and Cc addresses. `delivered`: the address in the topmost Delivered-To or X-Original-To header, whichever comes first, which the receiving server writes; empty when the message has neither. */
+/** `to`: the To and Cc addresses. `delivered`: the address in the topmost Delivered-To or X-Original-To header; empty when the message has neither. */
 export type Recipients = { to: string[]; delivered: string[] };
 
-/** Whether a message was addressed to an allowed address. What the receiving server wrote decides alone when it is there; To and Cc, which are whatever the sender typed, count only without it. */
+/** Whether any recipient header names an allowed address. A sender can forge one, but that only admits their own message, which they could send to the address anyway. */
 export function addressedTo(patterns: string[], r: Recipients): boolean {
-  const seen = r.delivered.length ? r.delivered : r.to;
-  return seen.some((a) => patterns.some((p) => addressMatches(p, a)));
+  return [...r.delivered, ...r.to].some((a) => patterns.some((p) => addressMatches(p, a)));
 }

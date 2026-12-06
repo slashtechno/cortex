@@ -31,8 +31,6 @@ export async function recipientsOf(source: Uint8Array): Promise<Recipients> {
 
 export async function parse(source: Uint8Array): Promise<Parsed> {
   const m = await PostalMime.parse(source);
-  // The receiving server puts its header above everything the sender wrote, so only the topmost of the two kinds is its word:
-  // one lower down, of either name, may have been typed by the sender.
   const top = m.headers.find((h) => h.key === "delivered-to" || h.key === "x-original-to");
   const delivered = addresses(addressParser(top?.value ?? "")).slice(0, 1);
   return {
