@@ -17,8 +17,7 @@ export { folderOf, runTool, MAYBE_RAN } from "./call.ts";
 export type ModelFor = (task: Task) => { provider: ModelProvider; model: string };
 /** What a task's prefix loads: its notes within the budget, and the skills' names and descriptions. */
 export type Prefix = (task: Task) => Promise<{ notes: Rendered; skills: SkillInfo[] }>;
-/** `contextWindow`: the task model's window in tokens, which automatic compaction works against. */
-export type LoopDeps = CallDeps & { model: ModelFor; background: ModelFor; prefix: Prefix; contextWindow: (task: Task) => number };
+export type LoopDeps = CallDeps & { model: ModelFor; background: ModelFor; prefix: Prefix };
 
 /** Said once when a step returns reasoning but no text and no tool calls. */
 export const NUDGE = "The last reply had reasoning but no text. Reply to the user with text now.";

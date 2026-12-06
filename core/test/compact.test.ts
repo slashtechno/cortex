@@ -187,3 +187,25 @@ test("a request still past the window after compacting is never sent", async () 
   expect(v.items.at(-1)).toMatchObject({ kind: "error", text: expect.stringContaining("too long for this model's window") });
   r.close();
 });
+
+test("a huge result on a 4096-token window is cut with a note, kept whole in the task folder, and the run compacts and goes on", async () => {
+  const huge = Array.from({ length: 2000 }, (_, i) => `result ${i}: https://example.com/${i}`).join("\n");
+  const r = rig([{ text: "", calls: [{ tool: "web_search", args: { query: "everything" } }] }, { text: "- searched" }, { text: "done" }], {
+    web: { search: async () => huge, fetch: async () => Promise.reject(new Error("no")) },
+  });
+  const p = r.models.providers()[0]!;
+  r.models.update(p.id, { kind: "ollama", name: p.name, url: p.url, options: { numCtx: 4096 } });
+  const t = r.store.createTask({ model: "fake" });
+  r.send(t.id, "find it");
+  const v = await settled(r.store, t.id);
+  const tool = v.items.find((i) => i.kind === "tool");
+  const output = tool?.kind === "tool" ? (tool.output ?? "") : "";
+  expect(output).toContain(`[Output cut at 4096 of ${huge.length} characters; the full output is in .cortex/out/`);
+  expect(output.length).toBeLessThan(4300);
+  const path = output.match(/\.cortex\/out\/\S+\.txt/)![0];
+  expect([...r.box.files.entries()].find(([k]) => k.endsWith(path))?.[1]).toBe(huge);
+  expect(autoSets(r, t.id)).toHaveLength(1);
+  expect(v.status).toBe("idle");
+  expect(v.items.at(-1)).toMatchObject({ kind: "assistant", text: "done" });
+  r.close();
+});
