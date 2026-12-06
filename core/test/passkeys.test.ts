@@ -42,7 +42,7 @@ test("adding a passkey needs the password; it then signs in alone and removes th
   expect(await added.json()).toMatchObject({ rpId: "localhost", name: "Passkey", lastUsedAt: null });
 
   const authState = async (cookie?: string) => (await r.api.request("http://localhost/api/auth", { headers: { host: "localhost", ...(cookie ? { cookie } : {}) } })).json();
-  expect(await authState()).toMatchObject({ signedIn: false, passkey: true });
+  expect(await authState()).toEqual({ signedIn: false, firstLogin: false });
 
   writeFileSync(join(r.dir, "initial-password"), "x\n");
   const ok = await login();

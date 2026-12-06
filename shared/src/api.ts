@@ -36,8 +36,7 @@ export type StagedDecision = "apply" | "discard";
 export type CompactResult = { compacted: true } | { compacted: false; reason: string };
 
 /** GET /api/auth: whether this browser is signed in, and whether anyone has signed in yet. Never carries the password. */
-/** `passkey`: a passkey exists for the address the browser used. */
-export type AuthState = { signedIn: boolean; firstLogin: boolean; passkey: boolean };
+export type AuthState = { signedIn: boolean; firstLogin: boolean };
 
 export type LoginRequest = { password: string; code?: string };
 

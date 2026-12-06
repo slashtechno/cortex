@@ -8,7 +8,7 @@ import { autofillAvailable, cancelPasskey, isAbort, passkeyBlocked, passkeyError
 
 const input = "mt-1.5 block h-11 w-full rounded-2 border border-rule-strong bg-raised px-3 font-mono text-4 outline-none focus:border-ink md:text-3";
 
-/** `onPasskey` is given when a passkey exists for this address; `autofill` waits for one picked from the password field. */
+/** `autofill` waits for a passkey picked from the password field; the page never says whether one exists. */
 export function LoginForm({
   firstLogin,
   onLogin,
@@ -25,8 +25,7 @@ export function LoginForm({
   const [needsCode, setNeedsCode] = useState(askCode);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // Plain HTTP says why there is no passkey button even before any passkey exists.
-  const blocked = onPasskey ? passkeyBlocked() : window.isSecureContext ? null : "Passkeys need HTTPS or localhost.";
+  const blocked = onPasskey ? passkeyBlocked() : null;
   const passkey = onPasskey && !blocked ? onPasskey : undefined;
   const latest = useRef(passkey);
   latest.current = passkey;
@@ -187,15 +186,11 @@ export function Login() {
             qc.clear();
             navigate("/", { replace: true });
           }}
-          {...(auth.data?.passkey
-            ? {
-                onPasskey: async (autofill: boolean) => {
-                  await signInWithPasskey(autofill);
-                  qc.clear();
-                  navigate("/", { replace: true });
-                },
-              }
-            : {})}
+          onPasskey={async (autofill: boolean) => {
+            await signInWithPasskey(autofill);
+            qc.clear();
+            navigate("/", { replace: true });
+          }}
         />
       )}
     </main>

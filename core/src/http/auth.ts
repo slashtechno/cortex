@@ -67,9 +67,8 @@ export function authRoutes(o: ApiDeps) {
   const noSite = (c: Context) => c.json({ error: "Passkeys need a name such as localhost, not an IP address." }, 400);
 
   const app = new Hono();
-  app.get("/auth", async (c) => {
-    const site = await siteOf(c);
-    return c.json({ signedIn: signedIn(c), firstLogin: !o.store.home().firstLoginAt, passkey: !!site && o.passkeys.any(site.rpId) } satisfies AuthState);
+  app.get("/auth", (c) => {
+    return c.json({ signedIn: signedIn(c), firstLogin: !o.store.home().firstLoginAt } satisfies AuthState);
   });
 
   const verify = (p: string) => (o.verifyPassword ?? ((x: string) => verifyPassword(o.store, x)))(p);

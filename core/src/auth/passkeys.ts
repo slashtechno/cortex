@@ -140,8 +140,5 @@ export function createPasskeys(o: { store: Store; now?: () => number }) {
     },
 
     list: (): PasskeySummary[] => store.passkeys().map(passkeySummary),
-
-    /** Whether a passkey exists for this address, so the sign-in page offers one. */
-    any: (rpId: string) => store.passkeys(rpId).length > 0,
   };
 }
