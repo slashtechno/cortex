@@ -112,5 +112,11 @@
 # The Tailscale sidecar's plain TCP app port (tailnet only, never Funnel): apps only, by their sslip.io name, so Cortex is not served over HTTP there. Not published.
 :8082 {
 	bind {$GATEWAY_BIND:0.0.0.0}
-	import app
+	@sslip expression `{http.request.host}.endsWith(".sslip.io")`
+	handle @sslip {
+		import app
+	}
+	handle {
+		respond "No app at this address. Open apps from Activity in Cortex." 404
+	}
 }

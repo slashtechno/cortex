@@ -68,6 +68,9 @@ test("from Cortex's tailnet name, apps open at sslip.io for the sidecar's addres
   expect((await gw("/apps/auth", `dash.${APPS}`, notes)).status).toBe(401);
   // Cortex is never served on an sslip.io name.
   expect((await r.api.request(`http://notes.${APPS}/api/auth`, { headers: { host: `notes.${APPS}`, cookie: session } })).status).toBe(421);
+  // An app's page may not change anything in Cortex.
+  const cross = await r.api.request(`https://${CORTEX}/api/apps/j_ts000002/open`, { method: "POST", headers: { host: CORTEX, cookie: session, origin: `http://notes.${APPS}` } });
+  expect(cross.status).toBe(403);
   r.close();
 });
 

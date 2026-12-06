@@ -107,5 +107,6 @@ With Serve or Funnel on, the sidecar also forwards port 8791 to the gateway's ap
 - Apps are plain HTTP inside the tailnet's encrypted tunnel. Browser features that need a secure context (service workers, the clipboard, camera and microphone, push) do not work in them.
 - Apps are on sslip.io, a different site from Cortex's `ts.net` name, so Cortex's sign-in cookie never reaches them. The gateway strips Cortex's cookies before proxying to an app.
 - The port forwards to a listener that serves only apps: Cortex itself is not reachable over plain HTTP at the sidecar's address.
+- A tailnet access policy that limits ports must allow `tcp:8791` to the sidecar, as well as 443.
 
 MagicDNS answers tailnet names and forwards others, sslip.io included, to the device's usual DNS. Some resolvers, such as routers or Pi-hole with DNS rebinding protection, refuse a public name that resolves to a tailnet address (100.64.0.0/10), and the app's address does not resolve. The fix: in the Tailscale admin console, DNS, add a nameserver such as `1.1.1.1` restricted to the domain `sslip.io` (split DNS).
