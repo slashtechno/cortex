@@ -152,6 +152,8 @@ export type ConnectionSummary = {
   url: string;
   /** Mail only: the folders it may read and change. */
   mailboxes: string[] | null;
+  /** Mail only: patterns for recipients whose mail it may read and change in any folder. */
+  addresses: string[] | null;
   /** OAuth only: the client ID the user entered, when the server does not register apps itself. */
   clientId: string | null;
   device: DeviceSignIn | null;
@@ -169,7 +171,7 @@ export type ConnectionSummary = {
 
 /** `allowLocal`: let it reach its own host on a private or local address. */
 /** Mail: `url` is `imaps://user@host:993`, `token` the app password. Calendar: `url` is the link, as `webcal://` or `https://`. */
-export type ConnectionInput = { name: string; url: string; auth: ConnectionAuth; header?: string | null; token?: string | null; allowLocal?: boolean; mailboxes?: string[] };
+export type ConnectionInput = { name: string; url: string; auth: ConnectionAuth; header?: string | null; token?: string | null; allowLocal?: boolean; mailboxes?: string[]; addresses?: string[] };
 
 /**
  * A change to how an MCP connection signs in. A token left out keeps the saved one.

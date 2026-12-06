@@ -19,8 +19,9 @@ export type OAuthStore = { load(): OAuthState; save(s: OAuthState): void };
 /**
  * `allowHost`: the one private or local host the user let this connection reach.
  * `secret`: a mail password or a calendar link. `mailboxes`: the mail folders it may read and change.
+ * `addresses`: patterns for recipients whose mail it may read and change in any folder.
  */
-export type ConnectionTarget = { url: string; headers?: Record<string, string>; oauth?: OAuthStore; allowHost?: string; secret?: string; mailboxes?: string[] };
+export type ConnectionTarget = { url: string; headers?: Record<string, string>; oauth?: OAuthStore; allowHost?: string; secret?: string; mailboxes?: string[]; addresses?: string[] };
 
 export type Mailbox = { path: string; all: boolean };
 

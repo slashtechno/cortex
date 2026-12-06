@@ -72,13 +72,19 @@ What it does not stop:
 
 A mail connection signs in over IMAP with an app password, sealed in the vault like any connection token. Cortex has no way to send mail: `draft` saves to Drafts for the user to send, and `deliver_to_self` puts a message in the user's own Inbox.
 
-**The folder allowlist is the boundary.** Each mail connection has a list of folders, chosen in Settings, Connections. The mail adapter in core checks it on every call, before the server is asked for anything:
+**The allowlist is the boundary.** Each mail connection has a list of folders and a list of addresses, chosen in Settings, Connections. A message is visible when it is in a listed folder, or when it was addressed to a listed address. The mail adapter in core checks this on every call:
 
-- `search` and `read` reach only listed folders. A message id names its folder, so an id from any other folder is refused.
-- `move` works only between listed folders, and `flag` only on messages in them.
+- `search` and `read` reach listed folders without asking the server about any other. A message id names its folder, so an id from another folder is refused unless the message itself was addressed to a listed address.
+- `move` works only on visible messages and only into listed folders, and `flag` only on visible messages.
 - `draft` and `deliver_to_self` only add a message. They do not make Drafts or the Inbox readable.
 - Gmail labels are folders over IMAP. `[Gmail]/All Mail` and the like are outside the list unless chosen; **Everything** lists every folder and shows a warning.
-- An empty list reads nothing.
+- With both lists empty, nothing is read.
+
+Addresses are patterns where `*` matches any run of characters, such as `you+cortex@gmail.com`, `*@duck.com` or one forwarding alias. They are compared with a plain scan, not a regular expression, because the text comes from headers anyone can write. A pattern that would match nearly every address is refused; Everything is the explicit choice for that.
+
+- The recipient is the address in the topmost `Delivered-To` header, or else the topmost `X-Original-To`: the receiving server puts its own above anything the sender wrote, so a copy lower down is ignored. When a message has one, it alone is matched. `To` and `Cc` are matched only when it has neither. `From` is never matched.
+- In a folder that is not listed, `search` asks the server to narrow by recipient, then checks every result again before listing it. `read`, `move` and `flag` check the message again by its id.
+- Anyone can send mail to an allowed address, so this decides which mail Cortex reads, not who can reach it.
 
 The tool descriptions name the listed folders, but nothing a model sends can widen the list. What stays true inside it: a model that can read a folder reads every message in it, and mail is untrusted text, so in Auto the writes above go to the reviewer and in Strict they ask.
 

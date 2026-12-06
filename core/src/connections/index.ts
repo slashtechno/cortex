@@ -1,7 +1,7 @@
 // Connections (MCP servers, mail accounts, calendar links): add, authorize, list tools, per-tool policy and which projects offer them,
 // and the mcp__<service>__<tool> tools a task is offered. Credentials stay sealed on the row and never reach the box.
 import { z } from "zod";
-import { EVERY_MAILBOX, type ConnectionEdit, type ConnectionInput, type ConnectionSummary, type ConnectionToolSummary, type MailboxInfo, type RuleVerdict } from "@cortex/shared";
+import { EVERY_MAILBOX, badAddressPattern, type ConnectionEdit, type ConnectionInput, type ConnectionSummary, type ConnectionToolSummary, type MailboxInfo, type RuleVerdict } from "@cortex/shared";
 import type { Connection, ConnectionTool, Store } from "../store/index.ts";
 import { NeedsAuth, NeedsClient, kindOf, type AuthStart, type ConnectionTarget, type Connections as Port, type OAuthState, type OAuthStore } from "../ports/connections.ts";
 import type { Vault } from "../vault/index.ts";
@@ -14,6 +14,15 @@ export class Invalid extends Error {}
 export { NeedsClient };
 
 const NAME = /^[a-z][a-z0-9_-]{0,23}$/;
+/** Address patterns, each checked; one that is not an address or matches nearly everything is refused. */
+const cleanAddresses = (list: string[]): string[] => {
+  const all = [...new Set(list.map((a) => a.trim().toLowerCase()).filter(Boolean))];
+  for (const a of all) {
+    const why = badAddressPattern(a);
+    if (why) throw new Invalid(why);
+  }
+  return all;
+};
 /** The header a token is sent in; none for other sign-ins. */
 function headerFor(i: { auth: ConnectionInput["auth"]; header?: string | null }): string | null {
   const header = i.auth === "token" ? i.header?.trim() || "Authorization" : null;
@@ -92,7 +101,7 @@ export function createConnections(o: { store: Store; vault: Vault; port: Port; g
   const target = (c: Connection): ConnectionTarget => {
     const local = c.allowHost ? { allowHost: c.allowHost } : {};
     const kind = kindOf(c.url);
-    if (kind !== "mcp") return { url: c.url, secret: credentials(c).token ?? "", ...(kind === "mail" ? { mailboxes: c.mailboxes ?? [] } : {}), ...local };
+    if (kind !== "mcp") return { url: c.url, secret: credentials(c).token ?? "", ...(kind === "mail" ? { mailboxes: c.mailboxes ?? [], addresses: c.addresses ?? [] } : {}), ...local };
     if (c.auth === "oauth") return { url: c.url, oauth: oauthStore(c.id), ...local };
     const token = c.auth === "token" ? credentials(c).token : undefined;
     if (!token) return { url: c.url, ...local };
@@ -106,6 +115,7 @@ export function createConnections(o: { store: Store; vault: Vault; port: Port; g
     kind: kindOf(c.url),
     url: c.url,
     mailboxes: c.mailboxes,
+    addresses: c.addresses,
     ...oauthSummary(c),
     allowHost: c.allowHost,
     auth: c.auth,
@@ -175,11 +185,11 @@ export function createConnections(o: { store: Store; vault: Vault; port: Port; g
       return api.mailboxes({ url: c.url, token: credentials(c).token ?? null, allowLocal: !!c.allowHost });
     },
 
-    /** Replaces the folders a mail connection may read and change, then lists its tools again so they name the new ones. */
-    async setMailboxes(id: string, mailboxes: string[]): Promise<ConnectionSummary> {
+    /** Replaces the folders and addresses a mail connection may read and change, then lists its tools again so they name the new ones. */
+    async setMailScope(id: string, mailboxes: string[], addresses: string[]): Promise<ConnectionSummary> {
       const c = need(id);
       if (kindOf(c.url) !== "mail") throw new Invalid("This is not a mail connection.");
-      store.setMailboxes(id, cleanMailboxes(mailboxes));
+      store.setMailScope(id, { mailboxes: cleanMailboxes(mailboxes), addresses: cleanAddresses(addresses) });
       return api.refresh(id);
     },
 
@@ -199,8 +209,9 @@ export function createConnections(o: { store: Store; vault: Vault; port: Port; g
       if (kind === "mail") {
         if (!new URL(i.url.trim()).username) throw new Invalid("A mail address reads imaps://user@host:993.");
         if (!i.token) throw new Invalid("Enter the app password.");
+        const scope = { mailboxes: cleanMailboxes(i.mailboxes ?? []), addresses: cleanAddresses(i.addresses ?? []) };
         const c = store.createConnection({ name, url: i.url.trim(), auth: "token", header: null, credentials: vault.seal(JSON.stringify({ token: i.token })) });
-        store.setMailboxes(c.id, cleanMailboxes(i.mailboxes ?? []));
+        store.setMailScope(c.id, scope);
         if (allowHost) store.setConnection(c.id, { allowHost });
         return api.refresh(c.id);
       }
