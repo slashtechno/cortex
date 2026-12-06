@@ -55,6 +55,21 @@ docker compose exec core cortex password reset   # a new one, printed; signs eve
 docker compose exec -T core cortex password set  # reads a new one from stdin; signs every device out
 ```
 
+## Two-factor
+
+In Settings, Account, with the password and a current code (or a recovery code):
+
+- **New codes** replaces all 8 recovery codes; the old ones stop working.
+- **Turn off**, then **Set up**, moves two-factor to a new authenticator app.
+
+Lost both the app and the recovery codes:
+
+```sh
+docker compose exec core cortex two-factor off   # sign in with the password, then set it up again
+```
+
+Funnel needs two-factor, so this also switches Tailscale from Funnel to Serve. The terminal cannot show a code: shell access to the server is already the way back in.
+
 ## Health and diagnostics
 
 - `GET /api/health/live`: core answers.

@@ -128,7 +128,7 @@ const server = Bun.serve({ hostname, port, idleTimeout: 0, fetch: (req, srv) => 
 console.log(`core listening on ${hostname}:${server.port}, data in ${dataDir}`);
 const adminSocket = `${dataDir}/core.sock`;
 rmSync(adminSocket, { force: true });
-const admin = adminRoutes({ store, passwordFile });
+const admin = adminRoutes({ store, passwordFile, applyTailscale: () => core.access.boot() });
 const adminServer = Bun.serve({ unix: adminSocket, fetch: admin.fetch });
 
 // Runs stay marked running; the next boot takes them over.

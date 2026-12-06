@@ -105,18 +105,32 @@ export function authRoutes(o: ApiDeps) {
     return c.json({ codes });
   });
 
-  app.post("/auth/totp/disable", async (c) => {
+  /** The password and a current or recovery code, for changes to two-factor itself. */
+  const bothChecked = async (c: Context) => {
     const b = Disable.safeParse(await c.req.json().catch(() => null));
-    if (!o.totp.enabled()) return c.json({ error: "Two-factor is off." }, 409);
-    if (o.store.home().tailscaleMode === "funnel") return c.json({ error: "Turn off Tailscale Funnel in Settings, Access first: it needs two-factor." }, 409);
     const r = await limited(
       c,
       async () => (await passwordCheck(b.success ? b.data.password : null, "The password is not right.", "password")()) ?? (await codeCheck(b.success ? b.data.code : undefined)),
     );
     if (r instanceof Response) return r.status === 401 ? c.json(await r.json(), 400) : r;
     r.succeeded();
+    return null;
+  };
+
+  app.post("/auth/totp/disable", async (c) => {
+    if (!o.totp.enabled()) return c.json({ error: "Two-factor is off." }, 409);
+    if (o.store.home().tailscaleMode === "funnel") return c.json({ error: "Turn off Tailscale Funnel in Settings, Access first: it needs two-factor." }, 409);
+    const refused = await bothChecked(c);
+    if (refused) return refused;
     o.totp.disable();
     return c.body(null, 204);
+  });
+
+  app.post("/auth/totp/codes", async (c) => {
+    if (!o.totp.enabled()) return c.json({ error: "Two-factor is off." }, 409);
+    const refused = await bothChecked(c);
+    if (refused) return refused;
+    return c.json({ codes: await o.totp.renewCodes() });
   });
 
   app.post("/auth/logout", (c) => {

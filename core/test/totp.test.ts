@@ -1,6 +1,7 @@
 // Two-factor: setup needs the password, a code turns it on and returns recovery codes, sign-in then needs a code or a spent-once recovery code.
 import { expect, test } from "bun:test";
 import * as OTPAuth from "otpauth";
+import { adminRoutes } from "../src/http/index.ts";
 import { rig, signIn } from "./helpers.ts";
 
 const codeFor = (secret: string, at = Date.now()) => new OTPAuth.TOTP({ secret: OTPAuth.Secret.fromBase32(secret) }).generate({ timestamp: at });
@@ -49,5 +50,33 @@ test("Funnel needs two-factor, and two-factor cannot be turned off while Funnel 
   expect((await call("PUT", "/access/tailscale", { mode: "funnel" })).status).toBe(200);
   expect(r.tailnet.written).toEqual(["funnel"]);
   expect((await call("POST", "/auth/totp/disable", { password: "pw", code: codeFor(setup.secret) })).status).toBe(409);
+  r.close();
+});
+
+test("new recovery codes need the password and a code, and replace the old ones", async () => {
+  const r = rig([]);
+  const call = await signIn(r);
+  const setup = await (await call("POST", "/auth/totp/setup", { password: "pw" })).json();
+  const { codes: old } = await (await call("POST", "/auth/totp/enable", { code: codeFor(setup.secret) })).json();
+  expect((await call("POST", "/auth/totp/codes", { password: "nope", code: codeFor(setup.secret) })).status).toBe(400);
+  const { codes } = await (await call("POST", "/auth/totp/codes", { password: "pw", code: old[0] })).json();
+  expect(codes).toHaveLength(8);
+  expect(await r.totp.verify(old[1])).toBe(false);
+  expect(await r.totp.verify(codes[0])).toBe(true);
+  expect(r.totp.state().recoveryLeft).toBe(7);
+  r.close();
+});
+
+test("the terminal's two-factor off also drops Funnel to Serve and rewrites the sidecar config", async () => {
+  const r = rig([]);
+  const call = await signIn(r);
+  const setup = await (await call("POST", "/auth/totp/setup", { password: "pw" })).json();
+  await call("POST", "/auth/totp/enable", { code: codeFor(setup.secret) });
+  await call("PUT", "/access/tailscale", { mode: "funnel" });
+  const admin = adminRoutes({ store: r.store, passwordFile: "/nonexistent", applyTailscale: () => r.access.boot() });
+  expect(await (await admin.request("http://core/two-factor/off", { method: "POST" })).json()).toEqual({ funnel: true });
+  expect(r.totp.enabled()).toBe(false);
+  expect(r.store.home().tailscaleMode).toBe("serve");
+  expect(r.tailnet.written.at(-1)).toBe("serve");
   r.close();
 });

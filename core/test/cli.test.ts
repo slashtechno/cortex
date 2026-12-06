@@ -64,3 +64,18 @@ test("set reads the new password from stdin, signs every device out, and refuses
   after.close();
   cleanup(dir);
 });
+
+test("two-factor off works with core stopped and drops Funnel to Serve", () => {
+  const dir = tempDir();
+  const store = createStore(join(dir, "cortex.db"));
+  store.setHome({ totpSecret: "sealed", totpOn: 1, recoveryCodes: "[]", tailscaleMode: "funnel" });
+  store.close();
+  const off = cli(dir, "two-factor", "off");
+  expect(off.code).toBe(0);
+  expect(off.out).toContain("now Serve");
+  const after = createStore(join(dir, "cortex.db"));
+  expect([after.home().totpOn, after.home().totpSecret, after.home().tailscaleMode]).toEqual([0, null, "serve"]);
+  after.close();
+  expect(cli(dir, "two-factor", "on").code).toBe(1);
+  cleanup(dir);
+});

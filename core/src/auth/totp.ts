@@ -15,6 +15,22 @@ const totpOf = (secret: string) => new OTPAuth.TOTP({ issuer: ISSUER, label: "ow
 /** Recovery codes look like `3f9a1-c07be`; spaces, dashes and case do not matter when typed. */
 const normalize = (code: string) => code.trim().toLowerCase().replace(/[\s-]/g, "");
 
+/** Eight fresh codes, returned once, and their hashes for the store. */
+async function newCodes(): Promise<{ codes: string[]; stored: string }> {
+  const codes = Array.from({ length: RECOVERY_COUNT }, () => {
+    const hex = randomBytes(5).toString("hex");
+    return `${hex.slice(0, 5)}-${hex.slice(5)}`;
+  });
+  return { codes, stored: JSON.stringify(await Promise.all(codes.map((c) => Bun.password.hash(normalize(c))))) };
+}
+
+/** The terminal's way back in: two-factor off, and Funnel down to Serve since it needs two-factor. Returns whether Funnel was on. */
+export function twoFactorOff(store: Store): boolean {
+  const funnel = store.home().tailscaleMode === "funnel";
+  store.setHome({ totpSecret: null, totpOn: 0, recoveryCodes: "[]", ...(funnel ? { tailscaleMode: "serve" as const } : {}) });
+  return funnel;
+}
+
 export function createTotp(o: { store: Store; vault: Vault; now?: () => number }) {
   const { store, vault } = o;
   const now = o.now ?? Date.now;
@@ -45,12 +61,8 @@ export function createTotp(o: { store: Store; vault: Vault; now?: () => number }
     async confirm(code: string): Promise<string[] | null> {
       const s = secret();
       if (!s || store.home().totpOn || !matches(s, code)) return null;
-      const codes = Array.from({ length: RECOVERY_COUNT }, () => {
-        const hex = randomBytes(5).toString("hex");
-        return `${hex.slice(0, 5)}-${hex.slice(5)}`;
-      });
-      const hashed = await Promise.all(codes.map((c) => Bun.password.hash(normalize(c))));
-      store.setHome({ totpOn: 1, recoveryCodes: JSON.stringify(hashed) });
+      const { codes, stored } = await newCodes();
+      store.setHome({ totpOn: 1, recoveryCodes: stored });
       return codes;
     },
 
@@ -70,6 +82,14 @@ export function createTotp(o: { store: Store; vault: Vault; now?: () => number }
         }
       }
       return false;
+    },
+
+    /** Replaces every recovery code; the caller has checked the password and a code. */
+    async renewCodes(): Promise<string[]> {
+      if (!store.home().totpOn) throw new Error("Two-factor is off.");
+      const { codes, stored } = await newCodes();
+      store.setHome({ recoveryCodes: stored });
+      return codes;
     },
 
     /** The caller has checked the password and a code. */

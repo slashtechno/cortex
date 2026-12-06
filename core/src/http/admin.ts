@@ -1,9 +1,10 @@
 // Admin commands for the CLI, served only on a Unix socket in the data folder: reaching it already means holding the data.
 import { Hono } from "hono";
-import { resetPassword, setPassword } from "../auth/index.ts";
+import { resetPassword, setPassword, twoFactorOff } from "../auth/index.ts";
 import type { Store } from "../store/index.ts";
 
-export function adminRoutes(o: { store: Store; passwordFile: string }) {
+/** `applyTailscale` rewrites the sidecar's serve config from the stored mode. */
+export function adminRoutes(o: { store: Store; passwordFile: string; applyTailscale?: () => Promise<void> }) {
   const app = new Hono();
   app.post("/password/reset", async (c) => c.json({ password: await resetPassword(o.store, o.passwordFile) }));
   app.post("/password/set", async (c) => {
@@ -11,6 +12,11 @@ export function adminRoutes(o: { store: Store; passwordFile: string }) {
     if (typeof b?.password !== "string" || !b.password) return c.json({ error: "The password cannot be empty." }, 400);
     await setPassword(o.store, b.password, { file: o.passwordFile });
     return c.body(null, 204);
+  });
+  app.post("/two-factor/off", async (c) => {
+    const funnel = twoFactorOff(o.store);
+    if (funnel) await o.applyTailscale?.();
+    return c.json({ funnel });
   });
   return app;
 }

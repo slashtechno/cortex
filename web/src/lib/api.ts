@@ -179,6 +179,7 @@ export const api = {
   beginTotp: (password: string) => call<TotpSetup>("POST", "/auth/totp/setup", { password }),
   enableTotp: (code: string) => call<{ codes: string[] }>("POST", "/auth/totp/enable", { code }),
   disableTotp: (password: string, code: string) => call<void>("POST", "/auth/totp/disable", { password, code }),
+  renewTotpCodes: (password: string, code: string) => call<{ codes: string[] }>("POST", "/auth/totp/codes", { password, code }),
   storage: () => call<StorageState>("GET", "/storage"),
   setVolumeWarn: (volumeWarnPct: number) => call<StorageState>("PATCH", "/storage", { volumeWarnPct }),
   backUp: () => call<BackupSummary>("POST", "/backups"),

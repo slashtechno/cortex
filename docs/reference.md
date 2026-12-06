@@ -45,6 +45,7 @@ Run inside the core container: `docker compose exec core <command>`, or `docker 
 | `cortex password show` | Prints the generated first password while its file exists; the file is deleted after the first sign-in. |
 | `cortex password reset` | Sets, saves and prints a new password, and signs every device out. |
 | `cortex password set` | Reads a new password from stdin, and signs every device out. |
+| `cortex two-factor off` | Turns two-factor sign-in off, for a lost authenticator and recovery codes. Funnel drops to Serve. |
 | `cortex restore <backup.tar>` | With Cortex stopped, backs up the current state, then restores the backup. Refuses a backup from a newer version. |
 
 ## Limits

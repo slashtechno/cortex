@@ -20,7 +20,7 @@ Cortex runs commands a model chose, on content a model read. This page says what
 
 - The password is generated on first start and stored as a hash. Its plaintext is in `initial-password` in the data volume until the first sign-in, and never travels over HTTP.
 - Sign-in attempts are checked one at a time after a delay that grows with recent attempts, an address is locked out after five failures, and more than five waiting attempts answer 429. Only the gateway's `X-Forwarded-For` is believed.
-- Two-factor sign-in uses TOTP with 8 single-use recovery codes. Funnel requires it.
+- Two-factor sign-in uses TOTP with 8 single-use recovery codes. Funnel requires it. `cortex two-factor off` on the server turns it off and drops Funnel to Serve.
 - Each app gets an app-only cookie on its own hostname. Cortex's session cookie is stripped before a request reaches an app.
 
 ## Approvals

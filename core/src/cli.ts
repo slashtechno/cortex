@@ -1,8 +1,8 @@
-// `cortex password show|reset|set` and `cortex restore <file>`. Password reset and set go through the running core's admin socket, or open the data directly when core is stopped.
+// `cortex password show|reset|set`, `cortex two-factor off` and `cortex restore <file>`. Password reset and set go through the running core's admin socket, or open the data directly when core is stopped.
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { createStore } from "./store/index.ts";
-import { resetPassword, setPassword } from "./auth/index.ts";
+import { resetPassword, setPassword, twoFactorOff } from "./auth/index.ts";
 import { restore, RestoreRefused } from "./lifecycle/restore.ts";
 import { VERSION } from "./system/version.ts";
 import { USAGE } from "./system/commands.ts";
@@ -41,6 +41,21 @@ if (area === "restore") {
   } catch (e) {
     fail(e instanceof RestoreRefused ? e.message : `The restore failed: ${e instanceof Error ? e.message : e}`);
   }
+  process.exit(0);
+}
+
+if (area === "two-factor") {
+  if (command !== "off") fail(USAGE);
+  const viaCore = await fetch("http://core/two-factor/off", { method: "POST", unix: socket }).catch(() => null);
+  let funnel: boolean;
+  if (viaCore?.ok) funnel = ((await viaCore.json()) as { funnel: boolean }).funnel;
+  else {
+    const store = createStore(join(dataDir, "cortex.db"));
+    funnel = twoFactorOff(store);
+    store.close();
+  }
+  console.log("Two-factor sign-in is off. Sign in with the password, then set it up again in Settings, Account.");
+  if (funnel) console.log("Tailscale Funnel needs two-factor, so it is now Serve (tailnet only).");
   process.exit(0);
 }
 
