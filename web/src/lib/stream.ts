@@ -1,5 +1,6 @@
 // The tab's one live connection, folded with the shared reducer. Framework-free.
 import { prependItems, reduce, withDelta, type ItemsPage, type StreamFrame, type TaskView } from "@cortex/shared";
+import { checkBuild } from "./build.ts";
 
 export type StreamState = { view: TaskView | null; connected: boolean };
 
@@ -37,6 +38,8 @@ export function openStream(o: { taskId: string | null; onView: (s: StreamState) 
     es.onopen = () => {
       backoff = 500;
       emit({ ...state, connected: true });
+      // A reconnect may follow a deploy.
+      void checkBuild();
       o.onChanged("task", "*");
     };
     // EventSource gives up for good on an HTTP error (a proxy's 502 while core restarts), so reconnecting is ours.

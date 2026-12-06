@@ -3,10 +3,22 @@ import react from "@vitejs/plugin-react";
 import tailwind from "@tailwindcss/vite";
 import { VitePWA } from "vite-plugin-pwa";
 import { devGateway } from "./devGateway.ts";
+import { CSP } from "./csp.ts";
 
-export default defineConfig({
+// Changes with every build; an open tab compares it with /build.json to notice a deploy.
+const BUILD_ID = crypto.randomUUID();
+
+export default defineConfig(({ command }) => ({
+  define: command === "build" ? { __BUILD_ID__: JSON.stringify(BUILD_ID) } : {},
   plugins: [
     devGateway(),
+    {
+      name: "cortex-build-id",
+      apply: "build",
+      generateBundle() {
+        this.emitFile({ type: "asset", fileName: "build.json", source: JSON.stringify({ id: BUILD_ID }) });
+      },
+    },
     react(),
     tailwind(),
     // The worker only shows and clears notifications; with no injection point nothing is precached, so a build never serves stale files.
@@ -34,4 +46,5 @@ export default defineConfig({
     }),
   ],
   server: { port: 5173, proxy: { "/api": { target: "http://localhost:8792", changeOrigin: false } } },
-});
+  preview: { headers: { "Content-Security-Policy": CSP } },
+}));

@@ -28,6 +28,8 @@ import { About } from "./routes/settings/About.tsx";
 import { Login } from "./routes/Login.tsx";
 import { AuthGate } from "./components/AuthGate.tsx";
 import { Toaster } from "./components/Toaster.tsx";
+import { NewBuild } from "./components/NewBuild.tsx";
+import { reloadForMissingChunk } from "./lib/build.ts";
 import { Toast } from "@base-ui/react/toast";
 
 // The theme follows the system; there is no transition when it changes.
@@ -78,6 +80,7 @@ const router = createBrowserRouter([
 ]);
 
 registerWorker();
+window.addEventListener("vite:preloadError", (e) => reloadForMissingChunk(e));
 
 const queries = new QueryClient({ defaultOptions: { queries: { staleTime: 5_000, retry: 1 } } });
 
@@ -87,6 +90,7 @@ createRoot(document.getElementById("root")!).render(
       <Toast.Provider limit={3}>
         <RouterProvider router={router} />
         <Toaster />
+        <NewBuild />
       </Toast.Provider>
     </QueryClientProvider>
   </StrictMode>,
