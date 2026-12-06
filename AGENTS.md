@@ -54,7 +54,7 @@ When a user points out a problem on N things, check every other instance of that
 
 ## Boundaries
 
-- **Ask first:** redeploying the live stack (`localhost:8791` is the user's real daily agent), any commit or push the task did not ask for, a new dependency, a destructive data or volume operation.
+- **Ask first:** redeploying the live stack (compose project `cortex` from this checkout, `localhost:8791`, the user's real daily agent), any commit or push the task did not ask for, a new dependency, a destructive data or volume operation.
 - **Never:** `docker exec` into the live containers (use a throwaway container on the volume while the stack is stopped); a compose command without an explicit `-p` for a test stack; attribution lines in commits or PRs; a pinned-version bypass (`--minimum-release-age=0`) for any package except `ai`; claiming output is redacted.
 
 ## Gotchas

@@ -28,7 +28,8 @@ const trimUrl = (u: string) => u.trim().replace(/\/+$/, "");
 function cleanInput(i: ProviderInput): { name: string; url: string; options: Provider["options"] } {
   const name = i.name.replace(/\s+/g, " ").trim();
   if (!name) throw new Invalid("Give the provider a name.");
-  const url = i.kind === "ollama-cloud" ? OLLAMA_CLOUD_URL : trimUrl(i.url);
+  // Ollama's own client adds /api, so an address pasted with it would ask for /api/api.
+  const url = i.kind === "ollama-cloud" ? OLLAMA_CLOUD_URL : i.kind === "ollama" ? trimUrl(i.url).replace(/\/api$/, "") : trimUrl(i.url);
   if (!URL.canParse(url) || !/^https?:$/.test(new URL(url).protocol)) throw new Invalid("Enter an http or https address, such as http://localhost:11434.");
   // Loading options exist only for a server the user runs; hosted servers manage loading themselves.
   const options = i.kind === "ollama" ? { numCtx: i.options?.numCtx ?? OLLAMA_DEFAULTS.numCtx, keepAlive: i.options?.keepAlive?.trim() || OLLAMA_DEFAULTS.keepAlive } : {};

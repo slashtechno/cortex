@@ -12,7 +12,8 @@ test("setup reports what is missing until a provider and a default model exist",
   expect((await call("POST", "/providers", { kind: "ollama-cloud", name: "Cloud", url: "" })).status).toBe(400);
   expect((await call("POST", "/providers", { kind: "ollama", name: "Here", url: "localhost" })).status).toBe(400);
   expect((await call("POST", "/providers", { kind: "ollama", name: "Here", url: "http://localhost:11434", options: { numCtx: 10 } })).status).toBe(400);
-  const added = await call("POST", "/providers", { kind: "ollama", name: "Here", url: "http://localhost:11434/", options: { numCtx: 32768, keepAlive: "15m" } });
+  // A pasted /api suffix is dropped, since the Ollama client adds it.
+  const added = await call("POST", "/providers", { kind: "ollama", name: "Here", url: "http://localhost:11434/api/", options: { numCtx: 32768, keepAlive: "15m" } });
   expect(added.status).toBe(201);
   const { provider, models } = await added.json();
   expect(provider).toMatchObject({ kind: "ollama", url: "http://localhost:11434", hasKey: false, options: { numCtx: 32768, keepAlive: "15m" } });
