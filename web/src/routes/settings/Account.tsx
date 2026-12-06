@@ -1,10 +1,11 @@
-// Settings, Account: change the password (any length; other devices are signed out) and two-factor sign-in.
+// Settings, Account: change the password (any length; other devices are signed out), passkeys and two-factor sign-in.
 import { useState } from "react";
 import { api, ApiError } from "../../lib/api.ts";
 import { Button, Field, TextInput, errorText } from "../../components/Form.tsx";
 import { SectionTitle } from "../../components/Page.tsx";
 import { useToast } from "../../components/Toaster.tsx";
 import { TwoFactor } from "../../components/TwoFactor.tsx";
+import { Passkeys } from "../../components/Passkeys.tsx";
 
 export function Account() {
   const toast = useToast();
@@ -64,6 +65,8 @@ export function Account() {
         </div>
         <p className="text-2 text-ink-3">Signs out every other device.</p>
       </form>
+      <SectionTitle>passkeys</SectionTitle>
+      <Passkeys />
       <SectionTitle>two-factor sign-in</SectionTitle>
       <TwoFactor />
     </>

@@ -2,21 +2,36 @@
 import { Hono, type Context, type MiddlewareHandler } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { rmSync } from "node:fs";
+import { isIP } from "node:net";
 import { z } from "zod";
-import type { AuthState, TotpSetup } from "@cortex/shared";
-import { createRateLimit, createSessions, setPassword, verifyPassword } from "../auth/index.ts";
+import type { AuthState, PasskeyChallenge, PasskeySummary, TotpSetup } from "@cortex/shared";
+import { createRateLimit, createSessions, deviceName, setPassword, verifyPassword, type PasskeySite } from "../auth/index.ts";
 import type { ApiDeps } from "./deps.ts";
 import { clientIp } from "./peer.ts";
+import { addressOf } from "./apps.ts";
 
 export const SESSION_COOKIE = "cortex_session";
 /** Reachable without a session. */
-export const PUBLIC_ROUTES = new Set(["/api/health", "/api/health/live", "/api/health/ready", "/api/auth", "/api/auth/login", "/api/auth/logout", "/api/apps/auth", "/api/apps/exchange"]);
+export const PUBLIC_ROUTES = new Set([
+  "/api/health",
+  "/api/health/live",
+  "/api/health/ready",
+  "/api/auth",
+  "/api/auth/login",
+  "/api/auth/logout",
+  "/api/auth/passkey/options",
+  "/api/auth/passkey/login",
+  "/api/apps/auth",
+  "/api/apps/exchange",
+]);
 
 const Login = z.object({ password: z.string().min(1).max(1000), code: z.string().max(40).optional() });
 const Change = z.object({ current: z.string().max(1000), password: z.string().min(1, "Enter a new password.").max(1000) });
 const Password = z.object({ password: z.string().max(1000) });
 const Code = z.object({ code: z.string().min(1, "Enter the code.").max(40) });
-const Disable = z.object({ password: z.string().max(1000), code: z.string().max(40) });
+const Checked = z.object({ password: z.string().max(1000), code: z.string().max(40).optional() });
+const Ceremony = z.object({ id: z.string().max(100), response: z.record(z.string(), z.unknown()) });
+const Name = z.object({ name: z.string().trim().min(1, "Enter a name.").max(100) });
 
 type Failure = { error: string; field?: string };
 
@@ -27,13 +42,34 @@ export function authRoutes(o: ApiDeps) {
   const days = () => settings.get().sessionDays;
   const signedIn = (c: Context) => !!sessions.verify(getCookie(c, SESSION_COOKIE), days());
 
+  /** The signed-in device of a request that passed the session check. */
+  const device = (c: Context) => sessions.verify(getCookie(c, SESSION_COOKIE), days());
+
+  /** A new device session after a password or passkey sign-in. */
+  const startSession = (c: Context) => {
+    const { token } = sessions.create(c.req.header("user-agent") ?? "", days());
+    // The generated password has done its job once someone signs in.
+    if (o.passwordFile) rmSync(o.passwordFile, { force: true });
+    setCookie(c, SESSION_COOKIE, token, { httpOnly: true, sameSite: "Lax", path: "/", secure: !!o.secureCookies, maxAge: days() * 86_400 });
+    return c.body(null, 204);
+  };
+
   const requireSession: MiddlewareHandler = async (c, next) => {
     if (PUBLIC_ROUTES.has(c.req.path) || signedIn(c)) return next();
     return c.json({ error: "Sign in to continue." }, 401);
   };
 
+  /** The address this browser uses, as a WebAuthn site; null for an IP address, which browsers refuse as an RP ID. */
+  const siteOf = async (c: Context): Promise<PasskeySite | null> => {
+    const a = await addressOf(c, o);
+    return a && !isIP(a.host) ? { rpId: a.host, origin: new URL(a.url).origin } : null;
+  };
+  const noSite = (c: Context) => c.json({ error: "Passkeys need a name such as localhost, not an IP address." }, 400);
+
   const app = new Hono();
-  app.get("/auth", (c) => c.json({ signedIn: signedIn(c), firstLogin: !o.store.home().firstLoginAt } satisfies AuthState));
+  app.get("/auth", (c) => {
+    return c.json({ signedIn: signedIn(c), firstLogin: !o.store.home().firstLoginAt } satisfies AuthState);
+  });
 
   const verify = (p: string) => (o.verifyPassword ?? ((x: string) => verifyPassword(o.store, x)))(p);
 
@@ -66,11 +102,25 @@ export function authRoutes(o: ApiDeps) {
     const r = await limited(c, async () => (await passwordCheck(body.success ? body.data.password : null)()) ?? (await codeCheck(body.success ? body.data.code : undefined)));
     if (r instanceof Response) return r;
     r.succeeded();
-    const { token } = sessions.create(c.req.header("user-agent") ?? "", days());
-    // The generated password has done its job once someone signs in with it.
-    if (o.passwordFile) rmSync(o.passwordFile, { force: true });
-    setCookie(c, SESSION_COOKIE, token, { httpOnly: true, sameSite: "Lax", path: "/", secure: !!o.secureCookies, maxAge: days() * 86_400 });
-    return c.body(null, 204);
+    return startSession(c);
+  });
+
+  app.post("/auth/passkey/options", async (c) => {
+    const site = await siteOf(c);
+    return site ? c.json((await o.passkeys.loginOptions(site)) satisfies PasskeyChallenge) : noSite(c);
+  });
+
+  // A passkey replaces the password and the code; failures count toward the same lockout.
+  app.post("/auth/passkey/login", async (c) => {
+    const site = await siteOf(c);
+    if (!site) return noSite(c);
+    const b = Ceremony.safeParse(await c.req.json().catch(() => null));
+    const r = await limited(c, async () =>
+      b.success && (await o.passkeys.login(b.data.id, b.data.response, site)) ? null : { error: "That passkey did not work here. Try again, or use the password." },
+    );
+    if (r instanceof Response) return r;
+    r.succeeded();
+    return startSession(c);
   });
 
   // Any length is accepted; every other device is signed out and this one stays.
@@ -105,9 +155,9 @@ export function authRoutes(o: ApiDeps) {
     return c.json({ codes });
   });
 
-  /** The password and a current or recovery code, for changes to two-factor itself. */
+  /** The password and, when two-factor is on, a current or recovery code. */
   const bothChecked = async (c: Context) => {
-    const b = Disable.safeParse(await c.req.json().catch(() => null));
+    const b = Checked.safeParse(await c.req.json().catch(() => null));
     const r = await limited(
       c,
       async () => (await passwordCheck(b.success ? b.data.password : null, "The password is not right.", "password")()) ?? (await codeCheck(b.success ? b.data.code : undefined)),
@@ -133,14 +183,44 @@ export function authRoutes(o: ApiDeps) {
     return c.json({ codes: await o.totp.renewCodes() });
   });
 
+  app.get("/auth/passkeys", (c) => c.json(o.passkeys.list() satisfies PasskeySummary[]));
+
+  // Adding one needs the password and a code, so a borrowed signed-in browser cannot.
+  app.post("/auth/passkeys/options", async (c) => {
+    const site = await siteOf(c);
+    if (!site) return noSite(c);
+    const refused = await bothChecked(c);
+    if (refused) return refused;
+    return c.json((await o.passkeys.registrationOptions(site, device(c)!.id)) satisfies PasskeyChallenge);
+  });
+
+  app.post("/auth/passkeys", async (c) => {
+    const site = await siteOf(c);
+    if (!site) return noSite(c);
+    const b = Ceremony.safeParse(await c.req.json().catch(() => null));
+    const saved = b.success && (await o.passkeys.register(b.data.id, b.data.response, site, device(c)!.id, deviceName(c.req.header("user-agent") ?? "")));
+    return saved ? c.json(saved satisfies PasskeySummary) : c.json({ error: "The passkey was not saved. Try again." }, 400);
+  });
+
+  app.patch("/auth/passkeys/:id", async (c) => {
+    const b = Name.safeParse(await c.req.json().catch(() => null));
+    if (!b.success) return c.json({ error: b.error.issues[0]?.message ?? "Invalid request.", field: "name" }, 400);
+    return o.store.renamePasskey(c.req.param("id"), b.data.name) ? c.body(null, 204) : c.json({ error: "No such passkey." }, 404);
+  });
+
+  app.delete("/auth/passkeys/:id", async (c) => {
+    const b = Password.safeParse(await c.req.json().catch(() => null));
+    const r = await limited(c, passwordCheck(b.success ? b.data.password : null, "The password is not right.", "password"));
+    if (r instanceof Response) return r.status === 401 ? c.json(await r.json(), 400) : r;
+    r.succeeded();
+    return o.store.deletePasskey(c.req.param("id")) ? c.body(null, 204) : c.json({ error: "No such passkey." }, 404);
+  });
+
   app.post("/auth/logout", (c) => {
     sessions.revoke(getCookie(c, SESSION_COOKIE));
     deleteCookie(c, SESSION_COOKIE, { path: "/" });
     return c.body(null, 204);
   });
-
-  /** The signed-in device of a request that passed the session check. */
-  const device = (c: Context) => sessions.verify(getCookie(c, SESSION_COOKIE), days());
 
   return { app, requireSession, device };
 }

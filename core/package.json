@@ -8,6 +8,7 @@
     "@cortex/shared": "workspace:*",
     "@modelcontextprotocol/sdk": "1.31.0",
     "@pushforge/builder": "2.0.5",
+    "@simplewebauthn/server": "14.1.0",
     "@sindresorhus/slugify": "3.0.1",
     "agent-browser": "0.45.0",
     "ai": "7.0.136",

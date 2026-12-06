@@ -360,6 +360,12 @@ export type TotpState = { enabled: boolean; recoveryLeft: number };
 
 export type TotpSetup = { secret: string; uri: string };
 
+/** A passkey in Settings, Account; `rpId` is the address it works on. */
+export type PasskeySummary = { id: string; name: string; rpId: string; createdAt: number; lastUsedAt: number | null };
+
+/** A WebAuthn ceremony: the browser's options, and the id to send back with its answer. */
+export type PasskeyChallenge = { id: string; options: unknown };
+
 export type BackupKind = "nightly" | "manual" | "pre-restore";
 
 export type BackupSummary = { name: string; kind: BackupKind; bytes: number; createdAt: number };

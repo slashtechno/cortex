@@ -79,3 +79,26 @@ test("two-factor off works with core stopped and drops Funnel to Serve", () => {
   expect(cli(dir, "two-factor", "on").code).toBe(1);
   cleanup(dir);
 });
+
+test("passkeys clear removes every passkey, through the running core or with it stopped", async () => {
+  const dir = tempDir();
+  const add = (s: ReturnType<typeof createStore>, id: string) => s.addPasskey({ credentialId: id, publicKey: new Uint8Array([1]), counter: 0, transports: [], name: "Mac", rpId: "localhost" });
+  const store = createStore(join(dir, "cortex.db"));
+  add(store, "a");
+  add(store, "b");
+  const server = Bun.serve({ unix: join(dir, "core.sock"), fetch: adminRoutes({ store, passwordFile: join(dir, "initial-password") }).fetch });
+  try {
+    const p = Bun.spawn(["bun", join(import.meta.dir, "../src/cli.ts"), "passkeys", "clear"], { env: { ...process.env, CORTEX_DATA: dir }, stdout: "pipe" });
+    expect((await new Response(p.stdout).text()).trim()).toStartWith("Removed 2 passkeys.");
+    expect(await p.exited).toBe(0);
+    expect(store.passkeys()).toEqual([]);
+    add(store, "c");
+  } finally {
+    server.stop(true);
+    store.close();
+  }
+  const stopped = cli(dir, "passkeys", "clear");
+  expect([stopped.code, stopped.out]).toEqual([0, "Removed 1 passkey. Sign in with the password."]);
+  expect(cli(dir, "passkeys", "list").code).toBe(1);
+  cleanup(dir);
+});

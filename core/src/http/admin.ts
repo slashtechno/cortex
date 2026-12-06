@@ -18,5 +18,6 @@ export function adminRoutes(o: { store: Store; passwordFile: string; applyTailsc
     if (funnel) await o.applyTailscale?.();
     return c.json({ funnel });
   });
+  app.post("/passkeys/clear", (c) => c.json({ removed: o.store.deletePasskeys() }));
   return app;
 }

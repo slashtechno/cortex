@@ -4,3 +4,4 @@ export { createSessions } from "./sessions.ts";
 export { createRateLimit } from "./rateLimit.ts";
 export { generateSecret } from "./secret.ts";
 export { createTotp, twoFactorOff, type Totp } from "./totp.ts";
+export { createPasskeys, deviceName, type Passkeys, type PasskeySite } from "./passkeys.ts";

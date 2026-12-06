@@ -70,6 +70,14 @@ docker compose exec core cortex two-factor off   # sign in with the password, th
 
 Funnel needs two-factor, so this also switches Tailscale from Funnel to Serve. The terminal cannot show a code: shell access to the server is already the way back in.
 
+## Passkeys
+
+Added, renamed and removed in Settings, Account. Each works only on the address it was made on. Lost or stolen device:
+
+```sh
+docker compose exec core cortex passkeys clear   # removes every passkey; the password still signs in
+```
+
 ## Health and diagnostics
 
 - `GET /api/health/live`: core answers.

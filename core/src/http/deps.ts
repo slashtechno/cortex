@@ -17,7 +17,7 @@ import type { Wakes } from "../wakes/index.ts";
 import type { Push } from "../push/index.ts";
 import type { Apps } from "../apps/index.ts";
 import type { Access } from "../access/index.ts";
-import type { Totp } from "../auth/index.ts";
+import type { Passkeys, Totp } from "../auth/index.ts";
 import type { Backups } from "../lifecycle/backup.ts";
 import type { Updates } from "../system/updates.ts";
 import type { AboutState, StorageState } from "@cortex/shared";
@@ -42,6 +42,7 @@ export type ApiDeps = {
   apps: Apps;
   access: Access;
   totp: Totp;
+  passkeys: Passkeys;
   backups: Backups;
   storage: () => Promise<StorageState>;
   updates: Updates;

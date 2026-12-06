@@ -58,4 +58,4 @@ export function openDb(path: string, version?: { version: string; snapshots: str
   return db;
 }
 
-export const newId = (prefix: "p" | "t" | "r" | "a" | "x" | "d" | "s" | "u" | "m" | "c" | "w" | "n") => `${prefix}_${Bun.randomUUIDv7()}`;
+export const newId = (prefix: "p" | "t" | "r" | "a" | "x" | "d" | "s" | "u" | "m" | "c" | "w" | "n" | "k") => `${prefix}_${Bun.randomUUIDv7()}`;
