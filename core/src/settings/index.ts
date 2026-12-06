@@ -49,14 +49,14 @@ const validZone = (tz: string) => {
 };
 
 /** Minutes past midnight at `at` in the zone. */
-export function minuteOfDay(at: number, timeZone: string): number {
+function minuteOfDay(at: number, timeZone: string): number {
   const p = new Intl.DateTimeFormat("en-GB", { timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(at);
   const n = (t: string) => Number(p.find((x) => x.type === t)?.value ?? 0);
   return n("hour") * 60 + n("minute");
 }
 
 /** Whether `at` falls in the window; a window past midnight (22:00 to 07:00) wraps. */
-export function inQuiet(q: QuietHours | null, at: number): boolean {
+function inQuiet(q: QuietHours | null, at: number): boolean {
   if (!q) return false;
   const m = minuteOfDay(at, q.timeZone);
   const [s, e] = [q.start, q.end].map((t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3)));

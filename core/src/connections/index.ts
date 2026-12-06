@@ -37,10 +37,10 @@ const cleanMailboxes = (list: string[]): string[] => {
 const LIST_MS = 15_000;
 
 /** A tool name the model can call: [a-zA-Z0-9_-], at most 64 characters. */
-export const toolNameOf = (service: string, tool: string) => `mcp__${service}__${tool.replace(/[^a-zA-Z0-9_-]/g, "_")}`.slice(0, 64);
+const toolNameOf = (service: string, tool: string) => `mcp__${service}__${tool.replace(/[^a-zA-Z0-9_-]/g, "_")}`.slice(0, 64);
 
 /** What Auto does with a call when the tool has no policy of its own. */
-export const autoGate = (t: Pick<ConnectionTool, "readOnly" | "destructive" | "openWorld">): ConnectionToolSummary["gate"] => (t.readOnly ? "run" : t.destructive || t.openWorld ? "ask" : "review");
+const autoGate = (t: Pick<ConnectionTool, "readOnly" | "destructive" | "openWorld">): ConnectionToolSummary["gate"] => (t.readOnly ? "run" : t.destructive || t.openWorld ? "ask" : "review");
 
 /** `sleep` waits between asks of a device sign-in; tests replace it and `now`. */
 export function createConnections(o: { store: Store; vault: Vault; port: Port; guard: UrlGuard; now?: () => number; sleep?: (ms: number) => Promise<void> }) {

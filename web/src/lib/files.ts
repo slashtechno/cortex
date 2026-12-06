@@ -7,7 +7,7 @@ export type Row = { path: string; name: string; label: string; depth: number; ty
 const TASK_DIR = /^t_[\w-]+$/;
 
 /** `projects/<slug>/<task id or shared>/rest` read as its owner, for the ownership path. */
-export function ownerOfPath(path: string, projects: ProjectSummary[]) {
+function ownerOfPath(path: string, projects: ProjectSummary[]) {
   const [, slug, folder, ...rest] = path.split("/");
   const project = projects.find((p) => p.slug === slug);
   const taskId = folder && TASK_DIR.test(folder) ? folder : null;

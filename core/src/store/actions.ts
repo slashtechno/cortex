@@ -3,7 +3,7 @@ import type { Database } from "bun:sqlite";
 import type { Decision } from "@cortex/shared";
 import { newId } from "./db.ts";
 
-export type ActionState = "pending" | Decision;
+type ActionState = "pending" | Decision;
 export type Action = {
   id: string;
   taskId: string;

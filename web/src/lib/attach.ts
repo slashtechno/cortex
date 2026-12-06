@@ -23,7 +23,7 @@ export async function sendAttached(taskId: string, folder: string | null, text: 
 }
 
 /** Uploads each file, taking the next free numbered name when one is taken, and returns the names used. */
-export async function uploadAttached(folder: string, files: File[]): Promise<string[]> {
+async function uploadAttached(folder: string, files: File[]): Promise<string[]> {
   const names: string[] = [];
   for (const file of files) {
     for (let n = 1; ; n++) {

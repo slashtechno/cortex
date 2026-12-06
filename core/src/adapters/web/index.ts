@@ -4,7 +4,7 @@ import type { FetchedPage, Web } from "../../ports/web.ts";
 import { guardedFetch, type Guard } from "../../net/fetch.ts";
 import { htmlText } from "../../net/html.ts";
 
-export const EXA_MCP = "https://mcp.exa.ai/mcp";
+const EXA_MCP = "https://mcp.exa.ai/mcp";
 const MAX_BYTES = 5_000_000;
 const FETCH_MS = 20_000;
 

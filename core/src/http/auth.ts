@@ -11,8 +11,8 @@ import { clientIp, requestProto } from "./peer.ts";
 import { addressOf } from "./apps.ts";
 
 /** The session cookie over plain HTTP; over HTTPS the `__Host-` name, which no other host (an app's) can set or shadow. */
-export const SESSION_COOKIE = "cortex_session";
-export const SECURE_SESSION_COOKIE = `__Host-${SESSION_COOKIE}`;
+const SESSION_COOKIE = "cortex_session";
+const SECURE_SESSION_COOKIE = `__Host-${SESSION_COOKIE}`;
 /** Reachable without a session. */
 export const PUBLIC_ROUTES = new Set([
   "/api/health",

@@ -10,7 +10,7 @@ export type Vault = { seal(text: string): string; open(sealed: string): string }
 export class WrongVaultPassword extends Error {}
 
 /** OWASP's 2023 minimum for PBKDF2-HMAC-SHA256. */
-export const ITERATIONS = 600_000;
+const ITERATIONS = 600_000;
 const CHECK = "cortex-vault";
 
 /** The first open writes the header on the home row; later opens must use the same password. */

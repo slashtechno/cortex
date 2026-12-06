@@ -11,7 +11,7 @@ const NAME = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
 // Names the box or the shell already set; a secret with one would be overwritten or break commands.
 const RESERVED = new Set(["PATH", "HOME", "PWD", "SHELL", "USER", "TERM", "LANG", "HOSTNAME", "OLDPWD", "IFS", "PS1"]);
 
-export function validSecretName(name: string): string | null {
+function validSecretName(name: string): string | null {
   if (!NAME.test(name)) return "Use letters, digits and underscores, starting with a letter or underscore (at most 64).";
   if (RESERVED.has(name) || /^(CORTEX|BOX)_/.test(name)) return `${name} is reserved.`;
   return null;

@@ -23,10 +23,10 @@ export const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday",
 const two = (n: number | string) => String(n).padStart(2, "0");
 
 /** A datetime-local value for a time, in the browser's zone. */
-export const localValue = (at: number) => new Date(at - new Date(at).getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+const localValue = (at: number) => new Date(at - new Date(at).getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
 
 /** An hour from now, rounded to the minute. */
-export function inAnHour(now = Date.now()): string {
+function inAnHour(now = Date.now()): string {
   const d = new Date(now + 3_600_000);
   d.setSeconds(0, 0);
   return localValue(d.getTime());

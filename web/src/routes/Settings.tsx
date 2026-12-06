@@ -30,7 +30,7 @@ export const GROUPS = [
     ],
   },
 ] as const;
-export const SECTIONS = GROUPS.flatMap((g) => [...g.sections]);
+const SECTIONS = GROUPS.flatMap((g) => [...g.sections]);
 
 function SectionList({ wide }: { wide: boolean }) {
   return (

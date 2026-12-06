@@ -52,7 +52,7 @@ export type Resolve = (host: string) => Promise<string[]>;
 const resolveAll: Resolve = async (host) => (await lookup(host, { all: true })).map((r) => r.address);
 
 // Every answer must be public: DNS could return a public address first and an internal one second.
-export async function blockedHost(host: string, resolve: Resolve = resolveAll): Promise<boolean> {
+async function blockedHost(host: string, resolve: Resolve = resolveAll): Promise<boolean> {
   const bare = host.replace(/^\[|\]$/g, "");
   if (isIP(bare)) return blockedAddress(bare);
   try {

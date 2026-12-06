@@ -20,7 +20,7 @@ const MAX_DELAY_MS = 5 * 60_000;
 const delayFor = (failures: number) => (failures === 0 ? 0 : Math.min(FIRST_DELAY_MS * 2 ** (failures - 1), MAX_DELAY_MS));
 
 /** A hostname label: lowercase letters, digits and inner hyphens. */
-export const APP_NAME = /^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/;
+const APP_NAME = /^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/;
 /** The box daemon's own port is never an app's. */
 export const BOX_PORT = 8793;
 
@@ -28,8 +28,8 @@ export class AppRefused extends Error {}
 
 const ALPHABET = "0123456789abcdefghijklmnopqrstuvwxyz";
 /** Short ids, since a small model has to copy them back. */
-export const newJobId = () => `j_${Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => ALPHABET[b % 36]).join("")}`;
-export const logPathOf = (id: string) => `.cortex/jobs/${id}.log`;
+const newJobId = () => `j_${Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => ALPHABET[b % 36]).join("")}`;
+const logPathOf = (id: string) => `.cortex/jobs/${id}.log`;
 
 export function seconds(ms: number): string {
   const s = Math.round(ms / 1000);

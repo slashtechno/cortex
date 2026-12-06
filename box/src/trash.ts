@@ -6,7 +6,7 @@ import { BoxError } from "./errors.ts";
 import { resolveIn, shown } from "./paths.ts";
 import { usage } from "./scan.ts";
 
-export const TRASH_DIR = ".trash";
+const TRASH_DIR = ".trash";
 const ORIGIN = ".origin.json";
 const ENTRY = /^\d{4}-\d{2}-\d{2}\/[\w-]+$/;
 

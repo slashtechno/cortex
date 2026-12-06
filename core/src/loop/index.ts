@@ -16,13 +16,13 @@ export { folderOf, runTool, MAYBE_RAN } from "./call.ts";
 
 /** Which server and model a task's steps go to; `background` is for compaction. */
 export type ModelFor = (task: Task) => { provider: ModelProvider; model: string };
-/** What a task's prefix loads: its notes within the budget, and the skills' names and descriptions. */
-export type Prefix = (task: Task) => Promise<{ notes: Rendered; skills: SkillInfo[] }>;
+/** What a task's prefix loads: its notes within the budget, the skills' names and descriptions, and when it started on the user's clock. */
+type Prefix = (task: Task) => Promise<{ notes: Rendered; skills: SkillInfo[]; started?: string }>;
 /** `vision`: whether a task's model can view images, as its server reports. */
 export type LoopDeps = CallDeps & { model: ModelFor; background: ModelFor; prefix: Prefix; vision: (task: Task) => Promise<boolean> };
 
 /** Said once when a step returns reasoning but no text and no tool calls. */
-export const NUDGE = "The last reply had reasoning but no text. Reply to the user with text now.";
+const NUDGE = "The last reply had reasoning but no text. Reply to the user with text now.";
 
 // A thinking-only step is nudged once per run: a nudge notice after this run started means it already was.
 function nudged(events: TaskEvent[], runId: string): boolean {
@@ -52,7 +52,7 @@ async function ensureContext(deps: LoopDeps, task: Task, run: Run) {
     prefix = { notes: { text: "", loaded: [], more: 0, tokens: 0, budget: 0 }, skills: [] };
   }
   const data: EventData["context.set"] = {
-    system: systemText({ notes: prefix.notes.text, skills: prefix.skills }),
+    system: systemText({ notes: prefix.notes.text, skills: prefix.skills, ...(prefix.started ? { started: prefix.started } : {}) }),
     tools: [...deps.toolsFor(task).values()].filter((t) => !t.kinds || t.kinds.includes(task.kind)).map(toToolDef),
     notes: prefix.notes.loaded,
     notesMore: prefix.notes.more,

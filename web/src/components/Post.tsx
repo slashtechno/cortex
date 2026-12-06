@@ -12,7 +12,7 @@ import { Link } from "react-router";
 export type PostItem = Extract<TaskItem, { kind: "post" }>;
 
 /** A click on a same-origin link (a task or a file) stays in the app. */
-export function useInAppLinks() {
+function useInAppLinks() {
   const navigate = useNavigate();
   return (e: MouseEvent) => {
     const a = (e.target as HTMLElement).closest("a");

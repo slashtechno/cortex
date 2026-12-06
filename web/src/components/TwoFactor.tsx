@@ -25,7 +25,7 @@ function useQr(text: string | null) {
   return src;
 }
 
-export function RecoveryCodes({ codes }: { codes: string[] }) {
+function RecoveryCodes({ codes }: { codes: string[] }) {
   const toast = useToast();
   return (
     <div>

@@ -11,7 +11,7 @@ const STEP_MS = 30_000;
 
 type Step = { success: boolean; error: string | null; result?: Record<string, unknown> };
 
-export class BrowserFailed extends Error {}
+class BrowserFailed extends Error {}
 
 /** Drops nameless, ref-less generic wrappers from a snapshot and re-indents their children: layout divs with nothing to read or click. */
 export function compactSnapshot(snapshot: string): string {
@@ -30,7 +30,7 @@ export function compactSnapshot(snapshot: string): string {
 }
 
 /** Chromium flags that leave the proxy as the only way out: no proxy bypass for loopback, no QUIC, no WebRTC UDP, no DNS prefetch. */
-export const launchArgs = (proxyPort: number) => [
+const launchArgs = (proxyPort: number) => [
   `--proxy-server=http://127.0.0.1:${proxyPort}`,
   "--proxy-bypass-list=<-loopback>",
   "--disable-quic",

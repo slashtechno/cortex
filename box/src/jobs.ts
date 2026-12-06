@@ -9,7 +9,7 @@ import type { BoxJob, BoxJobLog, JobStart, Owner, Proc } from "@cortex/shared";
 import { resolveIn } from "./paths.ts";
 import { BoxError } from "./errors.ts";
 
-export const JOBS_DIR = ".cortex/jobs";
+const JOBS_DIR = ".cortex/jobs";
 const KILL_GRACE_MS = 2000;
 const ID = /^[\w-]{1,100}$/;
 
@@ -20,14 +20,14 @@ type Meta = { id: string; owner: Owner; command: string; cwd: string; pid: numbe
 
 export type Paths = { meta: string; log: string; exit: string };
 
-export function jobPaths(root: string, id: string): Paths {
+function jobPaths(root: string, id: string): Paths {
   if (!ID.test(id)) throw new BoxError("invalid", `Bad job id ${id}`);
   const base = join(root, JOBS_DIR, id);
   return { meta: `${base}.json`, log: `${base}.log`, exit: `${base}.log.exit` };
 }
 
 /** The daemon's environment minus its own secrets, so a command cannot read the token. */
-export function commandEnv(extra: Record<string, string | undefined>): Record<string, string> {
+function commandEnv(extra: Record<string, string | undefined>): Record<string, string> {
   const base = Object.fromEntries(Object.entries(process.env).filter(([k, v]) => v !== undefined && !k.startsWith("BOX_")));
   return Object.fromEntries(Object.entries({ ...base, ...extra }).filter(([, v]) => v !== undefined)) as Record<string, string>;
 }

@@ -2,7 +2,7 @@
 import { stripHidden, type SurfacedItem, type WakeDelivery, type WakeInput, type WakeRef, type WakeSchedule, type WakeSource, type WakeSummary } from "@cortex/shared";
 import { wakeKind, type Store, type Wake } from "../store/index.ts";
 import type { Tasks } from "../tasks/index.ts";
-import { checkSchedule, describe, nextAt, upcoming, BadSchedule } from "./schedule.ts";
+import { checkSchedule, describe, localTime, nextAt, upcoming, BadSchedule } from "./schedule.ts";
 import { itemsOf } from "./items.ts";
 
 export { BadSchedule } from "./schedule.ts";
@@ -23,7 +23,7 @@ const clip = (s: string) => (s.length > POST_ITEMS ? `${s.slice(0, POST_ITEMS)}â
 export type SourceRead = { ok: boolean; output: string; skipLines?: number };
 
 /** A follow-up reports to its task; a watch with nothing to do posts its matches; anything else runs in a task of its own. */
-export const deliveryOf = (w: Pick<Wake, "source" | "instruction" | "targetTaskId">): WakeDelivery => (w.targetTaskId ? "task" : w.source && !w.instruction ? "post" : "new_task");
+const deliveryOf = (w: Pick<Wake, "source" | "instruction" | "targetTaskId">): WakeDelivery => (w.targetTaskId ? "task" : w.source && !w.instruction ? "post" : "new_task");
 
 const NOTICE_SYSTEM = "Decide whether one new item from a watched source is worth telling the user about, by the watch's filter. Answer surface when it matches the filter, skip when it does not.";
 const NOTICE_SCHEMA = {
@@ -112,7 +112,8 @@ export function createWakes(o: {
   function dispatch(w: Wake, firedAt: number, items?: SurfacedItem[]) {
     const ref = refOf(w, items);
     const requestId = `wake:${w.id}:${firedAt}`;
-    const lines = [`${ref.kind} "${w.title}" is due.`, w.instruction, ...(items ?? []).map((it) => `- ${it.text}`)].filter(Boolean);
+    const due = `${ref.kind} "${w.title}" is due.${w.instruction ? " Carry out its instruction and reply to the user:" : ""}`;
+    const lines = [due, w.instruction, ...(items ?? []).map((it) => `- ${it.text}`)].filter(Boolean);
     const delivery = deliveryOf(w);
     if (delivery === "task") return tasks.notify(w.targetTaskId!, { source: "wake", ref: w.id, text: lines.join("\n"), requestId, wake: ref }, "wake");
     const home = store.updatesTask().id;
@@ -245,6 +246,9 @@ export function createWakes(o: {
     },
 
     remove: (id: string) => store.deleteWake(id),
+
+    /** The time now on the user's clock, for a model that has to write one. */
+    clock: () => localTime(now(), o.timeZone()),
 
     preview(s: WakeSchedule): { text: string; next: number[] } {
       try {

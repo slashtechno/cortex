@@ -7,8 +7,6 @@ import { stamp, type Store } from "../store/index.ts";
 
 const NAME = /^cortex-(\d{8}-\d{9})-(nightly|manual|pre-restore)\.tar$/;
 
-export class BackupRefused extends Error {}
-
 /** What a backup tar holds, by file name. */
 export const BACKUP_FILES = { db: "cortex.db", vaultKey: "vault-password", skills: "skills.tar", workspace: "workspace.tar.gz", manifest: "manifest.json" } as const;
 

@@ -10,14 +10,14 @@ export type Models = ReturnType<typeof createModels>;
 export class Invalid extends Error {}
 export class NoModel extends Error {}
 
-export const OLLAMA_CLOUD_URL = "https://ollama.com";
+const OLLAMA_CLOUD_URL = "https://ollama.com";
 const LIST_MS = 6000;
 const PROBE_MS = 1500;
 // How long a provider's listed windows are trusted, and how soon a failed listing is tried again.
 const WINDOWS_MS = 60 * 60_000;
 const RETRY_MS = 60_000;
 /** Ollama's own default window under 24 GiB of VRAM is 4k; 32k fits small models on a 16 GB laptop. */
-export const OLLAMA_DEFAULTS = { numCtx: 32768, keepAlive: "15m" };
+const OLLAMA_DEFAULTS = { numCtx: 32768, keepAlive: "15m" };
 
 type Choice = keyof ModelChoices;
 const COLUMNS: Record<Choice, { provider: "defaultProviderId" | "backgroundProviderId" | "reviewerProviderId"; model: "defaultModel" | "backgroundModel" | "reviewerModel" }> = {

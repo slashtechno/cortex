@@ -47,7 +47,7 @@ export function deviceName(ua: string): string {
   return b && s ? `${b} on ${s}` : (b ?? s ?? "Passkey");
 }
 
-export const passkeySummary = (p: { id: string; name: string; rpId: string; createdAt: number; lastUsedAt: number | null }): PasskeySummary => ({
+const passkeySummary = (p: { id: string; name: string; rpId: string; createdAt: number; lastUsedAt: number | null }): PasskeySummary => ({
   id: p.id,
   name: p.name,
   rpId: p.rpId,

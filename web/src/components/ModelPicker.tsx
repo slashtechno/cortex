@@ -5,8 +5,8 @@ import { api } from "../lib/api.ts";
 import { Select, type OptionGroup } from "./Select.tsx";
 
 const SEP = "\u0000";
-export const refKey = (r: ModelRef | null | undefined) => (r ? `${r.providerId}${SEP}${r.model}` : "");
-export const parseRef = (k: string): ModelRef | null => {
+const refKey = (r: ModelRef | null | undefined) => (r ? `${r.providerId}${SEP}${r.model}` : "");
+const parseRef = (k: string): ModelRef | null => {
   const [providerId, model] = k.split(SEP);
   return providerId && model ? { providerId, model } : null;
 };
@@ -19,7 +19,7 @@ const fits = (m: { capabilities?: string[] }, use: ModelUse) => !m.capabilities 
 
 /** What sets one fitting model apart; completion and tools are needed by every task, so they say nothing. */
 const TAGS = ["vision", "thinking", "audio"];
-export const modelTags = (m: { capabilities?: string[] }) => TAGS.filter((t) => m.capabilities?.includes(t));
+const modelTags = (m: { capabilities?: string[] }) => TAGS.filter((t) => m.capabilities?.includes(t));
 
 export function modelGroups(lists: ProviderModels[], filter?: (p: ProviderModels) => boolean, use: ModelUse = "task"): OptionGroup[] {
   return lists
