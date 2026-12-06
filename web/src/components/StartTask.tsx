@@ -1,10 +1,11 @@
 // The composer that starts a task, with its model and project; a project in the address preselects it.
 import { useLocation, useNavigate, useSearchParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ModelRef } from "@cortex/shared";
 import { api } from "../lib/api.ts";
 import { Composer } from "./Composer.tsx";
+import { uploadAttached, withAttached } from "../lib/attach.ts";
 import { ModelListNotes, ModelPicker, useModelLists } from "./ModelPicker.tsx";
 import { useProjects, projectLabel } from "../lib/ownership.ts";
 import { Select } from "./Form.tsx";
@@ -29,12 +30,17 @@ export function StartTask({ autoFocus }: { autoFocus?: boolean }) {
   // A project's default model, else the default model, until one is chosen here.
   const model = chosen ?? project?.model ?? choices.data?.default ?? null;
 
-  async function start(text: string) {
-    if (!model) throw new Error("Choose a model first.");
-    const task = await api.createTask({ model, ...(projectId ? { projectId } : {}) });
-    await api.send(task.id, text, crypto.randomUUID());
+  // A task made here is kept across a failed upload or send, so a retry does not make a second one.
+  const made = useRef<{ id: string; key: string } | null>(null);
+  async function start(text: string, files: File[]) {
+    if (!model || !project) throw new Error("Choose a model first.");
+    const key = `${project.id}:${model.providerId}:${model.model}`;
+    if (made.current?.key !== key) made.current = { id: (await api.createTask({ model, ...(projectId ? { projectId } : {}) })).id, key };
+    const { id } = made.current;
+    await api.send(id, withAttached(text, await uploadAttached(`projects/${project.slug}/${id}`, files)), crypto.randomUUID());
+    made.current = null;
     await qc.invalidateQueries({ queryKey: ["tasks"] });
-    navigate(`/t/${task.id}`);
+    navigate(`/t/${id}`);
   }
 
   return (
@@ -42,6 +48,7 @@ export function StartTask({ autoFocus }: { autoFocus?: boolean }) {
       <Composer
         placeholder="Start a task: research, write, or work through something"
         onSend={start}
+        attach
         autoFocus={autoFocus}
         {...((location.state as { compose?: boolean } | null)?.compose ? { focusKey: location.key } : {})}
       />

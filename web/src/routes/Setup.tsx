@@ -135,10 +135,15 @@ export function Setup() {
             <Composer placeholder="Research, write, or work through something" onSend={start} autoFocus />
             <p className="mt-4 text-2 text-ink-3">
               More models and connections are in{" "}
-              <Link to="/settings/providers" className="underline underline-offset-2">
+              <Link to="/settings/models" className="underline underline-offset-2">
                 Settings
               </Link>
               .
+            </p>
+            <p className="mt-2 text-2">
+              <Link to="/" className="underline underline-offset-2">
+                Skip for now
+              </Link>
             </p>
           </div>
         )}
