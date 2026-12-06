@@ -46,9 +46,11 @@ export function localTime(at: number, timeZone: string): string {
   const parts = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("en-GB", { timeZone, ...o }).formatToParts(at);
   const day = parts({ weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
     .map((p) => p.value)
-    .join("")
-    .replace(" at ", ", ");
-  const offset = parts({ timeZoneName: "longOffset" }).find((p) => p.type === "timeZoneName")?.value.replace("GMT", "UTC") ?? "UTC";
+    .join("");
+  const offset =
+    parts({ timeZoneName: "longOffset" })
+      .find((p) => p.type === "timeZoneName")
+      ?.value.replace("GMT", "UTC") ?? "UTC";
   return `${day} (${timeZone}, ${offset === "UTC" ? "UTC+00:00" : offset})`;
 }
 
