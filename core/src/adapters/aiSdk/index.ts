@@ -10,7 +10,10 @@ export type AiSdkConfig = { url: string; apiKey?: string };
 export function toModelMessages(messages: ChatMessage[]): ModelMessage[] {
   return messages.map((m): ModelMessage => {
     if (m.role === "system") return { role: "system", content: m.text };
-    if (m.role === "user") return { role: "user", content: m.text };
+    if (m.role === "user") {
+      const images = (m.images ?? []).flatMap((i) => (i.data && i.mime ? [{ type: "file" as const, data: i.data, mediaType: i.mime }] : []));
+      return { role: "user", content: images.length ? [{ type: "text", text: m.text }, ...images] : m.text };
+    }
     if (m.role === "tool") return { role: "tool", content: [{ type: "tool-result", toolCallId: m.callId, toolName: m.tool, output: { type: "text", value: m.text } }] };
     return {
       role: "assistant",

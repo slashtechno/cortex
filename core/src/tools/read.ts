@@ -1,13 +1,14 @@
-// Reads a text file, a window of lines at a time.
+// Reads a text file, a window of lines at a time, or an image for a model that can view it.
 import { z } from "zod";
 import { defineTool } from "./spec.ts";
+import { describeImage, isImageName } from "./image.ts";
 
 const MAX_LINES = 2000;
 const MAX_BYTES = 256 * 1024;
 
 export const read = defineTool({
   name: "read",
-  description: `Read a text file. Paths are relative to the task's folder. Returns up to ${MAX_LINES} lines; use offset to continue.`,
+  description: `Read a text file or an image (PNG, JPEG, WebP, GIF). Paths are relative to the task's folder. Returns up to ${MAX_LINES} lines; use offset to continue.`,
   schema: z.object({
     path: z.string().min(1),
     offset: z.number().int().min(1).optional().describe("First line to return, from 1"),
@@ -17,6 +18,10 @@ export const read = defineTool({
   gate: () => null,
   async run(a, ctx) {
     const r = await ctx.box.fs({ op: "read", cwd: ctx.cwd, path: a.path, maxBytes: MAX_BYTES * 4 }, ctx.signal);
+    if (r.binary || isImageName(a.path)) {
+      const about = await describeImage(ctx.box, r.path);
+      if (about) return { ok: true, output: about, image: a.path };
+    }
     if (r.binary) return { ok: false, output: `${a.path} is a binary file (${r.size} bytes).` };
     const lines = r.text.split("\n");
     if (lines.at(-1) === "" && !r.truncated) lines.pop();

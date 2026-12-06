@@ -9,8 +9,14 @@ import { body } from "./body.ts";
 import { emptyView, itemsBefore, replay, type ItemsPage } from "@cortex/shared";
 import { SNAPSHOT_ITEMS } from "./stream.ts";
 
-const Send = z.object({ text: z.string().trim().min(1).max(100_000), requestId: z.string().min(8).max(100) });
-const Retry = Send.extend({ seq: z.number().int().positive() });
+// An attachment is named within the task's folder, where the web uploaded it.
+const FileName = z
+  .string()
+  .min(1)
+  .max(255)
+  .refine((n) => !n.includes("/") && n !== "." && n !== "..", "an attachment is a name in the task's folder");
+const Send = z.object({ text: z.string().trim().min(1).max(100_000), requestId: z.string().min(8).max(100), attachments: z.array(FileName).max(50).optional() });
+const Retry = Send.omit({ attachments: true }).extend({ seq: z.number().int().positive() });
 const Create = z.object({ providerId: z.string().min(1).optional(), model: z.string().min(1).max(300).optional(), projectId: z.string().optional() });
 const Patch = z.object({
   title: z.string().trim().min(1).max(80).optional(),

@@ -58,6 +58,14 @@ One reducer in `shared/src/view.ts` folds the log into the task view. The server
 - A tool result enters the log at most 25% of the model's window or 60,000 characters long (`core/src/loop/cap.ts`, applied in `runTool` for runs and staged applies alike). A longer one keeps its start and a note naming `.cortex/out/<execution>.txt` in the task folder, which holds all of it with lines wrapped at 2,000 characters so `read` can page through it.
 - `run.started` records the model's window (the length the provider lists, on an Ollama server at most its `num_ctx`; else `num_ctx`, else the window set in Settings, Limits); the view's `window` holds it with the latest request's input tokens, which the context meter shows.
 
+## Images
+
+- Files sent with a message (paperclip, paste or drop onto the composer) are uploaded into the task's folder; the message names them in its text and in `message.user`'s `attachments`.
+- The log holds only names. Before each request the loop reads the images (PNG, JPEG, WebP, GIF) through the box (`core/src/tools/image.ts`) and sends them as image parts: `image_url` data URLs on OpenAI-compatible servers, `images` on Ollama. Anything over 1568 px on its longest side, and every WebP or GIF, is scaled and re-encoded with `Bun.Image`; files over 30 MB are not read.
+- `read` of an image returns its format and size; the image follows the step's tool results as a user message, since tool results cannot carry images on every server.
+- Only a model whose server lists the `vision` capability gets images. Any other model, or a file that is gone, gets a line in place of each image.
+- Each image counts about 1,600 tokens toward the context estimate. Compaction names the images it summarizes, and the summary lists them so they can be read again.
+
 ## One live connection
 
 Each tab keeps one server-sent event stream (`/api/stream`): row changes for list screens and, when a task is open, its snapshot, events and streaming text. One connection per tab matters because a plain HTTP/1.1 install allows six per host.

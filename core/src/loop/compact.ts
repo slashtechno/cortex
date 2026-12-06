@@ -14,7 +14,12 @@ const CLIP = 4000;
 const said = (e: TaskEvent) => e.type === "message.user" || e.type === "message.assistant";
 // The kept part's size, without the context.set events that would restart the rendering.
 const keptTokens = (events: TaskEvent[], cut: number) => messagesTokens(toMessages(events.filter((e) => e.seq >= cut && e.type !== "context.set")));
-const clip = (m: ChatMessage): ChatMessage => (m.role === "tool" && m.text.length > CLIP ? { ...m, text: `${m.text.slice(0, CLIP)}\n[clipped]` } : m);
+// Images are named, not sent: the background model may not view them.
+const clip = (m: ChatMessage): ChatMessage => {
+  if (m.role === "tool" && m.text.length > CLIP) return { ...m, text: `${m.text.slice(0, CLIP)}\n[clipped]` };
+  if (m.role === "user" && m.images?.length) return { role: "user", text: [m.text, ...m.images.map((i) => `[image: ${i.path}]`)].join("\n") };
+  return m;
+};
 
 /**
  * Where the kept part starts, or null when nothing before it is left to summarize. By hand: the latest user message.
@@ -66,7 +71,9 @@ export async function compact(deps: { store: Store; background: ModelFor }, task
   const cut = cutAt(events, from, o.keep);
   if (ctx?.type !== "context.set" || cut === null) return { compacted: false, reason: "Nothing to compact: only the latest turn is in context." };
 
-  const messages = toMessages(events.filter((e) => e.seq < cut || e === prior)).map(clip);
+  const rendered = toMessages(events.filter((e) => e.seq < cut || e === prior));
+  const images = [...new Set(rendered.flatMap((m) => (m.role === "user" ? (m.images ?? []).map((i) => i.path) : [])))];
+  const messages = rendered.map(clip);
   messages.push({ role: "user", text: INSTRUCTION });
   let summary = "";
   const { provider, model } = deps.background(task);
@@ -76,6 +83,7 @@ export async function compact(deps: { store: Store; background: ModelFor }, task
   // A cut inside the latest turn keeps the user's request word for word.
   const latest = events.findLast((e) => e.type === "message.user");
   if (latest?.type === "message.user" && latest.seq < cut) summary += `\n\nThe user's latest message:\n\n${latest.data.text}`;
+  if (images.length) summary += `\n\nImages from the earlier conversation, in the task's folder (read one to view it again): ${images.join(", ")}`;
   // Notes and skills stay exactly as the task loaded them.
   const { auto: _auto, ...base } = ctx.data;
   store.append(taskId, "context.set", { ...base, summary, keepFrom: cut, ...(o.keep !== undefined ? { auto: true } : {}) }, o.runId);

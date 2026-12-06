@@ -43,7 +43,8 @@ export type EventData = {
   /** `summary` replaces the history before `keepFrom` (a compaction); without it, only the prefix changes. */
   /** `notes`, `notesMore` and `skills` record exactly what the system text loaded. `auto`: the loop compacted because the context neared the model's window. */
   "context.set": { system: string; tools: ToolDef[]; summary?: string; keepFrom?: number; auto?: boolean; notes?: LoadedNote[]; notesMore?: number; skills?: SkillInfo[] };
-  "message.user": { text: string; requestId: string };
+  /** `attachments`: files sent with the message, by name in the task's folder; images among them reach a vision model. */
+  "message.user": { text: string; requestId: string; attachments?: string[] };
   /** `job` or `child` carries the end of what the notice reports, so the line that started it can show it. */
   notice: { source: NoticeSource; ref?: string; text: string; job?: JobStatus; child?: ChildStatus; nudge?: boolean; wake?: WakeRef };
   /** `contextWindow`: the model's window in tokens, as core knows it when the run starts. */
@@ -52,8 +53,8 @@ export type EventData = {
   "message.assistant": { runId: string; text: string; thinking?: string; toolCalls: ToolCall[]; usage: Usage; readSeq?: number };
   "tool.gated": { callId: string; verdict: Verdict; by: GateBy; reason: string; actionId?: string };
   "tool.started": { callId: string; executionId: string };
-  /** `job`: the job this call started. `jobs`: jobs this call saw end. `child`: the child task it started. */
-  "tool.finished": { callId: string; ok: boolean; output: string; maybeRan?: boolean; filesChanged?: string[]; job?: JobStatus; jobs?: JobStatus[]; child?: ChildStatus };
+  /** `job`: the job this call started. `jobs`: jobs this call saw end. `child`: the child task it started. `image`: an image it read, relative to the task's folder. */
+  "tool.finished": { callId: string; ok: boolean; output: string; maybeRan?: boolean; filesChanged?: string[]; job?: JobStatus; jobs?: JobStatus[]; child?: ChildStatus; image?: string };
   /** `staged`: the action was staged, so approved means Apply and denied means Discard. */
   "action.settled": { actionId: string; callId: string; decision: Decision; note?: string; staged?: boolean };
   /** The result of applying a staged call, which ran with no run. */

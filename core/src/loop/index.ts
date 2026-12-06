@@ -7,7 +7,8 @@ import { toToolDef } from "../tools/index.ts";
 import { closeOpen, openCalls } from "../gate/index.ts";
 import { systemText, toMessages } from "./context.ts";
 import type { Rendered } from "../notes/index.ts";
-import { settleCall, Stopped, type CallDeps } from "./call.ts";
+import { folderOf, settleCall, Stopped, type CallDeps } from "./call.ts";
+import { withImages } from "../tools/image.ts";
 import { CONTEXT_FULL, KEEP_AT, compact, compactedSinceStep, isContextError, nextRequestTokens } from "./compact.ts";
 
 export { compact } from "./compact.ts";
@@ -17,7 +18,8 @@ export { folderOf, runTool, MAYBE_RAN } from "./call.ts";
 export type ModelFor = (task: Task) => { provider: ModelProvider; model: string };
 /** What a task's prefix loads: its notes within the budget, and the skills' names and descriptions. */
 export type Prefix = (task: Task) => Promise<{ notes: Rendered; skills: SkillInfo[] }>;
-export type LoopDeps = CallDeps & { model: ModelFor; background: ModelFor; prefix: Prefix };
+/** `vision`: whether a task's model can view images, as its server reports. */
+export type LoopDeps = CallDeps & { model: ModelFor; background: ModelFor; prefix: Prefix; vision: (task: Task) => Promise<boolean> };
 
 /** Said once when a step returns reasoning but no text and no tool calls. */
 export const NUDGE = "The last reply had reasoning but no text. Reply to the user with text now.";
@@ -142,10 +144,11 @@ export async function runLoop(deps: LoopDeps, run: Run, signal: AbortSignal): Pr
       const maxSteps = deps.limits().maxSteps;
       if (steps++ >= maxSteps) return void finish("error", `Stopped after ${maxSteps} steps (Settings, Limits).`);
 
+      const messages = await withImages(toMessages(events), { box: deps.box, cwd: folderOf(store.task(task.id) ?? task), vision: await deps.vision(task) });
       const live: Delta = { runId: run.id, text: "", thinking: "" };
       let done: Extract<ModelChunk, { type: "done" }> | undefined;
       try {
-        for await (const c of target.provider.stream({ model: target.model, messages: toMessages(events), tools, signal })) {
+        for await (const c of target.provider.stream({ model: target.model, messages, tools, signal })) {
           if (c.type === "text") live.text += c.delta;
           else if (c.type === "thinking") live.thinking += c.delta;
           else done = c;

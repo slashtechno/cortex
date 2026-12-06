@@ -184,6 +184,7 @@ export function wireCore(o: WireOptions) {
     model: (t) => models.forTask(t),
     background: (t) => models.forBackground(t),
     contextWindow: (t) => models.contextWindow(t),
+    vision: (t) => models.vision(t),
     limits: () => settings.get(),
     box,
     toolsFor,

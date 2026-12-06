@@ -54,10 +54,24 @@ export function createModels(o: { store: Store; vault: Vault; make: ModelFactory
     return o.make(config(p));
   };
 
-  // Each provider's listed context lengths by model, from its last listing.
-  const windows = new Map<string, { at: number; ttl: number; lengths: Map<string, number> }>();
+  // Each provider's listed context lengths and capabilities by model, from its last listing.
+  const windows = new Map<string, { at: number; ttl: number; lengths: Map<string, number>; capabilities: Map<string, string[]> }>();
   const remember = (id: string, list: ModelInfo[] | null) =>
-    windows.set(id, { at: Date.now(), ttl: list ? WINDOWS_MS : RETRY_MS, lengths: new Map((list ?? []).flatMap((m) => (m.contextLength ? [[m.id, m.contextLength] as const] : []))) });
+    windows.set(id, {
+      at: Date.now(),
+      ttl: list ? WINDOWS_MS : RETRY_MS,
+      lengths: new Map((list ?? []).flatMap((m) => (m.contextLength ? [[m.id, m.contextLength] as const] : []))),
+      capabilities: new Map((list ?? []).flatMap((m) => (m.capabilities ? [[m.id, m.capabilities] as const] : []))),
+    });
+  // The provider and its listing for a task's model, listed again when an hour old.
+  const listing = async (task: Pick<Task, "providerId" | "model">) => {
+    const r = task.providerId && store.provider(task.providerId) ? { providerId: task.providerId, model: task.model } : ref("default");
+    const p = r ? store.provider(r.providerId) : null;
+    if (!r || !p) return null;
+    const w = windows.get(p.id);
+    if (!w || Date.now() - w.at > w.ttl) await models.listOne(p.id);
+    return { p, model: r.model, listed: windows.get(p.id) };
+  };
 
   const ref = (c: Choice): ModelRef | null => {
     const h = store.home();
@@ -136,17 +150,21 @@ export function createModels(o: { store: Store; vault: Vault; make: ModelFactory
      * sent), else num_ctx, else the window set for when none is known. A provider is listed at most hourly.
      */
     async contextWindow(task: Pick<Task, "providerId" | "model">): Promise<number> {
-      const r = task.providerId && store.provider(task.providerId) ? { providerId: task.providerId, model: task.model } : ref("default");
-      const p = r ? store.provider(r.providerId) : null;
-      if (!r || !p) return o.hostedWindow();
-      const w = windows.get(p.id);
-      if (!w || Date.now() - w.at > w.ttl) await models.listOne(p.id);
-      const listed = windows.get(p.id)?.lengths.get(r.model);
+      const l = await listing(task);
+      if (!l) return o.hostedWindow();
+      const { p } = l;
+      const listed = l.listed?.lengths.get(l.model);
       if (p.kind === "ollama") {
         const numCtx = p.options.numCtx ?? OLLAMA_DEFAULTS.numCtx;
         return listed ? Math.min(listed, numCtx) : numCtx;
       }
       return listed ?? o.hostedWindow();
+    },
+
+    /** True when the task's model is listed with vision; a server that reports no capabilities gets no images. */
+    async vision(task: Pick<Task, "providerId" | "model">): Promise<boolean> {
+      const l = await listing(task);
+      return !!l?.listed?.capabilities.get(l.model)?.includes("vision");
     },
 
     /** Null until a reviewer is chosen; Auto then asks for every reviewed call. */

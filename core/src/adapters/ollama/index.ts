@@ -22,7 +22,10 @@ export function toOllamaMessages(messages: ChatMessage[]): Message[] {
     else if (m.role === "assistant")
       out.push({ role: "assistant", content: m.text, ...(m.toolCalls.length ? { tool_calls: m.toolCalls.map((c) => ({ function: { name: c.tool, arguments: c.args } })) } : {}) });
     else if (m.role === "tool") out.push({ role: "tool", content: m.text, tool_name: m.tool } as Message);
-    else out.push({ role: m.role, content: m.text });
+    else if (m.role === "user") {
+      const images = (m.images ?? []).flatMap((i) => (i.data ? [i.data] : []));
+      out.push({ role: "user", content: m.text, ...(images.length ? { images } : {}) });
+    } else out.push({ role: m.role, content: m.text });
   }
   return out;
 }

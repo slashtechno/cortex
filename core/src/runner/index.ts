@@ -138,7 +138,9 @@ export function createRunner(o: LoopDeps & { bootId: string; afterRun?: (taskId:
         store.claimRequest(taskId, requestId);
         // The title comes from the first message, so editing that one renames the task.
         if (!rest.some((e) => e.type === "message.user")) store.setTitle(taskId, text.replace(/\s+/g, " ").slice(0, 80));
-        store.append(taskId, "message.user", { text, requestId });
+        // The edited message keeps the files sent with the original.
+        const attachments = target.data.attachments;
+        store.append(taskId, "message.user", { text, requestId, ...(attachments?.length ? { attachments } : {}) });
         return store.queueRun(taskId, "message");
       });
       runner.start(run);

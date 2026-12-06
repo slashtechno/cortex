@@ -1,9 +1,12 @@
 // The model port: everything core knows about a model server.
 import type { ProviderKind, ProviderOptions, ToolCall, ToolDef, Usage } from "@cortex/shared";
 
+/** An image in the task's folder; `data` and `mime` are read in before a request is sent, and a part without them is never sent. */
+export type ImagePart = { name: string; path: string; mime?: string; data?: Uint8Array };
+
 export type ChatMessage =
   | { role: "system"; text: string }
-  | { role: "user"; text: string }
+  | { role: "user"; text: string; images?: ImagePart[] }
   | { role: "assistant"; text: string; toolCalls: ToolCall[] }
   | { role: "tool"; callId: string; tool: string; text: string };
 

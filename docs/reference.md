@@ -87,7 +87,7 @@ Connection tools are added per project as `mcp__<connection>__<tool>`.
 | Tool | Reruns after a crash | Description |
 |---|---|---|
 | `bash` | no | Run a bash command in the task's folder and return its combined output. Output past 30 KB keeps only its end, and the full text is saved to a file named in the result. A command still running after the time set in Settings, Limits keeps running as a background job, and the result names it. Set background to true for servers and long work; use the job tool to read, wait for or stop a job. The network is open. To use a secret the user stored (an API token), name it in secrets and read it as an environment variable; never ask for its value. To keep a web server running as an app at its own address, set name and port: it runs in the background, restarts if it exits or the box restarts, and stops after the app lifetime in Settings. The server must listen on 0.0.0.0 at that port. |
-| `read` | yes | Read a text file. Paths are relative to the task's folder. Returns up to 2000 lines; use offset to continue. |
+| `read` | yes | Read a text file or an image (PNG, JPEG, WebP, GIF). Paths are relative to the task's folder. Returns up to 2000 lines; use offset to continue. |
 | `write` | yes | Create or overwrite a file with the given content. Paths are relative to the task's folder; missing folders are created. |
 | `edit` | no | Replace one exact piece of text in a file. old_text must appear exactly once; include enough surrounding lines to make it unique. |
 | `job` | yes | Manage this task's background jobs. action "list" shows them; "read" returns new output since the last read (or from a byte offset); "wait" waits until the job ends or timeout seconds pass; "stop" stops it. |

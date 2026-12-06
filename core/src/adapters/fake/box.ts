@@ -9,6 +9,8 @@ type FakeJob = { id: string; owner: Owner; command: string; startedAt: number; r
 
 export type FakeBox = Box & {
   files: Map<string, string>;
+  /** Binary files, such as images; only read, stat and raw see them. */
+  blobs: Map<string, Uint8Array<ArrayBuffer>>;
   dirs: Set<string>;
   execs: ExecRequest[];
   /** Every background job start, env included. */
@@ -28,6 +30,7 @@ export type FakeBox = Box & {
 
 export function fakeBox(handler: FakeExec = (r) => ({ output: `ran: ${r.command}\n` })): FakeBox {
   const files = new Map<string, string>();
+  const blobs = new Map<string, Uint8Array<ArrayBuffer>>();
   const dirs = new Set<string>();
   const execs: ExecRequest[] = [];
   const starts: JobStart[] = [];
@@ -68,6 +71,8 @@ export function fakeBox(handler: FakeExec = (r) => ({ output: `ran: ${r.command}
       case "read": {
         const p = at(r.cwd, r.path);
         reads.push(p);
+        const blob = blobs.get(p);
+        if (blob) return { path: p, text: "", size: blob.length, truncated: false, binary: true };
         const text = need(p);
         const max = r.maxBytes ?? 1 << 20;
         return { path: p, text: text.slice(0, max), size: text.length, truncated: text.length > max, binary: false };
@@ -80,6 +85,8 @@ export function fakeBox(handler: FakeExec = (r) => ({ output: `ran: ${r.command}
       }
       case "stat": {
         const p = at(r.cwd, r.path);
+        const blob = blobs.get(p);
+        if (blob) return { path: p, name: posix.basename(p), type: "file", size: blob.length, mtime: 0 };
         if (!files.has(p) && exists(p)) return { path: p, name: posix.basename(p), type: "dir", size: 0, mtime: 0 };
         return { path: p, name: posix.basename(p), type: "file", size: need(p).length, mtime: 0 };
       }
@@ -158,6 +165,7 @@ export function fakeBox(handler: FakeExec = (r) => ({ output: `ran: ${r.command}
 
   const box: FakeBox = {
     files,
+    blobs,
     dirs,
     execs,
     starts,
@@ -196,7 +204,8 @@ export function fakeBox(handler: FakeExec = (r) => ({ output: `ran: ${r.command}
     },
     fs: fs as Box["fs"],
     async raw(path) {
-      return new Response(need(path));
+      const blob = blobs.get(path);
+      return new Response(blob ?? need(path));
     },
     async put(path, body, { overwrite }) {
       const text = await new Response(body).text();
