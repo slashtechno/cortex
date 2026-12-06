@@ -12,6 +12,7 @@ import { TaskMenu } from "../components/TaskMenu.tsx";
 import { useToast } from "../components/Toaster.tsx";
 import { LoginForm } from "./Login.tsx";
 import { AppRow } from "../components/AppRow.tsx";
+import { UpdateBar } from "../components/UpdateBanner.tsx";
 import { TaskRow } from "../components/ProjectTree.tsx";
 import { Log } from "./Task.tsx";
 import { JobRow, PortRow, RunRow } from "./Activity.tsx";
@@ -154,6 +155,9 @@ function Ownership() {
         <p className="text-2 text-ink-2">{impactText("project", { tasks: 4, jobs: 2, runningJobs: 1, files: 37, bytes: 12_400_000 })}</p>
         <button type="button" className="press mt-2 h-8 rounded-1 border border-rule-strong px-2.5 text-2 text-fail" onClick={() => setDeleting(true)}>Delete project</button>
         <DeleteConfirm kind="project" id="p_g" path="home / Research" open={deleting} onOpenChange={setDeleting} impact={{ tasks: 4, jobs: 2, runningJobs: 1, files: 37, bytes: 12_400_000 }} onConfirm={async () => (await sleep(400), Promise.reject(new Error("The task is running. Stop it or wait, then move it.")))} />
+      </Section>
+      <Section title="update banner">
+        <UpdateBar notice={{ version: "0.7.0", url: "https://github.com/example/cortex/releases/tag/v0.7.0", command: "docker compose pull && docker compose up -d --wait" }} onDismiss={() => {}} />
       </Section>
       <Section title="apps">
         <ul>

@@ -43,6 +43,13 @@ export function createApi(o: ApiDeps) {
     // DNS rebinding needs a name, so an IP address (a LAN, tailnet or VPS address) is safe to answer.
     return !name.endsWith(".sslip.io") && (o.hosts.has(name) || isIP(name.replace(/^\[|\]$/g, "")) !== 0 || name === o.access.tailnetHost());
   };
+  // Any IP address is a host, but only the one this request names is an origin: another address's page may not post here.
+  const sameOrigin = (origin: string, host: string | undefined) => {
+    if (!URL.canParse(origin)) return false;
+    const h = new URL(origin).host;
+    const ip = isIP(new URL(origin).hostname.replace(/^\[|\]$/g, "")) !== 0;
+    return ip ? h === host?.toLowerCase() : allowed(h);
+  };
   app.use(async (c, next) => {
     // The box shares a network with core; it must not reach the API, so behind a gateway only the gateway may.
     const peer = peerAddress(c);
@@ -51,7 +58,7 @@ export function createApi(o: ApiDeps) {
     if (APP_HOST_ROUTES.has(c.req.path)) return next();
     if (!allowed(c.req.header("host"))) return c.json({ error: "Unknown host" }, 421);
     const origin = c.req.header("origin");
-    if (c.req.method !== "GET" && origin && !(URL.canParse(origin) && allowed(new URL(origin).host))) return c.json({ error: "Cross-origin request refused" }, 403);
+    if (c.req.method !== "GET" && origin && !sameOrigin(origin, c.req.header("host"))) return c.json({ error: "Cross-origin request refused" }, 403);
     await next();
   });
 

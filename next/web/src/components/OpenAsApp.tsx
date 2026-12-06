@@ -4,7 +4,6 @@ import { useQueryClient } from "@tanstack/react-query";
 import { AppWindow } from "lucide-react";
 import { api, ApiError } from "../lib/api.ts";
 import { Button, Dialog, Field, TextInput, errorText } from "./Form.tsx";
-import { openApp } from "./AppRow.tsx";
 
 /** A hostname label from a title: lowercase letters, digits and dashes. */
 const suggest = (title: string) => title.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 30).replace(/-+$/, "");
@@ -25,7 +24,6 @@ export function OpenAsApp({ jobId, port, address, title }: { jobId: string; port
       await qc.invalidateQueries({ queryKey: ["activity"] });
       qc.setQueryData(["apps"], apps);
       setOpen(false);
-      if (apps.find((a) => a.id === jobId)?.url) await openApp(jobId).catch(() => {});
     } catch (e) {
       setError(e instanceof ApiError && e.status === 400 ? { name: e.message } : { form: errorText(e) });
     } finally {

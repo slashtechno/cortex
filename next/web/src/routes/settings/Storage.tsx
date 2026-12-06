@@ -126,7 +126,7 @@ export function Storage() {
 
       <SectionTitle aside={<Button variant="primary" className="h-8 text-2" disabled={busy || s.backingUp} onClick={() => void backUp()}>{busy || s.backingUp ? "Backing up" : "Back up now"}</Button>}>backups</SectionTitle>
       <p className="text-2 text-ink-2">
-        A backup holds the database, {s.vaultKeyInData ? "the vault key file, " : ""}skills and the whole workspace, in <code className="font-mono text-1">data/backups/</code>. One is made each day and the last 7 are kept.
+        A backup holds the database, {s.vaultKeyInData ? "the vault key file, " : ""}skills and the whole workspace, in <code className="font-mono text-1">data/backups/</code>. One is made each day and the last 7 daily ones are kept.
       </p>
       <p className="mt-2 flex gap-2 rounded-1 bg-signal-wash px-3 py-2 text-2 text-signal-ink">
         <TriangleAlert size={16} strokeWidth={1.75} aria-hidden className="mt-0.5 shrink-0" />

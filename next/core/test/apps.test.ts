@@ -155,5 +155,22 @@ test("X-Forwarded-Proto counts only from the trusted proxy", async () => {
   const direct = await access("127.0.0.1");
   expect(direct.cortex.proto).toBe("http");
   expect(direct.reduced).toBe(true);
+  // An IP address is a host, but a page on another address may not post here.
+  const post = (origin: string) => api.request("http://x/api/auth/logout", { method: "POST", headers: { host: "192.0.2.10:8792", cookie, origin } }, { requestIP: () => ({ address: "127.0.0.1" }) });
+  expect((await post("http://203.0.113.5")).status).toBe(403);
+  expect((await post("http://192.0.2.10:8792")).status).toBeLessThan(300);
+  r.close();
+});
+
+test("Open as app marks a running job, refuses a taken name, and 404s an unknown job", async () => {
+  const { r, call, t } = await withApp();
+  const { job } = await r.jobs.start(t, { id: "j_app00004", command: "bun serve.ts", cwd: "." });
+  const taken = await call("POST", `/jobs/${job.id}/app`, { name: "notes", port: 9000 });
+  expect(taken.status).toBe(400);
+  expect((await taken.json()).error).toContain("already named notes");
+  expect((await call("POST", "/jobs/j_none/app", { name: "other", port: 9000 })).status).toBe(404);
+  const apps = await (await call("POST", `/jobs/${job.id}/app`, { name: "dash", port: 9000 })).json();
+  expect(apps.map((a: { name: string }) => a.name).sort()).toEqual(["dash", "notes"]);
+  expect(r.store.job(job.id)).toMatchObject({ keep: true, name: "dash", port: 9000 });
   r.close();
 });
