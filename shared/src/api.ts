@@ -215,7 +215,8 @@ export type WakeSchedule = { kind: "cron"; expr: string } | { kind: "every"; min
 /** A stored read call: `web_fetch` or a connection tool that only reads. */
 export type WakeSource = { tool: string; args: Record<string, unknown> };
 
-export type WakeTarget = "updates" | "new_task" | "task";
+/** Where a wake's result goes, derived from its row: a post on Home, a new task per run, or the task it follows up. */
+export type WakeDelivery = "post" | "new_task" | "task";
 
 export type WakeSummary = {
   id: string;
@@ -232,7 +233,7 @@ export type WakeSummary = {
   scheduleText: string;
   nextAt: number | null;
   source: WakeSource | null;
-  target: WakeTarget;
+  delivery: WakeDelivery;
   targetTaskId: string | null;
   targetTaskTitle: string | null;
   notify: boolean;
@@ -248,7 +249,7 @@ export type WakeInput = {
   filter?: string;
   schedule: WakeSchedule;
   source?: WakeSource | null;
-  target: WakeTarget;
+  /** The task a follow-up reports to; without one, each run gets its own task. */
   targetTaskId?: string | null;
   projectId?: string;
   notify?: boolean;

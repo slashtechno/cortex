@@ -36,16 +36,13 @@ export type LoadedNote = { id: string; kind: "instruction" | "fact"; text: strin
 
 export type SkillInfo = { name: string; description: string };
 
-/** `label` and `title` head the post (`watch · Inbox · 14:02`); `taskId` links a task it is about, such as a routine's run. */
-export type PostData = { text: string; label: WakeKind | "note"; title: string; wakeId?: string; taskId?: string; notify: boolean };
+/** `label` and `title` head the post (`watch · Inbox · 14:02`); `taskId` links the run it reports; `items` are a watch's matches, shown as plain text. */
+export type PostData = { text: string; items?: string[]; label: WakeKind | "note"; title: string; wakeId?: string; taskId?: string; notify: boolean };
 
 export type EventData = {
   /** `summary` replaces the history before `keepFrom` (a compaction); without it, only the prefix changes. */
-  /**
-   * `notes`, `notesMore` and `skills` record exactly what the system text loaded. `prompt` starts a fresh context
-   * (an Updates run): the model sees the system text and this one message, never the events before it.
-   */
-  "context.set": { system: string; tools: ToolDef[]; summary?: string; keepFrom?: number; notes?: LoadedNote[]; notesMore?: number; skills?: SkillInfo[]; prompt?: string };
+  /** `notes`, `notesMore` and `skills` record exactly what the system text loaded. */
+  "context.set": { system: string; tools: ToolDef[]; summary?: string; keepFrom?: number; notes?: LoadedNote[]; notesMore?: number; skills?: SkillInfo[] };
   "message.user": { text: string; requestId: string };
   /** `job` or `child` carries the end of what the notice reports, so the line that started it can show it. */
   notice: { source: NoticeSource; ref?: string; text: string; job?: JobStatus; child?: ChildStatus; nudge?: boolean; wake?: WakeRef };
@@ -60,7 +57,7 @@ export type EventData = {
   "action.settled": { actionId: string; callId: string; decision: Decision; note?: string; staged?: boolean };
   /** The result of applying a staged call, which ran with no run. */
   "action.applied": { actionId: string; callId: string; ok: boolean; output: string; maybeRan?: boolean; filesChanged?: string[] };
-  /** A post in the Updates thread. */
+  /** A post on Home, in the Updates task's log. */
   post: PostData;
   "run.finished": { runId: string; status: "done" | "error" | "aborted"; error?: string; usage: Usage };
 };

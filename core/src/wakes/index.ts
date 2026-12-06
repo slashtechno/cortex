@@ -1,6 +1,6 @@
 // Wakes: the rows behind watches, follow-ups and routines, and the tick that fires them. A late wake fires once.
-import type { SurfacedItem, WakeInput, WakeKind, WakeRef, WakeSchedule, WakeSource, WakeSummary } from "@cortex/shared";
-import type { Store, Wake } from "../store/index.ts";
+import type { SurfacedItem, WakeDelivery, WakeInput, WakeRef, WakeSchedule, WakeSource, WakeSummary } from "@cortex/shared";
+import { wakeKind, type Store, type Wake } from "../store/index.ts";
 import type { Tasks } from "../tasks/index.ts";
 import { checkSchedule, describe, nextAt, upcoming, BadSchedule } from "./schedule.ts";
 import { itemsOf } from "./items.ts";
@@ -14,16 +14,20 @@ export class Invalid extends Error {}
 const ITEMS_PER_TICK = 10;
 const CURSOR_MAX = 500;
 const NOTICE_MS = 60_000;
+/** Characters of one match shown in a post. */
+const POST_ITEMS = 300;
+const clip = (s: string) => (s.length > POST_ITEMS ? `${s.slice(0, POST_ITEMS)}…` : s);
 
 /** A source read that ran: its output, and how many header lines change on every read. */
 export type SourceRead = { ok: boolean; output: string; skipLines?: number };
 
-export const kindOf = (w: Pick<Wake, "source" | "schedule">): WakeKind => (w.source ? "watch" : w.schedule.kind === "once" ? "follow-up" : "routine");
+/** A follow-up reports to its task; a watch with nothing to do posts its matches; anything else runs in a task of its own. */
+export const deliveryOf = (w: Pick<Wake, "source" | "instruction" | "targetTaskId">): WakeDelivery => (w.targetTaskId ? "task" : w.source && !w.instruction ? "post" : "new_task");
 
 const NOTICE_SYSTEM = "Decide whether one new item from a watched source is worth telling the user about, by the watch's filter. Answer surface when it matches the filter, skip when it does not.";
 const NOTICE_SCHEMA = {
   type: "object",
-  properties: { decision: { type: "string", enum: ["surface", "skip"] }, reason: { type: "string", description: "One short line" } },
+  properties: { decision: { type: "string", enum: ["surface", "skip"] }, reason: { type: "string", description: "One short line telling the user what the item is" } },
   required: ["decision", "reason"],
 };
 
@@ -48,7 +52,7 @@ export function createWakes(o: {
   const summary = (w: Wake): WakeSummary => ({
     id: w.id,
     projectId: w.projectId,
-    kind: kindOf(w),
+    kind: wakeKind(w),
     createdBy: w.createdBy,
     originTaskId: w.originTaskId,
     originTaskTitle: w.originTaskId ? (store.task(w.originTaskId)?.title ?? null) : null,
@@ -59,7 +63,7 @@ export function createWakes(o: {
     scheduleText: describe(w.schedule, o.timeZone()),
     nextAt: w.enabled ? w.nextAt : null,
     source: w.source,
-    target: w.target,
+    delivery: deliveryOf(w),
     targetTaskId: w.targetTaskId,
     targetTaskTitle: w.targetTaskId ? (store.task(w.targetTaskId)?.title ?? null) : null,
     notify: w.notify,
@@ -71,7 +75,7 @@ export function createWakes(o: {
 
   const refOf = (w: Wake, items?: SurfacedItem[]): WakeRef => ({
     id: w.id,
-    kind: kindOf(w),
+    kind: wakeKind(w),
     title: w.title,
     instruction: w.instruction,
     ...(w.filter ? { filter: w.filter } : {}),
@@ -94,7 +98,7 @@ export function createWakes(o: {
       const why = o.checkSource(projectId, i.source);
       if (why) throw new Invalid(why);
     }
-    if (i.target === "task" && !(i.targetTaskId && store.task(i.targetTaskId))) throw new Invalid("Choose the task it reports to.");
+    if (i.targetTaskId && !store.task(i.targetTaskId)) throw new Invalid("The task it reports to no longer exists.");
     return { title, instruction: i.instruction.trim(), filter: (i.filter ?? "").trim() };
   }
 
@@ -106,17 +110,20 @@ export function createWakes(o: {
     const ref = refOf(w, items);
     const requestId = `wake:${w.id}:${firedAt}`;
     const lines = [`${ref.kind} "${w.title}" is due.`, w.instruction, ...(items ?? []).map((it) => `- ${it.text}`)].filter(Boolean);
-    // Updates notices only append; the tick then starts one run that reads every due wake together.
-    if (w.target === "updates") return tasks.notify(store.updatesTask().id, { source: "wake", ref: w.id, text: lines.join("\n"), requestId, wake: ref }, "wake", false);
-    if (w.target === "task" && w.targetTaskId && store.task(w.targetTaskId)) return tasks.notify(w.targetTaskId, { source: "wake", ref: w.id, text: lines.join("\n"), requestId, wake: ref }, "wake");
-    if (w.target === "task") return result(w, "failed", "The task it reports to was deleted.");
-    // A routine run is its own task; Updates gets a one-line link to it.
+    const delivery = deliveryOf(w);
+    if (delivery === "task") return tasks.notify(w.targetTaskId!, { source: "wake", ref: w.id, text: lines.join("\n"), requestId, wake: ref }, "wake");
+    const home = store.updatesTask().id;
     store.tx(() => {
-      if (!store.claimRequest(store.updatesTask().id, requestId)) return;
+      if (!store.claimRequest(home, requestId)) return;
+      // No model reads these: the noticing pass's line for each match is the post.
+      if (delivery === "post") {
+        const found = (items ?? []).map((it) => clip(it.reason || it.text));
+        return store.append(home, "post", { text: `${found.length} new.`, items: found, label: ref.kind, title: w.title, wakeId: w.id, notify: w.notify });
+      }
+      // The run is its own task; its reply is posted to Home when it ends.
       const m = o.modelFor(w.projectId);
       const day = new Intl.DateTimeFormat("en-GB", { timeZone: o.timeZone(), day: "numeric", month: "short" }).format(firedAt);
       const t = store.createTask({ projectId: w.projectId, providerId: m.providerId, model: m.model, kind: "routine_run", wakeId: w.id, title: `${w.title} · ${day}` });
-      store.append(store.updatesTask().id, "post", { text: `Started [${t.title}](/t/${t.id}).`, label: ref.kind, title: w.title, wakeId: w.id, taskId: t.id, notify: false });
       tasks.notify(t.id, { source: "wake", ref: w.id, text: lines.join("\n"), requestId, wake: ref }, "wake");
     });
   }
@@ -126,7 +133,7 @@ export function createWakes(o: {
     if (!w.source) {
       store.tx(() => {
         dispatch(w, firedAt);
-        result(w, "ran", w.target === "new_task" ? "Started a run." : "Ran.");
+        result(w, "ran", deliveryOf(w) === "task" ? "Sent to its task." : "Started a run.");
       });
       return;
     }
@@ -189,8 +196,7 @@ export function createWakes(o: {
         schedule: i.schedule,
         nextAt: nextAt(i.schedule, now(), o.timeZone()),
         source: i.source ?? null,
-        target: i.target,
-        targetTaskId: i.target === "task" ? (i.targetTaskId ?? null) : null,
+        targetTaskId: i.targetTaskId ?? null,
         notify: i.notify ?? true,
         enabled: true,
       });
@@ -206,7 +212,6 @@ export function createWakes(o: {
         filter: i.filter ?? w.filter,
         schedule: i.schedule ?? w.schedule,
         source: i.source === undefined ? w.source : i.source,
-        target: i.target ?? w.target,
         targetTaskId: i.targetTaskId === undefined ? w.targetTaskId : i.targetTaskId,
         notify: i.notify ?? w.notify,
       };
@@ -216,8 +221,7 @@ export function createWakes(o: {
         ...clean,
         schedule: merged.schedule,
         source: merged.source ?? null,
-        target: merged.target,
-        targetTaskId: merged.target === "task" ? (merged.targetTaskId ?? null) : null,
+        targetTaskId: merged.targetTaskId ?? null,
         notify: merged.notify ?? true,
         ...(scheduleChanged ? { nextAt: nextAt(merged.schedule, now(), o.timeZone()), enabled: true } : {}),
       });
@@ -248,15 +252,6 @@ export function createWakes(o: {
       const w = store.wake(id);
       if (!w) throw new Invalid("No such wake.");
       await fire(w, now());
-      wakes.kickUpdates();
-    },
-
-    /** Starts an Updates run when wake notices arrived after its last run; also called at boot, for a tick cut off before it. */
-    kickUpdates() {
-      const u = store.updatesTask();
-      const events = store.events(u.id, Math.max(0, u.seq - 200));
-      const lastEnd = events.findLast((e) => e.type === "run.finished")?.seq ?? 0;
-      if (events.some((e) => e.seq > lastEnd && e.type === "notice" && e.data.source === "wake")) tasks.kick(u.id, "wake");
     },
 
     /** Fires every due wake once: `next_at` moves on first, so a wake missed during sleep fires once, however late. */
@@ -273,7 +268,6 @@ export function createWakes(o: {
             result(w, "failed", e instanceof Error ? e.message : String(e));
           }
         }
-        wakes.kickUpdates();
       } finally {
         ticking = false;
       }

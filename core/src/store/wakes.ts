@@ -1,6 +1,6 @@
 // Wake rows: watches, follow-ups and routines, the cursor of source items each has seen, and its last result.
 import type { Database } from "bun:sqlite";
-import type { Resource, WakeSchedule, WakeSource, WakeTarget } from "@cortex/shared";
+import type { Resource, WakeKind, WakeSchedule, WakeSource } from "@cortex/shared";
 import { newId } from "./db.ts";
 
 export type Wake = {
@@ -15,7 +15,6 @@ export type Wake = {
   nextAt: number | null;
   source: WakeSource | null;
   cursor: string[];
-  target: WakeTarget;
   targetTaskId: string | null;
   notify: boolean;
   enabled: boolean;
@@ -24,6 +23,8 @@ export type Wake = {
   lastResult: string | null;
   createdAt: number;
 };
+
+export const wakeKind = (w: Pick<Wake, "source" | "schedule">): WakeKind => (w.source ? "watch" : w.schedule.kind === "once" ? "follow-up" : "routine");
 
 export type WakeRow = Omit<Wake, "id" | "cursor" | "lastAt" | "lastStatus" | "lastResult" | "createdAt">;
 
@@ -39,7 +40,6 @@ type Row = {
   next_at: number | null;
   source: string | null;
   cursor: string;
-  target: WakeTarget;
   target_task_id: string | null;
   notify: number;
   enabled: number;
@@ -61,7 +61,6 @@ const toWake = (r: Row): Wake => ({
   nextAt: r.next_at,
   source: r.source ? JSON.parse(r.source) : null,
   cursor: JSON.parse(r.cursor),
-  target: r.target,
   targetTaskId: r.target_task_id,
   notify: !!r.notify,
   enabled: !!r.enabled,
@@ -81,7 +80,6 @@ const COLUMNS: Record<keyof WakeRow, string> = {
   schedule: "schedule",
   nextAt: "next_at",
   source: "source",
-  target: "target",
   targetTaskId: "target_task_id",
   notify: "notify",
   enabled: "enabled",

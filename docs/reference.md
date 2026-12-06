@@ -78,10 +78,9 @@ Connection tools are added per project as `mcp__<connection>__<tool>`.
 | `web_search` | yes | Search the web. Returns titles, addresses and excerpts of the top results. Describe the page you want rather than listing keywords. |
 | `web_fetch` | yes | Fetch one web page or text file and return it as plain text (at most 30k characters; use offset for more). Private and local addresses are refused. |
 | `browser` | no | Use a headless browser with no logins, for pages web_fetch cannot read or that need a click or a form. open loads a URL; read returns the page's elements with @eN references; click, fill and press act on a reference; back goes to the previous page. Read again after acting to see the result. Prefer web_fetch for plain pages. |
-| `wake` | no | Schedule work for later: a one-off follow-up, a repeating routine, or a watch that re-reads a source and reports new items that match a filter. The user approves it and sees it in the Watching panel. |
+| `wake` | no | Schedule work for later: a one-off follow-up, a repeating routine, or a watch that re-reads a source and reports new items that match a filter. The user approves it and sees it under Scheduled. A watch with an empty instruction posts its matches to Home without a run. |
 | `remember` | no | Save a short note that later tasks load. The user approves each note. A fact is something true about the user or their work; an instruction is a standing order the user gave. At most 300 characters; keep detail in a file. |
 | `forget` | no | Archive a note so later tasks no longer load it. The user approves it. Find the note's id with memory_search. |
 | `memory_search` | yes | Search saved notes, including ones too many to load into this task. |
 | `search_chats` | yes | Search the user's earlier tasks: their messages and the final replies. Returns snippets with a link to each task. |
 | `skill_write` | no | Create or replace a skill: written instructions for recurring work that every new task lists by name and description. The user approves it. |
-| `post` | no | Post a short update to the user's Updates thread, in Markdown. One post per wake worth reporting; link a task as [title](/t/<id>). |

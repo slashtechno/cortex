@@ -268,7 +268,6 @@ export function wireCore(o: WireOptions) {
     /** Takes over unfinished runs, then reports what ended while core was down and converges the box. */
     async boot() {
       r.resume();
-      wakes.kickUpdates();
       await access.boot();
       // Every project has its folder and shared/ from the start, Home included.
       for (const p of store.projects()) await box.fs({ op: "mkdir", cwd: ".", path: `projects/${p.slug}/shared` }).catch(() => {});

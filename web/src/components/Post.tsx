@@ -1,4 +1,4 @@
-// A post on Home: a mono header (kind · title · time), the text with in-app links, and Reply.
+// A post on Home: a mono header (kind · title · time), the text with in-app links, a watch's matches as plain text, and Reply.
 import { useState, type MouseEvent } from "react";
 import { useNavigate } from "react-router";
 import { ArrowUpRight, CornerDownRight } from "lucide-react";
@@ -59,6 +59,15 @@ export function PostEntry({ item, onReply = api.reply }: { item: PostItem; onRep
         <div className="mt-1 text-3" onClick={links}>
           <Markdown text={item.text} />
         </div>
+        {!!item.items?.length && (
+          <ul className="mt-1 grid gap-1 text-3">
+            {item.items.map((line, i) => (
+              <li key={i} className="border-l border-rule-strong pl-2.5 break-words whitespace-pre-wrap text-ink-2">
+                {line}
+              </li>
+            ))}
+          </ul>
+        )}
         <div className="mt-2 flex flex-wrap items-center gap-x-1 gap-y-1">
           <button type="button" onClick={() => void reply()} disabled={busy} className="press -ml-1.5 inline-flex h-8 items-center gap-1.5 rounded-1 px-1.5 text-2 text-ink-2 disabled:opacity-50">
             <CornerDownRight size={14} strokeWidth={1.75} aria-hidden /> {busy ? "Opening" : "Reply"}

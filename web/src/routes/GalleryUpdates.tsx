@@ -27,8 +27,8 @@ const NEEDS: NeedsYou = {
     {
       actionId: "g_a2",
       taskId: "t_u",
-      taskTitle: "Updates",
-      taskKind: "updates",
+      taskTitle: "Inbox · 7 Dec",
+      taskKind: "routine_run",
       tool: "mcp__mail__send_reply",
       args: { id: "m2", body: "Sending them by 4." },
       reason: "Strict asks before every change through a connection.",
@@ -46,22 +46,22 @@ const THREAD: TaskView = {
   earlier: 40,
   items: [
     { kind: "post", seq: 2, at: T, label: "routine", title: "Morning brief", text: "Three meetings today; the first at 09:30. [Open the agenda](/files?path=projects/home/agenda.md).", notify: true },
-    { kind: "post", seq: 5, at: T + 60_000, label: "watch", title: "Inbox", text: "Dana asks for the **Q3 numbers** by 4pm. A reply is staged.", wakeId: "w_g", notify: true },
+    { kind: "post", seq: 5, at: T + 60_000, label: "watch", title: "Inbox", text: "Dana asks for the **Q3 numbers** by 4pm. A reply is staged.", wakeId: "w_g", taskId: "t_u", notify: true },
     {
-      kind: "tool",
+      kind: "post",
       seq: 6,
-      callId: "g_c",
-      tool: "mcp__mail__send_reply",
-      args: { id: "m2", body: "Sending them by 4." },
-      state: "staged",
-      actionId: "g_a2",
-      gate: { verdict: "stage", by: "mode", reason: "Strict asks before every change through a connection." },
+      at: T + 90_000,
+      label: "watch",
+      title: "Status page",
+      text: "2 new.",
+      items: ["The API is degraded in eu-west.", "Maintenance is planned for Sunday 02:00 UTC."],
+      wakeId: "w_s",
+      notify: true,
     },
-    { kind: "post", seq: 8, at: T + 120_000, label: "routine", title: "Weekly report", text: "Started the weekly report.", taskId: "t_f", notify: false },
+    { kind: "post", seq: 8, at: T + 120_000, label: "routine", title: "Weekly report", text: "The weekly report is in `report.md`: 14 tasks closed, 3 open.", taskId: "t_f", notify: false },
   ],
 };
 const EMPTY: TaskView = { ...base, earlier: 0, items: [] };
-const RUNNING: TaskView = { ...base, status: "running", run: { id: "r", trigger: "wake", model: "gemma4:e2b" }, earlier: 0, items: [] };
 const LOADED: MemoryState["loaded"] = { tokens: 410, budget: 500, notes: 9, more: 3 };
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -79,11 +79,8 @@ export function UpdatesGallery() {
       <Section title="needs you: an ask, a staged call, a failed run">
         <NeedsYouList data={NEEDS} />
       </Section>
-      <Section title="updates thread with load earlier">
+      <Section title="updates with load earlier">
         <Thread view={THREAD} onLoadEarlier={async () => (await sleep(400), Promise.reject(new Error("Cortex is unreachable. Check the connection and try again.")))} />
-      </Section>
-      <Section title="updates: a run going, no posts">
-        <Thread view={RUNNING} />
       </Section>
       <Section title="updates: empty">
         <Thread view={EMPTY} />

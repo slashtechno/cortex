@@ -1,5 +1,5 @@
 // Home: start a task, what needs a decision, and the updates that scheduled runs post, newest first.
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Moon } from "lucide-react";
 import type { TaskView } from "@cortex/shared";
@@ -10,43 +10,16 @@ import { PageHeader, Empty, SectionTitle } from "../components/Page.tsx";
 import { StartTask } from "../components/StartTask.tsx";
 import { NeedsYou } from "../components/NeedsYou.tsx";
 import { PostEntry } from "../components/Post.tsx";
-import { StagedItem } from "../components/StagedItem.tsx";
-import { Entry, Measure } from "../components/Entry.tsx";
-import { StatusGlyph } from "../components/Status.tsx";
 import { Button } from "../components/Form.tsx";
 
-/** The thread, newest first: posts, the staged calls they come with, and errors. A run's internal steps stay in the Updates task. */
+/** The feed, newest first. */
 export function Thread({ view, onLoadEarlier }: { view: TaskView; onLoadEarlier?: () => Promise<void> }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // Newest block first; a post keeps the calls that follow it underneath.
-  const blocks: ReactNode[][] = [];
-  for (const item of view.items) {
-    if (item.kind === "post") blocks.push([<PostEntry key={`p:${item.seq}`} item={item} />]);
-    else if (item.kind === "tool" && (item.state === "staged" || item.gate?.verdict === "stage"))
-      (blocks.at(-1) ?? (blocks.push([]), blocks.at(-1)!)).push(<StagedItem key={item.callId} item={item} compact />);
-    else if (item.kind === "error")
-      blocks.push([
-        <Entry key={`e:${item.seq}`} label="error" state="failed">
-          <p className="flex items-start gap-2 text-3 text-fail">
-            <StatusGlyph state="failed" />
-            {item.text}
-          </p>
-        </Entry>,
-      ]);
-  }
-  const out = blocks.reverse().flat();
-  const running = view.run && view.status === "running";
+  const posts = view.items.filter((i) => i.kind === "post").reverse();
   return (
     <div>
-      {running && (
-        <Entry label="run" state="running">
-          <p className="text-2 text-ink-2">
-            Working through what came in <Measure>{view.run!.model}</Measure>
-          </p>
-        </Entry>
-      )}
-      {out.length ? out : !running && !view.earlier && <Empty title="No updates yet" detail="Scheduled runs post here." />}
+      {posts.length ? posts.map((item) => <PostEntry key={item.seq} item={item} />) : !view.earlier && <Empty title="No updates yet" detail="Scheduled runs post here." />}
       {view.earlier > 0 && onLoadEarlier && (
         <div className="flex flex-col items-center gap-1 py-4">
           <Button

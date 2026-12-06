@@ -10,7 +10,7 @@ export const agent = defineTool({
     title: z.string().min(1).max(80).describe("A short title for the child task"),
     prompt: z.string().min(1).describe("Everything the child needs to know and do"),
   }),
-  kinds: ["chat", "updates", "routine_run"],
+  kinds: ["chat", "routine_run"],
   gate: () => null,
   async run(a, ctx) {
     if (ctx.task.kind === "child") return { ok: false, output: "A child task cannot start its own children." };

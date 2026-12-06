@@ -41,7 +41,10 @@ const subject = (args: Record<string, unknown>) => String(args.command ?? args.p
 
 /** The notification a log event starts or ends, if any. Pure, so the tags can be tested. */
 export function messageFor(taskId: string, taskTitle: string, e: TaskEvent, tool?: { tool: string; args: Record<string, unknown> }): PushMessage | null {
-  if (e.type === "post") return e.data.notify ? { kind: "show", tag: `post:${taskId}:${e.seq}`, title: `${e.data.label} · ${e.data.title}`, body: plain(e.data.text), url: "/" } : null;
+  if (e.type === "post")
+    return e.data.notify
+      ? { kind: "show", tag: `post:${taskId}:${e.seq}`, title: `${e.data.label} · ${e.data.title}`, body: plain([e.data.text, ...(e.data.items ?? [])].join("\n")), url: "/" }
+      : null;
   if (e.type === "tool.gated" && e.data.actionId && (e.data.verdict === "ask" || e.data.verdict === "stage")) {
     const what = tool ? `${tool.tool} ${subject(tool.args)}`.trim() : "A call";
     return {

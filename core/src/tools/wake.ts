@@ -1,10 +1,10 @@
 // Sets a follow-up, a routine or a watch: a visible row the user approves, never a hidden commitment.
 import { z } from "zod";
-import type { WakeSchedule, WakeTarget } from "@cortex/shared";
+import type { WakeSchedule } from "@cortex/shared";
 import { defineTool } from "./spec.ts";
 
 const Schema = z.object({
-  title: z.string().min(1).max(80).describe("Short name, shown in the Watching panel"),
+  title: z.string().min(1).max(80).describe("Short name, shown under Scheduled"),
   instruction: z.string().max(4000).describe("What to do when it runs"),
   in_minutes: z.number().int().min(1).max(525_600).optional().describe("Run once, this many minutes from now"),
   at: z.string().optional().describe("Run once at this ISO 8601 time"),
@@ -15,7 +15,7 @@ const Schema = z.object({
     .optional()
     .describe("For a watch: a read call to repeat, such as web_fetch with a url"),
   filter: z.string().max(1000).optional().describe("For a watch: which new items to report, in plain words"),
-  report_to: z.enum(["this_task", "updates", "new_task"]).optional().describe("Where it runs: this task (default for a one-off), the Updates thread (default otherwise), or a new task each time"),
+  report_to: z.enum(["this_task", "new_task"]).optional().describe("Where it runs: this task (default for a one-off), or a new task each time, with the result posted on Home (default otherwise)"),
 });
 
 function scheduleOf(a: z.infer<typeof Schema>, now: number): WakeSchedule | string {
@@ -35,14 +35,13 @@ const when = (a: z.infer<typeof Schema>) => (a.in_minutes !== undefined ? `in ${
 export const wake = defineTool({
   name: "wake",
   description:
-    "Schedule work for later: a one-off follow-up, a repeating routine, or a watch that re-reads a source and reports new items that match a filter. The user approves it and sees it in the Watching panel.",
+    "Schedule work for later: a one-off follow-up, a repeating routine, or a watch that re-reads a source and reports new items that match a filter. The user approves it and sees it under Scheduled. A watch with an empty instruction posts its matches to Home without a run.",
   schema: Schema,
   gate: (a) => ({ kind: "always", summary: `wake: ${a.title} (${when(a)})` }),
   async run(a, ctx) {
     const schedule = scheduleOf(a, Date.now());
     if (typeof schedule === "string") return { ok: false, output: schedule };
-    const target: WakeTarget =
-      a.report_to === "this_task" ? "task" : a.report_to === "new_task" ? "new_task" : a.report_to === "updates" ? "updates" : schedule.kind === "once" && !a.source ? "task" : "updates";
+    const here = a.report_to ? a.report_to === "this_task" : schedule.kind === "once" && !a.source;
     // Children report through their parent.
     const taskId = ctx.task.parentId ?? ctx.task.id;
     try {
@@ -53,8 +52,7 @@ export const wake = defineTool({
           filter: a.filter ?? "",
           schedule,
           source: a.source ?? null,
-          target,
-          ...(target === "task" ? { targetTaskId: taskId } : {}),
+          ...(here ? { targetTaskId: taskId } : {}),
           projectId: ctx.task.projectId,
         },
         { createdBy: "agent", originTaskId: ctx.task.id },

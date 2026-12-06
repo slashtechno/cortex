@@ -1,4 +1,4 @@
-// Wakes for the Watching panel: list, create, edit, pause, delete, run now, and a schedule's next run times.
+// Wakes for the Scheduled screen: list, create, edit, pause, delete, run now, and a schedule's next run times.
 import { Hono } from "hono";
 import { z } from "zod";
 import type { SchedulePreview } from "@cortex/shared";
@@ -18,7 +18,6 @@ const Input = z.object({
   filter: z.string().max(2000).optional(),
   schedule: Schedule,
   source: Source.nullable().optional(),
-  target: z.enum(["updates", "new_task", "task"]),
   targetTaskId: z.string().nullable().optional(),
   projectId: z.string().optional(),
   notify: z.boolean().optional(),

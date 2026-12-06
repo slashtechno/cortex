@@ -14,7 +14,8 @@ import { Empty, SectionTitle } from "./Page.tsx";
 import { MenuButton, MenuItem, MenuSeparator, menuDanger, menuItem } from "./Menu.tsx";
 import { useToast } from "./Toaster.tsx";
 
-const LAST: Record<NonNullable<WakeSummary["lastStatus"]>, string> = { surfaced: "Posted", quiet: "Nothing new", ran: "Ran", failed: "Failed" };
+const TO: Partial<Record<WakeSummary["delivery"], string>> = { post: "Home", new_task: "A new task each time, posted to Home" };
+const LAST: Record<NonNullable<WakeSummary["lastStatus"]>, string> = { surfaced: "Matched", quiet: "Nothing new", ran: "Ran", failed: "Failed" };
 
 function source(w: WakeSummary): string | null {
   if (!w.source) return null;
@@ -84,7 +85,7 @@ function WakeRow({ w, onEdit }: { w: WakeSummary; onEdit: () => void }) {
         )}
         <dt className="text-ink-3">To</dt>
         <dd className="flex items-center gap-1.5 text-ink-2">
-          {w.target === "updates" ? "Home" : w.target === "new_task" ? "A new task each time" : (w.targetTaskTitle ?? "A task")}
+          {TO[w.delivery] ?? w.targetTaskTitle ?? "A task"}
           {w.notify ? <Bell size={12} strokeWidth={1.75} aria-label="Notifies" /> : <BellOff size={12} strokeWidth={1.75} aria-label="No notifications" />}
         </dd>
       </dl>
@@ -93,7 +94,7 @@ function WakeRow({ w, onEdit }: { w: WakeSummary; onEdit: () => void }) {
         onOpenChange={setConfirm}
         title={`Delete ${w.kind}`}
         path={w.title}
-        detail={w.target === "new_task" ? "Stops it for good. Tasks it already started stay." : "Stops it for good. Its posts stay on Home."}
+        detail={w.delivery === "new_task" ? "Stops it for good. Its tasks and posts stay." : "Stops it for good. Its posts stay on Home."}
         action="Delete"
         onConfirm={async () => {
           await api.deleteWake(w.id);

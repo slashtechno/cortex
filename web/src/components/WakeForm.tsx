@@ -1,7 +1,7 @@
-// The form for a scheduled run: run a prompt or watch a source, when, and where results go.
+// The form for a scheduled run: run a prompt or watch a source, and when.
 import { useEffect, useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
-import type { WakeInput, WakeSchedule, WakeSummary, WakeTarget } from "@cortex/shared";
+import type { WakeInput, WakeSchedule, WakeSummary } from "@cortex/shared";
 import { api } from "../lib/api.ts";
 import { clock } from "../lib/time.ts";
 import { projectLabel, useProjects } from "../lib/ownership.ts";
@@ -45,7 +45,6 @@ function Preview({ schedule }: { schedule: WakeSchedule | null }) {
 export function WakeForm({ wake, onDone, taskId }: { wake?: WakeSummary; onDone: () => void; taskId?: string }) {
   const projects = useProjects();
   const connections = useQuery({ queryKey: ["connections"], queryFn: api.connections });
-  const tasks = useQuery({ queryKey: ["tasks"], queryFn: api.tasks });
   const [does, setDoes] = useState<Does>(wake?.source ? "watch" : "prompt");
   const watch = does === "watch";
   const [title, setTitle] = useState(wake?.title ?? "");
@@ -56,18 +55,16 @@ export function WakeForm({ wake, onDone, taskId }: { wake?: WakeSummary; onDone:
   const [url, setUrl] = useState(String(wake?.source?.tool === WEB ? (wake.source.args.url ?? "") : ""));
   const [args, setArgs] = useState(wake?.source && wake.source.tool !== WEB ? JSON.stringify(wake.source.args) : "{}");
   const [w, setW] = useState(() => initialWhen(wake?.schedule, taskId ? "once" : "daily"));
-  const [target, setTarget] = useState<WakeTarget>(wake?.target ?? (taskId ? "task" : "updates"));
-  const [targetTaskId, setTargetTaskId] = useState(wake?.targetTaskId ?? taskId ?? "");
   const [notify, setNotify] = useState(wake?.notify ?? true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const once = w.when === "once";
   const schedule = toSchedule(w);
-  // A watch repeats; a one-time run can answer in a task, a repeating one can start a task each time.
+  // A follow-up reports to its task; everything else posts to Home.
+  const follows = watch ? null : (wake?.targetTaskId ?? taskId ?? null);
+  // A watch repeats.
   const whenOptions = WHEN_OPTIONS.filter((o) => !watch || o.value !== "once");
-  const targets: { value: WakeTarget; label: string }[] = [{ value: "updates", label: "Home" }, once ? { value: "task", label: "A task" } : { value: "new_task", label: "A new task each time" }];
-  const shownTarget = watch ? "updates" : targets.some((t) => t.value === target) ? target : "updates";
 
   function chooseDoes(d: Does) {
     setDoes(d);
@@ -110,8 +107,7 @@ export function WakeForm({ wake, onDone, taskId }: { wake?: WakeSummary; onDone:
       filter: watch ? filter.trim() : "",
       schedule,
       source,
-      target: shownTarget,
-      targetTaskId: shownTarget === "task" ? targetTaskId || null : null,
+      targetTaskId: follows,
       projectId,
       notify,
     };
@@ -167,7 +163,7 @@ export function WakeForm({ wake, onDone, taskId }: { wake?: WakeSummary; onDone:
           </Field>
         </>
       )}
-      <Field label={watch ? "Then do" : "What to do"} hint={watch ? "Optional. Empty: matches are posted to Home." : undefined}>
+      <Field label={watch ? "Then do" : "What to do"} hint={watch ? "Optional. Empty: matches are posted to Home as they are." : undefined}>
         {(id, d) => (
           <textarea
             id={id}
@@ -217,25 +213,13 @@ export function WakeForm({ wake, onDone, taskId }: { wake?: WakeSummary; onDone:
         )}
       </div>
       <Preview schedule={schedule} />
-      {!watch && <Field label="Post results to">{(id) => <Select id={id} value={shownTarget} onChange={(v) => setTarget(v as WakeTarget)} groups={[{ label: "", options: targets }]} />}</Field>}
-      {shownTarget === "task" && (
-        <Field label="Task">
-          {(id) => (
-            <Select
-              id={id}
-              value={targetTaskId}
-              onChange={setTargetTaskId}
-              placeholder="Choose a task"
-              groups={[{ label: "", options: (tasks.data ?? []).filter((t) => t.kind === "chat").map((t) => ({ value: t.id, label: t.title || "Untitled" })) }]}
-            />
-          )}
-        </Field>
+      {!follows && (
+        // biome-ignore lint/a11y/noLabelWithoutControl: Switch renders its control inside the label
+        <label className="flex items-center justify-between gap-3 text-3">
+          Send a notification for each post
+          <Switch checked={notify} onChange={setNotify} label="Send a notification for each post" />
+        </label>
       )}
-      {/* biome-ignore lint/a11y/noLabelWithoutControl: Switch renders its control inside the label */}
-      <label className="flex items-center justify-between gap-3 text-3">
-        Send a notification for each post
-        <Switch checked={notify} onChange={setNotify} label="Send a notification for each post" />
-      </label>
       {error && (
         <p role="alert" className="text-2 text-fail">
           {error}

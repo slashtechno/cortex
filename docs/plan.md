@@ -23,7 +23,7 @@ Every durable thing is a row that cascades from one `home` row. Every change to 
 | Models | Provider-agnostic. The model port knows only `stream` and `object`; anything server-specific (Ollama's `keep_alive` and `num_ctx`, another server's TTL) is an option on that provider's row, read only by its adapter. |
 | Apps | One hostname per app: `<app>.<ip-dashed>.sslip.io`, `<app>.localhost`, or an app URL pattern behind the user's own proxy or tunnel. Gateway `forward_auth` routes and authenticates without reloads. |
 | Remote access | Works behind any front (Caddy, nginx, Traefik, Cloudflare Tunnel, direct). An opt-in Tailscale sidecar (Off / Serve / Funnel) gets its own machine name, so it never takes the host's Funnel ports. |
-| Proactivity | Home is the Updates thread, fed by wakes (watches, follow-ups, routines). Each wake gets a fresh bounded context; the thread is never replayed into a model. |
+| Proactivity | Home is a feed of posts, fed by wakes (watches, follow-ups, routines). A wake that runs gets a task of its own; no model reads the feed or runs in it. |
 
 ## 3. Simplifications
 
@@ -31,7 +31,7 @@ The proposal had many concepts doing overlapping jobs. Each row below merges the
 
 | Was | Becomes | Cost |
 |---|---|---|
-| Chat, routine run, subagent, Updates thread | One `tasks` table with a `kind` | None |
+| Chat, routine run, subagent, Home feed | One `tasks` table with a `kind` | None |
 | Home scope and project scope | A built-in **Home project**; `project_id` is never null; Home's notes are user-wide | One project cannot be deleted |
 | User message, steer, job notice, wake trigger, approval decision | One `submit(taskId, input)`: append, and queue a run if the task is idle. The loop re-reads the log before every model step | No "queue until done" mode |
 | Watch, follow-up, routine | One `wakes` table. What the UI calls a watch, follow-up or routine is derived from `source` and `created_by`. The scheduler reads `next_at`, `source`, `target`. A late `next_at` fires once, which covers sleep | The brief is a seeded routine, not code |
@@ -117,8 +117,8 @@ Files, not rows: project and task folders under `/work/projects/<slug>/` (a chil
 - **Tool call.** Gate, then append `tool.gated`. Run: `tool.started`, effect, `tool.finished`. Ask (attended): insert an action, park the run, exit; nothing held in memory. Stage (unattended): insert an action and tell the model it was staged. Approve: claim the action atomically (two taps run once), append `action.settled`, and re-queue the parked run, which executes the stored call before its next model step, so a crash mid-approval follows the same `tool.started` rules. Apply and Discard of a staged call use the same claim; Apply executes the stored call with no run and appends `action.applied`, which the next model turn reads as a system line. An approved staged call without `applied_at` at boot was cut off mid-apply and is recorded as "may have run". Staged calls expire after 24 hours. A reply to a parked task closes its pending calls first.
 - **Gate order, Auto.** The mode is read at each call, so a switch applies to the next one. User rules (deny, then ask, then allow; an allow rule must cover every simple command that does not only read), then the parsed-command allowlist, then connection tools (read-only runs; a write that may send, publish or delete, which is MCP's default without annotations, asks), then the `tev1` reviewer, which sees the tool, the command or arguments, secret names and the working folder, never outputs or values; no reviewer chosen, a failure or a 20 s timeout asks. The command reader is fail-closed: it reads plain words, quotes, `|`, `&&`, `||` and `;` and gives up on expansion, substitution, redirection and anything else. A command counts as read-only only when every part is on a per-command list of commands and options (unknown or abbreviated options go to review; no shell-parsing library is in a lockfile, so the reader is ours). The list holds only commands that read no config, rc file or helper from the workspace or home and start no pager or program: `ls`, `cat`, `head`, `tail`, `wc`, `grep`, `stat`, `file`, `du`, `df`, `echo`, `pwd`, `which`, `date` with a format only, and `tree` without its writing options. `git`, `find`, `sed`, `awk`, `less`, `make` and the like are always sent for review, since a written config file can make them run programs. A command given secrets always goes to review. `tool.gated` records who decided (mode, rule, parser, connection or reviewer) and why.
 - **Job finished.** The box writes an exit file; reconcile (tick and boot) sets the row and submits a notice to the owning task once. A child task finishing does the same toward its parent. Notice-started runs (trigger `job` or `child`) are attended. Jobs per task, job runtime and log size warn past their setting; consecutive notice-started runs stop at their setting with a note asking the user to reply. A job the user stops is noted without starting a run.
-- **Wake.** The tick takes due rows, sets the next `next_at` first, then for a `source` reads new items past the cursor and asks `object()` for surface or skip per item (staging is a gate verdict, not a noticing outcome). All skips means no run. Updates runs build their context fresh (due wakes, surfaced items, notes, the last few posts).
-- **Reply in Updates.** Reply on a post opens a normal task seeded with that post. The Updates thread is never replayed into a model. A routine that targets `new_task` posts a one-line link to its result in Updates.
+- **Wake.** The tick takes due rows, sets the next `next_at` first, then for a `source` reads new items past the cursor and asks `object()` for surface or skip per item (staging is a gate verdict, not a noticing outcome). All skips means nothing happens. Where the result goes is derived from the row: a wake with a task goes to that task as a notice; a watch with no instruction posts its matches to Home, one plain line per item from the noticing pass, with no run; anything else starts a `routine_run` task, whose reply is posted to Home when the run ends.
+- **Reply on Home.** Reply on a post opens a normal task seeded with that post. The feed takes no messages and never runs a model.
 - **Delete.** Abort live runs below the node, delete the row in one transaction, then reconcile the box: kill process groups without an owner row, move folders without a row to `.trash/`.
 
 ## 7. Transparency
@@ -133,7 +133,7 @@ Files, not rows: project and task folders under `/work/projects/<slug>/` (a chil
 
 Research on Duet and dots: both keep one continuous conversation for updates, tie proactivity to objects the user can see (scheduled entries, watches, goals), and search past chats instead of replaying them. Neither runs an open-ended "notice anything" loop.
 
-- **Home** starts a task and shows the Updates thread: a "Needs you" header (pending actions, errors) above posts and one-tap action cards. The user can reply.
+- **Home** starts a task and shows the feed: a "Needs you" header (pending actions, errors) above the posts. Reply on a post opens a task.
 - **Wakes**, all visible on the Scheduled screen, made and edited in one form, and deletable:
   - **Watch:** a source (a stored read call), a plain-words filter, an interval.
   - **Follow-up:** a wake the agent sets for itself through the gated `wake` tool, always a visible row.
@@ -146,7 +146,7 @@ As built (M5):
 - A wake's kind is derived, not stored: a source makes it a watch, a `once` schedule a follow-up, anything else a routine.
 - The tick sets `next_at` before it reads, so a wake that slept through many slots fires once and counts the next run from the late fire. Quiet hours hold every wake, so a held wake fires once when they end.
 - The noticing pass is surface or skip per new item (items past the stored cursor); all skipped means no run. Staging comes from the gate, not the noticing schema.
-- Updates runs never replay the thread: each run gets a fresh `context.set` whose `prompt` holds the due wakes, their surfaced items and the last five posts. Compaction refuses the Updates task. A run that never calls `post` has its last reply posted.
+- The feed is the log of one task of kind `updates` that only ever holds posts: no input, no run, no compaction. A scheduled run's last reply is its post.
 - "Needs you" lists every pending ask and staged call, Updates' own included; the thread also keeps a compact Apply and Discard card under the post it came with.
 - Reply on a post opens a task seeded with the post as a notice; it waits for the user's first message.
 - The thread snapshot holds the latest 100 items; "Load earlier" fetches pages before the first one held.
@@ -189,7 +189,7 @@ No provider ships. `GET /api/setup` reports the providers, the default model and
 
 ## 13. Interface
 
-Screens: **Home** (start a task, then the Updates thread), **Tasks** (list and thread with an inspector), **Scheduled** (wakes), **Files** (tree, preview, upload, new folder, rename, move, copy, Trash), **Activity**, **Settings** (two groups, agent and system; a list that drills in on phones). The built-in project is labelled General. Responsive from 390 px; lucide icons only.
+Screens: **Home** (start a task, then the feed of posts), **Tasks** (list and thread with an inspector), **Scheduled** (wakes), **Files** (tree, preview, upload, new folder, rename, move, copy, Trash), **Activity**, **Settings** (two groups, agent and system; a list that drills in on phones). The built-in project is labelled General. Responsive from 390 px; lucide icons only.
 
 ### Design language: the Logbook
 
@@ -342,7 +342,7 @@ Each milestone ends runnable with its tests green.
 | 2. Tools and Strict | Box daemon and port; `bash`, `read`, `write`, `edit`; gate in Strict; `actions` park and approve; stop, edit and retry, compaction; login; compose with three containers and healthchecks | Contract tests: crash between `tool.started` and `tool.finished`, two resumers, approve on two devices, a 100,000-event cascade delete | Done |
 | 3. Ownership | Jobs (background, promotion, notices), children, delete and reconciler, Trash, Files, Activity, `bash` file scan | Deleting a project leaves no row, process or folder; a job that ends while core is down is still reported | Done |
 | 4. Auto and connections | Vault, hosted providers, MCP connections, rules, command parser, `tev1` reviewer, staged actions | The 49-call fixture (blocks a model change that misses more than 3 of 22); chat turn, review, chat turn stays cached | Done |
-| 5. Updates and memory | `wakes`, Updates on Home and the Scheduled screen, push, `notes`, `skill_write`, chat search | A watch on a fake inbox posts once, stages a reply, applies it with no model turn; a wake missed during sleep fires once; no note or skill becomes active without a user tap | Done |
+| 5. Updates and memory | `wakes`, Updates on Home and the Scheduled screen, push, `notes`, `skill_write`, chat search | A watch on a fake inbox runs once in its own task, stages a reply, applies it with no model turn; a wake missed during sleep fires once; no note or skill becomes active without a user tap | Done |
 | 6. Apps and access | `keep` jobs, gateway app route, sslip.io and app URL pattern, Tailscale profile, TOTP, Storage, backups | Browser and phone matrix; backup then restore round-trips | Done |
 | 7. Release and cut-over | GHCR images, release flow, docs, carry-over of vault and settings, removal of the old tree | A fresh install on a laptop, a home server and a VPS | Done |
 

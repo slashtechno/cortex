@@ -120,7 +120,7 @@ export function Shell() {
   const isUpdates = !!taskId && taskId === updates.data?.taskId;
   // A deleted task has no stream; the page says so instead of reconnecting forever.
   const gone = !!taskId && !isUpdates && !!tasks.data && !tasks.data.some((t) => t.id === taskId);
-  // Home streams the Updates thread; a task page streams its task.
+  // Home streams its feed; a task page streams its task.
   const live = useLive(gone || isUpdates ? null : (taskId ?? (home ? (updates.data?.taskId ?? null) : null)));
   if (isUpdates) return <Navigate to="/" replace />;
   return (

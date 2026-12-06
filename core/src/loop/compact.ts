@@ -11,7 +11,6 @@ export async function compact(deps: { store: Store; background: ModelFor }, task
   const { store } = deps;
   const task = store.task(taskId);
   if (!task) throw new Error("No such task");
-  if (task.kind === "updates") return { compacted: false, reason: "Updates runs start from a fresh context every time." };
   const events = store.events(taskId);
   const ctx = events.findLast((e) => e.type === "context.set");
   const latest = events.findLast((e) => e.type === "message.user");

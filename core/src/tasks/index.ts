@@ -70,12 +70,6 @@ export function createTasks(o: { store: Store; onQueued: (run: Run) => void; not
       return fresh;
     },
 
-    /** Queues a run for input already in the log, unless one is live. A wake's run is unattended. */
-    kick(taskId: string, trigger: "wake") {
-      const run = store.tx(() => (store.task(taskId) && !store.liveRun(taskId) ? store.queueRun(taskId, trigger, false) : null));
-      if (run) store.afterCommit(() => o.onQueued(run));
-    },
-
     /** Creates a child task in the parent's project and sends it its instructions. */
     spawnChild(parent: Task, o2: { title: string; prompt: string }): Task {
       const child = store.tx(() => {

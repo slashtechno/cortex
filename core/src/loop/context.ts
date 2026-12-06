@@ -8,16 +8,9 @@ export const SYSTEM_TEXT = [
   "Write plainly and briefly. Use Markdown. Write math between $ and $.",
 ].join("\n");
 
-const UPDATES_TEXT = [
-  "This run works for the Updates thread, and nobody is watching it.",
-  "Use post to tell the user something: one short post per wake that has something worth saying, with that wake's id. Post nothing for a wake with nothing to say.",
-  "Commands, file changes and connection writes are staged for the user to apply later; draft them anyway when the wake asks for it.",
-].join("\n");
-
 /** The system text: what Cortex is, then the notes and skills this task loads. Skills are read from their files on demand. */
-export function systemText(o: { notes: string; skills: SkillInfo[]; updates: boolean }): string {
+export function systemText(o: { notes: string; skills: SkillInfo[] }): string {
   const parts = [SYSTEM_TEXT];
-  if (o.updates) parts.push(UPDATES_TEXT);
   if (o.notes) parts.push(o.notes);
   // A task's folder is projects/<project>/<task>, three levels below the workspace root.
   if (o.skills.length)
@@ -30,34 +23,6 @@ export function systemText(o: { notes: string; skills: SkillInfo[]; updates: boo
   return parts.join("\n\n");
 }
 
-const POSTS = 5;
-const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n)}…` : s);
-
-/**
- * An Updates run's one message: the wakes due since the last run, their surfaced items, and the last few posts.
- * The thread itself is never replayed.
- */
-export function updatesPrompt(events: TaskEvent[]): string {
-  const lastEnd = events.findLast((e) => e.type === "run.finished")?.seq ?? 0;
-  const due: string[] = [];
-  for (const e of events) {
-    if (e.seq <= lastEnd) continue;
-    if (e.type === "message.user") due.push(`- The user wrote: ${e.data.text}`);
-    if (e.type !== "notice") continue;
-    const w = e.data.wake;
-    if (!w) {
-      due.push(`- [${e.data.source}] ${stripHidden(e.data.text)}`);
-      continue;
-    }
-    due.push(`- ${w.kind} "${w.title}" (wake ${w.id})${w.instruction ? `: ${w.instruction}` : ""}`);
-    if (w.filter) due.push(`  Filter: ${w.filter}`);
-    for (const it of w.items ?? []) due.push(`  - New item: ${clip(stripHidden(it.text), 1500)}${it.reason ? `\n    Why it surfaced: ${it.reason}` : ""}`);
-  }
-  const posts = events.filter((e) => e.type === "post").slice(-POSTS);
-  const recent = posts.map((e) => (e.type === "post" ? `- ${e.data.label} · ${e.data.title}: ${clip(e.data.text.replace(/\s+/g, " "), 280)}` : ""));
-  return [`Due now:\n${due.length ? due.join("\n") : "- Nothing."}`, `Recent posts:\n${recent.length ? recent.join("\n") : "- None yet."}`].join("\n\n");
-}
-
 // The latest context.set gives the system text. One carrying a summary replaces everything before its `keepFrom`.
 // Everything not typed by the user loses invisible characters here, the one place the log becomes model input.
 export function toMessages(events: TaskEvent[]): ChatMessage[] {
@@ -65,11 +30,7 @@ export function toMessages(events: TaskEvent[]): ChatMessage[] {
   const compacted = events.findLast((e) => e.type === "context.set" && !!e.data.summary);
   const out: ChatMessage[] = ctx?.type === "context.set" ? [{ role: "system", text: ctx.data.system }] : [];
   let from = 0;
-  // A fresh context (an Updates run) starts at its own prompt; nothing before it is sent.
-  if (ctx?.type === "context.set" && ctx.data.prompt !== undefined) {
-    out.push({ role: "user", text: ctx.data.prompt });
-    from = ctx.seq + 1;
-  } else if (compacted?.type === "context.set") {
+  if (compacted?.type === "context.set") {
     out.push({ role: "user", text: `Summary of the earlier conversation:\n${compacted.data.summary}` });
     from = compacted.data.keepFrom ?? compacted.seq + 1;
   }

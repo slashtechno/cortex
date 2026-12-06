@@ -1,4 +1,4 @@
-// The Updates home: its task, "Needs you" across tasks, and Reply, which opens a task seeded with a post.
+// Home's feed: the task whose log holds the posts, "Needs you" across tasks, and Reply, which opens a task seeded with a post.
 import { Hono, type Context } from "hono";
 import { z } from "zod";
 import type { NeedsYou, PendingSummary, UpdatesState } from "@cortex/shared";
@@ -60,7 +60,7 @@ export function updateRoutes(o: ApiDeps, device: (c: Context) => Device | null) 
     if (b instanceof Response) return b;
     const u = store.updatesTask();
     const e = store.events(u.id, b.seq - 1)[0];
-    if (e?.seq !== b.seq || e.type !== "post") return c.json({ error: "That post is no longer in Updates." }, 404);
+    if (e?.seq !== b.seq || e.type !== "post") return c.json({ error: "That post is no longer on Home." }, 404);
     const projectId = (e.data.wakeId && store.wake(e.data.wakeId)?.projectId) || "p_home";
     const m = o.modelFor(projectId);
     if (!m.providerId) return c.json({ error: "No model is set up. Add a provider in Settings." }, 409);
@@ -69,7 +69,12 @@ export function updateRoutes(o: ApiDeps, device: (c: Context) => Device | null) 
       const t = store.createTask({ projectId, providerId: m.providerId, model: m.model, title: `Re: ${e.data.title}`.slice(0, 80) });
       o.tasks.notify(
         t.id,
-        { source: "wake", ref: e.data.wakeId, requestId: `reply:${b.seq}:${t.id}`, text: `From Updates (${e.data.label} · ${e.data.title} · ${at}):\n\n${e.data.text}` },
+        {
+          source: "wake",
+          ref: e.data.wakeId,
+          requestId: `reply:${b.seq}:${t.id}`,
+          text: `From Home (${e.data.label} · ${e.data.title} · ${at}):\n\n${[e.data.text, ...(e.data.items ?? []).map((i) => `- ${i}`)].join("\n")}`,
+        },
         "wake",
         false,
       );
