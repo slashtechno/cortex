@@ -1,5 +1,6 @@
-// Writes a skill file. The box mounts skills read-only, so this always-asking tool is the only way one changes.
+// Writes a skill file. The box mounts skills read-only, so the agent changes one only through this always-asking tool.
 import { z } from "zod";
+import { SKILL_NAME, SKILL_NAME_RULE } from "@cortex/shared";
 import { defineTool } from "./spec.ts";
 
 export const skillWrite = defineTool({
@@ -8,7 +9,7 @@ export const skillWrite = defineTool({
   schema: z.object({
     name: z
       .string()
-      .regex(/^[a-z0-9][a-z0-9-]{0,47}$/, "Lowercase letters, digits and -, at most 48")
+      .regex(SKILL_NAME, SKILL_NAME_RULE)
       .describe("Folder name, such as weekly-report"),
     description: z.string().min(1).max(200).describe("One line: when to use it"),
     body: z.string().min(1).max(20_000).describe("The instructions, in Markdown"),

@@ -22,11 +22,11 @@ test("no note or skill becomes active without the user: Auto, an allow-all rule 
   r.runner.decide(pendingAction(v), "approve");
   v = await waiting(r.store, t.id);
   expect(v.items.filter((i) => i.kind === "tool")[1]).toMatchObject({ tool: "skill_write", state: "waiting", gate: { verdict: "ask", by: "mode" } });
-  expect(r.skillFiles.files.size).toBe(0);
+  expect(await r.skillFiles.list()).toHaveLength(0);
   r.runner.decide(pendingAction(v), "deny");
   v = await settled(r.store, t.id);
   expect(r.reviewer.calls).toHaveLength(0);
-  expect(r.skillFiles.files.size).toBe(0);
+  expect(await r.skillFiles.list()).toHaveLength(0);
   const saved = r.store.activeNotes(["p_home"]);
   expect(saved).toEqual([expect.objectContaining({ text: "Prefers metric units.", kind: "fact", origin: "agent", sourceTaskId: t.id })]);
   // The note links to the step that asked for it.

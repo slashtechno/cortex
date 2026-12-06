@@ -11,7 +11,9 @@ import type { Box } from "../src/ports/box.ts";
 import { fakeModel, type FakeReply } from "../src/adapters/fake/model.ts";
 import { fakeBox, type FakeBox, type FakeExec } from "../src/adapters/fake/box.ts";
 import { fakeReviewer, fakeWeb } from "../src/adapters/fake/web.ts";
-import { fakeNotifier, fakeSkills } from "../src/adapters/fake/notify.ts";
+import { fakeNotifier } from "../src/adapters/fake/notify.ts";
+import { skillsDir } from "../src/adapters/skillsDir/index.ts";
+import type { SkillFiles } from "../src/ports/skills.ts";
 import { fakeTailnet } from "../src/adapters/fake/tailnet.ts";
 import type { ObjectRequest } from "../src/ports/model.ts";
 import type { Notifier } from "../src/ports/notifier.ts";
@@ -48,7 +50,7 @@ type RigOptions<B> = {
   notifier?: Notifier;
   /** The address guard; tests allow everything by default. */
   guard?: (u: string) => Promise<URL>;
-  skills?: ReturnType<typeof fakeSkills>;
+  skills?: SkillFiles;
   ollamaCandidates?: string[];
   tailnet?: ReturnType<typeof fakeTailnet>;
   version?: string;
@@ -63,7 +65,7 @@ export function rig<B extends Box = FakeBox>(replies: FakeReply[] | Parameters<t
   const store = createStore(join(dir, "cortex.db"), o.now);
   const model = fakeModel(replies, o.object);
   const notifier = (o.notifier ?? fakeNotifier()) as ReturnType<typeof fakeNotifier>;
-  const skills = o.skills ?? fakeSkills();
+  const skills = o.skills ?? skillsDir(join(dir, "skills"));
   const box = (o.box ?? fakeBox(o.exec)) as B;
   const reviewer = o.reviewer ?? fakeReviewer();
   const tailnet = o.tailnet ?? fakeTailnet();

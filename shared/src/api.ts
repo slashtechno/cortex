@@ -404,3 +404,15 @@ export type AboutState = {
 
 /** The update banner: a newer release than this image, not dismissed. */
 export type UpdateNotice = { version: string; url: string; command: string } | null;
+
+/** A skill's folder name: also its `name` in SKILL.md. */
+export const SKILL_NAME = /^[a-z0-9][a-z0-9-]{0,47}$/;
+export const SKILL_NAME_RULE = "Lowercase letters, digits and -, at most 48";
+
+/** A skill in Settings: its SKILL.md fields and its folder's size. */
+export type SkillSummary = { name: string; description: string; files: number; bytes: number; updatedAt: number };
+
+/** A file in a skill's folder; a `node_modules` folder is one entry with its file count. */
+export type SkillFile = { path: string; bytes: number; files?: number };
+
+export type SkillDetail = SkillSummary & { text: string; others: SkillFile[]; more: number };
