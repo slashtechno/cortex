@@ -17,6 +17,7 @@ function setup(box: FakeBox = fakeBox()) {
     owner: { projectId: "p_home", taskId: task.id },
     callId: "c",
     executionId: "x_1",
+    resultChars: 60_000,
     signal: new AbortController().signal,
     onOutput: () => {},
     jobs: r.jobs,
@@ -62,6 +63,57 @@ test("read returns a window of lines and says how to continue", async () => {
   expect((await run("read", { path: "f.txt" })).output).toBe(Array.from({ length: 10 }, (_, i) => `line ${i + 1}`).join("\n"));
   expect((await run("read", { path: "f.txt", offset: 3, limit: 2 })).output).toBe("line 3\nline 4\n[Lines 3-4 of 10. Continue with offset 5.]");
   expect(run("read", { path: "missing" })).rejects.toThrow("does not exist");
+  expect(await run("read", { path: "f.txt", offset: 11 })).toEqual({ ok: false, output: "f.txt has 10 lines." });
+  r.close();
+});
+
+/** Reads page after page as the notes say, checking each fits a result, and returns the pages without their notes. */
+async function pages(run: (name: string, args: object) => Promise<{ ok: boolean; output: string }>, path: string) {
+  const out: string[] = [];
+  for (let offset = 1; offset; ) {
+    const { ok, output } = await run("read", { path, offset });
+    expect(ok).toBe(true);
+    expect(output.length).toBeLessThanOrEqual(60_000);
+    const note = output.slice(output.lastIndexOf("\n[Lines "));
+    out.push(output.slice(0, -note.length));
+    offset = Number(/Continue with offset (\d+)/.exec(note)?.[1] ?? 0);
+  }
+  return out;
+}
+
+test("read's pages end on a whole line within what a result may hold, so a long file reads through without being cut", async () => {
+  const { run, box, cwd, r } = setup();
+  const text = Array.from({ length: 400 }, (_, i) => `${i} ${"x".repeat(1900)}`).join("\n");
+  box.files.set(`${cwd}/.cortex/out/x_0.txt`, text);
+  const got = await pages(run, ".cortex/out/x_0.txt");
+  expect(got.length).toBeGreaterThan(10);
+  expect(got.join("\n")).toBe(text);
+  r.close();
+});
+
+test("read wraps a file whose one line is longer than a page, says so, and pages through all of it", async () => {
+  const { run, box, cwd, r } = setup();
+  const json = JSON.stringify(Array.from({ length: 9000 }, (_, i) => ({ id: i, name: `item ${i}` })));
+  expect(json.length).toBeGreaterThan(250_000);
+  box.files.set(`${cwd}/data.json`, `${json}\n`);
+  const first = (await run("read", { path: "data.json" })).output;
+  expect(first).toContain("Lines over 2000 characters are shown wrapped. Continue with offset 30.]");
+  expect((await pages(run, "data.json")).join("\n").replaceAll("\n", "")).toBe(json);
+  // A long line that fits a page is left as it is.
+  box.files.set(`${cwd}/prose.md`, `${"word ".repeat(1000)}\nend\n`);
+  expect((await run("read", { path: "prose.md" })).output).toBe(`${"word ".repeat(1000)}\nend`);
+  r.close();
+});
+
+test("read past the first megabyte of a larger file says where it stops and how to go on", async () => {
+  const { run, box, cwd, r } = setup();
+  box.files.set(`${cwd}/big.log`, "line of twenty chars\n".repeat(60_000));
+  const got = await pages(run, "big.log");
+  expect(got.join("\n").length).toBe(1024 * 1024);
+  const lines = got.join("\n").split("\n").length;
+  const said = "read reaches the first 1048576 bytes of a file, and this one is 1260000. Use bash for the rest, such as tail -c +1048577 <file> | head -c 50000.";
+  expect((await run("read", { path: "big.log", offset: lines })).output).toEndWith(`of more than ${lines}. ${said}]`);
+  expect(await run("read", { path: "big.log", offset: lines + 1 })).toEqual({ ok: false, output: said });
   r.close();
 });
 

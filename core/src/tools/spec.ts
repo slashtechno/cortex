@@ -13,12 +13,12 @@ import type { Wakes } from "../wakes/index.ts";
 import type { SkillFiles } from "../ports/skills.ts";
 import type { Store } from "../store/index.ts";
 
-/** Memory, wakes, skills, posts and chat search, for the tools that use them. */
+/** Memory, wakes, skills and chat search, for the tools that use them. */
 export type ToolServices = {
   notes: Notes;
-  wakes: Pick<Wakes, "create">;
+  wakes: Pick<Wakes, "create" | "clock">;
   skills: SkillFiles;
-  store: Pick<Store, "append" | "searchChats" | "wake" | "events">;
+  store: Pick<Store, "searchChats">;
 };
 
 export type ToolContext = {
@@ -29,6 +29,8 @@ export type ToolContext = {
   owner: Owner;
   callId: string;
   executionId: string;
+  /** Characters this call's result may take before the loop cuts it. */
+  resultChars: number;
   signal: AbortSignal;
   onOutput: (text: string) => void;
   jobs: Jobs;

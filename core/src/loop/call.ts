@@ -52,6 +52,7 @@ export async function runTool(deps: CallDeps, task: Task, spec: ToolSpec, args: 
   let tail = "";
   const live: Delta = { runId: o.runId, text: "", thinking: "" };
   try {
+    const limit = resultLimit(await deps.contextWindow(task), { share: deps.limits().resultShare, chars: deps.limits().resultChars });
     const r = await spec.run(args, {
       box: deps.box,
       task,
@@ -65,6 +66,7 @@ export async function runTool(deps: CallDeps, task: Task, spec: ToolSpec, args: 
       services: deps.services,
       callId: o.callId,
       executionId: o.executionId,
+      resultChars: limit,
       signal: o.signal,
       onOutput: (text) => {
         tail = (tail + text).slice(-LIVE_TAIL);
@@ -74,11 +76,7 @@ export async function runTool(deps: CallDeps, task: Task, spec: ToolSpec, args: 
     for (const path of r.filesChanged ?? []) deps.store.changed("file", path);
     return {
       ...r,
-      output: await capResult(deps.box, r.output, {
-        cwd: folderOf(task),
-        executionId: o.executionId,
-        limit: resultLimit(await deps.contextWindow(task), { share: deps.limits().resultShare, chars: deps.limits().resultChars }),
-      }),
+      output: await capResult(deps.box, r.output, { cwd: folderOf(task), executionId: o.executionId, limit }),
     };
   } catch (e) {
     if (o.signal.aborted) {

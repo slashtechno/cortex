@@ -120,7 +120,7 @@ export function wireCore(o: WireOptions) {
 
   // Services reach wakes through a closure: the wake tool's service exists before the wakes module is built.
   let wakesRef: ReturnType<typeof createWakes> | undefined;
-  const services: ToolServices = { notes, wakes: { create: (i, by) => wakesRef!.create(i, by) }, skills: o.skills, store };
+  const services: ToolServices = { notes, wakes: { create: (i, by) => wakesRef!.create(i, by), clock: () => wakesRef!.clock() }, skills: o.skills, store };
   const toolContext = (task: Task, callId: string, signal: AbortSignal): ToolContext => ({
     box,
     task,
@@ -128,6 +128,7 @@ export function wireCore(o: WireOptions) {
     owner: { projectId: task.projectId, taskId: task.id },
     callId,
     executionId: newId("x"),
+    resultChars: settings.get().resultChars,
     signal,
     onOutput: () => {},
     jobs,
@@ -195,7 +196,7 @@ export function wireCore(o: WireOptions) {
     spawnChild: (parent, c) => tasks.spawnChild(parent, c),
     afterRun: (taskId) => tasks.reportChildren(taskId),
     services,
-    prefix: async (task) => ({ notes: notes.render(task.projectId, await models.contextWindow(task)), skills: await o.skills.list() }),
+    prefix: async (task) => ({ notes: notes.render(task.projectId, await models.contextWindow(task)), skills: await o.skills.list(), started: wakes.clock() }),
   });
   const r = runner;
   const totp = createTotp({ store, vault, now });
