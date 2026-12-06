@@ -8,6 +8,7 @@ import { closeOpen, openCalls } from "../gate/index.ts";
 import { systemText, toMessages, updatesPrompt } from "./context.ts";
 import type { Rendered } from "../notes/index.ts";
 import { settleCall, Stopped, type CallDeps } from "./call.ts";
+import { COMPACT_AT, CONTEXT_FULL, KEEP_AT, compact, compactedSinceStep, isContextError, nextRequestTokens } from "./compact.ts";
 
 export { compact } from "./compact.ts";
 export { folderOf, runTool, MAYBE_RAN } from "./call.ts";
@@ -16,7 +17,8 @@ export { folderOf, runTool, MAYBE_RAN } from "./call.ts";
 export type ModelFor = (task: Task) => { provider: ModelProvider; model: string };
 /** What a task's prefix loads: its notes within the budget, and the skills' names and descriptions. */
 export type Prefix = (task: Task) => Promise<{ notes: Rendered; skills: SkillInfo[] }>;
-export type LoopDeps = CallDeps & { model: ModelFor; background: ModelFor; prefix: Prefix };
+/** `contextWindow`: the task model's window in tokens, which automatic compaction works against. */
+export type LoopDeps = CallDeps & { model: ModelFor; background: ModelFor; prefix: Prefix; contextWindow: (task: Task) => number };
 
 /** Said once when a step returns reasoning but no text and no tool calls. */
 export const NUDGE = "The last reply had reasoning but no text. Reply to the user with text now.";
@@ -104,7 +106,18 @@ export async function runLoop(deps: LoopDeps, run: Run, signal: AbortSignal): Pr
     });
     return;
   }
-  store.append(task.id, "run.started", { runId: run.id, trigger: run.trigger, model: target.model, attended: run.attended }, run.id);
+  const window = deps.contextWindow(task);
+  store.append(task.id, "run.started", { runId: run.id, trigger: run.trigger, model: target.model, attended: run.attended, contextWindow: window }, run.id);
+
+  // Decided from the log alone, so a run taken over after a crash compacts at most once before its next step.
+  const autoCompact = async () => {
+    try {
+      return (await compact(deps, task.id, signal, { runId: run.id, keep: Math.floor(KEEP_AT * window) })).compacted;
+    } catch (e) {
+      if (signal.aborted) throw new Stopped();
+      throw new Error(`Compacting the context failed: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  };
 
   const finish = (status: "done" | "error" | "aborted", error?: string) =>
     store.task(task.id) &&
@@ -129,17 +142,29 @@ export async function runLoop(deps: LoopDeps, run: Run, signal: AbortSignal): Pr
         postFallback(deps, task, run);
         return void finish("done");
       }
-      if (steps++ >= MAX_STEPS) return void finish("error", `Stopped after ${MAX_STEPS} steps.`);
-
       const ctx = events.findLast((e) => e.type === "context.set");
       const tools = ctx?.type === "context.set" ? ctx.data.tools : [];
+      if (!compactedSinceStep(events) && nextRequestTokens(events, tools) >= COMPACT_AT * window && (await autoCompact())) continue;
+      if (steps++ >= MAX_STEPS) return void finish("error", `Stopped after ${MAX_STEPS} steps.`);
+
       const live: Delta = { runId: run.id, text: "", thinking: "" };
       let done: Extract<ModelChunk, { type: "done" }> | undefined;
-      for await (const c of target.provider.stream({ model: target.model, messages: toMessages(events), tools, signal })) {
-        if (c.type === "text") live.text += c.delta;
-        else if (c.type === "thinking") live.thinking += c.delta;
-        else done = c;
-        if (c.type !== "done") deps.onDelta(task.id, { ...live });
+      try {
+        for await (const c of target.provider.stream({ model: target.model, messages: toMessages(events), tools, signal })) {
+          if (c.type === "text") live.text += c.delta;
+          else if (c.type === "thinking") live.thinking += c.delta;
+          else done = c;
+          if (c.type !== "done") deps.onDelta(task.id, { ...live });
+        }
+      } catch (e) {
+        if (signal.aborted || !isContextError(e)) throw e;
+        // The server refused the length: compact once and send the step again, else fail plainly.
+        deps.onDelta(task.id, null);
+        if (!compactedSinceStep(events) && (await autoCompact())) {
+          steps--;
+          continue;
+        }
+        throw new Error(CONTEXT_FULL);
       }
       if (signal.aborted) throw new Stopped();
       if (!done) throw new Error("The model ended without a result");

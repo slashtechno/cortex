@@ -178,6 +178,7 @@ export function wireCore(o: WireOptions) {
     store,
     model: (t) => models.forTask(t),
     background: (t) => models.forBackground(t),
+    contextWindow: (t) => models.contextWindow(t),
     box,
     toolsFor,
     bootId: o.bootId,

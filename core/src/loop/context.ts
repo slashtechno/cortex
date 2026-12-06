@@ -1,5 +1,5 @@
 // Renders a task's log into model messages: the latest context.set is the prefix, and later events append to it.
-import type { SkillInfo, TaskEvent, ToolCall } from "@cortex/shared";
+import { estimateTokens, type SkillInfo, type TaskEvent, type ToolCall, type ToolDef } from "@cortex/shared";
 import type { ChatMessage } from "../ports/model.ts";
 import { staged } from "../gate/index.ts";
 
@@ -57,6 +57,11 @@ export function updatesPrompt(events: TaskEvent[]): string {
   const recent = posts.map((e) => (e.type === "post" ? `- ${e.data.label} · ${e.data.title}: ${clip(e.data.text.replace(/\s+/g, " "), 280)}` : ""));
   return [`Due now:\n${due.length ? due.join("\n") : "- Nothing."}`, `Recent posts:\n${recent.length ? recent.join("\n") : "- None yet."}`].join("\n\n");
 }
+
+/** A rough token count of messages and the tools offered with them. */
+export const messagesTokens = (messages: ChatMessage[], tools: ToolDef[] = []) =>
+  estimateTokens(messages.map((m) => (m.role === "assistant" && m.toolCalls.length ? m.text + JSON.stringify(m.toolCalls) : m.text)).join("")) +
+  (tools.length ? estimateTokens(JSON.stringify(tools)) : 0);
 
 // The latest context.set gives the system text. One carrying a summary replaces everything before its `keepFrom`.
 export function toMessages(events: TaskEvent[]): ChatMessage[] {
