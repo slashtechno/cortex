@@ -1,5 +1,5 @@
 // Wakes: the rows behind watches, follow-ups and routines, and the tick that fires them. A late wake fires once.
-import type { SurfacedItem, WakeDelivery, WakeInput, WakeRef, WakeSchedule, WakeSource, WakeSummary } from "@cortex/shared";
+import { stripHidden, type SurfacedItem, type WakeDelivery, type WakeInput, type WakeRef, type WakeSchedule, type WakeSource, type WakeSummary } from "@cortex/shared";
 import { wakeKind, type Store, type Wake } from "../store/index.ts";
 import type { Tasks } from "../tasks/index.ts";
 import { checkSchedule, describe, nextAt, upcoming, BadSchedule } from "./schedule.ts";
@@ -154,7 +154,7 @@ export function createWakes(o: {
       try {
         verdict = (await o.notice({
           system: NOTICE_SYSTEM,
-          prompt: `Watch: ${w.title}\nFilter: ${w.filter || w.instruction || "anything new"}\n\nItem:\n${it.text}`,
+          prompt: `Watch: ${w.title}\nFilter: ${w.filter || w.instruction || "anything new"}\n\nItem:\n${stripHidden(it.text)}`,
           schema: NOTICE_SCHEMA,
           signal: AbortSignal.any([signal, AbortSignal.timeout(NOTICE_MS)]),
         })) as typeof verdict;
