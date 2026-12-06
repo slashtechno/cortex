@@ -8,7 +8,8 @@ export type Tasks = ReturnType<typeof createTasks>;
 export type Notice = { source: NoticeSource; text: string; requestId: string; ref?: string; job?: JobStatus; child?: ChildStatus; wake?: WakeRef };
 
 const RESULT_CHARS = 4000;
-const title = (text: string) => text.replace(/\s+/g, " ").trim().slice(0, 80);
+/** The title a task takes from its first message. */
+export const titleOf = (text: string) => text.replace(/\s+/g, " ").trim().slice(0, 80);
 
 /** The text a child's run ended with, for its parent. */
 function childResult(events: TaskEvent[], status: string): string {
@@ -36,7 +37,7 @@ export function createTasks(o: { store: Store; onQueued: (run: Run) => void; not
         if (live?.status === "parked") closeOpen(store, taskId, "a new message arrived first", live.id);
         const { attachments, ...message } = input;
         store.append(taskId, "message.user", { ...message, ...(attachments?.length ? { attachments } : {}) });
-        if (!store.task(taskId)?.title) store.setTitle(taskId, title(input.text));
+        if (!store.task(taskId)?.title) store.setTitle(taskId, titleOf(input.text));
         if (live?.status === "parked") return store.unparkRun(live.id) ? { ...live, status: "queued" as const } : null;
         return live ? null : store.queueRun(taskId, "message");
       });
@@ -81,7 +82,7 @@ export function createTasks(o: { store: Store; onQueued: (run: Run) => void; not
           mode: store.task(parent.id)?.mode ?? parent.mode,
           kind: "child",
           parentId: parent.id,
-          title: title(o2.title) || title(o2.prompt),
+          title: titleOf(o2.title) || titleOf(o2.prompt),
         });
         return t;
       });

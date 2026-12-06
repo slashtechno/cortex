@@ -48,6 +48,18 @@ test("retry while parked ends the run and expires the pending action, which can 
   r.close();
 });
 
+test("retry of the first message keeps a title the user set", async () => {
+  const r = rig([{ text: "a" }, { text: "b" }]);
+  const t = r.store.createTask({ model: "fake" });
+  r.send(t.id, "first words");
+  const v = await settled(r.store, t.id);
+  r.store.setTitle(t.id, "My name for it");
+  await r.runner.retry(t.id, v.items.find((i) => i.kind === "user")!.seq, "other words", "retry-0005");
+  await settled(r.store, t.id);
+  expect(r.store.task(t.id)!.title).toBe("My name for it");
+  r.close();
+});
+
 test("retry of a message sent mid-run closes the run that started before the cut", async () => {
   let release!: () => void;
   const r = rig([{ text: "slow", gate: new Promise((ok) => (release = ok)) }, { text: "redo" }]);

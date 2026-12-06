@@ -3,6 +3,7 @@ import type { CompactResult } from "@cortex/shared";
 import { newId, type Action, type Run } from "../store/index.ts";
 import { closeOpen, settle, type Settled } from "../gate/index.ts";
 import { compact, runLoop, runTool, MAYBE_RAN, type LoopDeps } from "../loop/index.ts";
+import { titleOf } from "../tasks/index.ts";
 
 export type Runner = ReturnType<typeof createRunner>;
 
@@ -136,8 +137,8 @@ export function createRunner(o: LoopDeps & { bootId: string; afterRun?: (taskId:
         if (started?.type === "run.started" && !rest.some((e) => e.seq > started.seq && e.type === "run.finished"))
           store.append(taskId, "run.finished", { runId: started.data.runId, status: "aborted", usage: NO_USAGE }, started.data.runId);
         store.claimRequest(taskId, requestId);
-        // The title comes from the first message, so editing that one renames the task.
-        if (!rest.some((e) => e.type === "message.user")) store.setTitle(taskId, text.replace(/\s+/g, " ").slice(0, 80));
+        // A title still taken from the first message follows its edit; one the user set stays.
+        if (!rest.some((e) => e.type === "message.user") && store.task(taskId)?.title === titleOf(target.data.text)) store.setTitle(taskId, titleOf(text));
         // The edited message keeps the files sent with the original.
         const attachments = target.data.attachments;
         store.append(taskId, "message.user", { text, requestId, ...(attachments?.length ? { attachments } : {}) });
