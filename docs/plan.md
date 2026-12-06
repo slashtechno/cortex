@@ -34,7 +34,7 @@ The proposal had many concepts doing overlapping jobs. Each row below merges the
 | Chat, routine run, subagent, Updates thread | One `tasks` table with a `kind` | None |
 | Home scope and project scope | A built-in **Home project**; `project_id` is never null; Home's notes are user-wide | One project cannot be deleted |
 | User message, steer, job notice, wake trigger, approval decision | One `submit(taskId, input)`: append, and queue a run if the task is idle. The loop re-reads the log before every model step | No "queue until done" mode |
-| Watch, follow-up, routine, brief, sweep | One `wakes` table. What the UI calls a watch, follow-up or routine is derived from `source` and `created_by`. The scheduler reads `next_at`, `source`, `target`. A late `next_at` fires once, which covers sleep | The brief is a seeded routine, not code |
+| Watch, follow-up, routine | One `wakes` table. What the UI calls a watch, follow-up or routine is derived from `source` and `created_by`. The scheduler reads `next_at`, `source`, `target`. A late `next_at` fires once, which covers sleep | The brief is a seeded routine, not code |
 | Routine drafts as files with approval hashes | A gated `wake` tool writes the row; the approval card shows it | Routines are edited in the Watching panel, not as files |
 | Staged actions and parked approvals | One `actions` table. Approve and Apply are one code path with no model turn | None |
 | Jobs, apps, open ports | One `jobs` table; an app is a job with `keep` and a `name` | None |
@@ -137,7 +137,7 @@ Research on Duet and dots: both keep one continuous conversation for updates, ti
 - **Wakes**, all visible in a Watching panel and deletable:
   - **Watch:** a source (a stored read call), a plain-words filter, an interval.
   - **Follow-up:** a wake the agent sets for itself through the gated `wake` tool, always a visible row.
-  - **Routine:** fixed instructions on a schedule that produce a deliverable (the brief is one, seeded and off by default).
+  - **Routine:** fixed instructions on a schedule that produce a deliverable; Watching starts empty.
 - **Noticing pass:** one `object()` call per due source with a surface/stage/skip schema; skips are never posted.
 - **Staged actions** carry their age and expire after 24 hours by default.
 - **Feedback:** Pause and Edit on every post's watch; quiet hours hold posts.

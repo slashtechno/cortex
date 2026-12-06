@@ -291,16 +291,8 @@ test("source items: a JSON list gives one item per element by id; a page is one 
   expect(describeSchedule({ kind: "every", minutes: 120 }, "UTC")).toBe("Every 2 hours");
 });
 
-test("the seeded brief and sweep exist, both off", () => {
+test("Watching starts empty", () => {
   const r = rig([]);
-  expect(
-    r.wakes
-      .list()
-      .map((w) => [w.title, w.kind, w.enabled])
-      .sort(),
-  ).toEqual([
-    ["General sweep", "routine", false],
-    ["Morning brief", "routine", false],
-  ]);
+  expect(r.wakes.list()).toEqual([]);
   r.close();
 });
