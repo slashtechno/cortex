@@ -1,12 +1,13 @@
-// Memory: each scope's notes, how much of every task's prefix they take, adding one, and archive, restore and delete.
+// Memory: each scope's notes, how much of every task's prefix they take, adding one and deleting one, with Undo.
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Archive, ArchiveRestore, Trash2 } from "lucide-react";
+import { Trash2 } from "lucide-react";
 import { NOTE_CHARS, type MemoryState, type NoteKind, type NoteSummary } from "@cortex/shared";
 import { api } from "../../lib/api.ts";
 import { ago } from "../../lib/format.ts";
 import { useProjects } from "../../lib/ownership.ts";
+import { Confirm } from "../../components/Confirm.tsx";
 import { Button, Field, Row, Select, TextInput, errorText } from "../../components/Form.tsx";
 import { ProjectPicker } from "../../components/ProjectPicker.tsx";
 import { Empty, SectionTitle } from "../../components/Page.tsx";
@@ -32,24 +33,14 @@ export function Meter({ loaded }: { loaded: MemoryState["loaded"] }) {
   );
 }
 
-function NoteRow({ n, onChange }: { n: NoteSummary; onChange: (p: Promise<MemoryState>) => void }) {
+function NoteRow({ n, onDelete }: { n: NoteSummary; onDelete: (n: NoteSummary) => Promise<void> }) {
+  const [confirm, setConfirm] = useState(false);
   return (
     <Row
       aside={
-        n.archivedAt ? (
-          <>
-            <Button variant="quiet" onClick={() => onChange(api.restoreNote(n.id))}>
-              <ArchiveRestore size={14} strokeWidth={1.75} aria-hidden /> Restore
-            </Button>
-            <Button variant="danger" onClick={() => onChange(api.deleteNote(n.id))}>
-              <Trash2 size={14} strokeWidth={1.75} aria-hidden /> Delete
-            </Button>
-          </>
-        ) : (
-          <Button variant="quiet" onClick={() => onChange(api.archiveNote(n.id))}>
-            <Archive size={14} strokeWidth={1.75} aria-hidden /> Archive
-          </Button>
-        )
+        <Button variant="quiet" onClick={() => setConfirm(true)}>
+          <Trash2 size={14} strokeWidth={1.75} aria-hidden /> Delete
+        </Button>
       }
     >
       <p className="text-3 break-words text-ink">{n.text}</p>
@@ -64,8 +55,9 @@ function NoteRow({ n, onChange }: { n: NoteSummary; onChange: (p: Promise<Memory
         ) : (
           "here"
         )}{" "}
-        · {ago(n.archivedAt ?? n.createdAt)}
+        · {ago(n.createdAt)}
       </p>
+      <Confirm open={confirm} onOpenChange={setConfirm} title={`Delete ${n.kind}`} path={n.text} detail="Later tasks stop loading it." action="Delete" onConfirm={() => onDelete(n)} />
     </Row>
   );
 }
@@ -81,17 +73,26 @@ export function Memory() {
   const [error, setError] = useState<string | null>(null);
   const project = projects.data?.find((p) => p.id === projectId);
 
-  const change = (p: Promise<MemoryState>) =>
-    void p.then(
-      (m) => qc.setQueryData(["memory", projectId], m),
-      (e) => toast.add({ title: "Memory did not change", description: errorText(e), type: "error" }),
-    );
+  async function remove(n: NoteSummary) {
+    qc.setQueryData(["memory", n.projectId], await api.deleteNote(n.id));
+    toast.add({
+      title: "Note deleted",
+      actionProps: {
+        children: "Undo",
+        onClick: () =>
+          void api.addNote({ projectId: n.projectId, kind: n.kind, text: n.text, origin: n.origin, sourceTaskId: n.sourceTaskId, sourceSeq: n.sourceSeq }).then(
+            (m) => qc.setQueryData(["memory", n.projectId], m),
+            (e) => toast.add({ title: "The note was not restored", description: errorText(e), type: "error" }),
+          ),
+      },
+    });
+  }
 
   async function add(e: FormEvent) {
     e.preventDefault();
     setError(null);
     try {
-      qc.setQueryData(["memory", projectId], await api.addNote(projectId, kind, text));
+      qc.setQueryData(["memory", projectId], await api.addNote({ projectId, kind, text }));
       setText("");
     } catch (err) {
       setError(errorText(err));
@@ -125,8 +126,8 @@ export function Memory() {
                 {
                   label: "",
                   options: [
-                    { value: "instruction", label: "Instruction" },
-                    { value: "fact", label: "Fact" },
+                    { value: "instruction", label: "Instruction", detail: "How Cortex should work, e.g. reply in short paragraphs." },
+                    { value: "fact", label: "Fact", detail: "Something true about you or your work." },
                   ],
                 },
               ]}
@@ -155,17 +156,8 @@ export function Memory() {
       <SectionTitle>{`notes${memory.data ? ` · ${memory.data.notes.length}` : ""}`}</SectionTitle>
       {memory.data && !memory.data.notes.length && <Empty title="No notes" detail="Add one above, or approve one a task suggests." />}
       {memory.data?.notes.map((n) => (
-        <NoteRow key={n.id} n={n} onChange={change} />
+        <NoteRow key={n.id} n={n} onDelete={remove} />
       ))}
-
-      {!!memory.data?.archived.length && (
-        <>
-          <SectionTitle>archived</SectionTitle>
-          {memory.data.archived.map((n) => (
-            <NoteRow key={n.id} n={n} onChange={change} />
-          ))}
-        </>
-      )}
     </div>
   );
 }
