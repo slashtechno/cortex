@@ -3,6 +3,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { WakeInput, WakeSchedule, WakeSummary } from "@cortex/shared";
 import { api } from "../lib/api.ts";
+import { area } from "../lib/control.ts";
 import { clock } from "../lib/time.ts";
 import { useProjects } from "../lib/ownership.ts";
 import { ProjectPicker } from "./ProjectPicker.tsx";
@@ -10,7 +11,6 @@ import { WEEKDAYS, WHEN_OPTIONS, initialWhen, toSchedule, type When } from "../l
 import { Tabs } from "./Page.tsx";
 import { Button, Field, Select, Switch, TextInput, errorText } from "./Form.tsx";
 
-const area = "min-h-20 w-full min-w-0 rounded-1 border border-rule-strong bg-raised px-2.5 py-2 text-3 text-ink outline-none placeholder:text-ink-3 focus:border-ink";
 const WEB = "web_fetch";
 
 type Does = "prompt" | "watch";

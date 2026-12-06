@@ -13,6 +13,7 @@ export const GROUPS = [
       { path: "models", label: "Models" },
       { path: "connections", label: "Connections" },
       { path: "memory", label: "Memory" },
+      { path: "skills", label: "Skills" },
       { path: "rules", label: "Rules" },
       { path: "secrets", label: "Secrets" },
     ],

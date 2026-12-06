@@ -35,7 +35,7 @@ export function Tabs<T extends string>({ value, onChange, options }: { value: T;
 
 export function SectionTitle({ children, aside }: { children: ReactNode; aside?: ReactNode }) {
   return (
-    <div className="mt-8 mb-2 flex items-baseline gap-3 first:mt-0">
+    <div className="mt-8 mb-2 flex items-baseline gap-3 first:mt-0 [.sr-only+&]:mt-0">
       <h2 className="flex-1 font-mono text-1 text-ink-3">{children}</h2>
       {aside}
     </div>

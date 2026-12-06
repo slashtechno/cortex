@@ -8,6 +8,7 @@ import { Home } from "./routes/Home.tsx";
 import { Tasks } from "./routes/Tasks.tsx";
 import { Scheduled } from "./routes/Scheduled.tsx";
 import { Memory } from "./routes/settings/Memory.tsx";
+import { SkillEditor, Skills } from "./routes/settings/Skills.tsx";
 import { Notifications } from "./routes/settings/Notifications.tsx";
 import { registerWorker } from "./lib/push.ts";
 import { Task } from "./routes/Task.tsx";
@@ -62,6 +63,8 @@ const router = createBrowserRouter([
               { path: "models", element: <Models /> },
               { path: "connections", element: <Connections /> },
               { path: "memory", element: <Memory /> },
+              { path: "skills", element: <Skills /> },
+              { path: "skills/:name", element: <SkillEditor /> },
               { path: "notifications", element: <Notifications /> },
               { path: "secrets", element: <Secrets /> },
               { path: "rules", element: <Rules /> },
