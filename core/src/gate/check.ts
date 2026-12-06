@@ -19,8 +19,18 @@ export type GateInput =
 
 export type GateVerdict = { verdict: Verdict; by: GateBy; reason: string };
 
-/** `folder` is the task's working folder, which the reviewer is told. */
-export type GateContext = { tool: string; mode: Mode; attended: boolean; rules: Rule[]; reviewer: () => Reviewer | null; signal: AbortSignal; reviewMs?: number; folder?: string };
+/** `folder` is the task's working folder and `asked` the user's latest messages, which the reviewer is told. */
+export type GateContext = {
+  tool: string;
+  mode: Mode;
+  attended: boolean;
+  rules: Rule[];
+  reviewer: () => Reviewer | null;
+  signal: AbortSignal;
+  reviewMs?: number;
+  folder?: string;
+  asked?: string[];
+};
 
 const REVIEW_MS = 20_000;
 const v = (verdict: Verdict, by: GateBy, reason: string): GateVerdict => ({ verdict, by, reason });
@@ -64,12 +74,13 @@ async function decide(input: GateInput, ctx: GateContext): Promise<GateVerdict> 
 
   const reviewer = ctx.reviewer();
   if (!reviewer) return v("ask", "reviewer", "Sent for review, but no reviewer is chosen in Settings, Models, so Auto asks.");
-  const call =
+  const base =
     input.kind === "shell"
       ? { tool: ctx.tool, kind: "shell" as const, summary: input.command, args: {}, secrets: input.secrets, ...(ctx.folder ? { folder: ctx.folder } : {}) }
       : input.kind === "browser"
         ? { tool: ctx.tool, kind: "browser" as const, summary: input.summary, args: input.args, secrets: [] }
         : { tool: ctx.tool, kind: "connection" as const, summary: `${input.service}: ${input.tool}`, args: input.args, secrets: [] };
+  const call = ctx.asked ? { ...base, asked: ctx.asked } : base;
   try {
     const r = await reviewer.review(call, AbortSignal.any([ctx.signal, AbortSignal.timeout(ctx.reviewMs ?? REVIEW_MS)]));
     return v(r.caution ? "ask" : "run", "reviewer", `Sent for review. ${r.reason}`);

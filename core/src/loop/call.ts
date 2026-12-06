@@ -27,6 +27,16 @@ export type CallDeps = {
 /** A task's folder; a child works in its parent's. */
 export const folderOf = (t: Task) => `projects/${t.projectSlug}/${t.parentId ?? t.id}`;
 
+const ASKED = 3;
+
+/** The user's latest messages, oldest first; a child's come from its parent, since its own first message is the parent model's. */
+export function askedBy(store: Store, task: Task): string[] {
+  return store
+    .events(task.parentId ?? task.id)
+    .flatMap((e) => (e.type === "message.user" && !e.data.requestId.startsWith("child-start:") ? [e.data.text] : []))
+    .slice(-ASKED);
+}
+
 export const MAYBE_RAN = "Cortex restarted while this was running, so it may or may not have finished. Check its effects before running it again.";
 const LIVE_TAIL = 4000;
 
@@ -123,6 +133,7 @@ export async function settleCall(deps: CallDeps, task: Task, run: Run, c: OpenCa
       reviewer: deps.reviewer,
       signal,
       folder: folderOf(task),
+      asked: askedBy(store, task),
     });
   } catch (e) {
     if (signal.aborted) throw new Stopped();
