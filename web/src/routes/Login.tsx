@@ -25,24 +25,37 @@ export function LoginForm({
   const [needsCode, setNeedsCode] = useState(askCode);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const blocked = onPasskey ? passkeyBlocked() : null;
+  // Plain HTTP says why there is no passkey button even before any passkey exists.
+  const blocked = onPasskey ? passkeyBlocked() : window.isSecureContext ? null : "Passkeys need HTTPS or localhost.";
   const passkey = onPasskey && !blocked ? onPasskey : undefined;
   const latest = useRef(passkey);
   latest.current = passkey;
+  const rearm = useRef<() => void>(() => {});
   const armed = !!passkey;
 
-  // Offers the passkey in the password field's suggestions while the page is open.
+  // Offers the passkey in the password field's suggestions; a fresh challenge after a failure or when the page is shown again, as one may expire while a laptop sleeps.
   useEffect(() => {
     if (!armed) return;
     let live = true;
-    void autofillAvailable().then(async (ok) => {
-      if (!ok || !live) return;
-      await latest.current?.(true).catch((e) => {
-        if (live && !isAbort(e)) setError(passkeyError(e));
-      });
-    });
+    const arm = async () => {
+      if (!live || !(await autofillAvailable())) return;
+      try {
+        await latest.current?.(true);
+      } catch (e) {
+        if (!live || isAbort(e)) return;
+        setError(passkeyError(e));
+        // Only after a refused passkey: an unreachable core or a lockout would loop.
+        if (e instanceof ApiError && e.status === 401) void arm();
+      }
+    };
+    rearm.current = () => void arm();
+    const shown = () => document.visibilityState === "visible" && void arm();
+    document.addEventListener("visibilitychange", shown);
+    void arm();
     return () => {
       live = false;
+      rearm.current = () => {};
+      document.removeEventListener("visibilitychange", shown);
       cancelPasskey();
     };
   }, [armed]);
@@ -55,6 +68,7 @@ export function LoginForm({
       await passkey(false);
     } catch (e) {
       setError(passkeyError(e));
+      rearm.current();
     } finally {
       setBusy(false);
     }

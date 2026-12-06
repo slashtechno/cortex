@@ -87,6 +87,30 @@ test("a wrong origin or RP ID is refused, at registration and at sign-in", async
   r.close();
 });
 
+test("over https on a tailnet name, the origin is https and the RP ID is the name", async () => {
+  const { r, key } = await setup(["localhost", "cortex.example.ts.net"]);
+  const host = "cortex.example.ts.net";
+  const origin = `https://${host}`;
+  const signedIn = await r.api.request("http://localhost/api/auth/login", {
+    method: "POST",
+    headers: { host: "localhost", "content-type": "application/json" },
+    body: JSON.stringify({ password: "pw" }),
+  });
+  const session = signedIn.headers.get("set-cookie")!.split(";")[0]!;
+  const post = (path: string, body: object, auth = true) =>
+    r.api.request(`${origin}/api${path}`, { method: "POST", headers: { host, origin, "content-type": "application/json", ...(auth ? { cookie: session } : {}) }, body: JSON.stringify(body) });
+  const reg = await (await post("/auth/passkeys/options", { password: "pw" })).json();
+  expect(reg.options.rp.id).toBe(host);
+  expect((await post("/auth/passkeys", { id: reg.id, response: key.create(reg.options, { origin }) })).status).toBe(200);
+  const login = async (o: string) => {
+    const c = await (await post("/auth/passkey/options", {}, false)).json();
+    return post("/auth/passkey/login", { id: c.id, response: key.get(c.options, { origin: o }) }, false);
+  };
+  expect((await login(`http://${host}`)).status).toBe(401);
+  expect((await login(origin)).status).toBe(204);
+  r.close();
+});
+
 test("a counter that goes backwards is refused", async () => {
   const { r, key, add, login } = await setup();
   await add();
