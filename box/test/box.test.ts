@@ -46,7 +46,7 @@ test("health answers without a token; everything else needs it", async () => {
 test("lines pages a file of any size from the disk: a late offset in 5 MB, one huge line, a binary file and a folder", async () => {
   const cwd = "projects/home/t_lines";
   mkdirSync(join(root, cwd), { recursive: true });
-  const lines = (body: object) => fs({ op: "lines", cwd, offset: 1, limit: 2000, maxBytes: 50_000, wrapBytes: 2000, ...body }).then((r) => r.json());
+  const lines = async (body: object) => (await fs({ op: "lines", cwd, offset: 1, limit: 2000, maxBytes: 50_000, wrapBytes: 2000, ...body })).json();
   const count = 200_000;
   writeFileSync(join(root, cwd, "big.log"), Array.from({ length: count }, (_, i) => `entry ${String(i + 1).padStart(7, "0")} zażółć 日本 🐢\n`).join(""));
   const late = await lines({ path: "big.log", offset: 199_999 });
