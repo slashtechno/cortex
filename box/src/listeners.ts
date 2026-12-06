@@ -62,6 +62,11 @@ async function ownerOf(pid: number): Promise<Owner | null> {
   return taskId && projectId ? { taskId, projectId, ...(jobId ? { jobId } : {}) } : null;
 }
 
+const loopback = (address: string) => address.startsWith("127.") || address === "[::1]";
+
+/** The user's ports: never the daemon's own, nor a loopback one no task started, such as Docker's resolver on 127.0.0.11. */
+export const shown = (l: Listener, selfPid: number) => l.pid !== selfPid && !(loopback(l.address) && !l.owner);
+
 export async function listeners(): Promise<Listener[]> {
   if (process.platform !== "linux") return [];
   const all = [...(await sockets("/proc/net/tcp")), ...(await sockets("/proc/net/tcp6"))];
@@ -73,7 +78,8 @@ export async function listeners(): Promise<Listener[]> {
     if (seen.has(key)) continue;
     seen.add(key);
     const pid = pids.get(s.inode) ?? null;
-    out.push({ port: s.port, address: s.address, pid, owner: pid ? await ownerOf(pid) : null });
+    const l: Listener = { port: s.port, address: s.address, pid, owner: pid ? await ownerOf(pid) : null };
+    if (shown(l, process.pid)) out.push(l);
   }
   return out.sort((a, b) => a.port - b.port);
 }
