@@ -2,7 +2,7 @@
 import { Hono, type Context } from "hono";
 import { setCookie } from "hono/cookie";
 import { z } from "zod";
-import { APP_COOKIE, cortexAddress, safeNext } from "../apps/index.ts";
+import { APP_COOKIE, cortexAddress, parseHost, safeNext } from "../apps/index.ts";
 import { AppRefused } from "../jobs/index.ts";
 import type { ApiDeps } from "./deps.ts";
 import { body } from "./body.ts";
@@ -32,6 +32,10 @@ export function appGatewayRoutes(o: ApiDeps) {
     const a = o.apps.authorize(c.req.header("host"), c.req.header("cookie"));
     if (a.status === 200) return c.body(null, 200, { "x-upstream": a.upstream, "x-app-cookie": a.cookie, "cache-control": "no-store" });
     if (a.status === 503) return c.html(page("This app is stopped", "Start it again from Activity in Cortex."), 503, PRIVATE);
+    if (a.reason === "unknown") {
+      const host = Bun.escapeHTML(parseHost(c.req.header("host"))?.host ?? "this name");
+      return c.html(page("No app at this address", `No app is named for <code>${host}</code>. If this is the address of Cortex itself, add <code>${host}</code> to <code>CORTEX_HOSTS</code> in the <code>.env</code> file beside <code>compose.yml</code>, then run <code>docker compose up -d</code>. Apps open from Activity in Cortex.`), 401, PRIVATE);
+    }
     return c.html(page("Open this app from Cortex", "This address belongs to an app. Open it from Activity in Cortex, which signs this browser in to it."), 401, PRIVATE);
   });
 

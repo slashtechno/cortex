@@ -1,0 +1,13 @@
+# Builds the images from this checkout instead of pulling them: `docker compose -f compose.yml -f compose.dev.yml up --build --wait`.
+services:
+  gateway:
+    image: cortex-gateway:dev
+    build: { context: ., dockerfile: Dockerfile.gateway }
+  core:
+    image: cortex-core:dev
+    build: { context: ., dockerfile: Dockerfile.core }
+  box:
+    image: cortex-box:dev
+    build: { context: ., dockerfile: Dockerfile.box }
+  restore:
+    image: cortex-core:dev

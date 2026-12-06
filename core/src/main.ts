@@ -38,8 +38,11 @@ try {
   process.exit(1);
 }
 const passwordFile = `${dataDir}/initial-password`;
-if (await ensurePassword(store, passwordFile, process.env.CORTEX_PASSWORD))
-  console.log(`core: generated a password in ${passwordFile}; \`cortex password show\` prints it`);
+if (await ensurePassword(store, passwordFile, process.env.CORTEX_PASSWORD)) {
+  // The plaintext stays in the file; the log says only how to print it.
+  const show = existsSync("/.dockerenv") ? "docker compose exec core cortex password show" : "bun core/src/cli.ts password show";
+  for (const line of ["", "First start: a password for signing in was generated.", `Print it with: ${show}`, ""]) console.log(`core: ${line}`);
+}
 
 // The box reads the shared token from a file only core writes.
 if (!store.home().boxToken) store.setHome({ boxToken: generateSecret(32) });

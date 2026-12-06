@@ -73,7 +73,9 @@ test("names and ports are checked: a hostname label, unique, never the box's own
 test("forward_auth: an unknown host is 401, a valid app cookie gives the upstream, Cortex's cookie alone is refused", async () => {
   const a = await withApp();
   expect((await a.gw("/apps/auth", "nothing.localhost")).status).toBe(401);
-  expect((await a.gw("/apps/auth", "example.com")).status).toBe(401);
+  const unknown = await a.gw("/apps/auth", "example.com");
+  expect(unknown.status).toBe(401);
+  expect(await unknown.text()).toContain("add <code>example.com</code> to <code>CORTEX_HOSTS</code>");
   // Cortex's session cookie on the app host does not count.
   const login = await a.r.api.request("http://localhost/api/auth/login", { method: "POST", headers: { host: "localhost", "content-type": "application/json" }, body: JSON.stringify({ password: "pw" }) });
   const cortex = login.headers.get("set-cookie")!.split(";")[0]!;
