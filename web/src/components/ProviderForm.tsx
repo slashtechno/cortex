@@ -76,7 +76,7 @@ export function ProviderForm({
         {(id, d) => <TextInput id={id} aria-describedby={d} value={name} onChange={(e) => setName(e.target.value)} placeholder={KIND_LABEL[kind]} autoComplete="off" />}
       </Field>
       {kind !== "ollama-cloud" && (
-        <Field label="Address" hint={kind === "ollama" ? "Another machine on the network works too, such as http://192.168.1.20:11434." : "The base URL, usually ending in /v1."}>
+        <Field label="Address" hint={kind === "ollama" ? "Another machine on the network works too, such as http://192.0.2.20:11434." : "The base URL, usually ending in /v1."}>
           {(id, d) => (
             <TextInput
               id={id}

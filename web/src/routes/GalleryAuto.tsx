@@ -24,12 +24,12 @@ const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 const PROVIDERS: ProviderSummary[] = [
   { id: "m_local", kind: "ollama", name: "Ollama", url: "http://localhost:11434", hasKey: false, options: { numCtx: 32768, keepAlive: "15m" } },
   { id: "m_cloud", kind: "ollama-cloud", name: "Ollama Cloud", url: "https://ollama.com", hasKey: true, options: {} },
-  { id: "m_lan", kind: "ollama", name: "Desktop", url: "http://192.168.1.20:11434", hasKey: false, options: { numCtx: 16384, keepAlive: "-1" } },
+  { id: "m_lan", kind: "ollama", name: "Desktop", url: "http://192.0.2.20:11434", hasKey: false, options: { numCtx: 16384, keepAlive: "-1" } },
 ];
 const LISTS: ProviderModels[] = [
   { providerId: "m_local", providerName: "Ollama", kind: "ollama", models: [{ id: "gemma4:e2b" }, { id: "tev1:latest" }, { id: "qwen3.5:4b" }] },
   { providerId: "m_cloud", providerName: "Ollama Cloud", kind: "ollama-cloud", models: [{ id: "gpt-oss:120b" }, { id: "kimi-k2:1t" }] },
-  { providerId: "m_lan", providerName: "Desktop", kind: "ollama", models: [], error: "No answer from http://192.168.1.20:11434 in 6 s." },
+  { providerId: "m_lan", providerName: "Desktop", kind: "ollama", models: [], error: "No answer from http://192.0.2.20:11434 in 6 s." },
 ];
 const CHOICES: ModelChoices = { default: { providerId: "m_local", model: "gemma4:e2b" }, background: null, reviewer: { providerId: "m_local", model: "tev1:latest" } };
 const PROJECTS: ProjectSummary[] = [

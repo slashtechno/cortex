@@ -181,7 +181,7 @@ function FilesGallery() {
   return (
     <>
       <Section title="file tree rows">
-        <div className="relative max-w-md" style={{ height: ROWS.length * 36 }}>
+        <div role="tree" aria-label="Files" className="relative max-w-md" style={{ height: ROWS.length * 36 }}>
           {ROWS.map((r, i) => (
             <TreeRow
               key={r.row.path}

@@ -207,7 +207,7 @@ function ConnectionCard({ c }: { c: ConnectionSummary }) {
             </Button>
           )}
           <Button variant="quiet" aria-label={`Refresh ${c.name}`} disabled={!!busy} onClick={() => run("refresh", async () => put(await api.refreshConnection(c.id)))}>
-            <RefreshCw size={14} strokeWidth={1.75} aria-hidden className={cn(busy === "refresh" && "animate-spin")} />
+            <RefreshCw size={14} strokeWidth={1.75} aria-hidden className={cn(busy === "refresh" && "motion-safe:animate-spin")} />
           </Button>
           <Button variant="danger" aria-label={`Remove ${c.name}`} onClick={() => setRemoving(true)}>
             <Trash2 size={14} strokeWidth={1.75} aria-hidden />

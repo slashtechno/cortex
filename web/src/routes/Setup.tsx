@@ -117,8 +117,8 @@ export function Setup() {
               <div className="min-w-0 flex-1 basis-64">
                 <ModelPicker label="Default model" value={model} onChange={setModel} lists={lists.data ?? []} />
               </div>
-              <Button variant="quiet" aria-label="Check the model lists again" onClick={() => void qc.invalidateQueries({ queryKey: ["models"] })}>
-                <RefreshCw size={14} strokeWidth={1.75} aria-hidden className={cn(lists.isFetching && "animate-spin")} /> Check again
+              <Button variant="quiet" onClick={() => void qc.invalidateQueries({ queryKey: ["models"] })}>
+                <RefreshCw size={14} strokeWidth={1.75} aria-hidden className={cn(lists.isFetching && "motion-safe:animate-spin")} /> Check again
               </Button>
             </div>
             <div>

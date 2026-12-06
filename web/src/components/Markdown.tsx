@@ -18,7 +18,7 @@ export function Markdown({ text, streaming = false }: { text: string; streaming?
       remarkPlugins={remark}
       rehypePlugins={rehype}
       plugins={{ code }}
-      shikiTheme={["github-light", "github-dark"]}
+      shikiTheme={["github-light-high-contrast", "github-dark"]}
     >
       {promoteSingleDollarMath(text)}
     </Streamdown>

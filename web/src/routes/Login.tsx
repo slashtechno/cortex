@@ -88,8 +88,8 @@ export function LoginForm({ firstLogin, onLogin, askCode = false }: { firstLogin
       </button>
       {firstLogin && (
         <p className="mt-6 border-t border-rule pt-4 text-2 leading-relaxed text-ink-2">
-          Find the password with <code className="font-mono text-1 text-ink">docker compose exec core cortex password show</code>, or in{" "}
-          <code className="font-mono text-1 text-ink">data/initial-password</code> for a local install.
+          Print the password with <code className="font-mono text-1 text-ink">docker compose exec core cortex password show</code> in the folder with{" "}
+          <code className="font-mono text-1 text-ink">compose.yml</code>.
         </p>
       )}
     </form>

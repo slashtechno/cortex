@@ -113,7 +113,7 @@ export function UpdatesGallery() {
       <Section title="connection: local network address">
         <div className="max-w-xl">
           <LocalSwitch name="mail" host="127.0.0.1:8899" checked={false} onChange={async () => {}} />
-          <LocalSwitch name="mail" host="192.168.1.20:3000" checked onChange={async () => {}} />
+          <LocalSwitch name="mail" host="192.0.2.20:3000" checked onChange={async () => {}} />
         </div>
       </Section>
     </>

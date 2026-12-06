@@ -18,7 +18,7 @@
   --rule-strong: oklch(0.8 0.008 85);
   --ink: oklch(0.22 0.008 85);
   --ink-2: oklch(0.45 0.01 85);
-  --ink-3: oklch(0.56 0.01 85);
+  --ink-3: oklch(0.52 0.01 85);
   --ink-wash: oklch(0.22 0.008 85 / 0.06);
   --signal: oklch(0.72 0.16 65);
   --signal-ink: oklch(0.47 0.12 60);
@@ -64,7 +64,7 @@
   --rule-strong: oklch(1 0 0 / 0.2);
   --ink: oklch(0.94 0.005 85);
   --ink-2: oklch(0.74 0.008 85);
-  --ink-3: oklch(0.6 0.008 85);
+  --ink-3: oklch(0.68 0.008 85);
   --ink-wash: oklch(1 0 0 / 0.07);
   --signal: oklch(0.8 0.14 70);
   --signal-ink: oklch(0.84 0.12 75);
