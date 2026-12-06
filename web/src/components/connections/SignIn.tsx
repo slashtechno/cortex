@@ -4,7 +4,7 @@ import type { ConnectionAuth, ConnectionSummary } from "@cortex/shared";
 import { api } from "../../lib/api.ts";
 import { Button, Field, Select, TextInput, errorText } from "../Form.tsx";
 
-export type SignInValue = { auth: ConnectionAuth; header: string; token: string };
+export type SignInValue = { auth: ConnectionAuth; header: string; token: string; clientId: string; clientSecret: string };
 
 const OPTIONS = [
   { value: "oauth", label: "OAuth", detail: "Sign in after saving" },
@@ -12,8 +12,8 @@ const OPTIONS = [
   { value: "none", label: "None", detail: "A public server" },
 ];
 
-/** `saved`: a token is already stored, so an empty field keeps it. */
-export function SignInFields({ value, onChange, saved = false }: { value: SignInValue; onChange: (v: SignInValue) => void; saved?: boolean }) {
+/** `saved`: a token is already stored, so an empty field keeps it. `client`: the server does not register apps itself, so OAuth needs a client ID. */
+export function SignInFields({ value, onChange, saved = false, client = false }: { value: SignInValue; onChange: (v: SignInValue) => void; saved?: boolean; client?: boolean }) {
   return (
     <>
       <Field label="Sign-in">{(id) => <Select id={id} value={value.auth} onChange={(v) => onChange({ ...value, auth: v as ConnectionAuth })} groups={[{ label: "", options: OPTIONS }]} />}</Field>
@@ -38,18 +38,52 @@ export function SignInFields({ value, onChange, saved = false }: { value: SignIn
           </Field>
         </div>
       )}
+      {value.auth === "oauth" && client && (
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Client ID" hint="GitHub: create an OAuth app at github.com/settings/developers.">
+            {(id, d) => (
+              <TextInput
+                id={id}
+                aria-describedby={d}
+                value={value.clientId}
+                onChange={(e) => onChange({ ...value, clientId: e.target.value })}
+                className="font-mono text-2"
+                spellCheck={false}
+                autoComplete="off"
+              />
+            )}
+          </Field>
+          <Field label="Client secret" hint="Optional. Empty keeps a saved one.">
+            {(id, d) => (
+              <TextInput
+                id={id}
+                aria-describedby={d}
+                type="password"
+                value={value.clientSecret}
+                onChange={(e) => onChange({ ...value, clientSecret: e.target.value })}
+                autoComplete="off"
+                spellCheck={false}
+              />
+            )}
+          </Field>
+        </div>
+      )}
     </>
   );
 }
 
-/** A saved connection's sign-in, changed without removing it. */
-export function SignIn({ c, onSaved }: { c: ConnectionSummary; onSaved: (next: ConnectionSummary) => void }) {
-  const initial: SignInValue = { auth: c.auth, header: c.header ?? "Authorization", token: "" };
+/** A saved connection's sign-in, changed without removing it. `needsClient`: its server asked for a client ID. */
+export function SignIn({ c, onSaved, needsClient = false }: { c: ConnectionSummary; onSaved: (next: ConnectionSummary) => void; needsClient?: boolean }) {
+  const initial: SignInValue = { auth: c.auth, header: c.header ?? "Authorization", token: "", clientId: c.clientId ?? "", clientSecret: "" };
+  const client = needsClient || c.clientId !== null;
   const [value, setValue] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const hasToken = c.auth === "token" && c.hasCredentials;
-  const changed = value.auth !== initial.auth || (value.auth === "token" && (value.header !== initial.header || !!value.token));
+  const changed =
+    value.auth !== initial.auth ||
+    (value.auth === "token" && (value.header !== initial.header || !!value.token)) ||
+    (value.auth === "oauth" && client && (value.clientId.trim() !== initial.clientId || !!value.clientSecret));
   return (
     <form
       className="grid gap-4"
@@ -58,9 +92,13 @@ export function SignIn({ c, onSaved }: { c: ConnectionSummary; onSaved: (next: C
         setBusy(true);
         setError(null);
         try {
-          const next = await api.editConnection(c.id, { auth: value.auth, ...(value.auth === "token" ? { header: value.header, ...(value.token ? { token: value.token } : {}) } : {}) });
+          const next = await api.editConnection(c.id, {
+            auth: value.auth,
+            ...(value.auth === "token" ? { header: value.header, ...(value.token ? { token: value.token } : {}) } : {}),
+            ...(value.auth === "oauth" && client ? { clientId: value.clientId, ...(value.clientSecret ? { clientSecret: value.clientSecret } : {}) } : {}),
+          });
           onSaved(next);
-          setValue({ auth: next.auth, header: next.header ?? "Authorization", token: "" });
+          setValue({ auth: next.auth, header: next.header ?? "Authorization", token: "", clientId: next.clientId ?? "", clientSecret: "" });
         } catch (x) {
           setError(errorText(x));
         } finally {
@@ -68,7 +106,7 @@ export function SignIn({ c, onSaved }: { c: ConnectionSummary; onSaved: (next: C
         }
       }}
     >
-      <SignInFields value={value} onChange={setValue} saved={hasToken} />
+      <SignInFields value={value} onChange={setValue} saved={hasToken} client={client} />
       {error && (
         <p role="alert" className="text-2 text-fail">
           {error}

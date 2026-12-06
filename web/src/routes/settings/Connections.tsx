@@ -5,7 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CalendarDays, Mail, Plug, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { cn } from "../../lib/cn.ts";
 import type { ConnectionKind, ConnectionSummary, ConnectionToolSummary, RuleVerdict } from "@cortex/shared";
-import { api } from "../../lib/api.ts";
+import { ApiError, api } from "../../lib/api.ts";
 import { useProjects, projectLabel } from "../../lib/ownership.ts";
 import { MAIL_PRESETS, mailAccount } from "../../lib/mail.ts";
 import { Button, Dialog, Field, Row, Select, Switch, TextInput, errorText } from "../../components/Form.tsx";
@@ -13,6 +13,7 @@ import { Empty, SectionTitle, Tabs } from "../../components/Page.tsx";
 import { SearchKey } from "../../components/SearchKey.tsx";
 import { AddressPicker } from "../../components/connections/AddressPicker.tsx";
 import { CalendarForm } from "../../components/connections/CalendarForm.tsx";
+import { DeviceCode } from "../../components/connections/DeviceCode.tsx";
 import { LocalSwitch, hostOf } from "../../components/connections/LocalSwitch.tsx";
 import { MailForm } from "../../components/connections/MailForm.tsx";
 import { MailboxPicker } from "../../components/connections/MailboxPicker.tsx";
@@ -94,6 +95,7 @@ function ConnectionCard({ c }: { c: ConnectionSummary }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [removing, setRemoving] = useState(false);
+  const [needsClient, setNeedsClient] = useState(false);
   const [token, setToken] = useState("");
   const put = (next: ConnectionSummary) => void qc.setQueryData<ConnectionSummary[]>(["connections"], (all) => all?.map((x) => (x.id === next.id ? next : x)));
   const run = async (what: string, fn: () => Promise<void>) => {
@@ -126,17 +128,26 @@ function ConnectionCard({ c }: { c: ConnectionSummary }) {
           </span>
           {c.auth === "oauth" && (
             <Button
-              variant={c.status === "needs_auth" ? "primary" : "quiet"}
+              variant={c.status === "needs_auth" && !c.device?.waiting ? "primary" : "quiet"}
               disabled={!!busy}
               onClick={() =>
                 run("auth", async () => {
-                  const r = await api.authorizeConnection(c.id);
-                  if ("url" in r) window.location.assign(r.url);
-                  else put(r.connection);
+                  try {
+                    const r = await api.authorizeConnection(c.id);
+                    if ("url" in r) window.location.assign(r.url);
+                    else put(r.connection);
+                  } catch (e) {
+                    // The server does not register apps itself: the row opens on the client ID fields.
+                    if (e instanceof ApiError && e.field === "clientId") {
+                      setNeedsClient(true);
+                      setOpen(true);
+                    }
+                    throw e;
+                  }
                 })
               }
             >
-              {busy === "auth" ? "Opening" : c.status === "needs_auth" ? "Authorize" : "Reauthorize"}
+              {busy === "auth" ? "Opening" : c.device ? "Start again" : c.status === "needs_auth" ? "Authorize" : "Reauthorize"}
             </Button>
           )}
           <Button variant="quiet" aria-label={`Refresh ${c.name}`} disabled={!!busy} onClick={() => run("refresh", async () => put(await api.refreshConnection(c.id)))}>
@@ -152,10 +163,11 @@ function ConnectionCard({ c }: { c: ConnectionSummary }) {
           {error ?? c.error}
         </p>
       )}
+      {c.device && <DeviceCode device={c.device} />}
       <Disclosure open={open} id={`conn-${c.id}`}>
         <div className="grid gap-4 pt-3 pl-1">
           {c.kind === "mail" && open && <Mailboxes c={c} onSaved={put} />}
-          {c.kind === "mcp" && <SignIn key={`${c.auth}:${c.header}`} c={c} onSaved={put} />}
+          {c.kind === "mcp" && <SignIn key={`${c.auth}:${c.header}:${c.clientId}`} c={c} onSaved={put} needsClient={needsClient} />}
           {c.kind === "mail" && (
             <form
               className="flex flex-wrap items-end gap-2"

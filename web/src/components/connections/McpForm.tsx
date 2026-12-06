@@ -9,7 +9,7 @@ import { SignInFields, type SignInValue } from "./SignIn.tsx";
 export function McpForm({ onDone }: { onDone: (c: ConnectionSummary) => void }) {
   const [name, setName] = useState("");
   const [url, setUrl] = useState("");
-  const [signIn, setSignIn] = useState<SignInValue>({ auth: "oauth", header: "Authorization", token: "" });
+  const [signIn, setSignIn] = useState<SignInValue>({ auth: "oauth", header: "Authorization", token: "", clientId: "", clientSecret: "" });
   const [local, setLocal] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);

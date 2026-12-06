@@ -68,6 +68,10 @@ What it does not stop:
 
 `web_fetch`, `web_search` and connection URLs go through the same address check, repeated on every redirect, with credentials dropped across origins. A connection's "Allow local network address" switch lets exactly its own host and port through and nothing else.
 
+## Connection sign-in
+
+An MCP connection signs in with nothing, a token in a header, or OAuth, and the kind can be changed on its row; credentials of the old kind are deleted and tool settings are kept. OAuth registers Cortex with the server when the server allows it. A server that does not (GitHub's) needs the Client ID of an OAuth app, with an optional secret, sealed like any credential. With an entered client, sign-in uses a device code when the server offers one: the row shows a code to type at the provider's page while core asks for the tokens at the pace the server sets, so no callback address is needed. A restart during that wait leaves the code with "Start again". Refresh tokens are stored and used.
+
 ## Mail and calendar
 
 A mail connection signs in over IMAP with an app password, sealed in the vault like any connection token. Cortex has no way to send mail: `draft` saves to Drafts for the user to send, and `deliver_to_self` puts a message in the user's own Inbox.
