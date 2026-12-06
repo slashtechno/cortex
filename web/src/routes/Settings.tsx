@@ -1,4 +1,5 @@
 // Settings: a section list beside (or above, on narrow screens) the open section.
+import { useEffect, useRef } from "react";
 import { NavLink, Outlet, useLocation } from "react-router";
 import { cn } from "../lib/cn.ts";
 import { PageBody, PageHeader } from "../components/Page.tsx";
@@ -22,6 +23,11 @@ export const SECTIONS = [
 export function Settings() {
   const section = useLocation().pathname.split("/")[2];
   const title = SECTIONS.find((s) => s.path === section)?.label ?? "Settings";
+  const row = useRef<HTMLElement>(null);
+  // The open section is always visible in the scrolling row, also on a direct link.
+  useEffect(() => {
+    row.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: "nearest", inline: "center" });
+  }, [section]);
   const links = (vertical: boolean) =>
     SECTIONS.map((s) => (
       <NavLink
@@ -35,7 +41,7 @@ export function Settings() {
   return (
     <div className="flex h-dvh flex-col max-md:h-[calc(100dvh-3.5rem-env(safe-area-inset-bottom))]">
       <PageHeader title="Settings" />
-      <nav aria-label="Settings sections" className="shrink-0 overflow-x-auto border-b border-rule px-[var(--gutter)] [scrollbar-width:none] lg:hidden">
+      <nav ref={row} aria-label="Settings sections" className="shrink-0 overflow-x-auto border-b border-rule px-[var(--gutter)] [scrollbar-width:none] lg:hidden">
         <div className="flex w-max gap-1 py-1.5">{links(false)}</div>
       </nav>
       <div className="flex min-h-0 flex-1">
