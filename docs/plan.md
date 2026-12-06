@@ -96,7 +96,7 @@ Every table has a `NOT NULL ... ON DELETE CASCADE` key whose chain reaches `home
 | `connections`, `connection_tools` | `home`, `connections` | `url`, `auth` (none, token, OAuth), sealed `credentials`, `status`; per tool: schema, MCP annotations and the user's `policy` |
 | `projects` | `home` | `slug`, `name`, `is_home`, default `mode` |
 | `project_connections` | `projects` | which connections a project offers (keeps small-model tool lists short); a new project starts with Home's |
-| `notes` | `projects` | `kind`, `text`, `origin`, `source_event`, `archived_at` |
+| `notes` | `projects` | `kind`, `text`, `origin`, `source_event` |
 | `wakes` | `projects` | `created_by` user or agent, `title`, `instruction`, `schedule`, `next_at`, `source?`, `cursor`, `target`, `notify`, `enabled` |
 | `tasks` | `projects` | `kind`, `parent_id?` (cascade), `wake_id?` (`SET NULL`, so deleting a routine keeps its results), `title`, `provider_id?` (`SET NULL`: a removed provider falls back to the default model), `model`, `mode`, `seq`, `epoch` |
 | `runs` | `tasks` | `trigger` (`message`, `job`, `child`, ...), `attended`, `status`, `owner` (boot id), usage |
@@ -159,12 +159,12 @@ Survey (Claude, ChatGPT and dots, Duet, Letta, mem0, Zep, Lindy, Hermes, OpenCla
 
 The v1 rule: **no text reaches a prompt prefix without a user tap.**
 
-- **Rows, not files.** `notes(kind instruction|fact, text ≤ 300 chars, origin user|agent, source_event, archived_at)`, scoped by project (Home = user-wide). Only the user writes instructions; the agent may propose one.
+- **Rows, not files.** `notes(kind instruction|fact, text ≤ 300 chars, origin user|agent, source_event)`, scoped by project (Home = user-wide). Only the user writes instructions; the agent may propose one.
 - **Write path.** `remember` and `forget` are tools that always ask, reusing `actions`: a card when attended, a staged action under "Needs you" when unattended. The reviewer never approves them. This is stronger than tracking which tasks read untrusted content, and simpler.
 - **Skills** are files, so the skills folder is mounted read-only in the box and written through a `skill_write` tool that always asks. Otherwise `bash` could write one. As built: a `skills` volume mounted read-write in core at `/skills` and read-only in the box at `/work/skills`; the box's file API also refuses writes under `skills/`. Under `bun run dev` on macOS, the dev box runs each command under `sandbox-exec` with writes to the skills folder denied; on Linux dev there is no sandbox and the box logs a warning. The prefix lists each skill by name, description and its path relative to the task folder.
 - **Read path.** Notes are rendered into `context.set`, frozen per task, within 6% of the context window (250 to 1,500 tokens): instructions first, then the newest facts, then "N more: use memory_search". `memory_search` uses SQLite FTS5. No embeddings.
 - **Chat search.** `search_chats` over an FTS5 index of user messages and final assistant text, kept by triggers, starting empty.
-- **UI.** A Memory tab for Home and each project with a token meter; a task panel showing exactly what is loaded; each row links to the message it came from; archive and restore.
+- **UI.** A Memory tab for Home and each project with a token meter; a task panel showing exactly what is loaded; each row links to the message it came from; delete with Undo.
 - **Later, if the tap gets tiring:** taint tracking (auto-accept in tasks that read nothing untrusted), revisions, and idle consolidation that returns validated edit operations.
 
 ## 10. Models

@@ -243,8 +243,8 @@ export function Task() {
   const { scrollRef, contentRef, isAtBottom, scrollToBottom } = useStickToBottom({ initial: "instant", resize: "instant" });
   const state = view ? headerState(view) : null;
 
-  async function remove({ archiveNotes }: { archiveNotes: boolean }) {
-    await api.deleteTask(taskId, archiveNotes);
+  async function remove({ deleteNotes }: { deleteNotes: boolean }) {
+    await api.deleteTask(taskId, deleteNotes);
     await qc.invalidateQueries({ queryKey: ["tasks"] });
     navigate("/");
   }

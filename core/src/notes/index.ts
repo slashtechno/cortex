@@ -57,38 +57,32 @@ export function createNotes(o: { store: Store; maxTokens: () => number }) {
 
   const notes = {
     /** What a task in this project loads: Home's notes and the project's own. */
-    render: (projectId: string, contextWindow: number): Rendered => renderNotes(store.activeNotes(scope(projectId)), noteBudget(contextWindow, o.maxTokens())),
+    render: (projectId: string, contextWindow: number): Rendered => renderNotes(store.projectNotes(scope(projectId)), noteBudget(contextWindow, o.maxTokens())),
 
     state(projectId: string, contextWindow: number): MemoryState {
       const r = notes.render(projectId, contextWindow);
       return {
         projectId,
-        notes: store.activeNotes([projectId]).map(summary),
-        archived: store.archivedNotes(projectId).map(summary),
+        notes: store.projectNotes([projectId]).map(summary),
         loaded: { tokens: r.tokens, budget: r.budget, notes: r.loaded.length, more: r.more },
       };
     },
 
-    /** `sourceCallId` finds the step that asked for it, so the row links to that message. */
-    create(i: { projectId: string; kind: NoteKind; text: string; origin: "user" | "agent"; sourceTaskId?: string; sourceCallId?: string }): Note {
+    /** `sourceCallId` finds the step that asked for it, so the row links to that message; `sourceSeq` gives that step directly (Undo). */
+    create(i: { projectId: string; kind: NoteKind; text: string; origin: "user" | "agent"; sourceTaskId?: string | null; sourceCallId?: string; sourceSeq?: number | null }): Note {
       if (!store.project(i.projectId)) throw new Invalid("No such project.");
+      // A source task deleted since leaves the note unlinked.
+      const taskId = i.sourceTaskId && store.task(i.sourceTaskId) ? i.sourceTaskId : null;
       const seq =
-        i.sourceTaskId && i.sourceCallId ? store.events(i.sourceTaskId).find((e) => e.type === "message.assistant" && e.data.toolCalls.some((c) => c.callId === i.sourceCallId))?.seq : undefined;
-      return store.createNote({ projectId: i.projectId, kind: i.kind, text: clean(i.text), origin: i.origin, sourceTaskId: i.sourceTaskId ?? null, sourceSeq: seq ?? null });
+        taskId && i.sourceCallId ? store.events(taskId).find((e) => e.type === "message.assistant" && e.data.toolCalls.some((c) => c.callId === i.sourceCallId))?.seq : taskId ? i.sourceSeq : null;
+      return store.createNote({ projectId: i.projectId, kind: i.kind, text: clean(i.text), origin: i.origin, sourceTaskId: taskId, sourceSeq: seq ?? null });
     },
 
-    archive: (id: string) => store.setNoteArchived(id, true),
-    restore: (id: string) => store.setNoteArchived(id, false),
-    /** Only an archived note can be deleted for good. */
-    remove(id: string): boolean {
-      const n = store.note(id);
-      if (n && !n.archivedAt) throw new Invalid("Archive the note before deleting it.");
-      return store.deleteNote(id);
-    },
+    remove: (id: string) => store.deleteNote(id),
 
     search: (query: string, projectId: string, limit?: number) => store.searchNotes(query, scope(projectId), limit),
 
-    /** Active notes saved by these tasks' calls. */
+    /** Notes saved by these tasks' calls. */
     from: (taskIds: string[]) => store.notesFrom(taskIds),
   };
   return notes;

@@ -18,7 +18,7 @@ test("no note or skill becomes active without the user: Auto, an allow-all rule 
   r.send(t.id, "remember this");
   let v = await waiting(r.store, t.id);
   expect(v.items.find((i) => i.kind === "tool")).toMatchObject({ tool: "remember", state: "waiting", gate: { verdict: "ask", by: "mode" } });
-  expect(r.store.activeNotes(["p_home"])).toHaveLength(0);
+  expect(r.store.projectNotes(["p_home"])).toHaveLength(0);
   r.runner.decide(pendingAction(v), "approve");
   v = await waiting(r.store, t.id);
   expect(v.items.filter((i) => i.kind === "tool")[1]).toMatchObject({ tool: "skill_write", state: "waiting", gate: { verdict: "ask", by: "mode" } });
@@ -27,7 +27,7 @@ test("no note or skill becomes active without the user: Auto, an allow-all rule 
   v = await settled(r.store, t.id);
   expect(r.reviewer.calls).toHaveLength(0);
   expect(await r.skillFiles.list()).toHaveLength(0);
-  const saved = r.store.activeNotes(["p_home"]);
+  const saved = r.store.projectNotes(["p_home"]);
   expect(saved).toEqual([expect.objectContaining({ text: "Prefers metric units.", kind: "fact", origin: "agent", sourceTaskId: t.id })]);
   // The note links to the step that asked for it.
   expect(r.store.events(t.id).find((e) => e.seq === saved[0]!.sourceSeq)?.type).toBe("message.assistant");
@@ -40,7 +40,7 @@ test("no note or skill becomes active without the user: Auto, an allow-all rule 
   r.runner.start(run);
   await settled(r.store, u.id);
   expect(r.store.stagedActions(u.id).map((a) => a.tool)).toEqual(["remember"]);
-  expect(r.store.activeNotes(["p_home"])).toHaveLength(1);
+  expect(r.store.projectNotes(["p_home"])).toHaveLength(1);
   r.close();
 });
 
@@ -70,7 +70,6 @@ const note = (i: number, kind: Note["kind"], text: string): Note => ({
   origin: "user",
   sourceTaskId: null,
   sourceSeq: null,
-  archivedAt: null,
   createdAt: i,
   sourceTaskTitle: null,
 });
@@ -100,7 +99,7 @@ test("a task loads Home's and its project's notes in a frozen prefix, and the st
   r.notes.create({ projectId: "p_home", kind: "fact", text: "Lives in Lisbon.", origin: "user" });
   r.notes.create({ projectId: p.id, kind: "instruction", text: "Use the garden journal.", origin: "user" });
   r.notes.create({ projectId: "p_home", kind: "fact", text: "Has a cat.", origin: "user" });
-  expect(r.store.activeNotes(["p_home", p.id]).map((n) => n.text)).toEqual(["Use the garden journal.", "Has a cat.", "Lives in Lisbon."]);
+  expect(r.store.projectNotes(["p_home", p.id]).map((n) => n.text)).toEqual(["Use the garden journal.", "Has a cat.", "Lives in Lisbon."]);
   const t = r.store.createTask({ model: "fake", projectId: p.id });
   r.send(t.id, "hi");
   await settled(r.store, t.id);
@@ -167,7 +166,7 @@ test("memory_search finds notes by word, and search_chats finds earlier messages
   r.close();
 });
 
-test("Memory over HTTP: the meter, archive, restore, delete only once archived, and deleting a task can archive its notes", async () => {
+test("Memory over HTTP: the meter, delete in one step, Undo keeps the source, and deleting a task can delete its notes", async () => {
   const r = rig([{ text: "", calls: [remember("Likes tea.")] }, { text: "ok" }]);
   const call = await signIn(r);
   const add = await call("POST", "/notes", { projectId: "p_home", kind: "instruction", text: "Reply briefly." });
@@ -183,16 +182,22 @@ test("Memory over HTTP: the meter, archive, restore, delete only once archived, 
   expect(m.loaded.tokens).toBeGreaterThan(0);
 
   expect(await (await call("GET", `/tasks/${t.id}/impact`)).json()).toMatchObject({ notes: 1 });
-  const id = m.notes[0].id;
-  expect((await call("DELETE", `/notes/${id}`)).status).toBe(400);
-  m = await (await call("POST", `/notes/${id}/archive`)).json();
-  expect(m.archived.map((n: { id: string }) => n.id)).toEqual([id]);
-  m = await (await call("POST", `/notes/${id}/restore`)).json();
-  expect(m.archived).toEqual([]);
+  const tea = m.notes[1];
+  m = await (await call("DELETE", `/notes/${tea.id}`)).json();
+  expect(m.notes.map((n: { text: string }) => n.text)).toEqual(["Reply briefly."]);
+  expect(r.notes.search("tea", "p_home")).toEqual([]);
+  expect((await call("DELETE", `/notes/${tea.id}`)).status).toBe(404);
+  const undo = { projectId: "p_home", kind: tea.kind, text: tea.text, origin: tea.origin, sourceTaskId: tea.sourceTaskId, sourceSeq: tea.sourceSeq };
+  m = await (await call("POST", "/notes", undo)).json();
+  expect(m.notes[1]).toMatchObject({ text: "Likes tea.", origin: "agent", sourceTaskId: t.id, sourceSeq: tea.sourceSeq });
+  expect(tea.sourceSeq).toBeGreaterThan(0);
+  expect(r.notes.search("tea", "p_home").map((n) => n.text)).toEqual(["Likes tea."]);
 
-  expect((await call("DELETE", `/tasks/${t.id}?archiveNotes=1`)).status).toBe(204);
+  expect((await call("DELETE", `/tasks/${t.id}?deleteNotes=1`)).status).toBe(204);
   m = await (await call("GET", "/memory")).json();
   expect(m.notes.map((n: { text: string }) => n.text)).toEqual(["Reply briefly."]);
-  expect(m.archived).toEqual([expect.objectContaining({ text: "Likes tea.", sourceTaskId: null })]);
+  // Undo after the source task is gone keeps the note, unlinked.
+  m = await (await call("POST", "/notes", undo)).json();
+  expect(m.notes[1]).toMatchObject({ text: "Likes tea.", origin: "agent", sourceTaskId: null, sourceSeq: null });
   r.close();
 });

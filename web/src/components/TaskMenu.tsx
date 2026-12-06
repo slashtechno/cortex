@@ -24,7 +24,7 @@ export function TaskMenu(o: {
   move?: { projects: ProjectSummary[]; current: string; onMove: (projectId: string) => Promise<void> };
   onStop: () => Promise<void>;
   onCompact: () => Promise<{ compacted: boolean; reason?: string }>;
-  onDelete: (opts: { archiveNotes: boolean }) => Promise<void>;
+  onDelete: (opts: { deleteNotes: boolean }) => Promise<void>;
   rename?: { title: string; onRename: (title: string) => Promise<void> };
   mode?: { value: Mode; onChange: (m: Mode) => Promise<unknown> };
   /** The task's folder under projects/, opened in Files. */

@@ -27,17 +27,17 @@ export function impactText(kind: "project" | "task", i: Impact | undefined): str
   return parts.join(" ");
 }
 
-/** `impact` given up front skips the lookup (the gallery). A task whose calls saved notes offers to archive them too. */
+/** `impact` given up front skips the lookup (the gallery). A task whose calls saved notes offers to delete them too. */
 export function DeleteConfirm(o: {
   kind: "project" | "task";
   id: string;
   path: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onConfirm: (opts: { archiveNotes: boolean }) => Promise<void>;
+  onConfirm: (opts: { deleteNotes: boolean }) => Promise<void>;
   impact?: Impact;
 }) {
-  const [archive, setArchive] = useState(false);
+  const [withNotes, setWithNotes] = useState(false);
   const impact = useQuery({
     queryKey: ["impact", o.kind, o.id],
     queryFn: () => (o.kind === "project" ? api.projectImpact(o.id) : api.taskImpact(o.id)),
@@ -54,13 +54,13 @@ export function DeleteConfirm(o: {
       path={o.path}
       detail={detail}
       action="Delete"
-      onConfirm={() => o.onConfirm({ archiveNotes: o.kind === "task" && notes > 0 && archive })}
+      onConfirm={() => o.onConfirm({ deleteNotes: o.kind === "task" && notes > 0 && withNotes })}
     >
       {o.kind === "task" && notes > 0 && (
         <label className="mt-3 flex items-start gap-2 text-3 text-ink">
-          <input type="checkbox" checked={archive} onChange={(e) => setArchive(e.target.checked)} className="mt-1 size-4 accent-[var(--ink)]" />
+          <input type="checkbox" checked={withNotes} onChange={(e) => setWithNotes(e.target.checked)} className="mt-1 size-4 accent-[var(--ink)]" />
           <span>
-            Also archive the {plural(notes, "note")} it saved<span className="block text-2 text-ink-3">Otherwise later tasks keep loading {notes === 1 ? "it" : "them"}.</span>
+            Also delete the {plural(notes, "note")} it saved<span className="block text-2 text-ink-3">Otherwise later tasks keep loading {notes === 1 ? "it" : "them"}.</span>
           </span>
         </label>
       )}

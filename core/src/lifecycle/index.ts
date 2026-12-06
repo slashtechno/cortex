@@ -111,13 +111,13 @@ export function createLifecycle(o: {
 
     reconcile: () => exclusive(converge),
 
-    /** `archiveNotes`: the notes its calls saved are archived first; otherwise they stay active, unlinked. */
-    async deleteTask(taskId: string, opts: { archiveNotes?: boolean } = {}) {
+    /** `deleteNotes`: the notes its calls saved are deleted too; otherwise they stay, unlinked. */
+    async deleteTask(taskId: string, opts: { deleteNotes?: boolean } = {}) {
       const ids = store.family(taskId);
       await o.halt(ids);
       await exclusive(async () => {
         store.tx(() => {
-          if (opts.archiveNotes) for (const n of store.notesFrom(ids)) store.setNoteArchived(n.id, true);
+          if (opts.deleteNotes) for (const n of store.notesFrom(ids)) store.deleteNote(n.id);
           store.deleteTask(taskId);
         });
         await converge();

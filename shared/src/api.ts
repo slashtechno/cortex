@@ -317,14 +317,13 @@ export type NoteSummary = {
   sourceTaskId: string | null;
   sourceTaskTitle: string | null;
   sourceSeq: number | null;
-  archivedAt: number | null;
   createdAt: number;
   /** Estimated, at four characters a token. */
   tokens: number;
 };
 
 /** A project's notes and the share of the budget every task's prefix loads; token counts are estimates. */
-export type MemoryState = { projectId: string; notes: NoteSummary[]; archived: NoteSummary[]; loaded: { tokens: number; budget: number; notes: number; more: number } };
+export type MemoryState = { projectId: string; notes: NoteSummary[]; loaded: { tokens: number; budget: number; notes: number; more: number } };
 
 export type QuietHours = { start: string; end: string; timeZone: string };
 

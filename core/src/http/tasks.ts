@@ -62,7 +62,7 @@ export function taskRoutes(o: ApiDeps) {
   app.delete("/tasks/:id", async (c) => {
     if (!known(c)) return missing(c);
     if (feed(c)) return c.json({ error: "Home's feed cannot be deleted." }, 409);
-    await o.lifecycle.deleteTask(c.req.param("id"), { archiveNotes: c.req.query("archiveNotes") === "1" });
+    await o.lifecycle.deleteTask(c.req.param("id"), { deleteNotes: c.req.query("deleteNotes") === "1" });
     return c.body(null, 204);
   });
 
