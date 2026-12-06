@@ -6,13 +6,10 @@ import { cn } from "../lib/cn.ts";
 import type { FailedRun, NeedsYou as Needs, PendingSummary, ToolItem } from "@cortex/shared";
 import { api } from "../lib/api.ts";
 import { ago } from "../lib/format.ts";
-import { ApprovalItem } from "./Slip.tsx";
+import { ApprovalItem, DRAIN_MS, HOLD_MS } from "./Slip.tsx";
 import { StagedItem } from "./StagedItem.tsx";
 import { SectionTitle } from "./Page.tsx";
 import { StatusGlyph } from "./Status.tsx";
-
-const HOLD_MS = 600;
-const DRAIN_MS = 200;
 
 /** A pending action as the tool item the slips render; `settled` once it left the list. */
 export function asToolItem(a: PendingSummary, settled = false): ToolItem {

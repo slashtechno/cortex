@@ -10,8 +10,9 @@ import { ToolArgs, ToolLine } from "./ToolLine.tsx";
 type Decided = "approved" | "denied" | "expired";
 type Phase = "open" | "resolved" | "draining" | "done";
 
-const HOLD_MS = 600;
-const DRAIN_MS = 200;
+/** A resolved slip shows its decision this long, then drains away over `DRAIN_MS`. */
+export const HOLD_MS = 600;
+export const DRAIN_MS = 200;
 
 const TITLE: Record<string, string> = {
   bash: "Run this command",
