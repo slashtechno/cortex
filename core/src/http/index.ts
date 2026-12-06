@@ -22,7 +22,7 @@ import { wakeRoutes } from "./wakes.ts";
 import { memoryRoutes } from "./memory.ts";
 import { skillRoutes } from "./skills.ts";
 import { pushRoutes } from "./push.ts";
-import { APP_HOST_ROUTES, appGatewayRoutes, appRoutes } from "./apps.ts";
+import { appRoutes } from "./apps.ts";
 import { accessRoutes } from "./access.ts";
 import { storageRoutes } from "./storage.ts";
 import { aboutRoutes } from "./about.ts";
@@ -32,18 +32,21 @@ export { PUBLIC_ROUTES } from "./auth.ts";
 export { adminRoutes } from "./admin.ts";
 export { proxyCheck } from "./peer.ts";
 
+/** Asked by the gateway before it sends a port name outside localhost and the IP DNS domain to the box: 204 when the name is under the app URL pattern. */
+export const PATTERN_HOST_ROUTE = "/api/apps/host";
+
 export function createApi(o: ApiDeps) {
   const app = new Hono().basePath("/api");
 
   app.onError((err, c) => c.json({ error: err.message }, 500));
 
   // DNS rebinding sends a foreign hostname to a loopback address, so every request must name a host Cortex serves,
-  // and a state-changing one must also come from such an origin. Cortex is never served on an sslip.io name.
+  // and a state-changing one must also come from such an origin. That also keeps every port's hostname out: Cortex is never served under the IP DNS domain (sslip.io unless CORTEX_IP_DNS says otherwise).
   const allowed = (host: string | undefined) => {
     if (!host || !URL.canParse(`http://${host}`)) return false;
     const name = new URL(`http://${host}`).hostname.toLowerCase();
     // DNS rebinding needs a name, so an IP address (a LAN, tailnet or VPS address) is safe to answer.
-    return !name.endsWith(".sslip.io") && (o.hosts.has(name) || isIP(name.replace(/^\[|\]$/g, "")) !== 0 || name === o.access.tailnetHost());
+    return !o.apps.underIpDns(name) && (o.hosts.has(name) || isIP(name.replace(/^\[|\]$/g, "")) !== 0 || name === o.access.tailnetHost());
   };
   // Any IP address is a host, but only the one this request names is an origin: another address's page may not post here.
   const sameOrigin = (origin: string, host: string | undefined) => {
@@ -56,8 +59,8 @@ export function createApi(o: ApiDeps) {
     // The box shares a network with core; it must not reach the API, so behind a gateway only the gateway may.
     const peer = peerAddress(c);
     if (o.proxy && peer && !isLoopback(peer) && !(await o.proxy.isProxy(peer)) && !(await o.self?.isProxy(peer))) return c.json({ error: "Only the gateway may call core." }, 403);
-    // The gateway's app route: these carry an app's Host, and check it themselves.
-    if (APP_HOST_ROUTES.has(c.req.path)) return next();
+    // The gateway's one question about a name that is not Cortex's; such a name gets no other answer.
+    if (c.req.path === PATTERN_HOST_ROUTE) return o.apps.underPattern(c.req.header("host")) ? c.body(null, 204) : c.text("Nothing is served at this address.", 404);
     if (!allowed(c.req.header("host"))) return c.json({ error: "Unknown host" }, 421);
     const origin = c.req.header("origin");
     if (c.req.method !== "GET" && origin && !sameOrigin(origin, c.req.header("host"))) return c.json({ error: "Cross-origin request refused" }, 403);
@@ -68,7 +71,6 @@ export function createApi(o: ApiDeps) {
   const small = bodyLimit({ maxSize: 8 * 1024 * 1024, onError: (c) => c.json({ error: "The request is too large." }, 413) });
   app.use((c, next) => (c.req.method === "PUT" && c.req.path.endsWith("/files/raw") ? next() : small(c, next)));
 
-  app.route("/", appGatewayRoutes(o));
   const auth = authRoutes(o);
   app.use(auth.requireSession);
   app.route("/", healthRoutes(o));

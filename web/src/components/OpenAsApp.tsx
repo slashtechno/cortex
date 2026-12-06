@@ -1,4 +1,4 @@
-// "Open as app" on a running job's port: names the app, which then restarts with the box and has its own address.
+// "Keep as app" on a running job's port: names the app, which then restarts when it exits or the box restarts.
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { AppWindow } from "lucide-react";
@@ -49,9 +49,9 @@ export function OpenAsApp({ jobId, port, address, title }: { jobId: string; port
           setOpen(true);
         }}
       >
-        <AppWindow size={14} strokeWidth={1.75} aria-hidden /> Open as app
+        <AppWindow size={14} strokeWidth={1.75} aria-hidden /> Keep as app
       </Button>
-      <Dialog open={open} onOpenChange={setOpen} title={`Open port ${port} as an app`}>
+      <Dialog open={open} onOpenChange={setOpen} title={`Keep port ${port} as an app`}>
         <form
           className="grid gap-4"
           onSubmit={(e) => {
@@ -59,7 +59,7 @@ export function OpenAsApp({ jobId, port, address, title }: { jobId: string; port
             void save();
           }}
         >
-          <Field label="Name" error={error.name} hint="Lowercase letters, digits and dashes. Starts the app's address.">
+          <Field label="Name" error={error.name} hint="Lowercase letters, digits and dashes.">
             {(id, d) => (
               <TextInput
                 id={id}

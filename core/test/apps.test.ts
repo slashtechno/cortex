@@ -1,5 +1,6 @@
-// Apps: kept jobs restart after the box does and stop when they expire; the gateway's forward_auth and the one-time link that signs a browser in.
+// Apps: kept jobs restart after the box does and stop when they expire; a port in the box opens at its own hostname, which the gateway routes and core never answers.
 import { expect, test } from "bun:test";
+import { join } from "node:path";
 import { rig, signIn } from "./helpers.ts";
 import { createApi } from "../src/http/index.ts";
 import { proxyCheck } from "../src/http/peer.ts";
@@ -12,15 +13,7 @@ async function withApp(o: { now?: () => number } = {}) {
   const t = r.store.createTask({ model: "fake" });
   const { job } = await r.jobs.start(t, { id: "j_app00001", command: "python3 -m http.server 8000", cwd: `projects/home/${t.id}` });
   r.jobs.keep(job.id, { name: "notes", port: 8000 });
-  const gw = (path: string, host: string, cookie?: string) => r.api.request(`http://x/api${path}`, { headers: { host, ...(cookie ? { cookie } : {}) } });
-  return { r, call, t, job, gw };
-}
-
-async function signedInCookie(a: Awaited<ReturnType<typeof withApp>>, host = "notes.localhost") {
-  const { url } = await (await a.call("POST", `/apps/${a.job.id}/open`)).json();
-  const token = new URL(url).searchParams.get("token")!;
-  const res = await a.gw(`/apps/exchange?token=${token}`, host);
-  return { res, token, cookie: res.headers.get("set-cookie")?.split(";")[0] ?? "" };
+  return { r, call, t, job };
 }
 
 test("a kept job restarts after the box restarts, backs off while it keeps crashing, and starts no run", async () => {
@@ -53,13 +46,13 @@ test("an app stops when its time runs out, notes it without a run, and Start giv
   expect(r.store.job(job.id)).toMatchObject({ state: "stopped", stopReason: "expired", keep: true });
   expect(r.store.liveRun(t.id)).toBeNull();
   const apps = await (await call("GET", "/apps")).json();
-  expect(apps).toMatchObject([{ name: "notes", state: "expired", url: "http://notes.localhost" }]);
+  expect(apps).toMatchObject([{ name: "notes", state: "expired", url: "http://p8000.localhost" }]);
   const started = await (await call("POST", `/apps/${job.id}/start`)).json();
   expect(started[0]).toMatchObject({ state: "running", expiresAt: at + 7 * DAY });
   r.close();
 });
 
-test("names and ports are checked: a hostname label, unique, never the box's own port", async () => {
+test("names and ports are checked: a short label, unique, never the box's own port", async () => {
   const { r, t } = await withApp();
   const { job: other } = await r.jobs.start(t, { id: "j_app00002", command: "bun serve.ts", cwd: "." });
   expect(r.jobs.checkApp({ name: "notes", port: 9000 })).toContain("already named notes");
@@ -70,77 +63,125 @@ test("names and ports are checked: a hostname label, unique, never the box's own
   r.close();
 });
 
-test("forward_auth: an unknown host is 401, a valid app cookie gives the upstream, Cortex's cookie alone is refused", async () => {
-  const a = await withApp();
-  expect((await a.gw("/apps/auth", "nothing.localhost")).status).toBe(401);
-  const unknown = await a.gw("/apps/auth", "example.com");
-  expect(unknown.status).toBe(401);
-  expect(await unknown.text()).toContain("add <code>example.com</code> to <code>CORTEX_HOSTS</code>");
-  // Cortex's session cookie on the app host does not count.
-  const login = await a.r.api.request("http://localhost/api/auth/login", {
+test("an app's port and any port a task has open get an address from the one this browser uses, with no sign-in of their own", async () => {
+  const { r, t, job, call } = await withApp();
+  r.box.listening = [
+    { port: 8000, address: "0.0.0.0", pid: 10, owner: { projectId: t.projectId, taskId: t.id, jobId: job.id } },
+    { port: 5173, address: "0.0.0.0", pid: 11, owner: { projectId: t.projectId, taskId: t.id } },
+    { port: 8793, address: "0.0.0.0", pid: 1, owner: null },
+  ];
+  const login = await r.api.request("http://localhost/api/auth/login", {
     method: "POST",
     headers: { host: "localhost", "content-type": "application/json" },
     body: JSON.stringify({ password: "pw" }),
   });
-  const cortex = login.headers.get("set-cookie")!.split(";")[0]!;
-  expect((await a.gw("/apps/auth", "notes.localhost", cortex)).status).toBe(401);
-
-  const { res, cookie } = await signedInCookie(a);
-  expect(res.status).toBe(302);
-  expect(res.headers.get("location")).toBe("/");
-  expect(res.headers.get("referrer-policy")).toBe("no-referrer");
-  expect(res.headers.get("cache-control")).toBe("no-store");
-  expect(res.headers.get("set-cookie")).toMatch(/^cortex_app=[\w-]+; Max-Age=\d+; Path=\/; HttpOnly; SameSite=Lax$/);
-
-  const ok = await a.gw("/apps/auth", "notes.localhost", `${cortex}; ${cookie}; theme=dark`);
-  expect(ok.status).toBe(200);
-  expect(ok.headers.get("x-upstream")).toBe("box:8000");
-  expect(ok.headers.get("x-app-cookie")).toBe("theme=dark");
-  // The cookie belongs to one app's host.
-  expect((await a.gw("/apps/auth", "other.localhost", cookie)).status).toBe(401);
-  expect((await a.gw("/apps/auth", "notes.192-0-2-10.sslip.io", cookie)).status).toBe(401);
-
-  await a.r.jobs.stop(a.job.id, "user");
-  expect((await a.gw("/apps/auth", "notes.localhost", cookie)).status).toBe(503);
-  a.r.close();
+  const cookie = login.headers.get("set-cookie")!.split(";")[0]!;
+  const from = async (host: string) => {
+    const headers = { host, cookie };
+    const activity = await (await r.api.request("http://x/api/activity", { headers })).json();
+    const apps = await (await r.api.request("http://x/api/apps", { headers })).json();
+    return [...activity.listeners.map((l: { url: string }) => l.url), apps[0].url];
+  };
+  // The box daemon's own port is never listed.
+  expect(await from("localhost:8791")).toEqual(["http://p8000.localhost:8791", "http://p5173.localhost:8791", "http://p8000.localhost:8791"]);
+  expect(await from("192.0.2.10:8791")).toEqual(["http://p8000.192-0-2-10.sslip.io:8791", "http://p5173.192-0-2-10.sslip.io:8791", "http://p8000.192-0-2-10.sslip.io:8791"]);
+  expect((await call("GET", "/apps")).status).toBe(200);
+  r.close();
 });
 
-test("a one-time link works once, only on its host, and expires after a minute; an app cookie expires with the session days", async () => {
-  let at = Date.parse("2026-12-05T10:00:00Z");
-  const a = await withApp({ now: () => at });
-  const first = await signedInCookie(a);
-  expect(first.res.status).toBe(302);
-  expect((await a.gw(`/apps/exchange?token=${first.token}`, "notes.localhost")).status).toBe(401);
-
-  const elsewhere = await signedInCookie(a, "other.localhost");
-  expect(elsewhere.res.status).toBe(401);
-
-  const { url } = await (await a.call("POST", `/apps/${a.job.id}/open`)).json();
-  at += 61_000;
-  expect((await a.gw(`/apps/exchange?token=${new URL(url).searchParams.get("token")}`, "notes.localhost")).status).toBe(401);
-
-  expect((await a.gw("/apps/auth", "notes.localhost", first.cookie)).status).toBe(200);
-  at += a.r.settings.get().sessionDays * DAY;
-  expect((await a.gw("/apps/auth", "notes.localhost", first.cookie)).status).toBe(401);
-  a.r.close();
-});
-
-test("the exchange redirects only to a path on the app host", async () => {
-  const a = await withApp();
-  for (const [next, to] of [
-    ["/x?y=1", "/x?y=1"],
-    ["//evil.example", "/"],
-    ["https://evil.example", "/"],
-    ["/\\evil.example", "/"],
-  ] as const) {
-    const { url } = await (await a.call("POST", `/apps/${a.job.id}/open`)).json();
-    const res = await a.gw(`/apps/exchange?token=${new URL(url).searchParams.get("token")}&next=${encodeURIComponent(next)}`, "notes.localhost");
-    expect(res.headers.get("location")).toBe(to);
+test("core answers no port's hostname, and a page served from one may not change anything in Cortex", async () => {
+  const { r, call, job } = await withApp();
+  for (const host of ["p8000.localhost:8791", "p8000.192-0-2-10.sslip.io:8791", "p8000.apps.example.com"]) {
+    expect((await r.api.request("http://x/api/auth", { headers: { host } })).status).toBe(421);
+    expect((await r.api.request("http://x/api/apps", { headers: { host } })).status).toBe(421);
   }
-  a.r.close();
+  const from = (origin: string) => r.api.request(`http://localhost/api/apps/${job.id}/stop`, { method: "POST", headers: { host: "localhost", origin } });
+  expect((await from("http://p8000.localhost")).status).toBe(403);
+  expect((await from("http://p8000.192-0-2-10.sslip.io:8791")).status).toBe(403);
+  expect(r.store.job(job.id)!.state).toBe("running");
+  expect((await call("POST", `/apps/${job.id}/stop`)).status).toBe(200);
+  r.close();
 });
 
-test("deleting an app stops it, signs browsers out and removes its row; the API never answers on an sslip.io name", async () => {
+test("a port's name under another domain is served only under the owner's pattern, so a foreign name pointed at Cortex reads nothing", async () => {
+  const { r } = await withApp();
+  const asked = async (host: string) => (await r.api.request("http://x/api/apps/host", { headers: { host } })).status;
+  expect(await asked("p5173.evil.example")).toBe(404);
+  expect(await asked("p5173.apps.example.com")).toBe(404);
+  r.access.setPattern("https://{app}.apps.example.com");
+  expect(await asked("p5173.apps.example.com")).toBe(204);
+  expect(await asked("p5173.apps.example.com:8443")).toBe(204);
+  for (const host of ["p5173.evil.example", "p5173.apps.example.com.evil.example", "p5173.evilapps.example.com", "notes.apps.example.com", "p5173.x.apps.example.com", "apps.example.com", "localhost"])
+    expect(await asked(host)).toBe(404);
+  // The name still gets nothing else from core.
+  expect((await r.api.request("http://x/api/auth", { headers: { host: "p5173.apps.example.com" } })).status).toBe(421);
+  r.close();
+});
+
+test("the gateway takes Cortex's session cookie off a request to the box and leaves the app's own", async () => {
+  const caddyfile = await Bun.file(join(import.meta.dir, "../../web/Caddyfile")).text();
+  const finds = [...caddyfile.matchAll(/request_header Cookie `([^`]+)` ""/g)].map((m) => new RegExp(m[1]!, "g"));
+  expect(finds).toHaveLength(2);
+  const strip = (cookie: string) => finds.reduce((c, find) => c.replace(find, ""), cookie);
+  expect(strip("cortex_session=abc")).toBe("");
+  expect(strip("__Host-cortex_session=abc")).toBe("");
+  expect(strip("theme=dark; cortex_session=abc; sid=1")).toBe("theme=dark; sid=1");
+  expect(strip("__Host-cortex_session=abc; theme=dark")).toBe("theme=dark");
+  expect(strip("theme=dark; __Host-cortex_session=abc; cortex_session=def")).toBe("theme=dark");
+  expect(strip("cortex_session=abc; __Host-cortex_session=def; theme=dark")).toBe("theme=dark");
+  expect(strip("theme=dark; my_cortex_session_note=1")).toBe("theme=dark; my_cortex_session_note=1");
+  // The same names core sets.
+  const { SESSION_COOKIE, SECURE_SESSION_COOKIE } = await import("../src/http/auth.ts");
+  expect([SESSION_COOKIE, SECURE_SESSION_COOKIE]).toEqual(["cortex_session", "__Host-cortex_session"]);
+  // Without asking core, only a port's name under localhost or the IP DNS domain is proxied: the gateway's two matchers, as it applies them.
+  const local = new RegExp(caddyfile.match(/@local header_regexp port Host (\S+)/)![1]!);
+  const ipLabel = new RegExp(caddyfile.match(/@ipdns \{\s+header_regexp port Host (\S+)/)![1]!);
+  // The domain is compared as text: in the pattern its dots would match any character.
+  expect(caddyfile).toContain('expression `{http.request.host}.endsWith(".{$CORTEX_IP_DNS:sslip.io}")`\n\t}\n\thandle @ipdns');
+  const port = (host: string, ipDns = "sslip.io") => host.match(local)?.[1] ?? (host.replace(/:\d+$/, "").endsWith(`.${ipDns}`) ? host.match(ipLabel)?.[1] : undefined);
+  for (const host of ["p5173.localhost:8791", "p5173.127-0-0-1.sslip.io:8791", "p5173.100-64-1-2.sslip.io:8791", "p5173.2001-db8--1.sslip.io"]) expect(port(host)).toBe("5173");
+  for (const host of [
+    "p5173.evil.example",
+    "p5173.evil.example:8791",
+    "p5173.localhost.evil.example",
+    "p5173.127-0-0-1.sslip.io.evil.example",
+    "p5173.127-0-0-1.sslipxio",
+    "p5173.127-0-0-1.nip.io",
+    "notes.localhost",
+    "notes.127-0-0-1.sslip.io",
+    "p05173.localhost",
+    "p.localhost",
+    "xp5173.localhost",
+    "p5173",
+  ])
+    expect(port(host)).toBeUndefined();
+  expect(port("p5173.127-0-0-1.nip.io:8791", "nip.io")).toBe("5173");
+  expect(port("p5173.127-0-0-1.sslip.io:8791", "nip.io")).toBeUndefined();
+  expect(new RegExp(caddyfile.match(/@daemon header_regexp Host (\S+)/)![1]!).test("p8793.localhost:8791")).toBe(true);
+  expect(caddyfile.indexOf("handle @daemon")).toBeLessThan(caddyfile.indexOf("reverse_proxy box:"));
+});
+
+test("CORTEX_IP_DNS changes the names ports get and the names Cortex is never served under", async () => {
+  const r = rig([], { ipDns: "nip.io", hosts: ["localhost", "cortex.192-0-2-10.nip.io", "cortex.192-0-2-10.sslip.io"] });
+  const call = await signIn(r);
+  const t = r.store.createTask({ model: "fake" });
+  const { job } = await r.jobs.start(t, { id: "j_app00005", command: "bun serve.ts", cwd: "." });
+  r.jobs.keep(job.id, { name: "notes", port: 8000 });
+  r.box.listening = [{ port: 5173, address: "0.0.0.0", pid: 11, owner: { projectId: t.projectId, taskId: t.id } }];
+  const at = { url: "http://192.0.2.10:8791", proto: "http", host: "192.0.2.10", port: "8791", kind: "ip" } as const;
+  expect((await r.apps.list(at))[0]!.url).toBe("http://p8000.192-0-2-10.nip.io:8791");
+  expect(r.apps.urlFor(at, 5173)).toBe("http://p5173.192-0-2-10.nip.io:8791");
+  expect((await r.access.state(at)).portUrl).toBe("http://p<port>.192-0-2-10.nip.io:8791");
+  const status = async (host: string) => (await r.api.request("http://x/api/auth", { headers: { host } })).status;
+  expect(await status("cortex.192-0-2-10.nip.io")).toBe(421);
+  expect(await status("p8000.192-0-2-10.nip.io:8791")).toBe(421);
+  // sslip.io is an ordinary domain now.
+  expect(await status("cortex.192-0-2-10.sslip.io")).toBe(200);
+  expect((await call("GET", "/apps")).status).toBe(200);
+  r.close();
+});
+
+test("deleting an app stops it and removes its row; the API never answers on an sslip.io name", async () => {
   const r = rig([], { hosts: ["localhost", "cortex.192-0-2-10.sslip.io"] });
   const call = await signIn(r);
   const t = r.store.createTask({ model: "fake" });
@@ -182,7 +223,7 @@ test("X-Forwarded-Proto counts only from the trusted proxy", async () => {
   r.close();
 });
 
-test("Open as app marks a running job, refuses a taken name, and 404s an unknown job", async () => {
+test("Keep as app marks a running job, refuses a taken name, and 404s an unknown job", async () => {
   const { r, call, t } = await withApp();
   const { job } = await r.jobs.start(t, { id: "j_app00004", command: "bun serve.ts", cwd: "." });
   const taken = await call("POST", `/jobs/${job.id}/app`, { name: "notes", port: 9000 });

@@ -61,7 +61,8 @@ export type JobSummary = {
   port: number | null;
 };
 
-export type ListenerSummary = { port: number; address: string; pid: number | null; taskId: string | null; jobId: string | null };
+/** `url`: where the port opens from the address this browser uses; null when it is a domain name and no pattern is set. */
+export type ListenerSummary = { port: number; address: string; pid: number | null; taskId: string | null; jobId: string | null; url: string | null };
 
 export type RunSummary = {
   id: string;
@@ -344,7 +345,10 @@ export type StreamFrame =
   | { type: "delta"; delta: Delta | null }
   | { type: "changed"; resource: Resource; id: string };
 
-/** An app: a kept job with a name and a port, reached at its own hostname. */
+/** The default for `CORTEX_IP_DNS`: a DNS service that resolves `<ip-dashed>.<domain>`, and any name under it, to that address. */
+export const IP_DNS = "sslip.io";
+
+/** An app: a kept job with a name and a port, which restarts when it exits. Its port opens like any other a task has open. */
 export type AppState = "running" | "restarting" | "stopped" | "expired";
 
 export type AppSummary = {
@@ -361,7 +365,7 @@ export type AppSummary = {
   restarts: number;
   /** A running app stops at this time. */
   expiresAt: number | null;
-  /** Where the app opens from the address this browser uses; null when no hostname mode fits it. */
+  /** Where its port opens from the address this browser uses; null when it is a domain name and no pattern is set. */
   url: string | null;
   /** Whether something listens on the port, and on which address; null when the box cannot tell. */
   listening: { address: string } | false | null;
@@ -371,11 +375,6 @@ export type MarkApp = { name: string; port: number };
 
 /** How the browser reaches Cortex: `loopback` (this device), `ip` (LAN, tailnet or VPS by address) or `name` (a domain). */
 export type CortexAddress = { url: string; proto: "http" | "https"; host: string; port: string; kind: "loopback" | "ip" | "name" };
-
-export type AppHostMode = "localhost" | "sslip" | "pattern" | "tailscale";
-
-/** `active`: apps open this way from this address. `available`: it works from another address. `unavailable`: it cannot work as set up. */
-export type AppHostStatus = { mode: AppHostMode; example: string | null; status: "active" | "available" | "unavailable"; detail: string };
 
 export type TailscaleMode = "off" | "serve" | "funnel";
 
@@ -398,9 +397,8 @@ export type AccessState = {
   /** Plain HTTP away from this device: no push and no secure context. */
   reduced: boolean;
   pattern: string | null;
-  modes: AppHostStatus[];
-  /** The pattern's apps share a registrable domain with Cortex. */
-  sameSite: boolean;
+  /** Where a port opens from this address, with `<port>` for its number; null when it is a domain name and no pattern is set. */
+  portUrl: string | null;
   tailscale: TailscaleState;
   totp: boolean;
 };

@@ -1,5 +1,5 @@
 // Builds core's modules around a store, the box and the other ports, and the ticks that keep rows and the box in step. Used by main and tests.
-import type { Delta } from "@cortex/shared";
+import { IP_DNS, type Delta } from "@cortex/shared";
 import type { Store, Task } from "./store/index.ts";
 import type { ModelFactory } from "./ports/model.ts";
 import type { ReviewerFactory } from "./ports/reviewer.ts";
@@ -69,10 +69,8 @@ export type WireOptions = {
   version: string;
   /** The GitHub repository for the release check; null turns it off. */
   repo: string | null;
-  /** Where the gateway reaches app ports: `box` in compose, loopback in development. */
-  upstreamHost: string;
-  /** Hosts Cortex is served at, which an app URL pattern may not match. */
-  cortexHosts: string[];
+  /** CORTEX_IP_DNS: the domain ports get names under when Cortex is opened by address. */
+  ipDns?: string;
   fetch?: typeof fetch;
 };
 
@@ -201,15 +199,13 @@ export function wireCore(o: WireOptions) {
   const r = runner;
   const totp = createTotp({ store, vault, now });
   const passkeys = createPasskeys({ store, now });
-  const access = createAccess({ store, tailnet: o.tailnet, cortexHosts: () => o.cortexHosts, now });
+  const access = createAccess({ store, tailnet: o.tailnet, ipDns: o.ipDns ?? IP_DNS, now });
   const apps = createApps({
     store,
     box,
-    upstreamHost: o.upstreamHost,
-    sessionDays: () => settings.get().sessionDays,
+    ipDns: o.ipDns ?? IP_DNS,
     pattern: () => access.pattern(),
     tailnet: () => access.tailnetHosts(),
-    now,
   });
   const backups = createBackups({
     snapshot: store.snapshotTo,
@@ -252,7 +248,6 @@ export function wireCore(o: WireOptions) {
   const wakeTick = guard(() => wakes.tick());
   // Hourly: the nightly backup (once a day by its last time) and the daily release check.
   const daily = guard(async () => {
-    store.sweepAppSessions();
     await backups.nightly().catch((e) => console.error(`core: nightly backup failed: ${e instanceof Error ? e.message : e}`));
     await updates.tick().catch((e) => console.warn(`core: release check failed: ${e instanceof Error ? e.message : e}`));
   });

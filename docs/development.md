@@ -7,7 +7,7 @@ bun install
 bun run dev
 ```
 
-`bun run dev` starts every workspace's dev script in parallel: core on `127.0.0.1:8792`, the box daemon on `127.0.0.1:8793` over `.dev/data/work`, and Vite on `http://localhost:5173`, which proxies `/api` to core and stands in for the gateway's app route. Data lives in `.dev/data`; delete the folder to start over.
+`bun run dev` starts every workspace's dev script in parallel: core on `127.0.0.1:8792`, the box daemon on `127.0.0.1:8793` over `.dev/data/work`, and Vite on `http://localhost:5173`, which proxies `/api` to core and stands in for the gateway's route to ports, on this machine. Data lives in `.dev/data`; delete the folder to start over.
 
 - The first password: `bun core/src/cli.ts password show`.
 - `CORTEX_OLLAMA_URL=http://localhost:11434 bun run dev` adds that Ollama as the first provider, so setup can be skipped.

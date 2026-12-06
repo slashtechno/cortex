@@ -7,7 +7,7 @@
 | `shared/` | library | Event types, the reducer and view, API types, the box protocol. No I/O. |
 | `core/` | `core` container | Store, loop, gate, scheduler, API, the browser. Trusted; holds the vault. |
 | `box/` | `box` container | Daemon for files, commands and jobs over `/work`. Untrusted. |
-| `web/` | `gateway` container (Caddy) | The single-page app, the `/api` proxy, the app route. |
+| `web/` | `gateway` container (Caddy) | The single-page app, the `/api` proxy, and the route from a `p<port>` hostname to that port in the box. |
 
 `shared` imports nothing from the repo; `web` and `box` import only `shared`.
 
@@ -28,7 +28,7 @@ Each folder in `core/src/` has one job; `core/test/boundaries.test.ts` enforces 
 | `tools/` | One file per built-in tool. |
 | `jobs/`, `wakes/`, `notes/` | Background jobs and their notices; the wake tick; memory. |
 | `lifecycle/` | Delete, the reconciler, Trash, retention, backups, storage sizes. |
-| `projects/`, `apps/`, `access/` | Projects; app hostnames and sign-in; access modes and the Tailscale sidecar. |
+| `projects/`, `apps/`, `access/` | Projects; apps and the addresses of ports; the app URL pattern and the Tailscale sidecar. |
 | `vault/`, `auth/`, `settings/`, `models/`, `connections/`, `push/`, `system/` | Secrets; sign-in and two-factor; typed settings; providers; connections (MCP servers, mail accounts, calendar links; one `Connections` port, the adapter chosen by the address: `http(s)`, `imaps` or `webcal`); Web Push; version, updates and About. |
 | `http/` | Routes and the live stream. Routes only translate. |
 | `wire.ts` | Builds the modules around a store and ports; shared by `main.ts` and tests. |
@@ -83,4 +83,4 @@ Each tab keeps one server-sent event stream (`/api/stream`): row changes for lis
 
 ## The gateway
 
-Caddy serves the web app and proxies `/api` to core on Cortex's own hostnames (localhost, IP addresses, tailnet names and `CORTEX_HOSTS`). Every other hostname is an app's: Caddy asks core's `/api/apps/auth` with the request's Host and Cookie, and core answers 200 with the app's upstream in the box and the cookies the app may see, 401, or 503 for a stopped app.
+Caddy serves the web app and proxies `/api` to core on Cortex's own hostnames (localhost, IP addresses, tailnet names and `CORTEX_HOSTS`). A port in the box has the hostname `p<port>` under `localhost`, an sslip.io address or the app URL pattern, and is proxied there with Cortex's session cookie removed; core is asked only whether a name is under the pattern. Any other hostname is a 404.

@@ -11,7 +11,7 @@ export type TailnetStatus = {
   ipv4: string | null;
 };
 
-/** The sidecar's plain TCP port for apps, tailnet only: `http://<app>.<ip-dashed>.sslip.io:8791`. */
+/** The sidecar's plain TCP port for ports in the box, tailnet only: `http://p<port>.<ip-dashed>.<the IP DNS domain>:8791`. */
 export const TAILNET_APP_PORT = 8791;
 
 /** The sidecar would not say whether the certificate exists, such as when its API refuses the call. */

@@ -1,17 +1,12 @@
-// Settings, Access: the address this browser uses, how apps get theirs, the app URL pattern and the Tailscale sidecar.
+// Settings, Access: the address this browser uses, where apps and open ports are reached from it, the app URL pattern and the Tailscale sidecar.
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { cn } from "../../lib/cn.ts";
-import { CircleCheck, Circle, CircleSlash, ExternalLink, TriangleAlert } from "lucide-react";
-import type { AppHostStatus, TailscaleMode, TailscaleState } from "@cortex/shared";
+import { ExternalLink, TriangleAlert } from "lucide-react";
+import type { TailscaleMode, TailscaleState } from "@cortex/shared";
 import { api, ApiError } from "../../lib/api.ts";
 import { Button, Field, Row, Select, TextInput, errorText } from "../../components/Form.tsx";
 import { SectionTitle } from "../../components/Page.tsx";
 import { useToast } from "../../components/Toaster.tsx";
-
-const MODE_LABEL: Record<AppHostStatus["mode"], string> = { localhost: "localhost", sslip: "sslip.io", pattern: "Your domain", tailscale: "Tailscale" };
-const STATUS_ICON = { active: CircleCheck, available: Circle, unavailable: CircleSlash } as const;
-const STATUS_WORD = { active: "In use from here", available: "Available", unavailable: "Not set up" } as const;
 
 const TS_WORD: Record<TailscaleState["status"], string> = {
   missing: "Sidecar not running",
@@ -94,23 +89,10 @@ export function Access() {
       {a.reduced && <Warning>Plain HTTP: no notifications or installing as an app. Use HTTPS for those.</Warning>}
 
       <SectionTitle>app addresses</SectionTitle>
-      <p className="mb-2 text-2 text-ink-3">Each app gets its own hostname, based on how you open Cortex.</p>
-      <ul>
-        {a.modes.map((m) => {
-          const Icon = STATUS_ICON[m.status];
-          return (
-            <li key={m.mode} className="flex flex-wrap items-start gap-x-3 gap-y-1 border-b border-rule py-3">
-              <Icon size={16} strokeWidth={1.75} aria-hidden className={cn("mt-0.5 shrink-0", m.status === "active" ? "text-ok" : "text-ink-3")} />
-              <div className="min-w-0 flex-1 basis-56">
-                <p className="text-3 text-ink">{MODE_LABEL[m.mode]}</p>
-                {m.example && <p className="truncate font-mono text-1 text-ink-2">{m.example}</p>}
-                <p className="text-2 text-ink-3">{m.detail}</p>
-              </div>
-              <span className="font-mono text-1 text-ink-3">{STATUS_WORD[m.status]}</span>
-            </li>
-          );
-        })}
-      </ul>
+      <Row>
+        {a.portUrl ? <p className="truncate font-mono text-2 text-ink">{a.portUrl}</p> : <p className="text-3 text-ink">None from this address</p>}
+        <p className="text-2 text-ink-3">{a.portUrl ? "Apps and open ports have no sign-in of their own." : "Cortex is open at a domain name. Set a pattern below."}</p>
+      </Row>
 
       <SectionTitle>app url pattern</SectionTitle>
       <form
@@ -135,7 +117,7 @@ export function Access() {
             />
           )}
         </Field>
-        {a.sameSite && <Warning>Apps on Cortex's domain could act as you. Use a different domain.</Warning>}
+        {a.pattern && <Warning>Apps here have no sign-in; anyone who can reach this name can open them.</Warning>}
         <div className="flex flex-wrap gap-2">
           <Button variant="primary" type="submit" disabled={busy !== null || (pattern.trim() || null) === a.pattern}>
             {busy === "pattern" ? "Saving" : "Save"}

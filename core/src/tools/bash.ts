@@ -11,13 +11,13 @@ export const bash = defineTool({
   description:
     "Run a bash command in the task's folder and return its output. The network is open. Output past 30 KB keeps only its end; the result names the file that holds all of it. " +
     "A command still running after the time set in Settings, Limits continues as a background job; set background for long work, and use job to read, wait for or stop one. " +
-    "To give the user a web app to open, start its server with name and port, listening on 0.0.0.0: it keeps running and restarts by itself.",
+    "A server listening on 0.0.0.0 can be opened by the user from Activity while it runs; to keep one running as an app, set name and port: it restarts by itself.",
   schema: z.object({
     command: z.string().min(1).describe("The command to run"),
     background: z.boolean().optional().describe("Start it as a background job and return at once"),
     timeout: z.number().positive().max(86_400).optional().describe("Seconds before the command is stopped (default: no limit)"),
     secrets: z.array(z.string().min(1).max(64)).max(20).optional().describe("Names of secrets the user stored, passed as environment variables to this command; never ask for a value"),
-    name: z.string().min(1).max(40).optional().describe("App name, used in its address: lowercase letters, digits and hyphens. Needs port"),
+    name: z.string().min(1).max(40).optional().describe("App name: lowercase letters, digits and hyphens. Needs port"),
     port: z.number().int().min(1).max(65_535).optional().describe("The port the app listens on. Needs name"),
   }),
   gate: (a) => ({ kind: "shell", command: a.command, secrets: a.secrets ?? [] }),
