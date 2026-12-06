@@ -80,6 +80,23 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   return (res.status === 204 || (res.status === 202 && !res.headers.get("content-type")?.includes("json")) ? undefined : await res.json()) as T;
 }
 
+/** Sends a file as the request body, reporting progress; fetch cannot report an upload's progress. */
+function upload(path: string, file: Blob, o: { overwrite?: boolean; onProgress?: (fraction: number) => void } = {}): Promise<{ path: string; size: number; created: boolean }> {
+  return new Promise((resolve, reject) => {
+    const x = new XMLHttpRequest();
+    x.open("PUT", `/api/files/raw?path=${encodeURIComponent(path)}${o.overwrite ? "&overwrite=1" : ""}`);
+    x.responseType = "json";
+    x.upload.onprogress = (e) => e.lengthComputable && o.onProgress?.(e.loaded / e.total);
+    x.onerror = () => reject(new ApiError("Cortex is unreachable. Check the connection and try again."));
+    x.onload = () => {
+      if (x.status === 401) unauthorized.forEach((fn) => void fn());
+      if (x.status >= 200 && x.status < 300) resolve(x.response);
+      else reject(new ApiError((x.response as { error?: string } | null)?.error ?? `Upload failed (${x.status})`, x.status));
+    };
+    x.send(file);
+  });
+}
+
 export const api = {
   auth: () => call<AuthState>("GET", "/auth"),
   login: (password: string, code?: string) => call<void>("POST", "/auth/login", code ? { password, code } : { password }),
@@ -133,6 +150,10 @@ export const api = {
   files: (path: string) => call<FileListing>("GET", `/files?path=${encodeURIComponent(path)}`),
   preview: (path: string) => call<FilePreview>("GET", `/files/preview?path=${encodeURIComponent(path)}`),
   rawUrl: (path: string, download = false) => `/api/files/raw?path=${encodeURIComponent(path)}${download ? "&download=1" : ""}`,
+  makeFolder: (path: string) => call<{ path: string }>("POST", "/files/folder", { path }),
+  moveFile: (from: string, to: string) => call<{ from: string; to: string }>("POST", "/files/move", { from, to }),
+  copyFile: (from: string, to: string) => call<{ from: string; to: string }>("POST", "/files/copy", { from, to }),
+  upload,
   trashFile: (path: string) => call<TrashEntry>("DELETE", `/files?path=${encodeURIComponent(path)}`),
   trash: () => call<{ entries: TrashEntry[]; bytes: number }>("GET", "/trash"),
   restore: (id: string) => call<{ path: string }>("POST", "/trash/restore", { id }),

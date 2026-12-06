@@ -53,7 +53,7 @@ export function StartTask({ autoFocus }: { autoFocus?: boolean }) {
           {lists.error ? (
             <span className="text-fail">{lists.error.message}</span>
           ) : (
-            <span className="w-64 max-w-[60vw]">
+            <span className="w-80 max-w-[70vw]">
               <ModelPicker id="model" value={model} onChange={setChosen} lists={lists.data ?? []} />
             </span>
           )}

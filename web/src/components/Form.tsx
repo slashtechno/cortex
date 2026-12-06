@@ -51,7 +51,8 @@ export function TextInput({ className, invalid, ...p }: ComponentProps<"input"> 
 /** `tags`: short mono words shown right of the label, in the list and on the closed control. */
 export type Option = { value: string; label: ReactNode; detail?: ReactNode; tags?: string[] };
 
-const Tags = ({ tags }: { tags: string[] }) => <span className="shrink-0 font-mono text-1 text-ink-3">{tags.join(" · ")}</span>;
+// Tags give way before the label does.
+const Tags = ({ tags }: { tags: string[] }) => <span className="min-w-0 shrink-[99] truncate font-mono text-1 text-ink-3">{tags.join(" · ")}</span>;
 export type OptionGroup = { label: string; options: Option[] };
 
 /** A select whose options may be grouped (models by provider). `value` "" shows the placeholder. */
@@ -82,7 +83,7 @@ export function Select({
   return (
     <Base.Root items={items} value={value || null} onValueChange={(v) => v !== null && onChange(String(v))} disabled={disabled}>
       <Base.Trigger id={id} aria-label={label} className={cn(control, "inline-flex items-center justify-between gap-2 text-left data-[disabled]:opacity-50", mono && "font-mono text-2", className)}>
-        <Base.Value className="min-w-0 flex-1 truncate data-[placeholder]:text-ink-3" placeholder={placeholder ?? "Choose"} />
+        <Base.Value className="mr-auto min-w-0 truncate data-[placeholder]:text-ink-3" placeholder={placeholder ?? "Choose"} />
         {chosen?.tags?.length ? <Tags tags={chosen.tags} /> : null}
         <Base.Icon className="shrink-0 text-ink-3">
           <ChevronsUpDown size={14} strokeWidth={1.75} aria-hidden />

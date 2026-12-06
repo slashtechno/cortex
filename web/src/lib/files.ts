@@ -57,5 +57,24 @@ export function flatten(projects: ProjectSummary[], tasks: TaskSummary[], expand
   return rows;
 }
 
+const parent = (path: string) => path.split("/").slice(0, -1).join("/");
+const baseName = (path: string) => path.split("/").at(-1) ?? path;
+export { baseName, parent };
+
+/** Where a file may be put: inside shared, a task's folder or another folder of a project. A project stands for its shared folder. */
+export function holder(path: string): string | null {
+  const n = path.split("/").length;
+  return n === 2 ? `${path}/shared` : n >= 3 ? path : null;
+}
+
+/** Whether a row can be renamed, moved or copied: not a project, shared or task folder itself. */
+export const movable = (row: Pick<Row, "kind">) => row.kind === "entry";
+
+/** "report.pdf" becomes "report (2).pdf", for keeping both. */
+export function numbered(name: string, n: number): string {
+  const dot = name.lastIndexOf(".");
+  return dot > 0 ? `${name.slice(0, dot)} (${n})${name.slice(dot)}` : `${name} (${n})`;
+}
+
 export const isImage = (name: string) => /\.(png|jpe?g|gif|webp|avif|bmp|ico)$/i.test(name);
 export const isMarkdown = (name: string) => /\.(md|markdown)$/i.test(name);
