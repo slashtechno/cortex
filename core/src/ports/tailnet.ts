@@ -17,6 +17,6 @@ export interface Tailnet {
   status(): Promise<TailnetStatus>;
   /** Resolves once the HTTPS certificate for `domain` exists, getting it first if needed; CertUnknown when the sidecar cannot tell. */
   cert(domain: string): Promise<void>;
-  /** Writes the serve config for a mode; the sidecar picks up the change. */
-  serve(mode: TailscaleMode): Promise<void>;
+  /** Writes the serve config for a mode, HTTPS on each port (443 by default); Funnel opens 443 only. The sidecar picks up the change. */
+  serve(mode: TailscaleMode, ports?: number[]): Promise<void>;
 }

@@ -51,6 +51,7 @@ type RigOptions<B> = {
   skills?: ReturnType<typeof fakeSkills>;
   ollamaCandidates?: string[];
   tailnet?: ReturnType<typeof fakeTailnet>;
+  appsTailnet?: ReturnType<typeof fakeTailnet>;
   version?: string;
   repo?: string | null;
   fetch?: typeof fetch;
@@ -67,6 +68,7 @@ export function rig<B extends Box = FakeBox>(replies: FakeReply[] | Parameters<t
   const box = (o.box ?? fakeBox(o.exec)) as B;
   const reviewer = o.reviewer ?? fakeReviewer();
   const tailnet = o.tailnet ?? fakeTailnet();
+  const appsTailnet = o.appsTailnet ?? fakeTailnet();
   const web = o.web ?? fakeWeb();
   const browser = (o.browser ?? fakeBrowser()) as FakeBrowser;
   const core = wireCore({
@@ -85,6 +87,7 @@ export function rig<B extends Box = FakeBox>(replies: FakeReply[] | Parameters<t
     bootId: Bun.randomUUIDv7(),
     onDelta: () => {},
     tailnet,
+    appsTailnet,
     dataDir: dir,
     skillsDir: join(dir, "skills"),
     version: o.version ?? "0.6.0",
@@ -113,7 +116,7 @@ export function rig<B extends Box = FakeBox>(replies: FakeReply[] | Parameters<t
     sleep: o.sleep ?? (async () => {}),
   });
   const send = (taskId: string, text: string) => core.tasks.submit(taskId, { text, requestId: crypto.randomUUID() });
-  return { dir, store, model, box, web, browser, reviewer, notifier, tailnet, skillFiles: skills, ...core, api, send, close: () => (store.close(), o.dir ? undefined : cleanup(dir)) };
+  return { dir, store, model, box, web, browser, reviewer, notifier, tailnet, appsTailnet, skillFiles: skills, ...core, api, send, close: () => (store.close(), o.dir ? undefined : cleanup(dir)) };
 }
 
 export const view = (store: Store, taskId: string) => replay(store.events(taskId));

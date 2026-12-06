@@ -324,7 +324,7 @@ export type MarkApp = { name: string; port: number };
 /** How the browser reaches Cortex: `loopback` (this device), `ip` (LAN, tailnet or VPS by address) or `name` (a domain). */
 export type CortexAddress = { url: string; proto: "http" | "https"; host: string; port: string; kind: "loopback" | "ip" | "name" };
 
-export type AppHostMode = "localhost" | "sslip" | "pattern";
+export type AppHostMode = "localhost" | "sslip" | "pattern" | "tailscale";
 
 /** `active`: apps open this way from this address. `available`: it works from another address. `unavailable`: it cannot work as set up. */
 export type AppHostStatus = { mode: AppHostMode; example: string | null; status: "active" | "available" | "unavailable"; detail: string };
@@ -343,6 +343,8 @@ export type TailscaleState = {
   authUrl: string | null;
   error: string | null;
   slowFirstVisit: boolean;
+  /** The apps sidecar, a second name on the tailnet that serves each app on its own port. */
+  apps: { status: TailscaleState["status"]; url: string | null; authUrl: string | null; error: string | null };
 };
 
 export type AccessState = {

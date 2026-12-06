@@ -9,7 +9,7 @@ import { Button, Field, Row, Select, TextInput, errorText } from "../../componen
 import { SectionTitle } from "../../components/Page.tsx";
 import { useToast } from "../../components/Toaster.tsx";
 
-const MODE_LABEL: Record<AppHostStatus["mode"], string> = { localhost: "localhost", sslip: "sslip.io", pattern: "Your domain" };
+const MODE_LABEL: Record<AppHostStatus["mode"], string> = { localhost: "localhost", sslip: "sslip.io", pattern: "Your domain", tailscale: "Tailscale" };
 const STATUS_ICON = { active: CircleCheck, available: Circle, unavailable: CircleSlash } as const;
 const STATUS_WORD = { active: "In use from here", available: "Available", unavailable: "Not set up" } as const;
 
@@ -40,7 +40,10 @@ export function Access() {
   const access = useQuery({
     queryKey: ["access"],
     queryFn: api.access,
-    refetchInterval: (q) => (q.state.data && (TS_SETTLING.has(q.state.data.tailscale.status) || q.state.data.tailscale.slowFirstVisit) ? 5000 : false),
+    refetchInterval: (q) => {
+      const ts = q.state.data?.tailscale;
+      return ts && (TS_SETTLING.has(ts.status) || ts.slowFirstVisit || (ts.mode !== "off" && TS_SETTLING.has(ts.apps.status))) ? 5000 : false;
+    },
   });
   const [pattern, setPattern] = useState("");
   const [patternError, setPatternError] = useState<string | null>(null);
@@ -194,7 +197,19 @@ export function Access() {
           </p>
         )}
       </Row>
-      {ts.mode === "funnel" && <Warning>The sign-in page is on the internet.</Warning>}
+      {ts.mode !== "off" && ts.status !== "missing" && (
+        <Row aside={<span className="font-mono text-1 text-ink-3">tailnet only</span>}>
+          <p className="text-3 text-ink">Apps: {TS_WORD[ts.apps.status]}</p>
+          {ts.apps.url && <p className="truncate font-mono text-1 text-ink-2">{ts.apps.url}:&lt;port&gt;</p>}
+          {ts.apps.authUrl && (
+            <a href={ts.apps.authUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-2 text-ink underline underline-offset-2">
+              Sign in the apps sidecar <ExternalLink size={12} strokeWidth={1.75} aria-hidden />
+            </a>
+          )}
+          {ts.apps.error && <p className="text-2 break-words text-fail">{ts.apps.error}</p>}
+        </Row>
+      )}
+      {ts.mode === "funnel" && <Warning>The sign-in page is on the internet. Apps stay on your tailnet.</Warning>}
       {tsError && (
         <p role="alert" className="mt-2 text-2 text-fail">
           {tsError}

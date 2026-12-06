@@ -88,6 +88,12 @@ const core = wireCore({
     // The gateway's listener for the sidecar, which believes its forwarded headers.
     target: env("CORTEX_TS_TARGET", "http://gateway:8081"),
   }),
+  appsTailnet: tailscale({
+    socket: env("CORTEX_TS_APPS_SOCKET", "/var/run/tailscale-apps/tailscaled.sock"),
+    serveDir: env("CORTEX_TS_APPS_SERVE_DIR", `${dataDir}/tailscale-apps`),
+    // The gateway's listener for the apps sidecar: apps only, picked by the port in the Host.
+    target: env("CORTEX_TS_APPS_TARGET", "http://gateway:8082"),
+  }),
   dataDir,
   skillsDir: skillsPath,
   version: VERSION,

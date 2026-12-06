@@ -81,10 +81,19 @@ const siteOf = (host: string) => (isIP(bare(host)) ? bare(host) : bare(host).spl
 
 export const sameSite = (a: string, b: string) => siteOf(a) === siteOf(b);
 
+/** The Tailscale sidecars' names: Cortex's, and the apps sidecar's while it serves apps. */
+export type TailnetHosts = { cortex: string | null; apps: string | null };
+
+/** An app on the apps sidecar: its own port on one shared name. */
+export const tailnetAppUrl = (appsHost: string, tsPort: number) => `https://${appsHost}:${tsPort}`;
+
 /** Each hostname mode with its status from this address. */
-export function hostModes(cortex: CortexAddress, pattern: string | null): AppHostStatus[] {
+export function hostModes(cortex: CortexAddress, pattern: string | null, tailnet: TailnetHosts = { cortex: null, apps: null }): AppHostStatus[] {
   const port = cortex.port ? `:${cortex.port}` : "";
   const valid = pattern && !patternError(pattern) ? pattern.trim() : null;
+  const onTailnet = !!tailnet.cortex && cortex.host === tailnet.cortex;
+  // Opened through Tailscale, Cortex has a name but its apps need no pattern.
+  const named = cortex.kind === "name" && !onTailnet;
   return [
     {
       mode: "localhost",
@@ -101,14 +110,14 @@ export function hostModes(cortex: CortexAddress, pattern: string | null): AppHos
     {
       mode: "pattern",
       example: valid,
-      status: valid ? (cortex.kind === "name" ? "active" : "available") : cortex.kind === "name" ? "unavailable" : "available",
-      detail: valid
-        ? cortex.kind === "name"
-          ? "Apps open through your proxy or tunnel."
-          : "When Cortex is opened by domain name."
-        : cortex.kind === "name"
-          ? "Set an app URL pattern below to open apps here."
-          : "Not set.",
+      status: valid ? (named ? "active" : "available") : named ? "unavailable" : "available",
+      detail: valid ? (named ? "Apps open through your proxy or tunnel." : "When Cortex is opened by domain name.") : named ? "Set an app URL pattern below to open apps here." : "Not set.",
+    },
+    {
+      mode: "tailscale",
+      example: `https://${tailnet.apps ?? "<apps sidecar>.<tailnet>.ts.net"}:{port}`,
+      status: tailnet.apps ? (onTailnet ? "active" : "available") : "unavailable",
+      detail: tailnet.apps ? (onTailnet ? "Apps open on your tailnet, each on its own port." : "When Cortex is opened through Tailscale.") : "Needs Serve or Funnel and the apps sidecar connected.",
     },
   ];
 }
