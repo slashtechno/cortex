@@ -209,3 +209,34 @@ test("a huge result on a 4096-token window is cut with a note, kept whole in the
   expect(v.items.at(-1)).toMatchObject({ kind: "assistant", text: "done" });
   r.close();
 });
+
+test("a one-line result is saved with its lines wrapped, so read pages through it without spilling again", async () => {
+  const json = JSON.stringify(Array.from({ length: 1600 }, (_, i) => ({ id: i, name: `item ${i}`, tags: ["a", "b"] })));
+  expect(json.length).toBeGreaterThan(72_000);
+  let path = "";
+  const r = rig(
+    (req) => {
+      const results = req.messages.filter((m) => m.role === "tool");
+      if (!results.length) return { text: "", calls: [{ tool: "web_search", args: { query: "all" } }] };
+      path ||= results[0]!.text.match(/\.cortex\/out\/\S+\.txt/)?.[0] ?? "";
+      const reads = results.length - 1;
+      return reads < 2 ? { text: "", calls: [{ tool: "read", args: { path, offset: 1 + reads * 10, limit: 10 } }] } : { text: "done" };
+    },
+    { web: { search: async () => json, fetch: async () => Promise.reject(new Error("no")) } },
+  );
+  const t = r.store.createTask({ model: "fake" });
+  r.send(t.id, "list everything");
+  const v = await settled(r.store, t.id);
+  const outputs = v.items.flatMap((i) => (i.kind === "tool" ? [i.output ?? ""] : []));
+  expect(outputs).toHaveLength(3);
+  expect(outputs[0]).toContain("(long lines wrapped). Read it in parts with read and offset.");
+  const saved = [...r.box.files.entries()].find(([k]) => k.endsWith(path))![1];
+  expect(saved.replaceAll("\n", "")).toBe(json);
+  expect(Math.max(...saved.split("\n").map((l) => l.length))).toBeLessThanOrEqual(2000);
+  for (const o of outputs.slice(1)) expect(o).not.toContain("Output cut");
+  expect(outputs[1]).toContain("[Lines 1-10 of");
+  expect(outputs[2]).toContain("[Lines 11-20 of");
+  expect(outputs[1]!.slice(0, 20)).toBe(json.slice(0, 20));
+  expect(v.items.at(-1)).toMatchObject({ kind: "assistant", text: "done" });
+  r.close();
+});
