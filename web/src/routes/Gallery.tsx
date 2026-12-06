@@ -618,6 +618,15 @@ export function Gallery() {
       <Section title="log">
         <Log view={VIEW} onRetry={async () => void (await sleep(400))} />
       </Section>
+      <Section title="user entry: code, a long word and attached files">
+        <UserEntry
+          text={
+            "What does this do?\n\n```ts\nconst total = items.reduce((sum, i) => sum + i.price, 0);\n```\n\nhttps://example.com/a/very/long/address/that/has/no/spaces/and/must/wrap/inside/the/block/on/a/phone\n\nAttached in the working folder: invoice-2026-11.pdf, notes (2).md"
+          }
+          folder="projects/home/t_g"
+          onRetry={async () => void (await sleep(400))}
+        />
+      </Section>
       <Section title="user entry, retry fails">
         <UserEntry text="Draft a reply to the landlord." onRetry={async () => (await sleep(300), Promise.reject(new Error("That message is no longer in the task.")))} />
       </Section>

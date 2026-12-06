@@ -150,6 +150,14 @@
   }
 }
 
+/* A turn: the user's message and the reply to it. Turns sit further apart than the entries inside one, and a turn's rail ends with its last entry. */
+.turn + .turn {
+  margin-top: 1.75rem;
+}
+.turn > .entry:last-child > div:last-child {
+  padding-bottom: 0.25rem;
+}
+
 /* The one looping animation in the app: the running mark on the rail. */
 @keyframes run-mark {
   from {

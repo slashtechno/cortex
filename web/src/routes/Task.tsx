@@ -8,10 +8,11 @@ import { cn } from "../lib/cn.ts";
 import type { Mode, TaskItem, TaskView, ToolItem } from "@cortex/shared";
 import { api } from "../lib/api.ts";
 import { useLiveView } from "../components/Shell.tsx";
+import { useTaskGone } from "../lib/hooks.ts";
 import { newTaskLink } from "../lib/nav.ts";
 import { Composer } from "../components/Composer.tsx";
 import { uploadAttached, withAttached } from "../lib/attach.ts";
-import { Entry, Measure } from "../components/Entry.tsx";
+import { Entry, Measure, TurnStart } from "../components/Entry.tsx";
 import { Markdown } from "../components/Markdown.tsx";
 import { StatusGlyph, type State } from "../components/Status.tsx";
 import { Block, ToolLine, Disclosure, settledTool } from "../components/ToolLine.tsx";
@@ -125,13 +126,16 @@ function NoticeEntry({ item }: { item: Extract<TaskItem, { kind: "notice" }> }) 
   );
 }
 
-export function LogItem({ item, onRetry, noReply }: { item: Exclude<TaskItem, ToolItem>; onRetry?: (seq: number, text: string) => Promise<void>; noReply?: { retry?: () => Promise<void> } }) {
+type Retry = (seq: number, text: string) => Promise<void>;
+
+export function LogItem({ item, onRetry, noReply, folder }: { item: Exclude<TaskItem, ToolItem>; onRetry?: Retry; noReply?: { retry?: () => Promise<void> }; folder?: string }) {
   switch (item.kind) {
     case "user":
-      return <UserEntry text={item.text} onRetry={onRetry && ((text) => onRetry(item.seq, text))} />;
+      return <UserEntry text={item.text} onRetry={onRetry && ((text) => onRetry(item.seq, text))} {...(folder ? { folder } : {})} />;
     case "assistant":
       return (
-        <Entry state="done">
+        // A step that only reasoned sits close to the calls it led to.
+        <Entry state="done" {...(!item.text.trim() && !noReply ? { className: "[&>div:last-child]:pb-1" } : {})}>
           {item.thinking?.trim() && <Reasoning text={item.thinking} />}
           {item.text.trim() && <Markdown text={item.text} />}
           {noReply && <NoReply {...(noReply.retry ? { onRetry: noReply.retry } : {})} />}
@@ -155,9 +159,11 @@ export function LogItem({ item, onRetry, noReply }: { item: Exclude<TaskItem, To
   }
 }
 
+type Row = { key: string; node: ReactNode; user?: boolean };
+
 /** Consecutive finished calls fold into one line, except the group a live run is still adding to. */
-function render(view: TaskView, onRetry?: (seq: number, text: string) => Promise<void>): ReactNode[] {
-  const out: ReactNode[] = [];
+function rows(view: TaskView, onRetry?: Retry, folder?: string): Row[] {
+  const out: Row[] = [];
   const items = view.items;
   for (let i = 0; i < items.length; ) {
     const item = items[i]!;
@@ -166,7 +172,11 @@ function render(view: TaskView, onRetry?: (seq: number, text: string) => Promise
       const lastUser = items.findLast((x) => x.kind === "user");
       const noReply = item.kind === "assistant" && i === items.length - 1 && !view.run && !item.text.trim() && !!item.thinking?.trim();
       const retry = onRetry && lastUser?.kind === "user" ? () => onRetry(lastUser.seq, lastUser.text) : undefined;
-      out.push(<LogItem key={`${item.kind}:${item.seq}`} item={item} onRetry={onRetry} {...(noReply ? { noReply: retry ? { retry } : {} } : {})} />);
+      out.push({
+        key: `${item.kind}:${item.seq}`,
+        user: item.kind === "user",
+        node: <LogItem item={item} onRetry={onRetry} {...(folder ? { folder } : {})} {...(noReply ? { noReply: retry ? { retry } : {} } : {})} />,
+      });
       i++;
       continue;
     }
@@ -174,24 +184,36 @@ function render(view: TaskView, onRetry?: (seq: number, text: string) => Promise
     while (j < items.length && items[j]!.kind === "tool") j++;
     const group = items.slice(i, j) as ToolItem[];
     const trailing = j === items.length && !!view.run;
-    if (group.length >= 2 && !trailing && group.every(settledTool)) out.push(<Steps key={`steps:${group[0]!.callId}`} items={group} />);
+    if (group.length >= 2 && !trailing && group.every(settledTool)) out.push({ key: `steps:${group[0]!.callId}`, node: <Steps items={group} /> });
     else
       for (const t of group) {
         const live = view.live?.tool?.callId === t.callId ? view.live.tool.output : undefined;
-        out.push(t.state === "staged" ? <StagedItem key={t.callId} item={t} /> : t.actionId ? <ApprovalItem key={t.callId} item={t} live={live} /> : <ToolLine key={t.callId} item={t} live={live} />);
+        out.push({ key: t.callId, node: t.state === "staged" ? <StagedItem item={t} /> : t.actionId ? <ApprovalItem item={t} live={live} /> : <ToolLine item={t} live={live} /> });
       }
     i = j;
   }
   return out;
 }
 
-export function Log({ view, onRetry }: { view: TaskView; onRetry?: (seq: number, text: string) => Promise<void> }) {
+/** A turn is the user's message and everything up to the next one; a log that opens without a message starts with a turn of its own. */
+function turns(list: Row[]): Row[][] {
+  const out: Row[][] = [];
+  for (const row of list) {
+    if (row.user || !out.length) out.push([]);
+    out.at(-1)!.push(row);
+  }
+  return out;
+}
+
+/** `folder`: the task's folder, where the files attached to its messages are. */
+export function Log({ view, onRetry, folder }: { view: TaskView; onRetry?: Retry; folder?: string }) {
   const toolRunning = view.items.some((i) => i.kind === "tool" && (i.state === "running" || i.state === "queued"));
-  return (
-    <>
-      {render(view, onRetry)}
-      {view.run && view.status === "running" && !toolRunning && (
-        <Entry label={<span className="text-ink-2">run</span>} state="running">
+  const list = rows(view, onRetry, folder);
+  if (view.run && view.status === "running" && !toolRunning)
+    list.push({
+      key: "live",
+      node: (
+        <Entry state="running">
           {view.live?.text ? (
             <Markdown text={view.live.text} streaming />
           ) : (
@@ -200,9 +222,20 @@ export function Log({ view, onRetry }: { view: TaskView; onRetry?: (seq: number,
             </p>
           )}
         </Entry>
-      )}
-    </>
-  );
+      ),
+    });
+  return turns(list).map((turn) => {
+    const reply = turn.findIndex((r) => !r.user);
+    return (
+      <section key={turn[0]!.key} className="turn">
+        {turn.map((r, i) => (
+          <TurnStart key={r.key} value={i === reply}>
+            {r.node}
+          </TurnStart>
+        ))}
+      </section>
+    );
+  });
 }
 
 const headerState = (v: TaskView): State | null => (v.status === "waiting" ? "waiting" : v.status === "running" ? "running" : v.status === "error" ? "failed" : null);
@@ -230,9 +263,15 @@ export function TaskGone() {
   );
 }
 
+/** Keyed by task, so a draft, an open edit or the scroll position never carries into the next task. */
 export function Task() {
   const { taskId = "" } = useParams();
+  return <TaskPage key={taskId} taskId={taskId} />;
+}
+
+function TaskPage({ taskId }: { taskId: string }) {
   const { view } = useLiveView();
+  const gone = useTaskGone(taskId);
   const navigate = useNavigate();
   const qc = useQueryClient();
   const tasks = useQuery({ queryKey: ["tasks"], queryFn: api.tasks });
@@ -246,7 +285,8 @@ export function Task() {
   async function remove({ deleteNotes }: { deleteNotes: boolean }) {
     await api.deleteTask(taskId, deleteNotes);
     await qc.invalidateQueries({ queryKey: ["tasks"] });
-    navigate("/");
+    // Replaces the entry, so Back does not return to the deleted task.
+    navigate("/", { replace: true });
   }
 
   async function rename(title: string) {
@@ -268,7 +308,7 @@ export function Task() {
     await qc.invalidateQueries({ queryKey: ["tasks"] });
   }
 
-  if (tasks.data && !task) return <TaskGone />;
+  if (gone) return <TaskGone />;
 
   return (
     <div className="relative flex h-dvh flex-col">
@@ -304,7 +344,11 @@ export function Task() {
       </header>
       <div ref={scrollRef} className="relative min-h-0 flex-1 overflow-y-auto">
         <div ref={contentRef} data-static={still ? "" : undefined} className="mx-auto w-full max-w-[calc(var(--margin)+var(--measure)+2*var(--gutter))] px-[var(--gutter)] pt-6 pb-4">
-          {view ? <Log view={view} onRetry={(seq, text) => api.retry(taskId, seq, text, crypto.randomUUID())} /> : <p className="py-10 text-center text-2 text-ink-3">Loading</p>}
+          {view ? (
+            <Log view={view} onRetry={(seq, text) => api.retry(taskId, seq, text, crypto.randomUUID())} {...(folder ? { folder } : {})} />
+          ) : (
+            <p className="py-10 text-center text-2 text-ink-3">Loading</p>
+          )}
         </div>
       </div>
       {!isAtBottom && (

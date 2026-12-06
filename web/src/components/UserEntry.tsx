@@ -1,9 +1,16 @@
-// The user's message, marked `you` in the margin. Edit opens it in place; Retry replaces it and everything after.
+// The user's message: a filled block marked `you` in the margin, its attached files as chips. Edit opens it in place; Retry replaces it and everything after.
 import { useRef, useState } from "react";
-import { Pencil } from "lucide-react";
+import { Link } from "react-router";
+import { Paperclip, Pencil } from "lucide-react";
+import { splitAttached, withAttached } from "../lib/attach.ts";
 import { Entry } from "./Entry.tsx";
 
-export function UserEntry({ text, onRetry }: { text: string; onRetry?: (text: string) => Promise<void> }) {
+const chip = "inline-flex h-7 max-w-full items-center gap-1.5 rounded-1 border border-rule-strong px-2 font-mono text-1 text-ink-2";
+
+/** `attachments`: the files the message's event names; an older message names them in its text. `folder`: the task's folder, which makes each a link into Files. */
+export function UserEntry({ text: message, attachments, folder, onRetry }: { text: string; attachments?: string[]; folder?: string; onRetry?: (text: string) => Promise<void> }) {
+  const { text, names: inText } = splitAttached(message);
+  const names = attachments?.length ? attachments : inText;
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(text);
   const [busy, setBusy] = useState(false);
@@ -16,7 +23,7 @@ export function UserEntry({ text, onRetry }: { text: string; onRetry?: (text: st
     setBusy(true);
     setError(null);
     try {
-      await onRetry(value);
+      await onRetry(withAttached(value, inText));
       setEditing(false);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -27,7 +34,7 @@ export function UserEntry({ text, onRetry }: { text: string; onRetry?: (text: st
 
   if (editing)
     return (
-      <Entry label="you">
+      <Entry label="you" rail={false} className="[&>div:last-child]:pb-3">
         <div className="rounded-2 border border-ink bg-raised">
           <textarea
             ref={ref}
@@ -66,9 +73,28 @@ export function UserEntry({ text, onRetry }: { text: string; onRetry?: (text: st
     );
 
   return (
-    <Entry label="you" className="group">
-      <div className="flex items-start gap-2">
-        <p className="min-w-0 flex-1 text-4 font-medium whitespace-pre-wrap break-words md:text-3">{text}</p>
+    <Entry label="you" rail={false} className="group [&>div:last-child]:pb-3">
+      <div className="flex items-start gap-1">
+        <div className="min-w-0 rounded-2 bg-ink-wash px-4 py-2.5">
+          {text && <p className="text-4 [overflow-wrap:anywhere] whitespace-pre-wrap md:text-3">{text}</p>}
+          {names.length > 0 && (
+            <ul aria-label="Attached files" className="flex flex-wrap gap-1.5 not-first:mt-2">
+              {names.map((name, i) => (
+                <li key={`${name}:${i}`} className="max-w-full">
+                  {folder ? (
+                    <Link to={`/files?file=${encodeURIComponent(`${folder}/${name}`)}`} className={`${chip} press`}>
+                      <Paperclip size={12} strokeWidth={1.75} aria-hidden className="shrink-0" /> <span className="truncate">{name}</span>
+                    </Link>
+                  ) : (
+                    <span className={chip}>
+                      <Paperclip size={12} strokeWidth={1.75} aria-hidden className="shrink-0" /> <span className="truncate">{name}</span>
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
         {onRetry && (
           <button
             type="button"
@@ -77,7 +103,7 @@ export function UserEntry({ text, onRetry }: { text: string; onRetry?: (text: st
               setDraft(text);
               setEditing(true);
             }}
-            className="press -mt-1 inline-flex size-8 shrink-0 items-center justify-center rounded-1 text-ink-3 transition-opacity duration-[var(--dur-instant)] focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:hover)]:opacity-0"
+            className="press mt-1 inline-flex size-8 shrink-0 items-center justify-center rounded-1 text-ink-3 transition-opacity duration-[var(--dur-instant)] focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:hover)]:opacity-0"
           >
             <Pencil size={14} strokeWidth={1.75} aria-hidden />
           </button>

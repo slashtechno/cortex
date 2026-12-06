@@ -1,18 +1,25 @@
 // One line of the log: a mono label in the margin, content in the column, state on the rail.
-import type { ReactNode } from "react";
+import { createContext, useContext, type ReactNode } from "react";
 import { cn } from "../lib/cn.ts";
 import { railClass, type State } from "./Status.tsx";
 
-export function Entry({ label, state = "idle", children, className }: { label?: ReactNode; state?: State; children: ReactNode; className?: string }) {
+/** True around the first entry of a turn's reply, which carries the turn's label. */
+export const TurnStart = createContext(false);
+const TURN_LABEL = "cortex";
+
+/** `rail: false` drops the rail and its indent, for the user's own message. */
+export function Entry({ label, state = "idle", rail = true, children, className }: { label?: ReactNode; state?: State; rail?: boolean; children: ReactNode; className?: string }) {
+  const starts = useContext(TurnStart) && label === undefined;
   return (
     <div className={cn("entry grid grid-cols-[var(--margin)_minmax(0,1fr)] md:grid-cols-[var(--margin)_minmax(0,var(--measure))]", className)}>
-      <div className="pt-[3px] pr-3 text-right font-mono text-1 text-ink-3 max-md:invisible">{label}</div>
-      <div className={cn("relative pl-4 pb-5", railClass(state))}>
+      <div className="pt-[3px] pr-3 text-right font-mono text-1 text-ink-3 max-md:invisible">{starts ? TURN_LABEL : label}</div>
+      <div className={cn("relative pb-5", rail && "pl-4", rail && railClass(state))}>
         {state === "running" && (
           <span aria-hidden className="pointer-events-none absolute inset-y-0 -left-[2px] w-[2px] overflow-hidden">
             <span className="run-mark block h-1/4 w-full bg-signal" />
           </span>
         )}
+        {starts && <p className="pb-1 font-mono text-1 text-ink-3 md:hidden">{TURN_LABEL}</p>}
         {children}
       </div>
     </div>
