@@ -23,7 +23,7 @@ Settings, Storage, Back up now writes one file; a nightly backup is made once a 
 - `skills.tar` and `workspace.tar.gz`;
 - `manifest.json` with the version and time.
 
-A backup holds the vault key next to the sealed secrets, so anyone with the file can read every secret. Store it like a password.
+Without `CORTEX_VAULT_PASSWORD`, a backup holds the vault key next to the sealed secrets, so anyone with the file can read every secret. With it set, the key stays out of backups and a restore needs that password. Store backups privately either way.
 
 To copy backups off the machine:
 
