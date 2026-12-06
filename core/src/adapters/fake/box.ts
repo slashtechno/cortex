@@ -1,5 +1,6 @@
 // An in-memory box for tests: files in a map, commands answered by a handler that tests script, and jobs tests end by hand.
 import { posix } from "node:path";
+import { pageLines } from "@cortex/shared";
 import type { BoxJob, BoxTrashEntry, ExecRequest, ExecResult, FsRequest, FsResponse, JobStart, Listener, Owner, Proc } from "@cortex/shared";
 import { BoxError, type Box } from "../../ports/box.ts";
 
@@ -76,6 +77,14 @@ export function fakeBox(handler: FakeExec = (r) => ({ output: `ran: ${r.command}
         const text = need(p);
         const max = r.maxBytes ?? 1 << 20;
         return { path: p, text: text.slice(0, max), size: text.length, truncated: text.length > max, binary: false };
+      }
+      case "lines": {
+        const p = at(r.cwd, r.path);
+        reads.push(p);
+        const blob = blobs.get(p);
+        if (blob) return { path: p, size: blob.length, binary: true, lines: [], total: 0, wrapped: false };
+        const bytes = new TextEncoder().encode(need(p));
+        return { path: p, size: bytes.length, binary: false, ...(await pageLines(new Blob([bytes]).stream(), r)) };
       }
       case "write": {
         const p = at(r.cwd, r.path);

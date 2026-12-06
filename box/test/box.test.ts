@@ -1,5 +1,5 @@
 import { afterAll, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readdirSync, realpathSync, rmSync, symlinkSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ExecResult } from "@cortex/shared";
@@ -41,6 +41,38 @@ test("health answers without a token; everything else needs it", async () => {
   const early = createBoxApp({ root, token: () => null, version: "test" });
   expect((await early.request("/health")).status).toBe(200);
   expect((await early.request("/listeners", { headers: auth })).status).toBe(503);
+});
+
+test("lines pages a file of any size from the disk: a late offset in 5 MB, one huge line, a binary file and a folder", async () => {
+  const cwd = "projects/home/t_lines";
+  mkdirSync(join(root, cwd), { recursive: true });
+  const lines = (body: object) => fs({ op: "lines", cwd, offset: 1, limit: 2000, maxBytes: 50_000, wrapBytes: 2000, ...body }).then((r) => r.json());
+  const count = 200_000;
+  writeFileSync(join(root, cwd, "big.log"), Array.from({ length: count }, (_, i) => `entry ${String(i + 1).padStart(7, "0")} zażółć 日本 🐢\n`).join(""));
+  const late = await lines({ path: "big.log", offset: 199_999 });
+  expect(late).toMatchObject({ path: `${cwd}/big.log`, binary: false, total: count, wrapped: false, lines: ["entry 0199999 zażółć 日本 🐢", "entry 0200000 zażółć 日本 🐢"] });
+  expect(late.size).toBeGreaterThan(5 * 1024 * 1024);
+  const middle = await lines({ path: "big.log", offset: 100_000 });
+  expect(middle.lines[0]).toBe("entry 0100000 zażółć 日本 🐢");
+  expect(middle.lines.join("\n").length).toBeLessThanOrEqual(50_000);
+
+  const one = "日本語🐢".repeat(150_000);
+  writeFileSync(join(root, cwd, "one.txt"), one);
+  const first = await lines({ path: "one.txt" });
+  expect(first).toMatchObject({ wrapped: true, binary: false });
+  expect(first.total).toBeGreaterThan(900);
+  let got = "";
+  for (let offset = 1; offset <= first.total; ) {
+    const page = await lines({ path: "one.txt", offset });
+    got += page.lines.join("");
+    offset += page.lines.length;
+  }
+  expect(got).toBe(one);
+
+  writeFileSync(join(root, cwd, "blob.bin"), new Uint8Array([1, 0, 2]));
+  expect(await lines({ path: "blob.bin" })).toMatchObject({ binary: true, lines: [], size: 3 });
+  expect((await fs({ op: "lines", cwd, path: ".", offset: 1, limit: 1, maxBytes: 100, wrapBytes: 100 })).status).toBe(409);
+  expect((await fs({ op: "lines", cwd, path: "none", offset: 1, limit: 1, maxBytes: 100, wrapBytes: 100 })).status).toBe(404);
 });
 
 test("files: write, read, list, stat, move and remove inside a task folder", async () => {

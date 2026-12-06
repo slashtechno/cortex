@@ -1,4 +1,5 @@
 // The box protocol: what core sends the box daemon over HTTP and what comes back. Paths are relative to the box root.
+import type { LinePage, LinePageOptions } from "./lines.ts";
 
 /** The rows that own a process; the box tags the process with them so the reconciler can find it. */
 export type Owner = { projectId: string; taskId: string; jobId?: string };
@@ -55,6 +56,8 @@ export type FsRequest =
   | { op: "list"; cwd: string; path: string }
   | { op: "stat"; cwd: string; path: string }
   | { op: "read"; cwd: string; path: string; maxBytes?: number }
+  /** One page of a text file's lines, from line `offset`; the file is streamed, whatever its size. */
+  | ({ op: "lines"; cwd: string; path: string } & LinePageOptions)
   | { op: "write"; cwd: string; path: string; content: string }
   | { op: "move"; cwd: string; from: string; to: string }
   /** Copies a file or a folder with everything in it; refused when `to` exists. */
@@ -74,6 +77,7 @@ export type FsResponse = {
   list: { path: string; entries: FileEntry[] };
   stat: FileEntry & { path: string };
   read: { path: string; text: string; size: number; truncated: boolean; binary: boolean };
+  lines: LinePage & { path: string; size: number; binary: boolean };
   write: { path: string; size: number; created: boolean };
   move: { from: string; to: string };
   copy: { from: string; to: string };

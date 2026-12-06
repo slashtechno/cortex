@@ -97,7 +97,7 @@ test("read wraps a file whose one line is longer than a page, says so, and pages
   expect(json.length).toBeGreaterThan(250_000);
   box.files.set(`${cwd}/data.json`, `${json}\n`);
   const first = (await run("read", { path: "data.json" })).output;
-  expect(first).toContain("Lines over 2000 characters are shown wrapped. Continue with offset 30.]");
+  expect(first).toContain("Lines too long for a page are shown wrapped. Continue with offset 30.]");
   expect((await pages(run, "data.json")).join("\n").replaceAll("\n", "")).toBe(json);
   // A long line that fits a page is left as it is.
   box.files.set(`${cwd}/prose.md`, `${"word ".repeat(1000)}\nend\n`);
@@ -105,15 +105,27 @@ test("read wraps a file whose one line is longer than a page, says so, and pages
   r.close();
 });
 
-test("read past the first megabyte of a larger file says where it stops and how to go on", async () => {
+test("read pages a 5 MB file by lines from any offset", async () => {
   const { run, box, cwd, r } = setup();
-  box.files.set(`${cwd}/big.log`, "line of twenty chars\n".repeat(60_000));
-  const got = await pages(run, "big.log");
-  expect(got.join("\n").length).toBe(1024 * 1024);
-  const lines = got.join("\n").split("\n").length;
-  const said = "read reaches the first 1048576 bytes of a file, and this one is 1260000. Use bash for the rest, such as tail -c +1048577 <file> | head -c 50000.";
-  expect((await run("read", { path: "big.log", offset: lines })).output).toEndWith(`of more than ${lines}. ${said}]`);
-  expect(await run("read", { path: "big.log", offset: lines + 1 })).toEqual({ ok: false, output: said });
+  const count = 250_000;
+  box.files.set(`${cwd}/big.log`, Array.from({ length: count }, (_, i) => `line ${String(i + 1).padStart(7, "0")} of text\n`).join(""));
+  expect((await run("read", { path: "big.log", offset: 249_999, limit: 1 })).output).toBe(`line 0249999 of text\n[Lines 249999-249999 of ${count}. Continue with offset 250000.]`);
+  const last = (await run("read", { path: "big.log", offset: 248_500 })).output;
+  expect(last).toStartWith("line 0248500 of text\n");
+  expect(last).toEndWith(`line 0250000 of text\n[Lines 248500-${count} of ${count}.]`);
+  expect(await run("read", { path: "big.log", offset: count + 1 })).toEqual({ ok: false, output: `big.log has ${count} lines.` });
+  r.close();
+});
+
+test("read pages through a file that is one line of several megabytes, keeping each character whole", async () => {
+  const { run, box, cwd, r } = setup();
+  const line = "żółw 🐢 ".repeat(300_000);
+  expect(Buffer.byteLength(line)).toBeGreaterThan(3 * 1024 * 1024);
+  box.files.set(`${cwd}/one.txt`, line);
+  const got = await pages(run, "one.txt");
+  expect(got.length).toBeGreaterThan(50);
+  expect(got.join("\n").replaceAll("\n", "")).toBe(line);
+  expect(got.join("")).not.toContain("\uFFFD");
   r.close();
 });
 

@@ -2,13 +2,15 @@
 import { cp, lstat, mkdir, readdir, rename, rm } from "node:fs/promises";
 import type { Stats } from "node:fs";
 import { basename, dirname, join, relative, sep } from "node:path";
-import type { FileEntry, FsRequest, FsResponse } from "@cortex/shared";
+import { pageLines, type FileEntry, type FsRequest, type FsResponse } from "@cortex/shared";
 import { BoxError } from "./errors.ts";
 import { resolveIn, shown } from "./paths.ts";
 import { usage } from "./scan.ts";
 import * as trash from "./trash.ts";
 
 const READ_DEFAULT = 1024 * 1024;
+// A NUL byte this early marks a file as binary.
+const BINARY_SNIFF = 8192;
 
 const typeOf = (s: Stats): FileEntry["type"] => (s.isSymbolicLink() ? "link" : s.isDirectory() ? "dir" : s.isFile() ? "file" : "other");
 const entry = (name: string, s: Stats): FileEntry => ({ name, type: typeOf(s), size: s.size, mtime: Math.round(s.mtimeMs) });
@@ -64,8 +66,17 @@ export async function runFs(root: string, r: FsRequest): Promise<FsResponse[FsRe
       if (s.isDirectory()) throw new BoxError("is_directory", `${r.path} is a folder`);
       const max = r.maxBytes ?? READ_DEFAULT;
       const bytes = await Bun.file(p).slice(0, max).bytes();
-      const binary = bytes.subarray(0, 8192).includes(0);
+      const binary = bytes.subarray(0, BINARY_SNIFF).includes(0);
       return { path: shown(root, p), text: binary ? "" : new TextDecoder().decode(bytes), size: s.size, truncated: s.size > max, binary };
+    }
+    case "lines": {
+      const p = resolveIn(root, r.cwd, r.path);
+      const s = await lstat(p);
+      if (s.isDirectory()) throw new BoxError("is_directory", `${r.path} is a folder`);
+      const file = Bun.file(p);
+      const binary = (await file.slice(0, BINARY_SNIFF).bytes()).includes(0);
+      const page = binary ? { lines: [], total: 0, wrapped: false } : await pageLines(file.stream(), r);
+      return { path: shown(root, p), size: s.size, binary, ...page };
     }
     case "write": {
       const p = writable(root, resolveIn(root, r.cwd, r.path));
