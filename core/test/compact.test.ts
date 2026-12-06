@@ -1,6 +1,6 @@
 // Compaction: everything before the latest turn becomes one summary; the latest turn is sent as it was.
 import { expect, test } from "bun:test";
-import { rig, settled } from "./helpers.ts";
+import { rig, settled, view } from "./helpers.ts";
 
 test("compact summarizes earlier turns into a context.set and keeps the latest turn", async () => {
   const r = rig([{ text: "a1" }, { text: "a2" }, { text: "- asked one, answered a1" }, { text: "a3" }]);
@@ -42,5 +42,201 @@ test("compact says so when there is nothing to summarize, and refuses while a ru
   r.send(t.id, "two");
   await Bun.sleep(10);
   expect(await r.runner.compact(t.id).catch((e) => e.message)).toContain("running");
+  r.close();
+});
+
+const autoSets = (r: ReturnType<typeof rig>, taskId: string) => r.store.events(taskId).filter((e) => e.type === "context.set" && e.data.auto);
+// Past 80% of the rig's 32768-token window.
+const FULL = { input: 27_000 };
+
+test("the view holds the latest request's input against the model's window, unknown again after a compaction", async () => {
+  const r = rig([{ text: "a1", usage: { input: 1200, cached: 300 } }, { text: "a2" }, { text: "- one" }]);
+  const t = r.store.createTask({ model: "fake" });
+  r.send(t.id, "one");
+  let v = await settled(r.store, t.id);
+  expect(v.window).toMatchObject({ used: 1500, size: 32768 });
+  expect(v.window!.system).toBeGreaterThan(0);
+  expect(v.window!.tools).toBeGreaterThan(0);
+  r.send(t.id, "two");
+  v = await settled(r.store, t.id);
+  expect(v.window?.used).toBe(10);
+  await r.runner.compact(t.id);
+  expect(view(r.store, t.id).window).toMatchObject({ used: null, size: 32768 });
+  r.close();
+});
+
+test("a step that would pass the threshold compacts first, once, and the log shows it", async () => {
+  const r = rig([{ text: "a1", usage: FULL }, { text: "- asked one" }, { text: "a2" }, { text: "a3" }]);
+  const t = r.store.createTask({ model: "fake" });
+  r.send(t.id, "one");
+  await settled(r.store, t.id);
+  r.send(t.id, "two");
+  let v = await settled(r.store, t.id);
+  expect(autoSets(r, t.id)).toHaveLength(1);
+  expect(r.model.requests[1]!.tools).toEqual([]);
+  expect(r.model.requests[2]!.messages.map((m) => m.text).slice(1)).toEqual(["Summary of the earlier conversation:\n- asked one", "two"]);
+  expect(v.items.map((i) => i.kind)).toEqual(["user", "assistant", "user", "compact", "assistant"]);
+  expect(v.items.find((i) => i.kind === "compact")).toMatchObject({ auto: true });
+  r.send(t.id, "three");
+  v = await settled(r.store, t.id);
+  expect(autoSets(r, t.id)).toHaveLength(1);
+  expect(r.model.requests).toHaveLength(4);
+  expect(v.status).toBe("idle");
+  r.close();
+});
+
+test("a long turn is compacted inside itself, keeping the user's request word for word", async () => {
+  const r = rig([{ text: "", calls: [{ tool: "nope", args: {} }] }, { text: "", calls: [{ tool: "nope", args: {} }], usage: FULL }, { text: "- tried nope twice" }, { text: "done" }]);
+  const t = r.store.createTask({ model: "fake" });
+  r.send(t.id, "do the long thing");
+  const v = await settled(r.store, t.id);
+  expect(v.status).toBe("idle");
+  const [set] = autoSets(r, t.id);
+  expect(set?.type === "context.set" && set.data.summary).toBe("- tried nope twice\n\nThe user's latest message:\n\ndo the long thing");
+  const sent = r.model.requests[3]!.messages;
+  // The cut falls at the first step: everything from it fits in what a compaction keeps.
+  expect(sent.map((m) => m.role)).toEqual(["system", "user", "assistant", "tool", "assistant", "tool"]);
+  expect(r.model.requests[2]!.messages.map((m) => m.text).slice(1)).toEqual(["do the long thing", expect.stringContaining("Summarize")]);
+  r.close();
+});
+
+test("a context-length refusal compacts and retries once, then fails plainly", async () => {
+  const refused = { text: "", error: "Ollama 400: the input length exceeds the context length" };
+  const r = rig([{ text: "a1" }, refused, { text: "- asked one" }, { text: "a2" }, refused, { text: "- asked two" }, refused]);
+  const t = r.store.createTask({ model: "fake" });
+  r.send(t.id, "one");
+  await settled(r.store, t.id);
+  r.send(t.id, "two");
+  let v = await settled(r.store, t.id);
+  expect(v.status).toBe("idle");
+  expect(v.items.at(-1)).toMatchObject({ kind: "assistant", text: "a2" });
+  expect(autoSets(r, t.id)).toHaveLength(1);
+
+  r.send(t.id, "three");
+  v = await settled(r.store, t.id);
+  expect(v.status).toBe("error");
+  expect(v.items.at(-1)).toMatchObject({ kind: "error", text: expect.stringContaining("too long for this model's window") });
+  expect(autoSets(r, t.id)).toHaveLength(2);
+  expect(r.model.requests).toHaveLength(7);
+  r.close();
+});
+
+test("a failed compaction fails the run with the reason", async () => {
+  const r = rig([{ text: "a1", usage: FULL }, { text: "" }]);
+  const t = r.store.createTask({ model: "fake" });
+  r.send(t.id, "one");
+  await settled(r.store, t.id);
+  r.send(t.id, "two");
+  const v = await settled(r.store, t.id);
+  expect(v.items.at(-1)).toMatchObject({ kind: "error", text: expect.stringContaining("Compacting the context failed") });
+  expect(r.model.requests).toHaveLength(2);
+  r.close();
+});
+
+test("a takeover after a crash mid-compaction compacts once and keeps the latest turn", async () => {
+  const first = rig([
+    { text: "a1", usage: FULL },
+    { text: "lost", gate: new Promise(() => {}) },
+  ]);
+  const t = first.store.createTask({ model: "fake" });
+  first.send(t.id, "one");
+  await settled(first.store, t.id);
+  first.send(t.id, "two");
+  await Bun.sleep(20);
+  expect(first.model.requests).toHaveLength(2);
+  first.store.close(); // dies while the summary streams
+
+  const second = rig([{ text: "- asked one" }, { text: "a2" }], { dir: first.dir });
+  second.runner.resume();
+  const v = await settled(second.store, t.id);
+  expect(autoSets(second, t.id)).toHaveLength(1);
+  expect(second.model.requests[1]!.messages.at(-1)).toMatchObject({ role: "user", text: "two" });
+  expect(v.items.at(-1)).toMatchObject({ kind: "assistant", text: "a2" });
+  second.close();
+});
+
+test("a takeover after a crash right after compacting goes straight to the step", async () => {
+  const first = rig([{ text: "a1", usage: FULL }, { text: "- asked one" }, { text: "lost", gate: new Promise(() => {}) }]);
+  const t = first.store.createTask({ model: "fake" });
+  first.send(t.id, "one");
+  await settled(first.store, t.id);
+  first.send(t.id, "two");
+  await Bun.sleep(20);
+  expect(first.model.requests).toHaveLength(3);
+  first.store.close();
+
+  const second = rig([{ text: "a2" }], { dir: first.dir });
+  second.runner.resume();
+  const v = await settled(second.store, t.id);
+  expect(autoSets(second, t.id)).toHaveLength(1);
+  expect(second.model.requests).toHaveLength(1);
+  expect(second.model.requests[0]!.messages.at(-1)).toMatchObject({ role: "user", text: "two" });
+  expect(v.items.at(-1)).toMatchObject({ kind: "assistant", text: "a2" });
+  second.close();
+});
+
+test("a request still past the window after compacting is never sent", async () => {
+  const r = rig([{ text: "a1" }, { text: "- asked one" }, { text: "never" }]);
+  const t = r.store.createTask({ model: "fake" });
+  r.send(t.id, "one");
+  await settled(r.store, t.id);
+  r.send(t.id, "x".repeat(140_000));
+  const v = await settled(r.store, t.id);
+  expect(autoSets(r, t.id)).toHaveLength(1);
+  expect(r.model.requests).toHaveLength(2);
+  expect(v.items.at(-1)).toMatchObject({ kind: "error", text: expect.stringContaining("too long for this model's window") });
+  r.close();
+});
+
+test("a huge result on a 4096-token window is cut with a note, kept whole in the task folder, and the run compacts and goes on", async () => {
+  const huge = Array.from({ length: 2000 }, (_, i) => `result ${i}: https://example.com/${i}`).join("\n");
+  const r = rig([{ text: "", calls: [{ tool: "web_search", args: { query: "everything" } }] }, { text: "- searched" }, { text: "done" }], {
+    web: { search: async () => huge, fetch: async () => Promise.reject(new Error("no")) },
+  });
+  const p = r.models.providers()[0]!;
+  r.models.update(p.id, { kind: "ollama", name: p.name, url: p.url, options: { numCtx: 4096 } });
+  const t = r.store.createTask({ model: "fake" });
+  r.send(t.id, "find it");
+  const v = await settled(r.store, t.id);
+  const tool = v.items.find((i) => i.kind === "tool");
+  const output = tool?.kind === "tool" ? (tool.output ?? "") : "";
+  expect(output).toContain(`[Output cut at 4096 of ${huge.length} characters; the full output is in .cortex/out/`);
+  expect(output.length).toBeLessThan(4300);
+  const path = output.match(/\.cortex\/out\/\S+\.txt/)![0];
+  expect([...r.box.files.entries()].find(([k]) => k.endsWith(path))?.[1]).toBe(huge);
+  expect(autoSets(r, t.id)).toHaveLength(1);
+  expect(v.status).toBe("idle");
+  expect(v.items.at(-1)).toMatchObject({ kind: "assistant", text: "done" });
+  r.close();
+});
+
+test("a one-line result is saved with its lines wrapped, so read pages through it without spilling again", async () => {
+  const json = JSON.stringify(Array.from({ length: 1600 }, (_, i) => ({ id: i, name: `item ${i}`, tags: ["a", "b"] })));
+  expect(json.length).toBeGreaterThan(72_000);
+  let path = "";
+  const r = rig(
+    (req) => {
+      const results = req.messages.filter((m) => m.role === "tool");
+      if (!results.length) return { text: "", calls: [{ tool: "web_search", args: { query: "all" } }] };
+      path ||= results[0]!.text.match(/\.cortex\/out\/\S+\.txt/)?.[0] ?? "";
+      const reads = results.length - 1;
+      return reads < 2 ? { text: "", calls: [{ tool: "read", args: { path, offset: 1 + reads * 10, limit: 10 } }] } : { text: "done" };
+    },
+    { web: { search: async () => json, fetch: async () => Promise.reject(new Error("no")) } },
+  );
+  const t = r.store.createTask({ model: "fake" });
+  r.send(t.id, "list everything");
+  const v = await settled(r.store, t.id);
+  const outputs = v.items.flatMap((i) => (i.kind === "tool" ? [i.output ?? ""] : []));
+  expect(outputs).toHaveLength(3);
+  expect(outputs[0]).toContain("(long lines wrapped). Read it in parts with read and offset.");
+  const saved = [...r.box.files.entries()].find(([k]) => k.endsWith(path))![1];
+  expect(saved.replaceAll("\n", "")).toBe(json);
+  expect(Math.max(...saved.split("\n").map((l) => l.length))).toBeLessThanOrEqual(2000);
+  for (const o of outputs.slice(1)) expect(o).not.toContain("Output cut");
+  expect(outputs[1]).toContain("[Lines 1-10 of");
+  expect(outputs[2]).toContain("[Lines 11-20 of");
+  expect(outputs[1]!.slice(0, 20)).toBe(json.slice(0, 20));
+  expect(v.items.at(-1)).toMatchObject({ kind: "assistant", text: "done" });
   r.close();
 });

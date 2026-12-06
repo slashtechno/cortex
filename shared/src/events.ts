@@ -41,12 +41,13 @@ export type PostData = { text: string; items?: string[]; label: WakeKind | "note
 
 export type EventData = {
   /** `summary` replaces the history before `keepFrom` (a compaction); without it, only the prefix changes. */
-  /** `notes`, `notesMore` and `skills` record exactly what the system text loaded. */
-  "context.set": { system: string; tools: ToolDef[]; summary?: string; keepFrom?: number; notes?: LoadedNote[]; notesMore?: number; skills?: SkillInfo[] };
+  /** `notes`, `notesMore` and `skills` record exactly what the system text loaded. `auto`: the loop compacted because the context neared the model's window. */
+  "context.set": { system: string; tools: ToolDef[]; summary?: string; keepFrom?: number; auto?: boolean; notes?: LoadedNote[]; notesMore?: number; skills?: SkillInfo[] };
   "message.user": { text: string; requestId: string };
   /** `job` or `child` carries the end of what the notice reports, so the line that started it can show it. */
   notice: { source: NoticeSource; ref?: string; text: string; job?: JobStatus; child?: ChildStatus; nudge?: boolean; wake?: WakeRef };
-  "run.started": { runId: string; trigger: RunTrigger; model: string; attended: boolean };
+  /** `contextWindow`: the model's window in tokens, as core knows it when the run starts. */
+  "run.started": { runId: string; trigger: RunTrigger; model: string; attended: boolean; contextWindow?: number };
   /** `readSeq`: the last event the step had read, so input that arrived during the step is still answered. */
   "message.assistant": { runId: string; text: string; thinking?: string; toolCalls: ToolCall[]; usage: Usage; readSeq?: number };
   "tool.gated": { callId: string; verdict: Verdict; by: GateBy; reason: string; actionId?: string };

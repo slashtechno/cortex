@@ -37,6 +37,8 @@ export const wake = defineTool({
   description:
     "Schedule work for later: a one-off follow-up, a repeating routine, or a watch that re-reads a source and reports new items that match a filter. The user approves it and sees it under Scheduled. A watch with an empty instruction posts its matches to Home without a run.",
   schema: Schema,
+  // A scheduled run creating more schedules compounds; only chats and their children may.
+  kinds: ["chat", "child"],
   gate: (a) => ({ kind: "always", summary: `wake: ${a.title} (${when(a)})` }),
   async run(a, ctx) {
     const schedule = scheduleOf(a, Date.now());

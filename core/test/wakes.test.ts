@@ -5,6 +5,7 @@ import { z } from "zod";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { mcp } from "../src/adapters/mcp/index.ts";
+import { builtinTools } from "../src/tools/index.ts";
 import { itemsOf } from "../src/wakes/items.ts";
 import { describe as describeSchedule, nextAt } from "../src/wakes/schedule.ts";
 import { pendingAction, rig, settled, signIn, view, waiting } from "./helpers.ts";
@@ -276,4 +277,8 @@ test("Watching starts empty", () => {
   const r = rig([]);
   expect(r.wakes.list()).toEqual([]);
   r.close();
+});
+
+test("a scheduled run is not offered the tool that makes schedules", () => {
+  expect(builtinTools().get("wake")?.kinds).toEqual(["chat", "child"]);
 });

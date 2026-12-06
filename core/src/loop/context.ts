@@ -1,5 +1,5 @@
 // Renders a task's log into model messages: the latest context.set is the prefix, and later events append to it.
-import { stripHidden, type SkillInfo, type TaskEvent, type ToolCall } from "@cortex/shared";
+import { estimateTokens, stripHidden, type SkillInfo, type TaskEvent, type ToolCall, type ToolDef } from "@cortex/shared";
 import type { ChatMessage } from "../ports/model.ts";
 import { staged } from "../gate/index.ts";
 
@@ -22,6 +22,11 @@ export function systemText(o: { notes: string; skills: SkillInfo[] }): string {
     );
   return parts.join("\n\n");
 }
+
+/** A rough token count of messages and the tools offered with them. */
+export const messagesTokens = (messages: ChatMessage[], tools: ToolDef[] = []) =>
+  estimateTokens(messages.map((m) => (m.role === "assistant" && m.toolCalls.length ? m.text + JSON.stringify(m.toolCalls) : m.text)).join("")) +
+  (tools.length ? estimateTokens(JSON.stringify(tools)) : 0);
 
 // The latest context.set gives the system text. One carrying a summary replaces everything before its `keepFrom`.
 // Everything not typed by the user loses invisible characters here, the one place the log becomes model input.

@@ -7,6 +7,7 @@ import type { Web } from "../ports/web.ts";
 import type { Browser } from "../ports/browser.ts";
 import type { ToolContext, ToolResult, ToolServices, ToolSpec } from "../tools/index.ts";
 import { ask, check, notRun, stage, type OpenCall } from "../gate/index.ts";
+import { capResult, resultLimit } from "./cap.ts";
 
 export type CallDeps = {
   store: Store;
@@ -22,6 +23,8 @@ export type CallDeps = {
   reviewer: () => Reviewer | null;
   now: () => number;
   services: ToolServices;
+  /** The task model's window in tokens, which compaction and the result cap work against. */
+  contextWindow: (task: Task) => number;
 };
 
 /** A task's folder; a child works in its parent's. */
@@ -67,7 +70,7 @@ export async function runTool(deps: CallDeps, task: Task, spec: ToolSpec, args: 
       },
     });
     for (const path of r.filesChanged ?? []) deps.store.changed("file", path);
-    return r;
+    return { ...r, output: await capResult(deps.box, r.output, { cwd: folderOf(task), executionId: o.executionId, limit: resultLimit(deps.contextWindow(task)) }) };
   } catch (e) {
     if (o.signal.aborted) {
       const err = new Stopped();
