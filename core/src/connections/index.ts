@@ -245,7 +245,7 @@ export function createConnections(o: { store: Store; vault: Vault; port: Port; g
       // Another client means another sign-in: tokens and any flow in progress go with the old one.
       asking.delete(id);
       const next: OAuthState = clientId ? { client: { client_id: clientId, ...(secret ? { client_secret: secret } : {}) }, clientStatic: true } : {};
-      store.setConnection(id, { auth: "oauth", header: null, credentials: vault.seal(JSON.stringify({ oauth: next })), status: "needs_auth", error: null });
+      store.setConnection(id, { auth: "oauth", header: null, credentials: clientId ? vault.seal(JSON.stringify({ oauth: next })) : null, status: "needs_auth", error: null });
       return api.get(id);
     },
 
