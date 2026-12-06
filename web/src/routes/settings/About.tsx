@@ -104,7 +104,8 @@ export function About() {
         <Row aside={<Switch label="Check for new releases daily" checked={u.enabled} onChange={(v) => void setCheck(v)} />}>
           <p className="text-3 text-ink">Check for new releases daily</p>
           <p className="text-2 text-ink-3">
-            Asks GitHub for the latest release of <span className="font-mono text-1">{u.repo}</span>.{u.checkedAt ? ` Last checked ${ago(u.checkedAt)}.` : ""}
+            From GitHub, <span className="font-mono text-1">{u.repo}</span>
+            {u.checkedAt ? ` · checked ${ago(u.checkedAt)}` : ""}
           </p>
           {u.latest && (
             <a href={u.latest.url} target="_blank" rel="noreferrer" className="mt-1 inline-flex items-center gap-1 text-2 text-ink-2 underline-offset-2 hover:underline">
@@ -113,7 +114,7 @@ export function About() {
           )}
         </Row>
       ) : (
-        <p className="text-2 text-ink-3">This build names no repository, so it does not check for releases.</p>
+        <p className="text-2 text-ink-3">This build does not check for releases.</p>
       )}
     </>
   );

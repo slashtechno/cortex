@@ -59,7 +59,7 @@ export function OpenAsApp({ jobId, port, address, title }: { jobId: string; port
             void save();
           }}
         >
-          <Field label="Name" error={error.name} hint="Lowercase letters, digits and dashes. It becomes the first part of the app's address.">
+          <Field label="Name" error={error.name} hint="Lowercase letters, digits and dashes. Starts the app's address.">
             {(id, d) => (
               <TextInput
                 id={id}
@@ -73,8 +73,8 @@ export function OpenAsApp({ jobId, port, address, title }: { jobId: string; port
               />
             )}
           </Field>
-          <p className="text-2 text-ink-2">An app restarts when it exits or the box restarts, and stops after the time set in Settings, Limits. Opening it signs this browser in to it alone.</p>
-          {loopback && <p className="text-2 text-signal-ink">It listens on {address} only. Under Docker the gateway reaches servers listening on 0.0.0.0.</p>}
+          <p className="text-2 text-ink-2">It restarts if it exits, and stops after the time set in Settings, Limits.</p>
+          {loopback && <p className="text-2 text-signal-ink">It listens on {address} only; listen on 0.0.0.0 to be reachable.</p>}
           {error.form && (
             <p role="alert" className="text-2 text-fail">
               {error.form}

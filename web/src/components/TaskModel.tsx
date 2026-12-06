@@ -42,8 +42,8 @@ export function TaskModel({ task, running, onChange = api.setTaskModel }: { task
       <Dialog open={open} onOpenChange={setOpen} title="Model">
         <div className="grid gap-3">
           <ModelPicker label="Model" value={value} onChange={(m) => void change(m)} lists={lists.data ?? []} />
-          {running && <p className="text-2 text-signal-ink">The task is running. Stop it or wait to change its model.</p>}
-          {!running && <p className="text-2 text-ink-3">The next message runs on the chosen model.</p>}
+          {running && <p className="text-2 text-signal-ink">Stop the task or wait to change its model.</p>}
+          {!running && <p className="text-2 text-ink-3">Applies from the next message.</p>}
           {lists.data && <ModelListNotes lists={lists.data} />}
           {error && (
             <p role="alert" className="text-2 text-fail">

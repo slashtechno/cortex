@@ -76,7 +76,7 @@ function Setup({ onDone }: { onDone: () => void }) {
   if (step === "codes")
     return (
       <div className="grid gap-4">
-        <p className="text-3 text-ink-2">Two-factor is on. Each recovery code signs in once without the authenticator app. They are shown only now.</p>
+        <p className="text-3 text-ink-2">Two-factor is on. Save these recovery codes: each works once, shown only now.</p>
         <RecoveryCodes codes={codes} />
         <div className="flex justify-end">
           <Button variant="primary" onClick={onDone}>
@@ -100,7 +100,7 @@ function Setup({ onDone }: { onDone: () => void }) {
           });
         }}
       >
-        <p className="text-3 text-ink-2">Scan the code with an authenticator app, or enter the key by hand.</p>
+        <p className="text-3 text-ink-2">Scan with an authenticator app, or type the key.</p>
         <div className="flex flex-wrap items-center gap-4">
           {qr ? <img src={qr} alt="QR code for the authenticator app" width={192} height={192} className="rounded-1 bg-white p-1" /> : <div className="size-48 rounded-1 bg-paper-sunk" />}
           <div className="min-w-0 flex-1 basis-40">
@@ -261,7 +261,7 @@ export function TwoFactor() {
             {t.enabled && <ShieldCheck size={16} strokeWidth={1.75} aria-hidden className="text-ok" />}
             {t.enabled ? "On" : "Off"}
           </p>
-          <p className="text-2 text-ink-3">{t.enabled ? `Sign-in asks for a code from the authenticator app. ${t.recoveryLeft} of 8 recovery codes left.` : "Sign-in asks for the password only."}</p>
+          <p className="text-2 text-ink-3">{t.enabled ? `Sign-in asks for an app code · ${t.recoveryLeft} of 8 recovery codes left` : "Sign-in asks for the password only."}</p>
         </Row>
       )}
       <Dialog open={open === "setup"} onOpenChange={(o) => !o && setOpen(null)} title="Set up two-factor">

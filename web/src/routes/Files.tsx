@@ -64,7 +64,7 @@ function TrashButton({
         onOpenChange={setOpen}
         title="Move to Trash"
         path={filePath(path, projects, tasks)}
-        detail="Moves it to Trash, where it can be restored until Trash is emptied."
+        detail="You can restore it from Trash."
         action="Move to Trash"
         onConfirm={async () => {
           await api.trashFile(path);

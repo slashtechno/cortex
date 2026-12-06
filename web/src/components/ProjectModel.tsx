@@ -31,7 +31,7 @@ export function ProjectModel({ project: p, open, onOpenChange }: { project: Proj
           lists={lists.data ?? []}
           placeholder={fallback ? `The default model (${fallback.model})` : "The default model"}
         />
-        <p className="text-2 text-ink-3">New tasks in this project start on it. Existing tasks keep their model.</p>
+        <p className="text-2 text-ink-3">For new tasks here; existing tasks keep theirs.</p>
         {p.model && (
           <Button variant="quiet" className="justify-self-start" onClick={() => void save(null)}>
             Use the default model

@@ -23,7 +23,7 @@ export function Meter({ loaded }: { loaded: MemoryState["loaded"] }) {
         <span className="font-mono text-1 text-ink tabular-nums">
           {loaded.tokens} / {loaded.budget} tokens
         </span>
-        {loaded.more > 0 && <span className="text-ink-3"> · {loaded.more} more found with memory_search</span>}
+        {loaded.more > 0 && <span className="text-ink-3"> · {loaded.more} more found by search</span>}
       </p>
       {/* biome-ignore lint/a11y/useSemanticElements: <meter> cannot take the bar styling */}
       <div role="meter" aria-label="Memory loaded" aria-valuemin={0} aria-valuemax={loaded.budget} aria-valuenow={loaded.tokens} className="h-1.5 overflow-hidden rounded-full bg-paper-sunk">
@@ -117,10 +117,7 @@ export function Memory() {
         </p>
       )}
       {memory.data && <Meter loaded={memory.data.loaded} />}
-      <p className="mt-2 text-2 text-ink-3">
-        {project && !project.isHome ? `Tasks in ${project.name} load these notes and Home's.` : "Every task loads Home's notes."} Instructions come first, then the newest facts. A task keeps the notes
-        it started with.
-      </p>
+      {project && !project.isHome && <p className="mt-2 text-2 text-ink-3">Tasks in {project.name} load these and Home&apos;s notes.</p>}
 
       <SectionTitle>add a note</SectionTitle>
       <form onSubmit={add} className="grid gap-3 sm:grid-cols-[10rem_minmax(0,1fr)_auto] sm:items-start">
@@ -162,7 +159,7 @@ export function Memory() {
       </form>
 
       <SectionTitle>{`notes${memory.data ? ` · ${memory.data.notes.length}` : ""}`}</SectionTitle>
-      {memory.data && !memory.data.notes.length && <Empty title="No notes" detail="Notes come from here, or from a task when you approve its remember call." />}
+      {memory.data && !memory.data.notes.length && <Empty title="No notes" detail="Add one above, or approve one a task suggests." />}
       {memory.data?.notes.map((n) => (
         <NoteRow key={n.id} n={n} onChange={change} />
       ))}

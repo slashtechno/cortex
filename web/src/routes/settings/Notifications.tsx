@@ -35,7 +35,7 @@ function Quiet({ state }: { state: PushState }) {
       <SectionTitle>quiet hours</SectionTitle>
       <Row aside={<Switch checked={on} onChange={(v) => (setOn(v), void save(v))} label="Quiet hours" />}>
         <p className="text-3 text-ink">Quiet hours</p>
-        <p className="text-2 text-ink-3">Watches and routines wait, and notifications are held. When they end, one notification sums up what waited.</p>
+        <p className="text-2 text-ink-3">Watches and routines wait; notifications are held, then summed up.</p>
       </Row>
       {on && (
         <form
@@ -120,8 +120,8 @@ export function Notifications() {
         }
       >
         <p className="text-3 text-ink">Notifications on this device</p>
-        <p className="text-2 text-ink-3">For calls waiting for you, staged actions and posts that notify. A call's notification clears on every device once it is handled.</p>
-        {homeScreen && <p className="mt-1 text-2 text-signal-ink">On iPhone and iPad, add Cortex to the Home Screen from the Share menu, then open it from there to turn notifications on.</p>}
+        <p className="text-2 text-ink-3">Approvals, staged actions and posts that notify.</p>
+        {homeScreen && <p className="mt-1 text-2 text-signal-ink">On iPhone or iPad: Share, Add to Home Screen, then open it from there.</p>}
         {!supported && !homeScreen && <p className="mt-1 text-2 text-signal-ink">This browser does not support notifications.</p>}
       </Row>
       {error && (

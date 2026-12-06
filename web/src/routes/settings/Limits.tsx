@@ -10,15 +10,13 @@ import { useToast } from "../../components/Toaster.tsx";
 export type Field = { key: keyof Values; label: string; unit: string; detail: string };
 
 const LIMITS: Field[] = [
-  { key: "jobsPerTask", label: "Background jobs per task", unit: "jobs", detail: "Starting more still works, with a warning in the tool result." },
-  { key: "jobMinutes", label: "Job runtime", unit: "min", detail: "Jobs running longer are flagged in Activity." },
+  { key: "jobsPerTask", label: "Background jobs per task", unit: "jobs", detail: "More still start, with a warning." },
+  { key: "jobMinutes", label: "Job runtime", unit: "min", detail: "Longer jobs are flagged in Activity." },
   { key: "jobLogMb", label: "Job log size", unit: "MB", detail: "Larger logs are flagged in Activity." },
-  { key: "jobRunsInARow", label: "Runs started by jobs in a row", unit: "runs", detail: "After this many, a finished job or child task waits for your reply before the task runs again." },
+  { key: "jobRunsInARow", label: "Runs from finished jobs, in a row", unit: "runs", detail: "Then the task waits for your reply." },
 ];
 const TRASH: Field[] = [{ key: "trashDays", label: "Keep Trash for", unit: "days", detail: "Older items are removed for good." }];
-const APPS: Field[] = [
-  { key: "appDays", label: "Keep apps running for", unit: "days", detail: "An app stops this long after it starts or is extended. Start or Extend in Activity gives it this long again." },
-];
+const APPS: Field[] = [{ key: "appDays", label: "Keep apps running for", unit: "days", detail: "Counted from Start or Extend in Activity." }];
 
 export function NumberField({ f, value, recommended, onChange }: { f: Field; value: string; recommended: number; onChange: (v: string) => void }) {
   const n = Number(value);

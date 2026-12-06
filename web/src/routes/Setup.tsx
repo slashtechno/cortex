@@ -102,7 +102,7 @@ export function Setup() {
               </div>
             ) : (
               <>
-                <p className="mb-4 text-3 text-ink-2">Tasks run on a model server: Ollama on this machine or the network, Ollama Cloud, or an OpenAI-compatible service.</p>
+                <p className="mb-4 text-3 text-ink-2">Add the server your models run on.</p>
                 <ProviderForm suggestedUrl={s.ollama} onSaved={() => void refresh()} submitLabel="Add and continue" />
               </>
             )}
@@ -111,7 +111,7 @@ export function Setup() {
 
         {step === 1 && (
           <div className="mt-6 grid gap-4">
-            <p className="text-3 text-ink-2">New tasks start on this model. Each task can use another.</p>
+            <p className="text-3 text-ink-2">New tasks start on this model; you can switch per task.</p>
             {lists.data && <ModelListNotes lists={lists.data} />}
             <div className="flex flex-wrap items-center gap-2">
               <div className="min-w-0 flex-1 basis-64">
@@ -131,10 +131,10 @@ export function Setup() {
 
         {step === 2 && (
           <div className="mt-6">
-            <p className="mb-3 text-3 text-ink-2">Describe the first thing to do.</p>
+            <p className="mb-3 text-3 text-ink-2">What should Cortex do first?</p>
             <Composer placeholder="Research, write, or work through something" onSend={start} autoFocus />
             <p className="mt-4 text-2 text-ink-3">
-              Providers, the reviewer for Auto mode and connections are in{" "}
+              More models and connections are in{" "}
               <Link to="/settings/providers" className="underline underline-offset-2">
                 Settings
               </Link>

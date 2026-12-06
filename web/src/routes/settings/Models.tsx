@@ -9,9 +9,9 @@ import { ModelListNotes, ModelPicker, useModelLists } from "../../components/Mod
 import { useToast } from "../../components/Toaster.tsx";
 
 const CHOICES: { key: keyof ModelChoices; label: string; detail: string }[] = [
-  { key: "default", label: "Default", detail: "New tasks start on this model, and tasks whose provider was removed use it." },
-  { key: "background", label: "Background", detail: "Compacts long tasks. Uses the default when not set." },
-  { key: "reviewer", label: "Reviewer", detail: "Judges calls in Auto mode through Ollama's decision endpoint, such as tev1. Until one is chosen, Auto asks for every call it would send for review." },
+  { key: "default", label: "Default", detail: "For new tasks, and tasks whose provider is gone." },
+  { key: "background", label: "Background", detail: "Compacts long tasks. Unset: uses Default." },
+  { key: "reviewer", label: "Reviewer", detail: "Decides calls in Auto. Unset: Auto asks instead." },
 ];
 
 export function Models() {
@@ -107,7 +107,7 @@ function SearchKey() {
           if (key.trim()) void save(key.trim());
         }}
       >
-        <Field label="Exa API key" hint={state.data?.hasKey ? "Saved. Searches use it." : "Optional. Without one, searches use Exa's free tier."} error={error}>
+        <Field label="Exa API key" hint={state.data?.hasKey ? "Saved." : "Optional. Without one, searches use Exa's free tier."} error={error}>
           {(id, d) => (
             <TextInput
               id={id}

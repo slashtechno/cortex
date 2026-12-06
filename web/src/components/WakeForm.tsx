@@ -156,7 +156,7 @@ export function WakeForm({ kind, wake, onDone, taskId }: { kind: WakeKind; wake?
               {(id, d) => <textarea id={id} aria-describedby={d} value={args} onChange={(e) => setArgs(e.target.value)} className={`${area} font-mono text-2`} />}
             </Field>
           )}
-          <Field label="Surface only" hint="Anything else is skipped without a run.">
+          <Field label="Only items that match" hint="Optional. Others are skipped.">
             {(id, d) => (
               <textarea
                 id={id}
@@ -171,7 +171,7 @@ export function WakeForm({ kind, wake, onDone, taskId }: { kind: WakeKind; wake?
           </Field>
         </>
       )}
-      <Field label={kind === "watch" ? "Then" : "What to do"} hint={kind === "watch" ? "Optional. With nothing here, matching items are posted to Updates." : undefined}>
+      <Field label={kind === "watch" ? "Then do" : "What to do"} hint={kind === "watch" ? "Optional. Empty: matches are posted to Updates." : undefined}>
         {(id, d) => (
           <textarea
             id={id}

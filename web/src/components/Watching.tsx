@@ -14,11 +14,16 @@ import { useToast } from "./Toaster.tsx";
 import { WakeForm } from "./WakeForm.tsx";
 
 const NEW: { kind: WakeKind; label: string }[] = [
-  { kind: "watch", label: "New watch" },
-  { kind: "routine", label: "New routine" },
-  { kind: "follow-up", label: "Follow up…" },
+  { kind: "watch", label: "Watch for changes" },
+  { kind: "routine", label: "Repeat on a schedule" },
+  { kind: "follow-up", label: "Follow up once" },
 ];
 const FORM_TITLE: Record<WakeKind, string> = { watch: "New watch", routine: "New routine", "follow-up": "Follow up" };
+const FORM_DETAIL: Record<WakeKind, string> = {
+  watch: "Checks a source and posts new items that match.",
+  routine: "Runs an instruction on a schedule.",
+  "follow-up": "Runs an instruction once, at a set time.",
+};
 const LAST: Record<NonNullable<WakeSummary["lastStatus"]>, string> = { surfaced: "Posted", quiet: "Nothing new", ran: "Ran", failed: "Failed" };
 
 function source(w: WakeSummary): string | null {
@@ -115,7 +120,8 @@ export function Watching({ className }: { className?: string }) {
   if (form)
     return (
       <div className={className}>
-        <h3 className="mb-4 text-4 font-semibold">{form.wake ? `Edit ${form.wake.title}` : FORM_TITLE[form.kind]}</h3>
+        <h3 className="text-4 font-semibold">{form.wake ? `Edit ${form.wake.title}` : FORM_TITLE[form.kind]}</h3>
+        <p className="mt-0.5 mb-4 text-2 text-ink-3">{FORM_DETAIL[form.kind]}</p>
         <WakeForm kind={form.kind} {...(form.wake ? { wake: form.wake } : {})} onDone={done} />
       </div>
     );
@@ -137,7 +143,7 @@ export function Watching({ className }: { className?: string }) {
           {wakes.error.message}
         </p>
       )}
-      {wakes.data && !list.length && <Empty title="Nothing watched yet" detail="A watch checks a page or a connection and posts what matches. A routine runs on a schedule." />}
+      {wakes.data && !list.length && <Empty title="Nothing watched yet" detail="Watches post what changes, routines repeat, follow-ups run once." />}
       {!!on.length && (
         <ul aria-label="Active" className="mt-3">
           {on.map((w) => (

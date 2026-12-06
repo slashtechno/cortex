@@ -35,7 +35,7 @@ function SecretForm({ name: fixed, onDone }: { name?: string; onDone: () => void
       }}
     >
       {!fixed && (
-        <Field label="Name" hint="The environment variable a command receives, such as GITHUB_TOKEN.">
+        <Field label="Environment variable">
           {(id, d) => (
             <TextInput
               id={id}
@@ -135,9 +135,9 @@ function SecretRow({ s }: { s: SecretSummary }) {
             Used {s.uses === 1 ? "once" : `${s.uses} times`}, last {ago(s.lastUsedAt)}
           </button>
         ) : s.shell ? (
-          "Commands may name it. Not used yet."
+          "Commands can use it · not used yet"
         ) : (
-          "App only. Commands cannot receive it."
+          "App only"
         )}
       </p>
       {error && (
@@ -182,15 +182,13 @@ export function Secrets() {
       >
         secrets
       </SectionTitle>
-      <p className="mb-2 text-2 text-ink-3">
-        Stored encrypted. With Commands on, a command that lists a secret by name gets it as an environment variable, and each use is recorded here. Its output is shown as is.
-      </p>
+      <p className="mb-2 text-2 text-ink-3">Encrypted. With Commands on, a command can name one; its output is not redacted.</p>
       {secrets.error && (
         <p role="alert" className="text-2 text-fail">
           {secrets.error.message}
         </p>
       )}
-      {secrets.data?.length === 0 && <Empty title="No secrets" detail="Add a token a command needs, such as GITHUB_TOKEN." />}
+      {secrets.data?.length === 0 && <Empty title="No secrets" detail="Add a token, such as GITHUB_TOKEN." />}
       {secrets.data?.map((s) => (
         <SecretRow key={s.id} s={s} />
       ))}

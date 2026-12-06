@@ -113,7 +113,7 @@ export function Storage() {
           </div>
           {over && (
             <p className="mt-2 flex items-center gap-1.5 text-2 text-signal-ink">
-              <TriangleAlert size={14} strokeWidth={1.75} aria-hidden /> {pct}% used, past the {s.warnPct}% warning. Empty Trash or delete projects or apps to free space.
+              <TriangleAlert size={14} strokeWidth={1.75} aria-hidden /> {pct}% used. Empty Trash or delete projects or apps.
             </p>
           )}
           <WarnAt value={s.warnPct} />
@@ -148,7 +148,7 @@ export function Storage() {
         <p className="text-3 text-ink">
           {s.trash.items} {s.trash.items === 1 ? "item" : "items"} · {bytes(s.trash.bytes)}
         </p>
-        <p className="text-2 text-ink-3">Kept for {s.trash.days} days, set in Limits.</p>
+        <p className="text-2 text-ink-3">Emptied after {s.trash.days} days</p>
       </Row>
 
       <SectionTitle
@@ -160,21 +160,13 @@ export function Storage() {
       >
         backups
       </SectionTitle>
-      <p className="text-2 text-ink-2">
-        A backup holds the database, {s.vaultKeyInData ? "the vault key file, " : ""}skills and the whole workspace, in <code className="font-mono text-1">data/backups/</code>. One is made each day
-        and the last 7 daily ones are kept.
-      </p>
+      <p className="text-2 text-ink-2">Database, skills and workspace, daily; the last 7 are kept. Last: {s.lastBackupAt ? `${ago(s.lastBackupAt)} (${when(s.lastBackupAt)})` : "never"}</p>
       <p className="mt-2 flex gap-2 rounded-1 bg-signal-wash px-3 py-2 text-2 text-signal-ink">
         <TriangleAlert size={16} strokeWidth={1.75} aria-hidden className="mt-0.5 shrink-0" />
-        <span>
-          Backups contain secrets:{" "}
-          {s.vaultKeyInData ? "with the vault key file inside, anyone with a backup can read stored keys and tokens." : "the sealed keys and tokens, which open with CORTEX_VAULT_PASSWORD."} Store
-          downloads somewhere private.
-        </span>
+        <span>{s.vaultKeyInData ? "Anyone with a backup can read your secrets. Keep downloads private." : "Backups hold your sealed secrets. Keep downloads private."}</span>
       </p>
       <p className="mt-2 text-2 text-ink-3">
-        Last backup: {s.lastBackupAt ? `${ago(s.lastBackupAt)} (${when(s.lastBackupAt)})` : "never"}. Restore with Cortex stopped:{" "}
-        <code className="font-mono text-1">docker compose run --rm restore /data/backups/&lt;file&gt;</code>.
+        Restore with Cortex stopped: <code className="font-mono text-1 break-all">docker compose run --rm restore /data/backups/&lt;file&gt;</code>
       </p>
       {s.backupError && (
         <p role="alert" className="mt-2 text-2 text-fail">

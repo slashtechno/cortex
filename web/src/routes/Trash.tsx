@@ -56,7 +56,7 @@ export function TrashRow({ e, path }: { e: TrashEntry; path: string }) {
         onOpenChange={setRemoving}
         title="Delete now"
         path={path}
-        detail="Removes it from Trash for good. This cannot be undone."
+        detail="This cannot be undone."
         action="Delete"
         onConfirm={async () => {
           await api.emptyTrash(e.id);
@@ -106,7 +106,7 @@ export function Trash() {
         onOpenChange={setEmptying}
         title="Empty Trash"
         path="home / .trash"
-        detail={`Removes ${entries.length} ${entries.length === 1 ? "item" : "items"} (${bytes(trash.data?.bytes ?? 0)}) for good. This cannot be undone.`}
+        detail={`Removes ${entries.length} ${entries.length === 1 ? "item" : "items"} (${bytes(trash.data?.bytes ?? 0)}) for good.`}
         action="Empty Trash"
         onConfirm={async () => {
           await api.emptyTrash();

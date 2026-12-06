@@ -69,7 +69,7 @@ export function LoginForm({ firstLogin, onLogin, askCode = false }: { firstLogin
           />
           {!error && (
             <p id="code-hint" className="mt-2 text-2 text-ink-3">
-              The 6-digit code from the authenticator app, or a recovery code.
+              From your authenticator app, or a recovery code.
             </p>
           )}
         </>
@@ -88,8 +88,7 @@ export function LoginForm({ firstLogin, onLogin, askCode = false }: { firstLogin
       </button>
       {firstLogin && (
         <p className="mt-6 border-t border-rule pt-4 text-2 leading-relaxed text-ink-2">
-          Print the password with <code className="font-mono text-1 text-ink">docker compose exec core cortex password show</code> in the folder with{" "}
-          <code className="font-mono text-1 text-ink">compose.yml</code>.
+          First sign-in? Get the password with <code className="font-mono text-1 break-all text-ink">docker compose exec core cortex password show</code>
         </p>
       )}
     </form>

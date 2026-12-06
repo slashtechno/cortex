@@ -184,7 +184,7 @@ export function ToolLine({ item, live, bare = false }: { item: ToolItem; live?: 
       <Disclosure open={open} id={id}>
         <div className="pb-2">
           <ToolArgs item={item} />
-          {item.maybeRan && <p className="mt-2 text-2 text-fail">Cortex restarted while this ran. It may or may not have finished.</p>}
+          {item.maybeRan && <p className="mt-2 text-2 text-fail">Cortex restarted mid-run; this may not have finished.</p>}
           {(item.output || live) && <Block label="output">{item.output ?? live}</Block>}
           {item.gate && <GateNote gate={item.gate} />}
         </div>

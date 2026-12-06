@@ -19,7 +19,7 @@ const STATUS: Record<ConnectionSummary["status"], { word: string; className: str
   needs_auth: { word: "Needs authorization", className: "text-signal-ink" },
   error: { word: "Error", className: "text-fail" },
 };
-const GATE: Record<ConnectionToolSummary["gate"], string> = { run: "Runs (reads only)", ask: "Asks (may send or delete)", review: "Reviewed in Auto" };
+const GATE: Record<ConnectionToolSummary["gate"], string> = { run: "runs (reads only)", ask: "asks (sends or deletes)", review: "reviewer decides" };
 
 const hostOf = (url: string) => (URL.canParse(url) ? new URL(url).host : "");
 
@@ -32,17 +32,13 @@ export function LocalSwitch({ name, host, checked, onChange, disabled }: { name:
       aside={<Switch label="Allow local network address" checked={checked} disabled={disabled || !host} onChange={(on) => (on ? setConfirm(true) : void onChange(false))} />}
     >
       <p className="text-3 text-ink">Allow local network address</p>
-      <p className="text-2 text-ink-3">
-        {checked
-          ? `${name || "This connection"} may reach ${host}. Every other private or local address stays blocked.`
-          : "For a server on this machine or the local network. Off, private and local addresses are refused."}
-      </p>
+      <p className="text-2 text-ink-3">{checked ? `Only ${host} is allowed.` : "For a server on this machine or network."}</p>
       <Confirm
         open={confirm}
         onOpenChange={setConfirm}
         title="Allow a local address?"
         path={host}
-        detail={`${name || "This connection"} will be able to reach ${host}, even when it is on this machine or the local network. Only this host and port is allowed; redirects elsewhere stay blocked.`}
+        detail={`${name || "This connection"} can reach ${host} only. Other local addresses stay blocked.`}
         action="Allow"
         onConfirm={async () => {
           await onChange(true);
@@ -77,7 +73,7 @@ function AddForm({ onDone }: { onDone: (c: ConnectionSummary) => void }) {
         }
       }}
     >
-      <Field label="Name" hint="Lowercase. Tools appear as mcp__name__tool.">
+      <Field label="Name">
         {(id, d) => (
           <TextInput
             id={id}
@@ -91,7 +87,7 @@ function AddForm({ onDone }: { onDone: (c: ConnectionSummary) => void }) {
           />
         )}
       </Field>
-      <Field label="Server URL" hint="The MCP endpoint.">
+      <Field label="MCP server URL">
         {(id, d) => (
           <TextInput
             id={id}
@@ -116,8 +112,8 @@ function AddForm({ onDone }: { onDone: (c: ConnectionSummary) => void }) {
               {
                 label: "",
                 options: [
-                  { value: "oauth", label: "OAuth", detail: "Authorize in the browser after adding" },
-                  { value: "token", label: "Token", detail: "An API key or personal token" },
+                  { value: "oauth", label: "OAuth", detail: "Sign in after adding" },
+                  { value: "token", label: "Token", detail: "API key or personal token" },
                   { value: "none", label: "None", detail: "A public server" },
                 ],
               },
@@ -152,7 +148,7 @@ const POLICY_OPTIONS = [
   { value: "default", label: "Default" },
   { value: "allow", label: "Allow" },
   { value: "ask", label: "Ask" },
-  { value: "deny", label: "Deny" },
+  { value: "deny", label: "Deny", detail: "Also in Strict" },
 ];
 
 function ConnectionCard({ c }: { c: ConnectionSummary }) {
@@ -274,7 +270,7 @@ function ConnectionCard({ c }: { c: ConnectionSummary }) {
                 >
                   <p className="truncate font-mono text-2 text-ink">{t.name}</p>
                   {t.description && <p className="line-clamp-2 text-2 text-ink-3">{t.description}</p>}
-                  <p className="font-mono text-1 text-ink-3">default · {GATE[t.gate]}</p>
+                  <p className="font-mono text-1 text-ink-3">auto default · {GATE[t.gate]}</p>
                 </Row>
               ))}
             </div>
@@ -325,16 +321,13 @@ export function Connections() {
       >
         connections
       </SectionTitle>
-      <p className="mb-2 text-2 text-ink-3">
-        Remote MCP servers. Tools that only read run. In Auto, tools that may send or delete ask and other writes are reviewed; Strict asks before every write. A tool&apos;s setting applies in Auto,
-        and Deny in both modes.
-      </p>
+      <p className="mb-2 text-2 text-ink-3">MCP servers whose tools tasks can use.</p>
       {connections.error && (
         <p role="alert" className="text-2 text-fail">
           {connections.error.message}
         </p>
       )}
-      {connections.data?.length === 0 && <Empty title="No connections" detail="Add an MCP server, such as Notion or a calendar, to give tasks its tools." />}
+      {connections.data?.length === 0 && <Empty title="No connections" detail="Add an MCP server, such as Notion." />}
       {connections.data?.map((c) => (
         <ConnectionCard key={c.id} c={c} />
       ))}

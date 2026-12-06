@@ -72,11 +72,9 @@ export function ProviderForm({
           )}
         </Field>
       )}
-      <Field label="Name" hint="Shown above its models in pickers.">
-        {(id, d) => <TextInput id={id} aria-describedby={d} value={name} onChange={(e) => setName(e.target.value)} placeholder={KIND_LABEL[kind]} autoComplete="off" />}
-      </Field>
+      <Field label="Name">{(id, d) => <TextInput id={id} aria-describedby={d} value={name} onChange={(e) => setName(e.target.value)} placeholder={KIND_LABEL[kind]} autoComplete="off" />}</Field>
       {kind !== "ollama-cloud" && (
-        <Field label="Address" hint={kind === "ollama" ? "Another machine on the network works too, such as http://192.0.2.20:11434." : "The base URL, usually ending in /v1."}>
+        <Field label="Address" hint={kind === "ollama" ? "This machine or another on your network." : "Usually ends in /v1."}>
           {(id, d) => (
             <TextInput
               id={id}
@@ -105,7 +103,7 @@ export function ProviderForm({
           <Field label="Context window" hint="Tokens per request. Larger needs more memory.">
             {(id, d) => <TextInput id={id} aria-describedby={d} value={numCtx} onChange={(e) => setNumCtx(e.target.value)} inputMode="numeric" className="font-mono text-2" />}
           </Field>
-          <Field label="Keep loaded" hint="Such as 15m, 2h, or -1 for always.">
+          <Field label="Keep loaded" hint="Such as 15m or 2h.">
             {(id, d) => <TextInput id={id} aria-describedby={d} value={keepAlive} onChange={(e) => setKeepAlive(e.target.value)} className="font-mono text-2" spellCheck={false} />}
           </Field>
         </div>

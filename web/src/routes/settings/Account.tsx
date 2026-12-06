@@ -62,9 +62,7 @@ export function Account() {
             {busy ? "Changing" : "Change password"}
           </Button>
         </div>
-        <p className="text-2 text-ink-3">
-          Every other signed-in device is signed out. On the server, <code className="font-mono">cortex password set</code> sets one too.
-        </p>
+        <p className="text-2 text-ink-3">Signs out every other device.</p>
       </form>
       <SectionTitle>two-factor sign-in</SectionTitle>
       <TwoFactor />

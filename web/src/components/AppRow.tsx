@@ -122,7 +122,7 @@ export function AppRow({ app, now, path, initiallyOpen = false }: { app: AppSumm
         onOpenChange={setDeleting}
         title={`Delete ${app.name}?`}
         path={path}
-        detail="The app stops, its address stops working and browsers signed in to it are signed out. Its files stay in the task's folder."
+        detail="The app stops and its address stops working. Its files stay."
         action="Delete app"
         onConfirm={async () => {
           await api.deleteApp(app.id);

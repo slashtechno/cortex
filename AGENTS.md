@@ -42,7 +42,7 @@ The one property every change protects is that it *just works*: a dropped connec
 
 ## UI copy: no self-justification
 
-User-facing text, docs included, states what a thing is or does, never why it was designed that way. Cut any sentence that defends a choice against a hypothetical objection. Never point a user at source. Before writing copy that describes behavior (what asks, what auto-runs, what fails closed), read the function it describes; a wrong claim here misleads someone deciding how far to trust the system unattended.
+User-facing text, docs included, states what a thing is or does, never why it was designed that way. Cut any sentence that defends a choice against a hypothetical objection. A hint is one short line (about 12 words); prefer a clearer label, and put long explanations in `docs/`. Never point a user at source. Before writing copy that describes behavior (what asks, what auto-runs, what fails closed), read the function it describes; a wrong claim here misleads someone deciding how far to trust the system unattended.
 
 ## Thoroughness: fix the pattern, not the named instances
 

@@ -82,7 +82,7 @@ function NoticeEntry({ item }: { item: Extract<TaskItem, { kind: "notice" }> }) 
   if (item.nudge)
     return (
       <Entry label="system">
-        <p className="text-2 text-ink-3">Asked for a reply after a step with only reasoning.</p>
+        <p className="text-2 text-ink-3">Asked the model to reply.</p>
       </Entry>
     );
   const [first, ...rest] = item.text.split("\n");
