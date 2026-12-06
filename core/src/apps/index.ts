@@ -12,7 +12,7 @@ export type Apps = ReturnType<typeof createApps>;
 /** The app-only cookie; on the tailnet's shared apps name each app's carries its port. The gateway strips them, and Cortex's own. */
 export const appCookieName = (tsPort: number | null) => (tsPort ? `cortex_app_${tsPort}` : "cortex_app");
 /** Cookies the gateway never passes to an app: Cortex's session and every app-only cookie, another app's included. */
-const isCortexCookie = (name: string) => name === "cortex_session" || /^cortex_app(_\d+)?$/.test(name);
+const isCortexCookie = (name: string) => name === "cortex_session" || name === "__Host-cortex_session" || /^cortex_app(_\d+)?$/.test(name);
 const TOKEN_MS = 60_000;
 const DAY = 86_400_000;
 

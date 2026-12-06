@@ -7,10 +7,12 @@ import { z } from "zod";
 import type { AuthState, PasskeyChallenge, PasskeySummary, TotpSetup } from "@cortex/shared";
 import { createRateLimit, createSessions, deviceName, setPassword, verifyPassword, type PasskeySite } from "../auth/index.ts";
 import type { ApiDeps } from "./deps.ts";
-import { clientIp } from "./peer.ts";
+import { clientIp, requestProto } from "./peer.ts";
 import { addressOf } from "./apps.ts";
 
+/** The session cookie over plain HTTP; over HTTPS the `__Host-` name, which no other host (an app's) can set or shadow. */
 export const SESSION_COOKIE = "cortex_session";
+export const SECURE_SESSION_COOKIE = `__Host-${SESSION_COOKIE}`;
 /** Reachable without a session. */
 export const PUBLIC_ROUTES = new Set([
   "/api/health",
@@ -40,22 +42,27 @@ export function authRoutes(o: ApiDeps) {
   const { settings } = o;
   const limit = createRateLimit();
   const days = () => settings.get().sessionDays;
-  const signedIn = (c: Context) => !!sessions.verify(getCookie(c, SESSION_COOKIE), days());
+  // The cookie name for each request, set by requireSession from the protocol, which only a trusted proxy may report.
+  const secureRequests = new WeakSet<Request>();
+  const cookieName = (c: Context) => (secureRequests.has(c.req.raw) ? SECURE_SESSION_COOKIE : SESSION_COOKIE);
+  const token = (c: Context) => getCookie(c, cookieName(c));
 
   /** The signed-in device of a request that passed the session check. */
-  const device = (c: Context) => sessions.verify(getCookie(c, SESSION_COOKIE), days());
+  const device = (c: Context) => sessions.verify(token(c), days());
 
   /** A new device session after a password or passkey sign-in. */
   const startSession = (c: Context) => {
     const { token } = sessions.create(c.req.header("user-agent") ?? "", days());
     // The generated password has done its job once someone signs in.
     if (o.passwordFile) rmSync(o.passwordFile, { force: true });
-    setCookie(c, SESSION_COOKIE, token, { httpOnly: true, sameSite: "Lax", path: "/", secure: !!o.secureCookies, maxAge: days() * 86_400 });
+    const secure = secureRequests.has(c.req.raw);
+    setCookie(c, cookieName(c), token, { httpOnly: true, sameSite: "Lax", path: "/", secure, maxAge: days() * 86_400 });
     return c.body(null, 204);
   };
 
   const requireSession: MiddlewareHandler = async (c, next) => {
-    if (PUBLIC_ROUTES.has(c.req.path) || signedIn(c)) return next();
+    if (o.secureCookies || (await requestProto(c, o.proxy)) === "https") secureRequests.add(c.req.raw);
+    if (PUBLIC_ROUTES.has(c.req.path) || device(c)) return next();
     return c.json({ error: "Sign in to continue." }, 401);
   };
 
@@ -68,7 +75,7 @@ export function authRoutes(o: ApiDeps) {
 
   const app = new Hono();
   app.get("/auth", (c) => {
-    return c.json({ signedIn: signedIn(c), firstLogin: !o.store.home().firstLoginAt } satisfies AuthState);
+    return c.json({ signedIn: !!device(c), firstLogin: !o.store.home().firstLoginAt } satisfies AuthState);
   });
 
   const verify = (p: string) => (o.verifyPassword ?? ((x: string) => verifyPassword(o.store, x)))(p);
@@ -130,7 +137,7 @@ export function authRoutes(o: ApiDeps) {
     const r = await limited(c, passwordCheck(body.data.current, "The current password is not right.", "current"));
     if (r instanceof Response) return r.status === 401 ? c.json(await r.json(), 400) : r;
     r.succeeded();
-    const device = sessions.verify(getCookie(c, SESSION_COOKIE), days());
+    const device = sessions.verify(token(c), days());
     await setPassword(o.store, body.data.password, { ...(device ? { keep: device.id } : {}), ...(o.passwordFile ? { file: o.passwordFile } : {}) });
     return c.body(null, 204);
   });
@@ -217,8 +224,8 @@ export function authRoutes(o: ApiDeps) {
   });
 
   app.post("/auth/logout", (c) => {
-    sessions.revoke(getCookie(c, SESSION_COOKIE));
-    deleteCookie(c, SESSION_COOKIE, { path: "/" });
+    sessions.revoke(token(c));
+    deleteCookie(c, cookieName(c), { path: "/", secure: secureRequests.has(c.req.raw) });
     return c.body(null, 204);
   });
 

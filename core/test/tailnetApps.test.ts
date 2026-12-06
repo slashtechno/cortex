@@ -65,9 +65,22 @@ test("from Cortex's tailnet name, apps open on the apps sidecar's port, and a si
   await app("j_ts000002", "dash", 8001);
   await ensurePassword(r.store, join(r.dir, "pw"), "pw");
   const login = await r.api.request(`https://${CORTEX}/api/auth/login`, { method: "POST", headers: { host: CORTEX, "content-type": "application/json" }, body: JSON.stringify({ password: "pw" }) });
-  const session = login.headers.get("set-cookie")!.split(";")[0]!;
-  expect(session).toStartWith("cortex_session=");
+  const setCookie = login.headers.get("set-cookie")!;
+  expect(setCookie).toMatch(/^__Host-cortex_session=[\w-]+; Max-Age=\d+; Path=\/; HttpOnly; Secure; SameSite=Lax$/);
+  const session = setCookie.split(";")[0]!;
   const call = (method: string, path: string) => r.api.request(`https://${CORTEX}/api${path}`, { method, headers: { host: CORTEX, cookie: session } });
+
+  // Over HTTPS only the __Host- name counts: a plain cortex_session an app tossed onto the tailnet's domain is ignored, and cannot shadow it.
+  const value = session.slice(session.indexOf("=") + 1);
+  expect((await r.api.request(`https://${CORTEX}/api/tasks`, { headers: { host: CORTEX, cookie: `cortex_session=${value}` } })).status).toBe(401);
+  expect((await r.api.request(`https://${CORTEX}/api/tasks`, { headers: { host: CORTEX, cookie: `cortex_session=tossed; ${session}` } })).status).toBe(200);
+  // Over plain HTTP the session cookie keeps its plain name.
+  const plain = await r.api.request("http://localhost/api/auth/login", {
+    method: "POST",
+    headers: { host: "localhost", "content-type": "application/json" },
+    body: JSON.stringify({ password: "pw" }),
+  });
+  expect(plain.headers.get("set-cookie")).toMatch(/^cortex_session=[\w-]+;/);
   const gw = (path: string, host: string, cookie?: string) => r.api.request(`http://x/api${path}`, { headers: { host, ...(cookie ? { cookie } : {}) } });
 
   const apps = await (await call("GET", "/apps")).json();
@@ -89,7 +102,7 @@ test("from Cortex's tailnet name, apps open on the apps sidecar's port, and a si
   expect(dash.cookie).toStartWith("cortex_app_10002=");
 
   // The browser sends every cookie of the shared name to each port: the app sees only its own, never Cortex's or another app's sign-in.
-  const all = `${session}; ${notes.cookie}; ${dash.cookie}; theme=dark`;
+  const all = `${session}; cortex_session=${value}; ${notes.cookie}; ${dash.cookie}; theme=dark`;
   const ok = await gw("/apps/auth", `${APPS}:10001`, all);
   expect(ok.status).toBe(200);
   expect(ok.headers.get("x-upstream")).toBe("box:8000");

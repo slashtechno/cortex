@@ -91,12 +91,13 @@ test("over https on a tailnet name, the origin is https and the RP ID is the nam
   const { r, key } = await setup(["localhost", "cortex.example.ts.net"]);
   const host = "cortex.example.ts.net";
   const origin = `https://${host}`;
-  const signedIn = await r.api.request("http://localhost/api/auth/login", {
+  const signedIn = await r.api.request(`${origin}/api/auth/login`, {
     method: "POST",
-    headers: { host: "localhost", "content-type": "application/json" },
+    headers: { host, origin, "content-type": "application/json" },
     body: JSON.stringify({ password: "pw" }),
   });
   const session = signedIn.headers.get("set-cookie")!.split(";")[0]!;
+  expect(session).toStartWith("__Host-cortex_session=");
   const post = (path: string, body: object, auth = true) =>
     r.api.request(`${origin}/api${path}`, { method: "POST", headers: { host, origin, "content-type": "application/json", ...(auth ? { cookie: session } : {}) }, body: JSON.stringify(body) });
   const reg = await (await post("/auth/passkeys/options", { password: "pw" })).json();

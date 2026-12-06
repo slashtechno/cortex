@@ -24,6 +24,7 @@ Cortex runs commands a model chose, on content a model read. This page says what
 - A passkey signs in alone, in place of the password and the code. A sign-in proves the browser holds a passkey added in Settings, Account and that the person unlocked it (user verification is required). Adding one needs the password, and a code when two-factor is on; removing one needs the password. Failed passkey sign-ins count toward the same lockout, and a signature counter that goes backwards is refused. Funnel still requires two-factor.
 - A passkey is bound to the address it was made on: its RP ID is the hostname the browser used, as checked by the API's host check (a protocol only from the gateway). One made on `localhost` does not work on the tailnet name. Passkeys need HTTPS or `localhost`, and a name rather than an IP address. Changing the password keeps them; `cortex passkeys clear` removes them all.
 - Each app gets an app-only cookie on its own hostname. Cortex's session cookie is stripped before a request reaches an app.
+- Over HTTPS the session cookie is `__Host-cortex_session`, which a browser accepts only from Cortex's own host, so an app cannot set or shadow it. Over plain HTTP it is `cortex_session`.
 - On Tailscale, apps are on the apps sidecar's name, never Cortex's, each on its own port. That name is shared by every app, so each app's cookie is named for its port and bound to it, and the gateway strips every app-only cookie as well as Cortex's. Apps stay on the tailnet when Funnel is on.
 
 ## Approvals
