@@ -7,7 +7,7 @@ import { addressLiteral, addressedTo } from "@cortex/shared";
 import { compose, parse } from "./message.ts";
 import { openImap, serverText, type Account, type MailSession, type OpenMail } from "./session.ts";
 
-export const EVERY = "*";
+const EVERY = "*";
 const BODY_CHARS = 20_000;
 const DEFAULT_LIMIT = 20;
 const MAX_LIMIT = 50;
@@ -15,7 +15,7 @@ const MAX_LIMIT = 50;
 const canonical = (m: string) => (m.toUpperCase() === "INBOX" ? "INBOX" : m);
 
 /** `imaps://user@host:993`; a user name with an @ in it is percent-encoded. Plain `imap://` is for a local address only. */
-export function accountOf(t: ConnectionTarget): Omit<Account, "address"> {
+function accountOf(t: ConnectionTarget): Omit<Account, "address"> {
   const u = URL.canParse(t.url) ? new URL(t.url) : null;
   if (!u || !/^imaps?:$/.test(u.protocol) || !u.hostname || !u.username) throw new Error("A mail address reads imaps://user@host:993.");
   const secure = u.protocol === "imaps:";
@@ -214,7 +214,8 @@ export function mail(o: { open?: OpenMail; resolve?: (host: string) => Promise<s
           if (!raw) return fail(`No message ${args.reply_to}.`);
           inReplyTo = (await parse(raw)).messageId || undefined;
         }
-        const drafts = (await s.folders()).find((f) => f.specialUse === "\\Drafts") ?? (await s.folders()).find((f) => /^(drafts?|\[Gmail\]\/Drafts)$/i.test(f.path));
+        // imapflow marks Drafts by the server's flag, or by its name in any language when the server sends none.
+        const drafts = (await s.folders()).find((f) => f.specialUse === "\\Drafts");
         if (!drafts) return fail("This account has no Drafts folder.");
         const cc = str(args.cc);
         await s.append(drafts.path, await compose({ from: me, to, ...(cc ? { cc } : {}), subject, text: body, ...(inReplyTo ? { inReplyTo } : {}) }), ["\\Draft", "\\Seen"]);

@@ -3,7 +3,7 @@ import { expect, test } from "bun:test";
 import { mail } from "../src/adapters/mail/index.ts";
 import { calendar } from "../src/adapters/calendar/index.ts";
 import { compose, parse } from "../src/adapters/mail/message.ts";
-import type { Account, MailSession } from "../src/adapters/mail/session.ts";
+import { imapSession, type Account, type ImapClient, type MailSession } from "../src/adapters/mail/session.ts";
 import { byKind, type ConnectionTarget } from "../src/ports/connections.ts";
 import { rig, signIn } from "./helpers.ts";
 
@@ -338,4 +338,61 @@ test("a calendar link lists events with repeats expanded, keeps the link sealed,
     r.close();
     await server.stop(true);
   }
+});
+
+/** A client that answers as imapflow does for a German Gmail account: `[Gmail]` holds folders only, and a move or a flag change on a missing message is still OK. */
+function gmailClient() {
+  const uids = new Map<string, number[]>([["INBOX", [7]]]);
+  const calls: string[] = [];
+  const appended: { path: string; flags: string[] }[] = [];
+  let open = "";
+  const box = (path: string, flags: string[], specialUse?: string) => ({ path, flags: new Set(flags), ...(specialUse ? { specialUse } : {}) });
+  const client = {
+    list: async () => [
+      box("INBOX", ["\\HasNoChildren"], "\\Inbox"),
+      box("[Gmail]", ["\\HasChildren", "\\Noselect"]),
+      box("[Gmail]/Alle Nachrichten", ["\\All", "\\HasNoChildren"], "\\All"),
+      box("[Gmail]/Entwürfe", ["\\Drafts", "\\HasNoChildren"], "\\Drafts"),
+      box("Gelöscht", ["\\NonExistent"]),
+    ],
+    getMailboxLock: async (path: string) => {
+      open = path;
+      return { path, release() {} };
+    },
+    search: async (q: { uid?: string }) => (uids.get(open) ?? []).filter((u) => q.uid === undefined || String(u) === q.uid),
+    messageMove: async (range: string, destination: string) => (calls.push(`move ${range} ${destination}`), { path: open, destination }),
+    messageFlagsAdd: async (range: string, flags: string[]) => (calls.push(`add ${range} ${flags}`), true),
+    messageFlagsRemove: async (range: string, flags: string[]) => (calls.push(`remove ${range} ${flags}`), true),
+    append: async (path: string, _raw: Buffer, flags: string[]) => (appended.push({ path, flags }), { destination: path }),
+    logout: async () => {},
+    close: () => {},
+  };
+  return { client: client as unknown as ImapClient, calls, appended };
+}
+
+test("a session lists only folders that hold mail, and reports a move or a flag change on a missing message as not done", async () => {
+  const g = gmailClient();
+  const s = imapSession(g.client);
+  expect(await s.folders()).toEqual([
+    { path: "INBOX", specialUse: "\\Inbox" },
+    { path: "[Gmail]/Alle Nachrichten", specialUse: "\\All" },
+    { path: "[Gmail]/Entwürfe", specialUse: "\\Drafts" },
+  ]);
+  expect(await s.move("INBOX", 99, "[Gmail]/Alle Nachrichten")).toBe(false);
+  expect(await s.flag("INBOX", 99, ["\\Seen"], [])).toBe(false);
+  expect(g.calls).toEqual([]);
+  expect(await s.flag("INBOX", 7, ["\\Seen"], ["\\Flagged"])).toBe(true);
+  expect(await s.move("INBOX", 7, "[Gmail]/Alle Nachrichten")).toBe(true);
+  expect(g.calls).toEqual(["add 7 \\Seen", "remove 7 \\Flagged", "move 7 [Gmail]/Alle Nachrichten"]);
+});
+
+test("a draft goes to the folder the server marks as Drafts, whatever its name, and a missing message is not reported as moved", async () => {
+  const g = gmailClient();
+  const port = mail({ open: async () => imapSession(g.client), resolve: async () => "203.0.113.5" });
+  const t: ConnectionTarget = { url: "imaps://me%40gmail.com@imap.gmail.com", secret: "app password", mailboxes: ["INBOX", "[Gmail]/Alle Nachrichten"] };
+  const none = new AbortController().signal;
+  expect(await port.call(t, "draft", { to: "a@example.com", subject: "Hallo", body: "Text" }, none)).toEqual({ ok: true, output: expect.stringContaining("Saved to [Gmail]/Entwürfe.") });
+  expect(g.appended).toEqual([{ path: "[Gmail]/Entwürfe", flags: ["\\Draft", "\\Seen"] }]);
+  expect(await port.call(t, "move", { id: "99@INBOX", to: "[Gmail]/Alle Nachrichten" }, none)).toEqual({ ok: false, output: "No message 99@INBOX." });
+  expect((await port.mailboxes!(t)).find((m) => m.all)?.path).toBe("[Gmail]/Alle Nachrichten");
 });

@@ -7,7 +7,7 @@ export type Account = { host: string; port: number; secure: boolean; user: strin
 export type Folder = { path: string; specialUse: string | null };
 /** `anyRecipient`: text one of To, Cc, Delivered-To or X-Original-To must contain; a first cut by the server, checked again by the caller. */
 export type Query = { text?: string; from?: string; subject?: string; since?: Date; unread?: boolean; anyRecipient?: string[] };
-export type Listed = { uid: number; date: Date | null; from: string; subject: string; seen: boolean; flagged: boolean; recipients: Recipients };
+type Listed = { uid: number; date: Date | null; from: string; subject: string; seen: boolean; flagged: boolean; recipients: Recipients };
 
 export interface MailSession {
   folders(): Promise<Folder[]>;
@@ -29,6 +29,9 @@ export const serverText = (e: unknown): string => {
   const x = e as { responseText?: string; message?: string };
   return x?.responseText || x?.message || String(e);
 };
+
+/** The part of imapflow a session uses; tests answer it as a server would. */
+export type ImapClient = Pick<ImapFlow, "list" | "getMailboxLock" | "search" | "fetch" | "fetchOne" | "append" | "messageMove" | "messageFlagsAdd" | "messageFlagsRemove" | "logout" | "close">;
 
 export const openImap: OpenMail = async (a) => {
   const c = new ImapFlow({
@@ -52,7 +55,10 @@ export const openImap: OpenMail = async (a) => {
     c.close();
     throw e;
   }
+  return imapSession(c);
+};
 
+export function imapSession(c: ImapClient): MailSession {
   async function within<T>(mailbox: string, fn: () => Promise<T>): Promise<T> {
     const lock = await c.getMailboxLock(mailbox);
     try {
@@ -62,10 +68,12 @@ export const openImap: OpenMail = async (a) => {
     }
   }
   const one = (uid: number) => String(uid);
+  // A server answers OK to a move or a flag change on a message that is not there, so it is looked for first.
+  const has = async (uid: number) => ((await c.search({ uid: one(uid) }, { uid: true })) || []).length > 0;
 
   return {
     async folders() {
-      return (await c.list()).filter((m) => !m.flags.has("\\Noselect")).map((m) => ({ path: m.path, specialUse: m.specialUse ?? null }));
+      return (await c.list()).filter((m) => !m.flags.has("\\Noselect") && !m.flags.has("\\NonExistent")).map((m) => ({ path: m.path, specialUse: m.specialUse ?? null }));
     },
     search: (mailbox, q, limit) =>
       within(mailbox, async () => {
@@ -107,9 +115,10 @@ export const openImap: OpenMail = async (a) => {
     async append(mailbox, raw, flags) {
       await c.append(mailbox, Buffer.from(raw), flags);
     },
-    move: (mailbox, uid, to) => within(mailbox, async () => !!(await c.messageMove(one(uid), to, { uid: true }))),
+    move: (mailbox, uid, to) => within(mailbox, async () => (await has(uid)) && !!(await c.messageMove(one(uid), to, { uid: true }))),
     flag: (mailbox, uid, add, remove) =>
       within(mailbox, async () => {
+        if (!(await has(uid))) return false;
         const a = add.length ? await c.messageFlagsAdd(one(uid), add, { uid: true }) : true;
         const r = remove.length ? await c.messageFlagsRemove(one(uid), remove, { uid: true }) : true;
         return a && r;
@@ -118,4 +127,4 @@ export const openImap: OpenMail = async (a) => {
       await c.logout().catch(() => c.close());
     },
   };
-};
+}
