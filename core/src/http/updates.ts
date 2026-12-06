@@ -1,14 +1,15 @@
 // Home's feed: the task whose log holds the posts, "Needs you" across tasks, and Reply, which opens a task seeded with a post.
 import { Hono, type Context } from "hono";
 import { z } from "zod";
-import type { NeedsYou, PendingSummary, UpdatesState } from "@cortex/shared";
+import { DAY_MS, type NeedsYou, type PendingSummary, type UpdatesState } from "@cortex/shared";
 import type { ApiDeps } from "./deps.ts";
 import type { Device } from "../store/index.ts";
 import { body } from "./body.ts";
 
 const Reply = z.object({ seq: z.number().int().positive() });
 const Seen = z.object({ seq: z.number().int().nonnegative() });
-const FAILED_FOR_MS = 3 * 86_400_000;
+// Failed runs older than three days leave Needs you.
+const FAILED_FOR_MS = 3 * DAY_MS;
 
 export function updateRoutes(o: ApiDeps, device: (c: Context) => Device | null) {
   const { store } = o;

@@ -12,6 +12,18 @@ export type Home = {
   jobLogMb: number;
   jobRunsInARow: number;
   trashDays: number;
+  maxSteps: number;
+  commandSeconds: number;
+  reviewerSeconds: number;
+  compactAt: number;
+  resultShare: number;
+  resultChars: number;
+  hostedWindow: number;
+  memoryTokens: number;
+  watchItems: number;
+  stageHours: number;
+  jobDays: number;
+  backupsKept: number;
   vaultSalt: string | null;
   vaultIterations: number | null;
   vaultCheck: string | null;
@@ -54,6 +66,18 @@ const COLUMNS: Record<keyof Home, string> = {
   jobLogMb: "job_log_mb",
   jobRunsInARow: "job_runs_in_a_row",
   trashDays: "trash_days",
+  maxSteps: "max_steps",
+  commandSeconds: "command_seconds",
+  reviewerSeconds: "reviewer_seconds",
+  compactAt: "compact_at",
+  resultShare: "result_share",
+  resultChars: "result_chars",
+  hostedWindow: "hosted_window",
+  memoryTokens: "memory_tokens",
+  watchItems: "watch_items",
+  stageHours: "stage_hours",
+  jobDays: "job_days",
+  backupsKept: "backups_kept",
   vaultSalt: "vault_salt",
   vaultIterations: "vault_iterations",
   vaultCheck: "vault_check",

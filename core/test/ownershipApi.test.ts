@@ -1,5 +1,6 @@
 // The ownership routes: projects, move, impact, files with safe headers, Trash, Activity and settings.
 import { expect, test } from "bun:test";
+import { RECOMMENDED_LIMITS } from "@cortex/shared";
 import { rig, signIn } from "./helpers.ts";
 
 async function signedIn() {
@@ -60,9 +61,13 @@ test("Activity lists jobs, which the user can stop and whose log can be read; se
   expect(await (await call("POST", "/jobs/j_api00001/stop")).json()).toEqual({ state: "stopped" });
   expect((await call("POST", "/jobs/j_none/stop")).status).toBe(404);
   const s = await (await call("GET", "/settings")).json();
-  expect(s.recommended).toEqual({ jobsPerTask: 10, jobMinutes: 30, jobLogMb: 50, jobRunsInARow: 5, trashDays: 30, appDays: 7 });
+  // A fresh database's defaults, from the migrations, are the recommended values.
+  expect(s.values).toEqual(RECOMMENDED_LIMITS);
+  expect(s.recommended).toEqual(RECOMMENDED_LIMITS);
+  expect(s.bounds.compactAt).toEqual({ min: 50, max: 95 });
   expect((await (await call("PATCH", "/settings", { jobsPerTask: 20, trashDays: 7 })).json()).values).toMatchObject({ jobsPerTask: 20, trashDays: 7 });
   expect((await call("PATCH", "/settings", { jobsPerTask: 0 })).status).toBe(400);
+  expect((await call("PATCH", "/settings", { compactAt: 99 })).status).toBe(400);
   r.close();
 });
 

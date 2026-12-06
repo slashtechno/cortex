@@ -1,5 +1,5 @@
 // Runs one claimed run until it ends or parks, appending every step to the task log. Holds nothing durable in memory.
-import { COMPACT_AT, type Delta, type EventData, type SkillInfo, type TaskEvent, type Usage } from "@cortex/shared";
+import type { Delta, EventData, SkillInfo, TaskEvent, Usage } from "@cortex/shared";
 import { wakeKind, type Run } from "../store/index.ts";
 import type { ModelChunk, ModelProvider } from "../ports/model.ts";
 import type { Task } from "../store/index.ts";
@@ -27,8 +27,6 @@ function nudged(events: TaskEvent[], runId: string): boolean {
   const start = events.findLastIndex((e) => e.type === "run.started" && e.data.runId === runId);
   return events.slice(start + 1).some((e) => e.type === "notice" && !!e.data.nudge);
 }
-
-const MAX_STEPS = 50;
 
 const isInput = (e: TaskEvent) => e.type === "message.user" || e.type === "notice";
 
@@ -136,12 +134,13 @@ export async function runLoop(deps: LoopDeps, run: Run, signal: AbortSignal): Pr
       const ctx = events.findLast((e) => e.type === "context.set");
       const tools = ctx?.type === "context.set" ? ctx.data.tools : [];
       const estimate = nextRequestTokens(events, tools);
-      if (estimate >= COMPACT_AT * window) {
+      if (estimate >= (deps.limits().compactAt / 100) * window) {
         if (!compactedSinceStep(events) && (await autoCompact())) continue;
         // Ollama cuts a prompt past num_ctx without an error, so a request that cannot fit is never sent.
         if (estimate >= window) throw new Error(CONTEXT_FULL);
       }
-      if (steps++ >= MAX_STEPS) return void finish("error", `Stopped after ${MAX_STEPS} steps.`);
+      const maxSteps = deps.limits().maxSteps;
+      if (steps++ >= maxSteps) return void finish("error", `Stopped after ${maxSteps} steps (Settings, Limits).`);
 
       const live: Delta = { runId: run.id, text: "", thinking: "" };
       let done: Extract<ModelChunk, { type: "done" }> | undefined;

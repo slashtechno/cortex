@@ -1,21 +1,18 @@
 // Memory: notes the user approved, rendered into a task's prefix within a token budget, and searched on demand.
-import type { LoadedNote, MemoryState, NoteKind, NoteSummary } from "@cortex/shared";
+import { estimateTokens, NOTE_CHARS, type LoadedNote, type MemoryState, type NoteKind, type NoteSummary } from "@cortex/shared";
 import type { Note, Store } from "../store/index.ts";
 
 export type Notes = ReturnType<typeof createNotes>;
 
 export class Invalid extends Error {}
 
-export const NOTE_CHARS = 300;
+export { NOTE_CHARS };
+// Notes take at most this share of a small window, and never less than a few notes' worth.
 const SHARE = 0.06;
 const MIN_TOKENS = 250;
-const MAX_TOKENS = 1500;
 
-/** A rough count: about four characters a token for English text. No tokenizer is in the lockfile, and the budget only needs the scale. */
-export const tokens = (text: string) => Math.ceil(text.length / 4);
-
-/** 6% of the model's context window, from 250 to 1,500 tokens. */
-export const noteBudget = (contextWindow: number) => Math.min(MAX_TOKENS, Math.max(MIN_TOKENS, Math.round(contextWindow * SHARE)));
+/** 6% of the model's context window, at least 250 tokens and at most `max` (Settings, Limits). Estimated: the prefix is built before any request counts it. */
+export const noteBudget = (contextWindow: number, max: number) => Math.min(max, Math.max(MIN_TOKENS, Math.round(contextWindow * SHARE)));
 
 export type Rendered = { text: string; loaded: LoadedNote[]; more: number; tokens: number; budget: number };
 
@@ -25,10 +22,10 @@ const line = (n: Pick<Note, "text">) => `- ${n.text.replace(/\s+/g, " ").trim()}
 /** Instructions first, then the newest facts, while they fit; the rest are named as a count to search. */
 export function renderNotes(notes: Note[], budget: number): Rendered {
   const loaded: LoadedNote[] = [];
-  let used = tokens(HEAD) + 8;
+  let used = estimateTokens(HEAD) + 8;
   let more = 0;
   for (const n of notes) {
-    const cost = tokens(line(n)) + 1;
+    const cost = estimateTokens(line(n)) + 1;
     if (more || used + cost > budget) {
       more++;
       continue;
@@ -42,7 +39,7 @@ export function renderNotes(notes: Note[], budget: number): Rendered {
     return xs.length ? [`${title}:`, ...xs.map(line)] : [];
   };
   const text = [HEAD, ...part("instruction", "Instructions"), ...part("fact", "Facts"), ...(more ? [`${more} more ${more === 1 ? "note" : "notes"}: use memory_search.`] : [])].join("\n");
-  return { text, loaded, more, tokens: tokens(text), budget };
+  return { text, loaded, more, tokens: estimateTokens(text), budget };
 }
 
 const clean = (text: string) => {
@@ -52,14 +49,15 @@ const clean = (text: string) => {
   return t;
 };
 
-export function createNotes(o: { store: Store }) {
+/** `maxTokens`: the budget's ceiling from Settings, Limits. */
+export function createNotes(o: { store: Store; maxTokens: () => number }) {
   const { store } = o;
   const scope = (projectId: string) => [...new Set(["p_home", projectId])];
-  const summary = (n: Note): NoteSummary => ({ ...n, tokens: tokens(line(n)) });
+  const summary = (n: Note): NoteSummary => ({ ...n, tokens: estimateTokens(line(n)) });
 
   const notes = {
     /** What a task in this project loads: Home's notes and the project's own. */
-    render: (projectId: string, contextWindow: number): Rendered => renderNotes(store.activeNotes(scope(projectId)), noteBudget(contextWindow)),
+    render: (projectId: string, contextWindow: number): Rendered => renderNotes(store.activeNotes(scope(projectId)), noteBudget(contextWindow, o.maxTokens())),
 
     state(projectId: string, contextWindow: number): MemoryState {
       const r = notes.render(projectId, contextWindow);

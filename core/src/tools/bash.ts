@@ -1,15 +1,16 @@
-// Runs a shell command in the task's folder. Long output keeps its end; a command still running after 120 s, or one asked to run in the background, becomes a job.
+// Runs a shell command in the task's folder. Long output keeps its end; a command still running after the time in Settings, Limits, or one asked to run in the background, becomes a job.
 import { z } from "zod";
 import { defineTool } from "./spec.ts";
 import { SecretRefused } from "../vault/index.ts";
 
+// The end of the output the box returns; the full text goes to the spill file.
 const KEEP_BYTES = 30_000;
 
 export const bash = defineTool({
   name: "bash",
   description:
     "Run a bash command in the task's folder and return its combined output. Output past 30 KB keeps only its end, and the full text is saved to a file named in the result. " +
-    "A command still running after 120 seconds keeps running as a background job, and the result names it. Set background to true for servers and long work; use the job tool to read, wait for or stop a job. The network is open. " +
+    "A command still running after the time set in Settings, Limits keeps running as a background job, and the result names it. Set background to true for servers and long work; use the job tool to read, wait for or stop a job. The network is open. " +
     "To use a secret the user stored (an API token), name it in secrets and read it as an environment variable; never ask for its value. " +
     "To keep a web server running as an app at its own address, set name and port: it runs in the background, restarts if it exits or the box restarts, and stops after the app lifetime in Settings. The server must listen on 0.0.0.0 at that port.",
   schema: z.object({

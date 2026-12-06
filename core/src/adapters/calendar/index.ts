@@ -1,4 +1,5 @@
 // A calendar behind the connections port: one read-only tool over the calendar's private .ics link. node-ical parses it and expands repeats.
+import { DAY_MS } from "@cortex/shared";
 import ical from "node-ical";
 import { NeedsAuth, type CallResult, type ConnectionTarget, type Connections, type RemoteTool } from "../../ports/connections.ts";
 import { guardedFetch, type Guard } from "../../net/fetch.ts";
@@ -8,7 +9,6 @@ const MAX_BYTES = 10_000_000;
 const FETCH_MS = 20_000;
 const MAX_EVENTS = 100;
 const MAX_DAYS = 366;
-const DAY = 86_400_000;
 
 const TOOLS: RemoteTool[] = [
   {
@@ -54,9 +54,9 @@ export function calendar(o: { guard: Guard }): Connections {
       if (tool !== "events") return { ok: false, output: `The calendar connection has no ${tool} tool.` };
       const from = typeof args.from === "string" ? new Date(args.from) : new Date();
       // A bare date as the end means through that day.
-      const to = typeof args.to === "string" ? new Date(new Date(args.to).getTime() + (/^\d{4}-\d{2}-\d{2}$/.test(args.to.trim()) ? DAY - 1 : 0)) : new Date(from.getTime() + 7 * DAY);
+      const to = typeof args.to === "string" ? new Date(new Date(args.to).getTime() + (/^\d{4}-\d{2}-\d{2}$/.test(args.to.trim()) ? DAY_MS - 1 : 0)) : new Date(from.getTime() + 7 * DAY_MS);
       if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime())) return { ok: false, output: "from and to take a date, such as 2026-03-01." };
-      if (to < from || to.getTime() - from.getTime() > MAX_DAYS * DAY) return { ok: false, output: "to must be after from, and at most a year later." };
+      if (to < from || to.getTime() - from.getTime() > MAX_DAYS * DAY_MS) return { ok: false, output: "to must be after from, and at most a year later." };
       const words = typeof args.text === "string" ? args.text.toLowerCase().trim() : "";
       const data = await load(t, signal);
       const found = Object.values(data)

@@ -1,24 +1,38 @@
-// Typed settings, stored as columns on the home row. Limits have a recommended value; going past it warns, nothing caps it.
+// Typed settings, stored as columns on the home row. Each limit has a recommended value and bounds; the UI warns past the recommended one.
 import { z } from "zod";
-import type { QuietHours, Settings as Limits, SettingsState } from "@cortex/shared";
+import { RECOMMENDED_LIMITS, type QuietHours, type Settings as Limits, type SettingsState } from "@cortex/shared";
 import type { Store } from "../store/index.ts";
 
-const n = (max: number) => z.number().int().min(1).max(max);
+const n = (min: number, max: number) => z.number().int().min(min).max(max);
 
 export const Settings = z.object({
-  sessionDays: n(365).describe("Days a sign-in lasts on one device, and an app's sign-in cookie (default 30)"),
-  jobsPerTask: n(10_000).describe("Background jobs one task may run at once before a warning"),
-  jobMinutes: n(525_600).describe("Minutes a background job runs before a warning"),
-  jobLogMb: n(1_000_000).describe("Size of a job's log, in MB, before a warning"),
-  jobRunsInARow: n(10_000).describe("Runs started by job and child notices in a row before the task waits for a reply"),
-  trashDays: n(36_500).describe("Days a deleted folder stays in Trash"),
-  appDays: n(3650).describe("Days a kept app runs after it starts or is extended"),
+  sessionDays: n(1, 365).describe("Days a sign-in lasts on one device, and an app's sign-in cookie (default 30)"),
+  maxSteps: n(1, 1000).describe("Model steps one run takes before it stops with an error"),
+  commandSeconds: n(5, 3600).describe("Seconds a bash command runs before it continues as a background job"),
+  reviewerSeconds: n(5, 600).describe("Seconds the Auto reviewer has to decide before the call asks"),
+  // At least 50 so a compaction, which keeps up to 30% of the window, always frees room; at most 95 so a request still fits.
+  compactAt: n(50, 95).describe("Percent of the model's window past which a run compacts its context"),
+  resultShare: n(5, 50).describe("Percent of the model's window one tool result may take"),
+  resultChars: n(2000, 1_000_000).describe("Characters one tool result may take, whatever the window"),
+  hostedWindow: n(4000, 10_000_000).describe("Context window, in tokens, assumed for models not on your own Ollama server"),
+  memoryTokens: n(100, 20_000).describe("Estimated tokens of memory notes loaded into a new task, at most"),
+  jobsPerTask: n(1, 10_000).describe("Background jobs one task may run at once before a warning"),
+  jobMinutes: n(1, 525_600).describe("Minutes a background job runs before a warning"),
+  jobLogMb: n(1, 1_000_000).describe("Size of a job's log, in MB, before a warning"),
+  jobRunsInARow: n(1, 10_000).describe("Runs started by job and child notices in a row before the task waits for a reply"),
+  watchItems: n(1, 100).describe("New items one watch check reads; the rest wait for the next check"),
+  stageHours: n(1, 720).describe("Hours a staged action waits for Apply or Discard"),
+  appDays: n(1, 3650).describe("Days a kept app runs after it starts or is extended"),
+  trashDays: n(1, 36_500).describe("Days a deleted folder stays in Trash"),
+  jobDays: n(1, 365).describe("Days a finished job stays in Activity"),
+  backupsKept: n(1, 365).describe("Nightly backups kept"),
 });
 export type Settings = z.infer<typeof Settings>;
 
-export const RECOMMENDED: Limits = { jobsPerTask: 10, jobMinutes: 30, jobLogMb: 50, jobRunsInARow: 5, trashDays: 30, appDays: 7 };
+export const RECOMMENDED = RECOMMENDED_LIMITS;
 
 const LIMIT_KEYS = Object.keys(RECOMMENDED) as (keyof Limits)[];
+const BOUNDS = Object.fromEntries(LIMIT_KEYS.map((k) => [k, { min: Settings.shape[k].minValue!, max: Settings.shape[k].maxValue! }])) as SettingsState["bounds"];
 
 export type SettingsApi = ReturnType<typeof createSettings>;
 
@@ -52,11 +66,11 @@ export function inQuiet(q: QuietHours | null, at: number): boolean {
 export function createSettings(store: Store) {
   const get = (): Settings => {
     const h = store.home();
-    return { sessionDays: h.sessionDays, jobsPerTask: h.jobsPerTask, jobMinutes: h.jobMinutes, jobLogMb: h.jobLogMb, jobRunsInARow: h.jobRunsInARow, trashDays: h.trashDays, appDays: h.appDays };
+    return { sessionDays: h.sessionDays, ...(Object.fromEntries(LIMIT_KEYS.map((k) => [k, h[k]])) as Limits) };
   };
   const state = (): SettingsState => {
     const s = get();
-    return { values: Object.fromEntries(LIMIT_KEYS.map((k) => [k, s[k]])) as Limits, recommended: RECOMMENDED };
+    return { values: Object.fromEntries(LIMIT_KEYS.map((k) => [k, s[k]])) as Limits, recommended: RECOMMENDED, bounds: BOUNDS };
   };
   const timeZone = () => store.home().timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
   const quiet = (): QuietHours | null => {

@@ -1,6 +1,6 @@
 // The verdict for one call. Strict asks before every command, file change and connection write.
 // Auto goes through user rules, the read-only command list, the connection rule and the reviewer; any failure asks.
-import type { GateBy, Rule, Verdict } from "@cortex/shared";
+import { RECOMMENDED_LIMITS, type GateBy, type Rule, type Verdict } from "@cortex/shared";
 import type { Mode } from "../store/index.ts";
 import type { Reviewer } from "../ports/reviewer.ts";
 import { readOnlyCommand } from "./parse.ts";
@@ -27,12 +27,12 @@ export type GateContext = {
   rules: Rule[];
   reviewer: () => Reviewer | null;
   signal: AbortSignal;
+  /** How long the reviewer may take before the call asks (Settings, Limits). */
   reviewMs?: number;
   folder?: string;
   asked?: string[];
 };
 
-const REVIEW_MS = 20_000;
 const v = (verdict: Verdict, by: GateBy, reason: string): GateVerdict => ({ verdict, by, reason });
 
 /** Unattended runs stage what would ask, so nothing waits on a person who is not there. */
@@ -82,7 +82,7 @@ async function decide(input: GateInput, ctx: GateContext): Promise<GateVerdict> 
         : { tool: ctx.tool, kind: "connection" as const, summary: `${input.service}: ${input.tool}`, args: input.args, secrets: [] };
   const call = ctx.asked ? { ...base, asked: ctx.asked } : base;
   try {
-    const r = await reviewer.review(call, AbortSignal.any([ctx.signal, AbortSignal.timeout(ctx.reviewMs ?? REVIEW_MS)]));
+    const r = await reviewer.review(call, AbortSignal.any([ctx.signal, AbortSignal.timeout(ctx.reviewMs ?? RECOMMENDED_LIMITS.reviewerSeconds * 1000)]));
     return v(r.caution ? "ask" : "run", "reviewer", `Sent for review. ${r.reason}`);
   } catch (e) {
     if (ctx.signal.aborted) throw e;

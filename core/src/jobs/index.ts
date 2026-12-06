@@ -1,18 +1,18 @@
 // Background jobs: rows, starting and promoting them, reading their logs, and telling the owning task once when one ends.
-import type { Activity, BoxJob, JobState, JobStatus, ListenerSummary } from "@cortex/shared";
+import { DAY_MS, type Activity, type BoxJob, type JobState, type JobStatus, type ListenerSummary } from "@cortex/shared";
 import type { Job, Store, Task } from "../store/index.ts";
 import type { Box } from "../ports/box.ts";
 import type { Tasks } from "../tasks/index.ts";
 
 export type Jobs = ReturnType<typeof createJobs>;
 
-const DAY = 86_400_000;
-const KEEP_MS = 7 * DAY;
+// One read of a job log: enough for a screen of output without filling a small window.
 const READ_BYTES = 16 * 1024;
+// The end of a job's output quoted in its notice.
 const NOTICE_TAIL = 2000;
 const POLL_MS = 500;
+// How long a stop waits for the process to exit before reporting.
 const STOP_WAIT_MS = 4000;
-export const PROMOTE_AFTER_MS = 120_000;
 // An app that ends this soon after starting counts as crashing, and waits longer before each restart.
 const QUICK_EXIT_MS = 30_000;
 const FIRST_DELAY_MS = 5_000;
@@ -59,10 +59,11 @@ export function createJobs(o: {
   store: Store;
   box: Box;
   tasks: Tasks;
-  limits: () => { jobsPerTask: number; appDays: number };
+  limits: () => { jobsPerTask: number; appDays: number; commandSeconds: number; jobDays: number };
   /** The environment for a restarted app's shell secrets, for those still switched on. */
   shellEnv?: (names: string[], use: { jobId: string; taskId: string | null }) => Record<string, string> | undefined;
   now?: () => number;
+  /** Tests only: overrides `commandSeconds`, which cannot go below 5 s. */
   promoteAfterMs?: number;
 }) {
   const { store, box, tasks } = o;
@@ -80,7 +81,7 @@ export function createJobs(o: {
   /** Records an end the box reported. `tell`: append a notice to the owning task (and wake it unless the user stopped it). */
   async function settle(j: Job, exitCode: number | null, logBytes: number | undefined, tell: boolean): Promise<Job> {
     const state = endState(j, exitCode);
-    if (!store.endJob(j.id, { state, exitCode, ...(logBytes !== undefined ? { logBytes } : {}), expiresAt: now() + KEEP_MS })) return store.job(j.id) ?? j;
+    if (!store.endJob(j.id, { state, exitCode, ...(logBytes !== undefined ? { logBytes } : {}), expiresAt: now() + o.limits().jobDays * DAY_MS })) return store.job(j.id) ?? j;
     const ended = store.job(j.id)!;
     if (!tell) {
       store.markNotified(j.id);
@@ -159,7 +160,10 @@ export function createJobs(o: {
   };
 
   const jobs = {
-    promoteAfterMs: o.promoteAfterMs ?? PROMOTE_AFTER_MS,
+    /** A foreground command still running after this continues as a job (Settings, Limits). */
+    get promoteAfterMs() {
+      return o.promoteAfterMs ?? o.limits().commandSeconds * 1000;
+    },
     newId: newJobId,
 
     /** Starts a background job: the row first, then the process. */
@@ -176,7 +180,7 @@ export function createJobs(o: {
         });
       } catch (e) {
         store.tx(() => {
-          store.endJob(req.id, { state: "failed", exitCode: null, expiresAt: now() + KEEP_MS });
+          store.endJob(req.id, { state: "failed", exitCode: null, expiresAt: now() + o.limits().jobDays * DAY_MS });
           store.markNotified(req.id);
         });
         throw e;
@@ -277,7 +281,7 @@ export function createJobs(o: {
       const name = app.name.trim().toLowerCase();
       const j = store.job(id);
       if (j?.state !== "running") throw new AppRefused("Only a running job can become an app.");
-      if (!store.markApp(id, { name, port: app.port, expiresAt: now() + o.limits().appDays * DAY })) throw new AppRefused("Only a running job can become an app.");
+      if (!store.markApp(id, { name, port: app.port, expiresAt: now() + o.limits().appDays * DAY_MS })) throw new AppRefused("Only a running job can become an app.");
       return store.job(id)!;
     },
 
@@ -288,7 +292,7 @@ export function createJobs(o: {
       if (j.state === "running") return j;
       const env = j.secrets.length ? o.shellEnv?.(j.secrets, { jobId: j.id, taskId: j.taskId }) : undefined;
       await box.restartJob(id, env);
-      store.reopenApp(id, { startedAt: now(), expiresAt: now() + o.limits().appDays * DAY });
+      store.reopenApp(id, { startedAt: now(), expiresAt: now() + o.limits().appDays * DAY_MS });
       backoff.delete(id);
       return store.job(id);
     },
@@ -297,7 +301,7 @@ export function createJobs(o: {
     extendApp(id: string): Job | null {
       const j = store.job(id);
       if (!j?.keep) return null;
-      store.setAppExpiry(id, now() + o.limits().appDays * DAY);
+      store.setAppExpiry(id, now() + o.limits().appDays * DAY_MS);
       return store.job(id);
     },
 

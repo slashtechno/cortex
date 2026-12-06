@@ -1,9 +1,7 @@
 // The daily release check: GitHub's latest release for the build's repository, shown as a banner when newer than this image.
-import type { ReleaseInfo, UpdateNotice } from "@cortex/shared";
+import { DAY_MS, type ReleaseInfo, type UpdateNotice } from "@cortex/shared";
 import type { Store } from "../store/index.ts";
 import { UPDATE_COMMAND } from "./version.ts";
-
-const DAY = 86_400_000;
 
 export type Updates = ReturnType<typeof createUpdates>;
 
@@ -27,7 +25,7 @@ export function createUpdates(o: { store: Store; version: string; repo: string |
     async tick(force = false): Promise<void> {
       if (!enabled()) return;
       const at = store.home().releaseCheckedAt;
-      if (!force && at && now() - at < DAY) return;
+      if (!force && at && now() - at < DAY_MS) return;
       store.setHome({ releaseCheckedAt: now() });
       const res = await get(`https://api.github.com/repos/${o.repo}/releases/latest`, {
         headers: { accept: "application/vnd.github+json", "user-agent": "cortex-release-check" },

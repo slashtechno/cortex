@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { cn } from "../lib/cn.ts";
 import { ChevronRight, ExternalLink, Play, Square, TriangleAlert } from "lucide-react";
-import type { AppState, AppSummary } from "@cortex/shared";
+import { DAY_MS, type AppState, type AppSummary } from "@cortex/shared";
 import { api } from "../lib/api.ts";
 import { ago, duration } from "../lib/format.ts";
 import { StatusGlyph, type State } from "./Status.tsx";
@@ -15,7 +15,6 @@ import { useToast } from "./Toaster.tsx";
 
 const STATE: Record<AppState, State> = { running: "running", restarting: "running", stopped: "idle", expired: "idle" };
 const WORD: Record<AppState, string> = { running: "Running", restarting: "Restarting", stopped: "Stopped", expired: "Expired" };
-const DAY = 86_400_000;
 
 /** Opens the app in a new tab. The tab opens before the request so a popup blocker allows it. */
 export async function openApp(id: string) {
@@ -101,8 +100,8 @@ export function AppRow({ app, now, path, initiallyOpen = false }: { app: AppSumm
         </Button>
       </div>
       {live && left !== null && (
-        <p className={cn("mt-1 pl-6 font-mono text-1 tabular-nums", left < DAY ? "text-signal-ink" : "text-ink-3")}>
-          {left < DAY && <TriangleAlert size={12} strokeWidth={1.75} aria-hidden className="mr-1 inline align-[-1px]" />}
+        <p className={cn("mt-1 pl-6 font-mono text-1 tabular-nums", left < DAY_MS ? "text-signal-ink" : "text-ink-3")}>
+          {left < DAY_MS && <TriangleAlert size={12} strokeWidth={1.75} aria-hidden className="mr-1 inline align-[-1px]" />}
           stops {ago(app.expiresAt!, now)}
         </p>
       )}

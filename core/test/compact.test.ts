@@ -85,6 +85,40 @@ test("a step that would pass the threshold compacts first, once, and the log sho
   r.close();
 });
 
+test("the compaction threshold in Settings, Limits decides when a run compacts", async () => {
+  // 27,000 of 32,768 tokens is 82%: past the default 80%, below 90%.
+  const high = rig([{ text: "a1", usage: FULL }, { text: "a2" }]);
+  high.settings.update({ compactAt: 90 });
+  const t = high.store.createTask({ model: "fake" });
+  high.send(t.id, "one");
+  await settled(high.store, t.id);
+  high.send(t.id, "two");
+  await settled(high.store, t.id);
+  expect(autoSets(high, t.id)).toHaveLength(0);
+  high.close();
+  // 20,000 is 61%: below the default, past 60%.
+  const low = rig([{ text: "a1", usage: { input: 20_000 } }, { text: "- asked one" }, { text: "a2" }]);
+  low.settings.update({ compactAt: 60 });
+  const u = low.store.createTask({ model: "fake" });
+  low.send(u.id, "one");
+  await settled(low.store, u.id);
+  low.send(u.id, "two");
+  await settled(low.store, u.id);
+  expect(autoSets(low, u.id)).toHaveLength(1);
+  low.close();
+});
+
+test("the step limit in Settings, Limits stops a run", async () => {
+  const r = rig([{ text: "", calls: [{ tool: "nope", args: {} }] }, { text: "", calls: [{ tool: "nope", args: {} }] }, { text: "done" }]);
+  r.settings.update({ maxSteps: 2 });
+  const t = r.store.createTask({ model: "fake" });
+  r.send(t.id, "go");
+  const v = await settled(r.store, t.id);
+  expect(r.model.requests).toHaveLength(2);
+  expect(v.items.at(-1)).toMatchObject({ kind: "error", text: "Stopped after 2 steps (Settings, Limits)." });
+  r.close();
+});
+
 test("a long turn is compacted inside itself, keeping the user's request word for word", async () => {
   const r = rig([{ text: "", calls: [{ tool: "nope", args: {} }] }, { text: "", calls: [{ tool: "nope", args: {} }], usage: FULL }, { text: "- tried nope twice" }, { text: "done" }]);
   const t = r.store.createTask({ model: "fake" });
@@ -207,6 +241,20 @@ test("a huge result on a 4096-token window is cut with a note, kept whole in the
   expect(autoSets(r, t.id)).toHaveLength(1);
   expect(v.status).toBe("idle");
   expect(v.items.at(-1)).toMatchObject({ kind: "assistant", text: "done" });
+  r.close();
+});
+
+test("the tool result cap in Settings, Limits applies to the next result", async () => {
+  const long = "x".repeat(5000);
+  const r = rig([{ text: "", calls: [{ tool: "web_search", args: { query: "a" } }] }, { text: "done" }], {
+    web: { search: async () => long, fetch: async () => Promise.reject(new Error("no")) },
+  });
+  r.settings.update({ resultChars: 2000 });
+  const t = r.store.createTask({ model: "fake" });
+  r.send(t.id, "find it");
+  const v = await settled(r.store, t.id);
+  const tool = v.items.find((i) => i.kind === "tool");
+  expect(tool?.kind === "tool" ? tool.output : "").toContain("[Output cut at 2000 of 5000 characters;");
   r.close();
 });
 

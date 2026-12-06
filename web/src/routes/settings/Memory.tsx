@@ -3,7 +3,7 @@ import { useState, type FormEvent } from "react";
 import { Link } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Archive, ArchiveRestore, Trash2 } from "lucide-react";
-import type { MemoryState, NoteKind, NoteSummary } from "@cortex/shared";
+import { NOTE_CHARS, type MemoryState, type NoteKind, type NoteSummary } from "@cortex/shared";
 import { api } from "../../lib/api.ts";
 import { ago } from "../../lib/format.ts";
 import { useProjects } from "../../lib/ownership.ts";
@@ -12,9 +12,7 @@ import { ProjectPicker } from "../../components/ProjectPicker.tsx";
 import { Empty, SectionTitle } from "../../components/Page.tsx";
 import { useToast } from "../../components/Toaster.tsx";
 
-const MAX = 300;
-
-/** "Loaded into every task: 410 / 500 tokens", with a bar. */
+/** "Loaded into every task: about 410 / 500 tokens", with a bar; counts are estimates. */
 export function Meter({ loaded }: { loaded: MemoryState["loaded"] }) {
   const share = Math.min(1, loaded.tokens / loaded.budget);
   return (
@@ -22,7 +20,7 @@ export function Meter({ loaded }: { loaded: MemoryState["loaded"] }) {
       <p className="text-2 text-ink-2">
         Loaded into every task:{" "}
         <span className="font-mono text-1 text-ink tabular-nums">
-          {loaded.tokens} / {loaded.budget} tokens
+          about {loaded.tokens} / {loaded.budget} tokens
         </span>
         {loaded.more > 0 && <span className="text-ink-3"> · {loaded.more} more found by search</span>}
       </p>
@@ -56,7 +54,7 @@ function NoteRow({ n, onChange }: { n: NoteSummary; onChange: (p: Promise<Memory
     >
       <p className="text-3 break-words text-ink">{n.text}</p>
       <p className="mt-0.5 font-mono text-1 text-ink-3">
-        {n.kind} · {n.tokens} tokens · {n.origin === "agent" ? "saved from " : "added "}
+        {n.kind} · about {n.tokens} tokens · {n.origin === "agent" ? "saved from " : "added "}
         {n.sourceTaskId ? (
           <Link to={`/t/${n.sourceTaskId}${n.sourceSeq ? `#${n.sourceSeq}` : ""}`} className="underline underline-offset-2 hover:text-ink-2">
             {n.sourceTaskTitle || "a task"}
@@ -135,14 +133,14 @@ export function Memory() {
             />
           )}
         </Field>
-        <Field label="Note" error={error} hint={`${text.length} / ${MAX}`}>
+        <Field label="Note" error={error} hint={`${text.length} / ${NOTE_CHARS}`}>
           {(id, d) => (
             <TextInput
               id={id}
               aria-describedby={d}
               value={text}
               onChange={(e) => setText(e.target.value)}
-              maxLength={MAX}
+              maxLength={NOTE_CHARS}
               required
               placeholder={kind === "instruction" ? "Reply in short paragraphs" : "My team ships on Thursdays"}
               invalid={!!error}

@@ -63,11 +63,8 @@ export type TaskView = {
 export type ContextWindow = { used: number | null; size: number | null; system: number; tools: number };
 
 export const CHARS_PER_TOKEN = 4;
-/** A rough token count: about four characters to a token. */
+/** The one token estimate: about four characters a token in English. Each model tokenizes differently; where a server reports a count, that is used instead. */
 export const estimateTokens = (text: string) => Math.ceil(text.length / CHARS_PER_TOKEN);
-
-/** The loop compacts before a step whose request would pass this share of the model's window. */
-export const COMPACT_AT = 0.8;
 
 export const emptyView = (epoch = 0): TaskView => ({
   seq: 0,

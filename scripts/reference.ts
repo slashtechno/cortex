@@ -65,7 +65,13 @@ function render(): string {
   out.push("| Command | What it does |", "|---|---|");
   for (const c of COMMANDS) out.push(`| \`${c.usage}\` | ${cell(c.does)} |`);
 
-  out.push("", "## Limits", "", "Settings, Limits. Past a recommended value Cortex warns; nothing is capped.", "");
+  out.push(
+    "",
+    "## Limits",
+    "",
+    "Settings, Limits, except `sessionDays`, which the page does not edit. Each value applies as set, within its range; the page warns past the recommended one. Token budgets are estimates at four characters a token; the context meter and compaction use the counts the model server reports.",
+    "",
+  );
   out.push("| Setting | Recommended | Range | What it limits |", "|---|---|---|---|");
   for (const [k, p] of Object.entries(Settings.shape)) out.push(`| \`${k}\` | ${(RECOMMENDED as Record<string, number>)[k] ?? "-"} | ${p.minValue} to ${p.maxValue} | ${cell(p.description ?? "")} |`);
 

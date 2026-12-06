@@ -22,7 +22,7 @@ import { InlineName } from "../components/InlineName.tsx";
 import { Empty, Tabs } from "../components/Page.tsx";
 import { BottomBar } from "../components/Shell.tsx";
 import { DeleteConfirm, impactText } from "../components/DeleteConfirm.tsx";
-import type { JobSummary, ProjectSummary, TaskSummary } from "@cortex/shared";
+import { RECOMMENDED_LIMITS, type JobSummary, type ProjectSummary, type TaskSummary } from "@cortex/shared";
 import { PreviewBody } from "../components/files/FilePreview.tsx";
 import { TreeRow } from "../components/files/FileTree.tsx";
 import { TaskGone } from "./Task.tsx";
@@ -223,8 +223,6 @@ function FilesGallery() {
   );
 }
 
-const LIMITS = { jobsPerTask: 10, jobMinutes: 30, jobLogMb: 50, jobRunsInARow: 5, trashDays: 30, appDays: 7 };
-
 function Ownership() {
   const [tab, setTab] = useState<"files" | "trash">("files");
   const [naming, setNaming] = useState(true);
@@ -308,29 +306,29 @@ function Ownership() {
       </Section>
       <Section title="activity rows">
         <ul>
-          <JobRow job={JOB({})} now={now} limits={LIMITS} path="cortex / Build the landing page / j_4k2m9x1a" />
+          <JobRow job={JOB({})} now={now} limits={RECOMMENDED_LIMITS} path="cortex / Build the landing page / j_4k2m9x1a" />
           <JobRow
             job={JOB({ id: "j_long", command: "python train.py --epochs 400", startedAt: now - 47 * 60_000, logBytes: 61_000_000 })}
             now={now}
-            limits={LIMITS}
+            limits={RECOMMENDED_LIMITS}
             path="cortex / Research / Train a model / j_long"
           />
           <JobRow
             job={JOB({ id: "j_done", command: "sleep 20; echo done", state: "done", exitCode: 0, startedAt: now - 30_000, finishedAt: now - 10_000 })}
             now={now}
-            limits={LIMITS}
+            limits={RECOMMENDED_LIMITS}
             path="cortex / Build the landing page / j_done"
           />
           <JobRow
             job={JOB({ id: "j_fail", command: "make release", state: "failed", exitCode: 2, startedAt: now - 300_000, finishedAt: now - 120_000 })}
             now={now}
-            limits={LIMITS}
+            limits={RECOMMENDED_LIMITS}
             path="cortex / Build the landing page / j_fail"
           />
           <JobRow
             job={JOB({ id: "j_lost", command: "node server.js", state: "lost", exitCode: null, startedAt: now - 900_000, finishedAt: now - 600_000 })}
             now={now}
-            limits={LIMITS}
+            limits={RECOMMENDED_LIMITS}
             path="cortex / Build the landing page / j_lost"
           />
         </ul>

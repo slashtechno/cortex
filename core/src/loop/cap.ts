@@ -2,12 +2,8 @@
 import { CHARS_PER_TOKEN } from "@cortex/shared";
 import type { Box } from "../ports/box.ts";
 
-/** One tool result may take at most this share of the model's window. */
-export const RESULT_SHARE = 0.25;
-/** And at most this many characters, whatever the window. */
-export const RESULT_CHARS = 60_000;
-
-export const resultLimit = (window: number) => Math.min(RESULT_CHARS, Math.floor(RESULT_SHARE * window * CHARS_PER_TOKEN));
+/** Characters one tool result may take: `share` percent of the window, estimated in characters, and never more than `chars` (Settings, Limits). */
+export const resultLimit = (window: number, o: { share: number; chars: number }) => Math.min(o.chars, Math.floor((o.share / 100) * window * CHARS_PER_TOKEN));
 
 /** Saved lines longer than this are wrapped, so `read`'s line paging works on one-line JSON or minified HTML. */
 export const WRAP_CHARS = 2000;

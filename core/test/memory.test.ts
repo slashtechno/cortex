@@ -76,8 +76,8 @@ const note = (i: number, kind: Note["kind"], text: string): Note => ({
 });
 
 test("notes load instructions first, then the newest facts, within 6% of the window, and name the rest", () => {
-  expect([noteBudget(2_000), noteBudget(32_768), noteBudget(1_000_000)]).toEqual([250, 1500, 1500]);
-  expect(noteBudget(8_192)).toBe(492);
+  expect([noteBudget(2_000, 1500), noteBudget(32_768, 1500), noteBudget(1_000_000, 1500)]).toEqual([250, 1500, 1500]);
+  expect(noteBudget(8_192, 1500)).toBe(492);
   const notes = [
     note(1, "instruction", "Answer in English."),
     note(2, "instruction", "Never email my manager."),
@@ -114,6 +114,21 @@ test("a task loads Home's and its project's notes in a frozen prefix, and the st
   // A task in another project does not load the garden's notes.
   const o = r.store.createTask({ model: "fake" });
   expect(r.notes.render(o.projectId, 32_000).text).not.toContain("garden");
+  r.close();
+});
+
+test("the memory budget in Settings, Limits bounds what a new task loads", () => {
+  const r = rig([]);
+  for (let i = 0; i < 30; i++) r.notes.create({ projectId: "p_home", kind: "fact", text: `Fact number ${i} with some words to take space.`, origin: "user" });
+  const before = r.notes.render("p_home", 128_000);
+  expect(before.budget).toBe(1500);
+  expect(before.more).toBe(0);
+  r.settings.update({ memoryTokens: 100 });
+  const after = r.notes.render("p_home", 128_000);
+  expect(after.budget).toBe(100);
+  expect(after.tokens).toBeLessThanOrEqual(100);
+  expect(after.more).toBeGreaterThan(20);
+  expect(r.notes.state("p_home", 128_000).loaded.budget).toBe(100);
   r.close();
 });
 

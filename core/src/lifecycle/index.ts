@@ -1,5 +1,5 @@
 // Delete, the reconciler, Trash and retention. Rows are the truth; the box converges to them.
-import type { Impact, TrashEntry } from "@cortex/shared";
+import { DAY_MS, type Impact, type TrashEntry } from "@cortex/shared";
 import type { Store } from "../store/index.ts";
 import type { Box } from "../ports/box.ts";
 import { createMutex } from "./mutex.ts";
@@ -9,7 +9,6 @@ import { createFiles } from "./files.ts";
 export { Refused, confine } from "./paths.ts";
 export type Lifecycle = ReturnType<typeof createLifecycle>;
 
-const DAY = 86_400_000;
 const RESTORED = "shared/restored";
 
 export class NotAllowed extends Error {}
@@ -194,7 +193,7 @@ export function createLifecycle(o: {
       store.sweepDevices();
       for (const a of store.dueActions()) o.expire(a.id);
       const jobs = store.deleteExpiredJobs();
-      const trash = await exclusive(() => box.fs({ op: "emptyTrash", before: now() - o.trashDays() * DAY })).catch(() => ({ removed: 0 }));
+      const trash = await exclusive(() => box.fs({ op: "emptyTrash", before: now() - o.trashDays() * DAY_MS })).catch(() => ({ removed: 0 }));
       if (trash.removed) fileChanged(".trash");
       return { jobs: jobs.length, trash: trash.removed };
     },

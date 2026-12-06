@@ -1,7 +1,9 @@
 // How full the model's context window is: a ring in the task header that opens the numbers and Compact now.
 import { useState } from "react";
 import { Popover } from "@base-ui/react/popover";
-import { COMPACT_AT, type CompactResult, type TaskView } from "@cortex/shared";
+import { useQuery } from "@tanstack/react-query";
+import { RECOMMENDED_LIMITS, type CompactResult, type TaskView } from "@cortex/shared";
+import { api } from "../lib/api.ts";
 import { cn } from "../lib/cn.ts";
 import { Button, errorText } from "./Form.tsx";
 import { popup } from "./Menu.tsx";
@@ -16,6 +18,7 @@ const TONE: Record<Tone, string> = { ok: "text-ink-2", warn: "text-signal", full
 const compactNumber = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
 export const formatTokens = (n: number) => compactNumber.format(n).toLowerCase();
 
+// The ring's radius in a 16 px box, leaving room for its 2 px stroke.
 const R = 6;
 const C = 2 * Math.PI * R;
 
@@ -43,6 +46,7 @@ function Line({ label, tokens, size }: { label: string; tokens: number; size: nu
 export function ContextMeter({ view, onCompact }: { view: TaskView; onCompact: () => Promise<CompactResult> }) {
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState<{ text: string; error?: boolean } | null>(null);
+  const compactAt = useQuery({ queryKey: ["settings"], queryFn: api.settings }).data?.values.compactAt ?? RECOMMENDED_LIMITS.compactAt;
   const w = view.window;
   if (!w) return null;
   const used = w.used;
@@ -103,7 +107,7 @@ export function ContextMeter({ view, onCompact }: { view: TaskView; onCompact: (
                   {said.text}
                 </p>
               ) : (
-                <p className="text-ink-3">{running ? "Available when the task is not running." : `Compacts on its own past ${COMPACT_AT * 100}%.`}</p>
+                <p className="text-ink-3">{running ? "Available when the task is not running." : `Compacts on its own past ${compactAt}%.`}</p>
               )}
             </div>
           </Popover.Popup>

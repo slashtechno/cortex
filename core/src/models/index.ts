@@ -39,7 +39,8 @@ function cleanInput(i: ProviderInput): { name: string; url: string; options: Pro
   return { name, url, options };
 }
 
-export function createModels(o: { store: Store; vault: Vault; make: ModelFactory; makeReviewer: ReviewerFactory; ollamaCandidates?: string[] }) {
+/** `hostedWindow`: the window assumed for models not on an Ollama server (Settings, Limits). */
+export function createModels(o: { store: Store; vault: Vault; make: ModelFactory; makeReviewer: ReviewerFactory; ollamaCandidates?: string[]; hostedWindow: () => number }) {
   const { store, vault } = o;
 
   const config = (p: Provider): ProviderConfig => ({ id: p.id, kind: p.kind, url: p.url, options: p.options, ...(p.apiKey ? { apiKey: vault.open(p.apiKey) } : {}) });
@@ -119,11 +120,11 @@ export function createModels(o: { store: Store; vault: Vault; make: ModelFactory
       return b && store.provider(b.providerId) ? { provider: client(b.providerId), model: b.model } : models.forTask(task);
     },
 
-    /** The context window a task's model has, for the notes budget: an Ollama server's num_ctx, else a hosted model's typical window. */
+    /** The context window a task's model has: an Ollama server's num_ctx, else the window set for hosted models. */
     contextWindow(task: Pick<Task, "providerId" | "model">): number {
       const id = task.providerId && store.provider(task.providerId) ? task.providerId : ref("default")?.providerId;
       const p = id ? store.provider(id) : null;
-      return p?.kind === "ollama" ? (p.options.numCtx ?? OLLAMA_DEFAULTS.numCtx) : 128_000;
+      return p?.kind === "ollama" ? (p.options.numCtx ?? OLLAMA_DEFAULTS.numCtx) : o.hostedWindow();
     },
 
     /** Null until a reviewer is chosen; Auto then asks for every reviewed call. */

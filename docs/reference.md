@@ -51,17 +51,29 @@ Run inside the core container: `docker compose exec core <command>`, or `docker 
 
 ## Limits
 
-Settings, Limits. Past a recommended value Cortex warns; nothing is capped.
+Settings, Limits, except `sessionDays`, which the page does not edit. Each value applies as set, within its range; the page warns past the recommended one. Token budgets are estimates at four characters a token; the context meter and compaction use the counts the model server reports.
 
 | Setting | Recommended | Range | What it limits |
 |---|---|---|---|
 | `sessionDays` | - | 1 to 365 | Days a sign-in lasts on one device, and an app's sign-in cookie (default 30) |
+| `maxSteps` | 50 | 1 to 1000 | Model steps one run takes before it stops with an error |
+| `commandSeconds` | 120 | 5 to 3600 | Seconds a bash command runs before it continues as a background job |
+| `reviewerSeconds` | 20 | 5 to 600 | Seconds the Auto reviewer has to decide before the call asks |
+| `compactAt` | 80 | 50 to 95 | Percent of the model's window past which a run compacts its context |
+| `resultShare` | 25 | 5 to 50 | Percent of the model's window one tool result may take |
+| `resultChars` | 60000 | 2000 to 1000000 | Characters one tool result may take, whatever the window |
+| `hostedWindow` | 128000 | 4000 to 10000000 | Context window, in tokens, assumed for models not on your own Ollama server |
+| `memoryTokens` | 1500 | 100 to 20000 | Estimated tokens of memory notes loaded into a new task, at most |
 | `jobsPerTask` | 10 | 1 to 10000 | Background jobs one task may run at once before a warning |
 | `jobMinutes` | 30 | 1 to 525600 | Minutes a background job runs before a warning |
 | `jobLogMb` | 50 | 1 to 1000000 | Size of a job's log, in MB, before a warning |
 | `jobRunsInARow` | 5 | 1 to 10000 | Runs started by job and child notices in a row before the task waits for a reply |
-| `trashDays` | 30 | 1 to 36500 | Days a deleted folder stays in Trash |
+| `watchItems` | 10 | 1 to 100 | New items one watch check reads; the rest wait for the next check |
+| `stageHours` | 24 | 1 to 720 | Hours a staged action waits for Apply or Discard |
 | `appDays` | 7 | 1 to 3650 | Days a kept app runs after it starts or is extended |
+| `trashDays` | 30 | 1 to 36500 | Days a deleted folder stays in Trash |
+| `jobDays` | 7 | 1 to 365 | Days a finished job stays in Activity |
+| `backupsKept` | 7 | 1 to 365 | Nightly backups kept |
 
 ## Built-in tools
 
@@ -69,7 +81,7 @@ Connection tools are added per project as `mcp__<connection>__<tool>`.
 
 | Tool | Reruns after a crash | Description |
 |---|---|---|
-| `bash` | no | Run a bash command in the task's folder and return its combined output. Output past 30 KB keeps only its end, and the full text is saved to a file named in the result. A command still running after 120 seconds keeps running as a background job, and the result names it. Set background to true for servers and long work; use the job tool to read, wait for or stop a job. The network is open. To use a secret the user stored (an API token), name it in secrets and read it as an environment variable; never ask for its value. To keep a web server running as an app at its own address, set name and port: it runs in the background, restarts if it exits or the box restarts, and stops after the app lifetime in Settings. The server must listen on 0.0.0.0 at that port. |
+| `bash` | no | Run a bash command in the task's folder and return its combined output. Output past 30 KB keeps only its end, and the full text is saved to a file named in the result. A command still running after the time set in Settings, Limits keeps running as a background job, and the result names it. Set background to true for servers and long work; use the job tool to read, wait for or stop a job. The network is open. To use a secret the user stored (an API token), name it in secrets and read it as an environment variable; never ask for its value. To keep a web server running as an app at its own address, set name and port: it runs in the background, restarts if it exits or the box restarts, and stops after the app lifetime in Settings. The server must listen on 0.0.0.0 at that port. |
 | `read` | yes | Read a text file. Paths are relative to the task's folder. Returns up to 2000 lines; use offset to continue. |
 | `write` | yes | Create or overwrite a file with the given content. Paths are relative to the task's folder; missing folders are created. |
 | `edit` | no | Replace one exact piece of text in a file. old_text must appear exactly once; include enough surrounding lines to make it unique. |

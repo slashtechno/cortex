@@ -10,9 +10,10 @@ export type Wakes = ReturnType<typeof createWakes>;
 
 export class Invalid extends Error {}
 
-/** Items the noticing pass reads per wake per tick; the rest wait for the next one. */
-const ITEMS_PER_TICK = 10;
+// Seen item ids a watch keeps: well above a feed's page (RSS and mail lists give 20 to 100), so a seen item never surfaces twice.
 const CURSOR_MAX = 500;
+// One source read, and one noticing answer from the background model.
+const READ_MS = 5 * 60_000;
 const NOTICE_MS = 60_000;
 /** Characters of one match shown in a post. */
 const POST_ITEMS = 300;
@@ -44,6 +45,8 @@ export function createWakes(o: {
   checkSource: (projectId: string, s: WakeSource) => string | null;
   /** One structured answer from the background model. */
   notice: (r: { system: string; prompt: string; schema: Record<string, unknown>; signal: AbortSignal }) => Promise<unknown>;
+  /** New items one check reads; the rest wait for the next check (Settings, Limits). */
+  watchItems: () => number;
   /** The model for a routine's new task: the project's default, else the default. */
   modelFor: (projectId: string) => { providerId: string | null; model: string };
 }) {
@@ -137,7 +140,7 @@ export function createWakes(o: {
       });
       return;
     }
-    const signal = AbortSignal.timeout(5 * 60_000);
+    const signal = AbortSignal.timeout(READ_MS);
     let read: SourceRead;
     try {
       read = await o.readSource(w, signal);
@@ -147,7 +150,7 @@ export function createWakes(o: {
     if (!read.ok) return result(w, "failed", `The source returned an error: ${read.output.slice(0, 300)}`);
     const seen = new Set(w.cursor);
     const fresh = itemsOf(read.output, read.skipLines).filter((i) => !seen.has(i.id));
-    const batch = fresh.slice(0, ITEMS_PER_TICK);
+    const batch = fresh.slice(0, o.watchItems());
     const surfaced: SurfacedItem[] = [];
     for (const it of batch) {
       // No filter: everything new surfaces, and no model is asked.

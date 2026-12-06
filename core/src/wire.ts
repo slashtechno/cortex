@@ -82,11 +82,11 @@ export function wireCore(o: WireOptions) {
   const settings = createSettings(store);
   const vault = openVault(store, o.vaultPassword, o.vaultIterations);
   const secrets = createSecrets({ store, vault });
-  const models = createModels({ store, vault, make: o.makeModel, makeReviewer: o.makeReviewer, ollamaCandidates: o.ollamaCandidates ?? [] });
+  const models = createModels({ store, vault, make: o.makeModel, makeReviewer: o.makeReviewer, ollamaCandidates: o.ollamaCandidates ?? [], hostedWindow: () => settings.get().hostedWindow });
   const connections = createConnections({ store, vault, port: o.connections, guard: o.guard, ...(o.now ? { now: o.now } : {}), ...(o.sleep ? { sleep: o.sleep } : {}) });
   const builtins = builtinTools();
   const toolsFor = (task: Pick<Task, "projectId">): Map<string, ToolSpec> => new Map([...builtins, ...connections.toolsFor(task.projectId).map((t) => [t.name, t] as const)]);
-  const notes = createNotes({ store });
+  const notes = createNotes({ store, maxTokens: () => settings.get().memoryTokens });
 
   let runner: Runner | undefined;
   const tasks = createTasks({ store, onQueued: (run) => runner?.start(run), noticeRunLimit: () => settings.get().jobRunsInARow });
@@ -169,6 +169,7 @@ export function wireCore(o: WireOptions) {
       return provider.object({ model, ...r });
     },
     modelFor,
+    watchItems: () => settings.get().watchItems,
   });
   wakesRef = wakes;
   const push = createPush({ store, vault, notifier: o.notifier, guard: o.guard, isQuiet: (at) => settings.isQuiet(at), now });
@@ -179,6 +180,7 @@ export function wireCore(o: WireOptions) {
     model: (t) => models.forTask(t),
     background: (t) => models.forBackground(t),
     contextWindow: (t) => models.contextWindow(t),
+    limits: () => settings.get(),
     box,
     toolsFor,
     bootId: o.bootId,
@@ -199,7 +201,16 @@ export function wireCore(o: WireOptions) {
   const passkeys = createPasskeys({ store, now });
   const access = createAccess({ store, tailnet: o.tailnet, cortexHosts: () => o.cortexHosts, now });
   const apps = createApps({ store, box, upstreamHost: o.upstreamHost, sessionDays: () => settings.get().sessionDays, pattern: () => access.pattern(), now });
-  const backups = createBackups({ snapshot: store.snapshotTo, archive: () => box.archive(), dataDir: o.dataDir, skillsDir: o.skillsDir, version: o.version, store, now });
+  const backups = createBackups({
+    snapshot: store.snapshotTo,
+    archive: () => box.archive(),
+    dataDir: o.dataDir,
+    skillsDir: o.skillsDir,
+    version: o.version,
+    store,
+    now,
+    keepNightly: () => settings.get().backupsKept,
+  });
   const updates = createUpdates({ store, version: o.version, repo: o.repo, now, ...(o.fetch ? { fetch: o.fetch } : {}) });
   const lifecycle = createLifecycle({ store, box, trashDays: () => settings.get().trashDays, halt: (ids) => r.halt(ids), expire: (id) => void r.expire(id), now });
   const projects = createProjects({ store, box, lifecycle });

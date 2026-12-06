@@ -1,5 +1,5 @@
 // Takes one open tool call to its result: gate it, run it, park on the user or stage it. Also finishes calls a crash cut off.
-import type { Delta } from "@cortex/shared";
+import { HOUR_MS, type Delta, type Settings } from "@cortex/shared";
 import { newId, type Run, type Store, type Task } from "../store/index.ts";
 import type { Box } from "../ports/box.ts";
 import type { Reviewer } from "../ports/reviewer.ts";
@@ -25,6 +25,8 @@ export type CallDeps = {
   services: ToolServices;
   /** The task model's window in tokens, which compaction and the result cap work against. */
   contextWindow: (task: Task) => number;
+  /** Settings, Limits, read at each use so a change applies to running tasks. */
+  limits: () => Settings;
 };
 
 /** A task's folder; a child works in its parent's. */
@@ -70,7 +72,14 @@ export async function runTool(deps: CallDeps, task: Task, spec: ToolSpec, args: 
       },
     });
     for (const path of r.filesChanged ?? []) deps.store.changed("file", path);
-    return { ...r, output: await capResult(deps.box, r.output, { cwd: folderOf(task), executionId: o.executionId, limit: resultLimit(deps.contextWindow(task)) }) };
+    return {
+      ...r,
+      output: await capResult(deps.box, r.output, {
+        cwd: folderOf(task),
+        executionId: o.executionId,
+        limit: resultLimit(deps.contextWindow(task), { share: deps.limits().resultShare, chars: deps.limits().resultChars }),
+      }),
+    };
   } catch (e) {
     if (o.signal.aborted) {
       const err = new Stopped();
@@ -135,6 +144,7 @@ export async function settleCall(deps: CallDeps, task: Task, run: Run, c: OpenCa
       rules: store.rules(),
       reviewer: deps.reviewer,
       signal,
+      reviewMs: deps.limits().reviewerSeconds * 1000,
       folder: folderOf(task),
       asked: askedBy(store, task),
     });
@@ -154,7 +164,7 @@ export async function settleCall(deps: CallDeps, task: Task, run: Run, c: OpenCa
     return "done";
   }
   if (verdict.verdict === "stage") {
-    stage(store, { run, callId, tool: spec.name, args: c.call.args, verdict, now: deps.now() });
+    stage(store, { run, callId, tool: spec.name, args: c.call.args, verdict, now: deps.now(), ttlMs: deps.limits().stageHours * HOUR_MS });
     return "done";
   }
   ask(store, { run, callId, tool: spec.name, args: c.call.args, verdict });

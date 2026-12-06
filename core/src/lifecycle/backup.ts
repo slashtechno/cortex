@@ -2,12 +2,10 @@
 import { copyFile, mkdir, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import type { BackupKind, BackupSummary } from "@cortex/shared";
+import { DAY_MS, RECOMMENDED_LIMITS, type BackupKind, type BackupSummary } from "@cortex/shared";
 import { stamp, type Store } from "../store/index.ts";
 
 const NAME = /^cortex-(\d{8}-\d{9})-(nightly|manual|pre-restore)\.tar$/;
-const KEEP_NIGHTLY = 7;
-const DAY = 86_400_000;
 
 export class BackupRefused extends Error {}
 
@@ -42,6 +40,8 @@ export function createBackups(o: {
   version: string;
   store?: Store;
   now?: () => number;
+  /** Nightly backups kept (Settings, Limits). */
+  keepNightly?: () => number;
 }) {
   const now = o.now ?? Date.now;
   const dir = join(o.dataDir, "backups");
@@ -119,13 +119,13 @@ export function createBackups(o: {
       return true;
     },
 
-    /** Once a day by the last backup's time, so a laptop asleep at night still gets one; keeps the newest 7 nightly ones. */
+    /** Once a day by the last backup's time, so a laptop asleep at night still gets one; keeps the newest nightly ones, as many as Settings, Limits says. */
     async nightly(): Promise<BackupSummary | null> {
       const last = (await list()).find((b) => b.kind !== "pre-restore");
-      if (last && now() - last.createdAt < DAY) return null;
+      if (last && now() - last.createdAt < DAY_MS) return null;
       const b = await backups.create("nightly");
       const nightly = (await list()).filter((x) => x.kind === "nightly");
-      for (const x of nightly.slice(KEEP_NIGHTLY)) await rm(join(dir, x.name), { force: true });
+      for (const x of nightly.slice(o.keepNightly?.() ?? RECOMMENDED_LIMITS.backupsKept)) await rm(join(dir, x.name), { force: true });
       return b;
     },
   };

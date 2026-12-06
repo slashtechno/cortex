@@ -86,9 +86,54 @@ export type FilePreview = { path: string; text: string; size: number; truncated:
 
 export type TrashEntry = { id: string; path: string; name: string; type: FileEntry["type"]; size: number; trashedAt: number };
 
-export type Settings = { jobsPerTask: number; jobMinutes: number; jobLogMb: number; jobRunsInARow: number; trashDays: number; appDays: number };
+export const HOUR_MS = 3_600_000;
+export const DAY_MS = 86_400_000;
 
-export type SettingsState = { values: Settings; recommended: Settings };
+export type Settings = {
+  maxSteps: number;
+  commandSeconds: number;
+  reviewerSeconds: number;
+  compactAt: number;
+  resultShare: number;
+  resultChars: number;
+  hostedWindow: number;
+  memoryTokens: number;
+  jobsPerTask: number;
+  jobMinutes: number;
+  jobLogMb: number;
+  jobRunsInARow: number;
+  watchItems: number;
+  stageHours: number;
+  appDays: number;
+  trashDays: number;
+  jobDays: number;
+  backupsKept: number;
+};
+
+/** Each limit's recommended value, also its default; the UI warns past it. */
+export const RECOMMENDED_LIMITS: Settings = {
+  maxSteps: 50,
+  commandSeconds: 120,
+  reviewerSeconds: 20,
+  compactAt: 80,
+  resultShare: 25,
+  resultChars: 60_000,
+  hostedWindow: 128_000,
+  memoryTokens: 1500,
+  jobsPerTask: 10,
+  jobMinutes: 30,
+  jobLogMb: 50,
+  jobRunsInARow: 5,
+  watchItems: 10,
+  stageHours: 24,
+  appDays: 7,
+  trashDays: 30,
+  jobDays: 7,
+  backupsKept: 7,
+};
+
+/** `bounds`: the lowest and highest value each limit accepts. */
+export type SettingsState = { values: Settings; recommended: Settings; bounds: Record<keyof Settings, { min: number; max: number }> };
 
 export type Resource = "task" | "job" | "project" | "file" | "secret" | "rule" | "provider" | "connection" | "models" | "staged" | "action" | "wake" | "note" | "push" | "backup" | "access";
 
@@ -260,6 +305,9 @@ export type SchedulePreview = { text: string; next: number[] } | { error: string
 
 export type NoteKind = "instruction" | "fact";
 
+/** A note's length in characters, at most: short enough that many fit in a small window's budget. */
+export const NOTE_CHARS = 300;
+
 export type NoteSummary = {
   id: string;
   projectId: string;
@@ -271,10 +319,11 @@ export type NoteSummary = {
   sourceSeq: number | null;
   archivedAt: number | null;
   createdAt: number;
+  /** Estimated, at four characters a token. */
   tokens: number;
 };
 
-/** A project's notes and the share of the budget every task's prefix loads. */
+/** A project's notes and the share of the budget every task's prefix loads; token counts are estimates. */
 export type MemoryState = { projectId: string; notes: NoteSummary[]; archived: NoteSummary[]; loaded: { tokens: number; budget: number; notes: number; more: number } };
 
 export type QuietHours = { start: string; end: string; timeZone: string };
