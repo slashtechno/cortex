@@ -2,7 +2,7 @@
 
 Status: built. M1 to M7 are done; section 16 lists what is deferred. Where this file and the earlier proposal page differ, this file wins.
 
-Cortex is a self-hosted agent for one person: inbox triage, Notion edits, research, small apps that live a week. It must run on a laptop that sleeps, a home server or a VPS, and treat small local models as first-class. The rewrite has two focuses, **transparency** (every file, row and process is visible, owned and removable) and **proactivity** (one Updates thread fed by things the user can see and delete), and one constant: it *just works* across sleep, dropped connections and restarts.
+Cortex is a self-hosted agent for one person: inbox triage, Notion edits, research, small apps that live a week. It must run on a laptop that sleeps, a home server or a VPS, and treat small local models as first-class. The rewrite has two focuses, **transparency** (every file, row and process is visible, owned and removable) and **proactivity** (Home's feed, fed by things the user can see and delete), and one constant: it *just works* across sleep, dropped connections and restarts.
 
 The agent is a tool. No avatar, no first person in UI copy, no "You are..." persona in the system prompt.
 
@@ -46,7 +46,7 @@ The proposal had many concepts doing overlapping jobs. Each row below merges the
 | Settings table, vault header | Columns on the `home` row | None |
 | Tombstones, app supervisor, job reconcile | One reconciler: delete rows in a transaction, then the box converges | Rows are always created before folders or processes |
 | Logins and push subscriptions | One `devices` row per browser | None |
-| Posts and notification records | A post is an event in the Updates task; notifications derive from events and pending actions | None |
+| Posts and notification records | A post is an event in Home's feed; notifications derive from events and pending actions | None |
 | `runs.db` and `cortex.db` | One `cortex.db` | None |
 
 ## 4. Repository and modules
@@ -65,7 +65,7 @@ The rewrite was built in `next/` beside the old tree and replaced it at the root
 | Folder | Job | May import |
 |---|---|---|
 | `store/` | Database, migrations, the log, typed row functions. Only place with SQL. | `shared` |
-| `ports/` | Interfaces: `ModelProvider`, `Reviewer`, `Box` (including `listeners()`), `Connections`, `Web` (search, fetch), `Browser`, `Notifier`, `Clock`. | `shared` |
+| `ports/` | Interfaces: `ModelProvider`, `Reviewer`, `Box` (including `listeners()`), `Connections`, `Web` (search, fetch), `Browser`, `Notifier`, `SkillFiles`, `Tailnet`. | `shared` |
 | `adapters/<name>/` | One per port implementation (`ollama`, `aiSdk`, `boxHttp`, `mcp`, `web`, `browser`, `webPush`, `fake`). | `ports`, its SDK |
 | `tasks/` | `submit` and run claims; a reply to a parked task closes its pending calls through `gate`. | `store`, `gate` |
 | `runner/` | Claims queued runs, drives `loop`, stop, resume, approve and deny, edit-and-retry, compaction; wired in `main.ts`. | `store`, `ports`, `tasks`, `gate`, `loop` |
@@ -76,7 +76,7 @@ The rewrite was built in `next/` beside the old tree and replaced it at the root
 | `lifecycle/` | Delete, the reconciler, Trash, retention, backups, storage sizes. | `store`, `ports` |
 | `projects/` | Create, rename and delete projects; move a task between them. | `store`, `ports`, `lifecycle` |
 | `vault/`, `auth/`, `settings/` | Secrets; login, TOTP, app cookies; typed settings. | `store` |
-| `http/` | Routes and the two live streams. Routes only translate. | all but `adapters` |
+| `http/` | Routes and the live stream. Routes only translate. | all but `adapters` |
 | `wire.ts` | Builds the modules and their ticks around a store, model and box; shared by `main.ts` and tests. | all but `adapters`, `http` |
 | `main.ts` | Composition root; the only file that imports adapters. | all |
 
@@ -108,7 +108,7 @@ Files, not rows: project and task folders under `/work/projects/<slug>/` (a chil
 
 **Events:** `context.set`, `message.user`, `notice`, `run.started`, `message.assistant`, `tool.gated`, `tool.started`, `tool.finished` (with `filesChanged`), `action.settled`, `action.applied` (a staged call's result, outside any run), `post`, `run.finished`. Stream deltas are never stored; a reconnect gets a snapshot including the current partial text. Edit-and-retry deletes events after a `seq` and bumps `epoch`; pending actions from the deleted events expire, while jobs and files they made stay (they are owned by the task and visible in Activity and Files).
 
-**One live connection per tab:** `/api/stream?task=<id>` carries row invalidations `{resource, id}` for list screens, and, when a task is open, its snapshot, events and deltas. One connection matters because a default install is plain HTTP/1.1 with six connections per host. Snapshots are windowed (the latest N items, with "Load earlier"), since the Updates task grows forever.
+**One live connection per tab:** `/api/stream?task=<id>` carries row invalidations `{resource, id}` for list screens, and, when a task is open, its snapshot, events and deltas. One connection matters because a default install is plain HTTP/1.1 with six connections per host. Snapshots are windowed (the latest N items, with "Load earlier"), since Home's feed grows forever.
 
 ## 6. Core flows
 
@@ -138,7 +138,7 @@ Research on Duet and dots: both keep one continuous conversation for updates, ti
   - **Watch:** a source (a stored read call), a plain-words filter, an interval.
   - **Follow-up:** a wake the agent sets for itself through the gated `wake` tool, always a visible row.
   - **Routine:** fixed instructions on a schedule that produce a deliverable; Scheduled starts empty.
-- **Noticing pass:** one `object()` call per due source with a surface/stage/skip schema; skips are never posted.
+- **Noticing pass:** one `object()` call per new item with a surface or skip schema; skips are never posted.
 - **Staged actions** carry their age and expire after 24 hours by default.
 - **Feedback:** Pause and Edit on every post's watch; quiet hours hold posts.
 
@@ -147,7 +147,7 @@ As built (M5):
 - The tick sets `next_at` before it reads, so a wake that slept through many slots fires once and counts the next run from the late fire. Quiet hours hold every wake, so a held wake fires once when they end.
 - The noticing pass is surface or skip per new item (items past the stored cursor); all skipped means no run. Staging comes from the gate, not the noticing schema.
 - The feed is the log of one task of kind `updates` that only ever holds posts: no input, no run, no compaction. A scheduled run's last reply is its post.
-- "Needs you" lists every pending ask and staged call, Updates' own included; the thread also keeps a compact Apply and Discard card under the post it came with.
+- "Needs you" lists every pending ask and staged call, each linked to its task.
 - Reply on a post opens a task seeded with the post as a notice; it waits for the user's first message.
 - The thread snapshot holds the latest 100 items; "Load earlier" fetches pages before the first one held.
 - Pushes derive from the log: a post with `notify`, and a newly waiting or staged call, each with a tag; a settled call sends a clear only to devices that were shown that tag. The Web Push `Topic` header replaces a pending push with its clear. Quiet hours hold shows and send one summary when they end (held in memory: a restart in quiet hours drops the summary, not the items, which stay under "Needs you"). Endpoints must be https on a known browser push service and pass the address guard at subscribe and before each send.
@@ -180,7 +180,7 @@ The v1 rule: **no text reaches a prompt prefix without a user tap.**
 ## 11. System prompt and tools
 
 - The system prompt is a few lines that describe Cortex as a tool working for one person, never "You are...". Capabilities are described by tool descriptions, not prompt paragraphs.
-- Built-in tools: `bash`, `read`, `write`, `edit`, `job`, `agent` (child task), `wake`, `remember`, `forget`, `memory_search`, `search_chats`, `web_search`, `web_fetch`, `browser`, `skill_write`, `post` (Updates only). Mail (IMAP, limited to chosen folders, no send) and calendar (.ics link, read-only) are connections too, behind the same port. Connection tools are `mcp__<service>__<tool>` with a per-tool allow, ask or deny rule; a denied tool is not offered. `web_search` calls Exa's public MCP endpoint (an optional key is a setting) and `web_fetch` turns HTML into text; both run in core behind the URL guard (no private, loopback, link-local or reserved address, checked on every redirect, with credentials dropped across origins), as do connection URLs. A connection's "Allow local network address" switch (off by default, confirmed with the host named) lets exactly its own host and port through; every other private address, redirects included, stays blocked. `bash` names the shell secrets it needs per call (`secrets: [...]`); only those, and only while switched on, enter that command's environment.
+- Built-in tools: `bash`, `read`, `write`, `edit`, `job`, `agent` (child task), `wake`, `remember`, `forget`, `memory_search`, `search_chats`, `web_search`, `web_fetch`, `browser`, `skill_write`. Mail (IMAP, limited to chosen folders, no send) and calendar (.ics link, read-only) are connections too, behind the same port. Connection tools are `mcp__<service>__<tool>` with a per-tool allow, ask or deny rule; a denied tool is not offered. `web_search` calls Exa's public MCP endpoint (an optional key is a setting) and `web_fetch` turns HTML into text; both run in core behind the URL guard (no private, loopback, link-local or reserved address, checked on every redirect, with credentials dropped across origins), as do connection URLs. A connection's "Allow local network address" switch (off by default, confirmed with the host named) lets exactly its own host and port through; every other private address, redirects included, stays blocked. `bash` names the shell secrets it needs per call (`secrets: [...]`); only those, and only while switched on, enter that command's environment.
 - Each tool declares `replay: "safe"` only if a rerun after a crash is harmless.
 
 ## 12. First run
@@ -299,7 +299,7 @@ Not used: vaul and sonner (Base UI Drawer and Toast replace them; vaul is unmain
 - *Tailscale.* Profile `tailscale` (`tailscale/tailscale:v1.84.0`, userspace, own machine name `CORTEX_TS_NAME`). Core reads the LocalAPI over a shared socket volume and writes `serve.json` into a directory volume (`TS_SERVE_CONFIG`), proxying to a gateway listener on 8081 that sets `X-Forwarded-Proto: https`. Without a key the sidecar waits and Access shows the sign-in link. Funnel needs two-factor on, and two-factor cannot be turned off while Funnel is on. With Serve or Funnel on, the sidecar also forwards plain TCP port 8791, tailnet only and never Funnel, to a gateway listener on 8082 that routes only apps; from Cortex's tailnet name apps open at `http://<app>.<sidecar-ipv4-dashed>.sslip.io:8791`, the IPv4 from the LocalAPI status (`Self.TailscaleIPs`).
 - *Two-factor.* otpauth, secret sealed with the vault, 8 single-use recovery codes hashed with Bun.password; sign-in sends password and code in one request through the same serial limiter.
 - *Backups.* One tar in `data/backups/` (`cortex-<stamp>-<nightly|manual|pre-restore>.tar`) holding `cortex.db` (VACUUM INTO), `vault-password` when the key is in the data folder, `skills.tar`, `workspace.tar.gz` streamed from the box's `/archive` (skills excluded) and `manifest.json`. Nightly means once a day by the last backup's time, checked hourly. Restore: `docker compose run --rm restore /data/backups/<file>` (profile `restore`, no network), which refuses while core's admin socket answers, refuses a backup from a newer version, and backs up the current state first. Version snapshots go to `data/backups/snapshots/pre-<version>-<stamp>.db`; the version is the root `package.json` or the `CORTEX_VERSION` build arg, and the release check's repository is the `CORTEX_REPO` build arg (unset: off).
-- *Notifications.* Quiet hours store only when holding began; the summary is counted from the log. A post on screen in Updates clears its notification on the other devices, and pages close stale notifications themselves, since clear-only pushes are never sent to `*.push.apple.com`.
+- *Notifications.* Quiet hours store only when holding began; the summary is counted from the log. A post on screen on Home clears its notification on the other devices, and pages close stale notifications themselves, since clear-only pushes are never sent to `*.push.apple.com`.
 - *Browser tool.* Ported in M7 (below).
 
 **Docs.** Plain Markdown, read on GitHub. As built (M7), one flat `docs/` folder replaced the Diátaxis layout below: `install`, `access`, `update`, `operations`, `security`, `architecture`, `development`, `gotchas` and a generated `reference.md`. The planned layout:
@@ -323,7 +323,7 @@ The expose page states the contract once (target, no buffering, long idle timeou
 - `bun run dev` runs every workspace's dev script in parallel on a scratch data folder; `bun run seed` resets it with a fake provider and tasks in each state.
 - `bun run check`: Biome, `tsc` per workspace, docs check. `bun test` runs everything offline; live-model tests are separate.
 - CI: `ci.yml` (check, test, image build) on every PR; nightly live tests; `images.yml` on tags; a manual `release.yml` that renders the pinned compose file and drafts notes.
-- AGENTS.md stays under 150 lines, principle first, with short nested files per workspace.
+- AGENTS.md stays under 200 lines, principle first.
 
 **As built (M7).**
 - *Release.* `compose.yml` pulls `ghcr.io/<owner>/cortex-{gateway,core,box}:X.Y.Z` with the Tailscale image pinned by digest; `compose.dev.yml` adds the builds. A `v*` tag runs `release.yml`: multi-arch images on native amd64 and arm64 runners, merged per tag (`X.Y.Z`, `X.Y`, `X`, `latest`), then a draft release with notes and `compose.yml`. `ci.yml` runs Biome, typecheck, the docs check, the tests and an image build on every push and pull request. The gateway defaults to port 8791.
@@ -342,7 +342,7 @@ Each milestone ends runnable with its tests green.
 | 2. Tools and Strict | Box daemon and port; `bash`, `read`, `write`, `edit`; gate in Strict; `actions` park and approve; stop, edit and retry, compaction; login; compose with three containers and healthchecks | Contract tests: crash between `tool.started` and `tool.finished`, two resumers, approve on two devices, a 100,000-event cascade delete | Done |
 | 3. Ownership | Jobs (background, promotion, notices), children, delete and reconciler, Trash, Files, Activity, `bash` file scan | Deleting a project leaves no row, process or folder; a job that ends while core is down is still reported | Done |
 | 4. Auto and connections | Vault, hosted providers, MCP connections, rules, command parser, `tev1` reviewer, staged actions | The 49-call fixture (blocks a model change that misses more than 3 of 22); chat turn, review, chat turn stays cached | Done |
-| 5. Updates and memory | `wakes`, Updates on Home and the Scheduled screen, push, `notes`, `skill_write`, chat search | A watch on a fake inbox runs once in its own task, stages a reply, applies it with no model turn; a wake missed during sleep fires once; no note or skill becomes active without a user tap | Done |
+| 5. Proactivity and memory | `wakes`, the feed on Home and the Scheduled screen, push, `notes`, `skill_write`, chat search | A watch on a fake inbox runs once in its own task, stages a reply, applies it with no model turn; a wake missed during sleep fires once; no note or skill becomes active without a user tap | Done |
 | 6. Apps and access | `keep` jobs, gateway app route, sslip.io and app URL pattern, Tailscale profile, TOTP, Storage, backups | Browser and phone matrix; backup then restore round-trips | Done |
 | 7. Release and cut-over | GHCR images, release flow, docs, carry-over of vault and settings, removal of the old tree | A fresh install on a laptop, a home server and a VPS | Done |
 

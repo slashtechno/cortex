@@ -54,9 +54,20 @@ One reducer in `shared/src/view.ts` folds the log into the task view. The server
 - Before a tool runs, `tool.started` is appended. A call cut off by a crash runs again only if its tool declares `replay: "safe"`; otherwise it is recorded as "may have run".
 - A call that asks parks the run with nothing held in memory. Approving it re-queues the run, which executes the stored call before its next model step.
 - `cortex.db` is held with an exclusive lock: one core per data folder.
-- Compaction appends a `context.set` whose summary replaces the history before `keepFrom`. Compact in the task menu or the context meter summarizes everything before the latest user message. The loop compacts on its own before a step whose request would pass 80% of the model's window (`COMPACT_AT`), and once when the server refuses a request as too long; it may then cut inside a long turn, keeping the latest step and the user's latest message word for word. It never compacts twice without a step in between, which the log alone decides, so a takeover cannot loop; a request still too long ends the run with an error.
-- A tool result enters the log at most 25% of the model's window or 60,000 characters long (`core/src/loop/cap.ts`, applied in `runTool` for runs and staged applies alike). A longer one keeps its start and a note naming `.cortex/out/<execution>.txt` in the task folder, which holds all of it with lines wrapped at 2,000 characters so `read` can page through it.
-- `run.started` records the model's window (the length the provider lists, on an Ollama server at most its `num_ctx`; else `num_ctx`, else the window set in Settings, Limits); the view's `window` holds it with the latest request's input tokens, which the context meter shows.
+- Compaction appends a `context.set` whose summary replaces the history before `keepFrom`. Compact in the task menu or the context meter summarizes everything before the latest user message. The loop compacts on its own before a step whose request would pass `compactAt` percent of the model's window (Settings, Limits; 80 recommended), and once when the server refuses a request as too long; it may then cut inside a long turn, keeping the latest step and the user's latest message word for word. It never compacts twice without a step in between, which the log alone decides, so a takeover cannot loop; a request still too long ends the run with an error.
+- A tool result enters the log at most `resultShare` percent of the model's window or `resultChars` characters long (Settings, Limits; 25 and 60,000 recommended; `core/src/loop/cap.ts`, applied in `runTool` for runs and staged applies alike). A longer one keeps its start and a note naming `.cortex/out/<execution>.txt` in the task folder, which holds all of it with lines wrapped at 2,000 characters.
+- `read` returns whole lines up to that limit and names the offset to continue from, so a page is never cut. A file with a line longer than one page is read with its lines wrapped at 2,000 characters, and the result says so. It reaches the first 1 MiB of a file.
+- `run.started` records the model's window (the length the provider lists, on an Ollama server at most its `num_ctx`; else `num_ctx`, else `hostedWindow` in Settings, Limits); the view's `window` holds it with the latest request's input tokens, which the context meter shows.
+
+## Home and wakes
+
+- Home's feed is the log of one task of kind `updates` that holds only `post` events. It takes no messages and no model runs in it or reads it.
+- A wake is a row in `wakes`; watch, follow-up and routine are derived from it (a source makes a watch, a `once` schedule a follow-up). Where its result goes is derived too (`deliveryOf` in `core/src/wakes/index.ts`): a wake with a task sends that task a notice; a watch with no instruction posts its matches to Home with no run; anything else starts a `routine_run` task, whose reply is posted to Home when the run ends.
+- Reply on a post starts a normal task seeded with the post.
+
+## Memory
+
+Notes are rows the user approved or wrote. A new task loads Home's and its project's notes into its prefix: instructions first, then the newest facts, within 6% of the model's window (at least 250 tokens, at most `memoryTokens` in Settings, Limits); the rest are found with `memory_search`. Settings, Memory deletes a note at once and offers Undo, which adds it back with its origin and source.
 
 ## Images
 

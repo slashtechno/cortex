@@ -16,7 +16,7 @@ Volume names carry the Compose project name, by default the folder's name: `cort
 
 ## Backups
 
-Settings, Storage, Back up now writes one file; a nightly backup is made once a day, counted from the last one, and the newest 7 nightly backups are kept. Manual backups stay until deleted. Each is one tar in `backups/` in the data volume:
+Settings, Storage, Back up now writes one file; a nightly backup is made once a day, counted from the last one, and the newest nightly backups are kept (`backupsKept` in Settings, Limits; 7 recommended). Manual backups stay until deleted. Each is one tar in `backups/` in the data volume:
 
 - `cortex.db`, copied with `VACUUM INTO`;
 - `vault-password`, when the vault key is in the data volume;
