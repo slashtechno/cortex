@@ -121,7 +121,7 @@ export function createWakeRows(db: Database, now: () => number, changed: (resour
     },
 
     deleteWake(id: string): boolean {
-      const ok = db.run("DELETE FROM wakes WHERE id = ?", [id]).changes === 1;
+      const ok = db.run("DELETE FROM wakes WHERE id = ?", [id]).changes > 0;
       if (ok) changed("wake", id);
       return ok;
     },
@@ -134,7 +134,7 @@ export function createWakeRows(db: Database, now: () => number, changed: (resour
     /** Moves `next_at` on from the value the caller saw; false when another tick already did. A null next turns the wake off. */
     advanceWake(id: string, seen: number, next: number | null): boolean {
       const ok =
-        db.run("UPDATE wakes SET next_at = ?, enabled = CASE WHEN ? IS NULL THEN 0 ELSE enabled END, updated_at = ? WHERE id = ? AND next_at = ?", [next, next, now(), id, seen]).changes === 1;
+        db.run("UPDATE wakes SET next_at = ?, enabled = CASE WHEN ? IS NULL THEN 0 ELSE enabled END, updated_at = ? WHERE id = ? AND next_at = ?", [next, next, now(), id, seen]).changes > 0;
       if (ok) changed("wake", id);
       return ok;
     },

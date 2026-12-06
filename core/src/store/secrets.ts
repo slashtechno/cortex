@@ -36,13 +36,13 @@ export function createSecretRows(db: Database, now: () => number, changed: (reso
     },
 
     setSecretShell(id: string, shell: boolean): boolean {
-      const ok = db.run("UPDATE secrets SET shell = ?, updated_at = ? WHERE id = ?", [shell ? 1 : 0, now(), id]).changes === 1;
+      const ok = db.run("UPDATE secrets SET shell = ?, updated_at = ? WHERE id = ?", [shell ? 1 : 0, now(), id]).changes > 0;
       if (ok) changed("secret", id);
       return ok;
     },
 
     deleteSecret(id: string): boolean {
-      const ok = db.run("DELETE FROM secrets WHERE id = ?", [id]).changes === 1;
+      const ok = db.run("DELETE FROM secrets WHERE id = ?", [id]).changes > 0;
       if (ok) changed("secret", id);
       return ok;
     },

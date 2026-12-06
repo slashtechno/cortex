@@ -101,7 +101,7 @@ export function createTaskRows(db: Database, now: () => number, changed: (resour
 
     /** Deletes a project that is not Home, with everything it owns; false when there was nothing to delete. */
     deleteProject(id: string): boolean {
-      const ok = db.run("DELETE FROM projects WHERE id = ? AND is_home = 0", [id]).changes === 1;
+      const ok = db.run("DELETE FROM projects WHERE id = ? AND is_home = 0", [id]).changes > 0;
       if (ok) changed("project", id);
       return ok;
     },
@@ -222,7 +222,7 @@ export function createTaskRows(db: Database, now: () => number, changed: (resour
 
     /** True when this request id was new for the task; records it. */
     claimRequest(taskId: string, requestId: string): boolean {
-      return db.run("INSERT OR IGNORE INTO request_ids (task_id, request_id) VALUES (?, ?)", [taskId, requestId]).changes === 1;
+      return db.run("INSERT OR IGNORE INTO request_ids (task_id, request_id) VALUES (?, ?)", [taskId, requestId]).changes > 0;
     },
 
     /** Child tasks whose latest run has ended, for reporting results to their parents. */

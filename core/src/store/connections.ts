@@ -108,7 +108,7 @@ export function createConnectionRows(db: Database, now: () => number, changed: (
     },
 
     deleteConnection(id: string): boolean {
-      const ok = db.run("DELETE FROM connections WHERE id = ?", [id]).changes === 1;
+      const ok = db.run("DELETE FROM connections WHERE id = ?", [id]).changes > 0;
       if (ok) changed("connection", id);
       return ok;
     },
@@ -146,7 +146,7 @@ export function createConnectionRows(db: Database, now: () => number, changed: (
     },
 
     setToolPolicy(connectionId: string, name: string, policy: RuleVerdict | null): boolean {
-      const ok = db.run("UPDATE connection_tools SET policy = ? WHERE connection_id = ? AND name = ?", [policy, connectionId, name]).changes === 1;
+      const ok = db.run("UPDATE connection_tools SET policy = ? WHERE connection_id = ? AND name = ?", [policy, connectionId, name]).changes > 0;
       if (ok) changed("connection", connectionId);
       return ok;
     },

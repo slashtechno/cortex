@@ -59,12 +59,12 @@ export function createRunRows(db: Database, now: () => number) {
 
     /** Claims a queued run for this process; false when another claimed it first. */
     claimRun(runId: string, owner: string): boolean {
-      return db.run("UPDATE runs SET status = 'running', owner = ? WHERE id = ? AND status = 'queued'", [owner, runId]).changes === 1;
+      return db.run("UPDATE runs SET status = 'running', owner = ? WHERE id = ? AND status = 'queued'", [owner, runId]).changes > 0;
     },
 
     /** Takes over a run from the owner the caller saw; of two resumers racing for one orphan, exactly one wins. */
     takeOver(runId: string, from: string | null, to: string): boolean {
-      return db.run("UPDATE runs SET status = 'running', owner = ? WHERE id = ? AND status IN ('queued','running') AND owner IS ?", [to, runId, from]).changes === 1;
+      return db.run("UPDATE runs SET status = 'running', owner = ? WHERE id = ? AND status IN ('queued','running') AND owner IS ?", [to, runId, from]).changes > 0;
     },
 
     /** Runs a process left queued or running; with the database lock held, their owners are gone. */
@@ -79,7 +79,7 @@ export function createRunRows(db: Database, now: () => number) {
 
     /** Re-queues a parked run; false when it was not parked. */
     unparkRun(runId: string): boolean {
-      return db.run("UPDATE runs SET status = 'queued' WHERE id = ? AND status = 'parked'", [runId]).changes === 1;
+      return db.run("UPDATE runs SET status = 'queued' WHERE id = ? AND status = 'parked'", [runId]).changes > 0;
     },
 
     /** Token counts add up across the run's parked and resumed stretches. */

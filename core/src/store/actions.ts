@@ -109,7 +109,7 @@ export function createActionRows(db: Database, now: () => number) {
 
     /** Moves a pending action to `state`; false when someone else settled it first. */
     claimAction(id: string, state: Decision): boolean {
-      return db.run("UPDATE actions SET state = ?, settled_at = ? WHERE id = ? AND state = 'pending'", [state, now(), id]).changes === 1;
+      return db.run("UPDATE actions SET state = ?, settled_at = ? WHERE id = ? AND state = 'pending'", [state, now(), id]).changes > 0;
     },
   };
 }

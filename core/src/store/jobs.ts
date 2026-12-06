@@ -120,12 +120,12 @@ export function createJobRows(db: Database, now: () => number, changed: (resourc
         id,
       ]).changes;
       if (changes) changed("job", id);
-      return changes === 1;
+      return changes > 0;
     },
 
     /** Marks the task as told; false when it already was. */
     markNotified(id: string): boolean {
-      return db.run("UPDATE jobs SET notified = 1 WHERE id = ? AND notified = 0", [id]).changes === 1;
+      return db.run("UPDATE jobs SET notified = 1 WHERE id = ? AND notified = 0", [id]).changes > 0;
     },
 
     setJob(id: string, patch: Partial<Pick<Job, "logBytes" | "modelCursor" | "uiCursor" | "stopReason">>) {

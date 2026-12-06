@@ -127,3 +127,13 @@ test("an OAuth callback must carry the state of a flow this connection started",
   expect(res.headers.get("location")).toContain("error=");
   r.close();
 });
+
+test("removing a connection with tools succeeds; the cascade's rows are not mistaken for a missing one", async () => {
+  const r = rig([], { connections: fakeServer().port });
+  const c = await r.connections.add({ name: "Notes", url: "https://notes.example/mcp", auth: "none" });
+  expect(c.tools.length).toBeGreaterThan(0);
+  const call = await signIn(r);
+  expect((await call("DELETE", `/connections/${c.id}`)).status).toBe(204);
+  expect((await call("DELETE", `/connections/${c.id}`)).status).toBe(404);
+  r.close();
+});

@@ -20,7 +20,7 @@ export function createRuleRows(db: Database, now: () => number, changed: (resour
     },
 
     deleteRule(id: string): boolean {
-      const ok = db.run("DELETE FROM rules WHERE id = ?", [id]).changes === 1;
+      const ok = db.run("DELETE FROM rules WHERE id = ?", [id]).changes > 0;
       if (ok) changed("rule", id);
       return ok;
     },

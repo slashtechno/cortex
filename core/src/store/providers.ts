@@ -48,7 +48,7 @@ export function createProviderRows(db: Database, now: () => number, changed: (re
     },
 
     deleteProvider(id: string): boolean {
-      const ok = db.run("DELETE FROM providers WHERE id = ?", [id]).changes === 1;
+      const ok = db.run("DELETE FROM providers WHERE id = ?", [id]).changes > 0;
       if (ok) changed("provider", id);
       return ok;
     },

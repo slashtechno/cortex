@@ -90,13 +90,13 @@ export function createNoteRows(db: Database, now: () => number, changed: (resour
     },
 
     setNoteArchived(id: string, archived: boolean): boolean {
-      const ok = db.run(`UPDATE notes SET archived_at = ? WHERE id = ? AND archived_at IS ${archived ? "" : "NOT "}NULL`, [archived ? now() : null, id]).changes === 1;
+      const ok = db.run(`UPDATE notes SET archived_at = ? WHERE id = ? AND archived_at IS ${archived ? "" : "NOT "}NULL`, [archived ? now() : null, id]).changes > 0;
       if (ok) changed("note", id);
       return ok;
     },
 
     deleteNote(id: string): boolean {
-      const ok = db.run("DELETE FROM notes WHERE id = ?", [id]).changes === 1;
+      const ok = db.run("DELETE FROM notes WHERE id = ?", [id]).changes > 0;
       if (ok) changed("note", id);
       return ok;
     },
