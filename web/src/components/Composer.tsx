@@ -1,9 +1,31 @@
 // The message box. Input is kept until the server accepts it, and every failure is shown beside it.
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type ClipboardEvent, type DragEvent, type FormEvent, type KeyboardEvent } from "react";
 import { ArrowUp, Paperclip, Square, X } from "lucide-react";
 import { cn } from "../lib/cn.ts";
 
-/** `focusKey`: focuses the box each time it changes. `attach`: files can be sent with the message. */
+/** A file chip; an image shows a thumbnail. */
+function FileChip({ file, onRemove }: { file: File; onRemove: () => void }) {
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    if (!file.type.startsWith("image/")) return;
+    const u = URL.createObjectURL(file);
+    setUrl(u);
+    return () => URL.revokeObjectURL(u);
+  }, [file]);
+  return (
+    <li className="inline-flex h-7 max-w-full min-w-0 items-center gap-1 rounded-1 border border-rule pr-0.5 pl-0.5 font-mono text-1 text-ink-2">
+      {url ? <img src={url} alt="" className="size-6 shrink-0 rounded-[2px] object-cover" /> : <span className="w-1.5 shrink-0" />}
+      <span className="min-w-0 truncate">{file.name}</span>
+      <button type="button" aria-label={`Remove ${file.name}`} onClick={onRemove} className="press inline-flex size-6 shrink-0 items-center justify-center rounded-1 text-ink-3">
+        <X size={14} strokeWidth={1.75} aria-hidden />
+      </button>
+    </li>
+  );
+}
+
+const hasFiles = (d: DataTransfer) => d.types.includes("Files");
+
+/** `focusKey`: focuses the box each time it changes. `attach`: files can be sent with the message, picked, pasted or dropped. */
 export function Composer(o: {
   placeholder: string;
   running?: boolean;
@@ -18,7 +40,9 @@ export function Composer(o: {
   const picker = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [dragging, setDragging] = useState(false);
   const ref = useRef<HTMLTextAreaElement>(null);
+  const add = (list: FileList | File[]) => setFiles((l) => [...l, ...list]);
   useEffect(() => {
     if (o.focusKey) ref.current?.focus();
   }, [o.focusKey]);
@@ -26,7 +50,7 @@ export function Composer(o: {
   async function submit(e?: FormEvent) {
     e?.preventDefault();
     const value = text.trim();
-    if (!value || busy) return;
+    if ((!value && !files.length) || busy) return;
     setBusy(true);
     setError(null);
     try {
@@ -46,13 +70,40 @@ export function Composer(o: {
     if (e.key === "Enter" && !e.shiftKey) e.preventDefault();
   };
 
+  // Files on the clipboard attach; a paste that also carries HTML (a spreadsheet, a document) stays text.
+  const onPaste = (e: ClipboardEvent<HTMLTextAreaElement>) => {
+    if (!o.attach || !e.clipboardData.files.length || e.clipboardData.types.includes("text/html")) return;
+    e.preventDefault();
+    add(e.clipboardData.files);
+  };
+  // A file dropped anywhere on the box attaches instead of opening in the tab.
+  const onDragOver = (e: DragEvent) => {
+    if (!hasFiles(e.dataTransfer)) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = o.attach ? "copy" : "none";
+    if (o.attach) setDragging(true);
+  };
+  const onDrop = (e: DragEvent) => {
+    if (!hasFiles(e.dataTransfer)) return;
+    e.preventDefault();
+    setDragging(false);
+    if (o.attach) add(e.dataTransfer.files);
+  };
+
   return (
-    <form onSubmit={submit} className="rounded-2 border border-rule-strong bg-raised focus-within:border-ink">
+    <form
+      onSubmit={submit}
+      onDragOver={onDragOver}
+      onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && setDragging(false)}
+      onDrop={onDrop}
+      className={cn("min-w-0 rounded-2 border border-rule-strong bg-raised focus-within:border-ink", dragging && "border-ink")}
+    >
       <textarea
         ref={ref}
         value={text}
         onChange={(e) => setText(e.target.value)}
         onKeyDown={onKey}
+        onPaste={onPaste}
         placeholder={o.placeholder}
         autoFocus={o.autoFocus}
         rows={1}
@@ -60,19 +111,9 @@ export function Composer(o: {
         className="field-sizing-content block max-h-60 min-h-[var(--row)] w-full resize-none bg-transparent px-3 py-2.5 text-4 outline-none placeholder:text-ink-3 md:text-3"
       />
       {files.length > 0 && (
-        <ul aria-label="Attached files" className="flex flex-wrap gap-1.5 px-2 pb-1.5">
+        <ul aria-label="Attached files" className="flex min-w-0 flex-wrap gap-1.5 px-2 pb-1.5">
           {files.map((f, i) => (
-            <li key={`${f.name}:${i}`} className="inline-flex h-7 max-w-full items-center gap-1 rounded-1 border border-rule pr-0.5 pl-2 font-mono text-1 text-ink-2">
-              <span className="truncate">{f.name}</span>
-              <button
-                type="button"
-                aria-label={`Remove ${f.name}`}
-                onClick={() => setFiles((l) => l.filter((_, j) => j !== i))}
-                className="press inline-flex size-6 shrink-0 items-center justify-center rounded-1 text-ink-3"
-              >
-                <X size={14} strokeWidth={1.75} aria-hidden />
-              </button>
-            </li>
+            <FileChip key={`${f.name}:${f.size}:${f.lastModified}:${i}`} file={f} onRemove={() => setFiles((l) => l.filter((_, j) => j !== i))} />
           ))}
         </ul>
       )}
@@ -94,7 +135,7 @@ export function Composer(o: {
               multiple
               hidden
               onChange={(e) => {
-                setFiles((l) => [...l, ...(e.target.files ?? [])]);
+                add(e.target.files ?? []);
                 e.target.value = "";
               }}
             />
@@ -113,7 +154,7 @@ export function Composer(o: {
           )}
           <button
             type="submit"
-            disabled={!text.trim() || busy}
+            disabled={(!text.trim() && !files.length) || busy}
             aria-label="Send"
             className={cn("inline-flex size-8 items-center justify-center rounded-1 bg-ink text-paper transition-opacity duration-[var(--dur-instant)]", "disabled:opacity-30")}
           >

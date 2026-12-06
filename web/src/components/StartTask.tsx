@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import type { ModelRef } from "@cortex/shared";
 import { api } from "../lib/api.ts";
 import { Composer } from "./Composer.tsx";
-import { uploadAttached, withAttached } from "../lib/attach.ts";
+import { sendAttached } from "../lib/attach.ts";
 import { ModelListNotes, ModelPicker, useModelLists } from "./ModelPicker.tsx";
 import { useProjects } from "../lib/ownership.ts";
 import { ProjectPicker } from "./ProjectPicker.tsx";
@@ -37,7 +37,7 @@ export function StartTask({ autoFocus }: { autoFocus?: boolean }) {
     const key = `${project.id}:${model.providerId}:${model.model}`;
     if (made.current?.key !== key) made.current = { id: (await api.createTask({ model, ...(projectId ? { projectId } : {}) })).id, key };
     const { id } = made.current;
-    await api.send(id, withAttached(text, await uploadAttached(`projects/${project.slug}/${id}`, files)), crypto.randomUUID());
+    await sendAttached(id, `projects/${project.slug}/${id}`, text, files);
     made.current = null;
     await qc.invalidateQueries({ queryKey: ["tasks"] });
     navigate(`/t/${id}`);

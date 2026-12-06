@@ -171,7 +171,7 @@ export const api = {
   emptyTrash: (id?: string) => call<{ removed: number }>("POST", "/trash/empty", id ? { id } : {}),
   settings: () => call<SettingsState>("GET", "/settings"),
   saveSettings: (patch: Partial<Settings>) => call<SettingsState>("PATCH", "/settings", patch),
-  send: (id: string, text: string, requestId: string) => call<void>("POST", `/tasks/${id}/messages`, { text, requestId }),
+  send: (id: string, text: string, requestId: string, attachments: string[] = []) => call<void>("POST", `/tasks/${id}/messages`, { text, requestId, ...(attachments.length ? { attachments } : {}) }),
   stop: (id: string) => call<void>("POST", `/tasks/${id}/stop`),
   retry: (id: string, seq: number, text: string, requestId: string) => call<void>("POST", `/tasks/${id}/retry`, { seq, text, requestId }),
   compact: (id: string) => call<CompactResult>("POST", `/tasks/${id}/compact`),

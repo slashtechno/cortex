@@ -11,7 +11,7 @@ import { useLiveView } from "../components/Shell.tsx";
 import { useTaskGone } from "../lib/hooks.ts";
 import { newTaskLink } from "../lib/nav.ts";
 import { Composer } from "../components/Composer.tsx";
-import { uploadAttached, withAttached } from "../lib/attach.ts";
+import { sendAttached } from "../lib/attach.ts";
 import { Entry, Measure, TurnStart } from "../components/Entry.tsx";
 import { Markdown } from "../components/Markdown.tsx";
 import { StatusGlyph, type State } from "../components/Status.tsx";
@@ -362,13 +362,7 @@ function TaskPage({ taskId }: { taskId: string }) {
       )}
       <div className="mx-auto grid w-full max-w-[calc(var(--margin)+var(--measure)+2*var(--gutter))] px-[var(--gutter)] pb-[max(1rem,env(safe-area-inset-bottom))] md:grid-cols-[var(--margin)_minmax(0,var(--measure))]">
         <div className="max-md:hidden" />
-        <Composer
-          placeholder="Reply"
-          running={!!view?.run}
-          attach={!!folder}
-          onSend={async (text, files) => api.send(taskId, withAttached(text, folder ? await uploadAttached(folder, files) : []), crypto.randomUUID())}
-          onStop={() => void api.stop(taskId)}
-        />
+        <Composer placeholder="Reply" running={!!view?.run} attach={!!folder} onSend={(text, files) => sendAttached(taskId, folder, text, files)} onStop={() => void api.stop(taskId)} />
       </div>
     </div>
   );
