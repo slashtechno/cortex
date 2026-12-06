@@ -50,7 +50,7 @@ When a user points out a problem on N things, check every other instance of that
 
 ## Commands
 
-`bun install` and `bun run dev` start everything on `.dev/data`. `bun test` from the root runs every test offline. `bun run check` runs Biome, typecheck and the docs check; `bun run format` writes formatting; `bun run docs:gen` rewrites `docs/reference.md`. `docker compose -p <name> -f compose.yml -f compose.dev.yml up --build --wait` builds and runs the images.
+`bun install` and `bun run dev` start everything on `.dev/data`. `bun test` from the root runs every test offline. `bun run check` runs Biome (lint and formatting), typecheck and the docs check; `bun run format` writes formatting; `bun run docs:gen` rewrites `docs/reference.md`. `docker compose -p <name> -f compose.yml -f compose.dev.yml up --build --wait` builds and runs the images.
 
 ## Boundaries
 

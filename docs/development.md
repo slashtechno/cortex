@@ -22,7 +22,7 @@ bun run dev
 | `bun run typecheck` | `tsc --noEmit` for each workspace and the service worker. |
 | `bun run lint` | Biome: lint and formatting, without writing. `bun run format` writes the formatting. |
 | `bun run docs:check` | Fails when `docs/reference.md` is stale; `bun run docs:gen` rewrites it. |
-| `bun run check` | Lint, typecheck and docs check: what CI runs before the tests. |
+| `bun run check` | Lint, typecheck and docs check. CI runs these, the tests and an image build on every push and pull request. |
 
 Live tests call a real model and are skipped unless asked for: `CORTEX_LIVE_REVIEW=1 bun test core/test/live` runs the reviewer against the 49-call fixture (`REVIEW_URL` and `REVIEW_MODEL` choose the server and model).
 
