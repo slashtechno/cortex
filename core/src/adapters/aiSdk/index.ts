@@ -1,6 +1,6 @@
 // OpenAI-compatible servers (OpenAI, OpenRouter, Groq, LM Studio, vLLM, llama.cpp and others) through the AI SDK.
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
-import { generateObject, jsonSchema, streamText, tool, type ModelMessage } from "ai";
+import { APICallError, Output, generateText, jsonSchema, streamText, tool, type ModelMessage } from "ai";
 import type { ToolCall } from "@cortex/shared";
 import type { ChatMessage, ModelChunk, ModelProvider } from "../../ports/model.ts";
 import { capabilitiesOf } from "./capabilities.ts";
@@ -23,10 +23,12 @@ export function toModelMessages(messages: ChatMessage[]): ModelMessage[] {
 }
 
 const describe = (e: unknown) => {
-  const status = (e as { statusCode?: number }).statusCode;
   const text = e instanceof Error ? e.message : String(e);
-  return status ? `The server answered ${status}: ${text}` : text;
+  return APICallError.isInstance(e) && e.statusCode ? `The server answered ${e.statusCode}: ${text}` : text;
 };
+
+// The SDK's own retry: a rate limit or a server error is tried again with backoff, before anything has streamed.
+const RETRIES = 2;
 
 export function aiSdk(config: AiSdkConfig): ModelProvider {
   const provider = createOpenAICompatible({ name: "provider", baseURL: config.url, includeUsage: true, ...(config.apiKey ? { apiKey: config.apiKey } : {}) });
@@ -47,15 +49,15 @@ export function aiSdk(config: AiSdkConfig): ModelProvider {
 
     async object(r) {
       try {
-        const out = await generateObject({
+        const out = await generateText({
           model: provider.chatModel(r.model),
-          schema: jsonSchema(r.schema),
+          output: Output.object({ schema: jsonSchema(r.schema) }),
           prompt: r.prompt,
           ...(r.system ? { system: r.system } : {}),
           abortSignal: r.signal,
-          maxRetries: 0,
+          maxRetries: RETRIES,
         });
-        return out.object;
+        return out.output;
       } catch (e) {
         throw new Error(describe(e));
       }
@@ -67,7 +69,7 @@ export function aiSdk(config: AiSdkConfig): ModelProvider {
         messages: toModelMessages(r.messages),
         tools: Object.fromEntries(r.tools.map((t) => [t.name, tool({ description: t.description, inputSchema: jsonSchema(t.parameters) })])),
         abortSignal: r.signal,
-        maxRetries: 0,
+        maxRetries: RETRIES,
       });
       const toolCalls: ToolCall[] = [];
       try {
