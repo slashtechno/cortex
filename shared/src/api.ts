@@ -168,6 +168,9 @@ export type ConnectionSummary = {
 /** Mail: `url` is `imaps://user@host:993`, `token` the app password. Calendar: `url` is the link, as `webcal://` or `https://`. */
 export type ConnectionInput = { name: string; url: string; auth: ConnectionAuth; header?: string | null; token?: string | null; allowLocal?: boolean; mailboxes?: string[] };
 
+/** A change to how an MCP connection signs in. A token left out keeps the saved one. */
+export type ConnectionEdit = { auth: ConnectionAuth; header?: string | null; token?: string | null };
+
 /** A staged call waiting for Apply or Discard, across tasks. */
 export type StagedSummary = { actionId: string; taskId: string; taskTitle: string; tool: string; args: Record<string, unknown>; reason: string; createdAt: number; expiresAt: number | null };
 

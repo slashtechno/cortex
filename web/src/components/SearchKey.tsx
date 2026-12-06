@@ -32,11 +32,11 @@ export function SearchKey() {
           if (key.trim()) void save(key.trim());
         }}
       >
-        <Field label="Exa API key" hint={state.data?.hasKey ? "Saved." : "Optional. Without one, searches use Exa's free tier."} error={error}>
-          {(id, d) => (
+        <Field label="Exa API key">
+          {(id) => (
             <TextInput
               id={id}
-              aria-describedby={d}
+              aria-describedby="search-key-note"
               type="password"
               value={key}
               onChange={(e) => setKey(e.target.value)}
@@ -56,6 +56,10 @@ export function SearchKey() {
           )}
         </div>
       </form>
+      {/* Under the row, so the buttons line up with the input. */}
+      <p id="search-key-note" role={error ? "alert" : undefined} className={error ? "mt-1 text-2 text-fail" : "mt-1 text-2 text-ink-3"}>
+        {error ?? (state.data?.hasKey ? "Saved." : "Optional. Without one, searches use Exa's free tier.")}
+      </p>
     </>
   );
 }

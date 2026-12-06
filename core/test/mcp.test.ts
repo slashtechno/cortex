@@ -128,6 +128,34 @@ test("an OAuth callback must carry the state of a flow this connection started",
   r.close();
 });
 
+test("a connection's sign-in changes in place: tool settings stay, and credentials of the old kind go", async () => {
+  const f = fakeServer();
+  const r = rig([], { connections: f.port });
+  const call = await signIn(r);
+  const c = await r.connections.add({ name: "Notes", url: "https://notes.example/mcp", auth: "none" });
+  r.connections.setPolicy(c.id, "update_page", "deny");
+
+  const token = await (await call("PATCH", `/connections/${c.id}`, { auth: "token", header: "X-Api-Key", token: "tok-9" })).json();
+  expect(token).toMatchObject({ auth: "token", header: "X-Api-Key", hasCredentials: true, status: "ready" });
+  expect(token.tools.find((t: { name: string }) => t.name === "update_page").policy).toBe("deny");
+  expect(f.targets.at(-1)?.headers).toEqual({ "X-Api-Key": "tok-9" });
+
+  // The header alone changes; the saved token is kept.
+  await call("PATCH", `/connections/${c.id}`, { auth: "token", header: "Authorization" });
+  expect(f.targets.at(-1)?.headers).toEqual({ Authorization: "Bearer tok-9" });
+  expect((await call("PATCH", `/connections/${c.id}`, { auth: "token", header: "bad header" })).status).toBe(400);
+
+  const oauth = await (await call("PATCH", `/connections/${c.id}`, { auth: "oauth" })).json();
+  expect(oauth).toMatchObject({ auth: "oauth", header: null, hasCredentials: false, status: "needs_auth" });
+  expect(oauth.tools.find((t: { name: string }) => t.name === "update_page").policy).toBe("deny");
+  expect((await call("PATCH", `/connections/${c.id}`, { auth: "token" })).status).toBe(400);
+
+  const none = await (await call("PATCH", `/connections/${c.id}`, { auth: "none" })).json();
+  expect(none).toMatchObject({ auth: "none", hasCredentials: false, status: "ready" });
+  expect(f.targets.at(-1)?.headers).toBeUndefined();
+  r.close();
+});
+
 test("removing a connection with tools succeeds; the cascade's rows are not mistaken for a missing one", async () => {
   const r = rig([], { connections: fakeServer().port });
   const c = await r.connections.add({ name: "Notes", url: "https://notes.example/mcp", auth: "none" });

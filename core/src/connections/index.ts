@@ -1,7 +1,7 @@
 // Connections (MCP servers, mail accounts, calendar links): add, authorize, list tools, per-tool policy and which projects offer them,
 // and the mcp__<service>__<tool> tools a task is offered. Credentials stay sealed on the row and never reach the box.
 import { z } from "zod";
-import { EVERY_MAILBOX, type ConnectionInput, type ConnectionSummary, type ConnectionToolSummary, type MailboxInfo, type RuleVerdict } from "@cortex/shared";
+import { EVERY_MAILBOX, type ConnectionEdit, type ConnectionInput, type ConnectionSummary, type ConnectionToolSummary, type MailboxInfo, type RuleVerdict } from "@cortex/shared";
 import type { Connection, ConnectionTool, Store } from "../store/index.ts";
 import { NeedsAuth, kindOf, type ConnectionTarget, type Connections as Port, type OAuthState, type OAuthStore } from "../ports/connections.ts";
 import type { Vault } from "../vault/index.ts";
@@ -13,6 +13,12 @@ export type Connections = ReturnType<typeof createConnections>;
 export class Invalid extends Error {}
 
 const NAME = /^[a-z][a-z0-9_-]{0,23}$/;
+/** The header a token is sent in; none for other sign-ins. */
+function headerFor(i: { auth: ConnectionInput["auth"]; header?: string | null }): string | null {
+  const header = i.auth === "token" ? i.header?.trim() || "Authorization" : null;
+  if (header && !/^[A-Za-z0-9-]{1,64}$/.test(header)) throw new Invalid("The header name takes letters, digits and -.");
+  return header;
+}
 /** Choosing every folder replaces any other choice. */
 const cleanMailboxes = (list: string[]): string[] => {
   const all = [...new Set(list.map((m) => m.trim()).filter(Boolean))];
@@ -151,8 +157,7 @@ export function createConnections(o: { store: Store; vault: Vault; port: Port; g
         return api.refresh(c.id);
       }
       if (i.auth === "token" && !i.token) throw new Invalid("Enter the token.");
-      const header = i.auth === "token" ? i.header?.trim() || "Authorization" : null;
-      if (header && !/^[A-Za-z0-9-]{1,64}$/.test(header)) throw new Invalid("The header name takes letters, digits and -.");
+      const header = headerFor(i);
       const c = store.createConnection({ name, url: i.url.trim(), auth: i.auth, header, credentials: i.auth === "token" ? vault.seal(JSON.stringify({ token: i.token })) : null });
       if (allowHost) store.setConnection(c.id, { allowHost });
       if (c.auth === "oauth") {
@@ -160,6 +165,25 @@ export function createConnections(o: { store: Store; vault: Vault; port: Port; g
         return api.get(c.id);
       }
       return api.refresh(c.id);
+    },
+
+    /** Changes how an MCP connection signs in. Credentials of another kind of sign-in are dropped; tool settings and projects stay. */
+    async edit(id: string, e: ConnectionEdit): Promise<ConnectionSummary> {
+      const c = need(id);
+      if (kindOf(c.url) !== "mcp") throw new Invalid("Only an MCP server's sign-in can be changed.");
+      const header = headerFor(e);
+      if (e.auth === "token") {
+        const token = e.token || (c.auth === "token" ? credentials(c).token : undefined);
+        if (!token) throw new Invalid("Enter the token.");
+        store.setConnection(id, { auth: "token", header, credentials: vault.seal(JSON.stringify({ token })) });
+        return api.refresh(id);
+      }
+      if (e.auth === "none") {
+        store.setConnection(id, { auth: "none", header: null, credentials: null });
+        return api.refresh(id);
+      }
+      if (c.auth !== "oauth") store.setConnection(id, { auth: "oauth", header: null, credentials: null, status: "needs_auth", error: null });
+      return api.get(id);
     },
 
     remove: (id: string) => store.deleteConnection(id),

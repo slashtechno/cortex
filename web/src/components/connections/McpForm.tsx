@@ -1,16 +1,15 @@
 // Adding an MCP server: its URL and how it signs in.
 import { useState } from "react";
-import type { ConnectionAuth, ConnectionSummary } from "@cortex/shared";
+import type { ConnectionSummary } from "@cortex/shared";
 import { api } from "../../lib/api.ts";
-import { Button, Field, Select, TextInput, errorText } from "../Form.tsx";
+import { Button, Field, TextInput, errorText } from "../Form.tsx";
 import { LocalSwitch, hostOf } from "./LocalSwitch.tsx";
+import { SignInFields, type SignInValue } from "./SignIn.tsx";
 
 export function McpForm({ onDone }: { onDone: (c: ConnectionSummary) => void }) {
   const [name, setName] = useState("");
   const [url, setUrl] = useState("");
-  const [auth, setAuth] = useState<ConnectionAuth>("oauth");
-  const [header, setHeader] = useState("Authorization");
-  const [token, setToken] = useState("");
+  const [signIn, setSignIn] = useState<SignInValue>({ auth: "oauth", header: "Authorization", token: "" });
   const [local, setLocal] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -22,7 +21,7 @@ export function McpForm({ onDone }: { onDone: (c: ConnectionSummary) => void }) 
         setBusy(true);
         setError(null);
         try {
-          onDone(await api.addConnection({ name, url, auth, ...(auth === "token" ? { header, token } : {}), ...(local ? { allowLocal: true } : {}) }));
+          onDone(await api.addConnection({ name, url, auth: signIn.auth, ...(signIn.auth === "token" ? { header: signIn.header, token: signIn.token } : {}), ...(local ? { allowLocal: true } : {}) }));
         } catch (x) {
           setError(errorText(x));
         } finally {
@@ -59,33 +58,7 @@ export function McpForm({ onDone }: { onDone: (c: ConnectionSummary) => void }) 
           />
         )}
       </Field>
-      <Field label="Sign-in">
-        {(id) => (
-          <Select
-            id={id}
-            value={auth}
-            onChange={(v) => setAuth(v as ConnectionAuth)}
-            groups={[
-              {
-                label: "",
-                options: [
-                  { value: "oauth", label: "OAuth", detail: "Sign in after adding" },
-                  { value: "token", label: "Token", detail: "API key or personal token" },
-                  { value: "none", label: "None", detail: "A public server" },
-                ],
-              },
-            ]}
-          />
-        )}
-      </Field>
-      {auth === "token" && (
-        <div className="grid gap-4 sm:grid-cols-[10rem_minmax(0,1fr)]">
-          <Field label="Header">{(id) => <TextInput id={id} value={header} onChange={(e) => setHeader(e.target.value)} className="font-mono text-2" spellCheck={false} />}</Field>
-          <Field label="Token" hint={header.toLowerCase() === "authorization" ? "Sent as Bearer <token>." : undefined}>
-            {(id, d) => <TextInput id={id} aria-describedby={d} type="password" value={token} onChange={(e) => setToken(e.target.value)} autoComplete="off" spellCheck={false} />}
-          </Field>
-        </div>
-      )}
+      <SignInFields value={signIn} onChange={setSignIn} />
       <LocalSwitch name={name} host={hostOf(url)} checked={local && !!hostOf(url)} onChange={setLocal} />
       {error && (
         <p role="alert" className="text-2 text-fail">

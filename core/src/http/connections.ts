@@ -14,6 +14,7 @@ const Add = z.object({
   allowLocal: z.boolean().optional(),
   mailboxes: z.array(z.string().max(500)).max(500).optional(),
 });
+const Edit = z.object({ auth: z.enum(["none", "token", "oauth"]), header: z.string().max(64).nullable().optional(), token: z.string().max(10_000).nullable().optional() });
 const Probe = z.object({ url: z.string().max(1000), token: z.string().max(10_000), allowLocal: z.boolean().optional() });
 const Mailboxes = z.object({ mailboxes: z.array(z.string().max(500)).max(500) });
 const Local = z.object({ on: z.boolean() });
@@ -58,6 +59,15 @@ export function connectionRoutes(o: ApiDeps) {
     if (b instanceof Response) return b;
     try {
       return c.json(await connections.setMailboxes(c.req.param("id"), b.mailboxes));
+    } catch (e) {
+      return fail(c, e);
+    }
+  });
+  app.patch("/connections/:id", async (c) => {
+    const b = await body(c, Edit);
+    if (b instanceof Response) return b;
+    try {
+      return c.json(await connections.edit(c.req.param("id"), b));
     } catch (e) {
       return fail(c, e);
     }

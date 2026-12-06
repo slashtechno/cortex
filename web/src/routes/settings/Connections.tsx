@@ -16,6 +16,7 @@ import { LocalSwitch, hostOf } from "../../components/connections/LocalSwitch.ts
 import { MailForm } from "../../components/connections/MailForm.tsx";
 import { MailboxPicker } from "../../components/connections/MailboxPicker.tsx";
 import { McpForm } from "../../components/connections/McpForm.tsx";
+import { SignIn } from "../../components/connections/SignIn.tsx";
 import { Confirm } from "../../components/Confirm.tsx";
 import { Disclosure } from "../../components/ToolLine.tsx";
 import { useToast } from "../../components/Toaster.tsx";
@@ -149,7 +150,8 @@ function ConnectionCard({ c }: { c: ConnectionSummary }) {
       <Disclosure open={open} id={`conn-${c.id}`}>
         <div className="grid gap-4 pt-3 pl-1">
           {c.kind === "mail" && open && <Mailboxes c={c} onSaved={put} />}
-          {c.auth === "token" && c.kind !== "calendar" && (
+          {c.kind === "mcp" && <SignIn key={`${c.auth}:${c.header}`} c={c} onSaved={put} />}
+          {c.kind === "mail" && (
             <form
               className="flex flex-wrap items-end gap-2"
               onSubmit={(e) => {
@@ -158,9 +160,7 @@ function ConnectionCard({ c }: { c: ConnectionSummary }) {
               }}
             >
               <div className="min-w-0 flex-1 basis-56">
-                <Field label={c.kind === "mail" ? "Replace app password" : "Replace token"}>
-                  {(id) => <TextInput id={id} type="password" value={token} onChange={(e) => setToken(e.target.value)} autoComplete="off" />}
-                </Field>
+                <Field label="Replace app password">{(id) => <TextInput id={id} type="password" value={token} onChange={(e) => setToken(e.target.value)} autoComplete="off" />}</Field>
               </div>
               <Button type="submit" disabled={!token || !!busy}>
                 Save
