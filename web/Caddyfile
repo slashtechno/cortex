@@ -45,14 +45,11 @@
 	import spa
 }
 
-# An app, by Host. The argument is the protocol the browser used: the sidecar terminates HTTPS, so the app-only cookie is Secure there.
 (app) {
 	# The one-time link from Open: core sets the app-only cookie on this host and redirects.
 	handle /__cortex/* {
 		rewrite * /api/apps/exchange?{query}
-		reverse_proxy core:8792 {
-			header_up X-Forwarded-Proto {args[0]}
-		}
+		reverse_proxy core:8792
 	}
 	handle {
 		# In order: a client cannot send its own X-Upstream or X-App-Cookie, and only the app's own cookies go on.
@@ -62,7 +59,6 @@
 			forward_auth core:8792 {
 				uri /api/apps/auth
 				copy_headers X-Upstream X-App-Cookie
-				header_up X-Forwarded-Proto {args[0]}
 			}
 			request_header -Cookie
 			@appCookie header_regexp X-App-Cookie .
@@ -70,7 +66,6 @@
 			request_header -X-App-Cookie
 			reverse_proxy {http.request.header.X-Upstream} {
 				header_up -X-Upstream
-				header_up X-Forwarded-Proto {args[0]}
 				flush_interval -1
 			}
 		}
@@ -84,7 +79,7 @@
 	# Cortex is never served on sslip.io: those names are apps'.
 	@sslip expression `{http.request.host}.endsWith(".sslip.io")`
 	handle @sslip {
-		import app http
+		import app
 	}
 
 	# localhost, an IP address, a tailnet name, or a name in CORTEX_HOSTS (space-separated).
@@ -98,7 +93,7 @@
 	}
 
 	handle {
-		import app http
+		import app
 	}
 }
 
@@ -114,8 +109,8 @@
 	import spa
 }
 
-# The Tailscale apps sidecar's target: apps only, each on its own port of the sidecar's name, which core reads from the Host. Not published.
+# The Tailscale sidecar's plain TCP app port (tailnet only, never Funnel): apps only, by their sslip.io name, so Cortex is not served over HTTP there. Not published.
 :8082 {
 	bind {$GATEWAY_BIND:0.0.0.0}
-	import app https
+	import app
 }

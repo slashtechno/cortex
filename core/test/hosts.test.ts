@@ -67,8 +67,8 @@ test("modes report which one is active from this address", () => {
   expect(hostModes(at("cortex.example.com", "https"), PATTERN)[2]).toMatchObject({ status: "active", example: PATTERN });
 });
 
-test("opened through Tailscale, apps use the apps sidecar and need no pattern", () => {
-  const tailnet = { cortex: "cortex.tail1.ts.net", apps: "cortex-apps.tail1.ts.net" };
+test("opened through Tailscale, apps use sslip.io for the sidecar's address and need no pattern", () => {
+  const tailnet = { cortex: "cortex.tail1.ts.net", ip: "100.64.1.2" };
   const modes = hostModes(at("cortex.tail1.ts.net", "https"), null, tailnet);
   expect(modes.map((m) => [m.mode, m.status])).toEqual([
     ["localhost", "available"],
@@ -76,6 +76,6 @@ test("opened through Tailscale, apps use the apps sidecar and need no pattern", 
     ["pattern", "available"],
     ["tailscale", "active"],
   ]);
-  expect(modes[3]!.example).toBe("https://cortex-apps.tail1.ts.net:{port}");
+  expect(modes[3]!.example).toBe("http://{app}.100-64-1-2.sslip.io:8791");
   expect(hostModes(at("localhost:8791"), null, tailnet)[3]!.status).toBe("available");
 });

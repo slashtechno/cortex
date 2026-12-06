@@ -22,8 +22,6 @@ export type Job = {
   name: string | null;
   port: number | null;
   keep: boolean;
-  /** An app's HTTPS port on the Tailscale apps sidecar, set when it is marked and kept for its life. */
-  tsPort: number | null;
   restarts: number;
   secrets: string[];
   /** A running app is stopped at this time; an ended job's row is deleted at it. */
@@ -48,7 +46,6 @@ type JobRow = {
   name: string | null;
   port: number | null;
   keep: number;
-  ts_port: number | null;
   restarts: number;
   secrets: string;
   expires_at: number | null;
@@ -72,14 +69,10 @@ const toJob = (r: JobRow): Job => ({
   name: r.name,
   port: r.port,
   keep: !!r.keep,
-  tsPort: r.ts_port,
   restarts: r.restarts,
   secrets: JSON.parse(r.secrets),
   expiresAt: r.expires_at,
 });
-
-/** Tailnet app ports start past 10000, the last port Funnel can use. */
-export const TS_PORT_FIRST = 10_001;
 
 const hash = (token: string) => createHash("sha256").update(token).digest("hex");
 
@@ -153,15 +146,9 @@ export function createJobRows(db: Database, now: () => number, changed: (resourc
       return ids;
     },
 
-    /** Marks a running job as an app, giving it the lowest free tailnet port once; false when it is not running. Throws on a name another app holds. */
+    /** Marks a running job as an app; false when it is not running. Throws on a name another app holds. */
     markApp(id: string, o: { name: string; port: number; expiresAt: number }): boolean {
-      const n = db.run(
-        `UPDATE jobs SET keep = 1, name = ?, port = ?, expires_at = ?, restarts = 0,
-           ts_port = coalesce(ts_port, (SELECT min(p) FROM (SELECT ${TS_PORT_FIRST} AS p UNION SELECT ts_port + 1 FROM jobs WHERE ts_port IS NOT NULL)
-             WHERE p NOT IN (SELECT ts_port FROM jobs WHERE ts_port IS NOT NULL)))
-         WHERE id = ? AND state = 'running'`,
-        [o.name, o.port, o.expiresAt, id],
-      ).changes;
+      const n = db.run("UPDATE jobs SET keep = 1, name = ?, port = ?, expires_at = ?, restarts = 0 WHERE id = ? AND state = 'running'", [o.name, o.port, o.expiresAt, id]).changes;
       if (n) changed("job", id);
       return n === 1;
     },
@@ -173,11 +160,6 @@ export function createJobRows(db: Database, now: () => number, changed: (resourc
 
     appByName(name: string): Job | null {
       const r = db.query<JobRow, [string]>("SELECT * FROM jobs WHERE keep = 1 AND name = ?").get(name);
-      return r ? toJob(r) : null;
-    },
-
-    appByTailnetPort(port: number): Job | null {
-      const r = db.query<JobRow, [number]>("SELECT * FROM jobs WHERE keep = 1 AND ts_port = ?").get(port);
       return r ? toJob(r) : null;
     },
 
