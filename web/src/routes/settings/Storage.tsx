@@ -169,7 +169,9 @@ export function Storage() {
       >
         backups
       </SectionTitle>
-      <p className="text-2 text-ink-2">Database, skills and workspace, daily; the last {kept} are kept. Last: {s.lastBackupAt ? `${ago(s.lastBackupAt)} (${when(s.lastBackupAt)})` : "never"}</p>
+      <p className="text-2 text-ink-2">
+        Database, skills and workspace, daily; the last {kept} are kept. Last: {s.lastBackupAt ? `${ago(s.lastBackupAt)} (${when(s.lastBackupAt)})` : "never"}
+      </p>
       <p className="mt-2 flex gap-2 rounded-1 bg-signal-wash px-3 py-2 text-2 text-signal-ink">
         <TriangleAlert size={16} strokeWidth={1.75} aria-hidden className="mt-0.5 shrink-0" />
         <span>{s.vaultKeyInData ? "Anyone with a backup can read your secrets. Keep downloads private." : "Backups hold your sealed secrets. Keep downloads private."}</span>
