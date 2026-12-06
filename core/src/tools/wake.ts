@@ -5,9 +5,9 @@ import { defineTool } from "./spec.ts";
 
 const Schema = z.object({
   title: z.string().min(1).max(80).describe("Short name, shown under Scheduled"),
-  instruction: z.string().max(4000).describe("What to do when it runs"),
+  instruction: z.string().max(4000).describe("What to do when it runs, in full: it is read later without this conversation. For a reminder: Remind the user to ..."),
   in_minutes: z.number().int().min(1).max(525_600).optional().describe("Run once, this many minutes from now"),
-  at: z.string().optional().describe("Run once at this ISO 8601 time"),
+  at: z.string().optional().describe("Run once at this ISO 8601 time with its UTC offset, such as 2026-12-08T09:00:00+01:00"),
   every_minutes: z.number().int().min(5).max(525_600).optional().describe("Repeat this often"),
   cron: z.string().max(100).optional().describe("Repeat on this cron schedule, in the user's time zone"),
   source: z
@@ -18,13 +18,18 @@ const Schema = z.object({
   report_to: z.enum(["this_task", "new_task"]).optional().describe("Where it runs: this task (default for a one-off), or a new task each time, with the result posted on Home (default otherwise)"),
 });
 
-function scheduleOf(a: z.infer<typeof Schema>, now: number): WakeSchedule | string {
+// A time with no offset would be read on the server's clock, which need not be the user's.
+const OFFSET = /(Z|[+-]\d\d:?\d\d)$/i;
+
+/** `clock`: the time now on the user's clock, said when a time cannot be read, since a model does not know it. */
+function scheduleOf(a: z.infer<typeof Schema>, now: number, clock: () => string): WakeSchedule | string {
   const given = [a.in_minutes !== undefined, a.at !== undefined, a.every_minutes !== undefined, a.cron !== undefined].filter(Boolean).length;
-  if (given !== 1) return "Give exactly one of in_minutes, at, every_minutes or cron.";
+  if (given !== 1) return "NOT SET: nothing was scheduled. Give exactly one of in_minutes, at, every_minutes or cron.";
   if (a.in_minutes !== undefined) return { kind: "once", at: now + a.in_minutes * 60_000 };
   if (a.at !== undefined) {
-    const t = Date.parse(a.at);
-    return Number.isFinite(t) ? { kind: "once", at: t } : "at must be an ISO 8601 time, such as 2026-12-08T09:00:00Z.";
+    const t = OFFSET.test(a.at.trim()) ? Date.parse(a.at.trim()) : Number.NaN;
+    if (!Number.isFinite(t)) return `NOT SET: nothing was scheduled. at must be an ISO 8601 time with its UTC offset, such as 2026-12-08T09:00:00+01:00. It is now ${clock()}.`;
+    return { kind: "once", at: t };
   }
   if (a.every_minutes !== undefined) return { kind: "every", minutes: a.every_minutes };
   return { kind: "cron", expr: a.cron! };
@@ -41,7 +46,7 @@ export const wake = defineTool({
   kinds: ["chat", "child"],
   gate: (a) => ({ kind: "always", summary: `wake: ${a.title} (${when(a)})` }),
   async run(a, ctx) {
-    const schedule = scheduleOf(a, Date.now());
+    const schedule = scheduleOf(a, Date.now(), ctx.services.wakes.clock);
     if (typeof schedule === "string") return { ok: false, output: schedule };
     const here = a.report_to ? a.report_to === "this_task" : schedule.kind === "once" && !a.source;
     // Children report through their parent.
@@ -61,7 +66,7 @@ export const wake = defineTool({
       );
       return { ok: true, output: `Set ${w.kind} ${w.id} "${w.title}": ${w.scheduleText}${w.nextAt ? `, next at ${new Date(w.nextAt).toISOString()}` : ""}.` };
     } catch (e) {
-      return { ok: false, output: e instanceof Error ? e.message : String(e) };
+      return { ok: false, output: `NOT SET: nothing was scheduled. ${e instanceof Error ? e.message : String(e)}` };
     }
   },
 });
