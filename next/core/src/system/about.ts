@@ -12,7 +12,7 @@ export function aboutState(o: { store: Store; box: Box; models: Models; access: 
   const size = (f: string) => statSync(join(o.dataDir, f), { throwIfNoEntry: false })?.size ?? 0;
   return async (): Promise<AboutState> => {
     const box: Check = await o.box.health().then(
-      (h) => ({ name: "Box", ok: true, detail: `Answers, version ${h.version}` }),
+      () => ({ name: "Box", ok: true, detail: "Answers" }),
       (e) => ({ name: "Box", ok: false, detail: e instanceof Error ? e.message : String(e) }),
     );
     const providers: Check[] = (await o.models.lists()).map((p) => ({ name: p.providerName, ok: !p.error, detail: p.error ?? `${p.models.length} models` }));

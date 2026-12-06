@@ -1,5 +1,6 @@
 // The API: the Host and Origin checks, the session gate, then the route groups.
 import { Hono } from "hono";
+import { isIP } from "node:net";
 import type { ApiDeps } from "./deps.ts";
 import { isLoopback, peerAddress } from "./peer.ts";
 import { authRoutes } from "./auth.ts";
@@ -39,7 +40,8 @@ export function createApi(o: ApiDeps) {
   const allowed = (host: string | undefined) => {
     if (!host || !URL.canParse(`http://${host}`)) return false;
     const name = new URL(`http://${host}`).hostname.toLowerCase();
-    return !name.endsWith(".sslip.io") && (o.hosts.has(name) || name === o.access.tailnetHost());
+    // DNS rebinding needs a name, so an IP address (a LAN, tailnet or VPS address) is safe to answer.
+    return !name.endsWith(".sslip.io") && (o.hosts.has(name) || isIP(name.replace(/^\[|\]$/g, "")) !== 0 || name === o.access.tailnetHost());
   };
   app.use(async (c, next) => {
     // The box shares a network with core; it must not reach the API, so behind a gateway only the gateway may.

@@ -143,9 +143,10 @@ test("deleting an app stops it, signs browsers out and removes its row; the API 
 });
 
 test("X-Forwarded-Proto counts only from the trusted proxy", async () => {
-  const r = rig([], { hosts: ["localhost", "192.0.2.10"] });
+  const r = rig([]);
   await signIn(r);
-  const api = createApi({ hosts: new Set(["localhost", "192.0.2.10"]), ...r, deltas: new Map(), onDelta: new Set(), proxy: proxyCheck("gw", async () => ["192.0.2.5"]), sleep: async () => {} });
+  // An IP address needs no CORTEX_HOSTS entry.
+  const api = createApi({ hosts: new Set(["localhost"]), ...r, deltas: new Map(), onDelta: new Set(), proxy: proxyCheck("gw", async () => ["192.0.2.5"]), sleep: async () => {} });
   const login = await api.request("http://x/api/auth/login", { method: "POST", headers: { host: "192.0.2.10", "content-type": "application/json" }, body: JSON.stringify({ password: "pw" }) }, { requestIP: () => ({ address: "127.0.0.1" }) });
   const cookie = login.headers.get("set-cookie")!.split(";")[0]!;
   const access = async (peer: string) =>

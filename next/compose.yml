@@ -1,14 +1,21 @@
-# The rewrite's stack: gateway (Caddy: app and /api), core (store, loop, API) and box (workspace and commands).
+# The rewrite's stack: gateway (Caddy: app, /api and apps), core (store, loop, API) and box (workspace and commands).
 # No Docker socket anywhere. `up -d --wait` returns once all three are healthy.
-# Networks: `front` is gateway and core, `back` (internal) is core and box, `egress` is the box's open internet.
-# The box never shares a network with the gateway, and core answers the API only to the gateway.
+# Networks: `front` is gateway and core, `back` (internal) is core and box, `apps` (internal) is the gateway reaching app ports in the box,
+# `egress` is the box's open internet. The gateway listens only on `front`, and core answers the API only to the gateway.
+# Profiles: `tailscale` adds the sidecar; `restore` is `docker compose run --rm restore /data/backups/<file>` with the stack down.
 name: cortex-next
 
 services:
   gateway:
     build: { context: ., dockerfile: Dockerfile.gateway }
     ports: ["${CORTEX_BIND:-127.0.0.1}:${CORTEX_PORT:-8792}:8080"]
-    networks: [front]
+    environment:
+      GATEWAY_BIND: gateway-front
+      # Names Cortex is served at, space-separated; any other name is an app's.
+      CORTEX_HOSTS: ${CORTEX_HOSTS:-}
+    networks:
+      front: { aliases: [gateway-front] }
+      apps:
     depends_on:
       core: { condition: service_healthy }
       box: { condition: service_healthy }
@@ -27,6 +34,10 @@ services:
       # Optional: the vault key; without it core generates one into the data volume.
       CORTEX_VAULT_PASSWORD: ${CORTEX_VAULT_PASSWORD:-}
       CORTEX_SKILLS_DIR: /skills
+      CORTEX_APP_UPSTREAM: box
+      CORTEX_TS_SOCKET: /var/run/tailscale/tailscaled.sock
+      CORTEX_TS_SERVE_DIR: /tailscale
+      CORTEX_TS_TARGET: http://gateway-front:8081
     extra_hosts: ["host.docker.internal:host-gateway"]
     networks:
       front: { aliases: [core-front] }
@@ -36,6 +47,9 @@ services:
       - boxkey:/run/box
       # Only core writes skills, through the always-asking skill_write tool.
       - skills:/skills
+      # The sidecar's LocalAPI socket and the serve config core writes; both empty without the `tailscale` profile.
+      - tssocket:/var/run/tailscale
+      - tsserve:/tailscale
     restart: unless-stopped
 
   box:
@@ -48,17 +62,59 @@ services:
       - boxkey:/run/box:ro
       # The agent reads skills but cannot change them from the box.
       - skills:/work/skills:ro
-    networks: [back, egress]
+    networks: [back, apps, egress]
     restart: unless-stopped
+
+  # Optional: HTTPS on your tailnet (Serve) or the internet (Funnel) under its own machine name, never the host's Tailscale.
+  # Without TS_AUTHKEY it waits for a sign-in, shown in Settings, Access.
+  tailscale:
+    image: tailscale/tailscale:v1.84.0
+    profiles: [tailscale]
+    hostname: ${CORTEX_TS_NAME:-cortex}
+    environment:
+      TS_AUTHKEY: ${TS_AUTHKEY:-}
+      TS_HOSTNAME: ${CORTEX_TS_NAME:-cortex}
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_USERSPACE: "true"
+      TS_SOCKET: /var/run/tailscale/tailscaled.sock
+      # A directory mount, so the sidecar sees core rewrite the file.
+      TS_SERVE_CONFIG: /config/serve.json
+    volumes:
+      - tsstate:/var/lib/tailscale
+      - tssocket:/var/run/tailscale
+      - tsserve:/config:ro
+    networks: [front]
+    depends_on:
+      gateway: { condition: service_healthy }
+    restart: unless-stopped
+
+  # `docker compose run --rm restore /data/backups/<file>`: with the stack down, backs up what is there, then restores the file.
+  restore:
+    build: { context: ., dockerfile: Dockerfile.core }
+    profiles: [restore]
+    entrypoint: ["cortex", "restore"]
+    environment:
+      CORTEX_SKILLS_DIR: /skills
+      CORTEX_WORK: /work
+    volumes:
+      - data:/data
+      - work:/work
+      - skills:/skills
+    network_mode: none
 
 volumes:
   data:
   work:
   boxkey:
   skills:
+  tssocket:
+  tsserve:
+  tsstate:
 
 networks:
   front:
   back:
+    internal: true
+  apps:
     internal: true
   egress:

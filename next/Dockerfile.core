@@ -16,7 +16,10 @@ COPY core/src core/src
 # `docker compose exec core cortex password show|reset|set`
 RUN printf '#!/bin/sh\nexec bun /app/core/src/cli.ts "$@"\n' > /usr/local/bin/cortex && chmod +x /usr/local/bin/cortex
 
-ENV CORTEX_DATA=/data CORTEX_PORT=8792
+# The release version and the GitHub repository the release check asks; unset, the check is off.
+ARG CORTEX_VERSION=
+ARG CORTEX_REPO=
+ENV CORTEX_DATA=/data CORTEX_PORT=8792 CORTEX_VERSION=${CORTEX_VERSION} CORTEX_REPO=${CORTEX_REPO}
 EXPOSE 8792
 HEALTHCHECK --interval=5s --timeout=3s --start-period=20s --retries=12 \
   CMD ["bun", "-e", "const h = process.env.CORTEX_BIND; fetch(`http://${!h || h === '0.0.0.0' ? '127.0.0.1' : h}:8792/api/health/live`, { headers: { host: 'localhost' } }).then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
