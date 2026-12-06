@@ -208,6 +208,7 @@ export function wireCore(o: WireOptions) {
     sessionDays: () => settings.get().sessionDays,
     pattern: () => access.pattern(),
     tailnet: () => access.tailnetHosts(),
+    cortexHosts: () => o.cortexHosts,
     now,
   });
   const backups = createBackups({

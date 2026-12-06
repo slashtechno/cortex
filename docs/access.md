@@ -1,6 +1,6 @@
 # Access
 
-Cortex is one origin: the web app and its API at the same address. Apps the agent keeps running each get their own hostname, routed by the gateway, and open only after a sign-in from Cortex. A port in the box is reachable only as an app. Settings, Access shows the address in use and the app hostnames it gives.
+Cortex is one origin: the web app and its API at the same address. Apps the agent keeps running each get their own hostname, routed by the gateway, and open in any browser signed in to Cortex. A port in the box is reachable only as an app. Settings, Access shows the address in use and the app hostnames it gives.
 
 | Way in | Cortex at | Apps at | HTTPS |
 |---|---|---|---|
@@ -12,6 +12,18 @@ Cortex is one origin: the web app and its API at the same address. Apps the agen
 Push notifications and installing Cortex as an app on a phone need HTTPS.
 
 The gateway picks an app by its hostname in every mode. No mode publishes an app's port in `compose.yml`: the gateway's one published port carries every app, and the Tailscale sidecar publishes nothing.
+
+## Opening an app
+
+An app's address is a plain link: bookmark it, copy it, or open it on another device.
+
+1. A browser with no cookie for the app is redirected to Cortex, at `/api/apps/open?app=<name>&next=<path>`.
+2. Cortex asks for a sign-in if the browser has none, then redirects to the app's host with a code that works once, for 60 seconds, on that host.
+3. The app's host trades the code for its own cookie and redirects to the page first asked for.
+
+The app's cookie lasts as long as a Cortex sign-in. Only page loads are redirected: a request a page's script makes after the cookie has expired gets 401 until the page is reloaded.
+
+The sign-in happens at the Cortex address the app's host belongs to: `localhost` for `<app>.localhost`, the address inside an sslip.io name, the tailnet name for the sidecar's address, and for an app URL pattern the first name in `CORTEX_HOSTS`, on the pattern's protocol and port.
 
 ## Local
 
@@ -43,7 +55,7 @@ CORTEX_HOSTS=cortex.example.com
 CORTEX_COOKIE_SECURE=1
 ```
 
-`CORTEX_HOSTS` takes several names separated by spaces. A name missing from it is treated as an app's, and the page says which name to add.
+`CORTEX_HOSTS` takes several names separated by spaces; apps on an app URL pattern sign in at the first. A name missing from it is treated as an app's, and the page says which name to add.
 
 Caddy on the host (example):
 
@@ -102,7 +114,7 @@ Settings, Access, Tailscale mode:
 
 ### Apps on Tailscale
 
-With Serve or Funnel on, the sidecar also forwards port 8791 to the gateway's apps-only listener, on your tailnet only, in both modes. Each app is at `http://<app>.<ip-dashed>.sslip.io:8791`, where the address is the sidecar's tailnet IPv4, such as `100-64-1-2`. Open in Activity uses this address when Cortex is opened at its tailnet name.
+With Serve or Funnel on, the sidecar also forwards port 8791 to the gateway's apps-only listener, on your tailnet only, in both modes. Each app is at `http://<app>.<ip-dashed>.sslip.io:8791`, where the address is the sidecar's tailnet IPv4, such as `100-64-1-2`. Apps have this address when Cortex is opened at its tailnet name, and sign in there.
 
 - Apps are plain HTTP inside the tailnet's encrypted tunnel. Browser features that need a secure context (service workers, the clipboard, camera and microphone, push) do not work in them.
 - Apps are on sslip.io, a different site from Cortex's `ts.net` name, so Cortex's sign-in cookie never reaches them. The gateway strips Cortex's cookies before proxying to an app.

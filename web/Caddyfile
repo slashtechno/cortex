@@ -1,7 +1,8 @@
 # One origin for the app and its API, so the session cookie stays first-party; every other hostname is an app, behind forward_auth.
 #
 # The forward_auth contract (core/src/http/apps.ts): Caddy sends GET /api/apps/auth to core with the request's Host and Cookie.
-# Core answers 200 with `X-Upstream: box:<port>` and `X-App-Cookie` (the Cookie header without Cortex's cookies), or 401 or 503 with a page.
+# Core answers 200 with `X-Upstream: box:<port>` and `X-App-Cookie` (the Cookie header without Cortex's cookies), 302 to Cortex's own address
+# for a browser with no cookie for the app, or 401 or 503 with a page. Cortex sends a signed-in browser back to /__cortex/auth with a single-use code.
 # Caddy then proxies to X-Upstream with only X-App-Cookie as the Cookie, so Cortex's session cookie never reaches an app.
 {
 	admin off
@@ -46,7 +47,7 @@
 }
 
 (app) {
-	# The one-time link from Open: core sets the app-only cookie on this host and redirects.
+	# The return from Cortex's sign-in: core trades the code for the app-only cookie on this host and redirects.
 	handle /__cortex/* {
 		rewrite * /api/apps/exchange?{query}
 		reverse_proxy core:8792
@@ -117,6 +118,6 @@
 		import app
 	}
 	handle {
-		respond "No app at this address. Open apps from Activity in Cortex." 404
+		respond "No app at this address." 404
 	}
 }

@@ -75,6 +75,11 @@ export function Button({ variant = "outline", className, ...p }: ComponentProps<
   return <button type="button" className={cn("inline-flex shrink-0 items-center justify-center gap-1.5", BUTTON[variant], className)} {...p} />;
 }
 
+/** A button that is a link to another site: a new tab that gets no handle on this one. */
+export function LinkButton({ variant = "outline", className, ...p }: ComponentProps<"a"> & { variant?: keyof typeof BUTTON }) {
+  return <a target="_blank" rel="noreferrer" className={cn("inline-flex shrink-0 items-center justify-center gap-1.5", BUTTON[variant], className)} {...p} />;
+}
+
 /** A centered dialog on wide screens, a sheet from the bottom on narrow ones. */
 export function Dialog({ open, onOpenChange, title, children }: { open: boolean; onOpenChange: (o: boolean) => void; title: string; children: ReactNode }) {
   return (

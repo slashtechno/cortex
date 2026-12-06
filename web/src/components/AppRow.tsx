@@ -1,4 +1,4 @@
-// An app in Activity: its name, owner, URL and state, with Open, Stop or Start, Extend, Delete and its log.
+// An app in Activity: its name, owner, address and state, with Open, Stop or Start, Extend, Delete and its log.
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { cn } from "../lib/cn.ts";
@@ -9,25 +9,21 @@ import { ago, duration } from "../lib/format.ts";
 import { StatusGlyph, type State } from "./Status.tsx";
 import { Disclosure } from "./ToolLine.tsx";
 import { Confirm } from "./Confirm.tsx";
-import { Button } from "./Form.tsx";
+import { Button, LinkButton } from "./Form.tsx";
 import { JobLogTail } from "./JobLog.tsx";
 import { useToast } from "./Toaster.tsx";
 
 const STATE: Record<AppState, State> = { running: "running", restarting: "running", stopped: "idle", expired: "idle" };
 const WORD: Record<AppState, string> = { running: "Running", restarting: "Restarting", stopped: "Stopped", expired: "Expired" };
 
-/** Opens the app in a new tab. The tab opens before the request so a popup blocker allows it. */
-export async function openApp(id: string) {
-  const w = window.open("", "_blank");
-  try {
-    const { url } = await api.openApp(id);
-    if (!w) return void window.location.assign(url);
-    w.opener = null;
-    w.location.href = url;
-  } catch (e) {
-    w?.close();
-    throw e;
-  }
+/** An app's address as a link, or why there is none from here. The address signs a browser in through Cortex, so it can be copied or bookmarked. */
+export function AppAddress({ url, className }: { url: string | null; className?: string }) {
+  if (!url) return <span className={cn("text-2 text-ink-3", className)}>No app address from here. Set an app URL pattern in Settings, Access.</span>;
+  return (
+    <a href={url} target="_blank" rel="noreferrer" className={cn("truncate font-mono text-1 text-ink-2 underline-offset-2 hover:underline", className)}>
+      {url}
+    </a>
+  );
 }
 
 export function AppRow({ app, now, path, initiallyOpen = false }: { app: AppSummary; now: number; path: string; initiallyOpen?: boolean }) {
@@ -71,15 +67,11 @@ export function AppRow({ app, now, path, initiallyOpen = false }: { app: AppSumm
         </span>
       </div>
       <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 pl-6">
-        {app.url ? (
-          <span className="min-w-0 flex-1 basis-48 truncate font-mono text-1 text-ink-2">{app.url}</span>
-        ) : (
-          <span className="min-w-0 flex-1 basis-48 text-2 text-ink-3">No app address from here. Settings, Access shows how apps open.</span>
-        )}
+        <AppAddress url={app.url} className="min-w-0 flex-1 basis-48" />
         {live && app.url && (
-          <Button variant="primary" className="h-8 px-3 text-2" disabled={busy !== null} onClick={() => act("Open", () => openApp(app.id))}>
+          <LinkButton variant="primary" className="h-8 px-3 text-2" href={app.url}>
             <ExternalLink size={14} strokeWidth={1.75} aria-hidden /> Open
-          </Button>
+          </LinkButton>
         )}
         {live ? (
           <Button variant="quiet" className="h-8 text-2" disabled={busy !== null} onClick={() => act("Stop", () => api.stopApp(app.id))}>

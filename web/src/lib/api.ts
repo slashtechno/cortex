@@ -202,7 +202,6 @@ export const api = {
   setProjectModel: (id: string, model: ModelRef | null) => call<ProjectSummary>("PATCH", `/projects/${id}`, { model }),
   setConnectionLocal: (id: string, on: boolean) => call<ConnectionSummary>("PUT", `/connections/${id}/local`, { on }),
   apps: () => call<AppSummary[]>("GET", "/apps"),
-  openApp: (id: string) => call<{ url: string }>("POST", `/apps/${id}/open`),
   markApp: (jobId: string, m: MarkApp) => call<AppSummary[]>("POST", `/jobs/${jobId}/app`, m),
   startApp: (id: string) => call<AppSummary[]>("POST", `/apps/${id}/start`),
   stopApp: (id: string) => call<AppSummary[]>("POST", `/apps/${id}/stop`),

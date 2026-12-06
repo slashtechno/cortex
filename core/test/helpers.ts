@@ -147,3 +147,49 @@ export const pendingAction = (v: TaskView) => {
   if (t?.kind !== "tool" || !t.actionId) throw new Error("no pending action");
   return t.actionId;
 };
+
+type Api = { request: (url: string, init?: RequestInit) => Response | Promise<Response> };
+export type Hop = { url: string; res: Response };
+
+/**
+ * A browser with its own cookies, routed the way the gateway routes: on Cortex's host `/api/*` reaches core and any other path is the
+ * web app; on any other host `/__cortex/*` is the code exchange and the rest goes through forward_auth. `visit` follows redirects
+ * and returns where it ended: a 200 from forward_auth means the app answered.
+ */
+export function browser(r: { store: Store; dir: string; api: Api }, cortex = "http://localhost") {
+  const jar = new Map<string, Map<string, string>>();
+  const send = async (url: URL, path: string, init: RequestInit = {}) => {
+    const cookie = [...(jar.get(url.hostname) ?? [])].map(([k, v]) => `${k}=${v}`).join("; ");
+    const res = await r.api.request(`${url.origin}${path}`, { ...init, headers: { host: url.host, ...(cookie ? { cookie } : {}), ...init.headers } });
+    for (const c of res.headers.getSetCookie()) {
+      const [name, value] = c.split(";")[0]!.split("=") as [string, string];
+      if (!jar.has(url.hostname)) jar.set(url.hostname, new Map());
+      jar.get(url.hostname)!.set(name, value);
+    }
+    return res;
+  };
+  return {
+    cookies: (host: string) => Object.fromEntries(jar.get(host) ?? []),
+    async signIn() {
+      await ensurePassword(r.store, join(r.dir, "pw"), "pw");
+      return send(new URL(cortex), "/api/auth/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ password: "pw" }) });
+    },
+    async visit(start: string): Promise<{ url: string; status: number; res: Response | null; hops: Hop[] }> {
+      const hops: Hop[] = [];
+      for (let url = new URL(start); hops.length < 10; ) {
+        const path = url.pathname + url.search;
+        if (url.origin === cortex && !url.pathname.startsWith("/api/")) return { url: url.href, status: 200, res: null, hops };
+        const res =
+          url.origin === cortex
+            ? await send(url, path)
+            : url.pathname.startsWith("/__cortex/")
+              ? await send(url, `/api/apps/exchange${url.search}`)
+              : await send(url, "/api/apps/auth", { headers: { "x-forwarded-method": "GET", "x-forwarded-uri": path } });
+        if (res.status !== 302) return { url: url.href, status: res.status, res, hops };
+        hops.push({ url: url.href, res });
+        url = new URL(res.headers.get("location")!, url);
+      }
+      throw new Error(`Too many redirects from ${start}: ${hops.map((h) => h.url).join(" -> ")}`);
+    },
+  };
+}

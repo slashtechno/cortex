@@ -166,12 +166,28 @@ export function LoginForm({
   );
 }
 
+/** After sign-in: back to the app that sent this browser here, else Home. */
+function appReturn(): string | null {
+  const next = new URLSearchParams(window.location.search).get("next");
+  return next?.startsWith("/api/apps/open?") ? next : null;
+}
+
 export function Login() {
   // Always fresh: a sign-out leaves a placeholder without the passkey flag.
   const auth = useQuery({ queryKey: ["auth"], queryFn: api.auth, refetchOnMount: "always" });
   const qc = useQueryClient();
   const navigate = useNavigate();
-  if (auth.data?.signedIn) return <Navigate to="/" replace />;
+  const app = appReturn();
+  const signedIn = !!auth.data?.signedIn;
+  useEffect(() => {
+    if (signedIn && app) window.location.replace(app);
+  }, [signedIn, app]);
+  const done = () => {
+    if (app) return window.location.replace(app);
+    qc.clear();
+    navigate("/", { replace: true });
+  };
+  if (signedIn) return app ? null : <Navigate to="/" replace />;
   return (
     <main className="flex min-h-dvh items-center justify-center px-6 py-10">
       {auth.error ? (
@@ -183,13 +199,11 @@ export function Login() {
           firstLogin={auth.data?.firstLogin ?? false}
           onLogin={async (password, code) => {
             await api.login(password, code);
-            qc.clear();
-            navigate("/", { replace: true });
+            done();
           }}
           onPasskey={async (autofill: boolean) => {
             await signInWithPasskey(autofill);
-            qc.clear();
-            navigate("/", { replace: true });
+            done();
           }}
         />
       )}

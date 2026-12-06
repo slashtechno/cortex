@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { cn } from "../lib/cn.ts";
-import { ChevronRight, ExternalLink, Square, TriangleAlert } from "lucide-react";
+import { ChevronRight, Square, TriangleAlert } from "lucide-react";
 import type { AppSummary, JobState, JobSummary, ListenerSummary, RunSummary, Settings } from "@cortex/shared";
 import { api } from "../lib/api.ts";
 import { ago, duration } from "../lib/format.ts";
@@ -11,8 +11,7 @@ import { useOwnership } from "../lib/ownership.ts";
 import { StatusGlyph, stateOf, type State } from "../components/Status.tsx";
 import { Disclosure } from "../components/ToolLine.tsx";
 import { JobLogTail } from "../components/JobLog.tsx";
-import { AppRow, openApp } from "../components/AppRow.tsx";
-import { Button } from "../components/Form.tsx";
+import { AppAddress, AppRow } from "../components/AppRow.tsx";
 import { OpenAsApp } from "../components/OpenAsApp.tsx";
 import { useToast } from "../components/Toaster.tsx";
 import { Empty, PageBody, PageHeader, SectionTitle } from "../components/Page.tsx";
@@ -118,7 +117,6 @@ export function RunRow({ run, now, path }: { run: RunSummary; now: number; path:
 
 /** A port a task opened in the box: an app opens at its own address, any other port is reachable only inside the box. */
 export function PortRow({ l, jobs, apps, path }: { l: ListenerSummary; jobs: JobSummary[]; apps: AppSummary[]; path: string }) {
-  const toast = useToast();
   const job = l.jobId ? jobs.find((j) => j.id === l.jobId) : undefined;
   const app = job?.name ? apps.find((a) => a.id === job.id && a.port === l.port) : undefined;
   return (
@@ -137,21 +135,8 @@ export function PortRow({ l, jobs, apps, path }: { l: ListenerSummary; jobs: Job
           )
         )}
         <span className="block truncate font-mono text-1 text-ink-3">{path}</span>
-        {app ? (
-          <span className="block truncate font-mono text-1 text-ink-2">{app.url ?? "No app address from here. Settings, Access shows how apps open."}</span>
-        ) : (
-          <span className="block text-2 text-ink-3">Only reachable inside the box. Keep it as an app to open it.</span>
-        )}
+        {app ? <AppAddress url={app.url} className="block" /> : <span className="block text-2 text-ink-3">Only reachable inside the box. Keep it as an app to open it.</span>}
       </span>
-      {app?.url && app.state === "running" && (
-        <Button
-          variant="primary"
-          className="h-8 px-3 text-2"
-          onClick={() => openApp(app.id).catch((e) => toast.add({ title: "Open failed", description: e instanceof Error ? e.message : String(e), type: "error" }))}
-        >
-          <ExternalLink size={14} strokeWidth={1.75} aria-hidden /> Open
-        </Button>
-      )}
       {job?.state === "running" && !job.name && <OpenAsApp jobId={job.id} port={l.port} address={l.address} title={job.taskTitle} />}
       {job?.state === "running" && !job.name && <StopButton id={job.id} />}
     </li>

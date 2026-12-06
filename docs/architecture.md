@@ -28,7 +28,7 @@ Each folder in `core/src/` has one job; `core/test/boundaries.test.ts` enforces 
 | `tools/` | One file per built-in tool. |
 | `jobs/`, `wakes/`, `notes/` | Background jobs and their notices; the wake tick; memory. |
 | `lifecycle/` | Delete, the reconciler, Trash, retention, backups, storage sizes. |
-| `projects/`, `apps/`, `access/` | Projects; app hostnames and sign-in; access modes and the Tailscale sidecar. |
+| `projects/`, `apps/`, `access/` | Projects; app hostnames and sign-in; the app URL pattern and the Tailscale sidecar. |
 | `vault/`, `auth/`, `settings/`, `models/`, `connections/`, `push/`, `system/` | Secrets; sign-in and two-factor; typed settings; providers; connections (MCP servers, mail accounts, calendar links; one `Connections` port, the adapter chosen by the address: `http(s)`, `imaps` or `webcal`); Web Push; version, updates and About. |
 | `http/` | Routes and the live stream. Routes only translate. |
 | `wire.ts` | Builds the modules around a store and ports; shared by `main.ts` and tests. |

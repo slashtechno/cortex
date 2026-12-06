@@ -1,8 +1,8 @@
-// How Cortex and its apps are reached: the app URL pattern, the hostname modes from the browser's address, and the Tailscale sidecar.
+// How Cortex and its apps are reached: the app URL pattern, where apps open from the browser's address, and the Tailscale sidecar.
 import type { AccessState, CortexAddress, TailscaleMode, TailscaleState } from "@cortex/shared";
 import type { Store } from "../store/index.ts";
 import { CertUnknown, type Tailnet, type TailnetStatus } from "../ports/tailnet.ts";
-import { hostModes, patternError, sameSite, type TailnetHosts } from "../apps/hosts.ts";
+import { appUrl, patternError, PATTERN_TOKEN, sameSite, type TailnetHosts } from "../apps/hosts.ts";
 
 export type Access = ReturnType<typeof createAccess>;
 
@@ -86,13 +86,13 @@ export function createAccess(o: { store: Store; tailnet: Tailnet; cortexHosts: (
     async state(cortex: CortexAddress): Promise<AccessState> {
       const h = store.home();
       const pattern = h.appPattern;
-      const patternHost = pattern && !patternError(pattern) ? new URL(pattern.replace("{app}", "app")).hostname : null;
+      const patternHost = pattern && !patternError(pattern) ? new URL(pattern.replace(PATTERN_TOKEN, "app")).hostname : null;
       const tailscale = await tailscaleState(true);
       return {
         cortex,
         reduced: cortex.proto === "http" && cortex.kind !== "loopback",
         pattern,
-        modes: hostModes(cortex, pattern, tailnetHosts()),
+        appUrl: appUrl(cortex, PATTERN_TOKEN, { pattern, tailnet: tailnetHosts() }),
         sameSite: !!patternHost && cortex.kind === "name" && sameSite(cortex.host, patternHost),
         tailscale,
         totp: !!h.totpOn,

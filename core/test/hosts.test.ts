@@ -1,21 +1,23 @@
 // App hostnames from the address the browser uses: localhost, sslip.io for IPv4 and IPv6, and the owner's pattern; same-site is flagged.
 import { expect, test } from "bun:test";
-import { appNameOf, appUrl, cortexAddress, hostModes, patternError, sameSite } from "../src/apps/index.ts";
+import { appNameOf, appUrl, cortexAddress, cortexUrlOf, patternError, sameSite } from "../src/apps/index.ts";
 
 const at = (host: string, proto: "http" | "https" = "http") => cortexAddress(host, proto)!;
 const PATTERN = "https://{app}.apps.example.com";
+const NONE = { pattern: null };
+const TAILNET = { cortex: "cortex.tail1.ts.net", ip: "100.64.1.2" };
 
 test("each address kind derives its app URL", () => {
-  expect(appUrl(at("localhost:8792"), "notes", null)).toBe("http://notes.localhost:8792");
-  expect(appUrl(at("127.0.0.1:8792"), "notes", null)).toBe("http://notes.localhost:8792");
-  expect(appUrl(at("[::1]:8792"), "notes", null)).toBe("http://notes.localhost:8792");
-  expect(appUrl(at("192.0.2.10:8792"), "notes", null)).toBe("http://notes.192-0-2-10.sslip.io:8792");
-  expect(appUrl(at("[2001:db8::1]:8792"), "notes", null)).toBe("http://notes.2001-db8--1.sslip.io:8792");
-  expect(appUrl(at("198.51.100.7", "https"), "notes", null)).toBe("https://notes.198-51-100-7.sslip.io");
-  expect(appUrl(at("cortex.example.com", "https"), "notes", null)).toBeNull();
-  expect(appUrl(at("cortex.example.com", "https"), "notes", PATTERN)).toBe("https://notes.apps.example.com");
+  expect(appUrl(at("localhost:8792"), "notes", NONE)).toBe("http://notes.localhost:8792");
+  expect(appUrl(at("127.0.0.1:8792"), "notes", NONE)).toBe("http://notes.localhost:8792");
+  expect(appUrl(at("[::1]:8792"), "notes", NONE)).toBe("http://notes.localhost:8792");
+  expect(appUrl(at("192.0.2.10:8792"), "notes", NONE)).toBe("http://notes.192-0-2-10.sslip.io:8792");
+  expect(appUrl(at("[2001:db8::1]:8792"), "notes", NONE)).toBe("http://notes.2001-db8--1.sslip.io:8792");
+  expect(appUrl(at("198.51.100.7", "https"), "notes", NONE)).toBe("https://notes.198-51-100-7.sslip.io");
+  expect(appUrl(at("cortex.example.com", "https"), "notes", NONE)).toBeNull();
+  expect(appUrl(at("cortex.example.com", "https"), "notes", { pattern: PATTERN })).toBe("https://notes.apps.example.com");
   // A pattern does not replace the derived names when Cortex is open by address.
-  expect(appUrl(at("192.0.2.10:8792"), "notes", PATTERN)).toBe("http://notes.192-0-2-10.sslip.io:8792");
+  expect(appUrl(at("192.0.2.10:8792"), "notes", { pattern: PATTERN })).toBe("http://notes.192-0-2-10.sslip.io:8792");
 });
 
 test("an address is described with its kind and URL, IPv6 bracketed", () => {
@@ -54,28 +56,30 @@ test("same-site errs toward warning; localhost and sslip.io names are other site
   expect(sameSite("192.0.2.10", "notes.192-0-2-10.sslip.io")).toBe(false);
 });
 
-test("modes report which one is active from this address", () => {
-  const ip = hostModes(at("192.0.2.10:8792"), null);
-  expect(ip.map((m) => [m.mode, m.status])).toEqual([
-    ["localhost", "available"],
-    ["sslip", "active"],
-    ["pattern", "available"],
-    ["tailscale", "unavailable"],
-  ]);
-  expect(ip[1]!.example).toBe("http://{app}.192-0-2-10.sslip.io:8792");
-  expect(hostModes(at("cortex.example.com", "https"), null).map((m) => m.status)).toEqual(["available", "available", "unavailable", "unavailable"]);
-  expect(hostModes(at("cortex.example.com", "https"), PATTERN)[2]).toMatchObject({ status: "active", example: PATTERN });
+test("opened through Tailscale, apps use sslip.io for the sidecar's address on the app port and need no pattern", () => {
+  const o = { pattern: null, tailnet: TAILNET };
+  expect(appUrl(at("cortex.tail1.ts.net", "https"), "notes", o)).toBe("http://notes.100-64-1-2.sslip.io:8791");
+  expect(appUrl(at("localhost:8791"), "notes", o)).toBe("http://notes.localhost:8791");
+  // Serve and Funnel off: the app port is not forwarded.
+  expect(appUrl(at("cortex.tail1.ts.net", "https"), "notes", { pattern: null, tailnet: { ...TAILNET, ip: null } })).toBeNull();
 });
 
-test("opened through Tailscale, apps use sslip.io for the sidecar's address and need no pattern", () => {
-  const tailnet = { cortex: "cortex.tail1.ts.net", ip: "100.64.1.2" };
-  const modes = hostModes(at("cortex.tail1.ts.net", "https"), null, tailnet);
-  expect(modes.map((m) => [m.mode, m.status])).toEqual([
-    ["localhost", "available"],
-    ["sslip", "available"],
-    ["pattern", "available"],
-    ["tailscale", "active"],
-  ]);
-  expect(modes[3]!.example).toBe("http://{app}.100-64-1-2.sslip.io:8791");
-  expect(hostModes(at("localhost:8791"), null, tailnet)[3]!.status).toBe("available");
+test("an app's host leads back to the Cortex address it opens from", () => {
+  const o = { pattern: PATTERN, tailnet: TAILNET, cortexHosts: ["localhost", "127.0.0.1", "cortex.example.com", "other.example.com"] };
+  for (const [cortex, proto] of [
+    ["localhost:8791", "http"],
+    ["192.0.2.10:8791", "http"],
+    ["[2001:db8::1]:8791", "http"],
+    ["198.51.100.7", "https"],
+    ["cortex.tail1.ts.net", "https"],
+    ["cortex.example.com", "https"],
+  ] as const) {
+    const app = new URL(appUrl(at(cortex, proto), "notes", o)!);
+    expect(cortexUrlOf(app.host, app.protocol === "https:" ? "https" : "http", o)).toBe(at(cortex, proto).url);
+  }
+  // A pattern's port is Cortex's too, and without a name for Cortex there is nowhere to send the browser.
+  expect(cortexUrlOf("notes.apps.example.com:8443", "http", { ...o, pattern: "https://{app}.apps.example.com:8443" })).toBe("https://cortex.example.com:8443");
+  expect(cortexUrlOf("notes.apps.example.com", "https", { pattern: PATTERN, cortexHosts: ["localhost"] })).toBeNull();
+  expect(cortexUrlOf("notes.example.net", "https", o)).toBeNull();
+  expect(cortexUrlOf("notes.not-an-address.sslip.io", "http", o)).toBeNull();
 });

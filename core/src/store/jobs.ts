@@ -206,11 +206,6 @@ export function createJobRows(db: Database, now: () => number, changed: (resourc
       return r ? { id: r.id, jobId: r.job_id, host: r.host, expiresAt: r.expires_at } : null;
     },
 
-    /** Signs every browser out of an app. */
-    deleteAppSessions(jobId: string) {
-      db.run("DELETE FROM app_sessions WHERE job_id = ?", [jobId]);
-    },
-
     sweepAppSessions() {
       db.run("DELETE FROM app_sessions WHERE expires_at <= ?", [now()]);
     },

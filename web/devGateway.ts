@@ -1,4 +1,4 @@
-// Development stand-in for the gateway (web/Caddyfile): the app's CSP, and the app route's forward_auth to core, then a proxy to the app's port on this machine.
+// Development stand-in for the gateway (web/Caddyfile): the app's CSP, and the app route's forward_auth and sign-in exchange through core, then a proxy to the app's port on this machine.
 import { request, type IncomingHttpHeaders, type IncomingMessage, type ServerResponse } from "node:http";
 import type { Plugin } from "vite";
 import { DEV_CSP } from "./csp.ts";

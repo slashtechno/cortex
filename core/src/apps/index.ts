@@ -1,11 +1,11 @@
-// Apps from the gateway's side: their summaries and URLs, the one-time link that opens one, and the forward_auth check on every app request.
+// Apps from the gateway's side: their summaries and URLs, the forward_auth check on every app request, and the sign-in a browser without an app cookie is sent through.
 import { createHash, randomBytes } from "node:crypto";
 import type { AppSummary, CortexAddress } from "@cortex/shared";
 import type { Job, Store } from "../store/index.ts";
 import type { Box } from "../ports/box.ts";
-import { appNameOf, appUrl, parseHost, tailnetAppUrl, type TailnetHosts } from "./hosts.ts";
+import { appNameOf, appUrl, cortexUrlOf, parseHost, type AppHosts, type TailnetHosts } from "./hosts.ts";
 
-export { appNameOf, appUrl, cortexAddress, hostModes, parseHost, patternError, sameSite, kindOf, tailnetAppUrl, PATTERN_TOKEN, type TailnetHosts } from "./hosts.ts";
+export { appNameOf, appUrl, cortexAddress, cortexUrlOf, parseHost, patternError, sameSite, kindOf, PATTERN_TOKEN, type AppHosts, type TailnetHosts } from "./hosts.ts";
 
 export type Apps = ReturnType<typeof createApps>;
 
@@ -13,7 +13,9 @@ export type Apps = ReturnType<typeof createApps>;
 export const APP_COOKIE = "cortex_app";
 /** Cookies the gateway never passes to an app. */
 export const CORTEX_COOKIES = new Set(["cortex_session", "__Host-cortex_session", APP_COOKIE]);
-const TOKEN_MS = 60_000;
+/** The path on an app's host that trades a sign-in code for the app cookie; the gateway sends it to core, never to the app. */
+export const EXCHANGE_PATH = "/__cortex/auth";
+const CODE_MS = 60_000;
 const DAY = 86_400_000;
 
 const hash = (t: string) => createHash("sha256").update(t).digest("hex");
@@ -35,10 +37,18 @@ const cookieValue = (header: string | undefined, name: string) => {
   return undefined;
 };
 
-/** A path to land on after the exchange: same-origin only. */
-export const safeNext = (next: string | undefined) => (next?.startsWith("/") && !next.startsWith("//") && !next.startsWith("/\\") ? next : "/");
+const ANY = "http://app.invalid";
 
-export type AuthAnswer = { status: 200; upstream: string; cookie: string } | { status: 401 | 503; reason: string };
+/** A path and query on the same host, read the way a browser reads a Location; anything that would leave the host is `/`. */
+export function safeNext(next: string | undefined): string {
+  const u = next && URL.canParse(next, ANY) ? new URL(next, ANY) : null;
+  if (!u || u.origin !== ANY) return "/";
+  const path = u.pathname + u.search;
+  // `/.//host` normalizes to `//host`, which a browser reads as another host.
+  return path.startsWith("//") ? "/" : path;
+}
+
+export type AuthAnswer = { status: 200; upstream: string; cookie: string } | { status: 401; reason: "unknown" } | { status: 401; reason: "signed-out"; name: string } | { status: 503; id: string };
 
 export function createApps(o: {
   store: Store;
@@ -49,24 +59,27 @@ export function createApps(o: {
   pattern: () => string | null;
   /** The Tailscale sidecar's name and address; apps open at its address when Cortex is opened at its name. */
   tailnet?: () => TailnetHosts;
+  /** Names Cortex is served at; a pattern host's sign-in goes to the first. */
+  cortexHosts?: () => string[];
   now?: () => number;
 }) {
   const { store, box } = o;
   const now = o.now ?? Date.now;
-  // One-time links: short-lived and in memory, so a restart only means opening the app again.
-  const tokens = new Map<string, { jobId: string; host: string; expiresAt: number }>();
+  // Sign-in codes: short-lived and in memory, so a restart only sends the browser through Cortex again.
+  const codes = new Map<string, { jobId: string; host: string; expiresAt: number }>();
 
-  /** Where an app opens from this address: from Cortex's tailnet name, sslip.io to the sidecar's tailnet address. */
-  const urlOf = (cortex: CortexAddress, name: string): string | null => {
-    const t = o.tailnet?.();
-    if (t?.cortex && cortex.host === t.cortex) return t.ip ? tailnetAppUrl(t.ip, name) : null;
-    return appUrl(cortex, name, o.pattern());
-  };
+  const hosts = (): AppHosts => ({ pattern: o.pattern(), ...(o.tailnet ? { tailnet: o.tailnet() } : {}), ...(o.cortexHosts ? { cortexHosts: o.cortexHosts() } : {}) });
 
   const stateOf = (j: Job, running: boolean | undefined): AppSummary["state"] =>
     j.state === "running" ? (running === false ? "restarting" : "running") : j.stopReason === "expired" ? "expired" : "stopped";
 
   return {
+    /** Where an app of this name opens from the address this browser uses; null when no hostname fits. */
+    urlFor: (cortex: CortexAddress, name: string) => appUrl(cortex, name, hosts()),
+
+    /** Where Cortex is for a request on an app's host. */
+    cortexUrl: (appHostHeader: string | undefined, proto: "http" | "https") => cortexUrlOf(appHostHeader, proto, hosts()),
+
     /** Every app, with its URL from the address this browser uses. */
     async list(cortex: CortexAddress | null): Promise<AppSummary[]> {
       const apps = store.apps();
@@ -76,6 +89,7 @@ export function createApps(o: {
       // Listeners come from /proc; elsewhere (development on macOS) the list is empty and says nothing.
       const listeners = await box.listeners().catch(() => null);
       const known = !!listeners?.length;
+      const h = hosts();
       return apps.map((j) => {
         const l = listeners?.find((x) => x.port === j.port && (x.owner?.jobId === j.id || !x.owner));
         return {
@@ -90,33 +104,36 @@ export function createApps(o: {
           startedAt: j.startedAt,
           restarts: j.restarts,
           expiresAt: j.state === "running" ? j.expiresAt : null,
-          url: cortex ? urlOf(cortex, j.name!) : null,
+          url: cortex ? appUrl(cortex, j.name!, h) : null,
           listening: j.state !== "running" ? false : l ? { address: l.address } : known ? false : null,
         };
       });
     },
 
-    /** A link that signs this browser in to the app once, then lands on `/`. Null when no hostname fits this address. */
-    open(jobId: string, cortex: CortexAddress): string | null {
-      const j = store.job(jobId);
-      if (!j?.keep || !j.name) return null;
-      const base = urlOf(cortex, j.name);
-      if (!base) return null;
-      for (const [t, v] of tokens) if (v.expiresAt <= now()) tokens.delete(t);
-      const token = randomBytes(32).toString("base64url");
-      tokens.set(hash(token), { jobId, host: new URL(base).hostname.toLowerCase(), expiresAt: now() + TOKEN_MS });
-      return `${base}/__cortex/auth?token=${encodeURIComponent(token)}`;
+    /**
+     * Cortex's half of an app sign-in, for a browser signed in to Cortex at this address: the app's exchange URL carrying a code that
+     * works once, for a minute, on that host only. Refused when no app has the name, or no hostname fits this address.
+     */
+    grant(name: string, cortex: CortexAddress, next: string | undefined): { url: string } | { refused: "unknown" | "no-address" } {
+      const j = store.appByName(name);
+      if (!j) return { refused: "unknown" };
+      const base = appUrl(cortex, name, hosts());
+      if (!base) return { refused: "no-address" };
+      for (const [c, v] of codes) if (v.expiresAt <= now()) codes.delete(c);
+      const code = randomBytes(32).toString("base64url");
+      codes.set(hash(code), { jobId: j.id, host: parseHost(new URL(base).host)!.host, expiresAt: now() + CODE_MS });
+      return { url: `${base}${EXCHANGE_PATH}?code=${code}&next=${encodeURIComponent(safeNext(next))}` };
     },
 
-    /** Trades a one-time token, on the host it was minted for, for an app-only cookie value. Null when used, expired or elsewhere. */
-    exchange(hostHeader: string | undefined, token: string | undefined): { value: string; maxAge: number } | null {
+    /** Trades a code, on the host it was made for, for an app-only cookie value. Null when used, expired or elsewhere. */
+    exchange(hostHeader: string | undefined, code: string | undefined): { value: string; maxAge: number } | null {
       const host = parseHost(hostHeader)?.host;
-      if (!token || !host) return null;
-      const key = hash(token);
-      const t = tokens.get(key);
-      tokens.delete(key);
-      if (!t || t.expiresAt <= now() || t.host !== host) return null;
-      const j = store.job(t.jobId);
+      if (!code || !host) return null;
+      const key = hash(code);
+      const c = codes.get(key);
+      codes.delete(key);
+      if (!c || c.expiresAt <= now() || c.host !== host) return null;
+      const j = store.job(c.jobId);
       if (!j?.keep) return null;
       const value = randomBytes(32).toString("base64url");
       const maxAge = o.sessionDays() * DAY;
@@ -125,8 +142,8 @@ export function createApps(o: {
     },
 
     /**
-     * The gateway's forward_auth call. In: the request's Host and Cookie. Out: 200 with the upstream (`X-Upstream: <host>:<port>`)
-     * and the cookies the app may see, 401 when the host names no app or the browser has no cookie for it, 503 when the app is stopped.
+     * The gateway's forward_auth call. In: the request's Host and Cookie. Out: 200 with the upstream (`<host>:<port>`) and the cookies
+     * the app may see, 401 when the host names no app or the browser has no cookie for it, 503 when the app is stopped.
      */
     authorize(hostHeader: string | undefined, cookieHeader: string | undefined): AuthAnswer {
       const host = parseHost(hostHeader)?.host;
@@ -135,8 +152,8 @@ export function createApps(o: {
       if (!j) return { status: 401, reason: "unknown" };
       const value = cookieValue(cookieHeader, APP_COOKIE);
       const session = value ? store.appSession(value) : null;
-      if (!session || session.jobId !== j.id || session.host !== host) return { status: 401, reason: "signed-out" };
-      if (j.state !== "running") return { status: 503, reason: "stopped" };
+      if (!session || session.jobId !== j.id || session.host !== host) return { status: 401, reason: "signed-out", name: j.name! };
+      if (j.state !== "running") return { status: 503, id: j.id };
       return { status: 200, upstream: `${o.upstreamHost}:${j.port}`, cookie: appCookies(cookieHeader) };
     },
   };

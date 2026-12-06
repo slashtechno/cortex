@@ -361,7 +361,7 @@ export type AppSummary = {
   restarts: number;
   /** A running app stops at this time. */
   expiresAt: number | null;
-  /** Where the app opens from the address this browser uses; null when no hostname mode fits it. */
+  /** Where the app opens from the address this browser uses; null when it is a domain name and no pattern is set. */
   url: string | null;
   /** Whether something listens on the port, and on which address; null when the box cannot tell. */
   listening: { address: string } | false | null;
@@ -371,11 +371,6 @@ export type MarkApp = { name: string; port: number };
 
 /** How the browser reaches Cortex: `loopback` (this device), `ip` (LAN, tailnet or VPS by address) or `name` (a domain). */
 export type CortexAddress = { url: string; proto: "http" | "https"; host: string; port: string; kind: "loopback" | "ip" | "name" };
-
-export type AppHostMode = "localhost" | "sslip" | "pattern" | "tailscale";
-
-/** `active`: apps open this way from this address. `available`: it works from another address. `unavailable`: it cannot work as set up. */
-export type AppHostStatus = { mode: AppHostMode; example: string | null; status: "active" | "available" | "unavailable"; detail: string };
 
 export type TailscaleMode = "off" | "serve" | "funnel";
 
@@ -398,7 +393,8 @@ export type AccessState = {
   /** Plain HTTP away from this device: no push and no secure context. */
   reduced: boolean;
   pattern: string | null;
-  modes: AppHostStatus[];
+  /** Where apps open from this address, with `{app}` for the name; null when it is a domain name and no pattern is set. */
+  appUrl: string | null;
   /** The pattern's apps share a registrable domain with Cortex. */
   sameSite: boolean;
   tailscale: TailscaleState;
