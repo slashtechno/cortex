@@ -65,7 +65,7 @@ test("read shows an image to a vision model after the step's results, and names 
       expect(after.images![0]!.data!.length).toBeGreaterThan(0);
     } else {
       expect(after.images).toBeUndefined();
-      expect(after.text).toContain("[image: cat.png. This model can't view images; choose a vision model to look at it.]");
+      expect(after.text).toContain("[image: cat.png. Not shown: this model cannot view images. Say so, and that choosing a vision model for the task lets it be looked at.]");
     }
     r.close();
   }

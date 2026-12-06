@@ -4,7 +4,7 @@ import { defineTool } from "./spec.ts";
 
 export const write = defineTool({
   name: "write",
-  description: "Create or overwrite a file with the given content. Paths are relative to the task's folder; missing folders are created.",
+  description: "Create or overwrite a file. Paths are relative to the task's folder; missing folders are created.",
   schema: z.object({ path: z.string().min(1), content: z.string() }),
   replay: "safe",
   gate: (a) => ({ kind: "write", summary: a.path }),

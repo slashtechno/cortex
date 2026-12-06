@@ -9,15 +9,14 @@ const KEEP_BYTES = 30_000;
 export const bash = defineTool({
   name: "bash",
   description:
-    "Run a bash command in the task's folder and return its combined output. Output past 30 KB keeps only its end, and the full text is saved to a file named in the result. " +
-    "A command still running after the time set in Settings, Limits keeps running as a background job, and the result names it. Set background to true for servers and long work; use the job tool to read, wait for or stop a job. The network is open. " +
-    "To use a secret the user stored (an API token), name it in secrets and read it as an environment variable; never ask for its value. " +
-    "To keep a web server running as an app at its own address, set name and port: it runs in the background, restarts if it exits or the box restarts, and stops after the app lifetime in Settings. The server must listen on 0.0.0.0 at that port.",
+    "Run a bash command in the task's folder and return its output. The network is open. Output past 30 KB keeps only its end; the result names the file that holds all of it. " +
+    "A command still running after the time set in Settings, Limits continues as a background job; set background for long work, and use job to read, wait for or stop one. " +
+    "To give the user a web app to open, start its server with name and port, listening on 0.0.0.0: it keeps running and restarts by itself.",
   schema: z.object({
     command: z.string().min(1).describe("The command to run"),
     background: z.boolean().optional().describe("Start it as a background job and return at once"),
     timeout: z.number().positive().max(86_400).optional().describe("Seconds before the command is stopped (default: no limit)"),
-    secrets: z.array(z.string().min(1).max(64)).max(20).optional().describe("Names of secrets to pass as environment variables, only for this command"),
+    secrets: z.array(z.string().min(1).max(64)).max(20).optional().describe("Names of secrets the user stored, passed as environment variables to this command; never ask for a value"),
     name: z.string().min(1).max(40).optional().describe("App name, used in its address: lowercase letters, digits and hyphens. Needs port"),
     port: z.number().int().min(1).max(65_535).optional().describe("The port the app listens on. Needs name"),
   }),
@@ -43,7 +42,7 @@ export const bash = defineTool({
       const app = ctx.jobs.keep(job.id, { name: a.name, port: a.port });
       return {
         ok: true,
-        output: `Started app ${app.name} as job ${job.id}, on port ${app.port}. It restarts if it exits and is listed under Apps in Activity, where the user opens it. Use job to read its output or stop it.`,
+        output: `Started app ${app.name} as job ${job.id}, on port ${app.port}. It restarts if it exits. The user opens it from Apps in Activity, at an address of its own: localhost works only on this machine, so do not give it as the link. Use job to read its output or stop it.`,
         job: ctx.jobs.status(app),
       };
     }
@@ -80,7 +79,7 @@ export const bash = defineTool({
       return { ok: true, output: lines.join("\n"), job: ctx.jobs.status(job), ...files };
     }
     const notes: string[] = [];
-    if (r.spilled) notes.push(`[Output was ${r.totalBytes} bytes; only the end is shown. Full output: ${spillPath}]`);
+    if (r.spilled) notes.push(`[Only the end of the output is shown below: it was ${r.totalBytes} bytes. All of it is in ${spillPath}; search it with grep or read it in parts.]`);
     if (r.timedOut) notes.push(`[Stopped after ${a.timeout} s]`);
     else if (r.exitCode !== 0) notes.push(`[Exit code ${r.exitCode}]`);
     const output = [r.spilled ? notes.shift() : null, r.output.trimEnd() || "(no output)", ...notes].filter(Boolean).join("\n");

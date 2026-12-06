@@ -7,7 +7,7 @@ const WAIT_DEFAULT = 60;
 export const job = defineTool({
   name: "job",
   description:
-    'Manage this task\'s background jobs. action "list" shows them; "read" returns new output since the last read (or from a byte offset); "wait" waits until the job ends or timeout seconds pass; "stop" stops it.',
+    "Manage this task's background jobs: list them, read a job's new output since the last read, wait until it ends, or stop it.",
   schema: z.object({
     action: z.enum(["list", "read", "wait", "stop"]),
     id: z.string().optional().describe("The job id, such as j_k3x9m2pa (not needed for list)"),

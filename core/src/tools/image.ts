@@ -53,7 +53,7 @@ export async function imageData(box: Box, path: string): Promise<{ mime: string;
   return { mime: "image/jpeg", data: await scaled().jpeg({ quality: 85 }).bytes() };
 }
 
-const unviewable = (name: string) => `[image: ${name}. This model can't view images; choose a vision model to look at it.]`;
+const unviewable = (name: string) => `[image: ${name}. Not shown: this model cannot view images. Say so, and that choosing a vision model for the task lets it be looked at.]`;
 
 /** Reads in the images messages name, relative to `cwd`. Without vision, or when a file cannot be read, the message says so instead. Never throws. */
 export function withImages(messages: ChatMessage[], o: { box: Box; cwd: string; vision: boolean }): Promise<ChatMessage[]> {

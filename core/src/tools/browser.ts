@@ -13,7 +13,7 @@ export const browser = defineTool({
   description:
     "Use a headless browser with no logins, for pages web_fetch cannot read or that need a click or a form. " +
     "open loads a URL; read returns the page's elements with @eN references; click, fill and press act on a reference; back goes to the previous page. " +
-    "Read again after acting to see the result. Prefer web_fetch for plain pages.",
+    "Read again after acting to see the result.",
   schema: z.object({
     action: z.enum(ACTIONS),
     url: z.string().optional().describe("open: the http or https address"),

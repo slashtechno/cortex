@@ -5,10 +5,10 @@ import { defineTool } from "./spec.ts";
 
 export const remember = defineTool({
   name: "remember",
-  description: `Save a short note that later tasks load. The user approves each note. A fact is something true about the user or their work; an instruction is a standing order the user gave. At most ${NOTE_CHARS} characters; keep detail in a file.`,
+  description: `Save a short note that every later task loads; nothing else carries over between tasks. Call it when the user states a lasting preference or asks to remember something. The user approves each note. At most ${NOTE_CHARS} characters; keep detail in a file.`,
   schema: z.object({
     text: z.string().min(1).max(NOTE_CHARS),
-    kind: z.enum(["fact", "instruction"]).default("fact"),
+    kind: z.enum(["fact", "instruction"]).default("fact").describe("fact: true of the user or their work; instruction: a standing order they gave"),
     scope: z.enum(["project", "everywhere"]).default("project").describe("project: tasks in this project; everywhere: every task"),
   }),
   gate: (a) => ({ kind: "always", summary: `remember: ${a.text}` }),
