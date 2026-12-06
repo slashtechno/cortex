@@ -21,6 +21,8 @@ Cortex runs commands a model chose, on content a model read. This page says what
 - The password is generated on first start and stored as a hash. Its plaintext is in `initial-password` in the data volume until the first sign-in, and never travels over HTTP.
 - Sign-in attempts are checked one at a time after a delay that grows with recent attempts, an address is locked out after five failures, and more than five waiting attempts answer 429. Only the gateway's `X-Forwarded-For` is believed.
 - Two-factor sign-in uses TOTP with 8 single-use recovery codes. Funnel requires it. `cortex two-factor off` on the server turns it off and drops Funnel to Serve.
+- A passkey signs in alone, in place of the password and the code. A sign-in proves the browser holds a passkey added in Settings, Account and that the person unlocked it (user verification is required). Adding one needs the password, and a code when two-factor is on; removing one needs the password. Failed passkey sign-ins count toward the same lockout, and a signature counter that goes backwards is refused. Funnel still requires two-factor.
+- A passkey is bound to the address it was made on: its RP ID is the hostname the browser used, as checked by the API's host check (a protocol only from the gateway). One made on `localhost` does not work on the tailnet name. Passkeys need HTTPS or `localhost`, and a name rather than an IP address. Changing the password keeps them; `cortex passkeys clear` removes them all.
 - Each app gets an app-only cookie on its own hostname. Cortex's session cookie is stripped before a request reaches an app.
 
 ## Approvals
