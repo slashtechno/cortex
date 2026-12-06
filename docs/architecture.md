@@ -38,7 +38,7 @@ Each folder in `core/src/` has one job; `core/test/boundaries.test.ts` enforces 
 
 Every durable thing is a row in `cortex.db` whose foreign keys cascade from one `home` row, so deleting a project or task removes everything it owns. `core/test/schema.test.ts` checks the chain with no hand-kept list.
 
-Files are not rows: project and task folders under `/work/projects/<slug>/`, job logs under `.cortex/jobs/`, long tool output under `.cortex/out/`, and `.trash/`. The reconciler, run at boot, on a tick and after each delete, removes processes and folders that no row owns.
+Files are not rows: project and task folders under `/work/projects/<slug>/`, job logs under `.cortex/jobs/`, long tool output under `.cortex/out/`, and `.trash/`. The reconciler, run at boot, on a tick and after each delete, removes processes and folders that no row owns. An upload from the web app streams through core to the box (`PUT /api/files/raw`, up to 2 GB) and lands only inside a project's `shared` folder or a task's folder; move and copy keep to the same folders.
 
 ## The event log
 

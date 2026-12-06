@@ -604,7 +604,7 @@ export function Gallery() {
       </Section>
       <Section title="composer">
         <div className="space-y-3">
-          <Composer placeholder="Reply" onSend={async () => {}} />
+          <Composer placeholder="Reply" attach onSend={async () => {}} />
           <Composer
             placeholder="Fails"
             running

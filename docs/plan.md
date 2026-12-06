@@ -35,7 +35,7 @@ The proposal had many concepts doing overlapping jobs. Each row below merges the
 | Home scope and project scope | A built-in **Home project**; `project_id` is never null; Home's notes are user-wide | One project cannot be deleted |
 | User message, steer, job notice, wake trigger, approval decision | One `submit(taskId, input)`: append, and queue a run if the task is idle. The loop re-reads the log before every model step | No "queue until done" mode |
 | Watch, follow-up, routine | One `wakes` table. What the UI calls a watch, follow-up or routine is derived from `source` and `created_by`. The scheduler reads `next_at`, `source`, `target`. A late `next_at` fires once, which covers sleep | The brief is a seeded routine, not code |
-| Routine drafts as files with approval hashes | A gated `wake` tool writes the row; the approval card shows it | Routines are edited in the Watching panel, not as files |
+| Routine drafts as files with approval hashes | A gated `wake` tool writes the row; the approval card shows it | Routines are edited on the Scheduled screen, not as files |
 | Staged actions and parked approvals | One `actions` table. Approve and Apply are one code path with no model turn | None |
 | Jobs, apps, open ports | One `jobs` table; an app is a job with `keep` and a `name` | None |
 | Steps, loop and hard model roles, a flow engine | One loop. The model port has `stream` and `object`. Settings hold `default`, `background` and `reviewer` models; a task may override | Escalation is choosing a model, not automatic |
@@ -133,11 +133,11 @@ Files, not rows: project and task folders under `/work/projects/<slug>/` (a chil
 
 Research on Duet and dots: both keep one continuous conversation for updates, tie proactivity to objects the user can see (scheduled entries, watches, goals), and search past chats instead of replaying them. Neither runs an open-ended "notice anything" loop.
 
-- **Updates thread** is home: a "Needs you" header (pending actions, errors) above posts and one-tap action cards. The user can reply.
-- **Wakes**, all visible in a Watching panel and deletable:
+- **Home** starts a task and shows the Updates thread: a "Needs you" header (pending actions, errors) above posts and one-tap action cards. The user can reply.
+- **Wakes**, all visible on the Scheduled screen, made and edited in one form, and deletable:
   - **Watch:** a source (a stored read call), a plain-words filter, an interval.
   - **Follow-up:** a wake the agent sets for itself through the gated `wake` tool, always a visible row.
-  - **Routine:** fixed instructions on a schedule that produce a deliverable; Watching starts empty.
+  - **Routine:** fixed instructions on a schedule that produce a deliverable; Scheduled starts empty.
 - **Noticing pass:** one `object()` call per due source with a surface/stage/skip schema; skips are never posted.
 - **Staged actions** carry their age and expire after 24 hours by default.
 - **Feedback:** Pause and Edit on every post's watch; quiet hours hold posts.
@@ -189,7 +189,7 @@ No provider ships. `GET /api/setup` reports the providers, the default model and
 
 ## 13. Interface
 
-Screens: **Updates** (home), **Tasks** (list and thread with an inspector), **Files**, **Activity**, **Settings**. Responsive from 390 px; lucide icons only.
+Screens: **Home** (start a task, then the Updates thread), **Tasks** (list and thread with an inspector), **Scheduled** (wakes), **Files** (tree, preview, upload, new folder, rename, move, copy, Trash), **Activity**, **Settings** (two groups, agent and system; a list that drills in on phones). The built-in project is labelled General. Responsive from 390 px; lucide icons only.
 
 ### Design language: the Logbook
 
@@ -207,9 +207,9 @@ A ruled logbook with a margin. State lives in the margin, content in the column,
 | Done | hairline | `circle-check` |
 | Staged | dashed, dashed box | `circle-dashed` |
 
-- **Layout.** Desktop: a 224 px side rail, a log column (an 88 px margin plus 72ch), a 320 px inspector on demand, no top bar. Mobile: a bottom bar with five destinations (Updates, Tasks, Files, Activity, Settings; Tasks is the rail's project list), the margin collapses to a 20 px rail, the inspector becomes a bottom sheet.
+- **Layout.** Desktop: a 224 px side rail, a log column (an 88 px margin plus 72ch), a 320 px inspector on demand, no top bar. Mobile: a bottom bar with five destinations (Home, Tasks, Scheduled, Files, Settings; Tasks is the rail's project list with Activity as its second tab), the margin collapses to a 20 px rail, the inspector becomes a bottom sheet.
 - **Threads** are one left-aligned column, no bubbles. User entries carry the margin label `you`; nothing labels the tool's own output. Tool calls are one mono line each and fold to "6 steps · 41s". Approvals are the only boxed element (a "slip"). Posts are headed by a mono line such as `watch · Inbox · 14:02`.
-- **Signature details.** The margin and rail; a box means your move, and a resolved slip drains into a plain log line; the ownership path `home / project / task / job` in mono, reused in delete dialogs; one looping animation in the whole app (the running mark); right-aligned mono measurements.
+- **Signature details.** The margin and rail; a box means your move, and a resolved slip drains into a plain log line; the ownership path `cortex / project / task / job` in mono, reused in delete dialogs; one looping animation in the whole app (the running mark); right-aligned mono measurements.
 - **Avoids.** Bubbles, avatars, agent names, cards by default, pills everywhere, a colored brand button, gradients, glass, glows, sparkle icons, typewriter or shimmer effects, illustrated empty states, emoji.
 
 Tokens (plain custom properties, bridged to Tailwind with `@theme inline`; a gallery test checks contrast pairs in both themes):
@@ -342,7 +342,7 @@ Each milestone ends runnable with its tests green.
 | 2. Tools and Strict | Box daemon and port; `bash`, `read`, `write`, `edit`; gate in Strict; `actions` park and approve; stop, edit and retry, compaction; login; compose with three containers and healthchecks | Contract tests: crash between `tool.started` and `tool.finished`, two resumers, approve on two devices, a 100,000-event cascade delete | Done |
 | 3. Ownership | Jobs (background, promotion, notices), children, delete and reconciler, Trash, Files, Activity, `bash` file scan | Deleting a project leaves no row, process or folder; a job that ends while core is down is still reported | Done |
 | 4. Auto and connections | Vault, hosted providers, MCP connections, rules, command parser, `tev1` reviewer, staged actions | The 49-call fixture (blocks a model change that misses more than 3 of 22); chat turn, review, chat turn stays cached | Done |
-| 5. Updates and memory | `wakes`, Updates home and Watching panel, push, `notes`, `skill_write`, chat search | A watch on a fake inbox posts once, stages a reply, applies it with no model turn; a wake missed during sleep fires once; no note or skill becomes active without a user tap | Done |
+| 5. Updates and memory | `wakes`, Updates on Home and the Scheduled screen, push, `notes`, `skill_write`, chat search | A watch on a fake inbox posts once, stages a reply, applies it with no model turn; a wake missed during sleep fires once; no note or skill becomes active without a user tap | Done |
 | 6. Apps and access | `keep` jobs, gateway app route, sslip.io and app URL pattern, Tailscale profile, TOTP, Storage, backups | Browser and phone matrix; backup then restore round-trips | Done |
 | 7. Release and cut-over | GHCR images, release flow, docs, carry-over of vault and settings, removal of the old tree | A fresh install on a laptop, a home server and a VPS | Done |
 
