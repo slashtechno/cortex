@@ -147,7 +147,16 @@ test("a call that changes files tells list screens, once per path", async () => 
 });
 
 test("a call to a missing tool or without a needed argument is marked not run and says how to correct it", async () => {
-  const r = rig([{ text: "", calls: [{ tool: "post", args: {} }, { tool: "read", args: {} }] }, { text: "ok" }]);
+  const r = rig([
+    {
+      text: "",
+      calls: [
+        { tool: "post", args: {} },
+        { tool: "read", args: {} },
+      ],
+    },
+    { text: "ok" },
+  ]);
   const t = r.store.createTask({ model: "fake" });
   r.send(t.id, "go");
   await settled(r.store, t.id);
@@ -163,7 +172,9 @@ test("the wake tool refuses a time with no UTC offset and says the time now on t
   for (const at of ["tomorrow 09:00", "2026-12-08T09:00:00"]) {
     const refused = await set(at);
     expect(refused.ok).toBe(false);
-    expect(refused.output).toMatch(/^NOT SET: nothing was scheduled\. at must be an ISO 8601 time with its UTC offset, such as .*\. It is now \w+, \d+ \w+ \d{4} at \d\d:\d\d \(.+, UTC[+-]\d\d:\d\d\)\.$/);
+    expect(refused.output).toMatch(
+      /^NOT SET: nothing was scheduled\. at must be an ISO 8601 time with its UTC offset, such as .*\. It is now \w+, \d+ \w+ \d{4} at \d\d:\d\d \(.+, UTC[+-]\d\d:\d\d\)\.$/,
+    );
   }
   expect(r.wakes.list()).toEqual([]);
   expect((await set("2030-12-08T09:00:00+01:00")).ok).toBe(true);

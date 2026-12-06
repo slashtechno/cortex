@@ -69,7 +69,7 @@ test("a one-off follow-up fires once into its task as an unattended run, then tu
   await r.wakes.tick();
   await settled(r.store, t.id);
   expect(r.store.events(t.id).find((e) => e.type === "run.started")?.data).toMatchObject({ trigger: "wake", attended: false });
-  expect(r.model.requests[0]!.messages.at(-1)!.text).toContain('follow-up "Check the build" is due.');
+  expect(r.model.requests[0]!.messages.at(-1)!.text).toContain('follow-up "Check the build" is due: Check whether the build passed.\nThe reply goes to the user.');
   expect(r.wakes.get(w.id)).toMatchObject({ enabled: false, nextAt: null, lastStatus: "ran" });
   now += 2 * HOUR;
   await r.wakes.tick();

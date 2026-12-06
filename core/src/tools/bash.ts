@@ -73,7 +73,7 @@ export const bash = defineTool({
       const { job, warning } = ctx.jobs.promoted(ctx.task, id, a.command, startedAt);
       const lines = [
         r.output.trimEnd() || "(no output yet)",
-        `[Still running after ${Math.round(ctx.jobs.promoteAfterMs / 1000)} s, so it continues as background job ${job.id}. Its end arrives as a notice; use job to read, wait or stop.]`,
+        `[Still running after ${Math.round(ctx.jobs.promoteAfterMs / 1000)} s, so it continues as background job ${job.id}. Its end arrives as a notice; use job to read, wait or stop. If it is a server for the user to open, stop it and start it with name and port.]`,
         warning,
       ].filter(Boolean);
       return { ok: true, output: lines.join("\n"), job: ctx.jobs.status(job), ...files };

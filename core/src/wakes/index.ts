@@ -112,8 +112,14 @@ export function createWakes(o: {
   function dispatch(w: Wake, firedAt: number, items?: SurfacedItem[]) {
     const ref = refOf(w, items);
     const requestId = `wake:${w.id}:${firedAt}`;
-    const due = `${ref.kind} "${w.title}" is due.${w.instruction ? " If it is a reminder, remind the user now; otherwise do what it says:" : ""}`;
-    const lines = [due, w.instruction, ...(items ?? []).map((it) => `- ${it.text}`)].filter(Boolean);
+    // Instructions are often a bare "Check the oven", so the notice says who the reply is for and what a reminder is.
+    const due = w.instruction
+      ? [
+          `${ref.kind} "${w.title}" is due: ${w.instruction}`,
+          "The reply goes to the user. If this is something only the user can do, the reply reminds them of it; if the tools can do it, do it and report.",
+        ]
+      : [`${ref.kind} "${w.title}" is due.`];
+    const lines = [...due, ...(items ?? []).map((it) => `- ${it.text}`)];
     const delivery = deliveryOf(w);
     if (delivery === "task") return tasks.notify(w.targetTaskId!, { source: "wake", ref: w.id, text: lines.join("\n"), requestId, wake: ref }, "wake");
     const home = store.updatesTask().id;
