@@ -21,7 +21,7 @@ export function OpenAsApp({ jobId, port, address, title }: { jobId: string; port
   const [name, setName] = useState("");
   const [error, setError] = useState<{ name?: string; form?: string }>({});
   const [busy, setBusy] = useState(false);
-  const loopback = address === "127.0.0.1" || address === "::1";
+  const loopback = address.startsWith("127.") || address === "[::1]";
 
   async function save() {
     setBusy(true);

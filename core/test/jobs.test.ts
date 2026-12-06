@@ -183,7 +183,7 @@ test("a notice that reaches a parked task waits for the decision, and the model 
   r.close();
 });
 
-test("listening ports are mapped to the jobs that own them, and to their task when no job row exists", async () => {
+test("listening ports are mapped to the jobs that own them, to their task when no job row exists, and only a task's are listed", async () => {
   const r = rig([]);
   const t = r.store.createTask({ model: "fake" });
   await r.jobs.start(t, { id: "j_port0001", command: "vite", cwd: "x" });
@@ -196,7 +196,6 @@ test("listening ports are mapped to the jobs that own them, and to their task wh
   expect(a.listeners).toEqual([
     { port: 5173, address: "0.0.0.0", pid: 10, taskId: t.id, jobId: "j_port0001" },
     { port: 8000, address: "127.0.0.1", pid: 11, taskId: t.id, jobId: null },
-    { port: 22, address: "0.0.0.0", pid: 1, taskId: null, jobId: null },
   ]);
   expect(a.jobs).toMatchObject([{ id: "j_port0001", state: "running", taskId: t.id }]);
   r.close();
