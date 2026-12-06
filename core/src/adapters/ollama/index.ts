@@ -47,8 +47,17 @@ export function ollama(config: OllamaConfig): ModelProvider {
   return {
     async list(signal) {
       try {
-        const r = await client(signal).list();
-        return r.models.map((m) => ({ id: m.name }));
+        const c = client(signal);
+        const r = await c.list();
+        return await Promise.all(
+          r.models.map(async (m) => {
+            const capabilities = await c.show({ model: m.name }).then(
+              (s) => (s as { capabilities?: string[] }).capabilities,
+              () => undefined,
+            );
+            return capabilities ? { id: m.name, capabilities } : { id: m.name };
+          }),
+        );
       } catch (e) {
         throw new Error(describe(e));
       }

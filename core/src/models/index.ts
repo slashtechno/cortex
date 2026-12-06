@@ -83,7 +83,7 @@ export function createModels(o: { store: Store; vault: Vault; make: ModelFactory
       if (!p) throw new Invalid("No such provider.");
       try {
         const list = await o.make(config(p)).list(AbortSignal.timeout(LIST_MS));
-        return { providerId: p.id, providerName: p.name, kind: p.kind, models: list.map((m) => ({ id: m.id })) };
+        return { providerId: p.id, providerName: p.name, kind: p.kind, models: list.map((m) => (m.capabilities ? { id: m.id, capabilities: m.capabilities } : { id: m.id })) };
       } catch (e) {
         const why = e instanceof Error && e.name === "TimeoutError" ? `no answer from ${p.url} in ${LIST_MS / 1000} s` : e instanceof Error ? e.message : String(e);
         return { providerId: p.id, providerName: p.name, kind: p.kind, models: [], error: why };

@@ -105,7 +105,7 @@ export type ProviderInput = { kind: ProviderKind; name: string; url: string; api
 
 export type ModelRef = { providerId: string; model: string };
 
-export type ProviderModels = { providerId: string; providerName: string; kind: ProviderKind; models: { id: string }[]; error?: string };
+export type ProviderModels = { providerId: string; providerName: string; kind: ProviderKind; models: { id: string; capabilities?: string[] }[]; error?: string };
 
 /** The default model for new tasks, the model for background work (compaction, titles), and the Auto-mode reviewer. */
 export type ModelChoices = { default: ModelRef | null; background: ModelRef | null; reviewer: ModelRef | null };

@@ -11,10 +11,17 @@ export const parseRef = (k: string): ModelRef | null => {
   return providerId && model ? { providerId, model } : null;
 };
 
-export function modelGroups(lists: ProviderModels[], filter?: (p: ProviderModels) => boolean): OptionGroup[] {
+/** What a model is chosen for: a task needs chat with tools, the reviewer Ollama's decision endpoint. */
+export type ModelUse = "task" | "reviewer";
+const NEEDS: Record<ModelUse, string[]> = { task: ["completion", "tools"], reviewer: ["decision"] };
+// A model whose server does not report capabilities is always offered.
+const fits = (m: { capabilities?: string[] }, use: ModelUse) => !m.capabilities || NEEDS[use].every((c) => m.capabilities!.includes(c));
+
+export function modelGroups(lists: ProviderModels[], filter?: (p: ProviderModels) => boolean, use: ModelUse = "task"): OptionGroup[] {
   return lists
-    .filter((p) => p.models.length && (!filter || filter(p)))
-    .map((p) => ({ label: p.providerName, options: p.models.map((m) => ({ value: refKey({ providerId: p.providerId, model: m.id }), label: m.id })) }));
+    .filter((p) => !filter || filter(p))
+    .map((p) => ({ label: p.providerName, options: p.models.filter((m) => fits(m, use)).map((m) => ({ value: refKey({ providerId: p.providerId, model: m.id }), label: m.id })) }))
+    .filter((g) => g.options.length);
 }
 
 export const useModelLists = () => useQuery({ queryKey: ["models"], queryFn: api.models, staleTime: 30_000 });
@@ -48,6 +55,7 @@ export function ModelPicker({
   onChange,
   lists,
   filter,
+  use = "task",
   placeholder,
   label,
 }: {
@@ -56,10 +64,11 @@ export function ModelPicker({
   onChange: (r: ModelRef) => void;
   lists: ProviderModels[];
   filter?: (p: ProviderModels) => boolean;
+  use?: ModelUse;
   placeholder?: string;
   label?: string;
 }) {
-  const groups = modelGroups(lists, filter);
+  const groups = modelGroups(lists, filter, use);
   // A chosen model the server no longer lists stays visible, so the choice is never silently replaced.
   const key = refKey(value);
   if (value && !groups.some((g) => g.options.some((o) => o.value === key))) {

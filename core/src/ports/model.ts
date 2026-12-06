@@ -11,7 +11,8 @@ export type ModelChunk = { type: "text"; delta: string } | { type: "thinking"; d
 
 export type StreamRequest = { model: string; messages: ChatMessage[]; tools: ToolDef[]; signal: AbortSignal };
 
-export type ModelInfo = { id: string; contextLength?: number };
+/** `capabilities` as the server reports them (Ollama: completion, tools, decision, embedding…); absent when it does not say. */
+export type ModelInfo = { id: string; contextLength?: number; capabilities?: string[] };
 
 /** One JSON value that matches `schema` (a JSON Schema object). */
 export type ObjectRequest = { model: string; system?: string; prompt: string; schema: Record<string, unknown>; signal: AbortSignal };

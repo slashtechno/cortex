@@ -48,6 +48,7 @@ export function Models() {
       {CHOICES.map((c) => (
         <Row
           key={c.key}
+          stack
           aside={
             <div className="flex w-full items-center gap-2 sm:w-72">
               <ModelPicker
@@ -55,7 +56,7 @@ export function Models() {
                 value={choices.data?.[c.key] ?? null}
                 onChange={(r) => void choose(c.key, r)}
                 lists={lists.data ?? []}
-                {...(c.key === "reviewer" ? { filter: (p: { kind: string }) => p.kind !== "openai-compatible" } : {})}
+                {...(c.key === "reviewer" ? { filter: (p: { kind: string }) => p.kind !== "openai-compatible", use: "reviewer" as const } : {})}
                 placeholder={c.key === "default" ? "Choose a model" : "Not set"}
               />
               {c.key !== "default" && choices.data?.[c.key] && (
