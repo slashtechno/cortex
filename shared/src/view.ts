@@ -26,7 +26,7 @@ export type ToolItem = {
 };
 
 export type TaskItem =
-  | { kind: "user"; seq: number; text: string }
+  | { kind: "user"; seq: number; text: string; attachments?: string[] }
   | { kind: "assistant"; seq: number; text: string; thinking?: string }
   | ToolItem
   | { kind: "notice"; seq: number; source: NoticeSource; text: string; ref?: string; nudge?: boolean }
@@ -104,7 +104,7 @@ export function reduce(view: TaskView, e: TaskEvent): TaskView {
       push({ kind: "post", seq: e.seq, at: e.at, ...e.data });
       break;
     case "message.user":
-      push({ kind: "user", seq: e.seq, text: e.data.text });
+      push({ kind: "user", seq: e.seq, text: e.data.text, ...(e.data.attachments?.length ? { attachments: e.data.attachments } : {}) });
       break;
     case "notice":
       push({ kind: "notice", seq: e.seq, source: e.data.source, text: e.data.text, ...(e.data.ref ? { ref: e.data.ref } : {}), ...(e.data.nudge ? { nudge: true } : {}) });

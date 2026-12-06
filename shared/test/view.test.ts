@@ -146,3 +146,8 @@ test("a window never splits the tool calls of one step", () => {
   expect(w.items.map((i) => i.kind)).toEqual(["tool", "tool", "assistant"]);
   expect(w.earlier).toBe(9);
 });
+
+test("a user message carries its attachments to the view", () => {
+  const v = replay([{ seq: 1, at: 1, type: "message.user", data: { text: "look", requestId: "r", attachments: ["a.png"] } }]);
+  expect(v.items[0]).toMatchObject({ kind: "user", text: "look", attachments: ["a.png"] });
+});

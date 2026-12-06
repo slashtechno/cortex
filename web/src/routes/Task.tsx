@@ -131,7 +131,7 @@ type Retry = (seq: number, text: string) => Promise<void>;
 export function LogItem({ item, onRetry, noReply, folder }: { item: Exclude<TaskItem, ToolItem>; onRetry?: Retry; noReply?: { retry?: () => Promise<void> }; folder?: string }) {
   switch (item.kind) {
     case "user":
-      return <UserEntry text={item.text} onRetry={onRetry && ((text) => onRetry(item.seq, text))} {...(folder ? { folder } : {})} />;
+      return <UserEntry text={item.text} {...(item.attachments ? { attachments: item.attachments } : {})} onRetry={onRetry && ((text) => onRetry(item.seq, text))} {...(folder ? { folder } : {})} />;
     case "assistant":
       return (
         // A step that only reasoned sits close to the calls it led to.
