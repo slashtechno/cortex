@@ -14,7 +14,7 @@ export const Settings = z.object({
   compactAt: n(50, 95).describe("Percent of the model's window past which a run compacts its context"),
   resultShare: n(5, 50).describe("Percent of the model's window one tool result may take"),
   resultChars: n(2000, 1_000_000).describe("Characters one tool result may take, whatever the window"),
-  hostedWindow: n(4000, 10_000_000).describe("Context window, in tokens, assumed for models not on your own Ollama server"),
+  hostedWindow: n(4000, 10_000_000).describe("Context window, in tokens, assumed when the provider does not report one"),
   memoryTokens: n(100, 20_000).describe("Estimated tokens of memory notes loaded into a new task, at most"),
   jobsPerTask: n(1, 10_000).describe("Background jobs one task may run at once before a warning"),
   jobMinutes: n(1, 525_600).describe("Minutes a background job runs before a warning"),

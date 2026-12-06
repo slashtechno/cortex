@@ -31,11 +31,13 @@ export function aiSdk(config: AiSdkConfig): ModelProvider {
     async list(signal) {
       const res = await fetch(`${config.url}/models`, { headers: config.apiKey ? { authorization: `Bearer ${config.apiKey}` } : {}, ...(signal ? { signal } : {}) });
       if (!res.ok) throw new Error(`${config.url}/models answered ${res.status}: ${(await res.text().catch(() => "")).slice(0, 200)}`);
-      const body = (await res.json()) as { data?: ({ id: string } & Parameters<typeof capabilitiesOf>[0])[] };
+      const body = (await res.json()) as { data?: ({ id: string; context_length?: unknown } & Parameters<typeof capabilitiesOf>[0])[] };
       return (body.data ?? [])
         .map((m) => {
           const capabilities = capabilitiesOf(m);
-          return capabilities ? { id: m.id, capabilities } : { id: m.id };
+          // OpenRouter's shape; plain OpenAI-compatible servers report no window.
+          const length = typeof m.context_length === "number" && m.context_length > 0 ? m.context_length : undefined;
+          return { id: m.id, ...(capabilities ? { capabilities } : {}), ...(length ? { contextLength: length } : {}) };
         })
         .sort((a, b) => a.id.localeCompare(b.id));
     },

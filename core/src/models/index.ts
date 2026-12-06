@@ -1,7 +1,7 @@
 // Providers and their models: add, change and remove model servers, list their models, and resolve which model a task or the reviewer uses.
 import type { ModelChoices, ModelRef, ProviderInput, ProviderModels, ProviderSummary, SetupState } from "@cortex/shared";
 import type { Provider, Store, Task } from "../store/index.ts";
-import type { ModelFactory, ModelProvider, ProviderConfig } from "../ports/model.ts";
+import type { ModelFactory, ModelInfo, ModelProvider, ProviderConfig } from "../ports/model.ts";
 import type { Reviewer, ReviewerFactory } from "../ports/reviewer.ts";
 import type { Vault } from "../vault/index.ts";
 
@@ -13,6 +13,9 @@ export class NoModel extends Error {}
 export const OLLAMA_CLOUD_URL = "https://ollama.com";
 const LIST_MS = 6000;
 const PROBE_MS = 1500;
+// How long a provider's listed windows are trusted, and how soon a failed listing is tried again.
+const WINDOWS_MS = 60 * 60_000;
+const RETRY_MS = 60_000;
 /** Ollama's own default window under 24 GiB of VRAM is 4k; 32k fits small models on a 16 GB laptop. */
 export const OLLAMA_DEFAULTS = { numCtx: 32768, keepAlive: "15m" };
 
@@ -39,7 +42,7 @@ function cleanInput(i: ProviderInput): { name: string; url: string; options: Pro
   return { name, url, options };
 }
 
-/** `hostedWindow`: the window assumed for models not on an Ollama server (Settings, Limits). */
+/** `hostedWindow`: the window assumed when a provider does not report one (Settings, Limits). */
 export function createModels(o: { store: Store; vault: Vault; make: ModelFactory; makeReviewer: ReviewerFactory; ollamaCandidates?: string[]; hostedWindow: () => number }) {
   const { store, vault } = o;
 
@@ -50,6 +53,11 @@ export function createModels(o: { store: Store; vault: Vault; make: ModelFactory
     if (!p) throw new NoModel("That provider was removed. Choose another model.");
     return o.make(config(p));
   };
+
+  // Each provider's listed context lengths by model, from its last listing.
+  const windows = new Map<string, { at: number; ttl: number; lengths: Map<string, number> }>();
+  const remember = (id: string, list: ModelInfo[] | null) =>
+    windows.set(id, { at: Date.now(), ttl: list ? WINDOWS_MS : RETRY_MS, lengths: new Map((list ?? []).flatMap((m) => (m.contextLength ? [[m.id, m.contextLength] as const] : []))) });
 
   const ref = (c: Choice): ModelRef | null => {
     const h = store.home();
@@ -73,11 +81,12 @@ export function createModels(o: { store: Store; vault: Vault; make: ModelFactory
       if (!p) throw new Invalid("No such provider.");
       const c = cleanInput({ ...i, kind: p.kind });
       store.updateProvider(id, { ...c, ...(i.apiKey === undefined ? {} : { apiKey: i.apiKey ? vault.seal(i.apiKey) : null }) });
+      windows.delete(id);
       return summary(store.provider(id)!);
     },
 
     /** Tasks on it follow the default model afterwards; a choice naming it is cleared. */
-    remove: (id: string) => store.deleteProvider(id),
+    remove: (id: string) => (windows.delete(id), store.deleteProvider(id)),
 
     /** The models one provider offers, or what went wrong asking it. */
     async listOne(id: string): Promise<ProviderModels> {
@@ -85,8 +94,10 @@ export function createModels(o: { store: Store; vault: Vault; make: ModelFactory
       if (!p) throw new Invalid("No such provider.");
       try {
         const list = await o.make(config(p)).list(AbortSignal.timeout(LIST_MS));
+        remember(p.id, list);
         return { providerId: p.id, providerName: p.name, kind: p.kind, models: list.map((m) => (m.capabilities ? { id: m.id, capabilities: m.capabilities } : { id: m.id })) };
       } catch (e) {
+        remember(p.id, null);
         const why = e instanceof Error && e.name === "TimeoutError" ? `no answer from ${p.url} in ${LIST_MS / 1000} s` : e instanceof Error ? e.message : String(e);
         return { providerId: p.id, providerName: p.name, kind: p.kind, models: [], error: why };
       }
@@ -120,11 +131,22 @@ export function createModels(o: { store: Store; vault: Vault; make: ModelFactory
       return b && store.provider(b.providerId) ? { provider: client(b.providerId), model: b.model } : models.forTask(task);
     },
 
-    /** The context window a task's model has: an Ollama server's num_ctx, else the window set for hosted models. */
-    contextWindow(task: Pick<Task, "providerId" | "model">): number {
-      const id = task.providerId && store.provider(task.providerId) ? task.providerId : ref("default")?.providerId;
-      const p = id ? store.provider(id) : null;
-      return p?.kind === "ollama" ? (p.options.numCtx ?? OLLAMA_DEFAULTS.numCtx) : o.hostedWindow();
+    /**
+     * The window a task's model has: the length its provider lists (on an Ollama server, at most num_ctx, which is what is
+     * sent), else num_ctx, else the window set for when none is known. A provider is listed at most hourly.
+     */
+    async contextWindow(task: Pick<Task, "providerId" | "model">): Promise<number> {
+      const r = task.providerId && store.provider(task.providerId) ? { providerId: task.providerId, model: task.model } : ref("default");
+      const p = r ? store.provider(r.providerId) : null;
+      if (!r || !p) return o.hostedWindow();
+      const w = windows.get(p.id);
+      if (!w || Date.now() - w.at > w.ttl) await models.listOne(p.id);
+      const listed = windows.get(p.id)?.lengths.get(r.model);
+      if (p.kind === "ollama") {
+        const numCtx = p.options.numCtx ?? OLLAMA_DEFAULTS.numCtx;
+        return listed ? Math.min(listed, numCtx) : numCtx;
+      }
+      return listed ?? o.hostedWindow();
     },
 
     /** Null until a reviewer is chosen; Auto then asks for every reviewed call. */

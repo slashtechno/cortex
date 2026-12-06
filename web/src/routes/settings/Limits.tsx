@@ -24,7 +24,7 @@ const GROUPS: { title: string; fields: Field[] }[] = [
       { key: "compactAt", label: "Compact the context past", unit: "%", detail: "Of the model's window." },
       { key: "resultShare", label: "One tool result, at most", unit: "%", detail: "Of the window. The rest is saved to a file." },
       { key: "resultChars", label: "One tool result, at most", unit: "chars", detail: "Whatever the window." },
-      { key: "hostedWindow", label: "Hosted model window", unit: "tokens", detail: "Your own Ollama server uses its context size." },
+      { key: "hostedWindow", label: "Window when unknown", unit: "tokens", detail: "Used when the provider does not report a model's window." },
     ],
   },
   {

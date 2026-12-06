@@ -194,7 +194,7 @@ export function wireCore(o: WireOptions) {
     spawnChild: (parent, c) => tasks.spawnChild(parent, c),
     afterRun: (taskId) => tasks.reportChildren(taskId),
     services,
-    prefix: async (task) => ({ notes: notes.render(task.projectId, models.contextWindow(task)), skills: await o.skills.list() }),
+    prefix: async (task) => ({ notes: notes.render(task.projectId, await models.contextWindow(task)), skills: await o.skills.list() }),
   });
   const r = runner;
   const totp = createTotp({ store, vault, now });

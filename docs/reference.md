@@ -62,7 +62,7 @@ Settings, Limits, except `sessionDays`, which the page does not edit. Each value
 | `compactAt` | 80 | 50 to 95 | Percent of the model's window past which a run compacts its context |
 | `resultShare` | 25 | 5 to 50 | Percent of the model's window one tool result may take |
 | `resultChars` | 60000 | 2000 to 1000000 | Characters one tool result may take, whatever the window |
-| `hostedWindow` | 128000 | 4000 to 10000000 | Context window, in tokens, assumed for models not on your own Ollama server |
+| `hostedWindow` | 128000 | 4000 to 10000000 | Context window, in tokens, assumed when the provider does not report one |
 | `memoryTokens` | 1500 | 100 to 20000 | Estimated tokens of memory notes loaded into a new task, at most |
 | `jobsPerTask` | 10 | 1 to 10000 | Background jobs one task may run at once before a warning |
 | `jobMinutes` | 30 | 1 to 525600 | Minutes a background job runs before a warning |

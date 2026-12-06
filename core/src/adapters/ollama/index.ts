@@ -51,11 +51,13 @@ export function ollama(config: OllamaConfig): ModelProvider {
         const r = await c.list();
         return await Promise.all(
           r.models.map(async (m) => {
-            const capabilities = await c.show({ model: m.name }).then(
-              (s) => (s as { capabilities?: string[] }).capabilities,
+            const shown = await c.show({ model: m.name }).then(
+              (s) => s as unknown as { capabilities?: string[]; model_info?: Record<string, unknown> },
               () => undefined,
             );
-            return capabilities ? { id: m.name, capabilities } : { id: m.name };
+            // The trained window is reported per architecture, as "<arch>.context_length".
+            const length = Object.entries(shown?.model_info ?? {}).find(([k, v]) => k.endsWith(".context_length") && typeof v === "number")?.[1] as number | undefined;
+            return { id: m.name, ...(shown?.capabilities ? { capabilities: shown.capabilities } : {}), ...(length ? { contextLength: length } : {}) };
           }),
         );
       } catch (e) {

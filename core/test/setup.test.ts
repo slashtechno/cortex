@@ -63,3 +63,17 @@ test("a task's mode changes at any time, its model only while idle, and a remove
   expect(await (await call("POST", "/tasks", { projectId: p.id })).json()).toMatchObject({ mode: "auto" });
   r.close();
 });
+
+test("a model's listed window wins over the fallback; on an Ollama server it is capped by num_ctx", async () => {
+  const r = rig([]);
+  r.model.list = async () => [{ id: "big", contextLength: 200_000 }, { id: "small", contextLength: 4096 }, { id: "plain" }];
+  const hosted = r.models.add({ kind: "openai-compatible", name: "Router", url: "https://router.example/v1", apiKey: "k" });
+  expect(await r.models.contextWindow({ providerId: hosted.id, model: "big" })).toBe(200_000);
+  expect(await r.models.contextWindow({ providerId: hosted.id, model: "plain" })).toBe(128_000);
+  r.settings.update({ hostedWindow: 64_000 });
+  expect(await r.models.contextWindow({ providerId: hosted.id, model: "plain" })).toBe(64_000);
+  const local = r.models.add({ kind: "ollama", name: "Local", url: "http://localhost:11434", options: { numCtx: 8192 } });
+  expect(await r.models.contextWindow({ providerId: local.id, model: "big" })).toBe(8192);
+  expect(await r.models.contextWindow({ providerId: local.id, model: "small" })).toBe(4096);
+  r.close();
+});

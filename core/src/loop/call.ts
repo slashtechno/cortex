@@ -24,7 +24,7 @@ export type CallDeps = {
   now: () => number;
   services: ToolServices;
   /** The task model's window in tokens, which compaction and the result cap work against. */
-  contextWindow: (task: Task) => number;
+  contextWindow: (task: Task) => Promise<number>;
   /** Settings, Limits, read at each use so a change applies to running tasks. */
   limits: () => Settings;
 };
@@ -77,7 +77,7 @@ export async function runTool(deps: CallDeps, task: Task, spec: ToolSpec, args: 
       output: await capResult(deps.box, r.output, {
         cwd: folderOf(task),
         executionId: o.executionId,
-        limit: resultLimit(deps.contextWindow(task), { share: deps.limits().resultShare, chars: deps.limits().resultChars }),
+        limit: resultLimit(await deps.contextWindow(task), { share: deps.limits().resultShare, chars: deps.limits().resultChars }),
       }),
     };
   } catch (e) {

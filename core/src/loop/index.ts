@@ -97,7 +97,7 @@ export async function runLoop(deps: LoopDeps, run: Run, signal: AbortSignal): Pr
     });
     return;
   }
-  const window = deps.contextWindow(task);
+  const window = await deps.contextWindow(task);
   store.append(task.id, "run.started", { runId: run.id, trigger: run.trigger, model: target.model, attended: run.attended, contextWindow: window }, run.id);
 
   // Decided from the log alone, so a run taken over after a crash compacts at most once before its next step.
