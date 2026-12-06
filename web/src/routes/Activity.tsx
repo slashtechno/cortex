@@ -3,15 +3,16 @@ import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { cn } from "../lib/cn.ts";
-import { ChevronRight, Square, TriangleAlert } from "lucide-react";
-import type { JobState, JobSummary, ListenerSummary, RunSummary, Settings } from "@cortex/shared";
+import { ChevronRight, ExternalLink, Square, TriangleAlert } from "lucide-react";
+import type { AppSummary, JobState, JobSummary, ListenerSummary, RunSummary, Settings } from "@cortex/shared";
 import { api } from "../lib/api.ts";
 import { ago, duration } from "../lib/format.ts";
 import { useOwnership } from "../lib/ownership.ts";
 import { StatusGlyph, stateOf, type State } from "../components/Status.tsx";
 import { Disclosure } from "../components/ToolLine.tsx";
 import { JobLogTail } from "../components/JobLog.tsx";
-import { AppRow } from "../components/AppRow.tsx";
+import { AppRow, openApp } from "../components/AppRow.tsx";
+import { Button } from "../components/Form.tsx";
 import { OpenAsApp } from "../components/OpenAsApp.tsx";
 import { useToast } from "../components/Toaster.tsx";
 import { Empty, PageBody, PageHeader, SectionTitle } from "../components/Page.tsx";
@@ -115,27 +116,44 @@ export function RunRow({ run, now, path }: { run: RunSummary; now: number; path:
   );
 }
 
-export function PortRow({ l, jobs, path }: { l: ListenerSummary; jobs: JobSummary[]; path: string }) {
+/** A port a task opened in the box: an app opens at its own address, any other port is reachable only inside the box. */
+export function PortRow({ l, jobs, apps, path }: { l: ListenerSummary; jobs: JobSummary[]; apps: AppSummary[]; path: string }) {
+  const toast = useToast();
   const job = l.jobId ? jobs.find((j) => j.id === l.jobId) : undefined;
+  const app = job?.name ? apps.find((a) => a.id === job.id && a.port === l.port) : undefined;
   return (
     <li className="flex flex-wrap items-center gap-x-3 gap-y-0.5 border-b border-rule py-2">
       <span className="w-16 font-mono text-3 text-ink tabular-nums">{l.port}</span>
       <span className="min-w-0 flex-1 basis-48">
-        <span className="block truncate font-mono text-1 text-ink-3">{l.taskId ? path : "not started by a task"}</span>
-        {job && (
-          <a href={`#${job.id}`} className="block truncate font-mono text-1 text-ink-2 underline-offset-2 hover:underline">
-            {job.command}
+        {app ? (
+          <a href={`#${app.id}`} className="block truncate text-3 text-ink underline-offset-2 hover:underline">
+            {app.name}
           </a>
+        ) : (
+          job && (
+            <a href={`#${job.id}`} className="block truncate font-mono text-1 text-ink-2 underline-offset-2 hover:underline">
+              {job.command}
+            </a>
+          )
+        )}
+        <span className="block truncate font-mono text-1 text-ink-3">{path}</span>
+        {app ? (
+          <span className="block truncate font-mono text-1 text-ink-2">{app.url ?? "No app address from here. Settings, Access shows how apps open."}</span>
+        ) : (
+          <span className="block text-2 text-ink-3">Only reachable inside the box. Keep it as an app to open it.</span>
         )}
       </span>
-      <span className="font-mono text-1 text-ink-3">{l.address}</span>
+      {app?.url && app.state === "running" && (
+        <Button
+          variant="primary"
+          className="h-8 px-3 text-2"
+          onClick={() => openApp(app.id).catch((e) => toast.add({ title: "Open failed", description: e instanceof Error ? e.message : String(e), type: "error" }))}
+        >
+          <ExternalLink size={14} strokeWidth={1.75} aria-hidden /> Open
+        </Button>
+      )}
       {job?.state === "running" && !job.name && <OpenAsApp jobId={job.id} port={l.port} address={l.address} title={job.taskTitle} />}
       {job?.state === "running" && !job.name && <StopButton id={job.id} />}
-      {job?.name && (
-        <a href={`#${job.id}`} className="font-mono text-1 text-ink-2 underline-offset-2 hover:underline">
-          app {job.name}
-        </a>
-      )}
     </li>
   );
 }
@@ -201,18 +219,18 @@ export function Activity() {
               </ul>
             )}
 
-            <SectionTitle>listening ports</SectionTitle>
+            <SectionTitle>ports</SectionTitle>
             {a.listenersError && (
               <p role="alert" className="text-2 text-fail">
                 {a.listenersError}
               </p>
             )}
             {a.listeners.length === 0 && !a.listenersError ? (
-              <p className="py-2 text-2 text-ink-3">No ports open in the box.</p>
+              <p className="py-2 text-2 text-ink-3">No task has a port open.</p>
             ) : (
               <ul>
                 {a.listeners.map((l) => (
-                  <PortRow key={`${l.address}:${l.port}`} l={l} jobs={a.jobs} path={pathOf({ taskId: l.taskId, jobId: l.jobId })} />
+                  <PortRow key={`${l.address}:${l.port}`} l={l} jobs={a.jobs} apps={apps.data ?? []} path={pathOf({ taskId: l.taskId, jobId: l.jobId })} />
                 ))}
               </ul>
             )}

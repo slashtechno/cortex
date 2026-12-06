@@ -62,6 +62,8 @@ export function createJobs(o: {
   limits: () => { jobsPerTask: number; appDays: number; commandSeconds: number; jobDays: number };
   /** The environment for a restarted app's shell secrets, for those still switched on. */
   shellEnv?: (names: string[], use: { jobId: string; taskId: string | null }) => Record<string, string> | undefined;
+  /** After an app is marked or deleted. */
+  onApps?: () => void;
   now?: () => number;
   /** Tests only: overrides `commandSeconds`, which cannot go below 5 s. */
   promoteAfterMs?: number;
@@ -282,6 +284,7 @@ export function createJobs(o: {
       const j = store.job(id);
       if (j?.state !== "running") throw new AppRefused("Only a running job can become an app.");
       if (!store.markApp(id, { name, port: app.port, expiresAt: now() + o.limits().appDays * DAY_MS })) throw new AppRefused("Only a running job can become an app.");
+      o.onApps?.();
       return store.job(id)!;
     },
 
@@ -311,6 +314,7 @@ export function createJobs(o: {
       if (!j?.keep) return false;
       if (j.state === "running") await jobs.stop(id, "user");
       store.deleteJob(id);
+      o.onApps?.();
       backoff.delete(id);
       await box.forgetJobs([id]).catch(() => []);
       return true;
@@ -345,13 +349,16 @@ export function createJobs(o: {
       let listeners: ListenerSummary[] = [];
       let listenersError: string | undefined;
       try {
-        listeners = (await box.listeners()).map((l) => ({
-          port: l.port,
-          address: l.address,
-          pid: l.pid,
-          taskId: l.owner && titles.has(l.owner.taskId) ? l.owner.taskId : null,
-          jobId: l.owner?.jobId && ids.has(l.owner.jobId) ? l.owner.jobId : null,
-        }));
+        // Only ports a task started: a box port is reachable only as an app.
+        listeners = (await box.listeners())
+          .filter((l) => l.owner)
+          .map((l) => ({
+            port: l.port,
+            address: l.address,
+            pid: l.pid,
+            taskId: l.owner && titles.has(l.owner.taskId) ? l.owner.taskId : null,
+            jobId: l.owner?.jobId && ids.has(l.owner.jobId) ? l.owner.jobId : null,
+          }));
       } catch (e) {
         listenersError = e instanceof Error ? e.message : String(e);
       }

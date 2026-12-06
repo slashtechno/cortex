@@ -74,7 +74,7 @@ export function AppRow({ app, now, path, initiallyOpen = false }: { app: AppSumm
         {app.url ? (
           <span className="min-w-0 flex-1 basis-48 truncate font-mono text-1 text-ink-2">{app.url}</span>
         ) : (
-          <span className="min-w-0 flex-1 basis-48 text-2 text-ink-3">No app address from here. Set an app URL pattern in Settings, Access.</span>
+          <span className="min-w-0 flex-1 basis-48 text-2 text-ink-3">No app address from here. Settings, Access shows how apps open.</span>
         )}
         {live && app.url && (
           <Button variant="primary" className="h-8 px-3 text-2" disabled={busy !== null} onClick={() => act("Open", () => openApp(app.id))}>

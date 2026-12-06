@@ -333,8 +333,29 @@ function Ownership() {
           />
         </ul>
         <ul className="mt-4">
-          <PortRow l={{ port: 5173, address: "0.0.0.0", pid: 41, taskId: "t_1", jobId: "j_4k2m9x1a" }} jobs={[JOB({})]} path="cortex / Build the landing page / j_4k2m9x1a" />
-          <PortRow l={{ port: 8000, address: "127.0.0.1", pid: 52, taskId: null, jobId: null }} jobs={[]} path="" />
+          <PortRow l={{ port: 5173, address: "0.0.0.0", pid: 41, taskId: "t_1", jobId: "j_4k2m9x1a" }} jobs={[JOB({})]} apps={[]} path="cortex / Build the landing page / j_4k2m9x1a" />
+          <PortRow
+            l={{ port: 8000, address: "0.0.0.0", pid: 52, taskId: "t_1", jobId: "j_app0" }}
+            jobs={[JOB({ id: "j_app0", name: "notes", port: 8000 })]}
+            apps={[
+              {
+                id: "j_app0",
+                name: "notes",
+                port: 8000,
+                projectId: "p_home",
+                taskId: "t_1",
+                taskTitle: "Build the landing page",
+                command: "python3 -m http.server 8000 --bind 0.0.0.0",
+                state: "running",
+                startedAt: now - 3_600_000,
+                restarts: 0,
+                expiresAt: now + 7 * 86_400_000,
+                url: "https://cortex-apps.tail1234.ts.net:10001",
+                listening: { address: "0.0.0.0" },
+              },
+            ]}
+            path="cortex / Build the landing page / j_app0"
+          />
         </ul>
         <ul className="mt-4">
           <RunRow

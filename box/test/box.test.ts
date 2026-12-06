@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ExecResult } from "@cortex/shared";
 import { createBoxApp } from "../src/app.ts";
-import { _address } from "../src/listeners.ts";
+import { _address, shown } from "../src/listeners.ts";
 
 const root = realpathSync(mkdtempSync(join(tmpdir(), "cortex-box-")));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
@@ -172,4 +172,15 @@ test("listener addresses decode from /proc's little-endian hex", () => {
   expect(_address("00000000")).toBe("0.0.0.0");
   expect(_address("00000000000000000000000000000000")).toBe("[::]");
   expect(_address("00000000000000000000000001000000")).toBe("[::1]");
+});
+
+test("the ports list leaves out the daemon itself and loopback ports no task started", () => {
+  const owner = { projectId: "p", taskId: "t", jobId: "j" };
+  const self = 42;
+  expect(shown({ port: 8793, address: "0.0.0.0", pid: self, owner: null }, self)).toBe(false);
+  expect(shown({ port: 44823, address: "127.0.0.11", pid: null, owner: null }, self)).toBe(false);
+  expect(shown({ port: 5432, address: "[::1]", pid: 7, owner: null }, self)).toBe(false);
+  expect(shown({ port: 3000, address: "127.0.0.1", pid: 7, owner }, self)).toBe(true);
+  expect(shown({ port: 3000, address: "0.0.0.0", pid: 7, owner }, self)).toBe(true);
+  expect(shown({ port: 8080, address: "[::]", pid: 9, owner: null }, self)).toBe(true);
 });

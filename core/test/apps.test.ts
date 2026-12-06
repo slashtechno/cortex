@@ -164,8 +164,10 @@ test("X-Forwarded-Proto counts only from the trusted proxy", async () => {
     { requestIP: () => ({ address: "127.0.0.1" }) },
   );
   const cookie = login.headers.get("set-cookie")!.split(";")[0]!;
+  // Over HTTPS the session cookie has the __Host- name.
+  const both = `${cookie}; __Host-${cookie}`;
   const access = async (peer: string) =>
-    (await (await api.request("http://x/api/access", { headers: { host: "192.0.2.10:8792", cookie, "x-forwarded-proto": "https" } }, { requestIP: () => ({ address: peer }) })).json()) as {
+    (await (await api.request("http://x/api/access", { headers: { host: "192.0.2.10:8792", cookie: both, "x-forwarded-proto": "https" } }, { requestIP: () => ({ address: peer }) })).json()) as {
       cortex: { url: string; proto: string };
       reduced: boolean;
     };

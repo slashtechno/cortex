@@ -13,7 +13,9 @@
 | `CORTEX_HOSTS` | .env | Names Cortex is served at besides localhost and IP addresses, space- or comma-separated. Any other name is an app's. |
 | `CORTEX_VAULT_PASSWORD` | .env | The vault key. Unset, core generates one into `vault-password` in the data volume. |
 | `CORTEX_TS_NAME` | .env | Machine name of the Tailscale sidecar (default `cortex`). |
-| `TS_AUTHKEY` | .env | Tailscale auth key for the sidecar. Unset, Settings, Access shows a sign-in link. |
+| `CORTEX_TS_APPS_NAME` | .env | Machine name of the Tailscale apps sidecar (default `<CORTEX_TS_NAME>-apps`). |
+| `TS_AUTHKEY` | .env | Tailscale auth key for the sidecars; reusable when both use it. Unset, Settings, Access shows sign-in links. |
+| `TS_APPS_AUTHKEY` | .env | Auth key for the apps sidecar only. Unset, `TS_AUTHKEY`; set but empty, a sign-in link. |
 | `CORTEX_COOKIE_SECURE` | .env | `1` marks the sign-in cookie Secure. Set it when an HTTPS front (Caddy or nginx on the host) serves Cortex. |
 | `CORTEX_PASSWORD` | core | The password to set on first start instead of generating one. |
 | `CORTEX_DATA` | core, box | The data folder (image: `/data`; development: `.dev/data`). |
@@ -26,6 +28,9 @@
 | `CORTEX_TS_SOCKET` | core | The Tailscale sidecar's LocalAPI socket. |
 | `CORTEX_TS_SERVE_DIR` | core | Folder core writes the sidecar's `serve.json` to. |
 | `CORTEX_TS_TARGET` | core | The gateway listener the sidecar proxies to. |
+| `CORTEX_TS_APPS_SOCKET` | core | The Tailscale apps sidecar's LocalAPI socket. |
+| `CORTEX_TS_APPS_SERVE_DIR` | core | Folder core writes the apps sidecar's `serve.json` to. |
+| `CORTEX_TS_APPS_TARGET` | core | The gateway listener the apps sidecar proxies to. |
 | `CORTEX_OLLAMA_URL` | core | Development only: seeds a first Ollama provider when there is none. |
 | `CORTEX_VERSION` | image | Build argument: the release version. Unset, the root `package.json` version. |
 | `CORTEX_REPO` | image | Build argument: the GitHub repository the release check asks (`owner/name`). Unset, the check is off. |

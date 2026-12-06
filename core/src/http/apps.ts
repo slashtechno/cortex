@@ -2,7 +2,7 @@
 import { Hono, type Context } from "hono";
 import { setCookie } from "hono/cookie";
 import { z } from "zod";
-import { APP_COOKIE, cortexAddress, parseHost, safeNext } from "../apps/index.ts";
+import { cortexAddress, parseHost, safeNext } from "../apps/index.ts";
 import { AppRefused } from "../jobs/index.ts";
 import type { ApiDeps } from "./deps.ts";
 import { body } from "./body.ts";
@@ -32,6 +32,8 @@ export function appGatewayRoutes(o: ApiDeps) {
     const a = o.apps.authorize(c.req.header("host"), c.req.header("cookie"));
     if (a.status === 200) return c.body(null, 200, { "x-upstream": a.upstream, "x-app-cookie": a.cookie, "cache-control": "no-store" });
     if (a.status === 503) return c.html(page("This app is stopped", "Start it again from Activity in Cortex."), 503, PRIVATE);
+    if (a.reason === "unknown" && parseHost(c.req.header("host"))?.host.endsWith(".ts.net"))
+      return c.html(page("No app at this address", "No app has this port. Open apps from Activity in Cortex."), 401, PRIVATE);
     if (a.reason === "unknown") {
       const host = Bun.escapeHTML(parseHost(c.req.header("host"))?.host ?? "this name");
       return c.html(
@@ -50,7 +52,7 @@ export function appGatewayRoutes(o: ApiDeps) {
   app.get("/apps/exchange", async (c) => {
     const got = o.apps.exchange(c.req.header("host"), c.req.query("token"));
     if (!got) return c.html(page("This link has expired", "Each link opens the app once. Open the app again from Activity in Cortex."), 401, PRIVATE);
-    setCookie(c, APP_COOKIE, got.value, { httpOnly: true, sameSite: "Lax", path: "/", secure: (await requestProto(c, o.proxy)) === "https", maxAge: got.maxAge });
+    setCookie(c, got.name, got.value, { httpOnly: true, sameSite: "Lax", path: "/", secure: (await requestProto(c, o.proxy)) === "https", maxAge: got.maxAge });
     return c.body(null, 302, { ...PRIVATE, location: safeNext(c.req.query("next")) });
   });
 
@@ -71,6 +73,7 @@ export function appRoutes(o: ApiDeps) {
     const cortex = await addressOf(c, o);
     if (!o.store.job(c.req.param("id"))?.keep) return missing(c);
     const url = cortex && o.apps.open(c.req.param("id"), cortex);
+    if (!url && cortex?.host === o.access.tailnetHost()) return c.json({ error: "The Tailscale apps sidecar is not serving yet. Settings, Access shows its state." }, 409);
     if (!url) return c.json({ error: "Cortex is open at a domain name, so apps need an app URL pattern. Set one in Settings, Access." }, 409);
     return c.json({ url });
   });

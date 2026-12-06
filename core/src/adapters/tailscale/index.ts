@@ -9,13 +9,14 @@ import { CertUnknown, type Tailnet, type TailnetStatus } from "../../ports/tailn
 // biome-ignore lint/suspicious/noTemplateCurlyInString: tailscaled expands it in serve.json
 const HOST = "${TS_CERT_DOMAIN}";
 
-/** HTTPS on 443 to the gateway's tailnet listener; Funnel also opens it to the internet. */
-export function serveConfig(mode: TailscaleMode, target: string) {
-  if (mode === "off") return {};
+/** HTTPS on each port to the gateway's tailnet listener, which keeps the Host and so the port; Funnel opens only 443 to the internet. */
+export function serveConfig(mode: TailscaleMode, target: string, ports: number[] = [443]) {
+  if (mode === "off" || !ports.length) return {};
+  const funnel = mode === "funnel" && ports.includes(443);
   return {
-    TCP: { "443": { HTTPS: true } },
-    Web: { [`${HOST}:443`]: { Handlers: { "/": { Proxy: target } } } },
-    ...(mode === "funnel" ? { AllowFunnel: { [`${HOST}:443`]: true } } : {}),
+    TCP: Object.fromEntries(ports.map((p) => [String(p), { HTTPS: true }])),
+    Web: Object.fromEntries(ports.map((p) => [`${HOST}:${p}`, { Handlers: { "/": { Proxy: target } } }])),
+    ...(funnel ? { AllowFunnel: { [`${HOST}:443`]: true } } : {}),
   };
 }
 
@@ -73,9 +74,9 @@ export function tailscale(o: { socket: string; serveDir: string; target: string 
     },
 
     // Whole-file replace, and only on change: the sidecar stops on a half-written file and reloads on every write.
-    async serve(mode) {
+    async serve(mode, ports) {
       const path = join(o.serveDir, "serve.json");
-      const next = `${JSON.stringify(serveConfig(mode, o.target), null, 2)}\n`;
+      const next = `${JSON.stringify(serveConfig(mode, o.target, ports), null, 2)}\n`;
       try {
         if (readFileSync(path, "utf8") === next) return;
       } catch {}

@@ -62,6 +62,8 @@ export type WireOptions = {
   /** The wait between asks of a device sign-in; tests skip it. */
   sleep?: (ms: number) => Promise<void>;
   tailnet: Tailnet;
+  /** The second sidecar, which serves apps on its own name. */
+  appsTailnet?: Tailnet;
   /** The data folder: backups go to its backups/ folder, and the vault key file is read from it. */
   dataDir: string;
   /** Core's copy of the skills, which backups include. */
@@ -98,7 +100,9 @@ export function wireCore(o: WireOptions) {
     if (use.taskId) secrets.recordUse(s.ids, { taskId: use.taskId, tool: "app restart", callId: use.jobId });
     return s.env;
   };
-  const jobs = createJobs({ store, box, tasks, limits: () => settings.get(), shellEnv, now, ...(o.promoteAfterMs ? { promoteAfterMs: o.promoteAfterMs } : {}) });
+  // The apps sidecar serves every app's port, so marking or deleting one rewrites its config.
+  let appsChanged = () => {};
+  const jobs = createJobs({ store, box, tasks, limits: () => settings.get(), shellEnv, onApps: () => appsChanged(), now, ...(o.promoteAfterMs ? { promoteAfterMs: o.promoteAfterMs } : {}) });
 
   /** A source's spec and arguments, checked: it must exist in the project and read without asking. */
   const sourceSpec = (projectId: string, src: { tool: string; args: Record<string, unknown> }) => {
@@ -199,8 +203,17 @@ export function wireCore(o: WireOptions) {
   const r = runner;
   const totp = createTotp({ store, vault, now });
   const passkeys = createPasskeys({ store, now });
-  const access = createAccess({ store, tailnet: o.tailnet, cortexHosts: () => o.cortexHosts, now });
-  const apps = createApps({ store, box, upstreamHost: o.upstreamHost, sessionDays: () => settings.get().sessionDays, pattern: () => access.pattern(), now });
+  const access = createAccess({ store, tailnet: o.tailnet, ...(o.appsTailnet ? { appsTailnet: o.appsTailnet } : {}), cortexHosts: () => o.cortexHosts, now });
+  appsChanged = () => void access.serveApps();
+  const apps = createApps({
+    store,
+    box,
+    upstreamHost: o.upstreamHost,
+    sessionDays: () => settings.get().sessionDays,
+    pattern: () => access.pattern(),
+    tailnet: () => access.tailnetHosts(),
+    now,
+  });
   const backups = createBackups({
     snapshot: store.snapshotTo,
     archive: () => box.archive(),
