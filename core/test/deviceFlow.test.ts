@@ -1,0 +1,179 @@
+// OAuth for a server that does not register apps itself: an entered client, then a device sign-in against a local authorization server.
+import { expect, test } from "bun:test";
+import { mcp } from "../src/adapters/mcp/index.ts";
+import type { Connections, OAuthStore } from "../src/ports/connections.ts";
+import { cleanup, rig, signIn, tempDir } from "./helpers.ts";
+
+type Answer = { status?: number; body: Record<string, unknown> };
+
+function authServer(o: { device?: Record<string, unknown>; registration?: boolean } = {}) {
+  const tokens: Answer[] = [];
+  const asked: { path: string; form: Record<string, string> }[] = [];
+  const server: ReturnType<typeof Bun.serve> = Bun.serve({
+    port: 0,
+    async fetch(req): Promise<Response> {
+      const base = `http://127.0.0.1:${server.port}`;
+      const { pathname } = new URL(req.url);
+      if (pathname.startsWith("/.well-known/oauth-protected-resource")) return Response.json({ resource: `${base}/mcp`, authorization_servers: [base], scopes_supported: ["repo", "read:user"] });
+      if (pathname.startsWith("/.well-known/oauth-authorization-server"))
+        return Response.json({
+          issuer: base,
+          authorization_endpoint: `${base}/authorize`,
+          token_endpoint: `${base}/token`,
+          device_authorization_endpoint: `${base}/device`,
+          response_types_supported: ["code"],
+          code_challenge_methods_supported: ["S256"],
+          grant_types_supported: ["authorization_code", "refresh_token", "urn:ietf:params:oauth:grant-type:device_code"],
+          ...(o.registration ? { registration_endpoint: `${base}/register` } : {}),
+        });
+      if (req.method !== "POST") return new Response("no", { status: 404 });
+      const form = Object.fromEntries(new URLSearchParams(await req.text()));
+      asked.push({ path: pathname, form });
+      if (pathname === "/device") return Response.json({ device_code: "dev-1", user_code: "WDJB-MJHT", verification_uri: `${base}/activate`, expires_in: 900, interval: 5, ...o.device });
+      if (pathname === "/token") {
+        const a = tokens.shift() ?? { body: { error: "authorization_pending" } };
+        return Response.json(a.body, { status: a.status ?? 200 });
+      }
+      return new Response("no", { status: 404 });
+    },
+  });
+  return { server, url: `http://127.0.0.1:${server.port}/mcp`, tokens, asked };
+}
+
+/** The real adapter's sign-in, with the tool listing answered here: it reports the token it would send. */
+function port(): { port: Connections; listedWith: unknown[] } {
+  const real = mcp({ guard: async () => {} });
+  const listedWith: unknown[] = [];
+  return {
+    listedWith,
+    port: {
+      ...real,
+      listTools: async (t) => {
+        const tokens = (t.oauth as OAuthStore).load().tokens;
+        if (!tokens) throw new Error("no tokens");
+        listedWith.push(tokens.access_token);
+        return [{ name: "whoami", description: "Who is signed in", schema: { type: "object" }, readOnly: true, destructive: false, openWorld: false }];
+      },
+    },
+  };
+}
+
+/** `hang`: the wait between asks never ends, as when the process stops mid sign-in. */
+async function setUp(o: { dir?: string; hang?: boolean } = {}) {
+  const p = port();
+  let clock = Date.now();
+  const sleeps: number[] = [];
+  const r = rig([], {
+    connections: p.port,
+    now: () => clock,
+    sleep: async (ms) => {
+      sleeps.push(ms);
+      clock += ms;
+      await (o.hang ? new Promise<void>(() => {}) : Bun.sleep(1));
+    },
+    ...(o.dir ? { dir: o.dir } : {}),
+  });
+  const call = await signIn(r);
+  const done = async (id: string) => {
+    while (r.connections.get(id).device) await Bun.sleep(2);
+    return r.connections.get(id);
+  };
+  return { r, call, sleeps, done, listedWith: p.listedWith };
+}
+
+test("a server that does not register apps asks for a client ID, then signs in by device code, slowing down when told to", async () => {
+  const a = authServer();
+  const { r, call, sleeps, done, listedWith } = await setUp();
+  try {
+    const c = await r.connections.add({ name: "github", url: a.url, auth: "oauth" });
+    const refused = await call("POST", `/connections/${c.id}/authorize`);
+    expect([refused.status, await refused.json()]).toEqual([409, { error: expect.stringContaining("Client ID"), field: "clientId" }]);
+
+    const edited = await (await call("PATCH", `/connections/${c.id}`, { auth: "oauth", clientId: " Iv1.abc ", clientSecret: "shh" })).json();
+    expect(edited).toMatchObject({ clientId: "Iv1.abc", status: "needs_auth", device: null });
+    expect(JSON.stringify(edited)).not.toContain("shh");
+
+    a.tokens.push(
+      { body: { error: "authorization_pending" } },
+      { status: 400, body: { error: "slow_down" } },
+      { body: { access_token: "gho_1", refresh_token: "ghr_1", token_type: "bearer", expires_in: 28800 } },
+    );
+    const started = await (await call("POST", `/connections/${c.id}/authorize`)).json();
+    expect(started.connection.device).toMatchObject({ userCode: "WDJB-MJHT", verificationUri: expect.stringContaining("/activate"), waiting: true });
+    expect(a.asked[0]).toEqual({ path: "/device", form: { client_id: "Iv1.abc", scope: "repo read:user" } });
+
+    const ready = await done(c.id);
+    expect(ready).toMatchObject({ status: "ready", device: null, clientId: "Iv1.abc", error: null });
+    expect(ready.tools.map((t) => t.name)).toEqual(["whoami"]);
+    expect(listedWith).toEqual(["gho_1"]);
+    // 5 s as the server set, then 5 s more after slow_down.
+    expect(sleeps).toEqual([5000, 5000, 10000]);
+    expect(a.asked.at(-1)).toEqual({ path: "/token", form: { grant_type: "urn:ietf:params:oauth:grant-type:device_code", device_code: "dev-1", client_id: "Iv1.abc", client_secret: "shh" } });
+  } finally {
+    r.close();
+    await a.server.stop(true);
+  }
+});
+
+test("a refused sign-in and an expired code each end the wait with the reason, ready to start again", async () => {
+  const a = authServer({ device: { expires_in: 12 } });
+  const { r, call, done } = await setUp();
+  try {
+    const c = await r.connections.add({ name: "github", url: a.url, auth: "oauth" });
+    await call("PATCH", `/connections/${c.id}`, { auth: "oauth", clientId: "Iv1.abc" });
+
+    a.tokens.push({ body: { error: "access_denied" } });
+    await call("POST", `/connections/${c.id}/authorize`);
+    expect(await done(c.id)).toMatchObject({ status: "needs_auth", device: null, error: "The sign-in was refused at the provider." });
+
+    a.tokens.push({ status: 400, body: { error: "expired_token" } });
+    await call("POST", `/connections/${c.id}/authorize`);
+    expect(await done(c.id)).toMatchObject({ status: "needs_auth", device: null, error: "The code expired before it was entered. Start again." });
+
+    // Nobody enters the code: the wait ends by the clock.
+    await call("POST", `/connections/${c.id}/authorize`);
+    expect(await done(c.id)).toMatchObject({ status: "needs_auth", device: null, error: "The code expired before it was entered. Start again." });
+  } finally {
+    r.close();
+    await a.server.stop(true);
+  }
+});
+
+test("a restart in the middle of a device sign-in leaves the code shown as no longer waiting", async () => {
+  const a = authServer();
+  const dir = tempDir();
+  const first = await setUp({ dir, hang: true });
+  const c = await first.r.connections.add({ name: "github", url: a.url, auth: "oauth" });
+  await first.call("PATCH", `/connections/${c.id}`, { auth: "oauth", clientId: "Iv1.abc" });
+  await first.call("POST", `/connections/${c.id}/authorize`);
+  expect(first.r.connections.get(c.id).device?.waiting).toBe(true);
+  first.r.store.close();
+
+  const second = await setUp({ dir });
+  try {
+    expect(second.r.connections.get(c.id)).toMatchObject({ status: "needs_auth", clientId: "Iv1.abc", device: { userCode: "WDJB-MJHT", waiting: false } });
+    // Starting again asks for a new code and waits on it.
+    a.tokens.length = 0;
+    a.tokens.push({ body: { access_token: "gho_2", token_type: "bearer" } });
+    await second.call("POST", `/connections/${c.id}/authorize`);
+    expect(await second.done(c.id)).toMatchObject({ status: "ready", device: null });
+  } finally {
+    second.r.store.close();
+    cleanup(dir);
+    await a.server.stop(true);
+  }
+});
+
+test("a server that registers apps itself needs no client ID and goes through the browser", async () => {
+  const a = authServer({ registration: true });
+  const { r, call } = await setUp();
+  try {
+    const c = await r.connections.add({ name: "notes", url: a.url, auth: "oauth" });
+    const res = await call("POST", `/connections/${c.id}/authorize`);
+    // Registration itself is not served here; the point is that no client ID is asked for.
+    expect(res.status).not.toBe(409);
+  } finally {
+    r.close();
+    await a.server.stop(true);
+  }
+});

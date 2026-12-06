@@ -3,7 +3,7 @@
 import { z } from "zod";
 import { EVERY_MAILBOX, type ConnectionEdit, type ConnectionInput, type ConnectionSummary, type ConnectionToolSummary, type MailboxInfo, type RuleVerdict } from "@cortex/shared";
 import type { Connection, ConnectionTool, Store } from "../store/index.ts";
-import { NeedsAuth, kindOf, type ConnectionTarget, type Connections as Port, type OAuthState, type OAuthStore } from "../ports/connections.ts";
+import { NeedsAuth, NeedsClient, kindOf, type AuthStart, type ConnectionTarget, type Connections as Port, type OAuthState, type OAuthStore } from "../ports/connections.ts";
 import type { Vault } from "../vault/index.ts";
 import { allowingHost, type UrlGuard } from "../net/ssrf.ts";
 import { defineTool, type ToolSpec } from "../tools/index.ts";
@@ -11,6 +11,7 @@ import { defineTool, type ToolSpec } from "../tools/index.ts";
 export type Connections = ReturnType<typeof createConnections>;
 
 export class Invalid extends Error {}
+export { NeedsClient };
 
 const NAME = /^[a-z][a-z0-9_-]{0,23}$/;
 /** The header a token is sent in; none for other sign-ins. */
@@ -32,8 +33,13 @@ export const toolNameOf = (service: string, tool: string) => `mcp__${service}__$
 /** What Auto does with a call when the tool has no policy of its own. */
 export const autoGate = (t: Pick<ConnectionTool, "readOnly" | "destructive" | "openWorld">): ConnectionToolSummary["gate"] => (t.readOnly ? "run" : t.destructive || t.openWorld ? "ask" : "review");
 
-export function createConnections(o: { store: Store; vault: Vault; port: Port; guard: UrlGuard }) {
+/** `sleep` waits between asks of a device sign-in; tests replace it and `now`. */
+export function createConnections(o: { store: Store; vault: Vault; port: Port; guard: UrlGuard; now?: () => number; sleep?: (ms: number) => Promise<void> }) {
   const { store, vault, port } = o;
+  const now = o.now ?? Date.now;
+  const sleep = o.sleep ?? ((ms: number) => Bun.sleep(ms));
+  // Device sign-ins this process is asking about. Not kept across a restart: the row then offers to start again.
+  const asking = new Map<string, symbol>();
 
   const credentials = (c: Connection): { token?: string; oauth?: OAuthState } => (c.credentials ? JSON.parse(vault.open(c.credentials)) : {});
   const oauthStore = (id: string): OAuthStore => ({
@@ -43,6 +49,37 @@ export function createConnections(o: { store: Store; vault: Vault; port: Port; g
     },
     save: (s) => store.setConnection(id, { credentials: vault.seal(JSON.stringify({ oauth: s })) }),
   });
+
+  /** Asks for a device sign-in's tokens at the pace the server set, until they come, the code expires or the server refuses. */
+  async function ask(id: string) {
+    const mine = Symbol(id);
+    asking.set(id, mine);
+    const live = () => (asking.get(id) === mine ? store.connection(id) : null);
+    const stop = (error: string | null) => {
+      const s = oauthStore(id).load();
+      if (s.device) oauthStore(id).save({ ...s, device: undefined });
+      store.setConnection(id, { status: "needs_auth", error });
+    };
+    try {
+      for (;;) {
+        const device = live() && oauthStore(id).load().device;
+        if (!device) return;
+        if (now() >= device.expiresAt) return stop("The code expired before it was entered. Start again.");
+        await sleep(device.intervalSec * 1000);
+        const c = live();
+        if (!c) return;
+        if (await port.pollAuthorize?.({ ...target(c), oauth: oauthStore(id) })) {
+          asking.delete(id);
+          await api.refresh(id);
+          return;
+        }
+      }
+    } catch (e) {
+      if (live()) stop(e instanceof Error ? e.message : String(e));
+    } finally {
+      if (asking.get(id) === mine) asking.delete(id);
+    }
+  }
 
   const guardFor = (c: Pick<Connection, "allowHost">): UrlGuard => (c.allowHost ? allowingHost(c.allowHost, o.guard) : o.guard);
   /** The address the guard checks: the mail server's host and port, the calendar's link, or the MCP server's URL. */
@@ -69,6 +106,7 @@ export function createConnections(o: { store: Store; vault: Vault; port: Port; g
     kind: kindOf(c.url),
     url: c.url,
     mailboxes: c.mailboxes,
+    ...oauthSummary(c),
     allowHost: c.allowHost,
     auth: c.auth,
     header: c.header,
@@ -88,6 +126,23 @@ export function createConnections(o: { store: Store; vault: Vault; port: Port; g
     })),
     projectIds: store.connectionProjects(c.id),
   });
+
+  function oauthSummary(c: Connection): Pick<ConnectionSummary, "clientId" | "device"> {
+    const s = c.auth === "oauth" ? credentials(c).oauth : undefined;
+    const d = s?.device;
+    return {
+      clientId: s?.clientStatic ? String(s.client?.client_id ?? "") : null,
+      device: d
+        ? {
+            userCode: d.userCode,
+            verificationUri: d.verificationUri,
+            verificationUriComplete: d.verificationUriComplete ?? null,
+            expiresAt: d.expiresAt,
+            waiting: asking.has(c.id) && now() < d.expiresAt,
+          }
+        : null,
+    };
+  }
 
   const need = (id: string) => {
     const c = store.connection(id);
@@ -182,7 +237,15 @@ export function createConnections(o: { store: Store; vault: Vault; port: Port; g
         store.setConnection(id, { auth: "none", header: null, credentials: null });
         return api.refresh(id);
       }
-      if (c.auth !== "oauth") store.setConnection(id, { auth: "oauth", header: null, credentials: null, status: "needs_auth", error: null });
+      const was = c.auth === "oauth" ? (credentials(c).oauth ?? {}) : {};
+      const had = was.clientStatic ? was.client : undefined;
+      const clientId = e.clientId === undefined ? (had?.client_id as string | undefined) : e.clientId?.trim() || undefined;
+      const secret = e.clientSecret ? e.clientSecret : clientId && clientId === had?.client_id ? (had?.client_secret as string | undefined) : undefined;
+      if (c.auth === "oauth" && clientId === had?.client_id && secret === had?.client_secret) return api.get(id);
+      // Another client means another sign-in: tokens and any flow in progress go with the old one.
+      asking.delete(id);
+      const next: OAuthState = clientId ? { client: { client_id: clientId, ...(secret ? { client_secret: secret } : {}) }, clientStatic: true } : {};
+      store.setConnection(id, { auth: "oauth", header: null, credentials: vault.seal(JSON.stringify({ oauth: next })), status: "needs_auth", error: null });
       return api.get(id);
     },
 
@@ -220,14 +283,19 @@ export function createConnections(o: { store: Store; vault: Vault; port: Port; g
       return api.get(id);
     },
 
-    /** The URL to send the browser to, or null when the stored tokens already work. */
-    async authorize(id: string, origin: string): Promise<string | null> {
+    /** Where the browser goes, or the code to type while core asks for the tokens; null when the stored tokens already work. */
+    async authorize(id: string, origin: string): Promise<AuthStart | null> {
       const c = need(id);
       if (c.auth !== "oauth") throw new Invalid("This connection does not use OAuth.");
       await guardFor(c)(c.url);
-      const url = await port.authorize({ url: c.url, oauth: oauthStore(id) }, `${origin.replace(/\/+$/, "")}/api/connections/${id}/oauth/callback`);
-      if (!url) await api.refresh(id);
-      return url;
+      asking.delete(id);
+      const start = await port.authorize({ ...target(c), oauth: oauthStore(id) }, `${origin.replace(/\/+$/, "")}/api/connections/${id}/oauth/callback`);
+      if (!start) await api.refresh(id);
+      else if ("device" in start) {
+        store.setConnection(id, { status: "needs_auth", error: null });
+        void ask(id);
+      }
+      return start;
     },
 
     /** Checks the state against the flow this connection started, so a link from elsewhere cannot complete one. */

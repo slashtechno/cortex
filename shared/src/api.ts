@@ -152,6 +152,9 @@ export type ConnectionSummary = {
   url: string;
   /** Mail only: the folders it may read and change. */
   mailboxes: string[] | null;
+  /** OAuth only: the client ID the user entered, when the server does not register apps itself. */
+  clientId: string | null;
+  device: DeviceSignIn | null;
   /** The private or local host this connection may reach; null keeps such addresses blocked. */
   allowHost: string | null;
   auth: ConnectionAuth;
@@ -168,8 +171,14 @@ export type ConnectionSummary = {
 /** Mail: `url` is `imaps://user@host:993`, `token` the app password. Calendar: `url` is the link, as `webcal://` or `https://`. */
 export type ConnectionInput = { name: string; url: string; auth: ConnectionAuth; header?: string | null; token?: string | null; allowLocal?: boolean; mailboxes?: string[] };
 
-/** A change to how an MCP connection signs in. A token left out keeps the saved one. */
-export type ConnectionEdit = { auth: ConnectionAuth; header?: string | null; token?: string | null };
+/**
+ * A change to how an MCP connection signs in. A token left out keeps the saved one.
+ * OAuth: `clientId` is for a server that does not register apps itself; an empty one goes back to registering. A secret left out keeps the saved one.
+ */
+export type ConnectionEdit = { auth: ConnectionAuth; header?: string | null; token?: string | null; clientId?: string | null; clientSecret?: string | null };
+
+/** A device sign-in: the user types `userCode` at `verificationUri`. `waiting` is false once Cortex stopped asking (a restart, or the code expired). */
+export type DeviceSignIn = { userCode: string; verificationUri: string; verificationUriComplete: string | null; expiresAt: number; waiting: boolean };
 
 /** A staged call waiting for Apply or Discard, across tasks. */
 export type StagedSummary = { actionId: string; taskId: string; taskTitle: string; tool: string; args: Record<string, unknown>; reason: string; createdAt: number; expiresAt: number | null };

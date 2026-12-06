@@ -2,8 +2,17 @@
 // An MCP server, a mail account and a calendar link are each an adapter, chosen by the address.
 export type RemoteTool = { name: string; description: string; schema: Record<string, unknown>; readOnly: boolean; destructive: boolean; openWorld: boolean };
 
-/** OAuth state kept sealed on the connection row: the registered client, tokens, and a flow in progress. */
-export type OAuthState = { client?: Record<string, unknown>; tokens?: Record<string, unknown>; verifier?: string; state?: string; redirectUrl?: string };
+/** A device sign-in in progress: the code the user types at the provider, and where and how often to ask for the tokens. */
+export type DeviceFlow = { deviceCode: string; userCode: string; verificationUri: string; verificationUriComplete?: string; intervalSec: number; expiresAt: number; tokenEndpoint: string };
+
+/**
+ * OAuth state kept sealed on the connection row: the client, tokens, and a flow in progress.
+ * `clientStatic`: the user entered the client, for a server that does not register apps itself; it is never replaced or dropped.
+ */
+export type OAuthState = { client?: Record<string, unknown>; clientStatic?: boolean; tokens?: Record<string, unknown>; verifier?: string; state?: string; redirectUrl?: string; device?: DeviceFlow };
+
+/** How an authorization continues: the browser goes to `url`, or the user types `device.userCode` at its page while core asks for the tokens. */
+export type AuthStart = { url: string } | { device: DeviceFlow };
 
 export type OAuthStore = { load(): OAuthState; save(s: OAuthState): void };
 
@@ -19,12 +28,16 @@ export type CallResult = { ok: boolean; output: string };
 
 /** The server wants (new) authorization: the user must authorize the connection in Settings. */
 export class NeedsAuth extends Error {}
+/** The authorization server does not register apps itself: the user must enter a client ID. */
+export class NeedsClient extends Error {}
 
 export interface Connections {
   listTools(t: ConnectionTarget, signal?: AbortSignal): Promise<RemoteTool[]>;
   call(t: ConnectionTarget, tool: string, args: Record<string, unknown>, signal: AbortSignal): Promise<CallResult>;
-  /** Starts OAuth for `redirectUrl`: the URL to send the browser to, or null when the stored tokens already work. */
-  authorize(t: ConnectionTarget & { oauth: OAuthStore }, redirectUrl: string): Promise<string | null>;
+  /** Starts OAuth, with `redirectUrl` as the callback when the flow uses one. Null when the stored tokens already work. */
+  authorize(t: ConnectionTarget & { oauth: OAuthStore }, redirectUrl: string): Promise<AuthStart | null>;
+  /** A device sign-in: asks for the tokens once. True when they are saved, false while the user has not finished; throws when refused or expired. */
+  pollAuthorize?(t: ConnectionTarget & { oauth: OAuthStore }): Promise<boolean>;
   /** Exchanges the code the authorization server sent back. */
   finishAuthorize(t: ConnectionTarget & { oauth: OAuthStore }, code: string): Promise<void>;
   /** Mail only: every folder the account has, whatever the allowlist says, for choosing the allowlist. */
@@ -42,6 +55,7 @@ export function byKind(adapters: Record<ConnectionKind, Connections>): Connectio
     call: (t, tool, args, signal) => of(t).call(t, tool, args, signal),
     authorize: (t, redirectUrl) => of(t).authorize(t, redirectUrl),
     finishAuthorize: (t, code) => of(t).finishAuthorize(t, code),
+    pollAuthorize: async (t) => (await of(t).pollAuthorize?.(t)) ?? false,
     mailboxes: async (t, signal) => (await of(t).mailboxes?.(t, signal)) ?? [],
   };
 }

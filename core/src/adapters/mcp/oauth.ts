@@ -70,7 +70,8 @@ export class StoredOAuth implements OAuthClientProvider {
 
   invalidateCredentials(scope: "all" | "client" | "tokens" | "verifier" | "discovery") {
     this.update((s) => {
-      if (scope === "all" || scope === "client") delete s.client;
+      // A client the user entered cannot be registered again, so it stays.
+      if ((scope === "all" || scope === "client") && !s.clientStatic) delete s.client;
       if (scope === "all" || scope === "tokens") delete s.tokens;
       if (scope === "all" || scope === "verifier") delete s.verifier;
     });

@@ -4,6 +4,7 @@ import { z } from "zod";
 import type { ApiDeps } from "./deps.ts";
 import { body } from "./body.ts";
 import { fail } from "./fail.ts";
+import { NeedsClient } from "../connections/index.ts";
 
 const Add = z.object({
   name: z.string().max(40),
@@ -14,7 +15,13 @@ const Add = z.object({
   allowLocal: z.boolean().optional(),
   mailboxes: z.array(z.string().max(500)).max(500).optional(),
 });
-const Edit = z.object({ auth: z.enum(["none", "token", "oauth"]), header: z.string().max(64).nullable().optional(), token: z.string().max(10_000).nullable().optional() });
+const Edit = z.object({
+  auth: z.enum(["none", "token", "oauth"]),
+  header: z.string().max(64).nullable().optional(),
+  token: z.string().max(10_000).nullable().optional(),
+  clientId: z.string().max(500).nullable().optional(),
+  clientSecret: z.string().max(2000).nullable().optional(),
+});
 const Probe = z.object({ url: z.string().max(1000), token: z.string().max(10_000), allowLocal: z.boolean().optional() });
 const Mailboxes = z.object({ mailboxes: z.array(z.string().max(500)).max(500) });
 const Local = z.object({ on: z.boolean() });
@@ -116,9 +123,12 @@ export function connectionRoutes(o: ApiDeps) {
   app.post("/connections/:id/authorize", async (c) => {
     const origin = c.req.header("origin") ?? new URL(c.req.url).origin;
     try {
-      const url = await connections.authorize(c.req.param("id"), origin);
-      return c.json(url ? { url } : { ready: true, connection: connections.get(c.req.param("id")) });
+      const start = await connections.authorize(c.req.param("id"), origin);
+      // A device sign-in is read from the connection itself, which also reports when it stops.
+      return c.json(start && "url" in start ? { url: start.url } : { connection: connections.get(c.req.param("id")) });
     } catch (e) {
+      // `field` tells the form which input the answer is about.
+      if (e instanceof NeedsClient) return c.json({ error: e.message, field: "clientId" }, 409);
       try {
         return fail(c, e);
       } catch {

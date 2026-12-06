@@ -59,6 +59,8 @@ export type WireOptions = {
   onDelta: (taskId: string, d: Delta | null) => void;
   promoteAfterMs?: number;
   now?: () => number;
+  /** The wait between asks of a device sign-in; tests skip it. */
+  sleep?: (ms: number) => Promise<void>;
   tailnet: Tailnet;
   /** The data folder: backups go to its backups/ folder, and the vault key file is read from it. */
   dataDir: string;
@@ -81,7 +83,7 @@ export function wireCore(o: WireOptions) {
   const vault = openVault(store, o.vaultPassword, o.vaultIterations);
   const secrets = createSecrets({ store, vault });
   const models = createModels({ store, vault, make: o.makeModel, makeReviewer: o.makeReviewer, ollamaCandidates: o.ollamaCandidates ?? [] });
-  const connections = createConnections({ store, vault, port: o.connections, guard: o.guard });
+  const connections = createConnections({ store, vault, port: o.connections, guard: o.guard, ...(o.now ? { now: o.now } : {}), ...(o.sleep ? { sleep: o.sleep } : {}) });
   const builtins = builtinTools();
   const toolsFor = (task: Pick<Task, "projectId">): Map<string, ToolSpec> => new Map([...builtins, ...connections.toolsFor(task.projectId).map((t) => [t.name, t] as const)]);
   const notes = createNotes({ store });

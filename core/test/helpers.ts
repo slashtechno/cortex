@@ -93,6 +93,7 @@ export function rig<B extends Box = FakeBox>(replies: FakeReply[] | Parameters<t
     cortexHosts: o.hosts ?? ["localhost"],
     ...(o.fetch ? { fetch: o.fetch } : {}),
     ...(o.now ? { now: o.now } : {}),
+    ...(o.sleep ? { sleep: o.sleep } : {}),
     ...(o.ollamaCandidates ? { ollamaCandidates: o.ollamaCandidates } : {}),
     ...(o.promoteAfterMs ? { promoteAfterMs: o.promoteAfterMs } : {}),
   });
