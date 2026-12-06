@@ -1,25 +1,77 @@
-// Small enums shared by app and web. Dependency-free (zod only).
+// The task log's event types: the only record of what happened in a task. Everything the UI shows is a fold of these.
 
-import { z } from "zod";
+export type Usage = { input: number; cached: number; output: number };
 
-// IDLE: a new chat with no messages is neither running nor finished.
-export const SessionStatus = z.enum(["IDLE", "RUNNING", "WAITING_FOR_CONFIRMATION", "FINISHED", "ERROR"]);
-export type SessionStatus = z.infer<typeof SessionStatus>;
+export type ToolCall = { callId: string; tool: string; args: Record<string, unknown> };
 
-export const RunTrigger = z.enum(["chat", "scheduled", "heartbeat"]);
-export type RunTrigger = z.infer<typeof RunTrigger>;
+/** Who decided a gate verdict: the mode itself, a user rule, the command parser, the connection rule or the reviewer. */
+export type GateBy = "mode" | "rule" | "parser" | "connection" | "reviewer";
 
-export const AttachmentKind = z.enum(["image", "pdf", "text", "other"]);
-export type AttachmentKind = z.infer<typeof AttachmentKind>;
+/** `stage`: an unattended run records the call for the user to apply later, and goes on without it. */
+export type Verdict = "run" | "ask" | "stage" | "deny";
 
-// An attached file as the chat view shows it. relPath is relative to the chat folder.
-export const AttachmentMeta = z.object({
-  filename: z.string(),
-  relPath: z.string(),
-  kind: AttachmentKind,
-  size: z.number(),
-});
-export type AttachmentMeta = z.infer<typeof AttachmentMeta>;
+/** How a pending action ended: the user's tap, or the task moving on without it. */
+export type Decision = "approved" | "denied" | "expired";
 
-export const ArtifactKind = z.enum(["mermaid", "html", "svg", "markdown"]);
-export type ArtifactKind = z.infer<typeof ArtifactKind>;
+export type JobState = "running" | "done" | "failed" | "stopped" | "lost";
+
+/** A background job as the log knows it: started by a call, ended by a notice or a `job` call. */
+export type JobStatus = { id: string; state: JobState; exitCode?: number | null; ms?: number };
+
+export type ChildStatus = { id: string; state: "running" | "done" | "failed" | "stopped" };
+
+export type NoticeSource = "job" | "wake" | "system" | "child";
+
+/** What the UI calls a wake: a watch has a source, a follow-up runs once, a routine repeats. */
+export type WakeKind = "watch" | "follow-up" | "routine";
+
+/** A source item the noticing pass surfaced, with its one-line reason. */
+export type SurfacedItem = { id: string; text: string; reason: string };
+
+/** A wake as the run it started sees it; posts and notices keep its kind and title even after the row changes. */
+export type WakeRef = { id: string; kind: WakeKind; title: string; instruction: string; filter?: string; items?: SurfacedItem[] };
+
+/** A note loaded into a task's prefix. */
+export type LoadedNote = { id: string; kind: "instruction" | "fact"; text: string };
+
+export type SkillInfo = { name: string; description: string };
+
+/** `label` and `title` head the post (`watch · Inbox · 14:02`); `taskId` links a task it is about, such as a routine's run. */
+export type PostData = { text: string; label: WakeKind | "note"; title: string; wakeId?: string; taskId?: string; notify: boolean };
+
+export type EventData = {
+  /** `summary` replaces the history before `keepFrom` (a compaction); without it, only the prefix changes. */
+  /**
+   * `notes`, `notesMore` and `skills` record exactly what the system text loaded. `prompt` starts a fresh context
+   * (an Updates run): the model sees the system text and this one message, never the events before it.
+   */
+  "context.set": { system: string; tools: ToolDef[]; summary?: string; keepFrom?: number; notes?: LoadedNote[]; notesMore?: number; skills?: SkillInfo[]; prompt?: string };
+  "message.user": { text: string; requestId: string };
+  /** `job` or `child` carries the end of what the notice reports, so the line that started it can show it. */
+  notice: { source: NoticeSource; ref?: string; text: string; job?: JobStatus; child?: ChildStatus; nudge?: boolean; wake?: WakeRef };
+  "run.started": { runId: string; trigger: RunTrigger; model: string; attended: boolean };
+  /** `readSeq`: the last event the step had read, so input that arrived during the step is still answered. */
+  "message.assistant": { runId: string; text: string; thinking?: string; toolCalls: ToolCall[]; usage: Usage; readSeq?: number };
+  "tool.gated": { callId: string; verdict: Verdict; by: GateBy; reason: string; actionId?: string };
+  "tool.started": { callId: string; executionId: string };
+  /** `job`: the job this call started. `jobs`: jobs this call saw end. `child`: the child task it started. */
+  "tool.finished": { callId: string; ok: boolean; output: string; maybeRan?: boolean; filesChanged?: string[]; job?: JobStatus; jobs?: JobStatus[]; child?: ChildStatus };
+  /** `staged`: the action was staged, so approved means Apply and denied means Discard. */
+  "action.settled": { actionId: string; callId: string; decision: Decision; note?: string; staged?: boolean };
+  /** The result of applying a staged call, which ran with no run. */
+  "action.applied": { actionId: string; callId: string; ok: boolean; output: string; maybeRan?: boolean; filesChanged?: string[] };
+  /** A post in the Updates thread. */
+  post: PostData;
+  "run.finished": { runId: string; status: "done" | "error" | "aborted"; error?: string; usage: Usage };
+};
+
+export type EventType = keyof EventData;
+
+export type TaskEvent = { [K in EventType]: { seq: number; type: K; data: EventData[K]; at: number } }[EventType];
+
+export type RunTrigger = "message" | "wake" | "job" | "child" | "action" | "resume";
+
+export type ToolDef = { name: string; description: string; parameters: Record<string, unknown> };
+
+/** A live frame that is never stored: the model step in progress, or the tail of a running tool's output. */
+export type Delta = { runId: string; text: string; thinking: string; tool?: { callId: string; output: string } };

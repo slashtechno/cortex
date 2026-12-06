@@ -1,13 +1,1 @@
-{
-  "name": "@cortex/shared",
-  "private": true,
-  "type": "module",
-  "version": "0.0.0",
-  "exports": {
-    ".": "./src/types.ts"
-  },
-  "dependencies": {
-    "pretty-bytes": "7.2.0",
-    "zod": "^4.4.3"
-  }
-}
+{ "name": "@cortex/shared", "private": true, "type": "module", "exports": { ".": "./src/index.ts" } }

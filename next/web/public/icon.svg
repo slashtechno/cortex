@@ -1,9 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
-  <rect width="512" height="512" rx="112" fill="#150e09"/>
-  <!-- monogram: a single "C" ring (Cortex), gap on the right closed by one
-       accent dot: reads as a cursor / active-session mark. One weight,
-       one accent color, no ornamentation. -->
-  <path d="M 355.6 339.6 A 130 130 0 1 1 355.6 172.4"
-        fill="none" stroke="#eb883b" stroke-width="46" stroke-linecap="round"/>
-  <circle cx="386" cy="256" r="25" fill="#5fcfd0"/>
-</svg>

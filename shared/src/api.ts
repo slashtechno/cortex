@@ -1,86 +1,329 @@
-// Shapes the web and the app agree on beyond ChatView. See claude-plans/api-contract.md for the routes.
+// Request and response shapes shared by core's routes and the web client.
+import type { Delta, JobState, RunTrigger, TaskEvent, WakeKind } from "./events.ts";
+import type { TaskItem, TaskView } from "./view.ts";
+import type { FileEntry } from "./box.ts";
 
-export type ApprovalMode = "strict" | "auto";
+export type TaskKind = "chat" | "updates" | "child" | "routine_run";
 
-export interface Project {
+export type Mode = "strict" | "auto";
+
+export type TaskSummary = { id: string; projectId: string; kind: TaskKind; parentId: string | null; title: string; status: string; updatedAt: number; mode: Mode; providerId: string | null; model: string };
+
+/** `mode` and `model` are the defaults for new tasks in the project; no model means the default model. */
+export type ProjectSummary = { id: string; slug: string; name: string; isHome: boolean; mode: Mode; model: ModelRef | null };
+
+export type SendMessage = { text: string; requestId: string };
+
+/** Replaces the user message at `seq` and everything after it. */
+export type RetryRequest = { seq: number; text: string; requestId: string };
+
+export type DecideRequest = { decision: "approve" | "deny" };
+
+/** Apply runs a staged call with no run; Discard drops it. */
+export type StagedDecision = "apply" | "discard";
+
+export type CompactResult = { compacted: true } | { compacted: false; reason: string };
+
+/** GET /api/auth: whether this browser is signed in, and whether anyone has signed in yet. Never carries the password. */
+export type AuthState = { signedIn: boolean; firstLogin: boolean };
+
+export type LoginRequest = { password: string; code?: string };
+
+/** What deleting a project or task removes, for the confirmation. `notes`: active notes the task's calls saved. */
+export type Impact = { tasks: number; jobs: number; runningJobs: number; files: number; bytes: number; notes?: number };
+
+export type JobSummary = {
+  id: string;
+  projectId: string;
+  taskId: string | null;
+  taskTitle: string;
+  command: string;
+  state: JobState;
+  exitCode: number | null;
+  startedAt: number;
+  finishedAt: number | null;
+  logBytes: number;
+  /** Log bytes the UI has shown; the model reads from its own cursor. */
+  uiCursor: number;
+  /** Set for an app, which Activity lists with the apps. */
+  name: string | null;
+  port: number | null;
+};
+
+export type ListenerSummary = { port: number; address: string; pid: number | null; taskId: string | null; jobId: string | null };
+
+export type RunSummary = {
+  id: string;
+  taskId: string;
+  taskTitle: string;
+  projectId: string;
+  trigger: RunTrigger;
+  status: string;
+  createdAt: number;
+  finishedAt: number | null;
+  tokensIn: number;
+  tokensOut: number;
+};
+
+export type Activity = { live: RunSummary[]; jobs: JobSummary[]; listeners: ListenerSummary[]; recent: RunSummary[]; listenersError?: string };
+
+export type JobLog = { text: string; from: number; next: number; size: number };
+
+export type FileListing = { path: string; entries: FileEntry[] };
+
+export type FilePreview = { path: string; text: string; size: number; truncated: boolean; binary: boolean };
+
+export type TrashEntry = { id: string; path: string; name: string; type: FileEntry["type"]; size: number; trashedAt: number };
+
+export type Settings = { jobsPerTask: number; jobMinutes: number; jobLogMb: number; jobRunsInARow: number; trashDays: number; appDays: number };
+
+export type SettingsState = { values: Settings; recommended: Settings };
+
+export type Resource = "task" | "job" | "project" | "file" | "secret" | "rule" | "provider" | "connection" | "models" | "staged" | "action" | "wake" | "note" | "push" | "backup" | "access";
+
+/** `ollama`: a server the user runs (on this machine or the network). The others manage loading themselves. */
+export type ProviderKind = "ollama" | "ollama-cloud" | "openai-compatible";
+
+/** Read only by the adapter for this kind; `numCtx` and `keepAlive` only for `ollama`. */
+export type ProviderOptions = { numCtx?: number; keepAlive?: string };
+
+export type ProviderSummary = { id: string; kind: ProviderKind; name: string; url: string; hasKey: boolean; options: ProviderOptions };
+
+/** `apiKey`: omitted keeps the stored key, null removes it. */
+export type ProviderInput = { kind: ProviderKind; name: string; url: string; apiKey?: string | null; options?: ProviderOptions };
+
+export type ModelRef = { providerId: string; model: string };
+
+export type ProviderModels = { providerId: string; providerName: string; kind: ProviderKind; models: { id: string }[]; error?: string };
+
+/** The default model for new tasks, the model for background work (compaction, titles), and the Auto-mode reviewer. */
+export type ModelChoices = { default: ModelRef | null; background: ModelRef | null; reviewer: ModelRef | null };
+
+/** GET /api/setup: what the first-run path still needs. `ollama` is a local server that answered, to prefill. */
+export type SetupState = { providers: number; defaultModel: ModelRef | null; done: boolean; ollama: string | null };
+
+export type SecretSummary = { id: string; name: string; shell: boolean; createdAt: number; updatedAt: number; lastUsedAt: number | null; uses: number };
+
+export type SecretUse = { taskId: string | null; taskTitle: string | null; tool: string; callId: string; at: number };
+
+export type RuleVerdict = "allow" | "ask" | "deny";
+
+/** `tool` may use * as a wildcard; `pattern` (bash only) matches the command, also with *. */
+export type Rule = { id: string; tool: string; pattern: string | null; verdict: RuleVerdict; createdAt: number };
+
+export type ConnectionAuth = "none" | "token" | "oauth";
+
+export type ConnectionStatus = "new" | "ready" | "needs_auth" | "error";
+
+/** `gate`: what Auto does with a call when no policy is set: run (read-only), ask (sends, publishes or deletes) or review. */
+export type ConnectionToolSummary = { name: string; toolName: string; description: string; readOnly: boolean; destructive: boolean; openWorld: boolean; policy: RuleVerdict | null; gate: "run" | "ask" | "review" };
+
+export type ConnectionSummary = {
   id: string;
   name: string;
-  // Folder name under /workspace/projects; fixed at creation.
-  slug: string;
-  archived: boolean;
-  chatCount: number;
-  createdAt: string;
-}
+  url: string;
+  /** The private or local host this connection may reach; null keeps such addresses blocked. */
+  allowHost: string | null;
+  auth: ConnectionAuth;
+  header: string | null;
+  hasCredentials: boolean;
+  status: ConnectionStatus;
+  error: string | null;
+  listedAt: number | null;
+  tools: ConnectionToolSummary[];
+  projectIds: string[];
+};
 
-// What deleting a project removes, counted for the confirmation.
-export interface ProjectImpact {
-  chats: number;
-  jobs: number;
-  notes: number;
-  apps: number;
-}
+/** `allowLocal`: let it reach its own host on a private or local address. */
+export type ConnectionInput = { name: string; url: string; auth: ConnectionAuth; header?: string | null; token?: string | null; allowLocal?: boolean };
 
-// A fact the agent saved. projectSlug is null when it is about the user in general.
-export interface MemoryEntry {
-  id: number;
+/** A staged call waiting for Apply or Discard, across tasks. */
+export type StagedSummary = { actionId: string; taskId: string; taskTitle: string; tool: string; args: Record<string, unknown>; reason: string; createdAt: number; expiresAt: number | null };
+
+export type SearchSettings = { hasKey: boolean };
+
+/** A call waiting on the user in any task: an asked approval, or a staged call waiting for Apply or Discard. */
+export type PendingSummary = { actionId: string; taskId: string; taskTitle: string; taskKind: TaskKind; tool: string; args: Record<string, unknown>; reason: string; waits: "ask" | "stage"; createdAt: number; expiresAt: number | null };
+
+export type FailedRun = { runId: string; taskId: string; taskTitle: string; error: string; at: number };
+
+/** The "Needs you" header on Updates. */
+export type NeedsYou = { actions: PendingSummary[]; failed: FailedRun[] };
+
+/** The Updates task, and whether quiet hours hold posts and pushes now. */
+export type UpdatesState = { taskId: string; quiet: boolean };
+
+/** `cron` uses the saved time zone; `every` repeats after its minutes; `once` runs at a time. */
+export type WakeSchedule = { kind: "cron"; expr: string } | { kind: "every"; minutes: number } | { kind: "once"; at: number };
+
+/** A stored read call: `web_fetch` or a connection tool that only reads. */
+export type WakeSource = { tool: string; args: Record<string, unknown> };
+
+export type WakeTarget = "updates" | "new_task" | "task";
+
+export type WakeSummary = {
+  id: string;
+  projectId: string;
+  kind: WakeKind;
+  createdBy: "user" | "agent";
+  originTaskId: string | null;
+  originTaskTitle: string | null;
+  title: string;
+  instruction: string;
+  filter: string;
+  schedule: WakeSchedule;
+  /** "Every day at 08:00", "In 2 hours". */
+  scheduleText: string;
+  nextAt: number | null;
+  source: WakeSource | null;
+  target: WakeTarget;
+  targetTaskId: string | null;
+  targetTaskTitle: string | null;
+  notify: boolean;
+  enabled: boolean;
+  lastAt: number | null;
+  lastStatus: "surfaced" | "quiet" | "ran" | "failed" | null;
+  lastResult: string | null;
+};
+
+export type WakeInput = {
+  title: string;
+  instruction: string;
+  filter?: string;
+  schedule: WakeSchedule;
+  source?: WakeSource | null;
+  target: WakeTarget;
+  targetTaskId?: string | null;
+  projectId?: string;
+  notify?: boolean;
+};
+
+/** The next run times of a schedule, for the form. */
+export type SchedulePreview = { text: string; next: number[] } | { error: string };
+
+export type NoteKind = "instruction" | "fact";
+
+export type NoteSummary = {
+  id: string;
+  projectId: string;
+  kind: NoteKind;
   text: string;
-  projectSlug: string | null;
-  projectName: string | null;
-  createdAt: string;
-}
+  origin: "user" | "agent";
+  sourceTaskId: string | null;
+  sourceTaskTitle: string | null;
+  sourceSeq: number | null;
+  archivedAt: number | null;
+  createdAt: number;
+  tokens: number;
+};
 
-export interface FileEntry {
+/** A project's notes and the share of the budget every task's prefix loads. */
+export type MemoryState = { projectId: string; notes: NoteSummary[]; archived: NoteSummary[]; loaded: { tokens: number; budget: number; notes: number; more: number } };
+
+export type QuietHours = { start: string; end: string; timeZone: string };
+
+/** `subscribed`: this browser gets pushes. `publicKey` is the server's VAPID key to subscribe with. */
+export type PushState = { publicKey: string; subscribed: boolean; quiet: QuietHours | null; timeZone: string | null };
+
+export type PushSubscriptionInput = { endpoint: string; keys: { p256dh: string; auth: string } };
+
+/** A page of items before the window a snapshot held. */
+export type ItemsPage = { items: TaskItem[]; earlier: number };
+
+export type ChatHit = { taskId: string; taskTitle: string; seq: number; role: "user" | "assistant"; snippet: string };
+
+/** Frames on GET /api/stream?task=<id>. A reconnect or an epoch change starts again from a snapshot. */
+export type StreamFrame =
+  | { type: "snapshot"; view: TaskView }
+  | { type: "event"; epoch: number; event: TaskEvent }
+  | { type: "delta"; delta: Delta | null }
+  | { type: "changed"; resource: Resource; id: string };
+
+/** An app: a kept job with a name and a port, reached at its own hostname. */
+export type AppState = "running" | "restarting" | "stopped" | "expired";
+
+export type AppSummary = {
+  id: string;
   name: string;
-  // Path relative to the scope's root, with forward slashes.
-  path: string;
-  kind: "file" | "directory";
-  size: number;
-  updatedAt: string;
-}
+  port: number;
+  projectId: string;
+  taskId: string | null;
+  taskTitle: string;
+  command: string;
+  state: AppState;
+  /** When the current process started. */
+  startedAt: number;
+  restarts: number;
+  /** A running app stops at this time. */
+  expiresAt: number | null;
+  /** Where the app opens from the address this browser uses; null when no hostname mode fits it. */
+  url: string | null;
+  /** Whether something listens on the port, and on which address; null when the box cannot tell. */
+  listening: { address: string } | false | null;
+};
 
-export type FileScope = "chat" | "project" | "skills";
+export type MarkApp = { name: string; port: number };
 
-export interface VaultKeyInfo {
-  name: string;
-  // Whether commands may ask for this secret by name. Off until switched on.
-  shell: boolean;
-  lastUsedAt: string | null;
-}
+/** How the browser reaches Cortex: `loopback` (this device), `ip` (LAN, tailnet or VPS by address) or `name` (a domain). */
+export type CortexAddress = { url: string; proto: "http" | "https"; host: string; port: string; kind: "loopback" | "ip" | "name" };
 
-export interface SecretUse {
-  sessionId: string;
-  sessionTitle: string | null;
-  tool: string;
-  usedAt: string;
-}
+export type AppHostMode = "localhost" | "sslip" | "pattern";
 
-export interface SkillInfo {
-  name: string;
-  description: string;
-  // Folder under /workspace/skills.
-  path: string;
-}
+/** `active`: apps open this way from this address. `available`: it works from another address. `unavailable`: it cannot work as set up. */
+export type AppHostStatus = { mode: AppHostMode; example: string | null; status: "active" | "available" | "unavailable"; detail: string };
 
-export type ConnectionPolicy = "allow" | "ask" | "deny";
+export type TailscaleMode = "off" | "serve" | "funnel";
 
-/** A service with more tools than this has them found with tool_search by small models, unless its own setting says otherwise. */
-export const DEFER_TOOLS_ABOVE = 10;
+/** The sidecar as core sees it. `missing`: the profile is not running. `needs-key`: it waits for an auth key or a sign-in. */
+export type TailscaleState = { mode: TailscaleMode; status: "missing" | "needs-key" | "starting" | "running" | "error"; url: string | null; authUrl: string | null; error: string | null };
 
-interface SendMessageBody {
-  text: string;
-  // Idempotency key generated by the client for each send.
-  requestId: string;
-  // Paths relative to the chat folder of files already uploaded, e.g. "uploads/report.pdf".
-  attachments?: string[];
-}
+export type AccessState = {
+  cortex: CortexAddress;
+  /** Plain HTTP away from this device: no push and no secure context. */
+  reduced: boolean;
+  pattern: string | null;
+  modes: AppHostStatus[];
+  /** The pattern's apps share a registrable domain with Cortex. */
+  sameSite: boolean;
+  tailscale: TailscaleState;
+  totp: boolean;
+};
 
-interface ApprovalBody {
-  answer: "approve" | "reject";
-}
+export type TotpState = { enabled: boolean; recoveryLeft: number };
 
-export interface ReviewSettings {
-  defaultMode: ApprovalMode;
-  // The decision model auto mode asks, on a configured Ollama provider. Null until one is chosen; auto mode then asks for every call.
-  provider: string | null;
-  model: string | null;
-}
+export type TotpSetup = { secret: string; uri: string };
+
+export type BackupKind = "nightly" | "manual" | "pre-restore";
+
+export type BackupSummary = { name: string; kind: BackupKind; bytes: number; createdAt: number };
+
+export type ProjectUsage = { projectId: string; name: string; bytes: number; files: number };
+
+export type StorageState = {
+  projects: ProjectUsage[];
+  trash: { bytes: number; items: number; days: number };
+  volume: { total: number; used: number; free: number } | null;
+  volumeError?: string;
+  warnPct: number;
+  backups: BackupSummary[];
+  lastBackupAt: number | null;
+  backupError: string | null;
+  /** Whether the vault key is in the data folder (and so in backups) rather than in CORTEX_VAULT_PASSWORD. */
+  vaultKeyInData: boolean;
+  backingUp: boolean;
+};
+
+export type Check = { name: string; ok: boolean; detail: string };
+
+export type ReleaseInfo = { version: string; url: string };
+
+export type AboutState = {
+  version: string;
+  checks: Check[];
+  databases: { name: string; bytes: number }[];
+  lastBackupAt: number | null;
+  updates: { enabled: boolean; available: boolean; repo: string | null; latest: ReleaseInfo | null; checkedAt: number | null };
+};
+
+/** The update banner: a newer release than this image, not dismissed. */
+export type UpdateNotice = { version: string; url: string; command: string } | null;

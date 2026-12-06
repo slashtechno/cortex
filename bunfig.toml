@@ -1,12 +1,2 @@
 [test]
-# Fresh module registry per test file — but this does NOT make process.env
-# assignments or module-level config (db/client.ts's DB_PATH, vault.ts's
-# cache, etc.) independent across files: whichever file's import graph
-# touches a given module FIRST (even transitively, through ../src/index.ts)
-# pins that module's env-derived config for every later file that imports
-# it too, isolate or not. So every test file shares one fixture instead —
-# see app/test/setup.ts, run once (marker-guarded) via preload below.
-isolate = true
-preload = ["./app/test/setup.ts"]
-# The rewrite in next/ runs its own suite from there.
-pathIgnorePatterns = ["next/**"]
+root = "."

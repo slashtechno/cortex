@@ -1,54 +1,33 @@
 # syntax=docker/dockerfile:1
-# box: the one container where the agent's files live and its commands run. It holds the workspace volume and
-# EXEC_TOKEN, nothing else. `app` reaches it over HTTP; there is no Docker socket anywhere.
+# box: the one container where the agent's files live and its commands run. It holds the workspace and the box token, nothing else.
 FROM oven/bun:1.4.3
-WORKDIR /repo
 
-# git and gh for repositories, poppler-utils for pdftotext, curl and wget for fetching, openssh-client for ssh remotes,
-# ripgrep, fd, jq, sqlite3, tree, zip and rsync for everyday shell work.
+# Everyday shell tools for the agent; the build fails if one is missing, so the list cannot drift from the image.
 RUN apt-get update && apt-get install -y --no-install-recommends \
-      git poppler-utils curl wget ca-certificates gnupg openssh-client build-essential \
-      ripgrep fd-find jq sqlite3 tree zip unzip rsync \
+      git curl wget ca-certificates gnupg openssh-client build-essential procps \
+      ripgrep fd-find jq sqlite3 tree zip unzip rsync poppler-utils python3 \
     && ln -s "$(command -v fdfind)" /usr/local/bin/fd \
-    && curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg -o /usr/share/keyrings/githubcli-archive-keyring.gpg \
-    && echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" > /etc/apt/sources.list.d/github-cli.list \
-    && apt-get update && apt-get install -y --no-install-recommends gh \
     && rm -rf /var/lib/apt/lists/*
+RUN curl -LsSf https://astral.sh/uv/install.sh | sh && mv /root/.local/bin/uv /root/.local/bin/uvx /usr/local/bin/
+RUN for t in git uv uvx bun curl wget ssh rg fd jq sqlite3 tree zip unzip rsync pdftotext make gcc python3 ps; do \
+      command -v "$t" >/dev/null || { echo "box tool missing: $t" >&2; exit 1; }; done
+RUN git config --system user.name "Cortex" && git config --system user.email "cortex@localhost" \
+ && git config --system init.defaultBranch main && git config --system --add safe.directory '*'
 
-# uv: Python tooling for agent shell commands.
-RUN curl -LsSf https://astral.sh/uv/install.sh | sh && \
-    mv /root/.local/bin/uv /root/.local/bin/uvx /usr/local/bin/
-
-# A Python with sympy at /opt/py/bin/python for the symbolic_math skill; not on PATH, so uv and python3 behave as usual.
-RUN UV_PYTHON_INSTALL_DIR=/opt/uv-python uv venv /opt/py && uv pip install --python /opt/py/bin/python "sympy==1.14.0" \
- && /opt/py/bin/python -c "import sympy"
-
-# The tools the agent is told about (/etc/box-tools). The build fails if one is missing, so the list cannot drift from the image.
-RUN tools="git gh uv uvx bun curl wget ssh rg fd jq sqlite3 tree zip unzip rsync pdftotext make gcc" \
- && for t in $tools; do command -v "$t" >/dev/null || { echo "box tool missing: $t" >&2; exit 1; }; done \
- && echo "$tools" | tr ' ' '\n' > /etc/box-tools
-
-# git over https uses gh as its credential helper, so `git clone https://github.com/...` works when a command names
-# GITHUB_TOKEN (or GH_TOKEN) in its secrets. The identity is a default; set your own with git config.
-RUN git config --system credential.https://github.com.helper '!gh auth git-credential' \
- && git config --system credential.https://gist.github.com.helper '!gh auth git-credential' \
- && git config --system user.name "Cortex" \
- && git config --system user.email "cortex@localhost" \
- && git config --system init.defaultBranch main \
- && git config --system --add safe.directory '*'
-
-# Only the daemon's own dependencies, resolved from the workspace lockfile.
-COPY package.json bun.lock* ./
-COPY app/package.json app/
-COPY exec/package.json exec/
-COPY web/package.json web/
+WORKDIR /daemon
+COPY package.json bun.lock bunfig.toml tsconfig.base.json ./
 COPY shared/package.json shared/
+COPY core/package.json core/
+COPY box/package.json box/
+COPY web/package.json web/
 RUN --mount=type=cache,target=/root/.bun/install/cache \
-    bun install --frozen-lockfile --production --filter ./exec
+    bun install --frozen-lockfile --production --filter ./box
+COPY shared/src shared/src
+COPY box/src box/src
 
-COPY exec/src exec/src
-
-ENV BOX_WORKSPACE=/workspace
-WORKDIR /workspace
-EXPOSE 8104
-CMD ["bun", "run", "/repo/exec/src/server.ts"]
+ENV BOX_ROOT=/work BOX_BIND=0.0.0.0 BOX_PORT=8793 BOX_TOKEN_FILE=/run/box/token BOX_IN_CONTAINER=1
+WORKDIR /work
+EXPOSE 8793
+HEALTHCHECK --interval=5s --timeout=3s --start-period=10s --retries=12 \
+  CMD ["bun", "-e", "fetch('http://127.0.0.1:8793/health').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+CMD ["bun", "/daemon/box/src/main.ts"]
