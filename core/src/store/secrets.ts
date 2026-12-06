@@ -3,9 +3,9 @@ import type { Database } from "bun:sqlite";
 import type { SecretSummary, SecretUse } from "@cortex/shared";
 import { newId } from "./db.ts";
 
-export type SecretRow = { id: string; name: string; value: string; shell: boolean };
+export type SecretRow = { id: string; name: string; value: string };
 
-type Row = { id: string; name: string; value: string; shell: number; created_at: number; updated_at: number; last_used: number | null; uses: number };
+type Row = { id: string; name: string; value: string; created_at: number; updated_at: number; last_used: number | null; uses: number };
 
 export function createSecretRows(db: Database, now: () => number, changed: (resource: "secret", id: string) => void) {
   return {
@@ -16,15 +16,15 @@ export function createSecretRows(db: Database, now: () => number, changed: (reso
            FROM secrets s ORDER BY s.name`,
         )
         .all()
-        .map((r) => ({ id: r.id, name: r.name, shell: !!r.shell, createdAt: r.created_at, updatedAt: r.updated_at, lastUsedAt: r.last_used, uses: r.uses }));
+        .map((r) => ({ id: r.id, name: r.name, createdAt: r.created_at, updatedAt: r.updated_at, lastUsedAt: r.last_used, uses: r.uses }));
     },
 
     secretByName(name: string): SecretRow | null {
       const r = db.query<Row, [string]>("SELECT * FROM secrets WHERE name = ?").get(name);
-      return r ? { id: r.id, name: r.name, value: r.value, shell: !!r.shell } : null;
+      return r ? { id: r.id, name: r.name, value: r.value } : null;
     },
 
-    /** Creates the secret, or replaces the value of the one with this name; the shell switch is kept. */
+    /** Creates the secret, or replaces the value of the one with this name. */
     putSecret(name: string, sealed: string): string {
       const id = db
         .query<{ id: string }, [string, string, string, number, number]>(
@@ -33,12 +33,6 @@ export function createSecretRows(db: Database, now: () => number, changed: (reso
         .get(newId("s"), name, sealed, now(), now())!.id;
       changed("secret", id);
       return id;
-    },
-
-    setSecretShell(id: string, shell: boolean): boolean {
-      const ok = db.run("UPDATE secrets SET shell = ?, updated_at = ? WHERE id = ?", [shell ? 1 : 0, now(), id]).changes > 0;
-      if (ok) changed("secret", id);
-      return ok;
     },
 
     deleteSecret(id: string): boolean {

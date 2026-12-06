@@ -40,6 +40,11 @@ test("files are listed and served so a browser never runs them, and only under p
   expect(html.headers.get("content-security-policy")).toStartWith("sandbox");
   expect((await call("GET", "/files/raw?path=projects/home/shared/pic.png")).headers.get("content-type")).toBe("image/png");
   expect((await call("GET", "/files/raw?path=projects/home/shared/page.html&download=1")).headers.get("content-disposition")).toStartWith("attachment");
+  expect(html.headers.get("content-disposition")).toBe("inline; filename=page.html");
+  // A name with a quote, a space and letters outside ASCII is quoted, with the full name in the extended form.
+  r.box.files.set('projects/home/shared/żółw "1".txt', "x");
+  const odd = await call("GET", `/files/raw?path=${encodeURIComponent('projects/home/shared/żółw "1".txt')}&download=1`);
+  expect(odd.headers.get("content-disposition")).toBe(`attachment; filename="???w \\"1\\".txt"; filename*=UTF-8''%C5%BC%C3%B3%C5%82w%20%221%22.txt`);
   expect((await call("GET", "/files?path=.cortex")).status).toBe(403);
   expect((await call("GET", "/files?path=projects/../.cortex")).status).toBe(403);
   const trashed = await (await call("DELETE", "/files?path=projects/home/shared/page.html")).json();

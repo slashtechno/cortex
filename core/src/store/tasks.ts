@@ -134,7 +134,7 @@ export function createTaskRows(db: Database, now: () => number, changed: (resour
       return db
         .query<TaskRow & { status: string | null }, []>(
           `SELECT t.*, (SELECT status FROM runs r WHERE r.task_id = t.id ORDER BY created_at DESC LIMIT 1) AS status
-           FROM tasks t WHERE kind != 'updates' ORDER BY updated_at DESC`,
+           FROM tasks t WHERE kind != 'home' ORDER BY updated_at DESC`,
         )
         .all()
         .map((t) => ({
@@ -195,8 +195,8 @@ export function createTaskRows(db: Database, now: () => number, changed: (resour
     },
 
     /** The one task that holds Home's feed. */
-    updatesTask(): Task {
-      const r = db.query<{ id: string }, []>("SELECT id FROM tasks WHERE kind = 'updates' LIMIT 1").get();
+    homeTask(): Task {
+      const r = db.query<{ id: string }, []>("SELECT id FROM tasks WHERE kind = 'home' LIMIT 1").get();
       return task(r!.id)!;
     },
 

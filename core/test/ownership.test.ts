@@ -7,7 +7,7 @@ import { boxHttp } from "../src/adapters/boxHttp/index.ts";
 import { folderOf } from "../src/loop/index.ts";
 import { asked, cleanup, rig, settled, tempDir } from "./helpers.ts";
 
-const count = (r: ReturnType<typeof rig>, table: string) => r.store.db.query<{ n: number }, []>(`SELECT count(*) AS n FROM ${table}${table === "tasks" ? " WHERE kind != 'updates'" : ""}`).get()!.n;
+const count = (r: ReturnType<typeof rig>, table: string) => r.store.db.query<{ n: number }, []>(`SELECT count(*) AS n FROM ${table}${table === "tasks" ? " WHERE kind != 'home'" : ""}`).get()!.n;
 const alive = (pid: number) => {
   try {
     process.kill(pid, 0);

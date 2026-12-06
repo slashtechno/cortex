@@ -1,7 +1,7 @@
 // Home's feed: the task whose log holds the posts, "Needs you" across tasks, and Reply, which opens a task seeded with a post.
 import { Hono, type Context } from "hono";
 import { z } from "zod";
-import { DAY_MS, type NeedsYou, type PendingSummary, type UpdatesState } from "@cortex/shared";
+import { DAY_MS, type NeedsYou, type PendingSummary, type HomeState } from "@cortex/shared";
 import type { ApiDeps } from "./deps.ts";
 import type { Device } from "../store/index.ts";
 import { body } from "./body.ts";
@@ -11,11 +11,11 @@ const Seen = z.object({ seq: z.number().int().nonnegative() });
 // Failed runs older than three days leave Needs you.
 const FAILED_FOR_MS = 3 * DAY_MS;
 
-export function updateRoutes(o: ApiDeps, device: (c: Context) => Device | null) {
+export function homeRoutes(o: ApiDeps, device: (c: Context) => Device | null) {
   const { store } = o;
   const app = new Hono();
 
-  app.get("/updates", (c) => c.json({ taskId: store.updatesTask().id, quiet: o.settings.isQuiet(Date.now()) } satisfies UpdatesState));
+  app.get("/home", (c) => c.json({ taskId: store.homeTask().id, quiet: o.settings.isQuiet(Date.now()) } satisfies HomeState));
 
   app.get("/needs", (c) => {
     const titles = new Map<string, { title: string; kind: PendingSummary["taskKind"] }>();
@@ -48,7 +48,7 @@ export function updateRoutes(o: ApiDeps, device: (c: Context) => Device | null) 
   });
 
   // Posts up to `seq` are on this device's screen; their notifications close on the other devices.
-  app.post("/updates/seen", async (c) => {
+  app.post("/home/seen", async (c) => {
     const b = await body(c, Seen);
     if (b instanceof Response) return b;
     await o.push.seen(device(c)!.id, b.seq);
@@ -56,10 +56,10 @@ export function updateRoutes(o: ApiDeps, device: (c: Context) => Device | null) 
   });
 
   // The new task starts with the post as a notice and waits for the user's first message.
-  app.post("/updates/reply", async (c) => {
+  app.post("/home/reply", async (c) => {
     const b = await body(c, Reply);
     if (b instanceof Response) return b;
-    const u = store.updatesTask();
+    const u = store.homeTask();
     const e = store.events(u.id, b.seq - 1)[0];
     if (e?.seq !== b.seq || e.type !== "post") return c.json({ error: "That post is no longer on Home." }, 404);
     const projectId = (e.data.wakeId && store.wake(e.data.wakeId)?.projectId) || "p_home";

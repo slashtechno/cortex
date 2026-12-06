@@ -1,4 +1,5 @@
 // Settings, Storage: sizes, the volume warning, and backups (Back up now, Download, Delete).
+import { create as contentDisposition } from "content-disposition";
 import { Hono } from "hono";
 import { z } from "zod";
 import type { ApiDeps } from "./deps.ts";
@@ -31,7 +32,7 @@ export function storageRoutes(o: ApiDeps) {
     if (!path) return c.json({ error: "No such backup" }, 404);
     const f = Bun.file(path);
     return new Response(f, {
-      headers: { "content-type": "application/x-tar", "content-length": String(f.size), "content-disposition": `attachment; filename="${c.req.param("name")}"`, "cache-control": "no-store" },
+      headers: { "content-type": "application/x-tar", "content-length": String(f.size), "content-disposition": contentDisposition(c.req.param("name")), "cache-control": "no-store" },
     });
   });
 

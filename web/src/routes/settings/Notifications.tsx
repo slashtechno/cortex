@@ -23,7 +23,7 @@ function Quiet({ state }: { state: PushState }) {
     setSaved(false);
     try {
       qc.setQueryData(["push"], await api.setQuiet(next ? { start, end } : null, zone));
-      void qc.invalidateQueries({ queryKey: ["updates"] });
+      void qc.invalidateQueries({ queryKey: ["home"] });
       setSaved(true);
     } catch (e) {
       setError(errorText(e));

@@ -55,7 +55,7 @@ function useSeen(view: TaskView | null, taskId: string | undefined) {
     if (!view || !taskId) return;
     const mark = () => {
       if (document.visibilityState !== "visible") return;
-      void closeStale({ updatesTaskId: taskId, seenSeq: newest, pending }).catch(() => {});
+      void closeStale({ homeTaskId: taskId, seenSeq: newest, pending }).catch(() => {});
       if (newest > sent.current) {
         sent.current = newest;
         void api.seen(newest).catch(() => (sent.current = 0));
@@ -71,12 +71,12 @@ function useSeen(view: TaskView | null, taskId: string | undefined) {
 
 export function Home() {
   const { view, loadEarlier } = useLiveView();
-  const updates = useQuery({ queryKey: ["updates"], queryFn: api.updates });
-  useSeen(view, updates.data?.taskId);
+  const home = useQuery({ queryKey: ["home"], queryFn: api.home });
+  useSeen(view, home.data?.taskId);
   return (
     <div className="flex min-h-dvh flex-col">
       <PageHeader title="Home">
-        {updates.data?.quiet && (
+        {home.data?.quiet && (
           <span className="inline-flex items-center gap-1.5 font-mono text-1 text-ink-3" title="Quiet hours hold posts and notifications">
             <Moon size={14} strokeWidth={1.75} aria-hidden /> quiet hours
           </span>

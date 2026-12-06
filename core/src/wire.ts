@@ -88,9 +88,9 @@ export function wireCore(o: WireOptions) {
 
   let runner: Runner | undefined;
   const tasks = createTasks({ store, onQueued: (run) => runner?.start(run), noticeRunLimit: () => settings.get().jobRunsInARow });
-  // A restarted app gets the shell secrets it was started with, each still switched on; the restart is recorded as a use.
+  // A restarted app gets the secrets it was started with that still exist; the restart is recorded as a use.
   const shellEnv = (names: string[], use: { jobId: string; taskId: string | null }) => {
-    const on = names.filter((n) => store.secretByName(n)?.shell);
+    const on = names.filter((n) => store.secretByName(n));
     if (!on.length) return undefined;
     const s = secrets.forShell(on);
     if (use.taskId) secrets.recordUse(s.ids, { taskId: use.taskId, tool: "app restart", callId: use.jobId });
@@ -146,9 +146,9 @@ export function wireCore(o: WireOptions) {
     if (typeof found === "string") throw new Error(found);
     const verdict = await check(found.spec.gate(found.args), { tool: s.tool, mode: "strict", attended: false, rules: store.rules(), reviewer: () => null, signal });
     if (verdict.verdict !== "run") throw new Error(`The source would need approval (${verdict.reason}), so it cannot be watched.`);
-    const updates = store.updatesTask();
+    const feed = store.homeTask();
     const project = store.project(w.projectId)!;
-    const r = await found.spec.run(found.args, toolContext({ ...updates, projectId: project.id, projectSlug: project.slug }, `wake:${w.id}`, signal));
+    const r = await found.spec.run(found.args, toolContext({ ...feed, projectId: project.id, projectSlug: project.slug }, `wake:${w.id}`, signal));
     return { ok: r.ok, output: r.output, skipLines: s.tool === "web_fetch" ? 2 : 0 };
   }
 
@@ -164,7 +164,7 @@ export function wireCore(o: WireOptions) {
       return typeof r === "string" ? r : null;
     },
     notice: async (r) => {
-      const { provider, model } = models.forBackground(store.updatesTask());
+      const { provider, model } = models.forBackground(store.homeTask());
       return provider.object({ model, ...r });
     },
     modelFor,

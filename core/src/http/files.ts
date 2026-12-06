@@ -1,4 +1,5 @@
 // Files under projects/ and Trash. File bytes are served so a browser never runs them: no sniffing, sandboxed, and as a download when asked.
+import { create as contentDisposition } from "content-disposition";
 import { Hono, type Context } from "hono";
 import { z } from "zod";
 import { MAX_UPLOAD_BYTES } from "@cortex/shared";
@@ -61,7 +62,7 @@ export function fileRoutes(o: ApiDeps) {
         "x-content-type-options": "nosniff",
         "content-security-policy": "sandbox; default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'",
         "content-type": c.req.query("download") ? "application/octet-stream" : Bun.file(name).type.startsWith("image/") && !name.endsWith(".svg") ? Bun.file(name).type : "text/plain; charset=utf-8",
-        "content-disposition": `${c.req.query("download") ? "attachment" : "inline"}; filename*=UTF-8''${encodeURIComponent(name)}`,
+        "content-disposition": contentDisposition(name, { type: c.req.query("download") ? "attachment" : "inline" }),
         "cache-control": "private, no-store",
       });
       const len = res.headers.get("content-length");

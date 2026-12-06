@@ -19,7 +19,7 @@ export const TOUCHES: Record<string, string[]> = {
   action: ["needs", "staged"],
   wake: ["wakes"],
   note: ["memory"],
-  push: ["push", "updates"],
+  push: ["push", "home"],
   backup: ["storage", "about"],
   access: ["access", "about", "update-notice"],
 };

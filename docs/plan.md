@@ -91,7 +91,7 @@ Every table has a `NOT NULL ... ON DELETE CASCADE` key whose chain reaches `home
 | `home` | none | one row |
 | `devices` | `home` | session hash, push subscription, expiry |
 | `providers` | `home` | `kind` (`ollama`, `ollama-cloud`, `openai-compatible`), `url`, sealed `api_key`, adapter `options` |
-| `secrets`, `secret_uses` | `home`, `secrets` | sealed `value`; `shell` is the per-secret switch (off by default); each use by a command is a `secret_uses` row |
+| `secrets`, `secret_uses` | `home`, `secrets` | sealed `value`; each use by a command is a `secret_uses` row |
 | `rules` | `home` | `tool` (with `*`), command `pattern?`, `verdict` allow, ask or deny |
 | `connections`, `connection_tools` | `home`, `connections` | `url`, `auth` (none, token, OAuth), sealed `credentials`, `status`; per tool: schema, MCP annotations and the user's `policy` |
 | `projects` | `home` | `slug`, `name`, `is_home`, default `mode` |
@@ -146,7 +146,7 @@ As built (M5):
 - A wake's kind is derived, not stored: a source makes it a watch, a `once` schedule a follow-up, anything else a routine.
 - The tick sets `next_at` before it reads, so a wake that slept through many slots fires once and counts the next run from the late fire. Quiet hours hold every wake, so a held wake fires once when they end.
 - The noticing pass is surface or skip per new item (items past the stored cursor); all skipped means no run. Staging comes from the gate, not the noticing schema.
-- The feed is the log of one task of kind `updates` that only ever holds posts: no input, no run, no compaction. A scheduled run's last reply is its post.
+- The feed is the log of one task of kind `home` that only ever holds posts: no input, no run, no compaction. A scheduled run's last reply is its post.
 - "Needs you" lists every pending ask and staged call, each linked to its task.
 - Reply on a post opens a task seeded with the post as a notice; it waits for the user's first message.
 - The thread snapshot holds the latest 100 items; "Load earlier" fetches pages before the first one held.

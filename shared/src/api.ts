@@ -3,7 +3,7 @@ import type { Delta, JobState, RunTrigger, TaskEvent, WakeKind } from "./events.
 import type { TaskItem, TaskView } from "./view.ts";
 import type { FileEntry } from "./box.ts";
 
-export type TaskKind = "chat" | "updates" | "child" | "routine_run";
+export type TaskKind = "chat" | "home" | "child" | "routine_run";
 
 export type Mode = "strict" | "auto";
 
@@ -159,7 +159,7 @@ export type ModelChoices = { default: ModelRef | null; background: ModelRef | nu
 /** GET /api/setup: what the first-run path still needs. `ollama` is a local server that answered, to prefill. */
 export type SetupState = { providers: number; defaultModel: ModelRef | null; done: boolean; ollama: string | null };
 
-export type SecretSummary = { id: string; name: string; shell: boolean; createdAt: number; updatedAt: number; lastUsedAt: number | null; uses: number };
+export type SecretSummary = { id: string; name: string; createdAt: number; updatedAt: number; lastUsedAt: number | null; uses: number };
 
 export type SecretUse = { taskId: string | null; taskTitle: string | null; tool: string; callId: string; at: number };
 
@@ -253,7 +253,7 @@ export type FailedRun = { runId: string; taskId: string; taskTitle: string; erro
 export type NeedsYou = { actions: PendingSummary[]; failed: FailedRun[] };
 
 /** The task that holds Home's feed, and whether quiet hours hold posts and pushes now. */
-export type UpdatesState = { taskId: string; quiet: boolean };
+export type HomeState = { taskId: string; quiet: boolean };
 
 /** `cron` uses the saved time zone; `every` repeats after its minutes; `once` runs at a time. */
 export type WakeSchedule = { kind: "cron"; expr: string } | { kind: "every"; minutes: number } | { kind: "once"; at: number };

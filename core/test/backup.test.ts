@@ -38,7 +38,7 @@ test("a backup holds cortex.db, the vault key file, skills and the workspace, an
     workspace: { files: expect.any(Number) },
   });
   const dl = await call("GET", `/backups/${b.name}`);
-  expect(dl.headers.get("content-disposition")).toBe(`attachment; filename="${b.name}"`);
+  expect(dl.headers.get("content-disposition")).toBe(`attachment; filename=${b.name}`);
   expect((await dl.arrayBuffer()).byteLength).toBe(b.bytes);
   expect((await call("GET", `/backups/${encodeURIComponent("../cortex.db")}`)).status).toBe(404);
   expect((await call("DELETE", `/backups/${b.name}`)).status).toBe(204);

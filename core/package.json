@@ -12,13 +12,17 @@
     "@sindresorhus/slugify": "3.0.1",
     "agent-browser": "0.45.0",
     "ai": "7.0.136",
+    "bowser": "2.15.1",
+    "content-disposition": "3.1.0",
     "cron-parser": "5.10.1",
+    "css-tree": "3.2.1",
     "dbmate": "2.35.0",
     "eventsource-parser": "4.1.1",
     "hast-util-from-html": "2.1.0",
     "hast-util-to-text": "4.0.5",
     "hono": "4.13.12",
     "imapflow": "2.12.2",
+    "ipaddr.js": "2.5.0",
     "node-ical": "0.27.7",
     "nodemailer": "10.6.1",
     "ollama": "0.6.4",
@@ -32,6 +36,7 @@
     "dev": "bun --watch src/main.ts"
   },
   "devDependencies": {
+    "@types/css-tree": "2.3.11",
     "@types/write-file-atomic": "4.0.3"
   }
 }

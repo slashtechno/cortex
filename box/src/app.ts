@@ -31,6 +31,19 @@ const Fs = z.discriminatedUnion("op", [
   z.object({ op: z.literal("list"), cwd: z.string(), path: z.string() }),
   z.object({ op: z.literal("stat"), cwd: z.string(), path: z.string() }),
   z.object({ op: z.literal("read"), cwd: z.string(), path: z.string(), maxBytes: z.number().int().positive().optional() }),
+  z.object({
+    op: z.literal("lines"),
+    cwd: z.string(),
+    path: z.string(),
+    offset: z.number().int().positive(),
+    limit: z.number().int().positive(),
+    maxBytes: z
+      .number()
+      .int()
+      .positive()
+      .max(4 * 1024 * 1024),
+    wrapBytes: z.number().int().positive(),
+  }),
   z.object({ op: z.literal("write"), cwd: z.string(), path: z.string(), content: z.string() }),
   z.object({ op: z.literal("move"), cwd: z.string(), from: z.string(), to: z.string() }),
   z.object({ op: z.literal("copy"), cwd: z.string(), from: z.string(), to: z.string() }),

@@ -13,7 +13,7 @@ import { pendingAction, rig, settled, signIn, view, waiting } from "./helpers.ts
 const HOUR = 3_600_000;
 type Rig = ReturnType<typeof rig>;
 const runsOf = (r: Rig, wakeId: string) => r.store.tasks().filter((t) => t.kind === "routine_run" && r.store.task(t.id)!.wakeId === wakeId);
-const posts = (r: Rig) => view(r.store, r.store.updatesTask().id).items.filter((i) => i.kind === "post");
+const posts = (r: Rig) => view(r.store, r.store.homeTask().id).items.filter((i) => i.kind === "post");
 
 function inbox(mail: { id: string; from: string; subject: string }[]) {
   const sent: unknown[] = [];
@@ -108,7 +108,7 @@ test("a watch with nothing to do posts its matches to Home, and no model run sta
   expect(posts(r)).toEqual([expect.objectContaining({ label: "watch", title: "Inbox", wakeId: w.id, text: "1 new.", items: ["The landlord wrote about rent."], notify: true })]);
   expect(r.model.requests).toHaveLength(0);
   expect(r.store.tasks().filter((t) => t.kind === "routine_run")).toHaveLength(0);
-  expect(r.store.events(r.store.updatesTask().id).some((e) => e.type === "run.started" || e.type === "notice")).toBe(false);
+  expect(r.store.events(r.store.homeTask().id).some((e) => e.type === "run.started" || e.type === "notice")).toBe(false);
   r.close();
 });
 
@@ -190,7 +190,7 @@ test("a routine runs in a task of its own and posts its reply on Home; a later r
 test("Home's feed takes posts only: a message to its task is refused and starts no run", async () => {
   const r = rig([{ text: "never" }]);
   const call = await signIn(r);
-  const u = r.store.updatesTask().id;
+  const u = r.store.homeTask().id;
   expect((await call("POST", `/tasks/${u}/messages`, { text: "hello", requestId: "m1" })).status).toBe(409);
   expect((await call("POST", `/tasks/${u}/compact`)).status).toBe(404);
   expect(r.store.events(u)).toHaveLength(0);

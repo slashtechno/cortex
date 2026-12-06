@@ -1,4 +1,4 @@
-// Shell secrets: a command receives one only by naming it, only while its switch is on, and each use is recorded.
+// Shell secrets: a command receives one only by naming it, and each use is recorded.
 import type { SecretSummary, SecretUse } from "@cortex/shared";
 import type { Store } from "../store/index.ts";
 import type { Vault } from "./index.ts";
@@ -29,18 +29,16 @@ export function createSecrets(o: { store: Store; vault: Vault }) {
       return store.putSecret(name, vault.seal(value));
     },
 
-    setShell: (id: string, on: boolean) => store.setSecretShell(id, on),
     remove: (id: string) => store.deleteSecret(id),
     uses: (id: string): SecretUse[] => store.secretUses(id),
 
-    /** Values for exactly these names, or a refusal naming the first that is missing or switched off. */
+    /** Values for exactly these names, or a refusal naming the first that is missing. */
     forShell(names: string[]): { env: Record<string, string>; ids: string[] } {
       const env: Record<string, string> = {};
       const ids: string[] = [];
       for (const name of new Set(names)) {
         const s = store.secretByName(name);
         if (!s) throw new SecretRefused(`There is no secret named ${name}. Secrets are added in Settings.`);
-        if (!s.shell) throw new SecretRefused(`Secret ${name} is switched off for commands. The user can switch it on in Settings, Secrets.`);
         env[name] = vault.open(s.value);
         ids.push(s.id);
       }

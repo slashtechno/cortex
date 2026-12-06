@@ -71,7 +71,7 @@ function postResult(deps: LoopDeps, task: Task, run: Run) {
   const last = events.slice(start + 1).findLast((e) => e.type === "message.assistant" && e.data.text.trim());
   const text = last?.type === "message.assistant" ? last.data.text.trim() : "Finished without a reply.";
   const w = task.wakeId ? deps.store.wake(task.wakeId) : null;
-  deps.store.append(deps.store.updatesTask().id, "post", {
+  deps.store.append(deps.store.homeTask().id, "post", {
     text: text.length > POST_CHARS ? `${text.slice(0, POST_CHARS)}…` : text,
     label: w ? wakeKind(w) : "routine",
     title: w?.title ?? task.title,

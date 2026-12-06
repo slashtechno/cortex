@@ -33,7 +33,7 @@ export function taskRoutes(o: ApiDeps) {
   const known = (c: Context) => !!store.task(c.req.param("id")!);
   const missing = (c: Context) => c.json({ error: "No such task" }, 404);
   /** The task whose log is Home's feed: it takes posts, never input or runs. */
-  const feed = (c: Context) => store.task(c.req.param("id")!)?.kind === "updates";
+  const feed = (c: Context) => store.task(c.req.param("id")!)?.kind === "home";
 
   app.get("/tasks", (c) => c.json(store.tasks()));
 

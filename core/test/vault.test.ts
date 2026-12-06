@@ -1,9 +1,9 @@
-// The vault seals values at rest; app-only keys never reach the box; a command gets a shell secret only by naming it while it is switched on.
+// The vault seals values at rest; app-only keys never reach the box; a command gets a shell secret only by naming it.
 import { expect, test } from "bun:test";
 import { join } from "node:path";
 import { createStore } from "../src/store/index.ts";
 import { openVault, WrongVaultPassword } from "../src/vault/index.ts";
-import { asked, cleanup, rig, settled, tempDir } from "./helpers.ts";
+import { cleanup, rig, settled, tempDir } from "./helpers.ts";
 
 test("a value round-trips through the vault, the database holds only sealed text, and another password is refused", () => {
   const dir = tempDir();
@@ -38,8 +38,6 @@ test("provider keys and connection tokens never reach the box, and a shell secre
   await r.connections.add({ name: "notes", url: "https://notes.example", auth: "token", token: "connection-token-456" });
   r.secrets.set("GH_TOKEN", "ghp-shell-789");
   r.secrets.set("OTHER", "other-000");
-  r.secrets.setShell(r.store.secretByName("GH_TOKEN")!.id, true);
-  r.secrets.setShell(r.store.secretByName("OTHER")!.id, true);
   const t = r.store.createTask({ model: "fake", mode: "auto" });
   r.store.createRule({ tool: "bash", pattern: null, verdict: "allow" });
   r.send(t.id, "go");
@@ -55,31 +53,18 @@ test("provider keys and connection tokens never reach the box, and a shell secre
   r.close();
 });
 
-test("a secret that is switched off or missing is refused without running, and each use is recorded", async () => {
-  let open!: () => void;
-  const switched = new Promise<void>((res) => (open = res));
-  const r = rig([
-    { text: "", calls: [bash("deploy", ["DEPLOY_KEY"])] },
-    { text: "", calls: [bash("deploy", ["NOPE"])] },
-    { text: "", calls: [bash("deploy", ["DEPLOY_KEY"])], gate: switched },
-    { text: "ok" },
-  ]);
+test("a missing secret is refused without running, a stored one reaches the command that names it, and each use is recorded", async () => {
+  const r = rig([{ text: "", calls: [bash("deploy", ["NOPE"])] }, { text: "", calls: [bash("deploy", ["DEPLOY_KEY"])] }, { text: "ok" }]);
   r.secrets.set("DEPLOY_KEY", "dk-1");
   const id = r.store.secretByName("DEPLOY_KEY")!.id;
-  expect(r.secrets.list()[0]).toMatchObject({ name: "DEPLOY_KEY", shell: false, uses: 0, lastUsedAt: null });
+  expect(r.secrets.list()[0]).toMatchObject({ name: "DEPLOY_KEY", uses: 0, lastUsedAt: null });
   const t = r.store.createTask({ model: "fake", mode: "auto" });
   r.store.createRule({ tool: "bash", pattern: "deploy", verdict: "allow" });
   r.send(t.id, "go");
-  // The third step waits on the gate; it reads the switch only when its call runs.
-  await asked(r.model, 3);
-  expect(r.box.execs).toHaveLength(0);
-  r.secrets.setShell(id, true);
-  open();
   const v = await settled(r.store, t.id);
   const outputs = v.items.flatMap((i) => (i.kind === "tool" ? [i.output ?? ""] : []));
   expect(outputs[0]).toContain("NOT RUN");
-  expect(outputs[0]).toContain("switched off");
-  expect(outputs[1]).toContain("no secret named NOPE");
+  expect(outputs[0]).toContain("no secret named NOPE");
   expect(r.box.execs.map((e) => e.env)).toEqual([{ DEPLOY_KEY: "dk-1" }]);
   expect(r.secrets.list()[0]).toMatchObject({ uses: 1, lastUsedAt: expect.any(Number) });
   expect(r.secrets.uses(id)).toEqual([expect.objectContaining({ taskId: t.id, tool: "bash" })]);

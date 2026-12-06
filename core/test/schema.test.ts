@@ -1,8 +1,10 @@
 // Every table hangs off the home row through NOT NULL cascading keys, so deleting an owner can never leave an orphan.
 import { expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { Database } from "bun:sqlite";
+import { cpSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { resolveBinary } from "dbmate";
 import { createStore } from "../src/store/index.ts";
 
 const EXEMPT = new Set(["home", "schema_migrations"]);
@@ -38,5 +40,54 @@ test("every table reaches home through NOT NULL ON DELETE CASCADE keys", () => {
   } finally {
     close();
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+/** A database migrated up to, not including, the migration with this timestamp, seeded, then opened by the store. */
+function migratedFrom(version: string, seed: (old: Database) => void) {
+  const dir = mkdtempSync(join(tmpdir(), "cortex-test-"));
+  const path = join(dir, "cortex.db");
+  const all = join(import.meta.dir, "../src/store/migrations");
+  for (const f of readdirSync(all).filter((f) => f < version)) cpSync(join(all, f), join(dir, "before", f));
+  const up = Bun.spawnSync([resolveBinary(), "--migrations-dir", join(dir, "before"), "--no-dump-schema", "up"], { env: { ...process.env, DATABASE_URL: `sqlite:${path}` } });
+  expect(up.success).toBe(true);
+  const old = new Database(path);
+  old.run("INSERT OR IGNORE INTO home (id, created_at) VALUES ('home', 1)");
+  old.run("INSERT OR IGNORE INTO projects (id, home_id, slug, name, is_home, created_at) VALUES ('p_home', 'home', 'home', 'Home', 1, 1)");
+  seed(old);
+  old.close();
+  const store = createStore(path);
+  return { store, done: () => (store.close(), rmSync(dir, { recursive: true, force: true })) };
+}
+
+test("dropping the secrets switch keeps a secret that was on and deletes one that was off, with its uses", () => {
+  const { store, done } = migratedFrom("20261216100000", (old) => {
+    old.run("INSERT INTO secrets (id, home_id, name, value, shell, created_at, updated_at) VALUES ('s_on', 'home', 'ON_KEY', 'sealed', 1, 1, 1), ('s_off', 'home', 'OFF_KEY', 'sealed', 0, 1, 1)");
+    old.run("INSERT INTO secret_uses (secret_id, tool, call_id, at) VALUES ('s_on', 'bash', 'c1', 1), ('s_off', 'bash', 'c2', 1)");
+  });
+  try {
+    expect(store.secretList().map((s) => s.name)).toEqual(["ON_KEY"]);
+    expect(store.secretByName("OFF_KEY")).toBeNull();
+    expect(store.db.query("SELECT secret_id FROM secret_uses").all()).toEqual([{ secret_id: "s_on" }]);
+  } finally {
+    done();
+  }
+});
+
+test("the feed task stored as kind updates becomes kind home, and the store adds no second one", () => {
+  const { store, done } = migratedFrom("20261216110000", (old) => {
+    old.run(
+      "INSERT INTO tasks (id, project_id, kind, title, model, created_at, updated_at) VALUES ('t_feed', 'p_home', 'updates', 'Updates', '', 1, 1), ('t_chat', 'p_home', 'chat', 'Hello', 'm', 1, 1)",
+    );
+  });
+  try {
+    expect(store.homeTask().id).toBe("t_feed");
+    expect(store.db.query("SELECT id, kind, title FROM tasks ORDER BY id").all()).toEqual([
+      { id: "t_chat", kind: "chat", title: "Hello" },
+      { id: "t_feed", kind: "home", title: "Home" },
+    ]);
+    expect(() => store.db.run("UPDATE tasks SET kind = 'updates' WHERE id = 't_chat'")).toThrow();
+  } finally {
+    done();
   }
 });

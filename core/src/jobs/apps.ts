@@ -1,0 +1,89 @@
+// Apps: jobs kept running under a name and a port until they expire, and started, extended or deleted by the user.
+import { DAY_MS } from "@cortex/shared";
+import type { Job, Store } from "../store/index.ts";
+import type { Box } from "../ports/box.ts";
+import type { ShellEnv, Tracker } from "./track.ts";
+
+/** A hostname label: lowercase letters, digits and inner hyphens. */
+const APP_NAME = /^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/;
+/** The box daemon's own port is never an app's. */
+const BOX_PORT = 8793;
+
+export class AppRefused extends Error {}
+
+export function createApps(o: {
+  store: Store;
+  box: Box;
+  tracker: Tracker;
+  appDays: () => number;
+  stop: (id: string, by: "user" | "expired") => Promise<Job | null>;
+  shellEnv?: ShellEnv;
+  now: () => number;
+}) {
+  const { store, box, tracker, now } = o;
+
+  /** Why a name and port cannot be an app's, or null when they can. */
+  function checkApp(app: { name: string; port: number }, id?: string): string | null {
+    const name = app.name.trim().toLowerCase();
+    if (!APP_NAME.test(name)) return "An app name is 1 to 40 lowercase letters, digits or hyphens, starting and ending with a letter or digit.";
+    if (!Number.isInteger(app.port) || app.port < 1 || app.port > 65_535 || app.port === BOX_PORT) return `Port ${app.port} cannot be an app's port.`;
+    const other = store.appByName(name);
+    if (other && other.id !== id) return `Another app is already named ${name}. Delete it in Activity or choose another name.`;
+    const clash = store.apps().find((a) => a.port === app.port && a.state === "running" && a.id !== id);
+    if (clash) return `App ${clash.name} already uses port ${app.port}.`;
+    return null;
+  }
+
+  return {
+    checkApp,
+
+    /** Marks a running job as an app: kept running across exits and box restarts until it expires. */
+    keep(id: string, app: { name: string; port: number }): Job {
+      const refused = checkApp(app, id);
+      if (refused) throw new AppRefused(refused);
+      const name = app.name.trim().toLowerCase();
+      const j = store.job(id);
+      if (j?.state !== "running") throw new AppRefused("Only a running job can become an app.");
+      if (!store.markApp(id, { name, port: app.port, expiresAt: now() + o.appDays() * DAY_MS })) throw new AppRefused("Only a running job can become an app.");
+      return store.job(id)!;
+    },
+
+    /** Starts a stopped app again, with a fresh expiry. */
+    async startApp(id: string): Promise<Job | null> {
+      const j = store.job(id);
+      if (!j?.keep) return null;
+      if (j.state === "running") return j;
+      const env = j.secrets.length ? o.shellEnv?.(j.secrets, { jobId: j.id, taskId: j.taskId }) : undefined;
+      await box.restartJob(id, env);
+      store.reopenApp(id, { startedAt: now(), expiresAt: now() + o.appDays() * DAY_MS });
+      tracker.forget(id);
+      return store.job(id);
+    },
+
+    /** Moves a running app's expiry to the app lifetime from now. */
+    extendApp(id: string): Job | null {
+      const j = store.job(id);
+      if (!j?.keep) return null;
+      store.setAppExpiry(id, now() + o.appDays() * DAY_MS);
+      return store.job(id);
+    },
+
+    /** Stops the app, then removes its row and its log. */
+    async deleteApp(id: string): Promise<boolean> {
+      const j = store.job(id);
+      if (!j?.keep) return false;
+      if (j.state === "running") await o.stop(id, "user");
+      store.deleteJob(id);
+      tracker.forget(id);
+      await box.forgetJobs([id]).catch(() => []);
+      return true;
+    },
+
+    /** Stops running apps whose time is up. For the slow tick. */
+    async expire(): Promise<number> {
+      const due = store.expiredApps();
+      for (const j of due) await o.stop(j.id, "expired");
+      return due.length;
+    },
+  };
+}

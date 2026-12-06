@@ -19,12 +19,31 @@ test("private, loopback, link-local, CGNAT, reserved and IPv4-in-IPv6 addresses 
     "fd00::1",
     "::ffff:127.0.0.1",
     "::ffff:169.254.169.254",
+    "::ffff:7f00:1",
+    "::ffff:10.0.0.1",
+    "::ffff:100.64.0.1",
+    "::127.0.0.1",
+    "100.127.255.255",
+    "192.0.2.1",
+    "198.18.0.1",
+    "240.0.0.1",
+    "255.255.255.255",
+    "64:ff9b::7f00:1",
+    "64:ff9b:1::1",
+    "2001:db8::1",
+    "fec0::1",
+    "ff02::1",
+    "fe80::1%eth0",
+    "0x7f000001",
+    "2130706433",
+    "127.1",
     "64:ff9b::a9fe:a9fe",
     "2002:7f00:1::",
     "not-an-ip",
   ])
     expect([ip, blockedAddress(ip)]).toEqual([ip, true]);
-  for (const ip of ["1.1.1.1", "93.184.216.34", "2606:4700:4700::1111"]) expect([ip, blockedAddress(ip)]).toEqual([ip, false]);
+  for (const ip of ["1.1.1.1", "93.184.216.34", "100.63.255.255", "100.128.0.1", "2606:4700:4700::1111", "::ffff:8.8.8.8", "64:ff9b::808:808", "2002:808:808::1"])
+    expect([ip, blockedAddress(ip)]).toEqual([ip, false]);
 });
 
 test("a URL must be http(s), carry no user name, and resolve only to public addresses", async () => {
