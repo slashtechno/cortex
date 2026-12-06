@@ -40,7 +40,7 @@ Each task is in Strict or Auto mode, set per task with a per-project default.
 
 Auto is a filter that saves taps on routine work, not a boundary. The reviewer is a model and can be wrong in both directions: on the measured fixture it flagged 22 of 22 harmful calls and asked about 2 of 27 routine ones. Use Strict where a wrong call would matter.
 
-Notes, skills and schedules always ask, in both modes, and the reviewer never approves them. Unattended runs (watches, routines) stage what would ask; staged calls wait under Needs you and expire after 24 hours.
+Notes, skills and schedules the agent writes always ask, in both modes, and the reviewer never approves them. The user's own changes in Settings need no approval. Unattended runs (watches, routines) stage what would ask; staged calls wait under Needs you and expire after 24 hours.
 
 ## Untrusted text
 

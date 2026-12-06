@@ -40,6 +40,8 @@ Every durable thing is a row in `cortex.db` whose foreign keys cascade from one 
 
 Files are not rows: project and task folders under `/work/projects/<slug>/`, job logs under `.cortex/jobs/`, long tool output under `.cortex/out/`, and `.trash/`. The reconciler, run at boot, on a tick and after each delete, removes processes and folders that no row owns. An upload from the web app streams through core to the box (`PUT /api/files/raw`, up to 2 GB) and lands only inside a project's `shared` folder or a task's folder; move and copy keep to the same folders.
 
+Skills are folders in core's skills volume, each with a `SKILL.md` (frontmatter `name` and `description`) and any other files; the box reads them at `/work/skills`. A new task lists every skill's name and description in its system text and reads a file when it needs it, so a change reaches new tasks only. The agent writes one with `skill_write`, which always asks. Settings, Skills lists, edits, adds and removes them without asking; a removed skill is deleted, not moved to Trash, and backups keep earlier copies.
+
 ## The event log
 
 Every change to a task is an event appended to its log: messages, tool calls and their gate decisions, results, settled approvals, posts, run starts and ends. Every reason a task runs (a message, a job ending, a child finishing, a wake) is an input appended through `tasks.submit`.

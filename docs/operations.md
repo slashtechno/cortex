@@ -8,7 +8,7 @@ Commands run in the folder with `compose.yml`.
 |---|---|
 | `data` | `cortex.db` (every row and the event log), `vault-password` when `CORTEX_VAULT_PASSWORD` is unset, `initial-password` until the first sign-in, `backups/` |
 | `work` | The workspace: project and task folders, job logs, Trash |
-| `skills` | Skill files; core writes them, the box reads them at `/work/skills` |
+| `skills` | Skill folders; core writes them (the agent's `skill_write`, Settings, Skills), the box reads them at `/work/skills` |
 | `boxkey` | The token core and the box share |
 | `tsstate`, `tssocket`, `tsserve` | The Tailscale sidecar's state, socket and serve config |
 
