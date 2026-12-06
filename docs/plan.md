@@ -126,7 +126,7 @@ Files, not rows: project and task folders under `/work/projects/<slug>/` (a chil
 - **Files** screen: one tree per project and task, with sizes, preview and Trash. Each task's folder lists files changed by `write` and `edit`, plus a before-and-after size and mtime scan of the task folder around each `bash` call, so shell-made files appear too.
 - **Activity** screen: live runs, jobs, apps and listening ports. Ports are declared for routing (`bash{port}` or "Open port"); `Box.listeners()` reports every listener, so an undeclared one still appears under its owning job with Stop.
 - **Run page:** every step, gate decision (who decided: mode, rule, parser, connection or reviewer, with reason), usage and cache hits. A step with reasoning and no reply shows a "Reasoning" line, and, when it ended the run, "No reply text" with Retry; such a step is nudged once per run with a system notice.
-- **Storage:** sizes per project, box volume use against a warning threshold, Trash retention, last backup.
+- **Storage:** workspace size, sizes per project, use of the disk it is on against a warning threshold, Trash retention, last backup.
 - **No orphans:** the schema test, cascade deletes, and the reconciler at boot, on a tick and after each delete.
 
 ## 8. Proactivity

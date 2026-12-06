@@ -29,7 +29,14 @@ test("a backup holds cortex.db, the vault key file, skills and the workspace, an
   expect(b.name).toMatch(/^cortex-\d{8}-\d{9}-manual\.tar$/);
   expect(list(join(r.dir, "backups", b.name))).toEqual(["cortex.db", "manifest.json", "skills.tar", "vault-password", "workspace.tar.gz"]);
   const storage = await (await call("GET", "/storage")).json();
-  expect(storage).toMatchObject({ lastBackupAt: b.createdAt, backupError: null, vaultKeyInData: true, backups: [{ name: b.name }], volume: { total: 100_000_000_000 } });
+  expect(storage).toMatchObject({
+    lastBackupAt: b.createdAt,
+    backupError: null,
+    vaultKeyInData: true,
+    backups: [{ name: b.name }],
+    volume: { total: 100_000_000_000 },
+    workspace: { files: expect.any(Number) },
+  });
   const dl = await call("GET", `/backups/${b.name}`);
   expect(dl.headers.get("content-disposition")).toBe(`attachment; filename="${b.name}"`);
   expect((await dl.arrayBuffer()).byteLength).toBe(b.bytes);

@@ -1,4 +1,4 @@
-// Settings, Storage: the box volume, sizes per project, Trash, and backups (Back up now, Download, Delete).
+// Settings, Storage: the workspace and the disk it is on, sizes per project, Trash, and backups (Back up now, Download, Delete).
 import { useState } from "react";
 import { Link } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -6,6 +6,7 @@ import { Download, HardDrive, Trash2, TriangleAlert } from "lucide-react";
 import type { BackupKind } from "@cortex/shared";
 import { api } from "../../lib/api.ts";
 import { ago, bytes } from "../../lib/format.ts";
+import { projectLabel } from "../../lib/ownership.ts";
 import { Button, Row, errorText } from "../../components/Form.tsx";
 import { Confirm } from "../../components/Confirm.tsx";
 import { SectionTitle } from "../../components/Page.tsx";
@@ -98,7 +99,13 @@ export function Storage() {
   const biggest = Math.max(1, ...s.projects.map((p) => p.bytes));
   return (
     <>
-      <SectionTitle>box volume</SectionTitle>
+      <SectionTitle>workspace</SectionTitle>
+      <p className="text-5 font-semibold tracking-tight tabular-nums">{bytes(s.workspace.bytes)}</p>
+      <p className="text-2 text-ink-3">
+        {s.workspace.files} {s.workspace.files === 1 ? "file" : "files"} in projects, apps and Trash
+      </p>
+
+      <SectionTitle>disk</SectionTitle>
       {s.volume ? (
         <div className="max-w-xl">
           <div className="flex items-baseline justify-between gap-3 font-mono text-1 text-ink-3 tabular-nums">
@@ -107,26 +114,27 @@ export function Storage() {
             </span>
             <span>{bytes(s.volume.free)} free</span>
           </div>
+          <p className="mt-1 text-2 text-ink-3">The disk the workspace is on, shared with everything else there.</p>
           {/* biome-ignore lint/a11y/useSemanticElements: <meter> cannot take the bar styling */}
-          <div role="meter" aria-label="Box volume used" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct ?? 0} className="mt-1.5 h-2 overflow-hidden rounded-full bg-paper-sunk">
+          <div role="meter" aria-label="Disk used" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct ?? 0} className="mt-1.5 h-2 overflow-hidden rounded-full bg-paper-sunk">
             <div className={over ? "h-full bg-signal" : "h-full bg-ink-2"} style={{ width: `${pct ?? 0}%` }} />
           </div>
           {over && (
             <p className="mt-2 flex items-center gap-1.5 text-2 text-signal-ink">
-              <TriangleAlert size={14} strokeWidth={1.75} aria-hidden /> {pct}% used. Empty Trash or delete projects or apps.
+              <TriangleAlert size={14} strokeWidth={1.75} aria-hidden /> The disk is {pct}% full. Cortex is using {bytes(s.workspace.bytes)} of it.
             </p>
           )}
           <WarnAt value={s.warnPct} />
         </div>
       ) : (
-        <p className="text-2 text-fail">{s.volumeError ?? "The box did not report its volume."}</p>
+        <p className="text-2 text-fail">{s.volumeError ?? "The box did not report its disk."}</p>
       )}
 
       <SectionTitle>projects</SectionTitle>
       <ul>
         {s.projects.map((p) => (
           <li key={p.projectId} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 border-b border-rule py-2">
-            <span className="truncate text-3 text-ink">{p.name}</span>
+            <span className="truncate text-3 text-ink">{projectLabel(p)}</span>
             <span className="font-mono text-1 text-ink-3 tabular-nums">
               {bytes(p.bytes)} · {p.files} {p.files === 1 ? "file" : "files"}
             </span>

@@ -80,4 +80,4 @@ Funnel needs two-factor, so this also switches Tailscale from Funnel to Serve. T
 
 ## Storage
 
-Settings, Storage shows each project's size, the box volume's use against a warning threshold, Trash and backups. Deleted folders stay in Trash for the days set in Settings, Limits.
+Settings, Storage shows the workspace's size, each project's size, the use of the disk the workspace is on against a warning threshold, Trash and backups. Deleted folders stay in Trash for the days set in Settings, Limits.

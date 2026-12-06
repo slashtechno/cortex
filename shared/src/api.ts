@@ -339,11 +339,14 @@ export type BackupKind = "nightly" | "manual" | "pre-restore";
 
 export type BackupSummary = { name: string; kind: BackupKind; bytes: number; createdAt: number };
 
-export type ProjectUsage = { projectId: string; name: string; bytes: number; files: number };
+export type ProjectUsage = { projectId: string; name: string; isHome: boolean; bytes: number; files: number };
 
 export type StorageState = {
   projects: ProjectUsage[];
   trash: { bytes: number; items: number; days: number };
+  /** Everything in the workspace: projects, apps and Trash. */
+  workspace: { bytes: number; files: number };
+  /** The disk the workspace is on, which other things may share. */
   volume: { total: number; used: number; free: number } | null;
   volumeError?: string;
   warnPct: number;
