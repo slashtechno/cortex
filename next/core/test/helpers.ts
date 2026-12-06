@@ -17,6 +17,8 @@ import type { ObjectRequest } from "../src/ports/model.ts";
 import type { Notifier } from "../src/ports/notifier.ts";
 import type { Connections } from "../src/ports/connections.ts";
 import type { Web } from "../src/ports/web.ts";
+import type { Browser } from "../src/ports/browser.ts";
+import { fakeBrowser, type FakeBrowser } from "../src/adapters/fake/browser.ts";
 
 const noConnections: Connections = {
   listTools: async () => [],
@@ -37,6 +39,7 @@ type RigOptions<B> = {
   reviewer?: ReturnType<typeof fakeReviewer>;
   connections?: Connections;
   web?: Web;
+  browser?: Browser;
   now?: () => number;
   /** No provider or model choices, as on a first run. */
   bare?: boolean;
@@ -65,6 +68,7 @@ export function rig<B extends Box = FakeBox>(replies: FakeReply[] | Parameters<t
   const reviewer = o.reviewer ?? fakeReviewer();
   const tailnet = o.tailnet ?? fakeTailnet();
   const web = o.web ?? fakeWeb();
+  const browser = (o.browser ?? fakeBrowser()) as FakeBrowser;
   const core = wireCore({
     store,
     box,
@@ -72,6 +76,7 @@ export function rig<B extends Box = FakeBox>(replies: FakeReply[] | Parameters<t
     makeReviewer: () => reviewer,
     connections: o.connections ?? noConnections,
     web,
+    browser,
     notifier,
     skills,
     guard: o.guard ?? (async (u) => new URL(u)),
@@ -98,7 +103,7 @@ export function rig<B extends Box = FakeBox>(replies: FakeReply[] | Parameters<t
   }
   const api = createApi({ hosts: new Set(o.hosts ?? ["localhost"]), store, ...core, box, deltas: new Map(), onDelta: new Set(), passwordFile: join(dir, "initial-password"), sleep: o.sleep ?? (async () => {}) });
   const send = (taskId: string, text: string) => core.tasks.submit(taskId, { text, requestId: crypto.randomUUID() });
-  return { dir, store, model, box, web, reviewer, notifier, tailnet, skillFiles: skills, ...core, api, send, close: () => (store.close(), o.dir ? undefined : cleanup(dir)) };
+  return { dir, store, model, box, web, browser, reviewer, notifier, tailnet, skillFiles: skills, ...core, api, send, close: () => (store.close(), o.dir ? undefined : cleanup(dir)) };
 }
 
 export const view = (store: Store, taskId: string) => replay(store.events(taskId));

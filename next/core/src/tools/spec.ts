@@ -6,6 +6,7 @@ import type { Task } from "../store/index.ts";
 import type { Jobs } from "../jobs/index.ts";
 import type { Secrets } from "../vault/index.ts";
 import type { Web } from "../ports/web.ts";
+import type { Browser } from "../ports/browser.ts";
 import type { GateInput } from "../gate/index.ts";
 import type { Notes } from "../notes/index.ts";
 import type { Wakes } from "../wakes/index.ts";
@@ -35,6 +36,7 @@ export type ToolContext = {
   spawnChild: (o: { title: string; prompt: string }) => Task;
   secrets: Pick<Secrets, "forShell" | "recordUse">;
   web: Web;
+  browser: Browser;
   services: ToolServices;
 };
 

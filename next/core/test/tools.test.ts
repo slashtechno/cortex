@@ -23,6 +23,7 @@ function setup(box: FakeBox = fakeBox()) {
     spawnChild: (o) => r.tasks.spawnChild(task, o),
     secrets: r.secrets,
     web: r.web,
+    browser: r.browser,
     services: r.services,
   };
   const run = (name: string, args: object) => tools.get(name)!.run(tools.get(name)!.schema.parse(args), ctx);

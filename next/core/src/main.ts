@@ -12,6 +12,7 @@ import { boxHttp } from "./adapters/boxHttp/index.ts";
 import { decisionReviewer } from "./adapters/decision/index.ts";
 import { mcp } from "./adapters/mcp/index.ts";
 import { web } from "./adapters/web/index.ts";
+import { agentBrowser } from "./adapters/browser/index.ts";
 import { webPush } from "./adapters/webPush/index.ts";
 import { skillsDir } from "./adapters/skillsDir/index.ts";
 import { tailscale } from "./adapters/tailscale/index.ts";
@@ -88,6 +89,8 @@ const core = wireCore({
   makeReviewer: (p, model) => decisionReviewer({ url: p.url, model, ...(p.apiKey ? { apiKey: p.apiKey } : {}) }),
   connections,
   web: webPort,
+  // The image sets AGENT_BROWSER_EXECUTABLE_PATH to Debian's chromium; elsewhere agent-browser finds an installed Chrome.
+  browser: agentBrowser(),
   notifier: webPush(),
   // Only core writes skills; the box mounts the same folder read-only at /work/skills. Under `bun run dev` it sits in the box's root.
   skills: skillsDir(skillsPath),

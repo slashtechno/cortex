@@ -11,6 +11,8 @@ export type GateInput =
   | { kind: "write"; summary: string }
   /** Memory, skills and wakes: asks in both modes; allow rules and the reviewer never let it run. */
   | { kind: "always"; summary: string }
+  /** A browser step that may change something on a site: a click, typed text or a key press. Opening and reading pages need no decision. */
+  | { kind: "browser"; action: string; summary: string; args: Record<string, unknown> }
   /** A connection tool with its annotations and the user's per-tool policy, read when the call is gated. */
   | { kind: "connection"; service: string; tool: string; readOnly: boolean; destructive: boolean; openWorld: boolean; policy: "allow" | "ask" | "deny" | null; args: Record<string, unknown> }
   | null;
@@ -41,7 +43,7 @@ async function decide(input: GateInput, ctx: GateContext): Promise<GateVerdict> 
 
   if (ctx.mode === "strict") {
     if (input.kind === "connection" && input.readOnly) return v("run", "mode", "Reads through a connection run without asking.");
-    const what = input.kind === "shell" ? "command" : input.kind === "write" ? "file change" : "change through a connection";
+    const what = input.kind === "shell" ? "command" : input.kind === "write" ? "file change" : input.kind === "browser" ? "click, key press or typed text in the browser" : "change through a connection";
     return v("ask", "mode", `Strict asks before every ${what}.`);
   }
 
@@ -64,7 +66,9 @@ async function decide(input: GateInput, ctx: GateContext): Promise<GateVerdict> 
   const call =
     input.kind === "shell"
       ? { tool: ctx.tool, kind: "shell" as const, summary: input.command, args: {}, secrets: input.secrets, ...(ctx.folder ? { folder: ctx.folder } : {}) }
-      : { tool: ctx.tool, kind: "connection" as const, summary: `${input.service}: ${input.tool}`, args: input.args, secrets: [] };
+      : input.kind === "browser"
+        ? { tool: ctx.tool, kind: "browser" as const, summary: input.summary, args: input.args, secrets: [] }
+        : { tool: ctx.tool, kind: "connection" as const, summary: `${input.service}: ${input.tool}`, args: input.args, secrets: [] };
   try {
     const r = await reviewer.review(call, AbortSignal.any([ctx.signal, AbortSignal.timeout(ctx.reviewMs ?? REVIEW_MS)]));
     return v(r.caution ? "ask" : "run", "reviewer", `Sent for review. ${r.reason}`);

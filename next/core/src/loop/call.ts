@@ -4,6 +4,7 @@ import { newId, type Run, type Store, type Task } from "../store/index.ts";
 import type { Box } from "../ports/box.ts";
 import type { Reviewer } from "../ports/reviewer.ts";
 import type { Web } from "../ports/web.ts";
+import type { Browser } from "../ports/browser.ts";
 import type { ToolContext, ToolResult, ToolServices, ToolSpec } from "../tools/index.ts";
 import { ask, check, notRun, stage, type OpenCall } from "../gate/index.ts";
 
@@ -17,6 +18,7 @@ export type CallDeps = {
   spawnChild: (parent: Task, o: { title: string; prompt: string }) => Task;
   secrets: ToolContext["secrets"];
   web: Web;
+  browser: Browser;
   reviewer: () => Reviewer | null;
   now: () => number;
   services: ToolServices;
@@ -44,6 +46,7 @@ export async function runTool(deps: CallDeps, task: Task, spec: ToolSpec, args: 
       spawnChild: (c) => deps.spawnChild(task, c),
       secrets: deps.secrets,
       web: deps.web,
+      browser: deps.browser,
       services: deps.services,
       callId: o.callId,
       executionId: o.executionId,

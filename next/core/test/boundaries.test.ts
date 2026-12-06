@@ -16,6 +16,7 @@ const ALLOW: Record<string, string[]> = {
   "adapters/decision": ["ports"],
   "adapters/mcp": ["ports", "net"],
   "adapters/web": ["ports", "net"],
+  "adapters/browser": ["ports", "net"],
   "adapters/fake": ["ports"],
   "adapters/boxHttp": ["ports"],
   "adapters/webPush": ["ports"],

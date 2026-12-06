@@ -5,6 +5,7 @@ import type { ModelFactory } from "./ports/model.ts";
 import type { ReviewerFactory } from "./ports/reviewer.ts";
 import type { Connections as ConnectionsPort } from "./ports/connections.ts";
 import type { Web } from "./ports/web.ts";
+import type { Browser } from "./ports/browser.ts";
 import type { Box } from "./ports/box.ts";
 import type { UrlGuard } from "./net/ssrf.ts";
 import type { Notifier } from "./ports/notifier.ts";
@@ -44,6 +45,7 @@ export type WireOptions = {
   makeReviewer: ReviewerFactory;
   connections: ConnectionsPort;
   web: Web;
+  browser: Browser;
   notifier: Notifier;
   skills: SkillFiles;
   /** Checks connection and fetch addresses; tests allow their loopback servers. */
@@ -131,6 +133,7 @@ export function wireCore(o: WireOptions) {
     },
     secrets,
     web: o.web,
+    browser: o.browser,
     services,
   });
 
@@ -179,6 +182,7 @@ export function wireCore(o: WireOptions) {
     jobs,
     secrets,
     web: o.web,
+    browser: o.browser,
     reviewer: () => models.reviewer(),
     now,
     spawnChild: (parent, c) => tasks.spawnChild(parent, c),

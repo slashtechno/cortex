@@ -11,7 +11,7 @@ test("a message gets one reply, and a resent request id is ignored", async () =>
   expect(r.model.requests[0]!.messages.map((m) => m.role)).toEqual(["system", "user"]);
   expect(r.model.requests[0]!.messages[1]).toMatchObject({ text: "hi" });
   expect(r.model.requests[0]!.messages[0]!.role === "system" && r.model.requests[0]!.messages[0]!.text).not.toMatch(/\byou are\b/i);
-  expect(r.model.requests[0]!.tools.map((t) => t.name).sort()).toEqual(["agent", "bash", "edit", "forget", "job", "memory_search", "read", "remember", "search_chats", "skill_write", "wake", "web_fetch", "web_search", "write"]);
+  expect(r.model.requests[0]!.tools.map((t) => t.name).sort()).toEqual(["agent", "bash", "browser", "edit", "forget", "job", "memory_search", "read", "remember", "search_chats", "skill_write", "wake", "web_fetch", "web_search", "write"]);
   r.close();
 });
 
