@@ -121,6 +121,7 @@ export const api = {
   deleteProject: (id: string) => call<void>("DELETE", `/projects/${id}`),
   projectImpact: (id: string) => call<Impact>("GET", `/projects/${id}/impact`),
   createTask: (o: { model?: ModelRef; projectId?: string }) => call<TaskSummary>("POST", "/tasks", { ...(o.model ?? {}), ...(o.projectId ? { projectId: o.projectId } : {}) }),
+  renameTask: (id: string, title: string) => call<TaskSummary>("PATCH", `/tasks/${id}`, { title }),
   setTaskMode: (id: string, mode: Mode) => call<TaskSummary>("PATCH", `/tasks/${id}`, { mode }),
   setTaskModel: (id: string, model: ModelRef) => call<TaskSummary>("PATCH", `/tasks/${id}`, model),
   deleteTask: (id: string, archiveNotes = false) => call<void>("DELETE", `/tasks/${id}${archiveNotes ? "?archiveNotes=1" : ""}`),

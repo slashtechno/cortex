@@ -5,7 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useStickToBottom } from "use-stick-to-bottom";
 import { ArrowDown, ChevronLeft, ChevronRight, CornerLeftUp, RotateCcw } from "lucide-react";
 import { cn } from "../lib/cn.ts";
-import type { TaskItem, TaskView, ToolItem } from "@cortex/shared";
+import type { Mode, TaskItem, TaskView, ToolItem } from "@cortex/shared";
 import { api } from "../lib/api.ts";
 import { useLiveView } from "../components/Shell.tsx";
 import { newTaskLink } from "../lib/nav.ts";
@@ -247,6 +247,20 @@ export function Task() {
     navigate("/");
   }
 
+  async function rename(title: string) {
+    await api.renameTask(taskId, title);
+    await qc.invalidateQueries({ queryKey: ["tasks"] });
+  }
+
+  async function setMode(mode: Mode) {
+    await api.setTaskMode(taskId, mode);
+    await qc.invalidateQueries({ queryKey: ["tasks"] });
+  }
+
+  // A child task works in its parent's folder.
+  const slug = projects.data?.find((p) => p.id === task?.projectId)?.slug;
+  const folder = task && slug ? `projects/${slug}/${task.parentId ?? task.id}` : null;
+
   async function move(projectId: string) {
     await api.moveTask(taskId, projectId);
     await qc.invalidateQueries({ queryKey: ["tasks"] });
@@ -266,18 +280,11 @@ export function Task() {
           </Link>
         )}
         <p className="min-w-0 flex-1 truncate font-mono text-1 text-ink-3" title={path}>
-          {path}
+          <span className="max-md:hidden">{path}</span>
+          <span className="text-2 text-ink-2 md:hidden">{task?.title || "Untitled"}</span>
         </p>
         {state && <StatusGlyph state={state} withWord className="shrink-0 max-sm:[&>span:last-child]:sr-only" />}
-        {task && (
-          <ModeSwitch
-            value={task.mode}
-            onChange={async (mode) => {
-              await api.setTaskMode(taskId, mode);
-              await qc.invalidateQueries({ queryKey: ["tasks"] });
-            }}
-          />
-        )}
+        {task && <ModeSwitch className="max-sm:hidden" value={task.mode} onChange={setMode} />}
         {task && <TaskModel task={task} running={!!view?.run} />}
         {view && <Inspector context={view.context} />}
         {view && (
@@ -295,6 +302,8 @@ export function Task() {
           onStop={() => api.stop(taskId)}
           onCompact={() => api.compact(taskId)}
           onDelete={remove}
+          {...(task ? { rename: { title: task.title, onRename: rename }, mode: { value: task.mode, onChange: setMode } } : {})}
+          {...(folder ? { folder } : {})}
         />
       </header>
       <div ref={scrollRef} className="relative min-h-0 flex-1 overflow-y-auto">

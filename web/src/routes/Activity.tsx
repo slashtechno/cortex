@@ -96,13 +96,16 @@ export function JobRow({ job, now, limits, path, initiallyOpen = false }: { job:
 
 export function RunRow({ run, now, path }: { run: RunSummary; now: number; path: string }) {
   const live = run.status === "running" || run.status === "queued" || run.status === "parked";
+  // The title is on the line above, so the path stops at what holds the task.
+  const title = run.taskTitle || "Untitled";
+  const where = path.endsWith(` / ${title}`) ? path.slice(0, -(title.length + 3)) : path;
   return (
     <li className="flex flex-wrap items-center gap-x-3 gap-y-0.5 border-b border-rule py-2">
       <Link to={`/t/${run.taskId}`} className="press -mx-1.5 flex min-w-0 flex-1 basis-64 items-center gap-2 rounded-1 px-1.5 py-1">
         <StatusGlyph state={stateOf(run.status)} />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-3">{run.taskTitle || "Untitled"}</span>
-          <span className="block truncate font-mono text-1 text-ink-3">{path}</span>
+          <span className="block truncate font-mono text-1 text-ink-3">{where}</span>
         </span>
       </Link>
       <span className="font-mono text-1 text-ink-3 tabular-nums">

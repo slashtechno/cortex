@@ -48,6 +48,8 @@ test("a task's mode changes at any time, its model only while idle, and a remove
   const t = await (await call("POST", "/tasks", { providerId: other.id, model: "big" })).json();
   expect(await (await call("PATCH", `/tasks/${t.id}`, { mode: "auto" })).json()).toMatchObject({ mode: "auto" });
   expect((await call("PATCH", `/tasks/${t.id}`, { model: "x" })).status).toBe(400);
+  expect(await (await call("PATCH", `/tasks/${t.id}`, { title: "  Tea notes " })).json()).toMatchObject({ title: "Tea notes" });
+  expect((await call("PATCH", `/tasks/${t.id}`, { title: " " })).status).toBe(400);
   r.send(t.id, "one");
   await settled(r.store, t.id);
   expect(r.model.requests[0]!.model).toBe("big");

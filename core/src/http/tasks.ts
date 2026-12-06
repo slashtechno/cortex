@@ -12,7 +12,12 @@ import { SNAPSHOT_ITEMS } from "./stream.ts";
 const Send = z.object({ text: z.string().trim().min(1).max(100_000), requestId: z.string().min(8).max(100) });
 const Retry = Send.extend({ seq: z.number().int().positive() });
 const Create = z.object({ providerId: z.string().min(1).optional(), model: z.string().min(1).max(300).optional(), projectId: z.string().optional() });
-const Patch = z.object({ mode: z.enum(["strict", "auto"]).optional(), providerId: z.string().min(1).optional(), model: z.string().min(1).max(300).optional() });
+const Patch = z.object({
+  title: z.string().trim().min(1).max(80).optional(),
+  mode: z.enum(["strict", "auto"]).optional(),
+  providerId: z.string().min(1).optional(),
+  model: z.string().min(1).max(300).optional(),
+});
 const Decide = z.object({ decision: z.enum(["approve", "deny"]) });
 const Move = z.object({ projectId: z.string().min(1) });
 
@@ -35,7 +40,7 @@ export function taskRoutes(o: ApiDeps) {
     return c.json(store.createTask({ ...(b.projectId ? { projectId: b.projectId } : {}), providerId: ref.providerId, model: ref.model }), 201);
   });
 
-  // The mode may change at any time and applies to the next gated call; the model only while nothing runs.
+  // The title and mode may change at any time (the mode applies to the next gated call); the model only while nothing runs.
   app.patch("/tasks/:id", async (c) => {
     if (!known(c)) return missing(c);
     const b = await body(c, Patch);
@@ -48,6 +53,7 @@ export function taskRoutes(o: ApiDeps) {
       store.setTaskModel(id, b.providerId, b.model);
     }
     if (b.mode) store.setTaskMode(id, b.mode);
+    if (b.title) store.setTitle(id, b.title);
     return c.json(store.tasks().find((t) => t.id === id) ?? null);
   });
 

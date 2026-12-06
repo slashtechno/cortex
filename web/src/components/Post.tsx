@@ -46,7 +46,13 @@ export function PostEntry({ item, onReply = api.reply }: { item: PostItem; onRep
       <article aria-label={`${item.label}: ${item.title}`}>
         <p className="flex min-w-0 items-baseline gap-1.5 font-mono text-1 text-ink-3">
           <span className="md:hidden">{item.label} ·</span>
-          <span className="min-w-0 truncate text-ink-2">{item.title}</span>
+          {item.wakeId ? (
+            <Link to={`/scheduled#${item.wakeId}`} className="min-w-0 truncate text-ink-2 underline-offset-2 hover:underline">
+              {item.title}
+            </Link>
+          ) : (
+            <span className="min-w-0 truncate text-ink-2">{item.title}</span>
+          )}
           <span className="shrink-0">· {clock(item.at)}</span>
         </p>
         {/* biome-ignore lint/a11y/useKeyWithClickEvents lint/a11y/noStaticElementInteractions: catches clicks on the links inside, which keyboards reach and activate themselves */}

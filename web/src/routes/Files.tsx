@@ -240,7 +240,9 @@ export function Files() {
   const selected = params.get("file");
   const projects = useProjects();
   const tasks = useTasks();
-  const initial = useMemo(() => (selected ? ancestors(selected) : []), [selected]);
+  // `open` names a folder to show expanded, such as a task's.
+  const open = params.get("open");
+  const initial = useMemo(() => [...(selected ? ancestors(selected) : []), ...(open ? [...ancestors(open), open] : [])], [selected, open]);
   const select = (file: string | null) => setParams(file ? { file } : {});
 
   return (

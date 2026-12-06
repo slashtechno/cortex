@@ -1,11 +1,20 @@
-// The task's menu: Stop, Compact, Move to another project, and Delete.
+// The task's menu: Stop, Compact, the approval mode, Rename, Follow up later, Files, Move to another project, and Delete.
 import { useState } from "react";
-import { FolderInput, Minimize2, Square, Trash2, Check } from "lucide-react";
-import type { Impact, ProjectSummary } from "@cortex/shared";
+import { Link } from "react-router";
+import { CalendarClock, Check, Folder, FolderInput, Minimize2, Pencil, Square, Trash2 } from "lucide-react";
+import type { Impact, Mode, ProjectSummary } from "@cortex/shared";
+import { Dialog } from "./Form.tsx";
+import { InlineName } from "./InlineName.tsx";
+import { WakeForm } from "./WakeForm.tsx";
 import { DeleteConfirm } from "./DeleteConfirm.tsx";
 import { useToast } from "./Toaster.tsx";
-import { MenuButton, MenuItem, MenuSeparator, SubMenu, menuDanger, menuItem } from "./Menu.tsx";
+import { MenuButton, MenuGroupLabel, MenuItem, MenuSeparator, SubMenu, menuDanger, menuItem } from "./Menu.tsx";
 import { projectLabel } from "../lib/ownership.ts";
+
+const MODES: { value: Mode; label: string; detail: string }[] = [
+  { value: "strict", label: "Strict", detail: "Asks before every change" },
+  { value: "auto", label: "Auto", detail: "Asks only when in doubt" },
+];
 
 export function TaskMenu(o: {
   taskId: string;
@@ -16,10 +25,16 @@ export function TaskMenu(o: {
   onStop: () => Promise<void>;
   onCompact: () => Promise<{ compacted: boolean; reason?: string }>;
   onDelete: (opts: { archiveNotes: boolean }) => Promise<void>;
+  rename?: { title: string; onRename: (title: string) => Promise<void> };
+  mode?: { value: Mode; onChange: (m: Mode) => Promise<unknown> };
+  /** The task's folder under projects/, opened in Files. */
+  folder?: string;
   impact?: Impact;
 }) {
   const [confirm, setConfirm] = useState(false);
   const [compacting, setCompacting] = useState(false);
+  const [followUp, setFollowUp] = useState(false);
+  const [renaming, setRenaming] = useState(false);
   const toast = useToast();
   const failed = (title: string) => (e: unknown) => toast.add({ title, description: e instanceof Error ? e.message : String(e), type: "error" });
 
@@ -44,6 +59,35 @@ export function TaskMenu(o: {
         <MenuItem className={menuItem} disabled={o.live || compacting} onClick={() => void compact()}>
           <Minimize2 size={16} strokeWidth={1.75} aria-hidden /> {compacting ? "Compacting" : "Compact"}
         </MenuItem>
+        {o.mode && (
+          <>
+            <MenuSeparator />
+            <MenuGroupLabel>approvals</MenuGroupLabel>
+            {MODES.map((m) => (
+              <MenuItem key={m.value} className={menuItem} onClick={() => void o.mode!.onChange(m.value).catch(failed("Could not change the mode"))}>
+                <span className="inline-flex size-4 shrink-0 items-center justify-center">{o.mode!.value === m.value && <Check size={14} strokeWidth={1.75} aria-hidden />}</span>
+                <span>
+                  {m.label}
+                  <span className="block text-1 text-ink-3">{m.detail}</span>
+                </span>
+              </MenuItem>
+            ))}
+          </>
+        )}
+        <MenuSeparator />
+        {o.rename && (
+          <MenuItem className={menuItem} onClick={() => setRenaming(true)}>
+            <Pencil size={16} strokeWidth={1.75} aria-hidden /> Rename
+          </MenuItem>
+        )}
+        <MenuItem className={menuItem} onClick={() => setFollowUp(true)}>
+          <CalendarClock size={16} strokeWidth={1.75} aria-hidden /> Follow up later
+        </MenuItem>
+        {o.folder && (
+          <MenuItem className={menuItem} render={<Link to={`/files?open=${encodeURIComponent(o.folder)}`} />}>
+            <Folder size={16} strokeWidth={1.75} aria-hidden /> Files
+          </MenuItem>
+        )}
         {o.move && o.move.projects.length > 1 && (
           <SubMenu label="Move to" icon={<FolderInput size={16} strokeWidth={1.75} aria-hidden />}>
             {o.move.projects.map((p) => (
@@ -64,6 +108,12 @@ export function TaskMenu(o: {
           <Trash2 size={16} strokeWidth={1.75} aria-hidden /> Delete
         </MenuItem>
       </MenuButton>
+      <Dialog open={renaming} onOpenChange={setRenaming} title="Rename task">
+        {renaming && o.rename && <InlineName label="Task name" initial={o.rename.title} onSave={o.rename.onRename} onDone={() => setRenaming(false)} />}
+      </Dialog>
+      <Dialog open={followUp} onOpenChange={setFollowUp} title="Follow up later">
+        {followUp && <WakeForm taskId={o.taskId} onDone={() => setFollowUp(false)} />}
+      </Dialog>
       <DeleteConfirm kind="task" id={o.taskId} path={o.path} open={confirm} onOpenChange={setConfirm} onConfirm={o.onDelete} {...(o.impact ? { impact: o.impact } : {})} />
     </>
   );
