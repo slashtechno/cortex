@@ -35,7 +35,7 @@ test("the generated password lives only in a 0600 file until the first sign-in, 
 
   const before = await (await r.api.request("http://localhost/api/auth", { headers: H })).text();
   expect(before).not.toContain(password);
-  expect(JSON.parse(before)).toEqual({ signedIn: false, firstLogin: true });
+  expect(JSON.parse(before)).toEqual({ signedIn: false, firstLogin: true, passkey: false });
   // Only the hash is stored: no column anywhere holds the plaintext.
   const columns = r.store.db
     .query<{ name: string }, []>("SELECT name FROM pragma_table_info('home')")
@@ -59,7 +59,7 @@ test("the generated password lives only in a 0600 file until the first sign-in, 
 
   const authed = { ...H, cookie: `cortex_session=${token}` };
   expect((await r.api.request("http://localhost/api/tasks", { headers: authed })).status).toBe(200);
-  expect(await (await r.api.request("http://localhost/api/auth", { headers: authed })).json()).toEqual({ signedIn: true, firstLogin: false });
+  expect(await (await r.api.request("http://localhost/api/auth", { headers: authed })).json()).toEqual({ signedIn: true, firstLogin: false, passkey: false });
 
   expect((await r.api.request("http://localhost/api/auth/logout", { method: "POST", headers: authed })).status).toBe(204);
   expect((await r.api.request("http://localhost/api/tasks", { headers: authed })).status).toBe(401);

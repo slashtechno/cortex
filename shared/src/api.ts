@@ -36,7 +36,8 @@ export type StagedDecision = "apply" | "discard";
 export type CompactResult = { compacted: true } | { compacted: false; reason: string };
 
 /** GET /api/auth: whether this browser is signed in, and whether anyone has signed in yet. Never carries the password. */
-export type AuthState = { signedIn: boolean; firstLogin: boolean };
+/** `passkey`: a passkey exists for the address the browser used. */
+export type AuthState = { signedIn: boolean; firstLogin: boolean; passkey: boolean };
 
 export type LoginRequest = { password: string; code?: string };
 
@@ -334,6 +335,12 @@ export type AccessState = {
 export type TotpState = { enabled: boolean; recoveryLeft: number };
 
 export type TotpSetup = { secret: string; uri: string };
+
+/** A passkey in Settings, Account; `rpId` is the address it works on. */
+export type PasskeySummary = { id: string; name: string; rpId: string; createdAt: number; lastUsedAt: number | null };
+
+/** A WebAuthn ceremony: the browser's options, and the id to send back with its answer. */
+export type PasskeyChallenge = { id: string; options: unknown };
 
 export type BackupKind = "nightly" | "manual" | "pre-restore";
 

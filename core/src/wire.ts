@@ -13,7 +13,7 @@ import type { SkillFiles } from "./ports/skills.ts";
 import type { Tailnet } from "./ports/tailnet.ts";
 import { createApps } from "./apps/index.ts";
 import { createAccess } from "./access/index.ts";
-import { createTotp } from "./auth/index.ts";
+import { createPasskeys, createTotp } from "./auth/index.ts";
 import { createBackups } from "./lifecycle/backup.ts";
 import { storageState } from "./lifecycle/storage.ts";
 import { createUpdates } from "./system/updates.ts";
@@ -193,6 +193,7 @@ export function wireCore(o: WireOptions) {
   });
   const r = runner;
   const totp = createTotp({ store, vault, now });
+  const passkeys = createPasskeys({ store, now });
   const access = createAccess({ store, tailnet: o.tailnet, cortexHosts: () => o.cortexHosts, now });
   const apps = createApps({ store, box, upstreamHost: o.upstreamHost, sessionDays: () => settings.get().sessionDays, pattern: () => access.pattern(), now });
   const backups = createBackups({ snapshot: store.snapshotTo, archive: () => box.archive(), dataDir: o.dataDir, skillsDir: o.skillsDir, version: o.version, store, now });
@@ -247,6 +248,7 @@ export function wireCore(o: WireOptions) {
     wakes,
     push,
     totp,
+    passkeys,
     access,
     apps,
     backups,

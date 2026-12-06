@@ -14,6 +14,7 @@ import { createConnectionRows } from "./connections.ts";
 import { createWakeRows } from "./wakes.ts";
 import { createNoteRows } from "./notes.ts";
 import { createSearchRows } from "./search.ts";
+import { createPasskeyRows } from "./passkeys.ts";
 import { newId } from "./db.ts";
 import { dirname, join } from "node:path";
 
@@ -30,6 +31,7 @@ export { Downgrade, stamp } from "./snapshot.ts";
 export type { Wake, WakeRow } from "./wakes.ts";
 export type { Note } from "./notes.ts";
 export type { PushDevice } from "./home.ts";
+export type { Passkey } from "./passkeys.ts";
 
 export type Store = ReturnType<typeof createStore>;
 
@@ -63,6 +65,7 @@ export function createStore(path: string, now: () => number = Date.now, o: { ver
     ...createWakeRows(db, now, log.changed),
     ...createNoteRows(db, now, log.changed),
     ...createSearchRows(db),
+    ...createPasskeyRows(db, now),
     /** A consistent copy of the database, made on the connection that holds the lock. */
     snapshotTo: (file: string) => void db.run("VACUUM INTO ?", [file]),
     close: () => db.close(),
