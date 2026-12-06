@@ -43,6 +43,8 @@ import type {
   AppSummary,
   BackupSummary,
   MarkApp,
+  PasskeyChallenge,
+  PasskeySummary,
   StorageState,
   TailscaleMode,
   TotpSetup,
@@ -72,7 +74,7 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   } catch {
     throw new ApiError("Cortex is unreachable. Check the connection and try again.");
   }
-  if (res.status === 401 && path !== "/auth/login") unauthorized.forEach((fn) => void fn());
+  if (res.status === 401 && path !== "/auth/login" && path !== "/auth/passkey/login") unauthorized.forEach((fn) => void fn());
   if (!res.ok) {
     const b = (await res.json().catch(() => null)) as { error?: string; field?: string } | null;
     throw new ApiError(b?.error ?? `Request failed (${res.status})`, res.status, b?.field);
@@ -180,6 +182,13 @@ export const api = {
   enableTotp: (code: string) => call<{ codes: string[] }>("POST", "/auth/totp/enable", { code }),
   disableTotp: (password: string, code: string) => call<void>("POST", "/auth/totp/disable", { password, code }),
   renewTotpCodes: (password: string, code: string) => call<{ codes: string[] }>("POST", "/auth/totp/codes", { password, code }),
+  passkeys: () => call<PasskeySummary[]>("GET", "/auth/passkeys"),
+  passkeyOptions: (password: string, code?: string) => call<PasskeyChallenge>("POST", "/auth/passkeys/options", code ? { password, code } : { password }),
+  addPasskey: (id: string, response: unknown) => call<PasskeySummary>("POST", "/auth/passkeys", { id, response }),
+  renamePasskey: (id: string, name: string) => call<void>("PATCH", `/auth/passkeys/${id}`, { name }),
+  removePasskey: (id: string, password: string) => call<void>("DELETE", `/auth/passkeys/${id}`, { password }),
+  passkeyLoginOptions: () => call<PasskeyChallenge>("POST", "/auth/passkey/options"),
+  passkeyLogin: (id: string, response: unknown) => call<void>("POST", "/auth/passkey/login", { id, response }),
   storage: () => call<StorageState>("GET", "/storage"),
   setVolumeWarn: (volumeWarnPct: number) => call<StorageState>("PATCH", "/storage", { volumeWarnPct }),
   backUp: () => call<BackupSummary>("POST", "/backups"),

@@ -176,26 +176,12 @@ function Setup({ onDone }: { onDone: () => void }) {
   );
 }
 
-/** The password and a code, then `submit`: turning off, or new recovery codes, which are shown once. */
-function Checked({ submit, verb, busyVerb, onDone }: { submit: (password: string, code: string) => Promise<string[] | undefined>; verb: string; busyVerb: string; onDone: () => void }) {
-  const qc = useQueryClient();
+/** The password, and a code when `needsCode`, for a change that must not come from a borrowed signed-in browser. */
+export function ReauthForm({ needsCode, verb, busyVerb, onSubmit }: { needsCode: boolean; verb: string; busyVerb: string; onSubmit: (password: string, code?: string) => Promise<void> }) {
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
-  const [codes, setCodes] = useState<string[] | null>(null);
   const [errors, setErrors] = useState<Errors>({});
   const [busy, setBusy] = useState(false);
-  if (codes)
-    return (
-      <div className="grid gap-4">
-        <p className="text-3 text-ink-2">The old codes no longer work. Save these: each works once, shown only now.</p>
-        <RecoveryCodes codes={codes} />
-        <div className="flex justify-end">
-          <Button variant="primary" onClick={onDone}>
-            Done
-          </Button>
-        </div>
-      </div>
-    );
   return (
     <form
       className="grid gap-4"
@@ -204,11 +190,7 @@ function Checked({ submit, verb, busyVerb, onDone }: { submit: (password: string
         setBusy(true);
         setErrors({});
         try {
-          const fresh = await submit(password, code);
-          await qc.invalidateQueries({ queryKey: ["totp"] });
-          await qc.invalidateQueries({ queryKey: ["access"] });
-          if (fresh) setCodes(fresh);
-          else onDone();
+          await onSubmit(password, needsCode ? code : undefined);
         } catch (err) {
           setErrors(fieldError(err));
         } finally {
@@ -230,20 +212,56 @@ function Checked({ submit, verb, busyVerb, onDone }: { submit: (password: string
           />
         )}
       </Field>
-      <Field label="Code" error={errors.code} hint="From the authenticator app, or a recovery code.">
-        {(id, d) => <TextInput id={id} aria-describedby={d} invalid={!!errors.code} autoComplete="one-time-code" value={code} onChange={(e) => setCode(e.target.value)} className="font-mono text-2" />}
-      </Field>
+      {needsCode && (
+        <Field label="Code" error={errors.code} hint="From the authenticator app, or a recovery code.">
+          {(id, d) => (
+            <TextInput id={id} aria-describedby={d} invalid={!!errors.code} autoComplete="one-time-code" value={code} onChange={(e) => setCode(e.target.value)} className="font-mono text-2" />
+          )}
+        </Field>
+      )}
       {errors.form && (
         <p role="alert" className="text-2 text-fail">
           {errors.form}
         </p>
       )}
       <div className="flex justify-end">
-        <Button variant="primary" type="submit" disabled={busy || !password || !code}>
+        <Button variant="primary" type="submit" disabled={busy || !password || (needsCode && !code)}>
           {busy ? busyVerb : verb}
         </Button>
       </div>
     </form>
+  );
+}
+
+/** The password and a code, then `submit`: turning off, or new recovery codes, which are shown once. */
+function Checked({ submit, verb, busyVerb, onDone }: { submit: (password: string, code: string) => Promise<string[] | undefined>; verb: string; busyVerb: string; onDone: () => void }) {
+  const qc = useQueryClient();
+  const [codes, setCodes] = useState<string[] | null>(null);
+  if (codes)
+    return (
+      <div className="grid gap-4">
+        <p className="text-3 text-ink-2">The old codes no longer work. Save these: each works once, shown only now.</p>
+        <RecoveryCodes codes={codes} />
+        <div className="flex justify-end">
+          <Button variant="primary" onClick={onDone}>
+            Done
+          </Button>
+        </div>
+      </div>
+    );
+  return (
+    <ReauthForm
+      needsCode
+      verb={verb}
+      busyVerb={busyVerb}
+      onSubmit={async (password, code) => {
+        const fresh = await submit(password, code ?? "");
+        await qc.invalidateQueries({ queryKey: ["totp"] });
+        await qc.invalidateQueries({ queryKey: ["access"] });
+        if (fresh) setCodes(fresh);
+        else onDone();
+      }}
+    />
   );
 }
 
@@ -281,7 +299,7 @@ export function TwoFactor() {
             {t.enabled && <ShieldCheck size={16} strokeWidth={1.75} aria-hidden className="text-ok" />}
             {t.enabled ? "On" : "Off"}
           </p>
-          <p className="text-2 text-ink-3">{t.enabled ? `Sign-in asks for an app code · ${t.recoveryLeft} of 8 recovery codes left` : "Sign-in asks for the password only."}</p>
+          <p className="text-2 text-ink-3">{t.enabled ? `Password sign-in asks for an app code · ${t.recoveryLeft} of 8 recovery codes left` : "Password sign-in asks for no code."}</p>
         </Row>
       )}
       {t?.enabled && (

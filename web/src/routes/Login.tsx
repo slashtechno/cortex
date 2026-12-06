@@ -1,17 +1,64 @@
-// Sign in with the password, then a code when two-factor is on. Until anyone has signed in, the page says where the generated one is.
-import { useState, type FormEvent } from "react";
+// Sign in with a passkey, or the password and then a code when two-factor is on. Until anyone has signed in, the page says where the generated password is.
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Navigate, useNavigate } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { KeyRound } from "lucide-react";
 import { api, ApiError } from "../lib/api.ts";
+import { autofillAvailable, cancelPasskey, isAbort, passkeyBlocked, passkeyError, signInWithPasskey } from "../lib/passkey.ts";
 
 const input = "mt-1.5 block h-11 w-full rounded-2 border border-rule-strong bg-raised px-3 font-mono text-4 outline-none focus:border-ink md:text-3";
 
-export function LoginForm({ firstLogin, onLogin, askCode = false }: { firstLogin: boolean; onLogin: (password: string, code?: string) => Promise<void>; askCode?: boolean }) {
+/** `onPasskey` is given when a passkey exists for this address; `autofill` waits for one picked from the password field. */
+export function LoginForm({
+  firstLogin,
+  onLogin,
+  askCode = false,
+  onPasskey,
+}: {
+  firstLogin: boolean;
+  onLogin: (password: string, code?: string) => Promise<void>;
+  askCode?: boolean;
+  onPasskey?: (autofill: boolean) => Promise<void>;
+}) {
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
   const [needsCode, setNeedsCode] = useState(askCode);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const blocked = onPasskey ? passkeyBlocked() : null;
+  const passkey = onPasskey && !blocked ? onPasskey : undefined;
+  const latest = useRef(passkey);
+  latest.current = passkey;
+  const armed = !!passkey;
+
+  // Offers the passkey in the password field's suggestions while the page is open.
+  useEffect(() => {
+    if (!armed) return;
+    let live = true;
+    void autofillAvailable().then(async (ok) => {
+      if (!ok || !live) return;
+      await latest.current?.(true).catch((e) => {
+        if (live && !isAbort(e)) setError(passkeyError(e));
+      });
+    });
+    return () => {
+      live = false;
+      cancelPasskey();
+    };
+  }, [armed]);
+
+  async function withPasskey() {
+    if (!passkey || busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await passkey(false);
+    } catch (e) {
+      setError(passkeyError(e));
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -41,7 +88,7 @@ export function LoginForm({ firstLogin, onLogin, askCode = false }: { firstLogin
       <input
         id="password"
         type="password"
-        autoComplete="current-password"
+        autoComplete={passkey ? "current-password webauthn" : "current-password"}
         autoFocus={!needsCode}
         readOnly={needsCode}
         value={password}
@@ -86,6 +133,17 @@ export function LoginForm({ firstLogin, onLogin, askCode = false }: { firstLogin
       >
         {busy ? "Signing in" : "Sign in"}
       </button>
+      {passkey && !needsCode && (
+        <button
+          type="button"
+          onClick={withPasskey}
+          disabled={busy}
+          className="mt-2 inline-flex h-11 w-full items-center justify-center gap-2 rounded-2 border border-rule-strong bg-raised text-3 font-medium text-ink transition-opacity duration-[var(--dur-instant)] disabled:opacity-40"
+        >
+          <KeyRound size={16} strokeWidth={1.75} aria-hidden /> Sign in with a passkey
+        </button>
+      )}
+      {blocked && <p className="mt-3 text-2 text-ink-3">{blocked}</p>}
       {firstLogin && (
         <p className="mt-6 border-t border-rule pt-4 text-2 leading-relaxed text-ink-2">
           First sign-in? Get the password with <code className="font-mono text-1 break-all text-ink">docker compose exec core cortex password show</code>
@@ -96,7 +154,8 @@ export function LoginForm({ firstLogin, onLogin, askCode = false }: { firstLogin
 }
 
 export function Login() {
-  const auth = useQuery({ queryKey: ["auth"], queryFn: api.auth });
+  // Always fresh: a sign-out leaves a placeholder without the passkey flag.
+  const auth = useQuery({ queryKey: ["auth"], queryFn: api.auth, refetchOnMount: "always" });
   const qc = useQueryClient();
   const navigate = useNavigate();
   if (auth.data?.signedIn) return <Navigate to="/" replace />;
@@ -114,6 +173,15 @@ export function Login() {
             qc.clear();
             navigate("/", { replace: true });
           }}
+          {...(auth.data?.passkey
+            ? {
+                onPasskey: async (autofill: boolean) => {
+                  await signInWithPasskey(autofill);
+                  qc.clear();
+                  navigate("/", { replace: true });
+                },
+              }
+            : {})}
         />
       )}
     </main>
