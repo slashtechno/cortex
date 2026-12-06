@@ -139,6 +139,12 @@ export async function until(store: Store, taskId: string, ok: (v: TaskView) => b
   throw new Error(`Timed out waiting for ${what}: ${JSON.stringify(view(store, taskId).items.map((i) => i.kind + ("state" in i ? `:${i.state}` : "")))}`);
 }
 
+/** Waits until the model has been asked `n` times: the loop has reached that step, however busy the machine is. */
+export async function asked(model: { requests: unknown[] }, n: number): Promise<void> {
+  for (let i = 0; i < 400 && model.requests.length < n; i++) await Bun.sleep(5);
+  if (model.requests.length < n) throw new Error(`Timed out waiting for model request ${n}; saw ${model.requests.length}.`);
+}
+
 export const settled = (store: Store, taskId: string) => until(store, taskId, (v) => !store.liveRun(taskId) && v.status !== "running", "the run to end");
 export const waiting = (store: Store, taskId: string) => until(store, taskId, (v) => v.status === "waiting", "an approval");
 

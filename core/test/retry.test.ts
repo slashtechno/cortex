@@ -1,6 +1,6 @@
 // Edit-and-retry cuts the log at a user message, bumps the epoch, expires actions past the cut, and answers the new text.
 import { expect, test } from "bun:test";
-import { pendingAction, rig, settled, until, view, waiting } from "./helpers.ts";
+import { asked, pendingAction, rig, settled, until, view, waiting } from "./helpers.ts";
 
 test("retry replaces a message and what followed, bumps the epoch, and old seqs are never reused", async () => {
   const r = rig([{ text: "first answer" }, { text: "second answer" }, { text: "edited answer" }]);
@@ -65,7 +65,7 @@ test("retry of a message sent mid-run closes the run that started before the cut
   const r = rig([{ text: "slow", gate: new Promise((ok) => (release = ok)) }, { text: "redo" }]);
   const t = r.store.createTask({ model: "fake" });
   r.send(t.id, "one");
-  await Bun.sleep(10);
+  await asked(r.model, 1);
   r.send(t.id, "two");
   const seq = view(r.store, t.id).items.find((i) => i.kind === "user" && i.text === "two")!.seq;
   const retry = r.runner.retry(t.id, seq, "two again", "retry-0003");

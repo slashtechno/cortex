@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { pendingAction, rig, settled, until, view, waiting } from "./helpers.ts";
+import { asked, pendingAction, rig, settled, until, view, waiting } from "./helpers.ts";
 
 test("a message gets one reply, and a resent request id is ignored", async () => {
   const r = rig([{ text: "hello there" }]);
@@ -39,7 +39,7 @@ test("a message sent mid-run is answered before the run ends", async () => {
   const r = rig([{ text: "first answer", gate: new Promise((ok) => (release = ok)) }, { text: "second answer" }]);
   const t = r.store.createTask({ model: "fake" });
   r.send(t.id, "one");
-  await Bun.sleep(10);
+  await asked(r.model, 1);
   r.send(t.id, "two");
   release();
   const v = await settled(r.store, t.id);
@@ -52,7 +52,7 @@ test("stop ends the run with a visible notice", async () => {
   const r = rig([{ text: "never finishes", gate: new Promise(() => {}) }]);
   const t = r.store.createTask({ model: "fake" });
   r.send(t.id, "go");
-  await Bun.sleep(10);
+  await asked(r.model, 1);
   r.runner.stop(t.id);
   const v = await settled(r.store, t.id);
   expect(v.status).toBe("idle");
@@ -65,7 +65,7 @@ test("stop during a command kills it and closes the call", async () => {
   r.box.fs = (async (_req: unknown, signal?: AbortSignal) => new Promise((_, no) => signal?.addEventListener("abort", () => no(new Error("aborted"))))) as typeof r.box.fs;
   const t = r.store.createTask({ model: "fake" });
   r.send(t.id, "go");
-  await Bun.sleep(20);
+  await until(r.store, t.id, (v) => v.items.some((i) => i.kind === "tool" && i.state === "running"));
   r.runner.stop(t.id);
   const v = await settled(r.store, t.id);
   expect(v.items.find((i) => i.kind === "tool")).toMatchObject({ state: "error", output: "Stopped." });
@@ -77,7 +77,7 @@ test("a run cut off by a crash is resumed by the next process and completes", as
   const first = rig([{ text: "lost", gate: new Promise(() => {}) }]);
   const t = first.store.createTask({ model: "fake" });
   first.send(t.id, "survive this");
-  await Bun.sleep(10);
+  await asked(first.model, 1);
   first.store.close(); // the process dies; its run is still marked running
 
   const second = rig([{ text: "answered after restart" }], { dir: first.dir });
@@ -96,7 +96,7 @@ test("deleting a task during a run removes every row it owned", async () => {
   const r = rig([{ text: "x", gate: new Promise(() => {}) }]);
   const t = r.store.createTask({ model: "fake" });
   r.send(t.id, "go");
-  await Bun.sleep(10);
+  await asked(r.model, 1);
   await r.lifecycle.deleteTask(t.id);
   for (const table of ["tasks", "runs", "events", "request_ids", "actions"])
     expect(r.store.db.query<{ n: number }, []>(`SELECT count(*) AS n FROM ${table}${table === "tasks" ? " WHERE kind != 'updates'" : ""}`).get()!.n).toBe(0);
@@ -114,7 +114,6 @@ test("stop keeps the output a command printed before it was stopped", async () =
   r.send(t.id, "go");
   r.runner.decide(pendingAction(await waiting(r.store, t.id)), "approve");
   await until(r.store, t.id, (v) => v.items.some((i) => i.kind === "tool" && i.state === "running"));
-  await Bun.sleep(20);
   r.runner.stop(t.id);
   const v = await settled(r.store, t.id);
   expect(v.items.find((i) => i.kind === "tool")).toMatchObject({ state: "error", output: "tick 1\n[Stopped]" });

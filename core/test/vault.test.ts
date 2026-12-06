@@ -3,7 +3,7 @@ import { expect, test } from "bun:test";
 import { join } from "node:path";
 import { createStore } from "../src/store/index.ts";
 import { openVault, WrongVaultPassword } from "../src/vault/index.ts";
-import { cleanup, rig, settled, tempDir } from "./helpers.ts";
+import { asked, cleanup, rig, settled, tempDir } from "./helpers.ts";
 
 test("a value round-trips through the vault, the database holds only sealed text, and another password is refused", () => {
   const dir = tempDir();
@@ -71,7 +71,7 @@ test("a secret that is switched off or missing is refused without running, and e
   r.store.createRule({ tool: "bash", pattern: "deploy", verdict: "allow" });
   r.send(t.id, "go");
   // The third step waits on the gate; it reads the switch only when its call runs.
-  await Bun.sleep(50);
+  await asked(r.model, 3);
   expect(r.box.execs).toHaveLength(0);
   r.secrets.setShell(id, true);
   open();

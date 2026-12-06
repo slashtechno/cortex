@@ -1,6 +1,6 @@
 // Compaction: everything before the latest turn becomes one summary; the latest turn is sent as it was.
 import { expect, test } from "bun:test";
-import { rig, settled, view } from "./helpers.ts";
+import { asked, rig, settled, view } from "./helpers.ts";
 
 test("compact summarizes earlier turns into a context.set and keeps the latest turn", async () => {
   const r = rig([{ text: "a1" }, { text: "a2" }, { text: "- asked one, answered a1" }, { text: "a3" }]);
@@ -40,7 +40,7 @@ test("compact says so when there is nothing to summarize, and refuses while a ru
   await settled(r.store, t.id);
   expect(await r.runner.compact(t.id)).toMatchObject({ compacted: false });
   r.send(t.id, "two");
-  await Bun.sleep(10);
+  await asked(r.model, 2);
   expect(await r.runner.compact(t.id).catch((e) => e.message)).toContain("running");
   r.close();
 });
@@ -176,7 +176,7 @@ test("a takeover after a crash mid-compaction compacts once and keeps the latest
   first.send(t.id, "one");
   await settled(first.store, t.id);
   first.send(t.id, "two");
-  await Bun.sleep(20);
+  await asked(first.model, 2);
   expect(first.model.requests).toHaveLength(2);
   first.store.close(); // dies while the summary streams
 
@@ -195,7 +195,7 @@ test("a takeover after a crash right after compacting goes straight to the step"
   first.send(t.id, "one");
   await settled(first.store, t.id);
   first.send(t.id, "two");
-  await Bun.sleep(20);
+  await asked(first.model, 3);
   expect(first.model.requests).toHaveLength(3);
   first.store.close();
 

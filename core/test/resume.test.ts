@@ -2,13 +2,13 @@
 import { expect, test } from "bun:test";
 import { join } from "node:path";
 import { createStore, DataInUse } from "../src/store/index.ts";
-import { cleanup, rig, settled, tempDir } from "./helpers.ts";
+import { asked, cleanup, rig, settled, tempDir } from "./helpers.ts";
 
 test("two resumers racing for the same orphan: exactly one claims it", async () => {
   const first = rig([{ text: "x", gate: new Promise(() => {}) }]);
   const t = first.store.createTask({ model: "fake" });
   first.send(t.id, "go");
-  await Bun.sleep(10);
+  await asked(first.model, 1);
   const orphan = first.store.liveRun(t.id)!;
   first.store.close();
 

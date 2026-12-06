@@ -5,7 +5,7 @@ import { join } from "node:path";
 import type { Subprocess } from "bun";
 import { boxHttp } from "../src/adapters/boxHttp/index.ts";
 import { folderOf } from "../src/loop/index.ts";
-import { cleanup, rig, settled, tempDir } from "./helpers.ts";
+import { asked, cleanup, rig, settled, tempDir } from "./helpers.ts";
 
 const count = (r: ReturnType<typeof rig>, table: string) => r.store.db.query<{ n: number }, []>(`SELECT count(*) AS n FROM ${table}${table === "tasks" ? " WHERE kind != 'updates'" : ""}`).get()!.n;
 const alive = (pid: number) => {
@@ -138,7 +138,7 @@ test("moving a task renames its folder, leaves a notice, and is refused while it
   expect(r.box.files.get(`projects/research/${t.id}/n.md`)).toBe("n");
   expect(r.store.events(t.id).at(-1)).toMatchObject({ type: "notice", data: { source: "system", text: expect.stringContaining(`projects/research/${t.id}/`) } });
   r.send(t.id, "go");
-  await Bun.sleep(10);
+  await asked(r.model, 1);
   expect(r.projects.moveTask(t.id, "p_home")).rejects.toThrow("running");
   r.runner.stop(t.id);
   await r.runner.idle();
