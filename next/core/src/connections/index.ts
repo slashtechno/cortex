@@ -5,7 +5,7 @@ import type { ConnectionInput, ConnectionSummary, ConnectionToolSummary, RuleVer
 import type { Connection, ConnectionTool, Store } from "../store/index.ts";
 import { NeedsAuth, type ConnectionTarget, type Connections as Port, type OAuthState, type OAuthStore } from "../ports/connections.ts";
 import type { Vault } from "../vault/index.ts";
-import type { UrlGuard } from "../net/ssrf.ts";
+import { allowingHost, type UrlGuard } from "../net/ssrf.ts";
 import { defineTool, type ToolSpec } from "../tools/index.ts";
 
 export type Connections = ReturnType<typeof createConnections>;
@@ -33,18 +33,21 @@ export function createConnections(o: { store: Store; vault: Vault; port: Port; g
     save: (s) => store.setConnection(id, { credentials: vault.seal(JSON.stringify({ oauth: s })) }),
   });
 
+  const guardFor = (c: Pick<Connection, "allowHost">): UrlGuard => (c.allowHost ? allowingHost(c.allowHost, o.guard) : o.guard);
   const target = (c: Connection): ConnectionTarget => {
-    if (c.auth === "oauth") return { url: c.url, oauth: oauthStore(c.id) };
+    const local = c.allowHost ? { allowHost: c.allowHost } : {};
+    if (c.auth === "oauth") return { url: c.url, oauth: oauthStore(c.id), ...local };
     const token = c.auth === "token" ? credentials(c).token : undefined;
-    if (!token) return { url: c.url };
+    if (!token) return { url: c.url, ...local };
     const header = c.header || "Authorization";
-    return { url: c.url, headers: { [header]: header.toLowerCase() === "authorization" ? `Bearer ${token}` : token } };
+    return { url: c.url, headers: { [header]: header.toLowerCase() === "authorization" ? `Bearer ${token}` : token }, ...local };
   };
 
   const summary = (c: Connection): ConnectionSummary => ({
     id: c.id,
     name: c.name,
     url: c.url,
+    allowHost: c.allowHost,
     auth: c.auth,
     header: c.header,
     hasCredentials: !!c.credentials,
@@ -70,15 +73,18 @@ export function createConnections(o: { store: Store; vault: Vault; port: Port; g
       const name = i.name.trim().toLowerCase();
       if (!NAME.test(name)) throw new Invalid("Name it with lowercase letters, digits, - or _, starting with a letter (at most 24).");
       if (store.connectionNameTaken(name)) throw new Invalid(`A connection named ${name} exists.`);
+      if (!URL.canParse(i.url.trim())) throw new Invalid(`${i.url} is not a valid URL.`);
+      const allowHost = i.allowLocal ? new URL(i.url.trim()).host.toLowerCase() : null;
       try {
-        await o.guard(i.url.trim());
+        await guardFor({ allowHost })(i.url.trim());
       } catch (e) {
-        throw new Invalid(e instanceof Error ? e.message : String(e));
+        throw new Invalid(`${e instanceof Error ? e.message : String(e)}${allowHost ? "" : " For a server on this machine or the local network, turn on Allow local network address."}`);
       }
       if (i.auth === "token" && !i.token) throw new Invalid("Enter the token.");
       const header = i.auth === "token" ? i.header?.trim() || "Authorization" : null;
       if (header && !/^[A-Za-z0-9-]{1,64}$/.test(header)) throw new Invalid("The header name takes letters, digits and -.");
       const c = store.createConnection({ name, url: i.url.trim(), auth: i.auth, header, credentials: i.auth === "token" ? vault.seal(JSON.stringify({ token: i.token })) : null });
+      if (allowHost) store.setConnection(c.id, { allowHost });
       if (c.auth === "oauth") {
         store.setConnection(c.id, { status: "needs_auth" });
         return api.get(c.id);
@@ -87,6 +93,13 @@ export function createConnections(o: { store: Store; vault: Vault; port: Port; g
     },
 
     remove: (id: string) => store.deleteConnection(id),
+
+    /** Lets the connection reach its own host on a private or local address, and nothing else there; then lists its tools again. */
+    async setAllowLocal(id: string, on: boolean): Promise<ConnectionSummary> {
+      const c = need(id);
+      store.setConnection(id, { allowHost: on ? new URL(c.url).host.toLowerCase() : null });
+      return api.refresh(id);
+    },
 
     setToken(id: string, token: string) {
       const c = need(id);
@@ -98,7 +111,7 @@ export function createConnections(o: { store: Store; vault: Vault; port: Port; g
     async refresh(id: string): Promise<ConnectionSummary> {
       const c = need(id);
       try {
-        await o.guard(c.url);
+        await guardFor(c)(c.url);
         const tools = await port.listTools(target(c), AbortSignal.timeout(LIST_MS));
         store.tx(() => {
           store.replaceConnectionTools(id, tools);
@@ -116,7 +129,7 @@ export function createConnections(o: { store: Store; vault: Vault; port: Port; g
     async authorize(id: string, origin: string): Promise<string | null> {
       const c = need(id);
       if (c.auth !== "oauth") throw new Invalid("This connection does not use OAuth.");
-      await o.guard(c.url);
+      await guardFor(c)(c.url);
       const url = await port.authorize({ url: c.url, oauth: oauthStore(id) }, `${origin.replace(/\/+$/, "")}/api/connections/${id}/oauth/callback`);
       if (!url) await api.refresh(id);
       return url;
@@ -172,7 +185,7 @@ export function createConnections(o: { store: Store; vault: Vault; port: Port; g
           const c = store.connection(connectionId);
           if (!c) return { ok: false, output: `The ${service} connection was removed.` };
           try {
-            await o.guard(c.url);
+            await guardFor(c)(c.url);
             return await port.call(target(c), tool, args, ctx.signal);
           } catch (e) {
             if (e instanceof NeedsAuth) store.setConnection(connectionId, { status: "needs_auth", error: e.message });

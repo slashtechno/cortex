@@ -9,6 +9,8 @@ import { allowingRule, describeRule, restrictingRule } from "./rules.ts";
 export type GateInput =
   | { kind: "shell"; command: string; secrets: string[] }
   | { kind: "write"; summary: string }
+  /** Memory, skills and wakes: asks in both modes; allow rules and the reviewer never let it run. */
+  | { kind: "always"; summary: string }
   /** A connection tool with its annotations and the user's per-tool policy, read when the call is gated. */
   | { kind: "connection"; service: string; tool: string; readOnly: boolean; destructive: boolean; openWorld: boolean; policy: "allow" | "ask" | "deny" | null; args: Record<string, unknown> }
   | null;
@@ -35,6 +37,7 @@ async function decide(input: GateInput, ctx: GateContext): Promise<GateVerdict> 
   const restricting = restrictingRule(ctx.rules, ctx.tool, command);
   if (restricting?.verdict === "deny") return v("deny", "rule", `Denied by the rule ${describeRule(restricting)}.`);
   if (input.kind === "connection" && input.policy === "deny") return v("deny", "rule", `Denied by this tool's setting in Settings, Connections.`);
+  if (input.kind === "always") return v("ask", "mode", "Memory, skills and wakes always ask.");
 
   if (ctx.mode === "strict") {
     if (input.kind === "connection" && input.readOnly) return v("run", "mode", "Reads through a connection run without asking.");

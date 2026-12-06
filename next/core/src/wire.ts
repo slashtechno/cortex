@@ -7,6 +7,8 @@ import type { Connections as ConnectionsPort } from "./ports/connections.ts";
 import type { Web } from "./ports/web.ts";
 import type { Box } from "./ports/box.ts";
 import type { UrlGuard } from "./net/ssrf.ts";
+import type { Notifier } from "./ports/notifier.ts";
+import type { SkillFiles } from "./ports/skills.ts";
 import { createSettings } from "./settings/index.ts";
 import { createTasks } from "./tasks/index.ts";
 import { createJobs } from "./jobs/index.ts";
@@ -17,6 +19,13 @@ import { builtinTools, type ToolSpec } from "./tools/index.ts";
 import { createSecrets, openVault } from "./vault/index.ts";
 import { createModels } from "./models/index.ts";
 import { createConnections } from "./connections/index.ts";
+import { createNotes } from "./notes/index.ts";
+import { createWakes, type SourceRead } from "./wakes/index.ts";
+import { createPush } from "./push/index.ts";
+import { check } from "./gate/index.ts";
+import { folderOf } from "./loop/index.ts";
+import { newId, type Wake } from "./store/index.ts";
+import type { ToolContext, ToolServices } from "./tools/index.ts";
 
 export type Core = ReturnType<typeof wireCore>;
 
@@ -27,6 +36,8 @@ export type WireOptions = {
   makeReviewer: ReviewerFactory;
   connections: ConnectionsPort;
   web: Web;
+  notifier: Notifier;
+  skills: SkillFiles;
   /** Checks connection and fetch addresses; tests allow their loopback servers. */
   guard: UrlGuard;
   vaultPassword: string;
@@ -49,11 +60,85 @@ export function wireCore(o: WireOptions) {
   const models = createModels({ store, vault, make: o.makeModel, makeReviewer: o.makeReviewer, ollamaCandidates: o.ollamaCandidates ?? [] });
   const connections = createConnections({ store, vault, port: o.connections, guard: o.guard });
   const builtins = builtinTools();
-  const toolsFor = (task: Task): Map<string, ToolSpec> => new Map([...builtins, ...connections.toolsFor(task.projectId).map((t) => [t.name, t] as const)]);
+  const toolsFor = (task: Pick<Task, "projectId">): Map<string, ToolSpec> => new Map([...builtins, ...connections.toolsFor(task.projectId).map((t) => [t.name, t] as const)]);
+  const notes = createNotes({ store });
 
   let runner: Runner | undefined;
   const tasks = createTasks({ store, onQueued: (run) => runner?.start(run), noticeRunLimit: () => settings.get().jobRunsInARow });
   const jobs = createJobs({ store, box, tasks, limits: () => settings.get(), now, ...(o.promoteAfterMs ? { promoteAfterMs: o.promoteAfterMs } : {}) });
+
+  /** A source's spec and arguments, checked: it must exist in the project and read without asking. */
+  const sourceSpec = (projectId: string, src: { tool: string; args: Record<string, unknown> }) => {
+    const spec = toolsFor({ projectId }).get(src.tool);
+    if (!spec) return `There is no tool named ${src.tool} in this project.`;
+    const args = spec.schema.safeParse(src.args);
+    if (!args.success) return `The source's arguments do not fit ${src.tool}: ${args.error.issues[0]?.message ?? "invalid"}.`;
+    const gate = spec.gate(args.data);
+    if (gate !== null && !(gate.kind === "connection" && gate.readOnly && gate.policy !== "deny")) return "A watch's source must only read: web_fetch, web_search, or a connection tool that declares it only reads.";
+    return { spec, args: args.data };
+  };
+
+  const modelFor = (projectId: string) => {
+    const p = store.project(projectId);
+    const ref = p?.model && store.provider(p.model.providerId) ? p.model : models.choices().default;
+    return { providerId: ref?.providerId ?? null, model: ref?.model ?? "" };
+  };
+
+  // Services reach wakes through a closure: the wake tool's service exists before the wakes module is built.
+  let wakesRef: ReturnType<typeof createWakes> | undefined;
+  const services: ToolServices = { notes, wakes: { create: (i, by) => wakesRef!.create(i, by) }, skills: o.skills, store };
+  const toolContext = (task: Task, callId: string, signal: AbortSignal): ToolContext => ({
+    box,
+    task,
+    cwd: folderOf(task),
+    owner: { projectId: task.projectId, taskId: task.id },
+    callId,
+    executionId: newId("x"),
+    signal,
+    onOutput: () => {},
+    jobs,
+    spawnChild: () => {
+      throw new Error("A watch's source cannot start tasks.");
+    },
+    secrets,
+    web: o.web,
+    services,
+  });
+
+  /** A watch's read runs through the gate as an unattended read in Strict, so anything that would ask is refused, never staged. */
+  async function readSource(w: Wake, signal: AbortSignal): Promise<SourceRead> {
+    const s = w.source!;
+    const found = sourceSpec(w.projectId, s);
+    if (typeof found === "string") throw new Error(found);
+    const verdict = await check(found.spec.gate(found.args), { tool: s.tool, mode: "strict", attended: false, rules: store.rules(), reviewer: () => null, signal });
+    if (verdict.verdict !== "run") throw new Error(`The source would need approval (${verdict.reason}), so it cannot be watched.`);
+    const updates = store.updatesTask();
+    const project = store.project(w.projectId)!;
+    const r = await found.spec.run(found.args, toolContext({ ...updates, projectId: project.id, projectSlug: project.slug }, `wake:${w.id}`, signal));
+    return { ok: r.ok, output: r.output, skipLines: s.tool === "web_fetch" ? 2 : 0 };
+  }
+
+  const wakes = createWakes({
+    store,
+    tasks,
+    now,
+    timeZone: () => settings.timeZone(),
+    quiet: () => settings.isQuiet(now()),
+    readSource,
+    checkSource: (projectId, s) => {
+      const r = sourceSpec(projectId, s);
+      return typeof r === "string" ? r : null;
+    },
+    notice: async (r) => {
+      const { provider, model } = models.forBackground(store.updatesTask());
+      return provider.object({ model, ...r });
+    },
+    modelFor,
+  });
+  wakesRef = wakes;
+  const push = createPush({ store, vault, notifier: o.notifier, isQuiet: (at) => settings.isQuiet(at), now });
+  const stopPush = push.listen();
+
   runner = createRunner({
     store,
     model: (t) => models.forTask(t),
@@ -69,6 +154,8 @@ export function wireCore(o: WireOptions) {
     now,
     spawnChild: (parent, c) => tasks.spawnChild(parent, c),
     afterRun: (taskId) => tasks.reportChildren(taskId),
+    services,
+    prefix: async (task) => ({ notes: notes.render(task.projectId, models.contextWindow(task)), skills: await o.skills.list() }),
   });
   const r = runner;
   const lifecycle = createLifecycle({ store, box, trashDays: () => settings.get().trashDays, halt: (ids) => r.halt(ids), expire: (id) => void r.expire(id), now });
@@ -93,7 +180,9 @@ export function wireCore(o: WireOptions) {
     tasks.reportChildren();
     await lifecycle.reconcile();
     await lifecycle.retention();
+    await push.tick();
   });
+  const wakeTick = guard(() => wakes.tick());
 
   return {
     settings,
@@ -106,6 +195,12 @@ export function wireCore(o: WireOptions) {
     runner: r,
     lifecycle,
     projects,
+    notes,
+    wakes,
+    push,
+    services,
+    skills: o.skills,
+    modelFor,
     /** Web search's optional key, opened from the home row. */
     searchKey: (): string | null => {
       const k = store.home().searchKey;
@@ -114,16 +209,18 @@ export function wireCore(o: WireOptions) {
     /** Takes over unfinished runs, then reports what ended while core was down and converges the box. */
     async boot() {
       r.resume();
+      wakes.kickUpdates();
       // Every project has its folder and shared/ from the start, Home included.
       for (const p of store.projects()) await box.fs({ op: "mkdir", cwd: ".", path: `projects/${p.slug}/shared` }).catch(() => {});
       await fast();
       await slow();
     },
-    /** Job ends every few seconds; children, the reconciler and retention every minute. Returns a stop function. */
-    startTicks(fastMs = 3000, slowMs = 60_000) {
+    /** Job ends every few seconds, wakes every ten; children, the reconciler, retention and the end of quiet hours every minute. Returns a stop function. */
+    startTicks(fastMs = 3000, slowMs = 60_000, wakeMs = 10_000) {
       const a = setInterval(fast, fastMs);
       const b = setInterval(slow, slowMs);
-      return () => (clearInterval(a), clearInterval(b));
+      const c = setInterval(wakeTick, wakeMs);
+      return () => (clearInterval(a), clearInterval(b), clearInterval(c), stopPush());
     },
   };
 }

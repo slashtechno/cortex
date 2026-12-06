@@ -4,24 +4,25 @@ import type { ProjectSummary, Resource, TaskKind, TaskSummary } from "@cortex/sh
 import { newId } from "./db.ts";
 
 export type Mode = "strict" | "auto";
-export type Task = { id: string; projectId: string; projectSlug: string; kind: TaskKind; parentId: string | null; title: string; providerId: string | null; model: string; mode: Mode; seq: number; epoch: number };
+export type Task = { id: string; projectId: string; projectSlug: string; kind: TaskKind; parentId: string | null; wakeId: string | null; title: string; providerId: string | null; model: string; mode: Mode; seq: number; epoch: number };
 export type Project = ProjectSummary;
 
-type TaskRow = { id: string; project_id: string; slug: string; kind: TaskKind; parent_id: string | null; title: string; provider_id: string | null; model: string; mode: Mode; seq: number; epoch: number; updated_at: number };
-type ProjectRow = { id: string; slug: string; name: string; is_home: number; mode: Mode };
+type TaskRow = { id: string; project_id: string; slug: string; kind: TaskKind; parent_id: string | null; wake_id: string | null; title: string; provider_id: string | null; model: string; mode: Mode; seq: number; epoch: number; updated_at: number };
+type ProjectRow = { id: string; slug: string; name: string; is_home: number; mode: Mode; provider_id: string | null; model: string | null };
 
-const toProject = (p: ProjectRow): Project => ({ id: p.id, slug: p.slug, name: p.name, isHome: !!p.is_home, mode: p.mode });
+const toProject = (p: ProjectRow): Project => ({ id: p.id, slug: p.slug, name: p.name, isHome: !!p.is_home, mode: p.mode, model: p.provider_id && p.model ? { providerId: p.provider_id, model: p.model } : null });
+const PROJECT = "SELECT id, slug, name, is_home, mode, provider_id, model FROM projects";
 
 export function createTaskRows(db: Database, now: () => number, changed: (resource: Resource, id: string) => void) {
   function task(id: string): Task | null {
     const r = db.query<TaskRow, [string]>("SELECT t.*, p.slug FROM tasks t JOIN projects p ON p.id = t.project_id WHERE t.id = ?").get(id);
     return r
-      ? { id: r.id, projectId: r.project_id, projectSlug: r.slug, kind: r.kind, parentId: r.parent_id, title: r.title, providerId: r.provider_id, model: r.model, mode: r.mode, seq: r.seq, epoch: r.epoch }
+      ? { id: r.id, projectId: r.project_id, projectSlug: r.slug, kind: r.kind, parentId: r.parent_id, wakeId: r.wake_id, title: r.title, providerId: r.provider_id, model: r.model, mode: r.mode, seq: r.seq, epoch: r.epoch }
       : null;
   }
 
   function project(id: string): Project | null {
-    const r = db.query<ProjectRow, [string]>("SELECT id, slug, name, is_home, mode FROM projects WHERE id = ?").get(id);
+    const r = db.query<ProjectRow, [string]>(`${PROJECT} WHERE id = ?`).get(id);
     return r ? toProject(r) : null;
   }
 
@@ -30,7 +31,7 @@ export function createTaskRows(db: Database, now: () => number, changed: (resour
     project,
 
     projects(): Project[] {
-      return db.query<ProjectRow, []>("SELECT id, slug, name, is_home, mode FROM projects ORDER BY is_home DESC, name COLLATE NOCASE").all().map(toProject);
+      return db.query<ProjectRow, []>(`${PROJECT} ORDER BY is_home DESC, name COLLATE NOCASE`).all().map(toProject);
     },
 
     slugTaken(slug: string): boolean {
@@ -59,24 +60,24 @@ export function createTaskRows(db: Database, now: () => number, changed: (resour
     },
 
     /** Without a mode, the task takes its project's default. */
-    createTask(o: { projectId?: string; providerId?: string | null; model: string; title?: string; mode?: Mode; kind?: TaskKind; parentId?: string }): Task {
+    createTask(o: { projectId?: string; providerId?: string | null; model: string; title?: string; mode?: Mode; kind?: TaskKind; parentId?: string; wakeId?: string }): Task {
       const id = newId("t");
       const at = now();
       const projectId = o.projectId ?? "p_home";
       const mode = o.mode ?? project(projectId)?.mode ?? "strict";
-      db.run("INSERT INTO tasks (id, project_id, kind, parent_id, title, provider_id, model, mode, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", [
-        id, projectId, o.kind ?? "chat", o.parentId ?? null, o.title ?? "", o.providerId ?? null, o.model, mode, at, at,
+      db.run("INSERT INTO tasks (id, project_id, kind, parent_id, wake_id, title, provider_id, model, mode, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", [
+        id, projectId, o.kind ?? "chat", o.parentId ?? null, o.wakeId ?? null, o.title ?? "", o.providerId ?? null, o.model, mode, at, at,
       ]);
       changed("task", id);
       return task(id)!;
     },
 
-    /** Chats and their children, newest first. */
+    /** Chats, their children and routine runs, newest first. The Updates task is not listed. */
     tasks(): TaskSummary[] {
       return db
         .query<TaskRow & { status: string | null }, []>(
           `SELECT t.*, (SELECT status FROM runs r WHERE r.task_id = t.id ORDER BY created_at DESC LIMIT 1) AS status
-           FROM tasks t WHERE kind IN ('chat', 'child') ORDER BY updated_at DESC`,
+           FROM tasks t WHERE kind != 'updates' ORDER BY updated_at DESC`,
         )
         .all()
         .map((t) => ({ id: t.id, projectId: t.project_id, kind: t.kind, parentId: t.parent_id, title: t.title, status: t.status ?? "idle", updatedAt: t.updated_at, mode: t.mode, providerId: t.provider_id, model: t.model }));
@@ -112,6 +113,17 @@ export function createTaskRows(db: Database, now: () => number, changed: (resour
     setTaskModel(id: string, providerId: string, model: string) {
       db.run("UPDATE tasks SET provider_id = ?, model = ? WHERE id = ?", [providerId, model, id]);
       changed("task", id);
+    },
+
+    /** The one Updates task, in Home. */
+    updatesTask(): Task {
+      const r = db.query<{ id: string }, []>("SELECT id FROM tasks WHERE kind = 'updates' LIMIT 1").get();
+      return task(r!.id)!;
+    },
+
+    setProjectModel(id: string, ref: { providerId: string; model: string } | null) {
+      db.run("UPDATE projects SET provider_id = ?, model = ? WHERE id = ?", [ref?.providerId ?? null, ref?.model ?? null, id]);
+      changed("project", id);
     },
 
     setProjectMode(id: string, mode: Mode) {

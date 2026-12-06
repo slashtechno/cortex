@@ -22,6 +22,11 @@ export type Home = {
   reviewerProviderId: string | null;
   reviewerModel: string | null;
   searchKey: string | null;
+  quietStart: string | null;
+  quietEnd: string | null;
+  timeZone: string | null;
+  vapid: string | null;
+  vapidPublic: string | null;
 };
 
 const COLUMNS: Record<keyof Home, string> = {
@@ -44,10 +49,18 @@ const COLUMNS: Record<keyof Home, string> = {
   reviewerProviderId: "reviewer_provider_id",
   reviewerModel: "reviewer_model",
   searchKey: "search_key",
+  quietStart: "quiet_start",
+  quietEnd: "quiet_end",
+  timeZone: "time_zone",
+  vapid: "vapid",
+  vapidPublic: "vapid_public",
 };
 const SELECT = `SELECT ${Object.entries(COLUMNS).map(([k, c]) => `${c} AS ${k}`).join(", ")} FROM home`;
 
 export type Device = { id: string; label: string; expiresAt: number };
+
+/** A browser's push subscription and the notification tags it was sent and not yet told to clear. */
+export type PushDevice = { id: string; subscription: { endpoint: string; keys: { p256dh: string; auth: string } }; tags: string[] };
 
 export function createHomeRows(db: Database, now: () => number) {
   return {
@@ -84,6 +97,27 @@ export function createHomeRows(db: Database, now: () => number) {
 
     deleteDevice(sessionHash: string) {
       db.run("DELETE FROM devices WHERE session_hash = ?", [sessionHash]);
+    },
+
+    devicePush(id: string): boolean {
+      return !!db.query<{ push: string | null }, [string]>("SELECT push FROM devices WHERE id = ?").get(id)?.push;
+    },
+
+    /** Null turns pushes off for the device. One endpoint belongs to one device. */
+    setDevicePush(id: string, subscription: PushDevice["subscription"] | null) {
+      if (subscription) db.run("UPDATE devices SET push = NULL, push_tags = '[]' WHERE id IS NOT ? AND json_extract(push, '$.endpoint') = ?", [id, subscription.endpoint]);
+      db.run("UPDATE devices SET push = ?, push_tags = '[]' WHERE id = ?", [subscription ? JSON.stringify(subscription) : null, id]);
+    },
+
+    pushDevices(): PushDevice[] {
+      return db
+        .query<{ id: string; push: string; push_tags: string }, [number]>("SELECT id, push, push_tags FROM devices WHERE push IS NOT NULL AND expires_at > ?")
+        .all(now())
+        .map((r) => ({ id: r.id, subscription: JSON.parse(r.push), tags: JSON.parse(r.push_tags) }));
+    },
+
+    setDeviceTags(id: string, tags: string[]) {
+      db.run("UPDATE devices SET push_tags = ? WHERE id = ?", [JSON.stringify(tags), id]);
     },
 
     sweepDevices() {

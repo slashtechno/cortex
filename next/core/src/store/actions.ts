@@ -38,6 +38,11 @@ export function createActionRows(db: Database, now: () => number) {
       ).map(toAction);
     },
 
+    /** Every action waiting on the user, asked or staged, across tasks; oldest first. */
+    allPending(): Action[] {
+      return db.query<ActionRow, []>("SELECT * FROM actions WHERE state = 'pending' ORDER BY created_at").all().map(toAction);
+    },
+
     /** Staged actions claimed for Apply whose result never landed: core stopped while applying. */
     unfinishedApplies(): Action[] {
       return db.query<ActionRow, []>("SELECT * FROM actions WHERE state = 'approved' AND waits = 'stage' AND applied_at IS NULL").all().map(toAction);

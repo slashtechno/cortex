@@ -6,18 +6,20 @@ import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 import { NeedsAuth, type CallResult, type ConnectionTarget, type Connections, type RemoteTool } from "../../ports/connections.ts";
 import { StoredOAuth } from "./oauth.ts";
 import { guardedFetch as guarded, type Guard } from "../../net/fetch.ts";
+import { allowingHost } from "../../net/ssrf.ts";
 
 const OUTPUT_CHARS = 30_000;
 
 /** `transport` replaces HTTP, for tests with an in-process server. */
 export function mcp(o: { guard: Guard; transport?: (t: ConnectionTarget) => Transport }): Connections {
   const guardedFetch = guarded(o.guard);
+  const fetchFor = (t: ConnectionTarget) => (t.allowHost ? guarded(allowingHost(t.allowHost, async (u) => (await o.guard(u)) as URL)) : guardedFetch);
 
   async function withClient<T>(t: ConnectionTarget, fn: (c: Client) => Promise<T>, signal?: AbortSignal): Promise<T> {
     const transport =
       o.transport?.(t) ??
       new StreamableHTTPClientTransport(new URL(t.url), {
-        fetch: guardedFetch,
+        fetch: fetchFor(t),
         ...(t.headers ? { requestInit: { headers: t.headers } } : {}),
         ...(t.oauth ? { authProvider: new StoredOAuth(t.oauth, undefined, false) } : {}),
       });
@@ -80,13 +82,13 @@ export function mcp(o: { guard: Guard; transport?: (t: ConnectionTarget) => Tran
     async authorize(t, redirectUrl) {
       const provider = new StoredOAuth(t.oauth, redirectUrl, true);
       t.oauth.save({ ...t.oauth.load(), redirectUrl });
-      const r = await auth(provider, { serverUrl: t.url, fetchFn: guardedFetch });
+      const r = await auth(provider, { serverUrl: t.url, fetchFn: fetchFor(t) });
       return r === "AUTHORIZED" ? null : (provider.authorizationUrl ?? null);
     },
 
     async finishAuthorize(t, code) {
       const provider = new StoredOAuth(t.oauth, undefined, true);
-      const r = await auth(provider, { serverUrl: t.url, authorizationCode: code, fetchFn: guardedFetch });
+      const r = await auth(provider, { serverUrl: t.url, authorizationCode: code, fetchFn: fetchFor(t) });
       if (r !== "AUTHORIZED") throw new NeedsAuth("The authorization server did not accept the code. Try again.");
       t.oauth.save({ ...t.oauth.load(), verifier: undefined, state: undefined });
     },

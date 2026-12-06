@@ -7,7 +7,12 @@ import type { ApiDeps } from "./deps.ts";
 import { body } from "./body.ts";
 
 const Name = z.object({ name: z.string().max(200) });
-const Patch = z.object({ name: z.string().max(200).optional(), mode: z.enum(["strict", "auto"]).optional() });
+const Patch = z.object({
+  name: z.string().max(200).optional(),
+  mode: z.enum(["strict", "auto"]).optional(),
+  /** The default model for the project's new tasks; null follows the default model. */
+  model: z.object({ providerId: z.string().min(1), model: z.string().min(1).max(300) }).nullable().optional(),
+});
 
 export function projectRoutes(o: ApiDeps) {
   const app = new Hono();
@@ -35,9 +40,11 @@ export function projectRoutes(o: ApiDeps) {
     if (b instanceof Response) return b;
     try {
       const id = c.req.param("id");
-      if (b.mode) {
+      if (b.mode || b.model !== undefined) {
         if (!o.store.project(id)) return c.json({ error: "No such project" }, 404);
-        o.store.setProjectMode(id, b.mode);
+        if (b.model && !o.store.provider(b.model.providerId)) return c.json({ error: "No such provider" }, 404);
+        if (b.mode) o.store.setProjectMode(id, b.mode);
+        if (b.model !== undefined) o.store.setProjectModel(id, b.model);
       }
       return c.json(b.name !== undefined ? o.projects.rename(id, b.name) : o.store.project(id));
     } catch (e) {

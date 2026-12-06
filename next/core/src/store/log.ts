@@ -81,6 +81,7 @@ export function createLog(db: Database, now: () => number) {
         db.run("UPDATE actions SET state = 'expired', settled_at = ? WHERE task_id = ? AND state = 'pending' AND seq >= ?", [now(), taskId, seq]);
         db.run("UPDATE tasks SET epoch = epoch + 1, updated_at = ? WHERE id = ?", [now(), taskId]);
         pending.push(() => resetListeners.forEach((l) => l(taskId)));
+        changed("action", taskId);
       });
     },
   };

@@ -1,0 +1,158 @@
+// Memory: notes and skills need the user's decision, notes load in budget and order, search finds notes and earlier tasks.
+import { expect, test } from "bun:test";
+import { noteBudget, renderNotes } from "../src/notes/index.ts";
+import type { Note } from "../src/store/index.ts";
+import { pendingAction, rig, settled, signIn, view, waiting } from "./helpers.ts";
+
+const remember = (text: string, extra: object = {}) => ({ tool: "remember", args: { text, ...extra } });
+
+test("no note or skill becomes active without the user: Auto, an allow-all rule and an unattended run all ask or stage", async () => {
+  const r = rig([
+    { text: "", calls: [remember("Prefers metric units."), { tool: "skill_write", args: { name: "weekly", description: "Weekly report", body: "Steps" } }] },
+    { text: "Asked." },
+    { text: "", calls: [remember("Staged note.")] },
+    { text: "Staged." },
+  ]);
+  r.store.createRule({ tool: "*", pattern: null, verdict: "allow" });
+  const t = r.store.createTask({ model: "fake", mode: "auto" });
+  r.send(t.id, "remember this");
+  let v = await waiting(r.store, t.id);
+  expect(v.items.find((i) => i.kind === "tool")).toMatchObject({ tool: "remember", state: "waiting", gate: { verdict: "ask", by: "mode" } });
+  expect(r.store.activeNotes(["p_home"])).toHaveLength(0);
+  r.runner.decide(pendingAction(v), "approve");
+  v = await waiting(r.store, t.id);
+  expect(v.items.filter((i) => i.kind === "tool")[1]).toMatchObject({ tool: "skill_write", state: "waiting", gate: { verdict: "ask", by: "mode" } });
+  expect(r.skillFiles.files.size).toBe(0);
+  r.runner.decide(pendingAction(v), "deny");
+  v = await settled(r.store, t.id);
+  expect(r.reviewer.calls).toHaveLength(0);
+  expect(r.skillFiles.files.size).toBe(0);
+  const saved = r.store.activeNotes(["p_home"]);
+  expect(saved).toEqual([expect.objectContaining({ text: "Prefers metric units.", kind: "fact", origin: "agent", sourceTaskId: t.id })]);
+  // The note links to the step that asked for it.
+  expect(r.store.events(t.id).find((e) => e.seq === saved[0]!.sourceSeq)?.type).toBe("message.assistant");
+
+  const u = r.store.createTask({ model: "fake", mode: "auto" });
+  const run = r.store.tx(() => {
+    r.store.append(u.id, "message.user", { text: "nightly", requestId: "n1" });
+    return r.store.queueRun(u.id, "wake", false);
+  });
+  r.runner.start(run);
+  await settled(r.store, u.id);
+  expect(r.store.stagedActions(u.id).map((a) => a.tool)).toEqual(["remember"]);
+  expect(r.store.activeNotes(["p_home"])).toHaveLength(1);
+  r.close();
+});
+
+test("an approved skill is listed by name and description in new tasks' prefix, never its body", async () => {
+  const r = rig([{ text: "", calls: [{ tool: "skill_write", args: { name: "weekly-report", description: "How to write the weekly report", body: "SECRET STEPS" } }] }, { text: "ok" }, { text: "hi" }]);
+  const t = r.store.createTask({ model: "fake" });
+  r.send(t.id, "save a skill");
+  const v = await waiting(r.store, t.id);
+  r.runner.decide(pendingAction(v), "approve");
+  await settled(r.store, t.id);
+  const n = r.store.createTask({ model: "fake" });
+  r.send(n.id, "hi");
+  await settled(r.store, n.id);
+  const system = r.model.requests.at(-1)!.messages[0]!.text;
+  expect(system).toContain("weekly-report: How to write the weekly report");
+  expect(system).toContain("../../../skills/weekly-report/SKILL.md");
+  expect(system).not.toContain("SECRET STEPS");
+  expect(view(r.store, n.id).context?.skills).toEqual([{ name: "weekly-report", description: "How to write the weekly report" }]);
+  r.close();
+});
+
+const note = (i: number, kind: Note["kind"], text: string): Note => ({ id: `n_${i}`, projectId: "p_home", kind, text, origin: "user", sourceTaskId: null, sourceSeq: null, archivedAt: null, createdAt: i, sourceTaskTitle: null });
+
+test("notes load instructions first, then the newest facts, within 6% of the window, and name the rest", () => {
+  expect([noteBudget(2_000), noteBudget(32_768), noteBudget(1_000_000)]).toEqual([250, 1500, 1500]);
+  expect(noteBudget(8_192)).toBe(492);
+  const notes = [note(1, "instruction", "Answer in English."), note(2, "instruction", "Never email my manager."), ...Array.from({ length: 40 }, (_, i) => note(100 - i, "fact", `Fact number ${100 - i} with some words to take space.`))];
+  const r = renderNotes(notes, 250);
+  expect(r.tokens).toBeLessThanOrEqual(250);
+  expect(r.loaded.slice(0, 2).map((n) => n.kind)).toEqual(["instruction", "instruction"]);
+  expect(r.loaded[2]!.text).toContain("Fact number 100");
+  expect(r.loaded.length + r.more).toBe(42);
+  expect(r.more).toBeGreaterThan(0);
+  expect(r.text.indexOf("Instructions:")).toBeLessThan(r.text.indexOf("Facts:"));
+  expect(r.text).toEndWith(`${r.more} more notes: use memory_search.`);
+  expect(renderNotes([], 250)).toMatchObject({ text: "", tokens: 0 });
+});
+
+test("a task loads Home's and its project's notes in a frozen prefix, and the store orders them for that", async () => {
+  const r = rig([{ text: "one" }, { text: "two" }]);
+  const p = await r.projects.create("Garden");
+  r.notes.create({ projectId: "p_home", kind: "fact", text: "Lives in Lisbon.", origin: "user" });
+  r.notes.create({ projectId: p.id, kind: "instruction", text: "Use the garden journal.", origin: "user" });
+  r.notes.create({ projectId: "p_home", kind: "fact", text: "Has a cat.", origin: "user" });
+  expect(r.store.activeNotes(["p_home", p.id]).map((n) => n.text)).toEqual(["Use the garden journal.", "Has a cat.", "Lives in Lisbon."]);
+  const t = r.store.createTask({ model: "fake", projectId: p.id });
+  r.send(t.id, "hi");
+  await settled(r.store, t.id);
+  // A note added mid-task is not loaded until a new task starts.
+  r.notes.create({ projectId: "p_home", kind: "fact", text: "Added later.", origin: "user" });
+  r.send(t.id, "again");
+  await settled(r.store, t.id);
+  for (const q of r.model.requests) expect(q.messages[0]!.text).toContain("- Use the garden journal.");
+  expect(r.model.requests[1]!.messages[0]!.text).not.toContain("Added later.");
+  expect(view(r.store, t.id).context?.notes.map((n) => n.text)).toEqual(["Use the garden journal.", "Has a cat.", "Lives in Lisbon."]);
+  // A task in another project does not load the garden's notes.
+  const o = r.store.createTask({ model: "fake" });
+  expect(r.notes.render(o.projectId, 32_000).text).not.toContain("garden");
+  r.close();
+});
+
+test("memory_search finds notes by word, and search_chats finds earlier messages and replies with a link", async () => {
+  const r = rig([{ text: "The invoice from Acme is due Friday." }, { text: "", calls: [{ tool: "search_chats", args: { query: "acme invoices" } }, { tool: "memory_search", args: { query: "dentist" } }] }, { text: "found" }]);
+  r.notes.create({ projectId: "p_home", kind: "fact", text: "The dentist is Dr. Silva on Tuesdays.", origin: "user" });
+  r.notes.create({ projectId: "p_home", kind: "fact", text: "Unrelated.", origin: "user" });
+  expect(r.store.searchChats("acme", 5)).toEqual([]);
+  const a = r.store.createTask({ model: "fake", title: "Bills" });
+  r.send(a.id, "When is the Acme invoice due?");
+  await settled(r.store, a.id);
+  const b = r.store.createTask({ model: "fake" });
+  r.send(b.id, "look it up");
+  await settled(r.store, b.id);
+  const tools = view(r.store, b.id).items.filter((i) => i.kind === "tool");
+  const chats = tools[0]!.kind === "tool" ? tools[0]!.output : "";
+  expect(chats).toContain(`"Bills" (/t/${a.id}#`);
+  expect(chats).toContain("the user wrote");
+  expect(chats).toContain("reply");
+  expect(chats).toContain("[Acme]");
+  expect(tools[1]!.kind === "tool" && tools[1]!.output).toMatch(/n_[\w-]+ \(fact\): The dentist is Dr\. Silva/);
+  expect(r.store.searchNotes('dent" OR *', ["p_home"], 5)).toEqual([]);
+  // Deleting the task removes it from the index.
+  await r.lifecycle.deleteTask(a.id);
+  expect(r.store.searchChats("acme", 5)).toEqual([]);
+  r.close();
+});
+
+test("Memory over HTTP: the meter, archive, restore, delete only once archived, and deleting a task can archive its notes", async () => {
+  const r = rig([{ text: "", calls: [remember("Likes tea.")] }, { text: "ok" }]);
+  const call = await signIn(r);
+  const add = await call("POST", "/notes", { projectId: "p_home", kind: "instruction", text: "Reply briefly." });
+  expect(add.status).toBe(201);
+  expect((await call("POST", "/notes", { projectId: "p_home", kind: "fact", text: "x".repeat(301) })).status).toBe(400);
+  const t = r.store.createTask({ model: "fake" });
+  r.send(t.id, "remember tea");
+  r.runner.decide(pendingAction(await waiting(r.store, t.id)), "approve");
+  await settled(r.store, t.id);
+  let m = await (await call("GET", "/memory")).json();
+  expect(m.notes.map((n: { text: string }) => n.text)).toEqual(["Reply briefly.", "Likes tea."]);
+  expect(m.loaded).toMatchObject({ notes: 2, more: 0, budget: 1500 });
+  expect(m.loaded.tokens).toBeGreaterThan(0);
+
+  expect(await (await call("GET", `/tasks/${t.id}/impact`)).json()).toMatchObject({ notes: 1 });
+  const id = m.notes[0].id;
+  expect((await call("DELETE", `/notes/${id}`)).status).toBe(400);
+  m = await (await call("POST", `/notes/${id}/archive`)).json();
+  expect(m.archived.map((n: { id: string }) => n.id)).toEqual([id]);
+  m = await (await call("POST", `/notes/${id}/restore`)).json();
+  expect(m.archived).toEqual([]);
+
+  expect((await call("DELETE", `/tasks/${t.id}?archiveNotes=1`)).status).toBe(204);
+  m = await (await call("GET", "/memory")).json();
+  expect(m.notes.map((n: { text: string }) => n.text)).toEqual(["Reply briefly."]);
+  expect(m.archived).toEqual([expect.objectContaining({ text: "Likes tea.", sourceTaskId: null })]);
+  r.close();
+});

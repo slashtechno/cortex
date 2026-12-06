@@ -26,6 +26,7 @@ services:
       CORTEX_HOSTS: ${CORTEX_HOSTS:-}
       # Optional: the vault key; without it core generates one into the data volume.
       CORTEX_VAULT_PASSWORD: ${CORTEX_VAULT_PASSWORD:-}
+      CORTEX_SKILLS_DIR: /skills
     extra_hosts: ["host.docker.internal:host-gateway"]
     networks:
       front: { aliases: [core-front] }
@@ -33,6 +34,8 @@ services:
     volumes:
       - data:/data
       - boxkey:/run/box
+      # Only core writes skills, through the always-asking skill_write tool.
+      - skills:/skills
     restart: unless-stopped
 
   box:
@@ -43,6 +46,8 @@ services:
       - work:/work
       # Core writes the token here; it is the only thing of core's the box sees.
       - boxkey:/run/box:ro
+      # The agent reads skills but cannot change them from the box.
+      - skills:/work/skills:ro
     networks: [back, egress]
     restart: unless-stopped
 
@@ -50,6 +55,7 @@ volumes:
   data:
   work:
   boxkey:
+  skills:
 
 networks:
   front:

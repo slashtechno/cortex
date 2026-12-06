@@ -1,8 +1,10 @@
 // The one live connection per tab: list invalidations always, plus the open task's snapshot, events and deltas.
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
-import { emptyView, replay, type Delta, type StreamFrame } from "@cortex/shared";
+import { emptyView, replay, windowed, type Delta, type StreamFrame } from "@cortex/shared";
 import type { ApiDeps } from "./deps.ts";
+
+export const SNAPSHOT_ITEMS = 100;
 
 export function streamRoutes(o: ApiDeps) {
   const { store } = o;
@@ -11,7 +13,8 @@ export function streamRoutes(o: ApiDeps) {
   const snapshot = (id: string): StreamFrame | null => {
     const task = store.task(id);
     if (!task) return null;
-    return { type: "snapshot", view: { ...replay(store.events(id), emptyView(task.epoch)), live: o.deltas.get(id) ?? null } };
+    // The Updates task grows forever, so a snapshot holds the latest items; "Load earlier" fetches the rest.
+    return { type: "snapshot", view: { ...windowed(replay(store.events(id), emptyView(task.epoch)), SNAPSHOT_ITEMS), live: o.deltas.get(id) ?? null } };
   };
 
   app.get("/stream", (c) => {

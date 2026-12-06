@@ -11,6 +11,8 @@ import type { Box } from "../src/ports/box.ts";
 import { fakeModel, type FakeReply } from "../src/adapters/fake/model.ts";
 import { fakeBox, type FakeBox, type FakeExec } from "../src/adapters/fake/box.ts";
 import { fakeReviewer, fakeWeb } from "../src/adapters/fake/web.ts";
+import { fakeNotifier, fakeSkills } from "../src/adapters/fake/notify.ts";
+import type { ObjectRequest } from "../src/ports/model.ts";
 import type { Connections } from "../src/ports/connections.ts";
 import type { Web } from "../src/ports/web.ts";
 
@@ -36,6 +38,10 @@ type RigOptions<B> = {
   now?: () => number;
   /** No provider or model choices, as on a first run. */
   bare?: boolean;
+  /** Answers the model's structured calls (the noticing pass). */
+  object?: (r: ObjectRequest) => unknown;
+  notifier?: ReturnType<typeof fakeNotifier>;
+  skills?: ReturnType<typeof fakeSkills>;
   ollamaCandidates?: string[];
 };
 
@@ -43,7 +49,9 @@ type RigOptions<B> = {
 export function rig<B extends Box = FakeBox>(replies: FakeReply[] | Parameters<typeof fakeModel>[0], o: RigOptions<B> = {}) {
   const dir = o.dir ?? tempDir();
   const store = createStore(join(dir, "cortex.db"));
-  const model = fakeModel(replies);
+  const model = fakeModel(replies, o.object);
+  const notifier = o.notifier ?? fakeNotifier();
+  const skills = o.skills ?? fakeSkills();
   const box = (o.box ?? fakeBox(o.exec)) as B;
   const reviewer = o.reviewer ?? fakeReviewer();
   const web = o.web ?? fakeWeb();
@@ -54,6 +62,8 @@ export function rig<B extends Box = FakeBox>(replies: FakeReply[] | Parameters<t
     makeReviewer: () => reviewer,
     connections: o.connections ?? noConnections,
     web,
+    notifier,
+    skills,
     guard: async (u) => new URL(u),
     vaultPassword: "test vault password",
     vaultIterations: 1000,
@@ -70,7 +80,7 @@ export function rig<B extends Box = FakeBox>(replies: FakeReply[] | Parameters<t
   }
   const api = createApi({ hosts: new Set(["localhost"]), store, ...core, box, deltas: new Map(), onDelta: new Set(), passwordFile: join(dir, "initial-password"), sleep: o.sleep ?? (async () => {}) });
   const send = (taskId: string, text: string) => core.tasks.submit(taskId, { text, requestId: crypto.randomUUID() });
-  return { dir, store, model, box, web, reviewer, ...core, api, send, close: () => (store.close(), o.dir ? undefined : cleanup(dir)) };
+  return { dir, store, model, box, web, reviewer, notifier, skillFiles: skills, ...core, api, send, close: () => (store.close(), o.dir ? undefined : cleanup(dir)) };
 }
 
 export const view = (store: Store, taskId: string) => replay(store.events(taskId));

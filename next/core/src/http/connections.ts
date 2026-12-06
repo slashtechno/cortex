@@ -11,7 +11,9 @@ const Add = z.object({
   auth: z.enum(["none", "token", "oauth"]),
   header: z.string().max(64).nullable().optional(),
   token: z.string().max(10_000).nullable().optional(),
+  allowLocal: z.boolean().optional(),
 });
+const Local = z.object({ on: z.boolean() });
 const Policy = z.object({ policy: z.enum(["allow", "ask", "deny"]).nullable() });
 const Projects = z.object({ projectIds: z.array(z.string()).max(1000) });
 const Token = z.object({ token: z.string().min(1).max(10_000) });
@@ -52,6 +54,13 @@ export function connectionRoutes(o: ApiDeps) {
     } catch (e) {
       return fail(c, e);
     }
+  });
+  // Lets the connection reach its own host on a private or local address; the UI confirms with the host named.
+  app.put("/connections/:id/local", async (c) => {
+    const b = await body(c, Local);
+    if (b instanceof Response) return b;
+    if (!known(c.req.param("id"))) return c.json({ error: "No such connection" }, 404);
+    return c.json(await connections.setAllowLocal(c.req.param("id"), b.on));
   });
   app.put("/connections/:id/projects", async (c) => {
     const b = await body(c, Projects);

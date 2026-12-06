@@ -1,18 +1,21 @@
 // A scripted model for tests: each call takes the next reply; a reply can call tools, or wait on a gate to simulate a slow stream.
-import type { ModelChunk, ModelProvider, StreamRequest } from "../../ports/model.ts";
+import type { ModelChunk, ModelProvider, ObjectRequest, StreamRequest } from "../../ports/model.ts";
 
 export type FakeReply = { text: string; thinking?: string; calls?: { tool: string; args: Record<string, unknown> }[]; gate?: Promise<void> };
 
-/** Replies in order, or chosen per request (for tasks that run side by side). */
-export function fakeModel(replies: FakeReply[] | ((r: StreamRequest) => FakeReply)): ModelProvider & { requests: StreamRequest[] } {
+/** Replies in order, or chosen per request (for tasks that run side by side). `object` answers structured calls (the noticing pass). */
+export function fakeModel(replies: FakeReply[] | ((r: StreamRequest) => FakeReply), object: (r: ObjectRequest) => unknown = () => ({})): ModelProvider & { requests: StreamRequest[]; objects: ObjectRequest[] } {
   const requests: StreamRequest[] = [];
+  const objects: ObjectRequest[] = [];
   return {
     requests,
+    objects,
     async list() {
       return [{ id: "fake" }];
     },
-    async object() {
-      return {};
+    async object(r) {
+      objects.push(r);
+      return object(r);
     },
     async *stream(r): AsyncGenerator<ModelChunk> {
       requests.push(r);

@@ -74,5 +74,8 @@ export function authRoutes(o: ApiDeps) {
     return c.body(null, 204);
   });
 
-  return { app, requireSession };
+  /** The signed-in device of a request that passed the session check. */
+  const device = (c: Context) => sessions.verify(getCookie(c, SESSION_COOKIE), days());
+
+  return { app, requireSession, device };
 }

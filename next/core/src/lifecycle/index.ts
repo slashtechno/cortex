@@ -98,11 +98,15 @@ export function createLifecycle(o: {
 
     reconcile: () => exclusive(converge),
 
-    async deleteTask(taskId: string) {
+    /** `archiveNotes`: the notes its calls saved are archived first; otherwise they stay active, unlinked. */
+    async deleteTask(taskId: string, opts: { archiveNotes?: boolean } = {}) {
       const ids = store.family(taskId);
       await o.halt(ids);
       await exclusive(async () => {
-        store.tx(() => store.deleteTask(taskId));
+        store.tx(() => {
+          if (opts.archiveNotes) for (const n of store.notesFrom(ids)) store.setNoteArchived(n.id, true);
+          store.deleteTask(taskId);
+        });
         await converge();
       });
     },
@@ -121,7 +125,8 @@ export function createLifecycle(o: {
 
     async taskImpact(taskId: string): Promise<Impact> {
       const t = store.task(taskId);
-      return impactOf(store.family(taskId), t && !t.parentId ? [`${PROJECTS}/${t.projectSlug}/${t.id}`] : []);
+      const ids = store.family(taskId);
+      return { ...(await impactOf(ids, t && !t.parentId ? [`${PROJECTS}/${t.projectSlug}/${t.id}`] : [])), notes: store.notesFrom(ids).length };
     },
 
     async projectImpact(projectId: string): Promise<Impact> {

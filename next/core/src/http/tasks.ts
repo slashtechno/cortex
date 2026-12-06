@@ -6,6 +6,8 @@ import { NotAllowed } from "../lifecycle/index.ts";
 import { Invalid } from "../projects/index.ts";
 import type { ApiDeps } from "./deps.ts";
 import { body } from "./body.ts";
+import { emptyView, itemsBefore, replay, type ItemsPage } from "@cortex/shared";
+import { SNAPSHOT_ITEMS } from "./stream.ts";
 
 const Send = z.object({ text: z.string().trim().min(1).max(100_000), requestId: z.string().min(8).max(100) });
 const Retry = Send.extend({ seq: z.number().int().positive() });
@@ -26,7 +28,8 @@ export function taskRoutes(o: ApiDeps) {
     const b = await body(c, Create);
     if (b instanceof Response) return b;
     if (b.projectId && !store.project(b.projectId)) return c.json({ error: "No such project" }, 404);
-    const ref = b.providerId && b.model ? { providerId: b.providerId, model: b.model } : o.models.choices().default;
+    const fallback = o.modelFor(b.projectId ?? "p_home");
+    const ref = b.providerId && b.model ? { providerId: b.providerId, model: b.model } : fallback.providerId ? { providerId: fallback.providerId, model: fallback.model } : null;
     if (!ref) return c.json({ error: "No model is set up. Add a provider in Settings." }, 409);
     if (!store.provider(ref.providerId)) return c.json({ error: "No such provider" }, 404);
     return c.json(store.createTask({ ...(b.projectId ? { projectId: b.projectId } : {}), providerId: ref.providerId, model: ref.model }), 201);
@@ -50,8 +53,18 @@ export function taskRoutes(o: ApiDeps) {
 
   app.delete("/tasks/:id", async (c) => {
     if (!known(c)) return missing(c);
-    await o.lifecycle.deleteTask(c.req.param("id"));
+    if (store.task(c.req.param("id"))?.kind === "updates") return c.json({ error: "The Updates thread cannot be deleted." }, 409);
+    await o.lifecycle.deleteTask(c.req.param("id"), { archiveNotes: c.req.query("archiveNotes") === "1" });
     return c.body(null, 204);
+  });
+
+  // "Load earlier": items before the first one a windowed snapshot held.
+  app.get("/tasks/:id/items", (c) => {
+    const task = store.task(c.req.param("id"));
+    if (!task) return missing(c);
+    const before = Number(c.req.query("before"));
+    if (!Number.isInteger(before) || before < 1) return c.json({ error: "before must be an event number" }, 400);
+    return c.json(itemsBefore(replay(store.events(task.id), emptyView(task.epoch)), before, SNAPSHOT_ITEMS) satisfies ItemsPage);
   });
 
   app.get("/tasks/:id/impact", async (c) => (known(c) ? c.json(await o.lifecycle.taskImpact(c.req.param("id"))) : missing(c)));

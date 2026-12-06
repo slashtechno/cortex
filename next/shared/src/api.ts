@@ -1,6 +1,6 @@
 // Request and response shapes shared by core's routes and the web client.
-import type { Delta, JobState, RunTrigger, TaskEvent } from "./events.ts";
-import type { TaskView } from "./view.ts";
+import type { Delta, JobState, RunTrigger, TaskEvent, WakeKind } from "./events.ts";
+import type { TaskItem, TaskView } from "./view.ts";
 import type { FileEntry } from "./box.ts";
 
 export type TaskKind = "chat" | "updates" | "child" | "routine_run";
@@ -9,8 +9,8 @@ export type Mode = "strict" | "auto";
 
 export type TaskSummary = { id: string; projectId: string; kind: TaskKind; parentId: string | null; title: string; status: string; updatedAt: number; mode: Mode; providerId: string | null; model: string };
 
-/** `mode` is the default for new tasks in the project. */
-export type ProjectSummary = { id: string; slug: string; name: string; isHome: boolean; mode: Mode };
+/** `mode` and `model` are the defaults for new tasks in the project; no model means the default model. */
+export type ProjectSummary = { id: string; slug: string; name: string; isHome: boolean; mode: Mode; model: ModelRef | null };
 
 export type SendMessage = { text: string; requestId: string };
 
@@ -29,8 +29,8 @@ export type AuthState = { signedIn: boolean; firstLogin: boolean };
 
 export type LoginRequest = { password: string };
 
-/** What deleting a project or task removes, for the confirmation. */
-export type Impact = { tasks: number; jobs: number; runningJobs: number; files: number; bytes: number };
+/** What deleting a project or task removes, for the confirmation. `notes`: active notes the task's calls saved. */
+export type Impact = { tasks: number; jobs: number; runningJobs: number; files: number; bytes: number; notes?: number };
 
 export type JobSummary = {
   id: string;
@@ -76,7 +76,7 @@ export type Settings = { jobsPerTask: number; jobMinutes: number; jobLogMb: numb
 
 export type SettingsState = { values: Settings; recommended: Settings };
 
-export type Resource = "task" | "job" | "project" | "file" | "secret" | "rule" | "provider" | "connection" | "models" | "staged";
+export type Resource = "task" | "job" | "project" | "file" | "secret" | "rule" | "provider" | "connection" | "models" | "staged" | "action" | "wake" | "note" | "push";
 
 /** `ollama`: a server the user runs (on this machine or the network). The others manage loading themselves. */
 export type ProviderKind = "ollama" | "ollama-cloud" | "openai-compatible";
@@ -119,6 +119,8 @@ export type ConnectionSummary = {
   id: string;
   name: string;
   url: string;
+  /** The private or local host this connection may reach; null keeps such addresses blocked. */
+  allowHost: string | null;
   auth: ConnectionAuth;
   header: string | null;
   hasCredentials: boolean;
@@ -129,12 +131,103 @@ export type ConnectionSummary = {
   projectIds: string[];
 };
 
-export type ConnectionInput = { name: string; url: string; auth: ConnectionAuth; header?: string | null; token?: string | null };
+/** `allowLocal`: let it reach its own host on a private or local address. */
+export type ConnectionInput = { name: string; url: string; auth: ConnectionAuth; header?: string | null; token?: string | null; allowLocal?: boolean };
 
 /** A staged call waiting for Apply or Discard, across tasks. */
 export type StagedSummary = { actionId: string; taskId: string; taskTitle: string; tool: string; args: Record<string, unknown>; reason: string; createdAt: number; expiresAt: number | null };
 
 export type SearchSettings = { hasKey: boolean };
+
+/** A call waiting on the user in any task: an asked approval, or a staged call waiting for Apply or Discard. */
+export type PendingSummary = { actionId: string; taskId: string; taskTitle: string; taskKind: TaskKind; tool: string; args: Record<string, unknown>; reason: string; waits: "ask" | "stage"; createdAt: number; expiresAt: number | null };
+
+export type FailedRun = { runId: string; taskId: string; taskTitle: string; error: string; at: number };
+
+/** The "Needs you" header on Updates. */
+export type NeedsYou = { actions: PendingSummary[]; failed: FailedRun[] };
+
+/** The Updates task, and whether quiet hours hold posts and pushes now. */
+export type UpdatesState = { taskId: string; quiet: boolean };
+
+/** `cron` uses the saved time zone; `every` repeats after its minutes; `once` runs at a time. */
+export type WakeSchedule = { kind: "cron"; expr: string } | { kind: "every"; minutes: number } | { kind: "once"; at: number };
+
+/** A stored read call: `web_fetch` or a connection tool that only reads. */
+export type WakeSource = { tool: string; args: Record<string, unknown> };
+
+export type WakeTarget = "updates" | "new_task" | "task";
+
+export type WakeSummary = {
+  id: string;
+  projectId: string;
+  kind: WakeKind;
+  createdBy: "user" | "agent";
+  originTaskId: string | null;
+  originTaskTitle: string | null;
+  title: string;
+  instruction: string;
+  filter: string;
+  schedule: WakeSchedule;
+  /** "Every day at 08:00", "In 2 hours". */
+  scheduleText: string;
+  nextAt: number | null;
+  source: WakeSource | null;
+  target: WakeTarget;
+  targetTaskId: string | null;
+  targetTaskTitle: string | null;
+  notify: boolean;
+  enabled: boolean;
+  lastAt: number | null;
+  lastStatus: "surfaced" | "quiet" | "ran" | "failed" | null;
+  lastResult: string | null;
+};
+
+export type WakeInput = {
+  title: string;
+  instruction: string;
+  filter?: string;
+  schedule: WakeSchedule;
+  source?: WakeSource | null;
+  target: WakeTarget;
+  targetTaskId?: string | null;
+  projectId?: string;
+  notify?: boolean;
+};
+
+/** The next run times of a schedule, for the form. */
+export type SchedulePreview = { text: string; next: number[] } | { error: string };
+
+export type NoteKind = "instruction" | "fact";
+
+export type NoteSummary = {
+  id: string;
+  projectId: string;
+  kind: NoteKind;
+  text: string;
+  origin: "user" | "agent";
+  sourceTaskId: string | null;
+  sourceTaskTitle: string | null;
+  sourceSeq: number | null;
+  archivedAt: number | null;
+  createdAt: number;
+  tokens: number;
+};
+
+/** A project's notes and the share of the budget every task's prefix loads. */
+export type MemoryState = { projectId: string; notes: NoteSummary[]; archived: NoteSummary[]; loaded: { tokens: number; budget: number; notes: number; more: number } };
+
+export type QuietHours = { start: string; end: string; timeZone: string };
+
+/** `subscribed`: this browser gets pushes. `publicKey` is the server's VAPID key to subscribe with. */
+export type PushState = { publicKey: string; subscribed: boolean; quiet: QuietHours | null; timeZone: string | null };
+
+export type PushSubscriptionInput = { endpoint: string; keys: { p256dh: string; auth: string } };
+
+/** A page of items before the window a snapshot held. */
+export type ItemsPage = { items: TaskItem[]; earlier: number };
+
+export type ChatHit = { taskId: string; taskTitle: string; seq: number; role: "user" | "assistant"; snippet: string };
 
 /** Frames on GET /api/stream?task=<id>. A reconnect or an epoch change starts again from a snapshot. */
 export type StreamFrame =

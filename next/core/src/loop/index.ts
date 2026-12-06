@@ -1,11 +1,12 @@
 // Runs one claimed run until it ends or parks, appending every step to the task log. Holds nothing durable in memory.
-import type { Delta, TaskEvent, Usage } from "@cortex/shared";
+import type { Delta, EventData, SkillInfo, TaskEvent, Usage } from "@cortex/shared";
 import type { Run, Store } from "../store/index.ts";
 import type { ModelChunk, ModelProvider } from "../ports/model.ts";
 import type { Task } from "../store/index.ts";
 import { toToolDef } from "../tools/index.ts";
 import { closeOpen, openCalls } from "../gate/index.ts";
-import { SYSTEM_TEXT, toMessages } from "./context.ts";
+import { systemText, toMessages, updatesPrompt } from "./context.ts";
+import type { Rendered } from "../notes/index.ts";
 import { settleCall, Stopped, type CallDeps } from "./call.ts";
 
 export { compact } from "./compact.ts";
@@ -13,7 +14,9 @@ export { folderOf, runTool, MAYBE_RAN } from "./call.ts";
 
 /** Which server and model a task's steps go to; `background` is for compaction. */
 export type ModelFor = (task: Task) => { provider: ModelProvider; model: string };
-export type LoopDeps = CallDeps & { model: ModelFor; background: ModelFor };
+/** What a task's prefix loads: its notes within the budget, and the skills' names and descriptions. */
+export type Prefix = (task: Task) => Promise<{ notes: Rendered; skills: SkillInfo[] }>;
+export type LoopDeps = CallDeps & { model: ModelFor; background: ModelFor; prefix: Prefix };
 
 /** Said once when a step returns reasoning but no text and no tool calls. */
 export const NUDGE = "The last reply had reasoning but no text. Reply to the user with text now.";
@@ -37,15 +40,54 @@ function needsModel(events: TaskEvent[]): boolean {
   return events.some((e) => isInput(e) && e.seq > read) || events.slice(i + 1).some((e) => e.type === "tool.finished" || (e.type === "tool.gated" && e.data.verdict === "stage"));
 }
 
+/**
+ * A task's prefix is frozen in its first context.set (tools, notes, skills), so it stays byte-stable for the model server's cache.
+ * An Updates run builds a fresh one each time instead: current tools and notes, and one prompt with the due wakes.
+ */
+async function ensureContext(deps: LoopDeps, task: Task, run: Run) {
+  const events = deps.store.events(task.id);
+  const updates = task.kind === "updates";
+  const lastEnd = events.findLast((e) => e.type === "run.finished")?.seq ?? 0;
+  if (updates ? events.some((e) => e.type === "context.set" && e.seq > lastEnd) : events.some((e) => e.type === "context.set")) return;
+  let prefix: Awaited<ReturnType<Prefix>>;
+  try {
+    prefix = await deps.prefix(task);
+  } catch (e) {
+    console.error(`core: loading notes and skills failed: ${e instanceof Error ? e.message : e}`);
+    prefix = { notes: { text: "", loaded: [], more: 0, tokens: 0, budget: 0 }, skills: [] };
+  }
+  const data: EventData["context.set"] = {
+    system: systemText({ notes: prefix.notes.text, skills: prefix.skills, updates }),
+    tools: [...deps.toolsFor(task).values()].filter((t) => !t.kinds || t.kinds.includes(task.kind)).map(toToolDef),
+    notes: prefix.notes.loaded,
+    notesMore: prefix.notes.more,
+    skills: prefix.skills,
+    ...(updates ? { prompt: updatesPrompt(events) } : {}),
+  };
+  deps.store.append(task.id, "context.set", data, run.id);
+}
+
+/** An Updates run that said something but never posted: its last reply becomes the post, so nothing it found is lost. */
+function postFallback(deps: LoopDeps, task: Task, run: Run) {
+  if (task.kind !== "updates") return;
+  const events = deps.store.events(task.id);
+  const start = events.findLastIndex((e) => e.type === "run.started" && e.data.runId === run.id);
+  const mine = events.slice(start + 1);
+  if (mine.some((e) => e.type === "post")) return;
+  const last = mine.findLast((e) => e.type === "message.assistant" && e.data.text.trim());
+  if (last?.type !== "message.assistant") return;
+  const wake = events.slice(0, start).findLast((e) => e.type === "notice" && !!e.data.wake);
+  const ref = wake?.type === "notice" ? wake.data.wake : undefined;
+  deps.store.append(task.id, "post", { text: last.data.text.trim(), label: ref?.kind ?? "note", title: ref?.title ?? "Updates", ...(ref ? { wakeId: ref.id } : {}), notify: (ref && deps.store.wake(ref.id)?.notify) ?? true }, run.id);
+}
+
 export async function runLoop(deps: LoopDeps, run: Run, signal: AbortSignal): Promise<void> {
   const { store } = deps;
   const task = store.task(run.taskId);
   if (!task) return;
   const total: Usage = { input: 0, cached: 0, output: 0 };
 
-  // The tool list is frozen in the first context.set, so the prefix stays byte-stable for the model server's cache.
-  if (!store.events(task.id).some((e) => e.type === "context.set"))
-    store.append(task.id, "context.set", { system: SYSTEM_TEXT, tools: [...deps.toolsFor(task).values()].filter((t) => !t.kinds || t.kinds.includes(task.kind)).map(toToolDef) }, run.id);
+  await ensureContext(deps, task, run);
   let target: ReturnType<ModelFor>;
   try {
     target = deps.model(task);
@@ -78,7 +120,10 @@ export async function runLoop(deps: LoopDeps, run: Run, signal: AbortSignal): Pr
         for (const c of open) if ((await settleCall(deps, task, run, c, offered, signal)) === "parked") return;
         continue;
       }
-      if (!needsModel(events)) return void finish("done");
+      if (!needsModel(events)) {
+        postFallback(deps, task, run);
+        return void finish("done");
+      }
       if (steps++ >= MAX_STEPS) return void finish("error", `Stopped after ${MAX_STEPS} steps.`);
 
       const ctx = events.findLast((e) => e.type === "context.set");

@@ -4,7 +4,7 @@ import { newId, type Run, type Store, type Task } from "../store/index.ts";
 import type { Box } from "../ports/box.ts";
 import type { Reviewer } from "../ports/reviewer.ts";
 import type { Web } from "../ports/web.ts";
-import type { ToolContext, ToolResult, ToolSpec } from "../tools/index.ts";
+import type { ToolContext, ToolResult, ToolServices, ToolSpec } from "../tools/index.ts";
 import { ask, check, notRun, stage, type OpenCall } from "../gate/index.ts";
 
 export type CallDeps = {
@@ -19,6 +19,7 @@ export type CallDeps = {
   web: Web;
   reviewer: () => Reviewer | null;
   now: () => number;
+  services: ToolServices;
 };
 
 /** A task's folder; a child works in its parent's. */
@@ -43,6 +44,7 @@ export async function runTool(deps: CallDeps, task: Task, spec: ToolSpec, args: 
       spawnChild: (c) => deps.spawnChild(task, c),
       secrets: deps.secrets,
       web: deps.web,
+      services: deps.services,
       callId: o.callId,
       executionId: o.executionId,
       signal: o.signal,
@@ -109,7 +111,8 @@ export async function settleCall(deps: CallDeps, task: Task, run: Run, c: OpenCa
   const mode = store.task(task.id)?.mode ?? task.mode;
   let verdict;
   try {
-    verdict = await check(spec.gate(args), { tool: spec.name, mode, attended: run.attended, rules: store.rules(), reviewer: deps.reviewer, signal, folder: folderOf(task) });
+    // A message from the user during an unattended run makes the rest of it attended.
+    verdict = await check(spec.gate(args), { tool: spec.name, mode, attended: store.run(run.id)?.attended ?? run.attended, rules: store.rules(), reviewer: deps.reviewer, signal, folder: folderOf(task) });
   } catch (e) {
     if (signal.aborted) throw new Stopped();
     throw e;

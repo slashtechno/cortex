@@ -3,12 +3,12 @@ import type { Database } from "bun:sqlite";
 import type { ConnectionAuth, ConnectionStatus, RuleVerdict } from "@cortex/shared";
 import { newId } from "./db.ts";
 
-export type Connection = { id: string; name: string; url: string; auth: ConnectionAuth; header: string | null; credentials: string | null; status: ConnectionStatus; error: string | null; listedAt: number | null; createdAt: number };
+export type Connection = { id: string; name: string; url: string; allowHost: string | null; auth: ConnectionAuth; header: string | null; credentials: string | null; status: ConnectionStatus; error: string | null; listedAt: number | null; createdAt: number };
 export type ConnectionTool = { connectionId: string; name: string; description: string; schema: Record<string, unknown>; readOnly: boolean; destructive: boolean; openWorld: boolean; policy: RuleVerdict | null };
 export type ListedTool = Omit<ConnectionTool, "connectionId" | "policy">;
 
-type Row = { id: string; name: string; url: string; auth: ConnectionAuth; header: string | null; credentials: string | null; status: ConnectionStatus; error: string | null; listed_at: number | null; created_at: number };
-const toConnection = (r: Row): Connection => ({ id: r.id, name: r.name, url: r.url, auth: r.auth, header: r.header, credentials: r.credentials, status: r.status, error: r.error, listedAt: r.listed_at, createdAt: r.created_at });
+type Row = { id: string; name: string; url: string; allow_host: string | null; auth: ConnectionAuth; header: string | null; credentials: string | null; status: ConnectionStatus; error: string | null; listed_at: number | null; created_at: number };
+const toConnection = (r: Row): Connection => ({ id: r.id, name: r.name, url: r.url, allowHost: r.allow_host, auth: r.auth, header: r.header, credentials: r.credentials, status: r.status, error: r.error, listedAt: r.listed_at, createdAt: r.created_at });
 type ToolRow = { connection_id: string; name: string; description: string; schema: string; read_only: number; destructive: number; open_world: number; policy: RuleVerdict | null };
 const toTool = (r: ToolRow): ConnectionTool => ({ connectionId: r.connection_id, name: r.name, description: r.description, schema: JSON.parse(r.schema), readOnly: !!r.read_only, destructive: !!r.destructive, openWorld: !!r.open_world, policy: r.policy });
 
@@ -39,8 +39,8 @@ export function createConnectionRows(db: Database, now: () => number, changed: (
       return connection(id)!;
     },
 
-    setConnection(id: string, patch: Partial<Pick<Connection, "credentials" | "status" | "error" | "listedAt" | "url" | "header">>) {
-      const cols: Record<string, string> = { credentials: "credentials", status: "status", error: "error", listedAt: "listed_at", url: "url", header: "header" };
+    setConnection(id: string, patch: Partial<Pick<Connection, "credentials" | "status" | "error" | "listedAt" | "url" | "header" | "allowHost">>) {
+      const cols: Record<string, string> = { credentials: "credentials", status: "status", error: "error", listedAt: "listed_at", url: "url", header: "header", allowHost: "allow_host" };
       const keys = Object.keys(patch) as (keyof typeof patch)[];
       if (!keys.length) return;
       db.run(`UPDATE connections SET ${keys.map((k) => `${cols[k]} = ?`).join(", ")} WHERE id = ?`, [...keys.map((k) => patch[k] ?? null), id]);

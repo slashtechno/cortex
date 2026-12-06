@@ -6,12 +6,18 @@ import { join } from "node:path";
 import { createStore } from "../src/store/index.ts";
 
 const EXEMPT = new Set(["home", "schema_migrations"]);
+// FTS5 tables and their shadow tables are search indexes over rows that are themselves owned.
+const FTS_SHADOW = ["data", "idx", "docsize", "config", "content"];
 
 test("every table reaches home through NOT NULL ON DELETE CASCADE keys", () => {
   const dir = mkdtempSync(join(tmpdir(), "cortex-next-"));
   const { db, close } = createStore(join(dir, "cortex.db"));
   try {
-    const tables = db.query<{ name: string }, []>("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").all().map((t) => t.name);
+    const all = db.query<{ name: string; sql: string }, []>("SELECT name, sql FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").all();
+    const fts = all.filter((t) => /^CREATE VIRTUAL TABLE .* USING fts5/i.test(t.sql)).map((t) => t.name);
+    expect(fts.sort()).toEqual(["chat_fts", "notes_fts"]);
+    const index = new Set(fts.flatMap((f) => [f, ...FTS_SHADOW.map((s) => `${f}_${s}`)]));
+    const tables = all.map((t) => t.name).filter((t) => !index.has(t));
     const owner = new Map<string, string>();
     for (const table of tables) {
       if (EXEMPT.has(table)) continue;

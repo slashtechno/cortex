@@ -33,12 +33,12 @@ const LISTS: ProviderModels[] = [
 ];
 const CHOICES: ModelChoices = { default: { providerId: "m_local", model: "gemma4:e2b" }, background: null, reviewer: { providerId: "m_local", model: "tev1:latest" } };
 const PROJECTS: ProjectSummary[] = [
-  { id: "p_home", slug: "home", name: "Home", isHome: true, mode: "strict" },
-  { id: "p_r", slug: "research", name: "Research", isHome: false, mode: "auto" },
+  { id: "p_home", slug: "home", name: "Home", isHome: true, mode: "strict", model: null },
+  { id: "p_r", slug: "research", name: "Research", isHome: false, mode: "auto", model: null },
 ];
 const CONNECTIONS: ConnectionSummary[] = [
   {
-    id: "c_1", name: "notes", url: "https://mcp.notes.example/mcp", auth: "oauth", header: null, hasCredentials: true, status: "ready", error: null, listedAt: T, projectIds: ["p_home", "p_r"],
+    id: "c_1", name: "notes", url: "https://mcp.notes.example/mcp", auth: "oauth", allowHost: null, header: null, hasCredentials: true, status: "ready", error: null, listedAt: T, projectIds: ["p_home", "p_r"],
     tools: [
       { name: "search", toolName: "mcp__notes__search", description: "Search pages by title and text.", readOnly: true, destructive: false, openWorld: false, policy: null, gate: "run" },
       { name: "update_page", toolName: "mcp__notes__update_page", description: "Replace a page's content.", readOnly: false, destructive: true, openWorld: true, policy: null, gate: "ask" },
@@ -46,8 +46,8 @@ const CONNECTIONS: ConnectionSummary[] = [
       { name: "delete_page", toolName: "mcp__notes__delete_page", description: "Delete a page.", readOnly: false, destructive: true, openWorld: true, policy: "deny", gate: "ask" },
     ],
   },
-  { id: "c_2", name: "calendar", url: "https://mcp.calendar.example/mcp", auth: "oauth", header: null, hasCredentials: false, status: "needs_auth", error: null, listedAt: null, projectIds: ["p_home"], tools: [] },
-  { id: "c_3", name: "tickets", url: "https://tickets.example/mcp", auth: "token", header: "Authorization", hasCredentials: true, status: "error", error: "tickets.example is a private, local or unresolvable address.", listedAt: null, projectIds: [], tools: [] },
+  { id: "c_2", name: "calendar", url: "https://mcp.calendar.example/mcp", auth: "oauth", allowHost: null, header: null, hasCredentials: false, status: "needs_auth", error: null, listedAt: null, projectIds: ["p_home"], tools: [] },
+  { id: "c_3", name: "tickets", url: "https://tickets.example/mcp", auth: "token", allowHost: null, header: "Authorization", hasCredentials: true, status: "error", error: "tickets.example is a private, local or unresolvable address.", listedAt: null, projectIds: [], tools: [] },
 ];
 const SECRETS: SecretSummary[] = [
   { id: "s_1", name: "GITHUB_TOKEN", shell: true, createdAt: T, updatedAt: T, lastUsedAt: Date.now() - 3_600_000, uses: 4 },
@@ -107,7 +107,7 @@ const STAGED: ToolItem[] = [
 const SECRET_SLIP = tool({ callId: "sl1", tool: "bash", args: { command: "gh repo clone me/vocab", secrets: ["GITHUB_TOKEN"] }, state: "waiting", actionId: "a_sl1", gate: { verdict: "ask", by: "reviewer", reason: "Sent for review. The reviewer judged this may send private data to a third party (71%)." } });
 
 const REASONING: TaskView = {
-  seq: 9, epoch: 0, status: "idle", run: null, live: null, usage: { input: 0, cached: 0, output: 0 },
+  seq: 9, epoch: 0, status: "idle", run: null, live: null, usage: { input: 0, cached: 0, output: 0 }, asks: [], context: null, earlier: 0,
   items: [
     { kind: "user", seq: 1, text: "Which of these is faster?" },
     { kind: "assistant", seq: 2, text: "The second one, by about a third.", thinking: "Compare the two loops: the second avoids an allocation per iteration, so it should win by roughly 30%." },

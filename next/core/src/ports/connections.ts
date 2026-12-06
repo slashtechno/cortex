@@ -6,7 +6,8 @@ export type OAuthState = { client?: Record<string, unknown>; tokens?: Record<str
 
 export type OAuthStore = { load(): OAuthState; save(s: OAuthState): void };
 
-export type ConnectionTarget = { url: string; headers?: Record<string, string>; oauth?: OAuthStore };
+/** `allowHost`: the one private or local host the user let this connection reach. */
+export type ConnectionTarget = { url: string; headers?: Record<string, string>; oauth?: OAuthStore; allowHost?: string };
 
 export type CallResult = { ok: boolean; output: string };
 

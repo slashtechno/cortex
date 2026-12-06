@@ -12,6 +12,8 @@ import { boxHttp } from "./adapters/boxHttp/index.ts";
 import { decisionReviewer } from "./adapters/decision/index.ts";
 import { mcp } from "./adapters/mcp/index.ts";
 import { web } from "./adapters/web/index.ts";
+import { webPush } from "./adapters/webPush/index.ts";
+import { skillsDir } from "./adapters/skillsDir/index.ts";
 import { publicOnly } from "./net/ssrf.ts";
 import type { ModelFactory } from "./ports/model.ts";
 
@@ -62,6 +64,9 @@ const core = wireCore({
   makeReviewer: (p, model) => decisionReviewer({ url: p.url, model, ...(p.apiKey ? { apiKey: p.apiKey } : {}) }),
   connections,
   web: webPort,
+  notifier: webPush(),
+  // Only core writes skills; the box mounts the same folder read-only at /work/skills. Under `bun run dev` it sits in the box's root.
+  skills: skillsDir(env("CORTEX_SKILLS_DIR", `${dataDir}/work/skills`)),
   guard: publicOnly,
   vaultPassword,
   // Where a local Ollama answers: this machine, or the host when core runs in a container.

@@ -15,6 +15,10 @@ import { secretRoutes } from "./secrets.ts";
 import { ruleRoutes } from "./rules.ts";
 import { connectionRoutes } from "./connections.ts";
 import { stagedRoutes } from "./staged.ts";
+import { updateRoutes } from "./updates.ts";
+import { wakeRoutes } from "./wakes.ts";
+import { memoryRoutes } from "./memory.ts";
+import { pushRoutes } from "./push.ts";
 
 export type { ApiDeps } from "./deps.ts";
 export { PUBLIC_ROUTES } from "./auth.ts";
@@ -54,5 +58,9 @@ export function createApi(o: ApiDeps) {
   app.route("/", ruleRoutes(o));
   app.route("/", connectionRoutes(o));
   app.route("/", stagedRoutes(o));
+  app.route("/", updateRoutes(o));
+  app.route("/", wakeRoutes(o));
+  app.route("/", memoryRoutes(o));
+  app.route("/", pushRoutes(o, auth.device));
   return app;
 }

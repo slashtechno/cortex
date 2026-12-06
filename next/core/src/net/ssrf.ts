@@ -69,3 +69,13 @@ export async function assertPublicUrl(raw: string, resolve?: Resolve): Promise<U
 /** A URL check for adapters; tests swap in one that allows the loopback servers they start. */
 export type UrlGuard = (raw: string) => Promise<URL>;
 export const publicOnly: UrlGuard = (raw) => assertPublicUrl(raw);
+
+/** Lets exactly one host and port through, as the URL names them; every other address, including redirects elsewhere, still goes through `guard`. */
+export function allowingHost(host: string, guard: UrlGuard): UrlGuard {
+  const allowed = host.toLowerCase();
+  return async (raw) => {
+    const url = URL.canParse(raw) ? new URL(raw) : null;
+    if (url && /^https?:$/.test(url.protocol) && !url.username && !url.password && url.host.toLowerCase() === allowed) return url;
+    return guard(raw);
+  };
+}

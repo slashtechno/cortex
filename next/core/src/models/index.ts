@@ -117,6 +117,13 @@ export function createModels(o: { store: Store; vault: Vault; make: ModelFactory
       return b && store.provider(b.providerId) ? { provider: client(b.providerId), model: b.model } : models.forTask(task);
     },
 
+    /** The context window a task's model has, for the notes budget: an Ollama server's num_ctx, else a hosted model's typical window. */
+    contextWindow(task: Pick<Task, "providerId" | "model">): number {
+      const id = task.providerId && store.provider(task.providerId) ? task.providerId : ref("default")?.providerId;
+      const p = id ? store.provider(id) : null;
+      return p?.kind === "ollama" ? (p.options.numCtx ?? OLLAMA_DEFAULTS.numCtx) : 128_000;
+    },
+
     /** Null until a reviewer is chosen; Auto then asks for every reviewed call. */
     reviewer(): Reviewer | null {
       const r = ref("reviewer");

@@ -51,3 +51,28 @@ test("every redirect hop is checked, a POST becomes a GET on 303, and credential
   await expect(f(`http://127.0.0.1:${main.port}/internal`)).rejects.toBeInstanceOf(UnsafeUrl);
   await expect(f(`http://127.0.0.1:${main.port}/loop`)).rejects.toThrow("redirects");
 });
+
+test("a connection's local network switch lets exactly its own host and port through; a redirect to any other local address is still refused", async () => {
+  const { allowingHost, publicOnly } = await import("../src/net/ssrf.ts");
+  const other = Bun.serve({ port: 0, fetch: () => new Response("other") });
+  const home: ReturnType<typeof Bun.serve> = Bun.serve({
+    port: 0,
+    fetch: (req) => {
+      const p = new URL(req.url).pathname;
+      if (p === "/same") return Response.redirect(`http://127.0.0.1:${home.port}/ok`, 302);
+      if (p === "/away") return Response.redirect(`http://127.0.0.1:${other.port}/`, 302);
+      if (p === "/name") return Response.redirect(`http://localhost:${home.port}/ok`, 302);
+      return new Response("home");
+    },
+  });
+  servers.push(other, home);
+  const f = guardedFetch(allowingHost(`127.0.0.1:${home.port}`, publicOnly));
+  expect(await (await f(`http://127.0.0.1:${home.port}/`)).text()).toBe("home");
+  expect(await (await f(`http://127.0.0.1:${home.port}/same`)).text()).toBe("home");
+  await expect(f(`http://127.0.0.1:${home.port}/away`)).rejects.toBeInstanceOf(UnsafeUrl);
+  await expect(f(`http://127.0.0.1:${home.port}/name`)).rejects.toBeInstanceOf(UnsafeUrl);
+  await expect(f(`http://127.0.0.1:${other.port}/`)).rejects.toBeInstanceOf(UnsafeUrl);
+  await expect(f(`http://user:pw@127.0.0.1:${home.port}/`)).rejects.toBeInstanceOf(UnsafeUrl);
+  // Without the switch the connection's own host is refused too.
+  await expect(guardedFetch(publicOnly)(`http://127.0.0.1:${home.port}/`)).rejects.toBeInstanceOf(UnsafeUrl);
+});

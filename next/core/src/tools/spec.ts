@@ -7,6 +7,18 @@ import type { Jobs } from "../jobs/index.ts";
 import type { Secrets } from "../vault/index.ts";
 import type { Web } from "../ports/web.ts";
 import type { GateInput } from "../gate/index.ts";
+import type { Notes } from "../notes/index.ts";
+import type { Wakes } from "../wakes/index.ts";
+import type { SkillFiles } from "../ports/skills.ts";
+import type { Store } from "../store/index.ts";
+
+/** Memory, wakes, skills, posts and chat search, for the tools that use them. */
+export type ToolServices = {
+  notes: Notes;
+  wakes: Pick<Wakes, "create">;
+  skills: SkillFiles;
+  store: Pick<Store, "append" | "searchChats" | "wake" | "events">;
+};
 
 export type ToolContext = {
   box: Box;
@@ -23,6 +35,7 @@ export type ToolContext = {
   spawnChild: (o: { title: string; prompt: string }) => Task;
   secrets: Pick<Secrets, "forShell" | "recordUse">;
   web: Web;
+  services: ToolServices;
 };
 
 export type ToolResult = { ok: boolean; output: string; filesChanged?: string[]; job?: JobStatus; jobs?: JobStatus[]; child?: ChildStatus };

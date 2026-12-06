@@ -12,6 +12,9 @@ import type { Models } from "../models/index.ts";
 import type { Connections } from "../connections/index.ts";
 import type { Secrets, Vault } from "../vault/index.ts";
 import type { ProxyCheck } from "./peer.ts";
+import type { Notes } from "../notes/index.ts";
+import type { Wakes } from "../wakes/index.ts";
+import type { Push } from "../push/index.ts";
 
 export type ApiDeps = {
   hosts: Set<string>;
@@ -27,6 +30,11 @@ export type ApiDeps = {
   lifecycle: Lifecycle;
   projects: Projects;
   settings: SettingsApi;
+  notes: Notes;
+  wakes: Wakes;
+  push: Push;
+  /** A project's default model, else the default; for new tasks. */
+  modelFor: (projectId: string) => { providerId: string | null; model: string };
   deltas: Map<string, Delta>;
   onDelta: Set<(taskId: string, d: Delta | null) => void>;
   /** The gateway. When set, only it (and loopback, for the healthcheck) may call the API, and only its X-Forwarded-For counts. */

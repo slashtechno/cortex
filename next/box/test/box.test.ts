@@ -75,6 +75,20 @@ test("paths outside the root are refused, including through a symlink", async ()
   expect((await exec({ id: "x0", command: "pwd", cwd: "../..", owner })).error).toMatchObject({ error: { code: "outside_root" } });
 });
 
+test("file operations refuse skills/, which only core writes", async () => {
+  for (const req of [
+    { op: "write", cwd: "projects/home/t_1", path: "../../../skills/x/SKILL.md", content: "no" },
+    { op: "write", cwd: ".", path: "skills/x/SKILL.md", content: "no" },
+    { op: "mkdir", cwd: ".", path: "skills/y" },
+    { op: "remove", cwd: ".", path: "skills" },
+  ] as const) {
+    const r = await fs(req);
+    expect(r.status).toBe(409);
+    expect(await r.json()).toMatchObject({ error: { code: "permission_denied" } });
+  }
+  expect((await fs({ op: "read", cwd: ".", path: "skills/none" })).status).toBe(404);
+});
+
 test("exec streams output, reports the exit code, tags the owner and hides the daemon's secrets", async () => {
   process.env.BOX_TOKEN = "must-not-leak";
   const r = await exec({ id: "x1", command: "echo out; echo err >&2; echo \"[$CORTEX_TASK_ID $CORTEX_PROJECT_ID $CORTEX_EXEC_ID ${BOX_TOKEN:-none} $FOO]\"; exit 3", cwd: "projects/home/t_2", owner, env: { FOO: "bar" } });

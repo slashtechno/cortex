@@ -5,9 +5,12 @@ import { Invalid as BadProject } from "../projects/index.ts";
 import { Invalid as BadModel, NoModel } from "../models/index.ts";
 import { Invalid as BadConnection } from "../connections/index.ts";
 import { SecretRefused } from "../vault/index.ts";
+import { Invalid as BadNote } from "../notes/index.ts";
+import { Invalid as BadWake } from "../wakes/index.ts";
+import { Invalid as BadSetting } from "../settings/index.ts";
 
 export function fail(c: Context, e: unknown) {
-  if (e instanceof BadProject || e instanceof BadModel || e instanceof BadConnection || e instanceof SecretRefused) return c.json({ error: e.message }, 400);
+  if (e instanceof BadProject || e instanceof BadModel || e instanceof BadConnection || e instanceof SecretRefused || e instanceof BadNote || e instanceof BadWake || e instanceof BadSetting) return c.json({ error: e.message }, 400);
   if (e instanceof NoModel) return c.json({ error: e.message }, 409);
   if (e instanceof NotAllowed) return c.json({ error: e.message }, 409);
   throw e;

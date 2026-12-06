@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { emptyView, reduce, replay, type TaskEvent } from "../src/index.ts";
+import { emptyView, itemsBefore, prependItems, reduce, replay, windowed, type TaskEvent } from "../src/index.ts";
 
 const U = { input: 1, cached: 0, output: 1 };
 const log: TaskEvent[] = [
@@ -90,4 +90,33 @@ test("a job's end, reported later by a notice or a job call, updates the line th
   expect(viaTool.items[1]).toMatchObject({ job: { state: "stopped" } });
   const child = replay([{ seq: 7, at: 9, type: "notice", data: { source: "child", ref: "t_c", text: "x", child: { id: "t_c", state: "failed" } } }], v);
   expect(child.items[2]).toMatchObject({ child: { id: "t_c", state: "failed" } });
+});
+
+// Three turns with distinct ids, so a window can cut between them.
+const turns: TaskEvent[] = [0, 1, 2].flatMap((k) =>
+  log.slice(k ? 1 : 0).map((e): TaskEvent => {
+    const seq = e.seq + k * 13;
+    const ids = JSON.parse(JSON.stringify(e.data).replace(/"(c|d|a1|x1|x2|r1)"/g, `"$1_${k}"`));
+    return { ...e, seq, data: ids } as TaskEvent;
+  }),
+);
+
+test("a windowed snapshot plus later events plus every Load earlier page equals a full replay", () => {
+  const full = replay(turns);
+  expect(full.items).toHaveLength(12);
+  for (const n of [1, 2, 3, 5, 100])
+    for (let cut = 0; cut <= turns.length; cut++) {
+      let v = replay(turns.slice(cut), windowed(replay(turns.slice(0, cut)), n));
+      for (let pages = 0; v.earlier > 0 && pages < 20; pages++) v = prependItems(v, itemsBefore(full, v.items[0]!.seq, n));
+      expect({ ...v, earlier: 0 }).toEqual(full);
+      expect(v.earlier).toBe(0);
+    }
+});
+
+test("a window never splits the tool calls of one step", () => {
+  const v = windowed(replay(turns), 1);
+  expect(v.items.map((i) => i.kind)).toEqual(["assistant"]);
+  const w = windowed(replay(turns), 2);
+  expect(w.items.map((i) => i.kind)).toEqual(["tool", "tool", "assistant"]);
+  expect(w.earlier).toBe(9);
 });

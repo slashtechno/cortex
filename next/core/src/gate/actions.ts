@@ -11,6 +11,7 @@ export function ask(store: Store, o: { run: Run; callId: string; tool: string; a
     const actionId = store.createAction({ taskId: o.run.taskId, runId: o.run.id, callId: o.callId, tool: o.tool, args: o.args, seq, reason: o.verdict.reason });
     store.append(o.run.taskId, "tool.gated", { callId: o.callId, ...o.verdict, actionId }, o.run.id);
     store.parkRun(o.run.id);
+    store.changed("action", actionId);
     return actionId;
   });
 }
@@ -25,6 +26,7 @@ export function stage(store: Store, o: { run: Run; callId: string; tool: string;
     const actionId = store.createAction({ taskId: o.run.taskId, runId: o.run.id, callId: o.callId, tool: o.tool, args: o.args, seq, reason: o.verdict.reason, waits: "stage", expiresAt: o.now + STAGE_MS });
     store.append(o.run.taskId, "tool.gated", { callId: o.callId, ...o.verdict, actionId }, o.run.id);
     store.changed("staged", actionId);
+    store.changed("action", actionId);
     return actionId;
   });
 }
@@ -56,8 +58,10 @@ export function settle(store: Store, actionId: string, decision: Decision): Sett
       // A staged call already has its place in the log; Apply runs it with no run, and nothing is re-queued.
       store.append(action.taskId, "action.settled", { actionId, callId: action.callId, decision, staged: true });
       store.changed("staged", actionId);
+      store.changed("action", actionId);
       return { ok: true, action: { ...action, state: decision }, requeue: null };
     }
+    store.changed("action", actionId);
     store.append(action.taskId, "action.settled", { actionId, callId: action.callId, decision }, action.runId);
     if (decision !== "approved") store.append(action.taskId, "tool.finished", { callId: action.callId, ok: false, output: notRun(action, decision === "denied" ? DENIED : EXPIRED) }, action.runId);
     const run = action.runId ? store.run(action.runId) : null;
@@ -71,7 +75,10 @@ export function closeOpen(store: Store, taskId: string, why: string, runId: stri
   const pending = new Map(store.pendingActions(taskId).map((a) => [a.callId, a]));
   for (const c of openCalls(store.events(taskId))) {
     const a = pending.get(c.call.callId);
-    if (a && store.claimAction(a.id, note)) store.append(taskId, "action.settled", { actionId: a.id, callId: a.callId, decision: note }, runId);
+    if (a && store.claimAction(a.id, note)) {
+      store.append(taskId, "action.settled", { actionId: a.id, callId: a.callId, decision: note }, runId);
+      store.changed("action", a.id);
+    }
     // A call cut off while running may have had effects, so only one that never started says nothing changed.
     const text = c.started ? `Cut off while running, so it may have run in part. Reason: ${why}. Check its effects before running it again.` : notRun(c.call, why);
     store.append(taskId, "tool.finished", { callId: c.call.callId, ok: false, output: text, ...(c.started ? { maybeRan: true } : {}) }, runId);

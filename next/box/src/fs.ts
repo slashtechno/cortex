@@ -1,7 +1,7 @@
 // File operations over the box root, including Trash. Writes land atomically through a sibling temp file.
 import { lstat, mkdir, readdir, rename, rm } from "node:fs/promises";
 import type { Stats } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join, relative, sep } from "node:path";
 import type { FileEntry, FsRequest, FsResponse } from "@cortex/shared";
 import { BoxError } from "./errors.ts";
 import { resolveIn, shown } from "./paths.ts";
@@ -14,6 +14,13 @@ const typeOf = (s: Stats): FileEntry["type"] => (s.isSymbolicLink() ? "link" : s
 const entry = (name: string, s: Stats): FileEntry => ({ name, type: typeOf(s), size: s.size, mtime: Math.round(s.mtimeMs) });
 
 const exists = (p: string) => lstat(p).then(() => true, () => false);
+
+// Skills are written by core only (the container mounts the folder read-only); file operations refuse it here too.
+function writable(root: string, abs: string): string {
+  const rel = relative(root, abs);
+  if (rel === "skills" || rel.startsWith(`skills${sep}`)) throw new BoxError("permission_denied", "skills/ is read-only here; skills change through the skill_write tool");
+  return abs;
+}
 
 export async function runFs(root: string, r: FsRequest): Promise<FsResponse[FsRequest["op"]]> {
   switch (r.op) {
@@ -38,7 +45,7 @@ export async function runFs(root: string, r: FsRequest): Promise<FsResponse[FsRe
       return { path: shown(root, p), text: binary ? "" : new TextDecoder().decode(bytes), size: s.size, truncated: s.size > max, binary };
     }
     case "write": {
-      const p = resolveIn(root, r.cwd, r.path);
+      const p = writable(root, resolveIn(root, r.cwd, r.path));
       const created = !(await exists(p));
       await mkdir(dirname(p), { recursive: true });
       const temp = join(dirname(p), `.${basename(p)}.${crypto.randomUUID()}.part`);
@@ -52,22 +59,22 @@ export async function runFs(root: string, r: FsRequest): Promise<FsResponse[FsRe
       }
     }
     case "move": {
-      const from = resolveIn(root, r.cwd, r.from);
-      const to = resolveIn(root, r.cwd, r.to);
+      const from = writable(root, resolveIn(root, r.cwd, r.from));
+      const to = writable(root, resolveIn(root, r.cwd, r.to));
       if (await exists(to)) throw new BoxError("exists", `${r.to} already exists`);
       await mkdir(dirname(to), { recursive: true });
       await rename(from, to);
       return { from: shown(root, from), to: shown(root, to) };
     }
     case "remove": {
-      const p = resolveIn(root, r.cwd, r.path);
+      const p = writable(root, resolveIn(root, r.cwd, r.path));
       if (p === root) throw new BoxError("invalid", "The workspace root cannot be removed");
       const removed = await exists(p);
       await rm(p, { recursive: true, force: true });
       return { path: shown(root, p), removed };
     }
     case "mkdir": {
-      const p = resolveIn(root, r.cwd, r.path);
+      const p = writable(root, resolveIn(root, r.cwd, r.path));
       await mkdir(p, { recursive: true });
       return { path: shown(root, p) };
     }
@@ -76,10 +83,12 @@ export async function runFs(root: string, r: FsRequest): Promise<FsResponse[FsRe
       return { path: shown(root, p), ...(await usage(p)) };
     }
     case "trash":
+      writable(root, resolveIn(root, r.cwd, r.path));
       return trash.trash(root, r.cwd, r.path);
     case "trashList":
       return trash.list(root);
     case "restore":
+      if (r.to) writable(root, resolveIn(root, ".", r.to));
       return trash.restore(root, r.id, r.to);
     case "emptyTrash":
       return trash.empty(root, r);

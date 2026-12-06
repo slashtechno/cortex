@@ -70,7 +70,7 @@ test("an open tool line says who decided and why", () => {
 test("a run that ended on reasoning alone shows Reasoning, No reply text and a Retry of the last message", async () => {
   const retried: [number, string][] = [];
   const view: TaskView = {
-    seq: 3, epoch: 0, status: "idle", run: null, live: null, usage: { input: 0, cached: 0, output: 0 },
+    seq: 3, epoch: 0, status: "idle", run: null, live: null, usage: { input: 0, cached: 0, output: 0 }, asks: [], context: null, earlier: 0,
     items: [{ kind: "user", seq: 1, text: "why?" }, { kind: "assistant", seq: 2, text: "", thinking: "hmm" }],
   };
   const r = wrap(React.createElement(Log, { view, onRetry: async (seq: number, text: string) => void retried.push([seq, text]) }));

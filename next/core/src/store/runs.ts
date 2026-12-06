@@ -42,6 +42,10 @@ export function createRunRows(db: Database, now: () => number) {
       return { id, taskId, trigger, attended, status: "queued", owner: null };
     },
 
+    setRunAttended(runId: string) {
+      db.run("UPDATE runs SET attended = 1 WHERE id = ?", [runId]);
+    },
+
     /** Claims a queued run for this process; false when another claimed it first. */
     claimRun(runId: string, owner: string): boolean {
       return db.run("UPDATE runs SET status = 'running', owner = ? WHERE id = ? AND status = 'queued'", [owner, runId]).changes === 1;
@@ -83,6 +87,18 @@ export function createRunRows(db: Database, now: () => number) {
 
     recentRuns(limit: number): RunSummary[] {
       return db.query<SummaryRow, [number]>(`${SUMMARY} ORDER BY r.created_at DESC LIMIT ?`).all(limit).map(toSummary);
+    },
+
+    /** Tasks whose latest run failed since `after`, with the error the log recorded. */
+    failedRuns(after: number): { runId: string; taskId: string; taskTitle: string; at: number }[] {
+      return db
+        .query<{ id: string; task_id: string; title: string; finished_at: number }, [number]>(
+          `SELECT r.id, r.task_id, t.title, r.finished_at FROM runs r JOIN tasks t ON t.id = r.task_id
+           WHERE r.status = 'error' AND r.finished_at >= ? AND r.id = (SELECT id FROM runs WHERE task_id = r.task_id ORDER BY created_at DESC LIMIT 1)
+           ORDER BY r.finished_at DESC`,
+        )
+        .all(after)
+        .map((r) => ({ runId: r.id, taskId: r.task_id, taskTitle: r.title, at: r.finished_at }));
     },
 
     /** How many of the task's latest runs in a row a job or a child started, back to the last other trigger. */

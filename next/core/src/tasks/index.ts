@@ -1,11 +1,11 @@
 // The one way work starts: submit records input and queues a run. Driving runs is the runner's job.
-import type { ChildStatus, JobStatus, NoticeSource, TaskEvent } from "@cortex/shared";
+import type { ChildStatus, JobStatus, NoticeSource, TaskEvent, WakeRef } from "@cortex/shared";
 import type { Store, Run, Task } from "../store/index.ts";
 import { closeOpen } from "../gate/index.ts";
 
 export type Tasks = ReturnType<typeof createTasks>;
 
-export type Notice = { source: NoticeSource; text: string; requestId: string; ref?: string; job?: JobStatus; child?: ChildStatus };
+export type Notice = { source: NoticeSource; text: string; requestId: string; ref?: string; job?: JobStatus; child?: ChildStatus; wake?: WakeRef };
 
 const RESULT_CHARS = 4000;
 const title = (text: string) => text.replace(/\s+/g, " ").trim().slice(0, 80);
@@ -32,6 +32,7 @@ export function createTasks(o: { store: Store; onQueued: (run: Run) => void; not
       const run = store.tx(() => {
         if (!store.claimRequest(taskId, input.requestId)) return null;
         const live = store.liveRun(taskId);
+        if (live && !live.attended) store.setRunAttended(live.id);
         if (live?.status === "parked") closeOpen(store, taskId, "a new message arrived first", live.id);
         store.append(taskId, "message.user", input);
         if (!store.task(taskId)?.title) store.setTitle(taskId, title(input.text));
@@ -44,8 +45,9 @@ export function createTasks(o: { store: Store; onQueued: (run: Run) => void; not
     /**
      * Appends a notice once per requestId. An idle task starts a run; a running one reads it at its next step;
      * a parked one keeps waiting and reads it after the decision. Past the limit of runs in a row, or with `wake` false, it only appends.
+     * A wake's run is unattended: what would ask is staged for later.
      */
-    notify(taskId: string, n: Notice, trigger: "job" | "child", wake = true): boolean {
+    notify(taskId: string, n: Notice, trigger: "job" | "child" | "wake", wake = true): boolean {
       let queued: Run | null = null;
       const fresh = store.tx(() => {
         if (!store.task(taskId) || !store.claimRequest(taskId, n.requestId)) return false;
@@ -54,11 +56,11 @@ export function createTasks(o: { store: Store; onQueued: (run: Run) => void; not
         if (!wake || store.liveRun(taskId)) return true;
         const limit = o.noticeRunLimit?.() ?? Infinity;
         const inARow = store.noticeRunsInARow(taskId);
-        if (inARow >= limit) {
+        if (trigger !== "wake" && inARow >= limit) {
           store.append(taskId, "notice", { source: "system", text: `Not started: the last ${inARow} runs were started by jobs and child tasks. Reply to continue.` });
           return true;
         }
-        queued = store.queueRun(taskId, trigger);
+        queued = store.queueRun(taskId, trigger, trigger !== "wake");
         return true;
       });
       if (queued) {
@@ -66,6 +68,12 @@ export function createTasks(o: { store: Store; onQueued: (run: Run) => void; not
         store.afterCommit(() => o.onQueued(run));
       }
       return fresh;
+    },
+
+    /** Queues a run for input already in the log, unless one is live. A wake's run is unattended. */
+    kick(taskId: string, trigger: "wake") {
+      const run = store.tx(() => (store.task(taskId) && !store.liveRun(taskId) ? store.queueRun(taskId, trigger, false) : null));
+      if (run) store.afterCommit(() => o.onQueued(run));
     },
 
     /** Creates a child task in the parent's project and sends it its instructions. */

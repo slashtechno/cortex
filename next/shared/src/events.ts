@@ -22,12 +22,33 @@ export type ChildStatus = { id: string; state: "running" | "done" | "failed" | "
 
 export type NoticeSource = "job" | "wake" | "system" | "child";
 
+/** What the UI calls a wake: a watch has a source, a follow-up runs once, a routine repeats. */
+export type WakeKind = "watch" | "follow-up" | "routine";
+
+/** A source item the noticing pass surfaced, with its one-line reason. */
+export type SurfacedItem = { id: string; text: string; reason: string };
+
+/** A wake as the run it started sees it; posts and notices keep its kind and title even after the row changes. */
+export type WakeRef = { id: string; kind: WakeKind; title: string; instruction: string; filter?: string; items?: SurfacedItem[] };
+
+/** A note loaded into a task's prefix. */
+export type LoadedNote = { id: string; kind: "instruction" | "fact"; text: string };
+
+export type SkillInfo = { name: string; description: string };
+
+/** `label` and `title` head the post (`watch · Inbox · 14:02`); `taskId` links a task it is about, such as a routine's run. */
+export type PostData = { text: string; label: WakeKind | "note"; title: string; wakeId?: string; taskId?: string; notify: boolean };
+
 export type EventData = {
   /** `summary` replaces the history before `keepFrom` (a compaction); without it, only the prefix changes. */
-  "context.set": { system: string; tools: ToolDef[]; summary?: string; keepFrom?: number };
+  /**
+   * `notes`, `notesMore` and `skills` record exactly what the system text loaded. `prompt` starts a fresh context
+   * (an Updates run): the model sees the system text and this one message, never the events before it.
+   */
+  "context.set": { system: string; tools: ToolDef[]; summary?: string; keepFrom?: number; notes?: LoadedNote[]; notesMore?: number; skills?: SkillInfo[]; prompt?: string };
   "message.user": { text: string; requestId: string };
   /** `job` or `child` carries the end of what the notice reports, so the line that started it can show it. */
-  notice: { source: NoticeSource; ref?: string; text: string; job?: JobStatus; child?: ChildStatus; nudge?: boolean };
+  notice: { source: NoticeSource; ref?: string; text: string; job?: JobStatus; child?: ChildStatus; nudge?: boolean; wake?: WakeRef };
   "run.started": { runId: string; trigger: RunTrigger; model: string; attended: boolean };
   /** `readSeq`: the last event the step had read, so input that arrived during the step is still answered. */
   "message.assistant": { runId: string; text: string; thinking?: string; toolCalls: ToolCall[]; usage: Usage; readSeq?: number };
@@ -39,6 +60,8 @@ export type EventData = {
   "action.settled": { actionId: string; callId: string; decision: Decision; note?: string; staged?: boolean };
   /** The result of applying a staged call, which ran with no run. */
   "action.applied": { actionId: string; callId: string; ok: boolean; output: string; maybeRan?: boolean; filesChanged?: string[] };
+  /** A post in the Updates thread. */
+  post: PostData;
   "run.finished": { runId: string; status: "done" | "error" | "aborted"; error?: string; usage: Usage };
 };
 

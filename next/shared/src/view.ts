@@ -1,5 +1,5 @@
 // One reducer from events to the task view, used by the server snapshot, the live stream and the web.
-import type { ChildStatus, Decision, Delta, GateBy, JobStatus, NoticeSource, RunTrigger, TaskEvent, Usage, Verdict } from "./events.ts";
+import type { ChildStatus, Decision, Delta, GateBy, JobStatus, LoadedNote, NoticeSource, PostData, RunTrigger, SkillInfo, TaskEvent, Usage, Verdict } from "./events.ts";
 
 /** `staged`: recorded for the user to apply; the run went on without it. */
 export type ToolState = "queued" | "waiting" | "staged" | "running" | "ok" | "error";
@@ -31,6 +31,7 @@ export type TaskItem =
   | ToolItem
   | { kind: "notice"; seq: number; source: NoticeSource; text: string; ref?: string; nudge?: boolean }
   | { kind: "compact"; seq: number; summary: string }
+  | ({ kind: "post"; seq: number; at: number } & PostData)
   | { kind: "error"; seq: number; text: string };
 
 export type TaskStatus = "idle" | "running" | "waiting" | "error";
@@ -45,13 +46,20 @@ export type TaskView = {
   /** Every model step so far, including the steps of a run still going or parked. */
   usage: Usage;
   live: Delta | null;
+  /** Calls waiting on the user; kept apart from `items` so a windowed view still knows the task waits. */
+  asks: string[];
+  /** What the latest prefix loaded: notes and skills, for the inspector. */
+  context: { notes: LoadedNote[]; more: number; skills: SkillInfo[] } | null;
+  /** Items before the first one held here, which "Load earlier" fetches. */
+  earlier: number;
 };
 
-export const emptyView = (epoch = 0): TaskView => ({ seq: 0, epoch, status: "idle", run: null, items: [], usage: { input: 0, cached: 0, output: 0 }, live: null });
+export const emptyView = (epoch = 0): TaskView => ({ seq: 0, epoch, status: "idle", run: null, items: [], usage: { input: 0, cached: 0, output: 0 }, live: null, asks: [], context: null, earlier: 0 });
 
 const addUsage = (a: Usage, b: Usage): Usage => ({ input: a.input + b.input, cached: a.cached + b.cached, output: a.output + b.output });
 
-const settledStatus = (v: TaskView) => (v.items.some((i) => i.kind === "tool" && i.state === "waiting") ? "waiting" : v.run ? "running" : "idle");
+const settledStatus = (v: TaskView) => (v.asks.length ? "waiting" : v.run ? "running" : "idle");
+const unask = (v: TaskView, callId: string) => (v.asks = v.asks.filter((c) => c !== callId));
 
 /** Pure: returns a new view. Events at or below the view's seq are ignored, so replays are harmless. */
 export function reduce(view: TaskView, e: TaskEvent): TaskView {
@@ -66,6 +74,10 @@ export function reduce(view: TaskView, e: TaskEvent): TaskView {
   switch (e.type) {
     case "context.set":
       if (e.data.summary) push({ kind: "compact", seq: e.seq, summary: e.data.summary });
+      v.context = { notes: e.data.notes ?? [], more: e.data.notesMore ?? 0, skills: e.data.skills ?? [] };
+      break;
+    case "post":
+      push({ kind: "post", seq: e.seq, at: e.at, ...e.data });
       break;
     case "message.user":
       push({ kind: "user", seq: e.seq, text: e.data.text });
@@ -91,10 +103,14 @@ export function reduce(view: TaskView, e: TaskEvent): TaskView {
         gate: { verdict, by, reason },
         ...(verdict === "ask" ? { state: "waiting" as const, actionId } : verdict === "stage" ? { state: "staged" as const, actionId, finishedAt: e.at } : {}),
       }));
-      if (verdict === "ask") v.status = "waiting";
+      if (verdict === "ask") {
+        v.asks = [...v.asks, e.data.callId];
+        v.status = "waiting";
+      }
       break;
     }
     case "action.settled":
+      unask(v, e.data.callId);
       tool(e.data.callId, (t) => ({
         decision: e.data.decision,
         state: e.data.decision !== "approved" ? t.state : t.state === "waiting" ? "queued" : t.state === "staged" ? "running" : t.state,
@@ -114,11 +130,13 @@ export function reduce(view: TaskView, e: TaskEvent): TaskView {
       const { ok, output, maybeRan, filesChanged, job, child } = e.data;
       tool(e.data.callId, (t) => ({ state: ok ? "ok" : "error", output, maybeRan, filesChanged, job, child, startedAt: t.startedAt ?? e.at, finishedAt: e.at }));
       for (const j of e.data.jobs ?? []) jobEnd(j);
+      unask(v, e.data.callId);
       v.status = settledStatus(v);
       break;
     }
     case "run.finished":
       v.run = null;
+      v.asks = [];
       v.live = null;
       v.status = e.data.status === "error" ? "error" : "idle";
       if (e.data.status === "error") push({ kind: "error", seq: e.seq, text: e.data.error ?? "The run failed." });
@@ -132,3 +150,21 @@ export const replay = (events: TaskEvent[], from: TaskView = emptyView()): TaskV
 
 /** Applies a live frame; ignored when no run is active. */
 export const withDelta = (view: TaskView, d: Delta | null): TaskView => (view.run && (!d || d.runId === view.run.id) ? { ...view, live: d } : view);
+
+/** Keeps the latest `n` items, never splitting the items of one event (a step and its calls share a seq). */
+export function windowed(view: TaskView, n: number): TaskView {
+  if (view.items.length <= n) return view;
+  let from = view.items.length - n;
+  while (from > 0 && view.items[from - 1]!.seq === view.items[from]!.seq) from--;
+  return { ...view, items: view.items.slice(from), earlier: view.earlier + from };
+}
+
+/** The page "Load earlier" fetches: up to `n` items before `beforeSeq`, cut the same way, and how many remain before them. */
+export function itemsBefore(view: TaskView, beforeSeq: number, n: number): { items: TaskItem[]; earlier: number } {
+  const older = view.items.filter((i) => i.seq < beforeSeq);
+  const page = windowed({ ...view, items: older, earlier: 0 }, n);
+  return { items: page.items, earlier: page.earlier };
+}
+
+/** Puts a fetched page in front of the held items. */
+export const prependItems = (view: TaskView, page: { items: TaskItem[]; earlier: number }): TaskView => ({ ...view, items: [...page.items, ...view.items], earlier: page.earlier });

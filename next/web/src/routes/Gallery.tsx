@@ -58,7 +58,7 @@ const NOTICES: TaskView = {
   epoch: 0,
   status: "idle",
   run: null,
-  usage: { input: 0, cached: 0, output: 0 },
+  usage: { input: 0, cached: 0, output: 0 }, asks: [], context: null, earlier: 0,
   live: null,
   items: [
     { kind: "notice", seq: 1, source: "job", ref: "j_7p0q2r3s", text: "Job j_7p0q2r3s finished with exit code 0 after 20 s.\ndone\n" },
@@ -68,7 +68,7 @@ const NOTICES: TaskView = {
 };
 
 const JOB = (o: Partial<JobSummary>): JobSummary => ({ id: "j_4k2m9x1a", projectId: "p_home", taskId: "t_1", taskTitle: "Build the landing page", command: "npm run dev -- --port 5173", state: "running", exitCode: null, startedAt: Date.now() - 95_000, finishedAt: null, logBytes: 2048, uiCursor: 0, ...o });
-const G_PROJECTS: ProjectSummary[] = [{ id: "p_home", slug: "home", name: "Home", isHome: true, mode: "strict" }, { id: "p_r", slug: "research", name: "Research", isHome: false, mode: "auto" }];
+const G_PROJECTS: ProjectSummary[] = [{ id: "p_home", slug: "home", name: "Home", isHome: true, mode: "strict", model: null }, { id: "p_r", slug: "research", name: "Research", isHome: false, mode: "auto", model: null }];
 const G_TASKS: TaskSummary[] = [
   { id: "t_g1", projectId: "p_r", kind: "chat", parentId: null, title: "Research laptops", status: "done", updatedAt: 0, mode: "auto", providerId: "m_1", model: "gemma4:e2b" },
   { id: "t_g2", projectId: "p_r", kind: "child", parentId: "t_g1", title: "Compare three laptops", status: "running", updatedAt: 0, mode: "auto", providerId: "m_1", model: "gemma4:e2b" },
@@ -206,7 +206,7 @@ const VIEW: TaskView = {
   epoch: 0,
   status: "running",
   run: { id: "r", trigger: "message", model: "gemma4:e2b" },
-  usage: { input: 120, cached: 900, output: 340 },
+  usage: { input: 120, cached: 900, output: 340 }, asks: ["a_1"], context: null, earlier: 0,
   live: { runId: "r", text: "Streaming text with a **bold** word and a price of $5 and $6, then math $x^2$", thinking: "" },
   items: [
     { kind: "user", seq: 1, text: "Summarize the three newest emails and draft replies." },
@@ -290,7 +290,7 @@ export function Gallery() {
     <div className="mx-auto max-w-[calc(var(--margin)+var(--measure)+2*var(--gutter))] px-[var(--gutter)] py-10">
       <div className="flex items-center justify-between">
         <h1 className="text-5 font-semibold">Gallery</h1>
-        <TaskMenu taskId="gallery" path="home / Research / Gallery" live impact={{ tasks: 2, jobs: 3, runningJobs: 1, files: 14, bytes: 482_113 }} move={{ projects: [{ id: "p_home", slug: "home", name: "Home", isHome: true, mode: "strict" }, { id: "p_r", slug: "research", name: "Research", isHome: false, mode: "auto" }], current: "p_r", onMove: async () => { await sleep(300); } }} onStop={async () => {}} onCompact={async () => (await sleep(500), { compacted: false, reason: "Nothing to compact: only the latest turn is in context." })} onDelete={async () => {}} />
+        <TaskMenu taskId="gallery" path="home / Research / Gallery" live impact={{ tasks: 2, jobs: 3, runningJobs: 1, files: 14, bytes: 482_113 }} move={{ projects: [{ id: "p_home", slug: "home", name: "Home", isHome: true, mode: "strict", model: null }, { id: "p_r", slug: "research", name: "Research", isHome: false, mode: "auto", model: null }], current: "p_r", onMove: async () => { await sleep(300); } }} onStop={async () => {}} onCompact={async () => (await sleep(500), { compacted: false, reason: "Nothing to compact: only the latest turn is in context." })} onDelete={async () => {}} />
       </div>
       <Section title="states">
         <div className="flex flex-wrap gap-x-6 gap-y-2">{STATES.map((s) => <StatusGlyph key={s} state={s} withWord />)}</div>

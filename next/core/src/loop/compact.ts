@@ -11,6 +11,7 @@ export async function compact(deps: { store: Store; background: ModelFor }, task
   const { store } = deps;
   const task = store.task(taskId);
   if (!task) throw new Error("No such task");
+  if (task.kind === "updates") return { compacted: false, reason: "Updates runs start from a fresh context every time." };
   const events = store.events(taskId);
   const ctx = events.findLast((e) => e.type === "context.set");
   const latest = events.findLast((e) => e.type === "message.user");
@@ -26,6 +27,7 @@ export async function compact(deps: { store: Store; background: ModelFor }, task
   for await (const c of provider.stream({ model, messages, tools: [], signal })) if (c.type === "text") summary += c.delta;
   summary = summary.trim();
   if (!summary) throw new Error("The model returned an empty summary; the context is unchanged.");
-  store.append(taskId, "context.set", { system: ctx.data.system, tools: ctx.data.tools, summary, keepFrom: latest.seq });
+  // Notes and skills stay exactly as the task loaded them.
+  store.append(taskId, "context.set", { ...ctx.data, summary, keepFrom: latest.seq });
   return { compacted: true };
 }
