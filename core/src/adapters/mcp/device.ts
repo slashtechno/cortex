@@ -35,8 +35,10 @@ export async function pollDevice(d: DeviceFlow, client: Client, fetchFn: typeof 
     device_code: d.deviceCode,
     client_id: client.client_id,
     ...(client.client_secret ? { client_secret: client.client_secret } : {}),
-  });
-  // Some servers answer 200 with an error in the body.
+  }).catch(() => null);
+  // A dropped connection or a server fault says nothing about the code: ask again until it expires.
+  if (!res || res.status >= 500) return { wait: d };
+  // GitHub answers 200 with the error in the body; RFC 8628 servers answer 400.
   const b = (await res.json().catch(() => ({}))) as Record<string, unknown>;
   if (typeof b.access_token === "string") return { tokens: { token_type: "Bearer", ...b } };
   if (b.error === "authorization_pending") return { wait: d };

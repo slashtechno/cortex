@@ -1,6 +1,7 @@
 // OAuth for a server that does not register apps itself: an entered client, then a device sign-in against a local authorization server.
 import { expect, test } from "bun:test";
 import { mcp } from "../src/adapters/mcp/index.ts";
+import { pollDevice, startDevice } from "../src/adapters/mcp/device.ts";
 import type { Connections, OAuthStore } from "../src/ports/connections.ts";
 import { cleanup, rig, signIn, tempDir } from "./helpers.ts";
 
@@ -192,4 +193,77 @@ test("a verification page that is not https is refused, so no other scheme reach
     r.close();
     await a.server.stop(true);
   }
+});
+
+// Bodies as GitHub documents them ("Authorizing OAuth apps", device flow): errors come with status 200.
+const GITHUB_DOCS = "https://docs.github.com/developers/apps/authorizing-oauth-apps#error-codes-for-the-device-flow";
+const github = (answers: (Record<string, unknown> | "drop" | 502)[]) => {
+  const sent: Record<string, string>[] = [];
+  const fetchFn = (async (_url: string, init: RequestInit) => {
+    sent.push({ accept: new Headers(init.headers).get("accept") ?? "", ...Object.fromEntries(init.body as URLSearchParams) });
+    const a = answers.shift();
+    if (a === "drop") throw new TypeError("fetch failed");
+    return a === 502 ? new Response("Bad Gateway", { status: 502 }) : Response.json(a);
+  }) as unknown as typeof fetch;
+  return { fetchFn, sent };
+};
+const start = (fetchFn: typeof fetch) =>
+  startDevice({
+    endpoint: "https://github.com/login/device/code",
+    tokenEndpoint: "https://github.com/login/oauth/access_token",
+    client: { client_id: "Iv1.abc" },
+    scope: "repo read:user",
+    fetch: fetchFn,
+    now: 1_000,
+  });
+
+test("GitHub's device answers: the code, pending, slow_down with its new interval, then a token", async () => {
+  const g = github([
+    { device_code: "3584d83530557fdd1f46af8289938c8ef79f9dc5", user_code: "WDJB-MJHT", verification_uri: "https://github.com/login/device", expires_in: 900, interval: 5 },
+    { error: "authorization_pending", error_description: "The authorization request is still pending.", error_uri: GITHUB_DOCS },
+    { error: "slow_down", error_description: "Too many requests have been made in the same timeframe.", error_uri: GITHUB_DOCS, interval: 10 },
+    { access_token: "gho_16C7e42F292c6912E7710c838347Ae178B4a", token_type: "bearer", scope: "repo,read:user" },
+  ]);
+  const d = await start(g.fetchFn);
+  expect(d).toEqual({
+    deviceCode: "3584d83530557fdd1f46af8289938c8ef79f9dc5",
+    userCode: "WDJB-MJHT",
+    verificationUri: "https://github.com/login/device",
+    intervalSec: 5,
+    expiresAt: 901_000,
+    tokenEndpoint: "https://github.com/login/oauth/access_token",
+  });
+  // GitHub answers form-encoded unless JSON is asked for.
+  expect(g.sent[0]).toEqual({ accept: "application/json", client_id: "Iv1.abc", scope: "repo read:user" });
+
+  expect(await pollDevice(d, { client_id: "Iv1.abc" }, g.fetchFn)).toEqual({ wait: d });
+  const slowed = await pollDevice(d, { client_id: "Iv1.abc" }, g.fetchFn);
+  expect(slowed).toEqual({ wait: { ...d, intervalSec: 10 } });
+  expect(await pollDevice(d, { client_id: "Iv1.abc" }, g.fetchFn)).toEqual({ tokens: { access_token: "gho_16C7e42F292c6912E7710c838347Ae178B4a", token_type: "bearer", scope: "repo,read:user" } });
+  expect(g.sent.at(-1)).toEqual({ accept: "application/json", grant_type: "urn:ietf:params:oauth:grant-type:device_code", device_code: d.deviceCode, client_id: "Iv1.abc" });
+});
+
+test("GitHub's device refusals each end the sign-in with a reason, and a dropped connection or a 502 keeps waiting", async () => {
+  const off = github([{ error: "device_flow_disabled", error_description: "Device Flow must be explicitly enabled for this App", error_uri: GITHUB_DOCS }]);
+  await expect(start(off.fetchFn)).rejects.toThrow("Device Flow must be explicitly enabled for this App");
+
+  const d = await start(github([{ device_code: "d", user_code: "WDJB-MJHT", verification_uri: "https://github.com/login/device", expires_in: 900, interval: 5 }]).fetchFn);
+  const g = github([
+    "drop",
+    502,
+    { error: "slow_down" },
+    { error: "expired_token", error_description: "The device code has expired.", error_uri: GITHUB_DOCS },
+    { error: "access_denied", error_description: "The authorization request was denied.", error_uri: GITHUB_DOCS },
+    { error: "incorrect_device_code", error_description: "The device_code provided is not valid.", error_uri: GITHUB_DOCS },
+    { error: "incorrect_client_credentials", error_description: "The client_id and/or client_secret passed are incorrect.", error_uri: GITHUB_DOCS },
+  ]);
+  const poll = () => pollDevice(d, { client_id: "Iv1.abc" }, g.fetchFn);
+  expect(await poll()).toEqual({ wait: d });
+  expect(await poll()).toEqual({ wait: d });
+  // slow_down without an interval adds 5 seconds, as RFC 8628 says.
+  expect(await poll()).toEqual({ wait: { ...d, intervalSec: 10 } });
+  await expect(poll()).rejects.toThrow("The code expired before it was entered. Start again.");
+  await expect(poll()).rejects.toThrow("The sign-in was refused at the provider.");
+  await expect(poll()).rejects.toThrow("The device_code provided is not valid.");
+  await expect(poll()).rejects.toThrow("The client_id and/or client_secret passed are incorrect.");
 });
