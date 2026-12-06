@@ -142,6 +142,17 @@ Research on Duet and dots: both keep one continuous conversation for updates, ti
 - **Staged actions** carry their age and expire after 24 hours by default.
 - **Feedback:** Pause and Edit on every post's watch; quiet hours hold posts.
 
+As built (M5):
+- A wake's kind is derived, not stored: a source makes it a watch, a `once` schedule a follow-up, anything else a routine.
+- The tick sets `next_at` before it reads, so a wake that slept through many slots fires once and counts the next run from the late fire. Quiet hours hold every wake, so a held wake fires once when they end.
+- The noticing pass is surface or skip per new item (items past the stored cursor); all skipped means no run. Staging comes from the gate, not the noticing schema.
+- Updates runs never replay the thread: each run gets a fresh `context.set` whose `prompt` holds the due wakes, their surfaced items and the last five posts. Compaction refuses the Updates task. A run that never calls `post` has its last reply posted.
+- "Needs you" lists every pending ask and staged call, Updates' own included; the thread also keeps a compact Apply and Discard card under the post it came with.
+- Reply on a post opens a task seeded with the post as a notice; it waits for the user's first message.
+- The thread snapshot holds the latest 100 items; "Load earlier" fetches pages before the first one held.
+- Pushes derive from the log: a post with `notify`, and a newly waiting or staged call, each with a tag; a settled call sends a clear only to devices that were shown that tag. The Web Push `Topic` header replaces a pending push with its clear. Quiet hours hold shows and send one summary when they end (held in memory: a restart in quiet hours drops the summary, not the items, which stay under "Needs you"). Endpoints must be https on a known browser push service and pass the address guard at subscribe and before each send.
+- The time zone for cron and quiet hours is saved from the browser on first load; the container runs in UTC.
+
 ## 9. Memory
 
 Survey (Claude, ChatGPT and dots, Duet, Letta, mem0, Zep, Lindy, Hermes, OpenClaw, Codex): file-based memory lets the agent's normal file tools bypass any gate; automatic extraction from transcripts is how memory gets poisoned; the common shape that works is a small block always in the prompt plus on-demand search.
@@ -150,7 +161,7 @@ The v1 rule: **no text reaches a prompt prefix without a user tap.**
 
 - **Rows, not files.** `notes(kind instruction|fact, text ≤ 300 chars, origin user|agent, source_event, archived_at)`, scoped by project (Home = user-wide). Only the user writes instructions; the agent may propose one.
 - **Write path.** `remember` and `forget` are tools that always ask, reusing `actions`: a card when attended, a staged action under "Needs you" when unattended. The reviewer never approves them. This is stronger than tracking which tasks read untrusted content, and simpler.
-- **Skills** are files, so the skills folder is mounted read-only in the box and written through a `skill_write` tool that always asks. Otherwise `bash` could write one.
+- **Skills** are files, so the skills folder is mounted read-only in the box and written through a `skill_write` tool that always asks. Otherwise `bash` could write one. As built: a `skills` volume mounted read-write in core at `/skills` and read-only in the box at `/work/skills`; the box's file API also refuses writes under `skills/`. Under `bun run dev` there is no sandbox, so `bash` could still write there; only compose enforces it. The prefix lists each skill by name, description and its path relative to the task folder.
 - **Read path.** Notes are rendered into `context.set`, frozen per task, within 6% of the context window (250 to 1,500 tokens): instructions first, then the newest facts, then "N more: use memory_search". `memory_search` uses SQLite FTS5. No embeddings.
 - **Chat search.** `search_chats` over an FTS5 index of user messages and final assistant text, kept by triggers, starting empty.
 - **UI.** A Memory tab for Home and each project with a token meter; a task panel showing exactly what is loaded; each row links to the message it came from; archive and restore.
@@ -168,7 +179,7 @@ The v1 rule: **no text reaches a prompt prefix without a user tap.**
 ## 11. System prompt and tools
 
 - The system prompt is a few lines that describe Cortex as a tool working for one person, never "You are...". Capabilities are described by tool descriptions, not prompt paragraphs.
-- Built-in tools: `bash`, `read`, `write`, `edit`, `job`, `agent` (child task), `wake`, `remember`, `forget`, `memory_search`, `search_chats`, `web_search`, `web_fetch`, `browser`, `skill_write`, `post` (Updates only). Connection tools are `mcp__<service>__<tool>` with a per-tool allow, ask or deny rule; a denied tool is not offered. `web_search` calls Exa's public MCP endpoint (an optional key is a setting) and `web_fetch` turns HTML into text; both run in core behind the URL guard (no private, loopback, link-local or reserved address, checked on every redirect, with credentials dropped across origins), as do connection URLs. `bash` names the shell secrets it needs per call (`secrets: [...]`); only those, and only while switched on, enter that command's environment.
+- Built-in tools: `bash`, `read`, `write`, `edit`, `job`, `agent` (child task), `wake`, `remember`, `forget`, `memory_search`, `search_chats`, `web_search`, `web_fetch`, `browser`, `skill_write`, `post` (Updates only). Connection tools are `mcp__<service>__<tool>` with a per-tool allow, ask or deny rule; a denied tool is not offered. `web_search` calls Exa's public MCP endpoint (an optional key is a setting) and `web_fetch` turns HTML into text; both run in core behind the URL guard (no private, loopback, link-local or reserved address, checked on every redirect, with credentials dropped across origins), as do connection URLs. A connection's "Allow local network address" switch (off by default, confirmed with the host named) lets exactly its own host and port through; every other private address, redirects included, stays blocked. `bash` names the shell secrets it needs per call (`secrets: [...]`); only those, and only while switched on, enter that command's environment.
 - Each tool declares `replay: "safe"` only if a rerun after a crash is harmless.
 
 ## 12. First run
@@ -195,7 +206,7 @@ A ruled logbook with a margin. State lives in the margin, content in the column,
 | Done | hairline | `circle-check` |
 | Staged | dashed, dashed box | `circle-dashed` |
 
-- **Layout.** Desktop: a 224 px side rail, a log column (an 88 px margin plus 72ch), a 320 px inspector on demand, no top bar. Mobile: a bottom bar with four destinations, the margin collapses to a 20 px rail, the inspector becomes a bottom sheet.
+- **Layout.** Desktop: a 224 px side rail, a log column (an 88 px margin plus 72ch), a 320 px inspector on demand, no top bar. Mobile: a bottom bar with five destinations (Updates, Tasks, Files, Activity, Settings; Tasks is the rail's project list), the margin collapses to a 20 px rail, the inspector becomes a bottom sheet.
 - **Threads** are one left-aligned column, no bubbles. User entries carry the margin label `you`; nothing labels the tool's own output. Tool calls are one mono line each and fold to "6 steps · 41s". Approvals are the only boxed element (a "slip"). Posts are headed by a mono line such as `watch · Inbox · 14:02`.
 - **Signature details.** The margin and rail; a box means your move, and a resolved slip drains into a plain log line; the ownership path `home / project / task / job` in mono, reused in delete dialogs; one looping animation in the whole app (the running mark); right-aligned mono measurements.
 - **Avoids.** Bubbles, avatars, agent names, cards by default, pills everywhere, a colored brand button, gradients, glass, glows, sparkle icons, typewriter or shimmer effects, illustrated empty states, emoji.
