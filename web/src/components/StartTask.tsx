@@ -24,8 +24,12 @@ export function StartTask({ autoFocus }: { autoFocus?: boolean }) {
   const wanted = picked ?? asked;
   const projectId = wanted && wanted !== "home" && projects.data?.some((p) => p.id === wanted && !p.isHome) ? wanted : null;
   const setProjectId = (id: string | null) => setPicked(id ?? "home");
-  useEffect(() => setPicked(null), [location.key]);
   const [chosen, setChosen] = useState<ModelRef | null>(null);
+  // Each visit starts from the defaults: a model or project picked here is for the one task.
+  useEffect(() => {
+    setPicked(null);
+    setChosen(null);
+  }, [location.key]);
   const project = projects.data?.find((p) => (projectId ? p.id === projectId : p.isHome));
   // A project's default model, else the default model, until one is chosen here.
   const model = chosen ?? project?.model ?? choices.data?.default ?? null;
