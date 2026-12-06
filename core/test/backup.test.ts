@@ -49,7 +49,9 @@ test("nightly runs once a day by the last backup and keeps the newest seven", as
   const dir = tempDir();
   let at = Date.parse("2026-12-01T03:00:00Z");
   const store = createStore(join(dir, "cortex.db"), () => at);
-  const b = createBackups({ snapshot: store.snapshotTo, archive: localArchive(dir), dataDir: dir, skillsDir: join(dir, "none"), version: "0.6.0", store, now: () => at });
+  // A workspace apart from the data folder, so each backup does not hold the ones before it.
+  mkdirSync(join(dir, "work"));
+  const b = createBackups({ snapshot: store.snapshotTo, archive: localArchive(join(dir, "work")), dataDir: dir, skillsDir: join(dir, "none"), version: "0.6.0", store, now: () => at });
   for (let day = 0; day < 9; day++) {
     expect(await b.nightly()).not.toBeNull();
     at += 3_600_000;
