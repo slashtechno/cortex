@@ -158,7 +158,7 @@ export type ModelChoices = { default: ModelRef | null; background: ModelRef | nu
 /** GET /api/setup: what the first-run path still needs. `ollama` is a local server that answered, to prefill. */
 export type SetupState = { providers: number; defaultModel: ModelRef | null; done: boolean; ollama: string | null };
 
-export type SecretSummary = { id: string; name: string; shell: boolean; createdAt: number; updatedAt: number; lastUsedAt: number | null; uses: number };
+export type SecretSummary = { id: string; name: string; createdAt: number; updatedAt: number; lastUsedAt: number | null; uses: number };
 
 export type SecretUse = { taskId: string | null; taskTitle: string | null; tool: string; callId: string; at: number };
 

@@ -91,7 +91,7 @@ Every table has a `NOT NULL ... ON DELETE CASCADE` key whose chain reaches `home
 | `home` | none | one row |
 | `devices` | `home` | session hash, push subscription, expiry |
 | `providers` | `home` | `kind` (`ollama`, `ollama-cloud`, `openai-compatible`), `url`, sealed `api_key`, adapter `options` |
-| `secrets`, `secret_uses` | `home`, `secrets` | sealed `value`; `shell` is the per-secret switch (off by default); each use by a command is a `secret_uses` row |
+| `secrets`, `secret_uses` | `home`, `secrets` | sealed `value`; each use by a command is a `secret_uses` row |
 | `rules` | `home` | `tool` (with `*`), command `pattern?`, `verdict` allow, ask or deny |
 | `connections`, `connection_tools` | `home`, `connections` | `url`, `auth` (none, token, OAuth), sealed `credentials`, `status`; per tool: schema, MCP annotations and the user's `policy` |
 | `projects` | `home` | `slug`, `name`, `is_home`, default `mode` |

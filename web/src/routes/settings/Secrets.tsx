@@ -1,11 +1,11 @@
-// Settings, Secrets: values go in and never come back. A command gets one only by naming it while its shell switch is on.
+// Settings, Secrets: values go in and never come back. A command gets one only by naming it.
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { KeyRound, Plus, Trash2 } from "lucide-react";
 import type { SecretSummary } from "@cortex/shared";
 import { api } from "../../lib/api.ts";
 import { ago } from "../../lib/format.ts";
-import { Button, Dialog, Field, Row, Switch, TextInput, errorText } from "../../components/Form.tsx";
+import { Button, Dialog, Field, Row, TextInput, errorText } from "../../components/Form.tsx";
 import { Empty, SectionTitle } from "../../components/Page.tsx";
 import { Confirm } from "../../components/Confirm.tsx";
 import { Disclosure } from "../../components/ToolLine.tsx";
@@ -97,26 +97,10 @@ function SecretRow({ s }: { s: SecretSummary }) {
   const [open, setOpen] = useState(false);
   const [replacing, setReplacing] = useState(false);
   const [removing, setRemoving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   return (
     <Row
       aside={
         <>
-          <span className="flex items-center gap-2 text-2 text-ink-2">
-            <Switch
-              label={`Let commands use ${s.name}`}
-              checked={s.shell}
-              onChange={async (v) => {
-                setError(null);
-                try {
-                  qc.setQueryData(["secrets"], await api.setSecretShell(s.id, v));
-                } catch (e) {
-                  setError(errorText(e));
-                }
-              }}
-            />
-            Commands
-          </span>
           <Button variant="quiet" onClick={() => setReplacing(true)}>
             Replace
           </Button>
@@ -134,17 +118,10 @@ function SecretRow({ s }: { s: SecretSummary }) {
           <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="press -mx-1 rounded-1 px-1 underline-offset-2 hover:underline">
             Used {s.uses === 1 ? "once" : `${s.uses} times`}, last {ago(s.lastUsedAt)}
           </button>
-        ) : s.shell ? (
-          "Commands can use it · not used yet"
         ) : (
-          "App only"
+          "Not used yet"
         )}
       </p>
-      {error && (
-        <p role="alert" className="text-2 text-fail">
-          {error}
-        </p>
-      )}
       <Disclosure open={open} id={`uses-${s.id}`}>
         <div className="pt-2">{open && <Uses secret={s} />}</div>
       </Disclosure>
@@ -182,7 +159,7 @@ export function Secrets() {
       >
         secrets
       </SectionTitle>
-      <p className="mb-2 text-2 text-ink-3">Encrypted. With Commands on, a command can name one; its output is not redacted.</p>
+      <p className="mb-2 text-2 text-ink-3">Encrypted. A command gets one only by naming it; output is not redacted.</p>
       {secrets.error && (
         <p role="alert" className="text-2 text-fail">
           {secrets.error.message}

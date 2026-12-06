@@ -56,7 +56,7 @@ Notes, skills and schedules the agent writes always ask, in both modes, and the 
 
 - Provider keys, connection credentials, shell secrets and the two-factor secret are sealed with AES-256-GCM under a key derived with PBKDF2-SHA256 (600,000 rounds) from `CORTEX_VAULT_PASSWORD`, or from a password generated into the data volume.
 - Provider keys and connection tokens stay in core and never reach the box.
-- A shell secret reaches a command only when the `bash` call names it, only while its switch is on (off by default), and each use is recorded.
+- A shell secret reaches a command only when the `bash` call names it, and each use is recorded.
 - Nothing scrubs secrets from command output. A command that prints a secret puts it in the task's log and the model's context.
 - Backups include the vault key file when it is in the data volume.
 

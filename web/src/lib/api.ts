@@ -120,7 +120,6 @@ export const api = {
   setSearchKey: (key: string | null) => call<{ hasKey: boolean }>("PUT", "/settings/search", { key }),
   secrets: () => call<SecretSummary[]>("GET", "/secrets"),
   putSecret: (name: string, value: string) => call<SecretSummary[]>("PUT", "/secrets", { name, value }),
-  setSecretShell: (id: string, shell: boolean) => call<SecretSummary[]>("PATCH", `/secrets/${id}`, { shell }),
   deleteSecret: (id: string) => call<void>("DELETE", `/secrets/${id}`),
   secretUses: (id: string) => call<SecretUse[]>("GET", `/secrets/${id}/uses`),
   rules: () => call<Rule[]>("GET", "/rules"),

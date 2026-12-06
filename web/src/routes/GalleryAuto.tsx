@@ -132,9 +132,9 @@ const CONNECTIONS: ConnectionSummary[] = [
   },
 ];
 const SECRETS: SecretSummary[] = [
-  { id: "s_1", name: "GITHUB_TOKEN", shell: true, createdAt: T, updatedAt: T, lastUsedAt: Date.now() - 3_600_000, uses: 4 },
-  { id: "s_2", name: "OPENWEATHER_KEY", shell: true, createdAt: T, updatedAt: T, lastUsedAt: null, uses: 0 },
-  { id: "s_3", name: "BANK_EXPORT_PASSWORD", shell: false, createdAt: T, updatedAt: T, lastUsedAt: null, uses: 0 },
+  { id: "s_1", name: "GITHUB_TOKEN", createdAt: T, updatedAt: T, lastUsedAt: Date.now() - 3_600_000, uses: 4 },
+  { id: "s_2", name: "OPENWEATHER_KEY", createdAt: T, updatedAt: T, lastUsedAt: null, uses: 0 },
+  { id: "s_3", name: "BANK_EXPORT_PASSWORD", createdAt: T, updatedAt: T, lastUsedAt: null, uses: 0 },
 ];
 const RULES: Rule[] = [
   { id: "r_1", tool: "bash", pattern: "bun test*", verdict: "allow", createdAt: T },

@@ -90,9 +90,9 @@ export function wireCore(o: WireOptions) {
 
   let runner: Runner | undefined;
   const tasks = createTasks({ store, onQueued: (run) => runner?.start(run), noticeRunLimit: () => settings.get().jobRunsInARow });
-  // A restarted app gets the shell secrets it was started with, each still switched on; the restart is recorded as a use.
+  // A restarted app gets the secrets it was started with that still exist; the restart is recorded as a use.
   const shellEnv = (names: string[], use: { jobId: string; taskId: string | null }) => {
-    const on = names.filter((n) => store.secretByName(n)?.shell);
+    const on = names.filter((n) => store.secretByName(n));
     if (!on.length) return undefined;
     const s = secrets.forShell(on);
     if (use.taskId) secrets.recordUse(s.ids, { taskId: use.taskId, tool: "app restart", callId: use.jobId });

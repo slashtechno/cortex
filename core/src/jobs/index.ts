@@ -60,7 +60,7 @@ export function createJobs(o: {
   box: Box;
   tasks: Tasks;
   limits: () => { jobsPerTask: number; appDays: number; commandSeconds: number; jobDays: number };
-  /** The environment for a restarted app's shell secrets, for those still switched on. */
+  /** The environment for a restarted app's secrets, for those that still exist. */
   shellEnv?: (names: string[], use: { jobId: string; taskId: string | null }) => Record<string, string> | undefined;
   now?: () => number;
   /** Tests only: overrides `commandSeconds`, which cannot go below 5 s. */
