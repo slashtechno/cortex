@@ -1,20 +1,43 @@
-// `cortex password show|reset|set`. Reset and set go through the running core's admin socket, or open the data directly when core is stopped.
+// `cortex password show|reset|set` and `cortex restore <file>`. Password reset and set go through the running core's admin socket, or open the data directly when core is stopped.
 import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { createStore } from "./store/index.ts";
 import { resetPassword, setPassword } from "./auth/index.ts";
+import { restore, RestoreRefused } from "./lifecycle/restore.ts";
+import { VERSION } from "./system/version.ts";
 
 const dataDir = process.env.CORTEX_DATA || new URL("../../data", import.meta.url).pathname;
 const passwordFile = join(dataDir, "initial-password");
 const socket = join(dataDir, "core.sock");
 const [area, command] = process.argv.slice(2);
 
-const fail = (text: string) => {
+const fail: (text: string) => never = (text) => {
   console.error(text);
   process.exit(1);
 };
 
-if (area !== "password" || (command !== "show" && command !== "reset" && command !== "set")) fail("Usage: cortex password show | reset | set (reads the new password from stdin)");
+if (area === "restore") {
+  if (!command) fail("Usage: cortex restore <backup.tar>, with Cortex stopped");
+  // A running core answers on its admin socket; restoring under it would lose its writes.
+  if (await fetch("http://core/", { unix: socket }).then(() => true, () => false)) fail("Cortex is running. Stop it first (docker compose down), then restore.");
+  try {
+    const { manifest, snapshot } = await restore({
+      file: resolve(command),
+      dataDir,
+      skillsDir: process.env.CORTEX_SKILLS_DIR || join(dataDir, "work", "skills"),
+      workDir: process.env.CORTEX_WORK || join(dataDir, "work"),
+      version: VERSION,
+    });
+    console.log(`Restored the backup from ${new Date(manifest.createdAt).toISOString()} (Cortex ${manifest.version}).`);
+    if (snapshot) console.log(`What was there before is in data/backups/${snapshot}.`);
+    if (!manifest.vaultKey) console.log("The backup has no vault key file: start Cortex with the same CORTEX_VAULT_PASSWORD as when it was made.");
+  } catch (e) {
+    fail(e instanceof RestoreRefused ? e.message : `The restore failed: ${e instanceof Error ? e.message : e}`);
+  }
+  process.exit(0);
+}
+
+if (area !== "password" || (command !== "show" && command !== "reset" && command !== "set")) fail("Usage: cortex password show | reset | set (reads the new password from stdin), or cortex restore <backup.tar>");
 
 /** One line from stdin; typed characters are not shown when it is a terminal. */
 async function readPassword(): Promise<string> {

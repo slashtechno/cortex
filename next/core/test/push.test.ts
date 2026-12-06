@@ -1,6 +1,6 @@
 // Push: notifications come from posts that notify and from new waiting calls, carry a tag, are cleared everywhere when settled, and wait out quiet hours.
 import { expect, test } from "bun:test";
-import { knownPushService, messageFor } from "../src/push/index.ts";
+import { createPush, knownPushService, messageFor } from "../src/push/index.ts";
 import { webPush } from "../src/adapters/webPush/index.ts";
 import { fakeNotifier } from "../src/adapters/fake/notify.ts";
 import { pendingAction, rig, settled, signIn, waiting } from "./helpers.ts";
@@ -128,4 +128,43 @@ test("only https endpoints on a known push service are stored or sent to, throug
 
   const redirecting = webPush({ fetch: (async () => new Response(null, { status: 302, headers: { location: "http://127.0.0.1/" } })) as unknown as typeof fetch });
   expect(await redirecting.send(sub(3), { kind: "clear", tag: "t" }, await redirecting.generateKeys())).toBe("failed");
+});
+
+test("what quiet hours held survives a restart, since only their start is stored", async () => {
+  let now = Date.UTC(2026, 11, 7, 23, 0);
+  const notifier = fakeNotifier();
+  const r = rig([], { notifier, now: () => now });
+  const call = await signIn(r);
+  await call("PUT", "/push", sub(1));
+  await call("PUT", "/settings/quiet", { quiet: { start: "22:00", end: "07:00" }, timeZone: "UTC" });
+  const u = r.store.updatesTask().id;
+  r.store.append(u, "post", { text: "One", label: "watch", title: "Inbox", notify: true });
+  r.store.append(u, "post", { text: "Quiet", label: "watch", title: "Inbox", notify: false });
+  await flush();
+  expect(r.store.home().quietHeldSince).toBe(now);
+  // A fresh instance, as after a restart, sums up from the log.
+  now = Date.UTC(2026, 11, 8, 7, 1);
+  const fresh = createPush({ store: r.store, vault: r.vault, notifier, guard: async (x) => new URL(x), isQuiet: (at) => r.settings.isQuiet(at), now: () => now });
+  await fresh.tick();
+  expect(notifier.sent.map((s) => s.message)).toEqual([{ kind: "show", tag: "quiet", title: "While quiet", body: "1 update", url: "/" }]);
+  expect(r.store.home().quietHeldSince).toBeNull();
+  r.close();
+});
+
+test("a post seen on one device closes its notification on the others, never with a clear-only push to Apple", async () => {
+  const notifier = fakeNotifier();
+  const r = rig([], { notifier });
+  const phone = await signIn(r);
+  await phone("PUT", "/push", sub(1));
+  const laptop = await signIn(r);
+  await laptop("PUT", "/push", sub(2));
+  const iphone = await signIn(r);
+  await iphone("PUT", "/push", sub(3, "https://web.push.apple.com/QGx3"));
+  const u = r.store.updatesTask().id;
+  const e = r.store.append(u, "post", { text: "Due", label: "watch", title: "Inbox", notify: true });
+  await flush();
+  expect(notifier.sent).toHaveLength(3);
+  expect((await laptop("POST", "/updates/seen", { seq: e.seq })).status).toBe(204);
+  expect(notifier.sent.slice(3)).toEqual([{ endpoint: "https://fcm.googleapis.com/fcm/send/1", message: { kind: "clear", tag: `post:${u}:${e.seq}` } }]);
+  r.close();
 });

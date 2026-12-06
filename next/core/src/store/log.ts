@@ -71,6 +71,11 @@ export function createLog(db: Database, now: () => number) {
       resetListeners.add(fn);
       return () => void resetListeners.delete(fn);
     },
+    /** Posts that notify, in any task, from `at` on. */
+    notifyingPostsSince(at: number): number {
+      return db.query<{ n: number }, [number]>("SELECT COUNT(*) AS n FROM events WHERE type = 'post' AND at >= ? AND json_extract(data, '$.notify')").get(at)!.n;
+    },
+
     events(taskId: string, after = 0): TaskEvent[] {
       return db.query<EventRow, [string, number]>("SELECT seq, type, data, at FROM events WHERE task_id = ? AND seq > ? ORDER BY seq").all(taskId, after).map(toEvent);
     },

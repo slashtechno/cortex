@@ -21,6 +21,9 @@ export function knownPushService(endpoint: string): boolean {
 
 export type Push = ReturnType<typeof createPush>;
 
+/** Safari's push service requires every push to show a notification. */
+const silentForbidden = (endpoint: string) => URL.canParse(endpoint) && new URL(endpoint).hostname.toLowerCase().endsWith(".push.apple.com");
+
 const BODY = 180;
 const TAGS_KEPT = 50;
 
@@ -46,8 +49,6 @@ export function messageFor(taskId: string, taskTitle: string, e: TaskEvent, tool
 export function createPush(o: { store: Store; vault: Vault; notifier: Notifier; guard: UrlGuard; isQuiet: (at: number) => boolean; now: () => number }) {
   const { store, notifier } = o;
   let keys: Promise<VapidKeys> | null = null;
-  // Held while quiet: what to sum up when quiet hours end.
-  const held = { posts: 0, actions: new Set<string>() };
 
   const vapid = (): Promise<VapidKeys> =>
     (keys ??= (async () => {
@@ -68,15 +69,15 @@ export function createPush(o: { store: Store; vault: Vault; notifier: Notifier; 
     }
   }
 
-  /** Sends to every subscribed device; a clear only to devices that were shown the tag. */
-  async function deliver(m: PushMessage, only?: string) {
+  /** Sends to every subscribed device; a clear only to devices that were shown the tag, and never to Apple's service, which revokes a subscription whose pushes show nothing. */
+  async function deliver(m: PushMessage, o2: { only?: string; except?: string } = {}) {
     const devices = store.pushDevices();
     if (!devices.length) return;
     const k = await vapid();
     await Promise.all(
       devices.map(async (d) => {
-        if (only && d.id !== only) return;
-        if (m.kind === "clear" && !d.tags.includes(m.tag)) return;
+        if ((o2.only && d.id !== o2.only) || d.id === o2.except) return;
+        if (m.kind === "clear" && (!d.tags.includes(m.tag) || silentForbidden(d.subscription.endpoint))) return;
         try {
           await checkEndpoint(d.subscription.endpoint);
         } catch (e) {
@@ -101,7 +102,14 @@ export function createPush(o: { store: Store; vault: Vault; notifier: Notifier; 
       store.setDevicePush(deviceId, s);
     },
     unsubscribe: (deviceId: string) => store.setDevicePush(deviceId, null),
-    test: (deviceId: string) => deliver({ kind: "show", tag: "test", title: "Cortex", body: "Notifications work on this device.", url: "/settings/notifications" }, deviceId),
+    test: (deviceId: string) => deliver({ kind: "show", tag: "test", title: "Cortex", body: "Notifications work on this device.", url: "/settings/notifications" }, { only: deviceId }),
+
+    /** Updates posts up to `seq` were seen on one device: their notifications close on the others. */
+    async seen(deviceId: string, seq: number) {
+      const prefix = `post:${store.updatesTask().id}:`;
+      const tags = new Set(store.pushDevices().flatMap((d) => d.tags.filter((t) => t.startsWith(prefix) && Number(t.slice(prefix.length)) <= seq)));
+      for (const tag of tags) await deliver({ kind: "clear", tag }, { except: deviceId });
+    },
 
     /** Turns log events into pushes. Quiet hours hold shows; clears always go, so nothing stale stays on a lock screen. */
     listen(): () => void {
@@ -113,8 +121,8 @@ export function createPush(o: { store: Store; vault: Vault; notifier: Notifier; 
         const m = messageFor(taskId, task.title, e, action ?? undefined);
         if (!m) return;
         if (m.kind === "show" && o.isQuiet(o.now())) {
-          if (e.type === "post") held.posts++;
-          else if (action) held.actions.add(action.id);
+          // Only the start is kept; what to sum up is read back from the log, so a restart loses nothing.
+          if (!store.home().quietHeldSince) store.setHome({ quietHeldSince: e.at });
           return;
         }
         send(m);
@@ -123,12 +131,11 @@ export function createPush(o: { store: Store; vault: Vault; notifier: Notifier; 
 
     /** When quiet hours end, one notification sums up what they held. */
     async tick() {
-      if ((!held.posts && !held.actions.size) || o.isQuiet(o.now())) return;
-      const pending = new Set(store.allPending().map((a) => a.id));
-      const waiting = [...held.actions].filter((id) => pending.has(id)).length;
-      const posts = held.posts;
-      held.posts = 0;
-      held.actions.clear();
+      const since = store.home().quietHeldSince;
+      if (!since || o.isQuiet(o.now())) return;
+      const waiting = store.allPending().filter((a) => a.createdAt >= since).length;
+      const posts = store.notifyingPostsSince(since);
+      store.setHome({ quietHeldSince: null });
       if (!waiting && !posts) return;
       const parts = [waiting && `${waiting} waiting for you`, posts && `${posts} ${posts === 1 ? "update" : "updates"}`].filter(Boolean);
       await deliver({ kind: "show", tag: "quiet", title: "While quiet", body: parts.join(", "), url: "/" });

@@ -216,6 +216,8 @@ export function wireCore(o: WireOptions) {
     await lifecycle.reconcile();
     await lifecycle.retention();
     await push.tick();
+    // Keeps the sidecar's name current, which the host check accepts.
+    await access.refresh();
   });
   const wakeTick = guard(() => wakes.tick());
   // Hourly: the nightly backup (once a day by its last time) and the daily release check.

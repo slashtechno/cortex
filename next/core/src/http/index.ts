@@ -69,7 +69,7 @@ export function createApi(o: ApiDeps) {
   app.route("/", ruleRoutes(o));
   app.route("/", connectionRoutes(o));
   app.route("/", stagedRoutes(o));
-  app.route("/", updateRoutes(o));
+  app.route("/", updateRoutes(o, auth.device));
   app.route("/", wakeRoutes(o));
   app.route("/", memoryRoutes(o));
   app.route("/", pushRoutes(o, auth.device));

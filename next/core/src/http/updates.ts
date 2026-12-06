@@ -1,14 +1,16 @@
 // The Updates home: its task, "Needs you" across tasks, and Reply, which opens a task seeded with a post.
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { z } from "zod";
 import type { NeedsYou, PendingSummary, UpdatesState } from "@cortex/shared";
 import type { ApiDeps } from "./deps.ts";
+import type { Device } from "../store/index.ts";
 import { body } from "./body.ts";
 
 const Reply = z.object({ seq: z.number().int().positive() });
+const Seen = z.object({ seq: z.number().int().nonnegative() });
 const FAILED_FOR_MS = 3 * 86_400_000;
 
-export function updateRoutes(o: ApiDeps) {
+export function updateRoutes(o: ApiDeps, device: (c: Context) => Device | null) {
   const { store } = o;
   const app = new Hono();
 
@@ -31,6 +33,14 @@ export function updateRoutes(o: ApiDeps) {
       return { ...f, error: (end?.type === "run.finished" && end.data.error) || "The run failed." };
     });
     return c.json({ actions, failed } satisfies NeedsYou);
+  });
+
+  // Posts up to `seq` are on this device's screen; their notifications close on the other devices.
+  app.post("/updates/seen", async (c) => {
+    const b = await body(c, Seen);
+    if (b instanceof Response) return b;
+    await o.push.seen(device(c)!.id, b.seq);
+    return c.body(null, 204);
   });
 
   // The new task starts with the post as a notice and waits for the user's first message.
