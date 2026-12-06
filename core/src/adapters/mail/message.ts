@@ -2,8 +2,7 @@
 import MailComposer from "nodemailer/lib/mail-composer";
 import PostalMime, { addressParser } from "postal-mime";
 import type { Recipients } from "@cortex/shared";
-import { fromHtml } from "hast-util-from-html";
-import { toText } from "hast-util-to-text";
+import { visibleText } from "../../net/html.ts";
 
 export type Draft = { from: string; to: string; cc?: string; subject: string; text: string; inReplyTo?: string };
 
@@ -42,7 +41,7 @@ export async function parse(source: Uint8Array): Promise<Parsed> {
     subject: m.subject ?? "",
     messageId: m.messageId ?? "",
     // A message with no plain part is read from its HTML.
-    text: (m.text ?? (m.html ? toText(fromHtml(m.html)) : "")).trim(),
+    text: (m.text ?? (m.html ? visibleText(m.html) : "")).trim(),
     attachments: m.attachments.map((a) => a.filename ?? "(unnamed)"),
   };
 }

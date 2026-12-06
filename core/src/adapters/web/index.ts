@@ -1,9 +1,8 @@
 // Web search through Exa's MCP server, and page fetches through the URL guard with HTML read as text.
-import { fromHtml } from "hast-util-from-html";
-import { toText } from "hast-util-to-text";
 import type { Connections } from "../../ports/connections.ts";
 import type { FetchedPage, Web } from "../../ports/web.ts";
 import { guardedFetch, type Guard } from "../../net/fetch.ts";
+import { htmlText } from "../../net/html.ts";
 
 export const EXA_MCP = "https://mcp.exa.ai/mcp";
 const MAX_BYTES = 5_000_000;
@@ -24,30 +23,6 @@ async function readCapped(res: Response, max: number): Promise<{ bytes: Uint8Arr
       return { bytes: Buffer.concat(parts).subarray(0, max), cut: true };
     }
   }
-}
-
-type Tree = ReturnType<typeof fromHtml>;
-type HNode = { type: string; tagName?: string; children?: HNode[] };
-
-const find = (n: HNode, tag: string): HNode | null => {
-  if (n.type === "element" && n.tagName === tag) return n;
-  for (const c of n.children ?? []) {
-    const hit = find(c, tag);
-    if (hit) return hit;
-  }
-  return null;
-};
-
-/** HTML as the text a reader sees, with the title first. */
-export function htmlText(html: string): string {
-  const tree = fromHtml(html);
-  const title = find(tree, "title") as Tree | null;
-  const body = toText((find(tree, "main") ?? find(tree, "article") ?? tree) as Tree)
-    .replace(/[ \t]+\n/g, "\n")
-    .replace(/\n{3,}/g, "\n\n")
-    .trim();
-  const t = title ? toText(title).trim() : "";
-  return t ? `${t}\n\n${body}` : body;
 }
 
 export function web(o: { guard: Guard; connections: Connections; searchKey: () => string | null }): Web {

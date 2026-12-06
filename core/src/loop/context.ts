@@ -1,5 +1,5 @@
 // Renders a task's log into model messages: the latest context.set is the prefix, and later events append to it.
-import type { SkillInfo, TaskEvent, ToolCall } from "@cortex/shared";
+import { stripHidden, type SkillInfo, type TaskEvent, type ToolCall } from "@cortex/shared";
 import type { ChatMessage } from "../ports/model.ts";
 import { staged } from "../gate/index.ts";
 
@@ -46,12 +46,12 @@ export function updatesPrompt(events: TaskEvent[]): string {
     if (e.type !== "notice") continue;
     const w = e.data.wake;
     if (!w) {
-      due.push(`- [${e.data.source}] ${e.data.text}`);
+      due.push(`- [${e.data.source}] ${stripHidden(e.data.text)}`);
       continue;
     }
     due.push(`- ${w.kind} "${w.title}" (wake ${w.id})${w.instruction ? `: ${w.instruction}` : ""}`);
     if (w.filter) due.push(`  Filter: ${w.filter}`);
-    for (const it of w.items ?? []) due.push(`  - New item: ${clip(it.text, 1500)}${it.reason ? `\n    Why it surfaced: ${it.reason}` : ""}`);
+    for (const it of w.items ?? []) due.push(`  - New item: ${clip(stripHidden(it.text), 1500)}${it.reason ? `\n    Why it surfaced: ${it.reason}` : ""}`);
   }
   const posts = events.filter((e) => e.type === "post").slice(-POSTS);
   const recent = posts.map((e) => (e.type === "post" ? `- ${e.data.label} · ${e.data.title}: ${clip(e.data.text.replace(/\s+/g, " "), 280)}` : ""));
@@ -59,6 +59,7 @@ export function updatesPrompt(events: TaskEvent[]): string {
 }
 
 // The latest context.set gives the system text. One carrying a summary replaces everything before its `keepFrom`.
+// Everything not typed by the user loses invisible characters here, the one place the log becomes model input.
 export function toMessages(events: TaskEvent[]): ChatMessage[] {
   const ctx = events.findLast((e) => e.type === "context.set");
   const compacted = events.findLast((e) => e.type === "context.set" && !!e.data.summary);
@@ -82,7 +83,7 @@ export function toMessages(events: TaskEvent[]): ChatMessage[] {
     if (e.type === "message.assistant") for (const c of e.data.toolCalls) callOf.set(c.callId, c);
     if (e.seq < from) continue;
     if (e.type === "message.user") input({ role: "user", text: e.data.text });
-    else if (e.type === "notice") input({ role: "user", text: `[${e.data.source}] ${e.data.text}` });
+    else if (e.type === "notice") input({ role: "user", text: `[${e.data.source}] ${stripHidden(e.data.text)}` });
     else if (e.type === "message.assistant") {
       out.push(...held);
       held = [];
@@ -91,7 +92,7 @@ export function toMessages(events: TaskEvent[]): ChatMessage[] {
       out.push({ role: "assistant", text: e.data.text, toolCalls: e.data.toolCalls });
     } else if (e.type === "tool.finished" || (e.type === "tool.gated" && e.data.verdict === "stage")) {
       const call = callOf.get(e.data.callId);
-      const text = e.type === "tool.finished" ? e.data.output : staged(call ?? { tool: "tool", args: {} }, e.data.reason);
+      const text = e.type === "tool.finished" ? stripHidden(e.data.output) : staged(call ?? { tool: "tool", args: {} }, e.data.reason);
       out.push({ role: "tool", callId: e.data.callId, tool: call?.tool ?? "tool", text });
       open.delete(e.data.callId);
       if (!open.size) out.push(...held.splice(0));
@@ -100,7 +101,7 @@ export function toMessages(events: TaskEvent[]): ChatMessage[] {
       input({ role: "user", text: `[system] The staged ${call?.tool ?? "call"} ${e.data.decision === "denied" ? "was discarded by the user" : "expired"} and did not run.` });
     } else if (e.type === "action.applied") {
       const call = callOf.get(e.data.callId);
-      input({ role: "user", text: `[system] The user applied the staged ${call?.tool ?? "call"}; it ${e.data.ok ? "ran" : "failed"}. Result:\n${e.data.output}` });
+      input({ role: "user", text: `[system] The user applied the staged ${call?.tool ?? "call"}; it ${e.data.ok ? "ran" : "failed"}. Result:\n${stripHidden(e.data.output)}` });
     }
   }
   out.push(...held);

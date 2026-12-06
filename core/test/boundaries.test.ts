@@ -9,7 +9,7 @@ const SRC = join(ROOT, "core/src");
 const ALLOW: Record<string, string[]> = {
   store: [],
   ports: [],
-  // The URL guard and guarded fetch, shared by the adapters that reach addresses a user or model chose.
+  // The URL guard, guarded fetch and HTML read as text, shared by the adapters that reach addresses a user or model chose.
   net: [],
   "adapters/ollama": ["ports"],
   "adapters/aiSdk": ["ports"],
