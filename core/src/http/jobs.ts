@@ -1,8 +1,10 @@
 // Activity (live runs, jobs, ports, recent runs) and one job's log and Stop.
 import { Hono } from "hono";
 import { z } from "zod";
+import type { Activity } from "@cortex/shared";
 import type { ApiDeps } from "./deps.ts";
 import { body } from "./body.ts";
+import { addressOf } from "./apps.ts";
 
 const Seen = z.object({ cursor: z.number().int().min(0) });
 const LOG_MAX = 256 * 1024;
@@ -11,7 +13,10 @@ export function jobRoutes(o: ApiDeps) {
   const app = new Hono();
   const missing = (c: { json: (b: object, s: 404) => Response }) => c.json({ error: "No such job" }, 404);
 
-  app.get("/activity", async (c) => c.json(await o.jobs.activity()));
+  app.get("/activity", async (c) => {
+    const [a, cortex] = [await o.jobs.activity(), await addressOf(c, o)];
+    return c.json({ ...a, listeners: a.listeners.map((l) => ({ ...l, url: o.apps.urlFor(cortex, l.port) })) } satisfies Activity);
+  });
 
   app.get("/jobs/:id/log", async (c) => {
     const from = Number(c.req.query("from") ?? -16_384);

@@ -1,8 +1,6 @@
 // Job rows: a background command owned by a task, from start to the notice that it ended. An app is a job with `keep`, a `name` and a `port`.
 import type { Database } from "bun:sqlite";
-import { createHash } from "node:crypto";
 import type { JobState } from "@cortex/shared";
-import { newId } from "./db.ts";
 
 export type Job = {
   id: string;
@@ -73,10 +71,6 @@ const toJob = (r: JobRow): Job => ({
   secrets: JSON.parse(r.secrets),
   expiresAt: r.expires_at,
 });
-
-const hash = (token: string) => createHash("sha256").update(token).digest("hex");
-
-export type AppSession = { id: string; jobId: string; host: string; expiresAt: number };
 
 export function createJobRows(db: Database, now: () => number, changed: (resource: "job", id: string) => void) {
   const job = (id: string): Job | null => {
@@ -193,21 +187,6 @@ export function createJobRows(db: Database, now: () => number, changed: (resourc
     /** Running apps whose time is up. */
     expiredApps(): Job[] {
       return db.query<JobRow, [number]>("SELECT * FROM jobs WHERE keep = 1 AND state = 'running' AND expires_at <= ?").all(now()).map(toJob);
-    },
-
-    createAppSession(o: { jobId: string; token: string; host: string; expiresAt: number }) {
-      db.run("INSERT INTO app_sessions (id, job_id, token_hash, host, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)", [newId("u"), o.jobId, hash(o.token), o.host, now(), o.expiresAt]);
-    },
-
-    appSession(token: string): AppSession | null {
-      const r = db
-        .query<{ id: string; job_id: string; host: string; expires_at: number }, [string, number]>("SELECT id, job_id, host, expires_at FROM app_sessions WHERE token_hash = ? AND expires_at > ?")
-        .get(hash(token), now());
-      return r ? { id: r.id, jobId: r.job_id, host: r.host, expiresAt: r.expires_at } : null;
-    },
-
-    sweepAppSessions() {
-      db.run("DELETE FROM app_sessions WHERE expires_at <= ?", [now()]);
     },
 
     jobIds(): Set<string> {

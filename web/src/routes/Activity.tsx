@@ -115,7 +115,7 @@ export function RunRow({ run, now, path }: { run: RunSummary; now: number; path:
   );
 }
 
-/** A port a task opened in the box: an app opens at its own address, any other port is reachable only inside the box. */
+/** A port a task opened in the box, with the address it opens at: its app's, or its own for as long as the process runs. */
 export function PortRow({ l, jobs, apps, path }: { l: ListenerSummary; jobs: JobSummary[]; apps: AppSummary[]; path: string }) {
   const job = l.jobId ? jobs.find((j) => j.id === l.jobId) : undefined;
   const app = job?.name ? apps.find((a) => a.id === job.id && a.port === l.port) : undefined;
@@ -135,7 +135,8 @@ export function PortRow({ l, jobs, apps, path }: { l: ListenerSummary; jobs: Job
           )
         )}
         <span className="block truncate font-mono text-1 text-ink-3">{path}</span>
-        {app ? <AppAddress url={app.url} className="block" /> : <span className="block text-2 text-ink-3">Only reachable inside the box. Keep it as an app to open it.</span>}
+        <AppAddress url={app ? app.url : l.url} className="block" />
+        {!app && (l.address.startsWith("127.") || l.address === "[::1]") && <span className="block text-2 text-signal-ink">Listens on {l.address} only; listen on 0.0.0.0 to open it.</span>}
       </span>
       {job?.state === "running" && !job.name && <OpenAsApp jobId={job.id} port={l.port} address={l.address} title={job.taskTitle} />}
       {job?.state === "running" && !job.name && <StopButton id={job.id} />}

@@ -1,9 +1,5 @@
-# One origin for the app and its API, so the session cookie stays first-party; every other hostname is an app, behind forward_auth.
-#
-# The forward_auth contract (core/src/http/apps.ts): Caddy sends GET /api/apps/auth to core with the request's Host and Cookie.
-# Core answers 200 with `X-Upstream: box:<port>` and `X-App-Cookie` (the Cookie header without Cortex's cookies), 302 to Cortex's own address
-# for a browser with no cookie for the app, or 401 or 503 with a page. Cortex sends a signed-in browser back to /__cortex/auth with a single-use code.
-# Caddy then proxies to X-Upstream with only X-App-Cookie as the Cookie, so Cortex's session cookie never reaches an app.
+# One origin for the web app and its API, so the session cookie stays first-party. Every other hostname is a port in the box:
+# `p<port>.<anything>` goes to that port, with Cortex's session cookie taken off. Core is never asked, and no such name reaches /api.
 {
 	admin off
 }
@@ -46,30 +42,31 @@
 	import spa
 }
 
-(app) {
-	# The return from Cortex's sign-in: core trades the code for the app-only cookie on this host and redirects.
-	handle /__cortex/* {
-		rewrite * /api/apps/exchange?{query}
-		reverse_proxy core:8792
+(port) {
+	# The box daemon's own port is never opened.
+	@daemon header_regexp Host ^p8793\.
+	handle @daemon {
+		respond "No port at this address." 404
+	}
+	@port header_regexp port Host ^p([1-9][0-9]{0,4})\.
+	handle @port {
+		# Cortex's session cookie never reaches a process in the box.
+		request_header Cookie `(^|;\s*)(__Host-)?cortex_session=[^;]*` ""
+		request_header Cookie `^;\s*` ""
+		reverse_proxy box:{re.port.1} {
+			flush_interval -1
+		}
 	}
 	handle {
-		# In order: a client cannot send its own X-Upstream or X-App-Cookie, and only the app's own cookies go on.
-		route {
-			request_header -X-Upstream
-			request_header -X-App-Cookie
-			forward_auth core:8792 {
-				uri /api/apps/auth
-				copy_headers X-Upstream X-App-Cookie
-			}
-			request_header -Cookie
-			@appCookie header_regexp X-App-Cookie .
-			request_header @appCookie Cookie {http.request.header.X-App-Cookie}
-			request_header -X-App-Cookie
-			reverse_proxy {http.request.header.X-Upstream} {
-				header_up -X-Upstream
-				flush_interval -1
-			}
-		}
+		respond "Nothing is served at {host}. If this is the address of Cortex itself, add it to CORTEX_HOSTS in the .env file beside compose.yml, then run: docker compose up -d" 404
+	}
+}
+
+# A port nothing listens on any more.
+(closed) {
+	handle_errors 502 {
+		@port header_regexp Host ^p[0-9]+\.
+		respond @port "Nothing answers on this port. Activity in Cortex lists the open ports." 502
 	}
 }
 
@@ -77,10 +74,12 @@
 	# Only on `front`: the box shares the `apps` network with the gateway and must not reach Cortex through it.
 	bind {$GATEWAY_BIND:0.0.0.0}
 
-	# Cortex is never served on sslip.io: those names are apps'.
+	import closed
+
+	# Cortex is never served on sslip.io: those names are ports'.
 	@sslip expression `{http.request.host}.endsWith(".sslip.io")`
 	handle @sslip {
-		import app
+		import port
 	}
 
 	# localhost, an IP address, a tailnet name, or a name in CORTEX_HOSTS (space-separated).
@@ -94,7 +93,7 @@
 	}
 
 	handle {
-		import app
+		import port
 	}
 }
 
@@ -110,14 +109,15 @@
 	import spa
 }
 
-# The Tailscale sidecar's plain TCP app port (tailnet only, never Funnel): apps only, by their sslip.io name, so Cortex is not served over HTTP there. Not published.
+# The Tailscale sidecar's plain TCP app port (tailnet only, never Funnel): ports only, by their sslip.io name, so Cortex is not served over HTTP there. Not published.
 :8082 {
 	bind {$GATEWAY_BIND:0.0.0.0}
+	import closed
 	@sslip expression `{http.request.host}.endsWith(".sslip.io")`
 	handle @sslip {
-		import app
+		import port
 	}
 	handle {
-		respond "No app at this address." 404
+		respond "No port at this address." 404
 	}
 }

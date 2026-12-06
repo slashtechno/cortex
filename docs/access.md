@@ -1,29 +1,23 @@
 # Access
 
-Cortex is one origin: the web app and its API at the same address. Apps the agent keeps running each get their own hostname, routed by the gateway, and open in any browser signed in to Cortex. A port in the box is reachable only as an app. Settings, Access shows the address in use and the app hostnames it gives.
+Cortex is one origin: the web app and its API at the same address, behind a sign-in. A port a task opens in the box gets a hostname of its own, `p<port>` under a name that depends on how Cortex is opened, and the gateway sends that name to the port. An app is a port whose process the agent keeps running. Settings, Access shows the address in use and the form its ports take.
 
-| Way in | Cortex at | Apps at | HTTPS |
+| Way in | Cortex at | Port 8000 at | HTTPS |
 |---|---|---|---|
-| Local | `http://localhost:8791` | `http://<app>.localhost:8791` | no |
-| LAN | `http://192.0.2.10:8791` | `http://<app>.192-0-2-10.sslip.io:8791` | no |
-| Own domain | `https://cortex.example.com` | `https://<app>.apps.example.com` | yes |
-| Tailscale sidecar | `https://cortex.<tailnet>.ts.net` | `http://<app>.100-64-1-2.sslip.io:8791` (tailnet only) | Cortex only |
+| Local | `http://localhost:8791` | `http://p8000.localhost:8791` | no |
+| LAN | `http://192.0.2.10:8791` | `http://p8000.192-0-2-10.sslip.io:8791` | no |
+| Own domain | `https://cortex.example.com` | `https://p8000.apps.example.com` | yes |
+| Tailscale sidecar | `https://cortex.<tailnet>.ts.net` | `http://p8000.100-64-1-2.sslip.io:8791` (tailnet only) | Cortex only |
 
 Push notifications and installing Cortex as an app on a phone need HTTPS.
 
-The gateway picks an app by its hostname in every mode. No mode publishes an app's port in `compose.yml`: the gateway's one published port carries every app, and the Tailscale sidecar publishes nothing.
+## Apps and open ports
 
-## Opening an app
-
-An app's address is a plain link: bookmark it, copy it, or open it on another device.
-
-1. A browser with no cookie for the app is redirected to Cortex, at `/api/apps/open?app=<name>&next=<path>`.
-2. Cortex asks for a sign-in if the browser has none, then redirects to the app's host with a code that works once, for 60 seconds, on that host.
-3. The app's host trades the code for its own cookie and redirects to the page first asked for.
-
-The app's cookie lasts as long as a Cortex sign-in. Only page loads are redirected: a request a page's script makes after the cookie has expired gets 401 until the page is reloaded.
-
-The sign-in happens at the Cortex address the app's host belongs to: `localhost` for `<app>.localhost`, the address inside an sslip.io name, the tailnet name for the sidecar's address, and for an app URL pattern the first name in `CORTEX_HOSTS`, on the pattern's protocol and port.
+- Activity lists every port a task has open, with its address as a plain link. It works for as long as the process runs.
+- An app (`bash` with `name` and `port`, or Keep as app in Activity) restarts when it exits and stops after the app lifetime in Settings, Limits.
+- These addresses have no sign-in. Whoever can reach the gateway's port can open them: this device by default, the network with `CORTEX_BIND=0.0.0.0`, the tailnet with the sidecar, and anyone who can reach the name with an app URL pattern.
+- They never reach Cortex: the gateway sends such a name only to the box, takes Cortex's session cookie off the request, and core refuses any request that names one.
+- Nothing publishes a box port in `compose.yml`. The gateway's one published port carries them all, so a new port needs no compose change, and the Tailscale sidecar publishes nothing.
 
 ## Local
 
@@ -37,7 +31,7 @@ In `.env` beside `compose.yml`:
 CORTEX_BIND=0.0.0.0
 ```
 
-Then `docker compose up -d --wait`. Cortex answers on the machine's address. An IP address needs no `CORTEX_HOSTS` entry. App hostnames use sslip.io, a public DNS name that resolves `<app>.192-0-2-10.sslip.io` to `192.0.2.10`, so the device needs working DNS.
+Then `docker compose up -d --wait`. Cortex answers on the machine's address. An IP address needs no `CORTEX_HOSTS` entry. Port hostnames use sslip.io, a public DNS name that resolves `p8000.192-0-2-10.sslip.io` to `192.0.2.10`, so the device needs working DNS.
 
 ## Own domain
 
@@ -55,7 +49,7 @@ CORTEX_HOSTS=cortex.example.com
 CORTEX_COOKIE_SECURE=1
 ```
 
-`CORTEX_HOSTS` takes several names separated by spaces; apps on an app URL pattern sign in at the first. A name missing from it is treated as an app's, and the page says which name to add.
+`CORTEX_HOSTS` takes several names separated by spaces. A name missing from it is not served, and the answer says to add it.
 
 Caddy on the host (example):
 
@@ -86,7 +80,7 @@ server {
 }
 ```
 
-For apps, add a wildcard DNS record such as `*.apps.example.com` with a wildcard certificate, proxy it the same way, and enter `https://{app}.apps.example.com` as the app URL pattern in Settings, Access. Caddy issues wildcard certificates only with a DNS provider module.
+For apps and open ports, add a wildcard DNS record such as `*.apps.example.com` with a wildcard certificate, proxy it the same way, and enter `https://{app}.apps.example.com` as the app URL pattern in Settings, Access; `{app}` becomes `p<port>`. Anyone who can reach that name can open them, so put the front's own sign-in on the wildcard if it is public. Caddy issues wildcard certificates only with a DNS provider module.
 
 A front that runs in Docker (Traefik, cloudflared) cannot reach the host's `127.0.0.1`. Attach it to the Cortex project's `front` network and point it at `gateway:8080` instead.
 
@@ -114,11 +108,11 @@ Settings, Access, Tailscale mode:
 
 ### Apps on Tailscale
 
-With Serve or Funnel on, the sidecar also forwards port 8791 to the gateway's apps-only listener, on your tailnet only, in both modes. Each app is at `http://<app>.<ip-dashed>.sslip.io:8791`, where the address is the sidecar's tailnet IPv4, such as `100-64-1-2`. Apps have this address when Cortex is opened at its tailnet name, and sign in there.
+With Serve or Funnel on, the sidecar also forwards port 8791 to the gateway's ports-only listener, on your tailnet only, in both modes. A port is at `http://p<port>.<ip-dashed>.sslip.io:8791`, where the address is the sidecar's tailnet IPv4, such as `100-64-1-2`. Links in Activity use this form when Cortex is opened at its tailnet name.
 
-- Apps are plain HTTP inside the tailnet's encrypted tunnel. Browser features that need a secure context (service workers, the clipboard, camera and microphone, push) do not work in them.
-- Apps are on sslip.io, a different site from Cortex's `ts.net` name, so Cortex's sign-in cookie never reaches them. The gateway strips Cortex's cookies before proxying to an app.
-- The port forwards to a listener that serves only apps: Cortex itself is not reachable over plain HTTP at the sidecar's address.
+- They are plain HTTP inside the tailnet's encrypted tunnel. Browser features that need a secure context (service workers, the clipboard, camera and microphone, push) do not work in them.
+- Anyone on the tailnet who may reach the sidecar's port 8791 can open them.
+- The port forwards to a listener that serves only ports in the box: Cortex itself is not reachable over plain HTTP at the sidecar's address.
 - A tailnet access policy that limits ports must allow `tcp:8791` to the sidecar, as well as 443.
 
 MagicDNS answers tailnet names and forwards others, sslip.io included, to the device's usual DNS. Some resolvers, such as routers or Pi-hole with DNS rebinding protection, refuse a public name that resolves to a tailnet address (100.64.0.0/10), and the app's address does not resolve. The fix: in the Tailscale admin console, DNS, add a nameserver such as `1.1.1.1` restricted to the domain `sslip.io` (split DNS).

@@ -305,7 +305,7 @@ export function createJobs(o: {
       return store.job(id);
     },
 
-    /** Stops the app, then removes its row, its sign-ins and its log. */
+    /** Stops the app, then removes its row and its log. */
     async deleteApp(id: string): Promise<boolean> {
       const j = store.job(id);
       if (!j?.keep) return false;
@@ -324,7 +324,7 @@ export function createJobs(o: {
     },
 
     /** Live runs, jobs, listening ports mapped to their jobs, and recent runs. */
-    async activity(recent = 50): Promise<Activity> {
+    async activity(recent = 50): Promise<Omit<Activity, "listeners"> & { listeners: Omit<ListenerSummary, "url">[] }> {
       const titles = new Map(store.tasks().map((t) => [t.id, t.title]));
       const jobs = store.jobs().map((j) => ({
         id: j.id,
@@ -342,10 +342,10 @@ export function createJobs(o: {
         port: j.port,
       }));
       const ids = new Set(jobs.map((j) => j.id));
-      let listeners: ListenerSummary[] = [];
+      let listeners: Omit<ListenerSummary, "url">[] = [];
       let listenersError: string | undefined;
       try {
-        // Only ports a task started: a box port is reachable only as an app.
+        // Only ports a task started, never the box daemon's own.
         listeners = (await box.listeners())
           .filter((l) => l.owner)
           .map((l) => ({

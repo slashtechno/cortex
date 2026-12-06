@@ -10,7 +10,7 @@
 |---|---|---|
 | `CORTEX_BIND` | .env | Address the gateway publishes on (default `127.0.0.1`; `0.0.0.0` opens it to the network). Inside core, the address core listens on. |
 | `CORTEX_PORT` | .env | Host port of the gateway (default `8791`). Inside core, its own port (default `8792`). |
-| `CORTEX_HOSTS` | .env | Names Cortex is served at besides localhost and IP addresses, space- or comma-separated. Any other name is an app's. |
+| `CORTEX_HOSTS` | .env | Names Cortex is served at besides localhost and IP addresses, space- or comma-separated. Any other name is a port's in the box. |
 | `CORTEX_VAULT_PASSWORD` | .env | The vault key. Unset, core generates one into `vault-password` in the data volume. |
 | `CORTEX_TS_NAME` | .env | Machine name of the Tailscale sidecar (default `cortex`). |
 | `TS_AUTHKEY` | .env | Tailscale auth key for the sidecar. Unset, Settings, Access shows a sign-in link. |
@@ -22,7 +22,6 @@
 | `CORTEX_TRUSTED_PROXY` | core | The only peer that may call the API, and whose `X-Forwarded-For` and `X-Forwarded-Proto` are believed (compose: `gateway`). |
 | `CORTEX_SKILLS_DIR` | core | The skills folder core writes (compose: `/skills`). |
 | `CORTEX_WORK` | core | The workspace folder `cortex restore` writes to (restore profile: `/work`). |
-| `CORTEX_APP_UPSTREAM` | core | Host the gateway reaches app ports on (compose: `box`; development: `127.0.0.1`). |
 | `CORTEX_TS_SOCKET` | core | The Tailscale sidecar's LocalAPI socket. |
 | `CORTEX_TS_SERVE_DIR` | core | Folder core writes the sidecar's `serve.json` to. |
 | `CORTEX_TS_TARGET` | core | The gateway listener the sidecar proxies to. The tailnet app port goes to port 8082 on the same host. |
@@ -55,7 +54,7 @@ Settings, Limits, except `sessionDays`, which the page does not edit. Each value
 
 | Setting | Recommended | Range | What it limits |
 |---|---|---|---|
-| `sessionDays` | - | 1 to 365 | Days a sign-in lasts on one device, and an app's sign-in cookie (default 30) |
+| `sessionDays` | - | 1 to 365 | Days a sign-in lasts on one device (default 30) |
 | `maxSteps` | 50 | 1 to 1000 | Model steps one run takes before it stops with an error |
 | `commandSeconds` | 120 | 5 to 3600 | Seconds a bash command runs before it continues as a background job |
 | `reviewerSeconds` | 20 | 5 to 600 | Seconds the Auto reviewer has to decide before the call asks |
@@ -81,7 +80,7 @@ Connection tools are added per project as `mcp__<connection>__<tool>`.
 
 | Tool | Reruns after a crash | Description |
 |---|---|---|
-| `bash` | no | Run a bash command in the task's folder and return its combined output. Output past 30 KB keeps only its end, and the full text is saved to a file named in the result. A command still running after the time set in Settings, Limits keeps running as a background job, and the result names it. Set background to true for servers and long work; use the job tool to read, wait for or stop a job. The network is open. To use a secret the user stored (an API token), name it in secrets and read it as an environment variable; never ask for its value. To keep a web server running as an app at its own address, set name and port: it runs in the background, restarts if it exits or the box restarts, and stops after the app lifetime in Settings. The server must listen on 0.0.0.0 at that port. |
+| `bash` | no | Run a bash command in the task's folder and return its combined output. Output past 30 KB keeps only its end, and the full text is saved to a file named in the result. A command still running after the time set in Settings, Limits keeps running as a background job, and the result names it. Set background to true for servers and long work; use the job tool to read, wait for or stop a job. The network is open. To use a secret the user stored (an API token), name it in secrets and read it as an environment variable; never ask for its value. A server listening on 0.0.0.0 can be opened by the user at once, from the ports list in Activity, for as long as its process runs. To keep one running as a named app, set name and port: it runs in the background, restarts if it exits or the box restarts, and stops after the app lifetime in Settings. |
 | `read` | yes | Read a text file or an image (PNG, JPEG, WebP, GIF). Paths are relative to the task's folder. Returns up to 2000 lines; use offset to continue. |
 | `write` | yes | Create or overwrite a file with the given content. Paths are relative to the task's folder; missing folders are created. |
 | `edit` | no | Replace one exact piece of text in a file. old_text must appear exactly once; include enough surrounding lines to make it unique. |

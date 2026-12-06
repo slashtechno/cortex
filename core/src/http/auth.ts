@@ -8,9 +8,9 @@ import type { AuthState, PasskeyChallenge, PasskeySummary, TotpSetup } from "@co
 import { createRateLimit, createSessions, deviceName, setPassword, verifyPassword, type PasskeySite } from "../auth/index.ts";
 import type { ApiDeps } from "./deps.ts";
 import { clientIp, requestProto } from "./peer.ts";
-import { addressOf, OPEN_ROUTE } from "./apps.ts";
+import { addressOf } from "./apps.ts";
 
-/** The session cookie over plain HTTP; over HTTPS the `__Host-` name, which no other host (an app's) can set or shadow. */
+/** The session cookie over plain HTTP; over HTTPS the `__Host-` name, which no other host (an app's) can set or shadow. The gateway strips both from requests to the box. */
 export const SESSION_COOKIE = "cortex_session";
 export const SECURE_SESSION_COOKIE = `__Host-${SESSION_COOKIE}`;
 /** Reachable without a session. */
@@ -23,9 +23,6 @@ export const PUBLIC_ROUTES = new Set([
   "/api/auth/logout",
   "/api/auth/passkey/options",
   "/api/auth/passkey/login",
-  "/api/apps/auth",
-  "/api/apps/exchange",
-  OPEN_ROUTE,
 ]);
 
 const Login = z.object({ password: z.string().min(1).max(1000), code: z.string().max(40).optional() });

@@ -13,7 +13,7 @@ type Env = { name: string; where: string; does: string };
 const ENV: Env[] = [
   { name: "CORTEX_BIND", where: ".env", does: "Address the gateway publishes on (default `127.0.0.1`; `0.0.0.0` opens it to the network). Inside core, the address core listens on." },
   { name: "CORTEX_PORT", where: ".env", does: "Host port of the gateway (default `8791`). Inside core, its own port (default `8792`)." },
-  { name: "CORTEX_HOSTS", where: ".env", does: "Names Cortex is served at besides localhost and IP addresses, space- or comma-separated. Any other name is an app's." },
+  { name: "CORTEX_HOSTS", where: ".env", does: "Names Cortex is served at besides localhost and IP addresses, space- or comma-separated. Any other name is a port's in the box." },
   { name: "CORTEX_VAULT_PASSWORD", where: ".env", does: "The vault key. Unset, core generates one into `vault-password` in the data volume." },
   { name: "CORTEX_TS_NAME", where: ".env", does: "Machine name of the Tailscale sidecar (default `cortex`)." },
   { name: "TS_AUTHKEY", where: ".env", does: "Tailscale auth key for the sidecar. Unset, Settings, Access shows a sign-in link." },
@@ -25,7 +25,6 @@ const ENV: Env[] = [
   { name: "CORTEX_TRUSTED_PROXY", where: "core", does: "The only peer that may call the API, and whose `X-Forwarded-For` and `X-Forwarded-Proto` are believed (compose: `gateway`)." },
   { name: "CORTEX_SKILLS_DIR", where: "core", does: "The skills folder core writes (compose: `/skills`)." },
   { name: "CORTEX_WORK", where: "core", does: "The workspace folder `cortex restore` writes to (restore profile: `/work`)." },
-  { name: "CORTEX_APP_UPSTREAM", where: "core", does: "Host the gateway reaches app ports on (compose: `box`; development: `127.0.0.1`)." },
   { name: "CORTEX_TS_SOCKET", where: "core", does: "The Tailscale sidecar's LocalAPI socket." },
   { name: "CORTEX_TS_SERVE_DIR", where: "core", does: "Folder core writes the sidecar's `serve.json` to." },
   { name: "CORTEX_TS_TARGET", where: "core", does: "The gateway listener the sidecar proxies to. The tailnet app port goes to port 8082 on the same host." },

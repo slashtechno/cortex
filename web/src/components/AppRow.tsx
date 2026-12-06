@@ -16,9 +16,9 @@ import { useToast } from "./Toaster.tsx";
 const STATE: Record<AppState, State> = { running: "running", restarting: "running", stopped: "idle", expired: "idle" };
 const WORD: Record<AppState, string> = { running: "Running", restarting: "Restarting", stopped: "Stopped", expired: "Expired" };
 
-/** An app's address as a link, or why there is none from here. The address signs a browser in through Cortex, so it can be copied or bookmarked. */
+/** The address a port opens at, as a link, or why there is none from here. */
 export function AppAddress({ url, className }: { url: string | null; className?: string }) {
-  if (!url) return <span className={cn("text-2 text-ink-3", className)}>No app address from here. Set an app URL pattern in Settings, Access.</span>;
+  if (!url) return <span className={cn("text-2 text-ink-3", className)}>No address from here. Set an app URL pattern in Settings, Access.</span>;
   return (
     <a href={url} target="_blank" rel="noreferrer" className={cn("truncate font-mono text-1 text-ink-2 underline-offset-2 hover:underline", className)}>
       {url}
@@ -113,7 +113,7 @@ export function AppRow({ app, now, path, initiallyOpen = false }: { app: AppSumm
         onOpenChange={setDeleting}
         title={`Delete ${app.name}?`}
         path={path}
-        detail="The app stops and its address stops working. Its files stay."
+        detail="The app stops and is not restarted. Its files stay."
         action="Delete app"
         onConfirm={async () => {
           await api.deleteApp(app.id);

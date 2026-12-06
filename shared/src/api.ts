@@ -61,7 +61,8 @@ export type JobSummary = {
   port: number | null;
 };
 
-export type ListenerSummary = { port: number; address: string; pid: number | null; taskId: string | null; jobId: string | null };
+/** `url`: where the port opens from the address this browser uses; null when it is a domain name and no pattern is set. */
+export type ListenerSummary = { port: number; address: string; pid: number | null; taskId: string | null; jobId: string | null; url: string | null };
 
 export type RunSummary = {
   id: string;
@@ -344,7 +345,7 @@ export type StreamFrame =
   | { type: "delta"; delta: Delta | null }
   | { type: "changed"; resource: Resource; id: string };
 
-/** An app: a kept job with a name and a port, reached at its own hostname. */
+/** An app: a kept job with a name and a port, which restarts when it exits. Its port opens like any other a task has open. */
 export type AppState = "running" | "restarting" | "stopped" | "expired";
 
 export type AppSummary = {
@@ -361,7 +362,7 @@ export type AppSummary = {
   restarts: number;
   /** A running app stops at this time. */
   expiresAt: number | null;
-  /** Where the app opens from the address this browser uses; null when it is a domain name and no pattern is set. */
+  /** Where its port opens from the address this browser uses; null when it is a domain name and no pattern is set. */
   url: string | null;
   /** Whether something listens on the port, and on which address; null when the box cannot tell. */
   listening: { address: string } | false | null;
@@ -393,10 +394,8 @@ export type AccessState = {
   /** Plain HTTP away from this device: no push and no secure context. */
   reduced: boolean;
   pattern: string | null;
-  /** Where apps open from this address, with `{app}` for the name; null when it is a domain name and no pattern is set. */
-  appUrl: string | null;
-  /** The pattern's apps share a registrable domain with Cortex. */
-  sameSite: boolean;
+  /** Where a port opens from this address, with `<port>` for its number; null when it is a domain name and no pattern is set. */
+  portUrl: string | null;
   tailscale: TailscaleState;
   totp: boolean;
 };

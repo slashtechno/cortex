@@ -69,10 +69,6 @@ export type WireOptions = {
   version: string;
   /** The GitHub repository for the release check; null turns it off. */
   repo: string | null;
-  /** Where the gateway reaches app ports: `box` in compose, loopback in development. */
-  upstreamHost: string;
-  /** Hosts Cortex is served at, which an app URL pattern may not match. */
-  cortexHosts: string[];
   fetch?: typeof fetch;
 };
 
@@ -200,16 +196,12 @@ export function wireCore(o: WireOptions) {
   const r = runner;
   const totp = createTotp({ store, vault, now });
   const passkeys = createPasskeys({ store, now });
-  const access = createAccess({ store, tailnet: o.tailnet, cortexHosts: () => o.cortexHosts, now });
+  const access = createAccess({ store, tailnet: o.tailnet, now });
   const apps = createApps({
     store,
     box,
-    upstreamHost: o.upstreamHost,
-    sessionDays: () => settings.get().sessionDays,
     pattern: () => access.pattern(),
     tailnet: () => access.tailnetHosts(),
-    cortexHosts: () => o.cortexHosts,
-    now,
   });
   const backups = createBackups({
     snapshot: store.snapshotTo,
@@ -252,7 +244,6 @@ export function wireCore(o: WireOptions) {
   const wakeTick = guard(() => wakes.tick());
   // Hourly: the nightly backup (once a day by its last time) and the daily release check.
   const daily = guard(async () => {
-    store.sweepAppSessions();
     await backups.nightly().catch((e) => console.error(`core: nightly backup failed: ${e instanceof Error ? e.message : e}`));
     await updates.tick().catch((e) => console.warn(`core: release check failed: ${e instanceof Error ? e.message : e}`));
   });

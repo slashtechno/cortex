@@ -1,4 +1,4 @@
-// Settings, Access: the address this browser uses, where apps open from it, the app URL pattern and the Tailscale sidecar.
+// Settings, Access: the address this browser uses, where apps and open ports are reached from it, the app URL pattern and the Tailscale sidecar.
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ExternalLink, TriangleAlert } from "lucide-react";
@@ -90,8 +90,8 @@ export function Access() {
 
       <SectionTitle>app addresses</SectionTitle>
       <Row>
-        {a.appUrl ? <p className="truncate font-mono text-2 text-ink">{a.appUrl}</p> : <p className="text-3 text-ink">None from this address</p>}
-        <p className="text-2 text-ink-3">{a.appUrl ? "Each app opens at its own address and signs in through Cortex." : "Cortex is open at a domain name. Set a pattern below."}</p>
+        {a.portUrl ? <p className="truncate font-mono text-2 text-ink">{a.portUrl}</p> : <p className="text-3 text-ink">None from this address</p>}
+        <p className="text-2 text-ink-3">{a.portUrl ? "Apps and open ports have no sign-in of their own." : "Cortex is open at a domain name. Set a pattern below."}</p>
       </Row>
 
       <SectionTitle>app url pattern</SectionTitle>
@@ -117,7 +117,7 @@ export function Access() {
             />
           )}
         </Field>
-        {a.sameSite && <Warning>Apps on Cortex's domain could act as you. Use a different domain.</Warning>}
+        {a.pattern && <Warning>Apps here have no sign-in; anyone who can reach this name can open them.</Warning>}
         <div className="flex flex-wrap gap-2">
           <Button variant="primary" type="submit" disabled={busy !== null || (pattern.trim() || null) === a.pattern}>
             {busy === "pattern" ? "Saving" : "Save"}

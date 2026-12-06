@@ -1,6 +1,6 @@
 # Cortex: gateway (Caddy: the web app, /api and apps), core (store, loop, API) and box (workspace and commands).
 # No Docker socket anywhere. `up -d --wait` returns once all three are healthy.
-# Networks: `front` is gateway and core, `back` (internal) is core and box, `apps` (internal) is the gateway reaching app ports in the box,
+# Networks: `front` is gateway and core, `back` (internal) is core and box, `apps` (internal) is the gateway reaching ports in the box,
 # `egress` is the box's open internet. The gateway listens only on `front`, and core answers the API only to the gateway.
 # Profiles: `tailscale` adds the sidecar; `restore` is `docker compose run --rm restore /data/backups/<file>` with the stack down.
 # Install: put this file in a folder and run `docker compose up -d --wait`. Overrides go in a `.env` beside it.
@@ -12,7 +12,7 @@ services:
     ports: ["${CORTEX_BIND:-127.0.0.1}:${CORTEX_PORT:-8791}:8080"]
     environment:
       GATEWAY_BIND: gateway-front
-      # Names Cortex is served at, space-separated; any other name is an app's.
+      # Names Cortex is served at, space-separated; any other name is a port's in the box.
       CORTEX_HOSTS: ${CORTEX_HOSTS:-}
     networks:
       front: { aliases: [gateway-front] }
@@ -37,7 +37,6 @@ services:
       # Optional: the vault key; without it core generates one into the data volume.
       CORTEX_VAULT_PASSWORD: ${CORTEX_VAULT_PASSWORD:-}
       CORTEX_SKILLS_DIR: /skills
-      CORTEX_APP_UPSTREAM: box
       CORTEX_TS_SOCKET: /var/run/tailscale/tailscaled.sock
       CORTEX_TS_SERVE_DIR: /tailscale
       CORTEX_TS_TARGET: http://gateway-front:8081
@@ -69,7 +68,7 @@ services:
     restart: unless-stopped
 
   # Optional: HTTPS on your tailnet (Serve) or the internet (Funnel) under its own machine name, never the host's Tailscale.
-  # Apps are on its port 8791, tailnet only, at http://<app>.<its tailnet IP, dashed>.sslip.io:8791.
+  # Ports in the box are on its port 8791, tailnet only, at http://p<port>.<its tailnet IP, dashed>.sslip.io:8791.
   # Without TS_AUTHKEY it waits for a sign-in, shown in Settings, Access.
   tailscale:
     image: tailscale/tailscale:v1.84.0@sha256:25cadf045d992b7c82f1a006ccda781a67c47ba5d9ee35ce1f9d25319d1bcbc4

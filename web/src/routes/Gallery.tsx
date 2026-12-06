@@ -297,7 +297,7 @@ function Ownership() {
                 startedAt: now - 3 * 3_600_000,
                 restarts: i === 1 ? 3 : 0,
                 expiresAt: i === 0 ? now + 7 * 86_400_000 : now + 5 * 3_600_000,
-                url: i === 3 ? null : `http://${["notes", "dash", "api"][i]}.localhost:8792`,
+                url: i === 3 ? null : `http://p${8000 + i}.localhost:8792`,
                 listening: i === 1 ? false : null,
               }}
             />
@@ -333,9 +333,14 @@ function Ownership() {
           />
         </ul>
         <ul className="mt-4">
-          <PortRow l={{ port: 5173, address: "0.0.0.0", pid: 41, taskId: "t_1", jobId: "j_4k2m9x1a" }} jobs={[JOB({})]} apps={[]} path="cortex / Build the landing page / j_4k2m9x1a" />
           <PortRow
-            l={{ port: 8000, address: "0.0.0.0", pid: 52, taskId: "t_1", jobId: "j_app0" }}
+            l={{ port: 5173, address: "0.0.0.0", pid: 41, taskId: "t_1", jobId: "j_4k2m9x1a", url: "http://p5173.localhost:8792" }}
+            jobs={[JOB({})]}
+            apps={[]}
+            path="cortex / Build the landing page / j_4k2m9x1a"
+          />
+          <PortRow
+            l={{ port: 8000, address: "0.0.0.0", pid: 52, taskId: "t_1", jobId: "j_app0", url: "http://p8000.localhost:8792" }}
             jobs={[JOB({ id: "j_app0", name: "notes", port: 8000 })]}
             apps={[
               {

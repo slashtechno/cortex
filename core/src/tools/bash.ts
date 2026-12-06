@@ -12,13 +12,14 @@ export const bash = defineTool({
     "Run a bash command in the task's folder and return its combined output. Output past 30 KB keeps only its end, and the full text is saved to a file named in the result. " +
     "A command still running after the time set in Settings, Limits keeps running as a background job, and the result names it. Set background to true for servers and long work; use the job tool to read, wait for or stop a job. The network is open. " +
     "To use a secret the user stored (an API token), name it in secrets and read it as an environment variable; never ask for its value. " +
-    "To keep a web server running as an app at its own address, set name and port: it runs in the background, restarts if it exits or the box restarts, and stops after the app lifetime in Settings. The server must listen on 0.0.0.0 at that port.",
+    "A server listening on 0.0.0.0 can be opened by the user at once, from the ports list in Activity, for as long as its process runs. " +
+    "To keep one running as a named app, set name and port: it runs in the background, restarts if it exits or the box restarts, and stops after the app lifetime in Settings.",
   schema: z.object({
     command: z.string().min(1).describe("The command to run"),
     background: z.boolean().optional().describe("Start it as a background job and return at once"),
     timeout: z.number().positive().max(86_400).optional().describe("Seconds before the command is stopped (default: no limit)"),
     secrets: z.array(z.string().min(1).max(64)).max(20).optional().describe("Names of secrets to pass as environment variables, only for this command"),
-    name: z.string().min(1).max(40).optional().describe("App name, used in its address: lowercase letters, digits and hyphens. Needs port"),
+    name: z.string().min(1).max(40).optional().describe("App name: lowercase letters, digits and hyphens. Needs port"),
     port: z.number().int().min(1).max(65_535).optional().describe("The port the app listens on. Needs name"),
   }),
   gate: (a) => ({ kind: "shell", command: a.command, secrets: a.secrets ?? [] }),

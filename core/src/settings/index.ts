@@ -6,7 +6,7 @@ import type { Store } from "../store/index.ts";
 const n = (min: number, max: number) => z.number().int().min(min).max(max);
 
 export const Settings = z.object({
-  sessionDays: n(1, 365).describe("Days a sign-in lasts on one device, and an app's sign-in cookie (default 30)"),
+  sessionDays: n(1, 365).describe("Days a sign-in lasts on one device (default 30)"),
   maxSteps: n(1, 1000).describe("Model steps one run takes before it stops with an error"),
   commandSeconds: n(5, 3600).describe("Seconds a bash command runs before it continues as a background job"),
   reviewerSeconds: n(5, 600).describe("Seconds the Auto reviewer has to decide before the call asks"),

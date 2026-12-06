@@ -1,8 +1,8 @@
-// How Cortex and its apps are reached: the app URL pattern, where apps open from the browser's address, and the Tailscale sidecar.
+// How Cortex and the ports in its box are reached: the app URL pattern, where a port opens from the browser's address, and the Tailscale sidecar.
 import type { AccessState, CortexAddress, TailscaleMode, TailscaleState } from "@cortex/shared";
 import type { Store } from "../store/index.ts";
 import { CertUnknown, type Tailnet, type TailnetStatus } from "../ports/tailnet.ts";
-import { appUrl, patternError, PATTERN_TOKEN, sameSite, type TailnetHosts } from "../apps/hosts.ts";
+import { patternError, portUrl, type TailnetHosts } from "../apps/hosts.ts";
 
 export type Access = ReturnType<typeof createAccess>;
 
@@ -15,7 +15,7 @@ const SLOW_MS = 120_000;
 
 type Cert = { state: "pending" | "ready" | "unknown" | "failed"; error: string | null; at: number };
 
-export function createAccess(o: { store: Store; tailnet: Tailnet; cortexHosts: () => string[]; now?: () => number }) {
+export function createAccess(o: { store: Store; tailnet: Tailnet; now?: () => number }) {
   const { store, tailnet } = o;
   const now = o.now ?? Date.now;
   let last: TailnetStatus = { status: "missing", dnsName: null, authUrl: null, error: null, https: false, ipv4: null };
@@ -86,24 +86,22 @@ export function createAccess(o: { store: Store; tailnet: Tailnet; cortexHosts: (
     async state(cortex: CortexAddress): Promise<AccessState> {
       const h = store.home();
       const pattern = h.appPattern;
-      const patternHost = pattern && !patternError(pattern) ? new URL(pattern.replace(PATTERN_TOKEN, "app")).hostname : null;
       const tailscale = await tailscaleState(true);
       return {
         cortex,
         reduced: cortex.proto === "http" && cortex.kind !== "loopback",
         pattern,
-        appUrl: appUrl(cortex, PATTERN_TOKEN, { pattern, tailnet: tailnetHosts() }),
-        sameSite: !!patternHost && cortex.kind === "name" && sameSite(cortex.host, patternHost),
+        portUrl: portUrl(cortex, "<port>", { pattern, tailnet: tailnetHosts() }),
         tailscale,
         totp: !!h.totpOn,
       };
     },
 
-    /** Null clears it. A pattern that would match a host Cortex is served at is refused. */
+    /** Null clears it. */
     setPattern(pattern: string | null) {
       const p = pattern?.trim() || null;
       if (p) {
-        const err = patternError(p, o.cortexHosts());
+        const err = patternError(p);
         if (err) throw new AccessRefused(err);
       }
       store.setHome({ appPattern: p });
