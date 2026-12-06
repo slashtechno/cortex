@@ -11,7 +11,6 @@ Commands run in the folder with `compose.yml`.
 | `skills` | Skill folders; core writes them (the agent's `skill_write`, Settings, Skills), the box reads them at `/work/skills` |
 | `boxkey` | The token core and the box share |
 | `tsstate`, `tssocket`, `tsserve` | The Tailscale sidecar's state, socket and serve config |
-| `tsappsstate`, `tsappssocket`, `tsappsserve` | The same for the Tailscale apps sidecar |
 
 Volume names carry the Compose project name, by default the folder's name: `cortex_data` and so on.
 

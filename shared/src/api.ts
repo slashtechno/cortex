@@ -391,8 +391,6 @@ export type TailscaleState = {
   authUrl: string | null;
   error: string | null;
   slowFirstVisit: boolean;
-  /** The apps sidecar, a second name on the tailnet that serves each app on its own port. */
-  apps: { status: TailscaleState["status"]; url: string | null; authUrl: string | null; error: string | null };
 };
 
 export type AccessState = {

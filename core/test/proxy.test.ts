@@ -61,7 +61,8 @@ test("failures from many addresses slow every attempt, capped near 5 s, and neve
   expect(res.status).toBe(204);
   expect(waits.at(-1)).toBe(5000);
   r.close();
-});
+  // 41 real password hashes take about 3 s alone, past bun's 5 s default under the full suite's load.
+}, 20_000);
 
 test("concurrent attempts are verified one at a time after the growing delay, or refused while too many wait", async () => {
   const waits: number[] = [];

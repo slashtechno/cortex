@@ -54,6 +54,8 @@ test("a child's result that was not delivered before a restart is delivered afte
   // Spawned directly, so the fast path after its run is the only report; drop it by closing before it lands.
   const child = first.tasks.spawnChild(parent, { title: "c", prompt: "do it" });
   await settled(first.store, child.id);
+  // The report lands after the loop's last event; wait for it, so the deletes below drop it and nothing writes after close.
+  await first.runner.idle();
   first.store.db.run("DELETE FROM events WHERE task_id = ? AND type = 'notice'", [parent.id]);
   first.store.db.run("DELETE FROM request_ids WHERE task_id = ? AND request_id LIKE 'child:%'", [parent.id]);
   first.store.db.run("DELETE FROM runs WHERE task_id = ?", [parent.id]);

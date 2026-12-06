@@ -9,10 +9,10 @@ export { appNameOf, appUrl, cortexAddress, hostModes, parseHost, patternError, s
 
 export type Apps = ReturnType<typeof createApps>;
 
-/** The app-only cookie; on the tailnet's shared apps name each app's carries its port. The gateway strips them, and Cortex's own. */
-export const appCookieName = (tsPort: number | null) => (tsPort ? `cortex_app_${tsPort}` : "cortex_app");
-/** Cookies the gateway never passes to an app: Cortex's session and every app-only cookie, another app's included. */
-const isCortexCookie = (name: string) => name === "cortex_session" || name === "__Host-cortex_session" || /^cortex_app(_\d+)?$/.test(name);
+/** The app-only cookie; the gateway strips it, and Cortex's own, before a request reaches the app. */
+export const APP_COOKIE = "cortex_app";
+/** Cookies the gateway never passes to an app. */
+export const CORTEX_COOKIES = new Set(["cortex_session", "__Host-cortex_session", APP_COOKIE]);
 const TOKEN_MS = 60_000;
 const DAY = 86_400_000;
 
@@ -23,7 +23,7 @@ export function appCookies(header: string | undefined): string {
   return (header ?? "")
     .split(";")
     .map((c) => c.trim())
-    .filter((c) => c && !isCortexCookie(c.slice(0, c.indexOf("=") < 0 ? c.length : c.indexOf("=")).trim()))
+    .filter((c) => c && !CORTEX_COOKIES.has(c.slice(0, c.indexOf("=") < 0 ? c.length : c.indexOf("=")).trim()))
     .join("; ");
 }
 
@@ -47,38 +47,21 @@ export function createApps(o: {
   upstreamHost: string;
   sessionDays: () => number;
   pattern: () => string | null;
-  /** The sidecars' names; apps open on the apps sidecar when Cortex is opened at its own sidecar's. */
+  /** The Tailscale sidecar's name and address; apps open at its address when Cortex is opened at its name. */
   tailnet?: () => TailnetHosts;
   now?: () => number;
 }) {
   const { store, box } = o;
   const now = o.now ?? Date.now;
   // One-time links: short-lived and in memory, so a restart only means opening the app again.
-  const tokens = new Map<string, { jobId: string; host: string; tsPort: number | null; expiresAt: number }>();
-  const tailnet = () => o.tailnet?.() ?? { cortex: null, apps: null };
+  const tokens = new Map<string, { jobId: string; host: string; expiresAt: number }>();
 
-  /** Where an app opens from this address: on the tailnet, the apps sidecar's name and the app's port. */
-  const urlOf = (cortex: CortexAddress, j: Job): string | null => {
-    const t = tailnet();
-    if (t.cortex && cortex.host === t.cortex) return t.apps && j.tsPort ? tailnetAppUrl(t.apps, j.tsPort) : null;
-    return appUrl(cortex, j.name!, o.pattern());
+  /** Where an app opens from this address: from Cortex's tailnet name, sslip.io to the sidecar's tailnet address. */
+  const urlOf = (cortex: CortexAddress, name: string): string | null => {
+    const t = o.tailnet?.();
+    if (t?.cortex && cortex.host === t.cortex) return t.ip ? tailnetAppUrl(t.ip, name) : null;
+    return appUrl(cortex, name, o.pattern());
   };
-
-  /** The app a request is for and the port its sign-in is bound to: by port on the apps sidecar's name, else by hostname. */
-  const target = (hostHeader: string | undefined): { host: string; job: Job | null; tsPort: number | null } | null => {
-    const p = parseHost(hostHeader);
-    if (!p) return null;
-    const t = tailnet();
-    // A tailnet name with a port is the apps sidecar's, also in the minute before its status is first read.
-    if ((t.apps && p.host === t.apps) || (p.port && p.host.endsWith(".ts.net") && p.host !== t.cortex)) {
-      const port = Number(p.port);
-      return { host: p.host, job: port ? store.appByTailnetPort(port) : null, tsPort: port || null };
-    }
-    const name = appNameOf(p.host, o.pattern());
-    return { host: p.host, job: name ? store.appByName(name) : null, tsPort: null };
-  };
-  // A session on the shared apps name is bound to its port as well.
-  const sessionHost = (host: string, tsPort: number | null) => (tsPort ? `${host}:${tsPort}` : host);
 
   const stateOf = (j: Job, running: boolean | undefined): AppSummary["state"] =>
     j.state === "running" ? (running === false ? "restarting" : "running") : j.stopReason === "expired" ? "expired" : "stopped";
@@ -107,7 +90,7 @@ export function createApps(o: {
           startedAt: j.startedAt,
           restarts: j.restarts,
           expiresAt: j.state === "running" ? j.expiresAt : null,
-          url: cortex ? urlOf(cortex, j) : null,
+          url: cortex ? urlOf(cortex, j.name!) : null,
           listening: j.state !== "running" ? false : l ? { address: l.address } : known ? false : null,
         };
       });
@@ -117,30 +100,28 @@ export function createApps(o: {
     open(jobId: string, cortex: CortexAddress): string | null {
       const j = store.job(jobId);
       if (!j?.keep || !j.name) return null;
-      const base = urlOf(cortex, j);
+      const base = urlOf(cortex, j.name);
       if (!base) return null;
       for (const [t, v] of tokens) if (v.expiresAt <= now()) tokens.delete(t);
       const token = randomBytes(32).toString("base64url");
-      const u = new URL(base);
-      const tsPort = u.hostname === tailnet().apps ? Number(u.port) : null;
-      tokens.set(hash(token), { jobId, host: u.hostname.toLowerCase(), tsPort, expiresAt: now() + TOKEN_MS });
+      tokens.set(hash(token), { jobId, host: new URL(base).hostname.toLowerCase(), expiresAt: now() + TOKEN_MS });
       return `${base}/__cortex/auth?token=${encodeURIComponent(token)}`;
     },
 
     /** Trades a one-time token, on the host it was minted for, for an app-only cookie value. Null when used, expired or elsewhere. */
-    exchange(hostHeader: string | undefined, token: string | undefined): { name: string; value: string; maxAge: number } | null {
-      const p = parseHost(hostHeader);
-      if (!token || !p) return null;
+    exchange(hostHeader: string | undefined, token: string | undefined): { value: string; maxAge: number } | null {
+      const host = parseHost(hostHeader)?.host;
+      if (!token || !host) return null;
       const key = hash(token);
       const t = tokens.get(key);
       tokens.delete(key);
-      if (!t || t.expiresAt <= now() || t.host !== p.host || (t.tsPort !== null && String(t.tsPort) !== p.port)) return null;
+      if (!t || t.expiresAt <= now() || t.host !== host) return null;
       const j = store.job(t.jobId);
-      if (!j?.keep || (t.tsPort !== null && j.tsPort !== t.tsPort)) return null;
+      if (!j?.keep) return null;
       const value = randomBytes(32).toString("base64url");
       const maxAge = o.sessionDays() * DAY;
-      store.createAppSession({ jobId: j.id, token: value, host: sessionHost(p.host, t.tsPort), expiresAt: now() + maxAge });
-      return { name: appCookieName(t.tsPort), value, maxAge: maxAge / 1000 };
+      store.createAppSession({ jobId: j.id, token: value, host, expiresAt: now() + maxAge });
+      return { value, maxAge: maxAge / 1000 };
     },
 
     /**
@@ -148,12 +129,13 @@ export function createApps(o: {
      * and the cookies the app may see, 401 when the host names no app or the browser has no cookie for it, 503 when the app is stopped.
      */
     authorize(hostHeader: string | undefined, cookieHeader: string | undefined): AuthAnswer {
-      const t = target(hostHeader);
-      const j = t?.job;
-      if (!t || !j) return { status: 401, reason: "unknown" };
-      const value = cookieValue(cookieHeader, appCookieName(t.tsPort));
+      const host = parseHost(hostHeader)?.host;
+      const name = host ? appNameOf(host, o.pattern()) : null;
+      const j = name ? store.appByName(name) : null;
+      if (!j) return { status: 401, reason: "unknown" };
+      const value = cookieValue(cookieHeader, APP_COOKIE);
       const session = value ? store.appSession(value) : null;
-      if (!session || session.jobId !== j.id || session.host !== sessionHost(t.host, t.tsPort)) return { status: 401, reason: "signed-out" };
+      if (!session || session.jobId !== j.id || session.host !== host) return { status: 401, reason: "signed-out" };
       if (j.state !== "running") return { status: 503, reason: "stopped" };
       return { status: 200, upstream: `${o.upstreamHost}:${j.port}`, cookie: appCookies(cookieHeader) };
     },

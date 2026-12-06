@@ -80,19 +80,16 @@ const onDelta = (taskId: string, d: Delta | null) => {
   for (const l of deltaListeners) l(taskId, d);
 };
 
+const tsTarget = env("CORTEX_TS_TARGET", "http://gateway:8081");
 const skillsPath = env("CORTEX_SKILLS_DIR", `${dataDir}/work/skills`);
 const core = wireCore({
   tailnet: tailscale({
     socket: env("CORTEX_TS_SOCKET", "/var/run/tailscale/tailscaled.sock"),
     serveDir: env("CORTEX_TS_SERVE_DIR", `${dataDir}/tailscale`),
     // The gateway's listener for the sidecar, which believes its forwarded headers.
-    target: env("CORTEX_TS_TARGET", "http://gateway:8081"),
-  }),
-  appsTailnet: tailscale({
-    socket: env("CORTEX_TS_APPS_SOCKET", "/var/run/tailscale-apps/tailscaled.sock"),
-    serveDir: env("CORTEX_TS_APPS_SERVE_DIR", `${dataDir}/tailscale-apps`),
-    // The gateway's listener for the apps sidecar: apps only, picked by the port in the Host.
-    target: env("CORTEX_TS_APPS_TARGET", "http://gateway:8082"),
+    target: tsTarget,
+    // The same gateway's apps-only listener, for the tailnet app port.
+    appTarget: `${new URL(tsTarget).hostname}:8082`,
   }),
   dataDir,
   skillsDir: skillsPath,

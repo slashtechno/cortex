@@ -1,26 +1,26 @@
 // The sidecar's tailscaled over the socket volume it shares with core, and its serve config in a volume it mounts read-only as a directory.
 import { mkdirSync, readFileSync } from "node:fs";
+import { isIP } from "node:net";
 import { join } from "node:path";
 import writeFileAtomic from "write-file-atomic";
 import type { TailscaleMode } from "@cortex/shared";
-import { CertUnknown, type Tailnet, type TailnetStatus } from "../../ports/tailnet.ts";
+import { CertUnknown, TAILNET_APP_PORT, type Tailnet, type TailnetStatus } from "../../ports/tailnet.ts";
 
 // containerboot replaces this with the node's MagicDNS name.
 // biome-ignore lint/suspicious/noTemplateCurlyInString: tailscaled expands it in serve.json
 const HOST = "${TS_CERT_DOMAIN}";
 
-/** HTTPS on each port to the gateway's tailnet listener, which keeps the Host and so the port; Funnel opens only 443 to the internet. */
-export function serveConfig(mode: TailscaleMode, target: string, ports: number[] = [443]) {
-  if (mode === "off" || !ports.length) return {};
-  const funnel = mode === "funnel" && ports.includes(443);
+/** HTTPS on 443 to the gateway's tailnet listener, and the app port forwarded to its apps-only listener; Funnel opens only 443. */
+export function serveConfig(mode: TailscaleMode, target: string, appTarget: string) {
+  if (mode === "off") return {};
   return {
-    TCP: Object.fromEntries(ports.map((p) => [String(p), { HTTPS: true }])),
-    Web: Object.fromEntries(ports.map((p) => [`${HOST}:${p}`, { Handlers: { "/": { Proxy: target } } }])),
-    ...(funnel ? { AllowFunnel: { [`${HOST}:443`]: true } } : {}),
+    TCP: { "443": { HTTPS: true }, [String(TAILNET_APP_PORT)]: { TCPForward: appTarget } },
+    Web: { [`${HOST}:443`]: { Handlers: { "/": { Proxy: target } } } },
+    ...(mode === "funnel" ? { AllowFunnel: { [`${HOST}:443`]: true } } : {}),
   };
 }
 
-type LocalStatus = { BackendState?: string; AuthURL?: string; Self?: { DNSName?: string }; Health?: string[]; CertDomains?: string[] | null };
+type LocalStatus = { BackendState?: string; AuthURL?: string; Self?: { DNSName?: string; TailscaleIPs?: string[] | null }; Health?: string[]; CertDomains?: string[] | null };
 
 const LOGIN_ERROR = /last login error was: (.+)$/;
 
@@ -29,23 +29,25 @@ export function statusFrom(s: LocalStatus): TailnetStatus {
   const dnsName = s.Self?.DNSName?.replace(/\.$/, "") || null;
   const authUrl = s.AuthURL || null;
   const https = (s.CertDomains?.length ?? 0) > 0;
+  const ipv4 = s.Self?.TailscaleIPs?.find((ip) => isIP(ip) === 4) ?? null;
   switch (s.BackendState) {
     case "Running":
-      return { status: "running", dnsName, authUrl: null, error: null, https };
+      return { status: "running", dnsName, authUrl: null, error: null, https, ipv4 };
     case "NeedsLogin":
     case "NeedsMachineAuth":
     case "NoState": {
       const refused = s.Health?.map((h) => LOGIN_ERROR.exec(h)?.[1]).find(Boolean);
-      return { status: refused && !authUrl ? "key-refused" : "needs-key", dnsName: null, authUrl, error: refused && !authUrl ? refused : null, https: false };
+      return { status: refused && !authUrl ? "key-refused" : "needs-key", dnsName: null, authUrl, error: refused && !authUrl ? refused : null, https: false, ipv4: null };
     }
     case "Starting":
-      return { status: "starting", dnsName, authUrl, error: null, https };
+      return { status: "starting", dnsName, authUrl, error: null, https, ipv4 };
     default:
-      return { status: "error", dnsName, authUrl, error: s.Health?.[0] ?? `The sidecar is ${s.BackendState ?? "in an unknown state"}.`, https };
+      return { status: "error", dnsName, authUrl, error: s.Health?.[0] ?? `The sidecar is ${s.BackendState ?? "in an unknown state"}.`, https, ipv4 };
   }
 }
 
-export function tailscale(o: { socket: string; serveDir: string; target: string }): Tailnet {
+/** `target`: the gateway listener for Cortex (a URL); `appTarget`: its apps-only listener (`host:port`). */
+export function tailscale(o: { socket: string; serveDir: string; target: string; appTarget: string }): Tailnet {
   const local = (path: string, ms: number) => fetch(`http://local-tailscaled.sock/localapi/v0/${path}`, { unix: o.socket, headers: { "sec-tailscale": "localapi" }, signal: AbortSignal.timeout(ms) });
   return {
     async status(): Promise<TailnetStatus> {
@@ -53,9 +55,9 @@ export function tailscale(o: { socket: string; serveDir: string; target: string 
       try {
         res = await local("status?peers=false", 2000);
       } catch {
-        return { status: "missing", dnsName: null, authUrl: null, error: null, https: false };
+        return { status: "missing", dnsName: null, authUrl: null, error: null, https: false, ipv4: null };
       }
-      if (!res.ok) return { status: "error", dnsName: null, authUrl: null, error: `The sidecar answered ${res.status}.`, https: false };
+      if (!res.ok) return { status: "error", dnsName: null, authUrl: null, error: `The sidecar answered ${res.status}.`, https: false, ipv4: null };
       return statusFrom((await res.json()) as LocalStatus);
     },
 
@@ -74,9 +76,9 @@ export function tailscale(o: { socket: string; serveDir: string; target: string 
     },
 
     // Whole-file replace, and only on change: the sidecar stops on a half-written file and reloads on every write.
-    async serve(mode, ports) {
+    async serve(mode) {
       const path = join(o.serveDir, "serve.json");
-      const next = `${JSON.stringify(serveConfig(mode, o.target, ports), null, 2)}\n`;
+      const next = `${JSON.stringify(serveConfig(mode, o.target, o.appTarget), null, 2)}\n`;
       try {
         if (readFileSync(path, "utf8") === next) return;
       } catch {}

@@ -1,6 +1,7 @@
 // App hostnames, derived from the address the browser uses for Cortex: <app>.localhost, <app>.<ip-dashed>.sslip.io, or the owner's URL pattern.
 import { isIP } from "node:net";
 import type { AppHostStatus, CortexAddress } from "@cortex/shared";
+import { TAILNET_APP_PORT } from "../ports/tailnet.ts";
 
 export const PATTERN_TOKEN = "{app}";
 const SSLIP = /^([a-z0-9-]+)\.([a-z0-9-]+)\.sslip\.io$/;
@@ -81,14 +82,14 @@ const siteOf = (host: string) => (isIP(bare(host)) ? bare(host) : bare(host).spl
 
 export const sameSite = (a: string, b: string) => siteOf(a) === siteOf(b);
 
-/** The Tailscale sidecars' names: Cortex's, and the apps sidecar's while it serves apps. */
-export type TailnetHosts = { cortex: string | null; apps: string | null };
+/** The Tailscale sidecar's name, and its tailnet IPv4 while Serve or Funnel forwards the app port. */
+export type TailnetHosts = { cortex: string | null; ip: string | null };
 
-/** An app on the apps sidecar: its own port on one shared name. */
-export const tailnetAppUrl = (appsHost: string, tsPort: number) => `https://${appsHost}:${tsPort}`;
+/** An app on the tailnet: sslip.io to the sidecar's address, on its plain TCP app port. */
+export const tailnetAppUrl = (ip: string, name: string) => `http://${name}.${dashed(ip)}.sslip.io:${TAILNET_APP_PORT}`;
 
 /** Each hostname mode with its status from this address. */
-export function hostModes(cortex: CortexAddress, pattern: string | null, tailnet: TailnetHosts = { cortex: null, apps: null }): AppHostStatus[] {
+export function hostModes(cortex: CortexAddress, pattern: string | null, tailnet: TailnetHosts = { cortex: null, ip: null }): AppHostStatus[] {
   const port = cortex.port ? `:${cortex.port}` : "";
   const valid = pattern && !patternError(pattern) ? pattern.trim() : null;
   const onTailnet = !!tailnet.cortex && cortex.host === tailnet.cortex;
@@ -115,9 +116,9 @@ export function hostModes(cortex: CortexAddress, pattern: string | null, tailnet
     },
     {
       mode: "tailscale",
-      example: `https://${tailnet.apps ?? "<apps sidecar>.<tailnet>.ts.net"}:{port}`,
-      status: tailnet.apps ? (onTailnet ? "active" : "available") : "unavailable",
-      detail: tailnet.apps ? (onTailnet ? "Apps open on your tailnet, each on its own port." : "When Cortex is opened through Tailscale.") : "Needs Serve or Funnel and the apps sidecar connected.",
+      example: tailnetAppUrl(tailnet.ip ?? "100.64.0.1", PATTERN_TOKEN),
+      status: tailnet.ip ? (onTailnet ? "active" : "available") : "unavailable",
+      detail: tailnet.ip ? (onTailnet ? "Apps open on your tailnet over plain HTTP." : "When Cortex is opened through Tailscale.") : "Needs Serve or Funnel on and the sidecar connected.",
     },
   ];
 }
