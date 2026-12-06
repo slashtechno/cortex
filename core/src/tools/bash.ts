@@ -42,7 +42,7 @@ export const bash = defineTool({
       const app = ctx.jobs.keep(job.id, { name: a.name, port: a.port });
       return {
         ok: true,
-        output: `Started app ${app.name} as job ${job.id}, on port ${app.port}. It restarts if it exits. The user opens it from Apps in Activity, at an address of its own: localhost works only on this machine, so do not give it as the link. Use job to read its output or stop it.`,
+        output: `Started app ${app.name} as job ${job.id}, on port ${app.port}. It restarts if it exits; use job to read its output or stop it. Tell the user to open ${app.name} under Apps in Activity. Give no localhost link: it does not open in their browser.`,
         job: ctx.jobs.status(app),
       };
     }

@@ -112,7 +112,7 @@ export function createWakes(o: {
   function dispatch(w: Wake, firedAt: number, items?: SurfacedItem[]) {
     const ref = refOf(w, items);
     const requestId = `wake:${w.id}:${firedAt}`;
-    const due = `${ref.kind} "${w.title}" is due.${w.instruction ? " Carry out its instruction and reply to the user:" : ""}`;
+    const due = `${ref.kind} "${w.title}" is due.${w.instruction ? " If it is a reminder, remind the user now; otherwise do what it says:" : ""}`;
     const lines = [due, w.instruction, ...(items ?? []).map((it) => `- ${it.text}`)].filter(Boolean);
     const delivery = deliveryOf(w);
     if (delivery === "task") return tasks.notify(w.targetTaskId!, { source: "wake", ref: w.id, text: lines.join("\n"), requestId, wake: ref }, "wake");

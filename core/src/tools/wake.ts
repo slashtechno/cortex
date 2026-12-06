@@ -5,7 +5,7 @@ import { defineTool } from "./spec.ts";
 
 const Schema = z.object({
   title: z.string().min(1).max(80).describe("Short name, shown under Scheduled"),
-  instruction: z.string().max(4000).describe("What to do when it runs, in full: it is read later without this conversation. For a reminder: Remind the user to ..."),
+  instruction: z.string().max(4000).describe("What to do when it runs; it is read without this conversation"),
   in_minutes: z.number().int().min(1).max(525_600).optional().describe("Run once, this many minutes from now"),
   at: z.string().optional().describe("Run once at this ISO 8601 time with its UTC offset, such as 2026-12-08T09:00:00+01:00"),
   every_minutes: z.number().int().min(5).max(525_600).optional().describe("Repeat this often"),

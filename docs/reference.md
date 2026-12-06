@@ -86,7 +86,7 @@ Connection tools are added per project as `mcp__<connection>__<tool>`.
 | `write` | yes | Create or overwrite a file. Paths are relative to the task's folder; missing folders are created. |
 | `edit` | no | Replace one exact piece of text in a file. old_text must appear exactly once; include enough surrounding lines to make it unique. |
 | `job` | yes | Manage this task's background jobs: list them, read a job's new output since the last read, wait until it ends, or stop it. |
-| `agent` | no | Start a child task that works on a separate piece of the job in this task's folder, with the same model and approval mode. It returns at once; the child's final reply arrives later as a notice. Write the prompt so it stands alone: the child does not see this conversation. |
+| `agent` | no | Start a child task that works on a separate piece of the job in this task's folder, with the same model and approval mode. It returns at once; the child's final reply arrives later as a notice. |
 | `web_search` | yes | Search the web. Returns titles, addresses and excerpts of the top results. Describe the page you want rather than listing keywords. |
 | `web_fetch` | yes | Fetch one web page or text file and return it as plain text (at most 30k characters; use offset for more). Private and local addresses are refused. |
 | `browser` | no | Use a headless browser with no logins, for pages web_fetch cannot read or that need a click or a form. open loads a URL; read returns the page's elements with @eN references; click, fill and press act on a reference; back goes to the previous page. Read again after acting to see the result. |

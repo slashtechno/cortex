@@ -7,7 +7,7 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { mcp } from "../src/adapters/mcp/index.ts";
 import { builtinTools } from "../src/tools/index.ts";
 import { itemsOf } from "../src/wakes/items.ts";
-import { describe as describeSchedule, nextAt } from "../src/wakes/schedule.ts";
+import { describe as describeSchedule, localTime, nextAt } from "../src/wakes/schedule.ts";
 import { pendingAction, rig, settled, signIn, view, waiting } from "./helpers.ts";
 
 const HOUR = 3_600_000;
@@ -281,4 +281,11 @@ test("Watching starts empty", () => {
 
 test("a scheduled run is not offered the tool that makes schedules", () => {
   expect(builtinTools().get("wake")?.kinds).toEqual(["chat", "child"]);
+});
+
+test("the user's clock reads as a day, a time and the zone with its offset", () => {
+  const at = Date.UTC(2026, 11, 6, 18, 41);
+  expect(localTime(at, "America/Chicago")).toBe("Sunday, 6 December 2026 at 12:41 (America/Chicago, UTC-06:00)");
+  expect(localTime(at, "Asia/Kolkata")).toBe("Monday, 7 December 2026 at 00:11 (Asia/Kolkata, UTC+05:30)");
+  expect(localTime(at, "UTC")).toBe("Sunday, 6 December 2026 at 18:41 (UTC, UTC+00:00)");
 });

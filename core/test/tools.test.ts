@@ -145,3 +145,28 @@ test("a call that changes files tells list screens, once per path", async () => 
   expect(seen).toEqual([`projects/home/${t.id}/a.md`]);
   r.close();
 });
+
+test("a call to a missing tool or without a needed argument is marked not run and says how to correct it", async () => {
+  const r = rig([{ text: "", calls: [{ tool: "post", args: {} }, { tool: "read", args: {} }] }, { text: "ok" }]);
+  const t = r.store.createTask({ model: "fake" });
+  r.send(t.id, "go");
+  await settled(r.store, t.id);
+  const [missing, invalid] = r.store.events(t.id).flatMap((e) => (e.type === "tool.finished" ? [e.data.output] : []));
+  expect(missing).toStartWith("NOT RUN: this task has no tool named post. Its tools are: bash, read, ");
+  expect(invalid).toBe("NOT RUN: invalid arguments. path is required. Call read again with them corrected.");
+  r.close();
+});
+
+test("the wake tool refuses a time with no UTC offset and says the time now on the user's clock", async () => {
+  const { run, r } = setup();
+  const set = (at: string) => run("wake", { title: "Call the dentist", instruction: "Remind the user to call the dentist.", at });
+  for (const at of ["tomorrow 09:00", "2026-12-08T09:00:00"]) {
+    const refused = await set(at);
+    expect(refused.ok).toBe(false);
+    expect(refused.output).toMatch(/^NOT SET: nothing was scheduled\. at must be an ISO 8601 time with its UTC offset, such as .*\. It is now \w+, \d+ \w+ \d{4} at \d\d:\d\d \(.+, UTC[+-]\d\d:\d\d\)\.$/);
+  }
+  expect(r.wakes.list()).toEqual([]);
+  expect((await set("2030-12-08T09:00:00+01:00")).ok).toBe(true);
+  expect(r.wakes.list()[0]!.schedule).toEqual({ kind: "once", at: Date.parse("2030-12-08T08:00:00Z") });
+  r.close();
+});

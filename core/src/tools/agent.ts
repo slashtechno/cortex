@@ -5,10 +5,10 @@ import { defineTool } from "./spec.ts";
 export const agent = defineTool({
   name: "agent",
   description:
-    "Start a child task that works on a separate piece of the job in this task's folder, with the same model and approval mode. It returns at once; the child's final reply arrives later as a notice. Write the prompt so it stands alone: the child does not see this conversation.",
+    "Start a child task that works on a separate piece of the job in this task's folder, with the same model and approval mode. It returns at once; the child's final reply arrives later as a notice.",
   schema: z.object({
     title: z.string().min(1).max(80).describe("A short title for the child task"),
-    prompt: z.string().min(1).describe("Everything the child needs to know and do"),
+    prompt: z.string().min(1).describe("Everything the child needs to know and do; it does not see this conversation"),
   }),
   kinds: ["chat", "routine_run"],
   gate: () => null,
