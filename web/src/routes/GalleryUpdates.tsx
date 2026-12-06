@@ -77,7 +77,7 @@ export function UpdatesGallery() {
   return (
     <>
       <Section title="needs you: an ask, a staged call, a failed run">
-        <NeedsYouList data={NEEDS} />
+        <NeedsYouList data={NEEDS} projectOf={(id) => (id === "t_g" ? "Website" : "General")} />
       </Section>
       <Section title="updates with load earlier">
         <Thread view={THREAD} onLoadEarlier={async () => (await sleep(400), Promise.reject(new Error("Cortex is unreachable. Check the connection and try again.")))} />
