@@ -31,7 +31,7 @@ In `.env` beside `compose.yml`:
 CORTEX_BIND=0.0.0.0
 ```
 
-Then `docker compose up -d --wait`. Cortex answers on the machine's address. An IP address needs no `CORTEX_HOSTS` entry. Port hostnames use sslip.io, a public DNS name that resolves `p8000.192-0-2-10.sslip.io` to `192.0.2.10`, so the device needs working DNS.
+Then `docker compose up -d --wait`. Cortex answers on the machine's address. An IP address needs no `CORTEX_HOSTS` entry. Port hostnames use sslip.io, a public DNS name that resolves `p8000.192-0-2-10.sslip.io` to `192.0.2.10`, so the device needs working DNS. `CORTEX_IP_DNS` in `.env` names another such service: it must resolve `<ip-dashed>.<domain>`, and names under it, to that IP, as `nip.io` does.
 
 ## Own domain
 

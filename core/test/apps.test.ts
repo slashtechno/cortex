@@ -133,24 +133,52 @@ test("the gateway takes Cortex's session cookie off a request to the box and lea
   // The same names core sets.
   const { SESSION_COOKIE, SECURE_SESSION_COOKIE } = await import("../src/http/auth.ts");
   expect([SESSION_COOKIE, SECURE_SESSION_COOKIE]).toEqual(["cortex_session", "__Host-cortex_session"]);
-  // Without asking core, only a port's name under localhost or an sslip.io address is proxied, and never the box daemon's.
-  const port = new RegExp(caddyfile.match(/@derived header_regexp port Host (\S+)/)![1]!);
-  for (const host of ["p5173.localhost:8791", "p5173.127-0-0-1.sslip.io:8791", "p5173.100-64-1-2.sslip.io:8791", "p5173.2001-db8--1.sslip.io"]) expect(host.match(port)?.[1]).toBe("5173");
+  // Without asking core, only a port's name under localhost or the IP DNS domain is proxied: the gateway's two matchers, as it applies them.
+  const local = new RegExp(caddyfile.match(/@local header_regexp port Host (\S+)/)![1]!);
+  const ipLabel = new RegExp(caddyfile.match(/@ipdns \{\s+header_regexp port Host (\S+)/)![1]!);
+  // The domain is compared as text: in the pattern its dots would match any character.
+  expect(caddyfile).toContain('expression `{http.request.host}.endsWith(".{$CORTEX_IP_DNS:sslip.io}")`\n\t}\n\thandle @ipdns');
+  const port = (host: string, ipDns = "sslip.io") => host.match(local)?.[1] ?? (host.replace(/:\d+$/, "").endsWith(`.${ipDns}`) ? host.match(ipLabel)?.[1] : undefined);
+  for (const host of ["p5173.localhost:8791", "p5173.127-0-0-1.sslip.io:8791", "p5173.100-64-1-2.sslip.io:8791", "p5173.2001-db8--1.sslip.io"]) expect(port(host)).toBe("5173");
   for (const host of [
     "p5173.evil.example",
     "p5173.evil.example:8791",
     "p5173.localhost.evil.example",
     "p5173.127-0-0-1.sslip.io.evil.example",
-    "p5173.x.127-0-0-1.sslip.io",
+    "p5173.127-0-0-1.sslipxio",
+    "p5173.127-0-0-1.nip.io",
     "notes.localhost",
+    "notes.127-0-0-1.sslip.io",
     "p05173.localhost",
     "p.localhost",
     "xp5173.localhost",
     "p5173",
   ])
-    expect(port.test(host)).toBe(false);
+    expect(port(host)).toBeUndefined();
+  expect(port("p5173.127-0-0-1.nip.io:8791", "nip.io")).toBe("5173");
+  expect(port("p5173.127-0-0-1.sslip.io:8791", "nip.io")).toBeUndefined();
   expect(new RegExp(caddyfile.match(/@daemon header_regexp Host (\S+)/)![1]!).test("p8793.localhost:8791")).toBe(true);
   expect(caddyfile.indexOf("handle @daemon")).toBeLessThan(caddyfile.indexOf("reverse_proxy box:"));
+});
+
+test("CORTEX_IP_DNS changes the names ports get and the names Cortex is never served under", async () => {
+  const r = rig([], { ipDns: "nip.io", hosts: ["localhost", "cortex.192-0-2-10.nip.io", "cortex.192-0-2-10.sslip.io"] });
+  const call = await signIn(r);
+  const t = r.store.createTask({ model: "fake" });
+  const { job } = await r.jobs.start(t, { id: "j_app00005", command: "bun serve.ts", cwd: "." });
+  r.jobs.keep(job.id, { name: "notes", port: 8000 });
+  r.box.listening = [{ port: 5173, address: "0.0.0.0", pid: 11, owner: { projectId: t.projectId, taskId: t.id } }];
+  const at = { url: "http://192.0.2.10:8791", proto: "http", host: "192.0.2.10", port: "8791", kind: "ip" } as const;
+  expect((await r.apps.list(at))[0]!.url).toBe("http://p8000.192-0-2-10.nip.io:8791");
+  expect(r.apps.urlFor(at, 5173)).toBe("http://p5173.192-0-2-10.nip.io:8791");
+  expect((await r.access.state(at)).portUrl).toBe("http://p<port>.192-0-2-10.nip.io:8791");
+  const status = async (host: string) => (await r.api.request("http://x/api/auth", { headers: { host } })).status;
+  expect(await status("cortex.192-0-2-10.nip.io")).toBe(421);
+  expect(await status("p8000.192-0-2-10.nip.io:8791")).toBe(421);
+  // sslip.io is an ordinary domain now.
+  expect(await status("cortex.192-0-2-10.sslip.io")).toBe(200);
+  expect((await call("GET", "/apps")).status).toBe(200);
+  r.close();
 });
 
 test("deleting an app stops it and removes its row; the API never answers on an sslip.io name", async () => {

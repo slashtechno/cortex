@@ -1,5 +1,5 @@
 // Builds core's modules around a store, the box and the other ports, and the ticks that keep rows and the box in step. Used by main and tests.
-import type { Delta } from "@cortex/shared";
+import { IP_DNS, type Delta } from "@cortex/shared";
 import type { Store, Task } from "./store/index.ts";
 import type { ModelFactory } from "./ports/model.ts";
 import type { ReviewerFactory } from "./ports/reviewer.ts";
@@ -69,6 +69,8 @@ export type WireOptions = {
   version: string;
   /** The GitHub repository for the release check; null turns it off. */
   repo: string | null;
+  /** CORTEX_IP_DNS: the domain ports get names under when Cortex is opened by address. */
+  ipDns?: string;
   fetch?: typeof fetch;
 };
 
@@ -196,10 +198,11 @@ export function wireCore(o: WireOptions) {
   const r = runner;
   const totp = createTotp({ store, vault, now });
   const passkeys = createPasskeys({ store, now });
-  const access = createAccess({ store, tailnet: o.tailnet, now });
+  const access = createAccess({ store, tailnet: o.tailnet, ipDns: o.ipDns ?? IP_DNS, now });
   const apps = createApps({
     store,
     box,
+    ipDns: o.ipDns ?? IP_DNS,
     pattern: () => access.pattern(),
     tailnet: () => access.tailnetHosts(),
   });

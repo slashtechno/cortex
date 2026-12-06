@@ -17,6 +17,11 @@ const ENV: Env[] = [
   { name: "CORTEX_VAULT_PASSWORD", where: ".env", does: "The vault key. Unset, core generates one into `vault-password` in the data volume." },
   { name: "CORTEX_TS_NAME", where: ".env", does: "Machine name of the Tailscale sidecar (default `cortex`)." },
   { name: "TS_AUTHKEY", where: ".env", does: "Tailscale auth key for the sidecar. Unset, Settings, Access shows a sign-in link." },
+  {
+    name: "CORTEX_IP_DNS",
+    where: ".env",
+    does: "The DNS service behind the hostnames of apps and open ports when Cortex is opened by address (default `sslip.io`). It must resolve `<ip-dashed>.<domain>` and names under it to that IP; `nip.io` is another.",
+  },
   { name: "CORTEX_COOKIE_SECURE", where: ".env", does: "`1` marks the sign-in cookie Secure. Set it when an HTTPS front (Caddy or nginx on the host) serves Cortex." },
   { name: "CORTEX_PASSWORD", where: "core", does: "The password to set on first start instead of generating one." },
   { name: "CORTEX_DATA", where: "core, box", does: "The data folder (image: `/data`; development: `.dev/data`)." },

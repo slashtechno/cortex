@@ -1,5 +1,5 @@
 # One origin for the web app and its API, so the session cookie stays first-party. A port in the box has a hostname of its own,
-# `p<port>` under a name that can only point here: `localhost`, an sslip.io name (it resolves to the address written in it), or the owner's
+# `p<port>` under a name that can only point here: `localhost`, a name under CORTEX_IP_DNS (sslip.io: it resolves to the address written in it), or the owner's
 # app URL pattern, which core confirms. Any other name is refused, so a foreign name resolved to this address reads nothing (DNS rebinding).
 # A port's request goes to the box with Cortex's session cookie taken off, and never to /api.
 {
@@ -60,6 +60,17 @@
 	}
 }
 
+# A port under the IP DNS domain. The domain is compared as text, not put in the pattern, where its dots would match anything.
+(ipdns) {
+	@ipdns {
+		header_regexp port Host ^p([1-9][0-9]{0,4})\.[0-9a-f-]+\.
+		expression `{http.request.host}.endsWith(".{$CORTEX_IP_DNS:sslip.io}")`
+	}
+	handle @ipdns {
+		import box
+	}
+}
+
 (none) {
 	respond "Nothing is served at {host}. If this is the address of Cortex itself, add it to CORTEX_HOSTS in the .env file beside compose.yml, then run: docker compose up -d" 404
 }
@@ -78,14 +89,15 @@
 
 	import closed
 
-	# A port under a name that resolves only to the address in it, or to this device.
-	@derived header_regexp port Host ^p([1-9][0-9]{0,4})\.(localhost|[0-9a-f-]+\.sslip\.io)(:[0-9]+)?$
-	handle @derived {
+	# A port under a name that resolves only to this device, or to the address written in it.
+	@local header_regexp port Host ^p([1-9][0-9]{0,4})\.localhost(:[0-9]+)?$
+	handle @local {
 		import box
 	}
-	# Cortex is never served on sslip.io.
-	@sslip expression `{http.request.host}.endsWith(".sslip.io")`
-	handle @sslip {
+	import ipdns
+	# Cortex is never served under the IP DNS domain.
+	@ipname expression `{http.request.host}.endsWith(".{$CORTEX_IP_DNS:sslip.io}")`
+	handle @ipname {
 		import none
 	}
 
@@ -124,14 +136,11 @@
 	import spa
 }
 
-# The Tailscale sidecar's plain TCP app port (tailnet only, never Funnel): ports only, by their sslip.io name, so Cortex is not served over HTTP there. Not published.
+# The Tailscale sidecar's plain TCP app port (tailnet only, never Funnel): ports only, by their name under the IP DNS domain, so Cortex is not served over HTTP there. Not published.
 :8082 {
 	bind {$GATEWAY_BIND:0.0.0.0}
 	import closed
-	@derived header_regexp port Host ^p([1-9][0-9]{0,4})\.[0-9a-f-]+\.sslip\.io(:[0-9]+)?$
-	handle @derived {
-		import box
-	}
+	import ipdns
 	handle {
 		respond "No port at this address." 404
 	}

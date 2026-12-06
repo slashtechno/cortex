@@ -32,7 +32,7 @@ export { PUBLIC_ROUTES } from "./auth.ts";
 export { adminRoutes } from "./admin.ts";
 export { proxyCheck } from "./peer.ts";
 
-/** Asked by the gateway before it sends a port name outside localhost and sslip.io to the box: 204 when the name is under the app URL pattern. */
+/** Asked by the gateway before it sends a port name outside localhost and the IP DNS domain to the box: 204 when the name is under the app URL pattern. */
 export const PATTERN_HOST_ROUTE = "/api/apps/host";
 
 export function createApi(o: ApiDeps) {
@@ -41,12 +41,12 @@ export function createApi(o: ApiDeps) {
   app.onError((err, c) => c.json({ error: err.message }, 500));
 
   // DNS rebinding sends a foreign hostname to a loopback address, so every request must name a host Cortex serves,
-  // and a state-changing one must also come from such an origin. That also keeps every port's hostname out: Cortex is never served on an sslip.io name.
+  // and a state-changing one must also come from such an origin. That also keeps every port's hostname out: Cortex is never served under the IP DNS domain (sslip.io unless CORTEX_IP_DNS says otherwise).
   const allowed = (host: string | undefined) => {
     if (!host || !URL.canParse(`http://${host}`)) return false;
     const name = new URL(`http://${host}`).hostname.toLowerCase();
     // DNS rebinding needs a name, so an IP address (a LAN, tailnet or VPS address) is safe to answer.
-    return !name.endsWith(".sslip.io") && (o.hosts.has(name) || isIP(name.replace(/^\[|\]$/g, "")) !== 0 || name === o.access.tailnetHost());
+    return !o.apps.underIpDns(name) && (o.hosts.has(name) || isIP(name.replace(/^\[|\]$/g, "")) !== 0 || name === o.access.tailnetHost());
   };
   // Any IP address is a host, but only the one this request names is an origin: another address's page may not post here.
   const sameOrigin = (origin: string, host: string | undefined) => {

@@ -15,7 +15,7 @@ const SLOW_MS = 120_000;
 
 type Cert = { state: "pending" | "ready" | "unknown" | "failed"; error: string | null; at: number };
 
-export function createAccess(o: { store: Store; tailnet: Tailnet; now?: () => number }) {
+export function createAccess(o: { store: Store; tailnet: Tailnet; ipDns: string; now?: () => number }) {
   const { store, tailnet } = o;
   const now = o.now ?? Date.now;
   let last: TailnetStatus = { status: "missing", dnsName: null, authUrl: null, error: null, https: false, ipv4: null };
@@ -91,7 +91,7 @@ export function createAccess(o: { store: Store; tailnet: Tailnet; now?: () => nu
         cortex,
         reduced: cortex.proto === "http" && cortex.kind !== "loopback",
         pattern,
-        portUrl: portUrl(cortex, "<port>", { pattern, tailnet: tailnetHosts() }),
+        portUrl: portUrl(cortex, "<port>", { ipDns: o.ipDns, pattern, tailnet: tailnetHosts() }),
         tailscale,
         totp: !!h.totpOn,
       };

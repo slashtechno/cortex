@@ -1,5 +1,5 @@
 // Composition root: reads config, builds adapters and modules, serves. The only file that imports adapters.
-import { MAX_UPLOAD_BYTES } from "@cortex/shared";
+import { IP_DNS, MAX_UPLOAD_BYTES } from "@cortex/shared";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import type { Delta } from "@cortex/shared";
@@ -28,13 +28,14 @@ const env = (k: string, d: string) => process.env[k] || d;
 const dataDir = env("CORTEX_DATA", new URL("../../.dev/data", import.meta.url).pathname);
 const port = Number(env("CORTEX_PORT", "8792"));
 const hostname = env("CORTEX_BIND", "127.0.0.1");
-// Hostnames the API answers to; add the names a proxy or tunnel uses, space- or comma-separated. Never an sslip.io name: those are ports' in the box.
+// Hostnames the API answers to; add the names a proxy or tunnel uses, space- or comma-separated. Never a name under the IP DNS domain: those are ports' in the box.
 const named = env("CORTEX_HOSTS", "")
   .split(/[\s,]+/)
   .map((h) => h.trim().toLowerCase())
   .filter(Boolean);
-for (const h of named.filter((h) => h.endsWith(".sslip.io"))) console.warn(`core: ignoring ${h} in CORTEX_HOSTS: sslip.io names are only for ports in the box`);
-const hosts = new Set(["localhost", "127.0.0.1", "[::1]", "::1", ...named.filter((h) => !h.endsWith(".sslip.io"))]);
+const ipDns = env("CORTEX_IP_DNS", IP_DNS).toLowerCase();
+for (const h of named.filter((h) => h.endsWith(`.${ipDns}`))) console.warn(`core: ignoring ${h} in CORTEX_HOSTS: ${ipDns} names are only for ports in the box`);
+const hosts = new Set(["localhost", "127.0.0.1", "[::1]", "::1", ...named.filter((h) => !h.endsWith(`.${ipDns}`))]);
 
 let store: ReturnType<typeof createStore>;
 try {
@@ -83,6 +84,7 @@ const onDelta = (taskId: string, d: Delta | null) => {
 const tsTarget = env("CORTEX_TS_TARGET", "http://gateway:8081");
 const skillsPath = env("CORTEX_SKILLS_DIR", `${dataDir}/work/skills`);
 const core = wireCore({
+  ipDns,
   tailnet: tailscale({
     socket: env("CORTEX_TS_SOCKET", "/var/run/tailscale/tailscaled.sock"),
     serveDir: env("CORTEX_TS_SERVE_DIR", `${dataDir}/tailscale`),

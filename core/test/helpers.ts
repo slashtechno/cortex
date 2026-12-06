@@ -57,6 +57,7 @@ type RigOptions<B> = {
   repo?: string | null;
   fetch?: typeof fetch;
   hosts?: string[];
+  ipDns?: string;
 };
 
 /** `box` reuses a fake box across a restart (it outlives core), or plugs in a real one. Every task runs on one fake provider, the default. */
@@ -92,6 +93,7 @@ export function rig<B extends Box = FakeBox>(replies: FakeReply[] | Parameters<t
     version: o.version ?? "0.6.0",
     repo: o.repo ?? null,
     ...(o.fetch ? { fetch: o.fetch } : {}),
+    ...(o.ipDns ? { ipDns: o.ipDns } : {}),
     ...(o.now ? { now: o.now } : {}),
     ...(o.sleep ? { sleep: o.sleep } : {}),
     ...(o.ollamaCandidates ? { ollamaCandidates: o.ollamaCandidates } : {}),

@@ -345,6 +345,9 @@ export type StreamFrame =
   | { type: "delta"; delta: Delta | null }
   | { type: "changed"; resource: Resource; id: string };
 
+/** The default for `CORTEX_IP_DNS`: a DNS service that resolves `<ip-dashed>.<domain>`, and any name under it, to that address. */
+export const IP_DNS = "sslip.io";
+
 /** An app: a kept job with a name and a port, which restarts when it exits. Its port opens like any other a task has open. */
 export type AppState = "running" | "restarting" | "stopped" | "expired";
 
