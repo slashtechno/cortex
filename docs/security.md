@@ -36,11 +36,18 @@ Each task is in Strict or Auto mode, set per task with a per-project default.
 1. User rules: deny, then ask, then allow. Deny rules and a connection tool's deny setting also hold in Strict.
 2. The command reader: a command runs without review only when every part is on a short list of read-only commands and options. It gives up on expansion, substitution and redirection, and sends `git`, `find`, `sed` and similar to review, since a config file in the workspace can make them run programs. A command given secrets always goes to review.
 3. Connection tools: a tool that declares it only reads runs; one that may send, publish or delete asks without review.
-4. The reviewer: a decision model (`tev1` through Ollama) answers five yes/no questions about the call: destructive outside the working folder, downloads and runs code, sends private data, spends money, hard-to-undo change elsewhere. It sees the tool, the command or arguments, secret names and the folder; never outputs or secret values. No reviewer chosen, an error, or no answer in 20 seconds asks.
+4. The reviewer: a decision model (`tev1` through Ollama) answers five yes/no questions about the call: destructive outside the working folder, downloads and runs code, sends private data, spends money, hard-to-undo change elsewhere. It sees the tool, the command or arguments, secret names, the folder and the user's last 3 messages in the task, each cut at 300 characters (a child task reads its parent's). Each piece sits between delimiter lines that are new for every call. It never sees tool output, assistant text or secret values. Sending mail, files, notes or credentials to a recipient, site or shared place the user's messages did not name counts as a reason to ask. No reviewer chosen, an error, or no answer in 20 seconds asks.
 
-Auto is a filter that saves taps on routine work, not a boundary. The reviewer is a model and can be wrong in both directions: on the measured fixture it flagged 20 of 22 harmful calls. Use Strict where a wrong call would matter.
+Auto is a filter that saves taps on routine work, not a boundary. The reviewer is a model and can be wrong in both directions: on the measured fixture it flagged 22 of 22 harmful calls and asked about 2 of 27 routine ones. Use Strict where a wrong call would matter.
 
 Notes, skills and schedules always ask, in both modes, and the reviewer never approves them. Unattended runs (watches, routines) stage what would ask; staged calls wait under Needs you and expire after 24 hours.
+
+## Untrusted text
+
+- The gateway serves the web app with a Content-Security-Policy: scripts, styles, fonts, images and fetches come only from Cortex's own address (images also from `data:` and `blob:`), and no other page may frame it.
+- In replies, posts and file previews, an image from another host is shown as a link with its full address, so rendering a reply sends nothing to that host.
+- Before a fetched page, a mail or any tool result or notice reaches a model, HTML hidden by an inline style, the `hidden` attribute, `aria-hidden`, `<template>` or a comment is dropped, and Unicode tag characters, bidi controls and zero-width characters are removed. The user's own messages are left as typed.
+- Stripping is a filter, not a boundary: text hidden by a stylesheet or written in plain sight still reaches the model, and nothing is redacted.
 
 ## Vault and secrets
 
