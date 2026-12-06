@@ -41,6 +41,17 @@ export function upcoming(s: WakeSchedule, from: number, timeZone: string, n = 3)
   return out;
 }
 
+/** "Sunday 6 December 2026, 12:29 (Europe/Berlin, UTC+01:00)": a moment as the user's clock shows it, with the offset an ISO time needs. */
+export function localTime(at: number, timeZone: string): string {
+  const parts = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("en-GB", { timeZone, ...o }).formatToParts(at);
+  const day = parts({ weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
+    .map((p) => p.value)
+    .join("")
+    .replace(" at ", ", ");
+  const offset = parts({ timeZoneName: "longOffset" }).find((p) => p.type === "timeZoneName")?.value.replace("GMT", "UTC") ?? "UTC";
+  return `${day} (${timeZone}, ${offset === "UTC" ? "UTC+00:00" : offset})`;
+}
+
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const two = (n: string) => n.padStart(2, "0");
 

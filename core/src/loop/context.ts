@@ -5,13 +5,15 @@ import { staged } from "../gate/index.ts";
 import { IMAGE_TOKENS, isImageName } from "../tools/image.ts";
 
 export const SYSTEM_TEXT = [
-  "Cortex is a tool that works for one person: it answers, researches and carries out tasks they ask for.",
+  "Cortex works for one person: it answers, researches and carries out the tasks they ask for, with its tools.",
+  "The tools act on a Linux machine of Cortex's own: files written there are the user's to open under Files, and programs and web servers run there.",
   "Write plainly and briefly. Use Markdown. Write math between $ and $.",
 ].join("\n");
 
-/** The system text: what Cortex is, then the notes and skills this task loads. Skills are read from their files on demand. */
-export function systemText(o: { notes: string; skills: SkillInfo[] }): string {
-  const parts = [SYSTEM_TEXT];
+/** The system text: what Cortex is and when the task started, then the notes and skills this task loads. Skills are read from their files on demand. */
+export function systemText(o: { notes: string; skills: SkillInfo[]; started?: string }): string {
+  // The start, not "now": the prefix is frozen, and this stays true however long the task lives.
+  const parts = [o.started ? `${SYSTEM_TEXT}\nThis task started on ${o.started}.` : SYSTEM_TEXT];
   if (o.notes) parts.push(o.notes);
   // A task's folder is projects/<project>/<task>, three levels below the workspace root.
   if (o.skills.length)
@@ -29,6 +31,9 @@ export const messagesTokens = (messages: ChatMessage[], tools: ToolDef[] = []) =
   estimateTokens(messages.map((m) => (m.role === "assistant" && m.toolCalls.length ? m.text + JSON.stringify(m.toolCalls) : m.text)).join("")) +
   messages.reduce((n, m) => n + (m.role === "user" ? (m.images?.length ?? 0) * IMAGE_TOKENS : 0), 0) +
   (tools.length ? estimateTokens(JSON.stringify(tools)) : 0);
+
+// A notice from a wake is labelled "scheduled", so the label is not read as the name of the wake tool.
+const NOTICE_LABEL: Record<string, string> = { wake: "scheduled" };
 
 // The latest context.set gives the system text. One carrying a summary replaces everything before its `keepFrom`.
 // Everything not typed by the user loses invisible characters here, the one place the log becomes model input.
@@ -54,7 +59,7 @@ export function toMessages(events: TaskEvent[]): ChatMessage[] {
     if (e.type === "message.user") {
       const images = (e.data.attachments ?? []).filter(isImageName).map((name) => ({ name, path: name }));
       input({ role: "user", text: e.data.text, ...(images.length ? { images } : {}) });
-    } else if (e.type === "notice") input({ role: "user", text: `[${e.data.source}] ${stripHidden(e.data.text)}` });
+    } else if (e.type === "notice") input({ role: "user", text: `[${NOTICE_LABEL[e.data.source] ?? e.data.source}] ${stripHidden(e.data.text)}` });
     else if (e.type === "message.assistant") {
       out.push(...held);
       held = [];
