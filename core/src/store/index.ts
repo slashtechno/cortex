@@ -42,10 +42,11 @@ export function createStore(path: string, now: () => number = Date.now, o: { ver
     db.run("INSERT OR IGNORE INTO home (id, created_at) VALUES ('home', ?)", [now()]);
     db.run("INSERT OR IGNORE INTO projects (id, home_id, slug, name, is_home, created_at) VALUES ('p_home', 'home', 'home', 'Home', 1, ?)", [now()]);
     // Home's feed is the log of one task that only holds posts.
-    db.run(
-      "INSERT INTO tasks (id, project_id, kind, title, model, created_at, updated_at) SELECT ?, 'p_home', 'updates', 'Updates', '', ?, ? WHERE NOT EXISTS (SELECT 1 FROM tasks WHERE kind = 'updates')",
-      [newId("t"), now(), now()],
-    );
+    db.run("INSERT INTO tasks (id, project_id, kind, title, model, created_at, updated_at) SELECT ?, 'p_home', 'home', 'Home', '', ?, ? WHERE NOT EXISTS (SELECT 1 FROM tasks WHERE kind = 'home')", [
+      newId("t"),
+      now(),
+      now(),
+    ]);
     if (o.version) db.run("UPDATE home SET boot_version = ?", [o.version]);
   })();
 

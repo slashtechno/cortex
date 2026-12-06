@@ -116,7 +116,7 @@ export function createWakes(o: {
     const lines = [due, w.instruction, ...(items ?? []).map((it) => `- ${it.text}`)].filter(Boolean);
     const delivery = deliveryOf(w);
     if (delivery === "task") return tasks.notify(w.targetTaskId!, { source: "wake", ref: w.id, text: lines.join("\n"), requestId, wake: ref }, "wake");
-    const home = store.updatesTask().id;
+    const home = store.homeTask().id;
     store.tx(() => {
       if (!store.claimRequest(home, requestId)) return;
       // No model reads these: the noticing pass's line for each match is the post.

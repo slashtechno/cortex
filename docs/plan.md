@@ -146,7 +146,7 @@ As built (M5):
 - A wake's kind is derived, not stored: a source makes it a watch, a `once` schedule a follow-up, anything else a routine.
 - The tick sets `next_at` before it reads, so a wake that slept through many slots fires once and counts the next run from the late fire. Quiet hours hold every wake, so a held wake fires once when they end.
 - The noticing pass is surface or skip per new item (items past the stored cursor); all skipped means no run. Staging comes from the gate, not the noticing schema.
-- The feed is the log of one task of kind `updates` that only ever holds posts: no input, no run, no compaction. A scheduled run's last reply is its post.
+- The feed is the log of one task of kind `home` that only ever holds posts: no input, no run, no compaction. A scheduled run's last reply is its post.
 - "Needs you" lists every pending ask and staged call, each linked to its task.
 - Reply on a post opens a task seeded with the post as a notice; it waits for the user's first message.
 - The thread snapshot holds the latest 100 items; "Load earlier" fetches pages before the first one held.

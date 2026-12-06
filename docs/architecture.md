@@ -61,7 +61,7 @@ One reducer in `shared/src/view.ts` folds the log into the task view. The server
 
 ## Home and wakes
 
-- Home's feed is the log of one task of kind `updates` that holds only `post` events. It takes no messages and no model runs in it or reads it.
+- Home's feed is the log of one task of kind `home` that holds only `post` events. It takes no messages and no model runs in it or reads it.
 - A wake is a row in `wakes`; watch, follow-up and routine are derived from it (a source makes a watch, a `once` schedule a follow-up). Where its result goes is derived too (`deliveryOf` in `core/src/wakes/index.ts`): a wake with a task sends that task a notice; a watch with no instruction posts its matches to Home with no run; anything else starts a `routine_run` task, whose reply is posted to Home when the run ends.
 - Reply on a post starts a normal task seeded with the post.
 

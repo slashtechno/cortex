@@ -44,7 +44,7 @@ test("posts notify only when asked, a gone subscription is forgotten, and signin
   await a("PUT", "/push", sub(1));
   const b = await signIn(r);
   await b("PUT", "/push", sub(9));
-  const u = r.store.updatesTask().id;
+  const u = r.store.homeTask().id;
   r.store.append(u, "post", { text: "Quiet one", label: "routine", title: "Sweep", notify: false });
   r.store.append(u, "post", { text: "**Your** [invoice](https://x.example) is due.", label: "watch", title: "Inbox", notify: true });
   await flush();
@@ -66,7 +66,7 @@ test("quiet hours hold notifications, then send one summary; clears are never he
   await call("PUT", "/push", sub(1));
   expect((await call("PUT", "/settings/quiet", { quiet: { start: "22:00", end: "07:00" }, timeZone: "UTC" })).status).toBe(200);
   expect((await call("PUT", "/settings/quiet", { quiet: { start: "25:00", end: "07:00" } })).status).toBe(400);
-  const u = r.store.updatesTask().id;
+  const u = r.store.homeTask().id;
   r.store.append(u, "post", { text: "One", label: "watch", title: "Inbox", notify: true });
   r.store.append(u, "post", { text: "Two", label: "watch", title: "Inbox", notify: true });
   await flush();
@@ -138,7 +138,7 @@ test("only https endpoints on a known push service are stored or sent to, throug
   expect((await call("PUT", "/push", sub(1))).status).toBe(200);
   // DNS that later points the push host somewhere private stops the send.
   blocked.add("fcm.googleapis.com");
-  r.store.append(r.store.updatesTask().id, "post", { text: "x", label: "watch", title: "W", notify: true });
+  r.store.append(r.store.homeTask().id, "post", { text: "x", label: "watch", title: "W", notify: true });
   await flush();
   expect(r.notifier.sent).toEqual([]);
   r.close();
@@ -150,7 +150,7 @@ test("only https endpoints on a known push service are stored or sent to, throug
   });
   const c2 = await signIn(r2);
   await c2("PUT", "/push", sub(2));
-  r2.store.append(r2.store.updatesTask().id, "post", { text: "x", label: "watch", title: "W", notify: true });
+  r2.store.append(r2.store.homeTask().id, "post", { text: "x", label: "watch", title: "W", notify: true });
   for (let i = 0; i < 100 && r2.store.pushDevices().length; i++) await Bun.sleep(5);
   expect(seen[0]!.redirect).toBe("manual");
   expect(r2.store.pushDevices()).toEqual([]);
@@ -167,7 +167,7 @@ test("what quiet hours held survives a restart, since only their start is stored
   const call = await signIn(r);
   await call("PUT", "/push", sub(1));
   await call("PUT", "/settings/quiet", { quiet: { start: "22:00", end: "07:00" }, timeZone: "UTC" });
-  const u = r.store.updatesTask().id;
+  const u = r.store.homeTask().id;
   r.store.append(u, "post", { text: "One", label: "watch", title: "Inbox", notify: true });
   r.store.append(u, "post", { text: "Quiet", label: "watch", title: "Inbox", notify: false });
   await flush();
@@ -190,11 +190,11 @@ test("a post seen on one device closes its notification on the others, never wit
   await laptop("PUT", "/push", sub(2));
   const iphone = await signIn(r);
   await iphone("PUT", "/push", sub(3, "https://web.push.apple.com/QGx3"));
-  const u = r.store.updatesTask().id;
+  const u = r.store.homeTask().id;
   const e = r.store.append(u, "post", { text: "Due", label: "watch", title: "Inbox", notify: true });
   await flush();
   expect(notifier.sent).toHaveLength(3);
-  expect((await laptop("POST", "/updates/seen", { seq: e.seq })).status).toBe(204);
+  expect((await laptop("POST", "/home/seen", { seq: e.seq })).status).toBe(204);
   expect(notifier.sent.slice(3)).toEqual([{ endpoint: "https://fcm.googleapis.com/fcm/send/1", message: { kind: "clear", tag: `post:${u}:${e.seq}` } }]);
   r.close();
 });

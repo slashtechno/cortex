@@ -148,9 +148,9 @@ export function wireCore(o: WireOptions) {
     if (typeof found === "string") throw new Error(found);
     const verdict = await check(found.spec.gate(found.args), { tool: s.tool, mode: "strict", attended: false, rules: store.rules(), reviewer: () => null, signal });
     if (verdict.verdict !== "run") throw new Error(`The source would need approval (${verdict.reason}), so it cannot be watched.`);
-    const updates = store.updatesTask();
+    const feed = store.homeTask();
     const project = store.project(w.projectId)!;
-    const r = await found.spec.run(found.args, toolContext({ ...updates, projectId: project.id, projectSlug: project.slug }, `wake:${w.id}`, signal));
+    const r = await found.spec.run(found.args, toolContext({ ...feed, projectId: project.id, projectSlug: project.slug }, `wake:${w.id}`, signal));
     return { ok: r.ok, output: r.output, skipLines: s.tool === "web_fetch" ? 2 : 0 };
   }
 
@@ -166,7 +166,7 @@ export function wireCore(o: WireOptions) {
       return typeof r === "string" ? r : null;
     },
     notice: async (r) => {
-      const { provider, model } = models.forBackground(store.updatesTask());
+      const { provider, model } = models.forBackground(store.homeTask());
       return provider.object({ model, ...r });
     },
     modelFor,

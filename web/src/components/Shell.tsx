@@ -107,20 +107,20 @@ export function BottomBar({ preview = false }: { preview?: boolean }) {
 
 export function Shell() {
   const { taskId = null } = useParams();
-  const home = !!useMatch("/");
-  const updates = useQuery({ queryKey: ["updates"], queryFn: api.updates, staleTime: Infinity });
+  const atHome = !!useMatch("/");
+  const home = useQuery({ queryKey: ["home"], queryFn: api.home, staleTime: Infinity });
   const push = useQuery({ queryKey: ["push"], queryFn: api.push });
   // Schedules and quiet hours need the owner's zone; the server runs in UTC in a container.
   useEffect(() => {
     if (push.data && !push.data.timeZone) void api.setTimeZone(Intl.DateTimeFormat().resolvedOptions().timeZone).catch(() => {});
   }, [push.data]);
   // Home's feed has no task page; its links open Home.
-  const isUpdates = !!taskId && taskId === updates.data?.taskId;
+  const isHome = !!taskId && taskId === home.data?.taskId;
   // A deleted task has no stream; the page says so instead of reconnecting forever.
-  const gone = useTaskGone(isUpdates ? null : taskId);
+  const gone = useTaskGone(isHome ? null : taskId);
   // Home streams its feed; a task page streams its task.
-  const live = useLive(gone || isUpdates ? null : (taskId ?? (home ? (updates.data?.taskId ?? null) : null)));
-  if (isUpdates) return <Navigate to="/" replace />;
+  const live = useLive(gone || isHome ? null : (taskId ?? (atHome ? (home.data?.taskId ?? null) : null)));
+  if (isHome) return <Navigate to="/" replace />;
   return (
     <LiveContext value={live}>
       <div className="flex min-h-dvh">
@@ -147,7 +147,7 @@ export function Shell() {
               <WifiOff size={14} strokeWidth={1.75} aria-hidden /> Reconnecting
             </div>
           )}
-          {home && <UpdateBanner />}
+          {atHome && <UpdateBanner />}
           <Outlet />
         </main>
         {!taskId && <BottomBar />}

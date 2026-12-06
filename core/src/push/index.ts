@@ -119,7 +119,7 @@ export function createPush(o: { store: Store; vault: Vault; notifier: Notifier; 
 
     /** Home's posts up to `seq` were seen on one device: their notifications close on the others. */
     async seen(deviceId: string, seq: number) {
-      const prefix = `post:${store.updatesTask().id}:`;
+      const prefix = `post:${store.homeTask().id}:`;
       const tags = new Set(store.pushDevices().flatMap((d) => d.tags.filter((t) => t.startsWith(prefix) && Number(t.slice(prefix.length)) <= seq)));
       for (const tag of tags) await deliver({ kind: "clear", tag }, { except: deviceId });
     },
