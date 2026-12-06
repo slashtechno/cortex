@@ -8,6 +8,7 @@ import { cn } from "../lib/cn.ts";
 import type { TaskItem, TaskView, ToolItem } from "@cortex/shared";
 import { api } from "../lib/api.ts";
 import { useLiveView } from "../components/Shell.tsx";
+import { newTaskLink } from "../lib/nav.ts";
 import { Composer } from "../components/Composer.tsx";
 import { Entry, Measure } from "../components/Entry.tsx";
 import { Markdown } from "../components/Markdown.tsx";
@@ -220,7 +221,7 @@ export function TaskGone() {
   return (
     <div className="flex h-dvh flex-col items-center justify-center px-6 text-center">
       <p className="text-3 text-ink-2">This task no longer exists.</p>
-      <Link to="/" className="press mt-3 rounded-1 px-3 py-1.5 text-3 text-ink">
+      <Link {...newTaskLink()} className="press mt-3 rounded-1 px-3 py-1.5 text-3 text-ink">
         New task
       </Link>
     </div>

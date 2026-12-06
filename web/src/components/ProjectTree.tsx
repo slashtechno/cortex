@@ -1,14 +1,15 @@
 // Projects with their tasks beneath, child tasks indented under their parent; create and rename in place, delete with a confirmation.
 import { useState } from "react";
-import { NavLink } from "react-router";
+import { Link, NavLink } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { cn } from "../lib/cn.ts";
-import { Check, Cpu, Pencil, Plus, Trash2 } from "lucide-react";
+import { Check, Cpu, FolderPlus, Pencil, Plus, Trash2 } from "lucide-react";
+import { newTaskLink } from "../lib/nav.ts";
 import { ProjectModel } from "./ProjectModel.tsx";
 import type { Mode } from "@cortex/shared";
 import type { ProjectSummary, TaskSummary } from "@cortex/shared";
 import { api } from "../lib/api.ts";
-import { ownershipPath, useProjects, useTasks } from "../lib/ownership.ts";
+import { ownershipPath, useProjects, useTasks, projectLabel } from "../lib/ownership.ts";
 import { StatusGlyph, stateOf } from "./Status.tsx";
 import { InlineName } from "./InlineName.tsx";
 import { useToast } from "./Toaster.tsx";
@@ -54,8 +55,11 @@ export function ProjectSection({ project: p, tasks, projects }: { project: Proje
         />
       ) : (
         <div className="group flex h-8 items-center gap-1 pr-1 pl-3">
-          <h2 className="min-w-0 flex-1 truncate font-mono text-1 text-ink-3">{p.isHome ? "home" : p.name}</h2>
-          <MenuButton label={`${p.isHome ? "Home" : p.name} menu`} size="sm">
+          <h2 className="min-w-0 flex-1 truncate font-mono text-1 text-ink-3">{projectLabel(p)}</h2>
+          <Link {...newTaskLink(p.id)} aria-label={`New task in ${projectLabel(p)}`} title="New task" className="press inline-flex size-7 shrink-0 items-center justify-center rounded-1 text-ink-2">
+            <Plus size={16} strokeWidth={1.75} aria-hidden />
+          </Link>
+          <MenuButton label={`${projectLabel(p)} menu`} size="sm">
             <MenuGroupLabel>new tasks start in</MenuGroupLabel>
             {(["strict", "auto"] as Mode[]).map((m) => (
               <MenuItem
@@ -134,7 +138,7 @@ export function ProjectTree({ className }: { className?: string }) {
       <div className="flex h-8 items-center pr-1 pl-3">
         <span className="flex-1 font-mono text-1 text-ink-3">projects</span>
         <button type="button" aria-label="New project" onClick={() => setCreating(true)} className="press inline-flex size-7 items-center justify-center rounded-1 text-ink-2">
-          <Plus size={16} strokeWidth={1.75} aria-hidden />
+          <FolderPlus size={16} strokeWidth={1.75} aria-hidden />
         </button>
       </div>
       {creating && (

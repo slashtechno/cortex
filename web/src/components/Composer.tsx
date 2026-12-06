@@ -1,13 +1,17 @@
 // The message box. Input is kept until the server accepts it, and every failure is shown beside it.
-import { useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { ArrowUp, Square } from "lucide-react";
 import { cn } from "../lib/cn.ts";
 
-export function Composer(o: { placeholder: string; running?: boolean; onSend: (text: string) => Promise<void>; onStop?: () => void; autoFocus?: boolean }) {
+/** `focusKey`: focuses the box each time it changes. */
+export function Composer(o: { placeholder: string; running?: boolean; onSend: (text: string) => Promise<void>; onStop?: () => void; autoFocus?: boolean; focusKey?: string }) {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const ref = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    if (o.focusKey) ref.current?.focus();
+  }, [o.focusKey]);
 
   async function submit(e?: FormEvent) {
     e?.preventDefault();

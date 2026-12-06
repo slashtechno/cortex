@@ -88,7 +88,7 @@ function WakeRow({ w, onEdit }: { w: WakeSummary; onEdit: () => void }) {
         )}
         <dt className="text-ink-3">To</dt>
         <dd className="flex items-center gap-1.5 text-ink-2">
-          {w.target === "updates" ? "Updates" : w.target === "new_task" ? "A new task each time" : (w.targetTaskTitle ?? "A task")}
+          {w.target === "updates" ? "Home" : w.target === "new_task" ? "A new task each time" : (w.targetTaskTitle ?? "A task")}
           {w.notify ? <Bell size={12} strokeWidth={1.75} aria-label="Notifies" /> : <BellOff size={12} strokeWidth={1.75} aria-label="No notifications" />}
         </dd>
       </dl>
@@ -97,7 +97,7 @@ function WakeRow({ w, onEdit }: { w: WakeSummary; onEdit: () => void }) {
         onOpenChange={setConfirm}
         title={`Delete ${w.kind}`}
         path={w.title}
-        detail={w.target === "new_task" ? "Stops it for good. Tasks it already started stay." : "Stops it for good. Its posts stay in Updates."}
+        detail={w.target === "new_task" ? "Stops it for good. Tasks it already started stay." : "Stops it for good. Its posts stay on Home."}
         action="Delete"
         onConfirm={async () => {
           await api.deleteWake(w.id);

@@ -16,7 +16,7 @@ const TITLE: Record<string, string> = {
   wake: "Staged schedule",
 };
 
-/** `compact`: one line with the buttons beside it, for a card under a post in Updates. */
+/** `compact`: one line with the buttons beside it, for a card under a post on Home. */
 export function StagedItem({ item, onDecide = api.decideStaged, compact = false }: { item: ToolItem; onDecide?: typeof api.decideStaged; compact?: boolean }) {
   const [busy, setBusy] = useState<"apply" | "discard" | null>(null);
   const [error, setError] = useState<string | null>(null);

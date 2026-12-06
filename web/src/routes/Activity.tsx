@@ -15,6 +15,7 @@ import { AppRow } from "../components/AppRow.tsx";
 import { OpenAsApp } from "../components/OpenAsApp.tsx";
 import { useToast } from "../components/Toaster.tsx";
 import { Empty, PageBody, PageHeader, SectionTitle } from "../components/Page.tsx";
+import { TasksTabs } from "./Tasks.tsx";
 
 /** The current time, every second while something on screen is running. */
 function useNow(active: boolean) {
@@ -156,7 +157,9 @@ export function Activity() {
 
   return (
     <div className="flex h-dvh flex-col max-md:h-[calc(100dvh-3.5rem-env(safe-area-inset-bottom))]">
-      <PageHeader title="Activity" />
+      <PageHeader title="Activity">
+        <TasksTabs value="activity" />
+      </PageHeader>
       <PageBody>
         {activity.error && (
           <p role="alert" className="mb-4 text-2 text-fail">

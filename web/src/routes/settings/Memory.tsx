@@ -6,7 +6,7 @@ import { Archive, ArchiveRestore, Trash2 } from "lucide-react";
 import type { MemoryState, NoteKind, NoteSummary } from "@cortex/shared";
 import { api } from "../../lib/api.ts";
 import { ago } from "../../lib/format.ts";
-import { useProjects } from "../../lib/ownership.ts";
+import { useProjects, projectLabel } from "../../lib/ownership.ts";
 import { Button, Field, Row, Select, TextInput, errorText } from "../../components/Form.tsx";
 import { Empty, SectionTitle } from "../../components/Page.tsx";
 import { useToast } from "../../components/Toaster.tsx";
@@ -107,7 +107,7 @@ export function Memory() {
             label="Scope"
             value={projectId}
             onChange={setProjectId}
-            groups={[{ label: "", options: projects.data!.map((p) => ({ value: p.id, label: p.isHome ? "Home (every task)" : p.name })) }]}
+            groups={[{ label: "", options: projects.data!.map((p) => ({ value: p.id, label: p.isHome ? `${projectLabel(p)} (every task)` : p.name })) }]}
           />
         </div>
       )}
@@ -117,7 +117,7 @@ export function Memory() {
         </p>
       )}
       {memory.data && <Meter loaded={memory.data.loaded} />}
-      {project && !project.isHome && <p className="mt-2 text-2 text-ink-3">Tasks in {project.name} load these and Home&apos;s notes.</p>}
+      {project && !project.isHome && <p className="mt-2 text-2 text-ink-3">Tasks in {project.name} load these and General&apos;s notes.</p>}
 
       <SectionTitle>add a note</SectionTitle>
       <form onSubmit={add} className="grid gap-3 sm:grid-cols-[10rem_minmax(0,1fr)_auto] sm:items-start">

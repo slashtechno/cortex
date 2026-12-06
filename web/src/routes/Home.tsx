@@ -1,4 +1,4 @@
-// Home: start a task, what needs a decision, and the thread of posts from watches and routines, newest first. Watching sits beside it, or in a sheet.
+// Home: start a task, what needs a decision, and the updates that scheduled runs post, newest first. Watching sits beside it, or in a sheet.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Eye, Moon } from "lucide-react";
@@ -6,7 +6,7 @@ import type { TaskView } from "@cortex/shared";
 import { api } from "../lib/api.ts";
 import { closeStale } from "../lib/push.ts";
 import { useLiveView } from "../components/Shell.tsx";
-import { PageHeader, Empty } from "../components/Page.tsx";
+import { PageHeader, Empty, SectionTitle } from "../components/Page.tsx";
 import { StartTask } from "../components/StartTask.tsx";
 import { NeedsYou } from "../components/NeedsYou.tsx";
 import { PostEntry } from "../components/Post.tsx";
@@ -47,7 +47,7 @@ export function Thread({ view, onLoadEarlier }: { view: TaskView; onLoadEarlier?
           </p>
         </Entry>
       )}
-      {out.length ? out : !running && !view.earlier && <Empty title="No posts yet" detail="Watches and routines post here. Add one under Watching." />}
+      {out.length ? out : !running && !view.earlier && <Empty title="No updates yet" detail="Scheduled runs post here." />}
       {view.earlier > 0 && onLoadEarlier && (
         <div className="flex flex-col items-center gap-1 py-4">
           <Button
@@ -97,14 +97,14 @@ function useSeen(view: TaskView | null, taskId: string | undefined) {
   }, [taskId, !!view, newest, pendingKey]);
 }
 
-export function Updates() {
+export function Home() {
   const { view, loadEarlier } = useLiveView();
   const updates = useQuery({ queryKey: ["updates"], queryFn: api.updates });
   useSeen(view, updates.data?.taskId);
   const [sheet, setSheet] = useState(false);
   return (
     <div className="flex min-h-dvh flex-col">
-      <PageHeader title="Updates">
+      <PageHeader title="Home">
         {updates.data?.quiet && (
           <span className="inline-flex items-center gap-1.5 font-mono text-1 text-ink-3" title="Quiet hours hold posts and notifications">
             <Moon size={14} strokeWidth={1.75} aria-hidden /> quiet hours
@@ -122,6 +122,7 @@ export function Updates() {
             </div>
             <div className="mt-8">
               <NeedsYou />
+              <SectionTitle>updates</SectionTitle>
               {view ? <Thread view={view} onLoadEarlier={loadEarlier} /> : <p className="py-10 text-center text-2 text-ink-3">Loading</p>}
             </div>
           </div>

@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import type { WakeInput, WakeKind, WakeSchedule, WakeSummary, WakeTarget } from "@cortex/shared";
 import { api } from "../lib/api.ts";
 import { clock } from "../lib/time.ts";
-import { useProjects } from "../lib/ownership.ts";
+import { useProjects, projectLabel } from "../lib/ownership.ts";
 import { Button, Field, Select, Switch, TextInput, errorText } from "./Form.tsx";
 
 const area = "min-h-20 w-full min-w-0 rounded-1 border border-rule-strong bg-raised px-2.5 py-2 text-3 text-ink outline-none placeholder:text-ink-3 focus:border-ink";
@@ -123,7 +123,7 @@ export function WakeForm({ kind, wake, onDone, taskId }: { kind: WakeKind; wake?
     }
   }
 
-  const projectOptions = [{ label: "", options: (projects.data ?? []).map((p) => ({ value: p.id, label: p.isHome ? "Home" : p.name })) }];
+  const projectOptions = [{ label: "", options: (projects.data ?? []).map((p) => ({ value: p.id, label: projectLabel(p) })) }];
   return (
     <form onSubmit={submit} className="grid gap-4">
       <Field label="Title">
@@ -171,7 +171,7 @@ export function WakeForm({ kind, wake, onDone, taskId }: { kind: WakeKind; wake?
           </Field>
         </>
       )}
-      <Field label={kind === "watch" ? "Then do" : "What to do"} hint={kind === "watch" ? "Optional. Empty: matches are posted to Updates." : undefined}>
+      <Field label={kind === "watch" ? "Then do" : "What to do"} hint={kind === "watch" ? "Optional. Empty: matches are posted to Home." : undefined}>
         {(id, d) => (
           <textarea
             id={id}
@@ -231,7 +231,7 @@ export function WakeForm({ kind, wake, onDone, taskId }: { kind: WakeKind; wake?
               groups={[
                 {
                   label: "",
-                  options: [{ value: "updates", label: "Updates" }, ...(kind === "routine" ? [{ value: "new_task", label: "A new task each time" }] : [{ value: "task", label: "A task" }])],
+                  options: [{ value: "updates", label: "Home" }, ...(kind === "routine" ? [{ value: "new_task", label: "A new task each time" }] : [{ value: "task", label: "A task" }])],
                 },
               ]}
             />

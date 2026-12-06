@@ -1,9 +1,10 @@
 // The frame: on wide screens a side rail with the destinations and projects; on narrow ones a bottom bar, hidden inside a task.
 import { createContext, useContext, useEffect, useState } from "react";
-import { Link, Navigate, NavLink, Outlet, useMatch, useParams } from "react-router";
+import { Link, Navigate, NavLink, Outlet, useLocation, useMatch, useParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Activity, Folder, Inbox, ListTodo, LogOut, Settings, WifiOff, type LucideIcon } from "lucide-react";
+import { Activity, Folder, House, ListTodo, LogOut, Settings, SquarePen, WifiOff, type LucideIcon } from "lucide-react";
 import { cn } from "../lib/cn.ts";
+import { newTaskLink } from "../lib/nav.ts";
 import { api } from "../lib/api.ts";
 import { useLive } from "../lib/hooks.ts";
 import type { StreamState } from "../lib/stream.ts";
@@ -41,30 +42,63 @@ export function SignOut({ className }: { className?: string }) {
   );
 }
 
-const DESTINATIONS: { to: string; label: string; icon: LucideIcon; narrowOnly?: boolean }[] = [
-  { to: "/", label: "Updates", icon: Inbox },
-  { to: "/tasks", label: "Tasks", icon: ListTodo, narrowOnly: true },
-  { to: "/files", label: "Files", icon: Folder },
-  { to: "/activity", label: "Activity", icon: Activity },
-  { to: "/settings", label: "Settings", icon: Settings },
+/** `rail` and `bar` say where a destination shows; `also` lists paths that light it up in the bar. */
+type Destination = { to: string; label: string; icon: LucideIcon; rail?: boolean; bar?: boolean; also?: string[] };
+const DESTINATIONS: Destination[] = [
+  { to: "/", label: "Home", icon: House, rail: true, bar: true },
+  { to: "/tasks", label: "Tasks", icon: ListTodo, bar: true, also: ["/activity"] },
+  { to: "/files", label: "Files", icon: Folder, rail: true, bar: true },
+  { to: "/activity", label: "Activity", icon: Activity, rail: true },
+  { to: "/settings", label: "Settings", icon: Settings, rail: true, bar: true },
 ];
 
-function RailLink({ to, label, icon: Icon }: Omit<(typeof DESTINATIONS)[number], "narrowOnly">) {
+/** How many things wait for a decision, beside Home. */
+function Waiting() {
+  const needs = useQuery({ queryKey: ["needs"], queryFn: api.needs });
+  const n = needs.data?.actions.length ?? 0;
+  if (!n) return null;
+  return (
+    <span role="status" aria-label={`${n} waiting for you`} className="rounded-1 bg-signal-wash px-1.5 font-mono text-1 text-signal-ink tabular-nums">
+      {n}
+    </span>
+  );
+}
+
+function RailLink({ to, label, icon: Icon }: Destination) {
   return (
     <NavLink to={to} end={to === "/"} className={({ isActive }) => cn("press flex h-[var(--row)] items-center gap-2 rounded-1 px-3 text-3", isActive ? "bg-ink-wash text-ink" : "text-ink-2")}>
-      <Icon size={16} strokeWidth={1.75} aria-hidden /> {label}
+      <Icon size={16} strokeWidth={1.75} aria-hidden /> <span className="flex-1">{label}</span>
+      {to === "/" && <Waiting />}
     </NavLink>
   );
 }
 
-/** Five destinations at the bottom of a narrow screen, above the home indicator. */
+/** The destinations at the bottom of a narrow screen, above the home indicator. */
 export function BottomBar({ preview = false }: { preview?: boolean }) {
+  const { pathname } = useLocation();
+  const shown = DESTINATIONS.filter((d) => d.bar);
   return (
-    <nav aria-label="Main" className={cn("inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-rule bg-paper-sunk pb-[env(safe-area-inset-bottom)]", preview ? "absolute" : "fixed md:hidden")}>
-      {DESTINATIONS.map(({ to, label, icon: Icon }) => (
-        <NavLink key={to} to={to} end={to === "/"} className={({ isActive }) => cn("press flex h-14 flex-col items-center justify-center gap-0.5 text-1", isActive ? "text-ink" : "text-ink-3")}>
+    <nav
+      aria-label="Main"
+      style={{ gridTemplateColumns: `repeat(${shown.length}, minmax(0, 1fr))` }}
+      className={cn("inset-x-0 bottom-0 z-30 grid border-t border-rule bg-paper-sunk pb-[env(safe-area-inset-bottom)]", preview ? "absolute" : "fixed md:hidden")}
+    >
+      {shown.map(({ to, label, icon: Icon, also }) => (
+        <NavLink
+          key={to}
+          to={to}
+          end={to === "/"}
+          className={({ isActive }) =>
+            cn("press relative flex h-14 flex-col items-center justify-center gap-0.5 text-1", isActive || also?.some((p) => pathname.startsWith(p)) ? "text-ink" : "text-ink-3")
+          }
+        >
           <Icon size={20} strokeWidth={1.75} aria-hidden />
           {label}
+          {to === "/" && (
+            <span className="absolute top-1.5 left-1/2 ml-2">
+              <Waiting />
+            </span>
+          )}
         </NavLink>
       ))}
     </nav>
@@ -98,7 +132,10 @@ export function Shell() {
             </Link>
           </div>
           <div className="px-2">
-            {DESTINATIONS.filter((d) => !d.narrowOnly).map(({ narrowOnly: _, ...d }) => (
+            <Link {...newTaskLink()} className="press mb-2 flex h-[var(--row)] items-center gap-2 rounded-1 border border-rule-strong bg-raised px-3 text-3 text-ink">
+              <SquarePen size={16} strokeWidth={1.75} aria-hidden /> New task
+            </Link>
+            {DESTINATIONS.filter((d) => d.rail).map((d) => (
               <RailLink key={d.to} {...d} />
             ))}
           </div>

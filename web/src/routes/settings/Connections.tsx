@@ -6,7 +6,7 @@ import { Plug, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { cn } from "../../lib/cn.ts";
 import type { ConnectionAuth, ConnectionSummary, ConnectionToolSummary, RuleVerdict } from "@cortex/shared";
 import { api } from "../../lib/api.ts";
-import { useProjects } from "../../lib/ownership.ts";
+import { useProjects, projectLabel } from "../../lib/ownership.ts";
 import { Button, Dialog, Field, Row, Select, Switch, TextInput, errorText } from "../../components/Form.tsx";
 import { Empty, SectionTitle } from "../../components/Page.tsx";
 import { Confirm } from "../../components/Confirm.tsx";
@@ -241,11 +241,11 @@ function ConnectionCard({ c }: { c: ConnectionSummary }) {
                 // biome-ignore lint/a11y/noLabelWithoutControl: Switch renders its control inside the label
                 <label key={p.id} className="flex items-center gap-2 text-2 text-ink-2">
                   <Switch
-                    label={`Offer ${c.name} in ${p.isHome ? "Home" : p.name}`}
+                    label={`Offer ${c.name} in ${projectLabel(p)}`}
                     checked={c.projectIds.includes(p.id)}
                     onChange={(on) => run("projects", async () => put(await api.setConnectionProjects(c.id, on ? [...c.projectIds, p.id] : c.projectIds.filter((x) => x !== p.id))))}
                   />
-                  {p.isHome ? "Home" : p.name}
+                  {projectLabel(p)}
                 </label>
               ))}
             </div>

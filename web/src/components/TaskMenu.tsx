@@ -5,6 +5,7 @@ import type { Impact, ProjectSummary } from "@cortex/shared";
 import { DeleteConfirm } from "./DeleteConfirm.tsx";
 import { useToast } from "./Toaster.tsx";
 import { MenuButton, MenuItem, MenuSeparator, SubMenu, menuDanger, menuItem } from "./Menu.tsx";
+import { projectLabel } from "../lib/ownership.ts";
 
 export function TaskMenu(o: {
   taskId: string;
@@ -50,9 +51,9 @@ export function TaskMenu(o: {
                 key={p.id}
                 className={menuItem}
                 disabled={p.id === o.move!.current}
-                onClick={() => void o.move!.onMove(p.id).then(() => toast.add({ title: `Moved to ${p.isHome ? "Home" : p.name}` }), failed("Move failed"))}
+                onClick={() => void o.move!.onMove(p.id).then(() => toast.add({ title: `Moved to ${projectLabel(p)}` }), failed("Move failed"))}
               >
-                <span className="flex-1 truncate">{p.isHome ? "Home" : p.name}</span>
+                <span className="flex-1 truncate">{projectLabel(p)}</span>
                 {p.id === o.move!.current && <Check size={16} strokeWidth={1.75} aria-hidden />}
               </MenuItem>
             ))}

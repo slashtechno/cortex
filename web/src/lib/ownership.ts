@@ -1,7 +1,13 @@
-// The ownership path, home / project / task / job, shown in mono wherever something owned is named or deleted.
+// The ownership path, cortex / project / task / job, shown in mono wherever something owned is named or deleted.
 import { useQuery } from "@tanstack/react-query";
 import type { ProjectSummary, TaskSummary } from "@cortex/shared";
 import { api } from "./api.ts";
+
+/** A project's shown name; the default project is General whatever its row says. */
+export const projectLabel = (p: Pick<ProjectSummary, "isHome" | "name">) => (p.isHome ? "General" : p.name);
+
+/** Where every ownership path starts. */
+export const ROOT = "cortex";
 
 export type Owner = { projectId?: string | null; taskId?: string | null; jobId?: string | null; file?: string };
 
@@ -9,8 +15,8 @@ export function ownershipPath(projects: ProjectSummary[], tasks: TaskSummary[], 
   const task = o.taskId ? tasks.find((t) => t.id === o.taskId) : undefined;
   const project = projects.find((p) => p.id === (o.projectId ?? task?.projectId));
   const parent = task?.parentId ? tasks.find((t) => t.id === task.parentId) : undefined;
-  const parts = ["home"];
-  if (project && !project.isHome) parts.push(project.name);
+  const parts = [ROOT];
+  if (project) parts.push(projectLabel(project));
   if (parent) parts.push(parent.title || "Untitled");
   if (o.taskId) parts.push(task ? task.title || "Untitled" : o.taskId);
   if (o.jobId) parts.push(o.jobId);

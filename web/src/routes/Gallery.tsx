@@ -269,7 +269,7 @@ function Ownership() {
         <DeleteConfirm
           kind="project"
           id="p_g"
-          path="home / Research"
+          path="cortex / Research"
           open={deleting}
           onOpenChange={setDeleting}
           impact={{ tasks: 4, jobs: 2, runningJobs: 1, files: 37, bytes: 12_400_000 }}
@@ -285,7 +285,7 @@ function Ownership() {
             <AppRow
               key={state}
               now={now}
-              path={`home / Build the landing page / j_app${i}`}
+              path={`cortex / Build the landing page / j_app${i}`}
               app={{
                 id: `j_app${i}`,
                 name: ["notes", "dash", "api", "old-demo"][i]!,
@@ -307,34 +307,34 @@ function Ownership() {
       </Section>
       <Section title="activity rows">
         <ul>
-          <JobRow job={JOB({})} now={now} limits={LIMITS} path="home / Build the landing page / j_4k2m9x1a" />
+          <JobRow job={JOB({})} now={now} limits={LIMITS} path="cortex / Build the landing page / j_4k2m9x1a" />
           <JobRow
             job={JOB({ id: "j_long", command: "python train.py --epochs 400", startedAt: now - 47 * 60_000, logBytes: 61_000_000 })}
             now={now}
             limits={LIMITS}
-            path="home / Research / Train a model / j_long"
+            path="cortex / Research / Train a model / j_long"
           />
           <JobRow
             job={JOB({ id: "j_done", command: "sleep 20; echo done", state: "done", exitCode: 0, startedAt: now - 30_000, finishedAt: now - 10_000 })}
             now={now}
             limits={LIMITS}
-            path="home / Build the landing page / j_done"
+            path="cortex / Build the landing page / j_done"
           />
           <JobRow
             job={JOB({ id: "j_fail", command: "make release", state: "failed", exitCode: 2, startedAt: now - 300_000, finishedAt: now - 120_000 })}
             now={now}
             limits={LIMITS}
-            path="home / Build the landing page / j_fail"
+            path="cortex / Build the landing page / j_fail"
           />
           <JobRow
             job={JOB({ id: "j_lost", command: "node server.js", state: "lost", exitCode: null, startedAt: now - 900_000, finishedAt: now - 600_000 })}
             now={now}
             limits={LIMITS}
-            path="home / Build the landing page / j_lost"
+            path="cortex / Build the landing page / j_lost"
           />
         </ul>
         <ul className="mt-4">
-          <PortRow l={{ port: 5173, address: "0.0.0.0", pid: 41, taskId: "t_1", jobId: "j_4k2m9x1a" }} jobs={[JOB({})]} path="home / Build the landing page / j_4k2m9x1a" />
+          <PortRow l={{ port: 5173, address: "0.0.0.0", pid: 41, taskId: "t_1", jobId: "j_4k2m9x1a" }} jobs={[JOB({})]} path="cortex / Build the landing page / j_4k2m9x1a" />
           <PortRow l={{ port: 8000, address: "127.0.0.1", pid: 52, taskId: null, jobId: null }} jobs={[]} path="" />
         </ul>
         <ul className="mt-4">
@@ -352,7 +352,7 @@ function Ownership() {
               tokensOut: 80,
             }}
             now={now}
-            path="home / Build the landing page"
+            path="cortex / Build the landing page"
           />
           <RunRow
             run={{
@@ -368,7 +368,7 @@ function Ownership() {
               tokensOut: 610,
             }}
             now={now}
-            path="home / Summarize the newest emails"
+            path="cortex / Summarize the newest emails"
           />
           <RunRow
             run={{
@@ -384,7 +384,7 @@ function Ownership() {
               tokensOut: 0,
             }}
             now={now}
-            path="home / Research / Research laptops / Compare three laptops"
+            path="cortex / Research / Research laptops / Compare three laptops"
           />
         </ul>
         <Empty className="py-6" title="Nothing is running" detail="Runs and background jobs show here while they work." />
@@ -399,8 +399,8 @@ function Ownership() {
           ]}
         />
         <ul className="mt-3">
-          <TrashRow e={{ id: "x1", path: "projects/research", name: "research", type: "dir", size: 12_400_000, trashedAt: now - 7_200_000 }} path="home / Research" />
-          <TrashRow e={{ id: "x2", path: "projects/home/shared/notes.md", name: "notes.md", type: "file", size: 2_310, trashedAt: now - 86_400_000 * 3 }} path="home / shared/notes.md" />
+          <TrashRow e={{ id: "x1", path: "projects/research", name: "research", type: "dir", size: 12_400_000, trashedAt: now - 7_200_000 }} path="cortex / Research" />
+          <TrashRow e={{ id: "x2", path: "projects/home/shared/notes.md", name: "notes.md", type: "file", size: 2_310, trashedAt: now - 86_400_000 * 3 }} path="cortex / shared/notes.md" />
         </ul>
         <Empty className="py-6" title="Trash is empty" detail="Deleted files, tasks and projects land here." />
       </Section>
@@ -545,7 +545,7 @@ export function Gallery() {
         <h1 className="text-5 font-semibold">Gallery</h1>
         <TaskMenu
           taskId="gallery"
-          path="home / Research / Gallery"
+          path="cortex / Research / Gallery"
           live
           impact={{ tasks: 2, jobs: 3, runningJobs: 1, files: 14, bytes: 482_113 }}
           move={{

@@ -2,7 +2,7 @@
 import type { ReactNode } from "react";
 import type { MemoryState, NeedsYou, TaskView } from "@cortex/shared";
 import { NeedsYouList } from "../components/NeedsYou.tsx";
-import { Thread } from "./Updates.tsx";
+import { Thread } from "./Home.tsx";
 import { InspectorBody } from "../components/Inspector.tsx";
 import { Meter } from "./settings/Memory.tsx";
 import { LocalSwitch } from "./settings/Connections.tsx";

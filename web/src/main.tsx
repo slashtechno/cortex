@@ -4,7 +4,7 @@ import { createBrowserRouter, Navigate, RouterProvider } from "react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import "./styles.css";
 import { Shell } from "./components/Shell.tsx";
-import { Updates } from "./routes/Updates.tsx";
+import { Home } from "./routes/Home.tsx";
 import { Tasks } from "./routes/Tasks.tsx";
 import { Memory } from "./routes/settings/Memory.tsx";
 import { Notifications } from "./routes/settings/Notifications.tsx";
@@ -45,7 +45,7 @@ const router = createBrowserRouter([
       {
         element: <Shell />,
         children: [
-          { path: "/", element: <Updates /> },
+          { path: "/", element: <Home /> },
           { path: "/tasks", element: <Tasks /> },
           { path: "/t/:taskId", element: <Task /> },
           { path: "/files", element: <Files /> },

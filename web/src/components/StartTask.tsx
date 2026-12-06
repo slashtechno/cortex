@@ -1,12 +1,12 @@
-// The composer that starts a task, with its model and project; Updates and the Tasks page both use it.
-import { useNavigate } from "react-router";
+// The composer that starts a task, with its model and project; a project in the address preselects it.
+import { useLocation, useNavigate, useSearchParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { ModelRef } from "@cortex/shared";
 import { api } from "../lib/api.ts";
 import { Composer } from "./Composer.tsx";
 import { ModelListNotes, ModelPicker, useModelLists } from "./ModelPicker.tsx";
-import { useProjects } from "../lib/ownership.ts";
+import { useProjects, projectLabel } from "../lib/ownership.ts";
 import { Select } from "./Form.tsx";
 
 export function StartTask({ autoFocus }: { autoFocus?: boolean }) {
@@ -15,7 +15,15 @@ export function StartTask({ autoFocus }: { autoFocus?: boolean }) {
   const lists = useModelLists();
   const choices = useQuery({ queryKey: ["choices"], queryFn: api.choices });
   const projects = useProjects();
-  const [projectId, setProjectId] = useState<string | null>(null);
+  const [params] = useSearchParams();
+  const location = useLocation();
+  const asked = params.get("project");
+  const [picked, setPicked] = useState<string | null>(null);
+  // A project named in the address is the choice until another is picked here.
+  const wanted = picked ?? asked;
+  const projectId = wanted && wanted !== "home" && projects.data?.some((p) => p.id === wanted && !p.isHome) ? wanted : null;
+  const setProjectId = (id: string | null) => setPicked(id ?? "home");
+  useEffect(() => setPicked(null), [location.key]);
   const [chosen, setChosen] = useState<ModelRef | null>(null);
   const project = projects.data?.find((p) => (projectId ? p.id === projectId : p.isHome));
   // A project's default model, else the default model, until one is chosen here.
@@ -31,7 +39,12 @@ export function StartTask({ autoFocus }: { autoFocus?: boolean }) {
 
   return (
     <div>
-      <Composer placeholder="Start a task: research, write, or work through something" onSend={start} autoFocus={autoFocus} />
+      <Composer
+        placeholder="Start a task: research, write, or work through something"
+        onSend={start}
+        autoFocus={autoFocus}
+        {...((location.state as { compose?: boolean } | null)?.compose ? { focusKey: location.key } : {})}
+      />
       <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-2 text-ink-2">
         <span className="flex min-w-0 items-center gap-2">
           <label htmlFor="model" className="font-mono text-1 text-ink-3">
@@ -55,7 +68,7 @@ export function StartTask({ autoFocus }: { autoFocus?: boolean }) {
                 id="project"
                 value={projectId ?? "home"}
                 onChange={(v) => setProjectId(v === "home" ? null : v)}
-                groups={[{ label: "", options: projects.data!.map((p) => ({ value: p.isHome ? "home" : p.id, label: p.isHome ? "Home" : p.name, detail: p.mode === "auto" ? "Auto" : "Strict" })) }]}
+                groups={[{ label: "", options: projects.data!.map((p) => ({ value: p.isHome ? "home" : p.id, label: projectLabel(p), detail: p.mode === "auto" ? "Auto" : "Strict" })) }]}
               />
             </span>
           </span>

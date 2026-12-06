@@ -57,7 +57,7 @@ function Row({ a, leaving }: { a: PendingSummary; leaving: boolean }) {
     <div className={cn("grid transition-[grid-template-rows,opacity] duration-[var(--dur-base)] ease-[var(--ease-out)]", collapse ? "grid-rows-[0fr] opacity-0" : "grid-rows-[1fr]")}>
       <div className="min-h-0 overflow-hidden">
         <Link to={`/t/${a.taskId}`} className="-mt-1 mb-1 block truncate pl-[calc(var(--margin)+1rem)] font-mono text-1 text-ink-3 hover:text-ink-2 max-md:pl-4">
-          {a.taskKind === "updates" ? "Updates" : a.taskTitle || "Untitled"} · {ago(a.createdAt)}
+          {a.taskKind === "updates" ? "Scheduled run" : a.taskTitle || "Untitled"} · {ago(a.createdAt)}
         </Link>
         {a.waits === "ask" ? <ApprovalItem item={item} /> : <StagedItem item={item} />}
       </div>

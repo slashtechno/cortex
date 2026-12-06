@@ -1,4 +1,4 @@
-// A post in Updates: a mono header (kind · title · time), the text with in-app links, and Reply.
+// A post on Home: a mono header (kind · title · time), the text with in-app links, and Reply.
 import { useState, type MouseEvent } from "react";
 import { useNavigate } from "react-router";
 import { ArrowUpRight, CornerDownRight } from "lucide-react";

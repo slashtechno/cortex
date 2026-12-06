@@ -105,7 +105,7 @@ export function Trash() {
         open={emptying}
         onOpenChange={setEmptying}
         title="Empty Trash"
-        path="home / .trash"
+        path="cortex / .trash"
         detail={`Removes ${entries.length} ${entries.length === 1 ? "item" : "items"} (${bytes(trash.data?.bytes ?? 0)}) for good.`}
         action="Empty Trash"
         onConfirm={async () => {
