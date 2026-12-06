@@ -3,12 +3,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { openStream, type StreamState } from "./stream.ts";
 import { api } from "./api.ts";
+import { useTasks } from "./ownership.ts";
 
 /** Which queries a changed row touches. Activity shows runs, jobs and ports, so it follows tasks and jobs. */
-const TOUCHES: Record<string, string[]> = {
-  task: ["tasks", "activity"],
+export const TOUCHES: Record<string, string[]> = {
+  // "Needs you" names each task and lists failed runs, so a rename, a delete or a run's end changes it.
+  task: ["tasks", "activity", "needs"],
   job: ["activity", "apps"],
-  project: ["projects", "tasks", "files"],
+  project: ["projects", "tasks", "files", "needs"],
   file: ["files", "trash", "preview"],
   staged: ["staged"],
   provider: ["providers", "models", "choices", "setup"],
@@ -34,16 +36,19 @@ function invalidate(qc: QueryClient, resource: string) {
   }
 }
 
+const IDLE: StreamState = { view: null, connected: false };
+
 /** The open task's live view; list queries are invalidated by the same connection. */
 export function useLive(taskId: string | null): StreamState & { loadEarlier: () => Promise<void> } {
   const qc = useQueryClient();
-  const [state, setState] = useState<StreamState>({ view: null, connected: false });
+  const [held, setHeld] = useState<{ taskId: string | null; state: StreamState }>({ taskId, state: IDLE });
+  // The first render after a navigation still holds the last task's view; it is never shown under another task.
+  const state = held.taskId === taskId ? held.state : IDLE;
   const stream = useRef<ReturnType<typeof openStream> | null>(null);
   useEffect(() => {
-    setState({ view: null, connected: false });
     const s = openStream({
       taskId,
-      onView: setState,
+      onView: (next) => setHeld({ taskId, state: next }),
       onChanged: (resource) => invalidate(qc, resource),
       onDrop: () =>
         void api.auth().then(
@@ -56,10 +61,27 @@ export function useLive(taskId: string | null): StreamState & { loadEarlier: () 
   }, [taskId, qc]);
   const loadEarlier = useCallback(async () => {
     const first = state.view?.items[0];
-    if (!taskId || !first || !state.view?.earlier) return;
-    stream.current?.prepend(await api.itemsBefore(taskId, first.seq));
+    // The page belongs to the stream that asked for it; one closed since then drops it.
+    const asked = stream.current;
+    if (!taskId || !first || !state.view?.earlier || !asked) return;
+    asked.prepend(await api.itemsBefore(taskId, first.seq));
   }, [taskId, state.view]);
   return { ...state, loadEarlier };
+}
+
+/** Whether the open task is gone: missing from a list fetched after it was opened, so a task made a moment ago is not taken for a deleted one. */
+export function useTaskGone(taskId: string | null): boolean {
+  const tasks = useTasks();
+  const { refetch } = tasks;
+  const missing = !!taskId && !!tasks.data && !tasks.data.some((t) => t.id === taskId);
+  const [checked, setChecked] = useState<string | null>(null);
+  useEffect(() => {
+    if (!missing || checked === taskId) return;
+    let current = true;
+    void refetch().finally(() => current && setChecked(taskId));
+    return () => void (current = false);
+  }, [missing, taskId, checked, refetch]);
+  return missing && checked === taskId;
 }
 
 /** Whether a media query matches now, kept current. */

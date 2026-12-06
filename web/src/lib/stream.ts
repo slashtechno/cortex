@@ -14,12 +14,13 @@ export function openStream(o: { taskId: string | null; onView: (s: StreamState) 
   prepend: (page: ItemsPage) => void;
 } {
   let state: StreamState = { view: null, connected: false };
-  const emit = (next: StreamState) => o.onView((state = next));
+  let closed = false;
+  // A closed stream says nothing more: its task is no longer the one on screen.
+  const emit = (next: StreamState) => closed || o.onView((state = next));
   const url = o.taskId ? `/api/stream?task=${encodeURIComponent(o.taskId)}` : "/api/stream";
   let es: EventSource | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let backoff = 500;
-  let closed = false;
   let watchdog: ReturnType<typeof setTimeout> | undefined;
   const heard = () => {
     clearTimeout(watchdog);

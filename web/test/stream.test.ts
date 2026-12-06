@@ -92,8 +92,8 @@ function open(taskId: string | null = "t_1") {
   const states: StreamState[] = [];
   const changed: string[] = [];
   let drops = 0;
-  const { close } = openStream({ taskId, onView: (s) => states.push(s), onChanged: (r, id) => changed.push(`${r}:${id}`), onDrop: () => drops++ });
-  return { states, changed, close, drops: () => drops, last: () => states.at(-1)!, es: () => FakeEventSource.all.at(-1)! };
+  const { close, prepend } = openStream({ taskId, onView: (s) => states.push(s), onChanged: (r, id) => changed.push(`${r}:${id}`), onDrop: () => drops++ });
+  return { states, changed, close, prepend, drops: () => drops, last: () => states.at(-1)!, es: () => FakeEventSource.all.at(-1)! };
 }
 
 test("a snapshot, then events and deltas, fold into the view; changed frames reach the caller", () => {
@@ -159,4 +159,17 @@ test("35 s of silence counts as a dead connection and reconnects; pings keep it 
   expect(FakeEventSource.all[0]!.readyState).toBe(2);
   expect(s.last().connected).toBe(false);
   s.close();
+});
+
+test("a closed stream says nothing more: a late frame, a late page and a late error leave the view alone", () => {
+  const s = open();
+  s.es().open();
+  s.es().send({ type: "snapshot", view: { ...VIEW, seq: 9, earlier: 3, items: [{ kind: "user", seq: 9, text: "hi" }] } });
+  const before = s.states.length;
+  s.close();
+  s.es().send({ type: "delta", delta: { runId: "r", text: "late", thinking: "" } });
+  // "Load earlier" answered after the user opened another task.
+  s.prepend({ items: [{ kind: "user", seq: 2, text: "from the task left behind" }], earlier: 0 });
+  s.es().fail(true);
+  expect(s.states).toHaveLength(before);
 });

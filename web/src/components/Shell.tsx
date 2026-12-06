@@ -6,10 +6,9 @@ import { Activity, CalendarClock, Folder, House, ListTodo, LogOut, Settings, Squ
 import { cn } from "../lib/cn.ts";
 import { newTaskLink } from "../lib/nav.ts";
 import { api } from "../lib/api.ts";
-import { useLive } from "../lib/hooks.ts";
+import { useLive, useTaskGone } from "../lib/hooks.ts";
 import type { StreamState } from "../lib/stream.ts";
 import { ProjectTree } from "./ProjectTree.tsx";
-import { useTasks } from "../lib/ownership.ts";
 import { UpdateBanner } from "./UpdateBanner.tsx";
 
 type Live = StreamState & { loadEarlier: () => Promise<void> };
@@ -109,7 +108,6 @@ export function BottomBar({ preview = false }: { preview?: boolean }) {
 export function Shell() {
   const { taskId = null } = useParams();
   const home = !!useMatch("/");
-  const tasks = useTasks();
   const updates = useQuery({ queryKey: ["updates"], queryFn: api.updates, staleTime: Infinity });
   const push = useQuery({ queryKey: ["push"], queryFn: api.push });
   // Schedules and quiet hours need the owner's zone; the server runs in UTC in a container.
@@ -119,7 +117,7 @@ export function Shell() {
   // The Updates task has no task page; its links open Updates.
   const isUpdates = !!taskId && taskId === updates.data?.taskId;
   // A deleted task has no stream; the page says so instead of reconnecting forever.
-  const gone = !!taskId && !isUpdates && !!tasks.data && !tasks.data.some((t) => t.id === taskId);
+  const gone = useTaskGone(isUpdates ? null : taskId);
   // Home streams its feed; a task page streams its task.
   const live = useLive(gone || isUpdates ? null : (taskId ?? (home ? (updates.data?.taskId ?? null) : null)));
   if (isUpdates) return <Navigate to="/" replace />;
