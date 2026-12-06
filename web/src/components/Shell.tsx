@@ -2,7 +2,7 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import { Link, Navigate, NavLink, Outlet, useLocation, useMatch, useParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Activity, Folder, House, ListTodo, LogOut, Settings, SquarePen, WifiOff, type LucideIcon } from "lucide-react";
+import { Activity, CalendarClock, Folder, House, ListTodo, LogOut, Settings, SquarePen, WifiOff, type LucideIcon } from "lucide-react";
 import { cn } from "../lib/cn.ts";
 import { newTaskLink } from "../lib/nav.ts";
 import { api } from "../lib/api.ts";
@@ -47,6 +47,7 @@ type Destination = { to: string; label: string; icon: LucideIcon; rail?: boolean
 const DESTINATIONS: Destination[] = [
   { to: "/", label: "Home", icon: House, rail: true, bar: true },
   { to: "/tasks", label: "Tasks", icon: ListTodo, bar: true, also: ["/activity"] },
+  { to: "/scheduled", label: "Scheduled", icon: CalendarClock, rail: true, bar: true },
   { to: "/files", label: "Files", icon: Folder, rail: true, bar: true },
   { to: "/activity", label: "Activity", icon: Activity, rail: true },
   { to: "/settings", label: "Settings", icon: Settings, rail: true, bar: true },

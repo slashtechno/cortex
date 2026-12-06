@@ -1,7 +1,7 @@
-// Home: start a task, what needs a decision, and the updates that scheduled runs post, newest first. Watching sits beside it, or in a sheet.
+// Home: start a task, what needs a decision, and the updates that scheduled runs post, newest first.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Eye, Moon } from "lucide-react";
+import { Moon } from "lucide-react";
 import type { TaskView } from "@cortex/shared";
 import { api } from "../lib/api.ts";
 import { closeStale } from "../lib/push.ts";
@@ -11,10 +11,9 @@ import { StartTask } from "../components/StartTask.tsx";
 import { NeedsYou } from "../components/NeedsYou.tsx";
 import { PostEntry } from "../components/Post.tsx";
 import { StagedItem } from "../components/StagedItem.tsx";
-import { Watching } from "../components/Watching.tsx";
 import { Entry, Measure } from "../components/Entry.tsx";
 import { StatusGlyph } from "../components/Status.tsx";
-import { Button, Dialog } from "../components/Form.tsx";
+import { Button } from "../components/Form.tsx";
 
 /** The thread, newest first: posts, the staged calls they come with, and errors. A run's internal steps stay in the Updates task. */
 export function Thread({ view, onLoadEarlier }: { view: TaskView; onLoadEarlier?: () => Promise<void> }) {
@@ -101,7 +100,6 @@ export function Home() {
   const { view, loadEarlier } = useLiveView();
   const updates = useQuery({ queryKey: ["updates"], queryFn: api.updates });
   useSeen(view, updates.data?.taskId);
-  const [sheet, setSheet] = useState(false);
   return (
     <div className="flex min-h-dvh flex-col">
       <PageHeader title="Home">
@@ -110,9 +108,6 @@ export function Home() {
             <Moon size={14} strokeWidth={1.75} aria-hidden /> quiet hours
           </span>
         )}
-        <Button className="lg:hidden" onClick={() => setSheet(true)}>
-          <Eye size={16} strokeWidth={1.75} aria-hidden /> Watching
-        </Button>
       </PageHeader>
       <div className="flex min-h-0 flex-1">
         <div className="min-w-0 flex-1">
@@ -127,14 +122,7 @@ export function Home() {
             </div>
           </div>
         </div>
-        <aside aria-label="Watching" className="sticky top-0 hidden h-[calc(100dvh-3.5rem)] w-80 shrink-0 overflow-y-auto border-l border-rule px-4 py-5 lg:block">
-          <h2 className="mb-3 font-mono text-1 text-ink-3">watching</h2>
-          <Watching />
-        </aside>
       </div>
-      <Dialog open={sheet} onOpenChange={setSheet} title="Watching">
-        <Watching />
-      </Dialog>
     </div>
   );
 }

@@ -1,24 +1,18 @@
-// The form for a watch, a routine or a follow-up: what to do, when, from which source, and where results go.
+// The form for a scheduled run: run a prompt or watch a source, when, and where results go.
 import { useEffect, useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
-import type { WakeInput, WakeKind, WakeSchedule, WakeSummary, WakeTarget } from "@cortex/shared";
+import type { WakeInput, WakeSchedule, WakeSummary, WakeTarget } from "@cortex/shared";
 import { api } from "../lib/api.ts";
 import { clock } from "../lib/time.ts";
-import { useProjects, projectLabel } from "../lib/ownership.ts";
+import { projectLabel, useProjects } from "../lib/ownership.ts";
+import { WEEKDAYS, WHEN_OPTIONS, initialWhen, toSchedule, type When } from "../lib/schedule.ts";
+import { Tabs } from "./Page.tsx";
 import { Button, Field, Select, Switch, TextInput, errorText } from "./Form.tsx";
 
 const area = "min-h-20 w-full min-w-0 rounded-1 border border-rule-strong bg-raised px-2.5 py-2 text-3 text-ink outline-none placeholder:text-ink-3 focus:border-ink";
 const WEB = "web_fetch";
 
-type Repeat = "every" | "cron";
-
-/** A local datetime-local value, an hour from now, rounded to the minute. */
-const inAnHour = () => {
-  const d = new Date(Date.now() + 3_600_000);
-  d.setSeconds(0, 0);
-  return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
-};
-const localValue = (at: number) => new Date(at - new Date(at).getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+type Does = "prompt" | "watch";
 
 /** The next three runs of a schedule, from the server, which knows the saved time zone. */
 function Preview({ schedule }: { schedule: WakeSchedule | null }) {
@@ -47,11 +41,13 @@ function Preview({ schedule }: { schedule: WakeSchedule | null }) {
   );
 }
 
-export function WakeForm({ kind, wake, onDone, taskId }: { kind: WakeKind; wake?: WakeSummary; onDone: () => void; taskId?: string }) {
+/** `taskId`: a follow-up started from that task, which gets the result. */
+export function WakeForm({ wake, onDone, taskId }: { wake?: WakeSummary; onDone: () => void; taskId?: string }) {
   const projects = useProjects();
-  const connections = useQuery({ queryKey: ["connections"], queryFn: api.connections, enabled: kind === "watch" });
-  const tasks = useQuery({ queryKey: ["tasks"], queryFn: api.tasks, enabled: kind === "follow-up" });
-  const s = wake?.schedule;
+  const connections = useQuery({ queryKey: ["connections"], queryFn: api.connections });
+  const tasks = useQuery({ queryKey: ["tasks"], queryFn: api.tasks });
+  const [does, setDoes] = useState<Does>(wake?.source ? "watch" : "prompt");
+  const watch = does === "watch";
   const [title, setTitle] = useState(wake?.title ?? "");
   const [instruction, setInstruction] = useState(wake?.instruction ?? "");
   const [filter, setFilter] = useState(wake?.filter ?? "");
@@ -59,28 +55,25 @@ export function WakeForm({ kind, wake, onDone, taskId }: { kind: WakeKind; wake?
   const [tool, setTool] = useState(wake?.source?.tool ?? WEB);
   const [url, setUrl] = useState(String(wake?.source?.tool === WEB ? (wake.source.args.url ?? "") : ""));
   const [args, setArgs] = useState(wake?.source && wake.source.tool !== WEB ? JSON.stringify(wake.source.args) : "{}");
-  const [repeat, setRepeat] = useState<Repeat>(s?.kind === "cron" ? "cron" : "every");
-  const [minutes, setMinutes] = useState(String(s?.kind === "every" ? s.minutes : kind === "watch" ? 30 : 1440));
-  const [cron, setCron] = useState(s?.kind === "cron" ? s.expr : "0 8 * * *");
-  const [at, setAt] = useState(s?.kind === "once" ? localValue(s.at) : inAnHour());
-  const [target, setTarget] = useState<WakeTarget>(wake?.target ?? (kind === "follow-up" && taskId ? "task" : "updates"));
+  const [w, setW] = useState(() => initialWhen(wake?.schedule, taskId ? "once" : "daily"));
+  const [target, setTarget] = useState<WakeTarget>(wake?.target ?? (taskId ? "task" : "updates"));
   const [targetTaskId, setTargetTaskId] = useState(wake?.targetTaskId ?? taskId ?? "");
   const [notify, setNotify] = useState(wake?.notify ?? true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const schedule: WakeSchedule | null =
-    kind === "follow-up"
-      ? at
-        ? { kind: "once", at: new Date(at).getTime() }
-        : null
-      : repeat === "cron"
-        ? cron.trim()
-          ? { kind: "cron", expr: cron.trim() }
-          : null
-        : Number(minutes) > 0
-          ? { kind: "every", minutes: Math.round(Number(minutes)) }
-          : null;
+  const once = w.when === "once";
+  const schedule = toSchedule(w);
+  // A watch repeats; a one-time run can answer in a task, a repeating one can start a task each time.
+  const whenOptions = WHEN_OPTIONS.filter((o) => !watch || o.value !== "once");
+  const targets: { value: WakeTarget; label: string }[] = [{ value: "updates", label: "Home" }, once ? { value: "task", label: "A task" } : { value: "new_task", label: "A new task each time" }];
+  const shownTarget = watch ? "updates" : targets.some((t) => t.value === target) ? target : "updates";
+
+  function chooseDoes(d: Does) {
+    setDoes(d);
+    if (d === "watch" && w.when === "once") setW({ ...w, when: "30" });
+  }
+
   const sourceTools = (connections.data ?? [])
     .filter((c) => c.status === "ready" && c.projectIds.includes(projectId))
     .flatMap((c) => c.tools.filter((t) => t.readOnly && t.gate === "run").map((t) => ({ value: t.toolName, label: t.toolName })));
@@ -90,7 +83,7 @@ export function WakeForm({ kind, wake, onDone, taskId }: { kind: WakeKind; wake?
     setError(null);
     if (!schedule) return setError("Choose when it runs.");
     let source: WakeInput["source"] = null;
-    if (kind === "watch") {
+    if (watch) {
       if (tool === WEB) source = { tool: WEB, args: { url: url.trim() } };
       else {
         try {
@@ -103,11 +96,11 @@ export function WakeForm({ kind, wake, onDone, taskId }: { kind: WakeKind; wake?
     const input: WakeInput = {
       title: title.trim(),
       instruction: instruction.trim(),
-      filter: filter.trim(),
+      filter: watch ? filter.trim() : "",
       schedule,
       source,
-      target,
-      targetTaskId: target === "task" ? targetTaskId || null : null,
+      target: shownTarget,
+      targetTaskId: shownTarget === "task" ? targetTaskId || null : null,
       projectId,
       notify,
     };
@@ -126,22 +119,22 @@ export function WakeForm({ kind, wake, onDone, taskId }: { kind: WakeKind; wake?
   const projectOptions = [{ label: "", options: (projects.data ?? []).map((p) => ({ value: p.id, label: projectLabel(p) })) }];
   return (
     <form onSubmit={submit} className="grid gap-4">
+      {!wake && (
+        <Tabs
+          value={does}
+          onChange={chooseDoes}
+          options={[
+            { value: "prompt", label: "Run a prompt" },
+            { value: "watch", label: "Watch a source" },
+          ]}
+        />
+      )}
       <Field label="Title">
-        {(id, d) => (
-          <TextInput
-            id={id}
-            aria-describedby={d}
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            placeholder={kind === "watch" ? "Inbox" : kind === "routine" ? "Morning brief" : "Check the deploy"}
-            required
-            maxLength={200}
-          />
-        )}
+        {(id, d) => <TextInput id={id} aria-describedby={d} value={title} onChange={(e) => setTitle(e.target.value)} placeholder={watch ? "Status page" : "Morning brief"} required maxLength={200} />}
       </Field>
-      {kind === "watch" && (
+      {(projects.data?.length ?? 0) > 1 && <Field label="Project">{(id) => <Select id={id} value={projectId} onChange={setProjectId} groups={projectOptions} />}</Field>}
+      {watch && (
         <>
-          {(projects.data?.length ?? 0) > 1 && <Field label="Project">{(id) => <Select id={id} value={projectId} onChange={setProjectId} groups={projectOptions} />}</Field>}
           <Field label="Source" hint={tool === WEB ? "Each change to the page counts as new." : "Each new item in the result counts as new."}>
             {(id) => <Select id={id} mono value={tool} onChange={setTool} groups={[{ label: "", options: [{ value: WEB, label: "Web page" }, ...sourceTools] }]} />}
           </Field>
@@ -156,89 +149,65 @@ export function WakeForm({ kind, wake, onDone, taskId }: { kind: WakeKind; wake?
               {(id, d) => <textarea id={id} aria-describedby={d} value={args} onChange={(e) => setArgs(e.target.value)} className={`${area} font-mono text-2`} />}
             </Field>
           )}
-          <Field label="Only items that match" hint="Optional. Others are skipped.">
+          <Field label="Post only when" hint="Optional. Empty: every change is posted.">
             {(id, d) => (
-              <textarea
-                id={id}
-                aria-describedby={d}
-                value={filter}
-                onChange={(e) => setFilter(e.target.value)}
-                placeholder="Mail from a person that asks me for something"
-                className={area}
-                maxLength={2000}
-              />
+              <textarea id={id} aria-describedby={d} value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="The status is no longer operational" className={area} maxLength={2000} />
             )}
           </Field>
         </>
       )}
-      <Field label={kind === "watch" ? "Then do" : "What to do"} hint={kind === "watch" ? "Optional. Empty: matches are posted to Home." : undefined}>
+      <Field label={watch ? "Then do" : "What to do"} hint={watch ? "Optional. Empty: matches are posted to Home." : undefined}>
         {(id, d) => (
           <textarea
             id={id}
             aria-describedby={d}
             value={instruction}
             onChange={(e) => setInstruction(e.target.value)}
-            placeholder={kind === "watch" ? "Draft a reply to each one" : "Summarize my calendar and anything due today"}
-            required={kind !== "watch"}
+            placeholder={watch ? "Say what changed in one line" : "Summarize my calendar and anything due today"}
+            required={!watch}
             className={area}
             maxLength={8000}
           />
         )}
       </Field>
-      {kind === "follow-up" ? (
-        <Field label="When">{(id) => <TextInput id={id} type="datetime-local" value={at} onChange={(e) => setAt(e.target.value)} required />}</Field>
-      ) : (
-        <div className="grid gap-2">
-          <Field label="Repeat">
-            {(id) => (
-              <Select
+      <div className="grid gap-2">
+        <Field label="When">{(id) => <Select id={id} value={w.when} onChange={(v) => setW({ ...w, when: v as When })} groups={[{ label: "", options: whenOptions }]} />}</Field>
+        {once && <Field label="At">{(id) => <TextInput id={id} type="datetime-local" value={w.at} onChange={(e) => setW({ ...w, at: e.target.value })} required />}</Field>}
+        {w.when === "weekly" && (
+          <Field label="On">
+            {(id) => <Select id={id} value={w.weekday} onChange={(v) => setW({ ...w, weekday: v })} groups={[{ label: "", options: WEEKDAYS.map((d, i) => ({ value: String(i), label: d })) }]} />}
+          </Field>
+        )}
+        {(w.when === "daily" || w.when === "weekdays" || w.when === "weekly") && (
+          <Field label="At">{(id) => <TextInput id={id} type="time" value={w.time} onChange={(e) => setW({ ...w, time: e.target.value })} required />}</Field>
+        )}
+        {w.when === "minutes" && (
+          <Field label="Minutes" hint="5 or more.">
+            {(id, d) => (
+              <TextInput id={id} aria-describedby={d} type="number" min={5} step={5} inputMode="numeric" value={w.minutes} onChange={(e) => setW({ ...w, minutes: e.target.value })} required />
+            )}
+          </Field>
+        )}
+        {w.when === "cron" && (
+          <Field label="Cron" hint="minute hour day month weekday">
+            {(id, d) => (
+              <TextInput
                 id={id}
-                value={repeat}
-                onChange={(v) => setRepeat(v as Repeat)}
-                groups={[
-                  {
-                    label: "",
-                    options: [
-                      { value: "every", label: "Every few minutes or hours" },
-                      { value: "cron", label: "On a cron schedule" },
-                    ],
-                  },
-                ]}
+                aria-describedby={d}
+                value={w.cron}
+                onChange={(e) => setW({ ...w, cron: e.target.value })}
+                className="font-mono text-2"
+                spellCheck={false}
+                autoCapitalize="off"
+                required
               />
             )}
           </Field>
-          {repeat === "every" ? (
-            <Field label="Every (minutes)" hint="5 or more.">
-              {(id, d) => <TextInput id={id} aria-describedby={d} type="number" min={5} step={5} inputMode="numeric" value={minutes} onChange={(e) => setMinutes(e.target.value)} required />}
-            </Field>
-          ) : (
-            <Field label="Cron" hint="minute hour day month weekday">
-              {(id, d) => (
-                <TextInput id={id} aria-describedby={d} value={cron} onChange={(e) => setCron(e.target.value)} className="font-mono text-2" spellCheck={false} autoCapitalize="off" required />
-              )}
-            </Field>
-          )}
-        </div>
-      )}
+        )}
+      </div>
       <Preview schedule={schedule} />
-      {kind !== "watch" && (
-        <Field label="Results go to">
-          {(id) => (
-            <Select
-              id={id}
-              value={target}
-              onChange={(v) => setTarget(v as WakeTarget)}
-              groups={[
-                {
-                  label: "",
-                  options: [{ value: "updates", label: "Home" }, ...(kind === "routine" ? [{ value: "new_task", label: "A new task each time" }] : [{ value: "task", label: "A task" }])],
-                },
-              ]}
-            />
-          )}
-        </Field>
-      )}
-      {target === "task" && (
+      {!watch && <Field label="Post results to">{(id) => <Select id={id} value={shownTarget} onChange={(v) => setTarget(v as WakeTarget)} groups={[{ label: "", options: targets }]} />}</Field>}
+      {shownTarget === "task" && (
         <Field label="Task">
           {(id) => (
             <Select
@@ -266,7 +235,7 @@ export function WakeForm({ kind, wake, onDone, taskId }: { kind: WakeKind; wake?
           Cancel
         </Button>
         <Button variant="primary" type="submit" disabled={busy}>
-          {busy ? "Saving" : wake ? "Save" : kind === "watch" ? "Start watching" : kind === "routine" ? "Add routine" : "Add follow-up"}
+          {busy ? "Saving" : wake ? "Save" : "Schedule"}
         </Button>
       </div>
     </form>

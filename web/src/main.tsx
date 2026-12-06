@@ -6,6 +6,7 @@ import "./styles.css";
 import { Shell } from "./components/Shell.tsx";
 import { Home } from "./routes/Home.tsx";
 import { Tasks } from "./routes/Tasks.tsx";
+import { Scheduled } from "./routes/Scheduled.tsx";
 import { Memory } from "./routes/settings/Memory.tsx";
 import { Notifications } from "./routes/settings/Notifications.tsx";
 import { registerWorker } from "./lib/push.ts";
@@ -47,6 +48,7 @@ const router = createBrowserRouter([
         children: [
           { path: "/", element: <Home /> },
           { path: "/tasks", element: <Tasks /> },
+          { path: "/scheduled", element: <Scheduled /> },
           { path: "/t/:taskId", element: <Task /> },
           { path: "/files", element: <Files /> },
           { path: "/activity", element: <Activity /> },
