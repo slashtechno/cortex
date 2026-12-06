@@ -121,7 +121,9 @@ export async function spawnJob(root: string, req: JobStart, again = false): Prom
     // A signal that lands before the wrapper's trap is set kills it unrecorded, so record it here.
     if (!existsSync(paths.exit)) {
       const n = proc.signalCode ? 128 + (os.constants.signals[proc.signalCode] ?? 0) : code;
-      await Bun.write(`${paths.exit}.part`, String(n)).then(() => rename(`${paths.exit}.part`, paths.exit)).catch(() => {});
+      await Bun.write(`${paths.exit}.part`, String(n))
+        .then(() => rename(`${paths.exit}.part`, paths.exit))
+        .catch(() => {});
     }
     unsettled.delete(req.id);
   });
