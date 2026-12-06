@@ -37,7 +37,7 @@ async function decide(input: GateInput, ctx: GateContext): Promise<GateVerdict> 
   const restricting = restrictingRule(ctx.rules, ctx.tool, command);
   if (restricting?.verdict === "deny") return v("deny", "rule", `Denied by the rule ${describeRule(restricting)}.`);
   if (input.kind === "connection" && input.policy === "deny") return v("deny", "rule", `Denied by this tool's setting in Settings, Connections.`);
-  if (input.kind === "always") return v("ask", "mode", "Memory, skills and wakes always ask.");
+  if (input.kind === "always") return v("ask", "mode", "Notes, skills and schedules always ask.");
 
   if (ctx.mode === "strict") {
     if (input.kind === "connection" && input.readOnly) return v("run", "mode", "Reads through a connection run without asking.");
