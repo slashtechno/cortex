@@ -42,6 +42,12 @@ export function askedBy(store: Store, task: Task): string[] {
     .slice(-ASKED);
 }
 
+// "title is required" teaches more than zod's "expected string, received undefined".
+const issueText = (i: { path: PropertyKey[]; message: string }) => {
+  const name = i.path.join(".") || "input";
+  return i.message.endsWith("received undefined") ? `${name} is required` : `${name}: ${i.message}`;
+};
+
 export const MAYBE_RAN = "Cortex restarted while this was running, so it may or may not have finished. Check its effects before running it again.";
 const LIVE_TAIL = 4000;
 
@@ -98,9 +104,9 @@ export async function settleCall(deps: CallDeps, task: Task, run: Run, c: OpenCa
     void store.append(task.id, "tool.finished", { callId, ok, output, ...extra }, run.id);
 
   const spec = offered.has(c.call.tool) ? deps.toolsFor(task).get(c.call.tool) : undefined;
-  if (!spec) return (finish(false, `There is no tool named ${c.call.tool}.`), "done");
+  if (!spec) return (finish(false, `NOT RUN: this task has no tool named ${c.call.tool}. Its tools are: ${[...offered].join(", ")}.`), "done");
   const parsed = spec.schema.safeParse(c.call.args);
-  if (!parsed.success) return (finish(false, `Invalid arguments: ${parsed.error.issues.map((i) => `${i.path.join(".") || "input"}: ${i.message}`).join("; ")}`), "done");
+  if (!parsed.success) return (finish(false, `NOT RUN: invalid arguments. ${parsed.error.issues.map(issueText).join("; ")}. Call ${c.call.tool} again with them corrected.`), "done");
   const args = parsed.data;
 
   const execute = async () => {
