@@ -48,6 +48,8 @@ test("finished jobs past their expiry, expired devices and old Trash are removed
   await r.lifecycle.reconcile();
   expect(r.box.boxJobs.has("j_old00001")).toBe(false);
   expect(r.box.boxJobs.has("j_live0001")).toBe(true);
+  // The ended job's notice started a run; it must end before the store closes.
+  await r.runner.idle();
   r.close();
 });
 
