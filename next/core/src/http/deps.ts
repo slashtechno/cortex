@@ -15,6 +15,12 @@ import type { ProxyCheck } from "./peer.ts";
 import type { Notes } from "../notes/index.ts";
 import type { Wakes } from "../wakes/index.ts";
 import type { Push } from "../push/index.ts";
+import type { Apps } from "../apps/index.ts";
+import type { Access } from "../access/index.ts";
+import type { Totp } from "../auth/index.ts";
+import type { Backups } from "../lifecycle/backup.ts";
+import type { Updates } from "../system/updates.ts";
+import type { AboutState, StorageState } from "@cortex/shared";
 
 export type ApiDeps = {
   hosts: Set<string>;
@@ -33,6 +39,13 @@ export type ApiDeps = {
   notes: Notes;
   wakes: Wakes;
   push: Push;
+  apps: Apps;
+  access: Access;
+  totp: Totp;
+  backups: Backups;
+  storage: () => Promise<StorageState>;
+  updates: Updates;
+  about: () => Promise<AboutState>;
   /** A project's default model, else the default; for new tasks. */
   modelFor: (projectId: string) => { providerId: string | null; model: string };
   deltas: Map<string, Delta>;

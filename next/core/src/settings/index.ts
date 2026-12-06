@@ -12,10 +12,11 @@ export const Settings = z.object({
   jobLogMb: n(1_000_000),
   jobRunsInARow: n(10_000),
   trashDays: n(36_500),
+  appDays: n(3650),
 });
 export type Settings = z.infer<typeof Settings>;
 
-export const RECOMMENDED: Limits = { jobsPerTask: 10, jobMinutes: 30, jobLogMb: 50, jobRunsInARow: 5, trashDays: 30 };
+export const RECOMMENDED: Limits = { jobsPerTask: 10, jobMinutes: 30, jobLogMb: 50, jobRunsInARow: 5, trashDays: 30, appDays: 7 };
 
 const LIMIT_KEYS = Object.keys(RECOMMENDED) as (keyof Limits)[];
 
@@ -51,7 +52,7 @@ export function inQuiet(q: QuietHours | null, at: number): boolean {
 export function createSettings(store: Store) {
   const get = (): Settings => {
     const h = store.home();
-    return { sessionDays: h.sessionDays, jobsPerTask: h.jobsPerTask, jobMinutes: h.jobMinutes, jobLogMb: h.jobLogMb, jobRunsInARow: h.jobRunsInARow, trashDays: h.trashDays };
+    return { sessionDays: h.sessionDays, jobsPerTask: h.jobsPerTask, jobMinutes: h.jobMinutes, jobLogMb: h.jobLogMb, jobRunsInARow: h.jobRunsInARow, trashDays: h.trashDays, appDays: h.appDays };
   };
   const state = (): SettingsState => {
     const s = get();

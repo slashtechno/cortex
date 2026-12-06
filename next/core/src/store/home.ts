@@ -27,6 +27,21 @@ export type Home = {
   timeZone: string | null;
   vapid: string | null;
   vapidPublic: string | null;
+  appDays: number;
+  appPattern: string | null;
+  tailscaleMode: "off" | "serve" | "funnel";
+  totpSecret: string | null;
+  totpOn: number;
+  recoveryCodes: string;
+  updateCheck: number;
+  latestRelease: string | null;
+  releaseCheckedAt: number | null;
+  dismissedRelease: string | null;
+  lastBackupAt: number | null;
+  backupError: string | null;
+  volumeWarnPct: number;
+  bootVersion: string | null;
+  quietHeldSince: number | null;
 };
 
 const COLUMNS: Record<keyof Home, string> = {
@@ -54,6 +69,21 @@ const COLUMNS: Record<keyof Home, string> = {
   timeZone: "time_zone",
   vapid: "vapid",
   vapidPublic: "vapid_public",
+  appDays: "app_days",
+  appPattern: "app_pattern",
+  tailscaleMode: "tailscale_mode",
+  totpSecret: "totp_secret",
+  totpOn: "totp_on",
+  recoveryCodes: "recovery_codes",
+  updateCheck: "update_check",
+  latestRelease: "latest_release",
+  releaseCheckedAt: "release_checked_at",
+  dismissedRelease: "dismissed_release",
+  lastBackupAt: "last_backup_at",
+  backupError: "backup_error",
+  volumeWarnPct: "volume_warn_pct",
+  bootVersion: "boot_version",
+  quietHeldSince: "quiet_held_since",
 };
 const SELECT = `SELECT ${Object.entries(COLUMNS).map(([k, c]) => `${c} AS ${k}`).join(", ")} FROM home`;
 

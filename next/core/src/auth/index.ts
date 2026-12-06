@@ -3,3 +3,4 @@ export { ensurePassword, resetPassword, setPassword, verifyPassword } from "./pa
 export { createSessions } from "./sessions.ts";
 export { createRateLimit } from "./rateLimit.ts";
 export { generateSecret } from "./secret.ts";
+export { createTotp, type Totp } from "./totp.ts";

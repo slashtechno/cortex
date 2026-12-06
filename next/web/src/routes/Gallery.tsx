@@ -68,7 +68,7 @@ const NOTICES: TaskView = {
   ],
 };
 
-const JOB = (o: Partial<JobSummary>): JobSummary => ({ id: "j_4k2m9x1a", projectId: "p_home", taskId: "t_1", taskTitle: "Build the landing page", command: "npm run dev -- --port 5173", state: "running", exitCode: null, startedAt: Date.now() - 95_000, finishedAt: null, logBytes: 2048, uiCursor: 0, ...o });
+const JOB = (o: Partial<JobSummary>): JobSummary => ({ id: "j_4k2m9x1a", projectId: "p_home", taskId: "t_1", taskTitle: "Build the landing page", command: "npm run dev -- --port 5173", state: "running", exitCode: null, startedAt: Date.now() - 95_000, finishedAt: null, logBytes: 2048, uiCursor: 0, name: null, port: null, ...o });
 const G_PROJECTS: ProjectSummary[] = [{ id: "p_home", slug: "home", name: "Home", isHome: true, mode: "strict", model: null }, { id: "p_r", slug: "research", name: "Research", isHome: false, mode: "auto", model: null }];
 const G_TASKS: TaskSummary[] = [
   { id: "t_g1", projectId: "p_r", kind: "chat", parentId: null, title: "Research laptops", status: "done", updatedAt: 0, mode: "auto", providerId: "m_1", model: "gemma4:e2b" },
@@ -119,7 +119,7 @@ function FilesGallery() {
   );
 }
 
-const LIMITS = { jobsPerTask: 10, jobMinutes: 30, jobLogMb: 50, jobRunsInARow: 5, trashDays: 30 };
+const LIMITS = { jobsPerTask: 10, jobMinutes: 30, jobLogMb: 50, jobRunsInARow: 5, trashDays: 30, appDays: 7 };
 
 function Ownership() {
   const [tab, setTab] = useState<"files" | "trash">("files");

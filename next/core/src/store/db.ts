@@ -3,6 +3,7 @@ import { Database } from "bun:sqlite";
 import { existsSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { resolveBinary } from "dbmate";
+import { guardVersion } from "./snapshot.ts";
 
 const MIGRATIONS = join(import.meta.dir, "migrations");
 
@@ -35,9 +36,11 @@ function assertFree(path: string) {
   }
 }
 
-export function openDb(path: string): Database {
+/** `version`: the image's version, checked against the one that last opened the file before any migration runs. */
+export function openDb(path: string, version?: { version: string; snapshots: string; now: number }): Database {
   mkdirSync(dirname(path), { recursive: true });
   assertFree(path);
+  if (version) guardVersion(path, version.version, version.snapshots, version.now);
   migrate(path);
   const db = new Database(path, { strict: true });
   // One core per data folder: the lock makes a second process fail here, so a run's owner is always this process or dead.

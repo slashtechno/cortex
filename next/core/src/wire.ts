@@ -9,6 +9,14 @@ import type { Box } from "./ports/box.ts";
 import type { UrlGuard } from "./net/ssrf.ts";
 import type { Notifier } from "./ports/notifier.ts";
 import type { SkillFiles } from "./ports/skills.ts";
+import type { Tailnet } from "./ports/tailnet.ts";
+import { createApps } from "./apps/index.ts";
+import { createAccess } from "./access/index.ts";
+import { createTotp } from "./auth/index.ts";
+import { createBackups } from "./lifecycle/backup.ts";
+import { storageState } from "./lifecycle/storage.ts";
+import { createUpdates } from "./system/updates.ts";
+import { aboutState } from "./system/about.ts";
 import { createSettings } from "./settings/index.ts";
 import { createTasks } from "./tasks/index.ts";
 import { createJobs } from "./jobs/index.ts";
@@ -49,6 +57,19 @@ export type WireOptions = {
   onDelta: (taskId: string, d: Delta | null) => void;
   promoteAfterMs?: number;
   now?: () => number;
+  tailnet: Tailnet;
+  /** The data folder: backups go to its backups/ folder, and the vault key file is read from it. */
+  dataDir: string;
+  /** Core's copy of the skills, which backups include. */
+  skillsDir: string;
+  version: string;
+  /** The GitHub repository for the release check; null turns it off. */
+  repo: string | null;
+  /** Where the gateway reaches app ports: `box` in compose, loopback in development. */
+  upstreamHost: string;
+  /** Hosts Cortex is served at, which an app URL pattern may not match. */
+  cortexHosts: string[];
+  fetch?: typeof fetch;
 };
 
 export function wireCore(o: WireOptions) {
@@ -65,7 +86,15 @@ export function wireCore(o: WireOptions) {
 
   let runner: Runner | undefined;
   const tasks = createTasks({ store, onQueued: (run) => runner?.start(run), noticeRunLimit: () => settings.get().jobRunsInARow });
-  const jobs = createJobs({ store, box, tasks, limits: () => settings.get(), now, ...(o.promoteAfterMs ? { promoteAfterMs: o.promoteAfterMs } : {}) });
+  // A restarted app gets the shell secrets it was started with, each still switched on; the restart is recorded as a use.
+  const shellEnv = (names: string[], use: { jobId: string; taskId: string | null }) => {
+    const on = names.filter((n) => store.secretByName(n)?.shell);
+    if (!on.length) return undefined;
+    const s = secrets.forShell(on);
+    if (use.taskId) secrets.recordUse(s.ids, { taskId: use.taskId, tool: "app restart", callId: use.jobId });
+    return s.env;
+  };
+  const jobs = createJobs({ store, box, tasks, limits: () => settings.get(), shellEnv, now, ...(o.promoteAfterMs ? { promoteAfterMs: o.promoteAfterMs } : {}) });
 
   /** A source's spec and arguments, checked: it must exist in the project and read without asking. */
   const sourceSpec = (projectId: string, src: { tool: string; args: Record<string, unknown> }) => {
@@ -158,6 +187,11 @@ export function wireCore(o: WireOptions) {
     prefix: async (task) => ({ notes: notes.render(task.projectId, models.contextWindow(task)), skills: await o.skills.list() }),
   });
   const r = runner;
+  const totp = createTotp({ store, vault, now });
+  const access = createAccess({ store, tailnet: o.tailnet, cortexHosts: () => o.cortexHosts });
+  const apps = createApps({ store, box, upstreamHost: o.upstreamHost, sessionDays: () => settings.get().sessionDays, pattern: () => access.pattern(), now });
+  const backups = createBackups({ snapshot: store.snapshotTo, archive: () => box.archive(), dataDir: o.dataDir, skillsDir: o.skillsDir, version: o.version, store, now });
+  const updates = createUpdates({ store, version: o.version, repo: o.repo, now, ...(o.fetch ? { fetch: o.fetch } : {}) });
   const lifecycle = createLifecycle({ store, box, trashDays: () => settings.get().trashDays, halt: (ids) => r.halt(ids), expire: (id) => void r.expire(id), now });
   const projects = createProjects({ store, box, lifecycle });
 
@@ -178,11 +212,18 @@ export function wireCore(o: WireOptions) {
   const fast = guard(() => jobs.sync());
   const slow = guard(async () => {
     tasks.reportChildren();
+    await jobs.expire();
     await lifecycle.reconcile();
     await lifecycle.retention();
     await push.tick();
   });
   const wakeTick = guard(() => wakes.tick());
+  // Hourly: the nightly backup (once a day by its last time) and the daily release check.
+  const daily = guard(async () => {
+    store.sweepAppSessions();
+    await backups.nightly().catch((e) => console.error(`core: nightly backup failed: ${e instanceof Error ? e.message : e}`));
+    await updates.tick().catch((e) => console.warn(`core: release check failed: ${e instanceof Error ? e.message : e}`));
+  });
 
   return {
     settings,
@@ -198,6 +239,13 @@ export function wireCore(o: WireOptions) {
     notes,
     wakes,
     push,
+    totp,
+    access,
+    apps,
+    backups,
+    updates,
+    storage: storageState({ store, box, backups, trashDays: () => settings.get().trashDays }),
+    about: aboutState({ store, box, models, access, updates, dataDir: o.dataDir, version: o.version }),
     services,
     skills: o.skills,
     modelFor,
@@ -210,17 +258,20 @@ export function wireCore(o: WireOptions) {
     async boot() {
       r.resume();
       wakes.kickUpdates();
+      await access.boot();
       // Every project has its folder and shared/ from the start, Home included.
       for (const p of store.projects()) await box.fs({ op: "mkdir", cwd: ".", path: `projects/${p.slug}/shared` }).catch(() => {});
       await fast();
       await slow();
     },
-    /** Job ends every few seconds, wakes every ten; children, the reconciler, retention and the end of quiet hours every minute. Returns a stop function. */
-    startTicks(fastMs = 3000, slowMs = 60_000, wakeMs = 10_000) {
+    /** Job ends and app restarts every few seconds, wakes every ten; children, app expiry, the reconciler, retention and the end of quiet hours every minute; backups and the release check hourly. Returns a stop function. */
+    startTicks(fastMs = 3000, slowMs = 60_000, wakeMs = 10_000, dailyMs = 3_600_000) {
       const a = setInterval(fast, fastMs);
       const b = setInterval(slow, slowMs);
       const c = setInterval(wakeTick, wakeMs);
-      return () => (clearInterval(a), clearInterval(b), clearInterval(c), stopPush());
+      const d = setInterval(daily, dailyMs);
+      const first = setTimeout(daily, 60_000);
+      return () => (clearInterval(a), clearInterval(b), clearInterval(c), clearInterval(d), clearTimeout(first), stopPush());
     },
   };
 }

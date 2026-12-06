@@ -1,6 +1,8 @@
-// Job rows: a background command owned by a task, from start to the notice that it ended.
+// Job rows: a background command owned by a task, from start to the notice that it ended. An app is a job with `keep`, a `name` and a `port`.
 import type { Database } from "bun:sqlite";
+import { createHash } from "node:crypto";
 import type { JobState } from "@cortex/shared";
+import { newId } from "./db.ts";
 
 export type Job = {
   id: string;
@@ -17,6 +19,13 @@ export type Job = {
   stopReason: string | null;
   startedAt: number;
   finishedAt: number | null;
+  name: string | null;
+  port: number | null;
+  keep: boolean;
+  restarts: number;
+  secrets: string[];
+  /** A running app is stopped at this time; an ended job's row is deleted at it. */
+  expiresAt: number | null;
 };
 
 type JobRow = {
@@ -34,6 +43,12 @@ type JobRow = {
   stop_reason: string | null;
   started_at: number;
   finished_at: number | null;
+  name: string | null;
+  port: number | null;
+  keep: number;
+  restarts: number;
+  secrets: string;
+  expires_at: number | null;
 };
 
 const toJob = (r: JobRow): Job => ({
@@ -51,7 +66,17 @@ const toJob = (r: JobRow): Job => ({
   stopReason: r.stop_reason,
   startedAt: r.started_at,
   finishedAt: r.finished_at,
+  name: r.name,
+  port: r.port,
+  keep: !!r.keep,
+  restarts: r.restarts,
+  secrets: JSON.parse(r.secrets),
+  expiresAt: r.expires_at,
 });
+
+const hash = (token: string) => createHash("sha256").update(token).digest("hex");
+
+export type AppSession = { id: string; jobId: string; host: string; expiresAt: number };
 
 export function createJobRows(db: Database, now: () => number, changed: (resource: "job", id: string) => void) {
   const job = (id: string): Job | null => {
@@ -61,8 +86,8 @@ export function createJobRows(db: Database, now: () => number, changed: (resourc
   return {
     job,
 
-    createJob(o: { id: string; projectId: string; taskId: string; command: string; logPath: string; startedAt?: number }): Job {
-      db.run("INSERT INTO jobs (id, project_id, task_id, command, log_path, started_at) VALUES (?, ?, ?, ?, ?, ?)", [o.id, o.projectId, o.taskId, o.command, o.logPath, o.startedAt ?? now()]);
+    createJob(o: { id: string; projectId: string; taskId: string; command: string; logPath: string; startedAt?: number; secrets?: string[] }): Job {
+      db.run("INSERT INTO jobs (id, project_id, task_id, command, log_path, started_at, secrets) VALUES (?, ?, ?, ?, ?, ?, ?)", [o.id, o.projectId, o.taskId, o.command, o.logPath, o.startedAt ?? now(), JSON.stringify(o.secrets ?? [])]);
       changed("job", o.id);
       return job(o.id)!;
     },
@@ -100,9 +125,72 @@ export function createJobRows(db: Database, now: () => number, changed: (resourc
 
     /** Removes finished jobs past their expiry; their log files go at the next reconcile. */
     deleteExpiredJobs(): string[] {
-      const ids = db.query<{ id: string }, [number]>("DELETE FROM jobs WHERE state != 'running' AND expires_at <= ? RETURNING id").all(now()).map((r) => r.id);
+      const ids = db.query<{ id: string }, [number]>("DELETE FROM jobs WHERE state != 'running' AND keep = 0 AND expires_at <= ? RETURNING id").all(now()).map((r) => r.id);
       for (const id of ids) changed("job", id);
       return ids;
+    },
+
+    /** Marks a running job as an app; false when it is not running. Throws on a name another app holds. */
+    markApp(id: string, o: { name: string; port: number; expiresAt: number }): boolean {
+      const n = db.run("UPDATE jobs SET keep = 1, name = ?, port = ?, expires_at = ?, restarts = 0 WHERE id = ? AND state = 'running'", [o.name, o.port, o.expiresAt, id]).changes;
+      if (n) changed("job", id);
+      return n === 1;
+    },
+
+    /** Every app, newest first. */
+    apps(): Job[] {
+      return db.query<JobRow, []>("SELECT * FROM jobs WHERE keep = 1 ORDER BY started_at DESC").all().map(toJob);
+    },
+
+    appByName(name: string): Job | null {
+      const r = db.query<JobRow, [string]>("SELECT * FROM jobs WHERE keep = 1 AND name = ?").get(name);
+      return r ? toJob(r) : null;
+    },
+
+    /** Records a restart of a kept job's process. */
+    restartedJob(id: string, startedAt: number) {
+      db.run("UPDATE jobs SET restarts = restarts + 1, started_at = ?, state = 'running', exit_code = NULL, finished_at = NULL, stop_reason = NULL, notified = 0 WHERE id = ?", [startedAt, id]);
+      changed("job", id);
+    },
+
+    /** Starts a stopped app again under the same row. */
+    reopenApp(id: string, o: { startedAt: number; expiresAt: number }) {
+      db.run("UPDATE jobs SET state = 'running', exit_code = NULL, finished_at = NULL, stop_reason = NULL, notified = 0, started_at = ?, expires_at = ? WHERE id = ? AND keep = 1", [o.startedAt, o.expiresAt, id]);
+      changed("job", id);
+    },
+
+    setAppExpiry(id: string, expiresAt: number) {
+      db.run("UPDATE jobs SET expires_at = ? WHERE id = ? AND keep = 1", [expiresAt, id]);
+      changed("job", id);
+    },
+
+    deleteJob(id: string): boolean {
+      const n = db.run("DELETE FROM jobs WHERE id = ?", [id]).changes;
+      if (n) changed("job", id);
+      return n === 1;
+    },
+
+    /** Running apps whose time is up. */
+    expiredApps(): Job[] {
+      return db.query<JobRow, [number]>("SELECT * FROM jobs WHERE keep = 1 AND state = 'running' AND expires_at <= ?").all(now()).map(toJob);
+    },
+
+    createAppSession(o: { jobId: string; token: string; host: string; expiresAt: number }) {
+      db.run("INSERT INTO app_sessions (id, job_id, token_hash, host, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)", [newId("u"), o.jobId, hash(o.token), o.host, now(), o.expiresAt]);
+    },
+
+    appSession(token: string): AppSession | null {
+      const r = db.query<{ id: string; job_id: string; host: string; expires_at: number }, [string, number]>("SELECT id, job_id, host, expires_at FROM app_sessions WHERE token_hash = ? AND expires_at > ?").get(hash(token), now());
+      return r ? { id: r.id, jobId: r.job_id, host: r.host, expiresAt: r.expires_at } : null;
+    },
+
+    /** Signs every browser out of an app. */
+    deleteAppSessions(jobId: string) {
+      db.run("DELETE FROM app_sessions WHERE job_id = ?", [jobId]);
+    },
+
+    sweepAppSessions() {
+      db.run("DELETE FROM app_sessions WHERE expires_at <= ?", [now()]);
     },
 
     jobIds(): Set<string> {

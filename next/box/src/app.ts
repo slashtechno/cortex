@@ -2,13 +2,13 @@
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 import { timingSafeEqual } from "node:crypto";
-import { lstat } from "node:fs/promises";
+import { lstat, statfs } from "node:fs/promises";
 import { z } from "zod";
-import type { BoxHealth, ExecResult, FsRequest } from "@cortex/shared";
+import type { BoxHealth, BoxUsage, ExecResult, FsRequest } from "@cortex/shared";
 import { runExec } from "./exec.ts";
 import { runFs } from "./fs.ts";
 import { listeners } from "./listeners.ts";
-import { forgetJobs, killOwners, listJobs, procs, readLog, spawnJob, stopProcess } from "./jobs.ts";
+import { forgetJobs, killOwners, listJobs, procs, readLog, restartJob, spawnJob, stopProcess } from "./jobs.ts";
 import { resolveIn } from "./paths.ts";
 import { BoxError, toFailure } from "./errors.ts";
 
@@ -41,6 +41,7 @@ const Fs = z.discriminatedUnion("op", [
   z.object({ op: z.literal("restore"), id: z.string(), to: z.string().optional() }),
   z.object({ op: z.literal("emptyTrash"), id: z.string().optional(), before: z.number().optional() }),
 ]);
+const Env = z.object({ env: z.record(z.string(), z.string()).optional() });
 const Ids = z.object({ ids: z.array(z.string()).max(10_000) });
 const Kill = z.object({ tasks: z.array(z.string()).max(10_000) });
 
@@ -113,6 +114,11 @@ export function createBoxApp(o: { root: string; token: () => string | null; vers
   });
   app.get("/jobs", async (c) => c.json(await listJobs(root)));
   app.get("/jobs/:id/log", async (c) => c.json(await readLog(root, c.req.param("id"), Number(c.req.query("from") ?? 0), Math.min(Number(c.req.query("max") ?? 65_536), 1 << 20))));
+  app.post("/jobs/:id/restart", async (c) => {
+    const b = await parse(Env, c.req.raw);
+    const m = await restartJob(root, c.req.param("id"), b.env);
+    return c.json({ id: m.id, pid: m.pid, startedAt: m.startedAt });
+  });
   app.post("/jobs/:id/stop", (c) => c.json({ stopped: stopProcess(root, c.req.param("id")) }));
   app.post("/jobs/forget", async (c) => c.json({ forgotten: await forgetJobs(root, (await parse(Ids, c.req.raw)).ids) }));
 
@@ -120,6 +126,20 @@ export function createBoxApp(o: { root: string; token: () => string | null; vers
   app.post("/kill", async (c) => c.json({ pids: await killOwners(root, (await parse(Kill, c.req.raw)).tasks) }));
 
   app.get("/listeners", async (c) => c.json(await listeners()));
+
+  app.get("/usage", async (c) => {
+    const s = await statfs(root);
+    return c.json({ total: s.blocks * s.bsize, used: (s.blocks - s.bfree) * s.bsize, free: s.bavail * s.bsize } satisfies BoxUsage);
+  });
+
+  // The workspace as a gzipped tar, streamed; skills come from core's own copy, so they are left out.
+  app.get("/archive", () => {
+    const tar = Bun.spawn(["tar", "-cz", "--exclude", "./skills", "-C", root, "."], { stdout: "pipe", stderr: "pipe" });
+    void tar.exited.then(async (code) => {
+      if (code !== 0) console.warn(`box: archive tar exited ${code}: ${(await new Response(tar.stderr).text()).trim().slice(0, 500)}`);
+    });
+    return new Response(tar.stdout, { headers: { "content-type": "application/gzip" } });
+  });
 
   return app;
 }

@@ -15,6 +15,7 @@ import { createWakeRows } from "./wakes.ts";
 import { createNoteRows } from "./notes.ts";
 import { createSearchRows } from "./search.ts";
 import { newId } from "./db.ts";
+import { dirname, join } from "node:path";
 
 export type { Task, Mode, Project } from "./tasks.ts";
 export type { Job } from "./jobs.ts";
@@ -25,19 +26,22 @@ export type { SecretRow } from "./secrets.ts";
 export type { Provider } from "./providers.ts";
 export type { Connection, ConnectionTool, ListedTool } from "./connections.ts";
 export { DataInUse, newId } from "./db.ts";
+export { Downgrade, stamp } from "./snapshot.ts";
 export type { Wake, WakeRow } from "./wakes.ts";
 export type { Note } from "./notes.ts";
 export type { PushDevice } from "./home.ts";
 
 export type Store = ReturnType<typeof createStore>;
 
-export function createStore(path: string, now: () => number = Date.now) {
-  const db: Database = openDb(path);
+/** `version`: refuse a database a newer Cortex opened, snapshot one an older one did, then record this version. */
+export function createStore(path: string, now: () => number = Date.now, o: { version?: string } = {}) {
+  const db: Database = openDb(path, o.version ? { version: o.version, snapshots: join(dirname(path), "backups", "snapshots"), now: now() } : undefined);
   db.transaction(() => {
     db.run("INSERT OR IGNORE INTO home (id, created_at) VALUES ('home', ?)", [now()]);
     db.run("INSERT OR IGNORE INTO projects (id, home_id, slug, name, is_home, created_at) VALUES ('p_home', 'home', 'home', 'Home', 1, ?)", [now()]);
     // The Updates thread is a task like any other; its runs use the default model.
     db.run("INSERT INTO tasks (id, project_id, kind, title, model, created_at, updated_at) SELECT ?, 'p_home', 'updates', 'Updates', '', ?, ? WHERE NOT EXISTS (SELECT 1 FROM tasks WHERE kind = 'updates')", [newId("t"), now(), now()]);
+    if (o.version) db.run("UPDATE home SET boot_version = ?", [o.version]);
   })();
 
   const log = createLog(db, now);
@@ -56,6 +60,8 @@ export function createStore(path: string, now: () => number = Date.now) {
     ...createWakeRows(db, now, log.changed),
     ...createNoteRows(db, now, log.changed),
     ...createSearchRows(db),
+    /** A consistent copy of the database, made on the connection that holds the lock. */
+    snapshotTo: (file: string) => void db.run("VACUUM INTO ?", [file]),
     close: () => db.close(),
   };
 }

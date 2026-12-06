@@ -44,3 +44,13 @@ export async function clientIp(c: Context, proxy?: ProxyCheck): Promise<string> 
   }
   return peer ?? "unknown";
 }
+
+/** The protocol the browser used: X-Forwarded-Proto only when the socket peer is the trusted proxy, else the request's own. */
+export async function requestProto(c: Context, proxy?: ProxyCheck): Promise<"http" | "https"> {
+  const peer = peerAddress(c);
+  if (peer && proxy && (await proxy.isProxy(peer))) {
+    const p = c.req.header("x-forwarded-proto")?.split(",")[0]?.trim().toLowerCase();
+    if (p === "http" || p === "https") return p;
+  }
+  return new URL(c.req.url).protocol === "https:" ? "https" : "http";
+}

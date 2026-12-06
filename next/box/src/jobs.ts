@@ -1,6 +1,7 @@
 // Every command runs here as a job: a detached wrapper that appends output to a log and writes `<log>.exit` when the command ends.
 // The files live under `.cortex/jobs/` at the root, so a job survives a daemon restart and a move of its folder.
-import { readdir, readFile, rm, stat, mkdir } from "node:fs/promises";
+import { appendFile, readdir, readFile, rm, stat, mkdir } from "node:fs/promises";
+import { sandboxed } from "./sandbox.ts";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import type { BoxJob, BoxJobLog, JobStart, Owner, Proc } from "@cortex/shared";
@@ -86,16 +87,16 @@ function readMeta(root: string, id: string): Meta | null {
   }
 }
 
-/** Starts the command detached in its own process group. The meta file is written before this returns. */
-export async function spawnJob(root: string, req: JobStart): Promise<{ proc: Bun.Subprocess; paths: Paths; meta: Meta }> {
+/** Starts the command detached in its own process group. The meta file is written before this returns. `again`: a restart that keeps the log. */
+export async function spawnJob(root: string, req: JobStart, again = false): Promise<{ proc: Bun.Subprocess; paths: Paths; meta: Meta }> {
   const cwd = resolveIn(root, req.cwd);
   await mkdir(cwd, { recursive: true });
   await mkdir(join(root, JOBS_DIR), { recursive: true });
   const paths = jobPaths(root, req.id);
-  if (existsSync(paths.meta)) throw new BoxError("exists", `Job ${req.id} already exists`);
-  await Bun.write(paths.log, "");
+  if (!again && existsSync(paths.meta)) throw new BoxError("exists", `Job ${req.id} already exists`);
+  if (!again) await Bun.write(paths.log, "");
   const owner = { ...req.owner, jobId: req.id };
-  const proc = Bun.spawn(["bash", "-c", WRAPPER, tag(req.id), req.command, paths.log], {
+  const proc = Bun.spawn([...sandboxed(root), "bash", "-c", WRAPPER, tag(req.id), req.command, paths.log], {
     cwd,
     env: commandEnv({ ...req.env, CORTEX_EXEC_ID: req.id, CORTEX_JOB_ID: req.id, CORTEX_TASK_ID: owner.taskId, CORTEX_PROJECT_ID: owner.projectId }),
     stdio: ["ignore", "ignore", "ignore"],
@@ -109,6 +110,18 @@ export async function spawnJob(root: string, req: JobStart): Promise<{ proc: Bun
     timers.delete(req.id);
   });
   return { proc, paths, meta };
+}
+
+/** Starts an ended job's command again under the same id, appending to its log. */
+export async function restartJob(root: string, id: string, env?: Record<string, string>): Promise<Meta> {
+  const m = readMeta(root, id);
+  if (!m) throw new BoxError("not_found", `No job ${id}`);
+  if (alive(commandLines(), m)) throw new BoxError("exists", `Job ${id} is still running`);
+  const p = jobPaths(root, id);
+  await rm(p.exit, { force: true });
+  await appendFile(p.log, `\n[restarted ${new Date().toISOString()}]\n`);
+  const { owner, command, cwd } = m;
+  return (await spawnJob(root, { id, command, cwd, owner: { projectId: owner.projectId, taskId: owner.taskId }, ...(env ? { env } : {}) }, true)).meta;
 }
 
 async function exitCode(p: Paths): Promise<number | null> {

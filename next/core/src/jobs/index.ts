@@ -1,5 +1,5 @@
 // Background jobs: rows, starting and promoting them, reading their logs, and telling the owning task once when one ends.
-import type { Activity, JobState, JobStatus, ListenerSummary } from "@cortex/shared";
+import type { Activity, BoxJob, JobState, JobStatus, ListenerSummary } from "@cortex/shared";
 import type { Job, Store, Task } from "../store/index.ts";
 import type { Box } from "../ports/box.ts";
 import type { Tasks } from "../tasks/index.ts";
@@ -13,6 +13,18 @@ const NOTICE_TAIL = 2000;
 const POLL_MS = 500;
 const STOP_WAIT_MS = 4000;
 export const PROMOTE_AFTER_MS = 120_000;
+// An app that ends this soon after starting counts as crashing, and waits longer before each restart.
+const QUICK_EXIT_MS = 30_000;
+const FIRST_DELAY_MS = 5_000;
+const MAX_DELAY_MS = 5 * 60_000;
+const delayFor = (failures: number) => (failures === 0 ? 0 : Math.min(FIRST_DELAY_MS * 2 ** (failures - 1), MAX_DELAY_MS));
+
+/** A hostname label: lowercase letters, digits and inner hyphens. */
+export const APP_NAME = /^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/;
+/** The box daemon's own port is never an app's. */
+export const BOX_PORT = 8793;
+
+export class AppRefused extends Error {}
 
 const ALPHABET = "0123456789abcdefghijklmnopqrstuvwxyz";
 /** Short ids, since a small model has to copy them back. */
@@ -36,15 +48,26 @@ export function describe(j: Job, now: number): string {
     case "failed":
       return `Job ${j.id} failed with exit code ${j.exitCode} after ${ran}.`;
     case "stopped":
+      if (j.stopReason === "expired") return `App ${j.name ?? j.id} (job ${j.id}) was stopped when its time ran out, after ${ran}.`;
       return `Job ${j.id} was stopped ${j.stopReason === "user" ? "by the user" : ""} after ${ran}.`.replace("  ", " ");
     case "lost":
       return `Job ${j.id} ended after about ${ran} without an exit code (the box restarted, or the process was killed).`;
   }
 }
 
-export function createJobs(o: { store: Store; box: Box; tasks: Tasks; limits: () => { jobsPerTask: number }; now?: () => number; promoteAfterMs?: number }) {
+export function createJobs(o: {
+  store: Store;
+  box: Box;
+  tasks: Tasks;
+  limits: () => { jobsPerTask: number; appDays: number };
+  /** The environment for a restarted app's shell secrets, for those still switched on. */
+  shellEnv?: (names: string[], use: { jobId: string; taskId: string | null }) => Record<string, string> | undefined;
+  now?: () => number;
+  promoteAfterMs?: number;
+}) {
   const { store, box, tasks } = o;
   const now = o.now ?? Date.now;
+  const backoff = new Map<string, { failures: number; notBefore: number; pending: boolean }>();
 
   const endState = (j: Job, exitCode: number | null): Exclude<JobState, "running"> =>
     j.stopReason ? "stopped" : exitCode === 0 ? "done" : exitCode === null ? "lost" : "failed";
@@ -68,19 +91,54 @@ export function createJobs(o: { store: Store; box: Box; tasks: Tasks; limits: ()
     store.tx(() => {
       if (!store.markNotified(j.id) || !ended.taskId) return;
       const text = `${describe(ended, now())}\nCommand: ${ended.command}${output}`;
-      tasks.notify(ended.taskId, { source: "job", ref: j.id, requestId: `job:${j.id}`, text, job: statusOf(ended, now()) }, "job", ended.stopReason !== "user");
+      tasks.notify(ended.taskId, { source: "job", ref: j.id, requestId: `job:${j.id}`, text, job: statusOf(ended, now()) }, "job", wakes(ended));
     });
     return ended;
+  }
+
+  // An app's end, or one the user or its expiry caused, is noted without starting a run.
+  const wakes = (j: Job) => !j.keep && !j.stopReason;
+
+  /** A kept job whose process is gone: start it again, after a delay that grows while it keeps crashing. */
+  async function supervise(j: Job): Promise<void> {
+    const b = backoff.get(j.id) ?? { failures: 0, notBefore: 0, pending: false };
+    if (!b.pending) {
+      b.failures = now() - j.startedAt < QUICK_EXIT_MS ? b.failures + 1 : 0;
+      b.notBefore = now() + delayFor(b.failures);
+      b.pending = true;
+      backoff.set(j.id, b);
+    }
+    if (now() < b.notBefore) return;
+    b.pending = false;
+    try {
+      const env = j.secrets.length ? o.shellEnv?.(j.secrets, { jobId: j.id, taskId: j.taskId }) : undefined;
+      await box.restartJob(j.id, env);
+      store.restartedJob(j.id, now());
+    } catch (e) {
+      console.error(`core: could not restart app ${j.name ?? j.id}: ${e instanceof Error ? e.message : e}`);
+    }
+  }
+
+  /** The box's view of a running row: kept jobs restart, others settle when they ended. */
+  async function track(j: Job, bj: BoxJob | undefined, tell: boolean): Promise<void> {
+    if (j.keep && !j.stopReason && bj) {
+      if (!bj.running) await supervise(j);
+      else {
+        if (now() - j.startedAt > QUICK_EXIT_MS) backoff.delete(j.id);
+        if (bj.logBytes !== j.logBytes) store.setJob(j.id, { logBytes: bj.logBytes });
+      }
+      return;
+    }
+    if (!bj) await settle(j, null, undefined, tell);
+    else if (!bj.running) await settle(j, bj.exitCode, bj.logBytes, tell);
+    else if (bj.logBytes !== j.logBytes) store.setJob(j.id, { logBytes: bj.logBytes });
   }
 
   /** The box's view of one job, settled if it ended. `tell` false when the caller tells the model itself. */
   async function refresh(id: string, tell: boolean): Promise<Job | null> {
     const j = store.job(id);
     if (!j || j.state !== "running") return j;
-    const bj = (await box.jobs()).find((b) => b.id === id);
-    if (!bj) return settle(j, null, undefined, tell);
-    if (!bj.running) return settle(j, bj.exitCode, bj.logBytes, tell);
-    if (bj.logBytes !== j.logBytes) store.setJob(id, { logBytes: bj.logBytes });
+    await track(j, (await box.jobs()).find((b) => b.id === id), tell);
     return store.job(id);
   }
 
@@ -97,13 +155,13 @@ export function createJobs(o: { store: Store; box: Box; tasks: Tasks; limits: ()
     return n > limit ? `This task has ${n} running jobs, past the limit of ${limit} in Settings. Stop the ones it no longer needs.` : undefined;
   };
 
-  return {
+  const jobs = {
     promoteAfterMs: o.promoteAfterMs ?? PROMOTE_AFTER_MS,
     newId: newJobId,
 
     /** Starts a background job: the row first, then the process. */
-    async start(task: Task, req: { id: string; command: string; cwd: string; env?: Record<string, string>; timeoutSec?: number }): Promise<{ job: Job; warning?: string }> {
-      const job = store.createJob({ id: req.id, projectId: task.projectId, taskId: task.id, command: req.command, logPath: logPathOf(req.id) });
+    async start(task: Task, req: { id: string; command: string; cwd: string; env?: Record<string, string>; secrets?: string[]; timeoutSec?: number }): Promise<{ job: Job; warning?: string }> {
+      const job = store.createJob({ id: req.id, projectId: task.projectId, taskId: task.id, command: req.command, logPath: logPathOf(req.id), ...(req.secrets ? { secrets: req.secrets } : {}) });
       try {
         await box.startJob({ id: req.id, command: req.command, cwd: req.cwd, owner: { projectId: task.projectId, taskId: task.id }, ...(req.env ? { env: req.env } : {}), ...(req.timeoutSec ? { timeoutSec: req.timeoutSec } : {}) });
       } catch (e) {
@@ -150,14 +208,15 @@ export function createJobs(o: { store: Store; box: Box; tasks: Tasks; limits: ()
       }
     },
 
-    /** Stops a job. `by` "model": the caller tells the model; "user": the task gets a notice without starting a run. */
-    async stop(id: string, by: "model" | "user", task?: Task): Promise<Job | null> {
+    /** Stops a job. `by` "model": the caller tells the model; "user" or "expired": the task gets a notice without starting a run. */
+    async stop(id: string, by: "model" | "user" | "expired", task?: Task): Promise<Job | null> {
       const j = task ? owned(task, id) : store.job(id);
       if (!j || j.state !== "running") return j;
       store.setJob(id, { stopReason: by });
+      backoff.delete(id);
       await box.stopJob(id).catch(() => false);
       for (const end = now() + STOP_WAIT_MS; now() < end; await Bun.sleep(100)) {
-        const r = await refresh(id, by === "user");
+        const r = await refresh(id, by !== "model");
         if (r?.state !== "running") return r;
       }
       return store.job(id);
@@ -169,18 +228,13 @@ export function createJobs(o: { store: Store; box: Box; tasks: Tasks; limits: ()
       const unnotified = store.jobs().filter((j) => j.state !== "running" && !j.notified);
       if (!running.length && !unnotified.length) return;
       const seen = new Map((await box.jobs()).map((b) => [b.id, b]));
-      for (const j of running) {
-        const bj = seen.get(j.id);
-        if (!bj) await settle(j, null, undefined, true);
-        else if (!bj.running) await settle(j, bj.exitCode, bj.logBytes, true);
-        else if (bj.logBytes !== j.logBytes) store.setJob(j.id, { logBytes: bj.logBytes });
-      }
+      for (const j of running) await track(j, seen.get(j.id), true);
       // Ended but never told: core stopped between recording the end and the notice.
       for (const j of unnotified) {
         const output = await tail(j.id);
         store.tx(() => {
           if (!store.markNotified(j.id) || !j.taskId) return;
-          tasks.notify(j.taskId, { source: "job", ref: j.id, requestId: `job:${j.id}`, text: `${describe(j, now())}\nCommand: ${j.command}${output}`, job: statusOf(j, now()) }, "job", j.stopReason !== "user");
+          tasks.notify(j.taskId, { source: "job", ref: j.id, requestId: `job:${j.id}`, text: `${describe(j, now())}\nCommand: ${j.command}${output}`, job: statusOf(j, now()) }, "job", wakes(j));
         });
       }
     },
@@ -192,6 +246,67 @@ export function createJobs(o: { store: Store; box: Box; tasks: Tasks; limits: ()
 
     seen(id: string, cursor: number) {
       store.setJob(id, { uiCursor: cursor });
+    },
+
+    /** Why a name and port cannot be an app's, or null when they can. */
+    checkApp(app: { name: string; port: number }, id?: string): string | null {
+      const name = app.name.trim().toLowerCase();
+      if (!APP_NAME.test(name)) return "An app name is 1 to 40 lowercase letters, digits or hyphens, starting and ending with a letter or digit.";
+      if (!Number.isInteger(app.port) || app.port < 1 || app.port > 65_535 || app.port === BOX_PORT) return `Port ${app.port} cannot be an app's port.`;
+      const other = store.appByName(name);
+      if (other && other.id !== id) return `Another app is already named ${name}. Delete it in Activity or choose another name.`;
+      const clash = store.apps().find((a) => a.port === app.port && a.state === "running" && a.id !== id);
+      if (clash) return `App ${clash.name} already uses port ${app.port}.`;
+      return null;
+    },
+
+    /** Marks a running job as an app: kept running across exits and box restarts until it expires. */
+    keep(id: string, app: { name: string; port: number }): Job {
+      const refused = jobs.checkApp(app, id);
+      if (refused) throw new AppRefused(refused);
+      const name = app.name.trim().toLowerCase();
+      const j = store.job(id);
+      if (!j || j.state !== "running") throw new AppRefused("Only a running job can become an app.");
+      if (!store.markApp(id, { name, port: app.port, expiresAt: now() + o.limits().appDays * DAY })) throw new AppRefused("Only a running job can become an app.");
+      return store.job(id)!;
+    },
+
+    /** Starts a stopped app again, with a fresh expiry. */
+    async startApp(id: string): Promise<Job | null> {
+      const j = store.job(id);
+      if (!j?.keep) return null;
+      if (j.state === "running") return j;
+      const env = j.secrets.length ? o.shellEnv?.(j.secrets, { jobId: j.id, taskId: j.taskId }) : undefined;
+      await box.restartJob(id, env);
+      store.reopenApp(id, { startedAt: now(), expiresAt: now() + o.limits().appDays * DAY });
+      backoff.delete(id);
+      return store.job(id);
+    },
+
+    /** Moves a running app's expiry to the app lifetime from now. */
+    extendApp(id: string): Job | null {
+      const j = store.job(id);
+      if (!j?.keep) return null;
+      store.setAppExpiry(id, now() + o.limits().appDays * DAY);
+      return store.job(id);
+    },
+
+    /** Stops the app, then removes its row, its sign-ins and its log. */
+    async deleteApp(id: string): Promise<boolean> {
+      const j = store.job(id);
+      if (!j?.keep) return false;
+      if (j.state === "running") await jobs.stop(id, "user");
+      store.deleteJob(id);
+      backoff.delete(id);
+      await box.forgetJobs([id]).catch(() => []);
+      return true;
+    },
+
+    /** Stops running apps whose time is up. For the slow tick. */
+    async expire(): Promise<number> {
+      const due = store.expiredApps();
+      for (const j of due) await jobs.stop(j.id, "expired");
+      return due.length;
     },
 
     /** Live runs, jobs, listening ports mapped to their jobs, and recent runs. */
@@ -209,6 +324,8 @@ export function createJobs(o: { store: Store; box: Box; tasks: Tasks; limits: ()
         finishedAt: j.finishedAt,
         logBytes: j.logBytes,
         uiCursor: j.uiCursor,
+        name: j.keep ? j.name : null,
+        port: j.port,
       }));
       const ids = new Set(jobs.map((j) => j.id));
       let listeners: ListenerSummary[] = [];
@@ -227,4 +344,5 @@ export function createJobs(o: { store: Store; box: Box; tasks: Tasks; limits: ()
       return { live: store.liveRuns(), jobs, listeners, recent: store.recentRuns(recent), ...(listenersError ? { listenersError } : {}) };
     },
   };
+  return jobs;
 }

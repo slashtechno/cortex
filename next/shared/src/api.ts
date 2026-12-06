@@ -27,7 +27,7 @@ export type CompactResult = { compacted: true } | { compacted: false; reason: st
 /** GET /api/auth: whether this browser is signed in, and whether anyone has signed in yet. Never carries the password. */
 export type AuthState = { signedIn: boolean; firstLogin: boolean };
 
-export type LoginRequest = { password: string };
+export type LoginRequest = { password: string; code?: string };
 
 /** What deleting a project or task removes, for the confirmation. `notes`: active notes the task's calls saved. */
 export type Impact = { tasks: number; jobs: number; runningJobs: number; files: number; bytes: number; notes?: number };
@@ -45,6 +45,9 @@ export type JobSummary = {
   logBytes: number;
   /** Log bytes the UI has shown; the model reads from its own cursor. */
   uiCursor: number;
+  /** Set for an app, which Activity lists with the apps. */
+  name: string | null;
+  port: number | null;
 };
 
 export type ListenerSummary = { port: number; address: string; pid: number | null; taskId: string | null; jobId: string | null };
@@ -72,11 +75,11 @@ export type FilePreview = { path: string; text: string; size: number; truncated:
 
 export type TrashEntry = { id: string; path: string; name: string; type: FileEntry["type"]; size: number; trashedAt: number };
 
-export type Settings = { jobsPerTask: number; jobMinutes: number; jobLogMb: number; jobRunsInARow: number; trashDays: number };
+export type Settings = { jobsPerTask: number; jobMinutes: number; jobLogMb: number; jobRunsInARow: number; trashDays: number; appDays: number };
 
 export type SettingsState = { values: Settings; recommended: Settings };
 
-export type Resource = "task" | "job" | "project" | "file" | "secret" | "rule" | "provider" | "connection" | "models" | "staged" | "action" | "wake" | "note" | "push";
+export type Resource = "task" | "job" | "project" | "file" | "secret" | "rule" | "provider" | "connection" | "models" | "staged" | "action" | "wake" | "note" | "push" | "backup" | "access";
 
 /** `ollama`: a server the user runs (on this machine or the network). The others manage loading themselves. */
 export type ProviderKind = "ollama" | "ollama-cloud" | "openai-compatible";
@@ -235,3 +238,92 @@ export type StreamFrame =
   | { type: "event"; epoch: number; event: TaskEvent }
   | { type: "delta"; delta: Delta | null }
   | { type: "changed"; resource: Resource; id: string };
+
+/** An app: a kept job with a name and a port, reached at its own hostname. */
+export type AppState = "running" | "restarting" | "stopped" | "expired";
+
+export type AppSummary = {
+  id: string;
+  name: string;
+  port: number;
+  projectId: string;
+  taskId: string | null;
+  taskTitle: string;
+  command: string;
+  state: AppState;
+  /** When the current process started. */
+  startedAt: number;
+  restarts: number;
+  /** A running app stops at this time. */
+  expiresAt: number | null;
+  /** Where the app opens from the address this browser uses; null when no hostname mode fits it. */
+  url: string | null;
+  /** Whether something listens on the port, and on which address; null when the box cannot tell. */
+  listening: { address: string } | false | null;
+};
+
+export type MarkApp = { name: string; port: number };
+
+/** How the browser reaches Cortex: `loopback` (this device), `ip` (LAN, tailnet or VPS by address) or `name` (a domain). */
+export type CortexAddress = { url: string; proto: "http" | "https"; host: string; port: string; kind: "loopback" | "ip" | "name" };
+
+export type AppHostMode = "localhost" | "sslip" | "pattern";
+
+/** `active`: apps open this way from this address. `available`: it works from another address. `unavailable`: it cannot work as set up. */
+export type AppHostStatus = { mode: AppHostMode; example: string | null; status: "active" | "available" | "unavailable"; detail: string };
+
+export type TailscaleMode = "off" | "serve" | "funnel";
+
+/** The sidecar as core sees it. `missing`: the profile is not running. `needs-key`: it waits for an auth key or a sign-in. */
+export type TailscaleState = { mode: TailscaleMode; status: "missing" | "needs-key" | "starting" | "running" | "error"; url: string | null; authUrl: string | null; error: string | null };
+
+export type AccessState = {
+  cortex: CortexAddress;
+  /** Plain HTTP away from this device: no push and no secure context. */
+  reduced: boolean;
+  pattern: string | null;
+  modes: AppHostStatus[];
+  /** The pattern's apps share a registrable domain with Cortex. */
+  sameSite: boolean;
+  tailscale: TailscaleState;
+  totp: boolean;
+};
+
+export type TotpState = { enabled: boolean; recoveryLeft: number };
+
+export type TotpSetup = { secret: string; uri: string };
+
+export type BackupKind = "nightly" | "manual" | "pre-restore";
+
+export type BackupSummary = { name: string; kind: BackupKind; bytes: number; createdAt: number };
+
+export type ProjectUsage = { projectId: string; name: string; bytes: number; files: number };
+
+export type StorageState = {
+  projects: ProjectUsage[];
+  trash: { bytes: number; items: number; days: number };
+  volume: { total: number; used: number; free: number } | null;
+  volumeError?: string;
+  warnPct: number;
+  backups: BackupSummary[];
+  lastBackupAt: number | null;
+  backupError: string | null;
+  /** Whether the vault key is in the data folder (and so in backups) rather than in CORTEX_VAULT_PASSWORD. */
+  vaultKeyInData: boolean;
+  backingUp: boolean;
+};
+
+export type Check = { name: string; ok: boolean; detail: string };
+
+export type ReleaseInfo = { version: string; url: string };
+
+export type AboutState = {
+  version: string;
+  checks: Check[];
+  databases: { name: string; bytes: number }[];
+  lastBackupAt: number | null;
+  updates: { enabled: boolean; available: boolean; repo: string | null; latest: ReleaseInfo | null; checkedAt: number | null };
+};
+
+/** The update banner: a newer release than this image, not dismissed. */
+export type UpdateNotice = { version: string; url: string; command: string } | null;

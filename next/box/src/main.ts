@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { createBoxApp } from "./app.ts";
 import { adoptJobs } from "./jobs.ts";
+import { skillsWritable } from "./sandbox.ts";
 
 const env = (k: string) => process.env[k] || undefined;
 const data = env("CORTEX_DATA") ?? new URL("../../data", import.meta.url).pathname;
@@ -30,3 +31,4 @@ const app = createBoxApp({ root: realRoot, token: readToken, version: "0.0.0" })
 const server = Bun.serve({ hostname, port, idleTimeout: 0, fetch: app.fetch });
 console.log(`box listening on ${hostname}:${server.port}, root ${realRoot}`);
 if (!env("BOX_IN_CONTAINER")) console.log("box: development mode, commands run on this machine with no sandbox");
+if (skillsWritable()) console.warn("box: commands can write the skills folder here; only macOS and the container refuse it");

@@ -1,5 +1,5 @@
 // The box port: files, commands, background jobs and listening ports in the one container that holds the workspace.
-import type { BoxErrorCode, BoxHealth, BoxJob, BoxJobLog, ExecRequest, ExecResult, FsRequest, FsResponse, JobStart, Listener, Proc } from "@cortex/shared";
+import type { BoxErrorCode, BoxHealth, BoxJob, BoxJobLog, BoxUsage, ExecRequest, ExecResult, FsRequest, FsResponse, JobStart, Listener, Proc } from "@cortex/shared";
 
 export class BoxError extends Error {
   constructor(
@@ -17,6 +17,8 @@ export interface Box {
   /** A file's bytes as a streaming body. */
   raw(path: string): Promise<Response>;
   startJob(req: JobStart): Promise<void>;
+  /** Starts an ended job's command again under its id, appending to its log. */
+  restartJob(id: string, env?: Record<string, string>): Promise<void>;
   jobs(): Promise<BoxJob[]>;
   jobLog(id: string, from: number, max: number): Promise<BoxJobLog>;
   /** False when the job was not running. */
@@ -28,4 +30,8 @@ export interface Box {
   kill(taskIds: string[]): Promise<number[]>;
   listeners(): Promise<Listener[]>;
   health(): Promise<BoxHealth>;
+  /** The workspace volume's size and use. */
+  usage(): Promise<BoxUsage>;
+  /** The workspace (without skills) as a gzipped tar stream. */
+  archive(): Promise<ReadableStream<Uint8Array>>;
 }

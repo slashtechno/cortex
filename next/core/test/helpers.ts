@@ -12,6 +12,7 @@ import { fakeModel, type FakeReply } from "../src/adapters/fake/model.ts";
 import { fakeBox, type FakeBox, type FakeExec } from "../src/adapters/fake/box.ts";
 import { fakeReviewer, fakeWeb } from "../src/adapters/fake/web.ts";
 import { fakeNotifier, fakeSkills } from "../src/adapters/fake/notify.ts";
+import { fakeTailnet } from "../src/adapters/fake/tailnet.ts";
 import type { ObjectRequest } from "../src/ports/model.ts";
 import type { Notifier } from "../src/ports/notifier.ts";
 import type { Connections } from "../src/ports/connections.ts";
@@ -46,17 +47,23 @@ type RigOptions<B> = {
   guard?: (u: string) => Promise<URL>;
   skills?: ReturnType<typeof fakeSkills>;
   ollamaCandidates?: string[];
+  tailnet?: ReturnType<typeof fakeTailnet>;
+  version?: string;
+  repo?: string | null;
+  fetch?: typeof fetch;
+  hosts?: string[];
 };
 
 /** `box` reuses a fake box across a restart (it outlives core), or plugs in a real one. Every task runs on one fake provider, the default. */
 export function rig<B extends Box = FakeBox>(replies: FakeReply[] | Parameters<typeof fakeModel>[0], o: RigOptions<B> = {}) {
   const dir = o.dir ?? tempDir();
-  const store = createStore(join(dir, "cortex.db"));
+  const store = createStore(join(dir, "cortex.db"), o.now);
   const model = fakeModel(replies, o.object);
   const notifier = (o.notifier ?? fakeNotifier()) as ReturnType<typeof fakeNotifier>;
   const skills = o.skills ?? fakeSkills();
   const box = (o.box ?? fakeBox(o.exec)) as B;
   const reviewer = o.reviewer ?? fakeReviewer();
+  const tailnet = o.tailnet ?? fakeTailnet();
   const web = o.web ?? fakeWeb();
   const core = wireCore({
     store,
@@ -72,6 +79,14 @@ export function rig<B extends Box = FakeBox>(replies: FakeReply[] | Parameters<t
     vaultIterations: 1000,
     bootId: Bun.randomUUIDv7(),
     onDelta: () => {},
+    tailnet,
+    dataDir: dir,
+    skillsDir: join(dir, "skills"),
+    version: o.version ?? "0.6.0",
+    repo: o.repo ?? null,
+    upstreamHost: "box",
+    cortexHosts: o.hosts ?? ["localhost"],
+    ...(o.fetch ? { fetch: o.fetch } : {}),
     ...(o.now ? { now: o.now } : {}),
     ...(o.ollamaCandidates ? { ollamaCandidates: o.ollamaCandidates } : {}),
     ...(o.promoteAfterMs ? { promoteAfterMs: o.promoteAfterMs } : {}),
@@ -81,9 +96,9 @@ export function rig<B extends Box = FakeBox>(replies: FakeReply[] | Parameters<t
     core.models.setChoice("default", { providerId: p.id, model: "fake" });
     core.models.setChoice("reviewer", { providerId: p.id, model: "fake-reviewer" });
   }
-  const api = createApi({ hosts: new Set(["localhost"]), store, ...core, box, deltas: new Map(), onDelta: new Set(), passwordFile: join(dir, "initial-password"), sleep: o.sleep ?? (async () => {}) });
+  const api = createApi({ hosts: new Set(o.hosts ?? ["localhost"]), store, ...core, box, deltas: new Map(), onDelta: new Set(), passwordFile: join(dir, "initial-password"), sleep: o.sleep ?? (async () => {}) });
   const send = (taskId: string, text: string) => core.tasks.submit(taskId, { text, requestId: crypto.randomUUID() });
-  return { dir, store, model, box, web, reviewer, notifier, skillFiles: skills, ...core, api, send, close: () => (store.close(), o.dir ? undefined : cleanup(dir)) };
+  return { dir, store, model, box, web, reviewer, notifier, tailnet, skillFiles: skills, ...core, api, send, close: () => (store.close(), o.dir ? undefined : cleanup(dir)) };
 }
 
 export const view = (store: Store, taskId: string) => replay(store.events(taskId));

@@ -19,6 +19,10 @@ import { updateRoutes } from "./updates.ts";
 import { wakeRoutes } from "./wakes.ts";
 import { memoryRoutes } from "./memory.ts";
 import { pushRoutes } from "./push.ts";
+import { APP_HOST_ROUTES, appGatewayRoutes, appRoutes } from "./apps.ts";
+import { accessRoutes } from "./access.ts";
+import { storageRoutes } from "./storage.ts";
+import { aboutRoutes } from "./about.ts";
 
 export type { ApiDeps } from "./deps.ts";
 export { PUBLIC_ROUTES } from "./auth.ts";
@@ -31,18 +35,25 @@ export function createApi(o: ApiDeps) {
   app.onError((err, c) => c.json({ error: err.message }, 500));
 
   // DNS rebinding sends a foreign hostname to a loopback address, so every request must name a host Cortex serves,
-  // and a state-changing one must also come from such an origin.
-  const allowed = (host: string | undefined) => !!host && URL.canParse(`http://${host}`) && o.hosts.has(new URL(`http://${host}`).hostname.toLowerCase());
+  // and a state-changing one must also come from such an origin. Cortex is never served on an sslip.io name.
+  const allowed = (host: string | undefined) => {
+    if (!host || !URL.canParse(`http://${host}`)) return false;
+    const name = new URL(`http://${host}`).hostname.toLowerCase();
+    return !name.endsWith(".sslip.io") && (o.hosts.has(name) || name === o.access.tailnetHost());
+  };
   app.use(async (c, next) => {
     // The box shares a network with core; it must not reach the API, so behind a gateway only the gateway may.
     const peer = peerAddress(c);
     if (o.proxy && peer && !isLoopback(peer) && !(await o.proxy.isProxy(peer)) && !(await o.self?.isProxy(peer))) return c.json({ error: "Only the gateway may call core." }, 403);
+    // The gateway's app route: these carry an app's Host, and check it themselves.
+    if (APP_HOST_ROUTES.has(c.req.path)) return next();
     if (!allowed(c.req.header("host"))) return c.json({ error: "Unknown host" }, 421);
     const origin = c.req.header("origin");
     if (c.req.method !== "GET" && origin && !(URL.canParse(origin) && allowed(new URL(origin).host))) return c.json({ error: "Cross-origin request refused" }, 403);
     await next();
   });
 
+  app.route("/", appGatewayRoutes(o));
   const auth = authRoutes(o);
   app.use(auth.requireSession);
   app.route("/", healthRoutes(o));
@@ -62,5 +73,9 @@ export function createApi(o: ApiDeps) {
   app.route("/", wakeRoutes(o));
   app.route("/", memoryRoutes(o));
   app.route("/", pushRoutes(o, auth.device));
+  app.route("/", appRoutes(o));
+  app.route("/", accessRoutes(o));
+  app.route("/", storageRoutes(o));
+  app.route("/", aboutRoutes(o));
   return app;
 }

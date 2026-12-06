@@ -93,3 +93,6 @@ export type BoxFailure = { error: { code: BoxErrorCode; message: string } };
 export type Listener = { port: number; address: string; pid: number | null; owner: Owner | null };
 
 export type BoxHealth = { ok: true; root: string; version: string };
+
+/** The workspace volume, from statfs of the box root. */
+export type BoxUsage = { total: number; used: number; free: number };

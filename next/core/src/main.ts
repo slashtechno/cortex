@@ -2,7 +2,7 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import type { Delta } from "@cortex/shared";
-import { createStore } from "./store/index.ts";
+import { createStore, Downgrade } from "./store/index.ts";
 import { createApi, adminRoutes, proxyCheck } from "./http/index.ts";
 import { wireCore } from "./wire.ts";
 import { ensurePassword, generateSecret } from "./auth/index.ts";
@@ -14,6 +14,8 @@ import { mcp } from "./adapters/mcp/index.ts";
 import { web } from "./adapters/web/index.ts";
 import { webPush } from "./adapters/webPush/index.ts";
 import { skillsDir } from "./adapters/skillsDir/index.ts";
+import { tailscale } from "./adapters/tailscale/index.ts";
+import { REPO, VERSION } from "./system/version.ts";
 import { publicOnly } from "./net/ssrf.ts";
 import type { ModelFactory } from "./ports/model.ts";
 
@@ -21,10 +23,19 @@ const env = (k: string, d: string) => process.env[k] || d;
 const dataDir = env("CORTEX_DATA", new URL("../../data", import.meta.url).pathname);
 const port = Number(env("CORTEX_PORT", "8792"));
 const hostname = env("CORTEX_BIND", "127.0.0.1");
-// Hostnames the API answers to; add the names a proxy or tunnel uses, comma-separated.
-const hosts = new Set(["localhost", "127.0.0.1", "[::1]", ...env("CORTEX_HOSTS", "").split(",").map((h) => h.trim().toLowerCase()).filter(Boolean)]);
+// Hostnames the API answers to; add the names a proxy or tunnel uses, space- or comma-separated. Never an sslip.io name: those are apps'.
+const named = env("CORTEX_HOSTS", "").split(/[\s,]+/).map((h) => h.trim().toLowerCase()).filter(Boolean);
+for (const h of named.filter((h) => h.endsWith(".sslip.io"))) console.warn(`core: ignoring ${h} in CORTEX_HOSTS: sslip.io names are only for apps`);
+const hosts = new Set(["localhost", "127.0.0.1", "[::1]", "::1", ...named.filter((h) => !h.endsWith(".sslip.io"))]);
 
-const store = createStore(`${dataDir}/cortex.db`);
+let store: ReturnType<typeof createStore>;
+try {
+  store = createStore(`${dataDir}/cortex.db`, Date.now, { version: VERSION });
+} catch (e) {
+  if (!(e instanceof Downgrade)) throw e;
+  console.error(`core: refusing to start. ${e.message}`);
+  process.exit(1);
+}
 const passwordFile = `${dataDir}/initial-password`;
 if (await ensurePassword(store, passwordFile, process.env.CORTEX_PASSWORD))
   console.log(`core: generated a password in ${passwordFile}; \`cortex password show\` prints it`);
@@ -57,7 +68,20 @@ const onDelta = (taskId: string, d: Delta | null) => {
   for (const l of deltaListeners) l(taskId, d);
 };
 
+const skillsPath = env("CORTEX_SKILLS_DIR", `${dataDir}/work/skills`);
 const core = wireCore({
+  tailnet: tailscale({
+    socket: env("CORTEX_TS_SOCKET", "/var/run/tailscale/tailscaled.sock"),
+    serveDir: env("CORTEX_TS_SERVE_DIR", `${dataDir}/tailscale`),
+    // The gateway's listener for the sidecar, which believes its forwarded headers.
+    target: env("CORTEX_TS_TARGET", "http://gateway:8081"),
+  }),
+  dataDir,
+  skillsDir: skillsPath,
+  version: VERSION,
+  repo: REPO,
+  upstreamHost: env("CORTEX_APP_UPSTREAM", "127.0.0.1"),
+  cortexHosts: [...hosts],
   store,
   box,
   makeModel,
@@ -66,7 +90,7 @@ const core = wireCore({
   web: webPort,
   notifier: webPush(),
   // Only core writes skills; the box mounts the same folder read-only at /work/skills. Under `bun run dev` it sits in the box's root.
-  skills: skillsDir(env("CORTEX_SKILLS_DIR", `${dataDir}/work/skills`)),
+  skills: skillsDir(skillsPath),
   guard: publicOnly,
   vaultPassword,
   // Where a local Ollama answers: this machine, or the host when core runs in a container.

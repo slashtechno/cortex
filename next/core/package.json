@@ -17,10 +17,15 @@
     "hast-util-to-text": "4.0.5",
     "hono": "4.13.12",
     "ollama": "0.6.4",
+    "otpauth": "9.5.2",
+    "write-file-atomic": "8.0.0",
     "yaml": "2.9.1",
     "zod": "4.6.5"
   },
   "scripts": {
     "dev": "bun --watch src/main.ts"
+  },
+  "devDependencies": {
+    "@types/write-file-atomic": "4.0.3"
   }
 }

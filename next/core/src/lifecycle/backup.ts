@@ -1,0 +1,133 @@
+// Backups: one tar in data/backups/ holding a VACUUM INTO copy of cortex.db, the vault key file, the skills and the workspace the box streams.
+import { copyFile, mkdir, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import type { BackupKind, BackupSummary } from "@cortex/shared";
+import { stamp, type Store } from "../store/index.ts";
+
+const NAME = /^cortex-(\d{8}-\d{9})-(nightly|manual|pre-restore)\.tar$/;
+const KEEP_NIGHTLY = 7;
+const DAY = 86_400_000;
+
+export class BackupRefused extends Error {}
+
+/** What a backup tar holds, by file name. */
+export const BACKUP_FILES = { db: "cortex.db", vaultKey: "vault-password", skills: "skills.tar", workspace: "workspace.tar.gz", manifest: "manifest.json" } as const;
+
+export type Manifest = { version: string; createdAt: number; kind: BackupKind; vaultKey: boolean };
+
+async function run(cmd: string[]) {
+  const p = Bun.spawn(cmd, { stdout: "ignore", stderr: "pipe" });
+  const code = await p.exited;
+  if (code !== 0) throw new Error(`${cmd[0]} failed: ${(await new Response(p.stderr).text()).trim().slice(0, 300)}`);
+}
+
+const parse = (name: string): { kind: BackupKind; createdAt: number } | null => {
+  const m = name.match(NAME);
+  if (!m) return null;
+  const s = m[1]!;
+  const iso = `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}T${s.slice(9, 11)}:${s.slice(11, 13)}:${s.slice(13, 15)}.${s.slice(15, 18)}Z`;
+  return { kind: m[2] as BackupKind, createdAt: Date.parse(iso) };
+};
+
+export type Backups = ReturnType<typeof createBackups>;
+
+export function createBackups(o: {
+  /** A store to copy, or a function that copies the database into a file (restore uses a fresh one). */
+  snapshot: (file: string) => void;
+  /** The workspace as a gzipped tar stream, without skills. */
+  archive: () => Promise<ReadableStream<Uint8Array>>;
+  dataDir: string;
+  skillsDir: string;
+  version: string;
+  store?: Store;
+  now?: () => number;
+}) {
+  const now = o.now ?? Date.now;
+  const dir = join(o.dataDir, "backups");
+  const vaultKey = join(o.dataDir, "vault-password");
+  let busy: Promise<BackupSummary> | null = null;
+
+  async function list(): Promise<BackupSummary[]> {
+    const names = await readdir(dir).catch(() => [] as string[]);
+    const out: BackupSummary[] = [];
+    for (const name of names) {
+      const p = parse(name);
+      if (!p) continue;
+      const s = await stat(join(dir, name)).catch(() => null);
+      if (s) out.push({ name, kind: p.kind, createdAt: p.createdAt, bytes: s.size });
+    }
+    return out.sort((a, b) => b.createdAt - a.createdAt);
+  }
+
+  async function make(kind: BackupKind): Promise<BackupSummary> {
+    const at = now();
+    const name = `cortex-${stamp(at)}-${kind}.tar`;
+    const tmp = join(dir, `.tmp-${stamp(at)}`);
+    await mkdir(tmp, { recursive: true });
+    try {
+      o.snapshot(join(tmp, BACKUP_FILES.db));
+      const hasKey = existsSync(vaultKey);
+      if (hasKey) await copyFile(vaultKey, join(tmp, BACKUP_FILES.vaultKey));
+      if (existsSync(o.skillsDir)) await run(["tar", "-cf", join(tmp, BACKUP_FILES.skills), "-C", o.skillsDir, "."]);
+      // Streamed to disk, never held in memory.
+      await Bun.write(join(tmp, BACKUP_FILES.workspace), new Response(await o.archive()));
+      await writeFile(join(tmp, BACKUP_FILES.manifest), JSON.stringify({ version: o.version, createdAt: at, kind, vaultKey: hasKey } satisfies Manifest, null, 2));
+      await run(["tar", "-cf", join(dir, `${name}.part`), "-C", tmp, "."]);
+      await rename(join(dir, `${name}.part`), join(dir, name));
+    } catch (e) {
+      await rm(join(dir, `${name}.part`), { force: true });
+      throw e;
+    } finally {
+      await rm(tmp, { recursive: true, force: true });
+    }
+    const s = await stat(join(dir, name));
+    return { name, kind, createdAt: at, bytes: s.size };
+  }
+
+  const backups = {
+    dir,
+    list,
+    busy: () => !!busy,
+    vaultKeyInData: () => existsSync(vaultKey),
+
+    /** One backup at a time; a second request waits for the one running. Records the time or the error on the home row. */
+    create(kind: BackupKind): Promise<BackupSummary> {
+      busy ??= make(kind)
+        .then(
+          (b) => (o.store?.setHome({ lastBackupAt: b.createdAt, backupError: null }), o.store?.changed("backup", b.name), b),
+          (e) => {
+            o.store?.setHome({ backupError: e instanceof Error ? e.message : String(e) });
+            o.store?.changed("backup", "error");
+            throw e;
+          },
+        )
+        .finally(() => (busy = null));
+      return busy;
+    },
+
+    /** The file for a backup name, or null for anything that is not one. */
+    path(name: string): string | null {
+      return parse(name) && existsSync(join(dir, name)) ? join(dir, name) : null;
+    },
+
+    async remove(name: string): Promise<boolean> {
+      const p = backups.path(name);
+      if (!p) return false;
+      await rm(p, { force: true });
+      o.store?.changed("backup", name);
+      return true;
+    },
+
+    /** Once a day by the last backup's time, so a laptop asleep at night still gets one; keeps the newest 7 nightly ones. */
+    async nightly(): Promise<BackupSummary | null> {
+      const last = (await list()).find((b) => b.kind !== "pre-restore");
+      if (last && now() - last.createdAt < DAY) return null;
+      const b = await backups.create("nightly");
+      const nightly = (await list()).filter((x) => x.kind === "nightly");
+      for (const x of nightly.slice(KEEP_NIGHTLY)) await rm(join(dir, x.name), { force: true });
+      return b;
+    },
+  };
+  return backups;
+}

@@ -1,6 +1,6 @@
 // The box daemon over HTTP with the shared token: JSON for files and jobs, server-sent events for a running command.
 import { EventSourceParserStream } from "eventsource-parser/stream";
-import type { BoxFailure, BoxHealth, BoxJob, BoxJobLog, ExecResult, Listener, Proc } from "@cortex/shared";
+import type { BoxFailure, BoxHealth, BoxJob, BoxJobLog, BoxUsage, ExecResult, Listener, Proc } from "@cortex/shared";
 import { BoxError, type Box } from "../../ports/box.ts";
 
 export function boxHttp(o: { url: string; token: () => string }): Box {
@@ -40,6 +40,7 @@ export function boxHttp(o: { url: string; token: () => string }): Box {
     fs: (req, signal) => json("POST", "/fs", req, signal),
     raw: (path) => call("GET", `/raw?path=${encodeURIComponent(path)}`),
     startJob: async (req) => void (await call("POST", "/jobs", req)),
+    restartJob: async (id, env) => void (await call("POST", `/jobs/${encodeURIComponent(id)}/restart`, env ? { env } : {})),
     jobs: () => json<BoxJob[]>("GET", "/jobs"),
     jobLog: (id, from, max) => json<BoxJobLog>("GET", `/jobs/${encodeURIComponent(id)}/log?from=${from}&max=${max}`),
     stopJob: async (id) => (await json<{ stopped: boolean }>("POST", `/jobs/${encodeURIComponent(id)}/stop`, {})).stopped,
@@ -48,5 +49,7 @@ export function boxHttp(o: { url: string; token: () => string }): Box {
     kill: async (tasks) => (await json<{ pids: number[] }>("POST", "/kill", { tasks })).pids,
     listeners: () => json<Listener[]>("GET", "/listeners"),
     health: () => json<BoxHealth>("GET", "/health", undefined, AbortSignal.timeout(3000)),
+    usage: () => json<BoxUsage>("GET", "/usage", undefined, AbortSignal.timeout(5000)),
+    archive: async () => (await call("GET", "/archive")).body!,
   };
 }
