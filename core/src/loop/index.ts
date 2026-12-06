@@ -1,6 +1,6 @@
 // Runs one claimed run until it ends or parks, appending every step to the task log. Holds nothing durable in memory.
 import type { Delta, EventData, SkillInfo, TaskEvent, Usage } from "@cortex/shared";
-import type { Run, Store } from "../store/index.ts";
+import type { Run, } from "../store/index.ts";
 import type { ModelChunk, ModelProvider } from "../ports/model.ts";
 import type { Task } from "../store/index.ts";
 import { toToolDef } from "../tools/index.ts";

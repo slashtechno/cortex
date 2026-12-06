@@ -6,6 +6,7 @@ import type { TailscaleMode } from "@cortex/shared";
 import type { Tailnet, TailnetStatus } from "../../ports/tailnet.ts";
 
 // containerboot replaces this with the node's MagicDNS name.
+// biome-ignore lint/suspicious/noTemplateCurlyInString: tailscaled expands it in serve.json
 const HOST = "${TS_CERT_DOMAIN}";
 
 /** HTTPS on 443 to the gateway's tailnet listener; Funnel also opens it to the internet. */

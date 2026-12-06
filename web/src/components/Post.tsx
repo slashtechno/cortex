@@ -49,6 +49,7 @@ export function PostEntry({ item, onReply = api.reply }: { item: PostItem; onRep
           <span className="min-w-0 truncate text-ink-2">{item.title}</span>
           <span className="shrink-0">· {clock(item.at)}</span>
         </p>
+        {/* biome-ignore lint/a11y/useKeyWithClickEvents lint/a11y/noStaticElementInteractions: catches clicks on the links inside, which keyboards reach and activate themselves */}
         <div className="mt-1 text-3" onClick={links}>
           <Markdown text={item.text} />
         </div>

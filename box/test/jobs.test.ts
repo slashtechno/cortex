@@ -12,6 +12,7 @@ afterAll(() => rmSync(root, { recursive: true, force: true }));
 const app = createBoxApp({ root, token: () => "secret-token", version: "test" });
 const H = { authorization: "Bearer secret-token", "content-type": "application/json" };
 const owner = { projectId: "p_1", taskId: "t_1" };
+// biome-ignore lint/suspicious/noExplicitAny: response bodies are read loosely in these tests
 type Json = any;
 const post = async (path: string, body: object): Promise<Json> => (await app.request(path, { method: "POST", headers: H, body: JSON.stringify(body) })).json();
 const get = async (path: string): Promise<Json> => (await app.request(path, { headers: H })).json();

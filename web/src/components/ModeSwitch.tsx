@@ -16,6 +16,7 @@ export function ModeSwitch({ value, onChange, label = "Approval mode", className
     <div className={cn("flex flex-col items-end", className)}>
       <div role="radiogroup" aria-label={label} className="flex rounded-1 border border-rule bg-paper-sunk p-0.5 font-mono text-1">
         {MODES.map((m) => (
+          // biome-ignore lint/a11y/useSemanticElements: a segmented control; native radios cannot take the button styling
           <button
             key={m.value}
             type="button"

@@ -20,7 +20,7 @@ export function startEgressProxy(pick: PickAddress): Promise<EgressProxy> {
   // Plain http: absolute-URI requests, one per upstream connection.
   const server = createServer(async (req, res) => {
     const url = URL.canParse(req.url ?? "") ? new URL(req.url!) : null;
-    if (!url || url.protocol !== "http:") {
+    if (url?.protocol !== "http:") {
       res.writeHead(400, { "content-type": "text/plain" }).end("Only proxy requests for http addresses are accepted.");
       return;
     }

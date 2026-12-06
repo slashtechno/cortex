@@ -73,7 +73,7 @@ export function Storage() {
 
   if (storage.error) return <p role="alert" className="text-2 text-fail">{storage.error.message}</p>;
   if (!s) return <p className="text-2 text-ink-3">Loading</p>;
-  const pct = s.volume && s.volume.total ? Math.round((s.volume.used / s.volume.total) * 100) : null;
+  const pct = s.volume?.total ? Math.round((s.volume.used / s.volume.total) * 100) : null;
   const over = pct !== null && pct >= s.warnPct;
   const biggest = Math.max(1, ...s.projects.map((p) => p.bytes));
   return (
@@ -87,6 +87,7 @@ export function Storage() {
             </span>
             <span>{bytes(s.volume.free)} free</span>
           </div>
+          {/* biome-ignore lint/a11y/useSemanticElements: <meter> cannot take the bar styling */}
           <div role="meter" aria-label="Box volume used" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct ?? 0} className="mt-1.5 h-2 overflow-hidden rounded-full bg-paper-sunk">
             <div className={over ? "h-full bg-signal" : "h-full bg-ink-2"} style={{ width: `${pct ?? 0}%` }} />
           </div>

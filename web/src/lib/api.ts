@@ -28,7 +28,7 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   } catch {
     throw new ApiError("Cortex is unreachable. Check the connection and try again.");
   }
-  if (res.status === 401 && path !== "/auth/login") unauthorized.forEach((fn) => fn());
+  if (res.status === 401 && path !== "/auth/login") unauthorized.forEach((fn) => void fn());
   if (!res.ok) {
     const b = (await res.json().catch(() => null)) as { error?: string; field?: string } | null;
     throw new ApiError(b?.error ?? `Request failed (${res.status})`, res.status, b?.field);

@@ -22,6 +22,7 @@ export function Meter({ loaded }: { loaded: MemoryState["loaded"] }) {
         Loaded into every task: <span className="font-mono text-1 text-ink tabular-nums">{loaded.tokens} / {loaded.budget} tokens</span>
         {loaded.more > 0 && <span className="text-ink-3"> · {loaded.more} more found with memory_search</span>}
       </p>
+      {/* biome-ignore lint/a11y/useSemanticElements: <meter> cannot take the bar styling */}
       <div role="meter" aria-label="Memory loaded" aria-valuemin={0} aria-valuemax={loaded.budget} aria-valuenow={loaded.tokens} className="h-1.5 overflow-hidden rounded-full bg-paper-sunk">
         <div className="h-full rounded-full bg-ink transition-[width] duration-[var(--dur-base)]" style={{ width: `${share * 100}%` }} />
       </div>

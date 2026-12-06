@@ -16,7 +16,7 @@ test("a command asks first, the run parks holding nothing, and approval runs it 
   await r.runner.idle();
   expect(r.model.requests).toHaveLength(1);
 
-  const res = await r.api.request("http://localhost/api/actions/" + pendingAction(v), {
+  const res = await r.api.request(`http://localhost/api/actions/${pendingAction(v)}`, {
     method: "POST",
     headers: { host: "localhost", "content-type": "application/json" },
     body: JSON.stringify({ decision: "approve" }),

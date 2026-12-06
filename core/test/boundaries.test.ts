@@ -86,7 +86,7 @@ test("shared imports nothing from the repo; box and web import only shared", asy
       const file = join(dir, rel);
       for (const spec of imports(await Bun.file(file).text())) {
         if (spec.startsWith("@cortex/") && (ws === "shared" || spec !== "@cortex/shared")) bad.push(`${ws}/${rel}: imports ${spec}`);
-        if (spec.startsWith(".") && !resolve(dirname(file), spec).startsWith(dir + "/")) bad.push(`${ws}/${rel}: reaches outside ${ws}/ with ${spec}`);
+        if (spec.startsWith(".") && !resolve(dirname(file), spec).startsWith(`${dir}/`)) bad.push(`${ws}/${rel}: reaches outside ${ws}/ with ${spec}`);
       }
     }
   }

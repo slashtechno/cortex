@@ -147,6 +147,7 @@ export function WakeForm({ kind, wake, onDone, taskId }: { kind: WakeKind; wake?
           {(id) => <Select id={id} value={targetTaskId} onChange={setTargetTaskId} placeholder="Choose a task" groups={[{ label: "", options: (tasks.data ?? []).filter((t) => t.kind === "chat").map((t) => ({ value: t.id, label: t.title || "Untitled" })) }]} />}
         </Field>
       )}
+      {/* biome-ignore lint/a11y/noLabelWithoutControl: Switch renders its control inside the label */}
       <label className="flex items-center justify-between gap-3 text-3">
         Send a notification for each post
         <Switch checked={notify} onChange={setNotify} label="Send a notification for each post" />

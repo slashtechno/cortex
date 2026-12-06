@@ -137,7 +137,7 @@ export function createJobs(o: {
   /** The box's view of one job, settled if it ended. `tell` false when the caller tells the model itself. */
   async function refresh(id: string, tell: boolean): Promise<Job | null> {
     const j = store.job(id);
-    if (!j || j.state !== "running") return j;
+    if (j?.state !== "running") return j;
     await track(j, (await box.jobs()).find((b) => b.id === id), tell);
     return store.job(id);
   }
@@ -211,7 +211,7 @@ export function createJobs(o: {
     /** Stops a job. `by` "model": the caller tells the model; "user" or "expired": the task gets a notice without starting a run. */
     async stop(id: string, by: "model" | "user" | "expired", task?: Task): Promise<Job | null> {
       const j = task ? owned(task, id) : store.job(id);
-      if (!j || j.state !== "running") return j;
+      if (j?.state !== "running") return j;
       store.setJob(id, { stopReason: by });
       backoff.delete(id);
       await box.stopJob(id).catch(() => false);
@@ -266,7 +266,7 @@ export function createJobs(o: {
       if (refused) throw new AppRefused(refused);
       const name = app.name.trim().toLowerCase();
       const j = store.job(id);
-      if (!j || j.state !== "running") throw new AppRefused("Only a running job can become an app.");
+      if (j?.state !== "running") throw new AppRefused("Only a running job can become an app.");
       if (!store.markApp(id, { name, port: app.port, expiresAt: now() + o.limits().appDays * DAY })) throw new AppRefused("Only a running job can become an app.");
       return store.job(id)!;
     },

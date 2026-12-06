@@ -43,14 +43,14 @@ export function createLog(db: Database, now: () => number) {
       if (!row) throw new Error(`No task ${taskId}`);
       db.run("INSERT INTO events (task_id, seq, run_id, type, data, at) VALUES (?, ?, ?, ?, ?, ?)", [taskId, row.seq, runId ?? null, type, JSON.stringify(data), at]);
       const event = { seq: row.seq, type, data, at } as TaskEvent;
-      pending.push(() => listeners.forEach((l) => l(taskId, event)));
+      pending.push(() => listeners.forEach((l) => void l(taskId, event)));
       return event;
     });
   }
 
   /** Tells list screens a row (or a file) changed; inside a transaction, only once it commits. */
   function changed(resource: Resource, id: string) {
-    afterCommit(() => changeListeners.forEach((l) => l(resource, id)));
+    afterCommit(() => changeListeners.forEach((l) => void l(resource, id)));
   }
 
   return {
@@ -85,7 +85,7 @@ export function createLog(db: Database, now: () => number) {
         db.run("DELETE FROM events WHERE task_id = ? AND seq >= ?", [taskId, seq]);
         db.run("UPDATE actions SET state = 'expired', settled_at = ? WHERE task_id = ? AND state = 'pending' AND seq >= ?", [now(), taskId, seq]);
         db.run("UPDATE tasks SET epoch = epoch + 1, updated_at = ? WHERE id = ?", [now(), taskId]);
-        pending.push(() => resetListeners.forEach((l) => l(taskId)));
+        pending.push(() => resetListeners.forEach((l) => void l(taskId)));
         changed("action", taskId);
       });
     },

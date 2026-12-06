@@ -155,7 +155,7 @@ export async function adoptJobs(root: string) {
 
 // Backs off over UTF-8 continuation bytes so a read never ends inside a character.
 function charEnd(bytes: Uint8Array): number {
-  let end = bytes.length;
+  const end = bytes.length;
   for (let i = 1; i <= Math.min(3, end); i++) {
     const b = bytes[end - i]!;
     if ((b & 0xc0) === 0x80) continue;

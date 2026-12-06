@@ -100,7 +100,7 @@ export function createRunner(o: LoopDeps & { bootId: string; afterRun?: (taskId:
      */
     staged(actionId: string, decision: "apply" | "discard"): Settled & { done: Promise<void> } {
       const a = store.action(actionId);
-      if (!a || a.waits !== "stage") return { ok: false, action: a && a.waits === "stage" ? a : null, done: Promise.resolve() };
+      if (a?.waits !== "stage") return { ok: false, action: null, done: Promise.resolve() };
       const r = settle(store, actionId, decision === "apply" ? "approved" : "denied");
       return { ...r, done: r.ok && decision === "apply" ? apply(r.action) : Promise.resolve() };
     },

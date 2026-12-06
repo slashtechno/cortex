@@ -1,6 +1,6 @@
 // The settings the UI edits: limits for background work and Trash retention.
 import { Hono } from "hono";
-import { z } from "zod";
+import type { z } from "zod";
 import { Settings } from "../settings/index.ts";
 import type { ApiDeps } from "./deps.ts";
 import { body } from "./body.ts";

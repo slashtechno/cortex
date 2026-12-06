@@ -55,7 +55,7 @@ export async function review(call: ReviewCall, model: Experimental_DecisionModel
   const state = describeCall(call);
   if (state.length > (o.maxChars ?? MAX_CHARS)) return caution("too long to read whole");
   const questions = Object.fromEntries(QUESTION_IDS.map((id) => [id, { type: "boolean" as const, instructions: QUESTIONS[id].instructions }]));
-  let result;
+  let result: Awaited<ReturnType<typeof experimental_decide>>;
   try {
     result = await experimental_decide({ model, state, questions, abortSignal: signal, maxRetries: 0 });
   } catch (e) {
@@ -67,7 +67,7 @@ export async function review(call: ReviewCall, model: Experimental_DecisionModel
   const scores: Partial<Record<QuestionId, number>> = {};
   for (const id of QUESTION_IDS) {
     const a = result.answers[id];
-    if (!a || a.type !== "boolean" || !Number.isFinite(a.probability)) return caution("an unreadable answer");
+    if (a?.type !== "boolean" || !Number.isFinite(a.probability)) return caution("an unreadable answer");
     scores[id] = a.probability;
   }
   const t = o.thresholds ?? THRESHOLDS;

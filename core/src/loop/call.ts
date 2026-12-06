@@ -112,7 +112,7 @@ export async function settleCall(deps: CallDeps, task: Task, run: Run, c: OpenCa
 
   // The mode may have changed since the run started; the gate reads it now.
   const mode = store.task(task.id)?.mode ?? task.mode;
-  let verdict;
+  let verdict: Awaited<ReturnType<typeof check>>;
   try {
     // A message from the user during an unattended run makes the rest of it attended.
     verdict = await check(spec.gate(args), { tool: spec.name, mode, attended: store.run(run.id)?.attended ?? run.attended, rules: store.rules(), reviewer: deps.reviewer, signal, folder: folderOf(task) });

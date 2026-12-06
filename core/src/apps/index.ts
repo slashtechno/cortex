@@ -36,7 +36,7 @@ const cookieValue = (header: string | undefined, name: string) => {
 };
 
 /** A path to land on after the exchange: same-origin only. */
-export const safeNext = (next: string | undefined) => (next && next.startsWith("/") && !next.startsWith("//") && !next.startsWith("/\\") ? next : "/");
+export const safeNext = (next: string | undefined) => (next?.startsWith("/") && !next.startsWith("//") && !next.startsWith("/\\") ? next : "/");
 
 export type AuthAnswer = { status: 200; upstream: string; cookie: string } | { status: 401 | 503; reason: string };
 

@@ -39,8 +39,8 @@ test("exec streams output and returns the result; files round-trip; errors keep 
   const missing = await box.fs({ op: "read", cwd: ".", path: "nope" }).catch((e) => e);
   expect(missing).toBeInstanceOf(BoxError);
   expect(missing.code).toBe("not_found");
-  const escape = await box.fs({ op: "read", cwd: ".", path: "../../etc/passwd" }).catch((e) => e);
-  expect(escape.code).toBe("outside_root");
+  const outside = await box.fs({ op: "read", cwd: ".", path: "../../etc/passwd" }).catch((e) => e);
+  expect(outside.code).toBe("outside_root");
   expect(await box.health()).toMatchObject({ ok: true });
   expect(Array.isArray(await box.listeners())).toBe(true);
 });

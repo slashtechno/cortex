@@ -28,7 +28,6 @@ export function InlineName(o: { initial?: string; label: string; placeholder?: s
     >
       <input
         aria-label={o.label}
-        // biome-ignore lint/a11y/noAutofocus: the field appears because the user asked to type a name
         autoFocus
         value={value}
         disabled={busy}

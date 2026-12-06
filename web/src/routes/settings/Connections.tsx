@@ -195,6 +195,7 @@ function ConnectionCard({ c }: { c: ConnectionSummary }) {
             <p className="font-mono text-1 text-ink-3">offered in</p>
             <div className="mt-1 flex flex-wrap gap-x-5 gap-y-2">
               {projects.data?.map((p) => (
+                // biome-ignore lint/a11y/noLabelWithoutControl: Switch renders its control inside the label
                 <label key={p.id} className="flex items-center gap-2 text-2 text-ink-2">
                   <Switch
                     label={`Offer ${c.name} in ${p.isHome ? "Home" : p.name}`}

@@ -286,7 +286,7 @@ export function Task() {
         </div>
       </div>
       {!isAtBottom && (
-        <button onClick={() => scrollToBottom({ animation: "smooth" })} className="press absolute bottom-28 left-1/2 inline-flex -translate-x-1/2 items-center gap-1 rounded-2 border border-rule-strong bg-raised px-3 py-1.5 text-2 shadow-float">
+        <button type="button" onClick={() => scrollToBottom({ animation: "smooth" })} className="press absolute bottom-28 left-1/2 inline-flex -translate-x-1/2 items-center gap-1 rounded-2 border border-rule-strong bg-raised px-3 py-1.5 text-2 shadow-float">
           <ArrowDown size={14} strokeWidth={1.75} aria-hidden /> Jump to latest
         </button>
       )}

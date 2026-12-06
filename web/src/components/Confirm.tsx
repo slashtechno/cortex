@@ -25,6 +25,7 @@ export function Confirm(o: { trigger?: ReactElement; open?: boolean; onOpenChang
           <div className="mt-5 flex justify-end gap-2">
             <AlertDialog.Close className="press h-9 rounded-1 px-3 text-3 text-ink-2">Cancel</AlertDialog.Close>
             <button
+              type="button"
               disabled={busy}
               onClick={async () => {
                 setBusy(true);

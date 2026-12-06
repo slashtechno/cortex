@@ -12,7 +12,7 @@ sw.addEventListener("push", (e) => {
   e.waitUntil(
     m.kind === "show"
       ? sw.registration.showNotification(m.title, { body: m.body, tag: m.tag, data: { url: m.url }, icon: "/icon-192.png", badge: "/icon-192.png" })
-      : sw.registration.getNotifications({ tag: m.tag }).then((ns) => ns.forEach((n) => n.close())),
+      : sw.registration.getNotifications({ tag: m.tag }).then((ns) => ns.forEach((n) => void n.close())),
   );
 });
 

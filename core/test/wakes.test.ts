@@ -4,7 +4,6 @@ import { expect, test } from "bun:test";
 import { z } from "zod";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import type { StreamRequest } from "../src/ports/model.ts";
 import { mcp } from "../src/adapters/mcp/index.ts";
 import { itemsOf } from "../src/wakes/items.ts";
 import { describe as describeSchedule, nextAt } from "../src/wakes/schedule.ts";
@@ -28,7 +27,6 @@ function inbox(mail: { id: string; from: string; subject: string }[]) {
   return { port, sent, mail };
 }
 
-const isUpdates = (r: ReturnType<typeof rig>) => (req: StreamRequest) => req.messages[0]?.text.includes("Updates thread");
 
 test("a wake missed during a long sleep fires once, and the next run counts from the late fire", async () => {
   let now = Date.UTC(2026, 11, 7, 9, 0);

@@ -112,6 +112,7 @@ export function TreeRow({ row, open, selected, empty, style, onActivate, project
   return (
     <div
       role="treeitem"
+      tabIndex={-1}
       aria-level={row.depth + 1}
       aria-expanded={row.type === "dir" ? open : undefined}
       aria-selected={selected}
@@ -157,7 +158,7 @@ function Tree({ selected, onSelect, initial }: { selected: string | null; onSele
   const byPath = new Map(open.map((p, i) => [p, lists[i]!]));
   const rows = useMemo(
     () => flatten(projects.data ?? [], tasks.data ?? [], expanded, (p) => byPath.get(p)?.data?.entries),
-    // biome-ignore lint/correctness/useExhaustiveDependencies: listings are read through byPath, which changes when any of them loads
+    // Listings are read through byPath; the joined update times change when any of them loads.
     [projects.data, tasks.data, expanded, lists.map((l) => l.dataUpdatedAt).join()],
   );
   const scroll = useRef<HTMLDivElement>(null);

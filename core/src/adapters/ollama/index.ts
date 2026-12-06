@@ -1,5 +1,5 @@
 // Ollama's native /api/chat behind the model port.
-import { Ollama, type Message, type Tool } from "ollama";
+import { Ollama, type AbortableAsyncIterator, type ChatResponse, type Message, type Tool } from "ollama";
 import type { ToolCall } from "@cortex/shared";
 import type { ChatMessage, ModelChunk, ModelProvider, ObjectRequest, StreamRequest } from "../../ports/model.ts";
 
@@ -72,7 +72,7 @@ export function ollama(config: OllamaConfig): ModelProvider {
     },
 
     async *stream(r: StreamRequest): AsyncGenerator<ModelChunk> {
-      let chunks;
+      let chunks: AbortableAsyncIterator<ChatResponse>;
       try {
         chunks = await client(r.signal).chat({
           model: r.model,
