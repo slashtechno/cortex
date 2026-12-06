@@ -1,5 +1,5 @@
 import { afterAll, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, realpathSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ExecResult } from "@cortex/shared";
@@ -61,6 +61,31 @@ test("files: write, read, list, stat, move and remove inside a task folder", asy
   expect(existsSync(join(root, cwd, "b"))).toBe(false);
   expect((await fs({ op: "read", cwd, path: "notes" })).status).toBe(409);
   expect((await fs({ op: "remove", cwd: ".", path: "." })).status).toBe(400);
+});
+
+test("files: copy a file and a folder, refusing a clash and a copy into itself", async () => {
+  const cwd = "projects/home/t_copy";
+  await fs({ op: "write", cwd, path: "a/one.txt", content: "one" });
+  expect(await (await fs({ op: "copy", cwd, from: "a/one.txt", to: "a/two.txt" })).json()).toEqual({ from: `${cwd}/a/one.txt`, to: `${cwd}/a/two.txt` });
+  expect((await fs({ op: "copy", cwd, from: "a", to: "b" })).status).toBe(200);
+  expect(await (await fs({ op: "read", cwd, path: "b/two.txt" })).json()).toMatchObject({ text: "one" });
+  expect((await fs({ op: "copy", cwd, from: "a/one.txt", to: "b/two.txt" })).status).toBe(409);
+  expect((await fs({ op: "copy", cwd, from: "a", to: "a/inside" })).status).toBe(400);
+  expect((await fs({ op: "copy", cwd, from: "missing", to: "c" })).status).toBe(404);
+  expect(await (await fs({ op: "copy", cwd, from: "a", to: "../../../skills/a" })).json()).toMatchObject({ error: { code: "permission_denied" } });
+});
+
+test("upload: a body is written as it arrives, a clash is refused unless it replaces", async () => {
+  const put = (path: string, body: string, extra = "") => app.request(`/raw?path=${encodeURIComponent(path)}${extra}`, { method: "PUT", headers: auth, body });
+  const path = "projects/home/t_up/in/data.bin";
+  expect(await (await put(path, "x".repeat(200_000))).json()).toEqual({ path, size: 200_000, created: true });
+  expect((await put(path, "again")).status).toBe(409);
+  expect(await (await put(path, "again", "&overwrite=1")).json()).toEqual({ path, size: 5, created: false });
+  expect(await (await app.request(`/raw?path=${encodeURIComponent(path)}`, { headers: auth })).text()).toBe("again");
+  expect(readdirSync(join(root, "projects/home/t_up/in"))).toEqual(["data.bin"]);
+  expect((await put("projects/home/t_up/in", "x")).status).toBe(409);
+  expect(await (await put("skills/x.md", "x")).json()).toMatchObject({ error: { code: "permission_denied" } });
+  expect((await put("../out.txt", "x")).status).toBe(400);
 });
 
 test("paths outside the root are refused, including through a symlink", async () => {

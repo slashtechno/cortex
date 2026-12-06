@@ -1,5 +1,5 @@
-// File operations over the box root, including Trash. Writes land atomically through a sibling temp file.
-import { lstat, mkdir, readdir, rename, rm } from "node:fs/promises";
+// File operations over the box root, including Trash and streamed uploads. Writes land atomically through a sibling temp file.
+import { cp, lstat, mkdir, readdir, rename, rm } from "node:fs/promises";
 import type { Stats } from "node:fs";
 import { basename, dirname, join, relative, sep } from "node:path";
 import type { FileEntry, FsRequest, FsResponse } from "@cortex/shared";
@@ -24,6 +24,25 @@ function writable(root: string, abs: string): string {
   const rel = relative(root, abs);
   if (rel === "skills" || rel.startsWith(`skills${sep}`)) throw new BoxError("permission_denied", "skills/ is read-only here; skills change through the skill_write tool");
   return abs;
+}
+
+/** Writes a body to a file as it arrives. A folder at the path, or a file without `overwrite`, is refused. */
+export async function writeStream(root: string, path: string, body: ReadableStream<Uint8Array>, overwrite: boolean): Promise<{ path: string; size: number; created: boolean }> {
+  const p = writable(root, resolveIn(root, ".", path));
+  if (p === root) throw new BoxError("invalid", "Name the file to write");
+  const now = await lstat(p).catch(() => null);
+  if (now?.isDirectory()) throw new BoxError("is_directory", `${path} is a folder`);
+  if (now && !overwrite) throw new BoxError("exists", `${path} already exists`);
+  await mkdir(dirname(p), { recursive: true });
+  const temp = join(dirname(p), `.${basename(p)}.${crypto.randomUUID()}.part`);
+  try {
+    const size = await Bun.write(temp, new Response(body));
+    await rename(temp, p);
+    return { path: shown(root, p), size, created: !now };
+  } catch (e) {
+    await rm(temp, { force: true });
+    throw e;
+  }
 }
 
 export async function runFs(root: string, r: FsRequest): Promise<FsResponse[FsRequest["op"]]> {
@@ -68,6 +87,17 @@ export async function runFs(root: string, r: FsRequest): Promise<FsResponse[FsRe
       if (await exists(to)) throw new BoxError("exists", `${r.to} already exists`);
       await mkdir(dirname(to), { recursive: true });
       await rename(from, to);
+      return { from: shown(root, from), to: shown(root, to) };
+    }
+    case "copy": {
+      const from = resolveIn(root, r.cwd, r.from);
+      const to = writable(root, resolveIn(root, r.cwd, r.to));
+      if (to === from || to.startsWith(from + sep)) throw new BoxError("invalid", `${r.from} cannot be copied into itself`);
+      await lstat(from);
+      if (await exists(to)) throw new BoxError("exists", `${r.to} already exists`);
+      await mkdir(dirname(to), { recursive: true });
+      // Links are copied as links, never followed out of the workspace.
+      await cp(from, to, { recursive: true, errorOnExist: true, force: false, verbatimSymlinks: true });
       return { from: shown(root, from), to: shown(root, to) };
     }
     case "remove": {

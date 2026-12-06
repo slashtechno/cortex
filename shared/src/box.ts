@@ -57,6 +57,8 @@ export type FsRequest =
   | { op: "read"; cwd: string; path: string; maxBytes?: number }
   | { op: "write"; cwd: string; path: string; content: string }
   | { op: "move"; cwd: string; from: string; to: string }
+  /** Copies a file or a folder with everything in it; refused when `to` exists. */
+  | { op: "copy"; cwd: string; from: string; to: string }
   | { op: "remove"; cwd: string; path: string }
   | { op: "mkdir"; cwd: string; path: string }
   /** Total size and file count under a folder. */
@@ -74,6 +76,7 @@ export type FsResponse = {
   read: { path: string; text: string; size: number; truncated: boolean; binary: boolean };
   write: { path: string; size: number; created: boolean };
   move: { from: string; to: string };
+  copy: { from: string; to: string };
   remove: { path: string; removed: boolean };
   mkdir: { path: string };
   usage: { path: string; bytes: number; files: number };
@@ -84,6 +87,9 @@ export type FsResponse = {
 };
 
 export type FsOp = FsRequest["op"];
+
+/** The largest upload core and the box accept. */
+export const MAX_UPLOAD_BYTES = 2 * 1024 ** 3;
 
 export type BoxErrorCode = "not_found" | "exists" | "is_directory" | "not_directory" | "outside_root" | "invalid" | "no_space" | "permission_denied" | "unknown";
 

@@ -6,7 +6,7 @@ import { lstat, statfs } from "node:fs/promises";
 import { z } from "zod";
 import type { BoxHealth, BoxUsage, ExecResult, FsRequest } from "@cortex/shared";
 import { runExec } from "./exec.ts";
-import { runFs } from "./fs.ts";
+import { runFs, writeStream } from "./fs.ts";
 import { listeners } from "./listeners.ts";
 import { forgetJobs, killOwners, listJobs, procs, readLog, restartJob, spawnJob, stopProcess } from "./jobs.ts";
 import { resolveIn } from "./paths.ts";
@@ -33,6 +33,7 @@ const Fs = z.discriminatedUnion("op", [
   z.object({ op: z.literal("read"), cwd: z.string(), path: z.string(), maxBytes: z.number().int().positive().optional() }),
   z.object({ op: z.literal("write"), cwd: z.string(), path: z.string(), content: z.string() }),
   z.object({ op: z.literal("move"), cwd: z.string(), from: z.string(), to: z.string() }),
+  z.object({ op: z.literal("copy"), cwd: z.string(), from: z.string(), to: z.string() }),
   z.object({ op: z.literal("remove"), cwd: z.string(), path: z.string() }),
   z.object({ op: z.literal("mkdir"), cwd: z.string(), path: z.string() }),
   z.object({ op: z.literal("usage"), cwd: z.string(), path: z.string() }),
@@ -84,6 +85,12 @@ export function createBoxApp(o: { root: string; token: () => string | null; vers
     const s = await lstat(p);
     if (!s.isFile()) throw new BoxError("is_directory", `${c.req.query("path")} is not a file`);
     return new Response(Bun.file(p), { headers: { "content-length": String(s.size), "content-type": "application/octet-stream" } });
+  });
+
+  // A file's bytes written from the request body as they arrive; `overwrite=1` replaces an existing file.
+  app.put("/raw", async (c) => {
+    if (!c.req.raw.body) throw new BoxError("invalid", "The request has no body");
+    return c.json(await writeStream(root, c.req.query("path") ?? "", c.req.raw.body, c.req.query("overwrite") === "1"));
   });
 
   // Server-sent `out` frames while the command runs, then one `result` or `error`. The caller hanging up before a promotion kills it.
