@@ -17,10 +17,20 @@ const NEEDS: Record<ModelUse, string[]> = { task: ["completion", "tools"], revie
 // A model whose server does not report capabilities is always offered.
 const fits = (m: { capabilities?: string[] }, use: ModelUse) => !m.capabilities || NEEDS[use].every((c) => m.capabilities!.includes(c));
 
+/** What sets one fitting model apart; completion and tools are needed by every task, so they say nothing. */
+const TAGS = ["vision", "thinking", "audio"];
+export const modelTags = (m: { capabilities?: string[] }) => TAGS.filter((t) => m.capabilities?.includes(t));
+
 export function modelGroups(lists: ProviderModels[], filter?: (p: ProviderModels) => boolean, use: ModelUse = "task"): OptionGroup[] {
   return lists
     .filter((p) => !filter || filter(p))
-    .map((p) => ({ label: p.providerName, options: p.models.filter((m) => fits(m, use)).map((m) => ({ value: refKey({ providerId: p.providerId, model: m.id }), label: m.id })) }))
+    .map((p) => ({
+      label: p.providerName,
+      options: p.models
+        .filter((m) => fits(m, use))
+        .sort((a, b) => a.id.localeCompare(b.id))
+        .map((m) => ({ value: refKey({ providerId: p.providerId, model: m.id }), label: m.id, tags: modelTags(m) })),
+    }))
     .filter((g) => g.options.length);
 }
 

@@ -35,6 +35,7 @@ export function Models() {
   return (
     <>
       <SectionTitle>models</SectionTitle>
+      <p className="mb-2 text-2 text-ink-3">Tags are what each model reports. Tasks send text only.</p>
       {lists.data && (
         <div className="mb-2">
           <ModelListNotes lists={lists.data} />

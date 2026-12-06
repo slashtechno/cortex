@@ -3,6 +3,7 @@ import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import { generateObject, jsonSchema, streamText, tool, type ModelMessage } from "ai";
 import type { ToolCall } from "@cortex/shared";
 import type { ChatMessage, ModelChunk, ModelProvider } from "../../ports/model.ts";
+import { capabilitiesOf } from "./capabilities.ts";
 
 export type AiSdkConfig = { url: string; apiKey?: string };
 
@@ -30,8 +31,13 @@ export function aiSdk(config: AiSdkConfig): ModelProvider {
     async list(signal) {
       const res = await fetch(`${config.url}/models`, { headers: config.apiKey ? { authorization: `Bearer ${config.apiKey}` } : {}, ...(signal ? { signal } : {}) });
       if (!res.ok) throw new Error(`${config.url}/models answered ${res.status}: ${(await res.text().catch(() => "")).slice(0, 200)}`);
-      const body = (await res.json()) as { data?: { id: string }[] };
-      return (body.data ?? []).map((m) => ({ id: m.id })).sort((a, b) => a.id.localeCompare(b.id));
+      const body = (await res.json()) as { data?: ({ id: string } & Parameters<typeof capabilitiesOf>[0])[] };
+      return (body.data ?? [])
+        .map((m) => {
+          const capabilities = capabilitiesOf(m);
+          return capabilities ? { id: m.id, capabilities } : { id: m.id };
+        })
+        .sort((a, b) => a.id.localeCompare(b.id));
     },
 
     async object(r) {

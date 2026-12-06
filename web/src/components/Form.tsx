@@ -48,7 +48,10 @@ export function TextInput({ className, invalid, ...p }: ComponentProps<"input"> 
   return <input aria-invalid={invalid || undefined} className={cn(control, className)} {...p} />;
 }
 
-export type Option = { value: string; label: ReactNode; detail?: ReactNode };
+/** `tags`: short mono words shown right of the label, in the list and on the closed control. */
+export type Option = { value: string; label: ReactNode; detail?: ReactNode; tags?: string[] };
+
+const Tags = ({ tags }: { tags: string[] }) => <span className="shrink-0 font-mono text-1 text-ink-3">{tags.join(" · ")}</span>;
 export type OptionGroup = { label: string; options: Option[] };
 
 /** A select whose options may be grouped (models by provider). `value` "" shows the placeholder. */
@@ -73,11 +76,14 @@ export function Select({
   className?: string;
   label?: string;
 }) {
-  const items = groups.flatMap((g) => g.options.map((o) => ({ value: o.value, label: o.label })));
+  const options = groups.flatMap((g) => g.options);
+  const items = options.map((o) => ({ value: o.value, label: o.label }));
+  const chosen = options.find((o) => o.value === value);
   return (
     <Base.Root items={items} value={value || null} onValueChange={(v) => v !== null && onChange(String(v))} disabled={disabled}>
       <Base.Trigger id={id} aria-label={label} className={cn(control, "inline-flex items-center justify-between gap-2 text-left data-[disabled]:opacity-50", mono && "font-mono text-2", className)}>
-        <Base.Value className="min-w-0 truncate data-[placeholder]:text-ink-3" placeholder={placeholder ?? "Choose"} />
+        <Base.Value className="min-w-0 flex-1 truncate data-[placeholder]:text-ink-3" placeholder={placeholder ?? "Choose"} />
+        {chosen?.tags?.length ? <Tags tags={chosen.tags} /> : null}
         <Base.Icon className="shrink-0 text-ink-3">
           <ChevronsUpDown size={14} strokeWidth={1.75} aria-hidden />
         </Base.Icon>
@@ -101,7 +107,10 @@ export function Select({
                       <Check size={14} strokeWidth={1.75} aria-hidden />
                     </Base.ItemIndicator>
                     <span className="col-start-2 min-w-0">
-                      <Base.ItemText className="block truncate">{o.label}</Base.ItemText>
+                      <span className="flex items-baseline gap-3">
+                        <Base.ItemText className="block min-w-0 flex-1 truncate">{o.label}</Base.ItemText>
+                        {o.tags?.length ? <Tags tags={o.tags} /> : null}
+                      </span>
                       {o.detail && <span className="block font-sans text-1 text-ink-3">{o.detail}</span>}
                     </span>
                   </Base.Item>

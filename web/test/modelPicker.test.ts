@@ -30,3 +30,25 @@ test("a task picker hides embedding, decision-only and tool-less models, and kee
 test("the reviewer picker offers decision models", () => {
   expect(modelGroups(lists, (p) => p.kind !== "openai-compatible", "reviewer").map((g) => g.options.map((o) => o.label))).toEqual([["tev1:latest"]]);
 });
+
+test("options are sorted and carry the capabilities that set a model apart", () => {
+  const many: ProviderModels[] = [
+    {
+      providerId: "p_1",
+      providerName: "Ollama",
+      kind: "ollama",
+      models: [
+        { id: "qwen3.5:4b", capabilities: ["completion", "vision", "tools", "thinking"] },
+        { id: "gemma4:e2b", capabilities: ["completion", "vision", "audio", "tools", "thinking"] },
+      ],
+    },
+    { providerId: "p_2", providerName: "Hosted", kind: "openai-compatible", models: [{ id: "any-model" }] },
+  ];
+  expect(modelGroups(many).map((g) => g.options.map((o) => [o.label, o.tags]))).toEqual([
+    [
+      ["gemma4:e2b", ["vision", "thinking", "audio"]],
+      ["qwen3.5:4b", ["vision", "thinking"]],
+    ],
+    [["any-model", []]],
+  ]);
+});
