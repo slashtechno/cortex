@@ -19,6 +19,7 @@
     "katex": "0.16.47",
     "lucide-react": "1.82.0",
     "pretty-bytes": "7.2.0",
+    "pretty-ms": "10.0.0",
     "qrcode": "1.5.4",
     "react": "19.3.1",
     "react-dom": "19.3.1",

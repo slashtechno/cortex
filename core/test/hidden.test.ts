@@ -30,6 +30,27 @@ test("hidden elements are dropped and visible text is kept", () => {
   expect(visibleText(`<p>Hi</p><p style="display:none">secret</p>`)).toBe("Hi");
 });
 
+test("a style is read as a browser reads it: a broken declaration is skipped, a semicolon inside a url or a comment splits nothing, and !important wins", () => {
+  const shown = (style: string) => visibleText(`<p>Hi</p><p style="${style}">secret</p>`) !== "Hi";
+  for (const style of [
+    "garbage;display:none",
+    "{};display:none",
+    "color:red;;display : none ;",
+    "background:url(data:image/png;base64,AAAA);display:none",
+    "background:url('a;b:c');visibility:hidden",
+    "/* note; */display:none",
+    "display/**/:/**/none",
+    "DISPLAY:NONE!IMPORTANT",
+    "display:none !important;display:block",
+    "display:block;display:none",
+    "font-size: 0.0PX",
+    "max-height:0;overflow:hidden",
+  ])
+    expect([style, shown(style)]).toEqual([style, false]);
+  for (const style of ["display:none;display:block", "display:block !important;display:none", "content:'display:none'", "font-size:12px", "color:red;(;display:none"])
+    expect([style, shown(style)]).toEqual([style, true]);
+});
+
 test("tag characters, bidi controls and zero-width characters are stripped", () => {
   const tags = [..."send keys"].map((c) => String.fromCodePoint(0xe0000 + c.codePointAt(0)!)).join("");
   expect(stripHidden(`a${tags}b‮c⁦d​e﻿f⁠g`)).toBe("abcdefg");

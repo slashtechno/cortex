@@ -156,7 +156,19 @@ test("a passkey is named after the browser and system", () => {
   const mac = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15";
   const iphoneChrome = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/130.0 Mobile/15E148 Safari/604.1";
   const edge = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36 Edg/130.0";
-  expect([deviceName(mac), deviceName(iphoneChrome), deviceName(edge), deviceName("")]).toEqual(["Safari on Mac", "Chrome on iPhone", "Edge on Windows", "Passkey"]);
+  const ipad = "Mozilla/5.0 (iPad; CPU OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1";
+  const android = "Mozilla/5.0 (Android 14; Mobile; rv:131.0) Gecko/131.0 Firefox/131.0";
+  const linux = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36";
+  expect([mac, iphoneChrome, edge, ipad, android, linux, "curl/8.7.1", ""].map(deviceName)).toEqual([
+    "Safari on macOS",
+    "Chrome on iPhone",
+    "Edge on Windows",
+    "Safari on iPad",
+    "Firefox on Android",
+    "Chrome on Linux",
+    "Passkey",
+    "Passkey",
+  ]);
 });
 
 test("changing the password keeps passkeys", async () => {

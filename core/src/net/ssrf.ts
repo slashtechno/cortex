@@ -1,51 +1,31 @@
-// One blocklist for addresses core must not reach for a user or a model: private, loopback, link-local, CGNAT and reserved ranges.
+// The addresses core must not reach for a user or a model: private, loopback, link-local, CGNAT and reserved ranges, as ipaddr.js names them.
 // The check resolves the name once and the connection resolves it again, so a name that changes its answer in between is not caught.
-import { BlockList, isIP } from "node:net";
+import { isIP } from "node:net";
 import { lookup } from "node:dns/promises";
+import ipaddr from "ipaddr.js";
 
-const V4 = [
-  "0.0.0.0/8",
-  "10.0.0.0/8",
-  "100.64.0.0/10",
-  "127.0.0.0/8",
-  "169.254.0.0/16",
-  "172.16.0.0/12",
-  "192.0.0.0/24",
-  "192.0.2.0/24",
-  "192.88.99.0/24",
-  "192.168.0.0/16",
-  "198.18.0.0/15",
-  "198.51.100.0/24",
-  "203.0.113.0/24",
-  "224.0.0.0/4",
-  "240.0.0.0/4",
-];
-const V6 = ["::/128", "::1/128", "100::/64", "2001::/32", "2001:db8::/32", "fc00::/7", "fe80::/10", "fec0::/10", "ff00::/8"];
+type V6 = ReturnType<typeof ipaddr.IPv6.parse>;
 
-const BLOCKED = new BlockList();
-for (const cidr of V6) {
-  const [addr, bits] = cidr.split("/") as [string, string];
-  BLOCKED.addSubnet(addr, Number(bits), "ipv6");
-}
-for (const cidr of V4) {
-  const [addr, bits] = cidr.split("/") as [string, string];
-  const n = Number(bits);
-  // BlockList also matches IPv4-mapped IPv6 (::ffff:a.b.c.d) against these.
-  BLOCKED.addSubnet(addr, n, "ipv4");
-  // IPv6 forms that embed an IPv4 address reach the same hosts: NAT64, IPv4-compatible and 6to4.
-  const [a, b, c, d] = addr.split(".").map(Number) as [number, number, number, number];
-  const hi = ((a << 8) | b).toString(16);
-  const lo = ((c << 8) | d).toString(16);
-  BLOCKED.addSubnet(`64:ff9b::${hi}:${lo}`, 96 + n, "ipv6");
-  BLOCKED.addSubnet(`::${hi}:${lo}`, 96 + n, "ipv6");
-  BLOCKED.addSubnet(`2002:${hi}:${lo}::`, 16 + n, "ipv6");
+const v4 = (hi: number, lo: number) => new ipaddr.IPv4([hi >> 8, hi & 255, lo >> 8, lo & 255]);
+
+/** The IPv4 address an IPv6 form carries and reaches: IPv4-mapped, IPv4-compatible, NAT64 (64:ff9b::/96) and 6to4. */
+function embedded(a: V6): ReturnType<typeof v4> | null {
+  const p = a.parts as [number, number, number, number, number, number, number, number];
+  const zero = (from: number, to: number) => p.slice(from, to).every((n) => n === 0);
+  if (a.isIPv4MappedAddress()) return a.toIPv4Address();
+  if (zero(0, 6)) return v4(p[6], p[7]);
+  if (p[0] === 0x64 && p[1] === 0xff9b && zero(2, 6)) return v4(p[6], p[7]);
+  if (p[0] === 0x2002) return v4(p[1], p[2]);
+  return null;
 }
 
-/** Anything that is not an IP address counts as blocked. */
+/** Only global unicast addresses pass. Anything that is not an IP address counts as blocked. */
 export function blockedAddress(ip: string): boolean {
-  const v = isIP(ip);
-  if (v === 0) return true;
-  return BLOCKED.check(v === 6 ? ip.split("%")[0]! : ip, v === 6 ? "ipv6" : "ipv4");
+  const bare = ip.split("%")[0]!;
+  // node's strict reading first: ipaddr.js also accepts hex, octal and single-number IPv4.
+  if (isIP(bare) === 0) return true;
+  const a = ipaddr.parse(bare);
+  return (a.kind() === "ipv6" ? (embedded(a as V6) ?? a) : a).range() !== "unicast";
 }
 
 export type Resolve = (host: string) => Promise<string[]>;

@@ -1,5 +1,6 @@
 // Passkeys: WebAuthn registration and discoverable sign-in, bound to the address (RP ID) the browser used, with one-use challenges kept in memory.
 import { randomBytes } from "node:crypto";
+import Bowser from "bowser";
 import {
   generateAuthenticationOptions,
   generateRegistrationOptions,
@@ -23,28 +24,14 @@ const USER_ID = new TextEncoder().encode("cortex-owner");
 
 type Challenge = { challenge: string; purpose: "register" | "login"; site: PasskeySite; device: string | null; expires: number };
 
-const BROWSERS: [RegExp, string][] = [
-  [/Edg\//, "Edge"],
-  [/Firefox\/|FxiOS/, "Firefox"],
-  [/CriOS|Chrome\//, "Chrome"],
-  [/Safari\//, "Safari"],
-];
-const SYSTEMS: [RegExp, string][] = [
-  [/iPhone/, "iPhone"],
-  [/iPad/, "iPad"],
-  [/Android/, "Android"],
-  [/CrOS/, "ChromeOS"],
-  [/Mac OS X|Macintosh/, "Mac"],
-  [/Windows/, "Windows"],
-  [/Linux/, "Linux"],
-];
-const first = (ua: string, list: [RegExp, string][]) => list.find(([re]) => re.test(ua))?.[1];
-
-/** A default label from the user agent, such as "Safari on Mac". */
+/** A default label from the user agent, such as "Safari on macOS" or "Chrome on iPhone". */
 export function deviceName(ua: string): string {
-  const b = first(ua, BROWSERS);
-  const s = first(ua, SYSTEMS);
-  return b && s ? `${b} on ${s}` : (b ?? s ?? "Passkey");
+  if (!ua.trim()) return "Passkey";
+  const p = Bowser.parse(ua);
+  const b = p.browser.name?.replace(/^Microsoft /, "");
+  // Apple's phones and tablets are known by their model; everything else by its system.
+  const s = p.platform.vendor === "Apple" && p.platform.model ? p.platform.model : p.os.name;
+  return b && s ? `${b} on ${s}` : b || s || "Passkey";
 }
 
 const passkeySummary = (p: { id: string; name: string; rpId: string; createdAt: number; lastUsedAt: number | null }): PasskeySummary => ({

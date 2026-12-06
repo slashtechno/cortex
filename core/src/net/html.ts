@@ -1,24 +1,24 @@
 // HTML from a page or a mail read as the text a person sees, without parts a browser would not show.
+import { generate, parse, walk } from "css-tree";
 import { fromHtml } from "hast-util-from-html";
 import { toText } from "hast-util-to-text";
 
 type Tree = ReturnType<typeof fromHtml>;
 type HNode = { type: string; tagName?: string; properties?: Record<string, unknown>; children?: HNode[] };
 
-/** Inline style declarations, lowercased, by property; the last one wins as in CSS. */
+/** Inline style declarations, lowercased, by property, read with the error recovery a browser applies; the last one wins unless an earlier one is !important. */
 function declarations(style: string): Map<string, string> {
   const out = new Map<string, string>();
-  for (const d of style.toLowerCase().split(";")) {
-    const i = d.indexOf(":");
-    if (i > 0)
-      out.set(
-        d.slice(0, i).trim(),
-        d
-          .slice(i + 1)
-          .replace(/!important/g, "")
-          .replace(/\s+/g, ""),
-      );
-  }
+  const important = new Set<string>();
+  walk(parse(style, { context: "declarationList", parseValue: false, parseCustomProperty: false }), {
+    visit: "Declaration",
+    enter(d) {
+      const name = d.property.toLowerCase();
+      if (important.has(name) && !d.important) return;
+      if (d.important) important.add(name);
+      out.set(name, generate(d.value).toLowerCase().replace(/\s+/g, ""));
+    },
+  });
   return out;
 }
 
