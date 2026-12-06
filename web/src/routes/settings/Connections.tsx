@@ -1,4 +1,5 @@
 // Settings, Connections: MCP servers, their tools with a per-tool setting, and which projects offer them.
+import { SearchKey } from "../../components/SearchKey.tsx";
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -346,6 +347,7 @@ export function Connections() {
           }}
         />
       </Dialog>
+      <SearchKey />
     </>
   );
 }

@@ -1,19 +1,19 @@
-// Settings, Models: the default for new tasks, the one for background work, the Auto reviewer, and web search's key.
+// Settings, Models: the model servers, then the default for new tasks, the one for background work and the Auto reviewer.
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ModelChoices, ModelRef } from "@cortex/shared";
 import { api } from "../../lib/api.ts";
-import { Button, Field, Row, TextInput, errorText } from "../../components/Form.tsx";
+import { Button, Row, errorText } from "../../components/Form.tsx";
 import { SectionTitle } from "../../components/Page.tsx";
 import { ModelListNotes, ModelPicker, useModelLists } from "../../components/ModelPicker.tsx";
 import { useToast } from "../../components/Toaster.tsx";
+import { Providers } from "./Providers.tsx";
 
 const CHOICES: { key: keyof ModelChoices; label: string; detail: string }[] = [
   { key: "default", label: "Default", detail: "For new tasks, and tasks whose provider is gone." },
   { key: "background", label: "Background", detail: "Compacts long tasks. Unset: uses Default." },
   { key: "reviewer", label: "Reviewer", detail: "Decides calls in Auto. Unset: Auto asks instead." },
 ];
-
 export function Models() {
   const qc = useQueryClient();
   const toast = useToast();
@@ -34,6 +34,7 @@ export function Models() {
 
   return (
     <>
+      <Providers />
       <SectionTitle>models</SectionTitle>
       <p className="mb-2 text-2 text-ink-3">Tags are what each model reports. Tasks send text only.</p>
       {lists.data && (
@@ -77,61 +78,6 @@ export function Models() {
           )}
         </Row>
       ))}
-      <SearchKey />
-    </>
-  );
-}
-
-function SearchKey() {
-  const qc = useQueryClient();
-  const toast = useToast();
-  const state = useQuery({ queryKey: ["search"], queryFn: api.searchKey });
-  const [key, setKey] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  async function save(value: string | null) {
-    setError(null);
-    try {
-      qc.setQueryData(["search"], await api.setSearchKey(value));
-      setKey("");
-      toast.add({ title: value ? "Search key saved" : "Search key removed" });
-    } catch (e) {
-      setError(errorText(e));
-    }
-  }
-  return (
-    <>
-      <SectionTitle>web search</SectionTitle>
-      <form
-        className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (key.trim()) void save(key.trim());
-        }}
-      >
-        <Field label="Exa API key" hint={state.data?.hasKey ? "Saved." : "Optional. Without one, searches use Exa's free tier."} error={error}>
-          {(id, d) => (
-            <TextInput
-              id={id}
-              aria-describedby={d}
-              type="password"
-              value={key}
-              onChange={(e) => setKey(e.target.value)}
-              autoComplete="off"
-              placeholder={state.data?.hasKey ? "Enter a new key to replace it" : ""}
-            />
-          )}
-        </Field>
-        <div className="flex gap-2">
-          <Button variant="primary" type="submit" disabled={!key.trim()}>
-            Save
-          </Button>
-          {state.data?.hasKey && (
-            <Button variant="danger" onClick={() => void save(null)}>
-              Remove
-            </Button>
-          )}
-        </div>
-      </form>
     </>
   );
 }

@@ -16,7 +16,6 @@ import { Files } from "./routes/Files.tsx";
 import { Activity } from "./routes/Activity.tsx";
 import { Settings } from "./routes/Settings.tsx";
 import { Setup } from "./routes/Setup.tsx";
-import { Providers } from "./routes/settings/Providers.tsx";
 import { Models } from "./routes/settings/Models.tsx";
 import { Connections } from "./routes/settings/Connections.tsx";
 import { Secrets } from "./routes/settings/Secrets.tsx";
@@ -56,8 +55,8 @@ const router = createBrowserRouter([
             path: "/settings",
             element: <Settings />,
             children: [
-              { index: true, element: <Navigate to="providers" replace /> },
-              { path: "providers", element: <Providers /> },
+              { index: true, element: null },
+              { path: "providers", element: <Navigate to="/settings/models" replace /> },
               { path: "models", element: <Models /> },
               { path: "connections", element: <Connections /> },
               { path: "memory", element: <Memory /> },

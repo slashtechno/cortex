@@ -61,3 +61,16 @@ export function useLive(taskId: string | null): StreamState & { loadEarlier: () 
   }, [taskId, state.view]);
   return { ...state, loadEarlier };
 }
+
+/** Whether a media query matches now, kept current. */
+export function useMedia(query: string): boolean {
+  const [on, setOn] = useState(() => matchMedia(query).matches);
+  useEffect(() => {
+    const m = matchMedia(query);
+    const change = () => setOn(m.matches);
+    change();
+    m.addEventListener("change", change);
+    return () => m.removeEventListener("change", change);
+  }, [query]);
+  return on;
+}
