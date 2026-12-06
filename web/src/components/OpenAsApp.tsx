@@ -59,7 +59,7 @@ export function OpenAsApp({ jobId, port, address, title }: { jobId: string; port
             void save();
           }}
         >
-          <Field label="Name" error={error.name} hint="Lowercase letters, digits and dashes. Starts the app's address.">
+          <Field label="Name" error={error.name} hint="Lowercase letters, digits and dashes.">
             {(id, d) => (
               <TextInput
                 id={id}

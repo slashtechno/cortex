@@ -18,7 +18,7 @@ const ENV: Env[] = [
   { name: "CORTEX_TS_NAME", where: ".env", does: "Machine name of the Tailscale sidecar (default `cortex`)." },
   { name: "CORTEX_TS_APPS_NAME", where: ".env", does: "Machine name of the Tailscale apps sidecar (default `<CORTEX_TS_NAME>-apps`)." },
   { name: "TS_AUTHKEY", where: ".env", does: "Tailscale auth key for the sidecars; reusable when both use it. Unset, Settings, Access shows sign-in links." },
-  { name: "TS_APPS_AUTHKEY", where: ".env", does: "Auth key for the apps sidecar only (default `TS_AUTHKEY`)." },
+  { name: "TS_APPS_AUTHKEY", where: ".env", does: "Auth key for the apps sidecar only. Unset, `TS_AUTHKEY`; set but empty, a sign-in link." },
   { name: "CORTEX_COOKIE_SECURE", where: ".env", does: "`1` marks the sign-in cookie Secure. Set it when an HTTPS front (Caddy or nginx on the host) serves Cortex." },
   { name: "CORTEX_PASSWORD", where: "core", does: "The password to set on first start instead of generating one." },
   { name: "CORTEX_DATA", where: "core, box", does: "The data folder (image: `/data`; development: `.dev/data`)." },

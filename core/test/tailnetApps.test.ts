@@ -119,3 +119,16 @@ test("Open from Cortex's tailnet name says so when the apps sidecar is not servi
   expect((await res.json()).error).toContain("apps sidecar");
   r.close();
 });
+
+test("before the apps sidecar's status is read, a tailnet name with a port still finds its app, and an unknown port says so", async () => {
+  const { r, app, appsTailnet } = await tailnetRig();
+  await app("j_ts000001", "notes", 8000);
+  appsTailnet.current = { status: "missing", dnsName: null, authUrl: null, error: null, https: false };
+  await r.access.refresh();
+  const gw = (host: string) => r.api.request("http://x/api/apps/auth", { headers: { host } });
+  expect(await (await gw(`${APPS}:10001`)).text()).toContain("Open this app from Cortex");
+  const unknown = await (await gw(`${APPS}:10009`)).text();
+  expect(unknown).toContain("No app has this port");
+  expect(unknown).not.toContain("CORTEX_HOSTS");
+  r.close();
+});

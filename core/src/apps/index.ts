@@ -68,8 +68,9 @@ export function createApps(o: {
   const target = (hostHeader: string | undefined): { host: string; job: Job | null; tsPort: number | null } | null => {
     const p = parseHost(hostHeader);
     if (!p) return null;
-    const apps = tailnet().apps;
-    if (apps && p.host === apps) {
+    const t = tailnet();
+    // A tailnet name with a port is the apps sidecar's, also in the minute before its status is first read.
+    if ((t.apps && p.host === t.apps) || (p.port && p.host.endsWith(".ts.net") && p.host !== t.cortex)) {
       const port = Number(p.port);
       return { host: p.host, job: port ? store.appByTailnetPort(port) : null, tsPort: port || null };
     }

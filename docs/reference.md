@@ -15,7 +15,7 @@
 | `CORTEX_TS_NAME` | .env | Machine name of the Tailscale sidecar (default `cortex`). |
 | `CORTEX_TS_APPS_NAME` | .env | Machine name of the Tailscale apps sidecar (default `<CORTEX_TS_NAME>-apps`). |
 | `TS_AUTHKEY` | .env | Tailscale auth key for the sidecars; reusable when both use it. Unset, Settings, Access shows sign-in links. |
-| `TS_APPS_AUTHKEY` | .env | Auth key for the apps sidecar only (default `TS_AUTHKEY`). |
+| `TS_APPS_AUTHKEY` | .env | Auth key for the apps sidecar only. Unset, `TS_AUTHKEY`; set but empty, a sign-in link. |
 | `CORTEX_COOKIE_SECURE` | .env | `1` marks the sign-in cookie Secure. Set it when an HTTPS front (Caddy or nginx on the host) serves Cortex. |
 | `CORTEX_PASSWORD` | core | The password to set on first start instead of generating one. |
 | `CORTEX_DATA` | core, box | The data folder (image: `/data`; development: `.dev/data`). |

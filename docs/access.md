@@ -97,7 +97,7 @@ CORTEX_TS_NAME=cortex
 
 Then `docker compose up -d --wait`. Without `TS_AUTHKEY` the sidecar waits, and Settings, Access shows its sign-in link. The tailnet needs MagicDNS and HTTPS certificates turned on.
 
-The profile starts two sidecars: Cortex's, and one for apps named `<CORTEX_TS_NAME>-apps` (`CORTEX_TS_APPS_NAME` changes it). Both use `TS_AUTHKEY`, so the key must be reusable, or set `TS_APPS_AUTHKEY` to a second key. Without a key, Access shows a sign-in link for each.
+The profile starts two sidecars: Cortex's, and one for apps named `<CORTEX_TS_NAME>-apps` (`CORTEX_TS_APPS_NAME` changes it). Both use `TS_AUTHKEY`, so the key must be reusable, or set `TS_APPS_AUTHKEY` to a second key, or to nothing (`TS_APPS_AUTHKEY=`) to sign the apps sidecar in with a link. A sidecar without a key shows its sign-in link in Access.
 
 If the tailnet refuses the key (expired, revoked or mistyped), Access shows "Auth key refused" with Tailscale's reason, and the sidecar restarts until the key changes. Replace `TS_AUTHKEY`, or remove it to sign in with a link.
 
@@ -113,6 +113,6 @@ Settings, Access, Tailscale mode:
 
 With Serve or Funnel on, each app is at `https://<CORTEX_TS_APPS_NAME>.<tailnet>.ts.net:<port>`, on your tailnet only, in both modes. Its port starts at 10001, and the app keeps it until it is deleted. Open in Activity uses this address when Cortex is opened at its tailnet name.
 
-Apps are on a different name from Cortex, so Cortex's sign-in cookie never reaches them. The two names share the tailnet's site, as with an app URL pattern on Cortex's own domain: Cortex refuses changes from any other origin. Apps share one name with each other, so a browser sends each app's cookies to the others; the gateway removes every Cortex cookie, and each app's sign-in opens only its own port.
+Apps are on a different name from Cortex, and Cortex's sign-in cookie is sent only to Cortex's name. Cortex's API refuses any change requested from another origin, an app's included. Apps share one name with each other, so a browser sends each app's cookies to the others; the gateway removes every Cortex cookie, and each app's sign-in opens only its own port.
 
 Updating to this needs the new `compose.yml`, since `docker compose pull` updates the images only.

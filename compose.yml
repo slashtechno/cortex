@@ -102,7 +102,8 @@ services:
     profiles: [tailscale]
     hostname: ${CORTEX_TS_APPS_NAME:-${CORTEX_TS_NAME:-cortex}-apps}
     environment:
-      TS_AUTHKEY: ${TS_APPS_AUTHKEY:-${TS_AUTHKEY:-}}
+      # Set but empty, the apps sidecar waits for a sign-in link instead of using TS_AUTHKEY.
+      TS_AUTHKEY: ${TS_APPS_AUTHKEY-${TS_AUTHKEY:-}}
       TS_HOSTNAME: ${CORTEX_TS_APPS_NAME:-${CORTEX_TS_NAME:-cortex}-apps}
       TS_STATE_DIR: /var/lib/tailscale
       TS_USERSPACE: "true"

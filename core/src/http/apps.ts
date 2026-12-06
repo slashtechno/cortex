@@ -32,6 +32,8 @@ export function appGatewayRoutes(o: ApiDeps) {
     const a = o.apps.authorize(c.req.header("host"), c.req.header("cookie"));
     if (a.status === 200) return c.body(null, 200, { "x-upstream": a.upstream, "x-app-cookie": a.cookie, "cache-control": "no-store" });
     if (a.status === 503) return c.html(page("This app is stopped", "Start it again from Activity in Cortex."), 503, PRIVATE);
+    if (a.reason === "unknown" && parseHost(c.req.header("host"))?.host.endsWith(".ts.net"))
+      return c.html(page("No app at this address", "No app has this port. Open apps from Activity in Cortex."), 401, PRIVATE);
     if (a.reason === "unknown") {
       const host = Bun.escapeHTML(parseHost(c.req.header("host"))?.host ?? "this name");
       return c.html(

@@ -97,7 +97,7 @@ export function Access() {
       {a.reduced && <Warning>Plain HTTP: no notifications or installing as an app. Use HTTPS for those.</Warning>}
 
       <SectionTitle>app addresses</SectionTitle>
-      <p className="mb-2 text-2 text-ink-3">Each app gets its own hostname, based on how you open Cortex.</p>
+      <p className="mb-2 text-2 text-ink-3">Each app gets its own address, based on how you open Cortex.</p>
       <ul>
         {a.modes.map((m) => {
           const Icon = STATUS_ICON[m.status];
