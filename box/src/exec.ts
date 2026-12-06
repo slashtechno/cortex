@@ -61,8 +61,9 @@ export async function runExec(root: string, req: ExecRequest, signal: AbortSigna
   try {
     for (;;) {
       await drain();
-      if (exited) break;
+      // Checked before the exit: the deadline timer's kill can wake this loop before the next tick.
       if (Date.now() >= deadline) timedOut = true;
+      if (exited) break;
       if (!signal.aborted && !timedOut && Date.now() >= promoteAt) {
         promoted = true;
         break;

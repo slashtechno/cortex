@@ -1,6 +1,7 @@
 // Every command runs here as a job: a detached wrapper that appends output to a log and writes `<log>.exit` when the command ends.
 // The files live under `.cortex/jobs/` at the root, so a job survives a daemon restart and a move of its folder.
-import { appendFile, readdir, readFile, rm, stat, mkdir } from "node:fs/promises";
+import { appendFile, readdir, readFile, rename, rm, stat, mkdir } from "node:fs/promises";
+import os from "node:os";
 import { sandboxed } from "./sandbox.ts";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
@@ -63,7 +64,9 @@ function commandLines(): (pid: number) => string {
   return (pid) => map.get(pid) ?? "";
 }
 
-const alive = (lines: (pid: number) => string, m: Meta) => lines(m.pid).includes(tag(m.id));
+// Jobs this daemon spawned whose exit it has not yet recorded; they count as running until it has.
+const unsettled = new Set<string>();
+const alive = (lines: (pid: number) => string, m: Meta) => unsettled.has(m.id) || lines(m.pid).includes(tag(m.id));
 
 const timers = new Map<string, ReturnType<typeof setTimeout>>();
 
@@ -111,9 +114,16 @@ export async function spawnJob(root: string, req: JobStart, again = false): Prom
   const meta: Meta = { id: req.id, owner, command: req.command, cwd: req.cwd, pid: proc.pid, startedAt: Date.now(), ...(req.timeoutSec ? { deadline: Date.now() + req.timeoutSec * 1000 } : {}) };
   await Bun.write(paths.meta, JSON.stringify(meta));
   armTimeout(root, meta);
-  void proc.exited.then(() => {
+  unsettled.add(req.id);
+  void proc.exited.then(async (code) => {
     clearTimeout(timers.get(req.id));
     timers.delete(req.id);
+    // A signal that lands before the wrapper's trap is set kills it unrecorded, so record it here.
+    if (!existsSync(paths.exit)) {
+      const n = proc.signalCode ? 128 + (os.constants.signals[proc.signalCode] ?? 0) : code;
+      await Bun.write(`${paths.exit}.part`, String(n)).then(() => rename(`${paths.exit}.part`, paths.exit)).catch(() => {});
+    }
+    unsettled.delete(req.id);
   });
   return { proc, paths, meta };
 }
@@ -243,8 +253,10 @@ export async function killOwners(root: string, taskIds: string[]): Promise<numbe
   const doomed = new Set(taskIds);
   const hit: number[] = [];
   for (const j of await listJobs(root)) if (j.running && doomed.has(j.owner.taskId) && stopProcess(root, j.id)) hit.push(j.pid);
+  // A job's group was signalled whole above, so only strays outside those groups remain.
+  const groups = new Set(hit);
   for (const p of taggedProcs()) {
-    if (!doomed.has(p.owner.taskId) || hit.includes(p.pid)) continue;
+    if (!doomed.has(p.owner.taskId) || hit.includes(p.pid) || groups.has(p.pgid)) continue;
     signalGroup(p.pgid, "SIGTERM");
     try {
       process.kill(p.pid, "SIGTERM");
