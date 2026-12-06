@@ -29,7 +29,8 @@ function authServer(o: { device?: Record<string, unknown>; registration?: boolea
       if (req.method !== "POST") return new Response("no", { status: 404 });
       const form = Object.fromEntries(new URLSearchParams(await req.text()));
       asked.push({ path: pathname, form });
-      if (pathname === "/device") return Response.json({ device_code: "dev-1", user_code: "WDJB-MJHT", verification_uri: `${base}/activate`, expires_in: 900, interval: 5, ...o.device });
+      if (pathname === "/device")
+        return Response.json({ device_code: "dev-1", user_code: "WDJB-MJHT", verification_uri: "https://auth.example.test/activate", expires_in: 900, interval: 5, ...o.device });
       if (pathname === "/token") {
         const a = tokens.shift() ?? { body: { error: "authorization_pending" } };
         return Response.json(a.body, { status: a.status ?? 200 });
@@ -172,6 +173,21 @@ test("a server that registers apps itself needs no client ID and goes through th
     const res = await call("POST", `/connections/${c.id}/authorize`);
     // Registration itself is not served here; the point is that no client ID is asked for.
     expect(res.status).not.toBe(409);
+  } finally {
+    r.close();
+    await a.server.stop(true);
+  }
+});
+
+test("a verification page that is not https is refused, so no other scheme reaches the page as a link", async () => {
+  const a = authServer({ device: { verification_uri: "javascript:alert(1)" } });
+  const { r, call } = await setUp();
+  try {
+    const c = await r.connections.add({ name: "github", url: a.url, auth: "oauth" });
+    await call("PATCH", `/connections/${c.id}`, { auth: "oauth", clientId: "Iv1.abc" });
+    const res = await call("POST", `/connections/${c.id}/authorize`);
+    expect(JSON.stringify(await res.json())).not.toContain("javascript:");
+    expect(r.connections.get(c.id).device ?? null).toBeNull();
   } finally {
     r.close();
     await a.server.stop(true);

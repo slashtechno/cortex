@@ -6,18 +6,20 @@ type Client = { client_id: string; client_secret?: string };
 const GRANT = "urn:ietf:params:oauth:grant-type:device_code";
 const post = (fetchFn: typeof fetch, url: string, form: Record<string, string>) =>
   fetchFn(url, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" }, body: new URLSearchParams(form), signal: AbortSignal.timeout(20_000) });
+/** The page the user is sent to; a server could name any scheme, so only https is kept. */
+const httpsUrl = (v: unknown): string | undefined => (typeof v === "string" && URL.canParse(v) && new URL(v).protocol === "https:" ? v : undefined);
 const said = (b: Record<string, unknown>, fallback: string) => String(b.error_description ?? b.error ?? fallback);
 
 export async function startDevice(o: { endpoint: string; tokenEndpoint: string; client: Client; scope?: string; fetch: typeof fetch; now: number }): Promise<DeviceFlow> {
   const res = await post(o.fetch, o.endpoint, { client_id: o.client.client_id, ...(o.scope ? { scope: o.scope } : {}) });
   const b = (await res.json().catch(() => ({}))) as Record<string, unknown>;
-  if (!res.ok || b.error || typeof b.device_code !== "string" || typeof b.user_code !== "string" || typeof b.verification_uri !== "string")
+  if (!res.ok || b.error || typeof b.device_code !== "string" || typeof b.user_code !== "string" || !httpsUrl(b.verification_uri))
     throw new Error(`The authorization server did not start a sign-in: ${said(b, `it answered ${res.status}`)}`);
   return {
     deviceCode: b.device_code,
     userCode: b.user_code,
-    verificationUri: b.verification_uri,
-    ...(typeof b.verification_uri_complete === "string" ? { verificationUriComplete: b.verification_uri_complete } : {}),
+    verificationUri: httpsUrl(b.verification_uri)!,
+    ...(httpsUrl(b.verification_uri_complete) ? { verificationUriComplete: httpsUrl(b.verification_uri_complete)! } : {}),
     intervalSec: Number(b.interval) > 0 ? Number(b.interval) : 5,
     expiresAt: o.now + (Number(b.expires_in) > 0 ? Number(b.expires_in) : 900) * 1000,
     tokenEndpoint: o.tokenEndpoint,
