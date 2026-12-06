@@ -97,10 +97,10 @@ function NoticeEntry({ item }: { item: Extract<TaskItem, { kind: "notice" }> }) 
       {more && (
         <>
           <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="press -mx-1.5 mt-1 rounded-1 px-1.5 font-mono text-1 text-ink-3">
-            {open ? "Hide" : "Show"} {item.source === "child" ? "reply" : "output"}
+            {open ? "Hide" : "Show"} {item.source === "child" ? "reply" : item.source === "wake" ? "post" : "output"}
           </button>
           <Disclosure open={open} id={`notice-${item.seq}`}>
-            {item.source === "child" ? <div className="pt-2 text-3 text-ink-2"><Markdown text={more} /></div> : <Block label="output">{more}</Block>}
+            {item.source === "child" || item.source === "wake" ? <div className="pt-2 text-3 text-ink-2"><Markdown text={more} /></div> : <Block label="output">{more}</Block>}
           </Disclosure>
         </>
       )}
@@ -240,7 +240,7 @@ export function Task() {
   return (
     <div className="relative flex h-dvh flex-col">
       <header className="flex h-14 shrink-0 items-center gap-2 border-b border-rule px-[var(--gutter)]">
-        <Link to="/" aria-label="Tasks" className="press -ml-2 inline-flex size-9 items-center justify-center rounded-1 text-ink-2 md:hidden">
+        <Link to="/tasks" aria-label="Tasks" className="press -ml-2 inline-flex size-9 items-center justify-center rounded-1 text-ink-2 md:hidden">
           <ChevronLeft size={18} strokeWidth={1.75} aria-hidden />
         </Link>
         {task?.parentId && (

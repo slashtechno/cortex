@@ -23,7 +23,7 @@ export function Settings() {
     <div className="flex h-dvh flex-col max-md:h-[calc(100dvh-3.5rem-env(safe-area-inset-bottom))]">
       <PageHeader title="Settings" />
       <nav aria-label="Settings sections" className="shrink-0 overflow-x-auto border-b border-rule px-[var(--gutter)] [scrollbar-width:none]">
-        <div className="mx-auto flex w-full max-w-[56rem] gap-1 py-1.5">
+        <div className="mx-auto flex w-full max-w-[56rem] gap-1 py-1.5 md:flex-wrap">
           {SECTIONS.map((s) => (
             <NavLink key={s.path} to={`/settings/${s.path}`} className={({ isActive }) => cn("press shrink-0 rounded-1 px-3 py-1.5 text-2", isActive ? "bg-ink-wash text-ink" : "text-ink-2")}>
               {s.label}

@@ -1,6 +1,6 @@
 // The frame: on wide screens a side rail with the destinations and projects; on narrow ones a bottom bar, hidden inside a task.
 import { createContext, useContext, useEffect, useState } from "react";
-import { Link, NavLink, Outlet, useMatch, useParams } from "react-router";
+import { Link, Navigate, NavLink, Outlet, useMatch, useParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Activity, Folder, Inbox, ListTodo, LogOut, Settings, WifiOff, type LucideIcon } from "lucide-react";
 import { cn } from "cn";
@@ -76,10 +76,13 @@ export function Shell() {
   useEffect(() => {
     if (push.data && !push.data.timeZone) void api.setTimeZone(Intl.DateTimeFormat().resolvedOptions().timeZone).catch(() => {});
   }, [push.data]);
+  // The Updates task has no task page; its links open Updates.
+  const isUpdates = !!taskId && taskId === updates.data?.taskId;
   // A deleted task has no stream; the page says so instead of reconnecting forever.
-  const gone = !!taskId && !!tasks.data && !tasks.data.some((t) => t.id === taskId);
+  const gone = !!taskId && !isUpdates && !!tasks.data && !tasks.data.some((t) => t.id === taskId);
   // Home streams the Updates thread; a task page streams its task.
-  const live = useLive(gone ? null : (taskId ?? (home ? (updates.data?.taskId ?? null) : null)));
+  const live = useLive(gone || isUpdates ? null : (taskId ?? (home ? (updates.data?.taskId ?? null) : null)));
+  if (isUpdates) return <Navigate to="/" replace />;
   return (
     <LiveContext value={live}>
       <div className="flex min-h-dvh">

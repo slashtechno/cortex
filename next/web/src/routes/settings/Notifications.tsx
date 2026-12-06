@@ -97,7 +97,7 @@ export function Notifications() {
         }
       >
         <p className="text-3 text-ink">Notifications on this device</p>
-        <p className="text-2 text-ink-3">For calls waiting for you, staged actions and posts that notify. Each one clears on every device once it is handled.</p>
+        <p className="text-2 text-ink-3">For calls waiting for you, staged actions and posts that notify. A call's notification clears on every device once it is handled.</p>
         {homeScreen && <p className="mt-1 text-2 text-signal-ink">On iPhone and iPad, add Cortex to the Home Screen from the Share menu, then open it from there to turn notifications on.</p>}
         {!supported && !homeScreen && <p className="mt-1 text-2 text-signal-ink">This browser does not support notifications.</p>}
       </Row>
