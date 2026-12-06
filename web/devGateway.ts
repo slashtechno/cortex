@@ -3,7 +3,7 @@ import { request, type IncomingMessage, type ServerResponse } from "node:http";
 import type { Plugin } from "vite";
 import { DEV_CSP } from "./csp.ts";
 
-const PORT_HOST = /^p([1-9]\d{0,4})\.[^:]*\.?(localhost|sslip\.io)(:\d+)?$/;
+const PORT_HOST = /^p([1-9]\d{0,4})\.(localhost|[0-9a-f-]+\.sslip\.io)(:\d+)?$/;
 const CORTEX_COOKIE = /(^|;\s*)(__Host-)?cortex_session=[^;]*/g;
 
 export function devGateway(): Plugin {

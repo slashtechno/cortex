@@ -103,6 +103,21 @@ test("core answers no port's hostname, and a page served from one may not change
   r.close();
 });
 
+test("a port's name under another domain is served only under the owner's pattern, so a foreign name pointed at Cortex reads nothing", async () => {
+  const { r } = await withApp();
+  const asked = async (host: string) => (await r.api.request("http://x/api/apps/host", { headers: { host } })).status;
+  expect(await asked("p5173.evil.example")).toBe(404);
+  expect(await asked("p5173.apps.example.com")).toBe(404);
+  r.access.setPattern("https://{app}.apps.example.com");
+  expect(await asked("p5173.apps.example.com")).toBe(204);
+  expect(await asked("p5173.apps.example.com:8443")).toBe(204);
+  for (const host of ["p5173.evil.example", "p5173.apps.example.com.evil.example", "p5173.evilapps.example.com", "notes.apps.example.com", "p5173.x.apps.example.com", "apps.example.com", "localhost"])
+    expect(await asked(host)).toBe(404);
+  // The name still gets nothing else from core.
+  expect((await r.api.request("http://x/api/auth", { headers: { host: "p5173.apps.example.com" } })).status).toBe(421);
+  r.close();
+});
+
 test("the gateway takes Cortex's session cookie off a request to the box and leaves the app's own", async () => {
   const caddyfile = await Bun.file(join(import.meta.dir, "../../web/Caddyfile")).text();
   const finds = [...caddyfile.matchAll(/request_header Cookie `([^`]+)` ""/g)].map((m) => new RegExp(m[1]!, "g"));
@@ -118,12 +133,24 @@ test("the gateway takes Cortex's session cookie off a request to the box and lea
   // The same names core sets.
   const { SESSION_COOKIE, SECURE_SESSION_COOKIE } = await import("../src/http/auth.ts");
   expect([SESSION_COOKIE, SECURE_SESSION_COOKIE]).toEqual(["cortex_session", "__Host-cortex_session"]);
-  // Only a port's name is proxied, and never the box daemon's.
-  const port = new RegExp(caddyfile.match(/@port header_regexp port Host (\S+)/)![1]!);
-  expect("p5173.localhost:8791".match(port)?.[1]).toBe("5173");
-  for (const host of ["notes.localhost", "p05173.localhost", "p.localhost", "xp5173.localhost", "p5173"]) expect(port.test(host)).toBe(false);
+  // Without asking core, only a port's name under localhost or an sslip.io address is proxied, and never the box daemon's.
+  const port = new RegExp(caddyfile.match(/@derived header_regexp port Host (\S+)/)![1]!);
+  for (const host of ["p5173.localhost:8791", "p5173.127-0-0-1.sslip.io:8791", "p5173.100-64-1-2.sslip.io:8791", "p5173.2001-db8--1.sslip.io"]) expect(host.match(port)?.[1]).toBe("5173");
+  for (const host of [
+    "p5173.evil.example",
+    "p5173.evil.example:8791",
+    "p5173.localhost.evil.example",
+    "p5173.127-0-0-1.sslip.io.evil.example",
+    "p5173.x.127-0-0-1.sslip.io",
+    "notes.localhost",
+    "p05173.localhost",
+    "p.localhost",
+    "xp5173.localhost",
+    "p5173",
+  ])
+    expect(port.test(host)).toBe(false);
   expect(new RegExp(caddyfile.match(/@daemon header_regexp Host (\S+)/)![1]!).test("p8793.localhost:8791")).toBe(true);
-  expect(caddyfile.indexOf("handle @daemon")).toBeLessThan(caddyfile.indexOf("handle @port"));
+  expect(caddyfile.indexOf("handle @daemon")).toBeLessThan(caddyfile.indexOf("reverse_proxy box:"));
 });
 
 test("deleting an app stops it and removes its row; the API never answers on an sslip.io name", async () => {

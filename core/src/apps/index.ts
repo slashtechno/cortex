@@ -1,10 +1,10 @@
-// Apps as the UI lists them: a kept job with its state and the address its port opens at. The gateway routes that address itself and asks core nothing.
+// Apps as the UI lists them: a kept job with its state and the address its port opens at. The gateway routes that address itself, asking core only whether a name is under the owner's pattern.
 import type { AppSummary, CortexAddress } from "@cortex/shared";
 import type { Job, Store } from "../store/index.ts";
 import type { Box } from "../ports/box.ts";
-import { portUrl, type TailnetHosts } from "./hosts.ts";
+import { portUrl, underPattern, type TailnetHosts } from "./hosts.ts";
 
-export { cortexAddress, parseHost, patternError, portUrl, kindOf, PATTERN_TOKEN, type AppHosts, type TailnetHosts } from "./hosts.ts";
+export { cortexAddress, parseHost, patternError, portUrl, underPattern, kindOf, PATTERN_TOKEN, type AppHosts, type TailnetHosts } from "./hosts.ts";
 
 export type Apps = ReturnType<typeof createApps>;
 
@@ -25,6 +25,9 @@ export function createApps(o: {
 
   return {
     urlFor,
+
+    /** The gateway's question for a port name that is neither localhost's nor sslip.io's: whether the owner's pattern gives it. */
+    underPattern: (hostHeader: string | undefined) => underPattern(hostHeader, o.pattern()),
 
     /** Every app, with its URL from the address this browser uses. */
     async list(cortex: CortexAddress | null): Promise<AppSummary[]> {

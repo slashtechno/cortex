@@ -47,6 +47,14 @@ export function patternError(pattern: string): string | null {
   return null;
 }
 
+/** Whether a hostname is a port's under the owner's pattern: the one kind of port name the gateway cannot tell by itself. */
+export function underPattern(hostHeader: string | undefined, pattern: string | null): boolean {
+  const host = parseHost(hostHeader)?.host;
+  if (!host || !pattern || patternError(pattern)) return false;
+  const suffix = new URL(pattern.trim().replace(PATTERN_TOKEN, "app")).hostname.slice("app".length);
+  return host.endsWith(suffix) && /^p[1-9]\d{0,4}$/.test(host.slice(0, -suffix.length));
+}
+
 /** The Tailscale sidecar's name, and its tailnet IPv4 while Serve or Funnel forwards the app port. */
 export type TailnetHosts = { cortex: string | null; ip: string | null };
 

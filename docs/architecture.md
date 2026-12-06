@@ -72,4 +72,4 @@ Each tab keeps one server-sent event stream (`/api/stream`): row changes for lis
 
 ## The gateway
 
-Caddy serves the web app and proxies `/api` to core on Cortex's own hostnames (localhost, IP addresses, tailnet names and `CORTEX_HOSTS`). Every other hostname is a port's in the box: `p<port>.<anything>` is proxied to that port with Cortex's session cookie removed, and core is not asked.
+Caddy serves the web app and proxies `/api` to core on Cortex's own hostnames (localhost, IP addresses, tailnet names and `CORTEX_HOSTS`). A port in the box has the hostname `p<port>` under `localhost`, an sslip.io address or the app URL pattern, and is proxied there with Cortex's session cookie removed; core is asked only whether a name is under the pattern. Any other hostname is a 404.

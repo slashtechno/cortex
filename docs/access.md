@@ -16,7 +16,7 @@ Push notifications and installing Cortex as an app on a phone need HTTPS.
 - Activity lists every port a task has open, with its address as a plain link. It works for as long as the process runs.
 - An app (`bash` with `name` and `port`, or Keep as app in Activity) restarts when it exits and stops after the app lifetime in Settings, Limits.
 - These addresses have no sign-in. Whoever can reach the gateway's port can open them: this device by default, the network with `CORTEX_BIND=0.0.0.0`, the tailnet with the sidecar, and anyone who can reach the name with an app URL pattern.
-- They never reach Cortex: the gateway sends such a name only to the box, takes Cortex's session cookie off the request, and core refuses any request that names one.
+- They never reach Cortex: the gateway serves a port only under `localhost`, an sslip.io name or the pattern's domain, sends it only to the box, takes Cortex's session cookie off the request, and core refuses any request that names one.
 - Nothing publishes a box port in `compose.yml`. The gateway's one published port carries them all, so a new port needs no compose change, and the Tailscale sidecar publishes nothing.
 
 ## Local

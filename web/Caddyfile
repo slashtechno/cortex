@@ -1,5 +1,7 @@
-# One origin for the web app and its API, so the session cookie stays first-party. Every other hostname is a port in the box:
-# `p<port>.<anything>` goes to that port, with Cortex's session cookie taken off. Core is never asked, and no such name reaches /api.
+# One origin for the web app and its API, so the session cookie stays first-party. A port in the box has a hostname of its own,
+# `p<port>` under a name that can only point here: `localhost`, an sslip.io name (it resolves to the address written in it), or the owner's
+# app URL pattern, which core confirms. Any other name is refused, so a foreign name resolved to this address reads nothing (DNS rebinding).
+# A port's request goes to the box with Cortex's session cookie taken off, and never to /api.
 {
 	admin off
 }
@@ -42,14 +44,13 @@
 	import spa
 }
 
-(port) {
+(box) {
 	# The box daemon's own port is never opened.
 	@daemon header_regexp Host ^p8793\.
 	handle @daemon {
 		respond "No port at this address." 404
 	}
-	@port header_regexp port Host ^p([1-9][0-9]{0,4})\.
-	handle @port {
+	handle {
 		# Cortex's session cookie never reaches a process in the box.
 		request_header Cookie `(^|;\s*)(__Host-)?cortex_session=[^;]*` ""
 		request_header Cookie `^;\s*` ""
@@ -57,9 +58,10 @@
 			flush_interval -1
 		}
 	}
-	handle {
-		respond "Nothing is served at {host}. If this is the address of Cortex itself, add it to CORTEX_HOSTS in the .env file beside compose.yml, then run: docker compose up -d" 404
-	}
+}
+
+(none) {
+	respond "Nothing is served at {host}. If this is the address of Cortex itself, add it to CORTEX_HOSTS in the .env file beside compose.yml, then run: docker compose up -d" 404
 }
 
 # A port nothing listens on any more.
@@ -76,10 +78,15 @@
 
 	import closed
 
-	# Cortex is never served on sslip.io: those names are ports'.
+	# A port under a name that resolves only to the address in it, or to this device.
+	@derived header_regexp port Host ^p([1-9][0-9]{0,4})\.(localhost|[0-9a-f-]+\.sslip\.io)(:[0-9]+)?$
+	handle @derived {
+		import box
+	}
+	# Cortex is never served on sslip.io.
 	@sslip expression `{http.request.host}.endsWith(".sslip.io")`
 	handle @sslip {
-		import port
+		import none
 	}
 
 	# localhost, an IP address, a tailnet name, or a name in CORTEX_HOSTS (space-separated).
@@ -92,8 +99,16 @@
 		import cortex
 	}
 
+	# A port under any other name: only where core says the name is under the owner's app URL pattern.
+	@other header_regexp port Host ^p([1-9][0-9]{0,4})\.
+	handle @other {
+		forward_auth core:8792 {
+			uri /api/apps/host
+		}
+		import box
+	}
 	handle {
-		import port
+		import none
 	}
 }
 
@@ -113,9 +128,9 @@
 :8082 {
 	bind {$GATEWAY_BIND:0.0.0.0}
 	import closed
-	@sslip expression `{http.request.host}.endsWith(".sslip.io")`
-	handle @sslip {
-		import port
+	@derived header_regexp port Host ^p([1-9][0-9]{0,4})\.[0-9a-f-]+\.sslip\.io(:[0-9]+)?$
+	handle @derived {
+		import box
 	}
 	handle {
 		respond "No port at this address." 404

@@ -32,6 +32,9 @@ export { PUBLIC_ROUTES } from "./auth.ts";
 export { adminRoutes } from "./admin.ts";
 export { proxyCheck } from "./peer.ts";
 
+/** Asked by the gateway before it sends a port name outside localhost and sslip.io to the box: 204 when the name is under the app URL pattern. */
+export const PATTERN_HOST_ROUTE = "/api/apps/host";
+
 export function createApi(o: ApiDeps) {
   const app = new Hono().basePath("/api");
 
@@ -56,6 +59,8 @@ export function createApi(o: ApiDeps) {
     // The box shares a network with core; it must not reach the API, so behind a gateway only the gateway may.
     const peer = peerAddress(c);
     if (o.proxy && peer && !isLoopback(peer) && !(await o.proxy.isProxy(peer)) && !(await o.self?.isProxy(peer))) return c.json({ error: "Only the gateway may call core." }, 403);
+    // The gateway's one question about a name that is not Cortex's; such a name gets no other answer.
+    if (c.req.path === PATTERN_HOST_ROUTE) return o.apps.underPattern(c.req.header("host")) ? c.body(null, 204) : c.text("Nothing is served at this address.", 404);
     if (!allowed(c.req.header("host"))) return c.json({ error: "Unknown host" }, 421);
     const origin = c.req.header("origin");
     if (c.req.method !== "GET" && origin && !sameOrigin(origin, c.req.header("host"))) return c.json({ error: "Cross-origin request refused" }, 403);
