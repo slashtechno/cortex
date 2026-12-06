@@ -111,6 +111,19 @@ test("a watch with nothing to do posts its matches to Home, and no model run sta
   r.close();
 });
 
+test("a watch with no filter posts everything new without asking a model", async () => {
+  const f = inbox([{ id: "m1", from: "shop", subject: "Sale" }]);
+  const r = rig(() => ({ text: "" }), { connections: f.port });
+  await r.connections.add({ name: "mail", url: "https://mail.example/mcp", auth: "none" });
+  const w = r.wakes.create({ title: "Inbox", instruction: "", schedule: { kind: "every", minutes: 30 }, source: { tool: "mcp__mail__list_inbox", args: {} } }, { createdBy: "user" });
+  await r.wakes.runNow(w.id);
+  await r.wakes.runNow(w.id);
+  expect(posts(r)).toEqual([expect.objectContaining({ text: "1 new.", items: ['{"id":"m1","from":"shop","subject":"Sale"}'] })]);
+  expect(r.model.objects).toHaveLength(0);
+  expect(r.model.requests).toHaveLength(0);
+  r.close();
+});
+
 test("a watch with something to do runs in its own task, stages a reply, and Apply sends it with no model turn", async () => {
   const f = inbox([{ id: "m2", from: "boss", subject: "Q3 numbers today?" }]);
   const r = rig(

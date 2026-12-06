@@ -117,7 +117,7 @@ export function createWakes(o: {
       if (!store.claimRequest(home, requestId)) return;
       // No model reads these: the noticing pass's line for each match is the post.
       if (delivery === "post") {
-        const found = (items ?? []).map((it) => clip(it.reason || it.text));
+        const found = (items ?? []).map((it) => clip(stripHidden(it.reason || it.text).replace(/\s*\n\s*/g, "\n")));
         return store.append(home, "post", { text: `${found.length} new.`, items: found, label: ref.kind, title: w.title, wakeId: w.id, notify: w.notify });
       }
       // The run is its own task; its reply is posted to Home when it ends.
@@ -150,11 +150,16 @@ export function createWakes(o: {
     const batch = fresh.slice(0, ITEMS_PER_TICK);
     const surfaced: SurfacedItem[] = [];
     for (const it of batch) {
+      // No filter: everything new surfaces, and no model is asked.
+      if (!w.filter) {
+        surfaced.push({ ...it, reason: "" });
+        continue;
+      }
       let verdict: { decision?: string; reason?: string };
       try {
         verdict = (await o.notice({
           system: NOTICE_SYSTEM,
-          prompt: `Watch: ${w.title}\nFilter: ${w.filter || w.instruction || "anything new"}\n\nItem:\n${stripHidden(it.text)}`,
+          prompt: `Watch: ${w.title}\nFilter: ${w.filter}\n\nItem:\n${stripHidden(it.text)}`,
           schema: NOTICE_SCHEMA,
           signal: AbortSignal.any([signal, AbortSignal.timeout(NOTICE_MS)]),
         })) as typeof verdict;
