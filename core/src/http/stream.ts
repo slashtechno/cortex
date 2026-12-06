@@ -13,7 +13,7 @@ export function streamRoutes(o: ApiDeps) {
   const snapshot = (id: string): StreamFrame | null => {
     const task = store.task(id);
     if (!task) return null;
-    // The Updates task grows forever, so a snapshot holds the latest items; "Load earlier" fetches the rest.
+    // Home's feed grows forever, so a snapshot holds the latest items; "Load earlier" fetches the rest.
     return { type: "snapshot", view: { ...windowed(replay(store.events(id), emptyView(task.epoch)), SNAPSHOT_ITEMS), live: o.deltas.get(id) ?? null } };
   };
 

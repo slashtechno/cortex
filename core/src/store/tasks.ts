@@ -129,7 +129,7 @@ export function createTaskRows(db: Database, now: () => number, changed: (resour
       return task(id)!;
     },
 
-    /** Chats, their children and routine runs, newest first. The Updates task is not listed. */
+    /** Chats, their children and routine runs, newest first. Home's feed is not listed. */
     tasks(): TaskSummary[] {
       return db
         .query<TaskRow & { status: string | null }, []>(
@@ -194,7 +194,7 @@ export function createTaskRows(db: Database, now: () => number, changed: (resour
       changed("task", id);
     },
 
-    /** The one Updates task, in Home. */
+    /** The one task that holds Home's feed. */
     updatesTask(): Task {
       const r = db.query<{ id: string }, []>("SELECT id FROM tasks WHERE kind = 'updates' LIMIT 1").get();
       return task(r!.id)!;

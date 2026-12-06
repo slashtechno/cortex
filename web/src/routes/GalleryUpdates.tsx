@@ -1,4 +1,4 @@
-// Gallery states for Updates and memory: Needs you, the thread, Load earlier, the empty thread, the meter and the inspector.
+// Gallery states for Home and memory: Needs you, the feed, Load earlier, the empty thread, the meter and the inspector.
 import type { ReactNode } from "react";
 import type { MemoryState, NeedsYou, TaskView } from "@cortex/shared";
 import { NeedsYouList } from "../components/NeedsYou.tsx";

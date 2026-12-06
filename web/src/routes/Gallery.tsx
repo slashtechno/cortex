@@ -350,7 +350,7 @@ function Ownership() {
                 startedAt: now - 3_600_000,
                 restarts: 0,
                 expiresAt: now + 7 * 86_400_000,
-                url: "https://cortex-apps.tail1234.ts.net:10001",
+                url: "http://notes.100-64-1-2.sslip.io:8791",
                 listening: { address: "0.0.0.0" },
               },
             ]}

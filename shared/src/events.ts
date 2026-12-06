@@ -59,7 +59,7 @@ export type EventData = {
   "action.settled": { actionId: string; callId: string; decision: Decision; note?: string; staged?: boolean };
   /** The result of applying a staged call, which ran with no run. */
   "action.applied": { actionId: string; callId: string; ok: boolean; output: string; maybeRan?: boolean; filesChanged?: string[] };
-  /** A post on Home, in the Updates task's log. */
+  /** A post on Home, in the log of the task that holds its feed. */
   post: PostData;
   "run.finished": { runId: string; status: "done" | "error" | "aborted"; error?: string; usage: Usage };
 };

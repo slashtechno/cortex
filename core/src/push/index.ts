@@ -117,7 +117,7 @@ export function createPush(o: { store: Store; vault: Vault; notifier: Notifier; 
     unsubscribe: (deviceId: string) => store.setDevicePush(deviceId, null),
     test: (deviceId: string) => deliver({ kind: "show", tag: "test", title: "Cortex", body: "Notifications work on this device.", url: "/settings/notifications" }, { only: deviceId }),
 
-    /** Updates posts up to `seq` were seen on one device: their notifications close on the others. */
+    /** Home's posts up to `seq` were seen on one device: their notifications close on the others. */
     async seen(deviceId: string, seq: number) {
       const prefix = `post:${store.updatesTask().id}:`;
       const tags = new Set(store.pushDevices().flatMap((d) => d.tags.filter((t) => t.startsWith(prefix) && Number(t.slice(prefix.length)) <= seq)));

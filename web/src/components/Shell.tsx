@@ -114,7 +114,7 @@ export function Shell() {
   useEffect(() => {
     if (push.data && !push.data.timeZone) void api.setTimeZone(Intl.DateTimeFormat().resolvedOptions().timeZone).catch(() => {});
   }, [push.data]);
-  // The Updates task has no task page; its links open Updates.
+  // Home's feed has no task page; its links open Home.
   const isUpdates = !!taskId && taskId === updates.data?.taskId;
   // A deleted task has no stream; the page says so instead of reconnecting forever.
   const gone = useTaskGone(isUpdates ? null : taskId);

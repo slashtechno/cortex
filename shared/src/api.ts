@@ -248,10 +248,10 @@ export type PendingSummary = {
 
 export type FailedRun = { runId: string; taskId: string; taskTitle: string; error: string; at: number };
 
-/** The "Needs you" header on Updates. */
+/** The "Needs you" header on Home. */
 export type NeedsYou = { actions: PendingSummary[]; failed: FailedRun[] };
 
-/** The Updates task, and whether quiet hours hold posts and pushes now. */
+/** The task that holds Home's feed, and whether quiet hours hold posts and pushes now. */
 export type UpdatesState = { taskId: string; quiet: boolean };
 
 /** `cron` uses the saved time zone; `every` repeats after its minutes; `once` runs at a time. */
