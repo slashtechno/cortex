@@ -30,7 +30,7 @@ export type TaskItem =
   | { kind: "assistant"; seq: number; text: string; thinking?: string }
   | ToolItem
   | { kind: "notice"; seq: number; source: NoticeSource; text: string; ref?: string; nudge?: boolean }
-  | { kind: "compact"; seq: number; summary: string }
+  | { kind: "compact"; seq: number; summary: string; auto?: boolean }
   | ({ kind: "post"; seq: number; at: number } & PostData)
   | { kind: "error"; seq: number; text: string };
 
@@ -52,9 +52,32 @@ export type TaskView = {
   context: { notes: LoadedNote[]; more: number; skills: SkillInfo[] } | null;
   /** Items before the first one held here, which "Load earlier" fetches. */
   earlier: number;
+  /** The context against the model's window; see `ContextWindow`. */
+  window?: ContextWindow | null;
 };
 
-export const emptyView = (epoch = 0): TaskView => ({ seq: 0, epoch, status: "idle", run: null, items: [], usage: { input: 0, cached: 0, output: 0 }, live: null, asks: [], context: null, earlier: 0 });
+/**
+ * `used`: the latest request's input tokens, null until a step after the latest compaction. `size`: the model's window,
+ * null when unknown. `system` and `tools`: estimates of the prefix.
+ */
+export type ContextWindow = { used: number | null; size: number | null; system: number; tools: number };
+
+/** A rough token count: about four characters to a token. */
+export const estimateTokens = (text: string) => Math.ceil(text.length / 4);
+
+export const emptyView = (epoch = 0): TaskView => ({
+  seq: 0,
+  epoch,
+  status: "idle",
+  run: null,
+  items: [],
+  usage: { input: 0, cached: 0, output: 0 },
+  live: null,
+  asks: [],
+  context: null,
+  earlier: 0,
+  window: null,
+});
 
 const addUsage = (a: Usage, b: Usage): Usage => ({ input: a.input + b.input, cached: a.cached + b.cached, output: a.output + b.output });
 
@@ -72,8 +95,9 @@ export function reduce(view: TaskView, e: TaskEvent): TaskView {
   const childEnd = (c: ChildStatus) => (v.items = v.items.map((i) => (i.kind === "tool" && i.child?.id === c.id ? { ...i, child: c } : i)));
   switch (e.type) {
     case "context.set":
-      if (e.data.summary) push({ kind: "compact", seq: e.seq, summary: e.data.summary });
+      if (e.data.summary) push({ kind: "compact", seq: e.seq, summary: e.data.summary, ...(e.data.auto ? { auto: true } : {}) });
       v.context = { notes: e.data.notes ?? [], more: e.data.notesMore ?? 0, skills: e.data.skills ?? [] };
+      v.window = { used: null, size: v.window?.size ?? null, system: estimateTokens(e.data.system), tools: estimateTokens(JSON.stringify(e.data.tools)) };
       break;
     case "post":
       push({ kind: "post", seq: e.seq, at: e.at, ...e.data });
@@ -88,11 +112,13 @@ export function reduce(view: TaskView, e: TaskEvent): TaskView {
       break;
     case "run.started":
       v.run = { id: e.data.runId, trigger: e.data.trigger, model: e.data.model };
+      if (e.data.contextWindow) v.window = { used: null, system: 0, tools: 0, ...v.window, size: e.data.contextWindow };
       v.status = settledStatus(v);
       break;
     case "message.assistant":
       v.live = null;
       v.usage = addUsage(v.usage, e.data.usage);
+      if (v.window) v.window = { ...v.window, used: e.data.usage.input + e.data.usage.cached };
       if (e.data.text || e.data.thinking) push({ kind: "assistant", seq: e.seq, text: e.data.text, thinking: e.data.thinking });
       for (const c of e.data.toolCalls) push({ kind: "tool", seq: e.seq, callId: c.callId, tool: c.tool, args: c.args, state: "queued" });
       break;
