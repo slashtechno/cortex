@@ -31,10 +31,10 @@ export async function recipientsOf(source: Uint8Array): Promise<Recipients> {
 
 export async function parse(source: Uint8Array): Promise<Parsed> {
   const m = await PostalMime.parse(source);
-  // The receiving server puts its header above everything the sender wrote, so only the topmost one is its word:
-  // a Delivered-To lower down may have been typed by the sender.
-  const top = (key: string) => m.headers.find((h) => h.key === key);
-  const delivered = addresses(addressParser((top("delivered-to") ?? top("x-original-to"))?.value ?? "")).slice(0, 1);
+  // The receiving server puts its header above everything the sender wrote, so only the topmost of the two kinds is its word:
+  // one lower down, of either name, may have been typed by the sender.
+  const top = m.headers.find((h) => h.key === "delivered-to" || h.key === "x-original-to");
+  const delivered = addresses(addressParser(top?.value ?? "")).slice(0, 1);
   return {
     recipients: { to: [...addresses(m.to), ...addresses(m.cc)], delivered },
     from: people(m.from ? [m.from] : []),

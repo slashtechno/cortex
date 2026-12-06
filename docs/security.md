@@ -82,7 +82,7 @@ A mail connection signs in over IMAP with an app password, sealed in the vault l
 
 Addresses are patterns where `*` matches any run of characters, such as `you+cortex@gmail.com`, `*@duck.com` or one forwarding alias. They are compared with a plain scan, not a regular expression, because the text comes from headers anyone can write. A pattern that would match nearly every address is refused; Everything is the explicit choice for that.
 
-- The recipient is the address in the topmost `Delivered-To` header, or else the topmost `X-Original-To`: the receiving server puts its own above anything the sender wrote, so a copy lower down is ignored. When a message has one, it alone is matched. `To` and `Cc` are matched only when it has neither. `From` is never matched.
+- The recipient is the address in the first `Delivered-To` or `X-Original-To` header from the top, whichever of the two comes first: the receiving server puts its own above anything the sender wrote, so one lower down, of either name, is ignored. When a message has one, it alone is matched. `To` and `Cc` are matched only when it has neither. `From` is never matched.
 - In a folder that is not listed, `search` asks the server to narrow by recipient, then checks every result again before listing it. `read`, `move` and `flag` check the message again by its id.
 - Anyone can send mail to an allowed address, so this decides which mail Cortex reads, not who can reach it.
 
