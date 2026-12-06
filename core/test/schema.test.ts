@@ -60,6 +60,20 @@ function migratedFrom(version: string, seed: (old: Database) => void) {
   return { store, done: () => (store.close(), rmSync(dir, { recursive: true, force: true })) };
 }
 
+test("dropping the secrets switch keeps a secret that was on and deletes one that was off, with its uses", () => {
+  const { store, done } = migratedFrom("20261216100000", (old) => {
+    old.run("INSERT INTO secrets (id, home_id, name, value, shell, created_at, updated_at) VALUES ('s_on', 'home', 'ON_KEY', 'sealed', 1, 1, 1), ('s_off', 'home', 'OFF_KEY', 'sealed', 0, 1, 1)");
+    old.run("INSERT INTO secret_uses (secret_id, tool, call_id, at) VALUES ('s_on', 'bash', 'c1', 1), ('s_off', 'bash', 'c2', 1)");
+  });
+  try {
+    expect(store.secretList().map((s) => s.name)).toEqual(["ON_KEY"]);
+    expect(store.secretByName("OFF_KEY")).toBeNull();
+    expect(store.db.query("SELECT secret_id FROM secret_uses").all()).toEqual([{ secret_id: "s_on" }]);
+  } finally {
+    done();
+  }
+});
+
 test("the feed task stored as kind updates becomes kind home, and the store adds no second one", () => {
   const { store, done } = migratedFrom("20261216110000", (old) => {
     old.run(
