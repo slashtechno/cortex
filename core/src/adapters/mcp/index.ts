@@ -9,8 +9,6 @@ import { pollDevice, startDevice } from "./device.ts";
 import { guardedFetch as guarded, type Guard } from "../../net/fetch.ts";
 import { allowingHost } from "../../net/ssrf.ts";
 
-const OUTPUT_CHARS = 30_000;
-
 /** `transport` replaces HTTP, for tests with an in-process server. */
 export function mcp(o: { guard: Guard; transport?: (t: ConnectionTarget) => Transport }): Connections {
   const guardedFetch = guarded(o.guard);
@@ -76,8 +74,8 @@ export function mcp(o: { guard: Guard; transport?: (t: ConnectionTarget) => Tran
           const text =
             parts.map((p: { type: string; text?: string }) => (p.type === "text" ? (p.text ?? "") : JSON.stringify(p))).join("\n") ||
             (r.structuredContent ? JSON.stringify(r.structuredContent) : "(no output)");
-          const output = text.length > OUTPUT_CHARS ? `${text.slice(0, OUTPUT_CHARS)}\n[Cut at ${OUTPUT_CHARS} characters.]` : text;
-          return { ok: !r.isError, output };
+          // The loop caps the result and saves the rest to a file.
+          return { ok: !r.isError, output: text };
         },
         signal,
       );

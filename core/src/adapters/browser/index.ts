@@ -8,7 +8,6 @@ export { startEgressProxy, type PickAddress } from "./egressProxy.ts";
 
 const LAUNCHER = Bun.resolveSync("agent-browser/bin/agent-browser.js", import.meta.dir);
 const STEP_MS = 30_000;
-const SNAPSHOT_CHARS = 30_000;
 
 type Step = { success: boolean; error: string | null; result?: Record<string, unknown> };
 
@@ -111,10 +110,8 @@ export function agentBrowser(o: { pick?: PickAddress; executable?: string } = {}
       const page = { url: String(r[0]?.result?.url ?? ""), title: String(r[1]?.result?.title ?? "") };
       await leaveIfRefused(session, page, signal);
       const text = compactSnapshot(String(r[2]?.result?.snapshot ?? ""));
-      return {
-        page,
-        text: text.length > SNAPSHOT_CHARS ? `${text.slice(0, SNAPSHOT_CHARS)}\n[Cut at ${SNAPSHOT_CHARS / 1000}k characters.]` : text,
-      };
+      // The loop caps the result and saves the rest to a file.
+      return { page, text };
     },
     click: (session, target, signal) => act(session, [["click", target]], signal),
     fill: (session, target, text, signal) => act(session, [["fill", target, "--", text]], signal),
