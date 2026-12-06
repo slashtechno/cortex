@@ -13,7 +13,16 @@ export function stagedRoutes(o: ApiDeps) {
   app.get("/staged", (c) =>
     c.json(
       store.stagedActions().map(
-        (a): StagedSummary => ({ actionId: a.id, taskId: a.taskId, taskTitle: store.task(a.taskId)?.title ?? "", tool: a.tool, args: a.args, reason: a.reason, createdAt: a.createdAt, expiresAt: a.expiresAt }),
+        (a): StagedSummary => ({
+          actionId: a.id,
+          taskId: a.taskId,
+          taskTitle: store.task(a.taskId)?.title ?? "",
+          tool: a.tool,
+          args: a.args,
+          reason: a.reason,
+          createdAt: a.createdAt,
+          expiresAt: a.expiresAt,
+        }),
       ),
     ),
   );

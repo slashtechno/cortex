@@ -29,7 +29,10 @@ export function createUpdates(o: { store: Store; version: string; repo: string |
       const at = store.home().releaseCheckedAt;
       if (!force && at && now() - at < DAY) return;
       store.setHome({ releaseCheckedAt: now() });
-      const res = await get(`https://api.github.com/repos/${o.repo}/releases/latest`, { headers: { accept: "application/vnd.github+json", "user-agent": "cortex-release-check" }, signal: AbortSignal.timeout(10_000) });
+      const res = await get(`https://api.github.com/repos/${o.repo}/releases/latest`, {
+        headers: { accept: "application/vnd.github+json", "user-agent": "cortex-release-check" },
+        signal: AbortSignal.timeout(10_000),
+      });
       if (!res.ok) throw new Error(`The release check answered ${res.status}.`);
       const b = (await res.json()) as { tag_name?: string; html_url?: string };
       const version = b.tag_name?.replace(/^v/, "");

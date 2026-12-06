@@ -28,8 +28,25 @@ export type Wake = {
 export type WakeRow = Omit<Wake, "id" | "cursor" | "lastAt" | "lastStatus" | "lastResult" | "createdAt">;
 
 type Row = {
-  id: string; project_id: string; created_by: "user" | "agent"; origin_task_id: string | null; title: string; instruction: string; filter: string; schedule: string; next_at: number | null;
-  source: string | null; cursor: string; target: WakeTarget; target_task_id: string | null; notify: number; enabled: number; last_at: number | null; last_status: Wake["lastStatus"]; last_result: string | null; created_at: number;
+  id: string;
+  project_id: string;
+  created_by: "user" | "agent";
+  origin_task_id: string | null;
+  title: string;
+  instruction: string;
+  filter: string;
+  schedule: string;
+  next_at: number | null;
+  source: string | null;
+  cursor: string;
+  target: WakeTarget;
+  target_task_id: string | null;
+  notify: number;
+  enabled: number;
+  last_at: number | null;
+  last_status: Wake["lastStatus"];
+  last_result: string | null;
+  created_at: number;
 };
 
 const toWake = (r: Row): Wake => ({
@@ -55,8 +72,19 @@ const toWake = (r: Row): Wake => ({
 });
 
 const COLUMNS: Record<keyof WakeRow, string> = {
-  projectId: "project_id", createdBy: "created_by", originTaskId: "origin_task_id", title: "title", instruction: "instruction", filter: "filter", schedule: "schedule",
-  nextAt: "next_at", source: "source", target: "target", targetTaskId: "target_task_id", notify: "notify", enabled: "enabled",
+  projectId: "project_id",
+  createdBy: "created_by",
+  originTaskId: "origin_task_id",
+  title: "title",
+  instruction: "instruction",
+  filter: "filter",
+  schedule: "schedule",
+  nextAt: "next_at",
+  source: "source",
+  target: "target",
+  targetTaskId: "target_task_id",
+  notify: "notify",
+  enabled: "enabled",
 };
 const encode = (k: keyof WakeRow, v: unknown) => (k === "schedule" || (k === "source" && v) ? JSON.stringify(v) : typeof v === "boolean" ? (v ? 1 : 0) : (v ?? null));
 
@@ -76,7 +104,10 @@ export function createWakeRows(db: Database, now: () => number, changed: (resour
       const id = newId("w");
       const keys = Object.keys(COLUMNS) as (keyof WakeRow)[];
       db.run(`INSERT INTO wakes (id, ${keys.map((k) => COLUMNS[k]).join(", ")}, created_at, updated_at) VALUES (?, ${keys.map(() => "?").join(", ")}, ?, ?)`, [
-        id, ...keys.map((k) => encode(k, w[k])), now(), now(),
+        id,
+        ...keys.map((k) => encode(k, w[k])),
+        now(),
+        now(),
       ] as never[]);
       changed("wake", id);
       return wake(id)!;
@@ -102,7 +133,8 @@ export function createWakeRows(db: Database, now: () => number, changed: (resour
 
     /** Moves `next_at` on from the value the caller saw; false when another tick already did. A null next turns the wake off. */
     advanceWake(id: string, seen: number, next: number | null): boolean {
-      const ok = db.run("UPDATE wakes SET next_at = ?, enabled = CASE WHEN ? IS NULL THEN 0 ELSE enabled END, updated_at = ? WHERE id = ? AND next_at = ?", [next, next, now(), id, seen]).changes === 1;
+      const ok =
+        db.run("UPDATE wakes SET next_at = ?, enabled = CASE WHEN ? IS NULL THEN 0 ELSE enabled END, updated_at = ? WHERE id = ? AND next_at = ?", [next, next, now(), id, seen]).changes === 1;
       if (ok) changed("wake", id);
       return ok;
     },

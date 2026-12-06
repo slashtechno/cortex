@@ -105,7 +105,8 @@ export function wireCore(o: WireOptions) {
     const args = spec.schema.safeParse(src.args);
     if (!args.success) return `The source's arguments do not fit ${src.tool}: ${args.error.issues[0]?.message ?? "invalid"}.`;
     const gate = spec.gate(args.data);
-    if (gate !== null && !(gate.kind === "connection" && gate.readOnly && gate.policy !== "deny")) return "A watch's source must only read: web_fetch, web_search, or a connection tool that declares it only reads.";
+    if (gate !== null && !(gate.kind === "connection" && gate.readOnly && gate.policy !== "deny"))
+      return "A watch's source must only read: web_fetch, web_search, or a connection tool that declares it only reads.";
     return { spec, args: args.data };
   };
 

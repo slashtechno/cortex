@@ -85,7 +85,9 @@ const COLUMNS: Record<keyof Home, string> = {
   bootVersion: "boot_version",
   quietHeldSince: "quiet_held_since",
 };
-const SELECT = `SELECT ${Object.entries(COLUMNS).map(([k, c]) => `${c} AS ${k}`).join(", ")} FROM home`;
+const SELECT = `SELECT ${Object.entries(COLUMNS)
+  .map(([k, c]) => `${c} AS ${k}`)
+  .join(", ")} FROM home`;
 
 export type Device = { id: string; label: string; expiresAt: number };
 
@@ -101,7 +103,10 @@ export function createHomeRows(db: Database, now: () => number) {
     setHome(patch: Partial<Home>) {
       const keys = Object.keys(patch) as (keyof Home)[];
       if (!keys.length) return;
-      db.run(`UPDATE home SET ${keys.map((k) => `${COLUMNS[k]} = ?`).join(", ")}`, keys.map((k) => patch[k] ?? null));
+      db.run(
+        `UPDATE home SET ${keys.map((k) => `${COLUMNS[k]} = ?`).join(", ")}`,
+        keys.map((k) => patch[k] ?? null),
+      );
     },
 
     createDevice(o: { sessionHash: string; label: string; expiresAt: number }): string {
@@ -112,7 +117,9 @@ export function createHomeRows(db: Database, now: () => number) {
 
     /** The device for a session hash, if it has not expired. */
     device(sessionHash: string): Device | null {
-      const r = db.query<{ id: string; label: string; expires_at: number }, [string, number]>("SELECT id, label, expires_at FROM devices WHERE session_hash = ? AND expires_at > ?").get(sessionHash, now());
+      const r = db
+        .query<{ id: string; label: string; expires_at: number }, [string, number]>("SELECT id, label, expires_at FROM devices WHERE session_hash = ? AND expires_at > ?")
+        .get(sessionHash, now());
       return r ? { id: r.id, label: r.label, expiresAt: r.expires_at } : null;
     },
 

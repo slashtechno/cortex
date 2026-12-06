@@ -26,7 +26,18 @@ export function updateRoutes(o: ApiDeps, device: (c: Context) => Device | null) 
       return titles.get(id)!;
     };
     const actions = store.allPending().map(
-      (a): PendingSummary => ({ actionId: a.id, taskId: a.taskId, taskTitle: taskOf(a.taskId).title, taskKind: taskOf(a.taskId).kind, tool: a.tool, args: a.args, reason: a.reason, waits: a.waits, createdAt: a.createdAt, expiresAt: a.expiresAt }),
+      (a): PendingSummary => ({
+        actionId: a.id,
+        taskId: a.taskId,
+        taskTitle: taskOf(a.taskId).title,
+        taskKind: taskOf(a.taskId).kind,
+        tool: a.tool,
+        args: a.args,
+        reason: a.reason,
+        waits: a.waits,
+        createdAt: a.createdAt,
+        expiresAt: a.expiresAt,
+      }),
     );
     const failed = store.failedRuns(Date.now() - FAILED_FOR_MS).map((f) => {
       const end = store.events(f.taskId).findLast((e) => e.type === "run.finished" && e.data.runId === f.runId);
@@ -56,7 +67,12 @@ export function updateRoutes(o: ApiDeps, device: (c: Context) => Device | null) 
     const at = new Intl.DateTimeFormat("en-GB", { timeZone: o.settings.timeZone(), hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(e.at);
     const task = store.tx(() => {
       const t = store.createTask({ projectId, providerId: m.providerId, model: m.model, title: `Re: ${e.data.title}`.slice(0, 80) });
-      o.tasks.notify(t.id, { source: "wake", ref: e.data.wakeId, requestId: `reply:${b.seq}:${t.id}`, text: `From Updates (${e.data.label} · ${e.data.title} · ${at}):\n\n${e.data.text}` }, "wake", false);
+      o.tasks.notify(
+        t.id,
+        { source: "wake", ref: e.data.wakeId, requestId: `reply:${b.seq}:${t.id}`, text: `From Updates (${e.data.label} · ${e.data.title} · ${at}):\n\n${e.data.text}` },
+        "wake",
+        false,
+      );
       return t;
     });
     return c.json({ taskId: task.id }, 201);

@@ -17,11 +17,11 @@ export const toolState = (t: ToolItem): State =>
       ? "waiting"
       : t.state === "staged" && !t.decision
         ? "staged"
-      : t.state === "error" || t.job?.state === "failed" || t.job?.state === "lost" || t.child?.state === "failed"
-        ? "failed"
-        : t.state === "ok"
-          ? "done"
-          : "idle";
+        : t.state === "error" || t.job?.state === "failed" || t.job?.state === "lost" || t.child?.state === "failed"
+          ? "failed"
+          : t.state === "ok"
+            ? "done"
+            : "idle";
 
 /** Whether a finished call may fold into a "steps" line: not while its job or child still runs. */
 export const settledTool = (t: ToolItem) => (t.state === "ok" || t.state === "error") && t.job?.state !== "running" && t.child?.state !== "running";
@@ -82,7 +82,11 @@ export function ToolArgs({ item }: { item: ToolItem }) {
   return <Block label="arguments">{JSON.stringify(a, null, 2)}</Block>;
 }
 
-const prefix = (p: string, text: string) => text.split("\n").map((l) => p + l).join("\n");
+const prefix = (p: string, text: string) =>
+  text
+    .split("\n")
+    .map((l) => p + l)
+    .join("\n");
 
 export function Block({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -162,7 +166,15 @@ export function ToolLine({ item, live, bare = false }: { item: ToolItem; live?: 
         <span className="shrink-0 text-ink">{item.tool}</span>
         <span className="min-w-0 flex-1 truncate text-ink-2">{toolSubject(item)}</span>
         <Measure>
-          <span className={cn(item.state === "waiting" && "text-signal-ink", item.state === "staged" && "text-ink-2", (item.maybeRan || item.decision === "denied" || toolState(item) === "failed") && "text-fail")}>{outcome(item)}</span>
+          <span
+            className={cn(
+              item.state === "waiting" && "text-signal-ink",
+              item.state === "staged" && "text-ink-2",
+              (item.maybeRan || item.decision === "denied" || toolState(item) === "failed") && "text-fail",
+            )}
+          >
+            {outcome(item)}
+          </span>
         </Measure>
       </button>
       <Refs item={item} />
@@ -179,5 +191,11 @@ export function ToolLine({ item, live, bare = false }: { item: ToolItem; live?: 
       </Disclosure>
     </div>
   );
-  return bare ? line : <Entry state={toolState(item)} className="[&>div:last-child]:pb-1">{line}</Entry>;
+  return bare ? (
+    line
+  ) : (
+    <Entry state={toolState(item)} className="[&>div:last-child]:pb-1">
+      {line}
+    </Entry>
+  );
 }

@@ -32,7 +32,11 @@ export function Steps({ items }: { items: ToolItem[] }) {
         <Measure>{duration(span)}</Measure>
       </button>
       <Disclosure open={open} id={id}>
-        <div className="border-l border-rule pl-3">{items.map((i) => <ToolLine key={i.callId} item={i} bare />)}</div>
+        <div className="border-l border-rule pl-3">
+          {items.map((i) => (
+            <ToolLine key={i.callId} item={i} bare />
+          ))}
+        </div>
       </Disclosure>
     </Entry>
   );

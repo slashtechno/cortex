@@ -22,7 +22,14 @@ test("a thinking-only step gets one nudge, and a second one ends the run without
 
 test("web_search and web_fetch run without asking, even in Strict, and return text", async () => {
   const r = rig([
-    { text: "", calls: [{ tool: "web_search", args: { query: "bun sqlite" } }, { tool: "web_fetch", args: { url: "https://docs.example/a" } }, { tool: "web_fetch", args: { url: "https://docs.example/b", offset: 3 } }] },
+    {
+      text: "",
+      calls: [
+        { tool: "web_search", args: { query: "bun sqlite" } },
+        { tool: "web_fetch", args: { url: "https://docs.example/a" } },
+        { tool: "web_fetch", args: { url: "https://docs.example/b", offset: 3 } },
+      ],
+    },
     { text: "done" },
   ]);
   r.web.fetch = async (url, { maxChars }) => {
@@ -44,17 +51,28 @@ test("the web adapter turns HTML into text without scripts or styles, and refuse
   const { web } = await import("../src/adapters/web/index.ts");
   const server = Bun.serve({
     port: 0,
-    fetch: () => new Response(`<html><head><title>Docs</title><style>p{}</style><script>alert(1)</script></head><body><nav>x</nav><main><h1>Hello</h1><p>World <b>bold</b></p></main></body></html>`, { headers: { "content-type": "text/html" } }),
+    fetch: () =>
+      new Response(`<html><head><title>Docs</title><style>p{}</style><script>alert(1)</script></head><body><nav>x</nav><main><h1>Hello</h1><p>World <b>bold</b></p></main></body></html>`, {
+        headers: { "content-type": "text/html" },
+      }),
   });
   try {
-    const w = web({ guard: async (u) => new URL(u), connections: { listTools: async () => [], call: async () => ({ ok: true, output: "" }), authorize: async () => null, finishAuthorize: async () => {} }, searchKey: () => null });
+    const w = web({
+      guard: async (u) => new URL(u),
+      connections: { listTools: async () => [], call: async () => ({ ok: true, output: "" }), authorize: async () => null, finishAuthorize: async () => {} },
+      searchKey: () => null,
+    });
     const page = await w.fetch(`http://127.0.0.1:${server.port}/`, { maxChars: 10_000, signal: AbortSignal.timeout(5000) });
     expect(page.text).toContain("Docs");
     expect(page.text).toContain("Hello");
     expect(page.text).toContain("World bold");
     expect(page.text).not.toContain("alert");
     const { publicOnly } = await import("../src/net/ssrf.ts");
-    const blocked = web({ guard: publicOnly, connections: { listTools: async () => [], call: async () => ({ ok: true, output: "" }), authorize: async () => null, finishAuthorize: async () => {} }, searchKey: () => null });
+    const blocked = web({
+      guard: publicOnly,
+      connections: { listTools: async () => [], call: async () => ({ ok: true, output: "" }), authorize: async () => null, finishAuthorize: async () => {} },
+      searchKey: () => null,
+    });
     await expect(blocked.fetch(`http://127.0.0.1:${server.port}/`, { maxChars: 100, signal: AbortSignal.timeout(5000) })).rejects.toThrow("private");
   } finally {
     server.stop(true);

@@ -12,9 +12,21 @@ function fakeServer() {
   const targets: ConnectionTarget[] = [];
   const make = () => {
     const s = new McpServer({ name: "notes", version: "1.0.0" });
-    s.registerTool("search", { description: "Find pages", inputSchema: { q: z.string() }, annotations: { readOnlyHint: true } }, async (a) => (calls.push({ tool: "search", args: a }), { content: [{ type: "text", text: `found ${a.q}` }] }));
-    s.registerTool("update_page", { description: "Change a page", inputSchema: { id: z.string(), text: z.string() } }, async (a) => (calls.push({ tool: "update_page", args: a }), { content: [{ type: "text", text: "updated" }] }));
-    s.registerTool("tidy", { description: "Sort a page's list", inputSchema: { id: z.string() }, annotations: { destructiveHint: false, openWorldHint: false } }, async (a) => (calls.push({ tool: "tidy", args: a }), { content: [{ type: "text", text: "tidied" }] }));
+    s.registerTool(
+      "search",
+      { description: "Find pages", inputSchema: { q: z.string() }, annotations: { readOnlyHint: true } },
+      async (a) => (calls.push({ tool: "search", args: a }), { content: [{ type: "text", text: `found ${a.q}` }] }),
+    );
+    s.registerTool(
+      "update_page",
+      { description: "Change a page", inputSchema: { id: z.string(), text: z.string() } },
+      async (a) => (calls.push({ tool: "update_page", args: a }), { content: [{ type: "text", text: "updated" }] }),
+    );
+    s.registerTool(
+      "tidy",
+      { description: "Sort a page's list", inputSchema: { id: z.string() }, annotations: { destructiveHint: false, openWorldHint: false } },
+      async (a) => (calls.push({ tool: "tidy", args: a }), { content: [{ type: "text", text: "tidied" }] }),
+    );
     s.registerTool("page.export", { description: "Export", inputSchema: {}, annotations: { readOnlyHint: true } }, async () => ({ content: [{ type: "text", text: "x" }] }));
     return s;
   };

@@ -15,7 +15,12 @@ const SNAPSHOT = '- main\n  - textbox "Name" [ref=e1]\n  - button "Send" [ref=e2
 
 test("opening, reading and going back need no decision; clicks, typing and keys are browser steps for the gate", () => {
   for (const a of [{ action: "open", url: PAGE }, { action: "read" }, { action: "back" }]) expect(gateOf(a)).toBeNull();
-  expect(gateOf({ action: "click", target: "@e2", label: "Send button" })).toEqual({ kind: "browser", action: "click", summary: 'browser: click "Send button"', args: { action: "click", target: "@e2", label: "Send button" } });
+  expect(gateOf({ action: "click", target: "@e2", label: "Send button" })).toEqual({
+    kind: "browser",
+    action: "click",
+    summary: 'browser: click "Send button"',
+    args: { action: "click", target: "@e2", label: "Send button" },
+  });
   expect(gateOf({ action: "fill", target: "@e1", text: "Ann" })).toMatchObject({ kind: "browser", summary: "browser: fill @e1", args: { text: "Ann" } });
   expect(gateOf({ action: "press", key: "Enter" })).toMatchObject({ kind: "browser", summary: "browser: press Enter" });
 });

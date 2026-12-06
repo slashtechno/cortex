@@ -31,7 +31,12 @@ function setup(box: FakeBox = fakeBox()) {
 }
 
 test("only reads, write and job are safe to replay after a crash; every tool has a JSON schema", () => {
-  expect([...tools.values()].filter((t) => t.replay === "safe").map((t) => t.name).sort()).toEqual(["job", "memory_search", "read", "search_chats", "web_fetch", "web_search", "write"]);
+  expect(
+    [...tools.values()]
+      .filter((t) => t.replay === "safe")
+      .map((t) => t.name)
+      .sort(),
+  ).toEqual(["job", "memory_search", "read", "search_chats", "web_fetch", "web_search", "write"]);
   for (const t of tools.values()) expect(toToolDef(t).parameters).toMatchObject({ type: "object" });
   expect(toToolDef(tools.get("bash")!).parameters).toMatchObject({ required: ["command"] });
 });

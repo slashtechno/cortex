@@ -34,7 +34,9 @@ export function StartTask({ autoFocus }: { autoFocus?: boolean }) {
       <Composer placeholder="Start a task: research, write, or work through something" onSend={start} autoFocus={autoFocus} />
       <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-2 text-ink-2">
         <span className="flex min-w-0 items-center gap-2">
-          <label htmlFor="model" className="font-mono text-1 text-ink-3">model</label>
+          <label htmlFor="model" className="font-mono text-1 text-ink-3">
+            model
+          </label>
           {lists.error ? (
             <span className="text-fail">{lists.error.message}</span>
           ) : (
@@ -45,14 +47,25 @@ export function StartTask({ autoFocus }: { autoFocus?: boolean }) {
         </span>
         {(projects.data?.length ?? 0) > 1 && (
           <span className="flex min-w-0 items-center gap-2">
-            <label htmlFor="project" className="font-mono text-1 text-ink-3">project</label>
+            <label htmlFor="project" className="font-mono text-1 text-ink-3">
+              project
+            </label>
             <span className="w-44">
-              <Select id="project" value={projectId ?? "home"} onChange={(v) => setProjectId(v === "home" ? null : v)} groups={[{ label: "", options: projects.data!.map((p) => ({ value: p.isHome ? "home" : p.id, label: p.isHome ? "Home" : p.name, detail: p.mode === "auto" ? "Auto" : "Strict" })) }]} />
+              <Select
+                id="project"
+                value={projectId ?? "home"}
+                onChange={(v) => setProjectId(v === "home" ? null : v)}
+                groups={[{ label: "", options: projects.data!.map((p) => ({ value: p.isHome ? "home" : p.id, label: p.isHome ? "Home" : p.name, detail: p.mode === "auto" ? "Auto" : "Strict" })) }]}
+              />
             </span>
           </span>
         )}
       </div>
-      {lists.data && <div className="mt-3"><ModelListNotes lists={lists.data} /></div>}
+      {lists.data && (
+        <div className="mt-3">
+          <ModelListNotes lists={lists.data} />
+        </div>
+      )}
     </div>
   );
 }

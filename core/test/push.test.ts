@@ -5,7 +5,10 @@ import { webPush } from "../src/adapters/webPush/index.ts";
 import { fakeNotifier } from "../src/adapters/fake/notify.ts";
 import { pendingAction, rig, settled, signIn, waiting } from "./helpers.ts";
 
-const sub = (n: number, endpoint = `https://fcm.googleapis.com/fcm/send/${n}`) => ({ endpoint, keys: { p256dh: "BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7DkM", auth: "tBHItJI5svbpez7KI4CCXg" } });
+const sub = (n: number, endpoint = `https://fcm.googleapis.com/fcm/send/${n}`) => ({
+  endpoint,
+  keys: { p256dh: "BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7DkM", auth: "tBHItJI5svbpez7KI4CCXg" },
+});
 const flush = () => Bun.sleep(20);
 
 test("a waiting call shows a tagged notification on every device, and deciding it clears it on each device that showed it", async () => {
@@ -20,7 +23,9 @@ test("a waiting call shows a tagged notification on every device, and deciding i
   const v = await waiting(r.store, t.id);
   await flush();
   const id = pendingAction(v);
-  expect(notifier.sent).toEqual([{ endpoint: "https://fcm.googleapis.com/fcm/send/1", message: { kind: "show", tag: `action:${id}`, title: "Waiting for you", body: "Cleanup: bash rm -rf build", url: `/t/${t.id}` } }]);
+  expect(notifier.sent).toEqual([
+    { endpoint: "https://fcm.googleapis.com/fcm/send/1", message: { kind: "show", tag: `action:${id}`, title: "Waiting for you", body: "Cleanup: bash rm -rf build", url: `/t/${t.id}` } },
+  ]);
 
   // A device subscribed after the notice was shown gets no clear.
   const laptop = await signIn(r);
@@ -84,7 +89,11 @@ test("messages carry the tag a later clear names, and the request asks the push 
   expect(messageFor("t_1", "", { seq: 6, at: 3, type: "tool.gated", data: { callId: "d", verdict: "run", by: "mode", reason: "" } })).toBeNull();
 
   const seen: { url: string; headers: Headers }[] = [];
-  const port = webPush({ fetch: (async (url: string, init: RequestInit) => (seen.push({ url, headers: new Headers(init.headers) }), new Response(null, { status: seen.length === 1 ? 201 : 410 }))) as unknown as typeof fetch });
+  const port = webPush({
+    fetch: (async (url: string, init: RequestInit) => (
+      seen.push({ url, headers: new Headers(init.headers) }), new Response(null, { status: seen.length === 1 ? 201 : 410 })
+    )) as unknown as typeof fetch,
+  });
   const keys = await port.generateKeys();
   expect(await port.send(sub(1), show!, keys)).toBe("sent");
   expect(await port.send(sub(1), clear!, keys)).toBe("gone");
@@ -94,13 +103,32 @@ test("messages carry the tag a later clear names, and the request asks the push 
 });
 
 test("only https endpoints on a known push service are stored or sent to, through the address guard, and a 410 forgets the subscription", async () => {
-  for (const bad of ["http://fcm.googleapis.com/fcm/send/1", "https://169.254.169.254/latest", "https://localhost/push", "https://evil.example/push", "https://fcm.googleapis.com.evil.example/x", "https://push.apple.com.evil.example/x", "https://evilpush.apple.com/x", "https://user:pw@fcm.googleapis.com/x"])
+  for (const bad of [
+    "http://fcm.googleapis.com/fcm/send/1",
+    "https://169.254.169.254/latest",
+    "https://localhost/push",
+    "https://evil.example/push",
+    "https://fcm.googleapis.com.evil.example/x",
+    "https://push.apple.com.evil.example/x",
+    "https://evilpush.apple.com/x",
+    "https://user:pw@fcm.googleapis.com/x",
+  ])
     expect([bad, knownPushService(bad)]).toEqual([bad, false]);
-  for (const good of ["https://fcm.googleapis.com/fcm/send/abc", "https://updates.push.services.mozilla.com/wpush/v2/x", "https://web.push.apple.com/Q", "https://wns2-par02p.notify.windows.com/w/?token=x"])
+  for (const good of [
+    "https://fcm.googleapis.com/fcm/send/abc",
+    "https://updates.push.services.mozilla.com/wpush/v2/x",
+    "https://web.push.apple.com/Q",
+    "https://wns2-par02p.notify.windows.com/w/?token=x",
+  ])
     expect([good, knownPushService(good)]).toEqual([good, true]);
 
   const blocked = new Set<string>();
-  const r = rig([], { guard: async (u: string) => { if (blocked.has(new URL(u).hostname)) throw new Error(`${new URL(u).hostname} is a private address.`); return new URL(u); } });
+  const r = rig([], {
+    guard: async (u: string) => {
+      if (blocked.has(new URL(u).hostname)) throw new Error(`${new URL(u).hostname} is a private address.`);
+      return new URL(u);
+    },
+  });
   const call = await signIn(r);
   for (const bad of ["http://fcm.googleapis.com/fcm/send/1", "https://169.254.169.254/latest", "https://localhost/push", "https://evil.example/push"]) {
     const res = await call("PUT", "/push", sub(1, bad));
@@ -117,7 +145,9 @@ test("only https endpoints on a known push service are stored or sent to, throug
 
   const seen: RequestInit[] = [];
   const statuses = [410];
-  const r2 = rig([], { notifier: webPush({ fetch: (async (_u: string, init: RequestInit) => (seen.push(init), new Response(null, { status: statuses.shift() ?? 201 }))) as unknown as typeof fetch }) });
+  const r2 = rig([], {
+    notifier: webPush({ fetch: (async (_u: string, init: RequestInit) => (seen.push(init), new Response(null, { status: statuses.shift() ?? 201 }))) as unknown as typeof fetch }),
+  });
   const c2 = await signIn(r2);
   await c2("PUT", "/push", sub(2));
   r2.store.append(r2.store.updatesTask().id, "post", { text: "x", label: "watch", title: "W", notify: true });

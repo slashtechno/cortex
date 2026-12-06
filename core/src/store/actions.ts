@@ -4,10 +4,49 @@ import type { Decision } from "@cortex/shared";
 import { newId } from "./db.ts";
 
 export type ActionState = "pending" | Decision;
-export type Action = { id: string; taskId: string; runId: string | null; callId: string; tool: string; args: Record<string, unknown>; seq: number; state: ActionState; reason: string; waits: "ask" | "stage"; createdAt: number; expiresAt: number | null };
+export type Action = {
+  id: string;
+  taskId: string;
+  runId: string | null;
+  callId: string;
+  tool: string;
+  args: Record<string, unknown>;
+  seq: number;
+  state: ActionState;
+  reason: string;
+  waits: "ask" | "stage";
+  createdAt: number;
+  expiresAt: number | null;
+};
 
-type ActionRow = { id: string; task_id: string; run_id: string | null; call_id: string; tool: string; args: string; seq: number; state: ActionState; verdict: string; waits: "ask" | "stage"; created_at: number; expires_at: number | null };
-const toAction = (r: ActionRow): Action => ({ id: r.id, taskId: r.task_id, runId: r.run_id, callId: r.call_id, tool: r.tool, args: JSON.parse(r.args), seq: r.seq, state: r.state, reason: r.verdict, waits: r.waits, createdAt: r.created_at, expiresAt: r.expires_at });
+type ActionRow = {
+  id: string;
+  task_id: string;
+  run_id: string | null;
+  call_id: string;
+  tool: string;
+  args: string;
+  seq: number;
+  state: ActionState;
+  verdict: string;
+  waits: "ask" | "stage";
+  created_at: number;
+  expires_at: number | null;
+};
+const toAction = (r: ActionRow): Action => ({
+  id: r.id,
+  taskId: r.task_id,
+  runId: r.run_id,
+  callId: r.call_id,
+  tool: r.tool,
+  args: JSON.parse(r.args),
+  seq: r.seq,
+  state: r.state,
+  reason: r.verdict,
+  waits: r.waits,
+  createdAt: r.created_at,
+  expiresAt: r.expires_at,
+});
 
 export function createActionRows(db: Database, now: () => number) {
   return {
@@ -15,7 +54,17 @@ export function createActionRows(db: Database, now: () => number) {
     createAction(o: { taskId: string; runId: string; callId: string; tool: string; args: Record<string, unknown>; seq: number; reason: string; waits?: "ask" | "stage"; expiresAt?: number }): string {
       const id = newId("a");
       db.run("INSERT INTO actions (id, task_id, run_id, call_id, tool, args, seq, verdict, waits, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", [
-        id, o.taskId, o.runId, o.callId, o.tool, JSON.stringify(o.args), o.seq, o.reason, o.waits ?? "ask", now(), o.expiresAt ?? null,
+        id,
+        o.taskId,
+        o.runId,
+        o.callId,
+        o.tool,
+        JSON.stringify(o.args),
+        o.seq,
+        o.reason,
+        o.waits ?? "ask",
+        now(),
+        o.expiresAt ?? null,
       ]);
       return id;
     },
@@ -32,9 +81,10 @@ export function createActionRows(db: Database, now: () => number) {
 
     /** Staged actions still waiting for Apply or Discard, oldest first. */
     stagedActions(taskId?: string): Action[] {
-      return (taskId
-        ? db.query<ActionRow, [string]>("SELECT * FROM actions WHERE task_id = ? AND state = 'pending' AND waits = 'stage' ORDER BY created_at").all(taskId)
-        : db.query<ActionRow, []>("SELECT * FROM actions WHERE state = 'pending' AND waits = 'stage' ORDER BY created_at").all()
+      return (
+        taskId
+          ? db.query<ActionRow, [string]>("SELECT * FROM actions WHERE task_id = ? AND state = 'pending' AND waits = 'stage' ORDER BY created_at").all(taskId)
+          : db.query<ActionRow, []>("SELECT * FROM actions WHERE state = 'pending' AND waits = 'stage' ORDER BY created_at").all()
       ).map(toAction);
     },
 

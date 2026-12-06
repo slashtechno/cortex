@@ -5,7 +5,12 @@ import type { ApiDeps } from "./deps.ts";
 import { body } from "./body.ts";
 
 const Create = z.object({
-  tool: z.string().trim().min(1, "Name a tool, or * for every tool.").max(100).regex(/^[A-Za-z0-9_*-]+$/, "Tool names take letters, digits, _, - and *."),
+  tool: z
+    .string()
+    .trim()
+    .min(1, "Name a tool, or * for every tool.")
+    .max(100)
+    .regex(/^[A-Za-z0-9_*-]+$/, "Tool names take letters, digits, _, - and *."),
   pattern: z.string().trim().max(500).nullable().optional(),
   verdict: z.enum(["allow", "ask", "deny"]),
 });

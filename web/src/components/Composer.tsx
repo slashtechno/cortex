@@ -45,7 +45,11 @@ export function Composer(o: { placeholder: string; running?: boolean; onSend: (t
         className="field-sizing-content block max-h-60 min-h-[var(--row)] w-full resize-none bg-transparent px-3 py-2.5 text-4 outline-none placeholder:text-ink-3 md:text-3"
       />
       <div className="flex items-center gap-2 px-2 pb-2">
-        {error && <p role="alert" className="min-w-0 flex-1 truncate pl-1 text-2 text-fail">{error}</p>}
+        {error && (
+          <p role="alert" className="min-w-0 flex-1 truncate pl-1 text-2 text-fail">
+            {error}
+          </p>
+        )}
         <div className="ml-auto flex gap-1">
           {o.running && o.onStop && (
             <button type="button" onClick={o.onStop} className="press inline-flex h-8 items-center gap-1.5 rounded-1 px-2.5 text-2 text-ink-2">

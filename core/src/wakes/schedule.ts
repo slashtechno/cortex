@@ -24,7 +24,9 @@ export function checkSchedule(s: WakeSchedule, timeZone: string): void {
 export function nextAt(s: WakeSchedule, after: number, timeZone: string, last?: number | null): number | null {
   if (s.kind === "once") return last ? null : s.at;
   if (s.kind === "every") return after + s.minutes * 60_000;
-  return CronExpressionParser.parse(s.expr, { currentDate: new Date(after), tz: timeZone }).next().getTime();
+  return CronExpressionParser.parse(s.expr, { currentDate: new Date(after), tz: timeZone })
+    .next()
+    .getTime();
 }
 
 /** The next `n` run times, for the form's preview. */
@@ -50,7 +52,8 @@ export function describe(s: WakeSchedule, timeZone: string): string {
     if (m % 60 === 0) return m === 60 ? "Every hour" : `Every ${m / 60} hours`;
     return `Every ${m} minutes`;
   }
-  if (s.kind === "once") return `Once, ${new Intl.DateTimeFormat("en-GB", { timeZone, weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(s.at)}`;
+  if (s.kind === "once")
+    return `Once, ${new Intl.DateTimeFormat("en-GB", { timeZone, weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(s.at)}`;
   const [min, hour, dom, mon, dow] = s.expr.trim().split(/\s+/) as [string, string, string, string, string];
   const plain = (x: string) => /^\d+$/.test(x);
   if (plain(min) && hour === "*" && dom === "*" && mon === "*" && dow === "*") return `Every hour at :${two(min)}`;

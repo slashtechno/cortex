@@ -69,7 +69,12 @@ export function Access() {
     }
   }
 
-  if (access.error) return <p role="alert" className="text-2 text-fail">{access.error.message}</p>;
+  if (access.error)
+    return (
+      <p role="alert" className="text-2 text-fail">
+        {access.error.message}
+      </p>
+    );
   if (!a) return <p className="text-2 text-ink-3">Loading</p>;
   const ts = a.tailscale;
   return (
@@ -80,7 +85,8 @@ export function Access() {
       </Row>
       {a.reduced && (
         <Warning>
-          Reduced: plain HTTP away from this device. Browsers allow no notifications, no installing as an app and no secure-context features here. Use HTTPS (Tailscale below, or a proxy with a certificate) for the full experience.
+          Reduced: plain HTTP away from this device. Browsers allow no notifications, no installing as an app and no secure-context features here. Use HTTPS (Tailscale below, or a proxy with a
+          certificate) for the full experience.
         </Warning>
       )}
 
@@ -112,18 +118,39 @@ export function Access() {
         }}
       >
         <Field label="Pattern" error={patternError} hint="For Cortex at a domain: a wildcard DNS name and certificate that point at the gateway, such as https://{app}.apps.example.com.">
-          {(id, d) => <TextInput id={id} aria-describedby={d} invalid={!!patternError} placeholder="https://{app}.apps.example.com" value={pattern} onChange={(e) => setPattern(e.target.value)} spellCheck={false} autoComplete="off" className="font-mono text-2" />}
+          {(id, d) => (
+            <TextInput
+              id={id}
+              aria-describedby={d}
+              invalid={!!patternError}
+              placeholder="https://{app}.apps.example.com"
+              value={pattern}
+              onChange={(e) => setPattern(e.target.value)}
+              spellCheck={false}
+              autoComplete="off"
+              className="font-mono text-2"
+            />
+          )}
         </Field>
-        {a.sameSite && <Warning>These apps share a site with Cortex. Use a different registrable domain, such as example.net for Cortex at example.com, so an app cannot send requests to Cortex as you.</Warning>}
+        {a.sameSite && (
+          <Warning>These apps share a site with Cortex. Use a different registrable domain, such as example.net for Cortex at example.com, so an app cannot send requests to Cortex as you.</Warning>
+        )}
         <div className="flex flex-wrap gap-2">
-          <Button variant="primary" type="submit" disabled={busy !== null || (pattern.trim() || null) === a.pattern}>{busy === "pattern" ? "Saving" : "Save"}</Button>
-          {a.pattern && <Button variant="quiet" disabled={busy !== null} onClick={() => (setPattern(""), void savePattern(null))}>Remove</Button>}
+          <Button variant="primary" type="submit" disabled={busy !== null || (pattern.trim() || null) === a.pattern}>
+            {busy === "pattern" ? "Saving" : "Save"}
+          </Button>
+          {a.pattern && (
+            <Button variant="quiet" disabled={busy !== null} onClick={() => (setPattern(""), void savePattern(null))}>
+              Remove
+            </Button>
+          )}
         </div>
       </form>
 
       <SectionTitle>tailscale</SectionTitle>
       <p className="mb-2 text-2 text-ink-2">
-        An optional sidecar with its own machine name on your tailnet, separate from any Tailscale on the host. Start it with <code className="font-mono text-1">docker compose --profile tailscale up -d</code> and <code className="font-mono text-1">TS_AUTHKEY</code> set.
+        An optional sidecar with its own machine name on your tailnet, separate from any Tailscale on the host. Start it with{" "}
+        <code className="font-mono text-1">docker compose --profile tailscale up -d</code> and <code className="font-mono text-1">TS_AUTHKEY</code> set.
       </p>
       <Row
         aside={
@@ -162,7 +189,11 @@ export function Access() {
       {ts.mode !== "off" && ts.status === "missing" && <p className="mt-2 text-2 text-ink-3">The mode is saved and applies when the sidecar starts.</p>}
       {ts.mode === "funnel" && <Warning>Funnel puts the sign-in page on the internet. Two-factor sign-in stays on while it is.</Warning>}
       {!a.totp && <p className="mt-2 text-2 text-ink-3">Funnel needs two-factor sign-in, in Settings, Account.</p>}
-      {tsError && <p role="alert" className="mt-2 text-2 text-fail">{tsError}</p>}
+      {tsError && (
+        <p role="alert" className="mt-2 text-2 text-fail">
+          {tsError}
+        </p>
+      )}
     </>
   );
 }

@@ -63,7 +63,11 @@ export function PostEntry({ item, onReply = api.reply }: { item: PostItem; onRep
             </Link>
           )}
         </div>
-        {error && <p role="alert" className="text-2 text-fail">{error}</p>}
+        {error && (
+          <p role="alert" className="text-2 text-fail">
+            {error}
+          </p>
+        )}
       </article>
     </Entry>
   );

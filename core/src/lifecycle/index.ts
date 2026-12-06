@@ -31,10 +31,19 @@ export function createLifecycle(o: {
   /** Kills processes and trashes folders that no row owns. Callers hold the lock. */
   async function converge(): Promise<{ killed: string[]; trashed: string[]; forgot: string[] }> {
     // Folders are listed before rows are read: a folder is only made after its row, so one seen here with no row lost it.
-    const projectDirs = await box.fs({ op: "list", cwd: ".", path: PROJECTS }).then((l) => l.entries.filter((e) => e.type === "dir").map((e) => e.name), () => [] as string[]);
+    const projectDirs = await box.fs({ op: "list", cwd: ".", path: PROJECTS }).then(
+      (l) => l.entries.filter((e) => e.type === "dir").map((e) => e.name),
+      () => [] as string[],
+    );
     const taskDirs = new Map<string, string[]>();
     for (const slug of projectDirs)
-      taskDirs.set(slug, await box.fs({ op: "list", cwd: ".", path: `${PROJECTS}/${slug}` }).then((l) => l.entries.filter((e) => e.type === "dir" && isTaskDir(e.name)).map((e) => e.name), () => []));
+      taskDirs.set(
+        slug,
+        await box.fs({ op: "list", cwd: ".", path: `${PROJECTS}/${slug}` }).then(
+          (l) => l.entries.filter((e) => e.type === "dir" && isTaskDir(e.name)).map((e) => e.name),
+          () => [],
+        ),
+      );
     const procs = await box.procs();
     const boxJobs = await box.jobs();
 
@@ -50,7 +59,10 @@ export function createLifecycle(o: {
 
     const trashed: string[] = [];
     const toTrash = async (path: string) => {
-      await box.fs({ op: "trash", cwd: ".", path }).then(() => (trashed.push(path), fileChanged(path)), () => {});
+      await box.fs({ op: "trash", cwd: ".", path }).then(
+        () => (trashed.push(path), fileChanged(path)),
+        () => {},
+      );
     };
     for (const slug of projectDirs) {
       if (!slugs.has(slug)) {

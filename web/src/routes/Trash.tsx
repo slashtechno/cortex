@@ -32,10 +32,17 @@ export function TrashRow({ e, path }: { e: TrashEntry; path: string }) {
   return (
     <li className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-rule py-2.5">
       <div className="min-w-0 flex-1 basis-60">
-        <p className="truncate text-3">{e.name}{e.type === "dir" && <span className="text-ink-3">/</span>}</p>
-        <p className="truncate font-mono text-1 text-ink-3" title={path}>{path}</p>
+        <p className="truncate text-3">
+          {e.name}
+          {e.type === "dir" && <span className="text-ink-3">/</span>}
+        </p>
+        <p className="truncate font-mono text-1 text-ink-3" title={path}>
+          {path}
+        </p>
       </div>
-      <span className="font-mono text-1 text-ink-3 tabular-nums">{bytes(e.size)} · {ago(e.trashedAt)}</span>
+      <span className="font-mono text-1 text-ink-3 tabular-nums">
+        {bytes(e.size)} · {ago(e.trashedAt)}
+      </span>
       <div className="flex gap-1">
         <button type="button" disabled={busy} onClick={() => void restore()} className="press inline-flex h-8 items-center gap-1.5 rounded-1 px-2.5 text-2 text-ink-2 disabled:opacity-50">
           <RotateCcw size={14} strokeWidth={1.75} aria-hidden /> Restore
@@ -83,9 +90,17 @@ export function Trash() {
         {entries.length} {entries.length === 1 ? "item" : "items"} · {bytes(trash.data?.bytes ?? 0)}
         {days !== undefined && ` · removed after ${days} days`}
       </SectionTitle>
-      {trash.error && <p role="alert" className="text-2 text-fail">{trash.error.message}</p>}
+      {trash.error && (
+        <p role="alert" className="text-2 text-fail">
+          {trash.error.message}
+        </p>
+      )}
       {trash.data && entries.length === 0 && <Empty title="Trash is empty" detail="Deleted files, tasks and projects land here." />}
-      <ul>{entries.map((e) => <TrashRow key={e.id} e={e} path={filePath(e.path, projects.data ?? [], tasks.data ?? [])} />)}</ul>
+      <ul>
+        {entries.map((e) => (
+          <TrashRow key={e.id} e={e} path={filePath(e.path, projects.data ?? [], tasks.data ?? [])} />
+        ))}
+      </ul>
       <Confirm
         open={emptying}
         onOpenChange={setEmptying}

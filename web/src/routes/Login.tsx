@@ -79,7 +79,11 @@ export function LoginForm({ firstLogin, onLogin, askCode = false }: { firstLogin
           {error}
         </p>
       )}
-      <button type="submit" disabled={!password || busy || (needsCode && !code)} className="mt-4 h-11 w-full rounded-2 bg-ink text-3 font-medium text-paper transition-opacity duration-[var(--dur-instant)] disabled:opacity-40">
+      <button
+        type="submit"
+        disabled={!password || busy || (needsCode && !code)}
+        className="mt-4 h-11 w-full rounded-2 bg-ink text-3 font-medium text-paper transition-opacity duration-[var(--dur-instant)] disabled:opacity-40"
+      >
         {busy ? "Signing in" : "Sign in"}
       </button>
       {firstLogin && (
@@ -100,7 +104,9 @@ export function Login() {
   return (
     <main className="flex min-h-dvh items-center justify-center px-6 py-10">
       {auth.error ? (
-        <p role="alert" className="text-3 text-fail">{auth.error.message}</p>
+        <p role="alert" className="text-3 text-fail">
+          {auth.error.message}
+        </p>
       ) : (
         <LoginForm
           firstLogin={auth.data?.firstLogin ?? false}

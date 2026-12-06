@@ -54,7 +54,16 @@ export function createConnections(o: { store: Store; vault: Vault; port: Port; g
     status: c.status,
     error: c.error,
     listedAt: c.listedAt,
-    tools: store.connectionTools(c.id).map((t) => ({ name: t.name, toolName: toolNameOf(c.name, t.name), description: t.description, readOnly: t.readOnly, destructive: t.destructive, openWorld: t.openWorld, policy: t.policy, gate: autoGate(t) })),
+    tools: store.connectionTools(c.id).map((t) => ({
+      name: t.name,
+      toolName: toolNameOf(c.name, t.name),
+      description: t.description,
+      readOnly: t.readOnly,
+      destructive: t.destructive,
+      openWorld: t.openWorld,
+      policy: t.policy,
+      gate: autoGate(t),
+    })),
     projectIds: store.connectionProjects(c.id),
   });
 

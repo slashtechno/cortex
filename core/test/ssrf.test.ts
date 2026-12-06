@@ -4,7 +4,25 @@ import { assertPublicUrl, blockedAddress, UnsafeUrl } from "../src/net/ssrf.ts";
 import { guardedFetch } from "../src/net/fetch.ts";
 
 test("private, loopback, link-local, CGNAT, reserved and IPv4-in-IPv6 addresses are blocked; public ones pass", () => {
-  for (const ip of ["127.0.0.1", "10.1.2.3", "172.16.0.1", "192.168.1.1", "169.254.169.254", "100.64.0.1", "0.0.0.0", "224.0.0.1", "::1", "::", "fe80::1", "fd00::1", "::ffff:127.0.0.1", "::ffff:169.254.169.254", "64:ff9b::a9fe:a9fe", "2002:7f00:1::", "not-an-ip"])
+  for (const ip of [
+    "127.0.0.1",
+    "10.1.2.3",
+    "172.16.0.1",
+    "192.168.1.1",
+    "169.254.169.254",
+    "100.64.0.1",
+    "0.0.0.0",
+    "224.0.0.1",
+    "::1",
+    "::",
+    "fe80::1",
+    "fd00::1",
+    "::ffff:127.0.0.1",
+    "::ffff:169.254.169.254",
+    "64:ff9b::a9fe:a9fe",
+    "2002:7f00:1::",
+    "not-an-ip",
+  ])
     expect([ip, blockedAddress(ip)]).toEqual([ip, true]);
   for (const ip of ["1.1.1.1", "93.184.216.34", "2606:4700:4700::1111"]) expect([ip, blockedAddress(ip)]).toEqual([ip, false]);
 });
@@ -13,7 +31,19 @@ test("a URL must be http(s), carry no user name, and resolve only to public addr
   const dns = (map: Record<string, string[]>) => async (h: string) => map[h] ?? [];
   const resolve = dns({ "good.example": ["93.184.216.34"], "mixed.example": ["93.184.216.34", "10.0.0.1"], "meta.example": ["169.254.169.254"] });
   expect((await assertPublicUrl("https://good.example/x", resolve)).hostname).toBe("good.example");
-  for (const bad of ["file:///etc/passwd", "gopher://good.example", "https://user:pw@good.example", "https://mixed.example", "https://meta.example", "https://nowhere.example", "http://127.0.0.1:8792/api", "http://[::1]/", "http://0x7f000001/", "http://2130706433/", "not a url"])
+  for (const bad of [
+    "file:///etc/passwd",
+    "gopher://good.example",
+    "https://user:pw@good.example",
+    "https://mixed.example",
+    "https://meta.example",
+    "https://nowhere.example",
+    "http://127.0.0.1:8792/api",
+    "http://[::1]/",
+    "http://0x7f000001/",
+    "http://2130706433/",
+    "not a url",
+  ])
     await expect(assertPublicUrl(bad, resolve)).rejects.toBeInstanceOf(UnsafeUrl);
 });
 
@@ -43,7 +73,10 @@ test("every redirect hop is checked, a POST becomes a GET on 303, and credential
   const f = guardedFetch(guard);
   const r = await f(`http://127.0.0.1:${main.port}/hop`, { method: "POST", body: "x", headers: { authorization: "Bearer t" } });
   expect(await r.text()).toBe("end");
-  expect(seen.slice(-2)).toEqual([{ path: "/hop", method: "POST", auth: "Bearer t" }, { path: "/end", method: "GET", auth: "Bearer t" }]);
+  expect(seen.slice(-2)).toEqual([
+    { path: "/hop", method: "POST", auth: "Bearer t" },
+    { path: "/end", method: "GET", auth: "Bearer t" },
+  ]);
 
   await f(`http://127.0.0.1:${main.port}/away`, { headers: { authorization: "Bearer t", "x-api-key": "k" } });
   expect(seen.at(-1)).toEqual({ path: "other/x", method: "GET", auth: null });

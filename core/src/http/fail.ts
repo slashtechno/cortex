@@ -11,7 +11,17 @@ import { Invalid as BadSetting } from "../settings/index.ts";
 import { BadEndpoint } from "../push/index.ts";
 
 export function fail(c: Context, e: unknown) {
-  if (e instanceof BadProject || e instanceof BadModel || e instanceof BadConnection || e instanceof SecretRefused || e instanceof BadNote || e instanceof BadWake || e instanceof BadSetting || e instanceof BadEndpoint) return c.json({ error: e.message }, 400);
+  if (
+    e instanceof BadProject ||
+    e instanceof BadModel ||
+    e instanceof BadConnection ||
+    e instanceof SecretRefused ||
+    e instanceof BadNote ||
+    e instanceof BadWake ||
+    e instanceof BadSetting ||
+    e instanceof BadEndpoint
+  )
+    return c.json({ error: e.message }, 400);
   if (e instanceof NoModel) return c.json({ error: e.message }, 409);
   if (e instanceof NotAllowed) return c.json({ error: e.message }, 409);
   throw e;

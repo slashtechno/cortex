@@ -2,7 +2,17 @@
 import { AlertDialog } from "@base-ui/react/alert-dialog";
 import { useState, type ReactElement, type ReactNode } from "react";
 
-export function Confirm(o: { trigger?: ReactElement; open?: boolean; onOpenChange?: (open: boolean) => void; title: string; path: string; detail: string; action: string; onConfirm: () => Promise<void>; children?: ReactNode }) {
+export function Confirm(o: {
+  trigger?: ReactElement;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  title: string;
+  path: string;
+  detail: string;
+  action: string;
+  onConfirm: () => Promise<void>;
+  children?: ReactNode;
+}) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   return (
@@ -21,7 +31,11 @@ export function Confirm(o: { trigger?: ReactElement; open?: boolean; onOpenChang
           <p className="mt-2 font-mono text-1 break-all text-ink-3">{o.path}</p>
           <AlertDialog.Description className="mt-2 text-3 text-ink-2">{o.detail}</AlertDialog.Description>
           {o.children}
-          {error && <p role="alert" className="mt-3 text-2 text-fail">{error}</p>}
+          {error && (
+            <p role="alert" className="mt-3 text-2 text-fail">
+              {error}
+            </p>
+          )}
           <div className="mt-5 flex justify-end gap-2">
             <AlertDialog.Close className="press h-9 rounded-1 px-3 text-3 text-ink-2">Cancel</AlertDialog.Close>
             <button

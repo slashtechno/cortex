@@ -16,7 +16,18 @@ export type Note = {
   createdAt: number;
 };
 
-type Row = { id: string; project_id: string; kind: NoteKind; text: string; origin: "user" | "agent"; source_task_id: string | null; title: string | null; source_seq: number | null; archived_at: number | null; created_at: number };
+type Row = {
+  id: string;
+  project_id: string;
+  kind: NoteKind;
+  text: string;
+  origin: "user" | "agent";
+  source_task_id: string | null;
+  title: string | null;
+  source_seq: number | null;
+  archived_at: number | null;
+  created_at: number;
+};
 const toNote = (r: Row): Note => ({
   id: r.id,
   projectId: r.project_id,
@@ -33,7 +44,11 @@ const SELECT = "SELECT n.id, n.project_id, n.kind, n.text, n.origin, n.source_ta
 
 /** FTS5 reads *, ", -, AND, OR and NOT as operators, so a query becomes an OR of quoted words. */
 export function matchQuery(raw: string): string | null {
-  const words = raw.split(/\s+/).map((w) => w.replace(/"/g, "").trim()).filter(Boolean).slice(0, 12);
+  const words = raw
+    .split(/\s+/)
+    .map((w) => w.replace(/"/g, "").trim())
+    .filter(Boolean)
+    .slice(0, 12);
   return words.length ? words.map((w) => `"${w}"`).join(" OR ") : null;
 }
 
@@ -61,7 +76,14 @@ export function createNoteRows(db: Database, now: () => number, changed: (resour
     createNote(o: { projectId: string; kind: NoteKind; text: string; origin: "user" | "agent"; sourceTaskId?: string | null; sourceSeq?: number | null }): Note {
       const id = newId("n");
       db.run("INSERT INTO notes (id, project_id, kind, text, origin, source_task_id, source_seq, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", [
-        id, o.projectId, o.kind, o.text, o.origin, o.sourceTaskId ?? null, o.sourceSeq ?? null, now(),
+        id,
+        o.projectId,
+        o.kind,
+        o.text,
+        o.origin,
+        o.sourceTaskId ?? null,
+        o.sourceSeq ?? null,
+        now(),
       ]);
       changed("note", id);
       return note(id)!;
@@ -82,7 +104,10 @@ export function createNoteRows(db: Database, now: () => number, changed: (resour
     /** Active notes that calls in these tasks saved, for the delete dialog. */
     notesFrom(taskIds: string[]): Note[] {
       const marks = taskIds.map(() => "?").join(",");
-      return db.query<Row, string[]>(`${SELECT} WHERE n.source_task_id IN (${marks}) AND n.archived_at IS NULL`).all(...taskIds).map(toNote);
+      return db
+        .query<Row, string[]>(`${SELECT} WHERE n.source_task_id IN (${marks}) AND n.archived_at IS NULL`)
+        .all(...taskIds)
+        .map(toNote);
     },
 
     searchNotes(query: string, projectIds: string[], limit = 10): Note[] {

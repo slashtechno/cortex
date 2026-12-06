@@ -13,7 +13,11 @@ const READ_DEFAULT = 1024 * 1024;
 const typeOf = (s: Stats): FileEntry["type"] => (s.isSymbolicLink() ? "link" : s.isDirectory() ? "dir" : s.isFile() ? "file" : "other");
 const entry = (name: string, s: Stats): FileEntry => ({ name, type: typeOf(s), size: s.size, mtime: Math.round(s.mtimeMs) });
 
-const exists = (p: string) => lstat(p).then(() => true, () => false);
+const exists = (p: string) =>
+  lstat(p).then(
+    () => true,
+    () => false,
+  );
 
 // Skills are written by core only (the container mounts the folder read-only); file operations refuse it here too.
 function writable(root: string, abs: string): string {

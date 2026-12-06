@@ -118,12 +118,20 @@ export function PortRow({ l, jobs, path }: { l: ListenerSummary; jobs: JobSummar
       <span className="w-16 font-mono text-3 text-ink tabular-nums">{l.port}</span>
       <span className="min-w-0 flex-1 basis-48">
         <span className="block truncate font-mono text-1 text-ink-3">{l.taskId ? path : "not started by a task"}</span>
-        {job && <a href={`#${job.id}`} className="block truncate font-mono text-1 text-ink-2 underline-offset-2 hover:underline">{job.command}</a>}
+        {job && (
+          <a href={`#${job.id}`} className="block truncate font-mono text-1 text-ink-2 underline-offset-2 hover:underline">
+            {job.command}
+          </a>
+        )}
       </span>
       <span className="font-mono text-1 text-ink-3">{l.address}</span>
       {job?.state === "running" && !job.name && <OpenAsApp jobId={job.id} port={l.port} address={l.address} title={job.taskTitle} />}
       {job?.state === "running" && !job.name && <StopButton id={job.id} />}
-      {job?.name && <a href={`#${job.id}`} className="font-mono text-1 text-ink-2 underline-offset-2 hover:underline">app {job.name}</a>}
+      {job?.name && (
+        <a href={`#${job.id}`} className="font-mono text-1 text-ink-2 underline-offset-2 hover:underline">
+          app {job.name}
+        </a>
+      )}
     </li>
   );
 }
@@ -150,7 +158,11 @@ export function Activity() {
     <div className="flex h-dvh flex-col max-md:h-[calc(100dvh-3.5rem-env(safe-area-inset-bottom))]">
       <PageHeader title="Activity" />
       <PageBody>
-        {activity.error && <p role="alert" className="mb-4 text-2 text-fail">{activity.error.message}</p>}
+        {activity.error && (
+          <p role="alert" className="mb-4 text-2 text-fail">
+            {activity.error.message}
+          </p>
+        )}
         {!a ? (
           !activity.error && <p className="text-2 text-ink-3">Loading</p>
         ) : (
@@ -158,8 +170,16 @@ export function Activity() {
             {(!!apps.data?.length || !!apps.error) && (
               <>
                 <SectionTitle>apps</SectionTitle>
-                {apps.error && <p role="alert" className="text-2 text-fail">{apps.error.message}</p>}
-                <ul>{apps.data?.map((x) => <AppRow key={x.id} app={x} now={now} path={pathOf({ projectId: x.projectId, taskId: x.taskId, jobId: x.id })} initiallyOpen={hash === `#${x.id}`} />)}</ul>
+                {apps.error && (
+                  <p role="alert" className="text-2 text-fail">
+                    {apps.error.message}
+                  </p>
+                )}
+                <ul>
+                  {apps.data?.map((x) => (
+                    <AppRow key={x.id} app={x} now={now} path={pathOf({ projectId: x.projectId, taskId: x.taskId, jobId: x.id })} initiallyOpen={hash === `#${x.id}`} />
+                  ))}
+                </ul>
               </>
             )}
 
@@ -168,17 +188,27 @@ export function Activity() {
               <Empty className="py-6" title="Nothing is running" detail="Runs and background jobs show here while they work." />
             ) : (
               <ul>
-                {a.live.map((r) => <RunRow key={r.id} run={r} now={now} path={pathOf({ projectId: r.projectId, taskId: r.taskId })} />)}
+                {a.live.map((r) => (
+                  <RunRow key={r.id} run={r} now={now} path={pathOf({ projectId: r.projectId, taskId: r.taskId })} />
+                ))}
                 {running.map(job)}
               </ul>
             )}
 
             <SectionTitle>listening ports</SectionTitle>
-            {a.listenersError && <p role="alert" className="text-2 text-fail">{a.listenersError}</p>}
+            {a.listenersError && (
+              <p role="alert" className="text-2 text-fail">
+                {a.listenersError}
+              </p>
+            )}
             {a.listeners.length === 0 && !a.listenersError ? (
               <p className="py-2 text-2 text-ink-3">No ports open in the box.</p>
             ) : (
-              <ul>{a.listeners.map((l) => <PortRow key={`${l.address}:${l.port}`} l={l} jobs={a.jobs} path={pathOf({ taskId: l.taskId, jobId: l.jobId })} />)}</ul>
+              <ul>
+                {a.listeners.map((l) => (
+                  <PortRow key={`${l.address}:${l.port}`} l={l} jobs={a.jobs} path={pathOf({ taskId: l.taskId, jobId: l.jobId })} />
+                ))}
+              </ul>
             )}
 
             {ended.length > 0 && (
@@ -189,7 +219,15 @@ export function Activity() {
             )}
 
             <SectionTitle>recent runs</SectionTitle>
-            {a.recent.length === 0 ? <p className="py-2 text-2 text-ink-3">No runs yet.</p> : <ul>{a.recent.map((r) => <RunRow key={r.id} run={r} now={now} path={pathOf({ projectId: r.projectId, taskId: r.taskId })} />)}</ul>}
+            {a.recent.length === 0 ? (
+              <p className="py-2 text-2 text-ink-3">No runs yet.</p>
+            ) : (
+              <ul>
+                {a.recent.map((r) => (
+                  <RunRow key={r.id} run={r} now={now} path={pathOf({ projectId: r.projectId, taskId: r.taskId })} />
+                ))}
+              </ul>
+            )}
           </>
         )}
       </PageBody>

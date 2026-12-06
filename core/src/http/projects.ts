@@ -11,7 +11,10 @@ const Patch = z.object({
   name: z.string().max(200).optional(),
   mode: z.enum(["strict", "auto"]).optional(),
   /** The default model for the project's new tasks; null follows the default model. */
-  model: z.object({ providerId: z.string().min(1), model: z.string().min(1).max(300) }).nullable().optional(),
+  model: z
+    .object({ providerId: z.string().min(1), model: z.string().min(1).max(300) })
+    .nullable()
+    .optional(),
 });
 
 export function projectRoutes(o: ApiDeps) {

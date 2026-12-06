@@ -28,7 +28,12 @@ test("a value round-trips through the vault, the database holds only sealed text
 const bash = (command: string, secrets?: string[]) => ({ tool: "bash", args: { command, ...(secrets ? { secrets } : {}) } });
 
 test("provider keys and connection tokens never reach the box, and a shell secret is absent unless named", async () => {
-  const r = rig([{ text: "", calls: [bash("env")] }, { text: "", calls: [bash("env", ["GH_TOKEN"])] }, { text: "", calls: [{ tool: "bash", args: { command: "env", background: true, secrets: ["GH_TOKEN"] } }] }, { text: "done" }]);
+  const r = rig([
+    { text: "", calls: [bash("env")] },
+    { text: "", calls: [bash("env", ["GH_TOKEN"])] },
+    { text: "", calls: [{ tool: "bash", args: { command: "env", background: true, secrets: ["GH_TOKEN"] } }] },
+    { text: "done" },
+  ]);
   r.models.add({ kind: "ollama-cloud", name: "Cloud", url: "", apiKey: "ollama-cloud-key-123" });
   await r.connections.add({ name: "notes", url: "https://notes.example", auth: "token", token: "connection-token-456" });
   r.secrets.set("GH_TOKEN", "ghp-shell-789");
@@ -53,7 +58,12 @@ test("provider keys and connection tokens never reach the box, and a shell secre
 test("a secret that is switched off or missing is refused without running, and each use is recorded", async () => {
   let open!: () => void;
   const switched = new Promise<void>((res) => (open = res));
-  const r = rig([{ text: "", calls: [bash("deploy", ["DEPLOY_KEY"])] }, { text: "", calls: [bash("deploy", ["NOPE"])] }, { text: "", calls: [bash("deploy", ["DEPLOY_KEY"])], gate: switched }, { text: "ok" }]);
+  const r = rig([
+    { text: "", calls: [bash("deploy", ["DEPLOY_KEY"])] },
+    { text: "", calls: [bash("deploy", ["NOPE"])] },
+    { text: "", calls: [bash("deploy", ["DEPLOY_KEY"])], gate: switched },
+    { text: "ok" },
+  ]);
   r.secrets.set("DEPLOY_KEY", "dk-1");
   const id = r.store.secretByName("DEPLOY_KEY")!.id;
   expect(r.secrets.list()[0]).toMatchObject({ name: "DEPLOY_KEY", shell: false, uses: 0, lastUsedAt: null });

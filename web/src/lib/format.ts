@@ -36,6 +36,11 @@ const RELATIVE = new Intl.RelativeTimeFormat(undefined, { numeric: "auto", style
 /** "3 min. ago", "yesterday": for timelines. */
 export function ago(at: number, now = Date.now()): string {
   const s = Math.round((at - now) / 1000);
-  for (const [unit, size] of [["day", 86_400], ["hour", 3600], ["minute", 60]] as const) if (Math.abs(s) >= size) return RELATIVE.format(Math.round(s / size), unit);
+  for (const [unit, size] of [
+    ["day", 86_400],
+    ["hour", 3600],
+    ["minute", 60],
+  ] as const)
+    if (Math.abs(s) >= size) return RELATIVE.format(Math.round(s / size), unit);
   return RELATIVE.format(s, "second");
 }

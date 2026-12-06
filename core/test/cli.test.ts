@@ -51,7 +51,8 @@ test("set reads the new password from stdin, signs every device out, and refuses
   await ensurePassword(store, join(dir, "initial-password"));
   store.createDevice({ sessionHash: "h", label: "phone", expiresAt: Date.now() + 1e9 });
   store.close();
-  const set = (input: string) => Bun.spawnSync(["bun", join(import.meta.dir, "../src/cli.ts"), "password", "set"], { env: { ...process.env, CORTEX_DATA: dir }, stdin: new TextEncoder().encode(input) });
+  const set = (input: string) =>
+    Bun.spawnSync(["bun", join(import.meta.dir, "../src/cli.ts"), "password", "set"], { env: { ...process.env, CORTEX_DATA: dir }, stdin: new TextEncoder().encode(input) });
   expect(set("\n").exitCode).toBe(1);
   const ok = set("a\n");
   expect(ok.exitCode).toBe(0);

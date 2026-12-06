@@ -26,9 +26,11 @@ export function createSecretRows(db: Database, now: () => number, changed: (reso
 
     /** Creates the secret, or replaces the value of the one with this name; the shell switch is kept. */
     putSecret(name: string, sealed: string): string {
-      const id = db.query<{ id: string }, [string, string, string, number, number]>(
-        "INSERT INTO secrets (id, home_id, name, value, created_at, updated_at) VALUES (?, 'home', ?, ?, ?, ?) ON CONFLICT(name) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at RETURNING id",
-      ).get(newId("s"), name, sealed, now(), now())!.id;
+      const id = db
+        .query<{ id: string }, [string, string, string, number, number]>(
+          "INSERT INTO secrets (id, home_id, name, value, created_at, updated_at) VALUES (?, 'home', ?, ?, ?, ?) ON CONFLICT(name) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at RETURNING id",
+        )
+        .get(newId("s"), name, sealed, now(), now())!.id;
       changed("secret", id);
       return id;
     },

@@ -31,14 +31,30 @@ afterAll(async () => {
 });
 
 const wrap = (node: React.ReactNode) =>
-  rtl.render(React.createElement(Query.QueryClientProvider, { client: new Query.QueryClient({ defaultOptions: { queries: { enabled: false } } }) }, React.createElement(Router.MemoryRouter, null, node)));
+  rtl.render(
+    React.createElement(Query.QueryClientProvider, { client: new Query.QueryClient({ defaultOptions: { queries: { enabled: false } } }) }, React.createElement(Router.MemoryRouter, null, node)),
+  );
 
-const staged: ToolItem = { kind: "tool", seq: 1, callId: "c", tool: "bash", args: { command: "gh pr merge 42", secrets: ["GITHUB_TOKEN"] }, state: "staged", actionId: "a1", gate: { verdict: "stage", by: "reviewer", reason: "Sent for review. Risky." } };
+const staged: ToolItem = {
+  kind: "tool",
+  seq: 1,
+  callId: "c",
+  tool: "bash",
+  args: { command: "gh pr merge 42", secrets: ["GITHUB_TOKEN"] },
+  state: "staged",
+  actionId: "a1",
+  gate: { verdict: "stage", by: "reviewer", reason: "Sent for review. Risky." },
+};
 
 test("a staged call shows its command, secrets and reason; Apply is sent once while busy; settled ones are plain lines", async () => {
   const calls: string[] = [];
   let release!: () => void;
-  const r = wrap(React.createElement(StagedItem, { item: staged, onDecide: (_id: string, d: "apply" | "discard") => (calls.push(d), new Promise<{ state: string }>((res) => (release = () => res({ state: "approved" })))) }));
+  const r = wrap(
+    React.createElement(StagedItem, {
+      item: staged,
+      onDecide: (_id: string, d: "apply" | "discard") => (calls.push(d), new Promise<{ state: string }>((res) => (release = () => res({ state: "approved" })))),
+    }),
+  );
   expect(r.container.textContent).toContain("gh pr merge 42");
   expect(r.container.textContent).toContain("GITHUB_TOKEN");
   expect(r.container.textContent).toContain("Sent for review. Risky.");
@@ -48,7 +64,10 @@ test("a staged call shows its command, secrets and reason; Apply is sent once wh
   await rtl.act(async () => release());
   r.unmount();
 
-  for (const [decision, word] of [["denied", "Discarded"], ["expired", "Expired"]] as const) {
+  for (const [decision, word] of [
+    ["denied", "Discarded"],
+    ["expired", "Expired"],
+  ] as const) {
     const done = wrap(React.createElement(StagedItem, { item: { ...staged, decision } }));
     expect(done.container.textContent).toContain(word);
     expect(done.queryByText("Apply")).toBeNull();
@@ -57,7 +76,11 @@ test("a staged call shows its command, secrets and reason; Apply is sent once wh
 });
 
 test("an open tool line says who decided and why", () => {
-  const r = wrap(React.createElement(ToolLine, { item: { kind: "tool", seq: 1, callId: "c", tool: "bash", args: { command: "ls" }, state: "ok", output: "a", gate: { verdict: "run", by: "parser", reason: "A read-only command." } } }));
+  const r = wrap(
+    React.createElement(ToolLine, {
+      item: { kind: "tool", seq: 1, callId: "c", tool: "bash", args: { command: "ls" }, state: "ok", output: "a", gate: { verdict: "run", by: "parser", reason: "A read-only command." } },
+    }),
+  );
   rtl.fireEvent.click(r.getByRole("button"));
   expect(r.container.textContent).toContain("ran · read-only list");
   expect(r.container.textContent).toContain("A read-only command.");
@@ -70,8 +93,19 @@ test("an open tool line says who decided and why", () => {
 test("a run that ended on reasoning alone shows Reasoning, No reply text and a Retry of the last message", async () => {
   const retried: [number, string][] = [];
   const view: TaskView = {
-    seq: 3, epoch: 0, status: "idle", run: null, live: null, usage: { input: 0, cached: 0, output: 0 }, asks: [], context: null, earlier: 0,
-    items: [{ kind: "user", seq: 1, text: "why?" }, { kind: "assistant", seq: 2, text: "", thinking: "hmm" }],
+    seq: 3,
+    epoch: 0,
+    status: "idle",
+    run: null,
+    live: null,
+    usage: { input: 0, cached: 0, output: 0 },
+    asks: [],
+    context: null,
+    earlier: 0,
+    items: [
+      { kind: "user", seq: 1, text: "why?" },
+      { kind: "assistant", seq: 2, text: "", thinking: "hmm" },
+    ],
   };
   const r = wrap(React.createElement(Log, { view, onRetry: async (seq: number, text: string) => void retried.push([seq, text]) }));
   expect(r.getByText("Reasoning")).toBeTruthy();

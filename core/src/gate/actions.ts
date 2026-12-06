@@ -23,7 +23,17 @@ export const STAGE_MS = 24 * 60 * 60_000;
 export function stage(store: Store, o: { run: Run; callId: string; tool: string; args: Record<string, unknown>; verdict: GateVerdict; now: number }): string {
   return store.tx(() => {
     const seq = store.task(o.run.taskId)!.seq + 1;
-    const actionId = store.createAction({ taskId: o.run.taskId, runId: o.run.id, callId: o.callId, tool: o.tool, args: o.args, seq, reason: o.verdict.reason, waits: "stage", expiresAt: o.now + STAGE_MS });
+    const actionId = store.createAction({
+      taskId: o.run.taskId,
+      runId: o.run.id,
+      callId: o.callId,
+      tool: o.tool,
+      args: o.args,
+      seq,
+      reason: o.verdict.reason,
+      waits: "stage",
+      expiresAt: o.now + STAGE_MS,
+    });
     store.append(o.run.taskId, "tool.gated", { callId: o.callId, ...o.verdict, actionId }, o.run.id);
     store.changed("staged", actionId);
     store.changed("action", actionId);

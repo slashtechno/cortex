@@ -23,7 +23,13 @@ export function createProviderRows(db: Database, now: () => number, changed: (re
     createProvider(o: { kind: ProviderKind; name: string; url: string; apiKey: string | null; options: ProviderOptions }): Provider {
       const id = newId("m");
       db.run("INSERT INTO providers (id, home_id, kind, name, url, api_key, options, created_at) VALUES (?, 'home', ?, ?, ?, ?, ?, ?)", [
-        id, o.kind, o.name, o.url, o.apiKey, JSON.stringify(o.options), now(),
+        id,
+        o.kind,
+        o.name,
+        o.url,
+        o.apiKey,
+        JSON.stringify(o.options),
+        now(),
       ]);
       changed("provider", id);
       return provider(id)!;
@@ -32,7 +38,11 @@ export function createProviderRows(db: Database, now: () => number, changed: (re
     /** `apiKey` undefined keeps the stored key; null removes it. */
     updateProvider(id: string, o: { name: string; url: string; apiKey?: string | null; options: ProviderOptions }) {
       db.run(`UPDATE providers SET name = ?, url = ?, options = ?${o.apiKey !== undefined ? ", api_key = ?" : ""} WHERE id = ?`, [
-        o.name, o.url, JSON.stringify(o.options), ...(o.apiKey !== undefined ? [o.apiKey] : []), id,
+        o.name,
+        o.url,
+        JSON.stringify(o.options),
+        ...(o.apiKey !== undefined ? [o.apiKey] : []),
+        id,
       ]);
       changed("provider", id);
     },

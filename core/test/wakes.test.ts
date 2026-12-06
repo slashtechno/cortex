@@ -17,7 +17,9 @@ function inbox(mail: { id: string; from: string; subject: string }[]) {
     guard: async () => {},
     transport: () => {
       const s = new McpServer({ name: "mail", version: "1.0.0" });
-      s.registerTool("list_inbox", { description: "List new mail", inputSchema: {}, annotations: { readOnlyHint: true } }, async () => ({ content: [{ type: "text", text: JSON.stringify({ messages: mail }) }] }));
+      s.registerTool("list_inbox", { description: "List new mail", inputSchema: {}, annotations: { readOnlyHint: true } }, async () => ({
+        content: [{ type: "text", text: JSON.stringify({ messages: mail }) }],
+      }));
       s.registerTool("send_reply", { description: "Send a reply", inputSchema: { id: z.string(), body: z.string() } }, async (a) => (sent.push(a), { content: [{ type: "text", text: "sent" }] }));
       const [client, server] = InMemoryTransport.createLinkedPair();
       void s.connect(server);
@@ -26,7 +28,6 @@ function inbox(mail: { id: string; from: string; subject: string }[]) {
   });
   return { port, sent, mail };
 }
-
 
 test("a wake missed during a long sleep fires once, and the next run counts from the late fire", async () => {
   let now = Date.UTC(2026, 11, 7, 9, 0);
@@ -57,7 +58,10 @@ test("a one-off follow-up fires once into its task as an unattended run, then tu
   let now = Date.UTC(2026, 11, 7, 9, 0);
   const r = rig([{ text: "Checked: the build is green." }], { now: () => now });
   const t = r.store.createTask({ model: "fake", title: "Build" });
-  const w = r.wakes.create({ title: "Check the build", instruction: "Check whether the build passed.", schedule: { kind: "once", at: now + HOUR }, target: "task", targetTaskId: t.id }, { createdBy: "agent", originTaskId: t.id });
+  const w = r.wakes.create(
+    { title: "Check the build", instruction: "Check whether the build passed.", schedule: { kind: "once", at: now + HOUR }, target: "task", targetTaskId: t.id },
+    { createdBy: "agent", originTaskId: t.id },
+  );
   expect(w.kind).toBe("follow-up");
   now += 2 * HOUR;
   await r.wakes.tick();
@@ -79,7 +83,10 @@ test("the noticing pass: when every item is skipped no run starts, and only surf
   let surface = new Set<string>();
   const r = rig(() => ({ text: "" }), { connections: f.port, object: (q) => ({ decision: [...surface].some((s) => q.prompt.includes(s)) ? "surface" : "skip", reason: "matches" }) });
   await r.connections.add({ name: "mail", url: "https://mail.example/mcp", auth: "none" });
-  const w = r.wakes.create({ title: "Inbox", instruction: "", filter: "mail from people", schedule: { kind: "every", minutes: 30 }, source: { tool: "mcp__mail__list_inbox", args: {} }, target: "updates" }, { createdBy: "user" });
+  const w = r.wakes.create(
+    { title: "Inbox", instruction: "", filter: "mail from people", schedule: { kind: "every", minutes: 30 }, source: { tool: "mcp__mail__list_inbox", args: {} }, target: "updates" },
+    { createdBy: "user" },
+  );
   expect(w.kind).toBe("watch");
 
   await r.wakes.runNow(w.id);
@@ -107,13 +114,31 @@ test("a watch on an inbox posts once, stages a reply, and Apply sends it with no
     (q) => {
       // The Updates run posts and drafts a reply; a later step only ends the run.
       const done = q.messages.some((m) => m.role === "tool");
-      return done ? { text: "" } : { text: "", calls: [{ tool: "post", args: { text: "Your manager asks for the Q3 numbers today. A reply is staged." } }, { tool: "mcp__mail__send_reply", args: { id: "m2", body: "Sending them by 4." } }] };
+      return done
+        ? { text: "" }
+        : {
+            text: "",
+            calls: [
+              { tool: "post", args: { text: "Your manager asks for the Q3 numbers today. A reply is staged." } },
+              { tool: "mcp__mail__send_reply", args: { id: "m2", body: "Sending them by 4." } },
+            ],
+          };
     },
     { connections: f.port, object: () => ({ decision: "surface", reason: "A person asks for something today." }) },
   );
   const call = await signIn(r);
   await r.connections.add({ name: "mail", url: "https://mail.example/mcp", auth: "none" });
-  const w = r.wakes.create({ title: "Inbox", instruction: "Draft a reply to mail that needs one.", filter: "mail that needs a reply", schedule: { kind: "every", minutes: 15 }, source: { tool: "mcp__mail__list_inbox", args: {} }, target: "updates" }, { createdBy: "user" });
+  const w = r.wakes.create(
+    {
+      title: "Inbox",
+      instruction: "Draft a reply to mail that needs one.",
+      filter: "mail that needs a reply",
+      schedule: { kind: "every", minutes: 15 },
+      source: { tool: "mcp__mail__list_inbox", args: {} },
+      target: "updates",
+    },
+    { createdBy: "user" },
+  );
   const u = r.store.updatesTask().id;
 
   await r.wakes.runNow(w.id);
@@ -158,7 +183,11 @@ test("an Updates run starts from a fresh context: due wakes, notes and the last 
   // The earlier post appears only as a recent post, never as a replayed step.
   expect(prompt).toContain("Post number 1");
   expect(second.messages.some((m) => m.role === "assistant")).toBe(false);
-  expect(view(r.store, u).items.filter((i) => i.kind === "post").map((p) => p.kind === "post" && p.title)).toEqual(["First", "Second"]);
+  expect(
+    view(r.store, u)
+      .items.filter((i) => i.kind === "post")
+      .map((p) => p.kind === "post" && p.title),
+  ).toEqual(["First", "Second"]);
   r.close();
 });
 
@@ -236,7 +265,10 @@ test("a watch's source must be a read that runs without asking", async () => {
   const f = inbox([]);
   const r = rig([], { connections: f.port });
   await r.connections.add({ name: "mail", url: "https://mail.example/mcp", auth: "none" });
-  const make = (tool: string, args: Record<string, unknown> = {}) => () => r.wakes.create({ title: "W", instruction: "", schedule: { kind: "every", minutes: 30 }, source: { tool, args }, target: "updates" }, { createdBy: "user" });
+  const make =
+    (tool: string, args: Record<string, unknown> = {}) =>
+    () =>
+      r.wakes.create({ title: "W", instruction: "", schedule: { kind: "every", minutes: 30 }, source: { tool, args }, target: "updates" }, { createdBy: "user" });
   expect(make("mcp__mail__send_reply", { id: "1", body: "x" })).toThrow("must only read");
   expect(make("bash", { command: "ls" })).toThrow("must only read");
   expect(make("nope")).toThrow("no tool named nope");
@@ -261,7 +293,12 @@ test("source items: a JSON list gives one item per element by id; a page is one 
 
 test("the seeded brief and sweep exist, both off", () => {
   const r = rig([]);
-  expect(r.wakes.list().map((w) => [w.title, w.kind, w.enabled]).sort()).toEqual([
+  expect(
+    r.wakes
+      .list()
+      .map((w) => [w.title, w.kind, w.enabled])
+      .sort(),
+  ).toEqual([
     ["General sweep", "routine", false],
     ["Morning brief", "routine", false],
   ]);

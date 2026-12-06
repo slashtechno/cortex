@@ -37,7 +37,10 @@ test("the generated password lives only in a 0600 file until the first sign-in, 
   expect(before).not.toContain(password);
   expect(JSON.parse(before)).toEqual({ signedIn: false, firstLogin: true });
   // Only the hash is stored: no column anywhere holds the plaintext.
-  const columns = r.store.db.query<{ name: string }, []>("SELECT name FROM pragma_table_info('home')").all().map((c) => c.name);
+  const columns = r.store.db
+    .query<{ name: string }, []>("SELECT name FROM pragma_table_info('home')")
+    .all()
+    .map((c) => c.name);
   expect(columns.filter((c) => /password/.test(c))).toEqual(["password_hash"]);
   for (const table of r.store.db.query<{ name: string }, []>("SELECT name FROM sqlite_master WHERE type = 'table'").all())
     expect(JSON.stringify(r.store.db.query(`SELECT * FROM "${table.name}"`).all())).not.toContain(password);

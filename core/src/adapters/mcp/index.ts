@@ -28,7 +28,8 @@ export function mcp(o: { guard: Guard; transport?: (t: ConnectionTarget) => Tran
       await client.connect(transport, signal ? { signal } : undefined);
       return await fn(client);
     } catch (e) {
-      if (e instanceof UnauthorizedError || e instanceof NeedsAuth || (e instanceof Error && /\b401\b/.test(e.message))) throw new NeedsAuth("The server wants authorization. Authorize this connection in Settings, Connections.");
+      if (e instanceof UnauthorizedError || e instanceof NeedsAuth || (e instanceof Error && /\b401\b/.test(e.message)))
+        throw new NeedsAuth("The server wants authorization. Authorize this connection in Settings, Connections.");
       throw e;
     } finally {
       await client.close().catch(() => {});
@@ -71,7 +72,9 @@ export function mcp(o: { guard: Guard; transport?: (t: ConnectionTarget) => Tran
         async (c) => {
           const r = await c.callTool({ name: tool, arguments: args }, undefined, { signal });
           const parts = Array.isArray(r.content) ? r.content : [];
-          const text = parts.map((p: { type: string; text?: string }) => (p.type === "text" ? (p.text ?? "") : JSON.stringify(p))).join("\n") || (r.structuredContent ? JSON.stringify(r.structuredContent) : "(no output)");
+          const text =
+            parts.map((p: { type: string; text?: string }) => (p.type === "text" ? (p.text ?? "") : JSON.stringify(p))).join("\n") ||
+            (r.structuredContent ? JSON.stringify(r.structuredContent) : "(no output)");
           const output = text.length > OUTPUT_CHARS ? `${text.slice(0, OUTPUT_CHARS)}\n[Cut at ${OUTPUT_CHARS} characters.]` : text;
           return { ok: !r.isError, output };
         },

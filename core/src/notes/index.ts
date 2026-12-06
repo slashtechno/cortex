@@ -74,7 +74,8 @@ export function createNotes(o: { store: Store }) {
     /** `sourceCallId` finds the step that asked for it, so the row links to that message. */
     create(i: { projectId: string; kind: NoteKind; text: string; origin: "user" | "agent"; sourceTaskId?: string; sourceCallId?: string }): Note {
       if (!store.project(i.projectId)) throw new Invalid("No such project.");
-      const seq = i.sourceTaskId && i.sourceCallId ? store.events(i.sourceTaskId).find((e) => e.type === "message.assistant" && e.data.toolCalls.some((c) => c.callId === i.sourceCallId))?.seq : undefined;
+      const seq =
+        i.sourceTaskId && i.sourceCallId ? store.events(i.sourceTaskId).find((e) => e.type === "message.assistant" && e.data.toolCalls.some((c) => c.callId === i.sourceCallId))?.seq : undefined;
       return store.createNote({ projectId: i.projectId, kind: i.kind, text: clean(i.text), origin: i.origin, sourceTaskId: i.sourceTaskId ?? null, sourceSeq: seq ?? null });
     },
 

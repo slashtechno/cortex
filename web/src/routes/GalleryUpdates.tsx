@@ -12,8 +12,30 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 const NEEDS: NeedsYou = {
   actions: [
-    { actionId: "g_a1", taskId: "t_g", taskTitle: "Clean the build folder", taskKind: "chat", tool: "bash", args: { command: "rm -rf build" }, reason: "Strict asks before every command.", waits: "ask", createdAt: T, expiresAt: null },
-    { actionId: "g_a2", taskId: "t_u", taskTitle: "Updates", taskKind: "updates", tool: "mcp__mail__send_reply", args: { id: "m2", body: "Sending them by 4." }, reason: "Strict asks before every change through a connection.", waits: "stage", createdAt: T + 1000, expiresAt: T + 86_400_000 },
+    {
+      actionId: "g_a1",
+      taskId: "t_g",
+      taskTitle: "Clean the build folder",
+      taskKind: "chat",
+      tool: "bash",
+      args: { command: "rm -rf build" },
+      reason: "Strict asks before every command.",
+      waits: "ask",
+      createdAt: T,
+      expiresAt: null,
+    },
+    {
+      actionId: "g_a2",
+      taskId: "t_u",
+      taskTitle: "Updates",
+      taskKind: "updates",
+      tool: "mcp__mail__send_reply",
+      args: { id: "m2", body: "Sending them by 4." },
+      reason: "Strict asks before every change through a connection.",
+      waits: "stage",
+      createdAt: T + 1000,
+      expiresAt: T + 86_400_000,
+    },
   ],
   failed: [{ runId: "r_g", taskId: "t_f", taskTitle: "Weekly report · Mon 7 Dec", error: "The model did not answer within 5 minutes.", at: T }],
 };
@@ -25,7 +47,16 @@ const THREAD: TaskView = {
   items: [
     { kind: "post", seq: 2, at: T, label: "routine", title: "Morning brief", text: "Three meetings today; the first at 09:30. [Open the agenda](/files?path=projects/home/agenda.md).", notify: true },
     { kind: "post", seq: 5, at: T + 60_000, label: "watch", title: "Inbox", text: "Dana asks for the **Q3 numbers** by 4pm. A reply is staged.", wakeId: "w_g", notify: true },
-    { kind: "tool", seq: 6, callId: "g_c", tool: "mcp__mail__send_reply", args: { id: "m2", body: "Sending them by 4." }, state: "staged", actionId: "g_a2", gate: { verdict: "stage", by: "mode", reason: "Strict asks before every change through a connection." } },
+    {
+      kind: "tool",
+      seq: 6,
+      callId: "g_c",
+      tool: "mcp__mail__send_reply",
+      args: { id: "m2", body: "Sending them by 4." },
+      state: "staged",
+      actionId: "g_a2",
+      gate: { verdict: "stage", by: "mode", reason: "Strict asks before every change through a connection." },
+    },
     { kind: "post", seq: 8, at: T + 120_000, label: "routine", title: "Weekly report", text: "Started the weekly report.", taskId: "t_f", notify: false },
   ],
 };
@@ -58,13 +89,26 @@ export function UpdatesGallery() {
         <Thread view={EMPTY} />
       </Section>
       <Section title="memory meter, near the budget">
-        <div className="max-w-xl"><Meter loaded={LOADED} /></div>
+        <div className="max-w-xl">
+          <Meter loaded={LOADED} />
+        </div>
       </Section>
       <Section title="task inspector">
         <div className="max-w-md rounded-2 border border-rule p-5">
-          <InspectorBody context={{ notes: [{ id: "n1", kind: "instruction", text: "Reply in short paragraphs." }, { id: "n2", kind: "fact", text: "Prefers metric units." }], more: 3, skills: [{ name: "weekly-report", description: "How to write the weekly report" }] }} />
+          <InspectorBody
+            context={{
+              notes: [
+                { id: "n1", kind: "instruction", text: "Reply in short paragraphs." },
+                { id: "n2", kind: "fact", text: "Prefers metric units." },
+              ],
+              more: 3,
+              skills: [{ name: "weekly-report", description: "How to write the weekly report" }],
+            }}
+          />
         </div>
-        <div className="mt-3 max-w-md rounded-2 border border-rule p-5"><InspectorBody context={null} /></div>
+        <div className="mt-3 max-w-md rounded-2 border border-rule p-5">
+          <InspectorBody context={null} />
+        </div>
       </Section>
       <Section title="connection: local network address">
         <div className="max-w-xl">

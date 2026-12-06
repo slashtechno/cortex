@@ -12,7 +12,9 @@ export const parseRef = (k: string): ModelRef | null => {
 };
 
 export function modelGroups(lists: ProviderModels[], filter?: (p: ProviderModels) => boolean): OptionGroup[] {
-  return lists.filter((p) => p.models.length && (!filter || filter(p))).map((p) => ({ label: p.providerName, options: p.models.map((m) => ({ value: refKey({ providerId: p.providerId, model: m.id }), label: m.id })) }));
+  return lists
+    .filter((p) => p.models.length && (!filter || filter(p)))
+    .map((p) => ({ label: p.providerName, options: p.models.map((m) => ({ value: refKey({ providerId: p.providerId, model: m.id }), label: m.id })) }));
 }
 
 export const useModelLists = () => useQuery({ queryKey: ["models"], queryFn: api.models, staleTime: 30_000 });
@@ -26,14 +28,37 @@ export function ModelListNotes({ lists }: { lists: ProviderModels[] }) {
       {notes.map((p) => (
         <li key={p.providerId} className={p.error ? "text-fail" : "text-ink-3"}>
           <span className="font-medium">{p.providerName}</span>:{" "}
-          {p.error ?? (p.kind === "ollama" ? <>no models yet. Pull one with <code className="font-mono">ollama pull gemma4:e2b</code>.</> : "no models listed.")}
+          {p.error ??
+            (p.kind === "ollama" ? (
+              <>
+                no models yet. Pull one with <code className="font-mono">ollama pull gemma4:e2b</code>.
+              </>
+            ) : (
+              "no models listed."
+            ))}
         </li>
       ))}
     </ul>
   );
 }
 
-export function ModelPicker({ id, value, onChange, lists, filter, placeholder, label }: { id?: string; value: ModelRef | null; onChange: (r: ModelRef) => void; lists: ProviderModels[]; filter?: (p: ProviderModels) => boolean; placeholder?: string; label?: string }) {
+export function ModelPicker({
+  id,
+  value,
+  onChange,
+  lists,
+  filter,
+  placeholder,
+  label,
+}: {
+  id?: string;
+  value: ModelRef | null;
+  onChange: (r: ModelRef) => void;
+  lists: ProviderModels[];
+  filter?: (p: ProviderModels) => boolean;
+  placeholder?: string;
+  label?: string;
+}) {
   const groups = modelGroups(lists, filter);
   // A chosen model the server no longer lists stays visible, so the choice is never silently replaced.
   const key = refKey(value);
@@ -41,5 +66,19 @@ export function ModelPicker({ id, value, onChange, lists, filter, placeholder, l
     const name = lists.find((p) => p.providerId === value.providerId)?.providerName ?? "Removed provider";
     groups.push({ label: name, options: [{ value: key, label: value.model, detail: "Not listed by the server now" }] });
   }
-  return <Select id={id} label={label} mono value={key} onChange={(k) => { const r = parseRef(k); if (r) onChange(r); }} groups={groups} placeholder={placeholder ?? (groups.length ? "Choose a model" : "No models")} disabled={!groups.length} />;
+  return (
+    <Select
+      id={id}
+      label={label}
+      mono
+      value={key}
+      onChange={(k) => {
+        const r = parseRef(k);
+        if (r) onChange(r);
+      }}
+      groups={groups}
+      placeholder={placeholder ?? (groups.length ? "Choose a model" : "No models")}
+      disabled={!groups.length}
+    />
+  );
 }

@@ -9,11 +9,18 @@ export const needsHomeScreen = () => /iPad|iPhone|iPod/.test(navigator.userAgent
 export function registerWorker() {
   if (!("serviceWorker" in navigator)) return;
   // The dev server serves the worker as a module; the build emits a classic script.
-  void navigator.serviceWorker.register(import.meta.env.DEV ? "/dev-sw.js?dev-sw" : "/sw.js", { type: import.meta.env.DEV ? "module" : "classic", scope: "/" }).catch((e) => console.warn("Service worker not registered:", e));
+  void navigator.serviceWorker
+    .register(import.meta.env.DEV ? "/dev-sw.js?dev-sw" : "/sw.js", { type: import.meta.env.DEV ? "module" : "classic", scope: "/" })
+    .catch((e) => console.warn("Service worker not registered:", e));
 }
 
 const key = (b64: string) => {
-  const raw = atob(b64.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(b64.length / 4) * 4, "="));
+  const raw = atob(
+    b64
+      .replace(/-/g, "+")
+      .replace(/_/g, "/")
+      .padEnd(Math.ceil(b64.length / 4) * 4, "="),
+  );
   return Uint8Array.from(raw, (c) => c.charCodeAt(0));
 };
 

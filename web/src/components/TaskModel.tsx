@@ -29,7 +29,13 @@ export function TaskModel({ task, running, onChange = api.setTaskModel }: { task
 
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} title={label} aria-label={`Model: ${label}`} className="press inline-flex h-8 min-w-0 shrink items-center gap-1.5 rounded-1 px-2 font-mono text-1 text-ink-2">
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        title={label}
+        aria-label={`Model: ${label}`}
+        className="press inline-flex h-8 min-w-0 shrink items-center gap-1.5 rounded-1 px-2 font-mono text-1 text-ink-2"
+      >
         <Cpu size={14} strokeWidth={1.75} aria-hidden className="shrink-0" />
         <span className="max-w-44 truncate max-md:hidden">{label}</span>
       </button>
@@ -39,7 +45,11 @@ export function TaskModel({ task, running, onChange = api.setTaskModel }: { task
           {running && <p className="text-2 text-signal-ink">The task is running. Stop it or wait to change its model.</p>}
           {!running && <p className="text-2 text-ink-3">The next message runs on the chosen model.</p>}
           {lists.data && <ModelListNotes lists={lists.data} />}
-          {error && <p role="alert" className="text-2 text-fail">{error}</p>}
+          {error && (
+            <p role="alert" className="text-2 text-fail">
+              {error}
+            </p>
+          )}
         </div>
       </Dialog>
     </>

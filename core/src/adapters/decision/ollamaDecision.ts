@@ -13,7 +13,10 @@ export function ollamaDecisionModel(modelId: string, opts: { url: string; apiKey
     modelId,
     supportedQuestionTypes: ["choice", "score", "boolean"],
     async doDecide({ state, questions, abortSignal, headers }: Options) {
-      const text = state.map((part) => (part.type === "text" ? part.text : part.type === "json" ? JSON.stringify(part.value) : "")).filter(Boolean).join("\n\n");
+      const text = state
+        .map((part) => (part.type === "text" ? part.text : part.type === "json" ? JSON.stringify(part.value) : ""))
+        .filter(Boolean)
+        .join("\n\n");
       const wire = Object.fromEntries(
         Object.entries(questions).map(([id, q]) =>
           q.type === "boolean"

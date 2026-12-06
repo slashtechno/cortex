@@ -40,7 +40,11 @@ export const bash = defineTool({
       if (refused) return { ok: false, output: `NOT RUN: ${refused}` };
       const { job } = await ctx.jobs.start(ctx.task, { id, command: a.command, cwd: ctx.cwd, ...(env ? { env } : {}), ...(a.secrets?.length ? { secrets: a.secrets } : {}) });
       const app = ctx.jobs.keep(job.id, { name: a.name, port: a.port });
-      return { ok: true, output: `Started app ${app.name} as job ${job.id}, on port ${app.port}. It restarts if it exits and is listed under Apps in Activity, where the user opens it. Use job to read its output or stop it.`, job: ctx.jobs.status(app) };
+      return {
+        ok: true,
+        output: `Started app ${app.name} as job ${job.id}, on port ${app.port}. It restarts if it exits and is listed under Apps in Activity, where the user opens it. Use job to read its output or stop it.`,
+        job: ctx.jobs.status(app),
+      };
     }
     if (a.background) {
       const { job, warning } = await ctx.jobs.start(ctx.task, { id, command: a.command, cwd: ctx.cwd, ...(env ? { env } : {}), ...(a.timeout ? { timeoutSec: a.timeout } : {}) });
@@ -50,7 +54,18 @@ export const bash = defineTool({
     const spillPath = `.cortex/out/${id}.log`;
     const startedAt = Date.now();
     const r = await ctx.box.exec(
-      { id, command: a.command, cwd: ctx.cwd, owner: ctx.owner, ...(env ? { env } : {}), keepBytes: KEEP_BYTES, spillPath, promoteAfterMs: ctx.jobs.promoteAfterMs, scan: ".", ...(a.timeout ? { timeoutSec: a.timeout } : {}) },
+      {
+        id,
+        command: a.command,
+        cwd: ctx.cwd,
+        owner: ctx.owner,
+        ...(env ? { env } : {}),
+        keepBytes: KEEP_BYTES,
+        spillPath,
+        promoteAfterMs: ctx.jobs.promoteAfterMs,
+        scan: ".",
+        ...(a.timeout ? { timeoutSec: a.timeout } : {}),
+      },
       { signal: ctx.signal, onOutput: ctx.onOutput },
     );
     const files = r.filesChanged?.length ? { filesChanged: r.filesChanged } : {};

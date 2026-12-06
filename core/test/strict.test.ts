@@ -45,7 +45,10 @@ test("a read runs without asking; a write and an edit ask", async () => {
   r.box.files.set(`projects/home/${t.id}/notes.txt`, "x");
   r.send(t.id, "go");
   let v = await waiting(r.store, t.id);
-  expect(v.items.filter((i) => i.kind === "tool").map((i) => i.kind === "tool" && [i.tool, i.state])).toEqual([["read", "ok"], ["write", "waiting"]]);
+  expect(v.items.filter((i) => i.kind === "tool").map((i) => i.kind === "tool" && [i.tool, i.state])).toEqual([
+    ["read", "ok"],
+    ["write", "waiting"],
+  ]);
   r.runner.decide(pendingAction(v), "approve");
   v = await until(r.store, t.id, (x) => x.items.filter((i) => i.kind === "tool").length === 3 && x.status === "waiting");
   r.runner.decide(pendingAction(v), "approve");
@@ -111,7 +114,10 @@ test("a reply while parked supersedes the pending calls and is answered", async 
   const v = await settled(r.store, t.id);
   expect(r.box.execs).toHaveLength(0);
   expect(r.store.action(id)?.state).toBe("expired");
-  expect(v.items.filter((i) => i.kind === "tool").map((i) => i.kind === "tool" && i.output)).toEqual([expect.stringContaining("NOT RUN: bash (one) did not run, so nothing changed. Reason: a new message arrived first."), expect.stringContaining("NOT RUN: bash (two)")]);
+  expect(v.items.filter((i) => i.kind === "tool").map((i) => i.kind === "tool" && i.output)).toEqual([
+    expect.stringContaining("NOT RUN: bash (one) did not run, so nothing changed. Reason: a new message arrived first."),
+    expect.stringContaining("NOT RUN: bash (two)"),
+  ]);
   // Tool results stay right after their calls, before the new message.
   expect(r.model.requests[1]!.messages.slice(-4).map((m) => m.role)).toEqual(["assistant", "tool", "tool", "user"]);
   expect(v.items.at(-1)).toMatchObject({ kind: "assistant", text: "ok, doing that instead" });

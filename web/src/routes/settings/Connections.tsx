@@ -32,7 +32,11 @@ export function LocalSwitch({ name, host, checked, onChange, disabled }: { name:
       aside={<Switch label="Allow local network address" checked={checked} disabled={disabled || !host} onChange={(on) => (on ? setConfirm(true) : void onChange(false))} />}
     >
       <p className="text-3 text-ink">Allow local network address</p>
-      <p className="text-2 text-ink-3">{checked ? `${name || "This connection"} may reach ${host}. Every other private or local address stays blocked.` : "For a server on this machine or the local network. Off, private and local addresses are refused."}</p>
+      <p className="text-2 text-ink-3">
+        {checked
+          ? `${name || "This connection"} may reach ${host}. Every other private or local address stays blocked.`
+          : "For a server on this machine or the local network. Off, private and local addresses are refused."}
+      </p>
       <Confirm
         open={confirm}
         onOpenChange={setConfirm}
@@ -74,10 +78,33 @@ function AddForm({ onDone }: { onDone: (c: ConnectionSummary) => void }) {
       }}
     >
       <Field label="Name" hint="Lowercase. Tools appear as mcp__name__tool.">
-        {(id, d) => <TextInput id={id} aria-describedby={d} value={name} onChange={(e) => setName(e.target.value.toLowerCase())} className="font-mono text-2" spellCheck={false} autoComplete="off" placeholder="notion" />}
+        {(id, d) => (
+          <TextInput
+            id={id}
+            aria-describedby={d}
+            value={name}
+            onChange={(e) => setName(e.target.value.toLowerCase())}
+            className="font-mono text-2"
+            spellCheck={false}
+            autoComplete="off"
+            placeholder="notion"
+          />
+        )}
       </Field>
       <Field label="Server URL" hint="The MCP endpoint.">
-        {(id, d) => <TextInput id={id} aria-describedby={d} value={url} onChange={(e) => setUrl(e.target.value)} inputMode="url" className="font-mono text-2" spellCheck={false} autoComplete="off" placeholder="https://mcp.notion.com/mcp" />}
+        {(id, d) => (
+          <TextInput
+            id={id}
+            aria-describedby={d}
+            value={url}
+            onChange={(e) => setUrl(e.target.value)}
+            inputMode="url"
+            className="font-mono text-2"
+            spellCheck={false}
+            autoComplete="off"
+            placeholder="https://mcp.notion.com/mcp"
+          />
+        )}
       </Field>
       <Field label="Sign-in">
         {(id) => (
@@ -85,11 +112,16 @@ function AddForm({ onDone }: { onDone: (c: ConnectionSummary) => void }) {
             id={id}
             value={auth}
             onChange={(v) => setAuth(v as ConnectionAuth)}
-            groups={[{ label: "", options: [
-              { value: "oauth", label: "OAuth", detail: "Authorize in the browser after adding" },
-              { value: "token", label: "Token", detail: "An API key or personal token" },
-              { value: "none", label: "None", detail: "A public server" },
-            ] }]}
+            groups={[
+              {
+                label: "",
+                options: [
+                  { value: "oauth", label: "OAuth", detail: "Authorize in the browser after adding" },
+                  { value: "token", label: "Token", detail: "An API key or personal token" },
+                  { value: "none", label: "None", detail: "A public server" },
+                ],
+              },
+            ]}
           />
         )}
       </Field>
@@ -102,9 +134,15 @@ function AddForm({ onDone }: { onDone: (c: ConnectionSummary) => void }) {
         </div>
       )}
       <LocalSwitch name={name} host={hostOf(url)} checked={local && !!hostOf(url)} onChange={setLocal} />
-      {error && <p role="alert" className="text-2 text-fail">{error}</p>}
+      {error && (
+        <p role="alert" className="text-2 text-fail">
+          {error}
+        </p>
+      )}
       <div className="flex justify-end">
-        <Button variant="primary" type="submit" disabled={busy || !name || !url}>{busy ? "Connecting" : "Add connection"}</Button>
+        <Button variant="primary" type="submit" disabled={busy || !name || !url}>
+          {busy ? "Connecting" : "Add connection"}
+        </Button>
       </div>
     </form>
   );
@@ -149,7 +187,10 @@ function ConnectionCard({ c }: { c: ConnectionSummary }) {
           </span>
         </button>
         <div className="flex shrink-0 flex-wrap items-center gap-2">
-          <span className={cn("text-2", status.className)}>{status.word}{c.status === "ready" && ` · ${c.tools.length} tools`}</span>
+          <span className={cn("text-2", status.className)}>
+            {status.word}
+            {c.status === "ready" && ` · ${c.tools.length} tools`}
+          </span>
           {c.auth === "oauth" && (
             <Button
               variant={c.status === "needs_auth" ? "primary" : "quiet"}
@@ -173,7 +214,11 @@ function ConnectionCard({ c }: { c: ConnectionSummary }) {
           </Button>
         </div>
       </div>
-      {(error || c.error) && <p role="alert" className="mt-1 text-2 text-fail">{error ?? c.error}</p>}
+      {(error || c.error) && (
+        <p role="alert" className="mt-1 text-2 text-fail">
+          {error ?? c.error}
+        </p>
+      )}
       <Disclosure open={open} id={`conn-${c.id}`}>
         <div className="grid gap-4 pt-3 pl-1">
           {c.auth === "token" && (
@@ -187,7 +232,9 @@ function ConnectionCard({ c }: { c: ConnectionSummary }) {
               <div className="min-w-0 flex-1 basis-56">
                 <Field label="Replace token">{(id) => <TextInput id={id} type="password" value={token} onChange={(e) => setToken(e.target.value)} autoComplete="off" />}</Field>
               </div>
-              <Button type="submit" disabled={!token || !!busy}>Save</Button>
+              <Button type="submit" disabled={!token || !!busy}>
+                Save
+              </Button>
             </form>
           )}
           <LocalSwitch name={c.name} host={hostOf(c.url)} checked={!!c.allowHost} disabled={!!busy} onChange={(on) => run("local", async () => put(await api.setConnectionLocal(c.id, on)))} />
@@ -269,17 +316,40 @@ export function Connections() {
 
   return (
     <>
-      <SectionTitle aside={<Button onClick={() => setAdding(true)}><Plus size={14} strokeWidth={1.75} aria-hidden /> Add connection</Button>}>connections</SectionTitle>
-      <p className="mb-2 text-2 text-ink-3">Remote MCP servers. Tools that only read run. In Auto, tools that may send or delete ask and other writes are reviewed; Strict asks before every write. A tool&apos;s setting applies in Auto, and Deny in both modes.</p>
-      {connections.error && <p role="alert" className="text-2 text-fail">{connections.error.message}</p>}
+      <SectionTitle
+        aside={
+          <Button onClick={() => setAdding(true)}>
+            <Plus size={14} strokeWidth={1.75} aria-hidden /> Add connection
+          </Button>
+        }
+      >
+        connections
+      </SectionTitle>
+      <p className="mb-2 text-2 text-ink-3">
+        Remote MCP servers. Tools that only read run. In Auto, tools that may send or delete ask and other writes are reviewed; Strict asks before every write. A tool&apos;s setting applies in Auto,
+        and Deny in both modes.
+      </p>
+      {connections.error && (
+        <p role="alert" className="text-2 text-fail">
+          {connections.error.message}
+        </p>
+      )}
       {connections.data?.length === 0 && <Empty title="No connections" detail="Add an MCP server, such as Notion or a calendar, to give tasks its tools." />}
-      {connections.data?.map((c) => <ConnectionCard key={c.id} c={c} />)}
+      {connections.data?.map((c) => (
+        <ConnectionCard key={c.id} c={c} />
+      ))}
       <Dialog open={adding} onOpenChange={setAdding} title="Add a connection">
         <AddForm
           onDone={async (c) => {
             setAdding(false);
             await qc.invalidateQueries({ queryKey: ["connections"] });
-            toast.add(c.status === "ready" ? { title: `${c.name} added`, description: `${c.tools.length} tools` } : c.status === "needs_auth" ? { title: `${c.name} added`, description: "Authorize it to list its tools." } : { title: `${c.name} added with an error`, description: c.error ?? "", type: "error" });
+            toast.add(
+              c.status === "ready"
+                ? { title: `${c.name} added`, description: `${c.tools.length} tools` }
+                : c.status === "needs_auth"
+                  ? { title: `${c.name} added`, description: "Authorize it to list its tools." }
+                  : { title: `${c.name} added with an error`, description: c.error ?? "", type: "error" },
+            );
           }}
         />
       </Dialog>

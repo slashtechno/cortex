@@ -7,7 +7,18 @@ export type TaskKind = "chat" | "updates" | "child" | "routine_run";
 
 export type Mode = "strict" | "auto";
 
-export type TaskSummary = { id: string; projectId: string; kind: TaskKind; parentId: string | null; title: string; status: string; updatedAt: number; mode: Mode; providerId: string | null; model: string };
+export type TaskSummary = {
+  id: string;
+  projectId: string;
+  kind: TaskKind;
+  parentId: string | null;
+  title: string;
+  status: string;
+  updatedAt: number;
+  mode: Mode;
+  providerId: string | null;
+  model: string;
+};
 
 /** `mode` and `model` are the defaults for new tasks in the project; no model means the default model. */
 export type ProjectSummary = { id: string; slug: string; name: string; isHome: boolean; mode: Mode; model: ModelRef | null };
@@ -116,7 +127,16 @@ export type ConnectionAuth = "none" | "token" | "oauth";
 export type ConnectionStatus = "new" | "ready" | "needs_auth" | "error";
 
 /** `gate`: what Auto does with a call when no policy is set: run (read-only), ask (sends, publishes or deletes) or review. */
-export type ConnectionToolSummary = { name: string; toolName: string; description: string; readOnly: boolean; destructive: boolean; openWorld: boolean; policy: RuleVerdict | null; gate: "run" | "ask" | "review" };
+export type ConnectionToolSummary = {
+  name: string;
+  toolName: string;
+  description: string;
+  readOnly: boolean;
+  destructive: boolean;
+  openWorld: boolean;
+  policy: RuleVerdict | null;
+  gate: "run" | "ask" | "review";
+};
 
 export type ConnectionSummary = {
   id: string;
@@ -143,7 +163,18 @@ export type StagedSummary = { actionId: string; taskId: string; taskTitle: strin
 export type SearchSettings = { hasKey: boolean };
 
 /** A call waiting on the user in any task: an asked approval, or a staged call waiting for Apply or Discard. */
-export type PendingSummary = { actionId: string; taskId: string; taskTitle: string; taskKind: TaskKind; tool: string; args: Record<string, unknown>; reason: string; waits: "ask" | "stage"; createdAt: number; expiresAt: number | null };
+export type PendingSummary = {
+  actionId: string;
+  taskId: string;
+  taskTitle: string;
+  taskKind: TaskKind;
+  tool: string;
+  args: Record<string, unknown>;
+  reason: string;
+  waits: "ask" | "stage";
+  createdAt: number;
+  expiresAt: number | null;
+};
 
 export type FailedRun = { runId: string; taskId: string; taskTitle: string; error: string; at: number };
 

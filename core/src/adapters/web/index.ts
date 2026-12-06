@@ -61,10 +61,14 @@ export function web(o: { guard: Guard; connections: Connections; searchKey: () =
     },
 
     async fetch(url, { maxChars, signal }): Promise<FetchedPage> {
-      const res = await get(url, { signal: AbortSignal.any([signal, AbortSignal.timeout(FETCH_MS)]), headers: { "user-agent": "Mozilla/5.0 (compatible; Cortex)", accept: "text/html,application/xhtml+xml,text/plain,application/json;q=0.9,*/*;q=0.5" } });
+      const res = await get(url, {
+        signal: AbortSignal.any([signal, AbortSignal.timeout(FETCH_MS)]),
+        headers: { "user-agent": "Mozilla/5.0 (compatible; Cortex)", accept: "text/html,application/xhtml+xml,text/plain,application/json;q=0.9,*/*;q=0.5" },
+      });
       const type = (res.headers.get("content-type") ?? "").split(";")[0]!.trim().toLowerCase();
       const textual = !type || type.startsWith("text/") || /json|xml|javascript/.test(type);
-      if (!textual) return { url: res.url || url, status: res.status, contentType: type, text: `[${type} content, ${res.headers.get("content-length") ?? "unknown"} bytes: not text]`, truncated: false };
+      if (!textual)
+        return { url: res.url || url, status: res.status, contentType: type, text: `[${type} content, ${res.headers.get("content-length") ?? "unknown"} bytes: not text]`, truncated: false };
       const { bytes, cut } = await readCapped(res, MAX_BYTES);
       const raw = new TextDecoder().decode(bytes);
       const text = type.includes("html") || (!type && /^\s*<(!doctype|html)/i.test(raw)) ? htmlText(raw) : raw;

@@ -97,7 +97,11 @@ export function ProjectSection({ project: p, tasks, projects }: { project: Proje
       {top.map((t) => (
         <div key={t.id}>
           <TaskRow task={t} />
-          {mine.filter((c) => c.parentId === t.id).map((c) => <TaskRow key={c.id} task={c} child />)}
+          {mine
+            .filter((c) => c.parentId === t.id)
+            .map((c) => (
+              <TaskRow key={c.id} task={c} child />
+            ))}
         </div>
       ))}
       <ProjectModel project={p} open={model} onOpenChange={setModel} />
@@ -144,8 +148,14 @@ export function ProjectTree({ className }: { className?: string }) {
           onDone={() => setCreating(false)}
         />
       )}
-      {error && <p role="alert" className="px-3 py-2 text-2 text-fail">{error.message}</p>}
-      {projects.data?.map((p) => <ProjectSection key={p.id} project={p} tasks={tasks.data ?? []} projects={projects.data ?? []} />)}
+      {error && (
+        <p role="alert" className="px-3 py-2 text-2 text-fail">
+          {error.message}
+        </p>
+      )}
+      {projects.data?.map((p) => (
+        <ProjectSection key={p.id} project={p} tasks={tasks.data ?? []} projects={projects.data ?? []} />
+      ))}
     </nav>
   );
 }

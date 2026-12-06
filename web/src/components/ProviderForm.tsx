@@ -11,7 +11,19 @@ const KIND_DETAIL: Record<ProviderKind, string> = {
   "openai-compatible": "OpenRouter, LM Studio, vLLM, OpenAI and others",
 };
 
-export function ProviderForm({ initial, suggestedUrl, onSaved, onCancel, submitLabel }: { initial?: ProviderSummary; suggestedUrl?: string | null; onSaved: (r: { provider: ProviderSummary; models: ProviderModels }) => void; onCancel?: () => void; submitLabel?: string }) {
+export function ProviderForm({
+  initial,
+  suggestedUrl,
+  onSaved,
+  onCancel,
+  submitLabel,
+}: {
+  initial?: ProviderSummary;
+  suggestedUrl?: string | null;
+  onSaved: (r: { provider: ProviderSummary; models: ProviderModels }) => void;
+  onCancel?: () => void;
+  submitLabel?: string;
+}) {
   const [kind, setKind] = useState<ProviderKind>(initial?.kind ?? "ollama");
   const [name, setName] = useState(initial?.name ?? "");
   const [url, setUrl] = useState(initial?.url ?? suggestedUrl ?? "http://localhost:11434");
@@ -50,7 +62,14 @@ export function ProviderForm({ initial, suggestedUrl, onSaved, onCancel, submitL
     >
       {!initial && (
         <Field label="Kind">
-          {(id) => <Select id={id} value={kind} onChange={(v) => setKind(v as ProviderKind)} groups={[{ label: "", options: (Object.keys(KIND_LABEL) as ProviderKind[]).map((k) => ({ value: k, label: KIND_LABEL[k], detail: KIND_DETAIL[k] })) }]} />}
+          {(id) => (
+            <Select
+              id={id}
+              value={kind}
+              onChange={(v) => setKind(v as ProviderKind)}
+              groups={[{ label: "", options: (Object.keys(KIND_LABEL) as ProviderKind[]).map((k) => ({ value: k, label: KIND_LABEL[k], detail: KIND_DETAIL[k] })) }]}
+            />
+          )}
         </Field>
       )}
       <Field label="Name" hint="Shown above its models in pickers.">
@@ -58,11 +77,26 @@ export function ProviderForm({ initial, suggestedUrl, onSaved, onCancel, submitL
       </Field>
       {kind !== "ollama-cloud" && (
         <Field label="Address" hint={kind === "ollama" ? "Another machine on the network works too, such as http://192.168.1.20:11434." : "The base URL, usually ending in /v1."}>
-          {(id, d) => <TextInput id={id} aria-describedby={d} value={url} onChange={(e) => setUrl(e.target.value)} inputMode="url" autoComplete="off" spellCheck={false} className="font-mono text-2" placeholder={kind === "ollama" ? "http://localhost:11434" : "https://openrouter.ai/api/v1"} />}
+          {(id, d) => (
+            <TextInput
+              id={id}
+              aria-describedby={d}
+              value={url}
+              onChange={(e) => setUrl(e.target.value)}
+              inputMode="url"
+              autoComplete="off"
+              spellCheck={false}
+              className="font-mono text-2"
+              placeholder={kind === "ollama" ? "http://localhost:11434" : "https://openrouter.ai/api/v1"}
+            />
+          )}
         </Field>
       )}
       {kind !== "ollama" && (
-        <Field label="API key" hint={initial?.hasKey ? "Saved. Enter a new one to replace it." : kind === "ollama-cloud" ? "Create one at ollama.com/settings/keys." : "Leave empty for a server without keys."}>
+        <Field
+          label="API key"
+          hint={initial?.hasKey ? "Saved. Enter a new one to replace it." : kind === "ollama-cloud" ? "Create one at ollama.com/settings/keys." : "Leave empty for a server without keys."}
+        >
           {(id, d) => <TextInput id={id} aria-describedby={d} type="password" value={apiKey} onChange={(e) => setApiKey(e.target.value)} autoComplete="off" spellCheck={false} />}
         </Field>
       )}
@@ -76,10 +110,20 @@ export function ProviderForm({ initial, suggestedUrl, onSaved, onCancel, submitL
           </Field>
         </div>
       )}
-      {error && <p role="alert" className="text-2 text-fail">{error}</p>}
+      {error && (
+        <p role="alert" className="text-2 text-fail">
+          {error}
+        </p>
+      )}
       <div className="flex flex-wrap justify-end gap-2">
-        {onCancel && <Button variant="quiet" onClick={onCancel}>Cancel</Button>}
-        <Button variant="primary" type="submit" disabled={busy}>{busy ? "Checking" : (submitLabel ?? (initial ? "Save" : "Add provider"))}</Button>
+        {onCancel && (
+          <Button variant="quiet" onClick={onCancel}>
+            Cancel
+          </Button>
+        )}
+        <Button variant="primary" type="submit" disabled={busy}>
+          {busy ? "Checking" : (submitLabel ?? (initial ? "Save" : "Add provider"))}
+        </Button>
       </div>
     </form>
   );

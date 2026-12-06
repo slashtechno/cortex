@@ -36,7 +36,14 @@ export function aiSdk(config: AiSdkConfig): ModelProvider {
 
     async object(r) {
       try {
-        const out = await generateObject({ model: provider.chatModel(r.model), schema: jsonSchema(r.schema), prompt: r.prompt, ...(r.system ? { system: r.system } : {}), abortSignal: r.signal, maxRetries: 0 });
+        const out = await generateObject({
+          model: provider.chatModel(r.model),
+          schema: jsonSchema(r.schema),
+          prompt: r.prompt,
+          ...(r.system ? { system: r.system } : {}),
+          abortSignal: r.signal,
+          maxRetries: 0,
+        });
         return out.object;
       } catch (e) {
         throw new Error(describe(e));

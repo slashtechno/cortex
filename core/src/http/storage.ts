@@ -30,7 +30,9 @@ export function storageRoutes(o: ApiDeps) {
     const path = o.backups.path(c.req.param("name"));
     if (!path) return c.json({ error: "No such backup" }, 404);
     const f = Bun.file(path);
-    return new Response(f, { headers: { "content-type": "application/x-tar", "content-length": String(f.size), "content-disposition": `attachment; filename="${c.req.param("name")}"`, "cache-control": "no-store" } });
+    return new Response(f, {
+      headers: { "content-type": "application/x-tar", "content-length": String(f.size), "content-disposition": `attachment; filename="${c.req.param("name")}"`, "cache-control": "no-store" },
+    });
   });
 
   app.delete("/backups/:name", async (c) => ((await o.backups.remove(c.req.param("name"))) ? c.body(null, 204) : c.json({ error: "No such backup" }, 404)));

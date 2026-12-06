@@ -32,7 +32,8 @@ function cleanInput(i: ProviderInput): { name: string; url: string; options: Pro
   if (!URL.canParse(url) || !/^https?:$/.test(new URL(url).protocol)) throw new Invalid("Enter an http or https address, such as http://localhost:11434.");
   // Loading options exist only for a server the user runs; hosted servers manage loading themselves.
   const options = i.kind === "ollama" ? { numCtx: i.options?.numCtx ?? OLLAMA_DEFAULTS.numCtx, keepAlive: i.options?.keepAlive?.trim() || OLLAMA_DEFAULTS.keepAlive } : {};
-  if (options.numCtx !== undefined && (!Number.isInteger(options.numCtx) || options.numCtx < 2048 || options.numCtx > 1_048_576)) throw new Invalid("The context window must be a whole number of tokens from 2048 to 1048576.");
+  if (options.numCtx !== undefined && (!Number.isInteger(options.numCtx) || options.numCtx < 2048 || options.numCtx > 1_048_576))
+    throw new Invalid("The context window must be a whole number of tokens from 2048 to 1048576.");
   if (options.keepAlive !== undefined && !/^(-1|0|\d+(\.\d+)?(ms|s|m|h))$/.test(options.keepAlive)) throw new Invalid("Keep loaded takes a duration such as 15m, 2h or -1 for always.");
   return { name, url, options };
 }
@@ -137,7 +138,13 @@ export function createModels(o: { store: Store; vault: Vault; make: ModelFactory
       let ollama: string | null = null;
       if (!providers)
         for (const url of o.ollamaCandidates ?? []) {
-          const ok = await o.make({ id: "probe", kind: "ollama", url, options: {} }).list(AbortSignal.timeout(PROBE_MS)).then(() => true, () => false);
+          const ok = await o
+            .make({ id: "probe", kind: "ollama", url, options: {} })
+            .list(AbortSignal.timeout(PROBE_MS))
+            .then(
+              () => true,
+              () => false,
+            );
           if (ok) {
             ollama = url;
             break;

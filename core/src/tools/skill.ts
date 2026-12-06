@@ -6,7 +6,10 @@ export const skillWrite = defineTool({
   name: "skill_write",
   description: "Create or replace a skill: written instructions for recurring work that every new task lists by name and description. The user approves it.",
   schema: z.object({
-    name: z.string().regex(/^[a-z0-9][a-z0-9-]{0,47}$/, "Lowercase letters, digits and -, at most 48").describe("Folder name, such as weekly-report"),
+    name: z
+      .string()
+      .regex(/^[a-z0-9][a-z0-9-]{0,47}$/, "Lowercase letters, digits and -, at most 48")
+      .describe("Folder name, such as weekly-report"),
     description: z.string().min(1).max(200).describe("One line: when to use it"),
     body: z.string().min(1).max(20_000).describe("The instructions, in Markdown"),
   }),

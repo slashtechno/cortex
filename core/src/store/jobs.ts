@@ -87,7 +87,15 @@ export function createJobRows(db: Database, now: () => number, changed: (resourc
     job,
 
     createJob(o: { id: string; projectId: string; taskId: string; command: string; logPath: string; startedAt?: number; secrets?: string[] }): Job {
-      db.run("INSERT INTO jobs (id, project_id, task_id, command, log_path, started_at, secrets) VALUES (?, ?, ?, ?, ?, ?, ?)", [o.id, o.projectId, o.taskId, o.command, o.logPath, o.startedAt ?? now(), JSON.stringify(o.secrets ?? [])]);
+      db.run("INSERT INTO jobs (id, project_id, task_id, command, log_path, started_at, secrets) VALUES (?, ?, ?, ?, ?, ?, ?)", [
+        o.id,
+        o.projectId,
+        o.taskId,
+        o.command,
+        o.logPath,
+        o.startedAt ?? now(),
+        JSON.stringify(o.secrets ?? []),
+      ]);
       changed("job", o.id);
       return job(o.id)!;
     },
@@ -104,7 +112,12 @@ export function createJobRows(db: Database, now: () => number, changed: (resourc
     /** Records how a running job ended; false when it had already ended. */
     endJob(id: string, o: { state: Exclude<JobState, "running">; exitCode: number | null; logBytes?: number; expiresAt: number }): boolean {
       const changes = db.run("UPDATE jobs SET state = ?, exit_code = ?, log_bytes = coalesce(?, log_bytes), finished_at = ?, expires_at = ? WHERE id = ? AND state = 'running'", [
-        o.state, o.exitCode, o.logBytes ?? null, now(), o.expiresAt, id,
+        o.state,
+        o.exitCode,
+        o.logBytes ?? null,
+        now(),
+        o.expiresAt,
+        id,
       ]).changes;
       if (changes) changed("job", id);
       return changes === 1;
@@ -125,7 +138,10 @@ export function createJobRows(db: Database, now: () => number, changed: (resourc
 
     /** Removes finished jobs past their expiry; their log files go at the next reconcile. */
     deleteExpiredJobs(): string[] {
-      const ids = db.query<{ id: string }, [number]>("DELETE FROM jobs WHERE state != 'running' AND keep = 0 AND expires_at <= ? RETURNING id").all(now()).map((r) => r.id);
+      const ids = db
+        .query<{ id: string }, [number]>("DELETE FROM jobs WHERE state != 'running' AND keep = 0 AND expires_at <= ? RETURNING id")
+        .all(now())
+        .map((r) => r.id);
       for (const id of ids) changed("job", id);
       return ids;
     },
@@ -155,7 +171,11 @@ export function createJobRows(db: Database, now: () => number, changed: (resourc
 
     /** Starts a stopped app again under the same row. */
     reopenApp(id: string, o: { startedAt: number; expiresAt: number }) {
-      db.run("UPDATE jobs SET state = 'running', exit_code = NULL, finished_at = NULL, stop_reason = NULL, notified = 0, started_at = ?, expires_at = ? WHERE id = ? AND keep = 1", [o.startedAt, o.expiresAt, id]);
+      db.run("UPDATE jobs SET state = 'running', exit_code = NULL, finished_at = NULL, stop_reason = NULL, notified = 0, started_at = ?, expires_at = ? WHERE id = ? AND keep = 1", [
+        o.startedAt,
+        o.expiresAt,
+        id,
+      ]);
       changed("job", id);
     },
 
@@ -180,7 +200,9 @@ export function createJobRows(db: Database, now: () => number, changed: (resourc
     },
 
     appSession(token: string): AppSession | null {
-      const r = db.query<{ id: string; job_id: string; host: string; expires_at: number }, [string, number]>("SELECT id, job_id, host, expires_at FROM app_sessions WHERE token_hash = ? AND expires_at > ?").get(hash(token), now());
+      const r = db
+        .query<{ id: string; job_id: string; host: string; expires_at: number }, [string, number]>("SELECT id, job_id, host, expires_at FROM app_sessions WHERE token_hash = ? AND expires_at > ?")
+        .get(hash(token), now());
       return r ? { id: r.id, jobId: r.job_id, host: r.host, expiresAt: r.expires_at } : null;
     },
 
@@ -194,7 +216,12 @@ export function createJobRows(db: Database, now: () => number, changed: (resourc
     },
 
     jobIds(): Set<string> {
-      return new Set(db.query<{ id: string }, []>("SELECT id FROM jobs").all().map((r) => r.id));
+      return new Set(
+        db
+          .query<{ id: string }, []>("SELECT id FROM jobs")
+          .all()
+          .map((r) => r.id),
+      );
     },
   };
 }

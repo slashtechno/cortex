@@ -49,7 +49,10 @@ export function agentBrowser(o: { pick?: PickAddress; executable?: string } = {}
     if (url === "about:blank") return true;
     const u = URL.canParse(url) ? new URL(url) : null;
     if (!u || (u.protocol !== "http:" && u.protocol !== "https:") || u.username || u.password) return false;
-    return pick(u.hostname, Number(u.port || (u.protocol === "https:" ? 443 : 80))).then(() => true, () => false);
+    return pick(u.hostname, Number(u.port || (u.protocol === "https:" ? 443 : 80))).then(
+      () => true,
+      () => false,
+    );
   }
 
   // Commands go through batch on stdin as JSON; typed text follows `--`, and the tool refuses references and keys that start with "-".
@@ -96,7 +99,15 @@ export function agentBrowser(o: { pick?: PickAddress; executable?: string } = {}
       return act(session, [["open", url]], signal);
     },
     async snapshot(session, signal) {
-      const r = await batch(session, [["get", "url"], ["get", "title"], ["snapshot", "-c"]], signal);
+      const r = await batch(
+        session,
+        [
+          ["get", "url"],
+          ["get", "title"],
+          ["snapshot", "-c"],
+        ],
+        signal,
+      );
       const page = { url: String(r[0]?.result?.url ?? ""), title: String(r[1]?.result?.title ?? "") };
       await leaveIfRefused(session, page, signal);
       const text = compactSnapshot(String(r[2]?.result?.snapshot ?? ""));

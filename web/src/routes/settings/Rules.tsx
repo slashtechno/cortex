@@ -34,7 +34,8 @@ export function Rules() {
     <>
       <SectionTitle>rules</SectionTitle>
       <p className="mb-3 text-2 text-ink-3">
-        Checked first in Auto mode: deny, then ask, then allow. A pattern matches a command with <code className="font-mono">*</code> for anything; an allow rule covers a chained command only when every other part only reads. Deny rules also apply in Strict.
+        Checked first in Auto mode: deny, then ask, then allow. A pattern matches a command with <code className="font-mono">*</code> for anything; an allow rule covers a chained command only when
+        every other part only reads. Deny rules also apply in Strict.
       </p>
       <form
         className="grid gap-3 rounded-2 border border-rule p-3 sm:grid-cols-[7rem_10rem_minmax(0,1fr)_auto] sm:items-end"
@@ -43,16 +44,45 @@ export function Rules() {
           void add();
         }}
       >
-        <Field label="Verdict">{(id) => <Select id={id} value={verdict} onChange={(v) => setVerdict(v as RuleVerdict)} groups={[{ label: "", options: (Object.keys(VERDICT) as RuleVerdict[]).map((v) => ({ value: v, label: VERDICT[v] })) }]} />}</Field>
-        <Field label="Tool">{(id) => <TextInput id={id} value={tool} onChange={(e) => setTool(e.target.value)} className="font-mono text-2" spellCheck={false} placeholder="bash or mcp__notes__*" />}</Field>
-        <Field label="Command pattern">{(id) => <TextInput id={id} value={pattern} onChange={(e) => setPattern(e.target.value)} className="font-mono text-2" spellCheck={false} placeholder="bun test* (any command when empty)" />}</Field>
-        <Button variant="primary" type="submit" disabled={!tool.trim()}>Add rule</Button>
-        {error && <p role="alert" className="text-2 text-fail sm:col-span-4">{error}</p>}
+        <Field label="Verdict">
+          {(id) => (
+            <Select
+              id={id}
+              value={verdict}
+              onChange={(v) => setVerdict(v as RuleVerdict)}
+              groups={[{ label: "", options: (Object.keys(VERDICT) as RuleVerdict[]).map((v) => ({ value: v, label: VERDICT[v] })) }]}
+            />
+          )}
+        </Field>
+        <Field label="Tool">
+          {(id) => <TextInput id={id} value={tool} onChange={(e) => setTool(e.target.value)} className="font-mono text-2" spellCheck={false} placeholder="bash or mcp__notes__*" />}
+        </Field>
+        <Field label="Command pattern">
+          {(id) => <TextInput id={id} value={pattern} onChange={(e) => setPattern(e.target.value)} className="font-mono text-2" spellCheck={false} placeholder="bun test* (any command when empty)" />}
+        </Field>
+        <Button variant="primary" type="submit" disabled={!tool.trim()}>
+          Add rule
+        </Button>
+        {error && (
+          <p role="alert" className="text-2 text-fail sm:col-span-4">
+            {error}
+          </p>
+        )}
       </form>
       <div className="mt-4">
-        {rules.error && <p role="alert" className="text-2 text-fail">{rules.error.message}</p>}
-        {rules.data?.length === 0 && <Empty title="No rules" detail="Without rules, Auto runs read-only commands and file changes, asks before connection tools that send or delete, and sends the rest for review." />}
-        {rowError && <p role="alert" className="text-2 text-fail">{rowError}</p>}
+        {rules.error && (
+          <p role="alert" className="text-2 text-fail">
+            {rules.error.message}
+          </p>
+        )}
+        {rules.data?.length === 0 && (
+          <Empty title="No rules" detail="Without rules, Auto runs read-only commands and file changes, asks before connection tools that send or delete, and sends the rest for review." />
+        )}
+        {rowError && (
+          <p role="alert" className="text-2 text-fail">
+            {rowError}
+          </p>
+        )}
         {rules.data?.map((r) => (
           <Row
             key={r.id}

@@ -36,7 +36,16 @@ export function flatten(projects: ProjectSummary[], tasks: TaskSummary[], expand
       const path = `${dir}/${e.name}`;
       const task = depth === 1 && TASK_DIR.test(e.name) ? tasks.find((t) => t.id === e.name) : undefined;
       const kind = depth === 1 && e.type === "dir" ? (e.name === "shared" ? "shared" : TASK_DIR.test(e.name) ? "task" : "entry") : "entry";
-      rows.push({ path, name: e.name, label: task ? task.title || "Untitled" : e.name, depth, type: e.type, size: e.type === "dir" ? null : e.size, kind, ...(kind === "task" ? { taskId: e.name } : {}) });
+      rows.push({
+        path,
+        name: e.name,
+        label: task ? task.title || "Untitled" : e.name,
+        depth,
+        type: e.type,
+        size: e.type === "dir" ? null : e.size,
+        kind,
+        ...(kind === "task" ? { taskId: e.name } : {}),
+      });
       if (e.type === "dir" && expanded.has(path)) walk(path, depth + 1);
     }
   };

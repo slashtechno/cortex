@@ -7,10 +7,7 @@ export type ChatMessage =
   | { role: "assistant"; text: string; toolCalls: ToolCall[] }
   | { role: "tool"; callId: string; tool: string; text: string };
 
-export type ModelChunk =
-  | { type: "text"; delta: string }
-  | { type: "thinking"; delta: string }
-  | { type: "done"; toolCalls: ToolCall[]; usage: Usage; stop: "stop" | "length" | "tool" };
+export type ModelChunk = { type: "text"; delta: string } | { type: "thinking"; delta: string } | { type: "done"; toolCalls: ToolCall[]; usage: Usage; stop: "stop" | "length" | "tool" };
 
 export type StreamRequest = { model: string; messages: ChatMessage[]; tools: ToolDef[]; signal: AbortSignal };
 

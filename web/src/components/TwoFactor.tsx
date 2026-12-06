@@ -16,7 +16,10 @@ function useQr(text: string | null) {
   useEffect(() => {
     if (!text) return setSrc(null);
     let live = true;
-    QRCode.toDataURL(text, { margin: 1, width: 192, errorCorrectionLevel: "M" }).then((d) => live && setSrc(d), () => live && setSrc(null));
+    QRCode.toDataURL(text, { margin: 1, width: 192, errorCorrectionLevel: "M" }).then(
+      (d) => live && setSrc(d),
+      () => live && setSrc(null),
+    );
     return () => void (live = false);
   }, [text]);
   return src;
@@ -27,9 +30,20 @@ export function RecoveryCodes({ codes }: { codes: string[] }) {
   return (
     <div>
       <ul className="grid grid-cols-2 gap-x-4 gap-y-1 rounded-1 border border-rule bg-paper-sunk p-3 font-mono text-2 text-ink tabular-nums">
-        {codes.map((c) => <li key={c}>{c}</li>)}
+        {codes.map((c) => (
+          <li key={c}>{c}</li>
+        ))}
       </ul>
-      <Button variant="quiet" className="mt-2 h-8 text-2" onClick={() => navigator.clipboard.writeText(codes.join("\n")).then(() => toast.add({ title: "Recovery codes copied" }), (e) => toast.add({ title: "Copying failed", description: errorText(e), type: "error" }))}>
+      <Button
+        variant="quiet"
+        className="mt-2 h-8 text-2"
+        onClick={() =>
+          navigator.clipboard.writeText(codes.join("\n")).then(
+            () => toast.add({ title: "Recovery codes copied" }),
+            (e) => toast.add({ title: "Copying failed", description: errorText(e), type: "error" }),
+          )
+        }
+      >
         <Copy size={14} strokeWidth={1.75} aria-hidden /> Copy codes
       </Button>
     </div>
@@ -65,7 +79,9 @@ function Setup({ onDone }: { onDone: () => void }) {
         <p className="text-3 text-ink-2">Two-factor is on. Each recovery code signs in once without the authenticator app. They are shown only now.</p>
         <RecoveryCodes codes={codes} />
         <div className="flex justify-end">
-          <Button variant="primary" onClick={onDone}>Done</Button>
+          <Button variant="primary" onClick={onDone}>
+            Done
+          </Button>
         </div>
       </div>
     );
@@ -93,11 +109,29 @@ function Setup({ onDone }: { onDone: () => void }) {
           </div>
         </div>
         <Field label="Code from the app" error={errors.code}>
-          {(id, d) => <TextInput id={id} aria-describedby={d} invalid={!!errors.code} inputMode="numeric" autoComplete="one-time-code" autoFocus value={code} onChange={(e) => setCode(e.target.value)} className="font-mono text-2" />}
+          {(id, d) => (
+            <TextInput
+              id={id}
+              aria-describedby={d}
+              invalid={!!errors.code}
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              autoFocus
+              value={code}
+              onChange={(e) => setCode(e.target.value)}
+              className="font-mono text-2"
+            />
+          )}
         </Field>
-        {errors.form && <p role="alert" className="text-2 text-fail">{errors.form}</p>}
+        {errors.form && (
+          <p role="alert" className="text-2 text-fail">
+            {errors.form}
+          </p>
+        )}
         <div className="flex justify-end">
-          <Button variant="primary" type="submit" disabled={busy || !code}>{busy ? "Checking" : "Turn on"}</Button>
+          <Button variant="primary" type="submit" disabled={busy || !code}>
+            {busy ? "Checking" : "Turn on"}
+          </Button>
         </div>
       </form>
     );
@@ -115,11 +149,28 @@ function Setup({ onDone }: { onDone: () => void }) {
       }}
     >
       <Field label="Password" error={errors.password}>
-        {(id, d) => <TextInput id={id} aria-describedby={d} invalid={!!errors.password} type="password" autoComplete="current-password" autoFocus value={password} onChange={(e) => setPassword(e.target.value)} />}
+        {(id, d) => (
+          <TextInput
+            id={id}
+            aria-describedby={d}
+            invalid={!!errors.password}
+            type="password"
+            autoComplete="current-password"
+            autoFocus
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+          />
+        )}
       </Field>
-      {errors.form && <p role="alert" className="text-2 text-fail">{errors.form}</p>}
+      {errors.form && (
+        <p role="alert" className="text-2 text-fail">
+          {errors.form}
+        </p>
+      )}
       <div className="flex justify-end">
-        <Button variant="primary" type="submit" disabled={busy || !password}>{busy ? "Checking" : "Continue"}</Button>
+        <Button variant="primary" type="submit" disabled={busy || !password}>
+          {busy ? "Checking" : "Continue"}
+        </Button>
       </div>
     </form>
   );
@@ -151,14 +202,31 @@ function Disable({ onDone }: { onDone: () => void }) {
       }}
     >
       <Field label="Password" error={errors.password}>
-        {(id, d) => <TextInput id={id} aria-describedby={d} invalid={!!errors.password} type="password" autoComplete="current-password" autoFocus value={password} onChange={(e) => setPassword(e.target.value)} />}
+        {(id, d) => (
+          <TextInput
+            id={id}
+            aria-describedby={d}
+            invalid={!!errors.password}
+            type="password"
+            autoComplete="current-password"
+            autoFocus
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+          />
+        )}
       </Field>
       <Field label="Code" error={errors.code} hint="From the authenticator app, or a recovery code.">
         {(id, d) => <TextInput id={id} aria-describedby={d} invalid={!!errors.code} autoComplete="one-time-code" value={code} onChange={(e) => setCode(e.target.value)} className="font-mono text-2" />}
       </Field>
-      {errors.form && <p role="alert" className="text-2 text-fail">{errors.form}</p>}
+      {errors.form && (
+        <p role="alert" className="text-2 text-fail">
+          {errors.form}
+        </p>
+      )}
       <div className="flex justify-end">
-        <Button variant="primary" type="submit" disabled={busy || !password || !code}>{busy ? "Turning off" : "Turn off"}</Button>
+        <Button variant="primary" type="submit" disabled={busy || !password || !code}>
+          {busy ? "Turning off" : "Turn off"}
+        </Button>
       </div>
     </form>
   );
@@ -170,14 +238,22 @@ export function TwoFactor() {
   const t = totp.data;
   return (
     <>
-      {totp.error && <p role="alert" className="text-2 text-fail">{totp.error.message}</p>}
+      {totp.error && (
+        <p role="alert" className="text-2 text-fail">
+          {totp.error.message}
+        </p>
+      )}
       {t && (
         <Row
           aside={
             t.enabled ? (
-              <Button variant="outline" onClick={() => setOpen("disable")}>Turn off</Button>
+              <Button variant="outline" onClick={() => setOpen("disable")}>
+                Turn off
+              </Button>
             ) : (
-              <Button variant="primary" onClick={() => setOpen("setup")}>Set up</Button>
+              <Button variant="primary" onClick={() => setOpen("setup")}>
+                Set up
+              </Button>
             )
           }
         >
@@ -185,9 +261,7 @@ export function TwoFactor() {
             {t.enabled && <ShieldCheck size={16} strokeWidth={1.75} aria-hidden className="text-ok" />}
             {t.enabled ? "On" : "Off"}
           </p>
-          <p className="text-2 text-ink-3">
-            {t.enabled ? `Sign-in asks for a code from the authenticator app. ${t.recoveryLeft} of 8 recovery codes left.` : "Sign-in asks for the password only."}
-          </p>
+          <p className="text-2 text-ink-3">{t.enabled ? `Sign-in asks for a code from the authenticator app. ${t.recoveryLeft} of 8 recovery codes left.` : "Sign-in asks for the password only."}</p>
         </Row>
       )}
       <Dialog open={open === "setup"} onOpenChange={(o) => !o && setOpen(null)} title="Set up two-factor">

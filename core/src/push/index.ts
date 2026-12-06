@@ -29,7 +29,11 @@ const TAGS_KEPT = 50;
 
 /** Plain text for a notification body: links keep their text, emphasis marks go. */
 const plain = (md: string) => {
-  const t = md.replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/[*_`#>]+/g, "").replace(/\s+/g, " ").trim();
+  const t = md
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/[*_`#>]+/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
   return t.length > BODY ? `${t.slice(0, BODY - 1)}…` : t;
 };
 
@@ -40,7 +44,13 @@ export function messageFor(taskId: string, taskTitle: string, e: TaskEvent, tool
   if (e.type === "post") return e.data.notify ? { kind: "show", tag: `post:${taskId}:${e.seq}`, title: `${e.data.label} · ${e.data.title}`, body: plain(e.data.text), url: "/" } : null;
   if (e.type === "tool.gated" && e.data.actionId && (e.data.verdict === "ask" || e.data.verdict === "stage")) {
     const what = tool ? `${tool.tool} ${subject(tool.args)}`.trim() : "A call";
-    return { kind: "show", tag: `action:${e.data.actionId}`, title: e.data.verdict === "ask" ? "Waiting for you" : "Staged for you", body: `${taskTitle || "Untitled"}: ${what}`, url: e.data.verdict === "ask" ? `/t/${taskId}` : "/" };
+    return {
+      kind: "show",
+      tag: `action:${e.data.actionId}`,
+      title: e.data.verdict === "ask" ? "Waiting for you" : "Staged for you",
+      body: `${taskTitle || "Untitled"}: ${what}`,
+      url: e.data.verdict === "ask" ? `/t/${taskId}` : "/",
+    };
   }
   if (e.type === "action.settled") return { kind: "clear", tag: `action:${e.data.actionId}` };
   return null;

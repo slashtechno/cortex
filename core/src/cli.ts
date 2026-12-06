@@ -20,7 +20,13 @@ const fail: (text: string) => never = (text) => {
 if (area === "restore") {
   if (!command) fail(USAGE);
   // A running core answers on its admin socket; restoring under it would lose its writes.
-  if (await fetch("http://core/", { unix: socket }).then(() => true, () => false)) fail("Cortex is running. Stop it first (docker compose down), then restore.");
+  if (
+    await fetch("http://core/", { unix: socket }).then(
+      () => true,
+      () => false,
+    )
+  )
+    fail("Cortex is running. Stop it first (docker compose down), then restore.");
   try {
     const { manifest, snapshot } = await restore({
       file: resolve(command),

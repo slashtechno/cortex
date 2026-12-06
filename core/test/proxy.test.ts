@@ -11,7 +11,15 @@ const from = (address: string) => ({ requestIP: () => ({ address }) });
 
 function setup(sleep: (ms: number) => Promise<void> = async () => {}, verifyPassword?: (p: string) => Promise<boolean>) {
   const r = rig([]);
-  const api = createApi({ ...r, hosts: new Set(["localhost"]), deltas: new Map(), onDelta: new Set(), proxy: proxyCheck("gateway", async () => [GATEWAY]), sleep, ...(verifyPassword ? { verifyPassword } : {}) });
+  const api = createApi({
+    ...r,
+    hosts: new Set(["localhost"]),
+    deltas: new Map(),
+    onDelta: new Set(),
+    proxy: proxyCheck("gateway", async () => [GATEWAY]),
+    sleep,
+    ...(verifyPassword ? { verifyPassword } : {}),
+  });
   const login = (peer: string, password: string, xff?: string) =>
     api.request(
       "http://localhost/api/auth/login",

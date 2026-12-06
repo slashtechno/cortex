@@ -9,7 +9,11 @@ test("a child task runs on its own and its final reply reaches the parent", asyn
   let parentSteps = 0;
   const r = rig((req) => {
     if (isChild(req)) return { text: "There are 3 files." };
-    return [{ text: "", calls: [{ tool: "agent", args: { title: "Count files", prompt: "Count the files." } }] }, { text: "Started it." }, { text: "The child found 3 files." }][parentSteps++] ?? { text: "?" };
+    return (
+      [{ text: "", calls: [{ tool: "agent", args: { title: "Count files", prompt: "Count the files." } }] }, { text: "Started it." }, { text: "The child found 3 files." }][parentSteps++] ?? {
+        text: "?",
+      }
+    );
   });
   const p = r.store.createProject({ slug: "work", name: "Work" });
   const parent = r.store.createTask({ model: "fake", projectId: p.id });
@@ -21,7 +25,12 @@ test("a child task runs on its own and its final reply reaches the parent", asyn
   expect(v.items.find((i) => i.kind === "tool")).toMatchObject({ tool: "agent", child: { id: child.id, state: "done" } });
   expect(v.items.find((i) => i.kind === "notice")).toMatchObject({ source: "child", ref: child.id, text: expect.stringContaining("There are 3 files.") });
   expect(v.items.at(-1)).toMatchObject({ kind: "assistant", text: "The child found 3 files." });
-  expect(r.store.recentRuns(10).filter((x) => x.taskId === parent.id).map((x) => x.trigger)).toEqual(["child", "message"]);
+  expect(
+    r.store
+      .recentRuns(10)
+      .filter((x) => x.taskId === parent.id)
+      .map((x) => x.trigger),
+  ).toEqual(["child", "message"]);
 
   // The child cannot start children of its own, and works in its parent's folder.
   const childCtx = r.store.events(child.id).find((e) => e.type === "context.set");

@@ -1,1 +1,8 @@
-{ "name": "@cortex/shared", "private": true, "type": "module", "exports": { ".": "./src/index.ts" } }
+{
+  "name": "@cortex/shared",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  }
+}

@@ -101,7 +101,16 @@ export function rig<B extends Box = FakeBox>(replies: FakeReply[] | Parameters<t
     core.models.setChoice("default", { providerId: p.id, model: "fake" });
     core.models.setChoice("reviewer", { providerId: p.id, model: "fake-reviewer" });
   }
-  const api = createApi({ hosts: new Set(o.hosts ?? ["localhost"]), store, ...core, box, deltas: new Map(), onDelta: new Set(), passwordFile: join(dir, "initial-password"), sleep: o.sleep ?? (async () => {}) });
+  const api = createApi({
+    hosts: new Set(o.hosts ?? ["localhost"]),
+    store,
+    ...core,
+    box,
+    deltas: new Map(),
+    onDelta: new Set(),
+    passwordFile: join(dir, "initial-password"),
+    sleep: o.sleep ?? (async () => {}),
+  });
   const send = (taskId: string, text: string) => core.tasks.submit(taskId, { text, requestId: crypto.randomUUID() });
   return { dir, store, model, box, web, browser, reviewer, notifier, tailnet, skillFiles: skills, ...core, api, send, close: () => (store.close(), o.dir ? undefined : cleanup(dir)) };
 }

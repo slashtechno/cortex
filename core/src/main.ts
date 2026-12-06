@@ -25,7 +25,10 @@ const dataDir = env("CORTEX_DATA", new URL("../../.dev/data", import.meta.url).p
 const port = Number(env("CORTEX_PORT", "8792"));
 const hostname = env("CORTEX_BIND", "127.0.0.1");
 // Hostnames the API answers to; add the names a proxy or tunnel uses, space- or comma-separated. Never an sslip.io name: those are apps'.
-const named = env("CORTEX_HOSTS", "").split(/[\s,]+/).map((h) => h.trim().toLowerCase()).filter(Boolean);
+const named = env("CORTEX_HOSTS", "")
+  .split(/[\s,]+/)
+  .map((h) => h.trim().toLowerCase())
+  .filter(Boolean);
 for (const h of named.filter((h) => h.endsWith(".sslip.io"))) console.warn(`core: ignoring ${h} in CORTEX_HOSTS: sslip.io names are only for apps`);
 const hosts = new Set(["localhost", "127.0.0.1", "[::1]", "::1", ...named.filter((h) => !h.endsWith(".sslip.io"))]);
 

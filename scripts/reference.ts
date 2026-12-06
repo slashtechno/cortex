@@ -86,7 +86,9 @@ if (missing.length || unused.length) {
   process.exit(1);
 }
 if (process.argv.includes("--check")) {
-  const current = await Bun.file(OUT).text().catch(() => "");
+  const current = await Bun.file(OUT)
+    .text()
+    .catch(() => "");
   if (current !== text) {
     console.error("docs/reference.md is stale. Run `bun run docs:gen`.");
     process.exit(1);

@@ -31,7 +31,16 @@ function wrap(node: React.ReactNode) {
   return rtl.render(React.createElement(Query.QueryClientProvider, { client: qc }, React.createElement(Router.MemoryRouter, null, node)));
 }
 
-const item = (o: Partial<ToolItem>): ToolItem => ({ kind: "tool", seq: 1, callId: "c", tool: "bash", args: { command: "sleep 20; echo done", background: true }, state: "ok", output: "Started job j_1.", ...o });
+const item = (o: Partial<ToolItem>): ToolItem => ({
+  kind: "tool",
+  seq: 1,
+  callId: "c",
+  tool: "bash",
+  args: { command: "sleep 20; echo done", background: true },
+  state: "ok",
+  output: "Started job j_1.",
+  ...o,
+});
 
 test("a tool line that started a job runs on the rail until the job ends, then shows the exit code and duration", () => {
   const running = wrap(React.createElement(ToolLine, { item: item({ job: { id: "j_1", state: "running" } }) }));

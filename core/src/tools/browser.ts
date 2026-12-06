@@ -25,7 +25,13 @@ export const browser = defineTool({
   gate(a) {
     if (!CHANGES.has(a.action)) return null;
     const what = a.action === "press" ? `press ${a.key ?? ""}` : `${a.action} ${a.label ? `"${a.label}"` : (a.target ?? "")}`;
-    const args = { action: a.action, ...(a.target ? { target: a.target } : {}), ...(a.label ? { label: a.label } : {}), ...(a.text !== undefined ? { text: a.text } : {}), ...(a.key ? { key: a.key } : {}) };
+    const args = {
+      action: a.action,
+      ...(a.target ? { target: a.target } : {}),
+      ...(a.label ? { label: a.label } : {}),
+      ...(a.text !== undefined ? { text: a.text } : {}),
+      ...(a.key ? { key: a.key } : {}),
+    };
     return { kind: "browser", action: a.action, summary: `browser: ${what.trim()}`, args };
   },
   async run(a, ctx) {

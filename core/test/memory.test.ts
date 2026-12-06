@@ -62,12 +62,27 @@ test("an approved skill is listed by name and description in new tasks' prefix, 
   r.close();
 });
 
-const note = (i: number, kind: Note["kind"], text: string): Note => ({ id: `n_${i}`, projectId: "p_home", kind, text, origin: "user", sourceTaskId: null, sourceSeq: null, archivedAt: null, createdAt: i, sourceTaskTitle: null });
+const note = (i: number, kind: Note["kind"], text: string): Note => ({
+  id: `n_${i}`,
+  projectId: "p_home",
+  kind,
+  text,
+  origin: "user",
+  sourceTaskId: null,
+  sourceSeq: null,
+  archivedAt: null,
+  createdAt: i,
+  sourceTaskTitle: null,
+});
 
 test("notes load instructions first, then the newest facts, within 6% of the window, and name the rest", () => {
   expect([noteBudget(2_000), noteBudget(32_768), noteBudget(1_000_000)]).toEqual([250, 1500, 1500]);
   expect(noteBudget(8_192)).toBe(492);
-  const notes = [note(1, "instruction", "Answer in English."), note(2, "instruction", "Never email my manager."), ...Array.from({ length: 40 }, (_, i) => note(100 - i, "fact", `Fact number ${100 - i} with some words to take space.`))];
+  const notes = [
+    note(1, "instruction", "Answer in English."),
+    note(2, "instruction", "Never email my manager."),
+    ...Array.from({ length: 40 }, (_, i) => note(100 - i, "fact", `Fact number ${100 - i} with some words to take space.`)),
+  ];
   const r = renderNotes(notes, 250);
   expect(r.tokens).toBeLessThanOrEqual(250);
   expect(r.loaded.slice(0, 2).map((n) => n.kind)).toEqual(["instruction", "instruction"]);
@@ -103,7 +118,17 @@ test("a task loads Home's and its project's notes in a frozen prefix, and the st
 });
 
 test("memory_search finds notes by word, and search_chats finds earlier messages and replies with a link", async () => {
-  const r = rig([{ text: "The invoice from Acme is due Friday." }, { text: "", calls: [{ tool: "search_chats", args: { query: "acme invoices" } }, { tool: "memory_search", args: { query: "dentist" } }] }, { text: "found" }]);
+  const r = rig([
+    { text: "The invoice from Acme is due Friday." },
+    {
+      text: "",
+      calls: [
+        { tool: "search_chats", args: { query: "acme invoices" } },
+        { tool: "memory_search", args: { query: "dentist" } },
+      ],
+    },
+    { text: "found" },
+  ]);
   r.notes.create({ projectId: "p_home", kind: "fact", text: "The dentist is Dr. Silva on Tuesdays.", origin: "user" });
   r.notes.create({ projectId: "p_home", kind: "fact", text: "Unrelated.", origin: "user" });
   expect(r.store.searchChats("acme", 5)).toEqual([]);

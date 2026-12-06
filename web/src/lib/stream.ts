@@ -8,7 +8,10 @@ const MAX_BACKOFF = 10_000;
 const SILENCE_LIMIT = 35_000;
 
 /** `prepend` puts a "Load earlier" page in front of the held items. */
-export function openStream(o: { taskId: string | null; onView: (s: StreamState) => void; onChanged: (resource: string, id: string) => void; onDrop?: () => void }): { close: () => void; prepend: (page: ItemsPage) => void } {
+export function openStream(o: { taskId: string | null; onView: (s: StreamState) => void; onChanged: (resource: string, id: string) => void; onDrop?: () => void }): {
+  close: () => void;
+  prepend: (page: ItemsPage) => void;
+} {
   let state: StreamState = { view: null, connected: false };
   const emit = (next: StreamState) => o.onView((state = next));
   const url = o.taskId ? `/api/stream?task=${encodeURIComponent(o.taskId)}` : "/api/stream";
@@ -55,8 +58,7 @@ export function openStream(o: { taskId: string | null; onView: (s: StreamState) 
       // An event from another epoch means the log was rewritten; the server's fresh snapshot follows.
       if (f.type === "event") {
         if (f.epoch === state.view.epoch) emit({ ...state, view: reduce(state.view, f.event) });
-      }
-      else emit({ ...state, view: withDelta(state.view, f.delta) });
+      } else emit({ ...state, view: withDelta(state.view, f.delta) });
     };
   }
 

@@ -4,20 +4,67 @@ import type { ProjectSummary, Resource, TaskKind, TaskSummary } from "@cortex/sh
 import { newId } from "./db.ts";
 
 export type Mode = "strict" | "auto";
-export type Task = { id: string; projectId: string; projectSlug: string; kind: TaskKind; parentId: string | null; wakeId: string | null; title: string; providerId: string | null; model: string; mode: Mode; seq: number; epoch: number };
+export type Task = {
+  id: string;
+  projectId: string;
+  projectSlug: string;
+  kind: TaskKind;
+  parentId: string | null;
+  wakeId: string | null;
+  title: string;
+  providerId: string | null;
+  model: string;
+  mode: Mode;
+  seq: number;
+  epoch: number;
+};
 export type Project = ProjectSummary;
 
-type TaskRow = { id: string; project_id: string; slug: string; kind: TaskKind; parent_id: string | null; wake_id: string | null; title: string; provider_id: string | null; model: string; mode: Mode; seq: number; epoch: number; updated_at: number };
+type TaskRow = {
+  id: string;
+  project_id: string;
+  slug: string;
+  kind: TaskKind;
+  parent_id: string | null;
+  wake_id: string | null;
+  title: string;
+  provider_id: string | null;
+  model: string;
+  mode: Mode;
+  seq: number;
+  epoch: number;
+  updated_at: number;
+};
 type ProjectRow = { id: string; slug: string; name: string; is_home: number; mode: Mode; provider_id: string | null; model: string | null };
 
-const toProject = (p: ProjectRow): Project => ({ id: p.id, slug: p.slug, name: p.name, isHome: !!p.is_home, mode: p.mode, model: p.provider_id && p.model ? { providerId: p.provider_id, model: p.model } : null });
+const toProject = (p: ProjectRow): Project => ({
+  id: p.id,
+  slug: p.slug,
+  name: p.name,
+  isHome: !!p.is_home,
+  mode: p.mode,
+  model: p.provider_id && p.model ? { providerId: p.provider_id, model: p.model } : null,
+});
 const PROJECT = "SELECT id, slug, name, is_home, mode, provider_id, model FROM projects";
 
 export function createTaskRows(db: Database, now: () => number, changed: (resource: Resource, id: string) => void) {
   function task(id: string): Task | null {
     const r = db.query<TaskRow, [string]>("SELECT t.*, p.slug FROM tasks t JOIN projects p ON p.id = t.project_id WHERE t.id = ?").get(id);
     return r
-      ? { id: r.id, projectId: r.project_id, projectSlug: r.slug, kind: r.kind, parentId: r.parent_id, wakeId: r.wake_id, title: r.title, providerId: r.provider_id, model: r.model, mode: r.mode, seq: r.seq, epoch: r.epoch }
+      ? {
+          id: r.id,
+          projectId: r.project_id,
+          projectSlug: r.slug,
+          kind: r.kind,
+          parentId: r.parent_id,
+          wakeId: r.wake_id,
+          title: r.title,
+          providerId: r.provider_id,
+          model: r.model,
+          mode: r.mode,
+          seq: r.seq,
+          epoch: r.epoch,
+        }
       : null;
   }
 
@@ -66,7 +113,17 @@ export function createTaskRows(db: Database, now: () => number, changed: (resour
       const projectId = o.projectId ?? "p_home";
       const mode = o.mode ?? project(projectId)?.mode ?? "strict";
       db.run("INSERT INTO tasks (id, project_id, kind, parent_id, wake_id, title, provider_id, model, mode, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", [
-        id, projectId, o.kind ?? "chat", o.parentId ?? null, o.wakeId ?? null, o.title ?? "", o.providerId ?? null, o.model, mode, at, at,
+        id,
+        projectId,
+        o.kind ?? "chat",
+        o.parentId ?? null,
+        o.wakeId ?? null,
+        o.title ?? "",
+        o.providerId ?? null,
+        o.model,
+        mode,
+        at,
+        at,
       ]);
       changed("task", id);
       return task(id)!;
@@ -80,21 +137,43 @@ export function createTaskRows(db: Database, now: () => number, changed: (resour
            FROM tasks t WHERE kind != 'updates' ORDER BY updated_at DESC`,
         )
         .all()
-        .map((t) => ({ id: t.id, projectId: t.project_id, kind: t.kind, parentId: t.parent_id, title: t.title, status: t.status ?? "idle", updatedAt: t.updated_at, mode: t.mode, providerId: t.provider_id, model: t.model }));
+        .map((t) => ({
+          id: t.id,
+          projectId: t.project_id,
+          kind: t.kind,
+          parentId: t.parent_id,
+          title: t.title,
+          status: t.status ?? "idle",
+          updatedAt: t.updated_at,
+          mode: t.mode,
+          providerId: t.provider_id,
+          model: t.model,
+        }));
     },
 
     /** The task and its children: what a delete or a move takes with it. */
     family(id: string): string[] {
-      return db.query<{ id: string }, [string, string]>("SELECT id FROM tasks WHERE id = ? OR parent_id = ?").all(id, id).map((r) => r.id);
+      return db
+        .query<{ id: string }, [string, string]>("SELECT id FROM tasks WHERE id = ? OR parent_id = ?")
+        .all(id, id)
+        .map((r) => r.id);
     },
 
     taskIdsIn(projectId: string): string[] {
-      return db.query<{ id: string }, [string]>("SELECT id FROM tasks WHERE project_id = ?").all(projectId).map((r) => r.id);
+      return db
+        .query<{ id: string }, [string]>("SELECT id FROM tasks WHERE project_id = ?")
+        .all(projectId)
+        .map((r) => r.id);
     },
 
     /** Every task id with its project's slug, for the reconciler. */
     taskFolders(): Map<string, string> {
-      return new Map(db.query<{ id: string; slug: string }, []>("SELECT t.id, p.slug FROM tasks t JOIN projects p ON p.id = t.project_id").all().map((r) => [r.id, r.slug]));
+      return new Map(
+        db
+          .query<{ id: string; slug: string }, []>("SELECT t.id, p.slug FROM tasks t JOIN projects p ON p.id = t.project_id")
+          .all()
+          .map((r) => [r.id, r.slug]),
+      );
     },
 
     /** Moves a task and its children to another project, with their jobs. */

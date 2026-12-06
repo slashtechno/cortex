@@ -77,7 +77,11 @@ test("forward_auth: an unknown host is 401, a valid app cookie gives the upstrea
   expect(unknown.status).toBe(401);
   expect(await unknown.text()).toContain("add <code>example.com</code> to <code>CORTEX_HOSTS</code>");
   // Cortex's session cookie on the app host does not count.
-  const login = await a.r.api.request("http://localhost/api/auth/login", { method: "POST", headers: { host: "localhost", "content-type": "application/json" }, body: JSON.stringify({ password: "pw" }) });
+  const login = await a.r.api.request("http://localhost/api/auth/login", {
+    method: "POST",
+    headers: { host: "localhost", "content-type": "application/json" },
+    body: JSON.stringify({ password: "pw" }),
+  });
   const cortex = login.headers.get("set-cookie")!.split(";")[0]!;
   expect((await a.gw("/apps/auth", "notes.localhost", cortex)).status).toBe(401);
 
@@ -123,7 +127,12 @@ test("a one-time link works once, only on its host, and expires after a minute; 
 
 test("the exchange redirects only to a path on the app host", async () => {
   const a = await withApp();
-  for (const [next, to] of [["/x?y=1", "/x?y=1"], ["//evil.example", "/"], ["https://evil.example", "/"], ["/\\evil.example", "/"]] as const) {
+  for (const [next, to] of [
+    ["/x?y=1", "/x?y=1"],
+    ["//evil.example", "/"],
+    ["https://evil.example", "/"],
+    ["/\\evil.example", "/"],
+  ] as const) {
     const { url } = await (await a.call("POST", `/apps/${a.job.id}/open`)).json();
     const res = await a.gw(`/apps/exchange?token=${new URL(url).searchParams.get("token")}&next=${encodeURIComponent(next)}`, "notes.localhost");
     expect(res.headers.get("location")).toBe(to);
@@ -149,10 +158,17 @@ test("X-Forwarded-Proto counts only from the trusted proxy", async () => {
   await signIn(r);
   // An IP address needs no CORTEX_HOSTS entry.
   const api = createApi({ hosts: new Set(["localhost"]), ...r, deltas: new Map(), onDelta: new Set(), proxy: proxyCheck("gw", async () => ["192.0.2.5"]), sleep: async () => {} });
-  const login = await api.request("http://x/api/auth/login", { method: "POST", headers: { host: "192.0.2.10", "content-type": "application/json" }, body: JSON.stringify({ password: "pw" }) }, { requestIP: () => ({ address: "127.0.0.1" }) });
+  const login = await api.request(
+    "http://x/api/auth/login",
+    { method: "POST", headers: { host: "192.0.2.10", "content-type": "application/json" }, body: JSON.stringify({ password: "pw" }) },
+    { requestIP: () => ({ address: "127.0.0.1" }) },
+  );
   const cookie = login.headers.get("set-cookie")!.split(";")[0]!;
   const access = async (peer: string) =>
-    (await (await api.request("http://x/api/access", { headers: { host: "192.0.2.10:8792", cookie, "x-forwarded-proto": "https" } }, { requestIP: () => ({ address: peer }) })).json()) as { cortex: { url: string; proto: string }; reduced: boolean };
+    (await (await api.request("http://x/api/access", { headers: { host: "192.0.2.10:8792", cookie, "x-forwarded-proto": "https" } }, { requestIP: () => ({ address: peer }) })).json()) as {
+      cortex: { url: string; proto: string };
+      reduced: boolean;
+    };
   expect((await access("192.0.2.5")).cortex).toMatchObject({ url: "https://192.0.2.10:8792", proto: "https" });
   const direct = await access("127.0.0.1");
   expect(direct.cortex.proto).toBe("http");

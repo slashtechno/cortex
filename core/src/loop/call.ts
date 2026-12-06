@@ -78,9 +78,9 @@ export async function settleCall(deps: CallDeps, task: Task, run: Run, c: OpenCa
     void store.append(task.id, "tool.finished", { callId, ok, output, ...extra }, run.id);
 
   const spec = offered.has(c.call.tool) ? deps.toolsFor(task).get(c.call.tool) : undefined;
-  if (!spec) return finish(false, `There is no tool named ${c.call.tool}.`), "done";
+  if (!spec) return (finish(false, `There is no tool named ${c.call.tool}.`), "done");
   const parsed = spec.schema.safeParse(c.call.args);
-  if (!parsed.success) return finish(false, `Invalid arguments: ${parsed.error.issues.map((i) => `${i.path.join(".") || "input"}: ${i.message}`).join("; ")}`), "done";
+  if (!parsed.success) return (finish(false, `Invalid arguments: ${parsed.error.issues.map((i) => `${i.path.join(".") || "input"}: ${i.message}`).join("; ")}`), "done");
   const args = parsed.data;
 
   const execute = async () => {
@@ -103,11 +103,11 @@ export async function settleCall(deps: CallDeps, task: Task, run: Run, c: OpenCa
 
   if (c.gated) {
     if (c.gated.verdict === "run") return execute();
-    if (c.gated.verdict === "deny") return finish(false, notRun(c.call, c.gated.reason)), "done";
+    if (c.gated.verdict === "deny") return (finish(false, notRun(c.call, c.gated.reason)), "done");
     const action = c.gated.actionId ? store.action(c.gated.actionId) : null;
     if (action?.state === "approved") return execute();
-    if (action?.state === "pending") return store.parkRun(run.id), "parked";
-    return finish(false, notRun(c.call, "no approval was given")), "done";
+    if (action?.state === "pending") return (store.parkRun(run.id), "parked");
+    return (finish(false, notRun(c.call, "no approval was given")), "done");
   }
 
   // The mode may have changed since the run started; the gate reads it now.
@@ -115,7 +115,15 @@ export async function settleCall(deps: CallDeps, task: Task, run: Run, c: OpenCa
   let verdict: Awaited<ReturnType<typeof check>>;
   try {
     // A message from the user during an unattended run makes the rest of it attended.
-    verdict = await check(spec.gate(args), { tool: spec.name, mode, attended: store.run(run.id)?.attended ?? run.attended, rules: store.rules(), reviewer: deps.reviewer, signal, folder: folderOf(task) });
+    verdict = await check(spec.gate(args), {
+      tool: spec.name,
+      mode,
+      attended: store.run(run.id)?.attended ?? run.attended,
+      rules: store.rules(),
+      reviewer: deps.reviewer,
+      signal,
+      folder: folderOf(task),
+    });
   } catch (e) {
     if (signal.aborted) throw new Stopped();
     throw e;

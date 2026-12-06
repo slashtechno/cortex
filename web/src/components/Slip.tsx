@@ -13,7 +13,15 @@ type Phase = "open" | "resolved" | "draining" | "done";
 const HOLD_MS = 600;
 const DRAIN_MS = 200;
 
-const TITLE: Record<string, string> = { bash: "Run this command", write: "Write this file", edit: "Edit this file", remember: "Remember this", forget: "Forget this note", skill_write: "Save this skill", wake: "Schedule this" };
+const TITLE: Record<string, string> = {
+  bash: "Run this command",
+  write: "Write this file",
+  edit: "Edit this file",
+  remember: "Remember this",
+  forget: "Forget this note",
+  skill_write: "Save this skill",
+  wake: "Schedule this",
+};
 const WORD: Record<Decided, string> = { approved: "Approved", denied: "Denied", expired: "Not run" };
 
 const decide = async (actionId: string, d: "approve" | "deny"): Promise<Decided> => {
@@ -92,11 +100,23 @@ export function ApprovalItem({ item, live, onDecide = decide }: { item: ToolItem
               <button type="button" onClick={() => tap("deny")} disabled={!!busy} className="press h-9 rounded-1 px-3 text-3 text-ink-2 disabled:opacity-50">
                 Deny
               </button>
-              <button type="button" onClick={() => tap("approve")} disabled={!!busy} className="h-9 rounded-1 bg-ink px-4 text-3 font-medium text-paper transition-opacity duration-[var(--dur-instant)] disabled:opacity-50">
+              <button
+                type="button"
+                onClick={() => tap("approve")}
+                disabled={!!busy}
+                className="h-9 rounded-1 bg-ink px-4 text-3 font-medium text-paper transition-opacity duration-[var(--dur-instant)] disabled:opacity-50"
+              >
                 {busy === "approve" ? "Approving" : "Approve"}
               </button>
             </div>
-            <p role="status" className={cn("flex h-9 items-center font-mono text-2 transition-opacity duration-[var(--dur-fast)]", resolved ? "opacity-100" : "opacity-0", decided === "approved" ? "text-ok" : "text-ink-2")}>
+            <p
+              role="status"
+              className={cn(
+                "flex h-9 items-center font-mono text-2 transition-opacity duration-[var(--dur-fast)]",
+                resolved ? "opacity-100" : "opacity-0",
+                decided === "approved" ? "text-ok" : "text-ink-2",
+              )}
+            >
               {decided ? WORD[decided] : ""}
             </p>
           </div>

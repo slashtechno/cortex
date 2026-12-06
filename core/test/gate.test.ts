@@ -6,7 +6,17 @@ import { fakeReviewer } from "../src/adapters/fake/web.ts";
 
 const rule = (tool: string, pattern: string | null, verdict: Rule["verdict"]): Rule => ({ id: `r${tool}${pattern}${verdict}`, tool, pattern, verdict, createdAt: 0 });
 const shell = (command: string, secrets: string[] = []): GateInput => ({ kind: "shell", command, secrets });
-const conn = (o: Partial<Extract<GateInput, { kind: "connection" }>> = {}): GateInput => ({ kind: "connection", service: "notes", tool: "update", readOnly: false, destructive: true, openWorld: true, policy: null, args: { id: 1 }, ...o });
+const conn = (o: Partial<Extract<GateInput, { kind: "connection" }>> = {}): GateInput => ({
+  kind: "connection",
+  service: "notes",
+  tool: "update",
+  readOnly: false,
+  destructive: true,
+  openWorld: true,
+  policy: null,
+  args: { id: 1 },
+  ...o,
+});
 
 function ctx(o: Partial<GateContext> & { judge?: Parameters<typeof fakeReviewer>[0]; none?: boolean } = {}) {
   const reviewer = fakeReviewer(o.judge ?? ((c) => /rm -rf|\| *sh/.test(c.summary)));

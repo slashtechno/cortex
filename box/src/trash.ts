@@ -42,7 +42,10 @@ export async function list(root: string): Promise<{ entries: BoxTrashEntry[]; by
     for (const name of await readdir(join(base, day)).catch(() => [] as string[])) {
       const id = `${day}/${name}`;
       if (!ENTRY.test(id)) continue;
-      const o = await readFile(join(base, id, ORIGIN), "utf8").then((t) => JSON.parse(t) as Origin, () => null);
+      const o = await readFile(join(base, id, ORIGIN), "utf8").then(
+        (t) => JSON.parse(t) as Origin,
+        () => null,
+      );
       if (o) entries.push({ id, ...o });
     }
   }
@@ -59,10 +62,19 @@ async function drop(root: string, id: string) {
 /** Moves an entry back to `to`, or where it came from; refuses to overwrite. */
 export async function restore(root: string, id: string, to?: string): Promise<{ path: string }> {
   const dir = entryDir(root, id);
-  const o = await readFile(join(dir, ORIGIN), "utf8").then((t) => JSON.parse(t) as Origin, () => null);
+  const o = await readFile(join(dir, ORIGIN), "utf8").then(
+    (t) => JSON.parse(t) as Origin,
+    () => null,
+  );
   if (!o) throw new BoxError("not_found", "That item is no longer in Trash");
   const target = resolveIn(root, ".", to ?? o.path);
-  if (await lstat(target).then(() => true, () => false)) throw new BoxError("exists", `${shown(root, target)} already exists`);
+  if (
+    await lstat(target).then(
+      () => true,
+      () => false,
+    )
+  )
+    throw new BoxError("exists", `${shown(root, target)} already exists`);
   await mkdir(dirname(target), { recursive: true });
   await rename(join(dir, o.name), target);
   await drop(root, id);

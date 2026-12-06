@@ -47,15 +47,25 @@ function Quiet({ state }: { state: PushState }) {
         >
           <Field label="From">{(id) => <TextInput id={id} type="time" value={start} onChange={(e) => setStart(e.target.value)} required />}</Field>
           <Field label="Until">{(id) => <TextInput id={id} type="time" value={end} onChange={(e) => setEnd(e.target.value)} required />}</Field>
-          <Button type="submit" className="col-span-2 sm:col-span-1">Save</Button>
+          <Button type="submit" className="col-span-2 sm:col-span-1">
+            Save
+          </Button>
         </form>
       )}
       <p className="mt-2 font-mono text-1 text-ink-3">
         time zone · {state.timeZone ?? zone}
         {state.timeZone && state.timeZone !== zone && <span> · this device is in {zone}</span>}
       </p>
-      {error && <p role="alert" className="mt-2 text-2 text-fail">{error}</p>}
-      {saved && !error && <p role="status" className="mt-2 text-2 text-ok">Saved</p>}
+      {error && (
+        <p role="alert" className="mt-2 text-2 text-fail">
+          {error}
+        </p>
+      )}
+      {saved && !error && (
+        <p role="status" className="mt-2 text-2 text-ok">
+          Saved
+        </p>
+      )}
     </>
   );
 }
@@ -85,12 +95,25 @@ export function Notifications() {
   return (
     <div>
       <SectionTitle>this device</SectionTitle>
-      {push.error && <p role="alert" className="text-2 text-fail">{push.error.message}</p>}
+      {push.error && (
+        <p role="alert" className="text-2 text-fail">
+          {push.error.message}
+        </p>
+      )}
       <Row
         aside={
           <>
             {push.data?.subscribed && (
-              <Button onClick={() => void api.testPush().then(() => toast.add({ title: "Test sent" }), (e) => setError(errorText(e)))}>Send a test</Button>
+              <Button
+                onClick={() =>
+                  void api.testPush().then(
+                    () => toast.add({ title: "Test sent" }),
+                    (e) => setError(errorText(e)),
+                  )
+                }
+              >
+                Send a test
+              </Button>
             )}
             <Switch checked={!!push.data?.subscribed} onChange={(v) => void toggle(v)} disabled={!supported || homeScreen || busy || !push.data} label="Notifications on this device" />
           </>
@@ -101,7 +124,11 @@ export function Notifications() {
         {homeScreen && <p className="mt-1 text-2 text-signal-ink">On iPhone and iPad, add Cortex to the Home Screen from the Share menu, then open it from there to turn notifications on.</p>}
         {!supported && !homeScreen && <p className="mt-1 text-2 text-signal-ink">This browser does not support notifications.</p>}
       </Row>
-      {error && <p role="alert" className="mt-2 text-2 text-fail">{error}</p>}
+      {error && (
+        <p role="alert" className="mt-2 text-2 text-fail">
+          {error}
+        </p>
+      )}
       {push.data && <Quiet state={push.data} />}
     </div>
   );

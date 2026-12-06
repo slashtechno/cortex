@@ -49,8 +49,10 @@ export function authRoutes(o: ApiDeps) {
     return failed ? c.json(failed, 401) : attempt;
   }
 
-  const passwordCheck = (password: string | null, error = "That password is not right.", field?: string) => async (): Promise<Failure | null> =>
-    password !== null && password !== "" && (await verify(password)) ? null : { error, ...(field ? { field } : {}) };
+  const passwordCheck =
+    (password: string | null, error = "That password is not right.", field?: string) =>
+    async (): Promise<Failure | null> =>
+      password !== null && password !== "" && (await verify(password)) ? null : { error, ...(field ? { field } : {}) };
 
   /** The second step when two-factor is on: a current code or an unused recovery code. */
   const codeCheck = async (code: string | undefined): Promise<Failure | null> => {
@@ -107,7 +109,10 @@ export function authRoutes(o: ApiDeps) {
     const b = Disable.safeParse(await c.req.json().catch(() => null));
     if (!o.totp.enabled()) return c.json({ error: "Two-factor is off." }, 409);
     if (o.store.home().tailscaleMode === "funnel") return c.json({ error: "Turn off Tailscale Funnel in Settings, Access first: it needs two-factor." }, 409);
-    const r = await limited(c, async () => (await passwordCheck(b.success ? b.data.password : null, "The password is not right.", "password")()) ?? (await codeCheck(b.success ? b.data.code : undefined)));
+    const r = await limited(
+      c,
+      async () => (await passwordCheck(b.success ? b.data.password : null, "The password is not right.", "password")()) ?? (await codeCheck(b.success ? b.data.code : undefined)),
+    );
     if (r instanceof Response) return r.status === 401 ? c.json(await r.json(), 400) : r;
     r.succeeded();
     o.totp.disable();

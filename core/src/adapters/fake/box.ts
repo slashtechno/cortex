@@ -173,7 +173,10 @@ export function fakeBox(handler: FakeExec = (r) => ({ output: `ran: ${r.command}
         if (promoted && !signal.aborted) {
           const j: FakeJob = { id: req.id, owner: { ...req.owner, jobId: req.id }, command: req.command, startedAt: Date.now(), running: true, exitCode: null, log: "" };
           boxJobs.set(req.id, j);
-          void work.then((r) => j.running && ((j.log += r.output), ending(j, r.exitCode ?? 0)), () => j.running && ending(j, null));
+          void work.then(
+            (r) => j.running && ((j.log += r.output), ending(j, r.exitCode ?? 0)),
+            () => j.running && ending(j, null),
+          );
           return { exitCode: null, timedOut: false, output: "", totalBytes: 0, promoted: true };
         }
       }
@@ -213,7 +216,16 @@ export function fakeBox(handler: FakeExec = (r) => ({ output: `ran: ${r.command}
       return new Response(JSON.stringify(Object.fromEntries(files))).body!;
     },
     async jobs(): Promise<BoxJob[]> {
-      return [...boxJobs.values()].map((j) => ({ id: j.id, owner: j.owner, command: j.command, pid: 1000, startedAt: j.startedAt, running: j.running, exitCode: j.exitCode, logBytes: Buffer.byteLength(j.log) }));
+      return [...boxJobs.values()].map((j) => ({
+        id: j.id,
+        owner: j.owner,
+        command: j.command,
+        pid: 1000,
+        startedAt: j.startedAt,
+        running: j.running,
+        exitCode: j.exitCode,
+        logBytes: Buffer.byteLength(j.log),
+      }));
     },
     async jobLog(id, from, max) {
       const j = boxJobs.get(id);

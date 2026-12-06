@@ -20,7 +20,12 @@ test("retry replaces a message and what followed, bumps the epoch, and old seqs 
   expect(r.store.task(t.id)!.title).toBe("one");
   expect(after.items.map((i) => (i.kind === "user" || i.kind === "assistant" ? i.text : i.kind))).toEqual(["one", "first answer", "two, edited", "edited answer"]);
   expect(r.store.events(t.id).find((e) => e.type === "message.user" && e.data.text === "two, edited")!.seq).toBeGreaterThan(before.seq);
-  expect(r.model.requests.at(-1)!.messages.filter((m) => m.role === "user").map((m) => m.text)).toEqual(["one", "two, edited"]);
+  expect(
+    r.model.requests
+      .at(-1)!
+      .messages.filter((m) => m.role === "user")
+      .map((m) => m.text),
+  ).toEqual(["one", "two, edited"]);
   r.close();
 });
 

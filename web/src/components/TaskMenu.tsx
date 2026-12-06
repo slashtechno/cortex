@@ -50,12 +50,7 @@ export function TaskMenu(o: {
                 key={p.id}
                 className={menuItem}
                 disabled={p.id === o.move!.current}
-                onClick={() =>
-                  void o.move!.onMove(p.id).then(
-                    () => toast.add({ title: `Moved to ${p.isHome ? "Home" : p.name}` }),
-                    failed("Move failed"),
-                  )
-                }
+                onClick={() => void o.move!.onMove(p.id).then(() => toast.add({ title: `Moved to ${p.isHome ? "Home" : p.name}` }), failed("Move failed"))}
               >
                 <span className="flex-1 truncate">{p.isHome ? "Home" : p.name}</span>
                 {p.id === o.move!.current && <Check size={16} strokeWidth={1.75} aria-hidden />}

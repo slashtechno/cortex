@@ -3,14 +3,68 @@ import type { Database } from "bun:sqlite";
 import type { ConnectionAuth, ConnectionStatus, RuleVerdict } from "@cortex/shared";
 import { newId } from "./db.ts";
 
-export type Connection = { id: string; name: string; url: string; allowHost: string | null; auth: ConnectionAuth; header: string | null; credentials: string | null; status: ConnectionStatus; error: string | null; listedAt: number | null; createdAt: number };
-export type ConnectionTool = { connectionId: string; name: string; description: string; schema: Record<string, unknown>; readOnly: boolean; destructive: boolean; openWorld: boolean; policy: RuleVerdict | null };
+export type Connection = {
+  id: string;
+  name: string;
+  url: string;
+  allowHost: string | null;
+  auth: ConnectionAuth;
+  header: string | null;
+  credentials: string | null;
+  status: ConnectionStatus;
+  error: string | null;
+  listedAt: number | null;
+  createdAt: number;
+};
+export type ConnectionTool = {
+  connectionId: string;
+  name: string;
+  description: string;
+  schema: Record<string, unknown>;
+  readOnly: boolean;
+  destructive: boolean;
+  openWorld: boolean;
+  policy: RuleVerdict | null;
+};
 export type ListedTool = Omit<ConnectionTool, "connectionId" | "policy">;
 
-type Row = { id: string; name: string; url: string; allow_host: string | null; auth: ConnectionAuth; header: string | null; credentials: string | null; status: ConnectionStatus; error: string | null; listed_at: number | null; created_at: number };
-const toConnection = (r: Row): Connection => ({ id: r.id, name: r.name, url: r.url, allowHost: r.allow_host, auth: r.auth, header: r.header, credentials: r.credentials, status: r.status, error: r.error, listedAt: r.listed_at, createdAt: r.created_at });
+type Row = {
+  id: string;
+  name: string;
+  url: string;
+  allow_host: string | null;
+  auth: ConnectionAuth;
+  header: string | null;
+  credentials: string | null;
+  status: ConnectionStatus;
+  error: string | null;
+  listed_at: number | null;
+  created_at: number;
+};
+const toConnection = (r: Row): Connection => ({
+  id: r.id,
+  name: r.name,
+  url: r.url,
+  allowHost: r.allow_host,
+  auth: r.auth,
+  header: r.header,
+  credentials: r.credentials,
+  status: r.status,
+  error: r.error,
+  listedAt: r.listed_at,
+  createdAt: r.created_at,
+});
 type ToolRow = { connection_id: string; name: string; description: string; schema: string; read_only: number; destructive: number; open_world: number; policy: RuleVerdict | null };
-const toTool = (r: ToolRow): ConnectionTool => ({ connectionId: r.connection_id, name: r.name, description: r.description, schema: JSON.parse(r.schema), readOnly: !!r.read_only, destructive: !!r.destructive, openWorld: !!r.open_world, policy: r.policy });
+const toTool = (r: ToolRow): ConnectionTool => ({
+  connectionId: r.connection_id,
+  name: r.name,
+  description: r.description,
+  schema: JSON.parse(r.schema),
+  readOnly: !!r.read_only,
+  destructive: !!r.destructive,
+  openWorld: !!r.open_world,
+  policy: r.policy,
+});
 
 export function createConnectionRows(db: Database, now: () => number, changed: (resource: "connection", id: string) => void) {
   const connection = (id: string): Connection | null => {
@@ -32,7 +86,13 @@ export function createConnectionRows(db: Database, now: () => number, changed: (
     createConnection(o: { name: string; url: string; auth: ConnectionAuth; header: string | null; credentials: string | null }): Connection {
       const id = newId("c");
       db.run("INSERT INTO connections (id, home_id, name, url, auth, header, credentials, created_at) VALUES (?, 'home', ?, ?, ?, ?, ?, ?)", [
-        id, o.name, o.url, o.auth, o.header, o.credentials, now(),
+        id,
+        o.name,
+        o.url,
+        o.auth,
+        o.header,
+        o.credentials,
+        now(),
       ]);
       db.run("INSERT INTO project_connections (project_id, connection_id) SELECT id, ? FROM projects", [id]);
       changed("connection", id);
@@ -54,19 +114,32 @@ export function createConnectionRows(db: Database, now: () => number, changed: (
     },
 
     connectionTools(connectionId?: string): ConnectionTool[] {
-      return (connectionId
-        ? db.query<ToolRow, [string]>("SELECT * FROM connection_tools WHERE connection_id = ? ORDER BY name").all(connectionId)
-        : db.query<ToolRow, []>("SELECT * FROM connection_tools ORDER BY connection_id, name").all()
+      return (
+        connectionId
+          ? db.query<ToolRow, [string]>("SELECT * FROM connection_tools WHERE connection_id = ? ORDER BY name").all(connectionId)
+          : db.query<ToolRow, []>("SELECT * FROM connection_tools ORDER BY connection_id, name").all()
       ).map(toTool);
     },
 
     /** Replaces the listing; policies of tools still offered are kept. */
     replaceConnectionTools(connectionId: string, tools: ListedTool[]) {
-      const keep = new Map(db.query<{ name: string; policy: RuleVerdict | null }, [string]>("SELECT name, policy FROM connection_tools WHERE connection_id = ?").all(connectionId).map((r) => [r.name, r.policy]));
+      const keep = new Map(
+        db
+          .query<{ name: string; policy: RuleVerdict | null }, [string]>("SELECT name, policy FROM connection_tools WHERE connection_id = ?")
+          .all(connectionId)
+          .map((r) => [r.name, r.policy]),
+      );
       db.run("DELETE FROM connection_tools WHERE connection_id = ?", [connectionId]);
       for (const t of tools)
         db.run("INSERT INTO connection_tools (connection_id, name, description, schema, read_only, destructive, open_world, policy) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", [
-          connectionId, t.name, t.description, JSON.stringify(t.schema), t.readOnly ? 1 : 0, t.destructive ? 1 : 0, t.openWorld ? 1 : 0, keep.get(t.name) ?? null,
+          connectionId,
+          t.name,
+          t.description,
+          JSON.stringify(t.schema),
+          t.readOnly ? 1 : 0,
+          t.destructive ? 1 : 0,
+          t.openWorld ? 1 : 0,
+          keep.get(t.name) ?? null,
         ]);
       db.run("UPDATE connections SET listed_at = ? WHERE id = ?", [now(), connectionId]);
       changed("connection", connectionId);
@@ -79,7 +152,10 @@ export function createConnectionRows(db: Database, now: () => number, changed: (
     },
 
     connectionProjects(connectionId: string): string[] {
-      return db.query<{ project_id: string }, [string]>("SELECT project_id FROM project_connections WHERE connection_id = ?").all(connectionId).map((r) => r.project_id);
+      return db
+        .query<{ project_id: string }, [string]>("SELECT project_id FROM project_connections WHERE connection_id = ?")
+        .all(connectionId)
+        .map((r) => r.project_id);
     },
 
     setConnectionProjects(connectionId: string, projectIds: string[]) {

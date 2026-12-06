@@ -26,7 +26,21 @@ function RowIcon({ row, open }: { row: Row; open: boolean }) {
 }
 
 /** Trash a file or a plain folder; project, task and shared folders go with their owner. */
-function TrashButton({ path, label, projects, tasks, onDone, compact = false }: { path: string; label: string; projects: ProjectSummary[]; tasks: TaskSummary[]; onDone?: () => void; compact?: boolean }) {
+function TrashButton({
+  path,
+  label,
+  projects,
+  tasks,
+  onDone,
+  compact = false,
+}: {
+  path: string;
+  label: string;
+  projects: ProjectSummary[];
+  tasks: TaskSummary[];
+  onDone?: () => void;
+  compact?: boolean;
+}) {
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
   return (
@@ -66,13 +80,20 @@ function TrashButton({ path, label, projects, tasks, onDone, compact = false }: 
 /** What a file shows: an image, rendered markdown, text, or a note when there is no preview. */
 export function PreviewBody({ name, src, data, error }: { name: string; src: string; data?: FilePreview; error?: Error | null }) {
   if (isImage(name)) return <img src={src} alt={name} className="max-w-full rounded-1 border border-rule" />;
-  if (error) return <p role="alert" className="text-2 text-fail">{error.message}</p>;
+  if (error)
+    return (
+      <p role="alert" className="text-2 text-fail">
+        {error.message}
+      </p>
+    );
   if (!data) return <p className="text-2 text-ink-3">Loading</p>;
   if (data.binary) return <Empty title="No preview for this file" detail="Download it to open it." />;
   return (
     <>
       {isMarkdown(name) ? (
-        <div className="max-w-[var(--measure)] text-3"><Markdown text={data.text} /></div>
+        <div className="max-w-[var(--measure)] text-3">
+          <Markdown text={data.text} />
+        </div>
       ) : (
         <pre className="font-mono text-1 leading-relaxed whitespace-pre-wrap break-words text-ink-2">{data.text}</pre>
       )}
@@ -92,7 +113,9 @@ function Preview({ path, projects, tasks, onClose }: { path: string; projects: P
         </button>
         <div className="min-w-0 flex-1 basis-48">
           <p className="truncate text-3 font-medium">{name}</p>
-          <p className="truncate font-mono text-1 text-ink-3" title={filePath(path, projects, tasks)}>{filePath(path, projects, tasks)}</p>
+          <p className="truncate font-mono text-1 text-ink-3" title={filePath(path, projects, tasks)}>
+            {filePath(path, projects, tasks)}
+          </p>
         </div>
         {preview.data && <span className="font-mono text-1 text-ink-3 tabular-nums">{bytes(preview.data.size)}</span>}
         <a href={api.rawUrl(path, true)} download className="press inline-flex h-8 items-center gap-1.5 rounded-1 px-2.5 text-2 text-ink-2">
@@ -108,7 +131,25 @@ function Preview({ path, projects, tasks, onClose }: { path: string; projects: P
 }
 
 /** One row of the tree, absolutely placed by the virtual list. */
-export function TreeRow({ row, open, selected, empty, style, onActivate, projects, tasks }: { row: Row; open: boolean; selected: boolean; empty: boolean; style: CSSProperties; onActivate: () => void; projects: ProjectSummary[]; tasks: TaskSummary[] }) {
+export function TreeRow({
+  row,
+  open,
+  selected,
+  empty,
+  style,
+  onActivate,
+  projects,
+  tasks,
+}: {
+  row: Row;
+  open: boolean;
+  selected: boolean;
+  empty: boolean;
+  style: CSSProperties;
+  onActivate: () => void;
+  projects: ProjectSummary[];
+  tasks: TaskSummary[];
+}) {
   return (
     <div
       role="treeitem"
@@ -119,12 +160,7 @@ export function TreeRow({ row, open, selected, empty, style, onActivate, project
       className={cn("group absolute inset-x-0 flex items-center gap-1 rounded-1 pr-1", selected && "bg-ink-wash")}
       style={style}
     >
-      <button
-        type="button"
-        onClick={onActivate}
-        className="press flex h-full min-w-0 flex-1 items-center gap-1.5 rounded-1 text-left text-3"
-        style={{ paddingLeft: 8 + row.depth * 16 }}
-      >
+      <button type="button" onClick={onActivate} className="press flex h-full min-w-0 flex-1 items-center gap-1.5 rounded-1 text-left text-3" style={{ paddingLeft: 8 + row.depth * 16 }}>
         {row.type === "dir" ? (
           <ChevronRight size={14} strokeWidth={1.75} aria-hidden className={cn("shrink-0 text-ink-3 transition-transform duration-[var(--dur-fast)] ease-[var(--ease-out)]", open && "rotate-90")} />
         ) : (
@@ -142,7 +178,9 @@ export function TreeRow({ row, open, selected, empty, style, onActivate, project
         </span>
       )}
       {row.kind === "task" && row.taskId && (
-        <Link to={`/t/${row.taskId}`} className="press shrink-0 rounded-1 px-2 py-1 font-mono text-1 text-ink-3">task</Link>
+        <Link to={`/t/${row.taskId}`} className="press shrink-0 rounded-1 px-2 py-1 font-mono text-1 text-ink-3">
+          task
+        </Link>
       )}
     </div>
   );
@@ -168,7 +206,11 @@ function Tree({ selected, onSelect, initial }: { selected: string | null; onSele
 
   return (
     <div ref={scroll} className="min-h-0 flex-1 overflow-y-auto px-2 py-2" role="tree" aria-label="Files">
-      {errors.map((e) => <p key={e} role="alert" className="px-3 py-1 text-2 text-fail">{e}</p>)}
+      {errors.map((e) => (
+        <p key={e} role="alert" className="px-3 py-1 text-2 text-fail">
+          {e}
+        </p>
+      ))}
       <div style={{ height: v.getTotalSize() }} className="relative">
         {v.getVirtualItems().map((vi) => {
           const row = rows[vi.index]!;
@@ -204,7 +246,14 @@ export function Files() {
   return (
     <div className="flex h-dvh flex-col max-md:h-[calc(100dvh-3.5rem-env(safe-area-inset-bottom))]">
       <PageHeader title="Files">
-        <Tabs value={view} onChange={(v) => setParams(v === "trash" ? { view: "trash" } : {})} options={[{ value: "files", label: "Files" }, { value: "trash", label: "Trash" }]} />
+        <Tabs
+          value={view}
+          onChange={(v) => setParams(v === "trash" ? { view: "trash" } : {})}
+          options={[
+            { value: "files", label: "Files" },
+            { value: "trash", label: "Trash" },
+          ]}
+        />
       </PageHeader>
       {view === "trash" ? (
         <Trash />

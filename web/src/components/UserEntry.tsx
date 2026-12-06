@@ -45,7 +45,15 @@ export function UserEntry({ text, onRetry }: { text: string; onRetry?: (text: st
             className="field-sizing-content block max-h-60 min-h-[var(--row)] w-full resize-none bg-transparent px-3 py-2.5 text-4 outline-none md:text-3"
           />
           <div className="flex flex-wrap items-center gap-2 px-2 pb-2">
-            <p className="min-w-0 flex-1 pl-1 text-2 text-ink-3">{error ? <span role="alert" className="text-fail">{error}</span> : "Replaces this message and everything after it."}</p>
+            <p className="min-w-0 flex-1 pl-1 text-2 text-ink-3">
+              {error ? (
+                <span role="alert" className="text-fail">
+                  {error}
+                </span>
+              ) : (
+                "Replaces this message and everything after it."
+              )}
+            </p>
             <button type="button" onClick={() => setEditing(false)} className="press h-8 rounded-1 px-2.5 text-2 text-ink-2">
               Cancel
             </button>

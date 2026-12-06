@@ -69,7 +69,14 @@ export function createWakes(o: {
     lastResult: w.lastResult,
   });
 
-  const refOf = (w: Wake, items?: SurfacedItem[]): WakeRef => ({ id: w.id, kind: kindOf(w), title: w.title, instruction: w.instruction, ...(w.filter ? { filter: w.filter } : {}), ...(items ? { items } : {}) });
+  const refOf = (w: Wake, items?: SurfacedItem[]): WakeRef => ({
+    id: w.id,
+    kind: kindOf(w),
+    title: w.title,
+    instruction: w.instruction,
+    ...(w.filter ? { filter: w.filter } : {}),
+    ...(items ? { items } : {}),
+  });
 
   function validate(i: WakeInput, projectId: string) {
     const title = i.title.replace(/\s+/g, " ").trim();
@@ -175,8 +182,17 @@ export function createWakes(o: {
       if (!store.project(projectId)) throw new Invalid("No such project.");
       const clean = validate(i, projectId);
       const w = store.createWake({
-        projectId, createdBy: by.createdBy, originTaskId: by.originTaskId ?? null, ...clean, schedule: i.schedule, nextAt: nextAt(i.schedule, now(), o.timeZone()),
-        source: i.source ?? null, target: i.target, targetTaskId: i.target === "task" ? (i.targetTaskId ?? null) : null, notify: i.notify ?? true, enabled: true,
+        projectId,
+        createdBy: by.createdBy,
+        originTaskId: by.originTaskId ?? null,
+        ...clean,
+        schedule: i.schedule,
+        nextAt: nextAt(i.schedule, now(), o.timeZone()),
+        source: i.source ?? null,
+        target: i.target,
+        targetTaskId: i.target === "task" ? (i.targetTaskId ?? null) : null,
+        notify: i.notify ?? true,
+        enabled: true,
       });
       return summary(w);
     },
@@ -184,11 +200,25 @@ export function createWakes(o: {
     update(id: string, i: Partial<WakeInput>): WakeSummary {
       const w = store.wake(id);
       if (!w) throw new Invalid("No such wake.");
-      const merged: WakeInput = { title: i.title ?? w.title, instruction: i.instruction ?? w.instruction, filter: i.filter ?? w.filter, schedule: i.schedule ?? w.schedule, source: i.source === undefined ? w.source : i.source, target: i.target ?? w.target, targetTaskId: i.targetTaskId === undefined ? w.targetTaskId : i.targetTaskId, notify: i.notify ?? w.notify };
+      const merged: WakeInput = {
+        title: i.title ?? w.title,
+        instruction: i.instruction ?? w.instruction,
+        filter: i.filter ?? w.filter,
+        schedule: i.schedule ?? w.schedule,
+        source: i.source === undefined ? w.source : i.source,
+        target: i.target ?? w.target,
+        targetTaskId: i.targetTaskId === undefined ? w.targetTaskId : i.targetTaskId,
+        notify: i.notify ?? w.notify,
+      };
       const clean = validate(merged, w.projectId);
       const scheduleChanged = JSON.stringify(merged.schedule) !== JSON.stringify(w.schedule);
       store.updateWake(id, {
-        ...clean, schedule: merged.schedule, source: merged.source ?? null, target: merged.target, targetTaskId: merged.target === "task" ? (merged.targetTaskId ?? null) : null, notify: merged.notify ?? true,
+        ...clean,
+        schedule: merged.schedule,
+        source: merged.source ?? null,
+        target: merged.target,
+        targetTaskId: merged.target === "task" ? (merged.targetTaskId ?? null) : null,
+        notify: merged.notify ?? true,
         ...(scheduleChanged ? { nextAt: nextAt(merged.schedule, now(), o.timeZone()), enabled: true } : {}),
       });
       return summary(store.wake(id)!);

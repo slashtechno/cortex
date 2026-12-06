@@ -27,7 +27,10 @@ const timers = new Map<string, ReturnType<typeof setTimeout>>();
 function invalidate(qc: QueryClient, resource: string) {
   for (const key of TOUCHES[resource] ?? [`${resource}s`]) {
     if (timers.has(key)) continue;
-    timers.set(key, setTimeout(() => (timers.delete(key), void qc.invalidateQueries({ queryKey: [key] })), 300));
+    timers.set(
+      key,
+      setTimeout(() => (timers.delete(key), void qc.invalidateQueries({ queryKey: [key] })), 300),
+    );
   }
 }
 
@@ -42,7 +45,11 @@ export function useLive(taskId: string | null): StreamState & { loadEarlier: () 
       taskId,
       onView: setState,
       onChanged: (resource) => invalidate(qc, resource),
-      onDrop: () => void api.auth().then((a) => !a.signedIn && qc.setQueryData(["auth"], a), () => {}),
+      onDrop: () =>
+        void api.auth().then(
+          (a) => !a.signedIn && qc.setQueryData(["auth"], a),
+          () => {},
+        ),
     });
     stream.current = s;
     return () => s.close();

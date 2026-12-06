@@ -44,20 +44,41 @@ export function About() {
     }
   }
 
-  if (about.error) return <p role="alert" className="text-2 text-fail">{about.error.message}</p>;
+  if (about.error)
+    return (
+      <p role="alert" className="text-2 text-fail">
+        {about.error.message}
+      </p>
+    );
   if (!a) return <p className="text-2 text-ink-3">Loading</p>;
   const u = a.updates;
   return (
     <>
-      <SectionTitle aside={<Button variant="outline" className="h-8 text-2" onClick={() => void copy()}><Copy size={14} strokeWidth={1.75} aria-hidden /> Copy diagnostics</Button>}>version</SectionTitle>
+      <SectionTitle
+        aside={
+          <Button variant="outline" className="h-8 text-2" onClick={() => void copy()}>
+            <Copy size={14} strokeWidth={1.75} aria-hidden /> Copy diagnostics
+          </Button>
+        }
+      >
+        version
+      </SectionTitle>
       <p className="font-mono text-4 text-ink">{a.version}</p>
-      {error && <p role="alert" className="mt-2 text-2 text-fail">{error}</p>}
+      {error && (
+        <p role="alert" className="mt-2 text-2 text-fail">
+          {error}
+        </p>
+      )}
 
       <SectionTitle>reachability</SectionTitle>
       <ul>
         {a.checks.map((c) => (
           <li key={c.name} className="flex flex-wrap items-center gap-x-3 gap-y-0.5 border-b border-rule py-2">
-            {c.ok ? <CircleCheck size={16} strokeWidth={1.75} aria-label="ok" className="shrink-0 text-ok" /> : <CircleX size={16} strokeWidth={1.75} aria-label="failing" className="shrink-0 text-fail" />}
+            {c.ok ? (
+              <CircleCheck size={16} strokeWidth={1.75} aria-label="ok" className="shrink-0 text-ok" />
+            ) : (
+              <CircleX size={16} strokeWidth={1.75} aria-label="failing" className="shrink-0 text-fail" />
+            )}
             <span className="w-32 shrink-0 truncate text-3 text-ink">{c.name}</span>
             <span className="min-w-0 flex-1 basis-48 text-2 break-words text-ink-3">{c.detail}</span>
           </li>
@@ -83,8 +104,7 @@ export function About() {
         <Row aside={<Switch label="Check for new releases daily" checked={u.enabled} onChange={(v) => void setCheck(v)} />}>
           <p className="text-3 text-ink">Check for new releases daily</p>
           <p className="text-2 text-ink-3">
-            Asks GitHub for the latest release of <span className="font-mono text-1">{u.repo}</span>.
-            {u.checkedAt ? ` Last checked ${ago(u.checkedAt)}.` : ""}
+            Asks GitHub for the latest release of <span className="font-mono text-1">{u.repo}</span>.{u.checkedAt ? ` Last checked ${ago(u.checkedAt)}.` : ""}
           </p>
           {u.latest && (
             <a href={u.latest.url} target="_blank" rel="noreferrer" className="mt-1 inline-flex items-center gap-1 text-2 text-ink-2 underline-offset-2 hover:underline">

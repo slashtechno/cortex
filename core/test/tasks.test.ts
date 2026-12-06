@@ -7,11 +7,30 @@ test("a message gets one reply, and a resent request id is ignored", async () =>
   r.tasks.submit(t.id, { text: "hi", requestId: "req-00001" });
   r.tasks.submit(t.id, { text: "hi", requestId: "req-00001" });
   const v = await settled(r.store, t.id);
-  expect(v.items).toMatchObject([{ kind: "user", text: "hi" }, { kind: "assistant", text: "hello there" }]);
+  expect(v.items).toMatchObject([
+    { kind: "user", text: "hi" },
+    { kind: "assistant", text: "hello there" },
+  ]);
   expect(r.model.requests[0]!.messages.map((m) => m.role)).toEqual(["system", "user"]);
   expect(r.model.requests[0]!.messages[1]).toMatchObject({ text: "hi" });
   expect(r.model.requests[0]!.messages[0]!.role === "system" && r.model.requests[0]!.messages[0]!.text).not.toMatch(/\byou are\b/i);
-  expect(r.model.requests[0]!.tools.map((t) => t.name).sort()).toEqual(["agent", "bash", "browser", "edit", "forget", "job", "memory_search", "read", "remember", "search_chats", "skill_write", "wake", "web_fetch", "web_search", "write"]);
+  expect(r.model.requests[0]!.tools.map((t) => t.name).sort()).toEqual([
+    "agent",
+    "bash",
+    "browser",
+    "edit",
+    "forget",
+    "job",
+    "memory_search",
+    "read",
+    "remember",
+    "search_chats",
+    "skill_write",
+    "wake",
+    "web_fetch",
+    "web_search",
+    "write",
+  ]);
   r.close();
 });
 
@@ -65,7 +84,10 @@ test("a run cut off by a crash is resumed by the next process and completes", as
   second.runner.resume();
   const v = await settled(second.store, t.id);
   expect(second.model.requests[0]!.messages.some((m) => m.role === "user" && m.text === "survive this")).toBe(true);
-  expect(v.items).toMatchObject([{ kind: "user", text: "survive this" }, { kind: "assistant", text: "answered after restart" }]);
+  expect(v.items).toMatchObject([
+    { kind: "user", text: "survive this" },
+    { kind: "assistant", text: "answered after restart" },
+  ]);
   expect(v.status).toBe("idle");
   second.close();
 });

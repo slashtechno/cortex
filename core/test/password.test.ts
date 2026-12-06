@@ -9,7 +9,8 @@ const H = { host: "localhost", "content-type": "application/json" };
 test("a change needs the current password, takes one character, and keeps only this device signed in", async () => {
   const r = rig([]);
   await ensurePassword(r.store, join(r.dir, "pw"), "old password");
-  const login = async () => (await r.api.request("http://localhost/api/auth/login", { method: "POST", headers: H, body: JSON.stringify({ password: "old password" }) })).headers.get("set-cookie")!.split(";")[0]!;
+  const login = async () =>
+    (await r.api.request("http://localhost/api/auth/login", { method: "POST", headers: H, body: JSON.stringify({ password: "old password" }) })).headers.get("set-cookie")!.split(";")[0]!;
   const mine = await login();
   const other = await login();
   const change = (body: object) => r.api.request("http://localhost/api/auth/password", { method: "POST", headers: { ...H, cookie: mine }, body: JSON.stringify(body) });

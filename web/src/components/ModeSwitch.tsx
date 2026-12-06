@@ -35,13 +35,20 @@ export function ModeSwitch({ value, onChange, label = "Approval mode", className
                 setPending(null);
               }
             }}
-            className={cn("h-6 rounded-[2px] px-2 transition-colors duration-[var(--dur-instant)]", shown === m.value ? "bg-raised text-ink shadow-[0_0_0_1px_var(--rule)]" : "text-ink-3 hover:text-ink-2")}
+            className={cn(
+              "h-6 rounded-[2px] px-2 transition-colors duration-[var(--dur-instant)]",
+              shown === m.value ? "bg-raised text-ink shadow-[0_0_0_1px_var(--rule)]" : "text-ink-3 hover:text-ink-2",
+            )}
           >
             {m.label}
           </button>
         ))}
       </div>
-      {error && <p role="alert" className="mt-1 text-1 text-fail">{error}</p>}
+      {error && (
+        <p role="alert" className="mt-1 text-1 text-fail">
+          {error}
+        </p>
+      )}
     </div>
   );
 }

@@ -4,7 +4,10 @@ import type { ModelChunk, ModelProvider, ObjectRequest, StreamRequest } from "..
 export type FakeReply = { text: string; thinking?: string; calls?: { tool: string; args: Record<string, unknown> }[]; gate?: Promise<void> };
 
 /** Replies in order, or chosen per request (for tasks that run side by side). `object` answers structured calls (the noticing pass). */
-export function fakeModel(replies: FakeReply[] | ((r: StreamRequest) => FakeReply), object: (r: ObjectRequest) => unknown = () => ({})): ModelProvider & { requests: StreamRequest[]; objects: ObjectRequest[] } {
+export function fakeModel(
+  replies: FakeReply[] | ((r: StreamRequest) => FakeReply),
+  object: (r: ObjectRequest) => unknown = () => ({}),
+): ModelProvider & { requests: StreamRequest[]; objects: ObjectRequest[] } {
   const requests: StreamRequest[] = [];
   const objects: ObjectRequest[] = [];
   return {

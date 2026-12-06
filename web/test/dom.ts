@@ -1,7 +1,21 @@
 // A happy-dom window installed as globals for one test file, and removed after, so other workspaces' tests see plain Bun.
 import { Window } from "happy-dom";
 
-const KEYS = ["window", "document", "navigator", "location", "HTMLElement", "Element", "Node", "Event", "CustomEvent", "MutationObserver", "getComputedStyle", "requestAnimationFrame", "cancelAnimationFrame"] as const;
+const KEYS = [
+  "window",
+  "document",
+  "navigator",
+  "location",
+  "HTMLElement",
+  "Element",
+  "Node",
+  "Event",
+  "CustomEvent",
+  "MutationObserver",
+  "getComputedStyle",
+  "requestAnimationFrame",
+  "cancelAnimationFrame",
+] as const;
 
 export function installDom(url = "http://localhost/") {
   const win = new Window({ url });

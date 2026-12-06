@@ -91,8 +91,14 @@ test("file operations refuse skills/, which only core writes", async () => {
 
 test("exec streams output, reports the exit code, tags the owner and hides the daemon's secrets", async () => {
   process.env.BOX_TOKEN = "must-not-leak";
-  // biome-ignore lint/suspicious/noTemplateCurlyInString: a shell expansion, run by the box
-  const r = await exec({ id: "x1", command: "echo out; echo err >&2; echo \"[$CORTEX_TASK_ID $CORTEX_PROJECT_ID $CORTEX_EXEC_ID ${BOX_TOKEN:-none} $FOO]\"; exit 3", cwd: "projects/home/t_2", owner, env: { FOO: "bar" } });
+  const r = await exec({
+    id: "x1",
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: a shell expansion, run by the box
+    command: 'echo out; echo err >&2; echo "[$CORTEX_TASK_ID $CORTEX_PROJECT_ID $CORTEX_EXEC_ID ${BOX_TOKEN:-none} $FOO]"; exit 3',
+    cwd: "projects/home/t_2",
+    owner,
+    env: { FOO: "bar" },
+  });
   delete process.env.BOX_TOKEN;
   expect(r.result).toMatchObject({ exitCode: 3, timedOut: false });
   expect(r.result!.output).toContain("err");

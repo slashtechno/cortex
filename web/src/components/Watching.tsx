@@ -37,7 +37,10 @@ function WakeRow({ w, onEdit }: { w: WakeSummary; onEdit: () => void }) {
     <li className="border-b border-rule py-3">
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
-          <p className="font-mono text-1 text-ink-3">{w.kind}{w.createdBy === "agent" && w.originTaskTitle ? ` · from ${w.originTaskTitle}` : ""}</p>
+          <p className="font-mono text-1 text-ink-3">
+            {w.kind}
+            {w.createdBy === "agent" && w.originTaskTitle ? ` · from ${w.originTaskTitle}` : ""}
+          </p>
           <p className="truncate text-3 font-medium text-ink">{w.title}</p>
         </div>
         <MenuButton label={`${w.title} menu`}>
@@ -73,7 +76,9 @@ function WakeRow({ w, onEdit }: { w: WakeSummary; onEdit: () => void }) {
         {src && (
           <>
             <dt className="text-ink-3">Source</dt>
-            <dd className="truncate font-mono text-1 leading-5 text-ink-2" title={src}>{src}</dd>
+            <dd className="truncate font-mono text-1 leading-5 text-ink-2" title={src}>
+              {src}
+            </dd>
           </>
         )}
         <dt className="text-ink-3">To</dt>
@@ -127,18 +132,26 @@ export function Watching({ className }: { className?: string }) {
           </Button>
         ))}
       </div>
-      {wakes.error && <p role="alert" className="mt-3 text-2 text-fail">{wakes.error.message}</p>}
+      {wakes.error && (
+        <p role="alert" className="mt-3 text-2 text-fail">
+          {wakes.error.message}
+        </p>
+      )}
       {wakes.data && !list.length && <Empty title="Nothing watched yet" detail="A watch checks a page or a connection and posts what matches. A routine runs on a schedule." />}
       {!!on.length && (
         <ul aria-label="Active" className="mt-3">
-          {on.map((w) => <WakeRow key={w.id} w={w} onEdit={() => setForm({ kind: w.kind, wake: w })} />)}
+          {on.map((w) => (
+            <WakeRow key={w.id} w={w} onEdit={() => setForm({ kind: w.kind, wake: w })} />
+          ))}
         </ul>
       )}
       {!!off.length && (
         <>
           <h3 className="mt-5 font-mono text-1 text-ink-3">paused</h3>
           <ul aria-label="Paused">
-            {off.map((w) => <WakeRow key={w.id} w={w} onEdit={() => setForm({ kind: w.kind, wake: w })} />)}
+            {off.map((w) => (
+              <WakeRow key={w.id} w={w} onEdit={() => setForm({ kind: w.kind, wake: w })} />
+            ))}
           </ul>
         </>
       )}

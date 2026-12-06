@@ -43,7 +43,8 @@ async function decide(input: GateInput, ctx: GateContext): Promise<GateVerdict> 
 
   if (ctx.mode === "strict") {
     if (input.kind === "connection" && input.readOnly) return v("run", "mode", "Reads through a connection run without asking.");
-    const what = input.kind === "shell" ? "command" : input.kind === "write" ? "file change" : input.kind === "browser" ? "click, key press or typed text in the browser" : "change through a connection";
+    const what =
+      input.kind === "shell" ? "command" : input.kind === "write" ? "file change" : input.kind === "browser" ? "click, key press or typed text in the browser" : "change through a connection";
     return v("ask", "mode", `Strict asks before every ${what}.`);
   }
 
@@ -75,6 +76,10 @@ async function decide(input: GateInput, ctx: GateContext): Promise<GateVerdict> 
   } catch (e) {
     if (ctx.signal.aborted) throw e;
     const timedOut = e instanceof Error && e.name === "TimeoutError";
-    return v("ask", "reviewer", timedOut ? "Sent for review. The reviewer did not answer in time, so Auto asks." : `Sent for review. The reviewer failed (${e instanceof Error ? e.message : e}), so Auto asks.`);
+    return v(
+      "ask",
+      "reviewer",
+      timedOut ? "Sent for review. The reviewer did not answer in time, so Auto asks." : `Sent for review. The reviewer failed (${e instanceof Error ? e.message : e}), so Auto asks.`,
+    );
   }
 }

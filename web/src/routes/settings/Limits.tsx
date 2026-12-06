@@ -16,7 +16,9 @@ const LIMITS: Field[] = [
   { key: "jobRunsInARow", label: "Runs started by jobs in a row", unit: "runs", detail: "After this many, a finished job or child task waits for your reply before the task runs again." },
 ];
 const TRASH: Field[] = [{ key: "trashDays", label: "Keep Trash for", unit: "days", detail: "Older items are removed for good." }];
-const APPS: Field[] = [{ key: "appDays", label: "Keep apps running for", unit: "days", detail: "An app stops this long after it starts or is extended. Start or Extend in Activity gives it this long again." }];
+const APPS: Field[] = [
+  { key: "appDays", label: "Keep apps running for", unit: "days", detail: "An app stops this long after it starts or is extended. Start or Extend in Activity gives it this long again." },
+];
 
 export function NumberField({ f, value, recommended, onChange }: { f: Field; value: string; recommended: number; onChange: (v: string) => void }) {
   const n = Number(value);
@@ -25,7 +27,9 @@ export function NumberField({ f, value, recommended, onChange }: { f: Field; val
   return (
     <div className="grid gap-x-6 gap-y-1 border-b border-rule py-3 sm:grid-cols-[minmax(0,1fr)_auto]">
       <div className="min-w-0">
-        <label htmlFor={id} className="text-3 text-ink">{f.label}</label>
+        <label htmlFor={id} className="text-3 text-ink">
+          {f.label}
+        </label>
         <p className="text-2 text-ink-3">{f.detail}</p>
       </div>
       <div className="flex items-center gap-2 sm:justify-end">
@@ -72,7 +76,8 @@ export function Limits() {
     setError(null);
     try {
       const patch = Object.fromEntries(Object.entries(draft).map(([k, v]) => [k, Number(v)]));
-      for (const [k, v] of Object.entries(patch)) if (!Number.isInteger(v) || v < 1) throw new Error(`${[...LIMITS, ...APPS, ...TRASH].find((f) => f.key === k)?.label ?? k} must be a whole number of at least 1.`);
+      for (const [k, v] of Object.entries(patch))
+        if (!Number.isInteger(v) || v < 1) throw new Error(`${[...LIMITS, ...APPS, ...TRASH].find((f) => f.key === k)?.label ?? k} must be a whole number of at least 1.`);
       qc.setQueryData(["settings"], await api.saveSettings(patch));
       toast.add({ title: "Settings saved" });
     } catch (e) {
@@ -85,7 +90,11 @@ export function Limits() {
   const field = (f: Field) => s && <NumberField key={f.key} f={f} value={draft[f.key] ?? ""} recommended={s.recommended[f.key]} onChange={(v) => setDraft({ ...draft, [f.key]: v })} />;
   return (
     <>
-      {settings.error && <p role="alert" className="text-2 text-fail">{settings.error.message}</p>}
+      {settings.error && (
+        <p role="alert" className="text-2 text-fail">
+          {settings.error.message}
+        </p>
+      )}
       {!s && !settings.error && <p className="text-2 text-ink-3">Loading</p>}
       {s && (
         <form
@@ -109,7 +118,11 @@ export function Limits() {
                 Discard changes
               </button>
             )}
-            {error && <p role="alert" className="text-2 text-fail">{error}</p>}
+            {error && (
+              <p role="alert" className="text-2 text-fail">
+                {error}
+              </p>
+            )}
           </div>
         </form>
       )}

@@ -22,8 +22,20 @@ export function Providers() {
 
   return (
     <>
-      <SectionTitle aside={<Button onClick={() => setEditing("new")}><Plus size={14} strokeWidth={1.75} aria-hidden /> Add provider</Button>}>providers</SectionTitle>
-      {providers.error && <p role="alert" className="text-2 text-fail">{providers.error.message}</p>}
+      <SectionTitle
+        aside={
+          <Button onClick={() => setEditing("new")}>
+            <Plus size={14} strokeWidth={1.75} aria-hidden /> Add provider
+          </Button>
+        }
+      >
+        providers
+      </SectionTitle>
+      {providers.error && (
+        <p role="alert" className="text-2 text-fail">
+          {providers.error.message}
+        </p>
+      )}
       {providers.data?.length === 0 && <Empty title="No providers" detail="Add Ollama, Ollama Cloud or another server to run tasks." />}
       {providers.data?.map((p) => {
         const list = lists.data?.find((l) => l.providerId === p.id);
@@ -32,8 +44,12 @@ export function Providers() {
             key={p.id}
             aside={
               <>
-                <Button variant="quiet" aria-label={`Edit ${p.name}`} onClick={() => setEditing(p)}><Pencil size={14} strokeWidth={1.75} aria-hidden /> Edit</Button>
-                <Button variant="danger" aria-label={`Remove ${p.name}`} onClick={() => setRemoving(p)}><Trash2 size={14} strokeWidth={1.75} aria-hidden /> Remove</Button>
+                <Button variant="quiet" aria-label={`Edit ${p.name}`} onClick={() => setEditing(p)}>
+                  <Pencil size={14} strokeWidth={1.75} aria-hidden /> Edit
+                </Button>
+                <Button variant="danger" aria-label={`Remove ${p.name}`} onClick={() => setRemoving(p)}>
+                  <Trash2 size={14} strokeWidth={1.75} aria-hidden /> Remove
+                </Button>
               </>
             }
           >
@@ -42,8 +58,18 @@ export function Providers() {
             </p>
             <p className="truncate font-mono text-1 text-ink-3">{p.url}</p>
             <p className="mt-0.5 text-2">
-              {!list ? <span className="text-ink-3">Checking</span> : list.error ? <span className="text-fail">{list.error}</span> : <span className="text-ink-2">{list.models.length === 1 ? "1 model" : `${list.models.length} models`}</span>}
-              {p.kind === "ollama" && <span className="ml-2 font-mono text-1 text-ink-3">ctx {p.options.numCtx} · keep {p.options.keepAlive}</span>}
+              {!list ? (
+                <span className="text-ink-3">Checking</span>
+              ) : list.error ? (
+                <span className="text-fail">{list.error}</span>
+              ) : (
+                <span className="text-ink-2">{list.models.length === 1 ? "1 model" : `${list.models.length} models`}</span>
+              )}
+              {p.kind === "ollama" && (
+                <span className="ml-2 font-mono text-1 text-ink-3">
+                  ctx {p.options.numCtx} · keep {p.options.keepAlive}
+                </span>
+              )}
             </p>
           </Row>
         );
@@ -56,7 +82,10 @@ export function Providers() {
             onSaved={async (r) => {
               setEditing(null);
               await refresh();
-              toast.add({ title: r.models.error ? `${r.provider.name} saved, but it did not answer` : `${r.provider.name} saved`, ...(r.models.error ? { description: r.models.error, type: "error" } : {}) });
+              toast.add({
+                title: r.models.error ? `${r.provider.name} saved, but it did not answer` : `${r.provider.name} saved`,
+                ...(r.models.error ? { description: r.models.error, type: "error" } : {}),
+              });
             }}
           />
         )}

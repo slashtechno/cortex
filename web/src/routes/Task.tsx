@@ -24,7 +24,6 @@ import { PostEntry } from "../components/Post.tsx";
 import { TaskModel } from "../components/TaskModel.tsx";
 import { Inspector } from "../components/Inspector.tsx";
 
-
 function CompactEntry({ summary }: { summary: string }) {
   const [open, setOpen] = useState(false);
   return (
@@ -68,7 +67,11 @@ function NoReply({ onRetry }: { onRetry?: () => Promise<void> }) {
           <RotateCcw size={12} strokeWidth={1.75} aria-hidden /> Retry
         </button>
       )}
-      {error && <p role="alert" className="text-2 text-fail">{error}</p>}
+      {error && (
+        <p role="alert" className="text-2 text-fail">
+          {error}
+        </p>
+      )}
     </div>
   );
 }
@@ -76,7 +79,12 @@ function NoReply({ onRetry }: { onRetry?: () => Promise<void> }) {
 /** A notice's first line; a job's output or a child's reply opens below it. */
 function NoticeEntry({ item }: { item: Extract<TaskItem, { kind: "notice" }> }) {
   const [open, setOpen] = useState(false);
-  if (item.nudge) return <Entry label="system"><p className="text-2 text-ink-3">Asked for a reply after a step with only reasoning.</p></Entry>;
+  if (item.nudge)
+    return (
+      <Entry label="system">
+        <p className="text-2 text-ink-3">Asked for a reply after a step with only reasoning.</p>
+      </Entry>
+    );
   const [first, ...rest] = item.text.split("\n");
   const more = rest.join("\n").trim();
   return (
@@ -100,7 +108,13 @@ function NoticeEntry({ item }: { item: Extract<TaskItem, { kind: "notice" }> }) 
             {open ? "Hide" : "Show"} {item.source === "child" ? "reply" : item.source === "wake" ? "post" : "output"}
           </button>
           <Disclosure open={open} id={`notice-${item.seq}`}>
-            {item.source === "child" || item.source === "wake" ? <div className="pt-2 text-3 text-ink-2"><Markdown text={more} /></div> : <Block label="output">{more}</Block>}
+            {item.source === "child" || item.source === "wake" ? (
+              <div className="pt-2 text-3 text-ink-2">
+                <Markdown text={more} />
+              </div>
+            ) : (
+              <Block label="output">{more}</Block>
+            )}
           </Disclosure>
         </>
       )}
@@ -206,7 +220,9 @@ export function TaskGone() {
   return (
     <div className="flex h-dvh flex-col items-center justify-center px-6 text-center">
       <p className="text-3 text-ink-2">This task no longer exists.</p>
-      <Link to="/" className="press mt-3 rounded-1 px-3 py-1.5 text-3 text-ink">New task</Link>
+      <Link to="/" className="press mt-3 rounded-1 px-3 py-1.5 text-3 text-ink">
+        New task
+      </Link>
     </div>
   );
 }
@@ -286,7 +302,11 @@ export function Task() {
         </div>
       </div>
       {!isAtBottom && (
-        <button type="button" onClick={() => scrollToBottom({ animation: "smooth" })} className="press absolute bottom-28 left-1/2 inline-flex -translate-x-1/2 items-center gap-1 rounded-2 border border-rule-strong bg-raised px-3 py-1.5 text-2 shadow-float">
+        <button
+          type="button"
+          onClick={() => scrollToBottom({ animation: "smooth" })}
+          className="press absolute bottom-28 left-1/2 inline-flex -translate-x-1/2 items-center gap-1 rounded-2 border border-rule-strong bg-raised px-3 py-1.5 text-2 shadow-float"
+        >
           <ArrowDown size={14} strokeWidth={1.75} aria-hidden /> Jump to latest
         </button>
       )}

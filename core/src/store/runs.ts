@@ -9,7 +9,18 @@ export type Run = { id: string; taskId: string; trigger: RunTrigger; attended: b
 type RunRow = { id: string; task_id: string; trigger: RunTrigger; attended: number; status: RunStatus; owner: string | null };
 const toRun = (r: RunRow): Run => ({ id: r.id, taskId: r.task_id, trigger: r.trigger, attended: !!r.attended, status: r.status, owner: r.owner });
 
-type SummaryRow = { id: string; task_id: string; title: string; project_id: string; trigger: RunTrigger; status: string; created_at: number; finished_at: number | null; tokens_in: number; tokens_out: number };
+type SummaryRow = {
+  id: string;
+  task_id: string;
+  title: string;
+  project_id: string;
+  trigger: RunTrigger;
+  status: string;
+  created_at: number;
+  finished_at: number | null;
+  tokens_in: number;
+  tokens_out: number;
+};
 const SUMMARY = "SELECT r.id, r.task_id, t.title, t.project_id, r.trigger, r.status, r.created_at, r.finished_at, r.tokens_in, r.tokens_out FROM runs r JOIN tasks t ON t.id = r.task_id";
 const toSummary = (r: SummaryRow): RunSummary => ({
   id: r.id,

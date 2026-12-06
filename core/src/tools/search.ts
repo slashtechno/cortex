@@ -11,6 +11,9 @@ export const searchChats = defineTool({
   async run(a, ctx) {
     const hits = ctx.services.store.searchChats(a.query, a.limit ?? 8).filter((h) => h.taskId !== ctx.task.id);
     if (!hits.length) return { ok: true, output: "No earlier task matches." };
-    return { ok: true, output: hits.map((h) => `- "${h.taskTitle || "Untitled"}" (/t/${h.taskId}#${h.seq}, ${h.role === "user" ? "the user wrote" : "reply"}): ${h.snippet.replace(/\s+/g, " ")}`).join("\n") };
+    return {
+      ok: true,
+      output: hits.map((h) => `- "${h.taskTitle || "Untitled"}" (/t/${h.taskId}#${h.seq}, ${h.role === "user" ? "the user wrote" : "reply"}): ${h.snippet.replace(/\s+/g, " ")}`).join("\n"),
+    };
   },
 });

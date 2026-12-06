@@ -36,7 +36,18 @@ class FakeEventSource {
   }
 }
 
-const VIEW: TaskView = { seq: 1, epoch: 0, status: "running", run: { id: "r", trigger: "message", model: "m" }, usage: { input: 0, cached: 0, output: 0 }, asks: [], context: null, earlier: 0, live: null, items: [{ kind: "user", seq: 1, text: "hi" }] };
+const VIEW: TaskView = {
+  seq: 1,
+  epoch: 0,
+  status: "running",
+  run: { id: "r", trigger: "message", model: "m" },
+  usage: { input: 0, cached: 0, output: 0 },
+  asks: [],
+  context: null,
+  earlier: 0,
+  live: null,
+  items: [{ kind: "user", seq: 1, text: "hi" }],
+};
 
 let dom: ReturnType<typeof installDom>;
 let openStream: typeof import("../src/lib/stream.ts").openStream;

@@ -42,7 +42,9 @@ export function Account() {
         }}
       >
         <Field label="Current password" error={errors.current}>
-          {(id, d) => <TextInput id={id} aria-describedby={d} invalid={!!errors.current} type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} />}
+          {(id, d) => (
+            <TextInput id={id} aria-describedby={d} invalid={!!errors.current} type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} />
+          )}
         </Field>
         <Field label="New password" hint={next && next.length < 12 ? "Short passwords are easier to guess." : undefined}>
           {(id, d) => <TextInput id={id} aria-describedby={d} type="password" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} />}
@@ -50,11 +52,19 @@ export function Account() {
         <Field label="Confirm new password" error={errors.confirm}>
           {(id, d) => <TextInput id={id} aria-describedby={d} invalid={!!errors.confirm} type="password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} />}
         </Field>
-        {errors.form && <p role="alert" className="text-2 text-fail">{errors.form}</p>}
+        {errors.form && (
+          <p role="alert" className="text-2 text-fail">
+            {errors.form}
+          </p>
+        )}
         <div>
-          <Button variant="primary" type="submit" disabled={busy || !current || !next || !confirm}>{busy ? "Changing" : "Change password"}</Button>
+          <Button variant="primary" type="submit" disabled={busy || !current || !next || !confirm}>
+            {busy ? "Changing" : "Change password"}
+          </Button>
         </div>
-        <p className="text-2 text-ink-3">Every other signed-in device is signed out. On the server, <code className="font-mono">cortex password set</code> sets one too.</p>
+        <p className="text-2 text-ink-3">
+          Every other signed-in device is signed out. On the server, <code className="font-mono">cortex password set</code> sets one too.
+        </p>
       </form>
       <SectionTitle>two-factor sign-in</SectionTitle>
       <TwoFactor />

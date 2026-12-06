@@ -21,7 +21,10 @@ export function Tabs<T extends string>({ value, onChange, options }: { value: T;
           role="tab"
           aria-selected={value === o.value}
           onClick={() => onChange(o.value)}
-          className={cn("h-7 rounded-1 px-3 text-2 transition-colors duration-[var(--dur-instant)]", value === o.value ? "bg-raised text-ink shadow-[0_0_0_1px_var(--rule)]" : "text-ink-2 hover:text-ink")}
+          className={cn(
+            "h-7 rounded-1 px-3 text-2 transition-colors duration-[var(--dur-instant)]",
+            value === o.value ? "bg-raised text-ink shadow-[0_0_0_1px_var(--rule)]" : "text-ink-2 hover:text-ink",
+          )}
         >
           {o.label}
         </button>

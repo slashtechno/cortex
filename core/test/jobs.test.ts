@@ -108,11 +108,7 @@ test("job read continues from the model's cursor; from re-reads; the UI cursor i
 });
 
 test("wait returns when the job ends, and stop ends it; neither leaves a notice behind", async () => {
-  const r = rig([
-    { text: "", calls: [jobTool({ action: "wait", id: "j_wait0001", timeout: 5 })] },
-    { text: "", calls: [jobTool({ action: "stop", id: "j_stop0001" })] },
-    { text: "done" },
-  ]);
+  const r = rig([{ text: "", calls: [jobTool({ action: "wait", id: "j_wait0001", timeout: 5 })] }, { text: "", calls: [jobTool({ action: "stop", id: "j_stop0001" })] }, { text: "done" }]);
   const t = r.store.createTask({ model: "fake" });
   await r.jobs.start(t, { id: "j_wait0001", command: "build", cwd: "x" });
   await r.jobs.start(t, { id: "j_stop0001", command: "serve", cwd: "x" });

@@ -2,8 +2,7 @@
 import type { Rule } from "@cortex/shared";
 import { parseCommand, readsOnly } from "./parse.ts";
 
-const glob = (pattern: string, anchored: boolean) =>
-  new RegExp(`${anchored ? "^" : "(?:^|[\\s;&|(])"}${pattern.trim().split("*").map(RegExp.escape).join(".*")}${anchored ? "$" : ""}`, "s");
+const glob = (pattern: string, anchored: boolean) => new RegExp(`${anchored ? "^" : "(?:^|[\\s;&|(])"}${pattern.trim().split("*").map(RegExp.escape).join(".*")}${anchored ? "$" : ""}`, "s");
 
 const forTool = (rules: Rule[], tool: string) => rules.filter((r) => glob(r.tool, true).test(tool));
 

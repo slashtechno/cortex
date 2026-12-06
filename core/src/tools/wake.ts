@@ -10,7 +10,10 @@ const Schema = z.object({
   at: z.string().optional().describe("Run once at this ISO 8601 time"),
   every_minutes: z.number().int().min(5).max(525_600).optional().describe("Repeat this often"),
   cron: z.string().max(100).optional().describe("Repeat on this cron schedule, in the user's time zone"),
-  source: z.object({ tool: z.string().min(1), args: z.record(z.string(), z.unknown()) }).optional().describe("For a watch: a read call to repeat, such as web_fetch with a url"),
+  source: z
+    .object({ tool: z.string().min(1), args: z.record(z.string(), z.unknown()) })
+    .optional()
+    .describe("For a watch: a read call to repeat, such as web_fetch with a url"),
   filter: z.string().max(1000).optional().describe("For a watch: which new items to report, in plain words"),
   report_to: z.enum(["this_task", "updates", "new_task"]).optional().describe("Where it runs: this task (default for a one-off), the Updates thread (default otherwise), or a new task each time"),
 });
@@ -27,7 +30,7 @@ function scheduleOf(a: z.infer<typeof Schema>, now: number): WakeSchedule | stri
   return { kind: "cron", expr: a.cron! };
 }
 
-const when = (a: z.infer<typeof Schema>) => (a.in_minutes !== undefined ? `in ${a.in_minutes} min` : a.at ?? (a.every_minutes !== undefined ? `every ${a.every_minutes} min` : `cron ${a.cron}`));
+const when = (a: z.infer<typeof Schema>) => (a.in_minutes !== undefined ? `in ${a.in_minutes} min` : (a.at ?? (a.every_minutes !== undefined ? `every ${a.every_minutes} min` : `cron ${a.cron}`)));
 
 export const wake = defineTool({
   name: "wake",
@@ -38,12 +41,22 @@ export const wake = defineTool({
   async run(a, ctx) {
     const schedule = scheduleOf(a, Date.now());
     if (typeof schedule === "string") return { ok: false, output: schedule };
-    const target: WakeTarget = a.report_to === "this_task" ? "task" : a.report_to === "new_task" ? "new_task" : a.report_to === "updates" ? "updates" : schedule.kind === "once" && !a.source ? "task" : "updates";
+    const target: WakeTarget =
+      a.report_to === "this_task" ? "task" : a.report_to === "new_task" ? "new_task" : a.report_to === "updates" ? "updates" : schedule.kind === "once" && !a.source ? "task" : "updates";
     // Children report through their parent.
     const taskId = ctx.task.parentId ?? ctx.task.id;
     try {
       const w = ctx.services.wakes.create(
-        { title: a.title, instruction: a.instruction, filter: a.filter ?? "", schedule, source: a.source ?? null, target, ...(target === "task" ? { targetTaskId: taskId } : {}), projectId: ctx.task.projectId },
+        {
+          title: a.title,
+          instruction: a.instruction,
+          filter: a.filter ?? "",
+          schedule,
+          source: a.source ?? null,
+          target,
+          ...(target === "task" ? { targetTaskId: taskId } : {}),
+          projectId: ctx.task.projectId,
+        },
         { createdBy: "agent", originTaskId: ctx.task.id },
       );
       return { ok: true, output: `Set ${w.kind} ${w.id} "${w.title}": ${w.scheduleText}${w.nextAt ? `, next at ${new Date(w.nextAt).toISOString()}` : ""}.` };

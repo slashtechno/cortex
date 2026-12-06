@@ -25,7 +25,10 @@ test("Apply runs the staged call once, with no model turn, and the next turn rea
   const [a, b] = r.store.stagedActions(t.id);
 
   const list = await (await call("GET", "/staged")).json();
-  expect(list.map((s: { tool: string; taskId: string }) => [s.tool, s.taskId])).toEqual([["bash", t.id], ["bash", t.id]]);
+  expect(list.map((s: { tool: string; taskId: string }) => [s.tool, s.taskId])).toEqual([
+    ["bash", t.id],
+    ["bash", t.id],
+  ]);
   // Approve does not settle a staged call.
   expect((await call("POST", `/actions/${a!.id}`, { decision: "approve" })).status).toBe(409);
 

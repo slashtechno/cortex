@@ -53,7 +53,13 @@ function commandLines(): (pid: number) => string {
       }
     };
   const out = Bun.spawnSync(["ps", "-axo", "pid=,command="]).stdout.toString();
-  const map = new Map(out.split("\n").map((l) => l.trim().match(/^(\d+)\s+(.*)$/)).filter((m) => !!m).map((m) => [Number(m![1]), m![2]!] as const));
+  const map = new Map(
+    out
+      .split("\n")
+      .map((l) => l.trim().match(/^(\d+)\s+(.*)$/))
+      .filter((m) => !!m)
+      .map((m) => [Number(m![1]), m![2]!] as const),
+  );
   return (pid) => map.get(pid) ?? "";
 }
 
@@ -139,7 +145,10 @@ export async function listJobs(root: string): Promise<BoxJob[]> {
     if (!m) continue;
     const p = jobPaths(root, m.id);
     const code = await exitCode(p);
-    const size = await stat(p.log).then((s) => s.size, () => 0);
+    const size = await stat(p.log).then(
+      (s) => s.size,
+      () => 0,
+    );
     out.push({ id: m.id, owner: m.owner, command: m.command, pid: m.pid, startedAt: m.startedAt, running: code === null && alive(lines, m), exitCode: code, logBytes: size });
   }
   return out.sort((a, b) => a.startedAt - b.startedAt);
@@ -147,10 +156,11 @@ export async function listJobs(root: string): Promise<BoxJob[]> {
 
 /** Re-arms timeouts for jobs a previous daemon started. */
 export async function adoptJobs(root: string) {
-  for (const j of await listJobs(root)) if (j.running) {
-    const m = readMeta(root, j.id);
-    if (m) armTimeout(root, m);
-  }
+  for (const j of await listJobs(root))
+    if (j.running) {
+      const m = readMeta(root, j.id);
+      if (m) armTimeout(root, m);
+    }
 }
 
 // Backs off over UTF-8 continuation bytes so a read never ends inside a character.
@@ -204,7 +214,11 @@ function taggedProcs(): Proc[] {
   const out: Proc[] = [];
   for (const d of readdirSync("/proc").filter((d) => /^\d+$/.test(d))) {
     try {
-      const env = new Map(readFileSync(`/proc/${d}/environ`, "utf8").split("\0").map((kv) => [kv.slice(0, kv.indexOf("=")), kv.slice(kv.indexOf("=") + 1)] as const));
+      const env = new Map(
+        readFileSync(`/proc/${d}/environ`, "utf8")
+          .split("\0")
+          .map((kv) => [kv.slice(0, kv.indexOf("=")), kv.slice(kv.indexOf("=") + 1)] as const),
+      );
       const taskId = env.get("CORTEX_TASK_ID");
       const projectId = env.get("CORTEX_PROJECT_ID");
       if (!taskId || !projectId || Number(d) === process.pid) continue;

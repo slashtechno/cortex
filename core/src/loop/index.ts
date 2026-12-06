@@ -1,6 +1,6 @@
 // Runs one claimed run until it ends or parks, appending every step to the task log. Holds nothing durable in memory.
 import type { Delta, EventData, SkillInfo, TaskEvent, Usage } from "@cortex/shared";
-import type { Run, } from "../store/index.ts";
+import type { Run } from "../store/index.ts";
 import type { ModelChunk, ModelProvider } from "../ports/model.ts";
 import type { Task } from "../store/index.ts";
 import { toToolDef } from "../tools/index.ts";
@@ -78,7 +78,12 @@ function postFallback(deps: LoopDeps, task: Task, run: Run) {
   if (last?.type !== "message.assistant") return;
   const wake = events.slice(0, start).findLast((e) => e.type === "notice" && !!e.data.wake);
   const ref = wake?.type === "notice" ? wake.data.wake : undefined;
-  deps.store.append(task.id, "post", { text: last.data.text.trim(), label: ref?.kind ?? "note", title: ref?.title ?? "Updates", ...(ref ? { wakeId: ref.id } : {}), notify: (ref && deps.store.wake(ref.id)?.notify) ?? true }, run.id);
+  deps.store.append(
+    task.id,
+    "post",
+    { text: last.data.text.trim(), label: ref?.kind ?? "note", title: ref?.title ?? "Updates", ...(ref ? { wakeId: ref.id } : {}), notify: (ref && deps.store.wake(ref.id)?.notify) ?? true },
+    run.id,
+  );
 }
 
 export async function runLoop(deps: LoopDeps, run: Run, signal: AbortSignal): Promise<void> {
@@ -148,8 +153,7 @@ export async function runLoop(deps: LoopDeps, run: Run, signal: AbortSignal): Pr
         { runId: run.id, text: live.text, ...(live.thinking ? { thinking: live.thinking } : {}), toolCalls: done.toolCalls, usage: done.usage, readSeq: events.at(-1)?.seq ?? 0 },
         run.id,
       );
-      if (!live.text.trim() && live.thinking.trim() && !done.toolCalls.length && !nudged(events, run.id))
-        store.append(task.id, "notice", { source: "system", text: NUDGE, nudge: true }, run.id);
+      if (!live.text.trim() && live.thinking.trim() && !done.toolCalls.length && !nudged(events, run.id)) store.append(task.id, "notice", { source: "system", text: NUDGE, nudge: true }, run.id);
     }
   } catch (e) {
     if (signal.aborted || e instanceof Stopped) return void finish("aborted");

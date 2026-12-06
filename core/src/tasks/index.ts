@@ -79,7 +79,15 @@ export function createTasks(o: { store: Store; onQueued: (run: Run) => void; not
     /** Creates a child task in the parent's project and sends it its instructions. */
     spawnChild(parent: Task, o2: { title: string; prompt: string }): Task {
       const child = store.tx(() => {
-        const t = store.createTask({ projectId: parent.projectId, providerId: parent.providerId, model: parent.model, mode: store.task(parent.id)?.mode ?? parent.mode, kind: "child", parentId: parent.id, title: title(o2.title) || title(o2.prompt) });
+        const t = store.createTask({
+          projectId: parent.projectId,
+          providerId: parent.providerId,
+          model: parent.model,
+          mode: store.task(parent.id)?.mode ?? parent.mode,
+          kind: "child",
+          parentId: parent.id,
+          title: title(o2.title) || title(o2.prompt),
+        });
         return t;
       });
       tasks.submit(child.id, { text: o2.prompt, requestId: `child-start:${child.id}` });
@@ -95,7 +103,13 @@ export function createTasks(o: { store: Store; onQueued: (run: Run) => void; not
         const state: ChildStatus["state"] = c.status === "done" ? "done" : c.status === "error" ? "failed" : "stopped";
         tasks.notify(
           c.parentId,
-          { source: "child", ref: c.taskId, requestId: `child:${c.runId}`, child: { id: c.taskId, state }, text: `Child task "${child.title}" ${state === "done" ? "finished" : state}:\n${childResult(store.events(c.taskId), c.status)}` },
+          {
+            source: "child",
+            ref: c.taskId,
+            requestId: `child:${c.runId}`,
+            child: { id: c.taskId, state },
+            text: `Child task "${child.title}" ${state === "done" ? "finished" : state}:\n${childResult(store.events(c.taskId), c.status)}`,
+          },
           "child",
         );
       }

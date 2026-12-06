@@ -77,17 +77,27 @@ export function Setup() {
         <p className="font-mono text-2 font-medium text-ink">cortex</p>
         <h1 className="mt-6 text-5 font-semibold tracking-tight">Set up a model</h1>
         <div className="mt-3">{step >= 0 && <StepList at={step} />}</div>
-        {setup.error && <p role="alert" className="mt-6 text-2 text-fail">{setup.error.message}</p>}
+        {setup.error && (
+          <p role="alert" className="mt-6 text-2 text-fail">
+            {setup.error.message}
+          </p>
+        )}
         {!s && !setup.error && <p className="mt-6 text-2 text-ink-3">Loading</p>}
 
         {step === 0 && s && (
           <div className="mt-6">
             {s.ollama && useDetected ? (
               <div className="rounded-2 border border-rule p-4">
-                <p className="text-3 text-ink">Ollama answers at <span className="font-mono text-2">{s.ollama}</span>.</p>
+                <p className="text-3 text-ink">
+                  Ollama answers at <span className="font-mono text-2">{s.ollama}</span>.
+                </p>
                 <div className="mt-3 flex flex-wrap gap-2">
-                  <Button variant="primary" onClick={() => void addDetected(s.ollama!)}>Use this Ollama</Button>
-                  <Button variant="quiet" onClick={() => setUseDetected(false)}>Add another provider</Button>
+                  <Button variant="primary" onClick={() => void addDetected(s.ollama!)}>
+                    Use this Ollama
+                  </Button>
+                  <Button variant="quiet" onClick={() => setUseDetected(false)}>
+                    Add another provider
+                  </Button>
                 </div>
               </div>
             ) : (
@@ -112,7 +122,9 @@ export function Setup() {
               </Button>
             </div>
             <div>
-              <Button variant="primary" disabled={!model} onClick={() => void chooseModel()}>Continue</Button>
+              <Button variant="primary" disabled={!model} onClick={() => void chooseModel()}>
+                Continue
+              </Button>
             </div>
           </div>
         )}
@@ -122,11 +134,19 @@ export function Setup() {
             <p className="mb-3 text-3 text-ink-2">Describe the first thing to do.</p>
             <Composer placeholder="Research, write, or work through something" onSend={start} autoFocus />
             <p className="mt-4 text-2 text-ink-3">
-              Providers, the reviewer for Auto mode and connections are in <Link to="/settings/providers" className="underline underline-offset-2">Settings</Link>.
+              Providers, the reviewer for Auto mode and connections are in{" "}
+              <Link to="/settings/providers" className="underline underline-offset-2">
+                Settings
+              </Link>
+              .
             </p>
           </div>
         )}
-        {error && <p role="alert" className="mt-4 text-2 text-fail">{error}</p>}
+        {error && (
+          <p role="alert" className="mt-4 text-2 text-fail">
+            {error}
+          </p>
+        )}
       </div>
     </div>
   );

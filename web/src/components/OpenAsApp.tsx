@@ -6,7 +6,14 @@ import { api, ApiError } from "../lib/api.ts";
 import { Button, Dialog, Field, TextInput, errorText } from "./Form.tsx";
 
 /** A hostname label from a title: lowercase letters, digits and dashes. */
-const suggest = (title: string) => title.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 30).replace(/-+$/, "");
+const suggest = (title: string) =>
+  title
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 30)
+    .replace(/-+$/, "");
 
 export function OpenAsApp({ jobId, port, address, title }: { jobId: string; port: number; address: string; title: string }) {
   const qc = useQueryClient();
@@ -53,14 +60,33 @@ export function OpenAsApp({ jobId, port, address, title }: { jobId: string; port
           }}
         >
           <Field label="Name" error={error.name} hint="Lowercase letters, digits and dashes. It becomes the first part of the app's address.">
-            {(id, d) => <TextInput id={id} aria-describedby={d} invalid={!!error.name} value={name} onChange={(e) => setName(e.target.value)} autoComplete="off" spellCheck={false} className="font-mono text-2" />}
+            {(id, d) => (
+              <TextInput
+                id={id}
+                aria-describedby={d}
+                invalid={!!error.name}
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                autoComplete="off"
+                spellCheck={false}
+                className="font-mono text-2"
+              />
+            )}
           </Field>
           <p className="text-2 text-ink-2">An app restarts when it exits or the box restarts, and stops after the time set in Settings, Limits. Opening it signs this browser in to it alone.</p>
           {loopback && <p className="text-2 text-signal-ink">It listens on {address} only. Under Docker the gateway reaches servers listening on 0.0.0.0.</p>}
-          {error.form && <p role="alert" className="text-2 text-fail">{error.form}</p>}
+          {error.form && (
+            <p role="alert" className="text-2 text-fail">
+              {error.form}
+            </p>
+          )}
           <div className="flex justify-end gap-2">
-            <Button variant="quiet" onClick={() => setOpen(false)}>Cancel</Button>
-            <Button variant="primary" type="submit" disabled={busy || !name}>{busy ? "Saving" : "Keep as app"}</Button>
+            <Button variant="quiet" onClick={() => setOpen(false)}>
+              Cancel
+            </Button>
+            <Button variant="primary" type="submit" disabled={busy || !name}>
+              {busy ? "Saving" : "Keep as app"}
+            </Button>
           </div>
         </form>
       </Dialog>

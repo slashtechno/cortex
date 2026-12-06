@@ -91,8 +91,7 @@ export function ollama(config: OllamaConfig): ModelProvider {
         for await (const c of chunks) {
           if (c.message?.thinking) yield { type: "thinking", delta: c.message.thinking };
           if (c.message?.content) yield { type: "text", delta: c.message.content };
-          for (const t of c.message?.tool_calls ?? [])
-            toolCalls.push({ callId: (t as { id?: string }).id ?? `call_${Bun.randomUUIDv7()}`, tool: t.function.name, args: t.function.arguments ?? {} });
+          for (const t of c.message?.tool_calls ?? []) toolCalls.push({ callId: (t as { id?: string }).id ?? `call_${Bun.randomUUIDv7()}`, tool: t.function.name, args: t.function.arguments ?? {} });
           if (c.done) {
             const prompt = c.prompt_eval_count ?? 0;
             const cached = Math.min((c as { prompt_eval_cached_count?: number }).prompt_eval_cached_count ?? 0, prompt);

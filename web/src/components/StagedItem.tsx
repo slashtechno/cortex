@@ -6,7 +6,15 @@ import { toolSubject } from "../lib/format.ts";
 import { Entry } from "./Entry.tsx";
 import { ToolArgs, ToolLine } from "./ToolLine.tsx";
 
-const TITLE: Record<string, string> = { bash: "Staged command", write: "Staged file write", edit: "Staged file edit", remember: "Staged note", forget: "Staged forget", skill_write: "Staged skill", wake: "Staged schedule" };
+const TITLE: Record<string, string> = {
+  bash: "Staged command",
+  write: "Staged file write",
+  edit: "Staged file edit",
+  remember: "Staged note",
+  forget: "Staged forget",
+  skill_write: "Staged skill",
+  wake: "Staged schedule",
+};
 
 /** `compact`: one line with the buttons beside it, for a card under a post in Updates. */
 export function StagedItem({ item, onDecide = api.decideStaged, compact = false }: { item: ToolItem; onDecide?: typeof api.decideStaged; compact?: boolean }) {
@@ -46,7 +54,11 @@ export function StagedItem({ item, onDecide = api.decideStaged, compact = false 
             <span className="text-ink">{item.tool}</span> {toolSubject(item)}
           </p>
           <div className="flex gap-1">{buttons}</div>
-          {error && <p role="alert" className="w-full text-2 text-fail">{error}</p>}
+          {error && (
+            <p role="alert" className="w-full text-2 text-fail">
+              {error}
+            </p>
+          )}
         </div>
       </Entry>
     );
@@ -60,7 +72,11 @@ export function StagedItem({ item, onDecide = api.decideStaged, compact = false 
         </p>
         <ToolArgs item={item} />
         {item.gate && <p className="mt-2 text-2 text-ink-3">{item.gate.reason}</p>}
-        {error && <p role="alert" className="mt-2 text-2 text-fail">{error}</p>}
+        {error && (
+          <p role="alert" className="mt-2 text-2 text-fail">
+            {error}
+          </p>
+        )}
         <div className="mt-3 flex justify-end gap-2">{buttons}</div>
       </div>
     </Entry>

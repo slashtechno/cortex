@@ -74,7 +74,14 @@ export async function runExec(root: string, req: ExecRequest, signal: AbortSigna
     signal.removeEventListener("abort", onAbort);
   }
 
-  const code = promoted ? null : await Bun.file(paths.exit).text().then((t) => (/^\d+$/.test(t.trim()) ? Number(t.trim()) : null), () => null);
+  const code = promoted
+    ? null
+    : await Bun.file(paths.exit)
+        .text()
+        .then(
+          (t) => (/^\d+$/.test(t.trim()) ? Number(t.trim()) : null),
+          () => null,
+        );
   const after = scanDir && before ? await snapshot(scanDir) : null;
   const filesChanged = before && after ? changed(root, before, after) : undefined;
   let spilled: string | undefined;

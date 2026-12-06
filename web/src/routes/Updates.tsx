@@ -24,11 +24,15 @@ export function Thread({ view, onLoadEarlier }: { view: TaskView; onLoadEarlier?
   const blocks: ReactNode[][] = [];
   for (const item of view.items) {
     if (item.kind === "post") blocks.push([<PostEntry key={`p:${item.seq}`} item={item} />]);
-    else if (item.kind === "tool" && (item.state === "staged" || item.gate?.verdict === "stage")) (blocks.at(-1) ?? (blocks.push([]), blocks.at(-1)!)).push(<StagedItem key={item.callId} item={item} compact />);
+    else if (item.kind === "tool" && (item.state === "staged" || item.gate?.verdict === "stage"))
+      (blocks.at(-1) ?? (blocks.push([]), blocks.at(-1)!)).push(<StagedItem key={item.callId} item={item} compact />);
     else if (item.kind === "error")
       blocks.push([
         <Entry key={`e:${item.seq}`} label="error" state="failed">
-          <p className="flex items-start gap-2 text-3 text-fail"><StatusGlyph state="failed" />{item.text}</p>
+          <p className="flex items-start gap-2 text-3 text-fail">
+            <StatusGlyph state="failed" />
+            {item.text}
+          </p>
         </Entry>,
       ]);
   }
@@ -38,7 +42,9 @@ export function Thread({ view, onLoadEarlier }: { view: TaskView; onLoadEarlier?
     <div>
       {running && (
         <Entry label="run" state="running">
-          <p className="text-2 text-ink-2">Working through what came in <Measure>{view.run!.model}</Measure></p>
+          <p className="text-2 text-ink-2">
+            Working through what came in <Measure>{view.run!.model}</Measure>
+          </p>
         </Entry>
       )}
       {out.length ? out : !running && !view.earlier && <Empty title="No posts yet" detail="Watches and routines post here. Add one under Watching." />}
@@ -55,7 +61,11 @@ export function Thread({ view, onLoadEarlier }: { view: TaskView; onLoadEarlier?
           >
             {busy ? "Loading" : "Load earlier"}
           </Button>
-          {error && <p role="alert" className="text-2 text-fail">{error}</p>}
+          {error && (
+            <p role="alert" className="text-2 text-fail">
+              {error}
+            </p>
+          )}
         </div>
       )}
     </div>

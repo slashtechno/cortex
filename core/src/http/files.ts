@@ -47,7 +47,7 @@ export function fileRoutes(o: ApiDeps) {
       const headers = new Headers({
         "x-content-type-options": "nosniff",
         "content-security-policy": "sandbox; default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'",
-        "content-type": c.req.query("download") ? "application/octet-stream" : (Bun.file(name).type.startsWith("image/") && !name.endsWith(".svg") ? Bun.file(name).type : "text/plain; charset=utf-8"),
+        "content-type": c.req.query("download") ? "application/octet-stream" : Bun.file(name).type.startsWith("image/") && !name.endsWith(".svg") ? Bun.file(name).type : "text/plain; charset=utf-8",
         "content-disposition": `${c.req.query("download") ? "attachment" : "inline"}; filename*=UTF-8''${encodeURIComponent(name)}`,
         "cache-control": "private, no-store",
       });

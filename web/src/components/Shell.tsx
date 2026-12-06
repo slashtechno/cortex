@@ -32,7 +32,11 @@ export function SignOut({ className }: { className?: string }) {
       >
         <LogOut size={16} strokeWidth={1.75} aria-hidden /> Sign out
       </button>
-      {error && <p role="alert" className="px-3 text-2 text-fail">{error}</p>}
+      {error && (
+        <p role="alert" className="px-3 text-2 text-fail">
+          {error}
+        </p>
+      )}
     </div>
   );
 }
@@ -89,10 +93,14 @@ export function Shell() {
       <div className="flex min-h-dvh">
         <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col border-r border-rule bg-paper-sunk md:flex">
           <div className="flex h-14 items-center justify-between px-4">
-            <Link to="/" className="font-mono text-2 font-medium tracking-tight text-ink">cortex</Link>
+            <Link to="/" className="font-mono text-2 font-medium tracking-tight text-ink">
+              cortex
+            </Link>
           </div>
           <div className="px-2">
-            {DESTINATIONS.filter((d) => !d.narrowOnly).map(({ narrowOnly: _, ...d }) => <RailLink key={d.to} {...d} />)}
+            {DESTINATIONS.filter((d) => !d.narrowOnly).map(({ narrowOnly: _, ...d }) => (
+              <RailLink key={d.to} {...d} />
+            ))}
           </div>
           <ProjectTree className="mt-3 min-h-0 flex-1 overflow-y-auto border-t border-rule px-2 pt-2 pb-4" />
           <SignOut className="border-t border-rule px-2 py-2" />

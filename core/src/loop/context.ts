@@ -20,7 +20,13 @@ export function systemText(o: { notes: string; skills: SkillInfo[]; updates: boo
   if (o.updates) parts.push(UPDATES_TEXT);
   if (o.notes) parts.push(o.notes);
   // A task's folder is projects/<project>/<task>, three levels below the workspace root.
-  if (o.skills.length) parts.push(["Skills: written instructions for recurring work. Read a skill's file before following it.", ...o.skills.map((s) => `- ${s.name}: ${s.description || "(no description)"} (../../../skills/${s.name}/SKILL.md)`)].join("\n"));
+  if (o.skills.length)
+    parts.push(
+      [
+        "Skills: written instructions for recurring work. Read a skill's file before following it.",
+        ...o.skills.map((s) => `- ${s.name}: ${s.description || "(no description)"} (../../../skills/${s.name}/SKILL.md)`),
+      ].join("\n"),
+    );
   return parts.join("\n\n");
 }
 

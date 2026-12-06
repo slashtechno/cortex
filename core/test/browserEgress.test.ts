@@ -69,7 +69,9 @@ test("the proxy forwards an allowed host to its checked address and refuses the 
   expect(internalHits).toBe(before);
 });
 
-const CHROME = [process.env.AGENT_BROWSER_EXECUTABLE_PATH, "/usr/bin/chromium", "/usr/bin/google-chrome", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"].find((p) => p && existsSync(p));
+const CHROME = [process.env.AGENT_BROWSER_EXECUTABLE_PATH, "/usr/bin/chromium", "/usr/bin/google-chrome", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"].find(
+  (p) => p && existsSync(p),
+);
 
 test.skipIf(!CHROME)(
   "a real browser reaches the allowed site but none of its images, scripts, frames, sockets or redirects reach an internal address",

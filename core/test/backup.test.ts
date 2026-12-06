@@ -8,7 +8,14 @@ import { createBackups } from "../src/lifecycle/backup.ts";
 import { restore } from "../src/lifecycle/restore.ts";
 import { createUpdates } from "../src/system/updates.ts";
 
-const list = (tar: string) => Bun.spawnSync(["tar", "-tf", tar]).stdout.toString().split("\n").filter(Boolean).map((f) => f.replace(/^\.\//, "")).filter((f) => f && f !== ".").sort();
+const list = (tar: string) =>
+  Bun.spawnSync(["tar", "-tf", tar])
+    .stdout.toString()
+    .split("\n")
+    .filter(Boolean)
+    .map((f) => f.replace(/^\.\//, ""))
+    .filter((f) => f && f !== ".")
+    .sort();
 const localArchive = (dir: string) => async () => Bun.spawn(["tar", "-cz", "--exclude", "./skills", "-C", dir, "."], { stdout: "pipe" }).stdout;
 
 test("a backup holds cortex.db, the vault key file, skills and the workspace, and downloads by name only", async () => {

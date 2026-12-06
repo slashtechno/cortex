@@ -13,7 +13,12 @@ export function AuthGate() {
   const { pathname } = useLocation();
   useEffect(() => onUnauthorized(() => qc.setQueryData(["auth"], { signedIn: false, firstLogin: false })), [qc]);
   const error = auth.error ?? setup.error;
-  if (error) return <p role="alert" className="p-6 text-3 text-fail">{error.message}</p>;
+  if (error)
+    return (
+      <p role="alert" className="p-6 text-3 text-fail">
+        {error.message}
+      </p>
+    );
   if (!auth.data) return null;
   if (!signedIn) return <Navigate to="/login" replace />;
   if (!setup.data) return null;

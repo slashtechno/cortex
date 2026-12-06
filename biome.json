@@ -6,17 +6,7 @@
     "useIgnoreFile": true
   },
   "files": {
-    "includes": [
-      "core/**",
-      "box/**",
-      "shared/**",
-      "web/**",
-      "scripts/**",
-      "*.json",
-      "!**/dist",
-      "!web/public",
-      "!**/*.sql"
-    ]
+    "includes": ["core/**", "box/**", "shared/**", "web/**", "scripts/**", "*.json", "!**/dist", "!web/public", "!**/*.sql"]
   },
   "formatter": {
     "enabled": true,

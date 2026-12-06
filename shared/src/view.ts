@@ -66,8 +66,7 @@ export function reduce(view: TaskView, e: TaskEvent): TaskView {
   if (e.seq <= view.seq) return view;
   const v: TaskView = { ...view, seq: e.seq, items: view.items };
   const push = (item: TaskItem) => (v.items = [...v.items, item]);
-  const tool = (callId: string, patch: (t: ToolItem) => Partial<ToolItem>) =>
-    (v.items = v.items.map((i) => (i.kind === "tool" && i.callId === callId ? { ...i, ...patch(i) } : i)));
+  const tool = (callId: string, patch: (t: ToolItem) => Partial<ToolItem>) => (v.items = v.items.map((i) => (i.kind === "tool" && i.callId === callId ? { ...i, ...patch(i) } : i)));
   // An end reported later updates the line that started the job or child.
   const jobEnd = (j: JobStatus) => (v.items = v.items.map((i) => (i.kind === "tool" && i.job?.id === j.id ? { ...i, job: { ...i.job, ...j } } : i)));
   const childEnd = (c: ChildStatus) => (v.items = v.items.map((i) => (i.kind === "tool" && i.child?.id === c.id ? { ...i, child: c } : i)));

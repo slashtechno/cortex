@@ -56,7 +56,11 @@ test("same-site errs toward warning; localhost and sslip.io names are other site
 
 test("modes report which one is active from this address", () => {
   const ip = hostModes(at("192.0.2.10:8792"), null);
-  expect(ip.map((m) => [m.mode, m.status])).toEqual([["localhost", "available"], ["sslip", "active"], ["pattern", "available"]]);
+  expect(ip.map((m) => [m.mode, m.status])).toEqual([
+    ["localhost", "available"],
+    ["sslip", "active"],
+    ["pattern", "available"],
+  ]);
   expect(ip[1]!.example).toBe("http://{app}.192-0-2-10.sslip.io:8792");
   expect(hostModes(at("cortex.example.com", "https"), null).map((m) => m.status)).toEqual(["available", "available", "unavailable"]);
   expect(hostModes(at("cortex.example.com", "https"), PATTERN)[2]).toMatchObject({ status: "active", example: PATTERN });

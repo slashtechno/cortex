@@ -69,8 +69,7 @@ export function createJobs(o: {
   const now = o.now ?? Date.now;
   const backoff = new Map<string, { failures: number; notBefore: number; pending: boolean }>();
 
-  const endState = (j: Job, exitCode: number | null): Exclude<JobState, "running"> =>
-    j.stopReason ? "stopped" : exitCode === 0 ? "done" : exitCode === null ? "lost" : "failed";
+  const endState = (j: Job, exitCode: number | null): Exclude<JobState, "running"> => (j.stopReason ? "stopped" : exitCode === 0 ? "done" : exitCode === null ? "lost" : "failed");
 
   async function tail(id: string): Promise<string> {
     const log = await box.jobLog(id, -NOTICE_TAIL, NOTICE_TAIL).catch(() => null);
@@ -138,7 +137,11 @@ export function createJobs(o: {
   async function refresh(id: string, tell: boolean): Promise<Job | null> {
     const j = store.job(id);
     if (j?.state !== "running") return j;
-    await track(j, (await box.jobs()).find((b) => b.id === id), tell);
+    await track(
+      j,
+      (await box.jobs()).find((b) => b.id === id),
+      tell,
+    );
     return store.job(id);
   }
 
@@ -163,7 +166,14 @@ export function createJobs(o: {
     async start(task: Task, req: { id: string; command: string; cwd: string; env?: Record<string, string>; secrets?: string[]; timeoutSec?: number }): Promise<{ job: Job; warning?: string }> {
       const job = store.createJob({ id: req.id, projectId: task.projectId, taskId: task.id, command: req.command, logPath: logPathOf(req.id), ...(req.secrets ? { secrets: req.secrets } : {}) });
       try {
-        await box.startJob({ id: req.id, command: req.command, cwd: req.cwd, owner: { projectId: task.projectId, taskId: task.id }, ...(req.env ? { env: req.env } : {}), ...(req.timeoutSec ? { timeoutSec: req.timeoutSec } : {}) });
+        await box.startJob({
+          id: req.id,
+          command: req.command,
+          cwd: req.cwd,
+          owner: { projectId: task.projectId, taskId: task.id },
+          ...(req.env ? { env: req.env } : {}),
+          ...(req.timeoutSec ? { timeoutSec: req.timeoutSec } : {}),
+        });
       } catch (e) {
         store.tx(() => {
           store.endJob(req.id, { state: "failed", exitCode: null, expiresAt: now() + KEEP_MS });

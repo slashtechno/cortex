@@ -16,7 +16,11 @@ test("an action past its expiry is expired: the call does not run and the run mo
   const v = await settled(r.store, t.id);
   expect(r.store.action(id)?.state).toBe("expired");
   expect(r.box.execs).toHaveLength(0);
-  expect(v.items.find((i) => i.kind === "tool")).toMatchObject({ state: "error", decision: "expired", output: expect.stringContaining("NOT RUN: bash (rm -rf build) did not run, so nothing changed") });
+  expect(v.items.find((i) => i.kind === "tool")).toMatchObject({
+    state: "error",
+    decision: "expired",
+    output: expect.stringContaining("NOT RUN: bash (rm -rf build) did not run, so nothing changed"),
+  });
   expect(v.items.at(-1)).toMatchObject({ kind: "assistant", text: "it expired, so nothing ran" });
   expect(r.runner.decide(id, "approve").ok).toBe(false);
   r.close();

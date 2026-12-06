@@ -9,7 +9,19 @@ import { cn } from "../lib/cn.ts";
 const control = "h-9 w-full min-w-0 rounded-1 border border-rule-strong bg-raised px-2.5 text-3 text-ink outline-none placeholder:text-ink-3 focus:border-ink aria-[invalid=true]:border-fail";
 
 /** A label above its control, a quiet hint below, and an error that replaces the hint. */
-export function Field({ label, hint, error, children, id }: { label: ReactNode; hint?: ReactNode; error?: string | null; children: (id: string, describedBy: string | undefined) => ReactNode; id?: string }) {
+export function Field({
+  label,
+  hint,
+  error,
+  children,
+  id,
+}: {
+  label: ReactNode;
+  hint?: ReactNode;
+  error?: string | null;
+  children: (id: string, describedBy: string | undefined) => ReactNode;
+  id?: string;
+}) {
   const auto = useId();
   const fid = id ?? auto;
   const note = error || hint ? `${fid}-note` : undefined;
@@ -40,7 +52,27 @@ export type Option = { value: string; label: ReactNode; detail?: ReactNode };
 export type OptionGroup = { label: string; options: Option[] };
 
 /** A select whose options may be grouped (models by provider). `value` "" shows the placeholder. */
-export function Select({ id, value, onChange, groups, placeholder, mono, disabled, className, label }: { id?: string; value: string; onChange: (v: string) => void; groups: OptionGroup[]; placeholder?: string; mono?: boolean; disabled?: boolean; className?: string; label?: string }) {
+export function Select({
+  id,
+  value,
+  onChange,
+  groups,
+  placeholder,
+  mono,
+  disabled,
+  className,
+  label,
+}: {
+  id?: string;
+  value: string;
+  onChange: (v: string) => void;
+  groups: OptionGroup[];
+  placeholder?: string;
+  mono?: boolean;
+  disabled?: boolean;
+  className?: string;
+  label?: string;
+}) {
   const items = groups.flatMap((g) => g.options.map((o) => ({ value: o.value, label: o.label })));
   return (
     <Base.Root items={items} value={value || null} onValueChange={(v) => v !== null && onChange(String(v))} disabled={disabled}>
@@ -57,7 +89,14 @@ export function Select({ id, value, onChange, groups, placeholder, mono, disable
               <Base.Group key={g.label} className="[&+&]:mt-1 [&+&]:border-t [&+&]:border-rule [&+&]:pt-1">
                 {groups.length > 1 || g.label ? <Base.GroupLabel className="px-2.5 py-1 font-mono text-1 text-ink-3">{g.label}</Base.GroupLabel> : null}
                 {g.options.map((o) => (
-                  <Base.Item key={o.value} value={o.value} className={cn("grid min-h-[var(--row)] cursor-default grid-cols-[1rem_minmax(0,1fr)] items-center gap-2 rounded-1 px-2.5 text-3 text-ink outline-none select-none data-[highlighted]:bg-ink-wash", mono && "font-mono text-2")}>
+                  <Base.Item
+                    key={o.value}
+                    value={o.value}
+                    className={cn(
+                      "grid min-h-[var(--row)] cursor-default grid-cols-[1rem_minmax(0,1fr)] items-center gap-2 rounded-1 px-2.5 text-3 text-ink outline-none select-none data-[highlighted]:bg-ink-wash",
+                      mono && "font-mono text-2",
+                    )}
+                  >
                     <Base.ItemIndicator className="col-start-1">
                       <Check size={14} strokeWidth={1.75} aria-hidden />
                     </Base.ItemIndicator>

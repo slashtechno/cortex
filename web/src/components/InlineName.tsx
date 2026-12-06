@@ -38,7 +38,11 @@ export function InlineName(o: { initial?: string; label: string; placeholder?: s
         onBlur={() => !error && void save()}
         className="h-8 w-full rounded-1 border border-rule-strong bg-raised px-2 text-3 text-ink outline-none focus:border-ink"
       />
-      {error && <p role="alert" className="mt-1 px-1 text-2 text-fail">{error}</p>}
+      {error && (
+        <p role="alert" className="mt-1 px-1 text-2 text-fail">
+          {error}
+        </p>
+      )}
     </form>
   );
 }

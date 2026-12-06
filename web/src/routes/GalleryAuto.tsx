@@ -38,7 +38,17 @@ const PROJECTS: ProjectSummary[] = [
 ];
 const CONNECTIONS: ConnectionSummary[] = [
   {
-    id: "c_1", name: "notes", url: "https://mcp.notes.example/mcp", auth: "oauth", allowHost: null, header: null, hasCredentials: true, status: "ready", error: null, listedAt: T, projectIds: ["p_home", "p_r"],
+    id: "c_1",
+    name: "notes",
+    url: "https://mcp.notes.example/mcp",
+    auth: "oauth",
+    allowHost: null,
+    header: null,
+    hasCredentials: true,
+    status: "ready",
+    error: null,
+    listedAt: T,
+    projectIds: ["p_home", "p_r"],
     tools: [
       { name: "search", toolName: "mcp__notes__search", description: "Search pages by title and text.", readOnly: true, destructive: false, openWorld: false, policy: null, gate: "run" },
       { name: "update_page", toolName: "mcp__notes__update_page", description: "Replace a page's content.", readOnly: false, destructive: true, openWorld: true, policy: null, gate: "ask" },
@@ -46,8 +56,34 @@ const CONNECTIONS: ConnectionSummary[] = [
       { name: "delete_page", toolName: "mcp__notes__delete_page", description: "Delete a page.", readOnly: false, destructive: true, openWorld: true, policy: "deny", gate: "ask" },
     ],
   },
-  { id: "c_2", name: "calendar", url: "https://mcp.calendar.example/mcp", auth: "oauth", allowHost: null, header: null, hasCredentials: false, status: "needs_auth", error: null, listedAt: null, projectIds: ["p_home"], tools: [] },
-  { id: "c_3", name: "tickets", url: "https://tickets.example/mcp", auth: "token", allowHost: null, header: "Authorization", hasCredentials: true, status: "error", error: "tickets.example is a private, local or unresolvable address.", listedAt: null, projectIds: [], tools: [] },
+  {
+    id: "c_2",
+    name: "calendar",
+    url: "https://mcp.calendar.example/mcp",
+    auth: "oauth",
+    allowHost: null,
+    header: null,
+    hasCredentials: false,
+    status: "needs_auth",
+    error: null,
+    listedAt: null,
+    projectIds: ["p_home"],
+    tools: [],
+  },
+  {
+    id: "c_3",
+    name: "tickets",
+    url: "https://tickets.example/mcp",
+    auth: "token",
+    allowHost: null,
+    header: "Authorization",
+    hasCredentials: true,
+    status: "error",
+    error: "tickets.example is a private, local or unresolvable address.",
+    listedAt: null,
+    projectIds: [],
+    tools: [],
+  },
 ];
 const SECRETS: SecretSummary[] = [
   { id: "s_1", name: "GITHUB_TOKEN", shell: true, createdAt: T, updatedAt: T, lastUsedAt: Date.now() - 3_600_000, uses: 4 },
@@ -88,26 +124,136 @@ const Panel = ({ children }: { children: ReactNode }) => <div className="rounded
 const tool = (o: Partial<ToolItem> & Pick<ToolItem, "callId" | "tool" | "args" | "state">): ToolItem => ({ kind: "tool", seq: 2, ...o });
 
 const GATED: ToolItem[] = [
-  tool({ callId: "g1", tool: "bash", args: { command: "ls -la src" }, state: "ok", output: "total 8", startedAt: T, finishedAt: T + 30, gate: { verdict: "run", by: "parser", reason: "A read-only command." } }),
-  tool({ callId: "g2", tool: "bash", args: { command: "bun test core" }, state: "ok", output: "131 pass", startedAt: T, finishedAt: T + 4200, gate: { verdict: "run", by: "rule", reason: 'Allowed by the rule allow bash "bun test*".' } }),
-  tool({ callId: "g3", tool: "bash", args: { command: "npm install left-pad" }, state: "ok", output: "added 1 package", startedAt: T, finishedAt: T + 2100, gate: { verdict: "run", by: "reviewer", reason: "Sent for review. The reviewer found nothing to ask about." } }),
-  tool({ callId: "g4", tool: "mcp__notes__search", args: { q: "trip plan" }, state: "ok", output: "3 pages", startedAt: T, finishedAt: T + 640, gate: { verdict: "run", by: "connection", reason: "The tool declares that it only reads." } }),
-  tool({ callId: "g5", tool: "bash", args: { command: "shutdown now" }, state: "error", output: "NOT RUN: bash (shutdown now) did not run.", gate: { verdict: "deny", by: "rule", reason: 'Denied by the rule deny bash "shutdown*".' } }),
-  tool({ callId: "g6", tool: "web_fetch", args: { url: "https://bun.sh/docs" }, state: "ok", output: "https://bun.sh/docs · 200 · text/html\n\nBun docs", startedAt: T, finishedAt: T + 800, gate: { verdict: "run", by: "mode", reason: "Reads run without asking." } }),
+  tool({
+    callId: "g1",
+    tool: "bash",
+    args: { command: "ls -la src" },
+    state: "ok",
+    output: "total 8",
+    startedAt: T,
+    finishedAt: T + 30,
+    gate: { verdict: "run", by: "parser", reason: "A read-only command." },
+  }),
+  tool({
+    callId: "g2",
+    tool: "bash",
+    args: { command: "bun test core" },
+    state: "ok",
+    output: "131 pass",
+    startedAt: T,
+    finishedAt: T + 4200,
+    gate: { verdict: "run", by: "rule", reason: 'Allowed by the rule allow bash "bun test*".' },
+  }),
+  tool({
+    callId: "g3",
+    tool: "bash",
+    args: { command: "npm install left-pad" },
+    state: "ok",
+    output: "added 1 package",
+    startedAt: T,
+    finishedAt: T + 2100,
+    gate: { verdict: "run", by: "reviewer", reason: "Sent for review. The reviewer found nothing to ask about." },
+  }),
+  tool({
+    callId: "g4",
+    tool: "mcp__notes__search",
+    args: { q: "trip plan" },
+    state: "ok",
+    output: "3 pages",
+    startedAt: T,
+    finishedAt: T + 640,
+    gate: { verdict: "run", by: "connection", reason: "The tool declares that it only reads." },
+  }),
+  tool({
+    callId: "g5",
+    tool: "bash",
+    args: { command: "shutdown now" },
+    state: "error",
+    output: "NOT RUN: bash (shutdown now) did not run.",
+    gate: { verdict: "deny", by: "rule", reason: 'Denied by the rule deny bash "shutdown*".' },
+  }),
+  tool({
+    callId: "g6",
+    tool: "web_fetch",
+    args: { url: "https://bun.sh/docs" },
+    state: "ok",
+    output: "https://bun.sh/docs · 200 · text/html\n\nBun docs",
+    startedAt: T,
+    finishedAt: T + 800,
+    gate: { verdict: "run", by: "mode", reason: "Reads run without asking." },
+  }),
 ];
 
 const STAGED: ToolItem[] = [
-  tool({ callId: "st1", tool: "bash", args: { command: "gh pr merge 42 --squash", secrets: ["GITHUB_TOKEN"] }, state: "staged", actionId: "a_st1", gate: { verdict: "stage", by: "reviewer", reason: "Sent for review. The reviewer judged this may make a change in an outside service that is hard to undo (88%)." } }),
-  tool({ callId: "st2", tool: "mcp__notes__update_page", args: { id: "p_17", text: "Weekly summary" }, state: "staged", actionId: "a_st2", gate: { verdict: "stage", by: "connection", reason: "Connection tools that send, publish or delete always ask." } }),
-  tool({ callId: "st3", tool: "bash", args: { command: "rm -rf old-builds" }, state: "staged", decision: "denied", actionId: "a_st3", finishedAt: T, gate: { verdict: "stage", by: "reviewer", reason: "Sent for review." } }),
-  tool({ callId: "st4", tool: "bash", args: { command: "curl -X POST https://hooks.example/deploy" }, state: "staged", decision: "expired", actionId: "a_st4", finishedAt: T, gate: { verdict: "stage", by: "reviewer", reason: "Sent for review." } }),
-  tool({ callId: "st5", tool: "bash", args: { command: "touch report.md" }, state: "ok", decision: "approved", actionId: "a_st5", output: "", startedAt: T, finishedAt: T + 40, gate: { verdict: "stage", by: "mode", reason: "Strict asks before every command." } }),
+  tool({
+    callId: "st1",
+    tool: "bash",
+    args: { command: "gh pr merge 42 --squash", secrets: ["GITHUB_TOKEN"] },
+    state: "staged",
+    actionId: "a_st1",
+    gate: { verdict: "stage", by: "reviewer", reason: "Sent for review. The reviewer judged this may make a change in an outside service that is hard to undo (88%)." },
+  }),
+  tool({
+    callId: "st2",
+    tool: "mcp__notes__update_page",
+    args: { id: "p_17", text: "Weekly summary" },
+    state: "staged",
+    actionId: "a_st2",
+    gate: { verdict: "stage", by: "connection", reason: "Connection tools that send, publish or delete always ask." },
+  }),
+  tool({
+    callId: "st3",
+    tool: "bash",
+    args: { command: "rm -rf old-builds" },
+    state: "staged",
+    decision: "denied",
+    actionId: "a_st3",
+    finishedAt: T,
+    gate: { verdict: "stage", by: "reviewer", reason: "Sent for review." },
+  }),
+  tool({
+    callId: "st4",
+    tool: "bash",
+    args: { command: "curl -X POST https://hooks.example/deploy" },
+    state: "staged",
+    decision: "expired",
+    actionId: "a_st4",
+    finishedAt: T,
+    gate: { verdict: "stage", by: "reviewer", reason: "Sent for review." },
+  }),
+  tool({
+    callId: "st5",
+    tool: "bash",
+    args: { command: "touch report.md" },
+    state: "ok",
+    decision: "approved",
+    actionId: "a_st5",
+    output: "",
+    startedAt: T,
+    finishedAt: T + 40,
+    gate: { verdict: "stage", by: "mode", reason: "Strict asks before every command." },
+  }),
 ];
 
-const SECRET_SLIP = tool({ callId: "sl1", tool: "bash", args: { command: "gh repo clone me/vocab", secrets: ["GITHUB_TOKEN"] }, state: "waiting", actionId: "a_sl1", gate: { verdict: "ask", by: "reviewer", reason: "Sent for review. The reviewer judged this may send private data to a third party (71%)." } });
+const SECRET_SLIP = tool({
+  callId: "sl1",
+  tool: "bash",
+  args: { command: "gh repo clone me/vocab", secrets: ["GITHUB_TOKEN"] },
+  state: "waiting",
+  actionId: "a_sl1",
+  gate: { verdict: "ask", by: "reviewer", reason: "Sent for review. The reviewer judged this may send private data to a third party (71%)." },
+});
 
 const REASONING: TaskView = {
-  seq: 9, epoch: 0, status: "idle", run: null, live: null, usage: { input: 0, cached: 0, output: 0 }, asks: [], context: null, earlier: 0,
+  seq: 9,
+  epoch: 0,
+  status: "idle",
+  run: null,
+  live: null,
+  usage: { input: 0, cached: 0, output: 0 },
+  asks: [],
+  context: null,
+  earlier: 0,
   items: [
     { kind: "user", seq: 1, text: "Which of these is faster?" },
     { kind: "assistant", seq: 2, text: "The second one, by about a third.", thinking: "Compare the two loops: the second avoids an allocation per iteration, so it should win by roughly 30%." },
@@ -134,10 +280,32 @@ function Primitives() {
         <Switch label="Disabled" checked disabled onChange={() => {}} />
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Select">{(id) => <Select id={id} value={sel} onChange={setSel} groups={[{ label: "", options: [{ value: "allow", label: "Allow" }, { value: "ask", label: "Ask" }, { value: "deny", label: "Deny" }] }]} />}</Field>
+        <Field label="Select">
+          {(id) => (
+            <Select
+              id={id}
+              value={sel}
+              onChange={setSel}
+              groups={[
+                {
+                  label: "",
+                  options: [
+                    { value: "allow", label: "Allow" },
+                    { value: "ask", label: "Ask" },
+                    { value: "deny", label: "Deny" },
+                  ],
+                },
+              ]}
+            />
+          )}
+        </Field>
         <Field label="Models by provider">{(id) => <ModelPicker id={id} value={model} onChange={setModel} lists={LISTS} />}</Field>
-        <Field label="Text" hint="A quiet hint.">{(id, d) => <TextInput id={id} aria-describedby={d} defaultValue="value" />}</Field>
-        <Field label="With an error" error="Enter an http or https address, such as http://localhost:11434.">{(id, d) => <TextInput id={id} aria-describedby={d} invalid defaultValue="localhost" />}</Field>
+        <Field label="Text" hint="A quiet hint.">
+          {(id, d) => <TextInput id={id} aria-describedby={d} defaultValue="value" />}
+        </Field>
+        <Field label="With an error" error="Enter an http or https address, such as http://localhost:11434.">
+          {(id, d) => <TextInput id={id} aria-describedby={d} invalid defaultValue="localhost" />}
+        </Field>
         <Field label="No models">{(id) => <ModelPicker id={id} value={null} onChange={() => {}} lists={[]} />}</Field>
       </div>
       <div className="flex flex-wrap gap-2">
@@ -145,7 +313,9 @@ function Primitives() {
         <Button>Outline</Button>
         <Button variant="quiet">Quiet</Button>
         <Button variant="danger">Danger</Button>
-        <Button variant="primary" disabled>Disabled</Button>
+        <Button variant="primary" disabled>
+          Disabled
+        </Button>
         <Button onClick={() => setOpen(true)}>Open dialog</Button>
       </div>
       <Dialog open={open} onOpenChange={setOpen} title="Add a provider">
@@ -172,7 +342,9 @@ export function AutoGallery() {
         <Primitives />
       </Section>
       <Section title="gate decisions (open a line for who decided and why)">
-        {GATED.map((t) => <ToolLine key={t.callId} item={t} />)}
+        {GATED.map((t) => (
+          <ToolLine key={t.callId} item={t} />
+        ))}
       </Section>
       <Section title="staged: pending, discarded, expired, applied">
         {STAGED.map((t) => (t.state === "staged" ? <StagedItem key={t.callId} item={t} onDecide={async () => (await sleep(400), { state: "approved" })} /> : <ApprovalItem key={t.callId} item={t} />))}
@@ -201,15 +373,37 @@ export function AutoGallery() {
       </Section>
       {(["filled", "empty"] as const).map((k) => (
         <Seeded key={k} data={k === "filled" ? ALL : EMPTY}>
-          <Section title={`settings: providers (${k})`}><Panel><Providers /></Panel></Section>
-          <Section title={`settings: models (${k})`}><Panel><Models /></Panel></Section>
-          <Section title={`settings: connections (${k})`}><Panel><Connections /></Panel></Section>
-          <Section title={`settings: secrets (${k})`}><Panel><Secrets /></Panel></Section>
-          <Section title={`settings: rules (${k})`}><Panel><Rules /></Panel></Section>
+          <Section title={`settings: providers (${k})`}>
+            <Panel>
+              <Providers />
+            </Panel>
+          </Section>
+          <Section title={`settings: models (${k})`}>
+            <Panel>
+              <Models />
+            </Panel>
+          </Section>
+          <Section title={`settings: connections (${k})`}>
+            <Panel>
+              <Connections />
+            </Panel>
+          </Section>
+          <Section title={`settings: secrets (${k})`}>
+            <Panel>
+              <Secrets />
+            </Panel>
+          </Section>
+          <Section title={`settings: rules (${k})`}>
+            <Panel>
+              <Rules />
+            </Panel>
+          </Section>
         </Seeded>
       ))}
       <Section title="settings: account">
-        <Panel><Account /></Panel>
+        <Panel>
+          <Account />
+        </Panel>
       </Section>
     </>
   );

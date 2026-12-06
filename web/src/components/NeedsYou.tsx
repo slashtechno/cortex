@@ -88,14 +88,23 @@ export function NeedsYouList({ data }: { data: Needs }) {
   return (
     <section aria-label="Needs you" className="mb-6">
       <SectionTitle>needs you{count ? ` · ${count}` : ""}</SectionTitle>
-      {rows.map(({ a, leaving }) => <Row key={a.actionId} a={a} leaving={leaving} />)}
-      {data.failed.map((f) => <Failed key={f.runId} f={f} />)}
+      {rows.map(({ a, leaving }) => (
+        <Row key={a.actionId} a={a} leaving={leaving} />
+      ))}
+      {data.failed.map((f) => (
+        <Failed key={f.runId} f={f} />
+      ))}
     </section>
   );
 }
 
 export function NeedsYou() {
   const needs = useQuery({ queryKey: ["needs"], queryFn: api.needs });
-  if (needs.error) return <p role="alert" className="mb-6 text-2 text-fail">{needs.error.message}</p>;
+  if (needs.error)
+    return (
+      <p role="alert" className="mb-6 text-2 text-fail">
+        {needs.error.message}
+      </p>
+    );
   return needs.data ? <NeedsYouList data={needs.data} /> : null;
 }

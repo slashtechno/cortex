@@ -35,8 +35,16 @@ export function Models() {
   return (
     <>
       <SectionTitle>models</SectionTitle>
-      {lists.data && <div className="mb-2"><ModelListNotes lists={lists.data} /></div>}
-      {(lists.error ?? choices.error) && <p role="alert" className="text-2 text-fail">{(lists.error ?? choices.error)!.message}</p>}
+      {lists.data && (
+        <div className="mb-2">
+          <ModelListNotes lists={lists.data} />
+        </div>
+      )}
+      {(lists.error ?? choices.error) && (
+        <p role="alert" className="text-2 text-fail">
+          {(lists.error ?? choices.error)!.message}
+        </p>
+      )}
       {CHOICES.map((c) => (
         <Row
           key={c.key}
@@ -50,13 +58,21 @@ export function Models() {
                 {...(c.key === "reviewer" ? { filter: (p: { kind: string }) => p.kind !== "openai-compatible" } : {})}
                 placeholder={c.key === "default" ? "Choose a model" : "Not set"}
               />
-              {c.key !== "default" && choices.data?.[c.key] && <Button variant="quiet" onClick={() => void choose(c.key, null)}>Clear</Button>}
+              {c.key !== "default" && choices.data?.[c.key] && (
+                <Button variant="quiet" onClick={() => void choose(c.key, null)}>
+                  Clear
+                </Button>
+              )}
             </div>
           }
         >
           <p className="text-3 text-ink">{c.label}</p>
           <p className="text-2 text-ink-3">{c.detail}</p>
-          {errors[c.key] && <p role="alert" className="text-2 text-fail">{errors[c.key]}</p>}
+          {errors[c.key] && (
+            <p role="alert" className="text-2 text-fail">
+              {errors[c.key]}
+            </p>
+          )}
         </Row>
       ))}
       <SearchKey />
@@ -91,11 +107,27 @@ function SearchKey() {
         }}
       >
         <Field label="Exa API key" hint={state.data?.hasKey ? "Saved. Searches use it." : "Optional. Without one, searches use Exa's free tier."} error={error}>
-          {(id, d) => <TextInput id={id} aria-describedby={d} type="password" value={key} onChange={(e) => setKey(e.target.value)} autoComplete="off" placeholder={state.data?.hasKey ? "Enter a new key to replace it" : ""} />}
+          {(id, d) => (
+            <TextInput
+              id={id}
+              aria-describedby={d}
+              type="password"
+              value={key}
+              onChange={(e) => setKey(e.target.value)}
+              autoComplete="off"
+              placeholder={state.data?.hasKey ? "Enter a new key to replace it" : ""}
+            />
+          )}
         </Field>
         <div className="flex gap-2">
-          <Button variant="primary" type="submit" disabled={!key.trim()}>Save</Button>
-          {state.data?.hasKey && <Button variant="danger" onClick={() => void save(null)}>Remove</Button>}
+          <Button variant="primary" type="submit" disabled={!key.trim()}>
+            Save
+          </Button>
+          {state.data?.hasKey && (
+            <Button variant="danger" onClick={() => void save(null)}>
+              Remove
+            </Button>
+          )}
         </div>
       </form>
     </>

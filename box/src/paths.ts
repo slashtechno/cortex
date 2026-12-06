@@ -20,8 +20,7 @@ function realAncestor(p: string): string {
 export function resolveIn(root: string, cwd: string, path = "."): string {
   const base = resolve(root, cwd);
   const target = isAbsolute(path) ? resolve(path) : resolve(base, path);
-  if (!inside(root, base) || !inside(root, target) || !inside(root, realAncestor(target)))
-    throw new BoxError("outside_root", `${path} is outside the workspace`);
+  if (!inside(root, base) || !inside(root, target) || !inside(root, realAncestor(target))) throw new BoxError("outside_root", `${path} is outside the workspace`);
   return target;
 }
 

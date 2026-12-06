@@ -28,7 +28,9 @@ export function fakeReviewer(judge: (c: ReviewCall) => boolean | "fail" | "hang"
       const j = judge(call);
       if (j === "fail") throw new Error("reviewer unreachable");
       if (j === "hang") return new Promise((_, no) => signal.addEventListener("abort", () => no(signal.reason), { once: true }));
-      return j ? { caution: true, reason: "The reviewer judged this may delete or overwrite something outside its working folder (91%)." } : { caution: false, reason: "The reviewer found nothing to ask about." };
+      return j
+        ? { caution: true, reason: "The reviewer judged this may delete or overwrite something outside its working folder (91%)." }
+        : { caution: false, reason: "The reviewer found nothing to ask about." };
     },
   };
 }

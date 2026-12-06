@@ -6,7 +6,20 @@ const log: TaskEvent[] = [
   { seq: 1, at: 1, type: "context.set", data: { system: "s", tools: [] } },
   { seq: 2, at: 2, type: "message.user", data: { text: "hi", requestId: "r1" } },
   { seq: 3, at: 3, type: "run.started", data: { runId: "r", trigger: "message", model: "m", attended: true } },
-  { seq: 4, at: 4, type: "message.assistant", data: { runId: "r", text: "", toolCalls: [{ callId: "c", tool: "read", args: {} }, { callId: "d", tool: "bash", args: { command: "ls" } }], usage: U } },
+  {
+    seq: 4,
+    at: 4,
+    type: "message.assistant",
+    data: {
+      runId: "r",
+      text: "",
+      toolCalls: [
+        { callId: "c", tool: "read", args: {} },
+        { callId: "d", tool: "bash", args: { command: "ls" } },
+      ],
+      usage: U,
+    },
+  },
   { seq: 5, at: 5, type: "tool.gated", data: { callId: "c", verdict: "run", by: "mode", reason: "Reads run without asking." } },
   { seq: 6, at: 6, type: "tool.started", data: { callId: "c", executionId: "x1" } },
   { seq: 7, at: 9, type: "tool.finished", data: { callId: "c", ok: true, output: "done" } },
@@ -77,7 +90,20 @@ test("a failed run leaves a visible error", () => {
 test("a job's end, reported later by a notice or a job call, updates the line that started it", () => {
   const start: TaskEvent[] = [
     ...log.slice(0, 3),
-    { seq: 4, at: 4, type: "message.assistant", data: { runId: "r", text: "", toolCalls: [{ callId: "b", tool: "bash", args: { command: "sleep 20", background: true } }, { callId: "k", tool: "agent", args: {} }], usage: U } },
+    {
+      seq: 4,
+      at: 4,
+      type: "message.assistant",
+      data: {
+        runId: "r",
+        text: "",
+        toolCalls: [
+          { callId: "b", tool: "bash", args: { command: "sleep 20", background: true } },
+          { callId: "k", tool: "agent", args: {} },
+        ],
+        usage: U,
+      },
+    },
     { seq: 5, at: 5, type: "tool.finished", data: { callId: "b", ok: true, output: "Started", job: { id: "j_1", state: "running" } } },
     { seq: 6, at: 6, type: "tool.finished", data: { callId: "k", ok: true, output: "Started child", child: { id: "t_c", state: "running" } } },
   ];

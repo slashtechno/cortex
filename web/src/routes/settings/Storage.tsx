@@ -35,15 +35,30 @@ function WarnAt({ value }: { value: number }) {
         void save();
       }}
     >
-      <label htmlFor="warn-pct" className="text-2 text-ink-2">Warn at</label>
-      <input id="warn-pct" type="number" inputMode="numeric" min={1} max={100} value={draft} onChange={(e) => setDraft(e.target.value)} className="h-8 w-20 rounded-1 border border-rule-strong bg-raised px-2 text-right font-mono text-2 text-ink tabular-nums outline-none focus:border-ink" />
+      <label htmlFor="warn-pct" className="text-2 text-ink-2">
+        Warn at
+      </label>
+      <input
+        id="warn-pct"
+        type="number"
+        inputMode="numeric"
+        min={1}
+        max={100}
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        className="h-8 w-20 rounded-1 border border-rule-strong bg-raised px-2 text-right font-mono text-2 text-ink tabular-nums outline-none focus:border-ink"
+      />
       <span className="font-mono text-1 text-ink-3">% used</span>
       {String(value) !== draft && (
         <Button variant="outline" type="submit" className="h-8 text-2" disabled={!Number.isInteger(n) || n < 1 || n > 100}>
           Save
         </Button>
       )}
-      {error && <p role="alert" className="w-full text-2 text-fail">{error}</p>}
+      {error && (
+        <p role="alert" className="w-full text-2 text-fail">
+          {error}
+        </p>
+      )}
     </form>
   );
 }
@@ -71,7 +86,12 @@ export function Storage() {
     }
   }
 
-  if (storage.error) return <p role="alert" className="text-2 text-fail">{storage.error.message}</p>;
+  if (storage.error)
+    return (
+      <p role="alert" className="text-2 text-fail">
+        {storage.error.message}
+      </p>
+    );
   if (!s) return <p className="text-2 text-ink-3">Loading</p>;
   const pct = s.volume?.total ? Math.round((s.volume.used / s.volume.total) * 100) : null;
   const over = pct !== null && pct >= s.warnPct;
@@ -118,28 +138,54 @@ export function Storage() {
       </ul>
 
       <SectionTitle>trash</SectionTitle>
-      <Row aside={<Link to="/files?view=trash" className="press inline-flex h-8 items-center rounded-1 px-2.5 text-2 text-ink-2">Open Trash</Link>}>
+      <Row
+        aside={
+          <Link to="/files?view=trash" className="press inline-flex h-8 items-center rounded-1 px-2.5 text-2 text-ink-2">
+            Open Trash
+          </Link>
+        }
+      >
         <p className="text-3 text-ink">
           {s.trash.items} {s.trash.items === 1 ? "item" : "items"} · {bytes(s.trash.bytes)}
         </p>
         <p className="text-2 text-ink-3">Kept for {s.trash.days} days, set in Limits.</p>
       </Row>
 
-      <SectionTitle aside={<Button variant="primary" className="h-8 text-2" disabled={busy || s.backingUp} onClick={() => void backUp()}>{busy || s.backingUp ? "Backing up" : "Back up now"}</Button>}>backups</SectionTitle>
+      <SectionTitle
+        aside={
+          <Button variant="primary" className="h-8 text-2" disabled={busy || s.backingUp} onClick={() => void backUp()}>
+            {busy || s.backingUp ? "Backing up" : "Back up now"}
+          </Button>
+        }
+      >
+        backups
+      </SectionTitle>
       <p className="text-2 text-ink-2">
-        A backup holds the database, {s.vaultKeyInData ? "the vault key file, " : ""}skills and the whole workspace, in <code className="font-mono text-1">data/backups/</code>. One is made each day and the last 7 daily ones are kept.
+        A backup holds the database, {s.vaultKeyInData ? "the vault key file, " : ""}skills and the whole workspace, in <code className="font-mono text-1">data/backups/</code>. One is made each day
+        and the last 7 daily ones are kept.
       </p>
       <p className="mt-2 flex gap-2 rounded-1 bg-signal-wash px-3 py-2 text-2 text-signal-ink">
         <TriangleAlert size={16} strokeWidth={1.75} aria-hidden className="mt-0.5 shrink-0" />
         <span>
-          Backups contain secrets: {s.vaultKeyInData ? "with the vault key file inside, anyone with a backup can read stored keys and tokens." : "the sealed keys and tokens, which open with CORTEX_VAULT_PASSWORD."} Store downloads somewhere private.
+          Backups contain secrets:{" "}
+          {s.vaultKeyInData ? "with the vault key file inside, anyone with a backup can read stored keys and tokens." : "the sealed keys and tokens, which open with CORTEX_VAULT_PASSWORD."} Store
+          downloads somewhere private.
         </span>
       </p>
       <p className="mt-2 text-2 text-ink-3">
-        Last backup: {s.lastBackupAt ? `${ago(s.lastBackupAt)} (${when(s.lastBackupAt)})` : "never"}. Restore with Cortex stopped: <code className="font-mono text-1">docker compose run --rm restore /data/backups/&lt;file&gt;</code>.
+        Last backup: {s.lastBackupAt ? `${ago(s.lastBackupAt)} (${when(s.lastBackupAt)})` : "never"}. Restore with Cortex stopped:{" "}
+        <code className="font-mono text-1">docker compose run --rm restore /data/backups/&lt;file&gt;</code>.
       </p>
-      {s.backupError && <p role="alert" className="mt-2 text-2 text-fail">The last backup failed: {s.backupError}</p>}
-      {error && <p role="alert" className="mt-2 text-2 text-fail">{error}</p>}
+      {s.backupError && (
+        <p role="alert" className="mt-2 text-2 text-fail">
+          The last backup failed: {s.backupError}
+        </p>
+      )}
+      {error && (
+        <p role="alert" className="mt-2 text-2 text-fail">
+          {error}
+        </p>
+      )}
       <ul className="mt-2">
         {s.backups.map((b) => (
           <li key={b.name} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-rule py-2">
