@@ -144,7 +144,12 @@ export async function runLoop(deps: LoopDeps, run: Run, signal: AbortSignal): Pr
       }
       const ctx = events.findLast((e) => e.type === "context.set");
       const tools = ctx?.type === "context.set" ? ctx.data.tools : [];
-      if (!compactedSinceStep(events) && nextRequestTokens(events, tools) >= COMPACT_AT * window && (await autoCompact())) continue;
+      const estimate = nextRequestTokens(events, tools);
+      if (estimate >= COMPACT_AT * window) {
+        if (!compactedSinceStep(events) && (await autoCompact())) continue;
+        // Ollama cuts a prompt past num_ctx without an error, so a request that cannot fit is never sent.
+        if (estimate >= window) throw new Error(CONTEXT_FULL);
+      }
       if (steps++ >= MAX_STEPS) return void finish("error", `Stopped after ${MAX_STEPS} steps.`);
 
       const live: Delta = { runId: run.id, text: "", thinking: "" };

@@ -31,7 +31,7 @@ function cutAt(events: TaskEvent[], from: number, keep?: number): number | null 
 /** An automatic compaction keeps at most this share of the window as it was. */
 export const KEEP_AT = 0.3;
 
-export const CONTEXT_FULL = "The context is too long for this model's window, even after compacting. Start a new task, or choose a model with a larger window.";
+export const CONTEXT_FULL = "The context is too long for this model's window. Start a new task, or choose a model with a larger window.";
 
 /** A model server's refusal of a request longer than its window. */
 export const isContextError = (e: unknown) =>

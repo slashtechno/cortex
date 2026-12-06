@@ -174,3 +174,16 @@ test("a takeover after a crash right after compacting goes straight to the step"
   expect(v.items.at(-1)).toMatchObject({ kind: "assistant", text: "a2" });
   second.close();
 });
+
+test("a request still past the window after compacting is never sent", async () => {
+  const r = rig([{ text: "a1" }, { text: "- asked one" }, { text: "never" }]);
+  const t = r.store.createTask({ model: "fake" });
+  r.send(t.id, "one");
+  await settled(r.store, t.id);
+  r.send(t.id, "x".repeat(140_000));
+  const v = await settled(r.store, t.id);
+  expect(autoSets(r, t.id)).toHaveLength(1);
+  expect(r.model.requests).toHaveLength(2);
+  expect(v.items.at(-1)).toMatchObject({ kind: "error", text: expect.stringContaining("too long for this model's window") });
+  r.close();
+});
