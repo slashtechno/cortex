@@ -122,7 +122,9 @@ export async function signIn(r: { store: Store; dir: string; api: { request: (ur
   await ensurePassword(r.store, join(r.dir, "pw"), "pw");
   const res = await r.api.request("http://localhost/api/auth/login", { method: "POST", headers: { host: "localhost", "content-type": "application/json" }, body: JSON.stringify({ password: "pw" }) });
   const H = { host: "localhost", "content-type": "application/json", cookie: res.headers.get("set-cookie")!.split(";")[0]! };
-  return (method: string, path: string, body?: object) => r.api.request(`http://localhost/api${path}`, { method, headers: H, ...(body ? { body: JSON.stringify(body) } : {}) });
+  // A string body is sent as it is (an upload); an object as JSON.
+  return (method: string, path: string, body?: object | string) =>
+    r.api.request(`http://localhost/api${path}`, { method, headers: H, ...(body ? { body: typeof body === "string" ? body : JSON.stringify(body) } : {}) });
 }
 
 export async function until(store: Store, taskId: string, ok: (v: TaskView) => boolean, what = "the expected state"): Promise<TaskView> {

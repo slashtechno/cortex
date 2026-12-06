@@ -39,6 +39,24 @@ export function boxHttp(o: { url: string; token: () => string }): Box {
     },
     fs: (req, signal) => json("POST", "/fs", req, signal),
     raw: (path) => call("GET", `/raw?path=${encodeURIComponent(path)}`),
+    async put(path, body, { overwrite }) {
+      let res: Response;
+      try {
+        res = await fetch(`${o.url}/raw?path=${encodeURIComponent(path)}${overwrite ? "&overwrite=1" : ""}`, {
+          method: "PUT",
+          headers: { authorization: `Bearer ${o.token()}` },
+          body,
+          duplex: "half",
+        } as RequestInit);
+      } catch (e) {
+        throw new BoxError("unreachable", `The box is unreachable at ${o.url}: ${e instanceof Error ? e.message : e}`);
+      }
+      if (!res.ok) {
+        const f = (await res.json().catch(() => null)) as BoxFailure | null;
+        throw new BoxError(f?.error.code ?? "unknown", f?.error.message ?? `The box answered ${res.status}`);
+      }
+      return (await res.json()) as { path: string; size: number; created: boolean };
+    },
     startJob: async (req) => void (await call("POST", "/jobs", req)),
     restartJob: async (id, env) => void (await call("POST", `/jobs/${encodeURIComponent(id)}/restart`, env ? { env } : {})),
     jobs: () => json<BoxJob[]>("GET", "/jobs"),

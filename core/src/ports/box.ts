@@ -16,6 +16,8 @@ export interface Box {
   fs<R extends FsRequest>(req: R, signal?: AbortSignal): Promise<FsResponse[R["op"]]>;
   /** A file's bytes as a streaming body. */
   raw(path: string): Promise<Response>;
+  /** Writes a file from a stream; an existing file is refused unless `overwrite`. */
+  put(path: string, body: ReadableStream<Uint8Array>, o: { overwrite: boolean }): Promise<{ path: string; size: number; created: boolean }>;
   startJob(req: JobStart): Promise<void>;
   /** Starts an ended job's command again under its id, appending to its log. */
   restartJob(id: string, env?: Record<string, string>): Promise<void>;

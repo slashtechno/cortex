@@ -1,4 +1,5 @@
 // The API: the Host and Origin checks, the session gate, then the route groups.
+import { bodyLimit } from "hono/body-limit";
 import { Hono } from "hono";
 import { isIP } from "node:net";
 import type { ApiDeps } from "./deps.ts";
@@ -61,6 +62,10 @@ export function createApi(o: ApiDeps) {
     if (c.req.method !== "GET" && origin && !sameOrigin(origin, c.req.header("host"))) return c.json({ error: "Cross-origin request refused" }, 403);
     await next();
   });
+
+  // Only an upload may be large; it streams through, everything else is parsed in memory.
+  const small = bodyLimit({ maxSize: 8 * 1024 * 1024, onError: (c) => c.json({ error: "The request is too large." }, 413) });
+  app.use((c, next) => (c.req.method === "PUT" && c.req.path.endsWith("/files/raw") ? next() : small(c, next)));
 
   app.route("/", appGatewayRoutes(o));
   const auth = authRoutes(o);

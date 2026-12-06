@@ -65,3 +65,32 @@ test("Activity lists jobs, which the user can stop and whose log can be read; se
   expect((await call("PATCH", "/settings", { jobsPerTask: 0 })).status).toBe(400);
   r.close();
 });
+
+test("files can be uploaded, put in a new folder, renamed, moved and copied, only inside a project's folders", async () => {
+  const { r, call } = await signedIn();
+  const t = await (await call("POST", "/tasks", { model: "fake" })).json();
+  const dir = `projects/home/${t.id}`;
+  const put = (path: string, text: string, extra = "") => call("PUT", `/files/raw?path=${encodeURIComponent(path)}${extra}`, text);
+  expect(await (await put(`${dir}/in/a.txt`, "hello")).json()).toEqual({ path: `${dir}/in/a.txt`, size: 5, created: true });
+  expect((await put(`${dir}/in/a.txt`, "again")).status).toBe(409);
+  expect(await (await put(`${dir}/in/a.txt`, "again", "&overwrite=1")).json()).toMatchObject({ created: false });
+  for (const bad of ["projects/home/a.txt", "projects/nope/shared/a.txt", "projects/home/t_missing/a.txt", "skills/a.md", ".trash/a"]) expect((await put(bad, "x")).status).toBe(403);
+
+  expect((await call("POST", "/files/folder", { path: "projects/home/shared/reports" })).status).toBe(200);
+  expect((await call("POST", "/files/folder", { path: "projects/home/shared/reports" })).status).toBe(403);
+  expect((await call("POST", "/files/move", { from: `${dir}/in/a.txt`, to: `${dir}/in/b.txt` })).status).toBe(200);
+  expect((await call("POST", "/files/copy", { from: `${dir}/in/b.txt`, to: "projects/home/shared/reports/b.txt" })).status).toBe(200);
+  expect(r.box.files.get("projects/home/shared/reports/b.txt")).toBe("again");
+  expect(r.box.files.has(`${dir}/in/b.txt`)).toBe(true);
+  expect((await call("POST", "/files/copy", { from: `${dir}/in/b.txt`, to: "projects/home/shared/reports/b.txt" })).status).toBe(409);
+  expect((await call("POST", "/files/move", { from: dir, to: "projects/home/shared/taken" })).status).toBe(403);
+  expect((await call("POST", "/files/move", { from: "projects/home/shared", to: `${dir}/shared` })).status).toBe(403);
+  expect((await call("POST", "/files/move", { from: `${dir}/in/b.txt`, to: "projects/home/b.txt" })).status).toBe(403);
+  r.close();
+});
+
+test("only an upload may carry a large body", async () => {
+  const { r, call } = await signedIn();
+  expect((await call("POST", "/files/folder", { path: `projects/home/shared/${"x".repeat(9 * 1024 * 1024)}` })).status).toBe(413);
+  r.close();
+});

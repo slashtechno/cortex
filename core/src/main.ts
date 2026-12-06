@@ -1,4 +1,5 @@
 // Composition root: reads config, builds adapters and modules, serves. The only file that imports adapters.
+import { MAX_UPLOAD_BYTES } from "@cortex/shared";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import type { Delta } from "@cortex/shared";
@@ -124,7 +125,7 @@ const api = createApi({
 
 void core.boot();
 const stopTicks = core.startTicks();
-const server = Bun.serve({ hostname, port, idleTimeout: 0, fetch: (req, srv) => api.fetch(req, srv) });
+const server = Bun.serve({ hostname, port, idleTimeout: 0, maxRequestBodySize: MAX_UPLOAD_BYTES, fetch: (req, srv) => api.fetch(req, srv) });
 console.log(`core listening on ${hostname}:${server.port}, data in ${dataDir}`);
 const adminSocket = `${dataDir}/core.sock`;
 rmSync(adminSocket, { force: true });

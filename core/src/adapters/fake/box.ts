@@ -98,6 +98,15 @@ export function fakeBox(handler: FakeExec = (r) => ({ output: `ran: ${r.command}
         relocate(from, to);
         return { from, to };
       }
+      case "copy": {
+        const from = at(r.cwd, r.from);
+        const to = at(r.cwd, r.to);
+        if (exists(to)) throw new BoxError("exists", `${r.to} already exists`);
+        if (!exists(from)) throw new BoxError("not_found", `${r.from} does not exist`);
+        for (const [k, v] of [...files.entries()].filter(([k]) => under(from)(k))) files.set(to + k.slice(from.length), v);
+        for (const d of [...dirs].filter(under(from))) dirs.add(to + d.slice(from.length));
+        return { from, to };
+      }
       case "remove": {
         const p = at(r.cwd, r.path);
         const removed = exists(p);
@@ -188,6 +197,14 @@ export function fakeBox(handler: FakeExec = (r) => ({ output: `ran: ${r.command}
     fs: fs as Box["fs"],
     async raw(path) {
       return new Response(need(path));
+    },
+    async put(path, body, { overwrite }) {
+      const text = await new Response(body).text();
+      if (dirs.has(path)) throw new BoxError("is_directory", `${path} is a folder`);
+      const created = !files.has(path);
+      if (!created && !overwrite) throw new BoxError("exists", `${path} already exists`);
+      files.set(path, text);
+      return { path, size: text.length, created };
     },
     async startJob(req: JobStart) {
       starts.push(req);

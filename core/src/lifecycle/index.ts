@@ -4,6 +4,7 @@ import type { Store } from "../store/index.ts";
 import type { Box } from "../ports/box.ts";
 import { createMutex } from "./mutex.ts";
 import { confine, isTaskDir, parts, PROJECTS, Refused } from "./paths.ts";
+import { createFiles } from "./files.ts";
 
 export { Refused, confine } from "./paths.ts";
 export type Lifecycle = ReturnType<typeof createLifecycle>;
@@ -107,6 +108,7 @@ export function createLifecycle(o: {
 
   const life = {
     exclusive,
+    ...createFiles({ store, box, exclusive, fileChanged }),
 
     reconcile: () => exclusive(converge),
 

@@ -1,6 +1,7 @@
 // Files under projects/ and Trash. File bytes are served so a browser never runs them: no sniffing, sandboxed, and as a download when asked.
 import { Hono, type Context } from "hono";
 import { z } from "zod";
+import { MAX_UPLOAD_BYTES } from "@cortex/shared";
 import { BoxError } from "../ports/box.ts";
 import { confine, Refused } from "../lifecycle/index.ts";
 import type { ApiDeps } from "./deps.ts";
@@ -9,8 +10,20 @@ import { body } from "./body.ts";
 const PREVIEW_BYTES = 512 * 1024;
 const Id = z.object({ id: z.string().min(1).max(200) });
 const Empty = z.object({ id: z.string().min(1).max(200).optional() });
+const Path = z.object({ path: z.string().min(1).max(4000) });
+const FromTo = z.object({ from: z.string().min(1).max(4000), to: z.string().min(1).max(4000) });
 
-const STATUS: Record<string, 400 | 404 | 409 | 502 | 507> = { not_found: 404, outside_root: 400, invalid: 400, exists: 409, is_directory: 409, not_directory: 409, no_space: 507, unreachable: 502 };
+const STATUS: Record<string, 400 | 403 | 404 | 409 | 502 | 507> = {
+  not_found: 404,
+  outside_root: 400,
+  invalid: 400,
+  exists: 409,
+  is_directory: 409,
+  not_directory: 409,
+  no_space: 507,
+  unreachable: 502,
+  permission_denied: 403,
+};
 
 function failed(c: Context, e: unknown) {
   if (e instanceof Refused) return c.json({ error: e.message }, 403);
@@ -54,6 +67,48 @@ export function fileRoutes(o: ApiDeps) {
       const len = res.headers.get("content-length");
       if (len) headers.set("content-length", len);
       return new Response(res.body, { headers });
+    } catch (e) {
+      return failed(c, e);
+    }
+  });
+
+  // An upload: the body streams through to the box and is never held here.
+  app.put("/files/raw", async (c) => {
+    if (!c.req.raw.body) return c.json({ error: "Send the file as the request body." }, 400);
+    if (Number(c.req.header("content-length")) > MAX_UPLOAD_BYTES) return c.json({ error: `A file can be at most ${MAX_UPLOAD_BYTES / 1024 ** 3} GB.` }, 413);
+    try {
+      return c.json(await lifecycle.uploadFile(c.req.query("path") ?? "", c.req.raw.body, c.req.query("overwrite") === "1"));
+    } catch (e) {
+      return failed(c, e);
+    }
+  });
+
+  app.post("/files/folder", async (c) => {
+    const b = await body(c, Path);
+    if (b instanceof Response) return b;
+    try {
+      return c.json(await lifecycle.makeFolder(b.path));
+    } catch (e) {
+      return failed(c, e);
+    }
+  });
+
+  // A rename is a move within one folder.
+  app.post("/files/move", async (c) => {
+    const b = await body(c, FromTo);
+    if (b instanceof Response) return b;
+    try {
+      return c.json(await lifecycle.moveFile(b.from, b.to));
+    } catch (e) {
+      return failed(c, e);
+    }
+  });
+
+  app.post("/files/copy", async (c) => {
+    const b = await body(c, FromTo);
+    if (b instanceof Response) return b;
+    try {
+      return c.json(await lifecycle.copyFile(b.from, b.to));
     } catch (e) {
       return failed(c, e);
     }
