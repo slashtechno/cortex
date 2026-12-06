@@ -7,11 +7,28 @@
 	admin off
 }
 
+# The app's Content-Security-Policy, the same as CSP in web/csp.ts.
+(csp) {
+	header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; font-src 'self' data:; worker-src 'self'; manifest-src 'self'; frame-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'"
+}
+
 (spa) {
+	# Hashed names never change content; a missing one is a 404, never index.html cached for a year.
+	handle /assets/* {
+		root * /srv
+		import csp
+		header {
+			Cache-Control "public, max-age=31536000, immutable"
+			match status 2xx
+		}
+		encode zstd gzip
+		file_server
+	}
+	# The page, the worker, the manifest and build.json are checked again on every load, so a deploy shows at once.
 	handle {
 		root * /srv
-		# A new worker must be picked up on the next visit.
-		header /sw.js Cache-Control "no-cache"
+		import csp
+		header Cache-Control "no-cache"
 		encode zstd gzip
 		try_files {path} /index.html
 		file_server

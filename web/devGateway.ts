@@ -1,6 +1,7 @@
-// Development stand-in for the gateway's app route (web/Caddyfile): forward_auth to core, then a proxy to the app's port on this machine.
+// Development stand-in for the gateway (web/Caddyfile): the app's CSP, and the app route's forward_auth to core, then a proxy to the app's port on this machine.
 import { request, type IncomingHttpHeaders, type IncomingMessage, type ServerResponse } from "node:http";
 import type { Plugin } from "vite";
+import { DEV_CSP } from "./csp.ts";
 
 const isApp = (host: string) => /\.(localhost|sslip\.io)$/.test(host.replace(/:\d+$/, "").toLowerCase());
 
@@ -31,8 +32,11 @@ export function devGateway(coreUrl = "http://127.0.0.1:8792"): Plugin {
     configureServer(server) {
       server.middlewares.use(async (req: IncomingMessage, res: ServerResponse, next: () => void) => {
         const host = req.headers.host ?? "";
-        if (!isApp(host)) return next();
         const url = req.url ?? "/";
+        if (!isApp(host)) {
+          if (!url.startsWith("/api/")) res.setHeader("Content-Security-Policy", DEV_CSP);
+          return next();
+        }
         try {
           const headers = { host, cookie: req.headers.cookie ?? "" };
           if (url.startsWith("/__cortex/")) return pass(res, await coreGet(core, `/api/apps/exchange${url.includes("?") ? url.slice(url.indexOf("?")) : ""}`, headers));

@@ -1,6 +1,6 @@
 {
   "extends": "../tsconfig.base.json",
   "compilerOptions": { "jsx": "react-jsx", "lib": ["ESNext", "DOM", "DOM.Iterable"], "types": ["bun-types", "vite/client"] },
-  "include": ["src", "test", "vite.config.ts", "devGateway.ts"],
+  "include": ["src", "test", "vite.config.ts", "devGateway.ts", "csp.ts"],
   "exclude": ["src/sw.ts"]
 }
