@@ -16,6 +16,7 @@ const LIMITS: Field[] = [
   { key: "jobRunsInARow", label: "Runs started by jobs in a row", unit: "runs", detail: "After this many, a finished job or child task waits for your reply before the task runs again." },
 ];
 const TRASH: Field[] = [{ key: "trashDays", label: "Keep Trash for", unit: "days", detail: "Older items are removed for good." }];
+const APPS: Field[] = [{ key: "appDays", label: "Keep apps running for", unit: "days", detail: "An app stops this long after it starts or is extended. Start or Extend in Activity gives it this long again." }];
 
 export function NumberField({ f, value, recommended, onChange }: { f: Field; value: string; recommended: number; onChange: (v: string) => void }) {
   const n = Number(value);
@@ -71,7 +72,7 @@ export function Limits() {
     setError(null);
     try {
       const patch = Object.fromEntries(Object.entries(draft).map(([k, v]) => [k, Number(v)]));
-      for (const [k, v] of Object.entries(patch)) if (!Number.isInteger(v) || v < 1) throw new Error(`${[...LIMITS, ...TRASH].find((f) => f.key === k)?.label ?? k} must be a whole number of at least 1.`);
+      for (const [k, v] of Object.entries(patch)) if (!Number.isInteger(v) || v < 1) throw new Error(`${[...LIMITS, ...APPS, ...TRASH].find((f) => f.key === k)?.label ?? k} must be a whole number of at least 1.`);
       qc.setQueryData(["settings"], await api.saveSettings(patch));
       toast.add({ title: "Settings saved" });
     } catch (e) {
@@ -95,6 +96,8 @@ export function Limits() {
         >
           <SectionTitle>background work</SectionTitle>
           {LIMITS.map(field)}
+          <SectionTitle>apps</SectionTitle>
+          {APPS.map(field)}
           <SectionTitle>trash</SectionTitle>
           {TRASH.map(field)}
           <div className="mt-5 flex flex-wrap items-center gap-3">

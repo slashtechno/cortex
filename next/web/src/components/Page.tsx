@@ -1,6 +1,6 @@
 // Page furniture shared by Files, Activity and Settings: the header, segmented tabs, section titles and empty states.
 import type { ReactNode } from "react";
-import { cn } from "cn";
+import { cn } from "../lib/cn.ts";
 
 export function PageHeader({ title, children }: { title: string; children?: ReactNode }) {
   return (

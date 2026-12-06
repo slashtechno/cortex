@@ -1,15 +1,18 @@
-// Activity: what runs now (runs, jobs and listening ports, each with its owner) and a timeline of recent runs.
+// Activity: apps, what runs now (runs, jobs and listening ports, each with its owner) and a timeline of recent runs.
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { cn } from "cn";
+import { cn } from "../lib/cn.ts";
 import { ChevronRight, Square, TriangleAlert } from "lucide-react";
 import type { JobState, JobSummary, ListenerSummary, RunSummary, Settings } from "@cortex/shared";
 import { api } from "../lib/api.ts";
-import { ago, bytes, duration } from "../lib/format.ts";
+import { ago, duration } from "../lib/format.ts";
 import { useOwnership } from "../lib/ownership.ts";
 import { StatusGlyph, stateOf, type State } from "../components/Status.tsx";
-import { Block, Disclosure } from "../components/ToolLine.tsx";
+import { Disclosure } from "../components/ToolLine.tsx";
+import { JobLogTail } from "../components/JobLog.tsx";
+import { AppRow } from "../components/AppRow.tsx";
+import { OpenAsApp } from "../components/OpenAsApp.tsx";
 import { useToast } from "../components/Toaster.tsx";
 import { Empty, PageBody, PageHeader, SectionTitle } from "../components/Page.tsx";
 
@@ -54,13 +57,6 @@ function StopButton({ id, label = "Stop" }: { id: string; label?: string }) {
   );
 }
 
-function JobLogTail({ job }: { job: JobSummary }) {
-  const log = useQuery({ queryKey: ["activity", "log", job.id], queryFn: () => api.jobLog(job.id), refetchInterval: job.state === "running" ? 2000 : false });
-  if (log.error) return <p role="alert" className="mt-2 text-2 text-fail">{log.error.message}</p>;
-  if (!log.data) return <p className="mt-2 text-2 text-ink-3">Loading</p>;
-  return <Block label={log.data.from > 0 ? `log · last ${bytes(log.data.size - log.data.from)} of ${bytes(log.data.size)}` : "log"}>{log.data.text || "(no output yet)"}</Block>;
-}
-
 export function JobRow({ job, now, limits, path, initiallyOpen = false }: { job: JobSummary; now: number; limits?: Settings; path: string; initiallyOpen?: boolean }) {
   const [open, setOpen] = useState(initiallyOpen);
   const ms = (job.finishedAt ?? now) - job.startedAt;
@@ -91,7 +87,7 @@ export function JobRow({ job, now, limits, path, initiallyOpen = false }: { job:
         </p>
       )}
       <Disclosure open={open} id={`${job.id}-log`}>
-        <div className="pb-1 pl-6">{open && <JobLogTail job={job} />}</div>
+        <div className="pb-1 pl-6">{open && <JobLogTail id={job.id} running={job.state === "running"} />}</div>
       </Disclosure>
     </li>
   );
@@ -125,20 +121,24 @@ export function PortRow({ l, jobs, path }: { l: ListenerSummary; jobs: JobSummar
         {job && <a href={`#${job.id}`} className="block truncate font-mono text-1 text-ink-2 underline-offset-2 hover:underline">{job.command}</a>}
       </span>
       <span className="font-mono text-1 text-ink-3">{l.address}</span>
-      {job?.state === "running" && <StopButton id={job.id} />}
+      {job?.state === "running" && !job.name && <OpenAsApp jobId={job.id} port={l.port} address={l.address} title={job.taskTitle} />}
+      {job?.state === "running" && !job.name && <StopButton id={job.id} />}
+      {job?.name && <a href={`#${job.id}`} className="font-mono text-1 text-ink-2 underline-offset-2 hover:underline">app {job.name}</a>}
     </li>
   );
 }
 
 export function Activity() {
   const activity = useQuery({ queryKey: ["activity"], queryFn: api.activity, refetchInterval: 15_000 });
+  const apps = useQuery({ queryKey: ["apps"], queryFn: api.apps, refetchInterval: 15_000 });
   const settings = useQuery({ queryKey: ["settings"], queryFn: api.settings });
   const pathOf = useOwnership();
   const { hash } = useLocation();
   const a = activity.data;
-  const running = a?.jobs.filter((j) => j.state === "running") ?? [];
-  const ended = a?.jobs.filter((j) => j.state !== "running") ?? [];
-  const now = useNow(!!a && (a.live.length > 0 || running.length > 0));
+  // Apps have their own section.
+  const running = a?.jobs.filter((j) => j.state === "running" && !j.name) ?? [];
+  const ended = a?.jobs.filter((j) => j.state !== "running" && !j.name) ?? [];
+  const now = useNow(!!a && (a.live.length > 0 || running.length > 0 || !!apps.data?.some((x) => x.state === "running")));
   const limits = settings.data?.values;
   const job = (j: JobSummary) => <JobRow key={j.id} job={j} now={now} limits={limits} path={pathOf({ projectId: j.projectId, taskId: j.taskId, jobId: j.id })} initiallyOpen={hash === `#${j.id}`} />;
 
@@ -155,6 +155,14 @@ export function Activity() {
           !activity.error && <p className="text-2 text-ink-3">Loading</p>
         ) : (
           <>
+            {(!!apps.data?.length || !!apps.error) && (
+              <>
+                <SectionTitle>apps</SectionTitle>
+                {apps.error && <p role="alert" className="text-2 text-fail">{apps.error.message}</p>}
+                <ul>{apps.data?.map((x) => <AppRow key={x.id} app={x} now={now} path={pathOf({ projectId: x.projectId, taskId: x.taskId, jobId: x.id })} initiallyOpen={hash === `#${x.id}`} />)}</ul>
+              </>
+            )}
+
             <SectionTitle>running now</SectionTitle>
             {a.live.length + running.length === 0 ? (
               <Empty className="py-6" title="Nothing is running" detail="Runs and background jobs show here while they work." />

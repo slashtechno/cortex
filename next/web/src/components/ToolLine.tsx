@@ -2,7 +2,7 @@
 import { useId, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { ChevronRight } from "lucide-react";
-import { cn } from "cn";
+import { cn } from "../lib/cn.ts";
 import type { ToolItem } from "@cortex/shared";
 import { duration, elapsed, toolSubject } from "../lib/format.ts";
 import { Entry, Measure } from "./Entry.tsx";

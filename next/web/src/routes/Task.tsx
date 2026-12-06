@@ -4,7 +4,7 @@ import { Link, useNavigate, useParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useStickToBottom } from "use-stick-to-bottom";
 import { ArrowDown, ChevronLeft, ChevronRight, CornerLeftUp, RotateCcw } from "lucide-react";
-import { cn } from "cn";
+import { cn } from "../lib/cn.ts";
 import type { TaskItem, TaskView, ToolItem } from "@cortex/shared";
 import { api } from "../lib/api.ts";
 import { useLiveView } from "../components/Shell.tsx";

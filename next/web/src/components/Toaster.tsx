@@ -1,7 +1,7 @@
 // At most three toasts in a polite live region, bottom of the screen; they fade and rise 4px.
 import { Toast } from "@base-ui/react/toast";
 import { CircleX, X } from "lucide-react";
-import { cn } from "cn";
+import { cn } from "../lib/cn.ts";
 
 export const useToast = Toast.useToastManager;
 

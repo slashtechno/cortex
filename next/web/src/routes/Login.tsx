@@ -1,23 +1,30 @@
-// Sign in with the password. Until anyone has signed in, the page says where the generated one is.
+// Sign in with the password, then a code when two-factor is on. Until anyone has signed in, the page says where the generated one is.
 import { useState, type FormEvent } from "react";
 import { Navigate, useNavigate } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { api } from "../lib/api.ts";
+import { api, ApiError } from "../lib/api.ts";
 
-export function LoginForm({ firstLogin, onLogin }: { firstLogin: boolean; onLogin: (password: string) => Promise<void> }) {
+const input = "mt-1.5 block h-11 w-full rounded-2 border border-rule-strong bg-raised px-3 font-mono text-4 outline-none focus:border-ink md:text-3";
+
+export function LoginForm({ firstLogin, onLogin, askCode = false }: { firstLogin: boolean; onLogin: (password: string, code?: string) => Promise<void>; askCode?: boolean }) {
   const [password, setPassword] = useState("");
+  const [code, setCode] = useState("");
+  const [needsCode, setNeedsCode] = useState(askCode);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if (!password || busy) return;
+    if (!password || busy || (needsCode && !code)) return;
     setBusy(true);
     setError(null);
     try {
-      await onLogin(password);
+      await onLogin(password, needsCode ? code : undefined);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      // The server asks for the second step after a right password.
+      if (err instanceof ApiError && err.field === "code" && !needsCode) setNeedsCode(true);
+      else setError(err instanceof Error ? err.message : String(err));
+      if (needsCode) setCode("");
     } finally {
       setBusy(false);
     }
@@ -35,19 +42,44 @@ export function LoginForm({ firstLogin, onLogin }: { firstLogin: boolean; onLogi
         id="password"
         type="password"
         autoComplete="current-password"
-        autoFocus
+        autoFocus={!needsCode}
+        readOnly={needsCode}
         value={password}
         onChange={(e) => setPassword(e.target.value)}
-        aria-invalid={!!error}
+        aria-invalid={!!error && !needsCode}
         aria-describedby={error ? "login-error" : undefined}
-        className="mt-1.5 block h-11 w-full rounded-2 border border-rule-strong bg-raised px-3 font-mono text-4 outline-none focus:border-ink md:text-3"
+        className={`${input} read-only:text-ink-3`}
       />
+      {needsCode && (
+        <>
+          <label htmlFor="code" className="mt-4 block font-mono text-1 text-ink-3">
+            code
+          </label>
+          <input
+            id="code"
+            autoComplete="one-time-code"
+            inputMode="text"
+            autoFocus
+            spellCheck={false}
+            value={code}
+            onChange={(e) => setCode(e.target.value)}
+            aria-invalid={!!error}
+            aria-describedby={error ? "login-error" : "code-hint"}
+            className={input}
+          />
+          {!error && (
+            <p id="code-hint" className="mt-2 text-2 text-ink-3">
+              The 6-digit code from the authenticator app, or a recovery code.
+            </p>
+          )}
+        </>
+      )}
       {error && (
         <p id="login-error" role="alert" className="mt-2 text-2 text-fail">
           {error}
         </p>
       )}
-      <button type="submit" disabled={!password || busy} className="mt-4 h-11 w-full rounded-2 bg-ink text-3 font-medium text-paper transition-opacity duration-[var(--dur-instant)] disabled:opacity-40">
+      <button type="submit" disabled={!password || busy || (needsCode && !code)} className="mt-4 h-11 w-full rounded-2 bg-ink text-3 font-medium text-paper transition-opacity duration-[var(--dur-instant)] disabled:opacity-40">
         {busy ? "Signing in" : "Sign in"}
       </button>
       {firstLogin && (
@@ -72,8 +104,8 @@ export function Login() {
       ) : (
         <LoginForm
           firstLogin={auth.data?.firstLogin ?? false}
-          onLogin={async (password) => {
-            await api.login(password);
+          onLogin={async (password, code) => {
+            await api.login(password, code);
             qc.clear();
             navigate("/", { replace: true });
           }}

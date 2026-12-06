@@ -2,9 +2,11 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwind from "@tailwindcss/vite";
 import { VitePWA } from "vite-plugin-pwa";
+import { devGateway } from "./devGateway.ts";
 
 export default defineConfig({
   plugins: [
+    devGateway(),
     react(),
     tailwind(),
     // The worker only shows and clears notifications; with no injection point nothing is precached, so a build never serves stale files.

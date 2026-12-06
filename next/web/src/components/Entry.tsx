@@ -1,6 +1,6 @@
 // One line of the log: a mono label in the margin, content in the column, state on the rail.
 import type { ReactNode } from "react";
-import { cn } from "cn";
+import { cn } from "../lib/cn.ts";
 import { railClass, type State } from "./Status.tsx";
 
 export function Entry({ label, state = "idle", children, className }: { label?: ReactNode; state?: State; children: ReactNode; className?: string }) {

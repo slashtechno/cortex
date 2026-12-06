@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plug, Plus, RefreshCw, Trash2 } from "lucide-react";
-import { cn } from "cn";
+import { cn } from "../../lib/cn.ts";
 import type { ConnectionAuth, ConnectionSummary, ConnectionToolSummary, RuleVerdict } from "@cortex/shared";
 import { api } from "../../lib/api.ts";
 import { useProjects } from "../../lib/ownership.ts";

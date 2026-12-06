@@ -1,9 +1,10 @@
-// Settings, Account: change the password. Any length is accepted; other devices are signed out.
+// Settings, Account: change the password (any length; other devices are signed out) and two-factor sign-in.
 import { useState } from "react";
 import { api, ApiError } from "../../lib/api.ts";
 import { Button, Field, TextInput, errorText } from "../../components/Form.tsx";
 import { SectionTitle } from "../../components/Page.tsx";
 import { useToast } from "../../components/Toaster.tsx";
+import { TwoFactor } from "../../components/TwoFactor.tsx";
 
 export function Account() {
   const toast = useToast();
@@ -55,6 +56,8 @@ export function Account() {
         </div>
         <p className="text-2 text-ink-3">Every other signed-in device is signed out. On the server, <code className="font-mono">cortex password set</code> sets one too.</p>
       </form>
+      <SectionTitle>two-factor sign-in</SectionTitle>
+      <TwoFactor />
     </>
   );
 }

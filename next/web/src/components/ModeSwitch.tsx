@@ -1,6 +1,6 @@
 // Strict or Auto for one task (or a project's default): a small mono segmented control. A change applies to the next call.
 import { useState } from "react";
-import { cn } from "cn";
+import { cn } from "../lib/cn.ts";
 import type { Mode } from "@cortex/shared";
 
 const MODES: { value: Mode; label: string; title: string }[] = [

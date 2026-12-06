@@ -1,7 +1,7 @@
 // Consecutive finished tool calls fold into one line: "3 steps · 4.2s".
 import { useId, useState } from "react";
 import { ChevronRight } from "lucide-react";
-import { cn } from "cn";
+import { cn } from "../lib/cn.ts";
 import type { ToolItem } from "@cortex/shared";
 import { duration } from "../lib/format.ts";
 import { Entry, Measure } from "./Entry.tsx";

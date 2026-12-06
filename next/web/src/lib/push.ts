@@ -31,3 +31,15 @@ export async function unsubscribe() {
   await (await reg?.pushManager.getSubscription())?.unsubscribe();
   return api.unsubscribePush();
 }
+
+/** Closes this device's notifications for posts up to `seq` and for calls no longer waiting; Apple devices get no clear pushes, so pages do it. */
+export async function closeStale(o: { updatesTaskId: string; seenSeq: number; pending: Set<string> | null }) {
+  if (!("serviceWorker" in navigator)) return;
+  const reg = await navigator.serviceWorker.getRegistration();
+  if (!reg) return;
+  const prefix = `post:${o.updatesTaskId}:`;
+  for (const n of await reg.getNotifications()) {
+    if (n.tag.startsWith(prefix) && Number(n.tag.slice(prefix.length)) <= o.seenSeq) n.close();
+    else if (o.pending && n.tag.startsWith("action:") && !o.pending.has(n.tag.slice("action:".length))) n.close();
+  }
+}

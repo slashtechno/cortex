@@ -1,6 +1,6 @@
 // Settings: a section list beside (or above, on narrow screens) the open section.
 import { NavLink, Outlet, useLocation } from "react-router";
-import { cn } from "cn";
+import { cn } from "../lib/cn.ts";
 import { PageBody, PageHeader } from "../components/Page.tsx";
 import { SignOut } from "../components/Shell.tsx";
 
@@ -13,7 +13,10 @@ export const SECTIONS = [
   { path: "secrets", label: "Secrets" },
   { path: "rules", label: "Rules" },
   { path: "limits", label: "Limits" },
+  { path: "access", label: "Access" },
+  { path: "storage", label: "Storage" },
   { path: "account", label: "Account" },
+  { path: "about", label: "About" },
 ] as const;
 
 export function Settings() {

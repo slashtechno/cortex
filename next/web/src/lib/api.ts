@@ -3,6 +3,7 @@ import type {
   Activity, AuthState, CompactResult, ConnectionInput, ConnectionSummary, FileListing, FilePreview, Impact, JobLog, Mode, ModelChoices, ModelRef, ProjectSummary, ProviderInput, ProviderModels,
   ProviderSummary, Rule, RuleVerdict, SecretSummary, SecretUse, SettingsState, Settings, SetupState, StagedDecision, StagedSummary, TaskSummary, TrashEntry,
   ItemsPage, MemoryState, NeedsYou, NoteKind, PushState, PushSubscriptionInput, SchedulePreview, UpdatesState, WakeInput, WakeSchedule, WakeSummary,
+  AboutState, AccessState, AppSummary, BackupSummary, MarkApp, StorageState, TailscaleMode, TotpSetup, TotpState, UpdateNotice,
 } from "@cortex/shared";
 
 export class ApiError extends Error {
@@ -37,7 +38,7 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
 
 export const api = {
   auth: () => call<AuthState>("GET", "/auth"),
-  login: (password: string) => call<void>("POST", "/auth/login", { password }),
+  login: (password: string, code?: string) => call<void>("POST", "/auth/login", code ? { password, code } : { password }),
   logout: () => call<void>("POST", "/auth/logout"),
   changePassword: (current: string, password: string) => call<void>("POST", "/auth/password", { current, password }),
   setup: () => call<SetupState>("GET", "/setup"),
@@ -120,5 +121,29 @@ export const api = {
   setQuiet: (quiet: { start: string; end: string } | null, timeZone: string) => call<PushState>("PUT", "/settings/quiet", { quiet, timeZone }),
   setProjectModel: (id: string, model: ModelRef | null) => call<ProjectSummary>("PATCH", `/projects/${id}`, { model }),
   setConnectionLocal: (id: string, on: boolean) => call<ConnectionSummary>("PUT", `/connections/${id}/local`, { on }),
+  apps: () => call<AppSummary[]>("GET", "/apps"),
+  openApp: (id: string) => call<{ url: string }>("POST", `/apps/${id}/open`),
+  markApp: (jobId: string, m: MarkApp) => call<AppSummary[]>("POST", `/jobs/${jobId}/app`, m),
+  startApp: (id: string) => call<AppSummary[]>("POST", `/apps/${id}/start`),
+  stopApp: (id: string) => call<AppSummary[]>("POST", `/apps/${id}/stop`),
+  extendApp: (id: string) => call<AppSummary[]>("POST", `/apps/${id}/extend`),
+  deleteApp: (id: string) => call<void>("DELETE", `/apps/${id}`),
+  access: () => call<AccessState>("GET", "/access"),
+  setAppPattern: (pattern: string | null) => call<AccessState>("PUT", "/access/pattern", { pattern }),
+  setTailscale: (mode: TailscaleMode) => call<AccessState>("PUT", "/access/tailscale", { mode }),
+  totp: () => call<TotpState>("GET", "/auth/totp"),
+  beginTotp: (password: string) => call<TotpSetup>("POST", "/auth/totp/setup", { password }),
+  enableTotp: (code: string) => call<{ codes: string[] }>("POST", "/auth/totp/enable", { code }),
+  disableTotp: (password: string, code: string) => call<void>("POST", "/auth/totp/disable", { password, code }),
+  storage: () => call<StorageState>("GET", "/storage"),
+  setVolumeWarn: (volumeWarnPct: number) => call<StorageState>("PATCH", "/storage", { volumeWarnPct }),
+  backUp: () => call<BackupSummary>("POST", "/backups"),
+  backupUrl: (name: string) => `/api/backups/${encodeURIComponent(name)}`,
+  deleteBackup: (name: string) => call<void>("DELETE", `/backups/${encodeURIComponent(name)}`),
+  about: () => call<AboutState>("GET", "/about"),
+  setUpdateCheck: (enabled: boolean) => call<AboutState>("PUT", "/updates/check", { enabled }),
+  updateNotice: () => call<UpdateNotice>("GET", "/updates/notice"),
+  dismissUpdate: () => call<void>("POST", "/updates/dismiss"),
+  seen: (seq: number) => call<void>("POST", "/updates/seen", { seq }),
   decide: (actionId: string, decision: "approve" | "deny") => call<{ state: string }>("POST", `/actions/${actionId}`, { decision }),
 };

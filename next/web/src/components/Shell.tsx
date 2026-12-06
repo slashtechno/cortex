@@ -3,12 +3,13 @@ import { createContext, useContext, useEffect, useState } from "react";
 import { Link, Navigate, NavLink, Outlet, useMatch, useParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Activity, Folder, Inbox, ListTodo, LogOut, Settings, WifiOff, type LucideIcon } from "lucide-react";
-import { cn } from "cn";
+import { cn } from "../lib/cn.ts";
 import { api } from "../lib/api.ts";
 import { useLive } from "../lib/hooks.ts";
 import type { StreamState } from "../lib/stream.ts";
 import { ProjectTree } from "./ProjectTree.tsx";
 import { useTasks } from "../lib/ownership.ts";
+import { UpdateBanner } from "./UpdateBanner.tsx";
 
 type Live = StreamState & { loadEarlier: () => Promise<void> };
 const LiveContext = createContext<Live>({ view: null, connected: false, loadEarlier: async () => {} });
@@ -102,6 +103,7 @@ export function Shell() {
               <WifiOff size={14} strokeWidth={1.75} aria-hidden /> Reconnecting
             </div>
           )}
+          {home && <UpdateBanner />}
           <Outlet />
         </main>
         {!taskId && <BottomBar />}

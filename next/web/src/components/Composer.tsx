@@ -1,7 +1,7 @@
 // The message box. Input is kept until the server accepts it, and every failure is shown beside it.
 import { useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { ArrowUp, Square } from "lucide-react";
-import { cn } from "cn";
+import { cn } from "../lib/cn.ts";
 
 export function Composer(o: { placeholder: string; running?: boolean; onSend: (text: string) => Promise<void>; onStop?: () => void; autoFocus?: boolean }) {
   const [text, setText] = useState("");

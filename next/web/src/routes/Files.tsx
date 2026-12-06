@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react"
 import { Link, useSearchParams } from "react-router";
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { cn } from "cn";
+import { cn } from "../lib/cn.ts";
 import { ChevronLeft, ChevronRight, Download, File, FileImage, FileText, Folder, FolderOpen, Trash2 } from "lucide-react";
 import type { FilePreview, ProjectSummary, TaskSummary } from "@cortex/shared";
 import { api } from "../lib/api.ts";

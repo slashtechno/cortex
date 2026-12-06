@@ -1,6 +1,6 @@
 // A state is always shown four ways: rail, glyph, word and color.
 import { CircleCheck, CircleDashed, CirclePause, CircleX, LoaderCircle, Circle, type LucideIcon } from "lucide-react";
-import { cn } from "cn";
+import { cn } from "../lib/cn.ts";
 
 export type State = "running" | "waiting" | "failed" | "done" | "staged" | "idle";
 

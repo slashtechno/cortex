@@ -11,6 +11,7 @@ import { UserEntry } from "../components/UserEntry.tsx";
 import { TaskMenu } from "../components/TaskMenu.tsx";
 import { useToast } from "../components/Toaster.tsx";
 import { LoginForm } from "./Login.tsx";
+import { AppRow } from "../components/AppRow.tsx";
 import { TaskRow } from "../components/ProjectTree.tsx";
 import { Log } from "./Task.tsx";
 import { JobRow, PortRow, RunRow } from "./Activity.tsx";
@@ -153,6 +154,18 @@ function Ownership() {
         <p className="text-2 text-ink-2">{impactText("project", { tasks: 4, jobs: 2, runningJobs: 1, files: 37, bytes: 12_400_000 })}</p>
         <button type="button" className="press mt-2 h-8 rounded-1 border border-rule-strong px-2.5 text-2 text-fail" onClick={() => setDeleting(true)}>Delete project</button>
         <DeleteConfirm kind="project" id="p_g" path="home / Research" open={deleting} onOpenChange={setDeleting} impact={{ tasks: 4, jobs: 2, runningJobs: 1, files: 37, bytes: 12_400_000 }} onConfirm={async () => (await sleep(400), Promise.reject(new Error("The task is running. Stop it or wait, then move it.")))} />
+      </Section>
+      <Section title="apps">
+        <ul>
+          {(["running", "restarting", "stopped", "expired"] as const).map((state, i) => (
+            <AppRow
+              key={state}
+              now={now}
+              path={`home / Build the landing page / j_app${i}`}
+              app={{ id: `j_app${i}`, name: ["notes", "dash", "api", "old-demo"][i]!, port: 8000 + i, projectId: "p_home", taskId: "t_1", taskTitle: "Build the landing page", command: "python3 -m http.server 8000 --bind 0.0.0.0", state, startedAt: now - 3 * 3_600_000, restarts: i === 1 ? 3 : 0, expiresAt: i === 0 ? now + 7 * 86_400_000 : now + 5 * 3_600_000, url: i === 3 ? null : `http://${["notes", "dash", "api"][i]}.localhost:8792`, listening: i === 1 ? false : null }}
+            />
+          ))}
+        </ul>
       </Section>
       <Section title="activity rows">
         <ul>
@@ -341,6 +354,7 @@ export function Gallery() {
       <Section title="login">
         <div className="flex flex-wrap gap-10 rounded-2 border border-rule p-6">
           <LoginForm firstLogin onLogin={async () => (await sleep(300), Promise.reject(new Error("That password is not right.")))} />
+          <LoginForm firstLogin={false} askCode onLogin={async () => (await sleep(300), Promise.reject(new Error("That code is not right. Codes change every 30 seconds.")))} />
         </div>
       </Section>
     </div>

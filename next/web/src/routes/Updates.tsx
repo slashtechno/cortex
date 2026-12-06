@@ -1,9 +1,10 @@
 // Home: start a task, what needs a decision, and the thread of posts from watches and routines, newest first. Watching sits beside it, or in a sheet.
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Eye, Moon } from "lucide-react";
 import type { TaskView } from "@cortex/shared";
 import { api } from "../lib/api.ts";
+import { closeStale } from "../lib/push.ts";
 import { useLiveView } from "../components/Shell.tsx";
 import { PageHeader, Empty } from "../components/Page.tsx";
 import { StartTask } from "../components/StartTask.tsx";
@@ -61,9 +62,35 @@ export function Thread({ view, onLoadEarlier }: { view: TaskView; onLoadEarlier?
   );
 }
 
+/** Posts on screen count as seen: their notifications close here and on the other devices. */
+function useSeen(view: TaskView | null, taskId: string | undefined) {
+  const needs = useQuery({ queryKey: ["needs"], queryFn: api.needs });
+  const sent = useRef(0);
+  const newest = view ? Math.max(0, ...view.items.filter((i) => i.kind === "post").map((i) => i.seq)) : 0;
+  const pending = needs.data ? new Set(needs.data.actions.map((a) => a.actionId)) : null;
+  const pendingKey = pending ? [...pending].sort().join(",") : null;
+  useEffect(() => {
+    if (!view || !taskId) return;
+    const mark = () => {
+      if (document.visibilityState !== "visible") return;
+      void closeStale({ updatesTaskId: taskId, seenSeq: newest, pending }).catch(() => {});
+      if (newest > sent.current) {
+        sent.current = newest;
+        void api.seen(newest).catch(() => (sent.current = 0));
+      }
+    };
+    mark();
+    document.addEventListener("visibilitychange", mark);
+    return () => document.removeEventListener("visibilitychange", mark);
+    // `pending` is rebuilt each render; its key says when it changed.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [taskId, !!view, newest, pendingKey]);
+}
+
 export function Updates() {
   const { view, loadEarlier } = useLiveView();
   const updates = useQuery({ queryKey: ["updates"], queryFn: api.updates });
+  useSeen(view, updates.data?.taskId);
   const [sheet, setSheet] = useState(false);
   return (
     <div className="flex min-h-dvh flex-col">

@@ -4,7 +4,7 @@ import { Select as Base } from "@base-ui/react/select";
 import { Switch as BaseSwitch } from "@base-ui/react/switch";
 import { Dialog as BaseDialog } from "@base-ui/react/dialog";
 import { Check, ChevronsUpDown, X } from "lucide-react";
-import { cn } from "cn";
+import { cn } from "../lib/cn.ts";
 
 const control = "h-9 w-full min-w-0 rounded-1 border border-rule-strong bg-raised px-2.5 text-3 text-ink outline-none placeholder:text-ink-3 focus:border-ink aria-[invalid=true]:border-fail";
 

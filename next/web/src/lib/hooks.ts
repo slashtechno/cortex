@@ -7,7 +7,7 @@ import { api } from "./api.ts";
 /** Which queries a changed row touches. Activity shows runs, jobs and ports, so it follows tasks and jobs. */
 const TOUCHES: Record<string, string[]> = {
   task: ["tasks", "activity"],
-  job: ["activity"],
+  job: ["activity", "apps"],
   project: ["projects", "tasks", "files"],
   file: ["files", "trash", "preview"],
   staged: ["staged"],
@@ -18,6 +18,8 @@ const TOUCHES: Record<string, string[]> = {
   wake: ["wakes"],
   note: ["memory"],
   push: ["push", "updates"],
+  backup: ["storage", "about"],
+  access: ["access", "about", "update-notice"],
 };
 const timers = new Map<string, ReturnType<typeof setTimeout>>();
 

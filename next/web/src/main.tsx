@@ -22,6 +22,9 @@ import { Secrets } from "./routes/settings/Secrets.tsx";
 import { Rules } from "./routes/settings/Rules.tsx";
 import { Limits } from "./routes/settings/Limits.tsx";
 import { Account } from "./routes/settings/Account.tsx";
+import { Access } from "./routes/settings/Access.tsx";
+import { Storage } from "./routes/settings/Storage.tsx";
+import { About } from "./routes/settings/About.tsx";
 import { Login } from "./routes/Login.tsx";
 import { AuthGate } from "./components/AuthGate.tsx";
 import { Toaster } from "./components/Toaster.tsx";
@@ -60,7 +63,10 @@ const router = createBrowserRouter([
               { path: "secrets", element: <Secrets /> },
               { path: "rules", element: <Rules /> },
               { path: "limits", element: <Limits /> },
+              { path: "access", element: <Access /> },
+              { path: "storage", element: <Storage /> },
               { path: "account", element: <Account /> },
+              { path: "about", element: <About /> },
             ],
           },
         ],

@@ -1,6 +1,6 @@
 // The approval slip: the only boxed element in the log. Resolving cross-fades the buttons to the decision, holds, then drains into a plain line.
 import { useEffect, useRef, useState } from "react";
-import { cn } from "cn";
+import { cn } from "../lib/cn.ts";
 import type { ToolItem } from "@cortex/shared";
 import { api, ApiError } from "../lib/api.ts";
 import { toolSubject } from "../lib/format.ts";

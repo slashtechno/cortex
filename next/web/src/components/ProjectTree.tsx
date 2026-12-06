@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { NavLink } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { cn } from "cn";
+import { cn } from "../lib/cn.ts";
 import { Check, Cpu, Pencil, Plus, Trash2 } from "lucide-react";
 import { ProjectModel } from "./ProjectModel.tsx";
 import type { Mode } from "@cortex/shared";

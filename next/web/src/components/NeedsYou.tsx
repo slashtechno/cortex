@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { useQuery } from "@tanstack/react-query";
-import { cn } from "cn";
+import { cn } from "../lib/cn.ts";
 import type { FailedRun, NeedsYou as Needs, PendingSummary, ToolItem } from "@cortex/shared";
 import { api } from "../lib/api.ts";
 import { ago } from "../lib/format.ts";

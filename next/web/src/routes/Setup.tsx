@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, RefreshCw } from "lucide-react";
-import { cn } from "cn";
+import { cn } from "../lib/cn.ts";
 import type { ModelRef } from "@cortex/shared";
 import { api } from "../lib/api.ts";
 import { Button, errorText } from "../components/Form.tsx";
