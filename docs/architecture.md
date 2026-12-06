@@ -1,0 +1,62 @@
+# Architecture
+
+## Workspaces
+
+| Workspace | Runs as | Job |
+|---|---|---|
+| `shared/` | library | Event types, the reducer and view, API types, the box protocol. No I/O. |
+| `core/` | `core` container | Store, loop, gate, scheduler, API, the browser. Trusted; holds the vault. |
+| `box/` | `box` container | Daemon for files, commands and jobs over `/work`. Untrusted. |
+| `web/` | `gateway` container (Caddy) | The single-page app, the `/api` proxy, the app route. |
+
+`shared` imports nothing from the repo; `web` and `box` import only `shared`.
+
+## Core modules
+
+Each folder in `core/src/` has one job; `core/test/boundaries.test.ts` enforces which may import which.
+
+| Folder | Job |
+|---|---|
+| `store/` | The database, migrations, the event log and typed row functions. The only place with SQL. |
+| `ports/` | Interfaces for everything outside: `ModelProvider`, `Reviewer`, `Box`, `Connections`, `Web`, `Browser`, `Notifier`, `SkillFiles`, `Tailnet`. |
+| `adapters/<name>/` | One implementation per port: `ollama`, `aiSdk`, `decision`, `boxHttp`, `mcp`, `web`, `browser`, `webPush`, `skillsDir`, `tailscale`, and `fake` for tests. |
+| `net/` | The address check and guarded fetch shared by adapters that reach user-chosen addresses. |
+| `tasks/` | `submit`: record an input and queue a run. Work starts only here. |
+| `runner/` | Claims queued runs and drives the loop; stop, resume, approve and deny, edit-and-retry, compaction. |
+| `loop/` | Runs one claimed run: context, model step, tools through the gate, events. |
+| `gate/` | Mode, rules, the command reader and the reviewer; returns run, ask, stage or deny. |
+| `tools/` | One file per built-in tool. |
+| `jobs/`, `wakes/`, `notes/` | Background jobs and their notices; the wake tick; memory. |
+| `lifecycle/` | Delete, the reconciler, Trash, retention, backups, storage sizes. |
+| `projects/`, `apps/`, `access/` | Projects; app hostnames and sign-in; access modes and the Tailscale sidecar. |
+| `vault/`, `auth/`, `settings/`, `models/`, `connections/`, `push/`, `system/` | Secrets; sign-in and two-factor; typed settings; providers; MCP connections; Web Push; version, updates and About. |
+| `http/` | Routes and the live stream. Routes only translate. |
+| `wire.ts` | Builds the modules around a store and ports; shared by `main.ts` and tests. |
+| `main.ts` | The composition root: the only file that imports adapters. |
+
+## Data
+
+Every durable thing is a row in `cortex.db` whose foreign keys cascade from one `home` row, so deleting a project or task removes everything it owns. `core/test/schema.test.ts` checks the chain with no hand-kept list.
+
+Files are not rows: project and task folders under `/work/projects/<slug>/`, job logs under `.cortex/jobs/`, long tool output under `.cortex/out/`, and `.trash/`. The reconciler, run at boot, on a tick and after each delete, removes processes and folders that no row owns.
+
+## The event log
+
+Every change to a task is an event appended to its log: messages, tool calls and their gate decisions, results, settled approvals, posts, run starts and ends. Every reason a task runs (a message, a job ending, a child finishing, a wake) is an input appended through `tasks.submit`.
+
+One reducer in `shared/src/view.ts` folds the log into the task view. The server snapshot, the live stream and the web app all use it, so they cannot disagree. Streaming text is never stored; a reconnect gets a snapshot with the current partial text.
+
+## Runs and durability
+
+- A run is claimed with the boot's id. On restart, core takes over runs another boot left behind.
+- Before a tool runs, `tool.started` is appended. A call cut off by a crash runs again only if its tool declares `replay: "safe"`; otherwise it is recorded as "may have run".
+- A call that asks parks the run with nothing held in memory. Approving it re-queues the run, which executes the stored call before its next model step.
+- `cortex.db` is held with an exclusive lock: one core per data folder.
+
+## One live connection
+
+Each tab keeps one server-sent event stream (`/api/stream`): row changes for list screens and, when a task is open, its snapshot, events and streaming text. One connection per tab matters because a plain HTTP/1.1 install allows six per host.
+
+## The gateway
+
+Caddy serves the web app and proxies `/api` to core on Cortex's own hostnames (localhost, IP addresses, tailnet names and `CORTEX_HOSTS`). Every other hostname is an app's: Caddy asks core's `/api/apps/auth` with the request's Host and Cookie, and core answers 200 with the app's upstream in the box and the cookies the app may see, 401, or 503 for a stopped app.

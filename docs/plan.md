@@ -1,6 +1,6 @@
 # Cortex rewrite plan
 
-Status: accepted direction, building M1. Where this file and the earlier proposal page differ, this file wins.
+Status: built. M1 to M7 are done; section 16 lists what is deferred. Where this file and the earlier proposal page differ, this file wins.
 
 Cortex is a self-hosted agent for one person: inbox triage, Notion edits, research, small apps that live a week. It must run on a laptop that sleeps, a home server or a VPS, and treat small local models as first-class. The rewrite has two focuses, **transparency** (every file, row and process is visible, owned and removable) and **proactivity** (one Updates thread fed by things the user can see and delete), and one constant: it *just works* across sleep, dropped connections and restarts.
 
@@ -51,7 +51,7 @@ The proposal had many concepts doing overlapping jobs. Each row below merges the
 
 ## 4. Repository and modules
 
-The rewrite lives in `next/`, a self-contained Bun workspace root with its own lockfile, tests, compose file and docs. The old tree is not edited (except small fixes on `main`), keeps passing its tests, and keeps serving the live stack. Root `bun test` ignores `next/`. Cut-over is one commit: remove the old folders and move `next/*` to the root.
+The rewrite was built in `next/` beside the old tree and replaced it at the root in one cut-over commit (M7). Old data is not imported by the product.
 
 | Workspace | Runs as | Job |
 |---|---|---|
@@ -299,9 +299,9 @@ Not used: vaul and sonner (Base UI Drawer and Toast replace them; vaul is unmain
 - *Two-factor.* otpauth, secret sealed with the vault, 8 single-use recovery codes hashed with Bun.password; sign-in sends password and code in one request through the same serial limiter.
 - *Backups.* One tar in `data/backups/` (`cortex-<stamp>-<nightly|manual|pre-restore>.tar`) holding `cortex.db` (VACUUM INTO), `vault-password` when the key is in the data folder, `skills.tar`, `workspace.tar.gz` streamed from the box's `/archive` (skills excluded) and `manifest.json`. Nightly means once a day by the last backup's time, checked hourly. Restore: `docker compose run --rm restore /data/backups/<file>` (profile `restore`, no network), which refuses while core's admin socket answers, refuses a backup from a newer version, and backs up the current state first. Version snapshots go to `data/backups/snapshots/pre-<version>-<stamp>.db`; the version is the root `package.json` or the `CORTEX_VERSION` build arg, and the release check's repository is the `CORTEX_REPO` build arg (unset: off).
 - *Notifications.* Quiet hours store only when holding began; the summary is counted from the log. A post on screen in Updates clears its notification on the other devices, and pages close stale notifications themselves, since clear-only pushes are never sent to `*.push.apple.com`.
-- *Browser tool.* Not ported: `agent-browser` was installed globally in the old image and is in no lockfile, so it needs an approved dependency first.
+- *Browser tool.* Ported in M7 (below).
 
-**Docs.** Plain Markdown in Diátaxis folders, read on GitHub:
+**Docs.** Plain Markdown, read on GitHub. As built (M7), one flat `docs/` folder replaced the Diátaxis layout below: `install`, `access`, `update`, `operations`, `security`, `architecture`, `development`, `gotchas` and a generated `reference.md`. The planned layout:
 
 ```
 README.md
@@ -324,21 +324,32 @@ The expose page states the contract once (target, no buffering, long idle timeou
 - CI: `ci.yml` (check, test, image build) on every PR; nightly live tests; `images.yml` on tags; a manual `release.yml` that renders the pinned compose file and drafts notes.
 - AGENTS.md stays under 150 lines, principle first, with short nested files per workspace.
 
+**As built (M7).**
+- *Release.* `compose.yml` pulls `ghcr.io/<owner>/cortex-{gateway,core,box}:X.Y.Z` with the Tailscale image pinned by digest; `compose.dev.yml` adds the builds. A `v*` tag runs `release.yml`: multi-arch images on native amd64 and arm64 runners, merged per tag (`X.Y.Z`, `X.Y`, `X`, `latest`), then a draft release with notes and `compose.yml`. `ci.yml` runs Biome, typecheck, the docs check, the tests and an image build on every push and pull request. The gateway defaults to port 8791.
+- *First start.* The log names the command that prints the password, never the password.
+- *Reference.* `scripts/reference.ts` writes `docs/reference.md` (environment, commands, limits, tools) and fails `docs:check` when stale or when the code reads an undescribed variable; a test runs it.
+- *Browser tool.* `browser` (open, read, click, fill, press, back) drives a headless Chromium in core through agent-browser, one session per task closed after 10 idle minutes. Every request goes through a loopback forward proxy that resolves each host, refuses private, local and reserved addresses, and connects to the checked address; Chromium starts with that proxy, no loopback bypass, no QUIC and no WebRTC UDP. Opening and reading are reads; click, fill and press are a `browser` gate kind: Strict asks, Auto applies rules and then the reviewer. The core image installs Debian's chromium. Not ported: the user's own browser over CDP, screenshots and hand-over to the user.
+- *Unknown hosts.* An address that names no app gets a page saying which name to add to `CORTEX_HOSTS`.
+
 ## 15. Build order
 
 Each milestone ends runnable with its tests green.
 
-| M | Delivers | Proves |
-|---|---|---|
-| 1. Chat slice | `next/` root; store with `home`, `projects`, `tasks`, `runs`, `events`; reducer; Ollama adapter; loop without tools; the live stream; web shell with the design tokens, one task page, composer and `/gallery` | Schema, boundaries and reducer replay tests. Kill core mid-stream, restart, and the turn completes |
-| 2. Tools and Strict | Box daemon and port; `bash`, `read`, `write`, `edit`; gate in Strict; `actions` park and approve; stop, edit and retry, compaction; login; compose with three containers and healthchecks | Contract tests: crash between `tool.started` and `tool.finished`, two resumers, approve on two devices, a 100,000-event cascade delete |
-| 3. Ownership | Jobs (background, promotion, notices), children, delete and reconciler, Trash, Files, Activity, `bash` file scan | Deleting a project leaves no row, process or folder; a job that ends while core is down is still reported |
-| 4. Auto and connections | Vault, hosted providers, MCP connections, rules, command parser, `tev1` reviewer, staged actions | The 49-call fixture (blocks a model change that misses more than 3 of 22); chat turn, review, chat turn stays cached |
-| 5. Updates and memory | `wakes`, Updates home and Watching panel, push, `notes`, `skill_write`, chat search | A watch on a fake inbox posts once, stages a reply, applies it with no model turn; a wake missed during sleep fires once; no note or skill becomes active without a user tap |
-| 6. Apps and access | `keep` jobs, gateway app route, sslip.io and app URL pattern, Tailscale profile, TOTP, Storage, backups | Browser and phone matrix; backup then restore round-trips |
-| 7. Release and cut-over | GHCR images, release flow, docs, carry-over of vault and settings, removal of the old tree | A fresh install on a laptop, a home server and a VPS |
+| M | Delivers | Proves | Status |
+|---|---|---|---|
+| 1. Chat slice | `next/` root; store with `home`, `projects`, `tasks`, `runs`, `events`; reducer; Ollama adapter; loop without tools; the live stream; web shell with the design tokens, one task page, composer and `/gallery` | Schema, boundaries and reducer replay tests. Kill core mid-stream, restart, and the turn completes | Done |
+| 2. Tools and Strict | Box daemon and port; `bash`, `read`, `write`, `edit`; gate in Strict; `actions` park and approve; stop, edit and retry, compaction; login; compose with three containers and healthchecks | Contract tests: crash between `tool.started` and `tool.finished`, two resumers, approve on two devices, a 100,000-event cascade delete | Done |
+| 3. Ownership | Jobs (background, promotion, notices), children, delete and reconciler, Trash, Files, Activity, `bash` file scan | Deleting a project leaves no row, process or folder; a job that ends while core is down is still reported | Done |
+| 4. Auto and connections | Vault, hosted providers, MCP connections, rules, command parser, `tev1` reviewer, staged actions | The 49-call fixture (blocks a model change that misses more than 3 of 22); chat turn, review, chat turn stays cached | Done |
+| 5. Updates and memory | `wakes`, Updates home and Watching panel, push, `notes`, `skill_write`, chat search | A watch on a fake inbox posts once, stages a reply, applies it with no model turn; a wake missed during sleep fires once; no note or skill becomes active without a user tap | Done |
+| 6. Apps and access | `keep` jobs, gateway app route, sslip.io and app URL pattern, Tailscale profile, TOTP, Storage, backups | Browser and phone matrix; backup then restore round-trips | Done |
+| 7. Release and cut-over | GHCR images, release flow, docs, carry-over of vault and settings, removal of the old tree | A fresh install on a laptop, a home server and a VPS | Done |
 
 ## 16. Deferred
+
+Done: every milestone above. Verified with a fresh install on macOS (OrbStack, arm64), with both image architectures built; a real Linux home server, a VPS, phones and real OAuth servers are unverified.
+
+Not built from the plan: `bun run seed`; gallery screenshot comparison in CI; nightly live-model tests in CI; Renovate; nested per-workspace AGENTS.md; a manual release workflow that renders `compose.yml` (the tag workflow attaches the checked-in one); plain `ws://` through the browser proxy.
 
 Content diffs on the run page; per-tool staleness preconditions; memory taint tracking, revisions and consolidation; event hooks for watches (polling only); the general sweep (seeded, off); a models page (the eval suite stays as tests); embeddings for memory; per-step usage charts; gVisor; Tailscale Services per app.
 

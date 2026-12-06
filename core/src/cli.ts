@@ -5,6 +5,7 @@ import { createStore } from "./store/index.ts";
 import { resetPassword, setPassword } from "./auth/index.ts";
 import { restore, RestoreRefused } from "./lifecycle/restore.ts";
 import { VERSION } from "./system/version.ts";
+import { USAGE } from "./system/commands.ts";
 
 const dataDir = process.env.CORTEX_DATA || new URL("../../.dev/data", import.meta.url).pathname;
 const passwordFile = join(dataDir, "initial-password");
@@ -17,7 +18,7 @@ const fail: (text: string) => never = (text) => {
 };
 
 if (area === "restore") {
-  if (!command) fail("Usage: cortex restore <backup.tar>, with Cortex stopped");
+  if (!command) fail(USAGE);
   // A running core answers on its admin socket; restoring under it would lose its writes.
   if (await fetch("http://core/", { unix: socket }).then(() => true, () => false)) fail("Cortex is running. Stop it first (docker compose down), then restore.");
   try {
@@ -37,7 +38,7 @@ if (area === "restore") {
   process.exit(0);
 }
 
-if (area !== "password" || (command !== "show" && command !== "reset" && command !== "set")) fail("Usage: cortex password show | reset | set (reads the new password from stdin), or cortex restore <backup.tar>");
+if (area !== "password" || (command !== "show" && command !== "reset" && command !== "set")) fail(USAGE);
 
 /** One line from stdin; typed characters are not shown when it is a terminal. */
 async function readPassword(): Promise<string> {

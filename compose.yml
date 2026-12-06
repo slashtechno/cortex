@@ -31,6 +31,8 @@ services:
       CORTEX_BOX_TOKEN_FILE: /run/box/token
       # Only this peer may call the API, and only its X-Forwarded-For is believed.
       CORTEX_TRUSTED_PROXY: gateway
+      # `1` behind an HTTPS front such as Caddy or nginx on the host, so the sign-in cookie is sent only over HTTPS.
+      CORTEX_COOKIE_SECURE: ${CORTEX_COOKIE_SECURE:-}
       CORTEX_HOSTS: ${CORTEX_HOSTS:-}
       # Optional: the vault key; without it core generates one into the data volume.
       CORTEX_VAULT_PASSWORD: ${CORTEX_VAULT_PASSWORD:-}

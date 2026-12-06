@@ -6,13 +6,13 @@ import type { Store } from "../store/index.ts";
 const n = (max: number) => z.number().int().min(1).max(max);
 
 export const Settings = z.object({
-  sessionDays: n(365),
-  jobsPerTask: n(10_000),
-  jobMinutes: n(525_600),
-  jobLogMb: n(1_000_000),
-  jobRunsInARow: n(10_000),
-  trashDays: n(36_500),
-  appDays: n(3650),
+  sessionDays: n(365).describe("Days a sign-in lasts on one device, and an app's sign-in cookie (default 30)"),
+  jobsPerTask: n(10_000).describe("Background jobs one task may run at once before a warning"),
+  jobMinutes: n(525_600).describe("Minutes a background job runs before a warning"),
+  jobLogMb: n(1_000_000).describe("Size of a job's log, in MB, before a warning"),
+  jobRunsInARow: n(10_000).describe("Runs started by job and child notices in a row before the task waits for a reply"),
+  trashDays: n(36_500).describe("Days a deleted folder stays in Trash"),
+  appDays: n(3650).describe("Days a kept app runs after it starts or is extended"),
 });
 export type Settings = z.infer<typeof Settings>;
 

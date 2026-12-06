@@ -1,0 +1,68 @@
+# Operations
+
+Commands run in the folder with `compose.yml`.
+
+## Where things live
+
+| Volume | Holds |
+|---|---|
+| `data` | `cortex.db` (every row and the event log), `vault-password` when `CORTEX_VAULT_PASSWORD` is unset, `initial-password` until the first sign-in, `backups/` |
+| `work` | The workspace: project and task folders, job logs, Trash |
+| `skills` | Skill files; core writes them, the box reads them at `/work/skills` |
+| `boxkey` | The token core and the box share |
+| `tsstate`, `tssocket`, `tsserve` | The Tailscale sidecar's state, socket and serve config |
+
+Volume names carry the Compose project name, by default the folder's name: `cortex_data` and so on.
+
+## Backups
+
+Settings, Storage, Back up now writes one file; a nightly backup is made once a day, counted from the last one, and the newest 7 nightly backups are kept. Manual backups stay until deleted. Each is one tar in `backups/` in the data volume:
+
+- `cortex.db`, copied with `VACUUM INTO`;
+- `vault-password`, when the vault key is in the data volume;
+- `skills.tar` and `workspace.tar.gz`;
+- `manifest.json` with the version and time.
+
+A backup holds the vault key next to the sealed secrets, so anyone with the file can read every secret. Store it like a password.
+
+To copy backups off the machine:
+
+```sh
+docker compose cp core:/data/backups ./cortex-backups
+```
+
+Settings, Storage also downloads a single backup.
+
+Ollama models and the Tailscale sidecar's state are not in backups: pull the models and sign the sidecar in again.
+
+## Restore
+
+With Cortex stopped, restore one backup file from the data volume:
+
+```sh
+docker compose down
+docker compose run --rm restore /data/backups/cortex-<time>-<kind>.tar
+docker compose up -d --wait
+```
+
+The restore backs up what is there first (`pre-restore`), refuses a backup from a newer version, and refuses while core is running. A backup made outside the volume goes in first with `docker compose run --rm -v "$PWD/file.tar:/in.tar:ro" restore /in.tar`. If the backup has no vault key file, start Cortex with the `CORTEX_VAULT_PASSWORD` it was made with.
+
+## Password
+
+```sh
+docker compose exec core cortex password show    # the generated one, until the first sign-in
+docker compose exec core cortex password reset   # a new one, printed; signs every device out
+docker compose exec -T core cortex password set  # reads a new one from stdin; signs every device out
+```
+
+## Health and diagnostics
+
+- `GET /api/health/live`: core answers.
+- `GET /api/health/ready`: the database and the box answer (503 otherwise).
+- The images' healthchecks use them, so `docker compose up -d --wait` returns only on a working stack, and `docker compose ps` shows each container's health.
+- `docker compose logs core` (or `box`, `gateway`) shows what went wrong.
+- Settings, About shows versions, reachability of the box, models and the sidecar, sizes and the last backup. Copy diagnostics copies names and statuses only, never secret values; read it before sharing.
+
+## Storage
+
+Settings, Storage shows each project's size, the box volume's use against a warning threshold, Trash and backups. Deleted folders stay in Trash for the days set in Settings, Limits.

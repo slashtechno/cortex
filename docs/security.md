@@ -1,0 +1,75 @@
+# Security
+
+Cortex runs commands a model chose, on content a model read. This page says what each boundary holds and where it stops.
+
+## Containers and networks
+
+| Container | Trusted | Holds | Networks |
+|---|---|---|---|
+| gateway | yes | the built web app, Caddy | `front`, `apps` |
+| core | yes | the database, the vault, model and connection credentials, the browser | `front`, `back` |
+| box | no | the workspace; runs every command and job | `back`, `apps`, `egress` |
+
+- No container has the Docker socket.
+- Core never mounts the workspace. Files reach it only through the box's API, and the box's answers are treated as untrusted data.
+- The box holds the workspace and one token. It has open internet access through `egress`; what limits a hijacked command is that the box holds nothing else.
+- `back` and `apps` are internal networks. Core listens only on its `front` address and answers only the gateway. The gateway listens only on `front`, so the box, which shares `apps` with it, cannot reach Cortex through it.
+- The gateway publishes on `127.0.0.1` unless `CORTEX_BIND` says otherwise.
+
+## Sign-in
+
+- The password is generated on first start and stored as a hash. Its plaintext is in `initial-password` in the data volume until the first sign-in, and never travels over HTTP.
+- Sign-in attempts are checked one at a time after a delay that grows with recent attempts, an address is locked out after five failures, and more than five waiting attempts answer 429. Only the gateway's `X-Forwarded-For` is believed.
+- Two-factor sign-in uses TOTP with 8 single-use recovery codes. Funnel requires it.
+- Each app gets an app-only cookie on its own hostname. Cortex's session cookie is stripped before a request reaches an app.
+
+## Approvals
+
+Each task is in Strict or Auto mode, set per task with a per-project default.
+
+**Strict** asks before every command, file change, connection write and browser click, typed text or key press. Reads through a connection and opening or reading a page run. This is a guarantee: nothing in those groups runs without a tap.
+
+**Auto** decides in layers, and anything that fails asks:
+
+1. User rules: deny, then ask, then allow. Deny rules and a connection tool's deny setting also hold in Strict.
+2. The command reader: a command runs without review only when every part is on a short list of read-only commands and options. It gives up on expansion, substitution and redirection, and sends `git`, `find`, `sed` and similar to review, since a config file in the workspace can make them run programs. A command given secrets always goes to review.
+3. Connection tools: a tool that declares it only reads runs; one that may send, publish or delete asks without review.
+4. The reviewer: a decision model (`tev1` through Ollama) answers five yes/no questions about the call: destructive outside the working folder, downloads and runs code, sends private data, spends money, hard-to-undo change elsewhere. It sees the tool, the command or arguments, secret names and the folder; never outputs or secret values. No reviewer chosen, an error, or no answer in 20 seconds asks.
+
+Auto is a filter that saves taps on routine work, not a boundary. The reviewer is a model and can be wrong in both directions: on the measured fixture it flagged 20 of 22 harmful calls. Use Strict where a wrong call would matter.
+
+Notes, skills and schedules always ask, in both modes, and the reviewer never approves them. Unattended runs (watches, routines) stage what would ask; staged calls wait under Needs you and expire after 24 hours.
+
+## Vault and secrets
+
+- Provider keys, connection credentials, shell secrets and the two-factor secret are sealed with AES-256-GCM under a key derived with PBKDF2-SHA256 (600,000 rounds) from `CORTEX_VAULT_PASSWORD`, or from a password generated into the data volume.
+- Provider keys and connection tokens stay in core and never reach the box.
+- A shell secret reaches a command only when the `bash` call names it, only while its switch is on (off by default), and each use is recorded.
+- Nothing scrubs secrets from command output. A command that prints a secret puts it in the task's log and the model's context.
+- Backups include the vault key file when it is in the data volume.
+
+## The browser
+
+The `browser` tool runs a headless Chromium inside core, not the box, through agent-browser. Core is trusted and can reach the box, a local Ollama, the gateway and anything on the host's networks, so the browser is held at the network layer:
+
+- Chromium starts with a proxy on core's loopback as its only way out, with loopback bypass, QUIC, WebRTC UDP outside the proxy and DNS prefetch turned off.
+- The proxy resolves each host itself, refuses private, loopback, link-local, CGNAT, reserved and metadata addresses (IPv4-mapped and embedded IPv6 forms included), and connects to the address it checked, so a name cannot resolve differently between check and connect.
+- That covers every request a page makes: navigations and redirects, images and scripts, `fetch()` from page code, frames, and WebSockets over `wss`. Plain `ws` through the proxy is refused.
+- Only `http` and `https` pages open; `file:`, `chrome:` and `view-source:` are refused, and a page that lands on a refused address is left for a blank page before anything is read from it.
+- Each task has its own session with no logins, closed after 10 idle minutes.
+
+What it does not stop:
+
+- A public site can see the requests the browser makes, including anything the model typed into it.
+- A page's text reaches the model, which can be steered by it like by any fetched page. Clicks, typed text and key presses go through the approval gate.
+- Chromium itself is a large attack surface in a trusted container. A browser exploit would run with core's access, which includes the database and the vault key.
+
+## Fetches and connections
+
+`web_fetch`, `web_search` and connection URLs go through the same address check, repeated on every redirect, with credentials dropped across origins. A connection's "Allow local network address" switch lets exactly its own host and port through and nothing else.
+
+## What Cortex does not defend against
+
+- Someone with shell access to the host or the Docker daemon.
+- A model provider reading what is sent to it.
+- A command the user approved.
