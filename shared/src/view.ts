@@ -65,6 +65,9 @@ export type ContextWindow = { used: number | null; size: number | null; system: 
 /** A rough token count: about four characters to a token. */
 export const estimateTokens = (text: string) => Math.ceil(text.length / 4);
 
+/** The loop compacts before a step whose request would pass this share of the model's window. */
+export const COMPACT_AT = 0.8;
+
 export const emptyView = (epoch = 0): TaskView => ({
   seq: 0,
   epoch,

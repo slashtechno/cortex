@@ -28,8 +28,6 @@ function cutAt(events: TaskEvent[], from: number, keep?: number): number | null 
   return cuts.find((c) => keptTokens(events, c) <= keep) ?? cuts.at(-1) ?? null;
 }
 
-/** The loop compacts before a step whose request would pass this share of the model's window. */
-export const COMPACT_AT = 0.8;
 /** An automatic compaction keeps at most this share of the window as it was. */
 export const KEEP_AT = 0.3;
 

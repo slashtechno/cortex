@@ -25,13 +25,14 @@ import { ownershipPath, useProjects } from "../lib/ownership.ts";
 import { PostEntry } from "../components/Post.tsx";
 import { TaskModel } from "../components/TaskModel.tsx";
 import { Inspector } from "../components/Inspector.tsx";
+import { ContextMeter } from "../components/ContextMeter.tsx";
 
-function CompactEntry({ summary }: { summary: string }) {
+function CompactEntry({ summary, auto }: { summary: string; auto?: boolean }) {
   const [open, setOpen] = useState(false);
   return (
     <Entry label="context">
       <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="press -mx-1.5 rounded-1 px-1.5 text-left text-2 text-ink-2">
-        Earlier turns compacted into a summary <span className="text-ink-3">· {open ? "Hide" : "Show"}</span>
+        {auto ? "Context was nearly full: compacted into a summary" : "Context compacted into a summary"} <span className="text-ink-3">· {open ? "Hide" : "Show"}</span>
       </button>
       <Disclosure open={open} id="summary">
         <div className="pt-2 text-3 text-ink-2">
@@ -139,7 +140,7 @@ export function LogItem({ item, onRetry, noReply }: { item: Exclude<TaskItem, To
     case "notice":
       return <NoticeEntry item={item} />;
     case "compact":
-      return <CompactEntry summary={item.summary} />;
+      return <CompactEntry summary={item.summary} {...(item.auto ? { auto: true } : {})} />;
     case "post":
       return <PostEntry item={item} />;
     case "error":
@@ -288,13 +289,7 @@ export function Task() {
         {task && <ModeSwitch className="max-sm:hidden" value={task.mode} onChange={setMode} />}
         {task && <TaskModel task={task} running={!!view?.run} />}
         {view && <Inspector context={view.context} />}
-        {view && (
-          <span className="max-lg:hidden">
-            <Measure>
-              {view.usage.input + view.usage.cached} in · {view.usage.output} out
-            </Measure>
-          </span>
-        )}
+        {view && <ContextMeter view={view} onCompact={() => api.compact(taskId)} />}
         <TaskMenu
           taskId={taskId}
           path={path}

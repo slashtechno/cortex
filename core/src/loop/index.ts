@@ -1,5 +1,5 @@
 // Runs one claimed run until it ends or parks, appending every step to the task log. Holds nothing durable in memory.
-import type { Delta, EventData, SkillInfo, TaskEvent, Usage } from "@cortex/shared";
+import { COMPACT_AT, type Delta, type EventData, type SkillInfo, type TaskEvent, type Usage } from "@cortex/shared";
 import type { Run } from "../store/index.ts";
 import type { ModelChunk, ModelProvider } from "../ports/model.ts";
 import type { Task } from "../store/index.ts";
@@ -8,7 +8,7 @@ import { closeOpen, openCalls } from "../gate/index.ts";
 import { systemText, toMessages, updatesPrompt } from "./context.ts";
 import type { Rendered } from "../notes/index.ts";
 import { settleCall, Stopped, type CallDeps } from "./call.ts";
-import { COMPACT_AT, CONTEXT_FULL, KEEP_AT, compact, compactedSinceStep, isContextError, nextRequestTokens } from "./compact.ts";
+import { CONTEXT_FULL, KEEP_AT, compact, compactedSinceStep, isContextError, nextRequestTokens } from "./compact.ts";
 
 export { compact } from "./compact.ts";
 export { folderOf, runTool, MAYBE_RAN } from "./call.ts";
