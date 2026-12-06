@@ -20,7 +20,14 @@ export function aboutState(o: { store: Store; box: Box; models: Models; access: 
     const tailscale: Check = {
       name: "Tailscale",
       ok: ts.status === "running" || ts.status === "missing",
-      detail: { missing: "Not running (optional)", "needs-key": "Waiting for an auth key", starting: "Starting", running: `Up as ${ts.dnsName ?? "?"}`, error: ts.error ?? "Error" }[ts.status],
+      detail: {
+        missing: "Not running (optional)",
+        "needs-key": "Waiting for an auth key",
+        "key-refused": `Auth key refused: ${ts.error ?? ""}`,
+        starting: "Starting",
+        running: `Up as ${ts.dnsName ?? "?"}`,
+        error: ts.error ?? "Error",
+      }[ts.status],
     };
     return {
       version: o.version,

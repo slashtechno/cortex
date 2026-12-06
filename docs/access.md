@@ -88,6 +88,10 @@ CORTEX_TS_NAME=cortex
 
 Then `docker compose up -d --wait`. Without `TS_AUTHKEY` the sidecar waits, and Settings, Access shows its sign-in link. The tailnet needs MagicDNS and HTTPS certificates turned on.
 
+If the tailnet refuses the key (expired, revoked or mistyped), Access shows "Auth key refused" with Tailscale's reason, and the sidecar restarts until the key changes. Replace `TS_AUTHKEY`, or remove it to sign in with a link.
+
+The first HTTPS certificate takes about a minute. Core asks the sidecar for it as soon as Serve or Funnel is on, and Access shows "Getting a certificate" until it exists; the address times out until then. A sidecar that will not answer that request gets a note under the address for the first two minutes instead.
+
 Settings, Access, Tailscale mode:
 
 - **Off**: the sidecar is on the tailnet but serves nothing.

@@ -305,8 +305,19 @@ export type AppHostStatus = { mode: AppHostMode; example: string | null; status:
 
 export type TailscaleMode = "off" | "serve" | "funnel";
 
-/** The sidecar as core sees it. `missing`: the profile is not running. `needs-key`: it waits for an auth key or a sign-in. */
-export type TailscaleState = { mode: TailscaleMode; status: "missing" | "needs-key" | "starting" | "running" | "error"; url: string | null; authUrl: string | null; error: string | null };
+/**
+ * The sidecar as core sees it. `missing`: the profile is not running. `needs-key`: it waits for an auth key or a sign-in.
+ * `key-refused`: the auth key was refused, the reason in `error`. `certificate`: Serve's first HTTPS certificate is being issued.
+ * `slowFirstVisit`: the sidecar cannot say whether the certificate exists yet, shortly after Serve came up.
+ */
+export type TailscaleState = {
+  mode: TailscaleMode;
+  status: "missing" | "needs-key" | "key-refused" | "starting" | "certificate" | "running" | "error";
+  url: string | null;
+  authUrl: string | null;
+  error: string | null;
+  slowFirstVisit: boolean;
+};
 
 export type AccessState = {
   cortex: CortexAddress;

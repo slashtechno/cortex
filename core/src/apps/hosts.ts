@@ -90,16 +90,13 @@ export function hostModes(cortex: CortexAddress, pattern: string | null): AppHos
       mode: "localhost",
       example: `${cortex.proto}://${PATTERN_TOKEN}.localhost${port}`,
       status: cortex.kind === "loopback" ? "active" : "available",
-      detail: cortex.kind === "loopback" ? "Apps open on this device." : "Works when Cortex is opened at localhost on the machine running it.",
+      detail: cortex.kind === "loopback" ? "Apps open on this device." : "When Cortex is opened at localhost.",
     },
     {
       mode: "sslip",
       example: cortex.kind === "ip" ? `${cortex.proto}://${PATTERN_TOKEN}.${dashed(cortex.host)}.sslip.io${port}` : `http://${PATTERN_TOKEN}.192-0-2-10.sslip.io${port}`,
       status: cortex.kind === "ip" ? "active" : "available",
-      detail:
-        cortex.kind === "ip"
-          ? "Apps open on any device that reaches this address. sslip.io's public DNS answers with the address in the name."
-          : "Works when Cortex is opened by its IP address, on the LAN, a tailnet or a VPS.",
+      detail: cortex.kind === "ip" ? "Apps open on any device that reaches this address." : "When Cortex is opened by IP address.",
     },
     {
       mode: "pattern",
@@ -107,11 +104,11 @@ export function hostModes(cortex: CortexAddress, pattern: string | null): AppHos
       status: valid ? (cortex.kind === "name" ? "active" : "available") : cortex.kind === "name" ? "unavailable" : "available",
       detail: valid
         ? cortex.kind === "name"
-          ? "Apps open through your own proxy or tunnel, which must send these names to the gateway with the Host header intact."
-          : "Used when Cortex is opened by its domain name."
+          ? "Apps open through your proxy or tunnel."
+          : "When Cortex is opened by domain name."
         : cortex.kind === "name"
-          ? "Cortex is open at a domain name, so apps need a pattern for your own proxy or tunnel."
-          : "Not set. Set one to open apps through your own proxy or tunnel.",
+          ? "Set an app URL pattern below to open apps here."
+          : "Not set.",
     },
   ];
 }

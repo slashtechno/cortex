@@ -193,7 +193,7 @@ export function wireCore(o: WireOptions) {
   });
   const r = runner;
   const totp = createTotp({ store, vault, now });
-  const access = createAccess({ store, tailnet: o.tailnet, cortexHosts: () => o.cortexHosts });
+  const access = createAccess({ store, tailnet: o.tailnet, cortexHosts: () => o.cortexHosts, now });
   const apps = createApps({ store, box, upstreamHost: o.upstreamHost, sessionDays: () => settings.get().sessionDays, pattern: () => access.pattern(), now });
   const backups = createBackups({ snapshot: store.snapshotTo, archive: () => box.archive(), dataDir: o.dataDir, skillsDir: o.skillsDir, version: o.version, store, now });
   const updates = createUpdates({ store, version: o.version, repo: o.repo, now, ...(o.fetch ? { fetch: o.fetch } : {}) });

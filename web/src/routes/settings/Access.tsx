@@ -14,12 +14,16 @@ const STATUS_ICON = { active: CircleCheck, available: Circle, unavailable: Circl
 const STATUS_WORD = { active: "In use from here", available: "Available", unavailable: "Not set up" } as const;
 
 const TS_WORD: Record<TailscaleState["status"], string> = {
-  missing: "The sidecar is not running",
-  "needs-key": "Waiting for an auth key or a sign-in",
+  missing: "Sidecar not running",
+  "needs-key": "Needs an auth key or sign-in",
+  "key-refused": "Auth key refused",
   starting: "Starting",
+  certificate: "Getting a certificate, about a minute",
   running: "Connected",
   error: "Error",
 };
+// States that change on their own, so the page asks again.
+const TS_SETTLING = new Set<TailscaleState["status"]>(["needs-key", "key-refused", "starting", "certificate"]);
 
 function Warning({ children }: { children: React.ReactNode }) {
   return (
@@ -33,7 +37,11 @@ function Warning({ children }: { children: React.ReactNode }) {
 export function Access() {
   const qc = useQueryClient();
   const toast = useToast();
-  const access = useQuery({ queryKey: ["access"], queryFn: api.access });
+  const access = useQuery({
+    queryKey: ["access"],
+    queryFn: api.access,
+    refetchInterval: (q) => (q.state.data && (TS_SETTLING.has(q.state.data.tailscale.status) || q.state.data.tailscale.slowFirstVisit) ? 5000 : false),
+  });
   const [pattern, setPattern] = useState("");
   const [patternError, setPatternError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -83,15 +91,10 @@ export function Access() {
       <Row aside={<span className="font-mono text-1 text-ink-3">{a.cortex.kind === "loopback" ? "this device" : a.cortex.kind === "ip" ? "by address" : "by name"}</span>}>
         <p className="truncate font-mono text-2 text-ink">{a.cortex.url}</p>
       </Row>
-      {a.reduced && (
-        <Warning>
-          Reduced: plain HTTP away from this device. Browsers allow no notifications, no installing as an app and no secure-context features here. Use HTTPS (Tailscale below, or a proxy with a
-          certificate) for the full experience.
-        </Warning>
-      )}
+      {a.reduced && <Warning>Plain HTTP: no notifications or installing as an app. Use HTTPS for those.</Warning>}
 
       <SectionTitle>app addresses</SectionTitle>
-      <p className="mb-2 text-2 text-ink-2">Each app has its own hostname. Which one depends on how this browser opens Cortex.</p>
+      <p className="mb-2 text-2 text-ink-3">Each app gets its own hostname, based on how you open Cortex.</p>
       <ul>
         {a.modes.map((m) => {
           const Icon = STATUS_ICON[m.status];
@@ -117,7 +120,7 @@ export function Access() {
           void savePattern(pattern.trim() || null);
         }}
       >
-        <Field label="Pattern" error={patternError} hint="For Cortex at a domain: a wildcard DNS name and certificate that point at the gateway, such as https://{app}.apps.example.com.">
+        <Field label="Pattern" error={patternError} hint="A wildcard name that points at Cortex.">
           {(id, d) => (
             <TextInput
               id={id}
@@ -132,9 +135,7 @@ export function Access() {
             />
           )}
         </Field>
-        {a.sameSite && (
-          <Warning>These apps share a site with Cortex. Use a different registrable domain, such as example.net for Cortex at example.com, so an app cannot send requests to Cortex as you.</Warning>
-        )}
+        {a.sameSite && <Warning>Apps on Cortex's domain could act as you. Use a different domain.</Warning>}
         <div className="flex flex-wrap gap-2">
           <Button variant="primary" type="submit" disabled={busy !== null || (pattern.trim() || null) === a.pattern}>
             {busy === "pattern" ? "Saving" : "Save"}
@@ -148,10 +149,6 @@ export function Access() {
       </form>
 
       <SectionTitle>tailscale</SectionTitle>
-      <p className="mb-2 text-2 text-ink-2">
-        An optional sidecar with its own machine name on your tailnet, separate from any Tailscale on the host. Start it with{" "}
-        <code className="font-mono text-1">docker compose --profile tailscale up -d</code> and <code className="font-mono text-1">TS_AUTHKEY</code> set.
-      </p>
       <Row
         aside={
           <Select
@@ -166,7 +163,7 @@ export function Access() {
                 options: [
                   { value: "off", label: "Off" },
                   { value: "serve", label: "Serve", detail: "HTTPS on your tailnet" },
-                  { value: "funnel", label: "Funnel", detail: "HTTPS on the internet" },
+                  { value: "funnel", label: "Funnel", detail: a.totp ? "HTTPS on the internet" : "HTTPS on the internet · needs two-factor" },
                 ],
               },
             ]}
@@ -179,16 +176,25 @@ export function Access() {
             {ts.url} <ExternalLink size={12} strokeWidth={1.75} aria-hidden />
           </a>
         )}
+        {ts.slowFirstVisit && <p className="text-2 text-ink-3">The first visit may take a minute while the certificate is issued.</p>}
         {ts.authUrl && (
-          <a href={ts.authUrl} target="_blank" rel="noreferrer" className="block truncate font-mono text-1 text-ink-2 underline-offset-2 hover:underline">
-            Sign the sidecar in
+          <a href={ts.authUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-2 text-ink underline underline-offset-2">
+            Sign in to Tailscale <ExternalLink size={12} strokeWidth={1.75} aria-hidden />
           </a>
         )}
-        {ts.error && <p className="text-2 text-fail">{ts.error}</p>}
+        {ts.error && <p className="text-2 break-words text-fail">{ts.error}</p>}
+        {ts.status === "missing" && (
+          <p className="text-2 text-ink-3">
+            Start it with <code className="font-mono text-1 break-all">docker compose --profile tailscale up -d</code>
+          </p>
+        )}
+        {ts.status === "key-refused" && (
+          <p className="text-2 text-ink-3">
+            Replace <code className="font-mono text-1">TS_AUTHKEY</code>, or remove it for a sign-in link.
+          </p>
+        )}
       </Row>
-      {ts.mode !== "off" && ts.status === "missing" && <p className="mt-2 text-2 text-ink-3">The mode is saved and applies when the sidecar starts.</p>}
-      {ts.mode === "funnel" && <Warning>Funnel puts the sign-in page on the internet. Two-factor sign-in stays on while it is.</Warning>}
-      {!a.totp && <p className="mt-2 text-2 text-ink-3">Funnel needs two-factor sign-in, in Settings, Account.</p>}
+      {ts.mode === "funnel" && <Warning>The sign-in page is on the internet.</Warning>}
       {tsError && (
         <p role="alert" className="mt-2 text-2 text-fail">
           {tsError}
