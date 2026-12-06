@@ -8,6 +8,8 @@ export const SECTIONS = [
   { path: "providers", label: "Providers" },
   { path: "models", label: "Models" },
   { path: "connections", label: "Connections" },
+  { path: "memory", label: "Memory" },
+  { path: "notifications", label: "Notifications" },
   { path: "secrets", label: "Secrets" },
   { path: "rules", label: "Rules" },
   { path: "limits", label: "Limits" },

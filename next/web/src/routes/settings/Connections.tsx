@@ -21,12 +21,40 @@ const STATUS: Record<ConnectionSummary["status"], { word: string; className: str
 };
 const GATE: Record<ConnectionToolSummary["gate"], string> = { run: "Runs (reads only)", ask: "Asks (may send or delete)", review: "Reviewed in Auto" };
 
+const hostOf = (url: string) => (URL.canParse(url) ? new URL(url).host : "");
+
+/** The local network switch: turning it on names the host in a confirmation first. */
+export function LocalSwitch({ name, host, checked, onChange, disabled }: { name: string; host: string; checked: boolean; onChange: (on: boolean) => Promise<void> | void; disabled?: boolean }) {
+  const [confirm, setConfirm] = useState(false);
+  return (
+    <Row
+      className="border-b-0 py-0"
+      aside={<Switch label="Allow local network address" checked={checked} disabled={disabled || !host} onChange={(on) => (on ? setConfirm(true) : void onChange(false))} />}
+    >
+      <p className="text-3 text-ink">Allow local network address</p>
+      <p className="text-2 text-ink-3">{checked ? `${name || "This connection"} may reach ${host}. Every other private or local address stays blocked.` : "For a server on this machine or the local network. Off, private and local addresses are refused."}</p>
+      <Confirm
+        open={confirm}
+        onOpenChange={setConfirm}
+        title="Allow a local address?"
+        path={host}
+        detail={`${name || "This connection"} will be able to reach ${host}, even when it is on this machine or the local network. Only this host and port is allowed; redirects elsewhere stay blocked.`}
+        action="Allow"
+        onConfirm={async () => {
+          await onChange(true);
+        }}
+      />
+    </Row>
+  );
+}
+
 function AddForm({ onDone }: { onDone: (c: ConnectionSummary) => void }) {
   const [name, setName] = useState("");
   const [url, setUrl] = useState("");
   const [auth, setAuth] = useState<ConnectionAuth>("oauth");
   const [header, setHeader] = useState("Authorization");
   const [token, setToken] = useState("");
+  const [local, setLocal] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   return (
@@ -37,7 +65,7 @@ function AddForm({ onDone }: { onDone: (c: ConnectionSummary) => void }) {
         setBusy(true);
         setError(null);
         try {
-          onDone(await api.addConnection({ name, url, auth, ...(auth === "token" ? { header, token } : {}) }));
+          onDone(await api.addConnection({ name, url, auth, ...(auth === "token" ? { header, token } : {}), ...(local ? { allowLocal: true } : {}) }));
         } catch (x) {
           setError(errorText(x));
         } finally {
@@ -48,7 +76,7 @@ function AddForm({ onDone }: { onDone: (c: ConnectionSummary) => void }) {
       <Field label="Name" hint="Lowercase. Tools appear as mcp__name__tool.">
         {(id, d) => <TextInput id={id} aria-describedby={d} value={name} onChange={(e) => setName(e.target.value.toLowerCase())} className="font-mono text-2" spellCheck={false} autoComplete="off" placeholder="notion" />}
       </Field>
-      <Field label="Server URL" hint="The MCP endpoint, over HTTPS. Private and local addresses are refused.">
+      <Field label="Server URL" hint="The MCP endpoint.">
         {(id, d) => <TextInput id={id} aria-describedby={d} value={url} onChange={(e) => setUrl(e.target.value)} inputMode="url" className="font-mono text-2" spellCheck={false} autoComplete="off" placeholder="https://mcp.notion.com/mcp" />}
       </Field>
       <Field label="Sign-in">
@@ -73,6 +101,7 @@ function AddForm({ onDone }: { onDone: (c: ConnectionSummary) => void }) {
           </Field>
         </div>
       )}
+      <LocalSwitch name={name} host={hostOf(url)} checked={local && !!hostOf(url)} onChange={setLocal} />
       {error && <p role="alert" className="text-2 text-fail">{error}</p>}
       <div className="flex justify-end">
         <Button variant="primary" type="submit" disabled={busy || !name || !url}>{busy ? "Connecting" : "Add connection"}</Button>
@@ -161,6 +190,7 @@ function ConnectionCard({ c }: { c: ConnectionSummary }) {
               <Button type="submit" disabled={!token || !!busy}>Save</Button>
             </form>
           )}
+          <LocalSwitch name={c.name} host={hostOf(c.url)} checked={!!c.allowHost} disabled={!!busy} onChange={(on) => run("local", async () => put(await api.setConnectionLocal(c.id, on)))} />
           <div>
             <p className="font-mono text-1 text-ink-3">offered in</p>
             <div className="mt-1 flex flex-wrap gap-x-5 gap-y-2">

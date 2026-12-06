@@ -4,7 +4,11 @@ import { createBrowserRouter, Navigate, RouterProvider } from "react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import "./styles.css";
 import { Shell } from "./components/Shell.tsx";
-import { NewTask } from "./routes/NewTask.tsx";
+import { Updates } from "./routes/Updates.tsx";
+import { Tasks } from "./routes/Tasks.tsx";
+import { Memory } from "./routes/settings/Memory.tsx";
+import { Notifications } from "./routes/settings/Notifications.tsx";
+import { registerWorker } from "./lib/push.ts";
 import { Task } from "./routes/Task.tsx";
 import { Gallery } from "./routes/Gallery.tsx";
 import { Files } from "./routes/Files.tsx";
@@ -38,7 +42,8 @@ const router = createBrowserRouter([
       {
         element: <Shell />,
         children: [
-          { path: "/", element: <NewTask /> },
+          { path: "/", element: <Updates /> },
+          { path: "/tasks", element: <Tasks /> },
           { path: "/t/:taskId", element: <Task /> },
           { path: "/files", element: <Files /> },
           { path: "/activity", element: <Activity /> },
@@ -50,6 +55,8 @@ const router = createBrowserRouter([
               { path: "providers", element: <Providers /> },
               { path: "models", element: <Models /> },
               { path: "connections", element: <Connections /> },
+              { path: "memory", element: <Memory /> },
+              { path: "notifications", element: <Notifications /> },
               { path: "secrets", element: <Secrets /> },
               { path: "rules", element: <Rules /> },
               { path: "limits", element: <Limits /> },
@@ -62,6 +69,8 @@ const router = createBrowserRouter([
   },
   ...(import.meta.env.DEV ? [{ path: "/gallery", element: <Gallery /> }] : []),
 ]);
+
+registerWorker();
 
 const queries = new QueryClient({ defaultOptions: { queries: { staleTime: 5_000, retry: 1 } } });
 

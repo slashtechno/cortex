@@ -20,6 +20,9 @@ import { ModeSwitch } from "../components/ModeSwitch.tsx";
 import { UserEntry } from "../components/UserEntry.tsx";
 import { TaskMenu } from "../components/TaskMenu.tsx";
 import { ownershipPath, useProjects } from "../lib/ownership.ts";
+import { PostEntry } from "../components/Post.tsx";
+import { TaskModel } from "../components/TaskModel.tsx";
+import { Inspector } from "../components/Inspector.tsx";
 
 
 function CompactEntry({ summary }: { summary: string }) {
@@ -121,6 +124,8 @@ export function LogItem({ item, onRetry, noReply }: { item: Exclude<TaskItem, To
       return <NoticeEntry item={item} />;
     case "compact":
       return <CompactEntry summary={item.summary} />;
+    case "post":
+      return <PostEntry item={item} />;
     case "error":
       return (
         <Entry label="error" state="failed">
@@ -219,8 +224,8 @@ export function Task() {
   const { scrollRef, contentRef, isAtBottom, scrollToBottom } = useStickToBottom({ initial: "instant", resize: "instant" });
   const state = view ? headerState(view) : null;
 
-  async function remove() {
-    await api.deleteTask(taskId);
+  async function remove({ archiveNotes }: { archiveNotes: boolean }) {
+    await api.deleteTask(taskId, archiveNotes);
     await qc.invalidateQueries({ queryKey: ["tasks"] });
     navigate("/");
   }
@@ -256,8 +261,10 @@ export function Task() {
             }}
           />
         )}
+        {task && <TaskModel task={task} running={!!view?.run} />}
+        {view && <Inspector context={view.context} />}
         {view && (
-          <span className="max-sm:hidden">
+          <span className="max-lg:hidden">
             <Measure>
               {view.usage.input + view.usage.cached} in · {view.usage.output} out
             </Measure>

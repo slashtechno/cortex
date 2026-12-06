@@ -14,7 +14,7 @@ export function TaskMenu(o: {
   move?: { projects: ProjectSummary[]; current: string; onMove: (projectId: string) => Promise<void> };
   onStop: () => Promise<void>;
   onCompact: () => Promise<{ compacted: boolean; reason?: string }>;
-  onDelete: () => Promise<void>;
+  onDelete: (opts: { archiveNotes: boolean }) => Promise<void>;
   impact?: Impact;
 }) {
   const [confirm, setConfirm] = useState(false);

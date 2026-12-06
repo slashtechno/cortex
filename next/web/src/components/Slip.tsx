@@ -13,7 +13,7 @@ type Phase = "open" | "resolved" | "draining" | "done";
 const HOLD_MS = 600;
 const DRAIN_MS = 200;
 
-const TITLE: Record<string, string> = { bash: "Run this command", write: "Write this file", edit: "Edit this file" };
+const TITLE: Record<string, string> = { bash: "Run this command", write: "Write this file", edit: "Edit this file", remember: "Remember this", forget: "Forget this note", skill_write: "Save this skill", wake: "Schedule this" };
 const WORD: Record<Decided, string> = { approved: "Approved", denied: "Denied", expired: "Not run" };
 
 const decide = async (actionId: string, d: "approve" | "deny"): Promise<Decided> => {
@@ -78,7 +78,7 @@ export function ApprovalItem({ item, live, onDecide = decide }: { item: ToolItem
         <div className="relative">
           <p className="text-3 font-medium text-ink">
             {TITLE[item.tool] ?? `Use ${item.tool}`}
-            {item.tool !== "bash" && <span className="ml-2 font-mono text-2 font-normal break-all text-ink-2">{toolSubject(item)}</span>}
+            {item.tool !== "bash" && !item.tool.startsWith("mcp__") && <span className="ml-2 font-mono text-2 font-normal break-all text-ink-2">{toolSubject(item)}</span>}
           </p>
           <ToolArgs item={item} />
           {item.gate && <p className="mt-2 text-2 text-ink-2">{item.gate.reason}</p>}

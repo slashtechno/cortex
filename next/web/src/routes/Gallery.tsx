@@ -26,6 +26,7 @@ import { TaskGone } from "./Task.tsx";
 import { ProjectSection } from "../components/ProjectTree.tsx";
 import type { Row } from "../lib/files.ts";
 import { AutoGallery } from "./GalleryAuto.tsx";
+import { UpdatesGallery } from "./GalleryUpdates.tsx";
 
 const STATES: State[] = ["running", "waiting", "failed", "done", "staged", "idle"];
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -333,6 +334,7 @@ export function Gallery() {
       <Ownership />
       <FilesGallery />
       <AutoGallery />
+      <UpdatesGallery />
       <Section title="toasts">
         <Toasts />
       </Section>

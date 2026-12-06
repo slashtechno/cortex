@@ -1,8 +1,8 @@
 // The frame: on wide screens a side rail with the destinations and projects; on narrow ones a bottom bar, hidden inside a task.
-import { createContext, useContext, useState } from "react";
-import { Link, NavLink, Outlet, useParams } from "react-router";
-import { useQueryClient } from "@tanstack/react-query";
-import { Activity, Folder, ListTodo, LogOut, Plus, Settings, WifiOff, type LucideIcon } from "lucide-react";
+import { createContext, useContext, useEffect, useState } from "react";
+import { Link, NavLink, Outlet, useMatch, useParams } from "react-router";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Activity, Folder, Inbox, ListTodo, LogOut, Settings, WifiOff, type LucideIcon } from "lucide-react";
 import { cn } from "cn";
 import { api } from "../lib/api.ts";
 import { useLive } from "../lib/hooks.ts";
@@ -10,7 +10,8 @@ import type { StreamState } from "../lib/stream.ts";
 import { ProjectTree } from "./ProjectTree.tsx";
 import { useTasks } from "../lib/ownership.ts";
 
-const LiveContext = createContext<StreamState>({ view: null, connected: false });
+type Live = StreamState & { loadEarlier: () => Promise<void> };
+const LiveContext = createContext<Live>({ view: null, connected: false, loadEarlier: async () => {} });
 export const useLiveView = () => useContext(LiveContext);
 
 export function SignOut({ className }: { className?: string }) {
@@ -35,14 +36,15 @@ export function SignOut({ className }: { className?: string }) {
   );
 }
 
-const DESTINATIONS: { to: string; label: string; icon: LucideIcon }[] = [
-  { to: "/", label: "Tasks", icon: ListTodo },
+const DESTINATIONS: { to: string; label: string; icon: LucideIcon; narrowOnly?: boolean }[] = [
+  { to: "/", label: "Updates", icon: Inbox },
+  { to: "/tasks", label: "Tasks", icon: ListTodo, narrowOnly: true },
   { to: "/files", label: "Files", icon: Folder },
   { to: "/activity", label: "Activity", icon: Activity },
   { to: "/settings", label: "Settings", icon: Settings },
 ];
 
-function RailLink({ to, label, icon: Icon }: (typeof DESTINATIONS)[number]) {
+function RailLink({ to, label, icon: Icon }: Omit<(typeof DESTINATIONS)[number], "narrowOnly">) {
   return (
     <NavLink to={to} end={to === "/"} className={({ isActive }) => cn("press flex h-[var(--row)] items-center gap-2 rounded-1 px-3 text-3", isActive ? "bg-ink-wash text-ink" : "text-ink-2")}>
       <Icon size={16} strokeWidth={1.75} aria-hidden /> {label}
@@ -50,10 +52,10 @@ function RailLink({ to, label, icon: Icon }: (typeof DESTINATIONS)[number]) {
   );
 }
 
-/** Four destinations at the bottom of a narrow screen, above the home indicator. */
+/** Five destinations at the bottom of a narrow screen, above the home indicator. */
 export function BottomBar({ preview = false }: { preview?: boolean }) {
   return (
-    <nav aria-label="Main" className={cn("inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-rule bg-paper-sunk pb-[env(safe-area-inset-bottom)]", preview ? "absolute" : "fixed md:hidden")}>
+    <nav aria-label="Main" className={cn("inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-rule bg-paper-sunk pb-[env(safe-area-inset-bottom)]", preview ? "absolute" : "fixed md:hidden")}>
       {DESTINATIONS.map(({ to, label, icon: Icon }) => (
         <NavLink key={to} to={to} end={to === "/"} className={({ isActive }) => cn("press flex h-14 flex-col items-center justify-center gap-0.5 text-1", isActive ? "text-ink" : "text-ink-3")}>
           <Icon size={20} strokeWidth={1.75} aria-hidden />
@@ -66,10 +68,18 @@ export function BottomBar({ preview = false }: { preview?: boolean }) {
 
 export function Shell() {
   const { taskId = null } = useParams();
+  const home = !!useMatch("/");
   const tasks = useTasks();
+  const updates = useQuery({ queryKey: ["updates"], queryFn: api.updates, staleTime: Infinity });
+  const push = useQuery({ queryKey: ["push"], queryFn: api.push });
+  // Schedules and quiet hours need the owner's zone; the server runs in UTC in a container.
+  useEffect(() => {
+    if (push.data && !push.data.timeZone) void api.setTimeZone(Intl.DateTimeFormat().resolvedOptions().timeZone).catch(() => {});
+  }, [push.data]);
   // A deleted task has no stream; the page says so instead of reconnecting forever.
   const gone = !!taskId && !!tasks.data && !tasks.data.some((t) => t.id === taskId);
-  const live = useLive(gone ? null : taskId);
+  // Home streams the Updates thread; a task page streams its task.
+  const live = useLive(gone ? null : (taskId ?? (home ? (updates.data?.taskId ?? null) : null)));
   return (
     <LiveContext value={live}>
       <div className="flex min-h-dvh">
@@ -78,10 +88,7 @@ export function Shell() {
             <Link to="/" className="font-mono text-2 font-medium tracking-tight text-ink">cortex</Link>
           </div>
           <div className="px-2">
-            <Link to="/" className="press flex h-[var(--row)] items-center gap-2 rounded-1 px-3 text-3 font-medium text-ink">
-              <Plus size={16} strokeWidth={1.75} aria-hidden /> New task
-            </Link>
-            {DESTINATIONS.slice(1).map((d) => <RailLink key={d.to} {...d} />)}
+            {DESTINATIONS.filter((d) => !d.narrowOnly).map(({ narrowOnly: _, ...d }) => <RailLink key={d.to} {...d} />)}
           </div>
           <ProjectTree className="mt-3 min-h-0 flex-1 overflow-y-auto border-t border-rule px-2 pt-2 pb-4" />
           <SignOut className="border-t border-rule px-2 py-2" />

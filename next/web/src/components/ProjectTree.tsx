@@ -3,7 +3,8 @@ import { useState } from "react";
 import { NavLink } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { cn } from "cn";
-import { Check, Pencil, Plus, Trash2 } from "lucide-react";
+import { Check, Cpu, Pencil, Plus, Trash2 } from "lucide-react";
+import { ProjectModel } from "./ProjectModel.tsx";
 import type { Mode } from "@cortex/shared";
 import type { ProjectSummary, TaskSummary } from "@cortex/shared";
 import { api } from "../lib/api.ts";
@@ -36,6 +37,7 @@ export function ProjectSection({ project: p, tasks, projects }: { project: Proje
   const toast = useToast();
   const [renaming, setRenaming] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [model, setModel] = useState(false);
   const mine = tasks.filter((t) => t.projectId === p.id);
   const top = mine.filter((t) => !t.parentId);
   return (
@@ -72,6 +74,10 @@ export function ProjectSection({ project: p, tasks, projects }: { project: Proje
                 {m === "strict" ? "Strict" : "Auto"}
               </MenuItem>
             ))}
+            <MenuSeparator />
+            <MenuItem className={menuItem} onClick={() => setModel(true)}>
+              <Cpu size={16} strokeWidth={1.75} aria-hidden /> Default model
+            </MenuItem>
             {!p.isHome && (
               <>
                 <MenuSeparator />
@@ -94,6 +100,7 @@ export function ProjectSection({ project: p, tasks, projects }: { project: Proje
           {mine.filter((c) => c.parentId === t.id).map((c) => <TaskRow key={c.id} task={c} child />)}
         </div>
       ))}
+      <ProjectModel project={p} open={model} onOpenChange={setModel} />
       {!p.isHome && (
         <DeleteConfirm
           kind="project"

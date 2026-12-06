@@ -13,6 +13,8 @@
 
 	handle {
 		root * /srv
+		# A new worker must be picked up on the next visit.
+		header /sw.js Cache-Control "no-cache"
 		encode zstd gzip
 		try_files {path} /index.html
 		file_server

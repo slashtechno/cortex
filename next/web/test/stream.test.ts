@@ -81,7 +81,7 @@ function open(taskId: string | null = "t_1") {
   const states: StreamState[] = [];
   const changed: string[] = [];
   let drops = 0;
-  const close = openStream({ taskId, onView: (s) => states.push(s), onChanged: (r, id) => changed.push(`${r}:${id}`), onDrop: () => drops++ });
+  const { close } = openStream({ taskId, onView: (s) => states.push(s), onChanged: (r, id) => changed.push(`${r}:${id}`), onDrop: () => drops++ });
   return { states, changed, close, drops: () => drops, last: () => states.at(-1)!, es: () => FakeEventSource.all.at(-1)! };
 }
 

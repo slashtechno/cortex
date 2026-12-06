@@ -1,5 +1,5 @@
 // React bindings over the framework-free client and stream.
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { openStream, type StreamState } from "./stream.ts";
 import { api } from "./api.ts";
@@ -14,6 +14,10 @@ const TOUCHES: Record<string, string[]> = {
   provider: ["providers", "models", "choices", "setup"],
   models: ["models", "choices", "setup"],
   connection: ["connections"],
+  action: ["needs", "staged"],
+  wake: ["wakes"],
+  note: ["memory"],
+  push: ["push", "updates"],
 };
 const timers = new Map<string, ReturnType<typeof setTimeout>>();
 
@@ -26,17 +30,25 @@ function invalidate(qc: QueryClient, resource: string) {
 }
 
 /** The open task's live view; list queries are invalidated by the same connection. */
-export function useLive(taskId: string | null): StreamState {
+export function useLive(taskId: string | null): StreamState & { loadEarlier: () => Promise<void> } {
   const qc = useQueryClient();
   const [state, setState] = useState<StreamState>({ view: null, connected: false });
+  const stream = useRef<ReturnType<typeof openStream> | null>(null);
   useEffect(() => {
     setState({ view: null, connected: false });
-    return openStream({
+    const s = openStream({
       taskId,
       onView: setState,
       onChanged: (resource) => invalidate(qc, resource),
       onDrop: () => void api.auth().then((a) => !a.signedIn && qc.setQueryData(["auth"], a), () => {}),
     });
+    stream.current = s;
+    return () => s.close();
   }, [taskId, qc]);
-  return state;
+  const loadEarlier = useCallback(async () => {
+    const first = state.view?.items[0];
+    if (!taskId || !first || !state.view?.earlier) return;
+    stream.current?.prepend(await api.itemsBefore(taskId, first.seq));
+  }, [taskId, state.view]);
+  return { ...state, loadEarlier };
 }

@@ -1,5 +1,5 @@
 // The tab's one live connection, folded with the shared reducer. Framework-free.
-import { reduce, withDelta, type StreamFrame, type TaskView } from "@cortex/shared";
+import { prependItems, reduce, withDelta, type ItemsPage, type StreamFrame, type TaskView } from "@cortex/shared";
 
 export type StreamState = { view: TaskView | null; connected: boolean };
 
@@ -7,7 +7,8 @@ const MAX_BACKOFF = 10_000;
 // The server pings every 15 s; silence past this means a half-open connection (a proxy, NAT or sleep).
 const SILENCE_LIMIT = 35_000;
 
-export function openStream(o: { taskId: string | null; onView: (s: StreamState) => void; onChanged: (resource: string, id: string) => void; onDrop?: () => void }): () => void {
+/** `prepend` puts a "Load earlier" page in front of the held items. */
+export function openStream(o: { taskId: string | null; onView: (s: StreamState) => void; onChanged: (resource: string, id: string) => void; onDrop?: () => void }): { close: () => void; prepend: (page: ItemsPage) => void } {
   let state: StreamState = { view: null, connected: false };
   const emit = (next: StreamState) => o.onView((state = next));
   const url = o.taskId ? `/api/stream?task=${encodeURIComponent(o.taskId)}` : "/api/stream";
@@ -49,7 +50,7 @@ export function openStream(o: { taskId: string | null; onView: (s: StreamState) 
       heard();
       const f = JSON.parse(m.data) as StreamFrame;
       if (f.type === "changed") return o.onChanged(f.resource, f.id);
-      if (f.type === "snapshot") return emit({ view: f.view, connected: true });
+      if (f.type === "snapshot") return emit({ view: keepEarlier(state.view, f.view), connected: true });
       if (!state.view) return;
       // An event from another epoch means the log was rewritten; the server's fresh snapshot follows.
       if (f.type === "event") {
@@ -70,7 +71,7 @@ export function openStream(o: { taskId: string | null; onView: (s: StreamState) 
   window.addEventListener("online", wake);
   connect();
 
-  return () => {
+  const close = () => {
     closed = true;
     clearTimeout(timer);
     clearTimeout(watchdog);
@@ -78,4 +79,17 @@ export function openStream(o: { taskId: string | null; onView: (s: StreamState) 
     document.removeEventListener("visibilitychange", wake);
     window.removeEventListener("online", wake);
   };
+  const prepend = (page: ItemsPage) => {
+    const first = state.view?.items[0];
+    if (!state.view || (first && page.items.some((i) => i.seq >= first.seq))) return;
+    emit({ ...state, view: prependItems(state.view, page) });
+  };
+  return { close, prepend };
+}
+
+/** A reconnect's windowed snapshot keeps the earlier pages already loaded, so the thread does not jump. */
+function keepEarlier(old: TaskView | null, next: TaskView): TaskView {
+  if (!old || old.epoch !== next.epoch || !next.earlier || !next.items[0]) return next;
+  const before = old.items.filter((i) => i.seq < next.items[0]!.seq);
+  return before.length ? prependItems(next, { items: before, earlier: old.earlier }) : next;
 }
