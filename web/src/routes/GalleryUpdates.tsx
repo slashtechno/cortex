@@ -5,7 +5,7 @@ import { NeedsYouList } from "../components/NeedsYou.tsx";
 import { Thread } from "./Home.tsx";
 import { InspectorBody } from "../components/Inspector.tsx";
 import { Meter } from "./settings/Memory.tsx";
-import { LocalSwitch } from "./settings/Connections.tsx";
+import { LocalSwitch } from "../components/connections/LocalSwitch.tsx";
 
 const T = Date.now() - 600_000;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));

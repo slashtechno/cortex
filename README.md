@@ -5,6 +5,7 @@ A self-hosted agent for one person. It triages an inbox, edits Notion, researche
 - **Tasks** run commands and edit files in one sandboxed workspace container. Strict mode asks before every command and change; Auto mode asks only when rules or a reviewer model flag a call.
 - **Scheduled** lists the watches, follow-ups and routines, which you can edit, pause and delete; their results post to one thread on Home.
 - **Files** shows every project and task folder: upload, preview, rename, move, copy, and restore from Trash.
+- **Connections** add tools from MCP servers such as Notion, a mail account limited to the folders you choose (no sending), and read-only calendars.
 - **Everything is visible**: files with their owner, running jobs and apps, every gate decision with who made it and why.
 - **Durable**: nothing is held only in memory, so a restart or a dropped connection picks up where it left off.
 

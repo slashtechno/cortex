@@ -5,6 +5,7 @@ import type {
   CompactResult,
   ConnectionInput,
   ConnectionSummary,
+  MailboxInfo,
   FileListing,
   FilePreview,
   Impact,
@@ -122,6 +123,10 @@ export const api = {
   deleteRule: (id: string) => call<void>("DELETE", `/rules/${id}`),
   connections: () => call<ConnectionSummary[]>("GET", "/connections"),
   addConnection: (c: ConnectionInput) => call<ConnectionSummary>("POST", "/connections", c),
+  /** Signs in to a mail account that is not saved yet and lists its folders. */
+  probeMailboxes: (i: { url: string; token: string; allowLocal?: boolean }) => call<{ mailboxes: MailboxInfo[] }>("POST", "/connections/mailboxes", i),
+  connectionMailboxes: (id: string) => call<{ mailboxes: MailboxInfo[] }>("GET", `/connections/${id}/mailboxes`),
+  setConnectionMailboxes: (id: string, mailboxes: string[]) => call<ConnectionSummary>("PUT", `/connections/${id}/mailboxes`, { mailboxes }),
   deleteConnection: (id: string) => call<void>("DELETE", `/connections/${id}`),
   refreshConnection: (id: string) => call<ConnectionSummary>("POST", `/connections/${id}/refresh`),
   setConnectionToken: (id: string, token: string) => call<ConnectionSummary>("PUT", `/connections/${id}/token`, { token }),

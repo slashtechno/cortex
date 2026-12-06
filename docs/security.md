@@ -68,6 +68,24 @@ What it does not stop:
 
 `web_fetch`, `web_search` and connection URLs go through the same address check, repeated on every redirect, with credentials dropped across origins. A connection's "Allow local network address" switch lets exactly its own host and port through and nothing else.
 
+## Mail and calendar
+
+A mail connection signs in over IMAP with an app password, sealed in the vault like any connection token. Cortex has no way to send mail: `draft` saves to Drafts for the user to send, and `deliver_to_self` puts a message in the user's own Inbox.
+
+**The folder allowlist is the boundary.** Each mail connection has a list of folders, chosen in Settings, Connections. The mail adapter in core checks it on every call, before the server is asked for anything:
+
+- `search` and `read` reach only listed folders. A message id names its folder, so an id from any other folder is refused.
+- `move` works only between listed folders, and `flag` only on messages in them.
+- `draft` and `deliver_to_self` only add a message. They do not make Drafts or the Inbox readable.
+- Gmail labels are folders over IMAP. `[Gmail]/All Mail` and the like are outside the list unless chosen; **Everything** lists every folder and shows a warning.
+- An empty list reads nothing.
+
+The tool descriptions name the listed folders, but nothing a model sends can widen the list. What stays true inside it: a model that can read a folder reads every message in it, and mail is untrusted text, so in Auto the writes above go to the reviewer and in Strict they ask.
+
+The mail server is reached at an address that passed the address check, with its certificate checked against its name. `imap://` without TLS is accepted only for the host allowed by "Allow local network address". Some providers refuse app passwords (Outlook.com may need Microsoft sign-in, which Cortex doesn't support yet); the form shows the server's own answer.
+
+A calendar connection is a private `.ics` link. The link is a credential: it is sealed, and the row keeps only its host. It has one tool, `events`, which reads; nothing writes to a calendar.
+
 ## What Cortex does not defend against
 
 - Someone with shell access to the host or the Docker daemon.

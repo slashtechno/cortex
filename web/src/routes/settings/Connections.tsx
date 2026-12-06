@@ -1,15 +1,21 @@
-// Settings, Connections: MCP servers, their tools with a per-tool setting, and which projects offer them.
-import { SearchKey } from "../../components/SearchKey.tsx";
+// Settings, Connections: MCP servers, mail accounts and calendar links, their tools with a per-tool setting, and which projects offer them.
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plug, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { CalendarDays, Mail, Plug, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { cn } from "../../lib/cn.ts";
-import type { ConnectionAuth, ConnectionSummary, ConnectionToolSummary, RuleVerdict } from "@cortex/shared";
+import type { ConnectionKind, ConnectionSummary, ConnectionToolSummary, RuleVerdict } from "@cortex/shared";
 import { api } from "../../lib/api.ts";
 import { useProjects, projectLabel } from "../../lib/ownership.ts";
+import { MAIL_PRESETS, mailAccount } from "../../lib/mail.ts";
 import { Button, Dialog, Field, Row, Select, Switch, TextInput, errorText } from "../../components/Form.tsx";
-import { Empty, SectionTitle } from "../../components/Page.tsx";
+import { Empty, SectionTitle, Tabs } from "../../components/Page.tsx";
+import { SearchKey } from "../../components/SearchKey.tsx";
+import { CalendarForm } from "../../components/connections/CalendarForm.tsx";
+import { LocalSwitch, hostOf } from "../../components/connections/LocalSwitch.tsx";
+import { MailForm } from "../../components/connections/MailForm.tsx";
+import { MailboxPicker } from "../../components/connections/MailboxPicker.tsx";
+import { McpForm } from "../../components/connections/McpForm.tsx";
 import { Confirm } from "../../components/Confirm.tsx";
 import { Disclosure } from "../../components/ToolLine.tsx";
 import { useToast } from "../../components/Toaster.tsx";
@@ -22,135 +28,58 @@ const STATUS: Record<ConnectionSummary["status"], { word: string; className: str
 };
 const GATE: Record<ConnectionToolSummary["gate"], string> = { run: "runs (reads only)", ask: "asks (sends or deletes)", review: "reviewer decides" };
 
-const hostOf = (url: string) => (URL.canParse(url) ? new URL(url).host : "");
-
-/** The local network switch: turning it on names the host in a confirmation first. */
-export function LocalSwitch({ name, host, checked, onChange, disabled }: { name: string; host: string; checked: boolean; onChange: (on: boolean) => Promise<void> | void; disabled?: boolean }) {
-  const [confirm, setConfirm] = useState(false);
-  return (
-    <Row
-      className="border-b-0 py-0"
-      aside={<Switch label="Allow local network address" checked={checked} disabled={disabled || !host} onChange={(on) => (on ? setConfirm(true) : void onChange(false))} />}
-    >
-      <p className="text-3 text-ink">Allow local network address</p>
-      <p className="text-2 text-ink-3">{checked ? `Only ${host} is allowed.` : "For a server on this machine or network."}</p>
-      <Confirm
-        open={confirm}
-        onOpenChange={setConfirm}
-        title="Allow a local address?"
-        path={host}
-        detail={`${name || "This connection"} can reach ${host} only. Other local addresses stay blocked.`}
-        action="Allow"
-        onConfirm={async () => {
-          await onChange(true);
-        }}
-      />
-    </Row>
-  );
-}
-
-function AddForm({ onDone }: { onDone: (c: ConnectionSummary) => void }) {
-  const [name, setName] = useState("");
-  const [url, setUrl] = useState("");
-  const [auth, setAuth] = useState<ConnectionAuth>("oauth");
-  const [header, setHeader] = useState("Authorization");
-  const [token, setToken] = useState("");
-  const [local, setLocal] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  return (
-    <form
-      className="grid gap-4"
-      onSubmit={async (e) => {
-        e.preventDefault();
-        setBusy(true);
-        setError(null);
-        try {
-          onDone(await api.addConnection({ name, url, auth, ...(auth === "token" ? { header, token } : {}), ...(local ? { allowLocal: true } : {}) }));
-        } catch (x) {
-          setError(errorText(x));
-        } finally {
-          setBusy(false);
-        }
-      }}
-    >
-      <Field label="Name">
-        {(id, d) => (
-          <TextInput
-            id={id}
-            aria-describedby={d}
-            value={name}
-            onChange={(e) => setName(e.target.value.toLowerCase())}
-            className="font-mono text-2"
-            spellCheck={false}
-            autoComplete="off"
-            placeholder="notion"
-          />
-        )}
-      </Field>
-      <Field label="MCP server URL">
-        {(id, d) => (
-          <TextInput
-            id={id}
-            aria-describedby={d}
-            value={url}
-            onChange={(e) => setUrl(e.target.value)}
-            inputMode="url"
-            className="font-mono text-2"
-            spellCheck={false}
-            autoComplete="off"
-            placeholder="https://mcp.notion.com/mcp"
-          />
-        )}
-      </Field>
-      <Field label="Sign-in">
-        {(id) => (
-          <Select
-            id={id}
-            value={auth}
-            onChange={(v) => setAuth(v as ConnectionAuth)}
-            groups={[
-              {
-                label: "",
-                options: [
-                  { value: "oauth", label: "OAuth", detail: "Sign in after adding" },
-                  { value: "token", label: "Token", detail: "API key or personal token" },
-                  { value: "none", label: "None", detail: "A public server" },
-                ],
-              },
-            ]}
-          />
-        )}
-      </Field>
-      {auth === "token" && (
-        <div className="grid gap-4 sm:grid-cols-[10rem_minmax(0,1fr)]">
-          <Field label="Header">{(id) => <TextInput id={id} value={header} onChange={(e) => setHeader(e.target.value)} className="font-mono text-2" spellCheck={false} />}</Field>
-          <Field label="Token" hint={header.toLowerCase() === "authorization" ? "Sent as Bearer <token>." : undefined}>
-            {(id, d) => <TextInput id={id} aria-describedby={d} type="password" value={token} onChange={(e) => setToken(e.target.value)} autoComplete="off" spellCheck={false} />}
-          </Field>
-        </div>
-      )}
-      <LocalSwitch name={name} host={hostOf(url)} checked={local && !!hostOf(url)} onChange={setLocal} />
-      {error && (
-        <p role="alert" className="text-2 text-fail">
-          {error}
-        </p>
-      )}
-      <div className="flex justify-end">
-        <Button variant="primary" type="submit" disabled={busy || !name || !url}>
-          {busy ? "Connecting" : "Add connection"}
-        </Button>
-      </div>
-    </form>
-  );
-}
-
 const POLICY_OPTIONS = [
   { value: "default", label: "Default" },
   { value: "allow", label: "Allow" },
   { value: "ask", label: "Ask" },
   { value: "deny", label: "Deny", detail: "Also in Strict" },
 ];
+
+const ICON: Record<ConnectionKind, typeof Plug> = { mcp: Plug, mail: Mail, calendar: CalendarDays };
+/** What a row shows under its name: the account for mail, the host for a calendar, the URL for an MCP server. */
+const whereOf = (c: ConnectionSummary) => (c.kind === "mail" ? `${mailAccount(c.url).user} · ${mailAccount(c.url).host}` : c.kind === "calendar" ? `${hostOf(c.url)} · read-only` : c.url);
+
+/** The folders a mail connection may use, read from the account when the row opens. */
+function Mailboxes({ c, onSaved }: { c: ConnectionSummary; onSaved: (next: ConnectionSummary) => void }) {
+  const folders = useQuery({ queryKey: ["mailboxes", c.id], queryFn: () => api.connectionMailboxes(c.id), retry: false, staleTime: 60_000 });
+  const saved = c.mailboxes ?? [];
+  const [chosen, setChosen] = useState(saved);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const preset = MAIL_PRESETS.find((p) => p.host === mailAccount(c.url).host) ?? MAIL_PRESETS.at(-1)!;
+  const changed = [...chosen].sort().join("\n") !== [...saved].sort().join("\n");
+  return (
+    <div className="grid gap-2">
+      <MailboxPicker all={folders.data?.mailboxes ?? []} value={chosen} onChange={setChosen} hint={preset.folders} disabled={busy} />
+      {(error ?? folders.error?.message) && (
+        <p role="alert" className="text-2 text-fail">
+          {error ?? folders.error?.message}
+        </p>
+      )}
+      {changed && (
+        <div>
+          <Button
+            variant="primary"
+            disabled={busy}
+            onClick={async () => {
+              setBusy(true);
+              setError(null);
+              try {
+                onSaved(await api.setConnectionMailboxes(c.id, chosen));
+              } catch (e) {
+                setError(errorText(e));
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            Save folders
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}
 
 function ConnectionCard({ c }: { c: ConnectionSummary }) {
   const qc = useQueryClient();
@@ -173,14 +102,15 @@ function ConnectionCard({ c }: { c: ConnectionSummary }) {
     }
   };
   const status = STATUS[c.status];
+  const Icon = ICON[c.kind];
   return (
     <section className="border-b border-rule py-3" aria-label={c.name}>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="press -mx-1.5 flex min-w-0 flex-1 basis-60 items-center gap-2 rounded-1 px-1.5 py-1 text-left">
-          <Plug size={16} strokeWidth={1.75} aria-hidden className="shrink-0 text-ink-3" />
+          <Icon size={16} strokeWidth={1.75} aria-hidden className="shrink-0 text-ink-3" />
           <span className="min-w-0">
             <span className="block font-mono text-2 text-ink">{c.name}</span>
-            <span className="block truncate font-mono text-1 text-ink-3">{c.url}</span>
+            <span className="block truncate font-mono text-1 text-ink-3">{whereOf(c)}</span>
           </span>
         </button>
         <div className="flex shrink-0 flex-wrap items-center gap-2">
@@ -218,7 +148,8 @@ function ConnectionCard({ c }: { c: ConnectionSummary }) {
       )}
       <Disclosure open={open} id={`conn-${c.id}`}>
         <div className="grid gap-4 pt-3 pl-1">
-          {c.auth === "token" && (
+          {c.kind === "mail" && open && <Mailboxes c={c} onSaved={put} />}
+          {c.auth === "token" && c.kind !== "calendar" && (
             <form
               className="flex flex-wrap items-end gap-2"
               onSubmit={(e) => {
@@ -227,7 +158,9 @@ function ConnectionCard({ c }: { c: ConnectionSummary }) {
               }}
             >
               <div className="min-w-0 flex-1 basis-56">
-                <Field label="Replace token">{(id) => <TextInput id={id} type="password" value={token} onChange={(e) => setToken(e.target.value)} autoComplete="off" />}</Field>
+                <Field label={c.kind === "mail" ? "Replace app password" : "Replace token"}>
+                  {(id) => <TextInput id={id} type="password" value={token} onChange={(e) => setToken(e.target.value)} autoComplete="off" />}
+                </Field>
               </div>
               <Button type="submit" disabled={!token || !!busy}>
                 Save
@@ -282,7 +215,7 @@ function ConnectionCard({ c }: { c: ConnectionSummary }) {
         open={removing}
         onOpenChange={setRemoving}
         title={`Remove ${c.name}?`}
-        path={c.url}
+        path={whereOf(c)}
         detail="Its tools leave every task, and its sign-in is deleted."
         action="Remove"
         onConfirm={async () => {
@@ -299,6 +232,7 @@ export function Connections() {
   const toast = useToast();
   const connections = useQuery({ queryKey: ["connections"], queryFn: api.connections });
   const [adding, setAdding] = useState(false);
+  const [kind, setKind] = useState<ConnectionKind>("mcp");
   const [params, setParams] = useSearchParams();
 
   // The OAuth callback lands here with the outcome in the query.
@@ -311,6 +245,18 @@ export function Connections() {
     void qc.invalidateQueries({ queryKey: ["connections"] });
   }, [params, setParams, toast, qc]);
 
+  const added = async (c: ConnectionSummary) => {
+    setAdding(false);
+    await qc.invalidateQueries({ queryKey: ["connections"] });
+    toast.add(
+      c.status === "ready"
+        ? { title: `${c.name} added`, description: `${c.tools.length} tools` }
+        : c.status === "needs_auth"
+          ? { title: `${c.name} added`, description: "Authorize it to list its tools." }
+          : { title: `${c.name} added with an error`, description: c.error ?? "", type: "error" },
+    );
+  };
+
   return (
     <>
       <SectionTitle
@@ -322,30 +268,29 @@ export function Connections() {
       >
         connections
       </SectionTitle>
-      <p className="mb-2 text-2 text-ink-3">MCP servers whose tools tasks can use.</p>
+      <p className="mb-2 text-2 text-ink-3">MCP servers, mail and calendars whose tools tasks can use.</p>
       {connections.error && (
         <p role="alert" className="text-2 text-fail">
           {connections.error.message}
         </p>
       )}
-      {connections.data?.length === 0 && <Empty title="No connections" detail="Add an MCP server, such as Notion." />}
+      {connections.data?.length === 0 && <Empty title="No connections" detail="Add an MCP server such as Notion, a mail account or a calendar." />}
       {connections.data?.map((c) => (
         <ConnectionCard key={c.id} c={c} />
       ))}
       <Dialog open={adding} onOpenChange={setAdding} title="Add a connection">
-        <AddForm
-          onDone={async (c) => {
-            setAdding(false);
-            await qc.invalidateQueries({ queryKey: ["connections"] });
-            toast.add(
-              c.status === "ready"
-                ? { title: `${c.name} added`, description: `${c.tools.length} tools` }
-                : c.status === "needs_auth"
-                  ? { title: `${c.name} added`, description: "Authorize it to list its tools." }
-                  : { title: `${c.name} added with an error`, description: c.error ?? "", type: "error" },
-            );
-          }}
-        />
+        <div className="mb-4">
+          <Tabs
+            value={kind}
+            onChange={setKind}
+            options={[
+              { value: "mcp", label: "MCP server" },
+              { value: "mail", label: "Mail" },
+              { value: "calendar", label: "Calendar" },
+            ]}
+          />
+        </div>
+        {kind === "mcp" ? <McpForm onDone={added} /> : kind === "mail" ? <MailForm onDone={added} /> : <CalendarForm onDone={added} />}
       </Dialog>
       <SearchKey />
     </>

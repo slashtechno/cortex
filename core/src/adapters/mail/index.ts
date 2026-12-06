@@ -155,7 +155,8 @@ export function mail(o: { open?: OpenMail; resolve?: (host: string) => Promise<s
             [m.seen ? "" : "unread", m.flagged ? "starred" : ""].filter(Boolean).join(" "),
           ].join(" | "),
         );
-        return { ok: true, output: `${found.length} in ${mailbox}, newest first (id | date | from | subject | state):\n${lines.join("\n")}` };
+        // The first line never changes, so a watch on this search sees only new messages as new.
+        return { ok: true, output: `${mailbox}, newest first (id | date | from | subject | state):\n${lines.join("\n")}` };
       }
       case "read": {
         const at = target();

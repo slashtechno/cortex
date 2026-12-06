@@ -26,7 +26,8 @@ export function Field({
   const fid = id ?? auto;
   const note = error || hint ? `${fid}-note` : undefined;
   return (
-    <div className="grid gap-1">
+    // Rows keep their own height, so a field beside a taller one (one with a hint) still lines up with it.
+    <div className="grid content-start gap-1">
       <label htmlFor={fid} className="text-2 font-medium text-ink">
         {label}
       </label>

@@ -76,7 +76,18 @@ export function WakeForm({ wake, onDone, taskId }: { wake?: WakeSummary; onDone:
 
   const sourceTools = (connections.data ?? [])
     .filter((c) => c.status === "ready" && c.projectIds.includes(projectId))
-    .flatMap((c) => c.tools.filter((t) => t.readOnly && t.gate === "run").map((t) => ({ value: t.toolName, label: t.toolName })));
+    .flatMap((c) =>
+      c.tools
+        .filter((t) => t.readOnly && t.gate === "run")
+        // A mail search is offered as a watch on unread mail, with its arguments filled in.
+        .map((t) =>
+          c.kind === "mail" && t.name === "search" ? { value: t.toolName, label: `Mail: unread in ${c.name}`, args: '{"unread": true}' } : { value: t.toolName, label: t.toolName, args: "{}" },
+        ),
+    );
+  const chooseTool = (next: string) => {
+    setTool(next);
+    setArgs(sourceTools.find((t) => t.value === next)?.args ?? "{}");
+  };
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -136,7 +147,7 @@ export function WakeForm({ wake, onDone, taskId }: { wake?: WakeSummary; onDone:
       {watch && (
         <>
           <Field label="Source" hint={tool === WEB ? "Each change to the page counts as new." : "Each new item in the result counts as new."}>
-            {(id) => <Select id={id} mono value={tool} onChange={setTool} groups={[{ label: "", options: [{ value: WEB, label: "Web page" }, ...sourceTools] }]} />}
+            {(id) => <Select id={id} mono value={tool} onChange={chooseTool} groups={[{ label: "", options: [{ value: WEB, label: "Web page" }, ...sourceTools] }]} />}
           </Field>
           {tool === WEB ? (
             <Field label="Address">
