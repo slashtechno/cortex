@@ -7,8 +7,8 @@ import { api } from "../lib/api.ts";
 import { Composer } from "./Composer.tsx";
 import { uploadAttached, withAttached } from "../lib/attach.ts";
 import { ModelListNotes, ModelPicker, useModelLists } from "./ModelPicker.tsx";
-import { useProjects, projectLabel } from "../lib/ownership.ts";
-import { Select } from "./Form.tsx";
+import { useProjects } from "../lib/ownership.ts";
+import { ProjectPicker } from "./ProjectPicker.tsx";
 
 export function StartTask({ autoFocus }: { autoFocus?: boolean }) {
   const navigate = useNavigate();
@@ -71,11 +71,12 @@ export function StartTask({ autoFocus }: { autoFocus?: boolean }) {
               project
             </label>
             <span className="w-44">
-              <Select
+              <ProjectPicker
                 id="project"
-                value={projectId ?? "home"}
-                onChange={(v) => setProjectId(v === "home" ? null : v)}
-                groups={[{ label: "", options: projects.data!.map((p) => ({ value: p.isHome ? "home" : p.id, label: projectLabel(p), detail: p.mode === "auto" ? "Auto" : "Strict" })) }]}
+                value={project?.id ?? ""}
+                onChange={(v) => setProjectId(projects.data!.find((p) => p.id === v)?.isHome ? null : v)}
+                projects={projects.data!}
+                detail={(p) => (p.mode === "auto" ? "Auto" : "Strict")}
               />
             </span>
           </span>

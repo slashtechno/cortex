@@ -6,8 +6,9 @@ import { Archive, ArchiveRestore, Trash2 } from "lucide-react";
 import type { MemoryState, NoteKind, NoteSummary } from "@cortex/shared";
 import { api } from "../../lib/api.ts";
 import { ago } from "../../lib/format.ts";
-import { useProjects, projectLabel } from "../../lib/ownership.ts";
+import { useProjects } from "../../lib/ownership.ts";
 import { Button, Field, Row, Select, TextInput, errorText } from "../../components/Form.tsx";
+import { ProjectPicker } from "../../components/ProjectPicker.tsx";
 import { Empty, SectionTitle } from "../../components/Page.tsx";
 import { useToast } from "../../components/Toaster.tsx";
 
@@ -103,12 +104,7 @@ export function Memory() {
     <div>
       {(projects.data?.length ?? 0) > 1 && (
         <div className="mb-5 w-56">
-          <Select
-            label="Scope"
-            value={projectId}
-            onChange={setProjectId}
-            groups={[{ label: "", options: projects.data!.map((p) => ({ value: p.id, label: p.isHome ? `${projectLabel(p)} (every task)` : p.name })) }]}
-          />
+          <ProjectPicker label="Scope" value={projectId} onChange={setProjectId} projects={projects.data!} detail={(p) => (p.isHome ? "Loaded by every task" : undefined)} />
         </div>
       )}
       {memory.error && (

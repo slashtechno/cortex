@@ -1,12 +1,12 @@
 // Form primitives on Base UI: labelled fields, text inputs, selects with groups, switches, buttons and a dialog.
 import { useId, type ComponentProps, type ReactNode } from "react";
-import { Select as Base } from "@base-ui/react/select";
 import { Switch as BaseSwitch } from "@base-ui/react/switch";
 import { Dialog as BaseDialog } from "@base-ui/react/dialog";
-import { Check, ChevronsUpDown, X } from "lucide-react";
+import { X } from "lucide-react";
 import { cn } from "../lib/cn.ts";
+import { control } from "../lib/control.ts";
 
-const control = "h-9 w-full min-w-0 rounded-1 border border-rule-strong bg-raised px-2.5 text-3 text-ink outline-none placeholder:text-ink-3 focus:border-ink aria-[invalid=true]:border-fail";
+export { Select, type Option, type OptionGroup } from "./Select.tsx";
 
 /** A label above its control, a quiet hint below, and an error that replaces the hint. */
 export function Field({
@@ -47,83 +47,6 @@ export function Field({
 
 export function TextInput({ className, invalid, ...p }: ComponentProps<"input"> & { invalid?: boolean }) {
   return <input aria-invalid={invalid || undefined} className={cn(control, className)} {...p} />;
-}
-
-/** `tags`: short mono words shown right of the label, in the list and on the closed control. */
-export type Option = { value: string; label: ReactNode; detail?: ReactNode; tags?: string[] };
-
-// Tags give way before the label does.
-const Tags = ({ tags }: { tags: string[] }) => <span className="min-w-0 shrink-[99] truncate font-mono text-1 text-ink-3">{tags.join(" · ")}</span>;
-export type OptionGroup = { label: string; options: Option[] };
-
-/** A select whose options may be grouped (models by provider). `value` "" shows the placeholder. */
-export function Select({
-  id,
-  value,
-  onChange,
-  groups,
-  placeholder,
-  mono,
-  disabled,
-  className,
-  label,
-}: {
-  id?: string;
-  value: string;
-  onChange: (v: string) => void;
-  groups: OptionGroup[];
-  placeholder?: string;
-  mono?: boolean;
-  disabled?: boolean;
-  className?: string;
-  label?: string;
-}) {
-  const options = groups.flatMap((g) => g.options);
-  const items = options.map((o) => ({ value: o.value, label: o.label }));
-  const chosen = options.find((o) => o.value === value);
-  return (
-    <Base.Root items={items} value={value || null} onValueChange={(v) => v !== null && onChange(String(v))} disabled={disabled}>
-      <Base.Trigger id={id} aria-label={label} className={cn(control, "inline-flex items-center justify-between gap-2 text-left data-[disabled]:opacity-50", mono && "font-mono text-2", className)}>
-        <Base.Value className="mr-auto min-w-0 truncate data-[placeholder]:text-ink-3" placeholder={placeholder ?? "Choose"} />
-        {chosen?.tags?.length ? <Tags tags={chosen.tags} /> : null}
-        <Base.Icon className="shrink-0 text-ink-3">
-          <ChevronsUpDown size={14} strokeWidth={1.75} aria-hidden />
-        </Base.Icon>
-      </Base.Trigger>
-      <Base.Portal>
-        <Base.Positioner sideOffset={4} alignItemWithTrigger={false} className="z-50 outline-none">
-          <Base.Popup className="max-h-[min(24rem,var(--available-height))] min-w-[var(--anchor-width)] overflow-y-auto rounded-2 border border-rule-strong bg-raised p-1 shadow-float outline-none transition-opacity duration-[var(--dur-fast)] data-[ending-style]:opacity-0 data-[starting-style]:opacity-0">
-            {groups.map((g) => (
-              <Base.Group key={g.label} className="[&+&]:mt-1 [&+&]:border-t [&+&]:border-rule [&+&]:pt-1">
-                {groups.length > 1 || g.label ? <Base.GroupLabel className="px-2.5 py-1 font-mono text-1 text-ink-3">{g.label}</Base.GroupLabel> : null}
-                {g.options.map((o) => (
-                  <Base.Item
-                    key={o.value}
-                    value={o.value}
-                    className={cn(
-                      "grid min-h-[var(--row)] cursor-default grid-cols-[1rem_minmax(0,1fr)] items-center gap-2 rounded-1 px-2.5 text-3 text-ink outline-none select-none data-[highlighted]:bg-ink-wash",
-                      mono && "font-mono text-2",
-                    )}
-                  >
-                    <Base.ItemIndicator className="col-start-1">
-                      <Check size={14} strokeWidth={1.75} aria-hidden />
-                    </Base.ItemIndicator>
-                    <span className="col-start-2 min-w-0">
-                      <span className="flex items-baseline gap-3">
-                        <Base.ItemText className="block min-w-0 flex-1 truncate">{o.label}</Base.ItemText>
-                        {o.tags?.length ? <Tags tags={o.tags} /> : null}
-                      </span>
-                      {o.detail && <span className="block font-sans text-1 text-ink-3">{o.detail}</span>}
-                    </span>
-                  </Base.Item>
-                ))}
-              </Base.Group>
-            ))}
-          </Base.Popup>
-        </Base.Positioner>
-      </Base.Portal>
-    </Base.Root>
-  );
 }
 
 export function Switch({ checked, onChange, label, disabled, id }: { checked: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean; id?: string }) {

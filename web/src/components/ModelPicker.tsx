@@ -1,8 +1,8 @@
-// Models grouped by provider, as one select; a provider that did not answer says so instead of listing nothing.
+// Models grouped by provider, as one select with capability chips; a provider that did not answer says so instead of listing nothing.
 import { useQuery } from "@tanstack/react-query";
 import type { ModelRef, ProviderModels } from "@cortex/shared";
 import { api } from "../lib/api.ts";
-import { Select, type OptionGroup } from "./Form.tsx";
+import { Select, type OptionGroup } from "./Select.tsx";
 
 const SEP = "\u0000";
 export const refKey = (r: ModelRef | null | undefined) => (r ? `${r.providerId}${SEP}${r.model}` : "");
@@ -96,6 +96,7 @@ export function ModelPicker({
         if (r) onChange(r);
       }}
       groups={groups}
+      filters={TAGS}
       placeholder={placeholder ?? (groups.length ? "Choose a model" : "No models")}
       disabled={!groups.length}
     />

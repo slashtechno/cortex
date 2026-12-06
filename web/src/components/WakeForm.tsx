@@ -4,7 +4,8 @@ import { useQuery } from "@tanstack/react-query";
 import type { WakeInput, WakeSchedule, WakeSummary } from "@cortex/shared";
 import { api } from "../lib/api.ts";
 import { clock } from "../lib/time.ts";
-import { projectLabel, useProjects } from "../lib/ownership.ts";
+import { useProjects } from "../lib/ownership.ts";
+import { ProjectPicker } from "./ProjectPicker.tsx";
 import { WEEKDAYS, WHEN_OPTIONS, initialWhen, toSchedule, type When } from "../lib/schedule.ts";
 import { Tabs } from "./Page.tsx";
 import { Button, Field, Select, Switch, TextInput, errorText } from "./Form.tsx";
@@ -71,19 +72,20 @@ export function WakeForm({ wake, onDone, taskId }: { wake?: WakeSummary; onDone:
     if (d === "watch" && w.when === "once") setW({ ...w, when: "30" });
   }
 
-  const sourceTools = (connections.data ?? [])
+  // One group per connection, so a long list is searched by connection name too.
+  const sources = (connections.data ?? [])
     .filter((c) => c.status === "ready" && c.projectIds.includes(projectId))
-    .flatMap((c) =>
-      c.tools
+    .map((c) => ({
+      label: c.name,
+      options: c.tools
         .filter((t) => t.readOnly && t.gate === "run")
         // A mail search is offered as a watch on unread mail, with its arguments filled in.
-        .map((t) =>
-          c.kind === "mail" && t.name === "search" ? { value: t.toolName, label: `Mail: unread in ${c.name}`, args: '{"unread": true}' } : { value: t.toolName, label: t.toolName, args: "{}" },
-        ),
-    );
+        .map((t) => (c.kind === "mail" && t.name === "search" ? { value: t.toolName, label: "Unread mail", args: '{"unread": true}' } : { value: t.toolName, label: t.name, args: "{}" })),
+    }))
+    .filter((g) => g.options.length);
   const chooseTool = (next: string) => {
     setTool(next);
-    setArgs(sourceTools.find((t) => t.value === next)?.args ?? "{}");
+    setArgs(sources.flatMap((g) => g.options).find((t) => t.value === next)?.args ?? "{}");
   };
 
   async function submit(e: FormEvent) {
@@ -123,7 +125,6 @@ export function WakeForm({ wake, onDone, taskId }: { wake?: WakeSummary; onDone:
     }
   }
 
-  const projectOptions = [{ label: "", options: (projects.data ?? []).map((p) => ({ value: p.id, label: projectLabel(p) })) }];
   return (
     <form onSubmit={submit} className="grid gap-4">
       {!wake && (
@@ -139,11 +140,11 @@ export function WakeForm({ wake, onDone, taskId }: { wake?: WakeSummary; onDone:
       <Field label="Title">
         {(id, d) => <TextInput id={id} aria-describedby={d} value={title} onChange={(e) => setTitle(e.target.value)} placeholder={watch ? "Status page" : "Morning brief"} required maxLength={200} />}
       </Field>
-      {(projects.data?.length ?? 0) > 1 && <Field label="Project">{(id) => <Select id={id} value={projectId} onChange={setProjectId} groups={projectOptions} />}</Field>}
+      {(projects.data?.length ?? 0) > 1 && <Field label="Project">{(id) => <ProjectPicker id={id} value={projectId} onChange={setProjectId} projects={projects.data!} />}</Field>}
       {watch && (
         <>
           <Field label="Source" hint={tool === WEB ? "Each change to the page counts as new." : "Each new item in the result counts as new."}>
-            {(id) => <Select id={id} mono value={tool} onChange={chooseTool} groups={[{ label: "", options: [{ value: WEB, label: "Web page" }, ...sourceTools] }]} />}
+            {(id) => <Select id={id} value={tool} onChange={chooseTool} groups={[{ label: "Web", options: [{ value: WEB, label: "Web page" }] }, ...sources]} />}
           </Field>
           {tool === WEB ? (
             <Field label="Address">
@@ -156,7 +157,7 @@ export function WakeForm({ wake, onDone, taskId }: { wake?: WakeSummary; onDone:
               {(id, d) => <textarea id={id} aria-describedby={d} value={args} onChange={(e) => setArgs(e.target.value)} className={`${area} font-mono text-2`} />}
             </Field>
           )}
-          <Field label="Post only when" hint="Optional. Empty: every change is posted.">
+          <Field label="Only when" hint="Optional. Empty: every change counts.">
             {(id, d) => (
               <textarea id={id} aria-describedby={d} value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="The status is no longer operational" className={area} maxLength={2000} />
             )}

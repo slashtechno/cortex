@@ -15,6 +15,7 @@ import { StagedItem } from "../components/StagedItem.tsx";
 import { ApprovalItem } from "../components/Slip.tsx";
 import { ModeSwitch } from "../components/ModeSwitch.tsx";
 import { ProviderForm } from "../components/ProviderForm.tsx";
+import { ProjectPicker } from "../components/ProjectPicker.tsx";
 import { Button, Dialog, Field, Select, Switch, TextInput } from "../components/Form.tsx";
 import { ModelPicker } from "../components/ModelPicker.tsx";
 
@@ -31,6 +32,36 @@ const LISTS: ProviderModels[] = [
   { providerId: "m_cloud", providerName: "Ollama Cloud", kind: "ollama-cloud", models: [{ id: "gpt-oss:120b" }, { id: "kimi-k2:1t" }] },
   { providerId: "m_lan", providerName: "Desktop", kind: "ollama", models: [], error: "No answer from http://192.0.2.20:11434 in 6 s." },
 ];
+const caps = (...more: string[]) => ["completion", "tools", ...more];
+const MANY: ProviderModels[] = [
+  {
+    providerId: "m_local",
+    providerName: "Ollama",
+    kind: "ollama",
+    models: [
+      { id: "gemma4:e2b", capabilities: caps("thinking") },
+      { id: "qwen3.5:4b", capabilities: caps("vision", "thinking") },
+      { id: "llama4:3b", capabilities: caps() },
+    ],
+  },
+  {
+    providerId: "m_cloud",
+    providerName: "Ollama Cloud",
+    kind: "ollama-cloud",
+    models: ["gpt-oss:120b", "kimi-k2:1t", "deepseek-v4:671b", "glm-5", "minimax-m3", "qwen4-coder:480b", "gemma4:27b", "mistral-large-3", "devstral-2:123b"].map((id, i) => ({
+      id,
+      capabilities: caps(...(i % 2 ? ["vision"] : []), ...(i % 3 ? ["thinking"] : []), ...(i === 4 ? ["audio"] : [])),
+    })),
+  },
+];
+const MANY_PROJECTS: ProjectSummary[] = ["Home", "Research", "Inbox", "Notion", "Taxes 2026", "Apartment hunt", "Reading list", "Garden", "Side project", "Travel"].map((name, i) => ({
+  id: `p_${i}`,
+  slug: name.toLowerCase(),
+  name,
+  isHome: i === 0,
+  mode: i % 2 ? "auto" : "strict",
+  model: null,
+}));
 const CHOICES: ModelChoices = { default: { providerId: "m_local", model: "gemma4:e2b" }, background: null, reviewer: { providerId: "m_local", model: "tev1:latest" } };
 const PROJECTS: ProjectSummary[] = [
   { id: "p_home", slug: "home", name: "Home", isHome: true, mode: "strict", model: null },
@@ -284,6 +315,7 @@ function Primitives() {
   const [sel, setSel] = useState("ask");
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<"strict" | "auto">("auto");
+  const [project, setProject] = useState("p_0");
   const [model, setModel] = useState(CHOICES.default);
   return (
     <div className="grid gap-5">
@@ -315,6 +347,10 @@ function Primitives() {
           )}
         </Field>
         <Field label="Models by provider">{(id) => <ModelPicker id={id} value={model} onChange={setModel} lists={LISTS} />}</Field>
+        <Field label="Many models: search and capability chips">{(id) => <ModelPicker id={id} value={model} onChange={setModel} lists={MANY} />}</Field>
+        <Field label="Many projects: search">
+          {(id) => <ProjectPicker id={id} value={project} onChange={setProject} projects={MANY_PROJECTS} detail={(p) => (p.mode === "auto" ? "Auto" : "Strict")} />}
+        </Field>
         <Field label="Text" hint="A quiet hint.">
           {(id, d) => <TextInput id={id} aria-describedby={d} defaultValue="value" />}
         </Field>
