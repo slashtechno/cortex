@@ -99,10 +99,10 @@ Changes made here are not in any task's log, and the box holds no secrets: provi
 
 ## Health and diagnostics
 
-- `GET /api/health/live`: core answers, under any Host, for a platform's health check.
+- `GET /api/health/live`: core answers.
 - `GET /api/health/ready`: the database and the box answer (503 otherwise).
 - `cortex health` is the image's health check: core answers on its admin socket, or in a box container the box daemon answers. `docker compose up -d --wait` returns only once both containers are healthy, and `docker compose ps` shows each one's health.
-- `docker compose logs core` (or `box`) shows what went wrong. In one container, `docker logs <container>` shows both.
+- `docker compose logs core` (or `box`) shows what went wrong.
 - Settings, System shows versions, reachability of the box, models and the sidecar, sizes and the last backup. Copy diagnostics copies names and statuses only, never secret values; read it before sharing.
 
 ## Storage

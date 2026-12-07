@@ -47,12 +47,9 @@ const launchArgs = (proxyPort: number) => [
 /**
  * `pick` decides which addresses the browser may reach; it defaults to public addresses only.
  * `owner` names this install's sessions, so its sweep closes only its own and never another Cortex's on the same machine.
- * `runAs` starts agent-browser, and so its daemon and Chromium, under a command prefix (another user) with only the environment given.
  */
-export function agentBrowser(o: { pick?: PickAddress; executable?: string; owner?: string; runAs?: { prefix: string[]; env: Record<string, string> } } = {}): Browser {
+export function agentBrowser(o: { pick?: PickAddress; executable?: string; owner?: string } = {}): Browser {
   const pick: PickAddress = o.pick ?? ((host) => publicAddresses(host));
-  const prefix = o.runAs?.prefix ?? [];
-  const baseEnv = o.runAs ? { ...o.runAs.env, ...Object.fromEntries(Object.entries(process.env).filter(([k]) => k.startsWith("AGENT_BROWSER_"))) } : process.env;
   let proxy: Promise<EgressProxy> | undefined;
   const seen = new Map<string, BrowserPage>();
   const mine = `cortex-${o.owner ?? process.pid}-`;
@@ -60,7 +57,7 @@ export function agentBrowser(o: { pick?: PickAddress; executable?: string; owner
 
   /** A command outside a batch, such as the session list or the stream's status, read as JSON. */
   async function cli(args: string[]): Promise<Record<string, unknown> | null> {
-    const proc = Bun.spawn([...prefix, process.execPath, LAUNCHER, ...args, "--json"], { stdout: "pipe", stderr: "pipe", env: baseEnv, signal: AbortSignal.timeout(CLI_MS) });
+    const proc = Bun.spawn([process.execPath, LAUNCHER, ...args, "--json"], { stdout: "pipe", stderr: "pipe", signal: AbortSignal.timeout(CLI_MS) });
     const out = await new Response(proc.stdout).text();
     await proc.exited;
     try {
@@ -95,11 +92,11 @@ export function agentBrowser(o: { pick?: PickAddress; executable?: string; owner
     await sweep();
     proxy ??= startEgressProxy(pick);
     const { port } = await proxy;
-    const proc = Bun.spawn([...prefix, process.execPath, LAUNCHER, "--session", name(session), "batch", "--json", "--bail"], {
+    const proc = Bun.spawn([process.execPath, LAUNCHER, "--session", name(session), "batch", "--json", "--bail"], {
       stdin: new Blob([JSON.stringify(steps)]),
       stdout: "pipe",
       stderr: "pipe",
-      env: { ...baseEnv, AGENT_BROWSER_ARGS: launchArgs(port).join("\n"), ...(o.executable ? { AGENT_BROWSER_EXECUTABLE_PATH: o.executable } : {}) },
+      env: { ...process.env, AGENT_BROWSER_ARGS: launchArgs(port).join("\n"), ...(o.executable ? { AGENT_BROWSER_EXECUTABLE_PATH: o.executable } : {}) },
       signal: AbortSignal.any([signal, AbortSignal.timeout(STEP_MS * steps.length)]),
     });
     const [out, err] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);

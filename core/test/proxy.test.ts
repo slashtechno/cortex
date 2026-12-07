@@ -2,7 +2,7 @@
 import { expect, test } from "bun:test";
 import { join } from "node:path";
 import { ensurePassword } from "../src/auth/index.ts";
-import { createApi, localPeers, proxyCheck } from "../src/http/index.ts";
+import { createApi, proxyCheck } from "../src/http/index.ts";
 import { rig } from "./helpers.ts";
 
 const PROXY = "172.20.0.2";
@@ -40,12 +40,6 @@ test("the trusted proxy list takes several names or addresses, and a name that d
   expect(await check.isProxy("203.0.113.9")).toBe(true);
   expect(await check.isProxy(OTHER)).toBe(false);
   expect(await proxyCheck("missing", resolve).isProxy(OTHER)).toBe(false);
-});
-
-test("local peers are loopback and this machine's own interface addresses, in any form", async () => {
-  const local = localPeers(() => ["172.17.0.5", "fe80::1"]);
-  for (const ip of ["127.0.0.1", "127.8.9.1", "::1", "172.17.0.5", "fe80::1"]) expect(await local.isProxy(ip)).toBe(true);
-  expect(await local.isProxy(OTHER)).toBe(false);
 });
 
 test("X-Forwarded-For is ignored from a peer that is not the trusted proxy", async () => {

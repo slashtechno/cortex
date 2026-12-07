@@ -17,7 +17,6 @@ const ENV: Env[] = [
     does: "Address core's port is published on (default `127.0.0.1`; `0.0.0.0` opens it to the network). Inside core, the address core listens on (image: `0.0.0.0`).",
   },
   { name: "CORTEX_PORT", where: ".env", does: "Host port Cortex is published on (default `8791`). Inside core, its own port (default `8792`, or `PORT`)." },
-  { name: "PORT", where: "core", does: "The port a managed platform tells the container to listen on; `CORTEX_PORT` wins." },
   {
     name: "CORTEX_URL",
     where: ".env",
@@ -57,7 +56,7 @@ const ENV: Env[] = [
   {
     name: "CORTEX_TS_TARGET",
     where: "core",
-    does: "Core's listener for the Tailscale sidecar, which core opens when this is set (compose: `http://core-front:8081`). The tailnet app port goes to the next port. Not used by `cortex all`.",
+    does: "Core's listener for the Tailscale sidecar, which core opens when this is set (compose: `http://core-front:8081`). The tailnet app port goes to the next port.",
   },
   { name: "CORTEX_WEB", where: "core", does: "The built web app (default `web/dist` in the checkout or image)." },
   { name: "CORTEX_WEB_DEV", where: "core", does: "Development only: Vite's address, which core proxies in place of the built web app." },
@@ -65,7 +64,7 @@ const ENV: Env[] = [
   { name: "BOX_ROOT", where: "box", does: "The workspace folder (image: `/work`)." },
   { name: "BOX_BIND", where: "box", does: "Address the box daemon listens on." },
   { name: "BOX_PORT", where: "box", does: "Port the box daemon listens on (default `8793`). Never opened as an app." },
-  { name: "BOX_TOKEN", where: "box", does: "The token core sends; `cortex all` and tests set it directly." },
+  { name: "BOX_TOKEN", where: "box", does: "The token core sends; tests set it directly." },
   { name: "BOX_TOKEN_FILE", where: "box", does: "File the box reads core's token from." },
   { name: "BOX_IN_CONTAINER", where: "box", does: "`1` in the image; without it the development box runs commands under a sandbox where the platform has one." },
 ];

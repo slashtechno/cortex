@@ -6,7 +6,6 @@ import { join } from "node:path";
 import { CSP } from "@cortex/shared";
 import { createFront, routeOf, withoutSession, type FrontDeps, type Listener } from "../src/http/front.ts";
 import { proxyCheck } from "../src/http/peer.ts";
-import { boxOwnsPort } from "../src/system/allInOne.ts";
 
 const serves = (h: string) => ["localhost", "cortex.example.com"].includes(new URL(`http://${h}`).hostname) || /^\d+\.\d+\.\d+\.\d+$/.test(new URL(`http://${h}`).hostname);
 const route = (host: string, listener: Listener = "main", ipDns = "sslip.io") => routeOf(host, listener, { ipDns, serves });
@@ -45,17 +44,6 @@ test("Cortex's session cookie is taken off under either name, and the app's own 
   // Two Cookie headers joined into one.
   expect(withoutSession("theme=dark, cortex_session=abc")).toBe("theme=dark");
   expect(withoutSession("theme=dark; my_cortex_session_note=1")).toBe("theme=dark; my_cortex_session_note=1");
-});
-
-test("beside core, a port opens only when every socket listening on it is the box's", async () => {
-  const owners = new Map([
-    [8000, [10001]],
-    [8001, [0]],
-    [8002, [10001, 0]],
-  ]);
-  const allowed = boxOwnsPort(10001, async (p) => owners.get(p) ?? []);
-  expect(await allowed(8000)).toBe(true);
-  for (const p of [8001, 8002, 8003]) expect(await allowed(p)).toBe(false);
 });
 
 // A stand-in for an app in the box: it echoes what it was sent, redirects, gzips, and echoes WebSocket messages.
@@ -167,10 +155,9 @@ test("WebSockets to a port are bridged with the chosen protocol, and Cortex's co
   ws.close();
 });
 
-test("the box daemon's port, a port core refuses and a closed port answer plainly", async () => {
-  const { main } = start({ boxPort: app.port, portAllowed: async (p) => p !== 1 });
+test("the box daemon's port and a closed port answer plainly", async () => {
+  const { main } = start({ boxPort: app.port });
   expect((await get(main, "/", `p${app.port}.localhost`)).status).toBe(404);
-  expect((await get(main, "/", "p1.localhost")).status).toBe(404);
   const closed = await get(main, "/", "p9.localhost");
   expect(closed.status).toBe(502);
   expect(await closed.text()).toContain("Nothing answers on this port");

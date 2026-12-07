@@ -131,10 +131,9 @@ test("an on-demand TLS front may get a certificate for Cortex's own names, never
   r.close();
 });
 
-test("the liveness check answers under any Host, as a platform's health check sends; nothing else does", async () => {
+test("the health checks refuse a Host Cortex does not serve", async () => {
   const r = rig([]);
-  expect((await r.api.request("http://x/api/health/live", { headers: { host: "10.1.2.3.internal:8792" } })).status).toBe(200);
-  expect((await r.api.request("http://x/api/health/ready", { headers: { host: "evil.example" } })).status).toBe(421);
+  for (const p of ["live", "ready"]) expect((await r.api.request(`http://x/api/health/${p}`, { headers: { host: "evil.example" } })).status).toBe(421);
   r.close();
 });
 

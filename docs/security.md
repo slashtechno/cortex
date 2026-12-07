@@ -18,18 +18,6 @@ Both run the same image, as `cortex core` and `cortex box`. The `https` profile 
 - Core is published on `127.0.0.1` unless `CORTEX_BIND` says otherwise.
 - The box can still reach Cortex's published address as any client on the network can: through the host's address, or on Docker Desktop through `host.docker.internal`. It gets what such a client gets: the sign-in, and no forwarded headers believed.
 
-## One container
-
-`cortex all` runs core and the box in one container for platforms that run a single image. It is weaker isolation than two containers, because the box shares core's network and filesystem:
-
-- Core runs as root, the box daemon and every command as the user `box`, and agent-browser and Chromium as the user `browser`, each started with `setpriv` with no capabilities and only `PATH`, locale and its own variables in its environment. If `setpriv` cannot change to either user, core refuses to start; it never runs either as root.
-- The data folder is root's and only passable: the database, the vault key, backups and the generated password are readable by root alone, and the workspace is `work` inside it. `work/skills` is root's in a root-owned sticky folder, so the box cannot replace it.
-- Core refuses any request from this machine's own addresses, loopback included, so the box cannot call the API and a loopback peer is never a trusted proxy. A port opens as an app only when every socket listening on it is the box's, so core's own ports and the browser's never do.
-- What it does not stop: the box can connect to every loopback port, including Chromium's DevTools port and agent-browser's stream server, neither of which asks for credentials. A hijacked command can drive the browser and read its pages, including a site the user signed into in the live view while that session lasts. It cannot read core's files through the browser, which runs as `browser`.
-- The box sees core's process list, and core's source and the image's files, as any user in the container does.
-
-Use two containers (compose) where the browser's sessions matter.
-
 ## Sign-in
 
 - The password is generated on first start and stored as a hash. Its plaintext is in `initial-password` in the data volume until the first sign-in, and never travels over HTTP.
@@ -96,7 +84,7 @@ What it does not stop:
 - A public site can see the requests the browser makes, including anything the model typed into it.
 - A sign-in the user makes in the live view lasts until the session closes, and the agent's later steps run signed in. Its clicks still go through the approval gate; what it reads does not.
 - A page's text reaches the model, which can be steered by it like by any fetched page. Clicks, typed text and key presses go through the approval gate.
-- Chromium itself is a large attack surface in a trusted container. With two containers a browser exploit runs with core's access, which includes the database and the vault key; in one container it runs as the user `browser`.
+- Chromium itself is a large attack surface in a trusted container. A browser exploit runs with core's access, which includes the database and the vault key.
 
 ## Fetches and connections
 

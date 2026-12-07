@@ -1,6 +1,6 @@
 # Install
 
-Cortex is one image with two roles: core (the web app, the API, the store and the loop) and box (the workspace and every command). `compose.yml` runs them as two containers. Platforms that run a single container use `cortex all`, which runs both in one at a weaker isolation (see [security.md](security.md#one-container)). Models run elsewhere: a local Ollama, Ollama Cloud, or any OpenAI-compatible server.
+Cortex is one image with two roles: core (the web app, the API, the store and the loop) and box (the workspace and every command). `compose.yml` runs them as two containers. Models run elsewhere: a local Ollama, Ollama Cloud, or any OpenAI-compatible server.
 
 It needs about 2 GB of disk for the image and 1 GB of memory.
 
@@ -66,57 +66,6 @@ Apps open at `https://p<port>.cortex.example.com`.
 Leave `CORTEX_BIND` unset: core's own port stays on `127.0.0.1`, and only Caddy's ports are public. Docker's published ports bypass host firewalls such as ufw. On a 1 GB VPS, add 1 to 2 GB of swap.
 
 Without a domain, use [the Tailscale sidecar](access.md#tailscale), which opens no port at all.
-
-## Managed platform
-
-Fly.io, Railway, Render, Coolify and similar run the image as one container with `cortex all`, the image's default command. Give it:
-
-- one volume at `/data`;
-- port 8792 as the HTTP port, or the platform's `PORT`;
-- `CORTEX_URL` set to the platform's address, such as `https://my-cortex.fly.dev`;
-- one instance that always runs, or scheduled work does not happen;
-- 1 GB of memory or more.
-
-The first start log names the password command: run `cortex password show` in the container (`fly ssh console -C "cortex password show"`).
-
-Example `fly.toml`:
-
-```toml
-app = "my-cortex"
-primary_region = "ams"
-
-[build]
-  image = "ghcr.io/slashtechno/cortex:0.9.0"
-
-[env]
-  CORTEX_URL = "https://my-cortex.fly.dev"
-
-[mounts]
-  source = "cortex_data"
-  destination = "/data"
-
-[http_service]
-  internal_port = 8792
-  force_https = true
-  auto_stop_machines = "off"
-  auto_start_machines = true
-  min_machines_running = 1
-
-  [[http_service.checks]]
-    method = "GET"
-    path = "/api/health/live"
-    interval = "15s"
-    timeout = "5s"
-
-[[vm]]
-  memory = "1gb"
-```
-
-`fly volumes create cortex_data --size 10`, then `fly deploy`.
-
-- A platform's own name, such as `my-cortex.fly.dev`, has no names under it, so its app addresses do not resolve. For apps, use your own domain as `CORTEX_URL` with a wildcard record and certificate under it (Fly offers both), or route a wildcard such as `*.apps.example.com` to the container and save `https://{app}.apps.example.com` as the pattern in Settings, Access.
-- Sign-in limits count the platform proxy's address, and passkeys see plain HTTP, unless `CORTEX_TRUSTED_PROXY` names the proxy's address.
-- The Tailscale sidecar needs compose; it is not available in one container.
 
 ## Uninstall
 

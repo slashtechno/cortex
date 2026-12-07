@@ -23,7 +23,7 @@ Open `http://localhost:8791`, sign in with that password, and add a model: a loc
 
 ## Docs
 
-- [Install](docs/install.md): a laptop, a home server, a VPS or a managed platform
+- [Install](docs/install.md): a laptop, a home server or a VPS
 - [Access](docs/access.md): local, LAN, your own domain, Tailscale
 - [Update and roll back](docs/update.md)
 - [Operations](docs/operations.md): backups, restore, health, diagnostics

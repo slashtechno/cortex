@@ -1,13 +1,11 @@
 // The socket peer of a request, and the proxies whose X-Forwarded-For and X-Forwarded-Proto are believed.
 import type { Context } from "hono";
 import { lookup } from "node:dns/promises";
-import { networkInterfaces } from "node:os";
 
 /** What a listener passes as the request's env: the peer lookup, and the protocol when the listener sits behind an HTTPS front of its own. */
 export type ServerEnv = { requestIP?: (r: Request) => { address: string } | null; proto?: "https" };
 
 export const normalize = (ip: string) => ip.replace(/^::ffff:/, "");
-export const isLoopback = (ip: string) => ip === "::1" || ip.startsWith("127.");
 
 export function peerAddress(c: Context): string | null {
   const ip = (c.env as ServerEnv | undefined)?.requestIP?.(c.req.raw)?.address;
@@ -34,24 +32,6 @@ export function proxyCheck(names: string, resolve = async (n: string) => (await 
   return {
     async isProxy(ip) {
       if (!known.has(ip) && (pending || Date.now() - at > REFRESH_MS)) await refresh();
-      return known.has(ip);
-    },
-  };
-}
-
-const interfaceAddresses = () => Object.values(networkInterfaces()).flatMap((l) => (l ?? []).map((a) => normalize(a.address.replace(/%.*$/, ""))));
-
-/** This machine's own addresses: loopback and every interface's. A peer at one of them is a process on this host. */
-export function localPeers(addresses = interfaceAddresses): ProxyCheck {
-  let known = new Set<string>();
-  let at = 0;
-  return {
-    async isProxy(ip) {
-      if (isLoopback(ip)) return true;
-      if (!known.has(ip) && Date.now() - at > REFRESH_MS) {
-        at = Date.now();
-        known = new Set(addresses());
-      }
       return known.has(ip);
     },
   };

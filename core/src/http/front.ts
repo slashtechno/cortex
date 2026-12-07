@@ -68,8 +68,6 @@ export type FrontDeps = {
   boxPort: number;
   /** Peers that are the box; refused everywhere. */
   boxPeer?: ProxyCheck;
-  /** Whether a port may be opened; set when the box shares core's network, where some ports are core's own. */
-  portAllowed?: (port: number) => Promise<boolean>;
   /** The built web app (web/dist); null when absent. */
   webRoot: string | null;
   /** Development: Vite's address, proxied in place of the built app. */
@@ -79,8 +77,7 @@ export type FrontDeps = {
 const text = (body: string, status: number) => new Response(body, { status, headers: { "content-type": "text/plain; charset=utf-8" } });
 const NO_PORT = "No port at this address.";
 const CLOSED = "Nothing answers on this port. Activity in Cortex lists the open ports.";
-const NONE = (host: string) =>
-  `Nothing is served at ${host}. If this is the address of Cortex itself, set it as CORTEX_URL (in the .env file beside compose.yml, or the platform's environment) and restart Cortex.`;
+const NONE = (host: string) => `Nothing is served at ${host}. If this is the address of Cortex itself, set it as CORTEX_URL (in the .env file beside compose.yml) and restart Cortex.`;
 
 export function createFront(o: FrontDeps) {
   const boxOrigin = (port: number) => `${o.boxHost.includes(":") ? `[${o.boxHost}]` : o.boxHost}:${port}`;
@@ -116,7 +113,7 @@ export function createFront(o: FrontDeps) {
 
   /** One request to a port, HTTP or WebSocket, with the client's address and Cortex's cookie taken off. */
   async function toPort(req: Request, srv: Server<SocketData>, port: number, peer: string | null): Promise<Response | undefined> {
-    if (port === o.boxPort || (o.portAllowed && !(await o.portAllowed(port)))) return text(NO_PORT, 404);
+    if (port === o.boxPort) return text(NO_PORT, 404);
     const url = new URL(req.url);
     const headers = new Headers(req.headers);
     const cookie = withoutSession(headers.get("cookie"));

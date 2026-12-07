@@ -30,7 +30,7 @@ import { browserRoutes } from "./browser.ts";
 export type { ApiDeps } from "./deps.ts";
 export { PUBLIC_ROUTES } from "./auth.ts";
 export { adminRoutes } from "./admin.ts";
-export { localPeers, proxyCheck } from "./peer.ts";
+export { proxyCheck } from "./peer.ts";
 
 /** Whether a name is under the app URL pattern or is one of Cortex's own names: 204 or 404. `?domain=` names it, as an on-demand TLS front asks; else the Host header. */
 export const PATTERN_HOST_ROUTE = "/api/apps/host";
@@ -69,8 +69,6 @@ export function createApi(o: ApiDeps) {
       const own = !!name && o.hosts.has(name.toLowerCase()) && !LOCAL_NAMES.has(name.toLowerCase());
       return own || o.apps.underPattern(name) ? c.body(null, 204) : c.text("Nothing is served at this address.", 404);
     }
-    // A platform's health check may name a host of its own.
-    if (c.req.path === "/api/health/live" && c.req.method === "GET") return next();
     if (!allowed(c.req.header("host"))) return c.json({ error: "Unknown host" }, 421);
     const origin = c.req.header("origin");
     if (c.req.method !== "GET" && origin && !sameOrigin(origin, c.req.header("host"))) return c.json({ error: "Cross-origin request refused" }, 403);
