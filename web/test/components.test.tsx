@@ -8,6 +8,7 @@ let rtl: typeof import("@testing-library/react/pure");
 let React: typeof import("react");
 let Router: typeof import("react-router");
 let Query: typeof import("@tanstack/react-query");
+let Toast: typeof import("@base-ui/react/toast").Toast;
 let ToolLine: typeof import("../src/components/ToolLine.tsx").ToolLine;
 let impactText: typeof import("../src/components/DeleteConfirm.tsx").impactText;
 
@@ -18,6 +19,7 @@ beforeAll(async () => {
   React = await import("react");
   Router = await import("react-router");
   Query = await import("@tanstack/react-query");
+  ({ Toast } = await import("@base-ui/react/toast"));
   ({ ToolLine } = await import("../src/components/ToolLine.tsx"));
   ({ impactText } = await import("../src/components/DeleteConfirm.tsx"));
 });
@@ -28,7 +30,7 @@ afterAll(async () => {
 
 function wrap(node: React.ReactNode) {
   const qc = new Query.QueryClient({ defaultOptions: { queries: { enabled: false } } });
-  return rtl.render(React.createElement(Query.QueryClientProvider, { client: qc }, React.createElement(Router.MemoryRouter, null, node)));
+  return rtl.render(React.createElement(Query.QueryClientProvider, { client: qc }, React.createElement(Toast.Provider, null, React.createElement(Router.MemoryRouter, null, node))));
 }
 
 const item = (o: Partial<ToolItem>): ToolItem => ({
@@ -46,7 +48,8 @@ test("a tool line that started a job runs on the rail until the job ends, then s
   const running = wrap(React.createElement(ToolLine, { item: item({ job: { id: "j_1", state: "running" } }) }));
   expect(running.container.textContent).toContain("Running");
   expect(running.container.querySelector(".run-mark")).not.toBeNull();
-  expect(running.getByText("job j_1").getAttribute("href")).toBe("/activity#j_1");
+  expect(running.getByText("Activity").getAttribute("href")).toBe("/activity#j_1");
+  expect(running.getByText("Stop")).not.toBeNull();
   running.unmount();
 
   const done = wrap(React.createElement(ToolLine, { item: item({ job: { id: "j_1", state: "done", exitCode: 0, ms: 20_140 } }) }));

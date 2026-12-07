@@ -78,6 +78,17 @@ Added, renamed and removed in Settings, Account. Each works only on the address 
 docker compose exec core cortex passkeys clear   # removes every passkey; the password still signs in
 ```
 
+## Shell in the box
+
+The box holds the workspace and runs every command a task starts. To look around or fix something by hand:
+
+```sh
+docker compose exec box bash                     # a shell in /work, as root
+docker compose exec -w /work/projects/<slug> box bash
+```
+
+Changes made here are not in any task's log, and the box holds no secrets: provider keys and connection tokens stay in core.
+
 ## Health and diagnostics
 
 - `GET /api/health/live`: core answers.

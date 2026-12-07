@@ -1,19 +1,18 @@
 // Activity: apps, what runs now (runs, jobs and listening ports, each with its owner) and a timeline of recent runs.
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { cn } from "../lib/cn.ts";
-import { ChevronRight, Square, TriangleAlert } from "lucide-react";
+import { ChevronRight, TriangleAlert } from "lucide-react";
 import type { AppSummary, JobState, JobSummary, ListenerSummary, RunSummary, Settings } from "@cortex/shared";
 import { api } from "../lib/api.ts";
 import { ago, duration } from "../lib/format.ts";
 import { useOwnership } from "../lib/ownership.ts";
 import { StatusGlyph, stateOf, type State } from "../components/Status.tsx";
 import { Disclosure } from "../components/ToolLine.tsx";
-import { JobLogTail } from "../components/JobLog.tsx";
+import { JOB_WORD, JobLogTail, StopButton } from "../components/JobLog.tsx";
 import { AppAddress, AppRow } from "../components/AppRow.tsx";
 import { OpenAsApp } from "../components/OpenAsApp.tsx";
-import { useToast } from "../components/Toaster.tsx";
 import { Empty, PageBody, PageHeader, SectionTitle } from "../components/Page.tsx";
 import { TasksTabs } from "./Tasks.tsx";
 
@@ -29,34 +28,7 @@ function useNow(active: boolean) {
 }
 
 const JOB_STATE: Record<JobState, State> = { running: "running", done: "done", failed: "failed", stopped: "idle", lost: "failed" };
-const JOB_WORD: Record<JobState, string> = { running: "Running", done: "Done", failed: "Failed", stopped: "Stopped", lost: "Lost" };
 const TRIGGER: Record<RunSummary["trigger"], string> = { message: "message", wake: "wake", job: "job ended", child: "child task", action: "approval", resume: "resumed" };
-
-function StopButton({ id, label = "Stop" }: { id: string; label?: string }) {
-  const qc = useQueryClient();
-  const toast = useToast();
-  const [busy, setBusy] = useState(false);
-  return (
-    <button
-      type="button"
-      disabled={busy}
-      onClick={async () => {
-        setBusy(true);
-        try {
-          await api.stopJob(id);
-          await qc.invalidateQueries({ queryKey: ["activity"] });
-        } catch (e) {
-          toast.add({ title: "Stop failed", description: e instanceof Error ? e.message : String(e), type: "error" });
-        } finally {
-          setBusy(false);
-        }
-      }}
-      className="press inline-flex h-8 shrink-0 items-center gap-1.5 rounded-1 px-2.5 text-2 text-ink-2 disabled:opacity-50"
-    >
-      <Square size={14} strokeWidth={1.75} aria-hidden /> {busy ? "Stopping" : label}
-    </button>
-  );
-}
 
 export function JobRow({ job, now, limits, path, initiallyOpen = false }: { job: JobSummary; now: number; limits?: Settings; path: string; initiallyOpen?: boolean }) {
   const [open, setOpen] = useState(initiallyOpen);
@@ -67,14 +39,20 @@ export function JobRow({ job, now, limits, path, initiallyOpen = false }: { job:
   ].filter(Boolean);
   return (
     <li id={job.id} className="scroll-mt-16 border-b border-rule py-2">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="press -mx-1.5 flex min-w-0 flex-1 basis-64 items-center gap-2 rounded-1 px-1.5 py-1 text-left">
-          <ChevronRight size={14} strokeWidth={1.75} aria-hidden className={cn("shrink-0 text-ink-3 transition-transform duration-[var(--dur-fast)] ease-[var(--ease-out)]", open && "rotate-90")} />
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={`${job.id}-log`}
+          onClick={() => setOpen(!open)}
+          className="press -mx-1.5 flex min-w-0 flex-1 basis-64 items-center gap-2 rounded-1 px-1.5 py-1 text-left"
+        >
           <StatusGlyph state={JOB_STATE[job.state]} />
           <span className="min-w-0 flex-1">
             <span className="block truncate font-mono text-2 text-ink">{job.command}</span>
             <span className="block truncate font-mono text-1 text-ink-3">{path}</span>
           </span>
+          <ChevronRight size={14} strokeWidth={1.75} aria-hidden className={cn("shrink-0 text-ink-3 transition-transform duration-[var(--dur-fast)] ease-[var(--ease-out)]", open && "rotate-90")} />
         </button>
         <span className="font-mono text-1 text-ink-3 tabular-nums">
           {JOB_WORD[job.state]}

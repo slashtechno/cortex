@@ -8,6 +8,7 @@ import { duration, elapsed, toolSubject } from "../lib/format.ts";
 import { Entry, Measure } from "./Entry.tsx";
 import type { State } from "./Status.tsx";
 import { useTasks } from "../lib/ownership.ts";
+import { JOB_WORD, JobLogTail, StopButton } from "./JobLog.tsx";
 
 /** A call that started a job or child task stays running on the rail until that ends. */
 export const toolState = (t: ToolItem): State =>
@@ -99,6 +100,29 @@ export function Block({ label, children }: { label: string; children: ReactNode 
 
 const MAX_FILES = 3;
 
+/** The job a call started: its state, Stop while it runs, and its output on demand. */
+function JobRef({ job }: { job: NonNullable<ToolItem["job"]> }) {
+  const [open, setOpen] = useState(false);
+  const running = job.state === "running";
+  return (
+    <div>
+      <div className="flex flex-wrap items-center gap-x-3">
+        <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="press inline-flex w-fit items-center gap-1 rounded-1 underline-offset-2 hover:underline">
+          <ChevronRight size={12} strokeWidth={1.75} aria-hidden className={cn("transition-transform duration-[var(--dur-fast)] ease-[var(--ease-out)]", open && "rotate-90")} />
+          job · {JOB_WORD[job.state]}
+          {job.exitCode != null && !running && ` · exit ${job.exitCode}`}
+          {job.ms != null && ` · ${duration(job.ms)}`}
+        </button>
+        {running && <StopButton id={job.id} small />}
+        <Link to={`/activity#${job.id}`} className="w-fit underline-offset-2 hover:underline">
+          Activity
+        </Link>
+      </div>
+      {open && <JobLogTail id={job.id} running={running} />}
+    </div>
+  );
+}
+
 /** What a call left behind, under its line: the job it started, the child task, the files it changed. */
 export function Refs({ item }: { item: ToolItem }) {
   const files = item.filesChanged ?? [];
@@ -107,11 +131,7 @@ export function Refs({ item }: { item: ToolItem }) {
   if (!item.job && !item.child && !files.length) return null;
   return (
     <div className="flex flex-col gap-0.5 pb-1 pl-5 font-mono text-1 text-ink-3">
-      {item.job && (
-        <Link to={`/activity#${item.job.id}`} className="w-fit underline-offset-2 hover:underline">
-          job {item.job.id}
-        </Link>
-      )}
+      {item.job && <JobRef job={item.job} />}
       {item.child && (
         <Link to={`/t/${item.child.id}`} className="w-fit underline-offset-2 hover:underline">
           child · {child ? child.title || "Untitled" : item.child.id}
