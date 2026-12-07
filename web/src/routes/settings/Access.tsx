@@ -102,13 +102,13 @@ export function Access() {
           void savePattern(pattern.trim() || null);
         }}
       >
-        <Field label="Pattern" error={patternError} hint="A wildcard name that points at Cortex.">
+        <Field label="Pattern" error={patternError} hint={a.defaultPattern && !a.pattern ? "Empty uses the address from CORTEX_URL." : "A wildcard name that points at Cortex."}>
           {(id, d) => (
             <TextInput
               id={id}
               aria-describedby={d}
               invalid={!!patternError}
-              placeholder="https://{app}.apps.example.com"
+              placeholder={a.defaultPattern ?? "https://{app}.apps.example.com"}
               value={pattern}
               onChange={(e) => setPattern(e.target.value)}
               spellCheck={false}
@@ -117,7 +117,7 @@ export function Access() {
             />
           )}
         </Field>
-        {a.pattern && <Warning>Apps here have no sign-in; anyone who can reach this name can open them.</Warning>}
+        {(a.pattern || a.defaultPattern) && <Warning>Apps here have no sign-in; anyone who can reach this name can open them.</Warning>}
         <div className="flex flex-wrap gap-2">
           <Button variant="primary" type="submit" disabled={busy !== null || (pattern.trim() || null) === a.pattern}>
             {busy === "pattern" ? "Saving" : "Save"}

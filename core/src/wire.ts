@@ -70,6 +70,8 @@ export type WireOptions = {
   version: string;
   /** CORTEX_IP_DNS: the domain ports get names under when Cortex is opened by address. */
   ipDns?: string;
+  /** The app URL pattern when the owner has saved none, from CORTEX_URL. */
+  sitePattern?: string;
 };
 
 export function wireCore(o: WireOptions) {
@@ -214,7 +216,7 @@ export function wireCore(o: WireOptions) {
   const r = runner;
   const totp = createTotp({ store, vault, now });
   const passkeys = createPasskeys({ store, now });
-  const access = createAccess({ store, tailnet: o.tailnet, ipDns: o.ipDns ?? IP_DNS, now });
+  const access = createAccess({ store, tailnet: o.tailnet, ipDns: o.ipDns ?? IP_DNS, now, ...(o.sitePattern ? { defaultPattern: o.sitePattern } : {}) });
   const apps = createApps({
     store,
     box,

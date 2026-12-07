@@ -184,7 +184,7 @@ test("a name under the owner's pattern reaches the port; any other name gets not
   expect((await get(open, "/", `p${app.port}.evil.example`)).status).toBe(404);
   const none = await get(open, "/api/auth", "evil.example");
   expect(none.status).toBe(404);
-  expect(await none.text()).toContain("CORTEX_HOSTS");
+  expect(await none.text()).toContain("CORTEX_URL");
   // An on-demand TLS front's question reaches the API from core's own address.
   expect((await get(open, "/api/apps/host?domain=p1.apps.example.com", "core-front:8792")).status).toBe(200);
 });

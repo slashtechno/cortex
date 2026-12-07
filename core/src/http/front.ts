@@ -80,7 +80,7 @@ const text = (body: string, status: number) => new Response(body, { status, head
 const NO_PORT = "No port at this address.";
 const CLOSED = "Nothing answers on this port. Activity in Cortex lists the open ports.";
 const NONE = (host: string) =>
-  `Nothing is served at ${host}. If this is the address of Cortex itself, add it to CORTEX_HOSTS (in the .env file beside compose.yml, or the platform's environment) and restart Cortex.`;
+  `Nothing is served at ${host}. If this is the address of Cortex itself, set it as CORTEX_URL (in the .env file beside compose.yml, or the platform's environment) and restart Cortex.`;
 
 export function createFront(o: FrontDeps) {
   const boxOrigin = (port: number) => `${o.boxHost.includes(":") ? `[${o.boxHost}]` : o.boxHost}:${port}`;

@@ -174,7 +174,7 @@ test("deleting an app stops it and removes its row; the API never answers on an 
 test("X-Forwarded-Proto counts only from the trusted proxy", async () => {
   const r = rig([]);
   await signIn(r);
-  // An IP address needs no CORTEX_HOSTS entry.
+  // An IP address needs no setting.
   const api = createApi({ hosts: new Set(["localhost"]), ...r, deltas: new Map(), onDelta: new Set(), proxy: proxyCheck("gw", async () => ["192.0.2.5"]), sleep: async () => {} });
   const login = await api.request(
     "http://x/api/auth/login",

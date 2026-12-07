@@ -1,6 +1,11 @@
 // Where a port opens from the address the browser uses: localhost, sslip.io for IPv4 and IPv6, the sidecar's address, or the owner's pattern.
 import { expect, test } from "bun:test";
+import { join } from "node:path";
 import { cortexAddress, patternError, portUrl } from "../src/apps/index.ts";
+import { createAccess } from "../src/access/index.ts";
+import { fakeTailnet } from "../src/adapters/fake/tailnet.ts";
+import { createStore } from "../src/store/index.ts";
+import { cleanup, tempDir } from "./helpers.ts";
 
 const at = (host: string, proto: "http" | "https" = "http") => cortexAddress(host, proto)!;
 const PATTERN = "https://{app}.apps.example.com";
@@ -41,4 +46,19 @@ test("opened through Tailscale, ports use sslip.io for the sidecar's address on 
   expect(portUrl(at("localhost:8791"), 8000, o)).toBe("http://p8000.localhost:8791");
   // Serve and Funnel off: the app port is not forwarded.
   expect(portUrl(at("cortex.tail1.ts.net", "https"), 8000, { ...NONE, tailnet: { ...TAILNET, ip: null } })).toBeNull();
+});
+
+test("CORTEX_URL's pattern applies until the owner saves one, and removing the saved one goes back to it", async () => {
+  const dir = tempDir();
+  const store = createStore(join(dir, "cortex.db"));
+  const access = createAccess({ store, tailnet: fakeTailnet(), ipDns: "sslip.io", defaultPattern: "https://{app}.cortex.example.com" });
+  const cortex = at("cortex.example.com", "https");
+  expect(access.pattern()).toBe("https://{app}.cortex.example.com");
+  expect(await access.state(cortex)).toMatchObject({ pattern: null, defaultPattern: "https://{app}.cortex.example.com", portUrl: "https://p<port>.cortex.example.com" });
+  access.setPattern(PATTERN);
+  expect((await access.state(cortex)).portUrl).toBe("https://p<port>.apps.example.com");
+  access.setPattern(null);
+  expect(access.pattern()).toBe("https://{app}.cortex.example.com");
+  store.close();
+  cleanup(dir);
 });

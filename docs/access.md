@@ -6,7 +6,7 @@ Cortex is one origin: the web app and its API at the same address, behind a sign
 |---|---|---|---|
 | Local | `http://localhost:8791` | `http://p8000.localhost:8791` | no |
 | LAN | `http://192.0.2.10:8791` | `http://p8000.192-0-2-10.sslip.io:8791` | no |
-| Own domain | `https://cortex.example.com` | `https://p8000.apps.example.com` | yes |
+| Own domain | `https://cortex.example.com` | `https://p8000.cortex.example.com` | yes |
 | Tailscale sidecar | `https://cortex.<tailnet>.ts.net` | `http://p8000.100-64-1-2.sslip.io:8791` (tailnet only) | Cortex only |
 
 Push notifications and installing Cortex as an app on a phone need HTTPS.
@@ -31,7 +31,7 @@ In `.env` beside `compose.yml`:
 CORTEX_BIND=0.0.0.0
 ```
 
-Then `docker compose up -d --wait`. Cortex answers on the machine's address. An IP address needs no `CORTEX_HOSTS` entry. Port hostnames use sslip.io, a public DNS name that resolves `p8000.192-0-2-10.sslip.io` to `192.0.2.10`, so the device needs working DNS. `CORTEX_IP_DNS` in `.env` names another such service: it must resolve `<ip-dashed>.<domain>`, and names under it, to that IP, as `nip.io` does.
+Then `docker compose up -d --wait`. Cortex answers on the machine's address. An IP address needs no setting. Port hostnames use sslip.io, a public DNS name that resolves `p8000.192-0-2-10.sslip.io` to `192.0.2.10`, so the device needs working DNS. `CORTEX_IP_DNS` in `.env` names another such service: it must resolve `<ip-dashed>.<domain>`, and names under it, to that IP, as `nip.io` does.
 
 ## Own domain
 
@@ -45,11 +45,10 @@ The `https` profile is the shortest way: see [install.md](install.md#vps-with-ht
 In `.env`:
 
 ```sh
-CORTEX_HOSTS=cortex.example.com
-CORTEX_COOKIE_SECURE=1
+CORTEX_URL=https://cortex.example.com
 ```
 
-`CORTEX_HOSTS` takes several names separated by spaces. A name missing from it is not served, and the answer says to add it.
+A name that is neither `CORTEX_URL`'s nor in `CORTEX_HOSTS` (more names, space-separated) is not served, and the answer says to set it.
 
 Caddy on the host (example):
 
@@ -80,7 +79,7 @@ server {
 }
 ```
 
-For apps and open ports, add a wildcard DNS record such as `*.apps.example.com` with a wildcard certificate, proxy it the same way, and enter `https://{app}.apps.example.com` as the app URL pattern in Settings, Access; `{app}` becomes `p<port>`. Anyone who can reach that name can open them, so put the front's own sign-in on the wildcard if it is public. Caddy issues wildcard certificates only with a DNS provider module.
+For apps and open ports, add a wildcard DNS record `*.cortex.example.com` with a wildcard certificate and proxy it the same way: ports open at `https://p<port>.cortex.example.com`. Another domain goes in Settings, Access as an app URL pattern such as `https://{app}.apps.example.com`. Anyone who can reach that name can open them, so put the front's own sign-in on the wildcard if it is public. Caddy issues wildcard certificates only with a DNS provider module.
 
 ### A front in Docker
 

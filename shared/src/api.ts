@@ -382,7 +382,10 @@ export type AccessState = {
   cortex: CortexAddress;
   /** Plain HTTP away from this device: no push and no secure context. */
   reduced: boolean;
+  /** The saved app URL pattern. */
   pattern: string | null;
+  /** The pattern from CORTEX_URL, used while none is saved. */
+  defaultPattern: string | null;
   /** Where a port opens from this address, with `<port>` for its number; null when it is a domain name and no pattern is set. */
   portUrl: string | null;
   tailscale: TailscaleState;

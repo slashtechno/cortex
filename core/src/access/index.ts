@@ -15,7 +15,8 @@ const SLOW_MS = 120_000;
 
 type Cert = { state: "pending" | "ready" | "unknown" | "failed"; error: string | null; at: number };
 
-export function createAccess(o: { store: Store; tailnet: Tailnet; ipDns: string; now?: () => number }) {
+/** `defaultPattern`: the app URL pattern until the owner saves one. */
+export function createAccess(o: { store: Store; tailnet: Tailnet; ipDns: string; now?: () => number; defaultPattern?: string }) {
   const { store, tailnet } = o;
   const now = o.now ?? Date.now;
   let last: TailnetStatus = { status: "missing", dnsName: null, authUrl: null, error: null, https: false, ipv4: null };
@@ -69,7 +70,7 @@ export function createAccess(o: { store: Store; tailnet: Tailnet; ipDns: string;
   const tailnetHosts = (): TailnetHosts => ({ cortex: tailnetHost(), ip: store.home().tailscaleMode !== "off" && last.status === "running" ? last.ipv4 : null });
 
   return {
-    pattern: (): string | null => store.home().appPattern,
+    pattern: (): string | null => store.home().appPattern ?? o.defaultPattern ?? null,
 
     /** The sidecar's MagicDNS name once it is up, which Cortex then answers to. */
     tailnetHost,
@@ -85,12 +86,14 @@ export function createAccess(o: { store: Store; tailnet: Tailnet; ipDns: string;
 
     async state(cortex: CortexAddress): Promise<AccessState> {
       const h = store.home();
-      const pattern = h.appPattern;
+      const pattern = h.appPattern ?? o.defaultPattern ?? null;
+      const defaultPattern = o.defaultPattern ?? null;
       const tailscale = await tailscaleState(true);
       return {
         cortex,
         reduced: cortex.proto === "http" && cortex.kind !== "loopback",
-        pattern,
+        pattern: h.appPattern,
+        defaultPattern,
         portUrl: portUrl(cortex, "<port>", { ipDns: o.ipDns, pattern, tailnet: tailnetHosts() }),
         tailscale,
         totp: !!h.totpOn,

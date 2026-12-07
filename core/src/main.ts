@@ -34,13 +34,13 @@ const dataDir = env("CORTEX_DATA", new URL("../../.dev/data", import.meta.url).p
 // PORT is what managed platforms set.
 const port = Number(env("CORTEX_PORT", env("PORT", "8792")));
 const hostname = env("CORTEX_BIND", "127.0.0.1");
-// Hostnames the API answers to; add the names a proxy or tunnel uses, space- or comma-separated. Never a name under the IP DNS domain: those are ports' in the box.
-const named = env("CORTEX_HOSTS", "")
-  .split(/[\s,]+/)
-  .map((h) => h.trim().toLowerCase())
-  .filter(Boolean);
+// Where Cortex is served, such as https://cortex.example.com: its name is answered to, https makes cookies Secure, and apps default to p<port> under it.
+const siteUrl = process.env.CORTEX_URL && URL.canParse(process.env.CORTEX_URL) ? new URL(process.env.CORTEX_URL) : null;
+if (process.env.CORTEX_URL && !siteUrl) console.warn(`core: ignoring CORTEX_URL: ${process.env.CORTEX_URL} is not a URL such as https://cortex.example.com`);
+// More hostnames the API answers to, such as a tunnel's, space- or comma-separated. Never a name under the IP DNS domain: those are ports' in the box.
+const named = [siteUrl?.hostname ?? "", ...env("CORTEX_HOSTS", "").split(/[\s,]+/)].map((h) => h.trim().toLowerCase()).filter(Boolean);
 const ipDns = env("CORTEX_IP_DNS", IP_DNS).toLowerCase();
-for (const h of named.filter((h) => h.endsWith(`.${ipDns}`))) console.warn(`core: ignoring ${h} in CORTEX_HOSTS: ${ipDns} names are only for ports in the box`);
+for (const h of named.filter((h) => h.endsWith(`.${ipDns}`))) console.warn(`core: ignoring ${h} in CORTEX_URL or CORTEX_HOSTS: ${ipDns} names are only for ports in the box`);
 const hosts = new Set(["localhost", "127.0.0.1", "[::1]", "::1", ...named.filter((h) => !h.endsWith(`.${ipDns}`))]);
 
 let store: ReturnType<typeof createStore>;
@@ -106,6 +106,7 @@ const tsUrl = new URL(tsTarget ?? "http://127.0.0.1:8081");
 const tsAppsPort = Number(tsUrl.port) + 1;
 const core = wireCore({
   ipDns,
+  ...(siteUrl ? { sitePattern: `${siteUrl.protocol}//{app}.${siteUrl.host}` } : {}),
   tailnet: tailscale({
     socket: env("CORTEX_TS_SOCKET", "/var/run/tailscale/tailscaled.sock"),
     serveDir: env("CORTEX_TS_SERVE_DIR", `${dataDir}/tailscale`),
@@ -162,7 +163,7 @@ const apiDeps = {
   deltas,
   onDelta: deltaListeners,
   ...(process.env.CORTEX_TRUSTED_PROXY ? { proxy: proxyCheck(process.env.CORTEX_TRUSTED_PROXY) } : {}),
-  secureCookies: process.env.CORTEX_COOKIE_SECURE === "1",
+  secureCookies: siteUrl?.protocol === "https:",
   passwordFile,
 };
 const api = createApi(apiDeps);

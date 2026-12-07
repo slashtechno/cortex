@@ -48,20 +48,20 @@ Then `docker compose pull && docker compose up -d --wait`; in Dockge or Portaine
 
 ## VPS with HTTPS
 
-The `https` profile adds Caddy on ports 80 and 443. It gets a Let's Encrypt certificate the first time a name is opened, only for names core accepts: those in `CORTEX_HOSTS`, and app names under the app URL pattern.
+The `https` profile adds Caddy on ports 80 and 443. It gets a Let's Encrypt certificate the first time a name is opened, only for names core accepts: `CORTEX_URL`'s, and app names under it.
 
-1. Point DNS at the VPS: `cortex.example.com`, and `*.apps.example.com` for apps.
+1. Point DNS at the VPS: `cortex.example.com`, and `*.cortex.example.com` for apps.
 2. Install Docker Engine and the Compose plugin, clone the repository (or copy `compose.yml` and set `CORTEX_IMAGE`), and create `.env`:
 
    ```sh
    COMPOSE_PROFILES=https
-   CORTEX_HOSTS=cortex.example.com
-   CORTEX_COOKIE_SECURE=1
+   CORTEX_URL=https://cortex.example.com
    ```
 
 3. `docker compose up --build -d --wait`, then `docker compose exec core cortex password show`.
 4. Open `https://cortex.example.com`, sign in, and turn on two-factor sign-in in Settings, Account.
-5. For apps, enter `https://{app}.apps.example.com` as the app URL pattern in Settings, Access.
+
+Apps open at `https://p<port>.cortex.example.com`.
 
 Leave `CORTEX_BIND` unset: core's own port stays on `127.0.0.1`, and only Caddy's ports are public. Docker's published ports bypass host firewalls such as ufw. On a 1 GB VPS, add 1 to 2 GB of swap.
 
@@ -73,7 +73,7 @@ Fly.io, Railway, Render, Coolify and similar run the image as one container with
 
 - one volume at `/data`;
 - port 8792 as the HTTP port, or the platform's `PORT`;
-- `CORTEX_HOSTS` set to the platform's hostname, and `CORTEX_COOKIE_SECURE=1`, since the platform serves HTTPS;
+- `CORTEX_URL` set to the platform's address, such as `https://my-cortex.fly.dev`;
 - one instance that always runs, or scheduled work does not happen;
 - 1 GB of memory or more.
 
@@ -89,8 +89,7 @@ primary_region = "ams"
   image = "ghcr.io/slashtechno/cortex:0.9.0"
 
 [env]
-  CORTEX_HOSTS = "my-cortex.fly.dev"
-  CORTEX_COOKIE_SECURE = "1"
+  CORTEX_URL = "https://my-cortex.fly.dev"
 
 [mounts]
   source = "cortex_data"

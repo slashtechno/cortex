@@ -1,7 +1,7 @@
 # Cortex: core (the web app, the API, the store and the loop) and box (the workspace and every command), from one image. No Docker socket anywhere.
 # Networks: `front` is core's and any front's (Caddy, the Tailscale sidecar); `back` (internal) is core reaching the box; `egress` is the box's open internet.
 # Core listens only on its `front` address, so the box cannot connect to it.
-# Profiles: `https` adds Caddy with certificates for CORTEX_HOSTS and app names; `tailscale` adds the sidecar; `restore` is `docker compose run --rm restore /data/backups/<file>` with the stack down.
+# Profiles: `https` adds Caddy with certificates for CORTEX_URL and app names; `tailscale` adds the sidecar; `restore` is `docker compose run --rm restore /data/backups/<file>` with the stack down.
 # Run: `docker compose up --build -d --wait` from a checkout, or set CORTEX_IMAGE to a published image and run `docker compose pull && docker compose up -d --wait`. Overrides go in a `.env` beside it.
 # Images are tagged with the project name, so a second stack (`-p <name>` and `CORTEX_PORT`) keeps its own images and volumes.
 # CORTEX_DATA_DIR, CORTEX_WORK_DIR and CORTEX_SKILLS_DIR each take a host folder in place of the named volume.
@@ -19,9 +19,9 @@ services:
       CORTEX_BOX_TOKEN_FILE: /run/box/token
       # Fronts whose X-Forwarded-For and X-Forwarded-Proto are believed; `caddy` is the `https` profile's.
       CORTEX_TRUSTED_PROXY: ${CORTEX_TRUSTED_PROXY:-caddy}
-      # `1` behind an HTTPS front such as Caddy or nginx on the host, so the sign-in cookie is sent only over HTTPS.
-      CORTEX_COOKIE_SECURE: ${CORTEX_COOKIE_SECURE:-}
-      # Names Cortex is served at, space-separated; any other name is a port's in the box.
+      # Where Cortex is served behind a domain, such as https://cortex.example.com.
+      CORTEX_URL: ${CORTEX_URL:-}
+      # More names Cortex is served at, space-separated.
       CORTEX_HOSTS: ${CORTEX_HOSTS:-}
       # The DNS service behind port hostnames by address.
       CORTEX_IP_DNS: ${CORTEX_IP_DNS:-sslip.io}
@@ -69,7 +69,7 @@ services:
     restart: unless-stopped
 
   # Optional: HTTPS on ports 80 and 443 with certificates from Let's Encrypt, issued on first visit to a name core accepts:
-  # a name in CORTEX_HOSTS, or an app's name under the app URL pattern. Set CORTEX_COOKIE_SECURE=1 with it.
+  # CORTEX_URL's name, a name in CORTEX_HOSTS, or an app's name under the app URL pattern.
   caddy:
     image: caddy:2.11.7-alpine
     profiles: [https]
