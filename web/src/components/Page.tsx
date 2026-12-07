@@ -1,0 +1,61 @@
+// Page furniture shared by Files, Activity and Settings: the header, segmented tabs, section titles and empty states.
+import type { ReactNode } from "react";
+import { cn } from "../lib/cn.ts";
+
+export function PageHeader({ title, children }: { title: string; children?: ReactNode }) {
+  return (
+    <header className="flex h-14 shrink-0 items-center gap-3 border-b border-rule px-[var(--gutter)]">
+      <h1 className="flex-1 text-4 font-semibold tracking-tight">{title}</h1>
+      {children}
+    </header>
+  );
+}
+
+export function Tabs<T extends string>({ value, onChange, options }: { value: T; onChange: (v: T) => void; options: { value: T; label: string }[] }) {
+  return (
+    <div role="tablist" className="flex w-fit rounded-2 border border-rule bg-paper-sunk p-0.5">
+      {options.map((o) => (
+        <button
+          key={o.value}
+          type="button"
+          role="tab"
+          aria-selected={value === o.value}
+          onClick={() => onChange(o.value)}
+          className={cn(
+            "h-7 rounded-1 px-3 text-2 transition-colors duration-[var(--dur-instant)]",
+            value === o.value ? "bg-raised text-ink shadow-[0_0_0_1px_var(--rule)]" : "text-ink-2 hover:text-ink",
+          )}
+        >
+          {o.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function SectionTitle({ children, aside }: { children: ReactNode; aside?: ReactNode }) {
+  return (
+    <div className="mt-8 mb-2 flex items-baseline gap-3 first:mt-0 [.sr-only+&]:mt-0">
+      <h2 className="flex-1 font-mono text-1 text-ink-3">{children}</h2>
+      {aside}
+    </div>
+  );
+}
+
+export function Empty({ title, detail, className }: { title: string; detail?: ReactNode; className?: string }) {
+  return (
+    <div className={cn("flex flex-1 flex-col items-center justify-center px-6 py-12 text-center", className)}>
+      <p className="text-3 text-ink-2">{title}</p>
+      {detail && <p className="mt-1 text-2 text-ink-3">{detail}</p>}
+    </div>
+  );
+}
+
+/** A scrolling page body at reading width. */
+export function PageBody({ children }: { children: ReactNode }) {
+  return (
+    <div className="min-h-0 flex-1 overflow-y-auto">
+      <div className="mx-auto w-full max-w-[56rem] px-[var(--gutter)] py-6">{children}</div>
+    </div>
+  );
+}

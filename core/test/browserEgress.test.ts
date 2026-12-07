@@ -1,0 +1,96 @@
+// The browser's egress proxy: every request is checked and sent to the checked address; a refused address is never reached.
+import { afterAll, expect, test } from "bun:test";
+import { existsSync } from "node:fs";
+import { connect } from "node:net";
+import { agentBrowser, startEgressProxy, type PickAddress } from "../src/adapters/browser/index.ts";
+import { publicAddress } from "../src/net/ssrf.ts";
+
+// A second server stands for an internal service; it counts every request that reaches it.
+let internalHits = 0;
+const internal = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: () => (internalHits++, new Response("internal")) });
+const B = internal.port;
+
+const site = Bun.serve({
+  port: 0,
+  hostname: "127.0.0.1",
+  fetch(req) {
+    const path = new URL(req.url).pathname;
+    if (path === "/redirect") return Response.redirect(`http://127.0.0.1:${B}/redirected`, 302);
+    if (path === "/page")
+      return new Response(
+        `<!doctype html><title>Site</title><h1>Site page</h1><img src="http://127.0.0.1:${B}/img"><iframe src="http://rebind.test:${B}/frame"></iframe>
+         <script>fetch("http://127.0.0.1:${B}/fetch").catch(() => {}); fetch("http://localhost:${B}/fetch2").catch(() => {}); try { new WebSocket("ws://127.0.0.1:${B}/ws"); } catch {}</script>`,
+        { headers: { "content-type": "text/html" } },
+      );
+    return new Response(`hello from ${req.headers.get("host")}`);
+  },
+});
+const A = site.port;
+
+// site.test stands for a public site: the test lets exactly it through, pinned to the fixture. rebind.test resolves to loopback.
+const resolve = async (host: string) => (host === "rebind.test" ? ["127.0.0.1"] : host === "public.test" ? ["1.1.1.1"] : []);
+const pick: PickAddress = async (host, port) => (host === "site.test" && port === A ? "127.0.0.1" : publicAddress(host, resolve));
+
+const proxy = await startEgressProxy(pick);
+const via = { proxy: `http://127.0.0.1:${proxy.port}` };
+afterAll(() => (proxy.close(), site.stop(true), internal.stop(true)));
+
+/** Sends one CONNECT and returns the proxy's status line, then the tunnel's answer to a plain GET. */
+function tunnel(target: string): Promise<string> {
+  return new Promise((ok, fail) => {
+    const s = connect(proxy.port, "127.0.0.1", () => s.write(`CONNECT ${target} HTTP/1.1\r\nhost: ${target}\r\n\r\n`));
+    let buf = "";
+    s.on("data", (d) => {
+      buf += d.toString();
+      if (buf.startsWith("HTTP/1.1 200") && buf.endsWith("\r\n\r\n")) s.write(`GET / HTTP/1.1\r\nhost: site.test\r\nconnection: close\r\n\r\n`);
+    });
+    s.on("end", () => ok(buf));
+    s.on("error", fail);
+  });
+}
+
+test("addresses: a name resolving to loopback is refused, a public one gives the address to connect to", async () => {
+  await expect(publicAddress("rebind.test", resolve)).rejects.toThrow("private, local or unresolvable");
+  await expect(publicAddress("nowhere.test", resolve)).rejects.toThrow("unresolvable");
+  await expect(publicAddress("[::ffff:127.0.0.1]", resolve)).rejects.toThrow();
+  await expect(publicAddress("169.254.169.254", resolve)).rejects.toThrow();
+  expect(await publicAddress("public.test", resolve)).toBe("1.1.1.1");
+});
+
+test("the proxy forwards an allowed host to its checked address and refuses the rest without reaching them", async () => {
+  const before = internalHits;
+  expect(await (await fetch(`http://site.test:${A}/x`, via)).text()).toBe(`hello from site.test:${A}`);
+  for (const url of [`http://127.0.0.1:${B}/`, `http://localhost:${B}/`, `http://rebind.test:${B}/`, `http://[::1]:${B}/`]) expect((await fetch(url, via)).status).toBe(403);
+  // A redirect to an internal address is followed through the proxy, which refuses it.
+  expect((await fetch(`http://site.test:${A}/redirect`, via)).status).toBe(403);
+  expect(await tunnel(`127.0.0.1:${B}`)).toStartWith("HTTP/1.1 403");
+  expect(await tunnel(`rebind.test:${B}`)).toStartWith("HTTP/1.1 403");
+  expect(await tunnel(`site.test:${A}`)).toContain(`hello from site.test`);
+  expect(internalHits).toBe(before);
+});
+
+const CHROME = [process.env.AGENT_BROWSER_EXECUTABLE_PATH, "/usr/bin/chromium", "/usr/bin/google-chrome", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"].find(
+  (p) => p && existsSync(p),
+);
+
+test.skipIf(!CHROME)(
+  "a real browser reaches the allowed site but none of its images, scripts, frames, sockets or redirects reach an internal address",
+  async () => {
+    const b = agentBrowser({ pick, ...(CHROME ? { executable: CHROME } : {}) });
+    const s = `egress-${process.pid}`;
+    const signal = AbortSignal.timeout(90_000);
+    try {
+      const before = internalHits;
+      expect(await b.open(s, `http://site.test:${A}/page`, signal)).toEqual({ url: `http://site.test:${A}/page`, title: "Site" });
+      expect((await b.snapshot(s, signal)).text).toContain("Site page");
+      await expect(b.open(s, `http://site.test:${A}/redirect`, signal)).rejects.toThrow("may not open");
+      await expect(b.open(s, `http://rebind.test:${B}/`, signal)).rejects.toThrow("not a public http or https address");
+      await expect(b.open(s, "file:///etc/passwd", signal)).rejects.toThrow("not a public http or https address");
+      await Bun.sleep(500);
+      expect(internalHits).toBe(before);
+    } finally {
+      await b.close(s);
+    }
+  },
+  120_000,
+);

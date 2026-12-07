@@ -1,0 +1,165 @@
+// The box daemon's HTTP surface. Every route but /health needs the shared token core generated.
+import { Hono } from "hono";
+import { streamSSE } from "hono/streaming";
+import { timingSafeEqual } from "node:crypto";
+import { lstat, statfs } from "node:fs/promises";
+import { z } from "zod";
+import type { BoxHealth, BoxUsage, ExecResult, FsRequest } from "@cortex/shared";
+import { runExec } from "./exec.ts";
+import { runFs, writeStream } from "./fs.ts";
+import { listeners } from "./listeners.ts";
+import { forgetJobs, killOwners, listJobs, procs, readLog, restartJob, spawnJob, stopProcess } from "./jobs.ts";
+import { resolveIn } from "./paths.ts";
+import { BoxError, toFailure } from "./errors.ts";
+
+const Owner = z.object({ projectId: z.string().min(1), taskId: z.string().min(1), jobId: z.string().min(1).optional() });
+const Start = z.object({
+  id: z.string().min(1),
+  command: z.string().min(1),
+  cwd: z.string(),
+  owner: Owner,
+  env: z.record(z.string(), z.string()).optional(),
+  timeoutSec: z.number().positive().optional(),
+});
+const Exec = Start.extend({
+  keepBytes: z.number().int().positive().optional(),
+  spillPath: z.string().min(1).optional(),
+  promoteAfterMs: z.number().int().positive().optional(),
+  scan: z.string().optional(),
+});
+const Fs = z.discriminatedUnion("op", [
+  z.object({ op: z.literal("list"), cwd: z.string(), path: z.string() }),
+  z.object({ op: z.literal("stat"), cwd: z.string(), path: z.string() }),
+  z.object({ op: z.literal("read"), cwd: z.string(), path: z.string(), maxBytes: z.number().int().positive().optional() }),
+  z.object({
+    op: z.literal("lines"),
+    cwd: z.string(),
+    path: z.string(),
+    offset: z.number().int().positive(),
+    limit: z.number().int().positive(),
+    maxBytes: z
+      .number()
+      .int()
+      .positive()
+      .max(4 * 1024 * 1024),
+    wrapBytes: z.number().int().positive(),
+  }),
+  z.object({ op: z.literal("write"), cwd: z.string(), path: z.string(), content: z.string() }),
+  z.object({ op: z.literal("move"), cwd: z.string(), from: z.string(), to: z.string() }),
+  z.object({ op: z.literal("copy"), cwd: z.string(), from: z.string(), to: z.string() }),
+  z.object({ op: z.literal("remove"), cwd: z.string(), path: z.string() }),
+  z.object({ op: z.literal("mkdir"), cwd: z.string(), path: z.string() }),
+  z.object({ op: z.literal("usage"), cwd: z.string(), path: z.string() }),
+  z.object({ op: z.literal("trash"), cwd: z.string(), path: z.string() }),
+  z.object({ op: z.literal("trashList") }),
+  z.object({ op: z.literal("restore"), id: z.string(), to: z.string().optional() }),
+  z.object({ op: z.literal("emptyTrash"), id: z.string().optional(), before: z.number().optional() }),
+]);
+const Env = z.object({ env: z.record(z.string(), z.string()).optional() });
+const Ids = z.object({ ids: z.array(z.string()).max(10_000) });
+const Kill = z.object({ tasks: z.array(z.string()).max(10_000) });
+
+const same = (a: string, b: string) => {
+  const x = Buffer.from(a);
+  const y = Buffer.from(b);
+  return x.length === y.length && timingSafeEqual(x, y);
+};
+
+/** `token` is read per request, so the daemon can serve /health before core has written it. */
+export function createBoxApp(o: { root: string; token: () => string | null; version: string }) {
+  const app = new Hono();
+  const root = o.root;
+
+  app.get("/health", (c) => c.json({ ok: true, root, version: o.version } satisfies BoxHealth));
+
+  app.use(async (c, next) => {
+    const token = o.token();
+    if (!token) return c.json({ error: { code: "permission_denied", message: "The box has no token yet" } }, 503);
+    if (!same(c.req.header("authorization") ?? "", `Bearer ${token}`)) return c.json({ error: { code: "permission_denied", message: "Unauthorized" } }, 401);
+    await next();
+  });
+
+  app.onError((e, c) => {
+    const f = toFailure(e);
+    return c.json(f.body, f.status as 400);
+  });
+
+  const parse = async <T>(schema: z.ZodType<T>, req: Request): Promise<T> => {
+    const r = schema.safeParse(await req.json().catch(() => null));
+    if (!r.success) throw new BoxError("invalid", r.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; "));
+    return r.data;
+  };
+
+  app.post("/fs", async (c) => c.json(await runFs(root, (await parse(Fs, c.req.raw)) as FsRequest)));
+
+  // A file's bytes, for download and preview.
+  app.get("/raw", async (c) => {
+    const p = resolveIn(root, ".", c.req.query("path") ?? "");
+    const s = await lstat(p);
+    if (!s.isFile()) throw new BoxError("is_directory", `${c.req.query("path")} is not a file`);
+    return new Response(Bun.file(p), { headers: { "content-length": String(s.size), "content-type": "application/octet-stream" } });
+  });
+
+  // A file's bytes written from the request body as they arrive; `overwrite=1` replaces an existing file.
+  app.put("/raw", async (c) => {
+    if (!c.req.raw.body) throw new BoxError("invalid", "The request has no body");
+    return c.json(await writeStream(root, c.req.query("path") ?? "", c.req.raw.body, c.req.query("overwrite") === "1"));
+  });
+
+  // Server-sent `out` frames while the command runs, then one `result` or `error`. The caller hanging up before a promotion kills it.
+  app.post("/exec", async (c) => {
+    const req = await parse(Exec, c.req.raw);
+    const abort = new AbortController();
+    c.req.raw.signal.addEventListener("abort", () => abort.abort(), { once: true });
+    return streamSSE(c, async (sse) => {
+      sse.onAbort(() => abort.abort());
+      let writes = Promise.resolve();
+      try {
+        const result: ExecResult = await runExec(root, req, abort.signal, (text) => {
+          writes = writes.then(() => sse.writeSSE({ event: "out", data: JSON.stringify({ text }) }));
+        });
+        await writes;
+        await sse.writeSSE({ event: "result", data: JSON.stringify(result) });
+      } catch (e) {
+        await writes.catch(() => {});
+        await sse.writeSSE({ event: "error", data: JSON.stringify(toFailure(e).body) });
+      }
+    });
+  });
+
+  app.post("/jobs", async (c) => {
+    const req = await parse(Start, c.req.raw);
+    const { meta } = await spawnJob(root, req);
+    return c.json({ id: meta.id, pid: meta.pid, startedAt: meta.startedAt });
+  });
+  app.get("/jobs", async (c) => c.json(await listJobs(root)));
+  app.get("/jobs/:id/log", async (c) => c.json(await readLog(root, c.req.param("id"), Number(c.req.query("from") ?? 0), Math.min(Number(c.req.query("max") ?? 65_536), 1 << 20))));
+  app.post("/jobs/:id/restart", async (c) => {
+    const b = await parse(Env, c.req.raw);
+    const m = await restartJob(root, c.req.param("id"), b.env);
+    return c.json({ id: m.id, pid: m.pid, startedAt: m.startedAt });
+  });
+  app.post("/jobs/:id/stop", (c) => c.json({ stopped: stopProcess(root, c.req.param("id")) }));
+  app.post("/jobs/forget", async (c) => c.json({ forgotten: await forgetJobs(root, (await parse(Ids, c.req.raw)).ids) }));
+
+  app.get("/procs", async (c) => c.json(await procs(root)));
+  app.post("/kill", async (c) => c.json({ pids: await killOwners(root, (await parse(Kill, c.req.raw)).tasks) }));
+
+  app.get("/listeners", async (c) => c.json(await listeners()));
+
+  app.get("/usage", async (c) => {
+    const s = await statfs(root);
+    return c.json({ total: s.blocks * s.bsize, used: (s.blocks - s.bfree) * s.bsize, free: s.bavail * s.bsize } satisfies BoxUsage);
+  });
+
+  // The workspace as a gzipped tar, streamed; skills come from core's own copy, so they are left out.
+  app.get("/archive", () => {
+    const tar = Bun.spawn(["tar", "-cz", "--exclude", "./skills", "-C", root, "."], { stdout: "pipe", stderr: "pipe" });
+    void tar.exited.then(async (code) => {
+      if (code !== 0) console.warn(`box: archive tar exited ${code}: ${(await new Response(tar.stderr).text()).trim().slice(0, 500)}`);
+    });
+    return new Response(tar.stdout, { headers: { "content-type": "application/gzip" } });
+  });
+
+  return app;
+}

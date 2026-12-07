@@ -1,0 +1,235 @@
+// The API client. Framework-free, so a UI framework change touches only components.
+import type {
+  Activity,
+  AuthState,
+  CompactResult,
+  ConnectionEdit,
+  ConnectionInput,
+  ConnectionSummary,
+  MailboxInfo,
+  FileListing,
+  FilePreview,
+  Impact,
+  JobLog,
+  Mode,
+  ModelChoices,
+  ModelRef,
+  ProjectSummary,
+  ProviderInput,
+  ProviderModels,
+  ProviderSummary,
+  Rule,
+  RuleVerdict,
+  SecretSummary,
+  SecretUse,
+  SettingsState,
+  SkillDetail,
+  SkillSummary,
+  Settings,
+  SetupState,
+  StagedDecision,
+  StagedSummary,
+  TaskSummary,
+  TrashEntry,
+  ItemsPage,
+  MemoryState,
+  NeedsYou,
+  NoteKind,
+  PushState,
+  PushSubscriptionInput,
+  SchedulePreview,
+  HomeState,
+  WakeInput,
+  WakeSchedule,
+  WakeSummary,
+  AboutState,
+  AccessState,
+  AppSummary,
+  BackupSummary,
+  MarkApp,
+  PasskeyChallenge,
+  PasskeySummary,
+  StorageState,
+  TailscaleMode,
+  TotpSetup,
+  TotpState,
+  UpdateNotice,
+} from "@cortex/shared";
+
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status = 0,
+    /** The form field the error is about, when the server names one. */
+    readonly field?: string,
+  ) {
+    super(message);
+  }
+}
+
+const unauthorized = new Set<() => void>();
+/** Called when any request answers 401, so the app can show the login page. */
+export const onUnauthorized = (fn: () => void) => (unauthorized.add(fn), () => void unauthorized.delete(fn));
+
+async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(`/api${path}`, { method, headers: body ? { "content-type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined });
+  } catch {
+    throw new ApiError("Cortex is unreachable. Check the connection and try again.");
+  }
+  if (res.status === 401 && path !== "/auth/login" && path !== "/auth/passkey/login") unauthorized.forEach((fn) => void fn());
+  if (!res.ok) {
+    const b = (await res.json().catch(() => null)) as { error?: string; field?: string } | null;
+    throw new ApiError(b?.error ?? `Request failed (${res.status})`, res.status, b?.field);
+  }
+  return (res.status === 204 || (res.status === 202 && !res.headers.get("content-type")?.includes("json")) ? undefined : await res.json()) as T;
+}
+
+/** Sends a file as the request body, reporting progress; fetch cannot report an upload's progress. */
+function upload(path: string, file: Blob, o: { overwrite?: boolean; onProgress?: (fraction: number) => void } = {}): Promise<{ path: string; size: number; created: boolean }> {
+  return new Promise((resolve, reject) => {
+    const x = new XMLHttpRequest();
+    x.open("PUT", `/api/files/raw?path=${encodeURIComponent(path)}${o.overwrite ? "&overwrite=1" : ""}`);
+    x.responseType = "json";
+    x.upload.onprogress = (e) => e.lengthComputable && o.onProgress?.(e.loaded / e.total);
+    x.onerror = () => reject(new ApiError("Cortex is unreachable. Check the connection and try again."));
+    x.onload = () => {
+      if (x.status === 401) unauthorized.forEach((fn) => void fn());
+      if (x.status >= 200 && x.status < 300) resolve(x.response);
+      else reject(new ApiError((x.response as { error?: string } | null)?.error ?? `Upload failed (${x.status})`, x.status));
+    };
+    x.send(file);
+  });
+}
+
+export const api = {
+  auth: () => call<AuthState>("GET", "/auth"),
+  login: (password: string, code?: string) => call<void>("POST", "/auth/login", code ? { password, code } : { password }),
+  logout: () => call<void>("POST", "/auth/logout"),
+  changePassword: (current: string, password: string) => call<void>("POST", "/auth/password", { current, password }),
+  setup: () => call<SetupState>("GET", "/setup"),
+  providers: () => call<ProviderSummary[]>("GET", "/providers"),
+  addProvider: (p: ProviderInput) => call<{ provider: ProviderSummary; models: ProviderModels }>("POST", "/providers", p),
+  updateProvider: (id: string, p: ProviderInput) => call<{ provider: ProviderSummary; models: ProviderModels }>("PATCH", `/providers/${id}`, p),
+  deleteProvider: (id: string) => call<void>("DELETE", `/providers/${id}`),
+  models: () => call<ProviderModels[]>("GET", "/models"),
+  choices: () => call<ModelChoices>("GET", "/models/choices"),
+  setChoices: (c: Partial<Record<keyof ModelChoices, ModelRef | null>>) => call<ModelChoices>("PATCH", "/models/choices", c),
+  searchKey: () => call<{ hasKey: boolean }>("GET", "/settings/search"),
+  setSearchKey: (key: string | null) => call<{ hasKey: boolean }>("PUT", "/settings/search", { key }),
+  secrets: () => call<SecretSummary[]>("GET", "/secrets"),
+  putSecret: (name: string, value: string) => call<SecretSummary[]>("PUT", "/secrets", { name, value }),
+  deleteSecret: (id: string) => call<void>("DELETE", `/secrets/${id}`),
+  secretUses: (id: string) => call<SecretUse[]>("GET", `/secrets/${id}/uses`),
+  rules: () => call<Rule[]>("GET", "/rules"),
+  addRule: (r: { tool: string; pattern: string | null; verdict: RuleVerdict }) => call<Rule>("POST", "/rules", r),
+  deleteRule: (id: string) => call<void>("DELETE", `/rules/${id}`),
+  connections: () => call<ConnectionSummary[]>("GET", "/connections"),
+  addConnection: (c: ConnectionInput) => call<ConnectionSummary>("POST", "/connections", c),
+  /** Signs in to a mail account that is not saved yet and lists its folders. */
+  probeMailboxes: (i: { url: string; token: string; allowLocal?: boolean }) => call<{ mailboxes: MailboxInfo[] }>("POST", "/connections/mailboxes", i),
+  connectionMailboxes: (id: string) => call<{ mailboxes: MailboxInfo[] }>("GET", `/connections/${id}/mailboxes`),
+  setConnectionMailboxes: (id: string, mailboxes: string[], addresses: string[]) => call<ConnectionSummary>("PUT", `/connections/${id}/mailboxes`, { mailboxes, addresses }),
+  editConnection: (id: string, e: ConnectionEdit) => call<ConnectionSummary>("PATCH", `/connections/${id}`, e),
+  deleteConnection: (id: string) => call<void>("DELETE", `/connections/${id}`),
+  refreshConnection: (id: string) => call<ConnectionSummary>("POST", `/connections/${id}/refresh`),
+  setConnectionToken: (id: string, token: string) => call<ConnectionSummary>("PUT", `/connections/${id}/token`, { token }),
+  authorizeConnection: (id: string) => call<{ url: string } | { connection: ConnectionSummary }>("POST", `/connections/${id}/authorize`),
+  setToolPolicy: (id: string, tool: string, policy: RuleVerdict | null) => call<ConnectionSummary>("PATCH", `/connections/${id}/tools/${encodeURIComponent(tool)}`, { policy }),
+  setConnectionProjects: (id: string, projectIds: string[]) => call<ConnectionSummary>("PUT", `/connections/${id}/projects`, { projectIds }),
+  staged: () => call<StagedSummary[]>("GET", "/staged"),
+  decideStaged: (actionId: string, decision: StagedDecision) => call<{ state: string }>("POST", `/staged/${actionId}`, { decision }),
+  projects: () => call<ProjectSummary[]>("GET", "/projects"),
+  tasks: () => call<TaskSummary[]>("GET", "/tasks"),
+  createProject: (name: string) => call<ProjectSummary>("POST", "/projects", { name }),
+  renameProject: (id: string, name: string) => call<ProjectSummary>("PATCH", `/projects/${id}`, { name }),
+  setProjectMode: (id: string, mode: Mode) => call<ProjectSummary>("PATCH", `/projects/${id}`, { mode }),
+  deleteProject: (id: string) => call<void>("DELETE", `/projects/${id}`),
+  projectImpact: (id: string) => call<Impact>("GET", `/projects/${id}/impact`),
+  createTask: (o: { model?: ModelRef; projectId?: string }) => call<TaskSummary>("POST", "/tasks", { ...(o.model ?? {}), ...(o.projectId ? { projectId: o.projectId } : {}) }),
+  renameTask: (id: string, title: string) => call<TaskSummary>("PATCH", `/tasks/${id}`, { title }),
+  setTaskMode: (id: string, mode: Mode) => call<TaskSummary>("PATCH", `/tasks/${id}`, { mode }),
+  setTaskModel: (id: string, model: ModelRef) => call<TaskSummary>("PATCH", `/tasks/${id}`, model),
+  deleteTask: (id: string, deleteNotes = false) => call<void>("DELETE", `/tasks/${id}${deleteNotes ? "?deleteNotes=1" : ""}`),
+  taskImpact: (id: string) => call<Impact>("GET", `/tasks/${id}/impact`),
+  moveTask: (id: string, projectId: string) => call<void>("POST", `/tasks/${id}/move`, { projectId }),
+  activity: () => call<Activity>("GET", "/activity"),
+  jobLog: (id: string, from = -16_384) => call<JobLog>("GET", `/jobs/${id}/log?from=${from}`),
+  stopJob: (id: string) => call<{ state: string }>("POST", `/jobs/${id}/stop`),
+  files: (path: string) => call<FileListing>("GET", `/files?path=${encodeURIComponent(path)}`),
+  preview: (path: string) => call<FilePreview>("GET", `/files/preview?path=${encodeURIComponent(path)}`),
+  rawUrl: (path: string, download = false) => `/api/files/raw?path=${encodeURIComponent(path)}${download ? "&download=1" : ""}`,
+  makeFolder: (path: string) => call<{ path: string }>("POST", "/files/folder", { path }),
+  moveFile: (from: string, to: string) => call<{ from: string; to: string }>("POST", "/files/move", { from, to }),
+  copyFile: (from: string, to: string) => call<{ from: string; to: string }>("POST", "/files/copy", { from, to }),
+  upload,
+  trashFile: (path: string) => call<TrashEntry>("DELETE", `/files?path=${encodeURIComponent(path)}`),
+  trash: () => call<{ entries: TrashEntry[]; bytes: number }>("GET", "/trash"),
+  restore: (id: string) => call<{ path: string }>("POST", "/trash/restore", { id }),
+  emptyTrash: (id?: string) => call<{ removed: number }>("POST", "/trash/empty", id ? { id } : {}),
+  settings: () => call<SettingsState>("GET", "/settings"),
+  saveSettings: (patch: Partial<Settings>) => call<SettingsState>("PATCH", "/settings", patch),
+  send: (id: string, text: string, requestId: string, attachments: string[] = []) => call<void>("POST", `/tasks/${id}/messages`, { text, requestId, ...(attachments.length ? { attachments } : {}) }),
+  stop: (id: string) => call<void>("POST", `/tasks/${id}/stop`),
+  retry: (id: string, seq: number, text: string, requestId: string) => call<void>("POST", `/tasks/${id}/retry`, { seq, text, requestId }),
+  compact: (id: string) => call<CompactResult>("POST", `/tasks/${id}/compact`),
+  home: () => call<HomeState>("GET", "/home"),
+  needs: () => call<NeedsYou>("GET", "/needs"),
+  reply: (seq: number) => call<{ taskId: string }>("POST", "/home/reply", { seq }),
+  itemsBefore: (taskId: string, before: number) => call<ItemsPage>("GET", `/tasks/${taskId}/items?before=${before}`),
+  wakes: () => call<WakeSummary[]>("GET", "/wakes"),
+  createWake: (w: WakeInput) => call<WakeSummary>("POST", "/wakes", w),
+  updateWake: (id: string, w: Partial<WakeInput> & { enabled?: boolean }) => call<WakeSummary>("PATCH", `/wakes/${id}`, w),
+  deleteWake: (id: string) => call<void>("DELETE", `/wakes/${id}`),
+  runWake: (id: string) => call<WakeSummary>("POST", `/wakes/${id}/run`),
+  previewSchedule: (schedule: WakeSchedule) => call<SchedulePreview>("POST", "/wakes/preview", { schedule }),
+  memory: (projectId: string) => call<MemoryState>("GET", `/memory?project=${encodeURIComponent(projectId)}`),
+  addNote: (n: { projectId: string; kind: NoteKind; text: string; origin?: "user" | "agent"; sourceTaskId?: string | null; sourceSeq?: number | null }) => call<MemoryState>("POST", "/notes", n),
+  deleteNote: (id: string) => call<MemoryState>("DELETE", `/notes/${id}`),
+  skills: () => call<SkillSummary[]>("GET", "/skills"),
+  skill: (name: string) => call<SkillDetail>("GET", `/skills/${encodeURIComponent(name)}`),
+  createSkill: (text: string) => call<SkillDetail>("POST", "/skills", { text }),
+  updateSkill: (name: string, text: string) => call<SkillDetail>("PUT", `/skills/${encodeURIComponent(name)}`, { text }),
+  deleteSkill: (name: string) => call<void>("DELETE", `/skills/${encodeURIComponent(name)}`),
+  push: () => call<PushState>("GET", "/push"),
+  subscribePush: (s: PushSubscriptionInput) => call<PushState>("PUT", "/push", s),
+  unsubscribePush: () => call<PushState>("DELETE", "/push"),
+  testPush: () => call<void>("POST", "/push/test"),
+  setTimeZone: (timeZone: string) => call<PushState>("PUT", "/settings/timezone", { timeZone }),
+  setQuiet: (quiet: { start: string; end: string } | null, timeZone: string) => call<PushState>("PUT", "/settings/quiet", { quiet, timeZone }),
+  setProjectModel: (id: string, model: ModelRef | null) => call<ProjectSummary>("PATCH", `/projects/${id}`, { model }),
+  setConnectionLocal: (id: string, on: boolean) => call<ConnectionSummary>("PUT", `/connections/${id}/local`, { on }),
+  apps: () => call<AppSummary[]>("GET", "/apps"),
+  markApp: (jobId: string, m: MarkApp) => call<AppSummary[]>("POST", `/jobs/${jobId}/app`, m),
+  startApp: (id: string) => call<AppSummary[]>("POST", `/apps/${id}/start`),
+  stopApp: (id: string) => call<AppSummary[]>("POST", `/apps/${id}/stop`),
+  extendApp: (id: string) => call<AppSummary[]>("POST", `/apps/${id}/extend`),
+  deleteApp: (id: string) => call<void>("DELETE", `/apps/${id}`),
+  access: () => call<AccessState>("GET", "/access"),
+  setAppPattern: (pattern: string | null) => call<AccessState>("PUT", "/access/pattern", { pattern }),
+  setTailscale: (mode: TailscaleMode) => call<AccessState>("PUT", "/access/tailscale", { mode }),
+  totp: () => call<TotpState>("GET", "/auth/totp"),
+  beginTotp: (password: string) => call<TotpSetup>("POST", "/auth/totp/setup", { password }),
+  enableTotp: (code: string) => call<{ codes: string[] }>("POST", "/auth/totp/enable", { code }),
+  disableTotp: (password: string, code: string) => call<void>("POST", "/auth/totp/disable", { password, code }),
+  renewTotpCodes: (password: string, code: string) => call<{ codes: string[] }>("POST", "/auth/totp/codes", { password, code }),
+  passkeys: () => call<PasskeySummary[]>("GET", "/auth/passkeys"),
+  passkeyOptions: (password: string, code?: string) => call<PasskeyChallenge>("POST", "/auth/passkeys/options", code ? { password, code } : { password }),
+  addPasskey: (id: string, response: unknown) => call<PasskeySummary>("POST", "/auth/passkeys", { id, response }),
+  renamePasskey: (id: string, name: string) => call<void>("PATCH", `/auth/passkeys/${id}`, { name }),
+  removePasskey: (id: string, password: string) => call<void>("DELETE", `/auth/passkeys/${id}`, { password }),
+  passkeyLoginOptions: () => call<PasskeyChallenge>("POST", "/auth/passkey/options"),
+  passkeyLogin: (id: string, response: unknown) => call<void>("POST", "/auth/passkey/login", { id, response }),
+  storage: () => call<StorageState>("GET", "/storage"),
+  setVolumeWarn: (volumeWarnPct: number) => call<StorageState>("PATCH", "/storage", { volumeWarnPct }),
+  backUp: () => call<BackupSummary>("POST", "/backups"),
+  backupUrl: (name: string) => `/api/backups/${encodeURIComponent(name)}`,
+  deleteBackup: (name: string) => call<void>("DELETE", `/backups/${encodeURIComponent(name)}`),
+  about: () => call<AboutState>("GET", "/about"),
+  setUpdateCheck: (enabled: boolean) => call<AboutState>("PUT", "/updates/check", { enabled }),
+  updateNotice: () => call<UpdateNotice>("GET", "/updates/notice"),
+  dismissUpdate: () => call<void>("POST", "/updates/dismiss"),
+  seen: (seq: number) => call<void>("POST", "/home/seen", { seq }),
+  decide: (actionId: string, decision: "approve" | "deny") => call<{ state: string }>("POST", `/actions/${actionId}`, { decision }),
+};

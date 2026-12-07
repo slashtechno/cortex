@@ -1,20 +1,6 @@
 {
-  "compilerOptions": {
-    "target": "ESNext",
-    "module": "ESNext",
-    "moduleResolution": "bundler",
-    "allowImportingTsExtensions": true,
-    "skipLibCheck": true,
-    "jsx": "react-jsx",
-    "strict": true,
-    "noEmit": true,
-    "types": ["vite/client", "vite-plugin-pwa/client", "bun-types"],
-    "rootDirs": [".", "./.react-router/types"],
-    "paths": {
-      "@cortex/app": ["../app/src/index.ts"],
-      "@cortex/shared": ["../shared/src/types.ts"],
-      "@/*": ["./app/*"]
-    }
-  },
-  "include": ["app", ".react-router/types/**/*"]
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": { "jsx": "react-jsx", "lib": ["ESNext", "DOM", "DOM.Iterable"], "types": ["bun-types", "vite/client"] },
+  "include": ["src", "test", "vite.config.ts", "devGateway.ts", "csp.ts"],
+  "exclude": ["src/sw.ts"]
 }

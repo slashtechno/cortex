@@ -1,0 +1,39 @@
+// Web search and page fetches, run by core: a page comes back as text, and private or local addresses are refused.
+import { z } from "zod";
+import { defineTool } from "./spec.ts";
+
+const PAGE_CHARS = 30_000;
+
+export const webSearch = defineTool({
+  name: "web_search",
+  description: "Search the web. Returns titles, addresses and excerpts of the top results. Describe the page you want rather than listing keywords.",
+  schema: z.object({
+    query: z.string().min(1).max(500).describe("What to find"),
+    count: z.number().int().min(1).max(20).optional().describe("Results to return (default 6)"),
+  }),
+  replay: "safe",
+  gate: () => null,
+  async run(a, ctx) {
+    const text = await ctx.web.search(a.query, { count: a.count ?? 6, signal: ctx.signal });
+    return { ok: true, output: text.trim() || "No results." };
+  },
+});
+
+export const webFetch = defineTool({
+  name: "web_fetch",
+  description: `Fetch one web page or text file and return it as plain text (at most ${PAGE_CHARS / 1000}k characters; use offset for more). Private and local addresses are refused.`,
+  schema: z.object({
+    url: z.string().min(1).describe("An http or https address"),
+    offset: z.number().int().min(0).optional().describe("Characters to skip, to read past the first part"),
+  }),
+  replay: "safe",
+  gate: () => null,
+  async run(a, ctx) {
+    const from = a.offset ?? 0;
+    const page = await ctx.web.fetch(a.url, { maxChars: from + PAGE_CHARS, signal: ctx.signal });
+    const text = page.text.slice(from);
+    const head = `${page.url} · ${page.status} · ${page.contentType || "unknown type"}`;
+    const more = page.truncated ? `\n[More follows. Continue with offset ${from + text.length}.]` : "";
+    return { ok: page.status < 400, output: `${head}\n\n${text || "(empty)"}${more}` };
+  },
+});

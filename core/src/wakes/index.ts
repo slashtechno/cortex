@@ -1,0 +1,295 @@
+// Wakes: the rows behind watches, follow-ups and routines, and the tick that fires them. A late wake fires once.
+import { stripHidden, type SurfacedItem, type WakeDelivery, type WakeInput, type WakeRef, type WakeSchedule, type WakeSource, type WakeSummary } from "@cortex/shared";
+import { wakeKind, type Store, type Wake } from "../store/index.ts";
+import type { Tasks } from "../tasks/index.ts";
+import { checkSchedule, describe, localTime, nextAt, upcoming, BadSchedule } from "./schedule.ts";
+import { itemsOf } from "./items.ts";
+
+export { BadSchedule } from "./schedule.ts";
+export type Wakes = ReturnType<typeof createWakes>;
+
+export class Invalid extends Error {}
+
+// Seen item ids a watch keeps: well above a feed's page (RSS and mail lists give 20 to 100), so a seen item never surfaces twice.
+const CURSOR_MAX = 500;
+// One source read, and one noticing answer from the background model.
+const READ_MS = 5 * 60_000;
+const NOTICE_MS = 60_000;
+/** Characters of one match shown in a post. */
+const POST_ITEMS = 300;
+const clip = (s: string) => (s.length > POST_ITEMS ? `${s.slice(0, POST_ITEMS)}…` : s);
+
+/** A source read that ran: its output, and how many header lines change on every read. */
+export type SourceRead = { ok: boolean; output: string; skipLines?: number };
+
+/** A follow-up reports to its task; a watch with nothing to do posts its matches; anything else runs in a task of its own. */
+const deliveryOf = (w: Pick<Wake, "source" | "instruction" | "targetTaskId">): WakeDelivery => (w.targetTaskId ? "task" : w.source && !w.instruction ? "post" : "new_task");
+
+const NOTICE_SYSTEM = "Decide whether one new item from a watched source is worth telling the user about, by the watch's filter. Answer surface when it matches the filter, skip when it does not.";
+const NOTICE_SCHEMA = {
+  type: "object",
+  properties: { decision: { type: "string", enum: ["surface", "skip"] }, reason: { type: "string", description: "One short line telling the user what the item is" } },
+  required: ["decision", "reason"],
+};
+
+export function createWakes(o: {
+  store: Store;
+  tasks: Tasks;
+  now: () => number;
+  timeZone: () => string;
+  /** Quiet hours hold every wake until they end; it then fires once. */
+  quiet: () => boolean;
+  /** Reads a stored source as an unattended read through the gate; throws when it cannot run without asking. */
+  readSource: (w: Wake, signal: AbortSignal) => Promise<SourceRead>;
+  /** Why a source cannot be stored, or null when it is a read that runs without asking. */
+  checkSource: (projectId: string, s: WakeSource) => string | null;
+  /** One structured answer from the background model. */
+  notice: (r: { system: string; prompt: string; schema: Record<string, unknown>; signal: AbortSignal }) => Promise<unknown>;
+  /** New items one check reads; the rest wait for the next check (Settings, Limits). */
+  watchItems: () => number;
+  /** The model for a routine's new task: the project's default, else the default. */
+  modelFor: (projectId: string) => { providerId: string | null; model: string };
+}) {
+  const { store, tasks, now } = o;
+
+  const summary = (w: Wake): WakeSummary => ({
+    id: w.id,
+    projectId: w.projectId,
+    kind: wakeKind(w),
+    createdBy: w.createdBy,
+    originTaskId: w.originTaskId,
+    originTaskTitle: w.originTaskId ? (store.task(w.originTaskId)?.title ?? null) : null,
+    title: w.title,
+    instruction: w.instruction,
+    filter: w.filter,
+    schedule: w.schedule,
+    scheduleText: describe(w.schedule, o.timeZone()),
+    nextAt: w.enabled ? w.nextAt : null,
+    source: w.source,
+    delivery: deliveryOf(w),
+    targetTaskId: w.targetTaskId,
+    targetTaskTitle: w.targetTaskId ? (store.task(w.targetTaskId)?.title ?? null) : null,
+    notify: w.notify,
+    enabled: w.enabled,
+    lastAt: w.lastAt,
+    lastStatus: w.lastStatus,
+    lastResult: w.lastResult,
+  });
+
+  const refOf = (w: Wake, items?: SurfacedItem[]): WakeRef => ({
+    id: w.id,
+    kind: wakeKind(w),
+    title: w.title,
+    instruction: w.instruction,
+    ...(w.filter ? { filter: w.filter } : {}),
+    ...(items ? { items } : {}),
+  });
+
+  function validate(i: WakeInput, projectId: string) {
+    const title = i.title.replace(/\s+/g, " ").trim();
+    if (!title) throw new Invalid("Give it a title.");
+    if (title.length > 80) throw new Invalid("Keep the title under 80 characters.");
+    if (i.instruction.length > 4000) throw new Invalid("Keep the instruction under 4,000 characters.");
+    if ((i.filter ?? "").length > 1000) throw new Invalid("Keep the filter under 1,000 characters.");
+    if (!i.source && !i.instruction.trim()) throw new Invalid("Say what to do when it runs.");
+    try {
+      checkSchedule(i.schedule, o.timeZone());
+    } catch (e) {
+      throw new Invalid(e instanceof BadSchedule ? e.message : String(e));
+    }
+    if (i.source) {
+      const why = o.checkSource(projectId, i.source);
+      if (why) throw new Invalid(why);
+    }
+    if (i.targetTaskId && !store.task(i.targetTaskId)) throw new Invalid("The task it reports to no longer exists.");
+    return { title, instruction: i.instruction.trim(), filter: (i.filter ?? "").trim() };
+  }
+
+  /** Records the outcome of a fire; a failure also says what to do. */
+  const result = (w: Wake, status: NonNullable<Wake["lastStatus"]>, text: string) => store.setWakeResult(w.id, status, text);
+
+  /** Starts the work a wake asks for. `firedAt` keys the request, so a retried fire is a no-op. */
+  function dispatch(w: Wake, firedAt: number, items?: SurfacedItem[]) {
+    const ref = refOf(w, items);
+    const requestId = `wake:${w.id}:${firedAt}`;
+    // Instructions are often a bare "Check the oven", so the notice says who the reply is for and what a reminder is.
+    const due = w.instruction
+      ? [
+          `${ref.kind} "${w.title}" is due: ${w.instruction}`,
+          "The reply goes to the user. If this is something only the user can do, the reply reminds them of it; if the tools can do it, do it and report.",
+        ]
+      : [`${ref.kind} "${w.title}" is due.`];
+    const lines = [...due, ...(items ?? []).map((it) => `- ${it.text}`)];
+    const delivery = deliveryOf(w);
+    if (delivery === "task") return tasks.notify(w.targetTaskId!, { source: "wake", ref: w.id, text: lines.join("\n"), requestId, wake: ref }, "wake");
+    const home = store.homeTask().id;
+    store.tx(() => {
+      if (!store.claimRequest(home, requestId)) return;
+      // No model reads these: the noticing pass's line for each match is the post.
+      if (delivery === "post") {
+        const found = (items ?? []).map((it) => clip(stripHidden(it.reason || it.text).replace(/\s*\n\s*/g, "\n")));
+        return store.append(home, "post", { text: `${found.length} new.`, items: found, label: ref.kind, title: w.title, wakeId: w.id, notify: w.notify });
+      }
+      // The run is its own task; its reply is posted to Home when it ends.
+      const m = o.modelFor(w.projectId);
+      const day = new Intl.DateTimeFormat("en-GB", { timeZone: o.timeZone(), day: "numeric", month: "short" }).format(firedAt);
+      const t = store.createTask({ projectId: w.projectId, providerId: m.providerId, model: m.model, kind: "routine_run", wakeId: w.id, title: `${w.title} · ${day}` });
+      tasks.notify(t.id, { source: "wake", ref: w.id, text: lines.join("\n"), requestId, wake: ref }, "wake");
+    });
+  }
+
+  /** Reads the source and keeps what the filter surfaces; the cursor and the dispatch commit together. */
+  async function fire(w: Wake, firedAt: number) {
+    if (!w.source) {
+      store.tx(() => {
+        dispatch(w, firedAt);
+        result(w, "ran", deliveryOf(w) === "task" ? "Sent to its task." : "Started a run.");
+      });
+      return;
+    }
+    const signal = AbortSignal.timeout(READ_MS);
+    let read: SourceRead;
+    try {
+      read = await o.readSource(w, signal);
+    } catch (e) {
+      return result(w, "failed", `Reading the source failed: ${e instanceof Error ? e.message : e}`);
+    }
+    if (!read.ok) return result(w, "failed", `The source returned an error: ${read.output.slice(0, 300)}`);
+    const seen = new Set(w.cursor);
+    const fresh = itemsOf(read.output, read.skipLines).filter((i) => !seen.has(i.id));
+    const batch = fresh.slice(0, o.watchItems());
+    const surfaced: SurfacedItem[] = [];
+    for (const it of batch) {
+      // No filter: everything new surfaces, and no model is asked.
+      if (!w.filter) {
+        surfaced.push({ ...it, reason: "" });
+        continue;
+      }
+      let verdict: { decision?: string; reason?: string };
+      try {
+        verdict = (await o.notice({
+          system: NOTICE_SYSTEM,
+          prompt: `Watch: ${w.title}\nFilter: ${w.filter}\n\nItem:\n${stripHidden(it.text)}`,
+          schema: NOTICE_SCHEMA,
+          signal: AbortSignal.any([signal, AbortSignal.timeout(NOTICE_MS)]),
+        })) as typeof verdict;
+      } catch (e) {
+        // The cursor stays put, so these items are read again next time.
+        return result(w, "failed", `The noticing pass failed: ${e instanceof Error ? e.message : e}`);
+      }
+      if (verdict?.decision === "surface") surfaced.push({ ...it, reason: String(verdict.reason ?? "").slice(0, 300) });
+    }
+    store.tx(() => {
+      const current = store.wake(w.id);
+      if (!current) return;
+      store.setWakeCursor(w.id, [...current.cursor, ...batch.map((i) => i.id)].slice(-CURSOR_MAX));
+      const left = fresh.length - batch.length;
+      if (!surfaced.length) return result(w, "quiet", batch.length ? `${batch.length} new, none matched the filter.${left ? ` ${left} left for the next check.` : ""}` : "Nothing new.");
+      dispatch(current, firedAt, surfaced);
+      result(w, "surfaced", `${surfaced.length} of ${batch.length} new surfaced.${left ? ` ${left} left for the next check.` : ""}`);
+    });
+  }
+
+  let ticking = false;
+
+  const wakes = {
+    list: (): WakeSummary[] => store.wakes().map(summary),
+    get: (id: string): WakeSummary | null => {
+      const w = store.wake(id);
+      return w ? summary(w) : null;
+    },
+
+    create(i: WakeInput, by: { createdBy: "user" | "agent"; originTaskId?: string | null }): WakeSummary {
+      const projectId = i.projectId ?? "p_home";
+      if (!store.project(projectId)) throw new Invalid("No such project.");
+      const clean = validate(i, projectId);
+      const w = store.createWake({
+        projectId,
+        createdBy: by.createdBy,
+        originTaskId: by.originTaskId ?? null,
+        ...clean,
+        schedule: i.schedule,
+        nextAt: nextAt(i.schedule, now(), o.timeZone()),
+        source: i.source ?? null,
+        targetTaskId: i.targetTaskId ?? null,
+        notify: i.notify ?? true,
+        enabled: true,
+      });
+      return summary(w);
+    },
+
+    update(id: string, i: Partial<WakeInput>): WakeSummary {
+      const w = store.wake(id);
+      if (!w) throw new Invalid("No such wake.");
+      const merged: WakeInput = {
+        title: i.title ?? w.title,
+        instruction: i.instruction ?? w.instruction,
+        filter: i.filter ?? w.filter,
+        schedule: i.schedule ?? w.schedule,
+        source: i.source === undefined ? w.source : i.source,
+        targetTaskId: i.targetTaskId === undefined ? w.targetTaskId : i.targetTaskId,
+        notify: i.notify ?? w.notify,
+      };
+      const clean = validate(merged, w.projectId);
+      const scheduleChanged = JSON.stringify(merged.schedule) !== JSON.stringify(w.schedule);
+      store.updateWake(id, {
+        ...clean,
+        schedule: merged.schedule,
+        source: merged.source ?? null,
+        targetTaskId: merged.targetTaskId ?? null,
+        notify: merged.notify ?? true,
+        ...(scheduleChanged ? { nextAt: nextAt(merged.schedule, now(), o.timeZone()), enabled: true } : {}),
+      });
+      return summary(store.wake(id)!);
+    },
+
+    /** Resuming counts the next run from now, so a long pause does not fire at once. */
+    setEnabled(id: string, enabled: boolean): WakeSummary {
+      const w = store.wake(id);
+      if (!w) throw new Invalid("No such wake.");
+      store.updateWake(id, { enabled, ...(enabled ? { nextAt: nextAt(w.schedule, now(), o.timeZone()) } : {}) });
+      return summary(store.wake(id)!);
+    },
+
+    remove: (id: string) => store.deleteWake(id),
+
+    /** The time now on the user's clock, for a model that has to write one. */
+    clock: () => localTime(now(), o.timeZone()),
+
+    preview(s: WakeSchedule): { text: string; next: number[] } {
+      try {
+        checkSchedule(s, o.timeZone());
+      } catch (e) {
+        throw new Invalid(e instanceof Error ? e.message : String(e));
+      }
+      return { text: describe(s, o.timeZone()), next: upcoming(s, now(), o.timeZone()) };
+    },
+
+    /** Fires one wake now, outside its schedule. */
+    async runNow(id: string) {
+      const w = store.wake(id);
+      if (!w) throw new Invalid("No such wake.");
+      await fire(w, now());
+    },
+
+    /** Fires every due wake once: `next_at` moves on first, so a wake missed during sleep fires once, however late. */
+    async tick() {
+      if (ticking || o.quiet()) return;
+      ticking = true;
+      try {
+        const at = now();
+        for (const w of store.dueWakes(at)) {
+          if (!store.advanceWake(w.id, w.nextAt!, nextAt(w.schedule, at, o.timeZone(), w.nextAt))) continue;
+          try {
+            await fire(w, w.nextAt!);
+          } catch (e) {
+            result(w, "failed", e instanceof Error ? e.message : String(e));
+          }
+        }
+      } finally {
+        ticking = false;
+      }
+    },
+  };
+  return wakes;
+}

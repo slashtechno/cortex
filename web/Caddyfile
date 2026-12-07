@@ -1,15 +1,147 @@
-# Serves the SPA and proxies /api/* to `app`: one origin, so the auth cookie stays first-party.
-:8103 {
+# One origin for the web app and its API, so the session cookie stays first-party. A port in the box has a hostname of its own,
+# `p<port>` under a name that can only point here: `localhost`, a name under CORTEX_IP_DNS (sslip.io: it resolves to the address written in it), or the owner's
+# app URL pattern, which core confirms. Any other name is refused, so a foreign name resolved to this address reads nothing (DNS rebinding).
+# A port's request goes to the box with Cortex's session cookie taken off, and never to /api.
+{
+	admin off
+}
+
+# The app's Content-Security-Policy, the same as CSP in web/csp.ts.
+(csp) {
+	header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; font-src 'self' data:; worker-src 'self'; manifest-src 'self'; frame-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'"
+}
+
+(spa) {
+	# Hashed names never change content; a missing one is a 404, never index.html cached for a year.
+	handle /assets/* {
+		root * /srv
+		import csp
+		header {
+			Cache-Control "public, max-age=31536000, immutable"
+			match status 2xx
+		}
+		encode zstd gzip
+		file_server
+	}
+	# The page, the worker, the manifest and build.json are checked again on every load, so a deploy shows at once.
+	handle {
+		root * /srv
+		import csp
+		header Cache-Control "no-cache"
+		encode zstd gzip
+		try_files {path} /index.html
+		file_server
+	}
+}
+
+(cortex) {
 	handle /api/* {
-		reverse_proxy app:8102 {
-			# Flush SSE writes immediately instead of buffering.
+		reverse_proxy core:8792 {
+			# The live stream is server-sent events: write each frame through at once.
 			flush_interval -1
 		}
 	}
+	import spa
+}
 
+(box) {
+	# The box daemon's own port is never opened.
+	@daemon header_regexp Host ^p8793\.
+	handle @daemon {
+		respond "No port at this address." 404
+	}
 	handle {
-		root * /srv
-		try_files {path} /index.html
-		file_server
+		# Cortex's session cookie never reaches a process in the box.
+		request_header Cookie `(^|;\s*)(__Host-)?cortex_session=[^;]*` ""
+		request_header Cookie `^;\s*` ""
+		reverse_proxy box:{re.port.1} {
+			flush_interval -1
+		}
+	}
+}
+
+# A port under the IP DNS domain. The domain is compared as text, not put in the pattern, where its dots would match anything.
+(ipdns) {
+	@ipdns {
+		header_regexp port Host ^p([1-9][0-9]{0,4})\.[0-9a-f-]+\.
+		expression `{http.request.host}.endsWith(".{$CORTEX_IP_DNS:sslip.io}")`
+	}
+	handle @ipdns {
+		import box
+	}
+}
+
+(none) {
+	respond "Nothing is served at {host}. If this is the address of Cortex itself, add it to CORTEX_HOSTS in the .env file beside compose.yml, then run: docker compose up -d" 404
+}
+
+# A port nothing listens on any more.
+(closed) {
+	handle_errors 502 {
+		@port header_regexp Host ^p[0-9]+\.
+		respond @port "Nothing answers on this port. Activity in Cortex lists the open ports." 502
+	}
+}
+
+:8080 {
+	# Only on `front`: the box shares the `apps` network with the gateway and must not reach Cortex through it.
+	bind {$GATEWAY_BIND:0.0.0.0}
+
+	import closed
+
+	# A port under a name that resolves only to this device, or to the address written in it.
+	@local header_regexp port Host ^p([1-9][0-9]{0,4})\.localhost(:[0-9]+)?$
+	handle @local {
+		import box
+	}
+	import ipdns
+	# Cortex is never served under the IP DNS domain.
+	@ipname expression `{http.request.host}.endsWith(".{$CORTEX_IP_DNS:sslip.io}")`
+	handle @ipname {
+		import none
+	}
+
+	# localhost, an IP address, a tailnet name, or a name in CORTEX_HOSTS (space-separated).
+	@literal expression `{http.request.host}.matches("^(localhost|[0-9]+(\\.[0-9]+){3}|\\[?[0-9a-fA-F:]*:[0-9a-fA-F:.]*\\]?|[^.]+\\.[^.]+\\.ts\\.net)$")`
+	handle @literal {
+		import cortex
+	}
+	@named host localhost {$CORTEX_HOSTS}
+	handle @named {
+		import cortex
+	}
+
+	# A port under any other name: only where core says the name is under the owner's app URL pattern.
+	@other header_regexp port Host ^p([1-9][0-9]{0,4})\.
+	handle @other {
+		forward_auth core:8792 {
+			uri /api/apps/host
+		}
+		import box
+	}
+	handle {
+		import none
+	}
+}
+
+# The Tailscale sidecar's target: it terminates HTTPS, so the protocol core sees is https. Not published.
+:8081 {
+	bind {$GATEWAY_BIND:0.0.0.0}
+	handle /api/* {
+		reverse_proxy core:8792 {
+			header_up X-Forwarded-Proto https
+			flush_interval -1
+		}
+	}
+	import spa
+}
+
+# The Tailscale sidecar's plain TCP app port (tailnet only, never Funnel): ports only, by their name under the IP DNS domain, so Cortex is not served over HTTP there. Not published.
+:8082 {
+	bind {$GATEWAY_BIND:0.0.0.0}
+	import closed
+	import ipdns
+	handle {
+		respond "No port at this address." 404
 	}
 }

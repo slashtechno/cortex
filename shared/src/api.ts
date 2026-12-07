@@ -1,86 +1,464 @@
-// Shapes the web and the app agree on beyond ChatView. See claude-plans/api-contract.md for the routes.
+// Request and response shapes shared by core's routes and the web client.
+import type { Delta, JobState, RunTrigger, TaskEvent, WakeKind } from "./events.ts";
+import type { TaskItem, TaskView } from "./view.ts";
+import type { FileEntry } from "./box.ts";
 
-export type ApprovalMode = "strict" | "auto";
+export type TaskKind = "chat" | "home" | "child" | "routine_run";
 
-export interface Project {
+export type Mode = "strict" | "auto";
+
+export type TaskSummary = {
+  id: string;
+  projectId: string;
+  kind: TaskKind;
+  parentId: string | null;
+  title: string;
+  status: string;
+  updatedAt: number;
+  mode: Mode;
+  providerId: string | null;
+  model: string;
+};
+
+/** `mode` and `model` are the defaults for new tasks in the project; no model means the default model. */
+export type ProjectSummary = { id: string; slug: string; name: string; isHome: boolean; mode: Mode; model: ModelRef | null };
+
+export type SendMessage = { text: string; requestId: string };
+
+/** Replaces the user message at `seq` and everything after it. */
+export type RetryRequest = { seq: number; text: string; requestId: string };
+
+export type DecideRequest = { decision: "approve" | "deny" };
+
+/** Apply runs a staged call with no run; Discard drops it. */
+export type StagedDecision = "apply" | "discard";
+
+export type CompactResult = { compacted: true } | { compacted: false; reason: string };
+
+/** GET /api/auth: whether this browser is signed in, and whether anyone has signed in yet. Never carries the password. */
+export type AuthState = { signedIn: boolean; firstLogin: boolean };
+
+export type LoginRequest = { password: string; code?: string };
+
+/** What deleting a project or task removes, for the confirmation. `notes`: active notes the task's calls saved. */
+export type Impact = { tasks: number; jobs: number; runningJobs: number; files: number; bytes: number; notes?: number };
+
+export type JobSummary = {
+  id: string;
+  projectId: string;
+  taskId: string | null;
+  taskTitle: string;
+  command: string;
+  state: JobState;
+  exitCode: number | null;
+  startedAt: number;
+  finishedAt: number | null;
+  logBytes: number;
+  /** Log bytes the UI has shown; the model reads from its own cursor. */
+  uiCursor: number;
+  /** Set for an app, which Activity lists with the apps. */
+  name: string | null;
+  port: number | null;
+};
+
+/** `url`: where the port opens from the address this browser uses; null when it is a domain name and no pattern is set. */
+export type ListenerSummary = { port: number; address: string; pid: number | null; taskId: string | null; jobId: string | null; url: string | null };
+
+export type RunSummary = {
+  id: string;
+  taskId: string;
+  taskTitle: string;
+  projectId: string;
+  trigger: RunTrigger;
+  status: string;
+  createdAt: number;
+  finishedAt: number | null;
+  tokensIn: number;
+  tokensOut: number;
+};
+
+export type Activity = { live: RunSummary[]; jobs: JobSummary[]; listeners: ListenerSummary[]; recent: RunSummary[]; listenersError?: string };
+
+export type JobLog = { text: string; from: number; next: number; size: number };
+
+export type FileListing = { path: string; entries: FileEntry[] };
+
+export type FilePreview = { path: string; text: string; size: number; truncated: boolean; binary: boolean };
+
+export type TrashEntry = { id: string; path: string; name: string; type: FileEntry["type"]; size: number; trashedAt: number };
+
+export const HOUR_MS = 3_600_000;
+export const DAY_MS = 86_400_000;
+
+export type Settings = {
+  maxSteps: number;
+  commandSeconds: number;
+  reviewerSeconds: number;
+  compactAt: number;
+  resultShare: number;
+  resultChars: number;
+  hostedWindow: number;
+  memoryTokens: number;
+  jobsPerTask: number;
+  jobMinutes: number;
+  jobLogMb: number;
+  jobRunsInARow: number;
+  watchItems: number;
+  stageHours: number;
+  appDays: number;
+  trashDays: number;
+  jobDays: number;
+  backupsKept: number;
+};
+
+/** Each limit's recommended value, also its default; the UI warns past it. */
+export const RECOMMENDED_LIMITS: Settings = {
+  maxSteps: 50,
+  commandSeconds: 120,
+  reviewerSeconds: 20,
+  compactAt: 80,
+  resultShare: 25,
+  resultChars: 60_000,
+  hostedWindow: 128_000,
+  memoryTokens: 1500,
+  jobsPerTask: 10,
+  jobMinutes: 30,
+  jobLogMb: 50,
+  jobRunsInARow: 5,
+  watchItems: 10,
+  stageHours: 24,
+  appDays: 7,
+  trashDays: 30,
+  jobDays: 7,
+  backupsKept: 7,
+};
+
+/** `bounds`: the lowest and highest value each limit accepts. */
+export type SettingsState = { values: Settings; recommended: Settings; bounds: Record<keyof Settings, { min: number; max: number }> };
+
+export type Resource = "task" | "job" | "project" | "file" | "secret" | "rule" | "provider" | "connection" | "models" | "staged" | "action" | "wake" | "note" | "push" | "backup" | "access";
+
+/** `ollama`: a server the user runs (on this machine or the network). The others manage loading themselves. */
+export type ProviderKind = "ollama" | "ollama-cloud" | "openai-compatible";
+
+/** Read only by the adapter for this kind; `numCtx` and `keepAlive` only for `ollama`. */
+export type ProviderOptions = { numCtx?: number; keepAlive?: string };
+
+export type ProviderSummary = { id: string; kind: ProviderKind; name: string; url: string; hasKey: boolean; options: ProviderOptions };
+
+/** `apiKey`: omitted keeps the stored key, null removes it. */
+export type ProviderInput = { kind: ProviderKind; name: string; url: string; apiKey?: string | null; options?: ProviderOptions };
+
+export type ModelRef = { providerId: string; model: string };
+
+export type ProviderModels = { providerId: string; providerName: string; kind: ProviderKind; models: { id: string; capabilities?: string[]; ownWindow?: number }[]; error?: string };
+
+/** The default model for new tasks, the model for background work (compaction, titles), and the Auto-mode reviewer. */
+export type ModelChoices = { default: ModelRef | null; background: ModelRef | null; reviewer: ModelRef | null };
+
+/** GET /api/setup: what the first-run path still needs. `ollama` is a local server that answered, to prefill. */
+export type SetupState = { providers: number; defaultModel: ModelRef | null; done: boolean; ollama: string | null };
+
+export type SecretSummary = { id: string; name: string; createdAt: number; updatedAt: number; lastUsedAt: number | null; uses: number };
+
+export type SecretUse = { taskId: string | null; taskTitle: string | null; tool: string; callId: string; at: number };
+
+export type RuleVerdict = "allow" | "ask" | "deny";
+
+/** `tool` may use * as a wildcard; `pattern` (bash only) matches the command, also with *. */
+export type Rule = { id: string; tool: string; pattern: string | null; verdict: RuleVerdict; createdAt: number };
+
+export type ConnectionAuth = "none" | "token" | "oauth";
+/** What a connection reaches, told by its address: an MCP server, a mail account over IMAP, or a calendar link. */
+export type ConnectionKind = "mcp" | "mail" | "calendar";
+/** `all`: holds every message (Gmail's All Mail), so choosing it is choosing everything. */
+export type MailboxInfo = { path: string; all: boolean };
+/** The allowlist entry that stands for every folder. */
+export const EVERY_MAILBOX = "*";
+
+export type ConnectionStatus = "new" | "ready" | "needs_auth" | "error";
+
+/** `gate`: what Auto does with a call when no policy is set: run (read-only), ask (sends, publishes or deletes) or review. */
+export type ConnectionToolSummary = {
+  name: string;
+  toolName: string;
+  description: string;
+  readOnly: boolean;
+  destructive: boolean;
+  openWorld: boolean;
+  policy: RuleVerdict | null;
+  gate: "run" | "ask" | "review";
+};
+
+export type ConnectionSummary = {
   id: string;
   name: string;
-  // Folder name under /workspace/projects; fixed at creation.
-  slug: string;
-  archived: boolean;
-  chatCount: number;
-  createdAt: string;
-}
+  kind: ConnectionKind;
+  /** A calendar link shows only its host; the full address is a credential. */
+  url: string;
+  /** Mail only: the folders it may read and change. */
+  mailboxes: string[] | null;
+  /** Mail only: patterns for recipients whose mail it may read and change in any folder. */
+  addresses: string[] | null;
+  /** OAuth only: the client ID the user entered, when the server does not register apps itself. */
+  clientId: string | null;
+  device: DeviceSignIn | null;
+  /** The private or local host this connection may reach; null keeps such addresses blocked. */
+  allowHost: string | null;
+  auth: ConnectionAuth;
+  header: string | null;
+  hasCredentials: boolean;
+  status: ConnectionStatus;
+  error: string | null;
+  listedAt: number | null;
+  tools: ConnectionToolSummary[];
+  projectIds: string[];
+};
 
-// What deleting a project removes, counted for the confirmation.
-export interface ProjectImpact {
-  chats: number;
-  jobs: number;
-  notes: number;
-  apps: number;
-}
+/** `allowLocal`: let it reach its own host on a private or local address. */
+/** Mail: `url` is `imaps://user@host:993`, `token` the app password. Calendar: `url` is the link, as `webcal://` or `https://`. */
+export type ConnectionInput = { name: string; url: string; auth: ConnectionAuth; header?: string | null; token?: string | null; allowLocal?: boolean; mailboxes?: string[]; addresses?: string[] };
 
-// A fact the agent saved. projectSlug is null when it is about the user in general.
-export interface MemoryEntry {
-  id: number;
-  text: string;
-  projectSlug: string | null;
-  projectName: string | null;
-  createdAt: string;
-}
+/**
+ * A change to how an MCP connection signs in. A token left out keeps the saved one.
+ * OAuth: `clientId` is for a server that does not register apps itself; an empty one goes back to registering. A secret left out keeps the saved one.
+ */
+export type ConnectionEdit = { auth: ConnectionAuth; header?: string | null; token?: string | null; clientId?: string | null; clientSecret?: string | null };
 
-export interface FileEntry {
-  name: string;
-  // Path relative to the scope's root, with forward slashes.
-  path: string;
-  kind: "file" | "directory";
-  size: number;
-  updatedAt: string;
-}
+/** A device sign-in: the user types `userCode` at `verificationUri`. `waiting` is false once Cortex stopped asking (a restart, or the code expired). */
+export type DeviceSignIn = { userCode: string; verificationUri: string; verificationUriComplete: string | null; expiresAt: number; waiting: boolean };
 
-export type FileScope = "chat" | "project" | "skills";
+/** A staged call waiting for Apply or Discard, across tasks. */
+export type StagedSummary = { actionId: string; taskId: string; taskTitle: string; tool: string; args: Record<string, unknown>; reason: string; createdAt: number; expiresAt: number | null };
 
-export interface VaultKeyInfo {
-  name: string;
-  // Whether commands may ask for this secret by name. Off until switched on.
-  shell: boolean;
-  lastUsedAt: string | null;
-}
+export type SearchSettings = { hasKey: boolean };
 
-export interface SecretUse {
-  sessionId: string;
-  sessionTitle: string | null;
+/** A call waiting on the user in any task: an asked approval, or a staged call waiting for Apply or Discard. */
+export type PendingSummary = {
+  actionId: string;
+  taskId: string;
+  taskTitle: string;
+  taskKind: TaskKind;
   tool: string;
-  usedAt: string;
-}
+  args: Record<string, unknown>;
+  reason: string;
+  waits: "ask" | "stage";
+  createdAt: number;
+  expiresAt: number | null;
+};
 
-export interface SkillInfo {
-  name: string;
-  description: string;
-  // Folder under /workspace/skills.
-  path: string;
-}
+export type FailedRun = { runId: string; taskId: string; taskTitle: string; error: string; at: number };
 
-export type ConnectionPolicy = "allow" | "ask" | "deny";
+/** The "Needs you" header on Home. */
+export type NeedsYou = { actions: PendingSummary[]; failed: FailedRun[] };
 
-/** A service with more tools than this has them found with tool_search by small models, unless its own setting says otherwise. */
-export const DEFER_TOOLS_ABOVE = 10;
+/** The task that holds Home's feed, and whether quiet hours hold posts and pushes now. */
+export type HomeState = { taskId: string; quiet: boolean };
 
-interface SendMessageBody {
+/** `cron` uses the saved time zone; `every` repeats after its minutes; `once` runs at a time. */
+export type WakeSchedule = { kind: "cron"; expr: string } | { kind: "every"; minutes: number } | { kind: "once"; at: number };
+
+/** A stored read call: `web_fetch` or a connection tool that only reads. */
+export type WakeSource = { tool: string; args: Record<string, unknown> };
+
+/** Where a wake's result goes, derived from its row: a post on Home, a new task per run, or the task it follows up. */
+export type WakeDelivery = "post" | "new_task" | "task";
+
+export type WakeSummary = {
+  id: string;
+  projectId: string;
+  kind: WakeKind;
+  createdBy: "user" | "agent";
+  originTaskId: string | null;
+  originTaskTitle: string | null;
+  title: string;
+  instruction: string;
+  filter: string;
+  schedule: WakeSchedule;
+  /** "Every day at 08:00", "In 2 hours". */
+  scheduleText: string;
+  nextAt: number | null;
+  source: WakeSource | null;
+  delivery: WakeDelivery;
+  targetTaskId: string | null;
+  targetTaskTitle: string | null;
+  notify: boolean;
+  enabled: boolean;
+  lastAt: number | null;
+  lastStatus: "surfaced" | "quiet" | "ran" | "failed" | null;
+  lastResult: string | null;
+};
+
+export type WakeInput = {
+  title: string;
+  instruction: string;
+  filter?: string;
+  schedule: WakeSchedule;
+  source?: WakeSource | null;
+  /** The task a follow-up reports to; without one, each run gets its own task. */
+  targetTaskId?: string | null;
+  projectId?: string;
+  notify?: boolean;
+};
+
+/** The next run times of a schedule, for the form. */
+export type SchedulePreview = { text: string; next: number[] } | { error: string };
+
+export type NoteKind = "instruction" | "fact";
+
+/** A note's length in characters, at most: short enough that many fit in a small window's budget. */
+export const NOTE_CHARS = 300;
+
+export type NoteSummary = {
+  id: string;
+  projectId: string;
+  kind: NoteKind;
   text: string;
-  // Idempotency key generated by the client for each send.
-  requestId: string;
-  // Paths relative to the chat folder of files already uploaded, e.g. "uploads/report.pdf".
-  attachments?: string[];
-}
+  origin: "user" | "agent";
+  sourceTaskId: string | null;
+  sourceTaskTitle: string | null;
+  sourceSeq: number | null;
+  createdAt: number;
+  /** Estimated, at four characters a token. */
+  tokens: number;
+};
 
-interface ApprovalBody {
-  answer: "approve" | "reject";
-}
+/** A project's notes and the share of the budget every task's prefix loads; token counts are estimates. */
+export type MemoryState = { projectId: string; notes: NoteSummary[]; loaded: { tokens: number; budget: number; notes: number; more: number } };
 
-export interface ReviewSettings {
-  defaultMode: ApprovalMode;
-  // The decision model auto mode asks, on a configured Ollama provider. Null until one is chosen; auto mode then asks for every call.
-  provider: string | null;
-  model: string | null;
-}
+export type QuietHours = { start: string; end: string; timeZone: string };
+
+/** `subscribed`: this browser gets pushes. `publicKey` is the server's VAPID key to subscribe with. */
+export type PushState = { publicKey: string; subscribed: boolean; quiet: QuietHours | null; timeZone: string | null };
+
+export type PushSubscriptionInput = { endpoint: string; keys: { p256dh: string; auth: string } };
+
+/** A page of items before the window a snapshot held. */
+export type ItemsPage = { items: TaskItem[]; earlier: number };
+
+export type ChatHit = { taskId: string; taskTitle: string; seq: number; role: "user" | "assistant"; snippet: string };
+
+/** Frames on GET /api/stream?task=<id>. A reconnect or an epoch change starts again from a snapshot. */
+export type StreamFrame =
+  | { type: "snapshot"; view: TaskView }
+  | { type: "event"; epoch: number; event: TaskEvent }
+  | { type: "delta"; delta: Delta | null }
+  | { type: "changed"; resource: Resource; id: string };
+
+/** The default for `CORTEX_IP_DNS`: a DNS service that resolves `<ip-dashed>.<domain>`, and any name under it, to that address. */
+export const IP_DNS = "sslip.io";
+
+/** An app: a kept job with a name and a port, which restarts when it exits. Its port opens like any other a task has open. */
+export type AppState = "running" | "restarting" | "stopped" | "expired";
+
+export type AppSummary = {
+  id: string;
+  name: string;
+  port: number;
+  projectId: string;
+  taskId: string | null;
+  taskTitle: string;
+  command: string;
+  state: AppState;
+  /** When the current process started. */
+  startedAt: number;
+  restarts: number;
+  /** A running app stops at this time. */
+  expiresAt: number | null;
+  /** Where its port opens from the address this browser uses; null when it is a domain name and no pattern is set. */
+  url: string | null;
+  /** Whether something listens on the port, and on which address; null when the box cannot tell. */
+  listening: { address: string } | false | null;
+};
+
+export type MarkApp = { name: string; port: number };
+
+/** How the browser reaches Cortex: `loopback` (this device), `ip` (LAN, tailnet or VPS by address) or `name` (a domain). */
+export type CortexAddress = { url: string; proto: "http" | "https"; host: string; port: string; kind: "loopback" | "ip" | "name" };
+
+export type TailscaleMode = "off" | "serve" | "funnel";
+
+/**
+ * The sidecar as core sees it. `missing`: the profile is not running. `needs-key`: it waits for an auth key or a sign-in.
+ * `key-refused`: the auth key was refused, the reason in `error`. `certificate`: Serve's first HTTPS certificate is being issued.
+ * `slowFirstVisit`: the sidecar cannot say whether the certificate exists yet, shortly after Serve came up.
+ */
+export type TailscaleState = {
+  mode: TailscaleMode;
+  status: "missing" | "needs-key" | "key-refused" | "starting" | "certificate" | "running" | "error";
+  url: string | null;
+  authUrl: string | null;
+  error: string | null;
+  slowFirstVisit: boolean;
+};
+
+export type AccessState = {
+  cortex: CortexAddress;
+  /** Plain HTTP away from this device: no push and no secure context. */
+  reduced: boolean;
+  pattern: string | null;
+  /** Where a port opens from this address, with `<port>` for its number; null when it is a domain name and no pattern is set. */
+  portUrl: string | null;
+  tailscale: TailscaleState;
+  totp: boolean;
+};
+
+export type TotpState = { enabled: boolean; recoveryLeft: number };
+
+export type TotpSetup = { secret: string; uri: string };
+
+/** A passkey in Settings, Account; `rpId` is the address it works on. */
+export type PasskeySummary = { id: string; name: string; rpId: string; createdAt: number; lastUsedAt: number | null };
+
+/** A WebAuthn ceremony: the browser's options, and the id to send back with its answer. */
+export type PasskeyChallenge = { id: string; options: unknown };
+
+export type BackupKind = "nightly" | "manual" | "pre-restore";
+
+export type BackupSummary = { name: string; kind: BackupKind; bytes: number; createdAt: number };
+
+export type ProjectUsage = { projectId: string; name: string; isHome: boolean; bytes: number; files: number };
+
+export type StorageState = {
+  projects: ProjectUsage[];
+  trash: { bytes: number; items: number; days: number };
+  /** Everything in the workspace: projects, apps and Trash. */
+  workspace: { bytes: number; files: number };
+  /** The disk the workspace is on, which other things may share. */
+  volume: { total: number; used: number; free: number } | null;
+  volumeError?: string;
+  warnPct: number;
+  backups: BackupSummary[];
+  lastBackupAt: number | null;
+  backupError: string | null;
+  /** Whether the vault key is in the data folder (and so in backups) rather than in CORTEX_VAULT_PASSWORD. */
+  vaultKeyInData: boolean;
+  backingUp: boolean;
+};
+
+export type Check = { name: string; ok: boolean; detail: string };
+
+export type ReleaseInfo = { version: string; url: string };
+
+export type AboutState = {
+  version: string;
+  checks: Check[];
+  databases: { name: string; bytes: number }[];
+  lastBackupAt: number | null;
+  updates: { enabled: boolean; available: boolean; repo: string | null; latest: ReleaseInfo | null; checkedAt: number | null };
+};
+
+/** The update banner: a newer release than this image, not dismissed. */
+export type UpdateNotice = { version: string; url: string; command: string } | null;
+
+/** A skill's folder name: also its `name` in SKILL.md. */
+export const SKILL_NAME = /^[a-z0-9][a-z0-9-]{0,47}$/;
+export const SKILL_NAME_RULE = "Lowercase letters, digits and -, at most 48";
+
+/** A skill in Settings: its SKILL.md fields and its folder's size. */
+export type SkillSummary = { name: string; description: string; files: number; bytes: number; updatedAt: number };
+
+/** A file in a skill's folder; a `node_modules` folder is one entry with its file count. */
+export type SkillFile = { path: string; bytes: number; files?: number };
+
+export type SkillDetail = SkillSummary & { text: string; others: SkillFile[]; more: number };

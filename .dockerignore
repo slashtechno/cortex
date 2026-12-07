@@ -1,17 +1,10 @@
-# Keeps the build context small: data/ holds the real vault, DB and checkpoints.
-node_modules
 **/node_modules
-
-data/
-web/build/
-.git/
-
-*.log
-.DS_Store
+**/dist
+.git
+.dev
+data
+backups
+app
+claude-plans
+.playwright-mcp
 .env
-.env.*
-!.env.example
-
-app/test/
-exec/test/
-.claude/

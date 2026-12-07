@@ -1,0 +1,126 @@
+# Cortex: gateway (Caddy: the web app, /api and apps), core (store, loop, API) and box (workspace and commands).
+# No Docker socket anywhere. `up -d --wait` returns once all three are healthy.
+# Networks: `front` is gateway and core, `back` (internal) is core and box, `apps` (internal) is the gateway reaching ports in the box,
+# `egress` is the box's open internet. The gateway listens only on `front`, and core answers the API only to the gateway.
+# Profiles: `tailscale` adds the sidecar; `restore` is `docker compose run --rm restore /data/backups/<file>` with the stack down.
+# Install: put this file in a folder and run `docker compose up -d --wait`. Overrides go in a `.env` beside it.
+# Update: `docker compose pull && docker compose up -d --wait`. Building from source: add `-f compose.dev.yml`.
+
+services:
+  gateway:
+    image: ghcr.io/slashtechno/cortex-gateway:0.7.0
+    ports: ["${CORTEX_BIND:-127.0.0.1}:${CORTEX_PORT:-8791}:8080"]
+    environment:
+      GATEWAY_BIND: gateway-front
+      # Names Cortex is served at, space-separated; any other name is a port's in the box.
+      CORTEX_HOSTS: ${CORTEX_HOSTS:-}
+      # The DNS service behind port hostnames by address; the same value in core.
+      CORTEX_IP_DNS: ${CORTEX_IP_DNS:-sslip.io}
+    networks:
+      front: { aliases: [gateway-front] }
+      apps:
+    depends_on:
+      core: { condition: service_healthy }
+      box: { condition: service_healthy }
+    restart: unless-stopped
+
+  core:
+    image: ghcr.io/slashtechno/cortex-core:0.7.0
+    environment:
+      # Core's address on `front` only, so the box (on `back`) cannot even connect to the API.
+      CORTEX_BIND: core-front
+      CORTEX_BOX_URL: http://box:8793
+      CORTEX_BOX_TOKEN_FILE: /run/box/token
+      # Only this peer may call the API, and only its X-Forwarded-For is believed.
+      CORTEX_TRUSTED_PROXY: gateway
+      # `1` behind an HTTPS front such as Caddy or nginx on the host, so the sign-in cookie is sent only over HTTPS.
+      CORTEX_COOKIE_SECURE: ${CORTEX_COOKIE_SECURE:-}
+      CORTEX_HOSTS: ${CORTEX_HOSTS:-}
+      CORTEX_IP_DNS: ${CORTEX_IP_DNS:-sslip.io}
+      # Optional: the vault key; without it core generates one into the data volume.
+      CORTEX_VAULT_PASSWORD: ${CORTEX_VAULT_PASSWORD:-}
+      CORTEX_SKILLS_DIR: /skills
+      CORTEX_TS_SOCKET: /var/run/tailscale/tailscaled.sock
+      CORTEX_TS_SERVE_DIR: /tailscale
+      CORTEX_TS_TARGET: http://gateway-front:8081
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    networks:
+      front: { aliases: [core-front] }
+      back:
+    volumes:
+      - data:/data
+      - boxkey:/run/box
+      # Only core writes skills, through the always-asking skill_write tool.
+      - skills:/skills
+      # The sidecar's LocalAPI socket and the serve config core writes; both empty without the `tailscale` profile.
+      - tssocket:/var/run/tailscale
+      - tsserve:/tailscale
+    restart: unless-stopped
+
+  box:
+    image: ghcr.io/slashtechno/cortex-box:0.7.0
+    # Jobs outlive the command that started them; an init reaps them once they exit.
+    init: true
+    volumes:
+      - work:/work
+      # Core writes the token here; it is the only thing of core's the box sees.
+      - boxkey:/run/box:ro
+      # The agent reads skills but cannot change them from the box.
+      - skills:/work/skills:ro
+    networks: [back, apps, egress]
+    restart: unless-stopped
+
+  # Optional: HTTPS on your tailnet (Serve) or the internet (Funnel) under its own machine name, never the host's Tailscale.
+  # Ports in the box are on its port 8791, tailnet only, at http://p<port>.<its tailnet IP, dashed>.<CORTEX_IP_DNS>:8791.
+  # Without TS_AUTHKEY it waits for a sign-in, shown in Settings, Access.
+  tailscale:
+    image: tailscale/tailscale:v1.84.0@sha256:25cadf045d992b7c82f1a006ccda781a67c47ba5d9ee35ce1f9d25319d1bcbc4
+    profiles: [tailscale]
+    hostname: ${CORTEX_TS_NAME:-cortex}
+    environment:
+      TS_AUTHKEY: ${TS_AUTHKEY:-}
+      TS_HOSTNAME: ${CORTEX_TS_NAME:-cortex}
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_USERSPACE: "true"
+      TS_SOCKET: /var/run/tailscale/tailscaled.sock
+      # A directory mount, so the sidecar sees core rewrite the file.
+      TS_SERVE_CONFIG: /config/serve.json
+    volumes:
+      - tsstate:/var/lib/tailscale
+      - tssocket:/var/run/tailscale
+      - tsserve:/config:ro
+    networks: [front]
+    depends_on:
+      gateway: { condition: service_healthy }
+    restart: unless-stopped
+
+  # `docker compose run --rm restore /data/backups/<file>`: with the stack down, backs up what is there, then restores the file.
+  restore:
+    image: ghcr.io/slashtechno/cortex-core:0.7.0
+    profiles: [restore]
+    entrypoint: ["cortex", "restore"]
+    environment:
+      CORTEX_SKILLS_DIR: /skills
+      CORTEX_WORK: /work
+    volumes:
+      - data:/data
+      - work:/work
+      - skills:/skills
+    network_mode: none
+
+volumes:
+  data:
+  work:
+  boxkey:
+  skills:
+  tssocket:
+  tsserve:
+  tsstate:
+
+networks:
+  front:
+  back:
+    internal: true
+  apps:
+    internal: true
+  egress:

@@ -1,0 +1,104 @@
+// Models grouped by provider, as one select with capability chips; a provider that did not answer says so instead of listing nothing.
+import { useQuery } from "@tanstack/react-query";
+import type { ModelRef, ProviderModels } from "@cortex/shared";
+import { api } from "../lib/api.ts";
+import { Select, type OptionGroup } from "./Select.tsx";
+
+const SEP = "\u0000";
+const refKey = (r: ModelRef | null | undefined) => (r ? `${r.providerId}${SEP}${r.model}` : "");
+const parseRef = (k: string): ModelRef | null => {
+  const [providerId, model] = k.split(SEP);
+  return providerId && model ? { providerId, model } : null;
+};
+
+/** What a model is chosen for: a task needs chat with tools, the reviewer Ollama's decision endpoint. */
+export type ModelUse = "task" | "reviewer";
+const NEEDS: Record<ModelUse, string[]> = { task: ["completion", "tools"], reviewer: ["decision"] };
+// A model whose server does not report capabilities is always offered.
+const fits = (m: { capabilities?: string[] }, use: ModelUse) => !m.capabilities || NEEDS[use].every((c) => m.capabilities!.includes(c));
+
+/** What sets one fitting model apart; completion and tools are needed by every task, so they say nothing. */
+const TAGS = ["vision", "thinking", "audio"];
+const modelTags = (m: { capabilities?: string[] }) => TAGS.filter((t) => m.capabilities?.includes(t));
+
+export function modelGroups(lists: ProviderModels[], filter?: (p: ProviderModels) => boolean, use: ModelUse = "task"): OptionGroup[] {
+  return lists
+    .filter((p) => !filter || filter(p))
+    .map((p) => ({
+      label: p.providerName,
+      options: p.models
+        .filter((m) => fits(m, use))
+        .sort((a, b) => a.id.localeCompare(b.id))
+        .map((m) => ({ value: refKey({ providerId: p.providerId, model: m.id }), label: m.id, tags: modelTags(m) })),
+    }))
+    .filter((g) => g.options.length);
+}
+
+export const useModelLists = () => useQuery({ queryKey: ["models"], queryFn: api.models, staleTime: 30_000 });
+
+/** The lists' problems, one line each: a provider that failed to answer, or one with no models pulled. */
+export function ModelListNotes({ lists }: { lists: ProviderModels[] }) {
+  const notes = lists.filter((p) => p.error || !p.models.length);
+  if (!notes.length) return null;
+  return (
+    <ul className="grid gap-1 text-2">
+      {notes.map((p) => (
+        <li key={p.providerId} className={p.error ? "text-fail" : "text-ink-3"}>
+          <span className="font-medium">{p.providerName}</span>:{" "}
+          {p.error ??
+            (p.kind === "ollama" ? (
+              <>
+                no models yet. Pull one with <code className="font-mono">ollama pull gemma4:e2b</code>.
+              </>
+            ) : (
+              "no models listed."
+            ))}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function ModelPicker({
+  id,
+  value,
+  onChange,
+  lists,
+  filter,
+  use = "task",
+  placeholder,
+  label,
+}: {
+  id?: string;
+  value: ModelRef | null;
+  onChange: (r: ModelRef) => void;
+  lists: ProviderModels[];
+  filter?: (p: ProviderModels) => boolean;
+  use?: ModelUse;
+  placeholder?: string;
+  label?: string;
+}) {
+  const groups = modelGroups(lists, filter, use);
+  // A chosen model the server no longer lists stays visible, so the choice is never silently replaced.
+  const key = refKey(value);
+  if (value && !groups.some((g) => g.options.some((o) => o.value === key))) {
+    const name = lists.find((p) => p.providerId === value.providerId)?.providerName ?? "Removed provider";
+    groups.push({ label: name, options: [{ value: key, label: value.model, detail: "Not listed by the server now" }] });
+  }
+  return (
+    <Select
+      id={id}
+      label={label}
+      mono
+      value={key}
+      onChange={(k) => {
+        const r = parseRef(k);
+        if (r) onChange(r);
+      }}
+      groups={groups}
+      filters={TAGS}
+      placeholder={placeholder ?? (groups.length ? "Choose a model" : "No models")}
+      disabled={!groups.length}
+    />
+  );
+}

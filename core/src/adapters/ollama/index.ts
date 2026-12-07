@@ -1,0 +1,132 @@
+// Ollama's native /api/chat behind the model port.
+import { Ollama, type AbortableAsyncIterator, type ChatResponse, type Message, type Tool } from "ollama";
+import type { ToolCall } from "@cortex/shared";
+import type { ChatMessage, ModelChunk, ModelProvider, ObjectRequest, StreamRequest } from "../../ports/model.ts";
+
+/** `numCtx` and `keepAlive` only for a server the user runs; Ollama Cloud manages loading itself and gets neither. */
+export type OllamaConfig = {
+  url: string;
+  apiKey?: string;
+  /** Always sent when set: a different num_ctx between requests reloads the model. */
+  numCtx?: number;
+  /** Always sent when set, so the model stays loaded between turns. */
+  keepAlive?: string;
+};
+
+// Consecutive system messages become one, since many chat templates read only the first.
+export function toOllamaMessages(messages: ChatMessage[]): Message[] {
+  const out: Message[] = [];
+  for (const m of messages) {
+    const prev = out.at(-1);
+    if (m.role === "system" && prev?.role === "system") prev.content += `\n\n${m.text}`;
+    else if (m.role === "assistant")
+      out.push({ role: "assistant", content: m.text, ...(m.toolCalls.length ? { tool_calls: m.toolCalls.map((c) => ({ function: { name: c.tool, arguments: c.args } })) } : {}) });
+    else if (m.role === "tool") out.push({ role: "tool", content: m.text, tool_name: m.tool } as Message);
+    else if (m.role === "user") {
+      const images = (m.images ?? []).flatMap((i) => (i.data ? [i.data] : []));
+      out.push({ role: "user", content: m.text, ...(images.length ? { images } : {}) });
+    } else out.push({ role: m.role, content: m.text });
+  }
+  return out;
+}
+
+const describe = (e: unknown) => {
+  const status = (e as { status_code?: number }).status_code;
+  const text = e instanceof Error ? e.message : String(e);
+  return status ? `Ollama ${status}: ${text}` : text;
+};
+
+export function ollama(config: OllamaConfig): ModelProvider {
+  const client = (signal?: AbortSignal) =>
+    new Ollama({
+      host: config.url,
+      ...(config.apiKey ? { headers: { Authorization: `Bearer ${config.apiKey}` } } : {}),
+      fetch: ((input: Parameters<typeof fetch>[0], init?: RequestInit) => fetch(input, signal ? { ...init, signal } : init)) as typeof fetch,
+    });
+
+  const loading = { ...(config.keepAlive ? { keep_alive: config.keepAlive } : {}) };
+  const options = config.numCtx ? { options: { num_ctx: config.numCtx } } : {};
+
+  return {
+    async list(signal) {
+      try {
+        const c = client(signal);
+        const r = await c.list();
+        return await Promise.all(
+          r.models.map(async (m) => {
+            const shown = await c.show({ model: m.name }).then(
+              (s) => s as unknown as { capabilities?: string[]; model_info?: Record<string, unknown>; parameters?: string },
+              () => undefined,
+            );
+            // The trained window is reported per architecture, as "<arch>.context_length".
+            const length = Object.entries(shown?.model_info ?? {}).find(([k, v]) => k.endsWith(".context_length") && typeof v === "number")?.[1] as number | undefined;
+            // A model's own num_ctx caps it; without one a hosted model has its trained window and a local one the server's default, which is not reported.
+            const set = Number(shown?.parameters?.match(/^num_ctx\s+(\d+)$/m)?.[1]) || undefined;
+            const hosted = config.numCtx === undefined || !!(m as { remote_host?: string }).remote_host;
+            const own = set ? Math.min(set, length ?? set) : hosted ? length : undefined;
+            return { id: m.name, ...(shown?.capabilities ? { capabilities: shown.capabilities } : {}), ...(length ? { contextLength: length } : {}), ...(own ? { ownWindow: own } : {}) };
+          }),
+        );
+      } catch (e) {
+        throw new Error(describe(e));
+      }
+    },
+
+    async object(r: ObjectRequest) {
+      try {
+        const res = await client(r.signal).chat({
+          model: r.model,
+          messages: [...(r.system ? [{ role: "system", content: r.system }] : []), { role: "user", content: r.prompt }],
+          format: r.schema,
+          stream: false,
+          think: false,
+          ...loading,
+          ...options,
+        });
+        return JSON.parse(res.message.content);
+      } catch (e) {
+        throw new Error(describe(e));
+      }
+    },
+
+    async *stream(r: StreamRequest): AsyncGenerator<ModelChunk> {
+      let chunks: AbortableAsyncIterator<ChatResponse>;
+      try {
+        chunks = await client(r.signal).chat({
+          model: r.model,
+          messages: toOllamaMessages(r.messages),
+          tools: r.tools.map((t): Tool => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.parameters as Tool["function"]["parameters"] } })),
+          stream: true,
+          ...loading,
+          ...options,
+        });
+      } catch (e) {
+        throw new Error(describe(e));
+      }
+      r.signal.addEventListener("abort", () => chunks.abort(), { once: true });
+      const toolCalls: ToolCall[] = [];
+      try {
+        for await (const c of chunks) {
+          if (c.message?.thinking) yield { type: "thinking", delta: c.message.thinking };
+          if (c.message?.content) yield { type: "text", delta: c.message.content };
+          for (const t of c.message?.tool_calls ?? []) toolCalls.push({ callId: (t as { id?: string }).id ?? `call_${Bun.randomUUIDv7()}`, tool: t.function.name, args: t.function.arguments ?? {} });
+          if (c.done) {
+            const prompt = c.prompt_eval_count ?? 0;
+            const cached = Math.min((c as { prompt_eval_cached_count?: number }).prompt_eval_cached_count ?? 0, prompt);
+            yield {
+              type: "done",
+              toolCalls,
+              usage: { input: prompt - cached, cached, output: c.eval_count ?? 0 },
+              stop: toolCalls.length ? "tool" : c.done_reason === "length" ? "length" : "stop",
+            };
+            return;
+          }
+        }
+      } catch (e) {
+        if (r.signal.aborted) throw new Error("Stopped");
+        throw new Error(describe(e));
+      }
+      throw new Error("Ollama ended the stream early");
+    },
+  };
+}

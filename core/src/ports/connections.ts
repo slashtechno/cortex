@@ -1,0 +1,62 @@
+// The connections port: a service's tools, calling one, and the OAuth flow that authorizes it.
+// An MCP server, a mail account and a calendar link are each an adapter, chosen by the address.
+export type RemoteTool = { name: string; description: string; schema: Record<string, unknown>; readOnly: boolean; destructive: boolean; openWorld: boolean };
+
+/** A device sign-in in progress: the code the user types at the provider, and where and how often to ask for the tokens. */
+export type DeviceFlow = { deviceCode: string; userCode: string; verificationUri: string; verificationUriComplete?: string; intervalSec: number; expiresAt: number; tokenEndpoint: string };
+
+/**
+ * OAuth state kept sealed on the connection row: the client, tokens, and a flow in progress.
+ * `clientStatic`: the user entered the client, for a server that does not register apps itself; it is never replaced or dropped.
+ */
+export type OAuthState = { client?: Record<string, unknown>; clientStatic?: boolean; tokens?: Record<string, unknown>; verifier?: string; state?: string; redirectUrl?: string; device?: DeviceFlow };
+
+/** How an authorization continues: the browser goes to `url`, or the user types `device.userCode` at its page while core asks for the tokens. */
+export type AuthStart = { url: string } | { device: DeviceFlow };
+
+export type OAuthStore = { load(): OAuthState; save(s: OAuthState): void };
+
+/**
+ * `allowHost`: the one private or local host the user let this connection reach.
+ * `secret`: a mail password or a calendar link. `mailboxes`: the mail folders it may read and change.
+ * `addresses`: patterns for recipients whose mail it may read and change in any folder.
+ */
+export type ConnectionTarget = { url: string; headers?: Record<string, string>; oauth?: OAuthStore; allowHost?: string; secret?: string; mailboxes?: string[]; addresses?: string[] };
+
+export type Mailbox = { path: string; all: boolean };
+
+export type CallResult = { ok: boolean; output: string };
+
+/** The server wants (new) authorization: the user must authorize the connection in Settings. */
+export class NeedsAuth extends Error {}
+/** The authorization server does not register apps itself: the user must enter a client ID. */
+export class NeedsClient extends Error {}
+
+export interface Connections {
+  listTools(t: ConnectionTarget, signal?: AbortSignal): Promise<RemoteTool[]>;
+  call(t: ConnectionTarget, tool: string, args: Record<string, unknown>, signal: AbortSignal): Promise<CallResult>;
+  /** Starts OAuth, with `redirectUrl` as the callback when the flow uses one. Null when the stored tokens already work. */
+  authorize(t: ConnectionTarget & { oauth: OAuthStore }, redirectUrl: string): Promise<AuthStart | null>;
+  /** A device sign-in: asks for the tokens once. True when they are saved, false while the user has not finished; throws when refused or expired. */
+  pollAuthorize?(t: ConnectionTarget & { oauth: OAuthStore }): Promise<boolean>;
+  /** Exchanges the code the authorization server sent back. */
+  finishAuthorize(t: ConnectionTarget & { oauth: OAuthStore }, code: string): Promise<void>;
+  /** Mail only: every folder the account has, whatever the allowlist says, for choosing the allowlist. */
+  mailboxes?(t: ConnectionTarget, signal?: AbortSignal): Promise<Mailbox[]>;
+}
+
+export type ConnectionKind = "mcp" | "mail" | "calendar";
+export const kindOf = (url: string): ConnectionKind => (/^imaps?:/i.test(url) ? "mail" : /^webcals?:/i.test(url) ? "calendar" : "mcp");
+
+/** One port over an adapter per kind. */
+export function byKind(adapters: Record<ConnectionKind, Connections>): Connections {
+  const of = (t: ConnectionTarget) => adapters[kindOf(t.url)];
+  return {
+    listTools: (t, signal) => of(t).listTools(t, signal),
+    call: (t, tool, args, signal) => of(t).call(t, tool, args, signal),
+    authorize: (t, redirectUrl) => of(t).authorize(t, redirectUrl),
+    finishAuthorize: (t, code) => of(t).finishAuthorize(t, code),
+    pollAuthorize: async (t) => (await of(t).pollAuthorize?.(t)) ?? false,
+    mailboxes: async (t, signal) => (await of(t).mailboxes?.(t, signal)) ?? [],
+  };
+}

@@ -1,0 +1,98 @@
+// React bindings over the framework-free client and stream.
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { openStream, type StreamState } from "./stream.ts";
+import { api } from "./api.ts";
+import { useTasks } from "./ownership.ts";
+
+/** Which queries a changed row touches. Activity shows runs, jobs and ports, so it follows tasks and jobs. */
+export const TOUCHES: Record<string, string[]> = {
+  // "Needs you" names each task and lists failed runs, so a rename, a delete or a run's end changes it.
+  task: ["tasks", "activity", "needs"],
+  job: ["activity", "apps"],
+  project: ["projects", "tasks", "files", "needs"],
+  file: ["files", "trash", "preview"],
+  staged: ["staged"],
+  provider: ["providers", "models", "choices", "setup"],
+  models: ["models", "choices", "setup"],
+  connection: ["connections"],
+  action: ["needs", "staged"],
+  wake: ["wakes"],
+  note: ["memory"],
+  push: ["push", "home"],
+  backup: ["storage", "about"],
+  access: ["access", "about", "update-notice"],
+};
+const timers = new Map<string, ReturnType<typeof setTimeout>>();
+
+// A streaming run changes its task many times a second; refetch each list at most every 300 ms.
+function invalidate(qc: QueryClient, resource: string) {
+  for (const key of TOUCHES[resource] ?? [`${resource}s`]) {
+    if (timers.has(key)) continue;
+    timers.set(
+      key,
+      setTimeout(() => (timers.delete(key), void qc.invalidateQueries({ queryKey: [key] })), 300),
+    );
+  }
+}
+
+const IDLE: StreamState = { view: null, connected: false };
+
+/** The open task's live view; list queries are invalidated by the same connection. */
+export function useLive(taskId: string | null): StreamState & { loadEarlier: () => Promise<void> } {
+  const qc = useQueryClient();
+  const [held, setHeld] = useState<{ taskId: string | null; state: StreamState }>({ taskId, state: IDLE });
+  // The first render after a navigation still holds the last task's view; it is never shown under another task.
+  const state = held.taskId === taskId ? held.state : IDLE;
+  const stream = useRef<ReturnType<typeof openStream> | null>(null);
+  useEffect(() => {
+    const s = openStream({
+      taskId,
+      onView: (next) => setHeld({ taskId, state: next }),
+      onChanged: (resource) => invalidate(qc, resource),
+      onDrop: () =>
+        void api.auth().then(
+          (a) => !a.signedIn && qc.setQueryData(["auth"], a),
+          () => {},
+        ),
+    });
+    stream.current = s;
+    return () => s.close();
+  }, [taskId, qc]);
+  const loadEarlier = useCallback(async () => {
+    const first = state.view?.items[0];
+    // The page belongs to the stream that asked for it; one closed since then drops it.
+    const asked = stream.current;
+    if (!taskId || !first || !state.view?.earlier || !asked) return;
+    asked.prepend(await api.itemsBefore(taskId, first.seq));
+  }, [taskId, state.view]);
+  return { ...state, loadEarlier };
+}
+
+/** Whether the open task is gone: missing from a list fetched after it was opened, so a task made a moment ago is not taken for a deleted one. */
+export function useTaskGone(taskId: string | null): boolean {
+  const tasks = useTasks();
+  const { refetch } = tasks;
+  const missing = !!taskId && !!tasks.data && !tasks.data.some((t) => t.id === taskId);
+  const [checked, setChecked] = useState<string | null>(null);
+  useEffect(() => {
+    if (!missing || checked === taskId) return;
+    let current = true;
+    void refetch().finally(() => current && setChecked(taskId));
+    return () => void (current = false);
+  }, [missing, taskId, checked, refetch]);
+  return missing && checked === taskId;
+}
+
+/** Whether a media query matches now, kept current. */
+export function useMedia(query: string): boolean {
+  const [on, setOn] = useState(() => matchMedia(query).matches);
+  useEffect(() => {
+    const m = matchMedia(query);
+    const change = () => setOn(m.matches);
+    change();
+    m.addEventListener("change", change);
+    return () => m.removeEventListener("change", change);
+  }, [query]);
+  return on;
+}

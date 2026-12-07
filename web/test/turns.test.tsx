@@ -1,0 +1,187 @@
+// The log's turns, the user's message with its attached files, where a "Needs you" row comes from, and state that must not cross tasks.
+import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
+import type { NeedsYou, StreamFrame, TaskSummary, TaskView } from "@cortex/shared";
+import { installDom } from "./dom.ts";
+
+class FakeEventSource {
+  static CLOSED = 2;
+  static all: FakeEventSource[] = [];
+  readyState = 0;
+  onopen: (() => void) | null = null;
+  onerror: (() => void) | null = null;
+  onmessage: ((m: { data: string }) => void) | null = null;
+  constructor(readonly url: string) {
+    FakeEventSource.all.push(this);
+  }
+  addEventListener() {}
+  close() {
+    this.readyState = 2;
+  }
+  send(f: StreamFrame) {
+    this.onmessage?.({ data: JSON.stringify(f) });
+  }
+}
+
+let dom: ReturnType<typeof installDom>;
+let rtl: typeof import("@testing-library/react/pure");
+let React: typeof import("react");
+let Router: typeof import("react-router");
+let Query: typeof import("@tanstack/react-query");
+let Log: typeof import("../src/routes/Task.tsx").Log;
+let NeedsYouList: typeof import("../src/components/NeedsYou.tsx").NeedsYouList;
+let hooks: typeof import("../src/lib/hooks.ts");
+const realFetch = globalThis.fetch;
+
+beforeAll(async () => {
+  dom = installDom();
+  (globalThis as Record<string, unknown>).EventSource = FakeEventSource;
+  rtl = await import("@testing-library/react/pure");
+  React = await import("react");
+  Router = await import("react-router");
+  Query = await import("@tanstack/react-query");
+  ({ Log } = await import("../src/routes/Task.tsx"));
+  ({ NeedsYouList } = await import("../src/components/NeedsYou.tsx"));
+  hooks = await import("../src/lib/hooks.ts");
+});
+afterAll(async () => {
+  rtl.cleanup();
+  delete (globalThis as Record<string, unknown>).EventSource;
+  globalThis.fetch = realFetch;
+  await dom.uninstall();
+});
+afterEach(() => {
+  FakeEventSource.all = [];
+});
+
+const client = (enabled = false) => new Query.QueryClient({ defaultOptions: { queries: { enabled, retry: false } } });
+const within = (qc: InstanceType<typeof Query.QueryClient>) => (node: React.ReactNode) =>
+  React.createElement(Query.QueryClientProvider, { client: qc }, React.createElement(Router.MemoryRouter, null, node));
+
+const base = { epoch: 0, status: "idle" as const, run: null, usage: { input: 0, cached: 0, output: 0 }, live: null, asks: [], context: null, earlier: 0 };
+const VIEW: TaskView = {
+  ...base,
+  seq: 6,
+  items: [
+    { kind: "user", seq: 1, text: "Summarize these\n\nAttached in the working folder: a.pdf, notes (2).md" },
+    { kind: "tool", seq: 2, callId: "c1", tool: "read", args: { path: "a.pdf" }, state: "ok", output: "" },
+    { kind: "assistant", seq: 3, text: "Two invoices." },
+    { kind: "user", seq: 4, text: "And the total?" },
+    { kind: "assistant", seq: 5, text: "", thinking: "Add them up." },
+    { kind: "assistant", seq: 6, text: "It is 40." },
+  ],
+};
+
+test("the log is one turn per message: the message set apart, its files as chips, and the reply labelled where it starts", () => {
+  const r = rtl.render(within(client())(React.createElement(Log, { view: VIEW, folder: "projects/home/t_1" })));
+  const turns = [...r.container.querySelectorAll(".turn")];
+  expect(turns).toHaveLength(2);
+  expect(turns[0]!.textContent).not.toContain("Attached in the working folder");
+  expect(r.getByText("Summarize these").textContent).toBe("Summarize these");
+  const chips = [...turns[0]!.querySelectorAll('[aria-label="Attached files"] a')];
+  expect(chips.map((a) => a.textContent?.trim())).toEqual(["a.pdf", "notes (2).md"]);
+  expect(chips[1]!.getAttribute("href")).toBe(`/files?file=${encodeURIComponent("projects/home/t_1/notes (2).md")}`);
+  // Each turn: `you`, then one label where the reply starts, and none on the entries after it.
+  for (const t of turns) {
+    const labels = [...t.querySelectorAll(".entry > div:first-child")].map((d) => d.textContent);
+    expect(labels.slice(0, 2)).toEqual(["you", "cortex"]);
+    expect(labels.slice(2).every((l) => !l)).toBe(true);
+  }
+  r.unmount();
+});
+
+test("editing a message with attached files edits the text alone and sends the files again", async () => {
+  const sent: string[] = [];
+  const r = rtl.render(within(client())(React.createElement(Log, { view: VIEW, onRetry: async (_seq, text) => void sent.push(text) })));
+  rtl.fireEvent.click(r.getAllByLabelText("Edit and retry")[0]!);
+  const box = r.getByLabelText("Edit message") as HTMLTextAreaElement;
+  expect(box.value).toBe("Summarize these");
+  rtl.fireEvent.change(box, { target: { value: "Summarize both" } });
+  await rtl.act(async () => void rtl.fireEvent.click(r.getByText("Retry")));
+  expect(sent).toEqual(["Summarize both\n\nAttached in the working folder: a.pdf, notes (2).md"]);
+  r.unmount();
+});
+
+const NEEDS: NeedsYou = {
+  actions: [
+    {
+      actionId: "a1",
+      taskId: "t_a",
+      taskTitle: "Clean the build folder",
+      taskKind: "chat",
+      tool: "bash",
+      args: { command: "rm -rf build" },
+      reason: "Strict asks.",
+      waits: "ask",
+      createdAt: 1,
+      expiresAt: null,
+    },
+  ],
+  failed: [{ runId: "r1", taskId: "t_f", taskTitle: "", error: "The model did not answer.", at: 1 }],
+};
+
+test("a Needs you row says which task and project it comes from, as a link to that task", () => {
+  const r = rtl.render(within(client())(React.createElement(NeedsYouList, { data: NEEDS, projectOf: (id) => (id === "t_a" ? "Website" : null) })));
+  expect(r.getByRole("heading").textContent).toBe("needs you, across all tasks · 2");
+  const [ask, failed] = [...r.container.querySelectorAll('a[href^="/t/"]')];
+  expect(ask!.getAttribute("href")).toBe("/t/t_a");
+  expect(ask!.textContent).toBe("fromClean the build folder· Website");
+  expect(failed!.getAttribute("href")).toBe("/t/t_f");
+  expect(failed!.textContent).toBe("fromUntitled");
+  r.unmount();
+});
+
+test("a task's view is never shown under another task, and a page loaded for the task left behind is dropped", async () => {
+  let page: (v: unknown) => void = () => {};
+  globalThis.fetch = (() => new Promise((resolve) => (page = (v) => resolve(new Response(JSON.stringify(v), { headers: { "content-type": "application/json" } }))))) as never;
+  const qc = client();
+  const renders: [string, boolean][] = [];
+  const r = rtl.renderHook(
+    ({ id }: { id: string }) => {
+      const live = hooks.useLive(id);
+      renders.push([id, !!live.view]);
+      return live;
+    },
+    { initialProps: { id: "t_a" }, wrapper: ({ children }) => within(qc)(children) },
+  );
+  const a = FakeEventSource.all.at(-1)!;
+  rtl.act(() => a.send({ type: "snapshot", view: { ...base, seq: 9, earlier: 5, items: [{ kind: "user", seq: 9, text: "in A" }] } }));
+  expect(r.result.current.view?.items).toHaveLength(1);
+  const late = r.result.current.loadEarlier();
+
+  r.rerender({ id: "t_b" });
+  // Not even the first render with the new id, before the effect reopens the stream, holds A's view.
+  expect(renders.filter(([id]) => id === "t_b")).not.toContainEqual(["t_b", true]);
+  expect(a.readyState).toBe(2);
+  const b = FakeEventSource.all.at(-1)!;
+  expect(b.url).toBe("/api/stream?task=t_b");
+  rtl.act(() => b.send({ type: "snapshot", view: { ...base, seq: 20, earlier: 5, items: [{ kind: "user", seq: 20, text: "in B" }] } }));
+  await rtl.act(async () => {
+    page({ items: [{ kind: "user", seq: 2, text: "earlier in A" }], earlier: 0 });
+    await late;
+  });
+  expect(r.result.current.view?.items.map((i) => i.kind === "user" && i.text)).toEqual(["in B"]);
+  r.unmount();
+});
+
+test("a change to a task or a project refreshes Needs you, which names both", () => {
+  expect(hooks.TOUCHES.task).toContain("needs");
+  expect(hooks.TOUCHES.project).toContain("needs");
+});
+
+const summary = (id: string): TaskSummary => ({ id, projectId: "p_home", kind: "chat", parentId: null, title: "", status: "idle", updatedAt: 1, mode: "strict", providerId: null, model: "m" });
+
+test("a task missing from a stale list is looked up again before it is called gone", async () => {
+  let lists = 0;
+  globalThis.fetch = (async () => (lists++, new Response(JSON.stringify([summary("t_new")]), { headers: { "content-type": "application/json" } }))) as never;
+  const qc = client(true);
+  qc.setQueryData(["tasks"], [summary("t_old")]);
+  const made = rtl.renderHook(() => hooks.useTaskGone("t_new"), { wrapper: ({ children }) => within(qc)(children) });
+  expect(made.result.current).toBe(false);
+  await rtl.waitFor(() => expect(lists).toBeGreaterThan(0));
+  expect(made.result.current).toBe(false);
+  made.unmount();
+
+  const deleted = rtl.renderHook(() => hooks.useTaskGone("t_old"), { wrapper: ({ children }) => within(qc)(children) });
+  await rtl.waitFor(() => expect(deleted.result.current).toBe(true));
+  deleted.unmount();
+});

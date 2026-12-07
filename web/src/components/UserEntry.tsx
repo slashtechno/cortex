@@ -1,0 +1,114 @@
+// The user's message: a filled block marked `you` in the margin, its attached files as chips. Edit opens it in place; Retry replaces it and everything after.
+import { useRef, useState } from "react";
+import { Link } from "react-router";
+import { Paperclip, Pencil } from "lucide-react";
+import { splitAttached, withAttached } from "../lib/attach.ts";
+import { Entry } from "./Entry.tsx";
+
+const chip = "inline-flex h-7 max-w-full items-center gap-1.5 rounded-1 border border-rule-strong px-2 font-mono text-1 text-ink-2";
+
+/** `attachments`: the files the message's event names; an older message names them in its text. `folder`: the task's folder, which makes each a link into Files. */
+export function UserEntry({ text: message, attachments, folder, onRetry }: { text: string; attachments?: string[]; folder?: string; onRetry?: (text: string) => Promise<void> }) {
+  const { text, names: inText } = splitAttached(message);
+  const names = attachments?.length ? attachments : inText;
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(text);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const ref = useRef<HTMLTextAreaElement>(null);
+
+  async function retry() {
+    const value = draft.trim();
+    if (!value || !onRetry) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await onRetry(withAttached(value, inText));
+      setEditing(false);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (editing)
+    return (
+      <Entry label="you" rail={false} className="[&>div:last-child]:pb-3">
+        <div className="rounded-2 border border-ink bg-raised">
+          <textarea
+            ref={ref}
+            autoFocus
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") setEditing(false);
+              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                e.preventDefault();
+                void retry();
+              }
+            }}
+            aria-label="Edit message"
+            className="field-sizing-content block max-h-60 min-h-[var(--row)] w-full resize-none bg-transparent px-3 py-2.5 text-4 outline-none md:text-3"
+          />
+          <div className="flex flex-wrap items-center gap-2 px-2 pb-2">
+            <p className="min-w-0 flex-1 pl-1 text-2 text-ink-3">
+              {error ? (
+                <span role="alert" className="text-fail">
+                  {error}
+                </span>
+              ) : (
+                "Replaces this message and everything after it."
+              )}
+            </p>
+            <button type="button" onClick={() => setEditing(false)} className="press h-8 rounded-1 px-2.5 text-2 text-ink-2">
+              Cancel
+            </button>
+            <button type="button" onClick={() => void retry()} disabled={busy || !draft.trim()} className="h-8 rounded-1 bg-ink px-3 text-2 font-medium text-paper disabled:opacity-40">
+              {busy ? "Retrying" : "Retry"}
+            </button>
+          </div>
+        </div>
+      </Entry>
+    );
+
+  return (
+    <Entry label="you" rail={false} className="group [&>div:last-child]:pb-3">
+      <div className="flex items-start gap-1">
+        <div className="min-w-0 rounded-2 bg-ink-wash px-4 py-2.5">
+          {text && <p className="text-4 [overflow-wrap:anywhere] whitespace-pre-wrap md:text-3">{text}</p>}
+          {names.length > 0 && (
+            <ul aria-label="Attached files" className="flex flex-wrap gap-1.5 not-first:mt-2">
+              {names.map((name, i) => (
+                <li key={`${name}:${i}`} className="max-w-full">
+                  {folder ? (
+                    <Link to={`/files?file=${encodeURIComponent(`${folder}/${name}`)}`} className={`${chip} press`}>
+                      <Paperclip size={12} strokeWidth={1.75} aria-hidden className="shrink-0" /> <span className="truncate">{name}</span>
+                    </Link>
+                  ) : (
+                    <span className={chip}>
+                      <Paperclip size={12} strokeWidth={1.75} aria-hidden className="shrink-0" /> <span className="truncate">{name}</span>
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+        {onRetry && (
+          <button
+            type="button"
+            aria-label="Edit and retry"
+            onClick={() => {
+              setDraft(text);
+              setEditing(true);
+            }}
+            className="press mt-1 inline-flex size-8 shrink-0 items-center justify-center rounded-1 text-ink-3 transition-opacity duration-[var(--dur-instant)] focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:hover)]:opacity-0"
+          >
+            <Pencil size={14} strokeWidth={1.75} aria-hidden />
+          </button>
+        )}
+      </div>
+    </Entry>
+  );
+}

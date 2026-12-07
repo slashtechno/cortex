@@ -1,0 +1,100 @@
+// OpenAI-compatible servers (OpenAI, OpenRouter, Groq, LM Studio, vLLM, llama.cpp and others) through the AI SDK.
+import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
+import { APICallError, Output, generateText, jsonSchema, streamText, tool, type ModelMessage } from "ai";
+import type { ToolCall } from "@cortex/shared";
+import type { ChatMessage, ModelChunk, ModelProvider } from "../../ports/model.ts";
+import { capabilitiesOf } from "./capabilities.ts";
+
+export type AiSdkConfig = { url: string; apiKey?: string };
+
+export function toModelMessages(messages: ChatMessage[]): ModelMessage[] {
+  return messages.map((m): ModelMessage => {
+    if (m.role === "system") return { role: "system", content: m.text };
+    if (m.role === "user") {
+      const images = (m.images ?? []).flatMap((i) => (i.data && i.mime ? [{ type: "file" as const, data: i.data, mediaType: i.mime }] : []));
+      return { role: "user", content: images.length ? [{ type: "text", text: m.text }, ...images] : m.text };
+    }
+    if (m.role === "tool") return { role: "tool", content: [{ type: "tool-result", toolCallId: m.callId, toolName: m.tool, output: { type: "text", value: m.text } }] };
+    return {
+      role: "assistant",
+      content: [...(m.text ? [{ type: "text" as const, text: m.text }] : []), ...m.toolCalls.map((c) => ({ type: "tool-call" as const, toolCallId: c.callId, toolName: c.tool, input: c.args }))],
+    };
+  });
+}
+
+const describe = (e: unknown) => {
+  const text = e instanceof Error ? e.message : String(e);
+  return APICallError.isInstance(e) && e.statusCode ? `The server answered ${e.statusCode}: ${text}` : text;
+};
+
+// The SDK's own retry: a rate limit or a server error is tried again with backoff, before anything has streamed.
+const RETRIES = 2;
+
+export function aiSdk(config: AiSdkConfig): ModelProvider {
+  const provider = createOpenAICompatible({ name: "provider", baseURL: config.url, includeUsage: true, ...(config.apiKey ? { apiKey: config.apiKey } : {}) });
+  return {
+    async list(signal) {
+      const res = await fetch(`${config.url}/models`, { headers: config.apiKey ? { authorization: `Bearer ${config.apiKey}` } : {}, ...(signal ? { signal } : {}) });
+      if (!res.ok) throw new Error(`${config.url}/models answered ${res.status}: ${(await res.text().catch(() => "")).slice(0, 200)}`);
+      const body = (await res.json()) as { data?: ({ id: string; context_length?: unknown } & Parameters<typeof capabilitiesOf>[0])[] };
+      return (body.data ?? [])
+        .map((m) => {
+          const capabilities = capabilitiesOf(m);
+          // OpenRouter's shape; plain OpenAI-compatible servers report no window.
+          const length = typeof m.context_length === "number" && m.context_length > 0 ? m.context_length : undefined;
+          return { id: m.id, ...(capabilities ? { capabilities } : {}), ...(length ? { contextLength: length } : {}) };
+        })
+        .sort((a, b) => a.id.localeCompare(b.id));
+    },
+
+    async object(r) {
+      try {
+        const out = await generateText({
+          model: provider.chatModel(r.model),
+          output: Output.object({ schema: jsonSchema(r.schema) }),
+          prompt: r.prompt,
+          ...(r.system ? { system: r.system } : {}),
+          abortSignal: r.signal,
+          maxRetries: RETRIES,
+        });
+        return out.output;
+      } catch (e) {
+        throw new Error(describe(e));
+      }
+    },
+
+    async *stream(r): AsyncGenerator<ModelChunk> {
+      const result = streamText({
+        model: provider.chatModel(r.model),
+        messages: toModelMessages(r.messages),
+        tools: Object.fromEntries(r.tools.map((t) => [t.name, tool({ description: t.description, inputSchema: jsonSchema(t.parameters) })])),
+        abortSignal: r.signal,
+        maxRetries: RETRIES,
+      });
+      const toolCalls: ToolCall[] = [];
+      try {
+        for await (const p of result.fullStream) {
+          if (p.type === "text-delta") yield { type: "text", delta: p.text };
+          else if (p.type === "reasoning-delta") yield { type: "thinking", delta: p.text };
+          else if (p.type === "tool-call") toolCalls.push({ callId: p.toolCallId, tool: p.toolName, args: (p.input ?? {}) as Record<string, unknown> });
+          else if (p.type === "error") throw p.error;
+          else if (p.type === "finish") {
+            const u = p.totalUsage;
+            const cached = u.inputTokenDetails?.cacheReadTokens ?? 0;
+            yield {
+              type: "done",
+              toolCalls,
+              usage: { input: (u.inputTokens ?? 0) - cached, cached, output: u.outputTokens ?? 0 },
+              stop: toolCalls.length ? "tool" : p.finishReason === "length" ? "length" : "stop",
+            };
+            return;
+          }
+        }
+      } catch (e) {
+        if (r.signal.aborted) throw new Error("Stopped");
+        throw new Error(describe(e));
+      }
+      throw new Error("The server ended the stream early");
+    },
+  };
+}

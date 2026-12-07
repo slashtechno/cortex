@@ -1,0 +1,165 @@
+// Projects with their tasks beneath, child tasks indented under their parent; create and rename in place, delete with a confirmation.
+import { useState } from "react";
+import { Link, NavLink } from "react-router";
+import { useQueryClient } from "@tanstack/react-query";
+import { cn } from "../lib/cn.ts";
+import { Check, Cpu, FolderPlus, Pencil, Plus, Trash2 } from "lucide-react";
+import { newTaskLink } from "../lib/nav.ts";
+import { ProjectModel } from "./ProjectModel.tsx";
+import type { Mode } from "@cortex/shared";
+import type { ProjectSummary, TaskSummary } from "@cortex/shared";
+import { api } from "../lib/api.ts";
+import { ownershipPath, useProjects, useTasks, projectLabel } from "../lib/ownership.ts";
+import { StatusGlyph, stateOf } from "./Status.tsx";
+import { InlineName } from "./InlineName.tsx";
+import { useToast } from "./Toaster.tsx";
+import { DeleteConfirm } from "./DeleteConfirm.tsx";
+import { MenuButton, MenuGroupLabel, MenuItem, MenuSeparator, menuDanger, menuItem } from "./Menu.tsx";
+
+/** One task in the list; a parked task says it is waiting under its title. */
+export function TaskRow({ task: t, child = false }: { task: Pick<TaskSummary, "id" | "title" | "status">; child?: boolean }) {
+  const state = stateOf(t.status);
+  return (
+    <NavLink
+      to={`/t/${t.id}`}
+      className={({ isActive }) => cn("press flex min-h-[var(--row)] items-center gap-2 rounded-1 px-3 py-1 text-3", child && "pl-8", isActive ? "bg-ink-wash text-ink" : "text-ink-2")}
+    >
+      <StatusGlyph state={state} />
+      <span className="min-w-0 flex-1">
+        <span className="block truncate">{t.title || "Untitled"}</span>
+        {state === "waiting" && <span className="block font-mono text-1 text-signal-ink">Waiting for you</span>}
+      </span>
+    </NavLink>
+  );
+}
+
+export function ProjectSection({ project: p, tasks, projects }: { project: ProjectSummary; tasks: TaskSummary[]; projects: ProjectSummary[] }) {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const [renaming, setRenaming] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [model, setModel] = useState(false);
+  const mine = tasks.filter((t) => t.projectId === p.id);
+  const top = mine.filter((t) => !t.parentId);
+  return (
+    <section aria-label={p.name} className="mt-2">
+      {renaming ? (
+        <InlineName
+          label="Project name"
+          initial={p.name}
+          onSave={async (name) => {
+            await api.renameProject(p.id, name);
+            await qc.invalidateQueries({ queryKey: ["projects"] });
+          }}
+          onDone={() => setRenaming(false)}
+        />
+      ) : (
+        <div className="group flex h-8 items-center gap-1 pr-1 pl-3">
+          <h2 className="min-w-0 flex-1 truncate font-mono text-1 text-ink-3">{projectLabel(p)}</h2>
+          <Link {...newTaskLink(p.id)} aria-label={`New task in ${projectLabel(p)}`} title="New task" className="press inline-flex size-7 shrink-0 items-center justify-center rounded-1 text-ink-2">
+            <Plus size={16} strokeWidth={1.75} aria-hidden />
+          </Link>
+          <MenuButton label={`${projectLabel(p)} menu`} size="sm">
+            <MenuGroupLabel>new tasks start in</MenuGroupLabel>
+            {(["strict", "auto"] as Mode[]).map((m) => (
+              <MenuItem
+                key={m}
+                className={menuItem}
+                onClick={async () => {
+                  try {
+                    await api.setProjectMode(p.id, m);
+                    await qc.invalidateQueries({ queryKey: ["projects"] });
+                  } catch (e) {
+                    toast.add({ title: "Could not change the default mode", description: e instanceof Error ? e.message : String(e), type: "error" });
+                  }
+                }}
+              >
+                <span className="inline-flex size-4 items-center justify-center">{p.mode === m && <Check size={14} strokeWidth={1.75} aria-hidden />}</span>
+                {m === "strict" ? "Strict" : "Auto"}
+              </MenuItem>
+            ))}
+            <MenuSeparator />
+            <MenuItem className={menuItem} onClick={() => setModel(true)}>
+              <Cpu size={16} strokeWidth={1.75} aria-hidden /> Default model
+            </MenuItem>
+            {!p.isHome && (
+              <>
+                <MenuSeparator />
+                <MenuItem className={menuItem} onClick={() => setRenaming(true)}>
+                  <Pencil size={16} strokeWidth={1.75} aria-hidden /> Rename
+                </MenuItem>
+                <MenuSeparator />
+                <MenuItem className={menuDanger} onClick={() => setDeleting(true)}>
+                  <Trash2 size={16} strokeWidth={1.75} aria-hidden /> Delete
+                </MenuItem>
+              </>
+            )}
+          </MenuButton>
+        </div>
+      )}
+      {top.length === 0 && <p className="px-3 pb-1 text-2 text-ink-3">No tasks.</p>}
+      {top.map((t) => (
+        <div key={t.id}>
+          <TaskRow task={t} />
+          {mine
+            .filter((c) => c.parentId === t.id)
+            .map((c) => (
+              <TaskRow key={c.id} task={c} child />
+            ))}
+        </div>
+      ))}
+      <ProjectModel project={p} open={model} onOpenChange={setModel} />
+      {!p.isHome && (
+        <DeleteConfirm
+          kind="project"
+          id={p.id}
+          path={ownershipPath(projects, tasks, { projectId: p.id })}
+          open={deleting}
+          onOpenChange={setDeleting}
+          onConfirm={async () => {
+            await api.deleteProject(p.id);
+            await qc.invalidateQueries({ queryKey: ["projects"] });
+            await qc.invalidateQueries({ queryKey: ["tasks"] });
+          }}
+        />
+      )}
+    </section>
+  );
+}
+
+export function ProjectTree({ className }: { className?: string }) {
+  const qc = useQueryClient();
+  const projects = useProjects();
+  const tasks = useTasks();
+  const [creating, setCreating] = useState(false);
+  const error = projects.error ?? tasks.error;
+  return (
+    <nav aria-label="Projects and tasks" className={cn("flex flex-col", className)}>
+      <div className="flex h-8 items-center pr-1 pl-3">
+        <span className="flex-1 font-mono text-1 text-ink-3">projects</span>
+        <button type="button" aria-label="New project" onClick={() => setCreating(true)} className="press inline-flex size-7 items-center justify-center rounded-1 text-ink-2">
+          <FolderPlus size={16} strokeWidth={1.75} aria-hidden />
+        </button>
+      </div>
+      {creating && (
+        <InlineName
+          label="New project name"
+          placeholder="Project name"
+          onSave={async (name) => {
+            await api.createProject(name);
+            await qc.invalidateQueries({ queryKey: ["projects"] });
+          }}
+          onDone={() => setCreating(false)}
+        />
+      )}
+      {error && (
+        <p role="alert" className="px-3 py-2 text-2 text-fail">
+          {error.message}
+        </p>
+      )}
+      {projects.data?.map((p) => (
+        <ProjectSection key={p.id} project={p} tasks={tasks.data ?? []} projects={projects.data ?? []} />
+      ))}
+    </nav>
+  );
+}

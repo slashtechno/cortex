@@ -1,0 +1,40 @@
+// At most three toasts in a polite live region, bottom of the screen; they fade and rise 4px.
+import { Toast } from "@base-ui/react/toast";
+import { CircleX, X } from "lucide-react";
+import { cn } from "../lib/cn.ts";
+
+export const useToast = Toast.useToastManager;
+
+function List() {
+  const { toasts } = Toast.useToastManager();
+  return toasts.map((t) => (
+    <Toast.Root
+      key={t.id}
+      toast={t}
+      className={cn(
+        "flex items-start gap-2 rounded-2 border border-rule-strong bg-raised px-3 py-2.5 text-3 shadow-float",
+        "transition-[opacity,translate] duration-[var(--dur-toast)] ease-[var(--ease-out)] data-[ending-style]:opacity-0 data-[ending-style]:duration-[var(--dur-base)] data-[starting-style]:translate-y-1 data-[starting-style]:opacity-0",
+      )}
+    >
+      {t.type === "error" && <CircleX size={16} strokeWidth={1.75} aria-hidden className="mt-0.5 shrink-0 text-fail" />}
+      <div className="min-w-0 flex-1">
+        <Toast.Title className="text-3 text-ink" />
+        <Toast.Description className="text-2 text-ink-2" />
+      </div>
+      {t.actionProps && <Toast.Action className="press -my-1 inline-flex h-7 shrink-0 items-center rounded-1 bg-ink px-2.5 text-2 font-medium text-paper" />}
+      <Toast.Close aria-label="Dismiss" className="press -m-1 inline-flex size-7 shrink-0 items-center justify-center rounded-1 text-ink-3">
+        <X size={14} strokeWidth={1.75} aria-hidden />
+      </Toast.Close>
+    </Toast.Root>
+  ));
+}
+
+export function Toaster() {
+  return (
+    <Toast.Portal>
+      <Toast.Viewport className="fixed right-4 bottom-[calc(7rem+env(safe-area-inset-bottom))] left-4 z-50 flex flex-col-reverse gap-2 sm:left-auto sm:w-[22rem]">
+        <List />
+      </Toast.Viewport>
+    </Toast.Portal>
+  );
+}
