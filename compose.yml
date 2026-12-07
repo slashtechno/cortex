@@ -4,12 +4,13 @@
 # `egress` is the box's open internet. The gateway listens only on `front`, and core answers the API only to the gateway.
 # Profiles: `tailscale` adds the sidecar; `restore` is `docker compose run --rm restore /data/backups/<file>` with the stack down.
 # Run: `docker compose up --build -d --wait` from a checkout; it builds the three images. Overrides go in a `.env` beside it.
-# A second stack on the same machine: add `-p <name>` and `CORTEX_PORT`, so its volumes stay apart.
+# Images are tagged with the project name, so a second stack (`-p <name>` and `CORTEX_PORT`) keeps its own images and volumes.
+# CORTEX_DATA_DIR, CORTEX_WORK_DIR and CORTEX_SKILLS_DIR each take a host folder in place of the named volume.
 
 services:
   gateway:
-    image: cortex-gateway:dev
-    build: { context: ., dockerfile: Dockerfile.gateway }
+    image: cortex-gateway:${COMPOSE_PROJECT_NAME}
+    build: { context: "${CORTEX_SOURCE:-.}", dockerfile: Dockerfile.gateway }
     ports: ["${CORTEX_BIND:-127.0.0.1}:${CORTEX_PORT:-8791}:8080"]
     environment:
       GATEWAY_BIND: gateway-front
@@ -26,8 +27,8 @@ services:
     restart: unless-stopped
 
   core:
-    image: cortex-core:dev
-    build: { context: ., dockerfile: Dockerfile.core }
+    image: cortex-core:${COMPOSE_PROJECT_NAME}
+    build: { context: "${CORTEX_SOURCE:-.}", dockerfile: Dockerfile.core }
     environment:
       # Core's address on `front` only, so the box (on `back`) cannot even connect to the API.
       CORTEX_BIND: core-front
@@ -41,7 +42,7 @@ services:
       CORTEX_IP_DNS: ${CORTEX_IP_DNS:-sslip.io}
       # Optional: the vault key; without it core generates one into the data volume.
       CORTEX_VAULT_PASSWORD: ${CORTEX_VAULT_PASSWORD:-}
-      CORTEX_SKILLS_DIR: /skills
+      CORTEX_SKILLS: /skills
       CORTEX_TS_SOCKET: /var/run/tailscale/tailscaled.sock
       CORTEX_TS_SERVE_DIR: /tailscale
       CORTEX_TS_TARGET: http://gateway-front:8081
@@ -50,26 +51,26 @@ services:
       front: { aliases: [core-front] }
       back:
     volumes:
-      - data:/data
+      - ${CORTEX_DATA_DIR:-data}:/data
       - boxkey:/run/box
       # Only core writes skills, through the always-asking skill_write tool.
-      - skills:/skills
+      - ${CORTEX_SKILLS_DIR:-skills}:/skills
       # The sidecar's LocalAPI socket and the serve config core writes; both empty without the `tailscale` profile.
       - tssocket:/var/run/tailscale
       - tsserve:/tailscale
     restart: unless-stopped
 
   box:
-    image: cortex-box:dev
-    build: { context: ., dockerfile: Dockerfile.box }
+    image: cortex-box:${COMPOSE_PROJECT_NAME}
+    build: { context: "${CORTEX_SOURCE:-.}", dockerfile: Dockerfile.box }
     # Jobs outlive the command that started them; an init reaps them once they exit.
     init: true
     volumes:
-      - work:/work
+      - ${CORTEX_WORK_DIR:-work}:/work
       # Core writes the token here; it is the only thing of core's the box sees.
       - boxkey:/run/box:ro
       # The agent reads skills but cannot change them from the box.
-      - skills:/work/skills:ro
+      - ${CORTEX_SKILLS_DIR:-skills}:/work/skills:ro
     networks: [back, apps, egress]
     restart: unless-stopped
 
@@ -99,16 +100,16 @@ services:
 
   # `docker compose run --rm restore /data/backups/<file>`: with the stack down, backs up what is there, then restores the file.
   restore:
-    image: cortex-core:dev
+    image: cortex-core:${COMPOSE_PROJECT_NAME}
     profiles: [restore]
     entrypoint: ["cortex", "restore"]
     environment:
-      CORTEX_SKILLS_DIR: /skills
+      CORTEX_SKILLS: /skills
       CORTEX_WORK: /work
     volumes:
-      - data:/data
-      - work:/work
-      - skills:/skills
+      - ${CORTEX_DATA_DIR:-data}:/data
+      - ${CORTEX_WORK_DIR:-work}:/work
+      - ${CORTEX_SKILLS_DIR:-skills}:/skills
     network_mode: none
 
 volumes:

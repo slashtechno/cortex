@@ -20,6 +20,6 @@ Details that caused bugs or are easy to break. Read before changing the store, t
 | Models | Ollama's `num_ctx` is sent on every request, since a change between requests reloads the model. `keep_alive` defaults to 15 minutes; forever pins memory on a laptop. |
 | Math | `katex` (the stylesheet) is pinned to the version `rehype-katex` renders with; a newer stylesheet garbles fractions and exponents. |
 | Docker | The Dockerfiles pin `oven/bun:1.4.3`; Bun 1.3 buffered large transfers in memory instead of applying backpressure. Never loosen the pin to `oven/bun:1`. |
-| Compose | `compose.yml` has no top-level `name:`; volumes are named by the project (`cortex_data`). Test stacks use `-p <name>` and a folder without the real `.env`, which Compose reads automatically. |
+| Compose | `compose.yml` has no top-level `name:`; volumes are named by the project (`cortex_data`), and so are image tags (`cortex-core:cortex`), so a test stack's build never replaces the live images. Test stacks use `-p <name>` and a folder without the real `.env`, which Compose reads automatically. |
 | Dependencies | Pinned exactly, each published at least 7 days before it is added. |
 | Tests | `bun test` from the root runs everything offline. Core tests build modules with `rig()` (`core/test/helpers.ts`) and fake ports; nothing is preloaded, so each test passes its own data folder. Live-model tests are skipped unless their variable is set. |

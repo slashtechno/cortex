@@ -83,7 +83,7 @@ const onDelta = (taskId: string, d: Delta | null) => {
 };
 
 const tsTarget = env("CORTEX_TS_TARGET", "http://gateway:8081");
-const skillsPath = env("CORTEX_SKILLS_DIR", `${dataDir}/work/skills`);
+const skillsPath = env("CORTEX_SKILLS", `${dataDir}/work/skills`);
 const core = wireCore({
   ipDns,
   tailnet: tailscale({

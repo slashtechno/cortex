@@ -22,13 +22,21 @@ const ENV: Env[] = [
     where: ".env",
     does: "The DNS service behind the hostnames of apps and open ports when Cortex is opened by address (default `sslip.io`). It must resolve `<ip-dashed>.<domain>` and names under it to that IP; `nip.io` is another.",
   },
+  { name: "CORTEX_DATA_DIR", where: ".env", does: "A host folder for the data volume (the database, the vault key, backups). Unset, a named volume." },
+  { name: "CORTEX_WORK_DIR", where: ".env", does: "A host folder for the workspace. Unset, a named volume." },
+  { name: "CORTEX_SKILLS_DIR", where: ".env", does: "A host folder for skills. Unset, a named volume." },
+  {
+    name: "CORTEX_SOURCE",
+    where: ".env",
+    does: "The build context of the images (default `.`, this checkout): another folder, or a git URL such as `https://github.com/slashtechno/cortex.git#main`.",
+  },
   { name: "CORTEX_COOKIE_SECURE", where: ".env", does: "`1` marks the sign-in cookie Secure. Set it when an HTTPS front (Caddy or nginx on the host) serves Cortex." },
   { name: "CORTEX_PASSWORD", where: "core", does: "The password to set on first start instead of generating one." },
   { name: "CORTEX_DATA", where: "core, box", does: "The data folder (image: `/data`; development: `.dev/data`)." },
   { name: "CORTEX_BOX_URL", where: "core", does: "Where core reaches the box (compose: `http://box:8793`)." },
   { name: "CORTEX_BOX_TOKEN_FILE", where: "core", does: "File core writes the box token to." },
   { name: "CORTEX_TRUSTED_PROXY", where: "core", does: "The only peer that may call the API, and whose `X-Forwarded-For` and `X-Forwarded-Proto` are believed (compose: `gateway`)." },
-  { name: "CORTEX_SKILLS_DIR", where: "core", does: "The skills folder core writes (compose: `/skills`)." },
+  { name: "CORTEX_SKILLS", where: "core", does: "The skills folder core writes (compose: `/skills`)." },
   { name: "CORTEX_WORK", where: "core", does: "The workspace folder `cortex restore` writes to (restore profile: `/work`)." },
   { name: "CORTEX_TS_SOCKET", where: "core", does: "The Tailscale sidecar's LocalAPI socket." },
   { name: "CORTEX_TS_SERVE_DIR", where: "core", does: "Folder core writes the sidecar's `serve.json` to." },
@@ -49,8 +57,8 @@ async function usedNames(): Promise<Set<string>> {
   const config = /\$\{?([A-Z][A-Z_]+)/g;
   for (const f of new Glob("{core,box,shared}/src/**/*.ts").scanSync(ROOT)) for (const m of (await Bun.file(join(ROOT, f)).text()).matchAll(code)) names.add((m[1] ?? m[2])!);
   for (const f of ["compose.yml", "web/Caddyfile", "Dockerfile.core"]) for (const m of (await Bun.file(join(ROOT, f)).text()).matchAll(config)) names.add(m[1]!);
-  // The gateway's own listen address, set by compose, and agent-browser's browser path, set by the core image.
-  for (const n of ["GATEWAY_BIND", "AGENT_BROWSER_EXECUTABLE_PATH", "TS_HOSTNAME", "TS_STATE_DIR", "TS_USERSPACE", "TS_SOCKET", "TS_SERVE_CONFIG"]) names.delete(n);
+  // Set by compose or the images, and Compose's own project name.
+  for (const n of ["COMPOSE_PROJECT_NAME", "GATEWAY_BIND", "AGENT_BROWSER_EXECUTABLE_PATH", "TS_HOSTNAME", "TS_STATE_DIR", "TS_USERSPACE", "TS_SOCKET", "TS_SERVE_CONFIG"]) names.delete(n);
   return names;
 }
 

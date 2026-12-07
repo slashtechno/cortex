@@ -34,7 +34,7 @@ The browser test in `core/test/browserEgress.test.ts` drives a real Chromium whe
 docker compose up --build -d --wait
 ```
 
-builds the three images from the checkout (`cortex-core:dev` and so on); `compose.yml` is the only compose file. Add `-p <name>` to keep a test stack's volumes apart from a real one, and `CORTEX_PORT` to move it off 8791.
+builds the three images from the checkout (`cortex-core:<project>` and so on); `compose.yml` is the only compose file. Add `-p <name>` to keep a test stack's images and volumes apart from a real one, and `CORTEX_PORT` to move it off 8791.
 
 ## Conventions
 

@@ -15,13 +15,17 @@
 | `CORTEX_TS_NAME` | .env | Machine name of the Tailscale sidecar (default `cortex`). |
 | `TS_AUTHKEY` | .env | Tailscale auth key for the sidecar. Unset, Settings, Access shows a sign-in link. |
 | `CORTEX_IP_DNS` | .env | The DNS service behind the hostnames of apps and open ports when Cortex is opened by address (default `sslip.io`). It must resolve `<ip-dashed>.<domain>` and names under it to that IP; `nip.io` is another. |
+| `CORTEX_DATA_DIR` | .env | A host folder for the data volume (the database, the vault key, backups). Unset, a named volume. |
+| `CORTEX_WORK_DIR` | .env | A host folder for the workspace. Unset, a named volume. |
+| `CORTEX_SKILLS_DIR` | .env | A host folder for skills. Unset, a named volume. |
+| `CORTEX_SOURCE` | .env | The build context of the images (default `.`, this checkout): another folder, or a git URL such as `https://github.com/slashtechno/cortex.git#main`. |
 | `CORTEX_COOKIE_SECURE` | .env | `1` marks the sign-in cookie Secure. Set it when an HTTPS front (Caddy or nginx on the host) serves Cortex. |
 | `CORTEX_PASSWORD` | core | The password to set on first start instead of generating one. |
 | `CORTEX_DATA` | core, box | The data folder (image: `/data`; development: `.dev/data`). |
 | `CORTEX_BOX_URL` | core | Where core reaches the box (compose: `http://box:8793`). |
 | `CORTEX_BOX_TOKEN_FILE` | core | File core writes the box token to. |
 | `CORTEX_TRUSTED_PROXY` | core | The only peer that may call the API, and whose `X-Forwarded-For` and `X-Forwarded-Proto` are believed (compose: `gateway`). |
-| `CORTEX_SKILLS_DIR` | core | The skills folder core writes (compose: `/skills`). |
+| `CORTEX_SKILLS` | core | The skills folder core writes (compose: `/skills`). |
 | `CORTEX_WORK` | core | The workspace folder `cortex restore` writes to (restore profile: `/work`). |
 | `CORTEX_TS_SOCKET` | core | The Tailscale sidecar's LocalAPI socket. |
 | `CORTEX_TS_SERVE_DIR` | core | Folder core writes the sidecar's `serve.json` to. |

@@ -31,7 +31,7 @@ if (area === "restore") {
     const { manifest, snapshot } = await restore({
       file: resolve(command),
       dataDir,
-      skillsDir: process.env.CORTEX_SKILLS_DIR || join(dataDir, "work", "skills"),
+      skillsDir: process.env.CORTEX_SKILLS || join(dataDir, "work", "skills"),
       workDir: process.env.CORTEX_WORK || join(dataDir, "work"),
       version: VERSION,
     });

@@ -14,6 +14,14 @@ Commands run in the folder with `compose.yml`.
 
 Volume names carry the Compose project name, by default the folder's name: `cortex_data` and so on.
 
+To keep `data`, `work` or `skills` in a folder on the host instead, such as on a data drive that is backed up, set `CORTEX_DATA_DIR`, `CORTEX_WORK_DIR` or `CORTEX_SKILLS_DIR` in `.env`. The containers run as root, so any folder works. To move a running install:
+
+1. In Settings, Storage, choose Back up now, then copy it out: `docker compose cp core:/data/backups ./cortex-backups`.
+2. `docker compose down`, set the folders in `.env`.
+3. `docker compose run --rm -v "$PWD/cortex-backups/<file>.tar:/in.tar:ro" restore /in.tar`, then `docker compose up -d --wait`.
+
+A host backup that copies the data folder while Cortex runs may catch `cortex.db` mid-write; the nightly backups in `backups/` are consistent, so exclude `cortex.db*` and keep `backups/`.
+
 ## Backups
 
 Settings, Storage, Back up now writes one file; a nightly backup is made once a day, counted from the last one, and the newest nightly backups are kept (`backupsKept` in Settings, Limits; 7 recommended). Manual backups stay until deleted. Each is one tar in `backups/` in the data volume:

@@ -82,7 +82,25 @@ server {
 
 For apps and open ports, add a wildcard DNS record such as `*.apps.example.com` with a wildcard certificate, proxy it the same way, and enter `https://{app}.apps.example.com` as the app URL pattern in Settings, Access; `{app}` becomes `p<port>`. Anyone who can reach that name can open them, so put the front's own sign-in on the wildcard if it is public. Caddy issues wildcard certificates only with a DNS provider module.
 
-A front that runs in Docker (Traefik, cloudflared) cannot reach the host's `127.0.0.1`. Attach it to the Cortex project's `front` network and point it at `gateway:8080` instead.
+### A front in Docker
+
+A front that runs in Docker (Caddy, Traefik, cloudflared) cannot reach the host's `127.0.0.1`. Put the gateway on the front's network with a `compose.override.yml` beside `compose.yml`, which Compose reads automatically:
+
+```yaml
+services:
+  gateway:
+    ports: !reset []   # optional: no port on the host, the front is the only way in
+    environment:
+      GATEWAY_BIND: gateway-front gateway-proxy
+    networks:
+      proxy: { aliases: [gateway-proxy] }
+networks:
+  proxy:
+    name: caddy   # the front's network
+    external: true
+```
+
+Point the front at `gateway-proxy:8080`. `GATEWAY_BIND` lists every network the gateway answers on; the box's network is never one of them.
 
 ## Tailscale
 
