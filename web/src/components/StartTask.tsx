@@ -10,7 +10,7 @@ import { ModelListNotes, ModelPicker, useModelLists } from "./ModelPicker.tsx";
 import { useProjects } from "../lib/ownership.ts";
 import { ProjectPicker } from "./ProjectPicker.tsx";
 
-export function StartTask({ autoFocus }: { autoFocus?: boolean }) {
+export function StartTask({ autoFocus, fill }: { autoFocus?: boolean; fill?: { text: string; key: number } }) {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const lists = useModelLists();
@@ -54,6 +54,7 @@ export function StartTask({ autoFocus }: { autoFocus?: boolean }) {
         onSend={start}
         attach
         autoFocus={autoFocus}
+        {...(fill ? { fill } : {})}
         {...((location.state as { compose?: boolean } | null)?.compose ? { focusKey: location.key } : {})}
       />
       <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-2 text-ink-2">

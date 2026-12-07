@@ -25,7 +25,7 @@ function FileChip({ file, onRemove }: { file: File; onRemove: () => void }) {
 
 const hasFiles = (d: DataTransfer) => d.types.includes("Files");
 
-/** `focusKey`: focuses the box each time it changes. `attach`: files can be sent with the message, picked, pasted or dropped. */
+/** `focusKey`: focuses the box each time it changes. `fill`: puts its text in the box each time its key changes. `attach`: files can be sent with the message, picked, pasted or dropped. */
 export function Composer(o: {
   placeholder: string;
   running?: boolean;
@@ -33,6 +33,7 @@ export function Composer(o: {
   onStop?: () => void;
   autoFocus?: boolean;
   focusKey?: string;
+  fill?: { text: string; key: number };
   attach?: boolean;
 }) {
   const [text, setText] = useState("");
@@ -51,6 +52,15 @@ export function Composer(o: {
   useEffect(() => {
     if (o.focusKey) ref.current?.focus();
   }, [o.focusKey]);
+  useEffect(() => {
+    if (!o.fill) return;
+    setText(o.fill.text);
+    const n = o.fill.text.length;
+    // After the new text renders, so the caret lands at its end, ready to finish the sentence.
+    requestAnimationFrame(() => (ref.current?.focus(), ref.current?.setSelectionRange(n, n)));
+    // The key says when to fill; the text alone may repeat.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [o.fill?.key]);
 
   async function submit(e?: FormEvent) {
     e?.preventDefault();

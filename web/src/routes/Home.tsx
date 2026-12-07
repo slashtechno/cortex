@@ -7,6 +7,7 @@ import { closeStale } from "../lib/push.ts";
 import { useLiveView } from "../components/Shell.tsx";
 import { PageHeader, Empty, SectionTitle } from "../components/Page.tsx";
 import { StartTask } from "../components/StartTask.tsx";
+import { Starters } from "../components/Starters.tsx";
 import { NeedsYou } from "../components/NeedsYou.tsx";
 import { PostEntry } from "../components/Post.tsx";
 import { Button } from "../components/Form.tsx";
@@ -18,7 +19,7 @@ export function Thread({ view, onLoadEarlier }: { view: TaskView; onLoadEarlier?
   const posts = view.items.filter((i) => i.kind === "post").reverse();
   return (
     <div>
-      {posts.length ? posts.map((item) => <PostEntry key={item.seq} item={item} />) : !view.earlier && <Empty title="No updates yet" detail="Scheduled runs post here." />}
+      {posts.length ? posts.map((item) => <PostEntry key={item.seq} item={item} />) : !view.earlier && <Empty title="No updates yet" detail="Routines and watches post here." />}
       {view.earlier > 0 && onLoadEarlier && (
         <div className="flex flex-col items-center gap-1 py-4">
           <Button
@@ -72,6 +73,9 @@ export function Home() {
   const { view, loadEarlier } = useLiveView();
   const home = useQuery({ queryKey: ["home"], queryFn: api.home });
   useSeen(view, home.data?.taskId);
+  const [fill, setFill] = useState<{ text: string; key: number } | undefined>();
+  // Until the first update, Home offers ways to start.
+  const fresh = !!view && !view.earlier && !view.items.some((i) => i.kind === "post");
   return (
     <div className="flex min-h-dvh flex-col">
       <PageHeader title="Home" />
@@ -79,7 +83,8 @@ export function Home() {
         <div className="min-w-0 flex-1">
           <div className="mx-auto w-full max-w-[calc(var(--margin)+var(--measure)+2*var(--gutter))] px-[var(--gutter)] pt-6 pb-8">
             <div className="md:pl-[var(--margin)]">
-              <StartTask />
+              <StartTask {...(fill ? { fill } : {})} />
+              {fresh && <Starters onPick={(text) => setFill({ text, key: Date.now() })} />}
             </div>
             <div className="mt-8">
               <NeedsYou />

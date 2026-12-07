@@ -48,7 +48,7 @@ const DESTINATIONS: Destination[] = [
   { to: "/scheduled", label: "Scheduled", icon: CalendarClock, rail: true, bar: true },
   { to: "/files", label: "Files", icon: Folder, rail: true, bar: true },
   { to: "/activity", label: "Activity", icon: Activity, rail: true },
-  { to: "/settings", label: "Settings", icon: Settings, rail: true, bar: true },
+  { to: "/settings", label: "Settings", icon: Settings, bar: true },
 ];
 
 /** How many things wait for a decision, beside Home. */
@@ -138,7 +138,10 @@ export function Shell() {
             ))}
           </div>
           <ProjectTree className="mt-3 min-h-0 flex-1 overflow-y-auto border-t border-rule px-2 pt-2 pb-4" />
-          <SignOut className="border-t border-rule px-2 py-2" />
+          <div className="border-t border-rule px-2 py-2">
+            <RailLink to="/settings" label="Settings" icon={Settings} />
+            <SignOut />
+          </div>
         </aside>
         <main className={cn("min-w-0 flex-1", !taskId && "max-md:pb-[calc(3.5rem+env(safe-area-inset-bottom))]")}>
           {!live.connected && taskId && !gone && (
