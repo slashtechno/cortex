@@ -27,7 +27,6 @@
 | `CORTEX_TS_SERVE_DIR` | core | Folder core writes the sidecar's `serve.json` to. |
 | `CORTEX_TS_TARGET` | core | The gateway listener the sidecar proxies to. The tailnet app port goes to port 8082 on the same host. |
 | `CORTEX_OLLAMA_URL` | core | Development only: seeds a first Ollama provider when there is none. |
-| `CORTEX_VERSION` | image | Build argument: the version. Unset, the root `package.json` version. |
 | `BOX_ROOT` | box | The workspace folder (image: `/work`). |
 | `BOX_BIND` | box | Address the box daemon listens on. |
 | `BOX_PORT` | box | Port the box daemon listens on (default `8793`). |

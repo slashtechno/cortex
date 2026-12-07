@@ -2,9 +2,6 @@
 **/dist
 .git
 .dev
-data
-backups
-app
 claude-plans
 .playwright-mcp
 .env
