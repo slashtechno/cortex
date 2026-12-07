@@ -21,7 +21,7 @@ No `.env` file is needed. Overrides go in a `.env` beside `compose.yml`; [refere
 3. Open `http://localhost:8791` and sign in.
 4. Setup offers the local Ollama it finds at `host.docker.internal:11434`. Pick a default model, then start a task.
 
-Sleep needs nothing: containers pause with the machine and carry on when it wakes. A run whose model call broke off while asleep ends as Failed; edit its last message and choose Retry to run it again.
+Sleep needs nothing: containers pause with the machine and carry on when it schedules. A run whose model call broke off while asleep ends as Failed; edit its last message and choose Retry to run it again.
 
 The gateway listens on `127.0.0.1` only. To reach this laptop from a phone, use [the Tailscale sidecar](access.md#tailscale).
 

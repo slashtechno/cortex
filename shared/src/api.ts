@@ -1,9 +1,9 @@
 // Request and response shapes shared by core's routes and the web client.
-import type { Delta, JobState, RunTrigger, TaskEvent, WakeKind } from "./events.ts";
+import type { Delta, JobState, RunTrigger, TaskEvent, ScheduleKind } from "./events.ts";
 import type { TaskItem, TaskView } from "./view.ts";
 import type { FileEntry } from "./box.ts";
 
-export type TaskKind = "chat" | "home" | "child" | "routine_run";
+export type TaskKind = "chat" | "home" | "child" | "scheduled";
 
 export type Mode = "strict" | "auto";
 
@@ -136,7 +136,7 @@ export const RECOMMENDED_LIMITS: Settings = {
 /** `bounds`: the lowest and highest value each limit accepts. */
 export type SettingsState = { values: Settings; recommended: Settings; bounds: Record<keyof Settings, { min: number; max: number }> };
 
-export type Resource = "task" | "job" | "project" | "file" | "secret" | "rule" | "provider" | "connection" | "models" | "staged" | "action" | "wake" | "note" | "push" | "backup" | "access";
+export type Resource = "task" | "job" | "project" | "file" | "secret" | "rule" | "provider" | "connection" | "models" | "staged" | "action" | "schedule" | "note" | "push" | "backup" | "access";
 
 /** `ollama`: a server the user runs (on this machine or the network). The others manage loading themselves. */
 export type ProviderKind = "ollama" | "ollama-cloud" | "openai-compatible";
@@ -256,26 +256,26 @@ export type NeedsYou = { actions: PendingSummary[]; failed: FailedRun[] };
 export type HomeState = { taskId: string; quiet: boolean };
 
 /** `cron` uses the saved time zone; `every` repeats after its minutes; `once` runs at a time. */
-export type WakeSchedule = { kind: "cron"; expr: string } | { kind: "every"; minutes: number } | { kind: "once"; at: number };
+export type Timing = { kind: "cron"; expr: string } | { kind: "every"; minutes: number } | { kind: "once"; at: number };
 
 /** A stored read call: `web_fetch` or a connection tool that only reads. */
-export type WakeSource = { tool: string; args: Record<string, unknown> };
+export type ScheduleSource = { tool: string; args: Record<string, unknown> };
 
-export type WakeSummary = {
+export type ScheduleSummary = {
   id: string;
   projectId: string;
-  kind: WakeKind;
+  kind: ScheduleKind;
   createdBy: "user" | "agent";
   originTaskId: string | null;
   originTaskTitle: string | null;
   title: string;
   instruction: string;
   filter: string;
-  schedule: WakeSchedule;
+  timing: Timing;
   /** "Every day at 08:00", "In 2 hours". */
-  scheduleText: string;
+  timingText: string;
   nextAt: number | null;
-  source: WakeSource | null;
+  source: ScheduleSource | null;
   targetTaskId: string | null;
   targetTaskTitle: string | null;
   notify: boolean;
@@ -285,12 +285,12 @@ export type WakeSummary = {
   lastResult: string | null;
 };
 
-export type WakeInput = {
+export type ScheduleInput = {
   title: string;
   instruction: string;
   filter?: string;
-  schedule: WakeSchedule;
-  source?: WakeSource | null;
+  timing: Timing;
+  source?: ScheduleSource | null;
   /** The task a follow-up runs in, which also sets its project; without one, each run gets its own task. */
   targetTaskId?: string | null;
   projectId?: string;
@@ -298,7 +298,7 @@ export type WakeInput = {
 };
 
 /** The next run times of a schedule, for the form. */
-export type SchedulePreview = { text: string; next: number[] } | { error: string };
+export type TimingPreview = { text: string; next: number[] } | { error: string };
 
 export type NoteKind = "instruction" | "fact";
 

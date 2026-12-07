@@ -28,7 +28,7 @@ function useNow(active: boolean) {
 }
 
 const JOB_STATE: Record<JobState, State> = { running: "running", done: "done", failed: "failed", stopped: "idle", lost: "failed" };
-const TRIGGER: Record<RunSummary["trigger"], string> = { message: "message", wake: "wake", job: "job ended", child: "child task", action: "approval", resume: "resumed" };
+const TRIGGER: Record<RunSummary["trigger"], string> = { message: "message", schedule: "scheduled", job: "job ended", child: "child task", action: "approval", resume: "resumed" };
 
 export function JobRow({ job, now, limits, path, initiallyOpen = false }: { job: JobSummary; now: number; limits?: Settings; path: string; initiallyOpen?: boolean }) {
   const [open, setOpen] = useState(initiallyOpen);

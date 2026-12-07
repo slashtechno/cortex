@@ -1,12 +1,12 @@
 // The Scheduled page's form: a routine (a prompt in a new task each time) or a watch (a source re-read for new items), and when.
 import { useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
-import type { WakeInput, WakeSummary } from "@cortex/shared";
+import type { ScheduleInput, ScheduleSummary } from "@cortex/shared";
 import { api } from "../lib/api.ts";
 import { area } from "../lib/control.ts";
 import { useProjects } from "../lib/ownership.ts";
 import { ProjectPicker } from "./ProjectPicker.tsx";
-import { initialWhen, toSchedule } from "../lib/schedule.ts";
+import { initialWhen, toTiming } from "../lib/timing.ts";
 import { WhenFields } from "./WhenFields.tsx";
 import { Tabs } from "./Page.tsx";
 import { Button, Field, Select, Switch, TextInput, errorText } from "./Form.tsx";
@@ -15,25 +15,25 @@ const WEB = "web_fetch";
 
 type Does = "routine" | "watch";
 
-export function WakeForm({ wake, onDone }: { wake?: WakeSummary; onDone: () => void }) {
+export function ScheduleForm({ schedule, onDone }: { schedule?: ScheduleSummary; onDone: () => void }) {
   const projects = useProjects();
   const connections = useQuery({ queryKey: ["connections"], queryFn: api.connections });
-  const [does, setDoes] = useState<Does>(wake?.source ? "watch" : "routine");
+  const [does, setDoes] = useState<Does>(schedule?.source ? "watch" : "routine");
   const watch = does === "watch";
-  const [title, setTitle] = useState(wake?.title ?? "");
-  const [instruction, setInstruction] = useState(wake?.instruction ?? "");
-  const [filter, setFilter] = useState(wake?.filter ?? "");
-  const [projectId, setProjectId] = useState(wake?.projectId ?? "p_home");
-  const [tool, setTool] = useState(wake?.source?.tool ?? WEB);
-  const [url, setUrl] = useState(String(wake?.source?.tool === WEB ? (wake.source.args.url ?? "") : ""));
+  const [title, setTitle] = useState(schedule?.title ?? "");
+  const [instruction, setInstruction] = useState(schedule?.instruction ?? "");
+  const [filter, setFilter] = useState(schedule?.filter ?? "");
+  const [projectId, setProjectId] = useState(schedule?.projectId ?? "p_home");
+  const [tool, setTool] = useState(schedule?.source?.tool ?? WEB);
+  const [url, setUrl] = useState(String(schedule?.source?.tool === WEB ? (schedule.source.args.url ?? "") : ""));
   // A connection watch keeps the arguments it was set with, or its preset.
-  const [args, setArgs] = useState<Record<string, unknown>>(wake?.source && wake.source.tool !== WEB ? wake.source.args : {});
-  const [w, setW] = useState(() => initialWhen(wake?.schedule, "daily"));
-  const [notify, setNotify] = useState(wake?.notify ?? true);
+  const [args, setArgs] = useState<Record<string, unknown>>(schedule?.source && schedule.source.tool !== WEB ? schedule.source.args : {});
+  const [w, setW] = useState(() => initialWhen(schedule?.timing, "daily"));
+  const [notify, setNotify] = useState(schedule?.notify ?? true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const schedule = toSchedule(w);
+  const timing = toTiming(w);
 
   function chooseDoes(d: Does) {
     setDoes(d);
@@ -59,24 +59,24 @@ export function WakeForm({ wake, onDone }: { wake?: WakeSummary; onDone: () => v
   async function submit(e: FormEvent) {
     e.preventDefault();
     setError(null);
-    if (!schedule) return setError("Choose when it runs.");
-    let source: WakeInput["source"] = null;
+    if (!timing) return setError("Choose when it runs.");
+    let source: ScheduleInput["source"] = null;
     if (watch) {
       source = tool === WEB ? { tool: WEB, args: { url: url.trim() } } : { tool, args };
     }
-    const input: WakeInput = {
+    const input: ScheduleInput = {
       title: title.trim(),
       instruction: instruction.trim(),
       filter: watch ? filter.trim() : "",
-      schedule,
+      timing,
       source,
       projectId,
       notify,
     };
     setBusy(true);
     try {
-      if (wake) await api.updateWake(wake.id, input);
-      else await api.createWake(input);
+      if (schedule) await api.updateSchedule(schedule.id, input);
+      else await api.createSchedule(input);
       onDone();
     } catch (err) {
       setError(errorText(err));
@@ -87,7 +87,7 @@ export function WakeForm({ wake, onDone }: { wake?: WakeSummary; onDone: () => v
 
   return (
     <form onSubmit={submit} className="grid gap-4">
-      {!wake && (
+      {!schedule && (
         <Tabs
           value={does}
           onChange={chooseDoes}
@@ -150,7 +150,7 @@ export function WakeForm({ wake, onDone }: { wake?: WakeSummary; onDone: () => v
           Cancel
         </Button>
         <Button variant="primary" type="submit" disabled={busy}>
-          {busy ? "Saving" : wake ? "Save" : "Schedule"}
+          {busy ? "Saving" : schedule ? "Save" : "Schedule"}
         </Button>
       </div>
     </form>

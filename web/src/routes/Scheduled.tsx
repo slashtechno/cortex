@@ -2,19 +2,19 @@
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
-import type { WakeSummary } from "@cortex/shared";
+import type { ScheduleSummary } from "@cortex/shared";
 import { Button, Dialog } from "../components/Form.tsx";
 import { PageBody, PageHeader } from "../components/Page.tsx";
 import { FollowUpForm } from "../components/FollowUpForm.tsx";
-import { WakeForm } from "../components/WakeForm.tsx";
-import { WakeList } from "../components/WakeList.tsx";
+import { ScheduleForm } from "../components/ScheduleForm.tsx";
+import { ScheduleList } from "../components/ScheduleList.tsx";
 
 export function Scheduled() {
   const qc = useQueryClient();
-  const [form, setForm] = useState<{ wake?: WakeSummary } | null>(null);
+  const [form, setForm] = useState<{ schedule?: ScheduleSummary } | null>(null);
   const done = () => {
     setForm(null);
-    void qc.invalidateQueries({ queryKey: ["wakes"] });
+    void qc.invalidateQueries({ queryKey: ["schedules"] });
   };
   return (
     <div className="flex h-dvh flex-col max-md:h-[calc(100dvh-3.5rem-env(safe-area-inset-bottom))]">
@@ -24,14 +24,14 @@ export function Scheduled() {
         </Button>
       </PageHeader>
       <PageBody>
-        <WakeList onEdit={(wake) => setForm({ wake })} />
+        <ScheduleList onEdit={(schedule) => setForm({ schedule })} />
       </PageBody>
-      <Dialog open={!!form} onOpenChange={(o) => !o && setForm(null)} title={form?.wake ? `Edit ${form.wake.kind}` : "New scheduled run"}>
+      <Dialog open={!!form} onOpenChange={(o) => !o && setForm(null)} title={form?.schedule ? `Edit ${form.schedule.kind}` : "New scheduled run"}>
         {form &&
-          (form.wake?.targetTaskId ? (
-            <FollowUpForm key={form.wake.id} taskId={form.wake.targetTaskId} wake={form.wake} onDone={done} />
+          (form.schedule?.targetTaskId ? (
+            <FollowUpForm key={form.schedule.id} taskId={form.schedule.targetTaskId} schedule={form.schedule} onDone={done} />
           ) : (
-            <WakeForm key={form.wake?.id ?? "new"} {...(form.wake ? { wake: form.wake } : {})} onDone={done} />
+            <ScheduleForm key={form.schedule?.id ?? "new"} {...(form.schedule ? { schedule: form.schedule } : {})} onDone={done} />
           ))}
       </Dialog>
     </div>

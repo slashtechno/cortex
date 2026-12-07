@@ -62,7 +62,7 @@ export function homeRoutes(o: ApiDeps, device: (c: Context) => Device | null) {
     const u = store.homeTask();
     const e = store.events(u.id, b.seq - 1)[0];
     if (e?.seq !== b.seq || e.type !== "post") return c.json({ error: "That post is no longer on Home." }, 404);
-    const projectId = (e.data.wakeId && store.wake(e.data.wakeId)?.projectId) || "p_home";
+    const projectId = (e.data.scheduleId && store.schedule(e.data.scheduleId)?.projectId) || "p_home";
     const m = o.modelFor(projectId);
     if (!m.providerId) return c.json({ error: "No model is set up. Add a provider in Settings." }, 409);
     const at = new Intl.DateTimeFormat("en-GB", { timeZone: o.settings.timeZone(), hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(e.at);
@@ -71,12 +71,12 @@ export function homeRoutes(o: ApiDeps, device: (c: Context) => Device | null) {
       o.tasks.notify(
         t.id,
         {
-          source: "wake",
-          ref: e.data.wakeId,
+          source: "schedule",
+          ref: e.data.scheduleId,
           requestId: `reply:${b.seq}:${t.id}`,
           text: `From Home (${e.data.label} · ${e.data.title} · ${at}):\n\n${[e.data.text, ...(e.data.items ?? []).map((i) => `- ${i}`)].join("\n")}`,
         },
-        "wake",
+        "schedule",
         false,
       );
       return t;

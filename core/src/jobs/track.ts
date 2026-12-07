@@ -22,7 +22,7 @@ export function createTracker(o: { store: Store; box: Box; tasks: Tasks; jobDays
 
   const endState = (j: Job, exitCode: number | null): Exclude<JobState, "running"> => (j.stopReason ? "stopped" : exitCode === 0 ? "done" : exitCode === null ? "lost" : "failed");
   // An app's end, or one the user or its expiry caused, is noted without starting a run.
-  const wakes = (j: Job) => !j.keep && !j.stopReason;
+  const startsRun = (j: Job) => !j.keep && !j.stopReason;
 
   /** Appends the end's notice to the owning task, once, with the end of the job's output. */
   async function tell(j: Job): Promise<void> {
@@ -30,11 +30,11 @@ export function createTracker(o: { store: Store; box: Box; tasks: Tasks; jobDays
     const output = log?.text.trim() ? `\n${log.from > 0 ? "Last output:" : "Output:"}\n${log.text.trimEnd()}` : "";
     store.tx(() => {
       if (!store.markNotified(j.id) || !j.taskId) return;
-      tasks.notify(j.taskId, { source: "job", ref: j.id, requestId: `job:${j.id}`, text: `${describe(j, now())}\nCommand: ${j.command}${output}`, job: statusOf(j, now()) }, "job", wakes(j));
+      tasks.notify(j.taskId, { source: "job", ref: j.id, requestId: `job:${j.id}`, text: `${describe(j, now())}\nCommand: ${j.command}${output}`, job: statusOf(j, now()) }, "job", startsRun(j));
     });
   }
 
-  /** Records an end the box reported. `notify`: tell the owning task (and wake it unless the user stopped it). */
+  /** Records an end the box reported. `notify`: tell the owning task (and start a run unless the user stopped it). */
   async function settle(j: Job, exitCode: number | null, logBytes: number | undefined, notify: boolean): Promise<void> {
     const state = endState(j, exitCode);
     if (!store.endJob(j.id, { state, exitCode, ...(logBytes !== undefined ? { logBytes } : {}), expiresAt: now() + o.jobDays() * DAY_MS })) return;

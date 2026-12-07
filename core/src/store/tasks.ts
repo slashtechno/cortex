@@ -10,7 +10,7 @@ export type Task = {
   projectSlug: string;
   kind: TaskKind;
   parentId: string | null;
-  wakeId: string | null;
+  scheduleId: string | null;
   title: string;
   providerId: string | null;
   model: string;
@@ -26,7 +26,7 @@ type TaskRow = {
   slug: string;
   kind: TaskKind;
   parent_id: string | null;
-  wake_id: string | null;
+  schedule_id: string | null;
   title: string;
   provider_id: string | null;
   model: string;
@@ -57,7 +57,7 @@ export function createTaskRows(db: Database, now: () => number, changed: (resour
           projectSlug: r.slug,
           kind: r.kind,
           parentId: r.parent_id,
-          wakeId: r.wake_id,
+          scheduleId: r.schedule_id,
           title: r.title,
           providerId: r.provider_id,
           model: r.model,
@@ -107,17 +107,17 @@ export function createTaskRows(db: Database, now: () => number, changed: (resour
     },
 
     /** Without a mode, the task takes its project's default. */
-    createTask(o: { projectId?: string; providerId?: string | null; model: string; title?: string; mode?: Mode; kind?: TaskKind; parentId?: string; wakeId?: string }): Task {
+    createTask(o: { projectId?: string; providerId?: string | null; model: string; title?: string; mode?: Mode; kind?: TaskKind; parentId?: string; scheduleId?: string }): Task {
       const id = newId("t");
       const at = now();
       const projectId = o.projectId ?? "p_home";
       const mode = o.mode ?? project(projectId)?.mode ?? "strict";
-      db.run("INSERT INTO tasks (id, project_id, kind, parent_id, wake_id, title, provider_id, model, mode, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", [
+      db.run("INSERT INTO tasks (id, project_id, kind, parent_id, schedule_id, title, provider_id, model, mode, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", [
         id,
         projectId,
         o.kind ?? "chat",
         o.parentId ?? null,
-        o.wakeId ?? null,
+        o.scheduleId ?? null,
         o.title ?? "",
         o.providerId ?? null,
         o.model,
@@ -182,7 +182,7 @@ export function createTaskRows(db: Database, now: () => number, changed: (resour
       db.run(`UPDATE tasks SET project_id = ? WHERE id IN (${marks})`, [projectId, ...ids]);
       db.run(`UPDATE jobs SET project_id = ? WHERE task_id IN (${marks})`, [projectId, ...ids]);
       // A follow-up belongs to the project its task is in.
-      db.run(`UPDATE wakes SET project_id = ? WHERE target_task_id IN (${marks})`, [projectId, ...ids]);
+      db.run(`UPDATE schedules SET project_id = ? WHERE target_task_id IN (${marks})`, [projectId, ...ids]);
       for (const id of ids) changed("task", id);
     },
 

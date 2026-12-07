@@ -1,0 +1,150 @@
+// Schedule rows: watches, follow-ups and routines, the cursor of source items each has seen, and its last result.
+import type { Database } from "bun:sqlite";
+import type { Resource, ScheduleKind, Timing, ScheduleSource } from "@cortex/shared";
+import { newId } from "./db.ts";
+
+export type Schedule = {
+  id: string;
+  projectId: string;
+  createdBy: "user" | "agent";
+  originTaskId: string | null;
+  title: string;
+  instruction: string;
+  filter: string;
+  timing: Timing;
+  nextAt: number | null;
+  source: ScheduleSource | null;
+  cursor: string[];
+  targetTaskId: string | null;
+  notify: boolean;
+  enabled: boolean;
+  lastAt: number | null;
+  lastStatus: "surfaced" | "quiet" | "ran" | "failed" | null;
+  lastResult: string | null;
+  createdAt: number;
+};
+
+/** A follow-up runs in its task; a watch reads a source; a routine runs in a new task each time. */
+export const scheduleKind = (w: Pick<Schedule, "source" | "targetTaskId">): ScheduleKind => (w.targetTaskId ? "follow-up" : w.source ? "watch" : "routine");
+
+export type ScheduleRow = Omit<Schedule, "id" | "cursor" | "lastAt" | "lastStatus" | "lastResult" | "createdAt">;
+
+type Row = {
+  id: string;
+  project_id: string;
+  created_by: "user" | "agent";
+  origin_task_id: string | null;
+  title: string;
+  instruction: string;
+  filter: string;
+  timing: string;
+  next_at: number | null;
+  source: string | null;
+  cursor: string;
+  target_task_id: string | null;
+  notify: number;
+  enabled: number;
+  last_at: number | null;
+  last_status: Schedule["lastStatus"];
+  last_result: string | null;
+  created_at: number;
+};
+
+const toSchedule = (r: Row): Schedule => ({
+  id: r.id,
+  projectId: r.project_id,
+  createdBy: r.created_by,
+  originTaskId: r.origin_task_id,
+  title: r.title,
+  instruction: r.instruction,
+  filter: r.filter,
+  timing: JSON.parse(r.timing),
+  nextAt: r.next_at,
+  source: r.source ? JSON.parse(r.source) : null,
+  cursor: JSON.parse(r.cursor),
+  targetTaskId: r.target_task_id,
+  notify: !!r.notify,
+  enabled: !!r.enabled,
+  lastAt: r.last_at,
+  lastStatus: r.last_status,
+  lastResult: r.last_result,
+  createdAt: r.created_at,
+});
+
+const COLUMNS: Record<keyof ScheduleRow, string> = {
+  projectId: "project_id",
+  createdBy: "created_by",
+  originTaskId: "origin_task_id",
+  title: "title",
+  instruction: "instruction",
+  filter: "filter",
+  timing: "timing",
+  nextAt: "next_at",
+  source: "source",
+  targetTaskId: "target_task_id",
+  notify: "notify",
+  enabled: "enabled",
+};
+const encode = (k: keyof ScheduleRow, v: unknown) => (k === "timing" || (k === "source" && v) ? JSON.stringify(v) : typeof v === "boolean" ? (v ? 1 : 0) : (v ?? null));
+
+export function createScheduleRows(db: Database, now: () => number, changed: (resource: Resource, id: string) => void) {
+  const schedule = (id: string): Schedule | null => {
+    const r = db.query<Row, [string]>("SELECT * FROM schedules WHERE id = ?").get(id);
+    return r ? toSchedule(r) : null;
+  };
+  return {
+    schedule,
+
+    schedules(): Schedule[] {
+      return db.query<Row, []>("SELECT * FROM schedules ORDER BY enabled DESC, next_at IS NULL, next_at, created_at").all().map(toSchedule);
+    },
+
+    createSchedule(w: ScheduleRow): Schedule {
+      const id = newId("w");
+      const keys = Object.keys(COLUMNS) as (keyof ScheduleRow)[];
+      db.run(`INSERT INTO schedules (id, ${keys.map((k) => COLUMNS[k]).join(", ")}, created_at, updated_at) VALUES (?, ${keys.map(() => "?").join(", ")}, ?, ?)`, [
+        id,
+        ...keys.map((k) => encode(k, w[k])),
+        now(),
+        now(),
+      ] as never[]);
+      changed("schedule", id);
+      return schedule(id)!;
+    },
+
+    updateSchedule(id: string, patch: Partial<ScheduleRow>) {
+      const keys = Object.keys(patch) as (keyof ScheduleRow)[];
+      if (!keys.length) return;
+      db.run(`UPDATE schedules SET ${keys.map((k) => `${COLUMNS[k]} = ?`).join(", ")}, updated_at = ? WHERE id = ?`, [...keys.map((k) => encode(k, patch[k])), now(), id] as never[]);
+      changed("schedule", id);
+    },
+
+    deleteSchedule(id: string): boolean {
+      const ok = db.run("DELETE FROM schedules WHERE id = ?", [id]).changes > 0;
+      if (ok) changed("schedule", id);
+      return ok;
+    },
+
+    /** Enabled schedules whose time has come, oldest due first. */
+    dueSchedules(at: number): Schedule[] {
+      return db.query<Row, [number]>("SELECT * FROM schedules WHERE enabled = 1 AND next_at IS NOT NULL AND next_at <= ? ORDER BY next_at").all(at).map(toSchedule);
+    },
+
+    /** Moves `next_at` on from the value the caller saw; false when another tick already did. A null next turns the schedule off. */
+    advanceSchedule(id: string, seen: number, next: number | null): boolean {
+      const ok =
+        db.run("UPDATE schedules SET next_at = ?, enabled = CASE WHEN ? IS NULL THEN 0 ELSE enabled END, updated_at = ? WHERE id = ? AND next_at = ?", [next, next, now(), id, seen]).changes > 0;
+      if (ok) changed("schedule", id);
+      return ok;
+    },
+
+    setScheduleCursor(id: string, cursor: string[]) {
+      db.run("UPDATE schedules SET cursor = ? WHERE id = ?", [JSON.stringify(cursor), id]);
+    },
+
+    setScheduleResult(id: string, status: NonNullable<Schedule["lastStatus"]>, result: string) {
+      db.run("UPDATE schedules SET last_at = ?, last_status = ?, last_result = ? WHERE id = ?", [now(), status, result, id]);
+      changed("schedule", id);
+    },
+  };
+}

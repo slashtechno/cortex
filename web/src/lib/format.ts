@@ -13,7 +13,7 @@ export function toolSubject(t: Pick<ToolItem, "tool" | "args">): string {
   if (t.tool === "agent") return str(t.args.title);
   if (t.tool === "remember") return str(t.args.text);
   if (t.tool === "forget") return str(t.args.text ?? t.args.id);
-  if (t.tool === "wake") return str(t.args.title);
+  if (t.tool === "schedule") return str(t.args.title);
   if (t.tool === "skill_write") return str(t.args.name);
   if (t.tool === "job") return [t.args.action, t.args.id].filter(Boolean).map(str).join(" ");
   if (typeof t.args.path === "string") return t.args.path;

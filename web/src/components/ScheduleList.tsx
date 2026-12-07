@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { useLocation } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bell, BellOff, Pause, Pencil, Play, RotateCw, Trash2 } from "lucide-react";
-import type { WakeSummary } from "@cortex/shared";
+import type { ScheduleSummary } from "@cortex/shared";
 import { api } from "../lib/api.ts";
 import { cn } from "../lib/cn.ts";
 import { ago } from "../lib/format.ts";
@@ -15,19 +15,19 @@ import { MenuButton, MenuItem, MenuSeparator, menuDanger, menuItem } from "./Men
 import { useToast } from "./Toaster.tsx";
 
 /** Where a run goes: a follow-up's task, Home for a watch with nothing to do, else a new task each time. */
-const to = (w: WakeSummary) => (w.targetTaskId ? (w.targetTaskTitle ?? "Its task") : w.source && !w.instruction ? "Home" : "A new task each time, posted to Home");
-const LAST: Record<NonNullable<WakeSummary["lastStatus"]>, string> = { surfaced: "Matched", quiet: "Nothing new", ran: "Ran", failed: "Failed" };
+const to = (w: ScheduleSummary) => (w.targetTaskId ? (w.targetTaskTitle ?? "Its task") : w.source && !w.instruction ? "Home" : "A new task each time, posted to Home");
+const LAST: Record<NonNullable<ScheduleSummary["lastStatus"]>, string> = { surfaced: "Matched", quiet: "Nothing new", ran: "Ran", failed: "Failed" };
 
-function source(w: WakeSummary): string | null {
+function source(w: ScheduleSummary): string | null {
   if (!w.source) return null;
   return w.source.tool === "web_fetch" ? String(w.source.args.url ?? "") : w.source.tool;
 }
 
-function WakeRow({ w, onEdit }: { w: WakeSummary; onEdit: () => void }) {
+function ScheduleRow({ w, onEdit }: { w: ScheduleSummary; onEdit: () => void }) {
   const qc = useQueryClient();
   const toast = useToast();
   const [confirm, setConfirm] = useState(false);
-  const refresh = () => qc.invalidateQueries({ queryKey: ["wakes"] });
+  const refresh = () => qc.invalidateQueries({ queryKey: ["schedules"] });
   const failed = (title: string) => (e: unknown) => toast.add({ title, description: errorText(e), type: "error" });
   const src = source(w);
   // A post's header links here by id.
@@ -47,10 +47,10 @@ function WakeRow({ w, onEdit }: { w: WakeSummary; onEdit: () => void }) {
           <p className="truncate text-3 font-medium text-ink">{w.title}</p>
         </div>
         <MenuButton label={`${w.title} menu`}>
-          <MenuItem className={menuItem} onClick={() => void api.updateWake(w.id, { enabled: !w.enabled }).then(refresh, failed("Could not change it"))}>
+          <MenuItem className={menuItem} onClick={() => void api.updateSchedule(w.id, { enabled: !w.enabled }).then(refresh, failed("Could not change it"))}>
             {w.enabled ? <Pause size={16} strokeWidth={1.75} aria-hidden /> : <Play size={16} strokeWidth={1.75} aria-hidden />} {w.enabled ? "Pause" : "Resume"}
           </MenuItem>
-          <MenuItem className={menuItem} onClick={() => void api.runWake(w.id).then(() => (refresh(), toast.add({ title: `Ran ${w.title}` })), failed("Run failed"))}>
+          <MenuItem className={menuItem} onClick={() => void api.runSchedule(w.id).then(() => (refresh(), toast.add({ title: `Ran ${w.title}` })), failed("Run failed"))}>
             <RotateCw size={16} strokeWidth={1.75} aria-hidden /> Run now
           </MenuItem>
           <MenuItem className={menuItem} onClick={onEdit}>
@@ -64,7 +64,7 @@ function WakeRow({ w, onEdit }: { w: WakeSummary; onEdit: () => void }) {
       </div>
       <dl className="mt-1 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5 text-2">
         <dt className="text-ink-3">When</dt>
-        <dd className="text-ink-2">{w.scheduleText}</dd>
+        <dd className="text-ink-2">{w.timingText}</dd>
         <dt className="text-ink-3">Next</dt>
         <dd className="font-mono text-1 leading-5 text-ink-2 tabular-nums">{w.enabled && w.nextAt ? clock(w.nextAt) : w.enabled ? "Done" : "Paused"}</dd>
         {w.lastAt && (
@@ -100,7 +100,7 @@ function WakeRow({ w, onEdit }: { w: WakeSummary; onEdit: () => void }) {
         }
         action="Delete"
         onConfirm={async () => {
-          await api.deleteWake(w.id);
+          await api.deleteSchedule(w.id);
           await refresh();
         }}
       />
@@ -108,23 +108,23 @@ function WakeRow({ w, onEdit }: { w: WakeSummary; onEdit: () => void }) {
   );
 }
 
-export function WakeList({ onEdit }: { onEdit: (w: WakeSummary) => void }) {
-  const wakes = useQuery({ queryKey: ["wakes"], queryFn: api.wakes });
-  const list = wakes.data ?? [];
+export function ScheduleList({ onEdit }: { onEdit: (w: ScheduleSummary) => void }) {
+  const schedules = useQuery({ queryKey: ["schedules"], queryFn: api.schedules });
+  const list = schedules.data ?? [];
   const on = list.filter((w) => w.enabled);
   const off = list.filter((w) => !w.enabled);
   return (
     <>
-      {wakes.error && (
+      {schedules.error && (
         <p role="alert" className="text-2 text-fail">
-          {wakes.error.message}
+          {schedules.error.message}
         </p>
       )}
-      {wakes.data && !list.length && <Empty title="Nothing scheduled" detail="Set a routine or a watch here, or a follow-up from a task's menu." />}
+      {schedules.data && !list.length && <Empty title="Nothing scheduled" detail="Set a routine or a watch here, or a follow-up from a task's menu." />}
       {!!on.length && (
         <ul aria-label="Active">
           {on.map((w) => (
-            <WakeRow key={w.id} w={w} onEdit={() => onEdit(w)} />
+            <ScheduleRow key={w.id} w={w} onEdit={() => onEdit(w)} />
           ))}
         </ul>
       )}
@@ -133,7 +133,7 @@ export function WakeList({ onEdit }: { onEdit: (w: WakeSummary) => void }) {
           <SectionTitle>paused</SectionTitle>
           <ul aria-label="Paused">
             {off.map((w) => (
-              <WakeRow key={w.id} w={w} onEdit={() => onEdit(w)} />
+              <ScheduleRow key={w.id} w={w} onEdit={() => onEdit(w)} />
             ))}
           </ul>
         </>

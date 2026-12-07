@@ -28,7 +28,7 @@ const NEEDS: NeedsYou = {
       actionId: "g_a2",
       taskId: "t_u",
       taskTitle: "Inbox · 7 Dec",
-      taskKind: "routine_run",
+      taskKind: "scheduled",
       tool: "mcp__mail__send_reply",
       args: { id: "m2", body: "Sending them by 4." },
       reason: "Strict asks before every change through a connection.",
@@ -46,7 +46,7 @@ const THREAD: TaskView = {
   earlier: 40,
   items: [
     { kind: "post", seq: 2, at: T, label: "routine", title: "Morning brief", text: "Three meetings today; the first at 09:30. [Open the agenda](/files?path=projects/home/agenda.md).", notify: true },
-    { kind: "post", seq: 5, at: T + 60_000, label: "watch", title: "Inbox", text: "Dana asks for the **Q3 numbers** by 4pm. A reply is staged.", wakeId: "w_g", taskId: "t_u", notify: true },
+    { kind: "post", seq: 5, at: T + 60_000, label: "watch", title: "Inbox", text: "Dana asks for the **Q3 numbers** by 4pm. A reply is staged.", scheduleId: "w_g", taskId: "t_u", notify: true },
     {
       kind: "post",
       seq: 6,
@@ -55,7 +55,7 @@ const THREAD: TaskView = {
       title: "Status page",
       text: "2 new.",
       items: ["The API is degraded in eu-west.", "Maintenance is planned for Sunday 02:00 UTC."],
-      wakeId: "w_s",
+      scheduleId: "w_s",
       notify: true,
     },
     { kind: "post", seq: 8, at: T + 120_000, label: "routine", title: "Weekly report", text: "The weekly report is in `report.md`: 14 tasks closed, 3 open.", taskId: "t_f", notify: false },

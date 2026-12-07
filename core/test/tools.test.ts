@@ -178,9 +178,9 @@ test("a call to a missing tool or without a needed argument is marked not run an
   r.close();
 });
 
-test("the wake tool refuses a time with no UTC offset and says the time now on the user's clock", async () => {
+test("the schedule tool refuses a time with no UTC offset and says the time now on the user's clock", async () => {
   const { run, r } = setup();
-  const set = (at: string) => run("wake", { title: "Call the dentist", instruction: "Remind the user to call the dentist.", at });
+  const set = (at: string) => run("schedule", { title: "Call the dentist", instruction: "Remind the user to call the dentist.", at });
   for (const at of ["tomorrow 09:00", "2026-12-08T09:00:00"]) {
     const refused = await set(at);
     expect(refused.ok).toBe(false);
@@ -188,8 +188,8 @@ test("the wake tool refuses a time with no UTC offset and says the time now on t
       /^NOT SET: nothing was scheduled\. at must be an ISO 8601 time with its UTC offset, such as .*\. It is now \w+, \d+ \w+ \d{4} at \d\d:\d\d \(.+, UTC[+-]\d\d:\d\d\)\.$/,
     );
   }
-  expect(r.wakes.list()).toEqual([]);
+  expect(r.schedules.list()).toEqual([]);
   expect((await set("2030-12-08T09:00:00+01:00")).ok).toBe(true);
-  expect(r.wakes.list()[0]!.schedule).toEqual({ kind: "once", at: Date.parse("2030-12-08T08:00:00Z") });
+  expect(r.schedules.list()[0]!.timing).toEqual({ kind: "once", at: Date.parse("2030-12-08T08:00:00Z") });
   r.close();
 });

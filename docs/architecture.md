@@ -26,7 +26,7 @@ Each folder in `core/src/` has one job; `core/test/boundaries.test.ts` enforces 
 | `loop/` | Runs one claimed run: context, model step, tools through the gate, events. |
 | `gate/` | Mode, rules, the command reader and the reviewer; returns run, ask, stage or deny. |
 | `tools/` | One file per built-in tool. |
-| `jobs/`, `wakes/`, `notes/` | Background jobs and their notices; the wake tick; memory. |
+| `jobs/`, `schedules/`, `notes/` | Background jobs and their notices; the schedule tick; memory. |
 | `lifecycle/` | Delete, the reconciler, Trash, retention, backups, storage sizes. |
 | `projects/`, `apps/`, `access/` | Projects; apps and the addresses of ports; the app URL pattern and the Tailscale sidecar. |
 | `vault/`, `auth/`, `settings/`, `models/`, `connections/`, `push/`, `system/` | Secrets; sign-in and two-factor; typed settings; providers; connections (MCP servers, mail accounts, calendar links; one `Connections` port, the adapter chosen by the address: `http(s)`, `imaps` or `webcal`); Web Push; version and About. |
@@ -44,7 +44,7 @@ Skills are folders in core's skills volume, each with a `SKILL.md` (frontmatter 
 
 ## The event log
 
-Every change to a task is an event appended to its log: messages, tool calls and their gate decisions, results, settled approvals, posts, run starts and ends. Every reason a task runs (a message, a job ending, a child finishing, a wake) is an input appended through `tasks.submit`.
+Every change to a task is an event appended to its log: messages, tool calls and their gate decisions, results, settled approvals, posts, run starts and ends. Every reason a task runs (a message, a job ending, a child finishing, a schedule) is an input appended through `tasks.submit`.
 
 One reducer in `shared/src/view.ts` folds the log into the task view. The server snapshot, the live stream and the web app all use it, so they cannot disagree. Streaming text is never stored; a reconnect gets a snapshot with the current partial text.
 
@@ -60,10 +60,10 @@ One reducer in `shared/src/view.ts` folds the log into the task view. The server
 - `read` returns whole lines up to that limit and names the offset to continue from, so a page is never cut. A line longer than one page is cut into pieces of 2,000 bytes that each count as a line, and the result says so. The box streams the file and returns one page (`lines` in the box protocol, `shared/src/lines.ts`), so a file of any size pages the same way.
 - `run.started` records the model's window (the length the provider lists, on an Ollama server at most its `num_ctx`; else `num_ctx`, else `hostedWindow` in Settings, Limits); the view's `window` holds it with the latest request's input tokens, which the context meter shows.
 
-## Home and wakes
+## Home and schedules
 
 - Home's feed is the log of one task of kind `home` that holds only `post` events. It takes no messages and no model runs in it or reads it.
-- A wake is a row in `wakes`; watch, follow-up and routine are derived from it (a source makes a watch, a `once` schedule a follow-up). Where its result goes is derived too (`deliveryOf` in `core/src/wakes/index.ts`): a wake with a task sends that task a notice; a watch with no instruction posts its matches to Home with no run; anything else starts a `routine_run` task, whose reply is posted to Home when the run ends.
+- A schedule is a row in `schedules`; its kind is derived from it (`scheduleKind`): a target task makes a follow-up, which is in that task's project and moves with it; a source makes a watch; anything else is a routine. A follow-up reads no source. Where a run goes follows (`deliveryOf` in `core/src/schedules/index.ts`): a follow-up sends its task a notice; a watch with no instruction posts its matches to Home with no run; anything else starts a `scheduled` task, whose reply is posted to Home when the run ends.
 - Reply on a post starts a normal task seeded with the post.
 
 ## Memory

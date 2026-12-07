@@ -27,7 +27,7 @@ The one property every change protects is that it *just works*: a dropped connec
 - **Approvals are Strict or Auto, per task.** Strict asks before every command, file change, connection write and browser step that may change a site: a guarantee. Auto goes through rules, the read-only command reader, connection annotations and the `tev1` reviewer: a filter, not a boundary; any failure asks. Notes, skills and schedules always ask. Unattended runs stage.
 - **Secrets stay in core.** Provider keys and connection tokens never reach the box. A shell secret reaches a command only when the `bash` call names it, and each use is recorded. There is no scrubber, so never claim output is redacted.
 - **The browser is in core, behind a proxy.** Chromium reaches the network only through `adapters/browser/egressProxy.ts`, which connects to checked public addresses only.
-- **Proactivity is visible rows.** Wakes (watches, follow-ups, routines; "Scheduled" in the UI) post to Home, a feed no model ever reads or runs in: a run gets a task of its own and its reply is posted, a watch with nothing to do posts its matches, a follow-up goes to its task. No text reaches a prompt prefix without a user tap.
+- **Proactivity is visible rows.** Schedules ("Scheduled" in the UI) are rows: a follow-up runs in its own chat, a routine runs in a new task whose reply is posted to Home, a watch posts its matches to Home or runs on them. No model reads Home or runs in it. No text reaches a prompt prefix without a user tap.
 - **A small, stable system prompt** (`core/src/loop/context.ts`). Capabilities are described by tool descriptions; a capability that wants a paragraph is the sign to find a smaller version.
 
 ## Patterns

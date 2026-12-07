@@ -46,8 +46,8 @@ export function PostEntry({ item, onReply = api.reply }: { item: PostItem; onRep
       <article aria-label={`${item.label}: ${item.title}`}>
         <p className="flex min-w-0 items-baseline gap-1.5 font-mono text-1 text-ink-3">
           <span className="md:hidden">{item.label} ·</span>
-          {item.wakeId ? (
-            <Link to={`/scheduled#${item.wakeId}`} className="min-w-0 truncate text-ink-2 underline-offset-2 hover:underline">
+          {item.scheduleId ? (
+            <Link to={`/scheduled#${item.scheduleId}`} className="min-w-0 truncate text-ink-2 underline-offset-2 hover:underline">
               {item.title}
             </Link>
           ) : (

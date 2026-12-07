@@ -28,11 +28,11 @@ import { createSecrets, openVault } from "./vault/index.ts";
 import { createModels } from "./models/index.ts";
 import { createConnections } from "./connections/index.ts";
 import { createNotes } from "./notes/index.ts";
-import { createWakes, type SourceRead } from "./wakes/index.ts";
+import { createSchedules, type SourceRead } from "./schedules/index.ts";
 import { createPush } from "./push/index.ts";
 import { check } from "./gate/index.ts";
 import { folderOf } from "./loop/index.ts";
-import { newId, type Wake } from "./store/index.ts";
+import { newId, type Schedule } from "./store/index.ts";
 import type { ToolContext, ToolServices } from "./tools/index.ts";
 
 export type Core = ReturnType<typeof wireCore>;
@@ -112,9 +112,9 @@ export function wireCore(o: WireOptions) {
     return { providerId: ref?.providerId ?? null, model: ref?.model ?? "" };
   };
 
-  // Services reach wakes through a closure: the wake tool's service exists before the wakes module is built.
-  let wakesRef: ReturnType<typeof createWakes> | undefined;
-  const services: ToolServices = { notes, wakes: { create: (i, by) => wakesRef!.create(i, by), clock: () => wakesRef!.clock() }, skills: o.skills, store };
+  // Services reach schedules through a closure: the schedule tool's service exists before the schedules module is built.
+  let schedulesRef: ReturnType<typeof createSchedules> | undefined;
+  const services: ToolServices = { notes, schedules: { create: (i, by) => schedulesRef!.create(i, by), clock: () => schedulesRef!.clock() }, skills: o.skills, store };
   const toolContext = (task: Task, callId: string, signal: AbortSignal): ToolContext => ({
     box,
     task,
@@ -136,7 +136,7 @@ export function wireCore(o: WireOptions) {
   });
 
   /** A watch's read runs through the gate as an unattended read in Strict, so anything that would ask is refused, never staged. */
-  async function readSource(w: Wake, signal: AbortSignal): Promise<SourceRead> {
+  async function readSource(w: Schedule, signal: AbortSignal): Promise<SourceRead> {
     const s = w.source!;
     const found = sourceSpec(w.projectId, s);
     if (typeof found === "string") throw new Error(found);
@@ -144,11 +144,11 @@ export function wireCore(o: WireOptions) {
     if (verdict.verdict !== "run") throw new Error(`The source would need approval (${verdict.reason}), so it cannot be watched.`);
     const feed = store.homeTask();
     const project = store.project(w.projectId)!;
-    const r = await found.spec.run(found.args, toolContext({ ...feed, projectId: project.id, projectSlug: project.slug }, `wake:${w.id}`, signal));
+    const r = await found.spec.run(found.args, toolContext({ ...feed, projectId: project.id, projectSlug: project.slug }, `schedule:${w.id}`, signal));
     return { ok: r.ok, output: r.output, skipLines: s.tool === "web_fetch" ? 2 : 0 };
   }
 
-  const wakes = createWakes({
+  const schedules = createSchedules({
     store,
     tasks,
     now,
@@ -166,7 +166,7 @@ export function wireCore(o: WireOptions) {
     modelFor,
     watchItems: () => settings.get().watchItems,
   });
-  wakesRef = wakes;
+  schedulesRef = schedules;
   const push = createPush({ store, vault, notifier: o.notifier, guard: o.guard, isQuiet: (at) => settings.isQuiet(at), now });
   const stopPush = push.listen();
 
@@ -190,7 +190,7 @@ export function wireCore(o: WireOptions) {
     spawnChild: (parent, c) => tasks.spawnChild(parent, c),
     afterRun: (taskId) => tasks.reportChildren(taskId),
     services,
-    prefix: async (task) => ({ notes: notes.render(task.projectId, await models.contextWindow(task)), skills: await o.skills.list(), started: wakes.clock() }),
+    prefix: async (task) => ({ notes: notes.render(task.projectId, await models.contextWindow(task)), skills: await o.skills.list(), started: schedules.clock() }),
   });
   const r = runner;
   const totp = createTotp({ store, vault, now });
@@ -240,7 +240,7 @@ export function wireCore(o: WireOptions) {
     // Keeps the sidecar's name current, which the host check accepts.
     await access.refresh();
   });
-  const wakeTick = guard(() => wakes.tick());
+  const scheduleTick = guard(() => schedules.tick());
   // Hourly: the nightly backup (once a day by its last time).
   const daily = guard(async () => {
     await backups.nightly().catch((e) => console.error(`core: nightly backup failed: ${e instanceof Error ? e.message : e}`));
@@ -258,7 +258,7 @@ export function wireCore(o: WireOptions) {
     lifecycle,
     projects,
     notes,
-    wakes,
+    schedules,
     push,
     totp,
     passkeys,
@@ -284,11 +284,11 @@ export function wireCore(o: WireOptions) {
       await fast();
       await slow();
     },
-    /** Job ends and app restarts every few seconds, wakes every ten; children, app expiry, the reconciler, retention and the end of quiet hours every minute; backups hourly. Returns a stop function. */
-    startTicks(fastMs = 3000, slowMs = 60_000, wakeMs = 10_000, dailyMs = 3_600_000) {
+    /** Job ends and app restarts every few seconds, schedules every ten; children, app expiry, the reconciler, retention and the end of quiet hours every minute; backups hourly. Returns a stop function. */
+    startTicks(fastMs = 3000, slowMs = 60_000, scheduleMs = 10_000, dailyMs = 3_600_000) {
       const a = setInterval(fast, fastMs);
       const b = setInterval(slow, slowMs);
-      const c = setInterval(wakeTick, wakeMs);
+      const c = setInterval(scheduleTick, scheduleMs);
       const d = setInterval(daily, dailyMs);
       const first = setTimeout(daily, 60_000);
       return () => (clearInterval(a), clearInterval(b), clearInterval(c), clearInterval(d), clearTimeout(first), stopPush());

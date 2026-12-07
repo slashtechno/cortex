@@ -109,10 +109,10 @@ function NoticeEntry({ item }: { item: Extract<TaskItem, { kind: "notice" }> }) 
       {more && (
         <>
           <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="press -mx-1.5 mt-1 rounded-1 px-1.5 font-mono text-1 text-ink-3">
-            {open ? "Hide" : "Show"} {item.source === "child" ? "reply" : item.source === "wake" ? "post" : "output"}
+            {open ? "Hide" : "Show"} {item.source === "child" ? "reply" : item.source === "schedule" ? "post" : "output"}
           </button>
           <Disclosure open={open} id={`notice-${item.seq}`}>
-            {item.source === "child" || item.source === "wake" ? (
+            {item.source === "child" || item.source === "schedule" ? (
               <div className="pt-2 text-3 text-ink-2">
                 <Markdown text={more} />
               </div>

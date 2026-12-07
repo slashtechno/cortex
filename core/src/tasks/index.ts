@@ -1,11 +1,11 @@
 // The one way work starts: submit records input and queues a run. Driving runs is the runner's job.
-import type { ChildStatus, JobStatus, NoticeSource, TaskEvent, WakeRef } from "@cortex/shared";
+import type { ChildStatus, JobStatus, NoticeSource, TaskEvent, ScheduleRef } from "@cortex/shared";
 import type { Store, Run, Task } from "../store/index.ts";
 import { closeOpen } from "../gate/index.ts";
 
 export type Tasks = ReturnType<typeof createTasks>;
 
-export type Notice = { source: NoticeSource; text: string; requestId: string; ref?: string; job?: JobStatus; child?: ChildStatus; wake?: WakeRef };
+export type Notice = { source: NoticeSource; text: string; requestId: string; ref?: string; job?: JobStatus; child?: ChildStatus; schedule?: ScheduleRef };
 
 const RESULT_CHARS = 4000;
 /** The title a task takes from its first message. */
@@ -46,23 +46,23 @@ export function createTasks(o: { store: Store; onQueued: (run: Run) => void; not
 
     /**
      * Appends a notice once per requestId. An idle task starts a run; a running one reads it at its next step;
-     * a parked one keeps waiting and reads it after the decision. Past the limit of runs in a row, or with `wake` false, it only appends.
-     * A wake's run is unattended: what would ask is staged for later.
+     * a parked one keeps waiting and reads it after the decision. Past the limit of runs in a row, or with `run` false, it only appends.
+     * A scheduled run is unattended: what would ask is staged for later.
      */
-    notify(taskId: string, n: Notice, trigger: "job" | "child" | "wake", wake = true): boolean {
+    notify(taskId: string, n: Notice, trigger: "job" | "child" | "schedule", run = true): boolean {
       let queued: Run | null = null;
       const fresh = store.tx(() => {
         if (!store.task(taskId) || !store.claimRequest(taskId, n.requestId)) return false;
         const { requestId: _drop, ...data } = n;
         store.append(taskId, "notice", data);
-        if (!wake || store.liveRun(taskId)) return true;
+        if (!run || store.liveRun(taskId)) return true;
         const limit = o.noticeRunLimit?.() ?? Infinity;
         const inARow = store.noticeRunsInARow(taskId);
-        if (trigger !== "wake" && inARow >= limit) {
+        if (trigger !== "schedule" && inARow >= limit) {
           store.append(taskId, "notice", { source: "system", text: `Not started: the last ${inARow} runs were started by jobs and child tasks. Reply to continue.` });
           return true;
         }
-        queued = store.queueRun(taskId, trigger, trigger !== "wake");
+        queued = store.queueRun(taskId, trigger, trigger !== "schedule");
         return true;
       });
       if (queued) {

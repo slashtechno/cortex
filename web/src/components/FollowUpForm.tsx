@@ -2,11 +2,11 @@
 import { useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Trash2 } from "lucide-react";
-import type { WakeSummary } from "@cortex/shared";
+import type { ScheduleSummary } from "@cortex/shared";
 import { api } from "../lib/api.ts";
 import { area } from "../lib/control.ts";
 import { clock } from "../lib/time.ts";
-import { initialWhen, toSchedule } from "../lib/schedule.ts";
+import { initialWhen, toTiming } from "../lib/timing.ts";
 import { Button, Field, errorText } from "./Form.tsx";
 import { WhenFields } from "./WhenFields.tsx";
 
@@ -16,26 +16,26 @@ const titleOf = (text: string) => {
   return line.length > 80 ? `${line.slice(0, 79)}…` : line;
 };
 
-export function FollowUpForm({ taskId, wake, onDone }: { taskId: string; wake?: WakeSummary; onDone: () => void }) {
+export function FollowUpForm({ taskId, schedule, onDone }: { taskId: string; schedule?: ScheduleSummary; onDone: () => void }) {
   const qc = useQueryClient();
-  const wakes = useQuery({ queryKey: ["wakes"], queryFn: api.wakes });
-  const [instruction, setInstruction] = useState(wake?.instruction ?? "");
-  const [w, setW] = useState(() => initialWhen(wake?.schedule, "once"));
+  const schedules = useQuery({ queryKey: ["schedules"], queryFn: api.schedules });
+  const [instruction, setInstruction] = useState(schedule?.instruction ?? "");
+  const [w, setW] = useState(() => initialWhen(schedule?.timing, "once"));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const others = (wakes.data ?? []).filter((x) => x.targetTaskId === taskId && x.enabled && x.id !== wake?.id);
+  const others = (schedules.data ?? []).filter((x) => x.targetTaskId === taskId && x.enabled && x.id !== schedule?.id);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
     setError(null);
-    const schedule = toSchedule(w);
-    if (!schedule) return setError("Choose when it runs.");
-    const input = { title: titleOf(instruction), instruction: instruction.trim(), schedule, targetTaskId: taskId };
+    const timing = toTiming(w);
+    if (!timing) return setError("Choose when it runs.");
+    const input = { title: titleOf(instruction), instruction: instruction.trim(), timing, targetTaskId: taskId };
     setBusy(true);
     try {
-      if (wake) await api.updateWake(wake.id, input);
-      else await api.createWake(input);
-      await qc.invalidateQueries({ queryKey: ["wakes"] });
+      if (schedule) await api.updateSchedule(schedule.id, input);
+      else await api.createSchedule(input);
+      await qc.invalidateQueries({ queryKey: ["schedules"] });
       onDone();
     } catch (err) {
       setError(errorText(err));
@@ -46,8 +46,8 @@ export function FollowUpForm({ taskId, wake, onDone }: { taskId: string; wake?: 
 
   async function remove(id: string) {
     try {
-      await api.deleteWake(id);
-      await qc.invalidateQueries({ queryKey: ["wakes"] });
+      await api.deleteSchedule(id);
+      await qc.invalidateQueries({ queryKey: ["schedules"] });
     } catch (err) {
       setError(errorText(err));
     }
@@ -79,7 +79,7 @@ export function FollowUpForm({ taskId, wake, onDone }: { taskId: string; wake?: 
                 <span className="min-w-0 flex-1 truncate text-ink-2" title={x.instruction}>
                   {x.title}
                 </span>
-                <span className="font-mono text-1 text-ink-3 tabular-nums">{x.nextAt ? clock(x.nextAt) : x.scheduleText}</span>
+                <span className="font-mono text-1 text-ink-3 tabular-nums">{x.nextAt ? clock(x.nextAt) : x.timingText}</span>
                 <button type="button" aria-label={`Delete ${x.title}`} onClick={() => void remove(x.id)} className="press inline-flex size-7 items-center justify-center rounded-1 text-ink-3">
                   <Trash2 size={14} strokeWidth={1.75} aria-hidden />
                 </button>
@@ -98,7 +98,7 @@ export function FollowUpForm({ taskId, wake, onDone }: { taskId: string; wake?: 
           Cancel
         </Button>
         <Button variant="primary" type="submit" disabled={busy}>
-          {busy ? "Saving" : wake ? "Save" : "Schedule"}
+          {busy ? "Saving" : schedule ? "Save" : "Schedule"}
         </Button>
       </div>
     </form>

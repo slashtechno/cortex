@@ -9,14 +9,14 @@ import type { Web } from "../ports/web.ts";
 import type { Browser } from "../ports/browser.ts";
 import type { GateInput } from "../gate/index.ts";
 import type { Notes } from "../notes/index.ts";
-import type { Wakes } from "../wakes/index.ts";
+import type { Schedules } from "../schedules/index.ts";
 import type { SkillFiles } from "../ports/skills.ts";
 import type { Store } from "../store/index.ts";
 
-/** Memory, wakes, skills and chat search, for the tools that use them. */
+/** Memory, schedules, skills and chat search, for the tools that use them. */
 export type ToolServices = {
   notes: Notes;
-  wakes: Pick<Wakes, "create" | "clock">;
+  schedules: Pick<Schedules, "create" | "clock">;
   skills: SkillFiles;
   store: Pick<Store, "searchChats">;
 };

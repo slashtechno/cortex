@@ -91,3 +91,34 @@ test("the feed task stored as kind updates becomes kind home, and the store adds
     done();
   }
 });
+
+test("wakes become schedules: rows, task kinds, run triggers and the log keep working under the new names", () => {
+  const { store, done } = migratedFrom("20261219110000", (old) => {
+    old.run("INSERT INTO tasks (id, project_id, kind, title, model, created_at, updated_at) VALUES ('t_chat', 'p_home', 'chat', 'Chat', 'm', 1, 1)");
+    old.run(
+      `INSERT INTO wakes (id, project_id, created_by, title, instruction, schedule, target_task_id, created_at, updated_at) VALUES ('w_1', 'p_home', 'user', 'Check', 'Check it.', '{"kind":"once","at":5}', 't_chat', 1, 1)`,
+    );
+    old.run("INSERT INTO tasks (id, project_id, kind, wake_id, title, model, created_at, updated_at) VALUES ('t_run', 'p_home', 'routine_run', 'w_1', 'Run', 'm', 1, 1)");
+    old.run("INSERT INTO runs (id, task_id, trigger, status, created_at) VALUES ('r_1', 't_chat', 'wake', 'done', 1)");
+    const ev = (seq: number, type: string, data: object) => old.run("INSERT INTO events (task_id, seq, type, data, at) VALUES ('t_chat', ?, ?, ?, 1)", [seq, type, JSON.stringify(data)]);
+    ev(1, "run.started", { runId: "r_1", trigger: "wake", model: "m", attended: false });
+    ev(2, "notice", { source: "wake", ref: "w_1", text: "Due.", wake: { id: "w_1", kind: "follow-up", title: "Check", instruction: "Check it." } });
+    ev(3, "message.assistant", { runId: "r_1", text: "", toolCalls: [{ callId: "c", tool: "wake", args: {} }] });
+    ev(4, "post", { text: "1 new.", label: "watch", title: "W", wakeId: "w_1", notify: true });
+  });
+  try {
+    expect(store.schedule("w_1")).toMatchObject({ timing: { kind: "once", at: 5 }, targetTaskId: "t_chat" });
+    expect(store.task("t_run")).toMatchObject({ kind: "scheduled", scheduleId: "w_1" });
+    expect(store.db.query("SELECT trigger FROM runs").all()).toEqual([{ trigger: "schedule" }]);
+    const data = store.db
+      .query<{ data: string }, []>("SELECT data FROM events WHERE task_id = 't_chat' ORDER BY seq")
+      .all()
+      .map((r) => JSON.parse(r.data));
+    expect(data[0]).toMatchObject({ trigger: "schedule" });
+    expect(data[1]).toEqual({ source: "schedule", ref: "w_1", text: "Due.", schedule: { id: "w_1", kind: "follow-up", title: "Check", instruction: "Check it." } });
+    expect(data[2].toolCalls[0].tool).toBe("schedule");
+    expect(data[3]).toEqual({ text: "1 new.", label: "watch", title: "W", scheduleId: "w_1", notify: true });
+  } finally {
+    done();
+  }
+});

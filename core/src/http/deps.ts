@@ -14,7 +14,7 @@ import type { Connections } from "../connections/index.ts";
 import type { Secrets, Vault } from "../vault/index.ts";
 import type { ProxyCheck } from "./peer.ts";
 import type { Notes } from "../notes/index.ts";
-import type { Wakes } from "../wakes/index.ts";
+import type { Schedules } from "../schedules/index.ts";
 import type { Push } from "../push/index.ts";
 import type { Apps } from "../apps/index.ts";
 import type { Access } from "../access/index.ts";
@@ -38,7 +38,7 @@ export type ApiDeps = {
   projects: Projects;
   settings: SettingsApi;
   notes: Notes;
-  wakes: Wakes;
+  schedules: Schedules;
   push: Push;
   apps: Apps;
   access: Access;

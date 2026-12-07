@@ -1,4 +1,4 @@
-// Notifications on this device, a test, and quiet hours, which hold posts, pushes and wakes until they end.
+// Notifications on this device, a test, and quiet hours, which hold posts, pushes and schedules until they end.
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { PushState } from "@cortex/shared";

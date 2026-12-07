@@ -1,5 +1,5 @@
 // The schedule choices of the Scheduled form, to and from the stored schedule (once, every N minutes, or cron).
-import type { WakeSchedule } from "@cortex/shared";
+import type { Timing } from "@cortex/shared";
 
 export type When = "once" | "15" | "30" | "60" | "daily" | "weekdays" | "weekly" | "minutes" | "cron";
 
@@ -32,7 +32,7 @@ function inAnHour(now = Date.now()): string {
   return localValue(d.getTime());
 }
 
-export function initialWhen(s: WakeSchedule | undefined, fallback: When, now = Date.now()): WhenState {
+export function initialWhen(s: Timing | undefined, fallback: When, now = Date.now()): WhenState {
   const base: WhenState = { when: fallback, at: inAnHour(now), time: "08:00", weekday: "1", minutes: "45", cron: "0 8 * * *" };
   if (!s) return base;
   if (s.kind === "once") return { ...base, when: "once", at: localValue(s.at) };
@@ -46,7 +46,7 @@ export function initialWhen(s: WakeSchedule | undefined, fallback: When, now = D
 }
 
 /** The schedule to store, or null while a needed field is empty or invalid. */
-export function toSchedule(s: WhenState): WakeSchedule | null {
+export function toTiming(s: WhenState): Timing | null {
   switch (s.when) {
     case "once": {
       const at = new Date(s.at).getTime();

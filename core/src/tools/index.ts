@@ -9,7 +9,7 @@ import { webFetch, webSearch } from "./web.ts";
 import { forget, memorySearch, remember } from "./memory.ts";
 import { searchChats } from "./search.ts";
 import { skillWrite } from "./skill.ts";
-import { wake } from "./wake.ts";
+import { schedule } from "./schedule.ts";
 import { browser } from "./browser.ts";
 import type { ToolSpec } from "./spec.ts";
 
@@ -17,4 +17,4 @@ export type { ToolSpec, ToolContext, ToolResult, GateInfo, ToolServices } from "
 export { toToolDef, defineTool } from "./spec.ts";
 
 export const builtinTools = (): Map<string, ToolSpec> =>
-  new Map([bash, read, write, edit, job, agent, webSearch, webFetch, browser, wake, remember, forget, memorySearch, searchChats, skillWrite].map((t) => [t.name, t]));
+  new Map([bash, read, write, edit, job, agent, webSearch, webFetch, browser, schedule, remember, forget, memorySearch, searchChats, skillWrite].map((t) => [t.name, t]));

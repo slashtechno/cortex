@@ -11,7 +11,7 @@ import { createSecretRows } from "./secrets.ts";
 import { createRuleRows } from "./rules.ts";
 import { createProviderRows } from "./providers.ts";
 import { createConnectionRows } from "./connections.ts";
-import { createWakeRows } from "./wakes.ts";
+import { createScheduleRows } from "./schedules.ts";
 import { createNoteRows } from "./notes.ts";
 import { createSearchRows } from "./search.ts";
 import { createPasskeyRows } from "./passkeys.ts";
@@ -28,7 +28,7 @@ export type { Provider } from "./providers.ts";
 export type { Connection, ConnectionTool, ListedTool } from "./connections.ts";
 export { DataInUse, newId } from "./db.ts";
 export { Downgrade, stamp } from "./snapshot.ts";
-export { wakeKind, type Wake, type WakeRow } from "./wakes.ts";
+export { scheduleKind, type Schedule, type ScheduleRow } from "./schedules.ts";
 export type { Note } from "./notes.ts";
 export type { PushDevice } from "./home.ts";
 export type { Passkey } from "./passkeys.ts";
@@ -63,7 +63,7 @@ export function createStore(path: string, now: () => number = Date.now, o: { ver
     ...createRuleRows(db, now, log.changed),
     ...createProviderRows(db, now, log.changed),
     ...createConnectionRows(db, now, log.changed),
-    ...createWakeRows(db, now, log.changed),
+    ...createScheduleRows(db, now, log.changed),
     ...createNoteRows(db, now, log.changed),
     ...createSearchRows(db),
     ...createPasskeyRows(db, now),

@@ -6,7 +6,7 @@ import { Invalid as BadModel, NoModel } from "../models/index.ts";
 import { Invalid as BadConnection } from "../connections/index.ts";
 import { SecretRefused } from "../vault/index.ts";
 import { Invalid as BadNote } from "../notes/index.ts";
-import { Invalid as BadWake } from "../wakes/index.ts";
+import { Invalid as BadSchedule } from "../schedules/index.ts";
 import { Invalid as BadSetting } from "../settings/index.ts";
 import { BadEndpoint } from "../push/index.ts";
 
@@ -17,7 +17,7 @@ export function fail(c: Context, e: unknown) {
     e instanceof BadConnection ||
     e instanceof SecretRefused ||
     e instanceof BadNote ||
-    e instanceof BadWake ||
+    e instanceof BadSchedule ||
     e instanceof BadSetting ||
     e instanceof BadEndpoint
   )

@@ -144,7 +144,7 @@ test("an unattended run stages instead of asking, and goes on without the call",
   const t = r.store.createTask({ model: "fake" });
   const run = r.store.tx(() => {
     r.store.append(t.id, "message.user", { text: "nightly", requestId: "w1" });
-    return r.store.queueRun(t.id, "wake", false);
+    return r.store.queueRun(t.id, "schedule", false);
   });
   r.runner.start(run);
   const v = await settled(r.store, t.id);

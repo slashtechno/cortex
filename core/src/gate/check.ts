@@ -9,7 +9,7 @@ import { allowingRule, describeRule, restrictingRule } from "./rules.ts";
 export type GateInput =
   | { kind: "shell"; command: string; secrets: string[] }
   | { kind: "write"; summary: string }
-  /** Memory, skills and wakes: asks in both modes; allow rules and the reviewer never let it run. */
+  /** Memory, skills and schedules: asks in both modes; allow rules and the reviewer never let it run. */
   | { kind: "always"; summary: string }
   /** A browser step that may change something on a site: a click, typed text or a key press. Opening and reading pages need no decision. */
   | { kind: "browser"; action: string; summary: string; args: Record<string, unknown> }

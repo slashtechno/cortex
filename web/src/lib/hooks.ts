@@ -17,7 +17,7 @@ export const TOUCHES: Record<string, string[]> = {
   models: ["models", "choices", "setup"],
   connection: ["connections"],
   action: ["needs", "staged"],
-  wake: ["wakes"],
+  schedule: ["schedules"],
   note: ["memory"],
   push: ["push", "home"],
   backup: ["storage", "about"],

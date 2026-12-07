@@ -32,9 +32,6 @@ export const messagesTokens = (messages: ChatMessage[], tools: ToolDef[] = []) =
   messages.reduce((n, m) => n + (m.role === "user" ? (m.images?.length ?? 0) * IMAGE_TOKENS : 0), 0) +
   (tools.length ? estimateTokens(JSON.stringify(tools)) : 0);
 
-// A notice from a wake is labelled "scheduled", so the label is not read as the name of the wake tool.
-const NOTICE_LABEL: Record<string, string> = { wake: "scheduled" };
-
 // The latest context.set gives the system text. One carrying a summary replaces everything before its `keepFrom`.
 // Everything not typed by the user loses invisible characters here, the one place the log becomes model input.
 // Images are named by path only; `withImages` reads them in before a request is sent.
@@ -59,7 +56,7 @@ export function toMessages(events: TaskEvent[]): ChatMessage[] {
     if (e.type === "message.user") {
       const images = (e.data.attachments ?? []).filter(isImageName).map((name) => ({ name, path: name }));
       input({ role: "user", text: e.data.text, ...(images.length ? { images } : {}) });
-    } else if (e.type === "notice") input({ role: "user", text: `[${NOTICE_LABEL[e.data.source] ?? e.data.source}] ${stripHidden(e.data.text)}` });
+    } else if (e.type === "notice") input({ role: "user", text: `[${e.data.schedule?.kind ?? e.data.source}] ${stripHidden(e.data.text)}` });
     else if (e.type === "message.assistant") {
       out.push(...held);
       held = [];

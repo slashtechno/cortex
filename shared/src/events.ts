@@ -20,16 +20,16 @@ export type JobStatus = { id: string; state: JobState; exitCode?: number | null;
 
 export type ChildStatus = { id: string; state: "running" | "done" | "failed" | "stopped" };
 
-export type NoticeSource = "job" | "wake" | "system" | "child";
+export type NoticeSource = "job" | "schedule" | "system" | "child";
 
 /** A follow-up runs in its task, a watch reads a source, a routine runs in a new task each time. */
-export type WakeKind = "watch" | "follow-up" | "routine";
+export type ScheduleKind = "watch" | "follow-up" | "routine";
 
 /** A source item the noticing pass surfaced, with its one-line reason. */
 export type SurfacedItem = { id: string; text: string; reason: string };
 
-/** A wake as the run it started sees it; posts and notices keep its kind and title even after the row changes. */
-export type WakeRef = { id: string; kind: WakeKind; title: string; instruction: string; filter?: string; items?: SurfacedItem[] };
+/** A schedule as the run it started sees it; posts and notices keep its kind and title even after the row changes. */
+export type ScheduleRef = { id: string; kind: ScheduleKind; title: string; instruction: string; filter?: string; items?: SurfacedItem[] };
 
 /** A note loaded into a task's prefix. */
 export type LoadedNote = { id: string; kind: "instruction" | "fact"; text: string };
@@ -37,7 +37,7 @@ export type LoadedNote = { id: string; kind: "instruction" | "fact"; text: strin
 export type SkillInfo = { name: string; description: string };
 
 /** `label` and `title` head the post (`watch · Inbox · 14:02`); `taskId` links the run it reports; `items` are a watch's matches, shown as plain text. */
-export type PostData = { text: string; items?: string[]; label: WakeKind | "note"; title: string; wakeId?: string; taskId?: string; notify: boolean };
+export type PostData = { text: string; items?: string[]; label: ScheduleKind | "note"; title: string; scheduleId?: string; taskId?: string; notify: boolean };
 
 export type EventData = {
   /** `summary` replaces the history before `keepFrom` (a compaction); without it, only the prefix changes. */
@@ -46,7 +46,7 @@ export type EventData = {
   /** `attachments`: files sent with the message, by name in the task's folder; images among them reach a vision model. */
   "message.user": { text: string; requestId: string; attachments?: string[] };
   /** `job` or `child` carries the end of what the notice reports, so the line that started it can show it. */
-  notice: { source: NoticeSource; ref?: string; text: string; job?: JobStatus; child?: ChildStatus; nudge?: boolean; wake?: WakeRef };
+  notice: { source: NoticeSource; ref?: string; text: string; job?: JobStatus; child?: ChildStatus; nudge?: boolean; schedule?: ScheduleRef };
   /** `contextWindow`: the model's window in tokens, as core knows it when the run starts. */
   "run.started": { runId: string; trigger: RunTrigger; model: string; attended: boolean; contextWindow?: number };
   /** `readSeq`: the last event the step had read, so input that arrived during the step is still answered. */
@@ -68,7 +68,7 @@ export type EventType = keyof EventData;
 
 export type TaskEvent = { [K in EventType]: { seq: number; type: K; data: EventData[K]; at: number } }[EventType];
 
-export type RunTrigger = "message" | "wake" | "job" | "child" | "action" | "resume";
+export type RunTrigger = "message" | "schedule" | "job" | "child" | "action" | "resume";
 
 export type ToolDef = { name: string; description: string; parameters: Record<string, unknown> };
 

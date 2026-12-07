@@ -35,7 +35,7 @@ test("no note or skill becomes active without the user: Auto, an allow-all rule 
   const u = r.store.createTask({ model: "fake", mode: "auto" });
   const run = r.store.tx(() => {
     r.store.append(u.id, "message.user", { text: "nightly", requestId: "n1" });
-    return r.store.queueRun(u.id, "wake", false);
+    return r.store.queueRun(u.id, "schedule", false);
   });
   r.runner.start(run);
   await settled(r.store, u.id);

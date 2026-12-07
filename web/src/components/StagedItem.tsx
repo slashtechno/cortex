@@ -13,7 +13,7 @@ const TITLE: Record<string, string> = {
   remember: "Staged note",
   forget: "Staged forget",
   skill_write: "Staged skill",
-  wake: "Staged schedule",
+  schedule: "Staged schedule",
 };
 
 /** `compact`: one line with the buttons beside it, for a card under a post on Home. */

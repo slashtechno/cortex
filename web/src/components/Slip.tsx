@@ -21,7 +21,7 @@ const TITLE: Record<string, string> = {
   remember: "Remember this",
   forget: "Forget this note",
   skill_write: "Save this skill",
-  wake: "Schedule this",
+  schedule: "Schedule this",
 };
 const WORD: Record<Decided, string> = { approved: "Approved", denied: "Denied", expired: "Not run" };
 
