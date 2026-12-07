@@ -139,7 +139,7 @@ Research on Duet and dots: both keep one continuous conversation for updates, ti
   - **Follow-up:** a schedule the agent sets for itself through the gated `schedule` tool, always a visible row.
   - **Routine:** fixed instructions on a schedule that produce a deliverable; Scheduled starts empty.
 - **Noticing pass:** one `object()` call per new item with a surface or skip schema; skips are never posted.
-- **Staged actions** carry their age and expire after 24 hours by default.
+- **Staged actions** carry their age and wait until Apply or Discard.
 - **Feedback:** Pause and Edit on every post's watch; quiet hours hold posts.
 
 As built (M5):

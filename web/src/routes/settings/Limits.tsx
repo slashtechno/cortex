@@ -33,21 +33,13 @@ const GROUPS: { title: string; fields: Field[] }[] = [
   },
   {
     title: "background work",
-    fields: [
-      { key: "jobsPerTask", label: "Background jobs per task", unit: "jobs", detail: "More still start, with a warning." },
-      { key: "jobMinutes", label: "Job runtime", unit: "min", detail: "Longer jobs are flagged in Activity." },
-      { key: "jobLogMb", label: "Job log size", unit: "MB", detail: "Larger logs are flagged in Activity." },
-      { key: "jobRunsInARow", label: "Runs from finished jobs, in a row", unit: "runs", detail: "Then the task waits for your reply." },
-      { key: "watchItems", label: "New items per watch check", unit: "items", detail: "The rest wait for the next check." },
-      { key: "stageHours", label: "Staged actions wait", unit: "h", detail: "Then they expire without running." },
-    ],
+    fields: [{ key: "jobRunsInARow", label: "Runs from finished jobs, in a row", unit: "runs", detail: "Then the task waits for your reply." }],
   },
   { title: "apps", fields: [{ key: "appDays", label: "Keep apps running for", unit: "days", detail: "Counted from Start or Extend in Activity." }] },
   {
     title: "storage",
     fields: [
       { key: "trashDays", label: "Keep Trash for", unit: "days", detail: "Older items are removed for good." },
-      { key: "jobDays", label: "Keep finished jobs for", unit: "days", detail: "Then they leave Activity." },
       { key: "backupsKept", label: "Nightly backups kept", unit: "backups" },
     ],
   },

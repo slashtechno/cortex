@@ -46,7 +46,6 @@ export function createSchedules(o: {
   /** One structured answer from the background model. */
   notice: (r: { system: string; prompt: string; schema: Record<string, unknown>; signal: AbortSignal }) => Promise<unknown>;
   /** New items one check reads; the rest wait for the next check (Settings, Limits). */
-  watchItems: () => number;
   /** The model for a routine's new task: the project's default, else the default. */
   modelFor: (projectId: string) => { providerId: string | null; model: string };
 }) {
@@ -154,9 +153,8 @@ export function createSchedules(o: {
     if (!read.ok) return result(w, "failed", `The source returned an error: ${read.output.slice(0, 300)}`);
     const seen = new Set(w.cursor);
     const fresh = itemsOf(read.output, read.skipLines).filter((i) => !seen.has(i.id));
-    const batch = fresh.slice(0, o.watchItems());
     const surfaced: SurfacedItem[] = [];
-    for (const it of batch) {
+    for (const it of fresh) {
       // No filter: everything new surfaces, and no model is asked.
       if (!w.filter) {
         surfaced.push({ ...it, reason: "" });
@@ -179,11 +177,10 @@ export function createSchedules(o: {
     store.tx(() => {
       const current = store.schedule(w.id);
       if (!current) return;
-      store.setScheduleCursor(w.id, [...current.cursor, ...batch.map((i) => i.id)].slice(-CURSOR_MAX));
-      const left = fresh.length - batch.length;
-      if (!surfaced.length) return result(w, "quiet", batch.length ? `${batch.length} new, none matched the filter.${left ? ` ${left} left for the next check.` : ""}` : "Nothing new.");
+      store.setScheduleCursor(w.id, [...current.cursor, ...fresh.map((i) => i.id)].slice(-CURSOR_MAX));
+      if (!surfaced.length) return result(w, "quiet", fresh.length ? `${fresh.length} new, none matched the filter.` : "Nothing new.");
       dispatch(current, firedAt, surfaced);
-      result(w, "surfaced", `${surfaced.length} of ${batch.length} new surfaced.${left ? ` ${left} left for the next check.` : ""}`);
+      result(w, "surfaced", `${surfaced.length} of ${fresh.length} new surfaced.`);
     });
   }
 

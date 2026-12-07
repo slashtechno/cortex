@@ -16,8 +16,8 @@ export function ask(store: Store, o: { run: Run; callId: string; tool: string; a
   });
 }
 
-/** Records a staged action and its verdict; the run goes on without the call. It waits `ttlMs` for Apply or Discard. */
-export function stage(store: Store, o: { run: Run; callId: string; tool: string; args: Record<string, unknown>; verdict: GateVerdict; now: number; ttlMs: number }): string {
+/** Records a staged action and its verdict; the run goes on without the call. It waits for Apply or Discard. */
+export function stage(store: Store, o: { run: Run; callId: string; tool: string; args: Record<string, unknown>; verdict: GateVerdict; now: number }): string {
   return store.tx(() => {
     const seq = store.task(o.run.taskId)!.seq + 1;
     const actionId = store.createAction({
@@ -29,7 +29,6 @@ export function stage(store: Store, o: { run: Run; callId: string; tool: string;
       seq,
       reason: o.verdict.reason,
       waits: "stage",
-      expiresAt: o.now + o.ttlMs,
     });
     store.append(o.run.taskId, "tool.gated", { callId: o.callId, ...o.verdict, actionId }, o.run.id);
     store.changed("staged", actionId);

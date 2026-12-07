@@ -155,17 +155,6 @@ test("past the runs-in-a-row setting, a job's end is noted but starts no run unt
   r.close();
 });
 
-test("going past the jobs-per-task setting warns instead of refusing", async () => {
-  const r = rig([]);
-  r.settings.update({ jobsPerTask: 1 });
-  const t = r.store.createTask({ model: "fake" });
-  expect((await r.jobs.start(t, { id: "j_lim00001", command: "a", cwd: "x" })).warning).toBeUndefined();
-  const second = await r.jobs.start(t, { id: "j_lim00002", command: "b", cwd: "x" });
-  expect(second.warning).toContain("2 running jobs, past the limit of 1");
-  expect(r.store.job("j_lim00002")?.state).toBe("running");
-  r.close();
-});
-
 test("a notice that reaches a parked task waits for the decision, and the model sees it after the call's result", async () => {
   const r = rig([{ text: "", calls: [bash({ command: "echo hi" })] }, { text: "both seen" }]);
   const t = r.store.createTask({ model: "fake" });

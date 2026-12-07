@@ -66,15 +66,9 @@ Settings, Limits, except `sessionDays`, which the page does not edit. Each value
 | `resultChars` | 60000 | 2000 to 1000000 | Characters one tool result may take, whatever the window |
 | `hostedWindow` | 128000 | 4000 to 10000000 | Context window, in tokens, assumed when the provider does not report one |
 | `memoryTokens` | 1500 | 100 to 20000 | Estimated tokens of memory notes loaded into a new task, at most |
-| `jobsPerTask` | 10 | 1 to 10000 | Background jobs one task may run at once before a warning |
-| `jobMinutes` | 30 | 1 to 525600 | Minutes a background job runs before a warning |
-| `jobLogMb` | 50 | 1 to 1000000 | Size of a job's log, in MB, before a warning |
 | `jobRunsInARow` | 5 | 1 to 10000 | Runs started by job and child notices in a row before the task waits for a reply |
-| `watchItems` | 10 | 1 to 100 | New items one watch check reads; the rest wait for the next check |
-| `stageHours` | 24 | 1 to 720 | Hours a staged action waits for Apply or Discard |
 | `appDays` | 7 | 1 to 3650 | Days a kept app runs after it starts or is extended |
 | `trashDays` | 30 | 1 to 36500 | Days a deleted folder stays in Trash |
-| `jobDays` | 7 | 1 to 365 | Days a finished job stays in Activity |
 | `backupsKept` | 7 | 1 to 365 | Nightly backups kept |
 
 ## Built-in tools

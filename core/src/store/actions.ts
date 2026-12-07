@@ -50,7 +50,7 @@ const toAction = (r: ActionRow): Action => ({
 
 export function createActionRows(db: Database, now: () => number) {
   return {
-    /** A staged action expires after `expiresAt`; an asked one waits until a decision or until the task moves on. */
+    /** A staged action waits for Apply or Discard; an asked one waits until a decision or until the task moves on. */
     createAction(o: { taskId: string; runId: string; callId: string; tool: string; args: Record<string, unknown>; seq: number; reason: string; waits?: "ask" | "stage"; expiresAt?: number }): string {
       const id = newId("a");
       db.run("INSERT INTO actions (id, task_id, run_id, call_id, tool, args, seq, verdict, waits, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", [

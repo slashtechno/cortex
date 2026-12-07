@@ -99,15 +99,9 @@ export type Settings = {
   resultChars: number;
   hostedWindow: number;
   memoryTokens: number;
-  jobsPerTask: number;
-  jobMinutes: number;
-  jobLogMb: number;
   jobRunsInARow: number;
-  watchItems: number;
-  stageHours: number;
   appDays: number;
   trashDays: number;
-  jobDays: number;
   backupsKept: number;
 };
 
@@ -121,15 +115,9 @@ export const RECOMMENDED_LIMITS: Settings = {
   resultChars: 60_000,
   hostedWindow: 128_000,
   memoryTokens: 1500,
-  jobsPerTask: 10,
-  jobMinutes: 30,
-  jobLogMb: 50,
   jobRunsInARow: 5,
-  watchItems: 10,
-  stageHours: 24,
   appDays: 7,
   trashDays: 30,
-  jobDays: 7,
   backupsKept: 7,
 };
 

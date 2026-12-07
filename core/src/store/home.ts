@@ -7,9 +7,6 @@ export type Home = {
   firstLoginAt: number | null;
   boxToken: string | null;
   sessionDays: number;
-  jobsPerTask: number;
-  jobMinutes: number;
-  jobLogMb: number;
   jobRunsInARow: number;
   trashDays: number;
   maxSteps: number;
@@ -20,9 +17,6 @@ export type Home = {
   resultChars: number;
   hostedWindow: number;
   memoryTokens: number;
-  watchItems: number;
-  stageHours: number;
-  jobDays: number;
   backupsKept: number;
   vaultSalt: string | null;
   vaultIterations: number | null;
@@ -57,9 +51,6 @@ const COLUMNS: Record<keyof Home, string> = {
   firstLoginAt: "first_login_at",
   boxToken: "box_token",
   sessionDays: "session_days",
-  jobsPerTask: "jobs_per_task",
-  jobMinutes: "job_minutes",
-  jobLogMb: "job_log_mb",
   jobRunsInARow: "job_runs_in_a_row",
   trashDays: "trash_days",
   maxSteps: "max_steps",
@@ -70,9 +61,6 @@ const COLUMNS: Record<keyof Home, string> = {
   resultChars: "result_chars",
   hostedWindow: "hosted_window",
   memoryTokens: "memory_tokens",
-  watchItems: "watch_items",
-  stageHours: "stage_hours",
-  jobDays: "job_days",
   backupsKept: "backups_kept",
   vaultSalt: "vault_salt",
   vaultIterations: "vault_iterations",

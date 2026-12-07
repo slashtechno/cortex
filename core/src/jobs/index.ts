@@ -1,5 +1,5 @@
 // Background jobs: starting and promoting them, reading their logs, waiting for and stopping them, and keeping their rows in step with the box.
-import { DAY_MS, type JobStatus } from "@cortex/shared";
+import type { JobStatus } from "@cortex/shared";
 import type { Job, Store, Task } from "../store/index.ts";
 import type { Box } from "../ports/box.ts";
 import type { Tasks } from "../tasks/index.ts";
@@ -27,7 +27,7 @@ export function createJobs(o: {
   store: Store;
   box: Box;
   tasks: Tasks;
-  limits: () => { jobsPerTask: number; appDays: number; commandSeconds: number; jobDays: number };
+  limits: () => { appDays: number; commandSeconds: number };
   /** The environment for a restarted app's secrets, for those that still exist. */
   shellEnv?: ShellEnv;
   now?: () => number;
@@ -37,19 +37,12 @@ export function createJobs(o: {
   const { store, box, tasks } = o;
   const now = o.now ?? Date.now;
   const shellEnv = o.shellEnv ? { shellEnv: o.shellEnv } : {};
-  const tracker = createTracker({ store, box, tasks, jobDays: () => o.limits().jobDays, now, ...shellEnv });
+  const tracker = createTracker({ store, box, tasks, now, ...shellEnv });
 
   const owned = (task: Task, id: string): Job => {
     const j = store.job(id);
     if (!j || j.taskId !== task.id) throw new Error(`This task has no job ${id}. Use job with action "list" to see its jobs.`);
     return j;
-  };
-
-  const runningCount = (taskId: string) => store.jobs({ taskId, state: "running" }).length;
-  const overLimit = (taskId: string): string | undefined => {
-    const n = runningCount(taskId);
-    const limit = o.limits().jobsPerTask;
-    return n > limit ? `This task has ${n} running jobs, past the limit of ${limit} in Settings. Stop the ones it no longer needs.` : undefined;
   };
 
   /** Stops a job. `by` "model": the caller tells the model; "user" or "expired": the task gets a notice without starting a run. */
@@ -74,7 +67,7 @@ export function createJobs(o: {
     newId: newJobId,
 
     /** Starts a background job: the row first, then the process. */
-    async start(task: Task, req: { id: string; command: string; cwd: string; env?: Record<string, string>; secrets?: string[]; timeoutSec?: number }): Promise<{ job: Job; warning?: string }> {
+    async start(task: Task, req: { id: string; command: string; cwd: string; env?: Record<string, string>; secrets?: string[]; timeoutSec?: number }): Promise<{ job: Job }> {
       const job = store.createJob({ id: req.id, projectId: task.projectId, taskId: task.id, command: req.command, logPath: logPathOf(req.id), ...(req.secrets ? { secrets: req.secrets } : {}) });
       try {
         await box.startJob({
@@ -87,18 +80,18 @@ export function createJobs(o: {
         });
       } catch (e) {
         store.tx(() => {
-          store.endJob(req.id, { state: "failed", exitCode: null, expiresAt: now() + o.limits().jobDays * DAY_MS });
+          store.endJob(req.id, { state: "failed", exitCode: null });
           store.markNotified(req.id);
         });
         throw e;
       }
-      return { job, ...(overLimit(task.id) ? { warning: overLimit(task.id) } : {}) };
+      return { job };
     },
 
     /** Records a foreground command the box kept running past the promotion time. */
-    promoted(task: Task, id: string, command: string, startedAt: number): { job: Job; warning?: string } {
+    promoted(task: Task, id: string, command: string, startedAt: number): { job: Job } {
       const job = store.createJob({ id, projectId: task.projectId, taskId: task.id, command, logPath: logPathOf(id), startedAt });
-      return { job, ...(overLimit(task.id) ? { warning: overLimit(task.id) } : {}) };
+      return { job };
     },
 
     status: (j: Job): JobStatus => statusOf(j, now()),

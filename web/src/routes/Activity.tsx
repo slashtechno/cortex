@@ -3,8 +3,8 @@ import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { cn } from "../lib/cn.ts";
-import { ChevronRight, TriangleAlert } from "lucide-react";
-import type { AppSummary, JobState, JobSummary, ListenerSummary, RunSummary, Settings } from "@cortex/shared";
+import { ChevronRight } from "lucide-react";
+import type { AppSummary, JobState, JobSummary, ListenerSummary, RunSummary } from "@cortex/shared";
 import { api } from "../lib/api.ts";
 import { ago, duration } from "../lib/format.ts";
 import { useOwnership } from "../lib/ownership.ts";
@@ -30,13 +30,9 @@ function useNow(active: boolean) {
 const JOB_STATE: Record<JobState, State> = { running: "running", done: "done", failed: "failed", stopped: "idle", lost: "failed" };
 const TRIGGER: Record<RunSummary["trigger"], string> = { message: "message", schedule: "scheduled", job: "job ended", child: "child task", action: "approval", resume: "resumed" };
 
-export function JobRow({ job, now, limits, path, initiallyOpen = false }: { job: JobSummary; now: number; limits?: Settings; path: string; initiallyOpen?: boolean }) {
+export function JobRow({ job, now, path, initiallyOpen = false }: { job: JobSummary; now: number; path: string; initiallyOpen?: boolean }) {
   const [open, setOpen] = useState(initiallyOpen);
   const ms = (job.finishedAt ?? now) - job.startedAt;
-  const warnings = [
-    limits && job.state === "running" && ms > limits.jobMinutes * 60_000 && `${limits.jobMinutes} min runtime`,
-    limits && job.logBytes > limits.jobLogMb * 1_000_000 && `${limits.jobLogMb} MB log`,
-  ].filter(Boolean);
   return (
     <li id={job.id} className="scroll-mt-16 border-b border-rule py-2">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
@@ -60,11 +56,6 @@ export function JobRow({ job, now, limits, path, initiallyOpen = false }: { job:
         </span>
         {job.state === "running" && <StopButton id={job.id} />}
       </div>
-      {warnings.length > 0 && (
-        <p className="mt-1 flex items-center gap-1.5 pl-6 text-2 text-signal-ink">
-          <TriangleAlert size={14} strokeWidth={1.75} aria-hidden /> Past the recommended {warnings.join(" and ")}
-        </p>
-      )}
       <Disclosure open={open} id={`${job.id}-log`}>
         <div className="pb-1 pl-6">{open && <JobLogTail id={job.id} running={job.state === "running"} />}</div>
       </Disclosure>
@@ -125,7 +116,6 @@ export function PortRow({ l, jobs, apps, path }: { l: ListenerSummary; jobs: Job
 export function Activity() {
   const activity = useQuery({ queryKey: ["activity"], queryFn: api.activity, refetchInterval: 15_000 });
   const apps = useQuery({ queryKey: ["apps"], queryFn: api.apps, refetchInterval: 15_000 });
-  const settings = useQuery({ queryKey: ["settings"], queryFn: api.settings });
   const pathOf = useOwnership();
   const { hash } = useLocation();
   const a = activity.data;
@@ -133,8 +123,7 @@ export function Activity() {
   const running = a?.jobs.filter((j) => j.state === "running" && !j.name) ?? [];
   const ended = a?.jobs.filter((j) => j.state !== "running" && !j.name) ?? [];
   const now = useNow(!!a && (a.live.length > 0 || running.length > 0 || !!apps.data?.some((x) => x.state === "running")));
-  const limits = settings.data?.values;
-  const job = (j: JobSummary) => <JobRow key={j.id} job={j} now={now} limits={limits} path={pathOf({ projectId: j.projectId, taskId: j.taskId, jobId: j.id })} initiallyOpen={hash === `#${j.id}`} />;
+  const job = (j: JobSummary) => <JobRow key={j.id} job={j} now={now} path={pathOf({ projectId: j.projectId, taskId: j.taskId, jobId: j.id })} initiallyOpen={hash === `#${j.id}`} />;
 
   useEffect(() => {
     if (hash && a) document.getElementById(hash.slice(1))?.scrollIntoView({ block: "center" });

@@ -104,13 +104,12 @@ export function createJobRows(db: Database, now: () => number, changed: (resourc
     },
 
     /** Records how a running job ended; false when it had already ended. */
-    endJob(id: string, o: { state: Exclude<JobState, "running">; exitCode: number | null; logBytes?: number; expiresAt: number }): boolean {
-      const changes = db.run("UPDATE jobs SET state = ?, exit_code = ?, log_bytes = coalesce(?, log_bytes), finished_at = ?, expires_at = ? WHERE id = ? AND state = 'running'", [
+    endJob(id: string, o: { state: Exclude<JobState, "running">; exitCode: number | null; logBytes?: number }): boolean {
+      const changes = db.run("UPDATE jobs SET state = ?, exit_code = ?, log_bytes = coalesce(?, log_bytes), finished_at = ? WHERE id = ? AND state = 'running'", [
         o.state,
         o.exitCode,
         o.logBytes ?? null,
         now(),
-        o.expiresAt,
         id,
       ]).changes;
       if (changes) changed("job", id);

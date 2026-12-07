@@ -168,7 +168,6 @@ export function wireCore(o: WireOptions) {
       return provider.object({ model, ...r });
     },
     modelFor,
-    watchItems: () => settings.get().watchItems,
   });
   schedulesRef = schedules;
   const push = createPush({ store, vault, notifier: o.notifier, guard: o.guard, isQuiet: (at) => settings.isQuiet(at), now });

@@ -70,8 +70,8 @@ test("Activity lists jobs, which the user can stop and whose log can be read; se
   expect(s.values).toEqual(RECOMMENDED_LIMITS);
   expect(s.recommended).toEqual(RECOMMENDED_LIMITS);
   expect(s.bounds.compactAt).toEqual({ min: 50, max: 95 });
-  expect((await (await call("PATCH", "/settings", { jobsPerTask: 20, trashDays: 7 })).json()).values).toMatchObject({ jobsPerTask: 20, trashDays: 7 });
-  expect((await call("PATCH", "/settings", { jobsPerTask: 0 })).status).toBe(400);
+  expect((await (await call("PATCH", "/settings", { appDays: 20, trashDays: 7 })).json()).values).toMatchObject({ appDays: 20, trashDays: 7 });
+  expect((await call("PATCH", "/settings", { appDays: 0 })).status).toBe(400);
   expect((await call("PATCH", "/settings", { compactAt: 99 })).status).toBe(400);
   r.close();
 });

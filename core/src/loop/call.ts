@@ -1,5 +1,5 @@
 // Takes one open tool call to its result: gate it, run it, park on the user or stage it. Also finishes calls a crash cut off.
-import { HOUR_MS, type Delta, type Settings } from "@cortex/shared";
+import type { Delta, Settings } from "@cortex/shared";
 import { newId, type Run, type Store, type Task } from "../store/index.ts";
 import type { Box } from "../ports/box.ts";
 import type { Reviewer } from "../ports/reviewer.ts";
@@ -168,7 +168,7 @@ export async function settleCall(deps: CallDeps, task: Task, run: Run, c: OpenCa
     return "done";
   }
   if (verdict.verdict === "stage") {
-    stage(store, { run, callId, tool: spec.name, args: c.call.args, verdict, now: deps.now(), ttlMs: deps.limits().stageHours * HOUR_MS });
+    stage(store, { run, callId, tool: spec.name, args: c.call.args, verdict, now: deps.now() });
     return "done";
   }
   ask(store, { run, callId, tool: spec.name, args: c.call.args, verdict });

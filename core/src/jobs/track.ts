@@ -1,5 +1,5 @@
 // Follows running jobs against the box: records an end, tells the owning task once, and restarts a kept app after a delay that grows while it crashes.
-import { DAY_MS, type BoxJob, type JobState } from "@cortex/shared";
+import type { BoxJob, JobState } from "@cortex/shared";
 import type { Job, Store } from "../store/index.ts";
 import type { Box } from "../ports/box.ts";
 import type { Tasks } from "../tasks/index.ts";
@@ -16,7 +16,7 @@ const FIRST_DELAY_MS = 5_000;
 const MAX_DELAY_MS = 5 * 60_000;
 const delayFor = (failures: number) => (failures === 0 ? 0 : Math.min(FIRST_DELAY_MS * 2 ** (failures - 1), MAX_DELAY_MS));
 
-export function createTracker(o: { store: Store; box: Box; tasks: Tasks; jobDays: () => number; shellEnv?: ShellEnv; now: () => number }) {
+export function createTracker(o: { store: Store; box: Box; tasks: Tasks; shellEnv?: ShellEnv; now: () => number }) {
   const { store, box, tasks, now } = o;
   const backoff = new Map<string, { failures: number; notBefore: number; pending: boolean }>();
 
@@ -37,7 +37,7 @@ export function createTracker(o: { store: Store; box: Box; tasks: Tasks; jobDays
   /** Records an end the box reported. `notify`: tell the owning task (and start a run unless the user stopped it). */
   async function settle(j: Job, exitCode: number | null, logBytes: number | undefined, notify: boolean): Promise<void> {
     const state = endState(j, exitCode);
-    if (!store.endJob(j.id, { state, exitCode, ...(logBytes !== undefined ? { logBytes } : {}), expiresAt: now() + o.jobDays() * DAY_MS })) return;
+    if (!store.endJob(j.id, { state, exitCode, ...(logBytes !== undefined ? { logBytes } : {}) })) return;
     if (notify) await tell(store.job(j.id)!);
     else store.markNotified(j.id);
   }

@@ -47,8 +47,8 @@ export const bash = defineTool({
       };
     }
     if (a.background) {
-      const { job, warning } = await ctx.jobs.start(ctx.task, { id, command: a.command, cwd: ctx.cwd, ...(env ? { env } : {}), ...(a.timeout ? { timeoutSec: a.timeout } : {}) });
-      const lines = [`Started background job ${job.id}. Its end arrives as a notice; use job to read its output, wait for it or stop it.`, warning].filter(Boolean);
+      const { job } = await ctx.jobs.start(ctx.task, { id, command: a.command, cwd: ctx.cwd, ...(env ? { env } : {}), ...(a.timeout ? { timeoutSec: a.timeout } : {}) });
+      const lines = [`Started background job ${job.id}. Its end arrives as a notice; use job to read its output, wait for it or stop it.`];
       return { ok: true, output: lines.join("\n"), job: ctx.jobs.status(job) };
     }
     const spillPath = `.cortex/out/${id}.log`;
@@ -70,11 +70,10 @@ export const bash = defineTool({
     );
     const files = r.filesChanged?.length ? { filesChanged: r.filesChanged } : {};
     if (r.promoted) {
-      const { job, warning } = ctx.jobs.promoted(ctx.task, id, a.command, startedAt);
+      const { job } = ctx.jobs.promoted(ctx.task, id, a.command, startedAt);
       const lines = [
         r.output.trimEnd() || "(no output yet)",
         `[Still running after ${Math.round(ctx.jobs.promoteAfterMs / 1000)} s, so it continues as background job ${job.id}. Its end arrives as a notice; use job to read, wait or stop. If it is a server for the user to open, stop it and start it with name and port.]`,
-        warning,
       ].filter(Boolean);
       return { ok: true, output: lines.join("\n"), job: ctx.jobs.status(job), ...files };
     }
