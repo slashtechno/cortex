@@ -42,7 +42,11 @@ export function Composer(o: {
   const [error, setError] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
   const ref = useRef<HTMLTextAreaElement>(null);
-  const add = (list: FileList | File[]) => setFiles((l) => [...l, ...list]);
+  // Copied now: the browser empties a picker's FileList when its value is reset, before a queued update runs.
+  const add = (list: FileList | File[]) => {
+    const picked = [...list];
+    setFiles((l) => [...l, ...picked]);
+  };
   useEffect(() => {
     if (o.focusKey) ref.current?.focus();
   }, [o.focusKey]);

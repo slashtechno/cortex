@@ -10,6 +10,7 @@ let Router: typeof import("react-router");
 let Query: typeof import("@tanstack/react-query");
 let Toast: typeof import("@base-ui/react/toast").Toast;
 let ToolLine: typeof import("../src/components/ToolLine.tsx").ToolLine;
+let Composer: typeof import("../src/components/Composer.tsx").Composer;
 let InlineName: typeof import("../src/components/InlineName.tsx").InlineName;
 let impactText: typeof import("../src/components/DeleteConfirm.tsx").impactText;
 
@@ -22,6 +23,7 @@ beforeAll(async () => {
   Query = await import("@tanstack/react-query");
   ({ Toast } = await import("@base-ui/react/toast"));
   ({ ToolLine } = await import("../src/components/ToolLine.tsx"));
+  ({ Composer } = await import("../src/components/Composer.tsx"));
   ({ InlineName } = await import("../src/components/InlineName.tsx"));
   ({ impactText } = await import("../src/components/DeleteConfirm.tsx"));
 });
@@ -90,4 +92,20 @@ test("a name saves once when the input blurs while the save is still running", a
   finish();
   await rtl.waitFor(() => expect(done).toBe(1));
   expect(saves).toEqual(["Notes"]);
+});
+
+test("files picked in a second batch attach even though the browser empties the picker's list when its value is reset", () => {
+  const view = wrap(React.createElement(Composer, { placeholder: "Message", attach: true, onSend: async () => {} }));
+  const input = view.container.querySelector("input[type=file]") as HTMLInputElement;
+  const pick = (names: string[]) => {
+    const list = names.map((n) => new File(["x"], n));
+    Object.defineProperty(input, "files", { value: list, configurable: true });
+    // Resetting the value empties the FileList in place, as browsers do.
+    Object.defineProperty(input, "value", { get: () => "", set: () => void (list.length = 0), configurable: true });
+    rtl.fireEvent.change(input);
+  };
+  pick(["a.pdf", "b.pdf", "c.pdf"]);
+  pick(["d.pdf", "e.pdf"]);
+  pick(["f.pdf"]);
+  expect(view.getByLabelText("Attached files").children).toHaveLength(6);
 });
