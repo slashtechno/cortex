@@ -181,6 +181,8 @@ export function createTaskRows(db: Database, now: () => number, changed: (resour
       const marks = ids.map(() => "?").join(",");
       db.run(`UPDATE tasks SET project_id = ? WHERE id IN (${marks})`, [projectId, ...ids]);
       db.run(`UPDATE jobs SET project_id = ? WHERE task_id IN (${marks})`, [projectId, ...ids]);
+      // A follow-up belongs to the project its task is in.
+      db.run(`UPDATE wakes SET project_id = ? WHERE target_task_id IN (${marks})`, [projectId, ...ids]);
       for (const id of ids) changed("task", id);
     },
 

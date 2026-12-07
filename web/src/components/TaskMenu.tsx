@@ -5,7 +5,7 @@ import { CalendarClock, Check, Folder, FolderInput, Minimize2, Pencil, Square, T
 import type { Impact, Mode, ProjectSummary } from "@cortex/shared";
 import { Dialog } from "./Form.tsx";
 import { InlineName } from "./InlineName.tsx";
-import { WakeForm } from "./WakeForm.tsx";
+import { FollowUpForm } from "./FollowUpForm.tsx";
 import { DeleteConfirm } from "./DeleteConfirm.tsx";
 import { useToast } from "./Toaster.tsx";
 import { MenuButton, MenuGroupLabel, MenuItem, MenuSeparator, SubMenu, menuDanger, menuItem } from "./Menu.tsx";
@@ -112,7 +112,7 @@ export function TaskMenu(o: {
         {renaming && o.rename && <InlineName label="Task name" initial={o.rename.title} onSave={o.rename.onRename} onDone={() => setRenaming(false)} />}
       </Dialog>
       <Dialog open={followUp} onOpenChange={setFollowUp} title="Follow up later">
-        {followUp && <WakeForm taskId={o.taskId} onDone={() => setFollowUp(false)} />}
+        {followUp && <FollowUpForm taskId={o.taskId} onDone={() => setFollowUp(false)} />}
       </Dialog>
       <DeleteConfirm kind="task" id={o.taskId} path={o.path} open={confirm} onOpenChange={setConfirm} onConfirm={o.onDelete} {...(o.impact ? { impact: o.impact } : {})} />
     </>

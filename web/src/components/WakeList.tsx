@@ -14,7 +14,8 @@ import { Empty, SectionTitle } from "./Page.tsx";
 import { MenuButton, MenuItem, MenuSeparator, menuDanger, menuItem } from "./Menu.tsx";
 import { useToast } from "./Toaster.tsx";
 
-const TO: Partial<Record<WakeSummary["delivery"], string>> = { post: "Home", new_task: "A new task each time, posted to Home" };
+/** Where a run goes: a follow-up's task, Home for a watch with nothing to do, else a new task each time. */
+const to = (w: WakeSummary) => (w.targetTaskId ? (w.targetTaskTitle ?? "Its task") : w.source && !w.instruction ? "Home" : "A new task each time, posted to Home");
 const LAST: Record<NonNullable<WakeSummary["lastStatus"]>, string> = { surfaced: "Matched", quiet: "Nothing new", ran: "Ran", failed: "Failed" };
 
 function source(w: WakeSummary): string | null {
@@ -85,8 +86,8 @@ function WakeRow({ w, onEdit }: { w: WakeSummary; onEdit: () => void }) {
         )}
         <dt className="text-ink-3">To</dt>
         <dd className="flex items-center gap-1.5 text-ink-2">
-          {TO[w.delivery] ?? w.targetTaskTitle ?? "A task"}
-          {w.notify ? <Bell size={12} strokeWidth={1.75} aria-label="Notifies" /> : <BellOff size={12} strokeWidth={1.75} aria-label="No notifications" />}
+          {to(w)}
+          {!w.targetTaskId && (w.notify ? <Bell size={12} strokeWidth={1.75} aria-label="Notifies" /> : <BellOff size={12} strokeWidth={1.75} aria-label="No notifications" />)}
         </dd>
       </dl>
       <Confirm
@@ -94,7 +95,9 @@ function WakeRow({ w, onEdit }: { w: WakeSummary; onEdit: () => void }) {
         onOpenChange={setConfirm}
         title={`Delete ${w.kind}`}
         path={w.title}
-        detail={w.delivery === "new_task" ? "Stops it for good. Its tasks and posts stay." : "Stops it for good. Its posts stay on Home."}
+        detail={
+          w.targetTaskId ? "Stops it for good. Its task stays." : w.kind === "routine" || w.instruction ? "Stops it for good. Its tasks and posts stay." : "Stops it for good. Its posts stay on Home."
+        }
         action="Delete"
         onConfirm={async () => {
           await api.deleteWake(w.id);
@@ -117,7 +120,7 @@ export function WakeList({ onEdit }: { onEdit: (w: WakeSummary) => void }) {
           {wakes.error.message}
         </p>
       )}
-      {wakes.data && !list.length && <Empty title="Nothing scheduled" detail="Run a prompt on a schedule, or watch a page for changes." />}
+      {wakes.data && !list.length && <Empty title="Nothing scheduled" detail="Set a routine or a watch here, or a follow-up from a task's menu." />}
       {!!on.length && (
         <ul aria-label="Active">
           {on.map((w) => (

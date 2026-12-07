@@ -1,5 +1,5 @@
 // Wakes: the rows behind watches, follow-ups and routines, and the tick that fires them. A late wake fires once.
-import { stripHidden, type SurfacedItem, type WakeDelivery, type WakeInput, type WakeRef, type WakeSchedule, type WakeSource, type WakeSummary } from "@cortex/shared";
+import { stripHidden, type SurfacedItem, type WakeInput, type WakeRef, type WakeSchedule, type WakeSource, type WakeSummary } from "@cortex/shared";
 import { wakeKind, type Store, type Wake } from "../store/index.ts";
 import type { Tasks } from "../tasks/index.ts";
 import { checkSchedule, describe, localTime, nextAt, upcoming, BadSchedule } from "./schedule.ts";
@@ -22,8 +22,8 @@ const clip = (s: string) => (s.length > POST_ITEMS ? `${s.slice(0, POST_ITEMS)}â
 /** A source read that ran: its output, and how many header lines change on every read. */
 export type SourceRead = { ok: boolean; output: string; skipLines?: number };
 
-/** A follow-up reports to its task; a watch with nothing to do posts its matches; anything else runs in a task of its own. */
-const deliveryOf = (w: Pick<Wake, "source" | "instruction" | "targetTaskId">): WakeDelivery => (w.targetTaskId ? "task" : w.source && !w.instruction ? "post" : "new_task");
+/** A follow-up runs in its task; a watch with nothing to do posts its matches; anything else runs in a task of its own. */
+const deliveryOf = (w: Pick<Wake, "source" | "instruction" | "targetTaskId">) => (w.targetTaskId ? "task" : w.source && !w.instruction ? "post" : "new_task");
 
 const NOTICE_SYSTEM = "Decide whether one new item from a watched source is worth telling the user about, by the watch's filter. Answer surface when it matches the filter, skip when it does not.";
 const NOTICE_SCHEMA = {
@@ -66,7 +66,6 @@ export function createWakes(o: {
     scheduleText: describe(w.schedule, o.timeZone()),
     nextAt: w.enabled ? w.nextAt : null,
     source: w.source,
-    delivery: deliveryOf(w),
     targetTaskId: w.targetTaskId,
     targetTaskTitle: w.targetTaskId ? (store.task(w.targetTaskId)?.title ?? null) : null,
     notify: w.notify,
@@ -102,6 +101,7 @@ export function createWakes(o: {
       if (why) throw new Invalid(why);
     }
     if (i.targetTaskId && !store.task(i.targetTaskId)) throw new Invalid("The task it reports to no longer exists.");
+    if (i.targetTaskId && i.source) throw new Invalid("A follow-up runs in its task and reads no source; set a watch instead.");
     return { title, instruction: i.instruction.trim(), filter: (i.filter ?? "").trim() };
   }
 
@@ -200,7 +200,9 @@ export function createWakes(o: {
     },
 
     create(i: WakeInput, by: { createdBy: "user" | "agent"; originTaskId?: string | null }): WakeSummary {
-      const projectId = i.projectId ?? "p_home";
+      // A follow-up is in its task's project.
+      const target = i.targetTaskId ? store.task(i.targetTaskId) : null;
+      const projectId = target?.projectId ?? i.projectId ?? "p_home";
       if (!store.project(projectId)) throw new Invalid("No such project.");
       const clean = validate(i, projectId);
       const w = store.createWake({
@@ -230,7 +232,8 @@ export function createWakes(o: {
         targetTaskId: i.targetTaskId === undefined ? w.targetTaskId : i.targetTaskId,
         notify: i.notify ?? w.notify,
       };
-      const clean = validate(merged, w.projectId);
+      const target = merged.targetTaskId ? store.task(merged.targetTaskId) : null;
+      const clean = validate(merged, target?.projectId ?? w.projectId);
       const scheduleChanged = JSON.stringify(merged.schedule) !== JSON.stringify(w.schedule);
       store.updateWake(id, {
         ...clean,
@@ -238,6 +241,7 @@ export function createWakes(o: {
         source: merged.source ?? null,
         targetTaskId: merged.targetTaskId ?? null,
         notify: merged.notify ?? true,
+        ...(target ? { projectId: target.projectId } : {}),
         ...(scheduleChanged ? { nextAt: nextAt(merged.schedule, now(), o.timeZone()), enabled: true } : {}),
       });
       return summary(store.wake(id)!);

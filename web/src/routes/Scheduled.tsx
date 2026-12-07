@@ -1,10 +1,11 @@
-// Scheduled: every run Cortex starts on its own (a prompt on a schedule, a watch on a source, a follow-up), and the form for a new one.
+// Scheduled: every run Cortex starts on its own (a routine, a watch, a follow-up in a task), and the forms to set and edit them.
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import type { WakeSummary } from "@cortex/shared";
 import { Button, Dialog } from "../components/Form.tsx";
 import { PageBody, PageHeader } from "../components/Page.tsx";
+import { FollowUpForm } from "../components/FollowUpForm.tsx";
 import { WakeForm } from "../components/WakeForm.tsx";
 import { WakeList } from "../components/WakeList.tsx";
 
@@ -23,11 +24,15 @@ export function Scheduled() {
         </Button>
       </PageHeader>
       <PageBody>
-        <p className="mb-4 text-2 text-ink-3">Runs that start on their own. Results post to Home.</p>
         <WakeList onEdit={(wake) => setForm({ wake })} />
       </PageBody>
-      <Dialog open={!!form} onOpenChange={(o) => !o && setForm(null)} title={form?.wake ? `Edit ${form.wake.title}` : "New scheduled run"}>
-        {form && <WakeForm key={form.wake?.id ?? "new"} {...(form.wake ? { wake: form.wake } : {})} onDone={done} />}
+      <Dialog open={!!form} onOpenChange={(o) => !o && setForm(null)} title={form?.wake ? `Edit ${form.wake.kind}` : "New scheduled run"}>
+        {form &&
+          (form.wake?.targetTaskId ? (
+            <FollowUpForm key={form.wake.id} taskId={form.wake.targetTaskId} wake={form.wake} onDone={done} />
+          ) : (
+            <WakeForm key={form.wake?.id ?? "new"} {...(form.wake ? { wake: form.wake } : {})} onDone={done} />
+          ))}
       </Dialog>
     </div>
   );

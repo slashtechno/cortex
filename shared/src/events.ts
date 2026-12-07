@@ -22,7 +22,7 @@ export type ChildStatus = { id: string; state: "running" | "done" | "failed" | "
 
 export type NoticeSource = "job" | "wake" | "system" | "child";
 
-/** What the UI calls a wake: a watch has a source, a follow-up runs once, a routine repeats. */
+/** A follow-up runs in its task, a watch reads a source, a routine runs in a new task each time. */
 export type WakeKind = "watch" | "follow-up" | "routine";
 
 /** A source item the noticing pass surfaced, with its one-line reason. */

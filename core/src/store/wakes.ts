@@ -24,7 +24,8 @@ export type Wake = {
   createdAt: number;
 };
 
-export const wakeKind = (w: Pick<Wake, "source" | "schedule">): WakeKind => (w.source ? "watch" : w.schedule.kind === "once" ? "follow-up" : "routine");
+/** A follow-up runs in its task; a watch reads a source; a routine runs in a new task each time. */
+export const wakeKind = (w: Pick<Wake, "source" | "targetTaskId">): WakeKind => (w.targetTaskId ? "follow-up" : w.source ? "watch" : "routine");
 
 export type WakeRow = Omit<Wake, "id" | "cursor" | "lastAt" | "lastStatus" | "lastResult" | "createdAt">;
 
