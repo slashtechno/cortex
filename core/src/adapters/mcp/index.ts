@@ -5,6 +5,7 @@ import { auth, discoverOAuthServerInfo, UnauthorizedError } from "@modelcontextp
 import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 import { NeedsAuth, NeedsClient, type CallResult, type ConnectionTarget, type Connections, type RemoteTool } from "../../ports/connections.ts";
 import { StoredOAuth } from "./oauth.ts";
+import { pollDevice, startDevice } from "./device.ts";
 import { guardedFetch as guarded, type Guard } from "../../net/fetch.ts";
 import { allowingHost } from "../../net/ssrf.ts";
 
@@ -84,13 +85,37 @@ export function mcp(o: { guard: Guard; transport?: (t: ConnectionTarget) => Tran
       const fetchFn = fetchFor(t);
       const saved = t.oauth.load();
       const info = await discoverOAuthServerInfo(t.url, { fetchFn });
-      const meta = info.authorizationServerMetadata as { registration_endpoint?: string; client_id_metadata_document_supported?: boolean } | undefined;
+      const meta = info.authorizationServerMetadata as
+        | { registration_endpoint?: string; client_id_metadata_document_supported?: boolean; device_authorization_endpoint?: string; token_endpoint?: string }
+        | undefined;
       if (!saved.client && meta && !meta.registration_endpoint && !meta.client_id_metadata_document_supported)
         throw new NeedsClient("This server does not register apps itself. Enter the Client ID of an OAuth app made for Cortex.");
+      // An entered client signs in by device code when the server offers it: no callback address to register.
+      if (saved.clientStatic && saved.client && meta?.device_authorization_endpoint && meta.token_endpoint) {
+        const device = await startDevice({
+          endpoint: meta.device_authorization_endpoint,
+          tokenEndpoint: meta.token_endpoint,
+          client: saved.client as { client_id: string },
+          ...(info.resourceMetadata?.scopes_supported?.length ? { scope: info.resourceMetadata.scopes_supported.join(" ") } : {}),
+          fetch: fetchFn,
+          now: Date.now(),
+        });
+        t.oauth.save({ ...t.oauth.load(), tokens: undefined, device });
+        return { device };
+      }
       const provider = new StoredOAuth(t.oauth, redirectUrl, true);
-      t.oauth.save({ ...t.oauth.load(), redirectUrl });
+      t.oauth.save({ ...t.oauth.load(), redirectUrl, device: undefined });
       const r = await auth(provider, { serverUrl: t.url, fetchFn });
       return r === "AUTHORIZED" || !provider.authorizationUrl ? null : { url: provider.authorizationUrl };
+    },
+
+    async pollAuthorize(t) {
+      const s = t.oauth.load();
+      if (!s.device || !s.client) throw new NeedsAuth("No sign-in is in progress. Start again.");
+      const r = await pollDevice(s.device, s.client as { client_id: string }, fetchFor(t));
+      if ("tokens" in r) t.oauth.save({ ...t.oauth.load(), tokens: r.tokens, device: undefined });
+      else if (r.wait !== s.device) t.oauth.save({ ...t.oauth.load(), device: r.wait });
+      return "tokens" in r;
     },
 
     async finishAuthorize(t, code) {

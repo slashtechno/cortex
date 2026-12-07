@@ -9,8 +9,10 @@ import { allowingRule, describeRule, restrictingRule } from "./rules.ts";
 export type GateInput =
   | { kind: "shell"; command: string; secrets: string[] }
   | { kind: "write"; summary: string }
-  /** Memory, skills, routines and watches: asks in both modes; allow rules and the reviewer never let it run. */
+  /** Memory, skills and schedules other than a one-off follow-up: asks in both modes; allow rules and the reviewer never let it run. */
   | { kind: "always"; summary: string }
+  /** A one-off follow-up in the agent's own chat: runs unless a rule denies or asks. */
+  | { kind: "followUp"; summary: string }
   /** Something only the user can do, such as a captcha or a sign-in in the browser: asks while they are there, refused when nobody is. */
   | { kind: "user"; summary: string }
   /** A browser step that may change something on a site: a click, typed text or a key press. Opening and reading pages need no decision. */
@@ -65,7 +67,8 @@ async function decide(input: GateInput, ctx: GateContext): Promise<GateVerdict> 
   const restricting = restrictingRule(ctx.rules, ctx.tool, command);
   if (restricting?.verdict === "deny") return v("deny", "rule", `Denied by the rule ${describeRule(restricting)}.`);
   if (input.kind === "connection" && input.policy === "deny") return v("deny", "rule", `Denied by this tool's setting in Settings, Connections.`);
-  if (input.kind === "always" || (input.kind === "connection" && input.always)) return v("ask", "mode", "Notes, skills, routines, watches and sending mail always ask.");
+  if (input.kind === "followUp") return restricting ? v("ask", "rule", `Asked by the rule ${describeRule(restricting)}.`) : v("run", "mode", "A one-off follow-up in this chat runs without asking.");
+  if (input.kind === "always" || (input.kind === "connection" && input.always)) return v("ask", "mode", "Notes, skills, schedules and sending mail always ask.");
   if (input.kind === "user") return v("ask", "mode", "Only the user can do this.");
 
   if (ctx.mode === "strict") {

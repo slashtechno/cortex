@@ -5,6 +5,7 @@ import { api } from "../../lib/api.ts";
 import { MAIL_PRESETS, firstChoice, mailUrl } from "../../lib/mail.ts";
 import { Button, Field, Select, TextInput, errorText } from "../Form.tsx";
 import { LocalSwitch, hostOf } from "./LocalSwitch.tsx";
+import { AddressPicker } from "./AddressPicker.tsx";
 import { MailboxPicker } from "./MailboxPicker.tsx";
 
 export function MailForm({ onDone }: { onDone: (c: ConnectionSummary) => void }) {
@@ -17,6 +18,7 @@ export function MailForm({ onDone }: { onDone: (c: ConnectionSummary) => void })
   const [local, setLocal] = useState(false);
   const [folders, setFolders] = useState<MailboxInfo[] | null>(null);
   const [chosen, setChosen] = useState<string[]>([]);
+  const [addresses, setAddresses] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const preset = MAIL_PRESETS.find((p) => p.id === provider)!;
@@ -40,7 +42,7 @@ export function MailForm({ onDone }: { onDone: (c: ConnectionSummary) => void })
         const { mailboxes } = await api.probeMailboxes({ url, token: pass, ...(allowLocal ? { allowLocal } : {}) });
         setFolders(mailboxes);
         setChosen(firstChoice(mailboxes));
-      } else onDone(await api.addConnection({ name, url, auth: "token", token: pass, mailboxes: chosen, ...(allowLocal ? { allowLocal } : {}) }));
+      } else onDone(await api.addConnection({ name, url, auth: "token", token: pass, mailboxes: chosen, addresses, ...(allowLocal ? { allowLocal } : {}) }));
     } catch (x) {
       setError(errorText(x));
     } finally {
@@ -114,6 +116,7 @@ export function MailForm({ onDone }: { onDone: (c: ConnectionSummary) => void })
       </Field>
       {!preset.host && <LocalSwitch name={name} host={hostOf(url)} checked={allowLocal} onChange={edit(setLocal)} />}
       {folders && <MailboxPicker all={folders} value={chosen} onChange={setChosen} hint={preset.folders} disabled={busy} />}
+      {folders && <AddressPicker value={addresses} onChange={setAddresses} disabled={busy} />}
       {error && (
         <p role="alert" className="text-2 text-fail">
           {error}

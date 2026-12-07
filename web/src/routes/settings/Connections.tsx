@@ -11,7 +11,9 @@ import { MAIL_PRESETS, mailAccount } from "../../lib/mail.ts";
 import { Button, Dialog, Field, Row, Select, Switch, TextInput, errorText } from "../../components/Form.tsx";
 import { Empty, SectionTitle, Tabs } from "../../components/Page.tsx";
 import { SearchKey } from "../../components/SearchKey.tsx";
+import { AddressPicker } from "../../components/connections/AddressPicker.tsx";
 import { CalendarForm } from "../../components/connections/CalendarForm.tsx";
+import { DeviceCode } from "../../components/connections/DeviceCode.tsx";
 import { LocalSwitch, hostOf } from "../../components/connections/LocalSwitch.tsx";
 import { MailForm } from "../../components/connections/MailForm.tsx";
 import { MailboxPicker } from "../../components/connections/MailboxPicker.tsx";
@@ -40,19 +42,22 @@ const ICON: Record<ConnectionKind, typeof Plug> = { mcp: Plug, mail: Mail, calen
 /** What a row shows under its name: the account for mail, the host for a calendar, the URL for an MCP server. */
 const whereOf = (c: ConnectionSummary) => (c.kind === "mail" ? `${mailAccount(c.url).user} · ${mailAccount(c.url).host}` : c.kind === "calendar" ? `${hostOf(c.url)} · read-only` : c.url);
 
-/** The folders a mail connection may use; the folders are read from the account when the row opens. */
+/** The folders and addresses a mail connection may use; the folders are read from the account when the row opens. */
 function Mailboxes({ c, onSaved }: { c: ConnectionSummary; onSaved: (next: ConnectionSummary) => void }) {
   const folders = useQuery({ queryKey: ["mailboxes", c.id], queryFn: () => api.connectionMailboxes(c.id), retry: false, staleTime: 60_000 });
   const saved = c.mailboxes ?? [];
   const [chosen, setChosen] = useState(saved);
+  const savedAddresses = c.addresses ?? [];
+  const [addresses, setAddresses] = useState(savedAddresses);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const preset = MAIL_PRESETS.find((p) => p.host === mailAccount(c.url).host) ?? MAIL_PRESETS.at(-1)!;
   const same = (a: string[], b: string[]) => [...a].sort().join("\n") === [...b].sort().join("\n");
-  const changed = !same(chosen, saved);
+  const changed = !same(chosen, saved) || !same(addresses, savedAddresses);
   return (
     <div className="grid gap-4">
       <MailboxPicker all={folders.data?.mailboxes ?? []} value={chosen} onChange={setChosen} hint={preset.folders} disabled={busy} />
+      <AddressPicker value={addresses} onChange={setAddresses} disabled={busy} />
       {(error ?? folders.error?.message) && (
         <p role="alert" className="text-2 text-fail">
           {error ?? folders.error?.message}
@@ -67,7 +72,7 @@ function Mailboxes({ c, onSaved }: { c: ConnectionSummary; onSaved: (next: Conne
               setBusy(true);
               setError(null);
               try {
-                onSaved(await api.setConnectionMailboxes(c.id, chosen));
+                onSaved(await api.setConnectionMailboxes(c.id, chosen, addresses));
               } catch (e) {
                 setError(errorText(e));
               } finally {
@@ -123,7 +128,7 @@ function ConnectionCard({ c }: { c: ConnectionSummary }) {
           </span>
           {c.auth === "oauth" && (
             <Button
-              variant={c.status === "needs_auth" ? "primary" : "quiet"}
+              variant={c.status === "needs_auth" && !c.device?.waiting ? "primary" : "quiet"}
               disabled={!!busy}
               onClick={() =>
                 run("auth", async () => {
@@ -142,7 +147,7 @@ function ConnectionCard({ c }: { c: ConnectionSummary }) {
                 })
               }
             >
-              {busy === "auth" ? "Opening" : c.status === "needs_auth" ? "Authorize" : "Reauthorize"}
+              {busy === "auth" ? "Opening" : c.device ? "Start again" : c.status === "needs_auth" ? "Authorize" : "Reauthorize"}
             </Button>
           )}
           <Button variant="quiet" aria-label={`Refresh ${c.name}`} disabled={!!busy} onClick={() => run("refresh", async () => put(await api.refreshConnection(c.id)))}>
@@ -158,6 +163,7 @@ function ConnectionCard({ c }: { c: ConnectionSummary }) {
           {error ?? c.error}
         </p>
       )}
+      {c.device && <DeviceCode device={c.device} />}
       <Disclosure open={open} id={`conn-${c.id}`}>
         <div className="grid gap-4 pt-3 pl-1">
           {c.kind === "mail" && open && <Mailboxes c={c} onSaved={put} />}

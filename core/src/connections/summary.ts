@@ -3,14 +3,27 @@ import type { ConnectionSummary } from "@cortex/shared";
 import type { Connection, Store } from "../store/index.ts";
 import { alwaysAsks, kindOf } from "../ports/connections.ts";
 import type { Access } from "./access.ts";
+import type { DeviceSignIns } from "./device.ts";
 import { autoGate, toolNameOf } from "./tools.ts";
 
-export function createSummary(o: { store: Store; access: Access }) {
-  const { store, access } = o;
+export function createSummary(o: { store: Store; access: Access; device: DeviceSignIns; now: () => number }) {
+  const { store, access, device, now } = o;
 
-  function oauthSummary(c: Connection): Pick<ConnectionSummary, "clientId"> {
+  function oauthSummary(c: Connection): Pick<ConnectionSummary, "clientId" | "device"> {
     const s = c.auth === "oauth" ? access.credentials(c).oauth : undefined;
-    return { clientId: s?.clientStatic ? String(s.client?.client_id ?? "") : null };
+    const d = s?.device;
+    return {
+      clientId: s?.clientStatic ? String(s.client?.client_id ?? "") : null,
+      device: d
+        ? {
+            userCode: d.userCode,
+            verificationUri: d.verificationUri,
+            verificationUriComplete: d.verificationUriComplete ?? null,
+            expiresAt: d.expiresAt,
+            waiting: device.waiting(c.id) && now() < d.expiresAt,
+          }
+        : null,
+    };
   }
 
   return (c: Connection): ConnectionSummary => ({
@@ -19,6 +32,7 @@ export function createSummary(o: { store: Store; access: Access }) {
     kind: kindOf(c.url),
     url: c.url,
     mailboxes: c.mailboxes,
+    addresses: c.addresses,
     ...oauthSummary(c),
     allowHost: c.allowHost,
     auth: c.auth,

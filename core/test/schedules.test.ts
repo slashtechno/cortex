@@ -216,7 +216,7 @@ test("Home's feed takes posts only: a message to its task is refused and starts 
   r.close();
 });
 
-test("a follow-up in this chat is set without asking, even in Strict and from a woken run; a routine asks past an allow-everything rule and stages unattended", async () => {
+test("a one-off follow-up in this chat is set without asking, even in Strict and from a woken run; a routine asks past an allow-everything rule and stages unattended", async () => {
   const followUp = { tool: "schedule", args: { title: "Check the PR", instruction: "See if the PR merged.", in_minutes: 60 } };
   const routine = { tool: "schedule", args: { title: "Digest", instruction: "Summarise the news.", every_minutes: 60 } };
   const r = rig([
@@ -307,4 +307,21 @@ test("the user's clock reads as a day, a time and the zone with its offset", () 
   expect(localTime(at, "America/Chicago")).toBe("Sunday, 6 December 2026 at 12:41 (America/Chicago, UTC-06:00)");
   expect(localTime(at, "Asia/Kolkata")).toBe("Monday, 7 December 2026 at 00:11 (Asia/Kolkata, UTC+05:30)");
   expect(localTime(at, "UTC")).toBe("Sunday, 6 December 2026 at 18:41 (UTC, UTC+00:00)");
+});
+
+test("a repeating follow-up in this chat asks, and a rule that denies schedule holds for a one-off", async () => {
+  const repeating = { tool: "schedule", args: { title: "Ping", instruction: "Check.", every_minutes: 30, report_to: "this_task" } };
+  const once = { tool: "schedule", args: { title: "Later", instruction: "Check.", in_minutes: 5 } };
+  const r = rig([{ text: "", calls: [repeating] }, { text: "Asked." }, { text: "", calls: [once] }, { text: "Denied." }]);
+  const t = r.store.createTask({ model: "fake", mode: "auto" });
+  r.send(t.id, "keep checking");
+  const v = await waiting(r.store, t.id);
+  expect(v.items.find((i) => i.kind === "tool")).toMatchObject({ tool: "schedule", state: "waiting", gate: { verdict: "ask" } });
+  r.runner.decide(pendingAction(v), "deny");
+  await settled(r.store, t.id);
+  r.store.createRule({ tool: "schedule", pattern: null, verdict: "deny" });
+  r.send(t.id, "once then");
+  await settled(r.store, t.id);
+  expect(r.schedules.list().filter((w) => w.createdBy === "agent")).toHaveLength(0);
+  r.close();
 });

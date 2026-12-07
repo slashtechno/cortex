@@ -1,8 +1,9 @@
-// Gallery states for Home and memory: Needs you, the feed, Load earlier, the empty thread and the meter.
+// Gallery states for Home and memory: Needs you, the feed, Load earlier, the empty thread, the meter and the inspector.
 import type { ReactNode } from "react";
 import type { MemoryState, NeedsYou, TaskView } from "@cortex/shared";
 import { NeedsYouList } from "../components/NeedsYou.tsx";
 import { Thread } from "../routes/Home.tsx";
+import { InspectorBody } from "../components/Inspector.tsx";
 import { Meter } from "../routes/settings/Memory.tsx";
 import { LocalSwitch } from "../components/connections/LocalSwitch.tsx";
 
@@ -87,6 +88,23 @@ export function HomeGallery() {
       <Section title="memory meter, near the budget">
         <div className="max-w-xl">
           <Meter loaded={LOADED} />
+        </div>
+      </Section>
+      <Section title="task inspector">
+        <div className="max-w-md rounded-2 border border-rule p-5">
+          <InspectorBody
+            context={{
+              notes: [
+                { id: "n1", kind: "instruction", text: "Reply in short paragraphs." },
+                { id: "n2", kind: "fact", text: "Prefers metric units." },
+              ],
+              more: 3,
+              skills: [{ name: "weekly-report", description: "How to write the weekly report" }],
+            }}
+          />
+        </div>
+        <div className="mt-3 max-w-md rounded-2 border border-rule p-5">
+          <InspectorBody context={null} />
         </div>
       </Section>
       <Section title="connection: local network address">

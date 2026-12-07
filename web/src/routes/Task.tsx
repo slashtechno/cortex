@@ -25,6 +25,7 @@ import { TaskMenu } from "../components/TaskMenu.tsx";
 import { ownershipPath, useProjects } from "../lib/ownership.ts";
 import { PostEntry } from "../components/Post.tsx";
 import { TaskModel } from "../components/TaskModel.tsx";
+import { Inspector } from "../components/Inspector.tsx";
 import { ContextMeter } from "../components/ContextMeter.tsx";
 import { TaskPanel } from "../components/TaskPanel.tsx";
 import { FileLinks, usePanel } from "../lib/panel.ts";
@@ -354,6 +355,7 @@ function TaskPage({ taskId }: { taskId: string }) {
                 {handingOver && <span aria-hidden className="absolute top-1 right-1 size-2 rounded-full bg-signal" />}
               </button>
             )}
+            {view && <Inspector context={view.context} />}
             {view && <ContextMeter view={view} onCompact={() => api.compact(taskId)} />}
             <TaskMenu
               taskId={taskId}

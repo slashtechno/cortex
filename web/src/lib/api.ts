@@ -129,7 +129,7 @@ export const api = {
   /** Signs in to a mail account that is not saved yet and lists its folders. */
   probeMailboxes: (i: { url: string; token: string; allowLocal?: boolean }) => call<{ mailboxes: MailboxInfo[] }>("POST", "/connections/mailboxes", i),
   connectionMailboxes: (id: string) => call<{ mailboxes: MailboxInfo[] }>("GET", `/connections/${id}/mailboxes`),
-  setConnectionMailboxes: (id: string, mailboxes: string[]) => call<ConnectionSummary>("PUT", `/connections/${id}/mailboxes`, { mailboxes }),
+  setConnectionMailboxes: (id: string, mailboxes: string[], addresses: string[]) => call<ConnectionSummary>("PUT", `/connections/${id}/mailboxes`, { mailboxes, addresses }),
   editConnection: (id: string, e: ConnectionEdit) => call<ConnectionSummary>("PATCH", `/connections/${id}`, e),
   deleteConnection: (id: string) => call<void>("DELETE", `/connections/${id}`),
   refreshConnection: (id: string) => call<ConnectionSummary>("POST", `/connections/${id}/refresh`),
