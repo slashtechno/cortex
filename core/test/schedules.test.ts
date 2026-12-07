@@ -1,5 +1,5 @@
 // Schedules: a late schedule fires once, a watch posts its matches without a model run, a run gets its own task and posts its reply,
-// Home's feed takes no input, and the schedule tool always asks.
+// Home's feed takes no input; a follow-up in its chat is set at once, a routine or watch asks.
 import { expect, test } from "bun:test";
 import { z } from "zod";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -216,19 +216,39 @@ test("Home's feed takes posts only: a message to its task is refused and starts 
   r.close();
 });
 
-test("the schedule tool always asks: a slip when attended, a staged action when not, even past an allow-everything rule", async () => {
-  const call = { tool: "schedule", args: { title: "Check the PR", instruction: "See if the PR merged.", in_minutes: 60 } };
-  const r = rig([{ text: "", calls: [call] }, { text: "Set." }, { text: "", calls: [call] }, { text: "Staged." }]);
-  r.store.createRule({ tool: "*", pattern: null, verdict: "allow" });
-  const t = r.store.createTask({ model: "fake", mode: "auto" });
+test("a follow-up in this chat is set without asking, even in Strict and from a woken run; a routine asks past an allow-everything rule and stages unattended", async () => {
+  const followUp = { tool: "schedule", args: { title: "Check the PR", instruction: "See if the PR merged.", in_minutes: 60 } };
+  const routine = { tool: "schedule", args: { title: "Digest", instruction: "Summarise the news.", every_minutes: 60 } };
+  const r = rig([
+    { text: "", calls: [followUp] },
+    { text: "Set." },
+    { text: "", calls: [followUp] },
+    { text: "Again." },
+    { text: "", calls: [routine] },
+    { text: "Set." },
+    { text: "", calls: [routine] },
+    { text: "Staged." },
+  ]);
+  const agentSet = () => r.schedules.list().filter((w) => w.createdBy === "agent");
+  const t = r.store.createTask({ model: "fake", mode: "strict" });
   r.send(t.id, "remind me");
-  const v = await waiting(r.store, t.id);
-  expect(v.items.find((i) => i.kind === "tool")).toMatchObject({ tool: "schedule", state: "waiting", gate: { verdict: "ask", by: "mode" } });
-  expect(r.schedules.list().filter((w) => w.createdBy === "agent")).toHaveLength(0);
-  r.runner.decide(pendingAction(v), "approve");
   await settled(r.store, t.id);
-  const set = r.schedules.list().filter((w) => w.createdBy === "agent");
-  expect(set).toEqual([expect.objectContaining({ kind: "follow-up", targetTaskId: t.id, originTaskId: t.id, title: "Check the PR" })]);
+  expect(agentSet()).toEqual([expect.objectContaining({ kind: "follow-up", targetTaskId: t.id, originTaskId: t.id, title: "Check the PR" })]);
+
+  // A run the follow-up woke may set the next one.
+  r.tasks.notify(t.id, { source: "schedule", ref: agentSet()[0]!.id, text: "See if the PR merged.", requestId: "w1" }, "schedule");
+  await settled(r.store, t.id);
+  expect(agentSet()).toHaveLength(2);
+  expect(r.store.stagedActions(t.id)).toHaveLength(0);
+
+  r.store.createRule({ tool: "*", pattern: null, verdict: "allow" });
+  const a = r.store.createTask({ model: "fake", mode: "auto" });
+  r.send(a.id, "a daily digest");
+  const v = await waiting(r.store, a.id);
+  expect(v.items.find((i) => i.kind === "tool")).toMatchObject({ tool: "schedule", state: "waiting", gate: { verdict: "ask", by: "mode" } });
+  r.runner.decide(pendingAction(v), "approve");
+  await settled(r.store, a.id);
+  expect(agentSet().filter((w) => w.kind === "routine")).toHaveLength(1);
   expect(r.reviewer.calls).toHaveLength(0);
 
   const u = r.store.createTask({ model: "fake", mode: "auto" });
@@ -238,8 +258,7 @@ test("the schedule tool always asks: a slip when attended, a staged action when 
   });
   r.runner.start(run);
   await settled(r.store, u.id);
-  expect(r.store.stagedActions(u.id).map((a) => a.tool)).toEqual(["schedule"]);
-  expect(r.schedules.list().filter((w) => w.createdBy === "agent")).toHaveLength(1);
+  expect(r.store.stagedActions(u.id).map((x) => x.tool)).toEqual(["schedule"]);
   r.close();
 });
 
@@ -280,7 +299,7 @@ test("Watching starts empty", () => {
 });
 
 test("a scheduled run is not offered the tool that makes schedules", () => {
-  expect(builtinTools().get("schedule")?.kinds).toEqual(["chat", "child"]);
+  expect(builtinTools().get("schedule")?.kinds).toEqual(["chat"]);
 });
 
 test("the user's clock reads as a day, a time and the zone with its offset", () => {

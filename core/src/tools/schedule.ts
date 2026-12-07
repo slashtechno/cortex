@@ -1,4 +1,4 @@
-// Sets a follow-up, a routine or a watch: a visible row the user approves, never a hidden commitment.
+// Sets a follow-up, a routine or a watch: a visible row under Scheduled. A follow-up in this chat is set at once; one that starts new tasks asks.
 import { z } from "zod";
 import type { Timing } from "@cortex/shared";
 import { defineTool } from "./spec.ts";
@@ -35,22 +35,25 @@ function timingOf(a: z.infer<typeof Schema>, now: number, clock: () => string): 
   return { kind: "cron", expr: a.cron! };
 }
 
+/** Whether it runs in this chat: the tool's default for a one-off with no source. */
+const runsHere = (a: z.infer<typeof Schema>) => (a.report_to ? a.report_to === "this_task" : (a.in_minutes !== undefined || a.at !== undefined) && !a.source);
+
 const when = (a: z.infer<typeof Schema>) => (a.in_minutes !== undefined ? `in ${a.in_minutes} min` : (a.at ?? (a.every_minutes !== undefined ? `every ${a.every_minutes} min` : `cron ${a.cron}`)));
 
 export const schedule = defineTool({
   name: "schedule",
   description:
-    "Schedule work for later: a one-off follow-up, a repeating routine, or a watch that re-reads a source and reports new items that match a filter. The user approves it and sees it under Scheduled. A watch with an empty instruction posts its matches to Home without a run.",
+    "Schedule work for later: a one-off follow-up, a repeating routine, or a watch that re-reads a source and reports new items that match a filter. It shows under Scheduled. A follow-up in this chat is set at once; a routine or watch, which runs in new tasks, asks the user first. A watch with an empty instruction posts its matches to Home without a run.",
   schema: Schema,
-  // A scheduled run creating more schedules compounds; only chats and their children may.
-  kinds: ["chat", "child"],
-  gate: (a) => ({ kind: "always", summary: `schedule: ${a.title} (${when(a)})` }),
+  // A routine's run creating more schedules compounds; only chats may.
+  kinds: ["chat"],
+  // A follow-up only wakes this chat, whose gate still weighs everything the woken run does.
+  gate: (a) => (runsHere(a) ? null : { kind: "always", summary: `schedule: ${a.title} (${when(a)})` }),
   async run(a, ctx) {
     const timing = timingOf(a, Date.now(), ctx.services.schedules.clock);
     if (typeof timing === "string") return { ok: false, output: timing };
-    const here = a.report_to ? a.report_to === "this_task" : timing.kind === "once" && !a.source;
-    // Children report through their parent.
-    const taskId = ctx.task.parentId ?? ctx.task.id;
+    const here = runsHere(a);
+    const taskId = ctx.task.id;
     try {
       const w = ctx.services.schedules.create(
         {
