@@ -1,6 +1,6 @@
 // OpenAI-compatible servers (OpenAI, OpenRouter, Groq, LM Studio, vLLM, llama.cpp and others) through the AI SDK.
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
-import { APICallError, Output, generateText, jsonSchema, streamText, tool, type ModelMessage } from "ai";
+import { APICallError, Output, extractJsonMiddleware, generateText, jsonSchema, streamText, tool, wrapLanguageModel, type ModelMessage } from "ai";
 import type { ToolCall } from "@cortex/shared";
 import type { ChatMessage, ModelChunk, ModelProvider } from "../../ports/model.ts";
 import { capabilitiesOf } from "./capabilities.ts";
@@ -54,7 +54,8 @@ export function aiSdk(config: AiSdkConfig): ModelProvider {
     async object(r) {
       try {
         const out = await generateText({
-          model: provider.chatModel(r.model),
+          // Servers that ignore the schema often wrap the JSON in a code fence.
+          model: wrapLanguageModel({ model: provider.chatModel(r.model), middleware: extractJsonMiddleware() }),
           output: Output.object({ schema: jsonSchema(r.schema) }),
           prompt: r.prompt,
           ...(r.system ? { instructions: r.system } : {}),

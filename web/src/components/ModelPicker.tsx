@@ -17,12 +17,17 @@ export type ModelUse = "task" | "reviewer";
 const fits = (m: { capabilities?: string[] }, use: ModelUse) =>
   !m.capabilities || (use === "task" ? ["completion", "tools"].every((c) => m.capabilities!.includes(c)) : ["decision", "completion"].some((c) => m.capabilities!.includes(c)));
 
-/** The reviewer first-run setup chooses with a default model: a decision model on the same server, else the default itself. */
-export function setupReviewer(lists: ProviderModels[], model: ModelRef): ModelRef {
+/**
+ * The reviewer first-run setup chooses with a default model: a decision model on the same server, else on a hosted
+ * provider the default itself; a local Ollama gets none, since reviews on the chat model would evict its cached prompt.
+ */
+export function setupReviewer(lists: ProviderModels[], model: ModelRef): ModelRef | null {
   const p = lists.find((l) => l.providerId === model.providerId);
-  const decision = p?.models.filter((m) => decisionModel(p.kind, m.capabilities)).sort((a, b) => a.id.localeCompare(b.id));
-  const pick = decision?.find((m) => m.id.startsWith("tev1")) ?? decision?.[0];
-  return pick ? { providerId: model.providerId, model: pick.id } : model;
+  if (!p) return null;
+  const decision = p.models.filter((m) => decisionModel(p.kind, m.capabilities)).sort((a, b) => a.id.localeCompare(b.id));
+  const pick = decision.find((m) => m.id.startsWith("tev1")) ?? decision[0];
+  if (pick) return { providerId: model.providerId, model: pick.id };
+  return p.kind === "ollama" ? null : model;
 }
 
 /** What sets one fitting model apart; completion and tools are needed by every task, so they say nothing. */

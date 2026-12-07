@@ -55,7 +55,8 @@ export function Setup() {
     if (!model) return;
     setError(null);
     try {
-      await api.setChoices({ default: model, reviewer: setupReviewer(lists.data ?? [], model) });
+      const reviewer = setupReviewer(lists.data ?? [], model);
+      await api.setChoices({ default: model, ...(reviewer ? { reviewer } : {}) });
       setSaved(true);
       await refresh();
     } catch (e) {

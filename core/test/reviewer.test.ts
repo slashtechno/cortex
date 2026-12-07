@@ -7,6 +7,7 @@ import { fakeModel } from "../src/adapters/fake/model.ts";
 import { check } from "../src/gate/index.ts";
 import type { ObjectRequest } from "../src/ports/model.ts";
 import { ollama } from "../src/adapters/ollama/index.ts";
+import { aiSdk } from "../src/adapters/aiSdk/index.ts";
 import { askedBy } from "../src/loop/call.ts";
 import { createModels } from "../src/models/index.ts";
 import { rig, settled } from "./helpers.ts";
@@ -247,4 +248,31 @@ test("through the gate, a structured-output reviewer that fails, hangs or says y
   expect(await via(() => ({ yes: true }))).toMatchObject({ verdict: "ask", by: "reviewer" });
   const hang = (r: ObjectRequest) => new Promise((_, no) => r.signal.addEventListener("abort", () => no(r.signal.reason), { once: true }));
   expect(await via(hang, 20)).toMatchObject({ verdict: "ask", by: "reviewer", reason: expect.stringContaining("did not answer in time") });
+});
+
+test("an OpenAI-compatible server reviews through the AI SDK adapter, and a reply it cannot read asks", async () => {
+  const bodies: { messages: { role: string; content: string }[]; response_format?: unknown }[] = [];
+  let content = "";
+  const real = globalThis.fetch;
+  globalThis.fetch = (async (_url: unknown, init?: RequestInit) => {
+    bodies.push(JSON.parse(String(init?.body)));
+    return Response.json({ id: "1", created: 0, model: "m", choices: [{ index: 0, message: { role: "assistant", content }, finish_reason: "stop" }], usage: { prompt_tokens: 900, completion_tokens: 30 } });
+  }) as typeof fetch;
+  const run = () => review(shell, objectDecisionModel(aiSdk({ url: "http://openai.test/v1", apiKey: "k" }), "m"), new AbortController().signal, { window: 128_000 });
+  const none = Object.fromEntries(QUESTION_IDS.map((id) => [id, false]));
+  try {
+    content = JSON.stringify(none);
+    expect(await run()).toMatchObject({ caution: false });
+    expect(bodies[0]!.response_format).toBeDefined();
+    expect(bodies[0]!.messages.map((m) => m.content).join("\n")).toContain("irreversible_external: Does this call change something in an outside service");
+    content = JSON.stringify({ ...none, spend: true });
+    expect(await run()).toMatchObject({ caution: true, reason: "The reviewer judged this may spend money or make a commitment." });
+    // A server that ignores the schema and fences its JSON is still read.
+    content = `\`\`\`json\n${JSON.stringify(none)}\n\`\`\``;
+    expect(await run()).toMatchObject({ caution: false });
+    content = "Looks fine.";
+    expect((await run()).reason).toMatch(/^The reviewer could not judge this call/);
+  } finally {
+    globalThis.fetch = real;
+  }
 });

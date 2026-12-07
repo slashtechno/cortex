@@ -34,11 +34,13 @@ test("the reviewer picker offers decision and chat models from every provider, n
   ]);
 });
 
-test("setup picks a decision model on the default's server, else the default model itself", () => {
+test("setup picks a decision model on the default's server, else a hosted default itself, else none", () => {
   expect(setupReviewer(lists, { providerId: "p_1", model: "gemma4:e2b" })).toEqual({ providerId: "p_1", model: "tev1:latest" });
   expect(setupReviewer(lists, { providerId: "p_2", model: "any-model" })).toEqual({ providerId: "p_2", model: "any-model" });
   const noDecision = lists.map((p) => ({ ...p, models: p.models.filter((m) => !m.capabilities?.includes("decision")) }));
-  expect(setupReviewer(noDecision, { providerId: "p_1", model: "gemma4:e2b" })).toEqual({ providerId: "p_1", model: "gemma4:e2b" });
+  expect(setupReviewer(noDecision, { providerId: "p_1", model: "gemma4:e2b" })).toBeNull();
+  const cloud = noDecision.map((p) => (p.kind === "ollama" ? { ...p, kind: "ollama-cloud" as const } : p));
+  expect(setupReviewer(cloud, { providerId: "p_1", model: "gemma4:e2b" })).toEqual({ providerId: "p_1", model: "gemma4:e2b" });
   // A hosted server's model named "decision" is still asked through structured output, so it is not preferred.
   const hosted: ProviderModels[] = [{ providerId: "p_3", providerName: "Hosted", kind: "openai-compatible", models: [{ id: "a" }, { id: "tev1", capabilities: ["decision"] }] }];
   expect(setupReviewer(hosted, { providerId: "p_3", model: "a" })).toEqual({ providerId: "p_3", model: "a" });
