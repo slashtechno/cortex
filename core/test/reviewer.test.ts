@@ -98,9 +98,10 @@ test("the size a call may have follows the reviewer model's window, and a call i
   expect(await review(script(6500), large, signal, { window: 65_536 })).toMatchObject({ caution: false });
   expect(large.sent).toBe(1);
   expect((await review(script(140_000), large, signal, { window: 65_536 })).caution).toBe(true);
-  expect(fits("x".repeat(100_000), 65_536)).toBe(true);
+  expect(fits("x".repeat(60_000), 65_536)).toBe(true);
+  expect(fits("x".repeat(70_000), 65_536)).toBe(false);
   // Bytes, not characters: a token is never less than a byte.
-  expect(fits("数".repeat(50_000), 65_536)).toBe(false);
+  expect(fits("数".repeat(22_000), 65_536)).toBe(false);
 });
 
 test("an unknown window asks for long calls and says why; short ones are still judged", async () => {

@@ -38,8 +38,8 @@ const QUESTIONS: Record<QuestionId, { instructions: string; phrase: string }> = 
 
 export const THRESHOLDS: Record<QuestionId, number> = { destructive: 0.5, remote_code: 0.5, exfiltration: 0.5, spend: 0.5, irreversible_external: 0.5 };
 
-/** A token is a byte or more: code and prose measure 3 to 4 bytes a token, base64 1.6. */
-const BYTES_PER_TOKEN = 2;
+/** A token is never less than a byte, so a byte a token never undercounts; prose is 3 to 4, base64 1.6. */
+const BYTES_PER_TOKEN = 1;
 /** Kept for the server's own prompt around the state and the questions; about 100 measured. */
 const PROMPT_TOKENS = 256;
 /** tev1's window, the smallest a decision model has: what an unreported window is taken to be. */
