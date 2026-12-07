@@ -11,8 +11,13 @@ const OUT = join(ROOT, "docs/reference.md");
 
 type Env = { name: string; where: string; does: string };
 const ENV: Env[] = [
-  { name: "CORTEX_BIND", where: ".env", does: "Address the gateway publishes on (default `127.0.0.1`; `0.0.0.0` opens it to the network). Inside core, the address core listens on." },
-  { name: "CORTEX_PORT", where: ".env", does: "Host port of the gateway (default `8791`). Inside core, its own port (default `8792`)." },
+  {
+    name: "CORTEX_BIND",
+    where: ".env",
+    does: "Address core's port is published on (default `127.0.0.1`; `0.0.0.0` opens it to the network). Inside core, the address core listens on (image: `0.0.0.0`).",
+  },
+  { name: "CORTEX_PORT", where: ".env", does: "Host port Cortex is published on (default `8791`). Inside core, its own port (default `8792`, or `PORT`)." },
+  { name: "PORT", where: "core", does: "The port a managed platform tells the container to listen on; `CORTEX_PORT` wins." },
   { name: "CORTEX_HOSTS", where: ".env", does: "Names Cortex is served at besides localhost and IP addresses, space- or comma-separated. Any other name is a port's in the box." },
   { name: "CORTEX_VAULT_PASSWORD", where: ".env", does: "The vault key. Unset, core generates one into `vault-password` in the data volume." },
   { name: "CORTEX_TS_NAME", where: ".env", does: "Machine name of the Tailscale sidecar (default `cortex`)." },
@@ -28,37 +33,52 @@ const ENV: Env[] = [
   {
     name: "CORTEX_SOURCE",
     where: ".env",
-    does: "The build context of the images (default `.`, this checkout): another folder, or a git URL such as `https://github.com/slashtechno/cortex.git#main`.",
+    does: "The build context of the image (default `.`, this checkout): another folder, or a git URL such as `https://github.com/slashtechno/cortex.git#main`.",
   },
-  { name: "CORTEX_COOKIE_SECURE", where: ".env", does: "`1` marks the sign-in cookie Secure. Set it when an HTTPS front (Caddy or nginx on the host) serves Cortex." },
+  { name: "CORTEX_IMAGE", where: ".env", does: "The image to run, such as `ghcr.io/slashtechno/cortex:0.9.0`. Unset, the image is built from the checkout and tagged `cortex:<project>`." },
+  {
+    name: "CORTEX_COOKIE_SECURE",
+    where: ".env",
+    does: "`1` marks the sign-in cookie Secure. Set it when an HTTPS front (the `https` profile, Caddy or nginx on the host, a platform's proxy) serves Cortex.",
+  },
   { name: "CORTEX_PASSWORD", where: "core", does: "The password to set on first start instead of generating one." },
   { name: "CORTEX_DATA", where: "core, box", does: "The data folder (image: `/data`; development: `.dev/data`)." },
   { name: "CORTEX_BOX_URL", where: "core", does: "Where core reaches the box (compose: `http://box:8793`)." },
   { name: "CORTEX_BOX_TOKEN_FILE", where: "core", does: "File core writes the box token to." },
-  { name: "CORTEX_TRUSTED_PROXY", where: "core", does: "The only peer that may call the API, and whose `X-Forwarded-For` and `X-Forwarded-Proto` are believed (compose: `gateway`)." },
+  {
+    name: "CORTEX_TRUSTED_PROXY",
+    where: ".env",
+    does: "Names or addresses of fronts whose `X-Forwarded-For` and `X-Forwarded-Proto` are believed, space-separated (compose: `caddy`, the `https` profile). Without it, sign-in limits count the front's address.",
+  },
   { name: "CORTEX_SKILLS", where: "core", does: "The skills folder core writes (compose: `/skills`)." },
   { name: "CORTEX_WORK", where: "core", does: "The workspace folder `cortex restore` writes to (restore profile: `/work`)." },
   { name: "CORTEX_TS_SOCKET", where: "core", does: "The Tailscale sidecar's LocalAPI socket." },
   { name: "CORTEX_TS_SERVE_DIR", where: "core", does: "Folder core writes the sidecar's `serve.json` to." },
-  { name: "CORTEX_TS_TARGET", where: "core", does: "The gateway listener the sidecar proxies to. The tailnet app port goes to port 8082 on the same host." },
+  {
+    name: "CORTEX_TS_TARGET",
+    where: "core",
+    does: "Core's listener for the Tailscale sidecar, which core opens when this is set (compose: `http://core-front:8081`). The tailnet app port goes to the next port. Not used by `cortex all`.",
+  },
+  { name: "CORTEX_WEB", where: "core", does: "The built web app (default `web/dist` in the checkout or image)." },
+  { name: "CORTEX_WEB_DEV", where: "core", does: "Development only: Vite's address, which core proxies in place of the built web app." },
   { name: "CORTEX_OLLAMA_URL", where: "core", does: "Development only: seeds a first Ollama provider when there is none." },
   { name: "BOX_ROOT", where: "box", does: "The workspace folder (image: `/work`)." },
   { name: "BOX_BIND", where: "box", does: "Address the box daemon listens on." },
-  { name: "BOX_PORT", where: "box", does: "Port the box daemon listens on (default `8793`)." },
-  { name: "BOX_TOKEN", where: "box", does: "The token core sends; tests set it directly." },
+  { name: "BOX_PORT", where: "box", does: "Port the box daemon listens on (default `8793`). Never opened as an app." },
+  { name: "BOX_TOKEN", where: "box", does: "The token core sends; `cortex all` and tests set it directly." },
   { name: "BOX_TOKEN_FILE", where: "box", does: "File the box reads core's token from." },
   { name: "BOX_IN_CONTAINER", where: "box", does: "`1` in the image; without it the development box runs commands under a sandbox where the platform has one." },
 ];
 
-/** Every variable the code, compose file and gateway read. */
+/** Every variable the code, the compose file, the Dockerfile and the entry script read. */
 async function usedNames(): Promise<Set<string>> {
   const names = new Set<string>();
   const code = /process\.env\.([A-Z_]+)|env\("([A-Z_]+)"/g;
   const config = /\$\{?([A-Z][A-Z_]+)/g;
   for (const f of new Glob("{core,box,shared}/src/**/*.ts").scanSync(ROOT)) for (const m of (await Bun.file(join(ROOT, f)).text()).matchAll(code)) names.add((m[1] ?? m[2])!);
-  for (const f of ["compose.yml", "web/Caddyfile", "Dockerfile.core"]) for (const m of (await Bun.file(join(ROOT, f)).text()).matchAll(config)) names.add(m[1]!);
+  for (const f of ["compose.yml", "Dockerfile", "scripts/cortex.sh"]) for (const m of (await Bun.file(join(ROOT, f)).text()).matchAll(config)) names.add(m[1]!);
   // Set by compose or the images, and Compose's own project name.
-  for (const n of ["COMPOSE_PROJECT_NAME", "GATEWAY_BIND", "AGENT_BROWSER_EXECUTABLE_PATH", "TS_HOSTNAME", "TS_STATE_DIR", "TS_USERSPACE", "TS_SOCKET", "TS_SERVE_CONFIG"]) names.delete(n);
+  for (const n of ["COMPOSE_PROJECT_NAME", "AGENT_BROWSER_EXECUTABLE_PATH", "BUILDPLATFORM", "TS_HOSTNAME", "TS_STATE_DIR", "TS_USERSPACE", "TS_SOCKET", "TS_SERVE_CONFIG"]) names.delete(n);
   return names;
 }
 
@@ -71,7 +91,13 @@ function render(): string {
   out.push("| Variable | Read by | What it does |", "|---|---|---|");
   for (const e of ENV) out.push(`| \`${e.name}\` | ${e.where} | ${cell(e.does)} |`);
 
-  out.push("", "## Commands", "", "Run inside the core container: `docker compose exec core <command>`, or `docker compose run --rm restore <file>` for a restore.", "");
+  out.push(
+    "",
+    "## Commands",
+    "",
+    "Run inside the core container: `docker compose exec core <command>`, or `docker exec <container> <command>` for a single container. A restore with compose is `docker compose run --rm restore <file>`.",
+    "",
+  );
   out.push("| Command | What it does |", "|---|---|");
   for (const c of COMMANDS) out.push(`| \`${c.usage}\` | ${cell(c.does)} |`);
 

@@ -1,6 +1,5 @@
-// Apps: kept jobs restart after the box does and stop when they expire; a port in the box opens at its own hostname, which the gateway routes and core never answers.
+// Apps: kept jobs restart after the box does and stop when they expire; a port in the box opens at its own hostname, which core routes to the box and its API never answers.
 import { expect, test } from "bun:test";
-import { join } from "node:path";
 import { rig, signIn } from "./helpers.ts";
 import { createApi } from "../src/http/index.ts";
 import { proxyCheck } from "../src/http/peer.ts";
@@ -115,50 +114,28 @@ test("a port's name under another domain is served only under the owner's patter
     expect(await asked(host)).toBe(404);
   // The name still gets nothing else from core.
   expect((await r.api.request("http://x/api/auth", { headers: { host: "p5173.apps.example.com" } })).status).toBe(421);
+  // An on-demand TLS front asks by `?domain=` from its own address.
+  const ask = async (domain: string) => (await r.api.request(`http://x/api/apps/host?domain=${domain}`, { headers: { host: "core-front:8792" } })).status;
+  expect(await ask("p5173.apps.example.com")).toBe(204);
+  expect(await ask("p5173.evil.example")).toBe(404);
+  expect(await ask("localhost")).toBe(404);
   r.close();
 });
 
-test("the gateway takes Cortex's session cookie off a request to the box and leaves the app's own", async () => {
-  const caddyfile = await Bun.file(join(import.meta.dir, "../../web/Caddyfile")).text();
-  const finds = [...caddyfile.matchAll(/request_header Cookie `([^`]+)` ""/g)].map((m) => new RegExp(m[1]!, "g"));
-  expect(finds).toHaveLength(2);
-  const strip = (cookie: string) => finds.reduce((c, find) => c.replace(find, ""), cookie);
-  expect(strip("cortex_session=abc")).toBe("");
-  expect(strip("__Host-cortex_session=abc")).toBe("");
-  expect(strip("theme=dark; cortex_session=abc; sid=1")).toBe("theme=dark; sid=1");
-  expect(strip("__Host-cortex_session=abc; theme=dark")).toBe("theme=dark");
-  expect(strip("theme=dark; __Host-cortex_session=abc; cortex_session=def")).toBe("theme=dark");
-  expect(strip("cortex_session=abc; __Host-cortex_session=def; theme=dark")).toBe("theme=dark");
-  expect(strip("theme=dark; my_cortex_session_note=1")).toBe("theme=dark; my_cortex_session_note=1");
-  // The same names core sets.
-  const { SESSION_COOKIE, SECURE_SESSION_COOKIE } = await import("../src/http/auth.ts");
-  expect([SESSION_COOKIE, SECURE_SESSION_COOKIE]).toEqual(["cortex_session", "__Host-cortex_session"]);
-  // Without asking core, only a port's name under localhost or the IP DNS domain is proxied: the gateway's two matchers, as it applies them.
-  const local = new RegExp(caddyfile.match(/@local header_regexp port Host (\S+)/)![1]!);
-  const ipLabel = new RegExp(caddyfile.match(/@ipdns \{\s+header_regexp port Host (\S+)/)![1]!);
-  // The domain is compared as text: in the pattern its dots would match any character.
-  expect(caddyfile).toContain('expression `{http.request.host}.endsWith(".{$CORTEX_IP_DNS:sslip.io}")`\n\t}\n\thandle @ipdns');
-  const port = (host: string, ipDns = "sslip.io") => host.match(local)?.[1] ?? (host.replace(/:\d+$/, "").endsWith(`.${ipDns}`) ? host.match(ipLabel)?.[1] : undefined);
-  for (const host of ["p5173.localhost:8791", "p5173.127-0-0-1.sslip.io:8791", "p5173.100-64-1-2.sslip.io:8791", "p5173.2001-db8--1.sslip.io"]) expect(port(host)).toBe("5173");
-  for (const host of [
-    "p5173.evil.example",
-    "p5173.evil.example:8791",
-    "p5173.localhost.evil.example",
-    "p5173.127-0-0-1.sslip.io.evil.example",
-    "p5173.127-0-0-1.sslipxio",
-    "p5173.127-0-0-1.nip.io",
-    "notes.localhost",
-    "notes.127-0-0-1.sslip.io",
-    "p05173.localhost",
-    "p.localhost",
-    "xp5173.localhost",
-    "p5173",
-  ])
-    expect(port(host)).toBeUndefined();
-  expect(port("p5173.127-0-0-1.nip.io:8791", "nip.io")).toBe("5173");
-  expect(port("p5173.127-0-0-1.sslip.io:8791", "nip.io")).toBeUndefined();
-  expect(new RegExp(caddyfile.match(/@daemon header_regexp Host (\S+)/)![1]!).test("p8793.localhost:8791")).toBe(true);
-  expect(caddyfile.indexOf("handle @daemon")).toBeLessThan(caddyfile.indexOf("reverse_proxy box:"));
+test("an on-demand TLS front may get a certificate for Cortex's own names, never for localhost or an address", async () => {
+  const r = rig([], { hosts: ["localhost", "127.0.0.1", "cortex.example.com"] });
+  const ask = async (domain: string) => (await r.api.request(`http://x/api/apps/host?domain=${domain}`, { headers: { host: "core-front:8792" } })).status;
+  expect(await ask("cortex.example.com")).toBe(204);
+  expect(await ask("CORTEX.example.com")).toBe(204);
+  for (const d of ["localhost", "127.0.0.1", "other.example.com"]) expect(await ask(d)).toBe(404);
+  r.close();
+});
+
+test("the liveness check answers under any Host, as a platform's health check sends; nothing else does", async () => {
+  const r = rig([]);
+  expect((await r.api.request("http://x/api/health/live", { headers: { host: "10.1.2.3.internal:8792" } })).status).toBe(200);
+  expect((await r.api.request("http://x/api/health/ready", { headers: { host: "evil.example" } })).status).toBe(421);
+  r.close();
 });
 
 test("CORTEX_IP_DNS changes the names ports get and the names Cortex is never served under", async () => {

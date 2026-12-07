@@ -6,6 +6,8 @@ import type { Store } from "../store/index.ts";
 /** `applyTailscale` rewrites the sidecar's serve config from the stored mode. */
 export function adminRoutes(o: { store: Store; passwordFile: string; applyTailscale?: () => Promise<void> }) {
   const app = new Hono();
+  // The container's health check: core answers, so its listeners are up.
+  app.get("/health", (c) => c.json({ ok: true }));
   app.post("/password/reset", async (c) => c.json({ password: await resetPassword(o.store, o.passwordFile) }));
   app.post("/password/set", async (c) => {
     const b = (await c.req.json().catch(() => null)) as { password?: unknown } | null;

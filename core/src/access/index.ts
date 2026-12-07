@@ -74,7 +74,7 @@ export function createAccess(o: { store: Store; tailnet: Tailnet; ipDns: string;
     /** The sidecar's MagicDNS name once it is up, which Cortex then answers to. */
     tailnetHost,
 
-    /** The sidecar's name, and its tailnet IPv4 while Serve or Funnel forwards the app port to the gateway. */
+    /** The sidecar's name, and its tailnet IPv4 while Serve or Funnel forwards the app port to core. */
     tailnetHosts,
 
     /** Also asks for the certificate early, so the first visit does not wait on it. */

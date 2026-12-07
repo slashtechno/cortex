@@ -1,4 +1,4 @@
-// Apps as the UI lists them: a kept job with its state and the address its port opens at. The gateway routes that address itself, asking core only whether a name is under the owner's pattern.
+// Apps as the UI lists them: a kept job with its state and the address its port opens at. Core routes that address in http/front.ts.
 import type { AppSummary, CortexAddress } from "@cortex/shared";
 import type { Job, Store } from "../store/index.ts";
 import type { Box } from "../ports/box.ts";
@@ -31,7 +31,7 @@ export function createApps(o: {
     /** Whether a hostname is under the IP DNS domain, where Cortex is never served. */
     underIpDns: (host: string) => underIpDns(host, o.ipDns),
 
-    /** The gateway's question for a port name that is neither localhost's nor the IP DNS domain's: whether the owner's pattern gives it. */
+    /** The question for a port name that is neither localhost's nor the IP DNS domain's: whether the owner's pattern gives it. */
     underPattern: (hostHeader: string | undefined) => underPattern(hostHeader, o.pattern()),
 
     /** Every app, with its URL from the address this browser uses. */

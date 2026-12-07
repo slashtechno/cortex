@@ -1,4 +1,4 @@
-// Apps: the list, mark and lifecycle routes for the UI. Requests to an app never come here; the gateway sends them to the box.
+// Apps: the list, mark and lifecycle routes for the UI. Requests to an app never come here; core sends them to the box (http/front.ts).
 import { Hono, type Context } from "hono";
 import { z } from "zod";
 import { cortexAddress } from "../apps/index.ts";

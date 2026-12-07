@@ -1,12 +1,13 @@
 // Composition root: reads config, builds adapters and modules, serves. The only file that imports adapters.
 import { createHash } from "node:crypto";
 import { IP_DNS, MAX_UPLOAD_BYTES } from "@cortex/shared";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import type { Delta } from "@cortex/shared";
 import { createStore, Downgrade } from "./store/index.ts";
-import { websocket } from "hono/bun";
-import { createApi, adminRoutes, proxyCheck } from "./http/index.ts";
+import { createApi, adminRoutes, localPeers, proxyCheck, servesHost } from "./http/index.ts";
+import { createFront, type Listener } from "./http/front.ts";
+import { account, accountEnv, asAccount, boxOwnsPort, dropError, prepareData, superviseBox } from "./system/allInOne.ts";
 import { wireCore } from "./wire.ts";
 import { ensurePassword, generateSecret } from "./auth/index.ts";
 import { ollama } from "./adapters/ollama/index.ts";
@@ -27,8 +28,11 @@ import { publicOnly } from "./net/ssrf.ts";
 import type { ModelFactory } from "./ports/model.ts";
 
 const env = (k: string, d: string) => process.env[k] || d;
+// `cortex all`: the box runs beside core in this container, under its own uid.
+const allInOne = process.argv[2] === "all";
 const dataDir = env("CORTEX_DATA", new URL("../../.dev/data", import.meta.url).pathname);
-const port = Number(env("CORTEX_PORT", "8792"));
+// PORT is what managed platforms set.
+const port = Number(env("CORTEX_PORT", env("PORT", "8792")));
 const hostname = env("CORTEX_BIND", "127.0.0.1");
 // Hostnames the API answers to; add the names a proxy or tunnel uses, space- or comma-separated. Never a name under the IP DNS domain: those are ports' in the box.
 const named = env("CORTEX_HOSTS", "")
@@ -50,7 +54,7 @@ try {
 const passwordFile = `${dataDir}/initial-password`;
 if (await ensurePassword(store, passwordFile, process.env.CORTEX_PASSWORD)) {
   // The plaintext stays in the file; the log says only how to print it.
-  const show = existsSync("/.dockerenv") ? "docker compose exec core cortex password show" : "bun core/src/cli.ts password show";
+  const show = Bun.which("cortex") ? "cortex password show, in this container (with compose: docker compose exec core cortex password show)" : "bun core/src/cli.ts password show";
   for (const line of ["", "First start: a password for signing in was generated.", `Print it with: ${show}`, ""]) console.log(`core: ${line}`);
 }
 
@@ -59,12 +63,25 @@ if (!store.home().boxToken) store.setHome({ boxToken: generateSecret(32) });
 const tokenFile = env("CORTEX_BOX_TOKEN_FILE", `${dataDir}/box/token`);
 mkdirSync(dirname(tokenFile), { recursive: true });
 writeFileSync(tokenFile, store.home().boxToken!, { mode: 0o600 });
-const box = boxHttp({ url: env("CORTEX_BOX_URL", "http://127.0.0.1:8793"), token: () => store.home().boxToken! });
+const boxUrl = new URL(env("CORTEX_BOX_URL", "http://127.0.0.1:8793"));
+const box = boxHttp({ url: boxUrl.origin, token: () => store.home().boxToken! });
 
 // The vault key comes from CORTEX_VAULT_PASSWORD, or from a password generated once into the data folder.
 const vaultFile = `${dataDir}/vault-password`;
 if (!process.env.CORTEX_VAULT_PASSWORD && !existsSync(vaultFile)) writeFileSync(vaultFile, generateSecret(32), { mode: 0o600 });
 const vaultPassword = process.env.CORTEX_VAULT_PASSWORD || readFileSync(vaultFile, "utf8").trim();
+
+const skillsPath = env("CORTEX_SKILLS", `${dataDir}/work/skills`);
+// In one container the box and the browser each run as a user of their own; neither ever runs as core's.
+const passwd = allInOne ? readFileSync("/etc/passwd", "utf8") : "";
+const [boxAccount, browserAccount] = allInOne ? [account(passwd, "box"), account(passwd, "browser")] : [null, null];
+if (allInOne) {
+  const refused = dropError(boxAccount, "box") ?? dropError(browserAccount, "browser");
+  if (refused) {
+    console.error(`core: refusing to start in one container: ${refused}. Run core and the box as two containers (compose.yml) instead.`);
+    process.exit(1);
+  }
+}
 
 const makeModel: ModelFactory = (p) =>
   p.kind === "openai-compatible"
@@ -83,17 +100,17 @@ const onDelta = (taskId: string, d: Delta | null) => {
   for (const l of deltaListeners) l(taskId, d);
 };
 
-const tsTarget = env("CORTEX_TS_TARGET", "http://gateway:8081");
-const skillsPath = env("CORTEX_SKILLS", `${dataDir}/work/skills`);
+// The Tailscale sidecar's targets: core's HTTPS-fronted listener for Cortex, and the next port for the tailnet app port. Only with the sidecar's compose setup.
+const tsTarget = allInOne ? null : (process.env.CORTEX_TS_TARGET ?? null);
+const tsUrl = new URL(tsTarget ?? "http://127.0.0.1:8081");
+const tsAppsPort = Number(tsUrl.port) + 1;
 const core = wireCore({
   ipDns,
   tailnet: tailscale({
     socket: env("CORTEX_TS_SOCKET", "/var/run/tailscale/tailscaled.sock"),
     serveDir: env("CORTEX_TS_SERVE_DIR", `${dataDir}/tailscale`),
-    // The gateway's listener for the sidecar, which believes its forwarded headers.
-    target: tsTarget,
-    // The same gateway's apps-only listener, for the tailnet app port.
-    appTarget: `${new URL(tsTarget).hostname}:8082`,
+    target: tsUrl.origin,
+    appTarget: `${tsUrl.hostname}:${tsAppsPort}`,
   }),
   dataDir,
   skillsDir: skillsPath,
@@ -107,7 +124,10 @@ const core = wireCore({
   web: webPort,
   // The image sets AGENT_BROWSER_EXECUTABLE_PATH to Debian's chromium; elsewhere agent-browser finds an installed Chrome.
   // Named by the data folder, so a restart finds its own earlier sessions.
-  browser: agentBrowser({ owner: createHash("sha256").update(dataDir).digest("hex").slice(0, 8) }),
+  browser: agentBrowser({
+    owner: createHash("sha256").update(dataDir).digest("hex").slice(0, 8),
+    ...(browserAccount ? { runAs: { prefix: asAccount(browserAccount), env: accountEnv(browserAccount, { TMPDIR: `${browserAccount.home}/tmp` }) } } : {}),
+  }),
   notifier: webPush(),
   // Only core writes skills; the box mounts the same folder read-only at /work/skills. Under `bun run dev` it sits in the box's root.
   skills: skillsDir(skillsPath),
@@ -119,34 +139,68 @@ const core = wireCore({
   onDelta,
 });
 searchKey = core.searchKey;
+let stopBox = () => {};
+if (boxAccount) {
+  const workDir = env("CORTEX_WORK", `${dataDir}/work`);
+  prepareData(dataDir, workDir, skillsPath);
+  stopBox = superviseBox({ user: boxAccount, script: new URL("../../box/src/main.ts", import.meta.url).pathname, root: workDir, port: Number(boxUrl.port || 80), token: store.home().boxToken! });
+  // Boot reconciles against the box, so it waits up to 15 s for the daemon to answer.
+  const boxUp = () =>
+    fetch(`${boxUrl.origin}/health`).then(
+      (r) => r.ok,
+      () => false,
+    );
+  for (let i = 0; i < 60 && !(await boxUp()); i++) await Bun.sleep(250);
+}
 // In development, CORTEX_OLLAMA_URL seeds a first provider so the setup can be skipped; it never changes one that exists.
 if (process.env.CORTEX_OLLAMA_URL && !store.providers().length) core.models.add({ kind: "ollama", name: "Ollama", url: process.env.CORTEX_OLLAMA_URL });
-const api = createApi({
+const apiDeps = {
   hosts,
   store,
   ...core,
   box,
   deltas,
   onDelta: deltaListeners,
-  ...(process.env.CORTEX_TRUSTED_PROXY ? { proxy: proxyCheck(process.env.CORTEX_TRUSTED_PROXY), self: proxyCheck(hostname) } : {}),
+  ...(process.env.CORTEX_TRUSTED_PROXY ? { proxy: proxyCheck(process.env.CORTEX_TRUSTED_PROXY) } : {}),
   secureCookies: process.env.CORTEX_COOKIE_SECURE === "1",
   passwordFile,
+};
+const api = createApi(apiDeps);
+
+// The box never calls core: beside core, every local address is the box's; in compose, the box container's address.
+const boxLocal = ["127.0.0.1", "localhost", "[::1]"].includes(boxUrl.hostname);
+const boxPeer = allInOne ? localPeers() : boxLocal ? undefined : proxyCheck(boxUrl.hostname);
+const webRoot = env("CORTEX_WEB", new URL("../../web/dist", import.meta.url).pathname);
+const front = createFront({
+  api: (req, e) => api.fetch(req, e),
+  ipDns,
+  serves: servesHost(apiDeps),
+  underPattern: (h) => core.apps.underPattern(h),
+  boxHost: boxUrl.hostname.replace(/^\[|\]$/g, ""),
+  boxPort: Number(boxUrl.port || 80),
+  ...(boxPeer ? { boxPeer } : {}),
+  ...(boxAccount ? { portAllowed: boxOwnsPort(boxAccount.uid) } : {}),
+  webRoot: existsSync(`${webRoot}/index.html`) ? webRoot : null,
+  webDev: process.env.CORTEX_WEB_DEV || null,
 });
 
 void core.boot();
 const stopTicks = core.startTicks();
-const server = Bun.serve({ hostname, port, idleTimeout: 0, maxRequestBodySize: MAX_UPLOAD_BYTES, fetch: (req, srv) => api.fetch(req, srv), websocket });
-console.log(`core listening on ${hostname}:${server.port}, data in ${dataDir}`);
+const listen = (p: number, kind: Listener) => Bun.serve({ hostname, port: p, idleTimeout: 0, maxRequestBodySize: MAX_UPLOAD_BYTES, fetch: front.fetch(kind), websocket: front.websocket });
+const servers = [listen(port, "main"), ...(tsTarget ? [listen(Number(tsUrl.port), "tailnet"), listen(tsAppsPort, "tailnetApps")] : [])];
+console.log(`core listening on ${hostname}:${servers[0]!.port}${tsTarget ? ` and ${tsUrl.port}, ${tsAppsPort} for the Tailscale sidecar` : ""}, data in ${dataDir}`);
 const adminSocket = `${dataDir}/core.sock`;
 rmSync(adminSocket, { force: true });
 const admin = adminRoutes({ store, passwordFile, applyTailscale: () => core.access.boot() });
 const adminServer = Bun.serve({ unix: adminSocket, fetch: admin.fetch });
+chmodSync(adminSocket, 0o600);
 
 // Runs stay marked running; the next boot takes them over.
 for (const sig of ["SIGINT", "SIGTERM"] as const)
   process.on(sig, () => {
     stopTicks();
-    server.stop(true);
+    stopBox();
+    for (const s of servers) s.stop(true);
     adminServer.stop(true);
     store.close();
     process.exit(0);

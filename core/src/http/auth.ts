@@ -10,7 +10,7 @@ import type { ApiDeps } from "./deps.ts";
 import { clientIp, requestProto } from "./peer.ts";
 import { addressOf } from "./apps.ts";
 
-/** The session cookie over plain HTTP; over HTTPS the `__Host-` name, which no other host (an app's) can set or shadow. The gateway strips both from requests to the box. */
+/** The session cookie over plain HTTP; over HTTPS the `__Host-` name, which no other host (an app's) can set or shadow. Core strips both from requests to the box (http/front.ts). */
 export const SESSION_COOKIE = "cortex_session";
 export const SECURE_SESSION_COOKIE = `__Host-${SESSION_COOKIE}`;
 /** Reachable without a session. */

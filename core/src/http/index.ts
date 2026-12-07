@@ -3,7 +3,6 @@ import { bodyLimit } from "hono/body-limit";
 import { Hono } from "hono";
 import { isIP } from "node:net";
 import type { ApiDeps } from "./deps.ts";
-import { isLoopback, peerAddress } from "./peer.ts";
 import { authRoutes } from "./auth.ts";
 import { healthRoutes } from "./health.ts";
 import { taskRoutes } from "./tasks.ts";
@@ -31,24 +30,32 @@ import { browserRoutes } from "./browser.ts";
 export type { ApiDeps } from "./deps.ts";
 export { PUBLIC_ROUTES } from "./auth.ts";
 export { adminRoutes } from "./admin.ts";
-export { proxyCheck } from "./peer.ts";
+export { localPeers, proxyCheck } from "./peer.ts";
 
-/** Asked by the gateway before it sends a port name outside localhost and the IP DNS domain to the box: 204 when the name is under the app URL pattern. */
+/** Whether a name is under the app URL pattern or is one of Cortex's own names: 204 or 404. `?domain=` names it, as an on-demand TLS front asks; else the Host header. */
 export const PATTERN_HOST_ROUTE = "/api/apps/host";
+
+/** Names always served that no certificate is issued for. */
+export const LOCAL_NAMES = new Set(["localhost", "127.0.0.1", "::1", "[::1]"]);
+
+/**
+ * Whether Cortex answers at a Host header. DNS rebinding sends a foreign hostname to a loopback address, so every request must name a host Cortex serves.
+ * Never a name under the IP DNS domain (sslip.io unless CORTEX_IP_DNS says otherwise): those are ports' in the box.
+ */
+export const servesHost = (o: Pick<ApiDeps, "hosts" | "apps" | "access">) => (host: string | undefined | null) => {
+  if (!host || !URL.canParse(`http://${host}`)) return false;
+  const name = new URL(`http://${host}`).hostname.toLowerCase();
+  // DNS rebinding needs a name, so an IP address (a LAN, tailnet or VPS address) is safe to answer.
+  return !o.apps.underIpDns(name) && (o.hosts.has(name) || isIP(name.replace(/^\[|\]$/g, "")) !== 0 || name === o.access.tailnetHost());
+};
 
 export function createApi(o: ApiDeps) {
   const app = new Hono().basePath("/api");
 
   app.onError((err, c) => c.json({ error: err.message }, 500));
 
-  // DNS rebinding sends a foreign hostname to a loopback address, so every request must name a host Cortex serves,
-  // and a state-changing one must also come from such an origin. That also keeps every port's hostname out: Cortex is never served under the IP DNS domain (sslip.io unless CORTEX_IP_DNS says otherwise).
-  const allowed = (host: string | undefined) => {
-    if (!host || !URL.canParse(`http://${host}`)) return false;
-    const name = new URL(`http://${host}`).hostname.toLowerCase();
-    // DNS rebinding needs a name, so an IP address (a LAN, tailnet or VPS address) is safe to answer.
-    return !o.apps.underIpDns(name) && (o.hosts.has(name) || isIP(name.replace(/^\[|\]$/g, "")) !== 0 || name === o.access.tailnetHost());
-  };
+  // A state-changing request must also come from an origin Cortex serves.
+  const allowed = servesHost(o);
   // Any IP address is a host, but only the one this request names is an origin: another address's page may not post here.
   const sameOrigin = (origin: string, host: string | undefined) => {
     if (!URL.canParse(origin)) return false;
@@ -57,11 +64,13 @@ export function createApi(o: ApiDeps) {
     return ip ? h === host?.toLowerCase() : allowed(h);
   };
   app.use(async (c, next) => {
-    // The box shares a network with core; it must not reach the API, so behind a gateway only the gateway may.
-    const peer = peerAddress(c);
-    if (o.proxy && peer && !isLoopback(peer) && !(await o.proxy.isProxy(peer)) && !(await o.self?.isProxy(peer))) return c.json({ error: "Only the gateway may call core." }, 403);
-    // The gateway's one question about a name that is not Cortex's; such a name gets no other answer.
-    if (c.req.path === PATTERN_HOST_ROUTE) return o.apps.underPattern(c.req.header("host")) ? c.body(null, 204) : c.text("Nothing is served at this address.", 404);
+    if (c.req.path === PATTERN_HOST_ROUTE) {
+      const name = c.req.query("domain") ?? c.req.header("host");
+      const own = !!name && o.hosts.has(name.toLowerCase()) && !LOCAL_NAMES.has(name.toLowerCase());
+      return own || o.apps.underPattern(name) ? c.body(null, 204) : c.text("Nothing is served at this address.", 404);
+    }
+    // A platform's health check may name a host of its own.
+    if (c.req.path === "/api/health/live" && c.req.method === "GET") return next();
     if (!allowed(c.req.header("host"))) return c.json({ error: "Unknown host" }, 421);
     const origin = c.req.header("origin");
     if (c.req.method !== "GET" && origin && !sameOrigin(origin, c.req.header("host"))) return c.json({ error: "Cross-origin request refused" }, 403);

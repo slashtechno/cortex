@@ -8,8 +8,9 @@
 
 | Variable | Read by | What it does |
 |---|---|---|
-| `CORTEX_BIND` | .env | Address the gateway publishes on (default `127.0.0.1`; `0.0.0.0` opens it to the network). Inside core, the address core listens on. |
-| `CORTEX_PORT` | .env | Host port of the gateway (default `8791`). Inside core, its own port (default `8792`). |
+| `CORTEX_BIND` | .env | Address core's port is published on (default `127.0.0.1`; `0.0.0.0` opens it to the network). Inside core, the address core listens on (image: `0.0.0.0`). |
+| `CORTEX_PORT` | .env | Host port Cortex is published on (default `8791`). Inside core, its own port (default `8792`, or `PORT`). |
+| `PORT` | core | The port a managed platform tells the container to listen on; `CORTEX_PORT` wins. |
 | `CORTEX_HOSTS` | .env | Names Cortex is served at besides localhost and IP addresses, space- or comma-separated. Any other name is a port's in the box. |
 | `CORTEX_VAULT_PASSWORD` | .env | The vault key. Unset, core generates one into `vault-password` in the data volume. |
 | `CORTEX_TS_NAME` | .env | Machine name of the Tailscale sidecar (default `cortex`). |
@@ -18,32 +19,39 @@
 | `CORTEX_DATA_DIR` | .env | A host folder for the data volume (the database, the vault key, backups). Unset, a named volume. |
 | `CORTEX_WORK_DIR` | .env | A host folder for the workspace. Unset, a named volume. |
 | `CORTEX_SKILLS_DIR` | .env | A host folder for skills. Unset, a named volume. |
-| `CORTEX_SOURCE` | .env | The build context of the images (default `.`, this checkout): another folder, or a git URL such as `https://github.com/slashtechno/cortex.git#main`. |
-| `CORTEX_COOKIE_SECURE` | .env | `1` marks the sign-in cookie Secure. Set it when an HTTPS front (Caddy or nginx on the host) serves Cortex. |
+| `CORTEX_SOURCE` | .env | The build context of the image (default `.`, this checkout): another folder, or a git URL such as `https://github.com/slashtechno/cortex.git#main`. |
+| `CORTEX_IMAGE` | .env | The image to run, such as `ghcr.io/slashtechno/cortex:0.9.0`. Unset, the image is built from the checkout and tagged `cortex:<project>`. |
+| `CORTEX_COOKIE_SECURE` | .env | `1` marks the sign-in cookie Secure. Set it when an HTTPS front (the `https` profile, Caddy or nginx on the host, a platform's proxy) serves Cortex. |
 | `CORTEX_PASSWORD` | core | The password to set on first start instead of generating one. |
 | `CORTEX_DATA` | core, box | The data folder (image: `/data`; development: `.dev/data`). |
 | `CORTEX_BOX_URL` | core | Where core reaches the box (compose: `http://box:8793`). |
 | `CORTEX_BOX_TOKEN_FILE` | core | File core writes the box token to. |
-| `CORTEX_TRUSTED_PROXY` | core | The only peer that may call the API, and whose `X-Forwarded-For` and `X-Forwarded-Proto` are believed (compose: `gateway`). |
+| `CORTEX_TRUSTED_PROXY` | .env | Names or addresses of fronts whose `X-Forwarded-For` and `X-Forwarded-Proto` are believed, space-separated (compose: `caddy`, the `https` profile). Without it, sign-in limits count the front's address. |
 | `CORTEX_SKILLS` | core | The skills folder core writes (compose: `/skills`). |
 | `CORTEX_WORK` | core | The workspace folder `cortex restore` writes to (restore profile: `/work`). |
 | `CORTEX_TS_SOCKET` | core | The Tailscale sidecar's LocalAPI socket. |
 | `CORTEX_TS_SERVE_DIR` | core | Folder core writes the sidecar's `serve.json` to. |
-| `CORTEX_TS_TARGET` | core | The gateway listener the sidecar proxies to. The tailnet app port goes to port 8082 on the same host. |
+| `CORTEX_TS_TARGET` | core | Core's listener for the Tailscale sidecar, which core opens when this is set (compose: `http://core-front:8081`). The tailnet app port goes to the next port. Not used by `cortex all`. |
+| `CORTEX_WEB` | core | The built web app (default `web/dist` in the checkout or image). |
+| `CORTEX_WEB_DEV` | core | Development only: Vite's address, which core proxies in place of the built web app. |
 | `CORTEX_OLLAMA_URL` | core | Development only: seeds a first Ollama provider when there is none. |
 | `BOX_ROOT` | box | The workspace folder (image: `/work`). |
 | `BOX_BIND` | box | Address the box daemon listens on. |
-| `BOX_PORT` | box | Port the box daemon listens on (default `8793`). |
-| `BOX_TOKEN` | box | The token core sends; tests set it directly. |
+| `BOX_PORT` | box | Port the box daemon listens on (default `8793`). Never opened as an app. |
+| `BOX_TOKEN` | box | The token core sends; `cortex all` and tests set it directly. |
 | `BOX_TOKEN_FILE` | box | File the box reads core's token from. |
 | `BOX_IN_CONTAINER` | box | `1` in the image; without it the development box runs commands under a sandbox where the platform has one. |
 
 ## Commands
 
-Run inside the core container: `docker compose exec core <command>`, or `docker compose run --rm restore <file>` for a restore.
+Run inside the core container: `docker compose exec core <command>`, or `docker exec <container> <command>` for a single container. A restore with compose is `docker compose run --rm restore <file>`.
 
 | Command | What it does |
 |---|---|
+| `cortex core` | Starts core: the web app, the API, the store and the loop. The image's role in compose. |
+| `cortex box` | Starts the box daemon: the workspace and every command. The image's other role in compose. |
+| `cortex all` | Starts core and, under its own user, the box in one container: the image's default, for platforms that run one container. |
+| `cortex health` | Exits 0 when core (or, in a box container, the box daemon) answers. The image's health check. |
 | `cortex password show` | Prints the generated first password while its file exists; the file is deleted after the first sign-in. |
 | `cortex password reset` | Sets, saves and prints a new password, and signs every device out. |
 | `cortex password set` | Reads a new password from stdin, and signs every device out. |

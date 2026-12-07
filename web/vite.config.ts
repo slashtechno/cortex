@@ -2,8 +2,7 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwind from "@tailwindcss/vite";
 import { VitePWA } from "vite-plugin-pwa";
-import { devGateway } from "./devGateway.ts";
-import { CSP } from "./csp.ts";
+import { CSP } from "@cortex/shared";
 
 // Changes with every build; an open tab compares it with /build.json to notice a deploy.
 const BUILD_ID = crypto.randomUUID();
@@ -11,7 +10,6 @@ const BUILD_ID = crypto.randomUUID();
 export default defineConfig(({ command }) => ({
   define: command === "build" ? { __BUILD_ID__: JSON.stringify(BUILD_ID) } : {},
   plugins: [
-    devGateway(),
     {
       name: "cortex-build-id",
       apply: "build",
@@ -47,6 +45,7 @@ export default defineConfig(({ command }) => ({
       },
     }),
   ],
-  server: { port: 5173, proxy: { "/api": { target: "http://localhost:8792", changeOrigin: false, ws: true } } },
+  // Core proxies the app to this server in development, so the address to open is core's.
+  server: { host: "127.0.0.1", port: 5173, strictPort: true },
   preview: { headers: { "Content-Security-Policy": CSP } },
 }));

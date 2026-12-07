@@ -10,7 +10,7 @@ import { CertUnknown, TAILNET_APP_PORT, type Tailnet, type TailnetStatus } from 
 // biome-ignore lint/suspicious/noTemplateCurlyInString: tailscaled expands it in serve.json
 const HOST = "${TS_CERT_DOMAIN}";
 
-/** HTTPS on 443 to the gateway's tailnet listener, and the app port forwarded to its apps-only listener; Funnel opens only 443. */
+/** HTTPS on 443 to core's tailnet listener, and the app port forwarded to its ports-only listener; Funnel opens only 443. */
 export function serveConfig(mode: TailscaleMode, target: string, appTarget: string) {
   if (mode === "off") return {};
   return {
@@ -46,7 +46,7 @@ export function statusFrom(s: LocalStatus): TailnetStatus {
   }
 }
 
-/** `target`: the gateway listener for Cortex (a URL); `appTarget`: its apps-only listener (`host:port`). */
+/** `target`: core's listener for Cortex behind the sidecar (a URL); `appTarget`: its ports-only listener (`host:port`). */
 export function tailscale(o: { socket: string; serveDir: string; target: string; appTarget: string }): Tailnet {
   const local = (path: string, ms: number) => fetch(`http://local-tailscaled.sock/localapi/v0/${path}`, { unix: o.socket, headers: { "sec-tailscale": "localapi" }, signal: AbortSignal.timeout(ms) });
   return {

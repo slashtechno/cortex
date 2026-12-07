@@ -1,4 +1,4 @@
-// `cortex password show|reset|set`, `cortex two-factor off`, `cortex passkeys clear` and `cortex restore <file>`. Password reset and set go through the running core's admin socket, or open the data directly when core is stopped.
+// `cortex health`, `cortex password show|reset|set`, `cortex two-factor off`, `cortex passkeys clear` and `cortex restore <file>`. Password reset and set go through the running core's admin socket, or open the data directly when core is stopped.
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { createStore } from "./store/index.ts";
@@ -16,6 +16,20 @@ const fail: (text: string) => never = (text) => {
   console.error(text);
   process.exit(1);
 };
+
+if (area === "health") {
+  // Core answers on its admin socket; a box-only container has none, so its daemon is asked instead.
+  const ok = existsSync(socket)
+    ? await fetch("http://core/health", { unix: socket }).then(
+        (r) => r.ok,
+        () => false,
+      )
+    : await fetch(`http://127.0.0.1:${process.env.BOX_PORT || 8793}/health`).then(
+        (r) => r.ok,
+        () => false,
+      );
+  process.exit(ok ? 0 : 1);
+}
 
 if (area === "restore") {
   if (!command) fail(USAGE);

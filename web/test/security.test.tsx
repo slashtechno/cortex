@@ -1,8 +1,6 @@
-// The app's CSP is the one the gateway sends, and another host's image in Markdown is a link, never a request.
+// The app's CSP keeps images and fetches on this origin, and another host's image in Markdown is a link, never a request.
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-import { CSP, DEV_CSP } from "../csp.ts";
+import { CSP, DEV_CSP } from "@cortex/shared";
 import { inlineImage } from "../src/lib/images.ts";
 import { isNewBuild, reloadForMissingChunk } from "../src/lib/build.ts";
 import { installDom } from "./dom.ts";
@@ -23,15 +21,7 @@ afterAll(async () => {
   await dom.uninstall();
 });
 
-test("the gateway sends the app's CSP on every page and asset, and no third-party host may load images or be fetched", () => {
-  const caddy = readFileSync(join(import.meta.dir, "../Caddyfile"), "utf8");
-  expect(caddy).toContain(`header Content-Security-Policy "${CSP}"`);
-  const spa = caddy.slice(caddy.indexOf("(spa) {"), caddy.indexOf("(cortex) {"));
-  expect(spa.match(/import csp/g)).toHaveLength(2);
-  expect(spa).toContain('Cache-Control "public, max-age=31536000, immutable"');
-  expect(spa).toContain('Cache-Control "no-cache"');
-  // Apps and the API keep their own headers.
-  expect(caddy.slice(caddy.indexOf("(app) {"), caddy.indexOf(":8080 {"))).not.toContain("import csp");
+test("no third-party host may load images, scripts or be fetched, and no page may frame the app", () => {
   const directive = (p: string, name: string) => p.split("; ").find((d) => d.startsWith(`${name} `));
   expect(directive(CSP, "img-src")).toBe("img-src 'self' data: blob:");
   expect(directive(CSP, "connect-src")).toBe("connect-src 'self'");

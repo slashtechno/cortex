@@ -1,5 +1,5 @@
 // Where a port in the box opens, from the address the browser uses for Cortex: p<port>.localhost, p<port>.<ip-dashed>.<the IP DNS domain>, or the owner's URL pattern.
-// The gateway routes these names by the port in them (web/Caddyfile), so core only builds the links.
+// Core routes these names by the port in them (http/front.ts); the API only builds the links.
 import { isIP } from "node:net";
 import type { CortexAddress } from "@cortex/shared";
 import { TAILNET_APP_PORT } from "../ports/tailnet.ts";
@@ -46,7 +46,7 @@ export function patternError(pattern: string): string | null {
   return null;
 }
 
-/** Whether a hostname is a port's under the owner's pattern: the one kind of port name the gateway cannot tell by itself. */
+/** Whether a hostname is a port's under the owner's pattern: the one kind of port name that needs the stored pattern. */
 export function underPattern(hostHeader: string | undefined, pattern: string | null): boolean {
   const host = parseHost(hostHeader)?.host;
   if (!host || !pattern || patternError(pattern)) return false;
