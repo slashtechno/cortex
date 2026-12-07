@@ -144,8 +144,6 @@ export function BrowserPanel({ taskId, items, onClose }: { taskId: string; items
         const press = { ...e, button: 0, buttons: 1 };
         send(mouseMessage("mousePressed", at, press));
         send(mouseMessage("mouseReleased", at, { ...press, buttons: 0 }));
-        // A tap on a field brings up the phone's keyboard, as the page would.
-        typer.current?.focus({ preventScroll: true });
       }
       return;
     }
@@ -169,8 +167,11 @@ export function BrowserPanel({ taskId, items, onClose }: { taskId: string; items
 
   function key(e: KeyboardEvent<HTMLElement>, type: "keyDown" | "keyUp") {
     if (!mine) return;
-    // Paste reads the clipboard in the paste event; the shortcut itself is not sent.
-    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "v") return;
+    // Paste lands in the hidden field (Safari fires no paste on a canvas), which sends it as text; the shortcut itself is not sent.
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "v") {
+      if (type === "keyDown") typer.current?.focus({ preventScroll: true });
+      return;
+    }
     e.preventDefault();
     send(keyMessage(type, e));
   }
@@ -190,6 +191,8 @@ export function BrowserPanel({ taskId, items, onClose }: { taskId: string; items
     else if (kind === "insertLineBreak") pressKey("Enter");
     else if (el.value) send({ type: "step", step: { kind: "text", text: el.value } });
     el.value = "";
+    // A paste from a keyboard goes back to the page; a phone keeps typing here.
+    if (kind === "insertFromPaste" && matchMedia("(pointer: fine)").matches) canvas.current?.focus({ preventScroll: true });
   }
 
   const fit = size && box.width ? Math.min(1, box.width / size.width, box.height / size.height) : 1;
@@ -337,10 +340,6 @@ export function BrowserPanel({ taskId, items, onClose }: { taskId: string; items
             onContextMenu={(e) => mine && e.preventDefault()}
             onKeyDown={(e) => key(e, "keyDown")}
             onKeyUp={(e) => key(e, "keyUp")}
-            onPaste={(e) => {
-              const text = e.clipboardData.getData("text");
-              if (mine && text) send({ type: "step", step: { kind: "text", text } });
-            }}
             style={size ? { width: size.width * fit, height: size.height * fit } : { display: "none" }}
             className={cn("block bg-raised outline-none", mine ? "cursor-default touch-none ring-2 ring-signal ring-inset" : "cursor-not-allowed")}
           />
@@ -360,7 +359,7 @@ export function BrowserPanel({ taskId, items, onClose }: { taskId: string; items
             if (el.value) send({ type: "step", step: { kind: "text", text: el.value } });
             el.value = "";
           }}
-          className="pointer-events-none absolute top-0 left-0 size-px resize-none opacity-0"
+          className="pointer-events-none absolute top-0 left-0 size-px resize-none text-base opacity-0"
         />
 
         {hint && !mine && open && (

@@ -1,5 +1,6 @@
 // The approval slip: the only boxed element in the log. Resolving cross-fades the buttons to the decision, holds, then drains into a plain line.
 import { useEffect, useRef, useState } from "react";
+import { Link } from "react-router";
 import { cn } from "../lib/cn.ts";
 import type { ToolItem } from "@cortex/shared";
 import { api, ApiError } from "../lib/api.ts";
@@ -39,7 +40,8 @@ const decide = async (actionId: string, d: "approve" | "deny"): Promise<Decided>
 };
 
 /** A tool call with an action: a slip while it waits (and while it resolves in view), a plain tool line otherwise. */
-export function ApprovalItem({ item, live, onDecide = decide }: { item: ToolItem; live?: string; onDecide?: typeof decide }) {
+/** `taskId`: outside the task page, where a hand-over links to the task's browser. */
+export function ApprovalItem({ item, live, taskId, onDecide = decide }: { item: ToolItem; live?: string; taskId?: string; onDecide?: typeof decide }) {
   const [phase, setPhase] = useState<Phase>(item.state === "waiting" ? "open" : "done");
   const [local, setLocal] = useState<Decided | null>(null);
   const [busy, setBusy] = useState<"approve" | "deny" | null>(null);
@@ -115,11 +117,18 @@ export function ApprovalItem({ item, live, onDecide = decide }: { item: ToolItem
               <button type="button" onClick={() => tap("deny")} disabled={!!busy} className="press h-9 rounded-1 px-3 text-3 text-ink-2 disabled:opacity-50">
                 {handover ? "Skip" : "Deny"}
               </button>
-              {handover && links && (
-                <button type="button" onClick={links.browser} className="press h-9 rounded-1 border border-rule-strong px-3 text-3 text-ink">
-                  Open browser
-                </button>
-              )}
+              {handover &&
+                (links ? (
+                  <button type="button" onClick={links.browser} className="press h-9 rounded-1 border border-rule-strong px-3 text-3 text-ink">
+                    Open browser
+                  </button>
+                ) : (
+                  taskId && (
+                    <Link to={`/t/${taskId}?panel=browser`} className="press inline-flex h-9 items-center rounded-1 border border-rule-strong px-3 text-3 text-ink">
+                      Open browser
+                    </Link>
+                  )
+                ))}
               <button
                 type="button"
                 onClick={() => tap("approve")}

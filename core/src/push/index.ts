@@ -46,13 +46,15 @@ export function messageFor(taskId: string, taskTitle: string, e: TaskEvent, tool
       ? { kind: "show", tag: `post:${taskId}:${e.seq}`, title: `${e.data.label} · ${e.data.title}`, body: plain([e.data.text, ...(e.data.items ?? [])].join("\n")), url: "/" }
       : null;
   if (e.type === "tool.gated" && e.data.actionId && (e.data.verdict === "ask" || e.data.verdict === "stage")) {
-    const what = tool ? `${tool.tool} ${subject(tool.args)}`.trim() : "A call";
+    // A hand-over opens straight to the task's browser, in the agent's words.
+    const handover = tool?.tool === "browser" && tool.args.action === "handover";
+    const what = handover ? String(tool.args.reason ?? "Take over the browser").slice(0, 120) : tool ? `${tool.tool} ${subject(tool.args)}`.trim() : "A call";
     return {
       kind: "show",
       tag: `action:${e.data.actionId}`,
-      title: e.data.verdict === "ask" ? "Waiting for you" : "Staged for you",
+      title: handover ? "The browser waits for you" : e.data.verdict === "ask" ? "Waiting for you" : "Staged for you",
       body: `${taskTitle || "Untitled"}: ${what}`,
-      url: e.data.verdict === "ask" ? `/t/${taskId}` : "/",
+      url: e.data.verdict === "ask" ? `/t/${taskId}${handover ? "?panel=browser" : ""}` : "/",
     };
   }
   if (e.type === "action.settled") return { kind: "clear", tag: `action:${e.data.actionId}` };

@@ -198,3 +198,13 @@ test("a post seen on one device closes its notification on the others, never wit
   expect(notifier.sent.slice(3)).toEqual([{ endpoint: "https://fcm.googleapis.com/fcm/send/1", message: { kind: "clear", tag: `post:${u}:${e.seq}` } }]);
   r.close();
 });
+
+test("a hand-over's notification says what to do and opens the task's browser", () => {
+  const m = messageFor(
+    "t_1",
+    "Flights",
+    { seq: 4, at: 1, type: "tool.gated", data: { callId: "c", verdict: "ask", by: "mode", reason: "", actionId: "a_2" } },
+    { tool: "browser", args: { action: "handover", reason: "Solve the captcha" } },
+  );
+  expect(m).toMatchObject({ title: "The browser waits for you", body: "Flights: Solve the captcha", url: "/t/t_1?panel=browser" });
+});

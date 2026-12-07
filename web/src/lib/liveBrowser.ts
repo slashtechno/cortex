@@ -16,6 +16,8 @@ export function useLiveBrowser(taskId: string, canvas: RefObject<HTMLCanvasEleme
   const meta = useRef<FrameMeta | null>(null);
   const [size, setSize] = useState<{ width: number; height: number } | null>(null);
   const ws = useRef<WebSocket | null>(null);
+  // One id per open panel: reconnecting with it within the grace period keeps control.
+  const viewer = useRef(crypto.randomUUID());
 
   const send = useCallback((m: LiveClientMessage) => {
     if (ws.current?.readyState === WebSocket.OPEN) ws.current.send(JSON.stringify(m));
@@ -44,7 +46,7 @@ export function useLiveBrowser(taskId: string, canvas: RefObject<HTMLCanvasEleme
     }
 
     function open() {
-      const s = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/api/tasks/${taskId}/browser`);
+      const s = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/api/tasks/${taskId}/browser?viewer=${viewer.current}`);
       ws.current = s;
       s.onopen = () => {
         retry = 0;

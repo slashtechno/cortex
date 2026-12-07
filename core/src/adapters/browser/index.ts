@@ -1,4 +1,4 @@
-// The browser port over the agent-browser CLI: a headless Chromium in core, one session per task, closed after 10 idle minutes, with a live view the user can drive.
+// The browser port over the agent-browser CLI: a headless Chromium in core, one session per task, closed after 30 idle minutes, with a live view the user can drive.
 // Every request the browser makes, subresources and page scripts included, goes through the egress proxy's address check.
 import type { Browser, BrowserPage, UserStep } from "../../ports/browser.ts";
 import { publicAddresses } from "../../net/ssrf.ts";
@@ -8,6 +8,8 @@ export { startEgressProxy, type PickAddress } from "./egressProxy.ts";
 
 const LAUNCHER = Bun.resolveSync("agent-browser/bin/agent-browser.js", import.meta.dir);
 const STEP_MS = 30_000;
+// Long enough for a hand-over answered from a notification to find its page still open.
+const IDLE = "30m";
 // The page size the agent works at; the user's own size applies only while they have control.
 const VIEWPORT = ["1280", "720", "1"];
 // Frames are paced by the viewer's acks; the cap keeps a busy page from flooding a phone link.
@@ -74,10 +76,19 @@ export function agentBrowser(o: { pick?: PickAddress; executable?: string } = {}
   }
 
   // Commands go through batch on stdin as JSON; typed text follows `--`, and the tool refuses references and keys that start with "-".
+  // Sessions from an earlier core still point at its proxy, which is gone; they are closed before the first use.
+  let swept: Promise<void> | undefined;
+  const sweep = () =>
+    (swept ??= (async () => {
+      const list = ((await cli(["session", "list"]))?.sessions as string[] | undefined) ?? [];
+      await Promise.all(list.filter((s) => s.startsWith("cortex-")).map((s) => cli(["--session", s, "close"])));
+    })().catch(() => {}));
+
   async function batch(session: string, steps: string[][], signal: AbortSignal): Promise<Step[]> {
+    await sweep();
     proxy ??= startEgressProxy(pick);
     const { port } = await proxy;
-    const proc = Bun.spawn([process.execPath, LAUNCHER, "--session", name(session), "--idle-timeout", "10m", "batch", "--json", "--bail"], {
+    const proc = Bun.spawn([process.execPath, LAUNCHER, "--session", name(session), "--idle-timeout", IDLE, "batch", "--json", "--bail"], {
       stdin: new Blob([JSON.stringify(steps)]),
       stdout: "pipe",
       stderr: "pipe",
@@ -168,6 +179,7 @@ export function agentBrowser(o: { pick?: PickAddress; executable?: string } = {}
     back: (session, signal) => act(session, [["back"]], signal),
     // The list is read first: asking a session that does not exist for its stream would start its daemon.
     async live(session) {
+      await sweep();
       const list = await cli(["session", "list"]);
       if (!(list?.sessions as string[] | undefined)?.includes(name(session))) return null;
       const status = await cli(["--session", name(session), "stream", "status"]);

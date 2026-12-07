@@ -5,6 +5,8 @@ import type { LiveControl, LiveServerMessage, LiveTab } from "@cortex/shared";
 import type { Browser } from "../ports/browser.ts";
 
 const STEP_MS = 60_000;
+// A phone suspends a background tab's socket (to read a one-time code, say); control waits this long for it to come back.
+const GRACE_MS = 45_000;
 
 const Step = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("open"), url: z.string().min(1).max(8000) }),
@@ -46,20 +48,23 @@ const Message = z.union([
   z.object({ type: z.literal("check") }),
 ]);
 
-type Viewer = { send: (m: string) => void; upstream: WebSocket | null; open: boolean; attaching: boolean; closed: boolean };
+type Viewer = { id: string; send: (m: string) => void; upstream: WebSocket | null; open: boolean; attaching: boolean; closed: boolean };
+/** Control belongs to a viewer id, so a reconnect from the same panel keeps it; `viewer` is null while it is away. */
+type Hold = { id: string; viewer: Viewer | null; grace?: ReturnType<typeof setTimeout> };
 
 export type BrowserLive = ReturnType<typeof createBrowserLive>;
 
 /** `connect` opens the stream's WebSocket; tests pass their own. */
-export function createBrowserLive(o: { browser: Browser; connect?: (url: string) => WebSocket }) {
+export function createBrowserLive(o: { browser: Browser; connect?: (url: string) => WebSocket; graceMs?: number }) {
   const viewers = new Map<string, Set<Viewer>>();
-  const holders = new Map<string, Viewer>();
+  const holders = new Map<string, Hold>();
+  const releasing = new Map<string, Promise<void>>();
   const waiters = new Map<string, Set<() => void>>();
   const stale = new Set<string>();
   const dial = o.connect ?? ((url: string) => new WebSocket(url));
 
   const out = (v: Viewer, m: LiveServerMessage) => v.closed || v.send(JSON.stringify(m));
-  const controlFor = (task: string, v: Viewer): LiveControl => (holders.get(task) === v ? "you" : holders.has(task) ? "other" : null);
+  const controlFor = (task: string, v: Viewer): LiveControl => (holders.get(task)?.id === v.id ? "you" : holders.has(task) ? "other" : null);
   const state = (task: string, v: Viewer) => out(v, { type: "state", open: v.open, last: o.browser.lastPage(task), control: controlFor(task, v) });
   const broadcast = (task: string) => {
     for (const v of viewers.get(task) ?? []) state(task, v);
@@ -70,14 +75,23 @@ export function createBrowserLive(o: { browser: Browser; connect?: (url: string)
     waiters.delete(task);
   }
 
-  /** The viewer lets go: the agent's waiting steps go on, and the page returns to the agent's size if a browser is still open. */
-  async function release(task: string) {
-    if (!holders.delete(task)) return;
+  /** The viewer lets go: the page returns to the agent's size if a browser is still open, then the agent's waiting steps go on. One release runs at a time. */
+  function release(task: string): Promise<void> {
+    const h = holders.get(task);
+    if (!h) return releasing.get(task) ?? Promise.resolve();
+    clearTimeout(h.grace);
+    holders.delete(task);
     stale.add(task);
     broadcast(task);
-    // The page is back at the agent's size before its steps go on; a reset on a closed session would start a new browser.
-    if (await o.browser.live(task).catch(() => null)) await o.browser.user(task, { kind: "reset" }, AbortSignal.timeout(STEP_MS)).catch(() => {});
-    wake(task);
+    // A reset on a closed session would start a new browser.
+    const p = (async () => {
+      if (await o.browser.live(task).catch(() => null)) await o.browser.user(task, { kind: "reset" }, AbortSignal.timeout(STEP_MS)).catch(() => {});
+    })().finally(() => {
+      releasing.delete(task);
+      wake(task);
+    });
+    releasing.set(task, p);
+    return p;
   }
 
   async function attach(task: string, v: Viewer) {
@@ -104,7 +118,9 @@ export function createBrowserLive(o: { browser: Browser; connect?: (url: string)
       v.upstream = null;
       v.open = false;
       // The browser closed under the viewer: nothing to hand back or resize.
-      if (holders.get(task) === v) {
+      const h = holders.get(task);
+      if (h?.viewer === v) {
+        clearTimeout(h.grace);
         holders.delete(task);
         stale.add(task);
         wake(task);
@@ -121,11 +137,17 @@ export function createBrowserLive(o: { browser: Browser; connect?: (url: string)
     }
   };
 
-  function connect(task: string, send: (m: string) => void) {
-    const v: Viewer = { send, upstream: null, open: false, attaching: false, closed: false };
+  /** `id` names the panel; a reconnect with the same id within the grace period keeps its control. */
+  function connect(task: string, send: (m: string) => void, id: string = crypto.randomUUID()) {
+    const v: Viewer = { id, send, upstream: null, open: false, attaching: false, closed: false };
     let set = viewers.get(task);
     if (!set) viewers.set(task, (set = new Set()));
     set.add(v);
+    const held = holders.get(task);
+    if (held?.id === id) {
+      clearTimeout(held.grace);
+      held.viewer = v;
+    }
     void attach(task, v);
 
     const fail = (message: string) => out(v, { type: "error", message });
@@ -134,7 +156,7 @@ export function createBrowserLive(o: { browser: Browser; connect?: (url: string)
       const r = Message.safeParse(parse(raw));
       if (!r.success) return;
       const m = r.data;
-      const holding = holders.get(task) === v;
+      const holding = holders.get(task)?.viewer === v;
       switch (m.type) {
         case "ack":
           v.upstream?.readyState === WebSocket.OPEN && v.upstream.send(JSON.stringify(m));
@@ -148,7 +170,8 @@ export function createBrowserLive(o: { browser: Browser; connect?: (url: string)
         case "control":
           if (!m.take) return holding ? release(task) : undefined;
           if (!v.open) return fail("No browser is open.");
-          holders.set(task, v);
+          clearTimeout(holders.get(task)?.grace);
+          holders.set(task, { id: v.id, viewer: v });
           broadcast(task);
           return o.browser.user(task, { kind: "viewport", width: m.width, height: m.height, scale: m.scale }, AbortSignal.timeout(STEP_MS)).catch((e) => fail(String(e?.message ?? e)));
         case "step": {
@@ -178,7 +201,11 @@ export function createBrowserLive(o: { browser: Browser; connect?: (url: string)
         ws?.close();
         set.delete(v);
         if (!set.size) viewers.delete(task);
-        if (holders.get(task) === v) void release(task);
+        const h = holders.get(task);
+        if (h?.viewer === v) {
+          h.viewer = null;
+          h.grace = setTimeout(() => holders.get(task) === h && !h.viewer && void release(task), o.graceMs ?? GRACE_MS);
+        }
       },
     };
   }
@@ -187,7 +214,7 @@ export function createBrowserLive(o: { browser: Browser; connect?: (url: string)
     connect,
     /** Waits while a viewer holds the task's browser; `onWait` is called once when the wait starts. */
     async whenFree(task: string, signal: AbortSignal, onWait: () => void): Promise<void> {
-      if (!holders.has(task)) return;
+      if (!holders.has(task)) return void (await releasing.get(task));
       onWait();
       await new Promise<void>((ok, fail) => {
         const done = () => {

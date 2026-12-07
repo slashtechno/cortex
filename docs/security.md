@@ -73,7 +73,7 @@ The `browser` tool runs a headless Chromium inside core, not the box, through ag
 - The proxy resolves each host itself, refuses private, loopback, link-local, CGNAT, reserved and metadata addresses (IPv4-mapped and embedded IPv6 forms included), and connects to the address it checked, so a name cannot resolve differently between check and connect.
 - That covers every request a page makes: navigations and redirects, images and scripts, `fetch()` from page code, frames, and WebSockets over `wss`. Plain `ws` through the proxy is refused.
 - Only `http` and `https` pages open; `file:`, `chrome:` and `view-source:` are refused, and a page that lands on a refused address is left for a blank page before anything is read from it.
-- Each task has its own session, closed after 10 idle minutes. Nothing from it is kept after it closes.
+- Each task has its own session, closed after 30 idle minutes. Nothing from it is kept after it closes.
 
 The live view (Browser in a task's menu or header) shows that session's page as it is drawn. Only a signed-in viewer reaches it, and only from Cortex's own origin, since a browser sends cookies with a WebSocket handshake from any page. A viewer watches until it takes control; then its clicks, keys and typed text reach the page with no approval, and the agent's next browser step waits until control is handed back. After that, the agent must read the page again before it clicks, fills or presses. A `handover` step asks the user to take over (a captcha, a sign-in, a one-time code) and waits like an approval; a run nobody is watching is refused one.
 

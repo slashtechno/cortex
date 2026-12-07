@@ -32,10 +32,10 @@ class FakeStream {
 function setup() {
   const browser = fakeBrowser({ [PAGE]: '- button "Pay" [ref=e1]' });
   const streams: FakeStream[] = [];
-  const live = createBrowserLive({ browser, connect: (url) => (streams.push(new FakeStream(url)), streams.at(-1) as unknown as WebSocket) });
-  const viewer = () => {
+  const live = createBrowserLive({ browser, graceMs: 30, connect: (url) => (streams.push(new FakeStream(url)), streams.at(-1) as unknown as WebSocket) });
+  const viewer = (id?: string) => {
     const got: Record<string, unknown>[] = [];
-    const v = live.connect("t1", (m) => got.push(JSON.parse(m)));
+    const v = live.connect("t1", (m) => got.push(JSON.parse(m)), id);
     return { ...v, got, send: (m: object) => v.receive(JSON.stringify(m)), last: (type: string) => got.findLast((m) => m.type === type) };
   };
   return { browser, live, streams, viewer };
@@ -137,4 +137,44 @@ test("an upgrade to the live view needs Cortex's own origin", async () => {
   // The right origin passes the check and meets the sign-in gate.
   expect((await upgrade("http://localhost")).status).toBe(401);
   r.close();
+});
+
+test("a viewer that drops and comes back within the grace period keeps control with no resize; after it, control is let go", async () => {
+  const { browser, live, streams, viewer } = setup();
+  await browser.open("t1", PAGE, AbortSignal.timeout(1000));
+  const a = viewer("panel-aaaa");
+  await tick();
+  streams[0]!.open();
+  a.send({ type: "control", take: true, width: 390, height: 700, scale: 2 });
+  await tick();
+  a.close();
+  const back = viewer("panel-aaaa");
+  await tick();
+  streams[1]!.open();
+  expect(back.last("state")).toMatchObject({ control: "you" });
+  expect(browser.calls.filter((c) => c.includes("reset"))).toEqual([]);
+  back.send(mouse);
+  expect(streams[1]!.sent).toEqual([mouse]);
+
+  let free = false;
+  void live.whenFree("t1", AbortSignal.timeout(2000), () => {}).then(() => (free = true));
+  back.close();
+  await Bun.sleep(10);
+  expect(free).toBe(false);
+  await Bun.sleep(60);
+  expect(free).toBe(true);
+  expect(browser.calls.at(-1)).toBe(`t1 user ${JSON.stringify({ kind: "reset" })}`);
+});
+
+test("a step that starts while control is being let go waits for the page to be back at the agent's size", async () => {
+  const { browser, live, streams, viewer } = setup();
+  await browser.open("t1", PAGE, AbortSignal.timeout(1000));
+  const a = viewer();
+  await tick();
+  streams[0]!.open();
+  a.send({ type: "control", take: true, width: 390, height: 700, scale: 2 });
+  await tick();
+  a.send({ type: "control", take: false });
+  await live.whenFree("t1", AbortSignal.timeout(1000), () => {});
+  expect(browser.calls.at(-1)).toBe(`t1 user ${JSON.stringify({ kind: "reset" })}`);
 });

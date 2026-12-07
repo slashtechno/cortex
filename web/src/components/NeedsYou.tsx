@@ -75,7 +75,7 @@ function Row({ a, leaving, project }: { a: PendingSummary; leaving: boolean; pro
       {/* The slip overhangs its column by 4px; the clip leaves room for it. */}
       <div className="-mr-1 min-h-0 overflow-hidden pr-1">
         <Origin taskId={a.taskId} title={a.taskTitle} project={project} at={a.createdAt} className="mb-1.5 pl-[calc(var(--margin)+1rem)]" />
-        {a.waits === "ask" ? <ApprovalItem item={item} /> : <StagedItem item={item} />}
+        {a.waits === "ask" ? <ApprovalItem item={item} taskId={a.taskId} /> : <StagedItem item={item} />}
       </div>
     </div>
   );
