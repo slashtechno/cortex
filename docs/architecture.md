@@ -51,6 +51,7 @@ One reducer in `shared/src/view.ts` folds the log into the task view. The server
 ## Runs and durability
 
 - A run is claimed with the boot's id. On restart, core takes over runs another boot left behind.
+- A run has no step limit unless `maxSteps` (Settings, Limits) sets one. It stops when its last 5 steps made the same calls and got the same results.
 - Before a tool runs, `tool.started` is appended. A call cut off by a crash runs again only if its tool declares `replay: "safe"`; otherwise it is recorded as "may have run".
 - A call that asks parks the run with nothing held in memory. Approving it re-queues the run, which executes the stored call before its next model step.
 - `cortex.db` is held with an exclusive lock: one core per data folder.
