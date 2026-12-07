@@ -2,15 +2,16 @@
 import { z } from "zod";
 import type { ConnectionToolSummary } from "@cortex/shared";
 import type { ConnectionTool, Store } from "../store/index.ts";
-import { NeedsAuth, type Connections as Port } from "../ports/connections.ts";
+import { NeedsAuth, alwaysAsks, type Connections as Port } from "../ports/connections.ts";
 import { defineTool, type ToolSpec } from "../tools/index.ts";
 import type { Access } from "./access.ts";
 
 /** A tool name the model can call: [a-zA-Z0-9_-], at most 64 characters. */
 export const toolNameOf = (service: string, tool: string) => `mcp__${service}__${tool.replace(/[^a-zA-Z0-9_-]/g, "_")}`.slice(0, 64);
 
-/** What Auto does with a call when the tool has no policy of its own. */
-export const autoGate = (t: Pick<ConnectionTool, "readOnly" | "destructive" | "openWorld">): ConnectionToolSummary["gate"] => (t.readOnly ? "run" : t.destructive || t.openWorld ? "ask" : "review");
+/** What Auto does with a call when the tool has no policy of its own; `always` asks whatever the policy. */
+export const autoGate = (t: Pick<ConnectionTool, "readOnly" | "destructive" | "openWorld">, always = false): ConnectionToolSummary["gate"] =>
+  always ? "always" : t.readOnly ? "run" : t.destructive || t.openWorld ? "ask" : "review";
 
 export function createConnectionTools(o: { store: Store; port: Port; access: Access }) {
   const { store, port, access } = o;
@@ -25,8 +26,19 @@ export function createConnectionTools(o: { store: Store; port: Port; access: Acc
       parameters: schema.type === "object" ? schema : { type: "object", properties: {} },
       gate(args) {
         const t = store.connectionTools(connectionId).find((x) => x.name === tool);
+        const c = store.connection(connectionId);
         // A tool the connection no longer lists is treated as one that may write.
-        return { kind: "connection", service, tool, readOnly: t?.readOnly ?? false, destructive: t?.destructive ?? true, openWorld: t?.openWorld ?? true, policy: t?.policy ?? null, args };
+        return {
+          kind: "connection",
+          service,
+          tool,
+          readOnly: t?.readOnly ?? false,
+          destructive: t?.destructive ?? true,
+          openWorld: t?.openWorld ?? true,
+          policy: t?.policy ?? null,
+          ...(c && alwaysAsks(c.url, tool) ? { always: true } : {}),
+          args,
+        };
       },
       async run(args, ctx) {
         const c = store.connection(connectionId);

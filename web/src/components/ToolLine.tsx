@@ -1,10 +1,11 @@
 // One tool call as one mono line; the chevron opens its arguments and output.
-import { useId, useState, type ReactNode } from "react";
+import { Fragment, useId, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { ChevronRight } from "lucide-react";
 import { cn } from "../lib/cn.ts";
 import type { ToolItem } from "@cortex/shared";
 import { duration, elapsed, toolSubject } from "../lib/format.ts";
+import { mailCall, type MailCall } from "../lib/mailCall.ts";
 import { Entry, Measure } from "./Entry.tsx";
 import type { State } from "./Status.tsx";
 import { useTasks } from "../lib/ownership.ts";
@@ -74,6 +75,8 @@ export function ToolArgs({ item }: { item: ToolItem }) {
         )}
       </>
     );
+  const mail = mailCall(item);
+  if (mail) return <MailArgs mail={mail} />;
   if (item.tool === "write") return <Block label={`content · ${String(a.path ?? "")}`}>{String(a.content ?? "")}</Block>;
   if (item.tool === "edit")
     return (
@@ -84,6 +87,33 @@ export function ToolArgs({ item }: { item: ToolItem }) {
       </Block>
     );
   return <Block label="arguments">{JSON.stringify(a, null, 2)}</Block>;
+}
+
+/** A message as it will go out: every recipient, the subject and the whole body. */
+function MailArgs({ mail }: { mail: MailCall }) {
+  const rows: [string, string | undefined][] = [
+    ["to", mail.verb === "deliver_to_self" ? "your Inbox" : mail.to],
+    ["cc", mail.cc],
+    ["bcc", mail.bcc],
+    ["subject", mail.subject],
+    ["replies to", mail.replyTo],
+    ["forwards", mail.forward && `${mail.forward}, its text quoted below`],
+  ];
+  return (
+    <>
+      <dl className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-3 gap-y-1">
+        {rows.map(([k, v]) =>
+          v ? (
+            <Fragment key={k}>
+              <dt className="font-mono text-1 text-ink-3">{k}</dt>
+              <dd className="min-w-0 text-3 break-words text-ink">{v}</dd>
+            </Fragment>
+          ) : null,
+        )}
+      </dl>
+      <Block label="body">{mail.body}</Block>
+    </>
+  );
 }
 
 const prefix = (p: string, text: string) =>

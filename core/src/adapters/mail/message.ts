@@ -4,14 +4,40 @@ import PostalMime, { addressParser } from "postal-mime";
 import type { Recipients } from "@cortex/shared";
 import { visibleText } from "../../net/html.ts";
 
-export type Draft = { from: string; to: string; cc?: string; subject: string; text: string; inReplyTo?: string };
+/** `replyTo`: the message this answers, whose Message-ID and References keep the thread. Bcc never appears in the built message. */
+export type Draft = { from: string; to: string; cc?: string; bcc?: string; subject: string; text: string; replyTo?: Pick<Parsed, "messageId" | "references"> };
 
-export const compose = (d: Draft): Promise<Buffer> =>
-  new MailComposer({ from: d.from, to: d.to, ...(d.cc ? { cc: d.cc } : {}), subject: d.subject, text: d.text, ...(d.inReplyTo ? { inReplyTo: d.inReplyTo, references: d.inReplyTo } : {}) })
+export const compose = (d: Draft): Promise<Buffer> => {
+  const parent = d.replyTo?.messageId;
+  return new MailComposer({
+    from: d.from,
+    to: d.to,
+    ...(d.cc ? { cc: d.cc } : {}),
+    ...(d.bcc ? { bcc: d.bcc } : {}),
+    subject: d.subject,
+    text: d.text,
+    ...(parent ? { inReplyTo: parent, references: [...(d.replyTo?.references ?? []), parent] } : {}),
+  })
     .compile()
     .build();
+};
 
-export type Parsed = { from: string; to: string; cc: string; date: string; subject: string; messageId: string; text: string; attachments: string[]; recipients: Recipients };
+/** Every address in a To, Cc or Bcc field, for the SMTP envelope. */
+export const envelopeOf = (...fields: (string | undefined)[]): string[] => addresses(fields.flatMap((f) => (f ? addressParser(f) : [])) as Addr[]);
+
+/** `references`: the Message-IDs of the thread so far, oldest first. */
+export type Parsed = {
+  from: string;
+  to: string;
+  cc: string;
+  date: string;
+  subject: string;
+  messageId: string;
+  references: string[];
+  text: string;
+  attachments: string[];
+  recipients: Recipients;
+};
 export type { Recipients };
 
 type Addr = { name?: string; address?: string; group?: Addr[] };
@@ -40,6 +66,7 @@ export async function parse(source: Uint8Array): Promise<Parsed> {
     date: m.date ?? "",
     subject: m.subject ?? "",
     messageId: m.messageId ?? "",
+    references: (m.references ?? "").split(/\s+/).filter(Boolean),
     // A message with no plain part is read from its HTML.
     text: (m.text ?? (m.html ? visibleText(m.html) : "")).trim(),
     attachments: m.attachments.map((a) => a.filename ?? "(unnamed)"),

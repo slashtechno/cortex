@@ -1,5 +1,17 @@
 import { expect, test } from "bun:test";
 import { calendarUrl, firstChoice, mailAccount, mailUrl, pickable } from "../src/lib/mail.ts";
+import { mailCall } from "../src/lib/mailCall.ts";
+import { toolSubject } from "../src/lib/format.ts";
+
+test("an SMTP server rides on the address, and a mail call reads back as a message", () => {
+  expect(mailUrl("me", "mail.example.com", " smtp.example.com:465 ")).toBe("imaps://me@mail.example.com:993?smtp=smtp.example.com%3A465");
+  expect(new URL(mailUrl("me", "mail.example.com", "smtp.example.com")).searchParams.get("smtp")).toBe("smtp.example.com");
+  const send = { tool: "mcp__work__send", args: { to: "ann@example.com", bcc: "boss@example.com", subject: "Hi", body: "Hello.", reply_to: "3@INBOX" } };
+  expect(mailCall(send)).toEqual({ verb: "send", to: "ann@example.com", bcc: "boss@example.com", subject: "Hi", body: "Hello.", replyTo: "3@INBOX" });
+  expect(toolSubject(send)).toBe("ann@example.com · Hi");
+  expect(mailCall({ tool: "mcp__mail__deliver_to_self", args: { subject: "Digest", body: "x" } })?.verb).toBe("deliver_to_self");
+  expect(mailCall({ tool: "mcp__notion__send", args: { channel: "x" } })).toBeNull();
+});
 
 test("a mail address is built so it parses, and reads back as the account and server", () => {
   const url = mailUrl(" me@example.com ", "imap.example.com");

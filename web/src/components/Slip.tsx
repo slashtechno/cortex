@@ -5,6 +5,7 @@ import { cn } from "../lib/cn.ts";
 import type { ToolItem } from "@cortex/shared";
 import { api, ApiError } from "../lib/api.ts";
 import { toolSubject } from "../lib/format.ts";
+import { MAIL_ASK, mailTitle } from "../lib/mailCall.ts";
 import { useFileLinks } from "../lib/panel.ts";
 import { isHandover } from "../lib/liveBrowser.ts";
 import { Entry } from "./Entry.tsx";
@@ -100,7 +101,7 @@ export function ApprovalItem({ item, live, taskId, onDecide = decide }: { item: 
           ) : (
             <>
               <p className="text-3 font-medium text-ink">
-                {TITLE[item.tool] ?? `Use ${item.tool}`}
+                {TITLE[item.tool] ?? mailTitle(item, MAIL_ASK) ?? `Use ${item.tool}`}
                 {item.tool !== "bash" && !item.tool.startsWith("mcp__") && <span className="ml-2 font-mono text-2 font-normal break-all text-ink-2">{toolSubject(item)}</span>}
               </p>
               <ToolArgs item={item} />

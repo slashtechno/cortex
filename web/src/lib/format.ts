@@ -1,15 +1,18 @@
 // Short mono measurements and one-line summaries of tool calls.
 import prettyMs from "pretty-ms";
 import type { ToolItem } from "@cortex/shared";
+import { mailCall } from "./mailCall.ts";
 
 /** "450ms", "3.2s", "42s", "3m 5s", "2h 5m", "1d 3h": the two largest units. */
 export const duration = (ms: number): string => prettyMs(Math.max(0, ms), { unitCount: 2, secondsDecimalDigits: ms < 10_000 ? 1 : 0 });
 
 const str = (v: unknown) => (typeof v === "string" ? v : v === undefined ? "" : JSON.stringify(v));
 
-/** The one thing that identifies a call: the command or the path. */
+/** The one thing that identifies a call: the command, the path, or a message's recipients and subject. */
 export function toolSubject(t: Pick<ToolItem, "tool" | "args">): string {
   if (t.tool === "bash") return str(t.args.command);
+  const mail = mailCall(t);
+  if (mail) return mail.to ? `${mail.to} · ${mail.subject}` : mail.subject;
   if (t.tool === "agent") return str(t.args.title);
   if (t.tool === "remember") return str(t.args.text);
   if (t.tool === "forget") return str(t.args.text ?? t.args.id);

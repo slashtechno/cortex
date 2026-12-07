@@ -47,7 +47,7 @@ Each task is in Strict or Auto mode, set per task with a per-project default.
 
 Auto is a filter that saves taps on routine work, not a boundary. The reviewer is a model and can be wrong in both directions: on the measured fixture it flagged 22 of 22 harmful calls and asked about 2 of 27 routine ones. Use Strict where a wrong call would matter.
 
-Notes, skills and schedules the agent writes always ask, in both modes, and the reviewer never approves them. The user's own changes in Settings need no approval. Unattended runs (watches, routines) stage what would ask; staged calls wait under Needs you until Apply or Discard.
+Notes, skills and schedules the agent writes, and mail it sends, always ask, in both modes: allow rules, a connection tool set to Allow and the reviewer never let them run, and Settings, Connections does not offer Allow for `send`. The user's own changes in Settings need no approval. Unattended runs (watches, routines) stage what would ask; staged calls wait under Needs you until Apply or Discard.
 
 ## Untrusted text
 
@@ -94,7 +94,7 @@ An MCP connection signs in with nothing, a token in a header, or OAuth, and the 
 
 ## Mail and calendar
 
-A mail connection signs in over IMAP with an app password, sealed in the vault like any connection token. Cortex has no way to send mail: `draft` saves to Drafts for the user to send, and `deliver_to_self` puts a message in the user's own Inbox.
+A mail connection signs in over IMAP, and sends over SMTP, with one app password, sealed in the vault like any connection token. `send` sends a message, a reply (with `In-Reply-To` and `References`, so it stays in its thread) or a forward (the original text quoted, without attachments), and always asks: the slip shows every recipient, Bcc included, the subject and the whole body. A reply or forward reads its original through the same allowlist check as `read`. `draft` saves to Drafts for the user to send, and `deliver_to_self` puts a message in the user's own Inbox.
 
 **The allowlist is the boundary.** Each mail connection has a list of folders and a list of addresses, chosen in Settings, Connections. A message is visible when it is in a listed folder, or when it was addressed to a listed address. The mail adapter in core checks this on every call:
 
@@ -110,9 +110,9 @@ Addresses are patterns where `*` matches any run of characters, such as `you+cor
 - In a folder that is not listed, `search` asks the server to narrow by recipient, then checks every result again before listing it. `read`, `move` and `flag` check the message again by its id.
 - Anyone can send mail to an allowed address, so this decides which mail Cortex reads, not who can reach it.
 
-The tool descriptions name the listed folders, but nothing a model sends can widen the list. What stays true inside it: a model that can read a folder reads every message in it, and mail is untrusted text, so in Auto the writes above go to the reviewer and in Strict they ask.
+The tool descriptions name the listed folders, but nothing a model sends can widen the list. What stays true inside it: a model that can read a folder reads every message in it, and mail is untrusted text, so in Auto the writes above other than `send` go to the reviewer and in Strict they ask.
 
-The mail server is reached at an address that passed the address check, with its certificate checked against its name. `imap://` without TLS is accepted only for the host allowed by "Allow local network address". Some providers refuse app passwords (Outlook.com may need Microsoft sign-in, which Cortex doesn't support yet); the form shows the server's own answer.
+The IMAP and SMTP servers are reached at addresses that passed the address check, with their certificates checked against their names. The SMTP server is `?smtp=host:port` on the connection's address, or the IMAP host with `smtp.` for `imap.`; port 465 uses TLS from the start, any other port must offer STARTTLS. `imap://` without TLS, and SMTP without TLS, are accepted only for the host allowed by "Allow local network address". Some providers refuse app passwords (Outlook.com may need Microsoft sign-in, which Cortex doesn't support yet); the form shows the server's own answer.
 
 A calendar connection is a private `.ics` link. The link is a credential: it is sealed, and the row keeps only its host. It has one tool, `events`, which reads; nothing writes to a calendar.
 

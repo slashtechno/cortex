@@ -4,8 +4,9 @@ import { mail } from "../src/adapters/mail/index.ts";
 import { calendar } from "../src/adapters/calendar/index.ts";
 import { compose, parse } from "../src/adapters/mail/message.ts";
 import { imapSession, type Account, type ImapClient, type MailSession } from "../src/adapters/mail/session.ts";
+import type { Envelope, SmtpAccount } from "../src/adapters/mail/smtp.ts";
 import { byKind, type ConnectionTarget } from "../src/ports/connections.ts";
-import { rig, signIn } from "./helpers.ts";
+import { pendingAction, rig, settled, signIn, waiting } from "./helpers.ts";
 
 type Msg = { uid: number; raw: Uint8Array; from: string; subject: string; flags: Set<string> };
 
@@ -80,15 +81,20 @@ async function account() {
     },
     close: async () => {},
   });
+  const sent: { account: SmtpAccount; raw: Uint8Array; envelope: Envelope }[] = [];
   const port = mail({
     open: async (a) => {
       if (a.pass !== "app-pw") throw Object.assign(new Error("Command failed"), { responseText: "Invalid credentials (Failure)" });
       opened.push(a);
       return session();
     },
+    send: async (account, raw, envelope) => {
+      if (envelope.to.some((x) => x.endsWith("@refused.example"))) throw new Error("Message failed: 550 No such user");
+      sent.push({ account, raw, envelope });
+    },
     resolve: async () => "203.0.113.9",
   });
-  return { port, boxes, put, opened, touched, searches };
+  return { port, boxes, put, opened, touched, searches, sent };
 }
 
 const target = (mailboxes: string[], addresses: string[] = []): ConnectionTarget => ({ url: "imaps://me%40example.com@imap.example.com:993", secret: "app-pw", mailboxes, addresses });
@@ -164,6 +170,85 @@ test("draft and deliver_to_self only add a message: Drafts and the Inbox stay un
   expect((await a.port.call(t, "read", { id: `${a.boxes.get("INBOX")![0]!.uid}@INBOX` }, none)).ok).toBe(false);
 });
 
+test("send goes out over SMTP at the checked address; a reply keeps the thread and a forward quotes the original", async () => {
+  const a = await account();
+  const original = await a.put("Cortex", "Ann <ann@example.com>", "Lunch?", "Friday?", { head: ["References: <root@example.com>"] });
+  const inPrivate = await a.put("Private", "bank@example.com", "Statement", "Balance 9000.");
+  const t = target(["Cortex"]);
+  const raw = (i: number) => new TextDecoder().decode(a.sent[i]!.raw);
+
+  expect(await a.port.call(t, "send", { to: "ann@example.com", bcc: "boss@example.com", subject: "Re: Lunch?", body: "Yes.", reply_to: original }, none)).toEqual({
+    ok: true,
+    output: "Sent to ann@example.com, boss@example.com.",
+  });
+  expect(a.sent[0]!.account).toMatchObject({ host: "smtp.example.com", port: 587, secure: false, plain: false, user: "me@example.com", pass: "app-pw", address: "203.0.113.9" });
+  expect(a.sent[0]!.envelope).toEqual({ from: "me@example.com", to: ["ann@example.com", "boss@example.com"] });
+  const parent = await parse(a.boxes.get("Cortex")![0]!.raw);
+  expect(raw(0)).toContain(`In-Reply-To: ${parent.messageId}`);
+  expect((await parse(a.sent[0]!.raw)).references).toEqual(["<root@example.com>", parent.messageId]);
+  expect(raw(0)).not.toContain("boss@example.com");
+  expect([...a.boxes.get("Cortex")![0]!.flags]).toContain("\\Answered");
+
+  expect(await a.port.call(t, "send", { to: "bob@example.com", subject: "Fwd: Lunch?", body: "See below.", forward: original }, none)).toMatchObject({ ok: true });
+  const fwd = await parse(a.sent[1]!.raw);
+  expect(fwd.text).toContain("See below.\n\n---------- Forwarded message ----------\nFrom: Ann <ann@example.com>");
+  expect(fwd.text).toContain("Friday?");
+  expect(raw(1)).not.toContain("In-Reply-To");
+
+  // Nothing is sent when the original is outside the allowlist, and the server's refusal is shown.
+  for (const args of [{ reply_to: inPrivate }, { forward: inPrivate }, { reply_to: original, forward: original }, { to: "not an address" }]) {
+    expect((await a.port.call(t, "send", { to: "x@example.com", subject: "S", body: "B", ...args }, none)).ok).toBe(false);
+  }
+  expect(a.sent).toHaveLength(2);
+  expect(await a.port.call(t, "send", { to: "x@refused.example", subject: "S", body: "B" }, none)).toEqual({ ok: false, output: "smtp.example.com said: Message failed: 550 No such user" });
+});
+
+test("the SMTP server comes from ?smtp= on the address, with TLS from the start on 465, or is refused when it cannot be known", async () => {
+  const a = await account();
+  const at = (url: string) => ({ ...target(["Cortex"]), url });
+  const send = (url: string) => a.port.call(at(url), "send", { to: "x@example.com", subject: "S", body: "B" }, none);
+  expect((await send("imaps://me%40example.com@imap.example.com:993?smtp=mail.example.net:465")).ok).toBe(true);
+  expect(a.sent[0]!.account).toMatchObject({ host: "mail.example.net", port: 465, secure: true });
+  expect(await send("imaps://me%40example.com@outlook.example.com:993")).toEqual({ ok: false, output: expect.stringContaining("No SMTP server is known for outlook.example.com") });
+  // Only the allowed local host is reached without the address check.
+  expect((await a.port.call({ ...at("imap://me@mail.lan:143?smtp=mail.lan:25"), allowHost: "mail.lan:143" }, "send", { to: "x@example.com", subject: "S", body: "B" }, none)).ok).toBe(true);
+  expect(a.sent[1]!.account).toMatchObject({ host: "mail.lan", port: 25, secure: false, plain: true });
+  expect(a.sent[1]!.account.address).toBeUndefined();
+});
+
+test("send always asks, even past an allow rule, stages when unattended, and cannot be set to Allow", async () => {
+  const a = await account();
+  await a.put("Cortex", "ann@example.com", "Lunch?", "Friday?");
+  const call = { tool: "mcp__mail__send", args: { to: "ann@example.com", subject: "Hi", body: "Hello." } };
+  const r = rig([{ text: "", calls: [call] }, { text: "Sent." }, { text: "", calls: [call] }, { text: "Staged." }], { connections: byKind({ mcp: a.port, mail: a.port, calendar: a.port }) });
+  const http = await signIn(r);
+  const made = await r.connections.add({ name: "mail", url: "imaps://me%40example.com@imap.example.com:993", auth: "token", token: "app-pw", mailboxes: ["Cortex"] });
+  expect(made.tools.find((x) => x.name === "send")?.gate).toBe("always");
+  expect((await http("PATCH", `/connections/${made.id}/tools/send`, { policy: "allow" })).status).toBe(400);
+  r.store.createRule({ tool: "*", pattern: null, verdict: "allow" });
+
+  const t = r.store.createTask({ model: "fake", mode: "auto" });
+  r.send(t.id, "tell ann hi");
+  const v = await waiting(r.store, t.id);
+  expect(v.items.find((i) => i.kind === "tool")).toMatchObject({ tool: "mcp__mail__send", state: "waiting", gate: { verdict: "ask", by: "mode" } });
+  expect(a.sent).toHaveLength(0);
+  r.runner.decide(pendingAction(v), "approve");
+  await settled(r.store, t.id);
+  expect(a.sent.map((s) => s.envelope.to)).toEqual([["ann@example.com"]]);
+  expect(r.reviewer.calls).toHaveLength(0);
+
+  const u = r.store.createTask({ model: "fake", mode: "auto" });
+  const run = r.store.tx(() => {
+    r.store.append(u.id, "message.user", { text: "nightly", requestId: "n1" });
+    return r.store.queueRun(u.id, "schedule", false);
+  });
+  r.runner.start(run);
+  await settled(r.store, u.id);
+  expect(r.store.stagedActions(u.id).map((x) => x.tool)).toEqual(["mcp__mail__send"]);
+  expect(a.sent).toHaveLength(1);
+  r.close();
+});
+
 test("the tools name only the allowed folders; an empty allowlist reads nothing; * is every folder", async () => {
   const a = await account();
   await a.put("Private", "bank@example.com", "Statement", "y");
@@ -175,6 +260,7 @@ test("the tools name only the allowed folders; an empty allowlist reads nothing;
     ["search", true],
     ["read", true],
     ["draft", false],
+    ["send", false],
     ["deliver_to_self", false],
     ["move", false],
     ["flag", false],

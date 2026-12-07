@@ -90,6 +90,19 @@ test("an open tool line says who decided and why", () => {
   a.unmount();
 });
 
+test("a staged email shows every recipient, the subject and the whole body", () => {
+  const body = "Line one.\nLine two.";
+  const r = wrap(
+    React.createElement(StagedItem, {
+      item: { ...staged, tool: "mcp__mail__send", args: { to: "ann@example.com", cc: "bob@example.com", bcc: "boss@example.com", subject: "Lunch", body } },
+    }),
+  );
+  expect(r.getByText("Staged email")).toBeTruthy();
+  for (const text of ["ann@example.com", "bob@example.com", "boss@example.com", "Lunch"]) expect(r.getByText(text)).toBeTruthy();
+  expect(r.container.querySelector("pre")?.textContent).toBe(body);
+  r.unmount();
+});
+
 test("a run that ended on reasoning alone shows Reasoning, No reply text and a Retry of the last message", async () => {
   const retried: [number, string][] = [];
   const view: TaskView = {

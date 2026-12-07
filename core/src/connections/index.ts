@@ -2,7 +2,7 @@
 // Credentials stay sealed on the row and never reach the box.
 import type { ConnectionEdit, ConnectionInput, ConnectionSummary, MailboxInfo, RuleVerdict } from "@cortex/shared";
 import type { Store } from "../store/index.ts";
-import { NeedsAuth, NeedsClient, kindOf, type AuthStart, type Connections as Port, type OAuthState } from "../ports/connections.ts";
+import { NeedsAuth, NeedsClient, alwaysAsks, kindOf, type AuthStart, type Connections as Port, type OAuthState } from "../ports/connections.ts";
 import type { Vault } from "../vault/index.ts";
 import type { UrlGuard } from "../net/ssrf.ts";
 import { createAccess } from "./access.ts";
@@ -192,7 +192,8 @@ export function createConnections(o: { store: Store; vault: Vault; port: Port; g
     },
 
     setPolicy(id: string, tool: string, policy: RuleVerdict | null) {
-      need(id);
+      const c = need(id);
+      if (policy === "allow" && alwaysAsks(c.url, tool)) throw new Invalid("Sending mail always asks, so it cannot be allowed.");
       if (!store.setToolPolicy(id, tool, policy)) throw new Invalid("No such tool on this connection.");
     },
 

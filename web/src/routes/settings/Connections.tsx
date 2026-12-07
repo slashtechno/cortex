@@ -29,7 +29,7 @@ const STATUS: Record<ConnectionSummary["status"], { word: string; className: str
   needs_auth: { word: "Needs authorization", className: "text-signal-ink" },
   error: { word: "Error", className: "text-fail" },
 };
-const GATE: Record<ConnectionToolSummary["gate"], string> = { run: "runs (reads only)", ask: "asks (sends or deletes)", review: "reviewer decides" };
+const GATE: Record<ConnectionToolSummary["gate"], string> = { run: "runs (reads only)", ask: "asks (sends or deletes)", review: "reviewer decides", always: "always asks" };
 
 const POLICY_OPTIONS = [
   { value: "default", label: "Default" },
@@ -214,7 +214,7 @@ function ConnectionCard({ c }: { c: ConnectionSummary }) {
                         label={`Setting for ${t.name}`}
                         value={t.policy ?? "default"}
                         onChange={(v) => run(`tool:${t.name}`, async () => put(await api.setToolPolicy(c.id, t.name, v === "default" ? null : (v as RuleVerdict))))}
-                        groups={[{ label: "", options: POLICY_OPTIONS }]}
+                        groups={[{ label: "", options: t.gate === "always" ? POLICY_OPTIONS.filter((p) => p.value !== "allow") : POLICY_OPTIONS }]}
                       />
                     </div>
                   }

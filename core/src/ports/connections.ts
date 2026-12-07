@@ -48,6 +48,9 @@ export interface Connections {
 export type ConnectionKind = "mcp" | "mail" | "calendar";
 export const kindOf = (url: string): ConnectionKind => (/^imaps?:/i.test(url) ? "mail" : /^webcals?:/i.test(url) ? "calendar" : "mcp");
 
+/** A tool that asks before every call in both modes, like notes and skills: a mail connection's send. */
+export const alwaysAsks = (url: string, tool: string) => kindOf(url) === "mail" && tool === "send";
+
 /** One port over an adapter per kind. */
 export function byKind(adapters: Record<ConnectionKind, Connections>): Connections {
   const of = (t: ConnectionTarget) => adapters[kindOf(t.url)];

@@ -178,7 +178,8 @@ export type ConnectionToolSummary = {
   destructive: boolean;
   openWorld: boolean;
   policy: RuleVerdict | null;
-  gate: "run" | "ask" | "review";
+  /** What Auto does with no policy set; `always` asks in both modes whatever the policy. */
+  gate: "run" | "ask" | "review" | "always";
 };
 
 export type ConnectionSummary = {

@@ -1,7 +1,7 @@
 // A connection as the Settings page shows it: the row, its tools with what Auto does with each, and its sign-in state, never a credential.
 import type { ConnectionSummary } from "@cortex/shared";
 import type { Connection, Store } from "../store/index.ts";
-import { kindOf } from "../ports/connections.ts";
+import { alwaysAsks, kindOf } from "../ports/connections.ts";
 import type { Access } from "./access.ts";
 import type { DeviceSignIns } from "./device.ts";
 import { autoGate, toolNameOf } from "./tools.ts";
@@ -49,7 +49,7 @@ export function createSummary(o: { store: Store; access: Access; device: DeviceS
       destructive: t.destructive,
       openWorld: t.openWorld,
       policy: t.policy,
-      gate: autoGate(t),
+      gate: autoGate(t, alwaysAsks(c.url, t.name)),
     })),
     projectIds: store.connectionProjects(c.id),
   });

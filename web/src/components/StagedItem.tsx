@@ -3,6 +3,7 @@ import { useState } from "react";
 import type { ToolItem } from "@cortex/shared";
 import { api, ApiError } from "../lib/api.ts";
 import { toolSubject } from "../lib/format.ts";
+import { MAIL_STAGED, mailTitle } from "../lib/mailCall.ts";
 import { Entry } from "./Entry.tsx";
 import { ToolArgs, ToolLine } from "./ToolLine.tsx";
 
@@ -67,7 +68,7 @@ export function StagedItem({ item, onDecide = api.decideStaged, compact = false 
     <Entry label="staged" state="staged">
       <div className="-mx-1 mt-0.5 rounded-2 border border-dashed border-rule-strong px-3 py-3">
         <p className="text-3 font-medium text-ink">
-          {TITLE[item.tool] ?? `Staged ${item.tool}`}
+          {TITLE[item.tool] ?? mailTitle(item, MAIL_STAGED) ?? `Staged ${item.tool}`}
           {item.tool !== "bash" && !item.tool.startsWith("mcp__") && <span className="ml-2 font-mono text-2 font-normal break-all text-ink-2">{toolSubject(item)}</span>}
         </p>
         <ToolArgs item={item} />

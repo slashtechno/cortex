@@ -1,16 +1,18 @@
 // A mail account behind the connections port, over IMAP. It reads and changes only messages in the folders on the connection's
 // allowlist, or addressed to one of its allowed addresses; that check is here, on every call, and nothing a model sends can widen it.
-// There is no send.
+// `send` goes out over SMTP; the gate asks before every one (`alwaysAsks` in the port).
 import { NeedsAuth, type CallResult, type ConnectionTarget, type Connections, type RemoteTool } from "../../ports/connections.ts";
 import { publicAddress } from "../../net/ssrf.ts";
 import { addressLiteral, addressedTo } from "@cortex/shared";
-import { compose, parse } from "./message.ts";
+import { compose, envelopeOf, parse, type Parsed } from "./message.ts";
 import { openImap, serverText, type Account, type MailSession, type OpenMail } from "./session.ts";
+import { sendSmtp, type SendMail, type SmtpAccount } from "./smtp.ts";
 
 const EVERY = "*";
 const BODY_CHARS = 20_000;
 const DEFAULT_LIMIT = 20;
 const MAX_LIMIT = 50;
+const SMTP_PORT = 587;
 
 const canonical = (m: string) => (m.toUpperCase() === "INBOX" ? "INBOX" : m);
 
@@ -21,6 +23,16 @@ function accountOf(t: ConnectionTarget): Omit<Account, "address"> {
   const secure = u.protocol === "imaps:";
   if (!secure && !t.allowHost) throw new Error("imap:// without TLS is for a local address only. Use imaps://.");
   return { host: u.hostname, port: Number(u.port) || (secure ? 993 : 143), secure, user: decodeURIComponent(u.username), pass: t.secret ?? "" };
+}
+
+/** The SMTP server: `?smtp=host:port` on the address, or the IMAP host with smtp. for imap.; port 587 unless given. */
+function smtpOf(t: ConnectionTarget, imapHost: string): { host: string; port: number } | null {
+  const given = new URL(t.url).searchParams.get("smtp")?.trim();
+  if (given) {
+    const u = URL.canParse(`smtp://${given}`) ? new URL(`smtp://${given}`) : null;
+    return u?.hostname ? { host: u.hostname, port: Number(u.port) || SMTP_PORT } : null;
+  }
+  return /^imap\./i.test(imapHost) ? { host: imapHost.replace(/^imap\./i, "smtp."), port: SMTP_PORT } : null;
 }
 
 /** A message is named by its folder and its number there, so the folder can be checked before anything is read. */
@@ -72,6 +84,26 @@ function tools(allowed: string[], addresses: string[]): RemoteTool[] {
       ...write,
     },
     {
+      name: "send",
+      description: "Sends a message, a reply or a forward from this account at once. Use draft when the user should finish it in their mail app.",
+      schema: {
+        type: "object",
+        properties: {
+          to: { type: "string", description: "Addresses, separated by commas." },
+          cc: { type: "string" },
+          bcc: { type: "string" },
+          subject: { type: "string" },
+          body: { type: "string" },
+          reply_to: { ...id, description: "The id of the message this answers; the reply stays in its thread." },
+          forward: { ...id, description: "The id of a message to forward; its text is quoted below the body, without its attachments." },
+        },
+        required: ["to", "subject", "body"],
+      },
+      readOnly: false,
+      destructive: true,
+      openWorld: true,
+    },
+    {
       name: "deliver_to_self",
       description: "Puts a message in the user's own Inbox, such as a digest or a reminder. It goes to nobody else.",
       schema: { type: "object", properties: { subject: { type: "string" }, body: { type: "string" } }, required: ["subject", "body"] },
@@ -87,9 +119,14 @@ function tools(allowed: string[], addresses: string[]): RemoteTool[] {
   ];
 }
 
-/** `open` and `resolve` are replaced in tests. */
-export function mail(o: { open?: OpenMail; resolve?: (host: string) => Promise<string> } = {}): Connections {
+/** The original under a forward, as mail apps quote it. */
+const forwarded = (m: Parsed) =>
+  ["---------- Forwarded message ----------", `From: ${m.from}`, `Date: ${m.date}`, `Subject: ${m.subject}`, `To: ${m.to}`, ...(m.cc ? [`Cc: ${m.cc}`] : []), "", m.text].join("\n");
+
+/** `open`, `send` and `resolve` are replaced in tests. */
+export function mail(o: { open?: OpenMail; send?: SendMail; resolve?: (host: string) => Promise<string> } = {}): Connections {
   const open = o.open ?? openImap;
+  const send = o.send ?? sendSmtp;
   const resolve = o.resolve ?? publicAddress;
 
   async function withSession<T>(t: ConnectionTarget, fn: (s: MailSession, a: Omit<Account, "address">) => Promise<T>, signal?: AbortSignal): Promise<T> {
@@ -141,6 +178,13 @@ export function mail(o: { open?: OpenMail; resolve?: (host: string) => Promise<s
     const me = a.user.includes("@") ? a.user : `${a.user}@${a.host.replace(/^imap\./, "")}`;
     // Every tool that takes an id checks the message first.
     const target = () => visible(t, s, args.id);
+    /** A message this one answers or forwards, read once it is known to be visible. */
+    const original = async (id: unknown): Promise<{ mailbox: string; uid: number; message: Parsed } | CallResult> => {
+      const at = await visible(t, s, id);
+      if ("ok" in at) return at;
+      const raw = at.raw ?? (await s.source(at.mailbox, at.uid));
+      return raw ? { mailbox: at.mailbox, uid: at.uid, message: await parse(raw) } : fail(`No message ${id}.`);
+    };
 
     switch (tool) {
       case "search": {
@@ -206,20 +250,45 @@ export function mail(o: { open?: OpenMail; resolve?: (host: string) => Promise<s
         const subject = str(args.subject);
         const body = str(args.body);
         if (!to || !subject || !body) return fail("draft needs to, subject and body.");
-        let inReplyTo: string | undefined;
-        if (args.reply_to !== undefined) {
-          const at = await visible(t, s, args.reply_to);
-          if ("ok" in at) return at;
-          const raw = at.raw ?? (await s.source(at.mailbox, at.uid));
-          if (!raw) return fail(`No message ${args.reply_to}.`);
-          inReplyTo = (await parse(raw)).messageId || undefined;
-        }
+        const parent = args.reply_to === undefined ? undefined : await original(args.reply_to);
+        if (parent && "ok" in parent) return parent;
         // imapflow marks Drafts by the server's flag, or by its name in any language when the server sends none.
         const drafts = (await s.folders()).find((f) => f.specialUse === "\\Drafts");
         if (!drafts) return fail("This account has no Drafts folder.");
         const cc = str(args.cc);
-        await s.append(drafts.path, await compose({ from: me, to, ...(cc ? { cc } : {}), subject, text: body, ...(inReplyTo ? { inReplyTo } : {}) }), ["\\Draft", "\\Seen"]);
+        await s.append(drafts.path, await compose({ from: me, to, ...(cc ? { cc } : {}), subject, text: body, ...(parent ? { replyTo: parent.message } : {}) }), ["\\Draft", "\\Seen"]);
         return { ok: true, output: `Saved to ${drafts.path}. It is not sent; the user sends it from their mail app.` };
+      }
+      case "send": {
+        const to = str(args.to);
+        const subject = str(args.subject);
+        const body = str(args.body);
+        if (!to || !subject || !body) return fail("send needs to, subject and body.");
+        if (args.reply_to !== undefined && args.forward !== undefined) return fail("send takes reply_to or forward, not both.");
+        const cc = str(args.cc);
+        const bcc = str(args.bcc);
+        const recipients = envelopeOf(to, cc, bcc);
+        if (!recipients.length) return fail("send needs at least one address in to, cc or bcc.");
+        const parent = args.reply_to === undefined ? undefined : await original(args.reply_to);
+        if (parent && "ok" in parent) return parent;
+        const source = args.forward === undefined ? undefined : await original(args.forward);
+        if (source && "ok" in source) return source;
+        const server = smtpOf(t, a.host);
+        if (!server) return fail(`No SMTP server is known for ${a.host}. Remove this connection and add it again with its SMTP server.`);
+        // As with IMAP: only the host the user allowed may be private or local.
+        const local = !!t.allowHost && new URL(`smtp://${t.allowHost}`).hostname.toLowerCase() === server.host.toLowerCase();
+        const address = local ? undefined : await resolve(server.host);
+        const account: SmtpAccount = { ...server, secure: server.port === 465, plain: local && !a.secure, user: a.user, pass: a.pass, ...(address ? { address } : {}) };
+        const text = source ? `${body}\n\n${forwarded(source.message)}` : body;
+        const raw = await compose({ from: me, to, ...(cc ? { cc } : {}), ...(bcc ? { bcc } : {}), subject, text, ...(parent ? { replyTo: parent.message } : {}) });
+        try {
+          await send(account, raw, { from: me, to: recipients });
+        } catch (e) {
+          return fail(`${server.host} said: ${serverText(e)}`);
+        }
+        // Marking the original answered is a courtesy; the message is already sent.
+        if (parent) await s.flag(parent.mailbox, parent.uid, ["\\Answered"], []).catch(() => {});
+        return { ok: true, output: `Sent to ${recipients.join(", ")}.` };
       }
       case "deliver_to_self": {
         const subject = str(args.subject);

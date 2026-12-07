@@ -14,6 +14,7 @@ export function MailForm({ onDone }: { onDone: (c: ConnectionSummary) => void })
   const [user, setUser] = useState("");
   const [pass, setPass] = useState("");
   const [server, setServer] = useState("");
+  const [smtp, setSmtp] = useState("");
   const [local, setLocal] = useState(false);
   const [folders, setFolders] = useState<MailboxInfo[] | null>(null);
   const [chosen, setChosen] = useState<string[]>([]);
@@ -22,7 +23,7 @@ export function MailForm({ onDone }: { onDone: (c: ConnectionSummary) => void })
   const [busy, setBusy] = useState(false);
   const preset = MAIL_PRESETS.find((p) => p.id === provider)!;
   const host = preset.host || server.trim();
-  const url = user.trim() && host ? mailUrl(user, host) : "";
+  const url = user.trim() && host ? mailUrl(user, host, preset.host ? preset.smtp : smtp) : "";
   const allowLocal = !preset.host && local && !!hostOf(url);
   // Any change to the account means the folders must be read again.
   const edit =
@@ -81,6 +82,22 @@ export function MailForm({ onDone }: { onDone: (c: ConnectionSummary) => void })
           )}
         </Field>
       )}
+      {!preset.host && (
+        <Field label="SMTP server" hint="For sending. Host, with a port if it is not 587.">
+          {(id, d) => (
+            <TextInput
+              id={id}
+              aria-describedby={d}
+              value={smtp}
+              onChange={(e) => edit(setSmtp)(e.target.value)}
+              className="font-mono text-2"
+              spellCheck={false}
+              autoComplete="off"
+              placeholder="smtp.example.com"
+            />
+          )}
+        </Field>
+      )}
       <Field label={preset.host ? "Email address" : "User name"}>
         {(id) => (
           <TextInput
@@ -106,7 +123,7 @@ export function MailForm({ onDone }: { onDone: (c: ConnectionSummary) => void })
         </p>
       )}
       <div className="flex flex-wrap items-center justify-end gap-3">
-        <p className="min-w-0 flex-1 basis-48 text-2 text-ink-3">Drafts are saved for you to send. Cortex cannot send mail.</p>
+        <p className="min-w-0 flex-1 basis-48 text-2 text-ink-3">Sending asks you before every message.</p>
         <Button variant="primary" type="submit" disabled={busy || !name || !url || !pass}>
           {busy ? (folders ? "Adding" : "Signing in") : folders ? "Add connection" : "Sign in and list folders"}
         </Button>

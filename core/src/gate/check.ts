@@ -15,8 +15,18 @@ export type GateInput =
   | { kind: "user"; summary: string }
   /** A browser step that may change something on a site: a click, typed text or a key press. Opening and reading pages need no decision. */
   | { kind: "browser"; action: string; summary: string; args: Record<string, unknown> }
-  /** A connection tool with its annotations and the user's per-tool policy, read when the call is gated. */
-  | { kind: "connection"; service: string; tool: string; readOnly: boolean; destructive: boolean; openWorld: boolean; policy: "allow" | "ask" | "deny" | null; args: Record<string, unknown> }
+  /** A connection tool with its annotations and the user's per-tool policy, read when the call is gated. `always`: asks like `always` once denials are weighed. */
+  | {
+      kind: "connection";
+      service: string;
+      tool: string;
+      readOnly: boolean;
+      destructive: boolean;
+      openWorld: boolean;
+      policy: "allow" | "ask" | "deny" | null;
+      always?: boolean;
+      args: Record<string, unknown>;
+    }
   | null;
 
 export type GateVerdict = { verdict: Verdict; by: GateBy; reason: string };
@@ -55,7 +65,7 @@ async function decide(input: GateInput, ctx: GateContext): Promise<GateVerdict> 
   const restricting = restrictingRule(ctx.rules, ctx.tool, command);
   if (restricting?.verdict === "deny") return v("deny", "rule", `Denied by the rule ${describeRule(restricting)}.`);
   if (input.kind === "connection" && input.policy === "deny") return v("deny", "rule", `Denied by this tool's setting in Settings, Connections.`);
-  if (input.kind === "always") return v("ask", "mode", "Notes, skills and schedules always ask.");
+  if (input.kind === "always" || (input.kind === "connection" && input.always)) return v("ask", "mode", "Notes, skills, schedules and sending mail always ask.");
   if (input.kind === "user") return v("ask", "mode", "Only the user can do this.");
 
   if (ctx.mode === "strict") {
