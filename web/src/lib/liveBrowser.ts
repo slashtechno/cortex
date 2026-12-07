@@ -5,6 +5,14 @@ import type { FrameMeta, LiveClientMessage, LivePage, LiveControl, LiveServerMes
 /** A browser step that waits for the user to take over and hand back. */
 export const isHandover = (i: Pick<ToolItem, "tool" | "args">) => i.tool === "browser" && i.args.action === "handover";
 
+/** This tab's id for a task's browser, kept for the session so a reload or going back keeps its control. */
+function viewerId(taskId: string): string {
+  const key = `cortex:viewer:${taskId}`;
+  const id = sessionStorage.getItem(key) ?? crypto.randomUUID();
+  sessionStorage.setItem(key, id);
+  return id;
+}
+
 export type LiveState = { open: boolean; last: LivePage | null; control: LiveControl };
 
 export function useLiveBrowser(taskId: string, canvas: RefObject<HTMLCanvasElement | null>) {
@@ -16,14 +24,13 @@ export function useLiveBrowser(taskId: string, canvas: RefObject<HTMLCanvasEleme
   const meta = useRef<FrameMeta | null>(null);
   const [size, setSize] = useState<{ width: number; height: number } | null>(null);
   const ws = useRef<WebSocket | null>(null);
-  // One id per open panel: reconnecting with it within the grace period keeps control.
-  const viewer = useRef(crypto.randomUUID());
 
   const send = useCallback((m: LiveClientMessage) => {
     if (ws.current?.readyState === WebSocket.OPEN) ws.current.send(JSON.stringify(m));
   }, []);
 
   useEffect(() => {
+    const viewer = viewerId(taskId);
     let closed = false;
     let retry = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -46,7 +53,7 @@ export function useLiveBrowser(taskId: string, canvas: RefObject<HTMLCanvasEleme
     }
 
     function open() {
-      const s = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/api/tasks/${taskId}/browser?viewer=${viewer.current}`);
+      const s = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/api/tasks/${taskId}/browser?viewer=${viewer}`);
       ws.current = s;
       s.onopen = () => {
         retry = 0;

@@ -34,7 +34,6 @@ export type ToolContext = {
   /** Characters this call's result may take before the loop cuts it. */
   resultChars: number;
   /** Files a command's folder may hold for its changed files to be listed; 0 lists none. */
-  scanFiles: number;
   signal: AbortSignal;
   onOutput: (text: string) => void;
   jobs: Jobs;

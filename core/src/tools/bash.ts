@@ -63,7 +63,7 @@ export const bash = defineTool({
         keepBytes: KEEP_BYTES,
         spillPath,
         promoteAfterMs: ctx.jobs.promoteAfterMs,
-        ...(ctx.scanFiles > 0 ? { scan: ".", scanMax: ctx.scanFiles } : {}),
+        scan: ".",
         ...(a.timeout ? { timeoutSec: a.timeout } : {}),
       },
       { signal: ctx.signal, onOutput: ctx.onOutput },

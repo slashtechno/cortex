@@ -116,7 +116,8 @@ export function wireCore(o: WireOptions) {
 
   // Services reach schedules through a closure: the schedule tool's service exists before the schedules module is built.
   let schedulesRef: ReturnType<typeof createSchedules> | undefined;
-  const live = createBrowserLive({ browser: o.browser });
+  // A hand-over keeps its browser open however long it waits.
+  const live = createBrowserLive({ browser: o.browser, waiting: (task) => store.pendingActions(task).some((a) => a.tool === "browser" && a.args.action === "handover") });
   const services: ToolServices = { browser: live, notes, schedules: { create: (i, by) => schedulesRef!.create(i, by), clock: (at) => schedulesRef!.clock(at) }, skills: o.skills, store };
   const toolContext = (task: Task, callId: string, signal: AbortSignal): ToolContext => ({
     box,
@@ -126,7 +127,6 @@ export function wireCore(o: WireOptions) {
     callId,
     executionId: newId("x"),
     resultChars: settings.get().resultChars,
-    scanFiles: settings.get().scanFiles,
     signal,
     onOutput: () => {},
     jobs,

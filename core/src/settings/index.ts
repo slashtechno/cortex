@@ -20,7 +20,6 @@ export const Settings = z.object({
   jobMinutes: n(1, 525_600).describe("Minutes a background job runs before a warning"),
   jobLogMb: n(1, 1_000_000).describe("Size of a job's log, in MB, before a warning"),
   jobRunsInARow: n(1, 10_000).describe("Runs started by job and child notices in a row before the task waits for a reply"),
-  scanFiles: n(0, 1_000_000).describe("Files a task's folder may hold for a command's changed files to be listed; 0 lists none"),
   watchItems: n(1, 100).describe("New items one watch check reads; the rest wait for the next check"),
   stageHours: n(1, 720).describe("Hours a staged action waits for Apply or Discard"),
   appDays: n(1, 3650).describe("Days a kept app runs after it starts or is extended"),

@@ -1,4 +1,4 @@
-// The browser port over the agent-browser CLI: a headless Chromium in core, one session per task, closed after 30 idle minutes, with a live view the user can drive.
+// The browser port over the agent-browser CLI: a headless Chromium in core, one session per task, closed by the live view once nobody uses it, with a live view the user can drive.
 // Every request the browser makes, subresources and page scripts included, goes through the egress proxy's address check.
 import type { Browser, BrowserPage, UserStep } from "../../ports/browser.ts";
 import { publicAddresses } from "../../net/ssrf.ts";
@@ -8,8 +8,8 @@ export { startEgressProxy, type PickAddress } from "./egressProxy.ts";
 
 const LAUNCHER = Bun.resolveSync("agent-browser/bin/agent-browser.js", import.meta.dir);
 const STEP_MS = 30_000;
-// Long enough for a hand-over answered from a notification to find its page still open.
-const IDLE = "30m";
+// A status or list call answers at once; past this the daemon is stuck.
+const CLI_MS = 10_000;
 // The page size the agent works at; the user's own size applies only while they have control.
 const VIEWPORT = ["1280", "720", "1"];
 // Frames are paced by the viewer's acks; the cap keeps a busy page from flooding a phone link.
@@ -53,7 +53,7 @@ export function agentBrowser(o: { pick?: PickAddress; executable?: string } = {}
 
   /** A command outside a batch, such as the session list or the stream's status, read as JSON. */
   async function cli(args: string[]): Promise<Record<string, unknown> | null> {
-    const proc = Bun.spawn([process.execPath, LAUNCHER, ...args, "--json"], { stdout: "pipe", stderr: "pipe", signal: AbortSignal.timeout(10_000) });
+    const proc = Bun.spawn([process.execPath, LAUNCHER, ...args, "--json"], { stdout: "pipe", stderr: "pipe", signal: AbortSignal.timeout(CLI_MS) });
     const out = await new Response(proc.stdout).text();
     await proc.exited;
     try {
@@ -88,7 +88,7 @@ export function agentBrowser(o: { pick?: PickAddress; executable?: string } = {}
     await sweep();
     proxy ??= startEgressProxy(pick);
     const { port } = await proxy;
-    const proc = Bun.spawn([process.execPath, LAUNCHER, "--session", name(session), "--idle-timeout", IDLE, "batch", "--json", "--bail"], {
+    const proc = Bun.spawn([process.execPath, LAUNCHER, "--session", name(session), "batch", "--json", "--bail"], {
       stdin: new Blob([JSON.stringify(steps)]),
       stdout: "pipe",
       stderr: "pipe",
@@ -188,7 +188,7 @@ export function agentBrowser(o: { pick?: PickAddress; executable?: string } = {}
     user,
     lastPage: (session) => seen.get(session) ?? null,
     async close(session) {
-      await batch(session, [["close"]], AbortSignal.timeout(10_000)).catch(() => {});
+      await cli(["--session", name(session), "close"]);
     },
   };
 }

@@ -5,8 +5,8 @@ import type { LiveControl, LiveServerMessage, LiveTab } from "@cortex/shared";
 import type { Browser } from "../ports/browser.ts";
 
 const STEP_MS = 60_000;
-// A phone suspends a background tab's socket (to read a one-time code, say); control waits this long for it to come back.
-const GRACE_MS = 45_000;
+// How long a browser nobody uses stays open, for the agent's next step or the user's next look.
+const IDLE_MS = 10 * 60_000;
 
 const Step = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("open"), url: z.string().min(1).max(8000) }),
@@ -49,19 +49,33 @@ const Message = z.union([
 ]);
 
 type Viewer = { id: string; send: (m: string) => void; upstream: WebSocket | null; open: boolean; attaching: boolean; closed: boolean };
-/** Control belongs to a viewer id, so a reconnect from the same panel keeps it; `viewer` is null while it is away. */
-type Hold = { id: string; viewer: Viewer | null; grace?: ReturnType<typeof setTimeout> };
+/** Control belongs to a viewer id until handed back, taken by another device, stopped or the browser closes; `viewer` is null while it is away. */
+type Hold = { id: string; viewer: Viewer | null };
 
 export type BrowserLive = ReturnType<typeof createBrowserLive>;
 
-/** `connect` opens the stream's WebSocket; tests pass their own. */
-export function createBrowserLive(o: { browser: Browser; connect?: (url: string) => WebSocket; graceMs?: number }) {
+/** `waiting` says whether a hand-over waits on the task; `connect` opens the stream's WebSocket, and tests pass their own. */
+export function createBrowserLive(o: { browser: Browser; waiting: (task: string) => boolean; connect?: (url: string) => WebSocket; idleMs?: number }) {
   const viewers = new Map<string, Set<Viewer>>();
   const holders = new Map<string, Hold>();
   const releasing = new Map<string, Promise<void>>();
   const waiters = new Map<string, Set<() => void>>();
   const stale = new Set<string>();
   const dial = o.connect ?? ((url: string) => new WebSocket(url));
+  const idle = new Map<string, ReturnType<typeof setTimeout>>();
+
+  /** Something stopped using the task's browser: it closes once nobody watches, holds or waits on it for the idle time. */
+  function used(task: string) {
+    clearTimeout(idle.get(task));
+    idle.set(
+      task,
+      setTimeout(async () => {
+        idle.delete(task);
+        if (viewers.get(task)?.size || holders.has(task) || o.waiting(task)) return used(task);
+        if (await o.browser.live(task).catch(() => null)) await o.browser.close(task).catch(() => {});
+      }, o.idleMs ?? IDLE_MS).unref(),
+    );
+  }
 
   const out = (v: Viewer, m: LiveServerMessage) => v.closed || v.send(JSON.stringify(m));
   const controlFor = (task: string, v: Viewer): LiveControl => (holders.get(task)?.id === v.id ? "you" : holders.has(task) ? "other" : null);
@@ -79,7 +93,6 @@ export function createBrowserLive(o: { browser: Browser; connect?: (url: string)
   function release(task: string): Promise<void> {
     const h = holders.get(task);
     if (!h) return releasing.get(task) ?? Promise.resolve();
-    clearTimeout(h.grace);
     holders.delete(task);
     stale.add(task);
     broadcast(task);
@@ -89,6 +102,7 @@ export function createBrowserLive(o: { browser: Browser; connect?: (url: string)
     })().finally(() => {
       releasing.delete(task);
       wake(task);
+      used(task);
     });
     releasing.set(task, p);
     return p;
@@ -118,15 +132,17 @@ export function createBrowserLive(o: { browser: Browser; connect?: (url: string)
       v.upstream = null;
       v.open = false;
       // The browser closed under the viewer: nothing to hand back or resize.
-      const h = holders.get(task);
-      if (h?.viewer === v) {
-        clearTimeout(h.grace);
-        holders.delete(task);
-        stale.add(task);
-        wake(task);
-        broadcast(task);
-      } else state(task, v);
+      if (holders.get(task)?.viewer === v) dropClosed(task);
+      else state(task, v);
     };
+  }
+
+  /** The browser is gone: control ends with nothing to resize. */
+  function dropClosed(task: string) {
+    if (!holders.delete(task)) return;
+    stale.add(task);
+    wake(task);
+    broadcast(task);
   }
 
   const parse = (raw: string): Record<string, unknown> | null => {
@@ -137,17 +153,14 @@ export function createBrowserLive(o: { browser: Browser; connect?: (url: string)
     }
   };
 
-  /** `id` names the panel; a reconnect with the same id within the grace period keeps its control. */
+  /** `id` names the panel; a reconnect with the same id keeps its control. */
   function connect(task: string, send: (m: string) => void, id: string = crypto.randomUUID()) {
     const v: Viewer = { id, send, upstream: null, open: false, attaching: false, closed: false };
     let set = viewers.get(task);
     if (!set) viewers.set(task, (set = new Set()));
     set.add(v);
     const held = holders.get(task);
-    if (held?.id === id) {
-      clearTimeout(held.grace);
-      held.viewer = v;
-    }
+    if (held?.id === id) held.viewer = v;
     void attach(task, v);
 
     const fail = (message: string) => out(v, { type: "error", message });
@@ -170,7 +183,6 @@ export function createBrowserLive(o: { browser: Browser; connect?: (url: string)
         case "control":
           if (!m.take) return holding ? release(task) : undefined;
           if (!v.open) return fail("No browser is open.");
-          clearTimeout(holders.get(task)?.grace);
           holders.set(task, { id: v.id, viewer: v });
           broadcast(task);
           return o.browser.user(task, { kind: "viewport", width: m.width, height: m.height, scale: m.scale }, AbortSignal.timeout(STEP_MS)).catch((e) => fail(String(e?.message ?? e)));
@@ -201,11 +213,10 @@ export function createBrowserLive(o: { browser: Browser; connect?: (url: string)
         ws?.close();
         set.delete(v);
         if (!set.size) viewers.delete(task);
+        used(task);
         const h = holders.get(task);
-        if (h?.viewer === v) {
-          h.viewer = null;
-          h.grace = setTimeout(() => holders.get(task) === h && !h.viewer && void release(task), o.graceMs ?? GRACE_MS);
-        }
+        // A dropped socket keeps control, so a phone that left to read a code comes back holding it.
+        if (h?.viewer === v) h.viewer = null;
       },
     };
   }
@@ -215,6 +226,8 @@ export function createBrowserLive(o: { browser: Browser; connect?: (url: string)
     /** Waits while a viewer holds the task's browser; `onWait` is called once when the wait starts. */
     async whenFree(task: string, signal: AbortSignal, onWait: () => void): Promise<void> {
       if (!holders.has(task)) return void (await releasing.get(task));
+      // A hold on a browser that has since closed holds nothing.
+      if (!(await o.browser.live(task).catch(() => null))) return void dropClosed(task);
       onWait();
       await new Promise<void>((ok, fail) => {
         const done = () => {
@@ -223,11 +236,15 @@ export function createBrowserLive(o: { browser: Browser; connect?: (url: string)
         };
         const stop = () => {
           waiters.get(task)?.delete(done);
+          // A stopped run ends a hold nobody is at, so the next run does not wait on it.
+          if (!holders.get(task)?.viewer) void release(task);
           fail(signal.reason);
         };
         let set = waiters.get(task);
         if (!set) waiters.set(task, (set = new Set()));
         set.add(done);
+        // The run may have stopped while the browser was checked.
+        if (signal.aborted) return stop();
         signal.addEventListener("abort", stop, { once: true });
       });
     },
@@ -239,6 +256,7 @@ export function createBrowserLive(o: { browser: Browser; connect?: (url: string)
     handBack: (task: string) => release(task),
     /** Viewers attached to the task's browser, after the task's own steps may have opened one. */
     refresh: (task: string) => {
+      used(task);
       for (const v of viewers.get(task) ?? []) void attach(task, v);
     },
   };

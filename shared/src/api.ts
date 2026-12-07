@@ -103,7 +103,6 @@ export type Settings = {
   jobMinutes: number;
   jobLogMb: number;
   jobRunsInARow: number;
-  scanFiles: number;
   watchItems: number;
   stageHours: number;
   appDays: number;
@@ -126,7 +125,6 @@ export const RECOMMENDED_LIMITS: Settings = {
   jobMinutes: 30,
   jobLogMb: 50,
   jobRunsInARow: 5,
-  scanFiles: 10_000,
   watchItems: 10,
   stageHours: 24,
   appDays: 7,

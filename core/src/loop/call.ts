@@ -73,7 +73,6 @@ export async function runTool(deps: CallDeps, task: Task, spec: ToolSpec, args: 
       callId: o.callId,
       executionId: o.executionId,
       resultChars: limit,
-      scanFiles: deps.limits().scanFiles,
       signal: o.signal,
       onOutput: (text) => {
         tail = (tail + text).slice(-LIVE_TAIL);

@@ -26,7 +26,6 @@ const Exec = Start.extend({
   spillPath: z.string().min(1).optional(),
   promoteAfterMs: z.number().int().positive().optional(),
   scan: z.string().optional(),
-  scanMax: z.number().int().positive().optional(),
 });
 const Fs = z.discriminatedUnion("op", [
   z.object({ op: z.literal("list"), cwd: z.string(), path: z.string() }),

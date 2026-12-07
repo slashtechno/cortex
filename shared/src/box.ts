@@ -20,8 +20,6 @@ export type ExecRequest = {
   promoteAfterMs?: number;
   /** A folder, relative to `cwd`, whose files are compared before and after. */
   scan?: string;
-  /** Files the scan reads at most; past it nothing is listed. */
-  scanMax?: number;
 };
 
 /** Server-sent events on POST /exec: `out` while running, then exactly one `result`. */

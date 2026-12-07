@@ -33,7 +33,7 @@ class Tail {
 export async function runExec(root: string, req: ExecRequest, signal: AbortSignal, onOut: (text: string) => void): Promise<ExecResult> {
   const keep = req.keepBytes ?? KEEP_DEFAULT;
   const scanDir = req.scan !== undefined ? resolveIn(root, req.cwd, req.scan) : null;
-  const before = scanDir ? await snapshot(scanDir, req.scanMax) : null;
+  const before = scanDir ? await snapshot(scanDir) : null;
   const { proc, paths } = await spawnJob(root, { id: req.id, command: req.command, cwd: req.cwd, owner: req.owner, env: req.env, timeoutSec: req.timeoutSec });
 
   let exited = false;
@@ -83,7 +83,7 @@ export async function runExec(root: string, req: ExecRequest, signal: AbortSigna
           (t) => (/^\d+$/.test(t.trim()) ? Number(t.trim()) : null),
           () => null,
         );
-  const after = scanDir && before ? await snapshot(scanDir, req.scanMax) : null;
+  const after = scanDir && before ? await snapshot(scanDir) : null;
   const filesChanged = before && after ? changed(root, before, after) : undefined;
   let spilled: string | undefined;
   if (!promoted && tail.total > keep && req.spillPath) {
