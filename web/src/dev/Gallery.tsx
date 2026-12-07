@@ -1,4 +1,4 @@
-// Development only (/gallery): Every component in every state, for review and screenshot comparison. Development builds only.
+// Development only (/gallery): every component in every state, for review and screenshot comparison.
 import { useState, type ReactNode } from "react";
 import type { TaskView, ToolItem } from "@cortex/shared";
 import { Entry } from "../components/Entry.tsx";
