@@ -12,6 +12,19 @@ import { withImages } from "../tools/image.ts";
 import { CONTEXT_FULL, KEEP_AT, compact, compactedSinceStep, isContextError, nextRequestTokens } from "./compact.ts";
 
 export { compact } from "./compact.ts";
+
+/** A run whose last steps made the same calls and got the same results this many times is stuck, with or without a step limit. */
+export const REPEATS = 5;
+
+/** Whether this run's last REPEATS model steps were identical calls with identical results. */
+export function repeating(events: TaskEvent[], runId: string): boolean {
+  const results = new Map<string, string>();
+  for (const e of events) if (e.type === "tool.finished") results.set(e.data.callId, e.data.output);
+  const steps = events.filter((e) => e.type === "message.assistant" && e.data.runId === runId && e.data.toolCalls.length).slice(-REPEATS);
+  if (steps.length < REPEATS) return false;
+  const key = (e: TaskEvent) => (e.type === "message.assistant" ? JSON.stringify(e.data.toolCalls.map((c) => [c.tool, c.args, results.get(c.callId)])) : "");
+  return steps.every((e) => key(e) === key(steps[0]!));
+}
 export { folderOf, runTool, MAYBE_RAN } from "./call.ts";
 
 /** Which server and model a task's steps go to; `background` is for compaction. */
@@ -142,7 +155,9 @@ export async function runLoop(deps: LoopDeps, run: Run, signal: AbortSignal): Pr
         if (estimate >= window) throw new Error(CONTEXT_FULL);
       }
       const maxSteps = deps.limits().maxSteps;
-      if (steps++ >= maxSteps) return void finish("error", `Stopped after ${maxSteps} steps (Settings, Limits).`);
+      if (maxSteps > 0 && steps >= maxSteps) return void finish("error", `Stopped after ${maxSteps} steps (Settings, Limits).`);
+      steps++;
+      if (repeating(events, run.id)) return void finish("error", `Stopped: the same calls returned the same results ${REPEATS} times in a row.`);
 
       const messages = await withImages(toMessages(events), { box: deps.box, cwd: folderOf(store.task(task.id) ?? task), vision: await deps.vision(task) });
       const live: Delta = { runId: run.id, text: "", thinking: "" };

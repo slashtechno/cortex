@@ -113,7 +113,7 @@ export type Settings = {
 
 /** Each limit's recommended value, also its default; the UI warns past it. */
 export const RECOMMENDED_LIMITS: Settings = {
-  maxSteps: 50,
+  maxSteps: 0,
   commandSeconds: 120,
   reviewerSeconds: 20,
   compactAt: 80,

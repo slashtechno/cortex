@@ -56,7 +56,7 @@ Settings, Limits, except `sessionDays`, which the page does not edit. Each value
 | Setting | Recommended | Range | What it limits |
 |---|---|---|---|
 | `sessionDays` | - | 1 to 365 | Days a sign-in lasts on one device (default 30) |
-| `maxSteps` | 50 | 1 to 1000 | Model steps one run takes before it stops with an error |
+| `maxSteps` | 0 | 0 to 10000 | Model steps one run takes before it stops with an error; 0 is no limit |
 | `commandSeconds` | 120 | 5 to 3600 | Seconds a bash command runs before it continues as a background job |
 | `reviewerSeconds` | 20 | 5 to 600 | Seconds the Auto reviewer has to decide before the call asks |
 | `compactAt` | 80 | 50 to 95 | Percent of the model's window past which a run compacts its context |

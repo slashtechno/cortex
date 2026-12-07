@@ -288,3 +288,22 @@ test("a one-line result is saved with its lines wrapped, so read pages through i
   expect(v.items.at(-1)).toMatchObject({ kind: "assistant", text: "done" });
   r.close();
 });
+
+test("with no step limit, a run that repeats the same calls and results stops; one that varies them goes on", async () => {
+  const same = { text: "", calls: [{ tool: "nope", args: {} }] };
+  const r = rig([same, same, same, same, same, same, { text: "done" }]);
+  expect(r.settings.get().maxSteps).toBe(0);
+  const t = r.store.createTask({ model: "fake" });
+  r.send(t.id, "go");
+  const v = await settled(r.store, t.id);
+  expect(r.model.requests).toHaveLength(5);
+  expect(v.items.at(-1)).toMatchObject({ kind: "error", text: "Stopped: the same calls returned the same results 5 times in a row." });
+  r.close();
+
+  const varied = rig([...Array.from({ length: 8 }, (_, i) => ({ text: "", calls: [{ tool: "nope", args: { i } }] })), { text: "done" }]);
+  const u = varied.store.createTask({ model: "fake" });
+  varied.send(u.id, "go");
+  await settled(varied.store, u.id);
+  expect(varied.model.requests).toHaveLength(9);
+  varied.close();
+});

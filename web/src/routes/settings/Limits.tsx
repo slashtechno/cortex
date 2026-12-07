@@ -13,7 +13,7 @@ const GROUPS: { title: string; fields: Field[] }[] = [
   {
     title: "runs",
     fields: [
-      { key: "maxSteps", label: "Model steps per run", unit: "steps", detail: "Then the run stops with an error." },
+      { key: "maxSteps", label: "Model steps per run", unit: "steps", detail: "0 is no limit. A run repeating itself still stops." },
       { key: "commandSeconds", label: "Foreground command time", unit: "s", detail: "Then it keeps running as a background job." },
       { key: "reviewerSeconds", label: "Reviewer time", unit: "s", detail: "Past it, Auto asks." },
     ],
@@ -57,7 +57,8 @@ const FIELDS = GROUPS.flatMap((g) => g.fields);
 export function NumberField({ f, value, recommended, min = 1, max, onChange }: { f: Field; value: string; recommended: number; min?: number; max?: number; onChange: (v: string) => void }) {
   const n = Number(value);
   const id = `setting-${f.key}`;
-  const over = value !== "" && Number.isFinite(n) && n > recommended;
+  // A recommended 0 means no limit, so any number is a choice, not an overshoot.
+  const over = recommended > 0 && value !== "" && Number.isFinite(n) && n > recommended;
   return (
     <div className="grid gap-x-6 gap-y-1 border-b border-rule py-3 sm:grid-cols-[minmax(0,1fr)_auto]">
       <div className="min-w-0">
