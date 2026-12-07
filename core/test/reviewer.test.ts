@@ -2,8 +2,10 @@
 import { expect, test } from "bun:test";
 import type { Experimental_DecisionModelV4 } from "@ai-sdk/provider";
 import { fakeWeb } from "../src/adapters/fake/web.ts";
-import { describeState, frame, review } from "../src/adapters/decision/index.ts";
+import { describeState, fits, frame, review, UNKNOWN_WINDOW } from "../src/adapters/decision/index.ts";
+import { ollama } from "../src/adapters/ollama/index.ts";
 import { askedBy } from "../src/loop/call.ts";
+import { createModels } from "../src/models/index.ts";
 import { rig, settled } from "./helpers.ts";
 
 test("the reviewer gets the user's latest messages and the call, and never a tool result", async () => {
@@ -68,4 +70,88 @@ test("a child's reviewer reads its parent's user messages, not the parent model'
   expect(askedBy(r.store, child)).toEqual(["Ask a helper to run x.py"]);
   for (const n of [2, 3, 4, 5]) r.store.append(parent.id, "message.user", { text: `m${n}`, requestId: `u${n}` });
   expect(askedBy(r.store, parent)).toEqual(["m3", "m4", "m5"]);
+});
+
+const answering = (inputTokens?: number) => {
+  const model = {
+    specificationVersion: "v4",
+    provider: "test",
+    modelId: "clef",
+    supportedQuestionTypes: ["boolean"],
+    sent: 0,
+    async doDecide({ questions }: { questions: Record<string, unknown> }) {
+      model.sent++;
+      return { answers: Object.fromEntries(Object.keys(questions).map((id) => [id, { type: "boolean", probability: 0.1 }])), warnings: [], usage: { inputTokens } };
+    },
+  };
+  return model as unknown as Experimental_DecisionModelV4 & { sent: number };
+};
+const script = (chars: number) => ({ tool: "bash", kind: "shell" as const, summary: `python3 - <<'PY'\n${"print('a row')\n".repeat(Math.ceil(chars / 15))}PY`, args: {}, secrets: [] });
+
+test("the size a call may have follows the reviewer model's window, and a call is never clipped to fit", async () => {
+  const signal = new AbortController().signal;
+  // A 6.5k-character inline script: past a 2,048-token window, well inside a 65,536-token one.
+  const small = answering();
+  expect((await review(script(6500), small, signal, { window: 2048 })).reason).toContain("too long for the 2,048 tokens clef reads");
+  expect(small.sent).toBe(0);
+  const large = answering();
+  expect(await review(script(6500), large, signal, { window: 65_536 })).toMatchObject({ caution: false });
+  expect(large.sent).toBe(1);
+  expect((await review(script(140_000), large, signal, { window: 65_536 })).caution).toBe(true);
+  expect(fits("x".repeat(100_000), 65_536)).toBe(true);
+  // Bytes, not characters: a token is never less than a byte.
+  expect(fits("数".repeat(50_000), 65_536)).toBe(false);
+});
+
+test("an unknown window asks for long calls and says why; short ones are still judged", async () => {
+  const signal = new AbortController().signal;
+  const model = answering();
+  expect(await review(script(6500), model, signal, { window: null })).toEqual({ caution: true, reason: UNKNOWN_WINDOW });
+  expect(model.sent).toBe(0);
+  expect(await review(script(300), model, signal)).toMatchObject({ caution: false });
+});
+
+test("an answer that read fewer tokens than the call has words was cut off, so it asks", async () => {
+  const signal = new AbortController().signal;
+  const call = { tool: "bash", kind: "shell" as const, summary: "echo ".repeat(400), args: {}, secrets: [] };
+  expect((await review(call, answering(120), signal, { window: 65_536 })).reason).toContain("cut off");
+  expect(await review(call, answering(900), signal, { window: 65_536 })).toMatchObject({ caution: false });
+});
+
+test("the listing gives a model's own window: its num_ctx, a hosted model's trained length, nothing for a local default", async () => {
+  const shows: Record<string, unknown> = {
+    "tev1:latest": { capabilities: ["decision"], model_info: { "qwen3_5.context_length": 262_144 }, parameters: "num_ctx                        2048\ntemperature                    0" },
+    "clef:cloud": { capabilities: ["decision"], model_info: { "qwen35.context_length": 65_536 } },
+    "plain:latest": { capabilities: ["decision"], model_info: { "qwen35.context_length": 65_536 } },
+  };
+  const server = Bun.serve({
+    port: 0,
+    async fetch(req) {
+      if (new URL(req.url).pathname === "/api/tags")
+        return Response.json({ models: Object.keys(shows).map((name) => ({ name, model: name, ...(name === "clef:cloud" ? { remote_host: "https://ollama.com" } : {}) })) });
+      return Response.json(shows[((await req.json()) as { model: string }).model]);
+    },
+  });
+  try {
+    const url = `http://localhost:${server.port}`;
+    const own = async (o: { numCtx?: number }) => Object.fromEntries((await ollama({ url, ...o }).list()).map((m) => [m.id, m.ownWindow]));
+    expect(await own({ numCtx: 32_768 })).toEqual({ "tev1:latest": 2048, "clef:cloud": 65_536, "plain:latest": undefined });
+    // Ollama Cloud: every model is hosted.
+    expect(await own({})).toEqual({ "tev1:latest": 2048, "clef:cloud": 65_536, "plain:latest": 65_536 });
+  } finally {
+    await server.stop(true);
+  }
+});
+
+test("the chosen reviewer is given its window from the provider's listing", async () => {
+  const windows: (number | null)[] = [];
+  const r = rig([]);
+  r.model.info = [{ id: "fake" }, { id: "fake-reviewer", ownWindow: 65_536 }];
+  const models = createModels({ store: r.store, vault: r.vault, make: () => r.model, makeReviewer: (_p, _m, window) => (windows.push(window), r.reviewer), hostedWindow: () => 8192 });
+  const call = { tool: "bash", kind: "shell" as const, summary: "x", args: {}, secrets: [] };
+  await models.reviewer()!.review(call, new AbortController().signal);
+  r.model.info = [{ id: "fake" }, { id: "fake-reviewer" }];
+  models.update(r.store.home().reviewerProviderId!, { kind: "ollama", name: "p", url: "http://localhost:1" });
+  await models.reviewer()!.review(call, new AbortController().signal);
+  expect(windows).toEqual([65_536, null]);
 });

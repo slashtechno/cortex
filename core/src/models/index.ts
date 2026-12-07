@@ -55,12 +55,13 @@ export function createModels(o: { store: Store; vault: Vault; make: ModelFactory
   };
 
   // Each provider's listed context lengths and capabilities by model, from its last listing.
-  const windows = new Map<string, { at: number; ttl: number; lengths: Map<string, number>; capabilities: Map<string, string[]> }>();
+  const windows = new Map<string, { at: number; ttl: number; lengths: Map<string, number>; own: Map<string, number>; capabilities: Map<string, string[]> }>();
   const remember = (id: string, list: ModelInfo[] | null) =>
     windows.set(id, {
       at: Date.now(),
       ttl: list ? WINDOWS_MS : RETRY_MS,
       lengths: new Map((list ?? []).flatMap((m) => (m.contextLength ? [[m.id, m.contextLength] as const] : []))),
+      own: new Map((list ?? []).flatMap((m) => (m.ownWindow ? [[m.id, m.ownWindow] as const] : []))),
       capabilities: new Map((list ?? []).flatMap((m) => (m.capabilities ? [[m.id, m.capabilities] as const] : []))),
     });
   // The provider and its listing for a task's model, listed again when an hour old.
@@ -109,7 +110,12 @@ export function createModels(o: { store: Store; vault: Vault; make: ModelFactory
       try {
         const list = await o.make(config(p)).list(AbortSignal.timeout(LIST_MS));
         remember(p.id, list);
-        return { providerId: p.id, providerName: p.name, kind: p.kind, models: list.map((m) => (m.capabilities ? { id: m.id, capabilities: m.capabilities } : { id: m.id })) };
+        return {
+          providerId: p.id,
+          providerName: p.name,
+          kind: p.kind,
+          models: list.map((m) => ({ id: m.id, ...(m.capabilities ? { capabilities: m.capabilities } : {}), ...(m.ownWindow ? { ownWindow: m.ownWindow } : {}) })),
+        };
       } catch (e) {
         remember(p.id, null);
         const why = e instanceof Error && e.name === "TimeoutError" ? `no answer from ${p.url} in ${LIST_MS / 1000} s` : e instanceof Error ? e.message : String(e);
@@ -167,11 +173,17 @@ export function createModels(o: { store: Store; vault: Vault; make: ModelFactory
       return !!l?.listed?.capabilities.get(l.model)?.includes("vision");
     },
 
-    /** Null until a reviewer is chosen; Auto then asks for every reviewed call. */
+    /** Null until a reviewer is chosen; Auto then asks for every reviewed call. Each review is given the model's window from its provider's listing. */
     reviewer(): Reviewer | null {
       const r = ref("reviewer");
       const p = r && store.provider(r.providerId);
-      return r && p ? o.makeReviewer(config(p), r.model) : null;
+      if (!r || !p) return null;
+      return {
+        review: async (call, signal) => {
+          const l = await listing(r);
+          return o.makeReviewer(config(p), r.model, l?.listed?.own.get(r.model) ?? null).review(call, signal);
+        },
+      };
     },
 
     async setup(): Promise<SetupState> {

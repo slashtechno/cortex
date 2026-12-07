@@ -100,7 +100,7 @@ const core = wireCore({
   store,
   box,
   makeModel,
-  makeReviewer: (p, model) => decisionReviewer({ url: p.url, model, ...(p.apiKey ? { apiKey: p.apiKey } : {}) }),
+  makeReviewer: (p, model, window) => decisionReviewer({ url: p.url, model, window, ...(p.apiKey ? { apiKey: p.apiKey } : {}) }),
   connections,
   web: webPort,
   // The image sets AGENT_BROWSER_EXECUTABLE_PATH to Debian's chromium; elsewhere agent-browser finds an installed Chrome.

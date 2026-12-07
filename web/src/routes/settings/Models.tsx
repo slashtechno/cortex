@@ -21,6 +21,11 @@ export function Models() {
   const choices = useQuery({ queryKey: ["choices"], queryFn: api.choices });
   const [errors, setErrors] = useState<Partial<Record<keyof ModelChoices, string>>>({});
 
+  // Only a listed model with no reported window; an unreachable provider says so itself.
+  const reviewer = choices.data?.reviewer;
+  const listed = reviewer && lists.data?.find((l) => l.providerId === reviewer.providerId)?.models.find((m) => m.id === reviewer.model);
+  const windowUnknown = !!listed && !listed.ownWindow;
+
   async function choose(key: keyof ModelChoices, ref: ModelRef | null) {
     setErrors((e) => ({ ...e, [key]: undefined }));
     try {
@@ -71,6 +76,7 @@ export function Models() {
         >
           <p className="text-3 text-ink">{c.label}</p>
           <p className="text-2 text-ink-3">{c.detail}</p>
+          {c.key === "reviewer" && windowUnknown && <p className="text-2 text-ink-2">This reviewer's context size is unknown; long calls will ask.</p>}
           {errors[c.key] && (
             <p role="alert" className="text-2 text-fail">
               {errors[c.key]}

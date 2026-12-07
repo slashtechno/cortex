@@ -21,4 +21,5 @@ export interface Reviewer {
   review(call: ReviewCall, signal: AbortSignal): Promise<Review>;
 }
 
-export type ReviewerFactory = (p: ProviderConfig, model: string) => Reviewer;
+/** `window`: the reviewer model's context size in tokens, or null when its server does not report one. */
+export type ReviewerFactory = (p: ProviderConfig, model: string, window: number | null) => Reviewer;

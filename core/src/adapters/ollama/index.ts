@@ -55,12 +55,16 @@ export function ollama(config: OllamaConfig): ModelProvider {
         return await Promise.all(
           r.models.map(async (m) => {
             const shown = await c.show({ model: m.name }).then(
-              (s) => s as unknown as { capabilities?: string[]; model_info?: Record<string, unknown> },
+              (s) => s as unknown as { capabilities?: string[]; model_info?: Record<string, unknown>; parameters?: string },
               () => undefined,
             );
             // The trained window is reported per architecture, as "<arch>.context_length".
             const length = Object.entries(shown?.model_info ?? {}).find(([k, v]) => k.endsWith(".context_length") && typeof v === "number")?.[1] as number | undefined;
-            return { id: m.name, ...(shown?.capabilities ? { capabilities: shown.capabilities } : {}), ...(length ? { contextLength: length } : {}) };
+            // A model's own num_ctx caps it; without one a hosted model has its trained window and a local one the server's default, which is not reported.
+            const set = Number(shown?.parameters?.match(/^num_ctx\s+(\d+)$/m)?.[1]) || undefined;
+            const hosted = config.numCtx === undefined || !!(m as { remote_host?: string }).remote_host;
+            const own = set ? Math.min(set, length ?? set) : hosted ? length : undefined;
+            return { id: m.name, ...(shown?.capabilities ? { capabilities: shown.capabilities } : {}), ...(length ? { contextLength: length } : {}), ...(own ? { ownWindow: own } : {}) };
           }),
         );
       } catch (e) {

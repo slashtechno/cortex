@@ -15,7 +15,8 @@ export type ModelChunk = { type: "text"; delta: string } | { type: "thinking"; d
 export type StreamRequest = { model: string; messages: ChatMessage[]; tools: ToolDef[]; signal: AbortSignal };
 
 /** `capabilities` as the server reports them (Ollama: completion, tools, decision, embedding…); absent when it does not say. */
-export type ModelInfo = { id: string; contextLength?: number; capabilities?: string[] };
+/** `ownWindow`: the window of a request that sends no num_ctx, as the reviewer's do; absent when the server's default decides it. */
+export type ModelInfo = { id: string; contextLength?: number; ownWindow?: number; capabilities?: string[] };
 
 /** One JSON value that matches `schema` (a JSON Schema object). */
 export type ObjectRequest = { model: string; system?: string; prompt: string; schema: Record<string, unknown>; signal: AbortSignal };
