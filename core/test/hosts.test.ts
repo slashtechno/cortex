@@ -1,7 +1,7 @@
 // Where a port opens from the address the browser uses: localhost, sslip.io for IPv4 and IPv6, the sidecar's address, or the owner's pattern.
 import { expect, test } from "bun:test";
 import { join } from "node:path";
-import { cortexAddress, patternError, portUrl } from "../src/apps/index.ts";
+import { cortexAddress, patternError, patternFor, portUrl } from "../src/apps/index.ts";
 import { createAccess } from "../src/access/index.ts";
 import { fakeTailnet } from "../src/adapters/fake/tailnet.ts";
 import { createStore } from "../src/store/index.ts";
@@ -61,4 +61,11 @@ test("CORTEX_URL's pattern applies until the owner saves one, and removing the s
   expect(access.pattern()).toBe("https://{app}.cortex.example.com");
   store.close();
   cleanup(dir);
+});
+
+test("a site address gives apps p<port> under its name, and an IP address gives no pattern", () => {
+  expect(patternFor(new URL("https://cortex.example.com"))).toBe("https://{app}.cortex.example.com");
+  expect(patternFor(new URL("http://cortex.lan:8791"))).toBe("http://{app}.cortex.lan:8791");
+  expect(patternFor(new URL("http://192.0.2.10:8791"))).toBeNull();
+  expect(patternFor(new URL("http://[2001:db8::1]:8791"))).toBeNull();
 });

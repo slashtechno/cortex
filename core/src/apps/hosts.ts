@@ -46,6 +46,12 @@ export function patternError(pattern: string): string | null {
   return null;
 }
 
+/** The app URL pattern under a site address, `p<port>.<its host>`; null for an IP address, which has no names under it. */
+export function patternFor(site: URL): string | null {
+  const p = `${site.protocol}//${PATTERN_TOKEN}.${site.host}`;
+  return patternError(p) ? null : p;
+}
+
 /** Whether a hostname is a port's under the owner's pattern: the one kind of port name that needs the stored pattern. */
 export function underPattern(hostHeader: string | undefined, pattern: string | null): boolean {
   const host = parseHost(hostHeader)?.host;

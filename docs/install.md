@@ -114,7 +114,7 @@ primary_region = "ams"
 
 `fly volumes create cortex_data --size 10`, then `fly deploy`.
 
-- Apps need a wildcard domain routed to the container, such as `*.apps.example.com` with a wildcard certificate where the platform offers one (Fly does). Enter `https://{app}.apps.example.com` as the app URL pattern.
+- A platform's own name, such as `my-cortex.fly.dev`, has no names under it, so its app addresses do not resolve. For apps, use your own domain as `CORTEX_URL` with a wildcard record and certificate under it (Fly offers both), or route a wildcard such as `*.apps.example.com` to the container and save `https://{app}.apps.example.com` as the pattern in Settings, Access.
 - Sign-in limits count the platform proxy's address, and passkeys see plain HTTP, unless `CORTEX_TRUSTED_PROXY` names the proxy's address.
 - The Tailscale sidecar needs compose; it is not available in one container.
 

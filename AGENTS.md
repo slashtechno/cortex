@@ -23,7 +23,7 @@ The one property every change protects is that it *just works*: a dropped connec
 - **One store, one log.** Every durable thing is a row in `cortex.db` cascading from one `home` row. Every change to a task is an event in its log, and every reason it runs is an input appended through `tasks.submit`. One reducer (`shared/src/view.ts`) folds the log for the snapshot, the live stream and the web app. SQL lives only in `core/src/store/`.
 - **Ports at the edges.** Models, the reviewer, the box, connections, web, browser, push, skills and Tailscale are interfaces in `core/src/ports/`; `core/src/main.ts` is the only file that imports adapters. `core/test/boundaries.test.ts` enforces the module map.
 - **Durable runs.** A run is claimed by boot id; a restart takes over orphans. `tool.started` precedes every effect; a cut-off call reruns only with `replay: "safe"`, otherwise it is "may have run". A parked approval holds nothing in memory.
-- **One box.** Files and commands live in the box container, reached through the `Box` port. Core never mounts the workspace and there is no Docker socket. The box holds only the workspace; its network is open.
+- **One box.** Files and commands live in the box container, reached through the `Box` port. Core never mounts the workspace (except `cortex all`, one container split by uids: see docs/security.md) and there is no Docker socket. The box holds only the workspace; its network is open.
 - **Approvals are Strict or Auto, per task.** Strict asks before every command, file change, connection write and browser step that may change a site: a guarantee. Auto goes through rules, the read-only command reader, connection annotations and the reviewer model (`tev1`, or any provider's model through structured output): a filter, not a boundary; any failure asks. Notes, skills, schedules and sending mail always ask. Unattended runs stage.
 - **Secrets stay in core.** Provider keys and connection tokens never reach the box. A shell secret reaches a command only when the `bash` call names it, and each use is recorded. There is no scrubber, so never claim output is redacted.
 - **The browser is in core, behind a proxy.** Chromium reaches the network only through `adapters/browser/egressProxy.ts`, which connects to checked public addresses only.
@@ -50,7 +50,7 @@ When a user points out a problem on N things, check every other instance of that
 
 ## Commands
 
-`bun install` and `bun run dev` start everything on `.dev/data`. `bun test` from the root runs every test offline. `bun run check` runs Biome (lint and formatting), typecheck and the docs check; `bun run format` writes formatting; `bun run docs:gen` rewrites `docs/reference.md`. `docker compose -p <name> up --build --wait` builds and runs the images.
+`bun install` and `bun run dev` start everything on `.dev/data`; open core at `localhost:8792`, which proxies Vite. `bun test` from the root runs every test offline. `bun run check` runs Biome (lint and formatting), typecheck and the docs check; `bun run format` writes formatting; `bun run docs:gen` rewrites `docs/reference.md`. `docker compose -p <name> up --build --wait` builds and runs the images.
 
 ## Boundaries
 

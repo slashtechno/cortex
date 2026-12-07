@@ -12,6 +12,8 @@ With a published image, change the version in `CORTEX_IMAGE`, then `docker compo
 
 Keep your `.env`; it is not replaced. `--remove-orphans` removes containers a version no longer has, such as the `gateway` of earlier versions.
 
+From 0.9, `CORTEX_URL` replaces `CORTEX_COOKIE_SECURE`: set `CORTEX_URL=https://<your name>` in its place. A pattern saved in Settings, Access still applies.
+
 On the first start of a new version, before it changes the database, core copies `cortex.db` to `backups/snapshots/pre-<version>-<time>.db` in the data volume. The last five snapshots are kept.
 
 ## Roll back

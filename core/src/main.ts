@@ -24,6 +24,7 @@ import { webPush } from "./adapters/webPush/index.ts";
 import { skillsDir } from "./adapters/skillsDir/index.ts";
 import { tailscale } from "./adapters/tailscale/index.ts";
 import { VERSION } from "./system/version.ts";
+import { patternFor } from "./apps/index.ts";
 import { publicOnly } from "./net/ssrf.ts";
 import type { ModelFactory } from "./ports/model.ts";
 
@@ -36,6 +37,7 @@ const port = Number(env("CORTEX_PORT", env("PORT", "8792")));
 const hostname = env("CORTEX_BIND", "127.0.0.1");
 // Where Cortex is served, such as https://cortex.example.com: its name is answered to, https makes cookies Secure, and apps default to p<port> under it.
 const siteUrl = process.env.CORTEX_URL && URL.canParse(process.env.CORTEX_URL) ? new URL(process.env.CORTEX_URL) : null;
+const sitePattern = siteUrl && patternFor(siteUrl);
 if (process.env.CORTEX_URL && !siteUrl) console.warn(`core: ignoring CORTEX_URL: ${process.env.CORTEX_URL} is not a URL such as https://cortex.example.com`);
 // More hostnames the API answers to, such as a tunnel's, space- or comma-separated. Never a name under the IP DNS domain: those are ports' in the box.
 const named = [siteUrl?.hostname ?? "", ...env("CORTEX_HOSTS", "").split(/[\s,]+/)].map((h) => h.trim().toLowerCase()).filter(Boolean);
@@ -106,7 +108,7 @@ const tsUrl = new URL(tsTarget ?? "http://127.0.0.1:8081");
 const tsAppsPort = Number(tsUrl.port) + 1;
 const core = wireCore({
   ipDns,
-  ...(siteUrl ? { sitePattern: `${siteUrl.protocol}//{app}.${siteUrl.host}` } : {}),
+  ...(sitePattern ? { sitePattern } : {}),
   tailnet: tailscale({
     socket: env("CORTEX_TS_SOCKET", "/var/run/tailscale/tailscaled.sock"),
     serveDir: env("CORTEX_TS_SERVE_DIR", `${dataDir}/tailscale`),
