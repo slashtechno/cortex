@@ -1,6 +1,6 @@
 // Models grouped by provider, as one select with capability chips; a provider that did not answer says so instead of listing nothing.
 import { useQuery } from "@tanstack/react-query";
-import type { ModelRef, ProviderModels } from "@cortex/shared";
+import { decisionModel, type ModelRef, type ProviderModels } from "@cortex/shared";
 import { api } from "../lib/api.ts";
 import { Select, type OptionGroup } from "./Select.tsx";
 
@@ -11,11 +11,19 @@ const parseRef = (k: string): ModelRef | null => {
   return providerId && model ? { providerId, model } : null;
 };
 
-/** What a model is chosen for: a task needs chat with tools, the reviewer Ollama's decision endpoint. */
+/** What a model is chosen for: a task needs chat with tools, the reviewer a decision model or any chat model. */
 export type ModelUse = "task" | "reviewer";
-const NEEDS: Record<ModelUse, string[]> = { task: ["completion", "tools"], reviewer: ["decision"] };
 // A model whose server does not report capabilities is always offered.
-const fits = (m: { capabilities?: string[] }, use: ModelUse) => !m.capabilities || NEEDS[use].every((c) => m.capabilities!.includes(c));
+const fits = (m: { capabilities?: string[] }, use: ModelUse) =>
+  !m.capabilities || (use === "task" ? ["completion", "tools"].every((c) => m.capabilities!.includes(c)) : ["decision", "completion"].some((c) => m.capabilities!.includes(c)));
+
+/** The reviewer first-run setup chooses with a default model: a decision model on the same server, else the default itself. */
+export function setupReviewer(lists: ProviderModels[], model: ModelRef): ModelRef {
+  const p = lists.find((l) => l.providerId === model.providerId);
+  const decision = p?.models.filter((m) => decisionModel(p.kind, m.capabilities)).sort((a, b) => a.id.localeCompare(b.id));
+  const pick = decision?.find((m) => m.id.startsWith("tev1")) ?? decision?.[0];
+  return pick ? { providerId: model.providerId, model: pick.id } : model;
+}
 
 /** What sets one fitting model apart; completion and tools are needed by every task, so they say nothing. */
 const TAGS = ["vision", "thinking", "audio"];

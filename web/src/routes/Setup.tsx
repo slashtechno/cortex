@@ -9,7 +9,7 @@ import { api } from "../lib/api.ts";
 import { sendAttached } from "../lib/attach.ts";
 import { Button, errorText } from "../components/Form.tsx";
 import { ProviderForm } from "../components/ProviderForm.tsx";
-import { ModelListNotes, ModelPicker, useModelLists } from "../components/ModelPicker.tsx";
+import { ModelListNotes, ModelPicker, setupReviewer, useModelLists } from "../components/ModelPicker.tsx";
 import { Composer } from "../components/Composer.tsx";
 
 const STEPS = ["Provider", "Model", "First task"] as const;
@@ -55,9 +55,7 @@ export function Setup() {
     if (!model) return;
     setError(null);
     try {
-      // tev1 is the reviewer Auto mode uses; when the same server has it, it is chosen too.
-      const reviewer = lists.data?.find((p) => p.providerId === model.providerId && p.kind !== "openai-compatible")?.models.find((m) => m.id.startsWith("tev1"));
-      await api.setChoices({ default: model, ...(reviewer ? { reviewer: { providerId: model.providerId, model: reviewer.id } } : {}) });
+      await api.setChoices({ default: model, reviewer: setupReviewer(lists.data ?? [], model) });
       setSaved(true);
       await refresh();
     } catch (e) {

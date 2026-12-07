@@ -11,7 +11,7 @@ import { ensurePassword, generateSecret } from "./auth/index.ts";
 import { ollama } from "./adapters/ollama/index.ts";
 import { aiSdk } from "./adapters/aiSdk/index.ts";
 import { boxHttp } from "./adapters/boxHttp/index.ts";
-import { decisionReviewer } from "./adapters/decision/index.ts";
+import { decisionReviewer, objectDecisionModel, ollamaDecisionModel } from "./adapters/decision/index.ts";
 import { mcp } from "./adapters/mcp/index.ts";
 import { mail } from "./adapters/mail/index.ts";
 import { calendar } from "./adapters/calendar/index.ts";
@@ -100,7 +100,8 @@ const core = wireCore({
   store,
   box,
   makeModel,
-  makeReviewer: (p, model, window) => decisionReviewer({ url: p.url, model, window, ...(p.apiKey ? { apiKey: p.apiKey } : {}) }),
+  makeReviewer: (p, model, o) =>
+    decisionReviewer(o.decision ? ollamaDecisionModel(model, { url: p.url, ...(p.apiKey ? { apiKey: p.apiKey } : {}) }) : objectDecisionModel(makeModel(p), model), o.window),
   connections,
   web: webPort,
   // The image sets AGENT_BROWSER_EXECUTABLE_PATH to Debian's chromium; elsewhere agent-browser finds an installed Chrome.

@@ -1,7 +1,7 @@
 // Settings, Models: the model servers, then the default for new tasks, the one for background work and the Auto reviewer.
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import type { ModelChoices, ModelRef } from "@cortex/shared";
+import { decisionModel, type ModelChoices, type ModelRef } from "@cortex/shared";
 import { api } from "../../lib/api.ts";
 import { Button, Row, errorText } from "../../components/Form.tsx";
 import { SectionTitle } from "../../components/Page.tsx";
@@ -21,10 +21,11 @@ export function Models() {
   const choices = useQuery({ queryKey: ["choices"], queryFn: api.choices });
   const [errors, setErrors] = useState<Partial<Record<keyof ModelChoices, string>>>({});
 
-  // Only a listed model with no reported window; an unreachable provider says so itself.
+  // Only a listed decision model with no reported window; other reviewers get the task window, and an unreachable provider says so itself.
   const reviewer = choices.data?.reviewer;
-  const listed = reviewer && lists.data?.find((l) => l.providerId === reviewer.providerId)?.models.find((m) => m.id === reviewer.model);
-  const windowUnknown = !!listed && !listed.ownWindow;
+  const provider = reviewer && lists.data?.find((l) => l.providerId === reviewer.providerId);
+  const listed = provider?.models.find((m) => m.id === reviewer?.model);
+  const windowUnknown = !!provider && !!listed && decisionModel(provider.kind, listed.capabilities) && !listed.ownWindow;
 
   async function choose(key: keyof ModelChoices, ref: ModelRef | null) {
     setErrors((e) => ({ ...e, [key]: undefined }));
@@ -63,7 +64,7 @@ export function Models() {
                 value={choices.data?.[c.key] ?? null}
                 onChange={(r) => void choose(c.key, r)}
                 lists={lists.data ?? []}
-                {...(c.key === "reviewer" ? { filter: (p: { kind: string }) => p.kind !== "openai-compatible", use: "reviewer" as const } : {})}
+                {...(c.key === "reviewer" ? { use: "reviewer" as const } : {})}
                 placeholder={c.key === "default" ? "Choose a model" : "Not set"}
               />
               {c.key !== "default" && choices.data?.[c.key] && (

@@ -141,6 +141,9 @@ export type ModelRef = { providerId: string; model: string };
 
 export type ProviderModels = { providerId: string; providerName: string; kind: ProviderKind; models: { id: string; capabilities?: string[]; ownWindow?: number }[]; error?: string };
 
+/** A reviewer model asked through Ollama's decision endpoint; any other reviewer answers through structured output. */
+export const decisionModel = (kind: ProviderKind, capabilities: readonly string[] | undefined) => kind !== "openai-compatible" && !!capabilities?.includes("decision");
+
 /** The default model for new tasks, the model for background work (compaction, titles), and the Auto-mode reviewer. */
 export type ModelChoices = { default: ModelRef | null; background: ModelRef | null; reviewer: ModelRef | null };
 

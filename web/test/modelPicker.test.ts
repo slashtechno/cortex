@@ -1,7 +1,7 @@
-// Pickers offer only models that can do the job: chat with tools for a task, the decision endpoint for the reviewer.
+// Pickers offer only models that can do the job: chat with tools for a task, a decision or chat model for the reviewer.
 import { expect, test } from "bun:test";
 import type { ProviderModels } from "@cortex/shared";
-import { modelGroups } from "../src/components/ModelPicker.tsx";
+import { modelGroups, setupReviewer } from "../src/components/ModelPicker.tsx";
 
 const lists: ProviderModels[] = [
   {
@@ -27,8 +27,21 @@ test("a task picker hides embedding, decision-only and tool-less models, and kee
   ]);
 });
 
-test("the reviewer picker offers decision models", () => {
-  expect(modelGroups(lists, (p) => p.kind !== "openai-compatible", "reviewer").map((g) => g.options.map((o) => o.label))).toEqual([["tev1:latest"]]);
+test("the reviewer picker offers decision and chat models from every provider, never embedding models", () => {
+  expect(labels("reviewer")).toEqual([
+    ["Ollama", ["deepseek-ocr:latest", "gemma4:e2b", "tev1:latest"]],
+    ["Hosted", ["any-model"]],
+  ]);
+});
+
+test("setup picks a decision model on the default's server, else the default model itself", () => {
+  expect(setupReviewer(lists, { providerId: "p_1", model: "gemma4:e2b" })).toEqual({ providerId: "p_1", model: "tev1:latest" });
+  expect(setupReviewer(lists, { providerId: "p_2", model: "any-model" })).toEqual({ providerId: "p_2", model: "any-model" });
+  const noDecision = lists.map((p) => ({ ...p, models: p.models.filter((m) => !m.capabilities?.includes("decision")) }));
+  expect(setupReviewer(noDecision, { providerId: "p_1", model: "gemma4:e2b" })).toEqual({ providerId: "p_1", model: "gemma4:e2b" });
+  // A hosted server's model named "decision" is still asked through structured output, so it is not preferred.
+  const hosted: ProviderModels[] = [{ providerId: "p_3", providerName: "Hosted", kind: "openai-compatible", models: [{ id: "a" }, { id: "tev1", capabilities: ["decision"] }] }];
+  expect(setupReviewer(hosted, { providerId: "p_3", model: "a" })).toEqual({ providerId: "p_3", model: "a" });
 });
 
 test("options are sorted and carry the capabilities that set a model apart", () => {

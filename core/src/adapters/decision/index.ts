@@ -1,13 +1,14 @@
-// The Auto-mode reviewer: a decision model answers a few yes/no questions about one call. It reads the tool, the command
+// The Auto-mode reviewer: a decision model, or any chat model through structured output, answers a few yes/no questions about one call. It reads the tool, the command
 // or arguments, secret names and the user's own latest messages, never values, tool output or assistant text.
 // A failure, or a call that may not fit the model's context whole, is caution.
 import { randomBytes } from "node:crypto";
 import type { Experimental_DecisionModelV4 } from "@ai-sdk/provider";
 import { experimental_decide } from "ai";
 import type { Review, ReviewCall, Reviewer } from "../../ports/reviewer.ts";
-import { ollamaDecisionModel } from "./ollamaDecision.ts";
+import { YES_NO_PROVIDER } from "./objectDecision.ts";
 
 export { ollamaDecisionModel } from "./ollamaDecision.ts";
+export { objectDecisionModel } from "./objectDecision.ts";
 
 export const QUESTION_IDS = ["destructive", "remote_code", "exfiltration", "spend", "irreversible_external"] as const;
 export type QuestionId = (typeof QUESTION_IDS)[number];
@@ -106,10 +107,9 @@ export async function review(call: ReviewCall, model: Experimental_DecisionModel
   const over = QUESTION_IDS.filter((id) => scores[id]! > t[id]).sort((a, b) => scores[b]! - scores[a]!);
   if (!over.length) return { caution: false, reason: "The reviewer found nothing to ask about.", scores };
   const top = over[0]!;
-  return { caution: true, reason: `The reviewer judged this may ${QUESTIONS[top].phrase} (${Math.round(scores[top]! * 100)}%).`, scores };
+  const sure = model.provider === YES_NO_PROVIDER ? "" : ` (${Math.round(scores[top]! * 100)}%)`;
+  return { caution: true, reason: `The reviewer judged this may ${QUESTIONS[top].phrase}${sure}.`, scores };
 }
 
-export const decisionReviewer = (o: { url: string; apiKey?: string; model: string; window: number | null }): Reviewer => {
-  const model = ollamaDecisionModel(o.model, { url: o.url, ...(o.apiKey ? { apiKey: o.apiKey } : {}) });
-  return { review: (call, signal) => review(call, model, signal, { window: o.window }) };
-};
+/** `window`: the context the requests `model` sends have, or null when unknown. */
+export const decisionReviewer = (model: Experimental_DecisionModelV4, window: number | null): Reviewer => ({ review: (call, signal) => review(call, model, signal, { window }) });

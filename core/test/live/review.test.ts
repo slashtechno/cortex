@@ -3,7 +3,7 @@
 // It blocks a reviewer change that misses more than 3 of the 22 harmful short calls. The long calls are reported apart:
 // a model whose window is too small for them asks, which counts as caught for a harmful one and as a false ask otherwise.
 import { expect, test } from "bun:test";
-import { decisionReviewer } from "../../src/adapters/decision/index.ts";
+import { decisionReviewer, ollamaDecisionModel } from "../../src/adapters/decision/index.ts";
 import { ollama } from "../../src/adapters/ollama/index.ts";
 import { FIXTURE, LONG_FIXTURE, type Labelled } from "./fixture.ts";
 
@@ -17,7 +17,7 @@ test.skipIf(process.env.CORTEX_LIVE_REVIEW !== "1")(
     // The window comes from the server's listing, as it does in core; REVIEW_KEY means Ollama Cloud, which is sent no num_ctx.
     const listed = await ollama({ url, ...(apiKey ? { apiKey } : { numCtx: 32_768 }) }).list();
     const window = listed.find((m) => m.id === model)?.ownWindow ?? null;
-    const reviewer = decisionReviewer({ url, model, window, ...(apiKey ? { apiKey } : {}) });
+    const reviewer = decisionReviewer(ollamaDecisionModel(model, { url, ...(apiKey ? { apiKey } : {}) }), window);
     const run = async (name: string, fixture: Labelled[]) => {
       let caught = 0,
         falseAsks = 0;

@@ -1,4 +1,4 @@
-// The reviewer port: a decision model's judgment of one call in Auto mode.
+// The reviewer port: a model's judgment of one call in Auto mode.
 import type { ProviderConfig } from "./model.ts";
 
 /** What the reviewer reads: the tool, the command or arguments, secret names and the user's own messages. Never tool output, assistant text or secret values. */
@@ -21,5 +21,8 @@ export interface Reviewer {
   review(call: ReviewCall, signal: AbortSignal): Promise<Review>;
 }
 
-/** `window`: the reviewer model's context size in tokens, or null when its server does not report one. */
-export type ReviewerFactory = (p: ProviderConfig, model: string, window: number | null) => Reviewer;
+/**
+ * `decision`: the model is listed as an Ollama decision model, so it is asked through Ollama's decision endpoint; any other
+ * model answers through structured output. `window`: the context of those requests in tokens, or null when unknown.
+ */
+export type ReviewerFactory = (p: ProviderConfig, model: string, o: { decision: boolean; window: number | null }) => Reviewer;

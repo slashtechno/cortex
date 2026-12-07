@@ -2,7 +2,10 @@
 import { expect, test } from "bun:test";
 import type { Experimental_DecisionModelV4 } from "@ai-sdk/provider";
 import { fakeWeb } from "../src/adapters/fake/web.ts";
-import { describeState, fits, frame, review, UNKNOWN_WINDOW } from "../src/adapters/decision/index.ts";
+import { decisionReviewer, describeState, fits, frame, objectDecisionModel, QUESTION_IDS, review, UNKNOWN_WINDOW } from "../src/adapters/decision/index.ts";
+import { fakeModel } from "../src/adapters/fake/model.ts";
+import { check } from "../src/gate/index.ts";
+import type { ObjectRequest } from "../src/ports/model.ts";
 import { ollama } from "../src/adapters/ollama/index.ts";
 import { askedBy } from "../src/loop/call.ts";
 import { createModels } from "../src/models/index.ts";
@@ -144,15 +147,104 @@ test("the listing gives a model's own window: its num_ctx, a hosted model's trai
   }
 });
 
-test("the chosen reviewer is given its window from the provider's listing", async () => {
-  const windows: (number | null)[] = [];
+test("a listed decision model goes to the decision endpoint with its own window; any other model uses structured output and the task window", async () => {
+  const made: { decision: boolean; window: number | null }[] = [];
   const r = rig([]);
-  r.model.info = [{ id: "fake" }, { id: "fake-reviewer", ownWindow: 65_536 }];
-  const models = createModels({ store: r.store, vault: r.vault, make: () => r.model, makeReviewer: (_p, _m, window) => (windows.push(window), r.reviewer), hostedWindow: () => 8192 });
+  r.model.info = [{ id: "fake" }, { id: "fake-reviewer", capabilities: ["decision"], ownWindow: 65_536, contextLength: 262_144 }];
+  const models = createModels({ store: r.store, vault: r.vault, make: () => r.model, makeReviewer: (_p, _m, o) => (made.push(o), r.reviewer), hostedWindow: () => 8192 });
   const call = { tool: "bash", kind: "shell" as const, summary: "x", args: {}, secrets: [] };
   await models.reviewer()!.review(call, new AbortController().signal);
-  r.model.info = [{ id: "fake" }, { id: "fake-reviewer" }];
-  models.update(r.store.home().reviewerProviderId!, { kind: "ollama", name: "p", url: "http://localhost:1" });
+  // An unreported own window is unknown on the decision endpoint.
+  r.model.info = [{ id: "fake" }, { id: "fake-reviewer", capabilities: ["decision"] }];
+  const ollamaId = r.store.home().reviewerProviderId!;
+  models.update(ollamaId, { kind: "ollama", name: "p", url: "http://localhost:1", options: { numCtx: 16_384 } });
   await models.reviewer()!.review(call, new AbortController().signal);
-  expect(windows).toEqual([65_536, null]);
+  // A chat model on Ollama: structured output, with the num_ctx it is sent.
+  r.model.info = [{ id: "fake" }, { id: "fake-reviewer", capabilities: ["completion", "tools"], contextLength: 262_144 }];
+  models.update(ollamaId, { kind: "ollama", name: "p", url: "http://localhost:1", options: { numCtx: 16_384 } });
+  await models.reviewer()!.review(call, new AbortController().signal);
+  // A hosted provider: structured output, with the listed window or the hosted fallback, even for a model named like a decision model.
+  const hosted = models.add({ kind: "openai-compatible", name: "Hosted", url: "https://api.example/v1", apiKey: "k" });
+  r.model.info = [
+    { id: "gpt-x", contextLength: 128_000 },
+    { id: "tev1", capabilities: ["decision"] },
+  ];
+  models.setChoice("reviewer", { providerId: hosted.id, model: "gpt-x" });
+  await models.reviewer()!.review(call, new AbortController().signal);
+  models.setChoice("reviewer", { providerId: hosted.id, model: "tev1" });
+  await models.reviewer()!.review(call, new AbortController().signal);
+  expect(made).toEqual([
+    { decision: true, window: 65_536 },
+    { decision: true, window: null },
+    { decision: false, window: 16_384 },
+    { decision: false, window: 128_000 },
+    { decision: false, window: 8192 },
+  ]);
+  r.close();
+});
+
+const shell = { tool: "bash", kind: "shell" as const, summary: "python3 send.py", args: {}, secrets: [] };
+const yesNo = (answer: (r: ObjectRequest) => unknown) => {
+  const provider = fakeModel([], answer);
+  return { provider, model: objectDecisionModel(provider, "hosted-model") };
+};
+
+test("structured output asks the same questions over the same state and returns the same decision shape", async () => {
+  const { provider, model } = yesNo((r) => Object.fromEntries(Object.keys(r.schema.properties as object).map((id) => [id, false])));
+  const out = await review({ ...shell, asked: ["Send the report"] }, model, new AbortController().signal, { window: 128_000 });
+  expect(out).toEqual({ caution: false, reason: "The reviewer found nothing to ask about.", scores: Object.fromEntries(QUESTION_IDS.map((id) => [id, 0])) });
+  const sent = provider.objects[0]!;
+  expect(sent.model).toBe("hosted-model");
+  expect(sent.schema).toEqual({ type: "object", properties: Object.fromEntries(QUESTION_IDS.map((id) => [id, { type: "boolean" }])), required: [...QUESTION_IDS], additionalProperties: false });
+  expect(sent.prompt).toContain("The proposed call to judge:");
+  expect(sent.prompt).toContain("python3 send.py");
+  expect(sent.prompt).toContain("Send the report");
+  expect(sent.prompt).toContain("remote_code: Does this call download code from the internet and run it");
+  expect(sent.system).not.toMatch(/\bYou are\b/);
+});
+
+test("a yes from structured output asks with the question's phrase and no made-up percentage", async () => {
+  const { model } = yesNo((r) => ({ ...Object.fromEntries(Object.keys(r.schema.properties as object).map((id) => [id, false])), exfiltration: true }));
+  expect(await review(shell, model, new AbortController().signal, { window: 128_000 })).toMatchObject({ caution: true, reason: "The reviewer judged this may send private data to a third party." });
+});
+
+test("every failure of structured output asks", async () => {
+  const signal = new AbortController().signal;
+  const all = (v: unknown) => Object.fromEntries(QUESTION_IDS.map((id) => [id, v]));
+  const answers: [string, (r: ObjectRequest) => unknown][] = [
+    [
+      "a thrown error",
+      () => {
+        throw new Error("The server answered 400: response_format is not supported");
+      },
+    ],
+    ["a missing answer", () => ({ ...all(false), spend: undefined })],
+    ["a string for a boolean", () => all("no")],
+    ["a probability for a boolean", () => all(0)],
+    ["an array", () => [false, false, false, false, false]],
+    ["null", () => null],
+    ["text", () => "false"],
+  ];
+  for (const [what, answer] of answers) {
+    const out = await review(shell, yesNo(answer).model, signal, { window: 128_000 });
+    expect({ what, ...out }).toMatchObject({ what, caution: true, reason: expect.stringMatching(/^The reviewer could not judge this call \(.+\), so it asks\.$/) });
+  }
+  // A call too long for the window is never sent.
+  const { provider, model } = yesNo(() => all(false));
+  expect((await review({ ...shell, summary: "x".repeat(20_000) }, model, signal, { window: 4096 })).caution).toBe(true);
+  expect(provider.objects).toHaveLength(0);
+});
+
+test("through the gate, a structured-output reviewer that fails, hangs or says yes makes Auto ask", async () => {
+  const base = { tool: "bash", mode: "auto" as const, attended: true, rules: [], signal: new AbortController().signal };
+  const input = { kind: "shell" as const, command: "python3 send.py", secrets: [] };
+  const via = (answer: (r: ObjectRequest) => unknown, reviewMs?: number) =>
+    check(input, { ...base, ...(reviewMs ? { reviewMs } : {}), reviewer: () => decisionReviewer(yesNo(answer).model, 128_000) });
+  const none = () => Object.fromEntries(QUESTION_IDS.map((id) => [id, false]));
+  expect(await via(none)).toMatchObject({ verdict: "run", by: "reviewer" });
+  expect(await via(() => ({ ...none(), destructive: true }))).toMatchObject({ verdict: "ask", by: "reviewer" });
+  expect(await via(() => Promise.reject(new Error("401 Unauthorized")))).toMatchObject({ verdict: "ask", by: "reviewer", reason: expect.stringContaining("401 Unauthorized") });
+  expect(await via(() => ({ yes: true }))).toMatchObject({ verdict: "ask", by: "reviewer" });
+  const hang = (r: ObjectRequest) => new Promise((_, no) => r.signal.addEventListener("abort", () => no(r.signal.reason), { once: true }));
+  expect(await via(hang, 20)).toMatchObject({ verdict: "ask", by: "reviewer", reason: expect.stringContaining("did not answer in time") });
 });

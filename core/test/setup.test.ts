@@ -25,9 +25,9 @@ test("setup reports what is missing until a provider and a default model exist",
   expect(cloud).toMatchObject({ kind: "ollama-cloud", url: "https://ollama.com", hasKey: true, options: {} });
   expect(JSON.stringify(await (await call("GET", "/providers")).json())).not.toContain("oc-key-1");
   expect(r.store.db.query<{ api_key: string }, []>("SELECT api_key FROM providers WHERE kind = 'ollama-cloud'").get()!.api_key).not.toContain("oc-key-1");
-  // The reviewer needs Ollama's decision endpoint.
+  // Any provider's model can review.
   const oa = (await (await call("POST", "/providers", { kind: "openai-compatible", name: "Other", url: "https://api.example/v1", apiKey: "k" })).json()).provider;
-  expect((await call("PATCH", "/models/choices", { reviewer: { providerId: oa.id, model: "x" } })).status).toBe(400);
+  expect((await call("PATCH", "/models/choices", { reviewer: { providerId: oa.id, model: "x" } })).status).toBe(200);
 
   expect((await call("PATCH", "/models/choices", { default: { providerId: provider.id, model: "fake" }, reviewer: { providerId: provider.id, model: "tev1:latest" } })).status).toBe(200);
   expect(await (await call("GET", "/setup")).json()).toMatchObject({ providers: 3, done: true, defaultModel: { providerId: provider.id, model: "fake" } });

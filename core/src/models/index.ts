@@ -1,5 +1,5 @@
 // Providers and their models: add, change and remove model servers, list their models, and resolve which model a task or the reviewer uses.
-import type { ModelChoices, ModelRef, ProviderInput, ProviderModels, ProviderSummary, SetupState } from "@cortex/shared";
+import { decisionModel, type ModelChoices, type ModelRef, type ProviderInput, type ProviderModels, type ProviderSummary, type SetupState } from "@cortex/shared";
 import type { Provider, Store, Task } from "../store/index.ts";
 import type { ModelFactory, ModelInfo, ModelProvider, ProviderConfig } from "../ports/model.ts";
 import type { Reviewer, ReviewerFactory } from "../ports/reviewer.ts";
@@ -131,7 +131,6 @@ export function createModels(o: { store: Store; vault: Vault; make: ModelFactory
       if (r) {
         const p = store.provider(r.providerId);
         if (!p) throw new Invalid("No such provider.");
-        if (c === "reviewer" && p.kind === "openai-compatible") throw new Invalid("The reviewer runs on Ollama's decision endpoint: choose an Ollama or Ollama Cloud provider.");
       }
       store.setHome({ [COLUMNS[c].provider]: r?.providerId ?? null, [COLUMNS[c].model]: r?.model ?? null });
       store.changed("models", c);
@@ -173,7 +172,10 @@ export function createModels(o: { store: Store; vault: Vault; make: ModelFactory
       return !!l?.listed?.capabilities.get(l.model)?.includes("vision");
     },
 
-    /** Null until a reviewer is chosen; Auto then asks for every reviewed call. Each review is given the model's window from its provider's listing. */
+    /**
+     * Null until a reviewer is chosen; Auto then asks for every reviewed call. A model an Ollama server lists as a decision
+     * model goes to the decision endpoint with its own window; any other answers through structured output with the task window.
+     */
     reviewer(): Reviewer | null {
       const r = ref("reviewer");
       const p = r && store.provider(r.providerId);
@@ -181,7 +183,9 @@ export function createModels(o: { store: Store; vault: Vault; make: ModelFactory
       return {
         review: async (call, signal) => {
           const l = await listing(r);
-          return o.makeReviewer(config(p), r.model, l?.listed?.own.get(r.model) ?? null).review(call, signal);
+          const decision = decisionModel(p.kind, l?.listed?.capabilities.get(r.model));
+          const window = decision ? (l?.listed?.own.get(r.model) ?? null) : await models.contextWindow(r);
+          return o.makeReviewer(config(p), r.model, { decision, window }).review(call, signal);
         },
       };
     },
