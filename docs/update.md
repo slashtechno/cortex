@@ -2,14 +2,13 @@
 
 ## Update
 
-When a release is out, Settings shows a banner with its notes. In the folder with `compose.yml`:
+In the checkout:
 
 ```sh
-curl -fsSLO https://github.com/slashtechno/cortex/releases/latest/download/compose.yml
-docker compose pull && docker compose up -d --wait
+git pull && docker compose up --build -d --wait
 ```
 
-Each release's `compose.yml` names its own image versions, so downloading it is what moves Cortex to the new release. Keep your `.env`; it is not replaced.
+Keep your `.env`; it is not replaced.
 
 The release check runs once a day and can be turned off in Settings, About.
 
@@ -25,10 +24,10 @@ A version refuses to start on a database a newer version has opened, and its log
    docker compose down
    ```
 
-2. Put the older release's `compose.yml` in place:
+2. Check out the older version:
 
    ```sh
-   curl -fsSLO https://github.com/slashtechno/cortex/releases/download/v0.7.0/compose.yml
+   git checkout v0.7.0
    ```
 
 3. Find the snapshot taken when 0.8.0 first started:

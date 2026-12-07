@@ -22,7 +22,7 @@ bun run dev
 | `bun run typecheck` | `tsc --noEmit` for each workspace and the service worker. |
 | `bun run lint` | Biome: lint and formatting, without writing. `bun run format` writes the formatting. |
 | `bun run docs:check` | Fails when `docs/reference.md` is stale; `bun run docs:gen` rewrites it. |
-| `bun run check` | Lint, typecheck and docs check. CI runs these, the tests and an image build on every push and pull request. |
+| `bun run check` | Lint, typecheck and docs check. |
 
 Live tests call a real model and are skipped unless asked for: `CORTEX_LIVE_REVIEW=1 bun test core/test/live` runs the reviewer against the 49-call fixture (`REVIEW_URL` and `REVIEW_MODEL` choose the server and model). `CORTEX_LIVE_IMAP=imap://user@127.0.0.1:3143 IMAP_PASS=... bun test core/test/live/mail.test.ts` runs the mail adapter against a real IMAP server, such as a GreenMail container.
 
@@ -31,14 +31,10 @@ The browser test in `core/test/browserEgress.test.ts` drives a real Chromium whe
 ## Images
 
 ```sh
-docker compose -f compose.yml -f compose.dev.yml up --build --wait
+docker compose up --build -d --wait
 ```
 
-builds the three images from the checkout (`cortex-core:dev` and so on) instead of pulling released ones. Add `-p <name>` to keep a test stack's volumes apart from a real one, and `CORTEX_PORT` to move it off 8791.
-
-## Releases
-
-Pushing a tag `vX.Y.Z` runs `.github/workflows/release.yml`: it builds the gateway, core and box images for amd64 and arm64, pushes them to GHCR tagged `X.Y.Z`, `X.Y`, `X` and `latest`, and drafts a GitHub release with notes and `compose.yml` attached. Before tagging, set the version in `package.json` and the image tags in `compose.yml` to `X.Y.Z`; the workflow fails when they differ from the tag.
+builds the three images from the checkout (`cortex-core:dev` and so on); `compose.yml` is the only compose file. Add `-p <name>` to keep a test stack's volumes apart from a real one, and `CORTEX_PORT` to move it off 8791.
 
 ## Conventions
 

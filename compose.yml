@@ -3,12 +3,13 @@
 # Networks: `front` is gateway and core, `back` (internal) is core and box, `apps` (internal) is the gateway reaching ports in the box,
 # `egress` is the box's open internet. The gateway listens only on `front`, and core answers the API only to the gateway.
 # Profiles: `tailscale` adds the sidecar; `restore` is `docker compose run --rm restore /data/backups/<file>` with the stack down.
-# Install: put this file in a folder and run `docker compose up -d --wait`. Overrides go in a `.env` beside it.
-# Update: `docker compose pull && docker compose up -d --wait`. Building from source: add `-f compose.dev.yml`.
+# Run: `docker compose up --build -d --wait` from a checkout; it builds the three images. Overrides go in a `.env` beside it.
+# A second stack on the same machine: add `-p <name>` and `CORTEX_PORT`, so its volumes stay apart.
 
 services:
   gateway:
-    image: ghcr.io/slashtechno/cortex-gateway:0.7.0
+    image: cortex-gateway:dev
+    build: { context: ., dockerfile: Dockerfile.gateway }
     ports: ["${CORTEX_BIND:-127.0.0.1}:${CORTEX_PORT:-8791}:8080"]
     environment:
       GATEWAY_BIND: gateway-front
@@ -25,7 +26,8 @@ services:
     restart: unless-stopped
 
   core:
-    image: ghcr.io/slashtechno/cortex-core:0.7.0
+    image: cortex-core:dev
+    build: { context: ., dockerfile: Dockerfile.core }
     environment:
       # Core's address on `front` only, so the box (on `back`) cannot even connect to the API.
       CORTEX_BIND: core-front
@@ -58,7 +60,8 @@ services:
     restart: unless-stopped
 
   box:
-    image: ghcr.io/slashtechno/cortex-box:0.7.0
+    image: cortex-box:dev
+    build: { context: ., dockerfile: Dockerfile.box }
     # Jobs outlive the command that started them; an init reaps them once they exit.
     init: true
     volumes:
@@ -96,7 +99,7 @@ services:
 
   # `docker compose run --rm restore /data/backups/<file>`: with the stack down, backs up what is there, then restores the file.
   restore:
-    image: ghcr.io/slashtechno/cortex-core:0.7.0
+    image: cortex-core:dev
     profiles: [restore]
     entrypoint: ["cortex", "restore"]
     environment:
