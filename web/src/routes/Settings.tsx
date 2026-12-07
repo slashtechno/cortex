@@ -12,21 +12,17 @@ export const GROUPS = [
     sections: [
       { path: "models", label: "Models" },
       { path: "connections", label: "Connections" },
-      { path: "memory", label: "Memory" },
-      { path: "skills", label: "Skills" },
-      { path: "rules", label: "Rules" },
-      { path: "secrets", label: "Secrets" },
+      { path: "memory", label: "Memory & skills" },
+      { path: "permissions", label: "Permissions" },
     ],
   },
   {
     label: "system",
     sections: [
-      { path: "notifications", label: "Notifications" },
-      { path: "limits", label: "Limits" },
-      { path: "access", label: "Access" },
-      { path: "storage", label: "Storage" },
       { path: "account", label: "Account" },
-      { path: "about", label: "About" },
+      { path: "access", label: "Access" },
+      { path: "limits", label: "Limits" },
+      { path: "system", label: "System" },
     ],
   },
 ] as const;
@@ -63,7 +59,8 @@ function SectionList({ wide }: { wide: boolean }) {
 
 export function Settings() {
   const section = useLocation().pathname.split("/")[2];
-  const title = SECTIONS.find((s) => s.path === section)?.label;
+  // A skill's editor sits under Memory & skills.
+  const title = SECTIONS.find((s) => s.path === (section === "skills" ? "memory" : section))?.label;
   const wide = useMedia("(min-width: 1024px)");
   // A wide screen always has a section open; a narrow one starts at the list.
   if (!section && wide) return <Navigate to={`/settings/${SECTIONS[0]!.path}`} replace />;

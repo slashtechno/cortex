@@ -43,7 +43,6 @@ export function createSchedules(o: {
   checkSource: (projectId: string, s: ScheduleSource) => string | null;
   /** One structured answer from the background model. */
   notice: (r: { system: string; prompt: string; schema: Record<string, unknown>; signal: AbortSignal }) => Promise<unknown>;
-  /** New items one check reads; the rest wait for the next check (Settings, Limits). */
   /** The model for a routine's new task: the project's default, else the default. */
   modelFor: (projectId: string) => { providerId: string | null; model: string };
 }) {

@@ -1,4 +1,4 @@
-// Settings, About.
+// Settings, System: the version and health.
 import { Hono } from "hono";
 import type { ApiDeps } from "./deps.ts";
 

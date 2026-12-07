@@ -7,9 +7,8 @@ import { Shell } from "./components/Shell.tsx";
 import { Home } from "./routes/Home.tsx";
 import { Tasks } from "./routes/Tasks.tsx";
 import { Scheduled } from "./routes/Scheduled.tsx";
-import { Memory } from "./routes/settings/Memory.tsx";
-import { SkillEditor, Skills } from "./routes/settings/Skills.tsx";
-import { Notifications } from "./routes/settings/Notifications.tsx";
+import { SkillEditor } from "./routes/settings/Skills.tsx";
+import { AccountPage, MemoryAndSkills, NewSkill, Permissions, System } from "./routes/settings/Combined.tsx";
 import { registerWorker } from "./lib/push.ts";
 import { Task } from "./routes/Task.tsx";
 import { Gallery } from "./routes/Gallery.tsx";
@@ -19,13 +18,8 @@ import { Settings } from "./routes/Settings.tsx";
 import { Setup } from "./routes/Setup.tsx";
 import { Models } from "./routes/settings/Models.tsx";
 import { Connections } from "./routes/settings/Connections.tsx";
-import { Secrets } from "./routes/settings/Secrets.tsx";
-import { Rules } from "./routes/settings/Rules.tsx";
 import { Limits } from "./routes/settings/Limits.tsx";
-import { Account } from "./routes/settings/Account.tsx";
 import { Access } from "./routes/settings/Access.tsx";
-import { Storage } from "./routes/settings/Storage.tsx";
-import { About } from "./routes/settings/About.tsx";
 import { Login } from "./routes/Login.tsx";
 import { AuthGate } from "./components/AuthGate.tsx";
 import { Toaster } from "./components/Toaster.tsx";
@@ -62,17 +56,19 @@ const router = createBrowserRouter([
               { path: "providers", element: <Navigate to="/settings/models" replace /> },
               { path: "models", element: <Models /> },
               { path: "connections", element: <Connections /> },
-              { path: "memory", element: <Memory /> },
-              { path: "skills", element: <Skills /> },
+              { path: "memory", element: <MemoryAndSkills /> },
+              { path: "skills", element: <NewSkill /> },
               { path: "skills/:name", element: <SkillEditor /> },
-              { path: "notifications", element: <Notifications /> },
-              { path: "secrets", element: <Secrets /> },
-              { path: "rules", element: <Rules /> },
-              { path: "limits", element: <Limits /> },
+              { path: "permissions", element: <Permissions /> },
+              { path: "rules", element: <Navigate to="/settings/permissions" replace /> },
+              { path: "secrets", element: <Navigate to="/settings/permissions" replace /> },
+              { path: "account", element: <AccountPage /> },
+              { path: "notifications", element: <Navigate to="/settings/account" replace /> },
               { path: "access", element: <Access /> },
-              { path: "storage", element: <Storage /> },
-              { path: "account", element: <Account /> },
-              { path: "about", element: <About /> },
+              { path: "limits", element: <Limits /> },
+              { path: "system", element: <System /> },
+              { path: "storage", element: <Navigate to="/settings/system" replace /> },
+              { path: "about", element: <Navigate to="/settings/system" replace /> },
             ],
           },
         ],

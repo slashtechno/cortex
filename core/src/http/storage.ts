@@ -1,4 +1,4 @@
-// Settings, Storage: sizes, the volume warning, and backups (Back up now, Download, Delete).
+// Settings, System: sizes, the volume warning, and backups (Back up now, Download, Delete).
 import { create as contentDisposition } from "content-disposition";
 import { Hono } from "hono";
 import { z } from "zod";

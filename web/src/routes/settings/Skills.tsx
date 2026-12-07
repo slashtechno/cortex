@@ -15,6 +15,8 @@ import { Empty, SectionTitle } from "../../components/Page.tsx";
 import { useToast } from "../../components/Toaster.tsx";
 
 const BASE = "/settings/skills";
+// The list lives on Memory & skills; a skill's editor at BASE/<name>.
+const LIST = "/settings/memory";
 const APPLY = "Changes apply to new tasks.";
 const TEMPLATE = "---\nname: \ndescription: \n---\n\n";
 
@@ -127,7 +129,7 @@ export function SkillEditor() {
 
   async function remove() {
     await api.deleteSkill(name!);
-    navigate(BASE, { replace: true });
+    navigate(LIST, { replace: true });
     qc.removeQueries({ queryKey: ["skill", name] });
     void qc.invalidateQueries({ queryKey: ["skills"] });
     toast.add({ title: `${name} removed`, description: APPLY });
@@ -137,7 +139,7 @@ export function SkillEditor() {
   return (
     <div className="grid gap-4">
       <div className="flex flex-wrap items-center gap-2">
-        <Link to={BASE} className="press -ml-2 inline-flex h-9 items-center gap-1 rounded-1 px-2 text-3 text-ink-2">
+        <Link to={LIST} className="press -ml-2 inline-flex h-9 items-center gap-1 rounded-1 px-2 text-3 text-ink-2">
           <ChevronLeft size={16} strokeWidth={1.75} aria-hidden /> Skills
         </Link>
         <span className="min-w-0 flex-1 truncate font-mono text-2 text-ink">{name ?? "new skill"}</span>

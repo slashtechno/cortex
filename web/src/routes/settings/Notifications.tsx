@@ -32,7 +32,7 @@ export function Notifications() {
 
   return (
     <div>
-      <SectionTitle>this device</SectionTitle>
+      <SectionTitle>notifications</SectionTitle>
       {push.error && (
         <p role="alert" className="text-2 text-fail">
           {push.error.message}
