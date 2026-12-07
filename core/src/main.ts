@@ -1,4 +1,5 @@
 // Composition root: reads config, builds adapters and modules, serves. The only file that imports adapters.
+import { createHash } from "node:crypto";
 import { IP_DNS, MAX_UPLOAD_BYTES } from "@cortex/shared";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
@@ -105,7 +106,8 @@ const core = wireCore({
   connections,
   web: webPort,
   // The image sets AGENT_BROWSER_EXECUTABLE_PATH to Debian's chromium; elsewhere agent-browser finds an installed Chrome.
-  browser: agentBrowser(),
+  // Named by the data folder, so a restart finds its own earlier sessions.
+  browser: agentBrowser({ owner: createHash("sha256").update(dataDir).digest("hex").slice(0, 8) }),
   notifier: webPush(),
   // Only core writes skills; the box mounts the same folder read-only at /work/skills. Under `bun run dev` it sits in the box's root.
   skills: skillsDir(skillsPath),

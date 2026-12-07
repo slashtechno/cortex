@@ -44,12 +44,16 @@ const launchArgs = (proxyPort: number) => [
   "--dns-prefetch-disable",
 ];
 
-/** `pick` decides which addresses the browser may reach; it defaults to public addresses only. */
-export function agentBrowser(o: { pick?: PickAddress; executable?: string } = {}): Browser {
+/**
+ * `pick` decides which addresses the browser may reach; it defaults to public addresses only.
+ * `owner` names this install's sessions, so its sweep closes only its own and never another Cortex's on the same machine.
+ */
+export function agentBrowser(o: { pick?: PickAddress; executable?: string; owner?: string } = {}): Browser {
   const pick: PickAddress = o.pick ?? ((host) => publicAddresses(host));
   let proxy: Promise<EgressProxy> | undefined;
   const seen = new Map<string, BrowserPage>();
-  const name = (session: string) => `cortex-${session}`;
+  const prefix = `cortex-${o.owner ?? process.pid}-`;
+  const name = (session: string) => `${prefix}${session}`;
 
   /** A command outside a batch, such as the session list or the stream's status, read as JSON. */
   async function cli(args: string[]): Promise<Record<string, unknown> | null> {
@@ -81,7 +85,7 @@ export function agentBrowser(o: { pick?: PickAddress; executable?: string } = {}
   const sweep = () =>
     (swept ??= (async () => {
       const list = ((await cli(["session", "list"]))?.sessions as string[] | undefined) ?? [];
-      await Promise.all(list.filter((s) => s.startsWith("cortex-")).map((s) => cli(["--session", s, "close"])));
+      await Promise.all(list.filter((s) => s.startsWith(prefix)).map((s) => cli(["--session", s, "close"])));
     })().catch(() => {}));
 
   async function batch(session: string, steps: string[][], signal: AbortSignal): Promise<Step[]> {
