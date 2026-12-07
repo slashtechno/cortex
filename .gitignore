@@ -9,3 +9,4 @@ web/dist/
 .DS_Store
 .test-data/
 .pi-subagents/
+claude-plans/
