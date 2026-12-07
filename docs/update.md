@@ -10,8 +10,6 @@ git pull && docker compose up --build -d --wait
 
 Keep your `.env`; it is not replaced.
 
-The release check runs once a day and can be turned off in Settings, About.
-
 On the first start of a new version, before it changes the database, core copies `cortex.db` to `backups/snapshots/pre-<version>-<time>.db` in the data volume. The last five snapshots are kept.
 
 ## Roll back

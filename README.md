@@ -14,9 +14,8 @@ A self-hosted agent for one person. It triages an inbox, edits Notion, researche
 Needs Docker with Compose v2.
 
 ```sh
-mkdir cortex && cd cortex
-curl -fsSLO https://github.com/slashtechno/cortex/releases/latest/download/compose.yml
-docker compose up -d --wait
+git clone https://github.com/slashtechno/cortex && cd cortex
+docker compose up --build -d --wait
 docker compose exec core cortex password show
 ```
 

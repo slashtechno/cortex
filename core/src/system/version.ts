@@ -9,4 +9,4 @@ export const VERSION: string = process.env.CORTEX_VERSION || own();
 /** `owner/name` on GitHub; unset (as in development) turns the release check off. */
 export const REPO: string | null = /^[\w.-]+\/[\w.-]+$/.test(process.env.CORTEX_REPO ?? "") ? process.env.CORTEX_REPO! : null;
 
-export const UPDATE_COMMAND = "docker compose pull && docker compose up -d --wait";
+export const UPDATE_COMMAND = "git pull && docker compose up --build -d --wait";

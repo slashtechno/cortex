@@ -1,13 +1,17 @@
 // A name typed in place: Enter saves, Escape cancels, and a failure keeps the text with the reason beside it.
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 export function InlineName(o: { initial?: string; label: string; placeholder?: string; onSave: (name: string) => Promise<void>; onDone: () => void }) {
   const [value, setValue] = useState(o.initial ?? "");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // A ref, not `busy`: disabling the focused input blurs it before state updates, which would save twice.
+  const saving = useRef(false);
   async function save() {
+    if (saving.current) return;
     const name = value.trim();
     if (!name || name === o.initial) return o.onDone();
+    saving.current = true;
     setBusy(true);
     try {
       await o.onSave(name);
@@ -15,6 +19,7 @@ export function InlineName(o: { initial?: string; label: string; placeholder?: s
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
+      saving.current = false;
       setBusy(false);
     }
   }

@@ -276,7 +276,7 @@ function Ownership() {
         />
       </Section>
       <Section title="update banner">
-        <UpdateBar notice={{ version: "0.7.0", url: "https://github.com/example/cortex/releases/tag/v0.7.0", command: "docker compose pull && docker compose up -d --wait" }} onDismiss={() => {}} />
+        <UpdateBar notice={{ version: "0.7.0", url: "https://github.com/example/cortex/releases/tag/v0.7.0", command: "git pull && docker compose up --build -d --wait" }} onDismiss={() => {}} />
       </Section>
       <Section title="apps">
         <ul>

@@ -1,17 +1,16 @@
 # Install
 
-Cortex runs as three containers (gateway, core, box) from one `compose.yml`. It needs Docker with Compose v2 and about 2 GB of disk for the images. Models run elsewhere: a local Ollama, Ollama Cloud, or any OpenAI-compatible server.
+Cortex runs as three containers (gateway, core, box) built from a checkout by one `compose.yml`. It needs Docker with Compose v2 and about 2 GB of disk for the images. Models run elsewhere: a local Ollama, Ollama Cloud, or any OpenAI-compatible server.
 
 Every target starts the same way:
 
 ```sh
-mkdir cortex && cd cortex
-curl -fsSLO https://github.com/slashtechno/cortex/releases/latest/download/compose.yml
-docker compose up -d --wait
+git clone https://github.com/slashtechno/cortex && cd cortex
+docker compose up --build -d --wait
 docker compose exec core cortex password show
 ```
 
-`up -d --wait` returns once all three containers are healthy. The password is generated on first start; the command prints it until the first sign-in, after which its file is deleted. To set your own, run `docker compose exec -T core cortex password set` and type it on stdin.
+`up --build -d --wait` builds the images, then returns once all three containers are healthy. The password is generated on first start; the command prints it until the first sign-in, after which its file is deleted. To set your own, run `docker compose exec -T core cortex password set` and type it on stdin.
 
 No `.env` file is needed. Overrides go in a `.env` beside `compose.yml`; [reference.md](reference.md#environment) lists them.
 

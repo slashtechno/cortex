@@ -136,7 +136,7 @@ test("the release check is off without a repository, and shows a newer release u
   await on.tick();
   await on.tick();
   expect(calls).toBe(1);
-  expect(on.notice()).toEqual({ version: "0.7.0", url: "https://github.com/example/cortex/releases/tag/v0.7.0", command: "docker compose pull && docker compose up -d --wait" });
+  expect(on.notice()).toEqual({ version: "0.7.0", url: "https://github.com/example/cortex/releases/tag/v0.7.0", command: "git pull && docker compose up --build -d --wait" });
   on.dismiss();
   expect(on.notice()).toBeNull();
   on.setEnabled(false);
