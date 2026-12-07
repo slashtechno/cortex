@@ -6,12 +6,30 @@ import { Image } from "lucide-react";
 import { promoteSingleDollarMath } from "../lib/dollarMath.ts";
 import { inlineImage } from "../lib/images.ts";
 import { api } from "../lib/api.ts";
+import { useMemo } from "react";
 import { useFileLinks, workspacePath } from "../lib/panel.ts";
 import { FileLink } from "./FileLink.tsx";
 
 // Both props replace Streamdown's defaults (GFM, sanitize, harden), so those are passed back in. KaTeX runs after sanitize so its markup survives.
 const rehype = [...Object.values(defaultRehypePlugins), [rehypeKatex, { strict: "ignore" }]] as never;
-const remark = [...Object.values(defaultRemarkPlugins), [remarkMath, { singleDollarTextMath: false }]] as never;
+const remarkBase = [...Object.values(defaultRemarkPlugins), [remarkMath, { singleDollarTextMath: false }]];
+
+// An https address on a reserved name, which never resolves: the sanitizer keeps it and the components below read it back.
+const FILE = "https://file.cortex.invalid/";
+type MdNode = { type: string; url?: string; children?: MdNode[] };
+
+/** Marks links and images to workspace files before the sanitizer, which blocks a relative address and any unknown scheme. */
+const remarkFiles = (folder: string) => () => (tree: MdNode) => {
+  const walk = (n: MdNode) => {
+    if ((n.type === "link" || n.type === "image") && n.url) {
+      const path = workspacePath(n.url, folder);
+      if (path) n.url = FILE + encodeURIComponent(path);
+    }
+    n.children?.forEach(walk);
+  };
+  walk(tree);
+};
+const fileOf = (href: unknown) => (typeof href === "string" && href.startsWith(FILE) ? decodeURIComponent(href.slice(FILE.length)) : null);
 
 const DefaultImage = defaultComponents.img;
 const Link = defaultComponents.a;
@@ -19,8 +37,7 @@ const Link = defaultComponents.a;
 /** Markdown and raw HTML images alike: a workspace file shows inline, another host's image is a link showing its full address. Inside a task, a link to a workspace file opens it beside the chat. */
 const components: Components = {
   a: (props) => {
-    const links = useFileLinks();
-    const path = links && typeof props.href === "string" ? workspacePath(props.href, links.folder) : null;
+    const path = fileOf(props.href);
     if (!path) return <Link {...props} />;
     return (
       <FileLink path={path} className="underline underline-offset-2">
@@ -29,9 +46,8 @@ const components: Components = {
     );
   },
   img: (props) => {
-    const links = useFileLinks();
     const src = typeof props.src === "string" ? props.src : "";
-    const path = links ? workspacePath(src, links.folder) : null;
+    const path = fileOf(src);
     if (path) return <DefaultImage {...props} src={api.rawUrl(path)} />;
     if (inlineImage(src, location.origin)) return <DefaultImage {...props} />;
     return (
@@ -44,6 +60,8 @@ const components: Components = {
 };
 
 export function Markdown({ text, streaming = false }: { text: string; streaming?: boolean }) {
+  const folder = useFileLinks()?.folder;
+  const remark = useMemo(() => (folder ? [...remarkBase, remarkFiles(folder)] : remarkBase) as never, [folder]);
   return (
     <Streamdown
       className="prose-log"

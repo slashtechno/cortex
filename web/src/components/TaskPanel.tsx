@@ -40,7 +40,7 @@ export function TaskPanel({ panel, onOpen, onClose }: { panel: Panel; onOpen: (p
               <ExternalLink size={14} strokeWidth={1.75} aria-hidden /> Open in Files
             </Link>
           </div>
-          <FileTree selected={null} onSelect={(path) => onOpen({ kind: "file", path })} initial={initial} folder={panel.path} onFolder={() => {}} drops={NO_DROPS} onMoved={() => {}} />
+          <FileTree selected={null} onSelect={(path) => onOpen({ kind: "file", path })} initial={initial} folder="" onFolder={() => {}} drops={NO_DROPS} onMoved={() => {}} />
         </>
       )}
     </aside>

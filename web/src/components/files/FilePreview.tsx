@@ -1,6 +1,6 @@
 // A file beside the tree (in place of it on narrow screens): an image, rendered markdown, text, or a note when there is no preview.
 import { useQuery } from "@tanstack/react-query";
-import { ChevronLeft, Download } from "lucide-react";
+import { ChevronLeft, Download, X } from "lucide-react";
 import type { FilePreview as PreviewData, ProjectSummary, TaskSummary } from "@cortex/shared";
 import { api } from "../../lib/api.ts";
 import { bytes } from "../../lib/format.ts";
@@ -62,7 +62,8 @@ export function FilePreview({
           aria-label={closeAlways ? "Close" : "Back to files"}
           className={cn("press -ml-2 inline-flex size-9 shrink-0 items-center justify-center rounded-1 text-ink-2", !closeAlways && "lg:hidden")}
         >
-          <ChevronLeft size={18} strokeWidth={1.75} aria-hidden />
+          <ChevronLeft size={18} strokeWidth={1.75} aria-hidden className={cn(closeAlways && "xl:hidden")} />
+          {closeAlways && <X size={18} strokeWidth={1.75} aria-hidden className="max-xl:hidden" />}
         </button>
         <div className="min-w-0 flex-1">
           <p className="truncate text-3 font-medium">{name}</p>
