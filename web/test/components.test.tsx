@@ -122,19 +122,6 @@ test("typing before the first pick does not lose the picked files", () => {
   expect(view.getByLabelText("Attached files").children).toHaveLength(2);
 });
 
-test("a message takes at most 50 files and says so", () => {
-  const view = wrap(React.createElement(Composer, { placeholder: "Message", attach: true, onSend: async () => {} }));
-  const input = view.container.querySelector("input[type=file]") as HTMLInputElement;
-  const pick = (n: number, from: number) => {
-    Object.defineProperty(input, "files", { value: Array.from({ length: n }, (_, i) => new File(["x"], `f${from + i}.txt`)), configurable: true });
-    rtl.fireEvent.change(input);
-  };
-  pick(45, 0);
-  pick(10, 45);
-  expect(view.getByLabelText("Attached files").children).toHaveLength(50);
-  expect(view.getByRole("alert").textContent).toContain("at most 50 files");
-});
-
 test("while a send is running the box is read-only and takes no files, and what was sent is then cleared", async () => {
   let finish!: () => void;
   const view = wrap(React.createElement(Composer, { placeholder: "Message", attach: true, onSend: () => new Promise<void>((ok) => (finish = ok)) }));

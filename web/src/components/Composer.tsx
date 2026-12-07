@@ -1,7 +1,6 @@
 // The message box. Input is kept until the server accepts it, and every failure is shown beside it.
 import { useEffect, useRef, useState, type ClipboardEvent, type DragEvent, type FormEvent, type KeyboardEvent } from "react";
 import { ArrowUp, Paperclip, Square, X } from "lucide-react";
-import { MAX_ATTACHMENTS } from "@cortex/shared";
 import { cn } from "../lib/cn.ts";
 
 /** A file chip; an image shows a thumbnail. */
@@ -47,9 +46,7 @@ export function Composer(o: {
   const add = (list: FileList | File[]) => {
     if (busy) return;
     const picked = [...list];
-    const room = MAX_ATTACHMENTS - files.length;
-    setError(picked.length > room ? `A message carries at most ${MAX_ATTACHMENTS} files.` : null);
-    setFiles((l) => [...l, ...picked].slice(0, MAX_ATTACHMENTS));
+    setFiles((l) => [...l, ...picked]);
   };
   useEffect(() => {
     if (o.focusKey) ref.current?.focus();

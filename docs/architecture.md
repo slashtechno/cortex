@@ -72,7 +72,7 @@ Notes are rows the user approved or wrote. A new task loads Home's and its proje
 
 ## Images
 
-- Files sent with a message (paperclip, paste or drop onto the composer) are uploaded into the task's folder; the message names them in its text and in `message.user`'s `attachments`. A message carries at most 50. A retry after a failure uploads no file twice and sends under the same request id, so the server counts one message.
+- Files sent with a message (paperclip, paste or drop onto the composer) are uploaded into the task's folder; the message names them in its text and in `message.user`'s `attachments`. A message carries at most 50, refused before any upload. A retry after a failure uploads no file twice and sends under the same request id, so the server counts one message.
 - The log holds only names. Before each request the loop reads the images (PNG, JPEG, WebP, GIF) through the box (`core/src/tools/image.ts`) and sends them as image parts: `image_url` data URLs on OpenAI-compatible servers, `images` on Ollama. Anything over 1568 px on its longest side, and every WebP or GIF, is scaled and re-encoded with `Bun.Image`; files over 30 MB are not read.
 - `read` of an image returns its format and size; the image follows the step's tool results as a user message, since tool results cannot carry images on every server.
 - Only a model whose server lists the `vision` capability gets images. Any other model, or a file that is gone, gets a line in place of each image.

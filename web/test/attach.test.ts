@@ -76,3 +76,11 @@ test("a name already taken is numbered, and the numbered name is what a retry re
   expect(uploads).toEqual(["f/a.pdf", "f/a (2).pdf"]);
   expect(sent).toEqual([["a (2).pdf"], ["a (2).pdf"]]);
 });
+
+test("more files than a message can carry are refused before any upload", async () => {
+  let uploads = 0;
+  api.upload = (async (path: string) => (uploads++, { path, size: 1, created: true })) as typeof api.upload;
+  const files = Array.from({ length: 51 }, (_, i) => new File(["x"], `f${i}.txt`));
+  await expect(sendAttached("t4", "f", "x", files)).rejects.toThrow("at most 50 files. Remove 1.");
+  expect(uploads).toBe(0);
+});
