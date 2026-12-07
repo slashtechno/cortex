@@ -1,6 +1,7 @@
 // The message box. Input is kept until the server accepts it, and every failure is shown beside it.
 import { useEffect, useRef, useState, type ClipboardEvent, type DragEvent, type FormEvent, type KeyboardEvent } from "react";
 import { ArrowUp, Paperclip, Square, X } from "lucide-react";
+import { MAX_ATTACHMENTS } from "@cortex/shared";
 import { cn } from "../lib/cn.ts";
 
 /** A file chip; an image shows a thumbnail. */
@@ -44,8 +45,11 @@ export function Composer(o: {
   const ref = useRef<HTMLTextAreaElement>(null);
   // Copied now: the browser empties a picker's FileList when its value is reset, before a queued update runs.
   const add = (list: FileList | File[]) => {
+    if (busy) return;
     const picked = [...list];
-    setFiles((l) => [...l, ...picked]);
+    const room = MAX_ATTACHMENTS - files.length;
+    setError(picked.length > room ? `A message carries at most ${MAX_ATTACHMENTS} files.` : null);
+    setFiles((l) => [...l, ...picked].slice(0, MAX_ATTACHMENTS));
   };
   useEffect(() => {
     if (o.focusKey) ref.current?.focus();
@@ -59,6 +63,7 @@ export function Composer(o: {
     setError(null);
     try {
       await o.onSend(value, files);
+      // Inert while sending, so nothing typed or attached meanwhile is lost here.
       setText("");
       setFiles([]);
     } catch (err) {
@@ -112,12 +117,13 @@ export function Composer(o: {
         autoFocus={o.autoFocus}
         rows={1}
         aria-label="Message"
+        readOnly={busy}
         className="field-sizing-content block max-h-60 min-h-[var(--row)] w-full resize-none bg-transparent px-3 py-2.5 text-4 outline-none placeholder:text-ink-3 md:text-3"
       />
       {files.length > 0 && (
         <ul aria-label="Attached files" className="flex min-w-0 flex-wrap gap-1.5 px-2 pb-1.5">
           {files.map((f, i) => (
-            <FileChip key={`${f.name}:${f.size}:${f.lastModified}:${i}`} file={f} onRemove={() => setFiles((l) => l.filter((_, j) => j !== i))} />
+            <FileChip key={`${f.name}:${f.size}:${f.lastModified}:${i}`} file={f} onRemove={() => !busy && setFiles((l) => l.filter((_, j) => j !== i))} />
           ))}
         </ul>
       )}
@@ -128,8 +134,9 @@ export function Composer(o: {
               type="button"
               aria-label="Attach files"
               title="Attach files"
+              disabled={busy}
               onClick={() => picker.current?.click()}
-              className="press inline-flex size-8 shrink-0 items-center justify-center rounded-1 text-ink-2"
+              className="press inline-flex size-8 shrink-0 items-center justify-center rounded-1 text-ink-2 disabled:opacity-30"
             >
               <Paperclip size={16} strokeWidth={1.75} aria-hidden />
             </button>

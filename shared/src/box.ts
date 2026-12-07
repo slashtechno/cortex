@@ -94,6 +94,8 @@ export type FsOp = FsRequest["op"];
 
 /** The largest upload core and the box accept. */
 export const MAX_UPLOAD_BYTES = 2 * 1024 ** 3;
+/** Files one message can carry. */
+export const MAX_ATTACHMENTS = 50;
 
 export type BoxErrorCode = "not_found" | "exists" | "is_directory" | "not_directory" | "outside_root" | "invalid" | "no_space" | "permission_denied" | "unknown";
 

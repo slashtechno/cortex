@@ -1,5 +1,5 @@
 // Components in a DOM: a tool line shows its job's end and the files it changed; Confirm keeps the dialog open with the error.
-import { afterAll, beforeAll, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
 import type { ToolItem } from "@cortex/shared";
 import { installDom } from "./dom.ts";
 
@@ -27,6 +27,7 @@ beforeAll(async () => {
   ({ InlineName } = await import("../src/components/InlineName.tsx"));
   ({ impactText } = await import("../src/components/DeleteConfirm.tsx"));
 });
+afterEach(() => rtl.cleanup());
 afterAll(async () => {
   rtl.cleanup();
   await dom.uninstall();
@@ -108,4 +109,48 @@ test("files picked in a second batch attach even though the browser empties the 
   pick(["d.pdf", "e.pdf"]);
   pick(["f.pdf"]);
   expect(view.getByLabelText("Attached files").children).toHaveLength(6);
+});
+
+test("typing before the first pick does not lose the picked files", () => {
+  const view = wrap(React.createElement(Composer, { placeholder: "Message", attach: true, onSend: async () => {} }));
+  const input = view.container.querySelector("input[type=file]") as HTMLInputElement;
+  rtl.fireEvent.change(view.getByLabelText("Message"), { target: { value: "hi" } });
+  const list = [new File(["x"], "a.pdf"), new File(["x"], "b.pdf")];
+  Object.defineProperty(input, "files", { value: list, configurable: true });
+  Object.defineProperty(input, "value", { get: () => "", set: () => void (list.length = 0), configurable: true });
+  rtl.fireEvent.change(input);
+  expect(view.getByLabelText("Attached files").children).toHaveLength(2);
+});
+
+test("a message takes at most 50 files and says so", () => {
+  const view = wrap(React.createElement(Composer, { placeholder: "Message", attach: true, onSend: async () => {} }));
+  const input = view.container.querySelector("input[type=file]") as HTMLInputElement;
+  const pick = (n: number, from: number) => {
+    Object.defineProperty(input, "files", { value: Array.from({ length: n }, (_, i) => new File(["x"], `f${from + i}.txt`)), configurable: true });
+    rtl.fireEvent.change(input);
+  };
+  pick(45, 0);
+  pick(10, 45);
+  expect(view.getByLabelText("Attached files").children).toHaveLength(50);
+  expect(view.getByRole("alert").textContent).toContain("at most 50 files");
+});
+
+test("while a send is running the box is read-only and takes no files, and what was sent is then cleared", async () => {
+  let finish!: () => void;
+  const view = wrap(React.createElement(Composer, { placeholder: "Message", attach: true, onSend: () => new Promise<void>((ok) => (finish = ok)) }));
+  const input = view.container.querySelector("input[type=file]") as HTMLInputElement;
+  const text = view.getByLabelText("Message") as HTMLTextAreaElement;
+  rtl.fireEvent.change(text, { target: { value: "hi" } });
+  Object.defineProperty(input, "files", { value: [new File(["x"], "a.pdf")], configurable: true });
+  rtl.fireEvent.change(input);
+  rtl.fireEvent.submit(text.closest("form")!);
+  await rtl.waitFor(() => expect(text.readOnly).toBe(true));
+  Object.defineProperty(input, "files", { value: [new File(["x"], "late.pdf")], configurable: true });
+  rtl.fireEvent.change(input);
+  expect((view.getByLabelText("Attach files") as HTMLButtonElement).disabled).toBe(true);
+  expect(view.getByLabelText("Attached files").children).toHaveLength(1);
+  finish();
+  await rtl.waitFor(() => expect(text.value).toBe(""));
+  expect(view.queryByLabelText("Attached files")).toBeNull();
+  expect(text.readOnly).toBe(false);
 });

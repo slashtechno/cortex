@@ -6,7 +6,7 @@ import { NotAllowed } from "../lifecycle/index.ts";
 import { Invalid } from "../projects/index.ts";
 import type { ApiDeps } from "./deps.ts";
 import { body } from "./body.ts";
-import { emptyView, itemsBefore, replay, type ItemsPage } from "@cortex/shared";
+import { MAX_ATTACHMENTS, emptyView, itemsBefore, replay, type ItemsPage } from "@cortex/shared";
 import { SNAPSHOT_ITEMS } from "./stream.ts";
 
 // An attachment is named within the task's folder, where the web uploaded it.
@@ -15,7 +15,7 @@ const FileName = z
   .min(1)
   .max(255)
   .refine((n) => !n.includes("/") && n !== "." && n !== "..", "an attachment is a name in the task's folder");
-const Send = z.object({ text: z.string().trim().min(1).max(100_000), requestId: z.string().min(8).max(100), attachments: z.array(FileName).max(50).optional() });
+const Send = z.object({ text: z.string().trim().min(1).max(100_000), requestId: z.string().min(8).max(100), attachments: z.array(FileName).max(MAX_ATTACHMENTS).optional() });
 const Retry = Send.omit({ attachments: true }).extend({ seq: z.number().int().positive() });
 const Create = z.object({ providerId: z.string().min(1).optional(), model: z.string().min(1).max(300).optional(), projectId: z.string().optional() });
 const Patch = z.object({

@@ -1,11 +1,12 @@
 // The first run: add a model provider, pick a default model, then start the first task.
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, RefreshCw } from "lucide-react";
 import { cn } from "../lib/cn.ts";
 import type { ModelRef } from "@cortex/shared";
 import { api } from "../lib/api.ts";
+import { sendAttached } from "../lib/attach.ts";
 import { Button, errorText } from "../components/Form.tsx";
 import { ProviderForm } from "../components/ProviderForm.tsx";
 import { ModelListNotes, ModelPicker, useModelLists } from "../components/ModelPicker.tsx";
@@ -64,11 +65,15 @@ export function Setup() {
     }
   }
 
+  // Kept across a failed send, so a retry does not make a second task.
+  const made = useRef<string | null>(null);
   async function start(text: string) {
-    const task = await api.createTask({});
-    await api.send(task.id, text, crypto.randomUUID());
+    made.current ??= (await api.createTask({})).id;
+    const id = made.current;
+    await sendAttached(id, null, text, []);
+    made.current = null;
     await qc.invalidateQueries({ queryKey: ["tasks"] });
-    navigate(`/t/${task.id}`);
+    navigate(`/t/${id}`);
   }
 
   return (

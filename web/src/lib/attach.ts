@@ -16,20 +16,35 @@ export function splitAttached(message: string): { text: string; names: string[] 
   return { text: message.slice(0, at), names: list.split(", ") };
 }
 
+/** Where each file already went, so a retry after a failure uploads nothing twice. */
+const uploaded = new WeakMap<File, { folder: string; name: string }>();
+/** One request id per exact message, so a retry whose first send got through, response lost, is ignored by the server. */
+const requests = new Map<string, string>();
+
 /** Uploads the files into the task's folder and sends the message naming them; images among them reach a vision model. */
 export async function sendAttached(taskId: string, folder: string | null, text: string, files: File[]) {
   const names = folder ? await uploadAttached(folder, files) : [];
-  await api.send(taskId, withAttached(text, names), crypto.randomUUID(), names);
+  const key = JSON.stringify([taskId, text, names]);
+  const requestId = requests.get(key) ?? crypto.randomUUID();
+  requests.set(key, requestId);
+  await api.send(taskId, withAttached(text, names), requestId, names);
+  requests.delete(key);
 }
 
-/** Uploads each file, taking the next free numbered name when one is taken, and returns the names used. */
+/** Uploads each file once, taking the next free numbered name when one is taken, and returns the names used. */
 async function uploadAttached(folder: string, files: File[]): Promise<string[]> {
   const names: string[] = [];
   for (const file of files) {
+    const had = uploaded.get(file);
+    if (had?.folder === folder) {
+      names.push(had.name);
+      continue;
+    }
     for (let n = 1; ; n++) {
       const name = n === 1 ? file.name : numbered(file.name, n);
       try {
         await api.upload(`${folder}/${name}`, file);
+        uploaded.set(file, { folder, name });
         names.push(name);
         break;
       } catch (e) {
