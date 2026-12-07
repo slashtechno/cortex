@@ -5,9 +5,9 @@
 | Workspace | Runs as | Job |
 |---|---|---|
 | `shared/` | library | Event types, the reducer and view, API types, the box protocol. No I/O. |
-| `core/` | `core` container | Store, loop, gate, scheduler, API, the browser. Trusted; holds the vault. |
+| `core/` | `core` container | Store, loop, gate, scheduler, API, the browser, and the front: the web app, `/api` and the route from a `p<port>` hostname to that port in the box. Trusted; holds the vault. |
 | `box/` | `box` container | Daemon for files, commands and jobs over `/work`. Untrusted. |
-| `web/` | `gateway` container (Caddy) | The single-page app, the `/api` proxy, and the route from a `p<port>` hostname to that port in the box. |
+| `web/` | built into the image | The single-page app, which core serves. |
 
 `shared` imports nothing from the repo; `web` and `box` import only `shared`.
 
@@ -82,6 +82,8 @@ Notes are rows the user approved or wrote. A new task loads Home's and its proje
 
 Each tab keeps one server-sent event stream (`/api/stream`): row changes for list screens and, when a task is open, its snapshot, events and streaming text. One connection per tab matters because a plain HTTP/1.1 install allows six per host.
 
-## The gateway
+## The front
 
-Caddy serves the web app and proxies `/api` to core on Cortex's own hostnames (localhost, IP addresses, tailnet names and `CORTEX_HOSTS`). A port in the box has the hostname `p<port>` under `localhost`, an sslip.io address or the app URL pattern, and is proxied there with Cortex's session cookie removed; core is asked only whether a name is under the pattern. Any other hostname is a 404.
+Core serves everything on one port (`core/src/http/front.ts`): the web app and `/api` on Cortex's own hostnames (localhost, IP addresses, the tailnet name and `CORTEX_HOSTS`), and a port in the box under the hostname `p<port>` below `localhost`, an sslip.io address or the app URL pattern, proxied with Cortex's session cookie removed, WebSockets included. Any other hostname is a 404. With the Tailscale sidecar, core opens two more listeners: one for the sidecar's HTTPS (Cortex only) and one for its tailnet app port (ports only).
+
+One image runs as `cortex core`, `cortex box` or `cortex all` (`scripts/cortex.sh`). In `all`, core starts the box daemon as the user `box` and restarts it when it exits (`core/src/system/allInOne.ts`).

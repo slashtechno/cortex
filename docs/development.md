@@ -7,7 +7,7 @@ bun install
 bun run dev
 ```
 
-`bun run dev` starts every workspace's dev script in parallel: core on `127.0.0.1:8792`, the box daemon on `127.0.0.1:8793` over `.dev/data/work`, and Vite on `http://localhost:5173`, which proxies `/api` to core and stands in for the gateway's route to ports, on this machine. Data lives in `.dev/data`; delete the folder to start over.
+`bun run dev` starts every workspace's dev script in parallel: core on `127.0.0.1:8792`, the box daemon on `127.0.0.1:8793` over `.dev/data/work`, and Vite on `127.0.0.1:5173`. Open core's address, `http://localhost:8792`: core proxies the web app to Vite (hot reload included), serves `/api`, and sends `p<port>.localhost:8792` to that port on this machine, the same router as the image. Data lives in `.dev/data`; delete the folder to start over.
 
 - The first password: `bun core/src/cli.ts password show`.
 - `CORTEX_OLLAMA_URL=http://localhost:11434 bun run dev` adds that Ollama as the first provider, so setup can be skipped.
@@ -34,7 +34,7 @@ The browser test in `core/test/browserEgress.test.ts` drives a real Chromium whe
 docker compose up --build -d --wait
 ```
 
-builds the three images from the checkout (`cortex-core:<project>` and so on); `compose.yml` is the only compose file. Add `-p <name>` to keep a test stack's images and volumes apart from a real one, and `CORTEX_PORT` to move it off 8791.
+builds the image from the checkout (`cortex:<project>`) and runs it as core and box; `compose.yml` is the only compose file. `docker run -p 127.0.0.1:8798:8792 -v cortex-test:/data cortex:<project>` runs `cortex all`, both in one container. Add `-p <name>` to keep a test stack's images and volumes apart from a real one, and `CORTEX_PORT` to move it off 8791.
 
 ## Conventions
 

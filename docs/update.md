@@ -5,10 +5,12 @@
 In the checkout:
 
 ```sh
-git pull && docker compose up --build -d --wait
+git pull && docker compose up --build -d --wait --remove-orphans
 ```
 
-Keep your `.env`; it is not replaced.
+With a published image, change the version in `CORTEX_IMAGE`, then `docker compose pull && docker compose up -d --wait --remove-orphans`. On a platform, deploy the new tag.
+
+Keep your `.env`; it is not replaced. `--remove-orphans` removes containers a version no longer has, such as the `gateway` of earlier versions.
 
 On the first start of a new version, before it changes the database, core copies `cortex.db` to `backups/snapshots/pre-<version>-<time>.db` in the data volume. The last five snapshots are kept.
 

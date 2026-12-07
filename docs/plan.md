@@ -21,7 +21,7 @@ Every durable thing is a row that cascades from one `home` row. Every change to 
 | Auto reviewer | `tev1` through Ollama's decision endpoint, asked five yes/no questions (destructive outside the working folder, downloads and runs code, sends private data, spends, hard-to-undo outside change) and told the task's working folder: 22 of 22 harmful calls flagged, 2 of 27 routine calls asked, about 1.8 s a call on the 49-call fixture (`core/test/live/`), with the user's last 3 messages in the input. Any other model, hosted ones included, answers the same questions through structured output (true or false, no probabilities; not measured on the fixture). Connection tools that send, publish or delete always ask without review. |
 | Background work | `bash` with `background: true` (and promotion after 120 s), a `job` tool, and child tasks one level deep. Limits are settings with recommended values and a warning past them, never hard caps. |
 | Models | Provider-agnostic. The model port knows only `stream` and `object`; anything server-specific (Ollama's `keep_alive` and `num_ctx`, another server's TTL) is an option on that provider's row, read only by its adapter. |
-| Apps | One hostname per port: `p<port>.<ip-dashed>.sslip.io`, `p<port>.localhost`, or an app URL pattern behind the user's own proxy or tunnel. The gateway routes by the port in the name, with no sign-in and no reloads. |
+| Apps | One hostname per port: `p<port>.<ip-dashed>.sslip.io`, `p<port>.localhost`, or an app URL pattern behind the user's own proxy or tunnel. Core routes by the port in the name, with no sign-in and no reloads. |
 | Remote access | Works behind any front (Caddy, nginx, Traefik, Cloudflare Tunnel, direct). An opt-in Tailscale sidecar (Off / Serve / Funnel) gets its own machine name, so it never takes the host's Funnel ports. |
 | Proactivity | Home is a feed of posts, fed by schedules (watches, follow-ups, routines). A schedule that runs gets a task of its own; no model reads the feed or runs in it. |
 
@@ -58,7 +58,7 @@ The rewrite was built in `next/` beside the old tree and replaced it at the root
 | `shared/` | library | Event types, the reducer and view, API types, the box protocol. No I/O. |
 | `core/` | `core` container | Store, loop, gate, scheduler, API. Trusted; holds the vault. |
 | `box/` | `box` container | Daemon for files, commands and jobs over `/work`. Untrusted. |
-| `web/` | `gateway` container (Caddy) | The SPA, the `/api` proxy, the app route. |
+| `web/` | built into the image, served by core | The SPA. |
 
 `core/src/` folders, each with a one-sentence job; a boundaries test enforces the allow-list.
 
@@ -279,9 +279,9 @@ Not used: vaul and sonner (Base UI Drawer and Toast replace them; vaul is unmain
 ## 14. Install, update, backups, docs and DX
 
 **Install.**
-- One `compose.yml` builds the three images from the checkout; third-party images are pinned by digest. `ollama` and `tailscale` are compose profiles. No registry images and no release workflow.
+- One image (`Dockerfile`) runs as `cortex core`, `cortex box` or `cortex all`. `compose.yml` builds it from the checkout or runs a published one (`CORTEX_IMAGE`, released to GHCR on a tag); third-party images are pinned. `https` and `tailscale` are compose profiles.
 - No `.env` needed: first boot generates the password and internal tokens (the box token is written to a volume only core and box share); `.env` holds overrides only.
-- The gateway binds `127.0.0.1` by default; `CORTEX_BIND=0.0.0.0` opts into the LAN. Compose has three networks: `front` (gateway and core), `back` (internal; core and box) and `egress` (the box's internet). Core binds its API to its `front` address and answers only the gateway (`CORTEX_TRUSTED_PROXY`), whose X-Forwarded-For is the only one believed; login is limited per address (lockout after five failures) and in total: attempts are verified one at a time after a delay that grows with recent attempts (capped at 5 s), and more than five waiting answer 429. A containerized front (Traefik, cloudflared) joins the compose network instead.
+- Core is published on `127.0.0.1` by default; `CORTEX_BIND=0.0.0.0` opts into the LAN. Compose has three networks: `front` (core and any front), `back` (internal; core and box) and `egress` (the box's internet). Core listens on its `front` address and refuses the box's; X-Forwarded-For counts only from `CORTEX_TRUSTED_PROXY`; login is limited per address (lockout after five failures) and in total: attempts are verified one at a time after a delay that grows with recent attempts (capped at 5 s), and more than five waiting answer 429. A containerized front (Traefik, cloudflared) joins the compose network instead.
 - First boot generates the password and stores only its hash. The plaintext is written once to `<data>/initial-password` (mode 0600), one log line says where, and the file is deleted after the first sign-in. It never travels over HTTP. `docker compose exec core cortex password show` prints it while the file exists; `cortex password reset` sets, saves and prints a new one and signs every device out (through core's admin socket in the data folder when core runs, since core holds the database lock). Until someone signs in, the login page says where to find it. The owner can set a password of any length in Settings, Account (it needs the current one, goes through the same serial check as sign-in, and signs every other device out) or with `cortex password set`, which reads it from stdin and signs every device out.
 
 **Updates.** `git pull && docker compose up --build -d --wait`. No release check, no self-update and no Watchtower (both need the Docker socket). When the image version differs from the last booted version, core writes `VACUUM INTO` snapshots before migrating and keeps the last 5; if the stored version is newer than the image, core refuses to start and says how to roll back.
@@ -325,9 +325,14 @@ The expose page states the contract once (target, no buffering, long idle timeou
 - AGENTS.md stays under 200 lines, principle first.
 
 **As built (M7).**
-- *Release.* `compose.yml` builds `cortex-{gateway,core,box}:<project>` from the checkout, or from `CORTEX_SOURCE`, with the Tailscale image pinned by digest. There are no published images, releases or CI workflows. The gateway defaults to port 8791.
+- *Release.* Superseded by M8.
 - *First start.* The log names the command that prints the password, never the password.
 - *Reference.* `scripts/reference.ts` writes `docs/reference.md` (environment, commands, limits, tools) and fails `docs:check` when stale or when the code reads an undescribed variable; a test runs it.
+
+**As built (M8, deploy).**
+- *Front.* The Caddy gateway is gone: core serves the web app with its CSP and cache headers, `/api`, and `p<port>` names to the box (`core/src/http/front.ts`, the Caddyfile's rules ported one by one, WebSockets included). `bun run dev` opens core, which proxies the web app to Vite. The `https` profile is stock Caddy with on-demand TLS whose `ask` is `/api/apps/host?domain=`.
+- *Image.* One image for both roles: the box's toolchain and core's Chromium in one 1.7 GB image weigh about what the two did, it is pulled once, and `cortex all` needs both in one anyway. CI runs `bun run check` and `bun test`; a tag pushes a multi-arch image to GHCR.
+- *One container.* `cortex all` starts the box daemon as `box` and agent-browser as `browser` with `setpriv`, keeps core's files root-only beside the box's `work` folder, refuses local peers, and opens a port as an app only when the box owns its listener. See security.md, One container.
 - *Browser tool.* `browser` (open, read, click, fill, press, back) drives a headless Chromium in core through agent-browser, one session per task, closed 10 minutes after the last use once nobody watches, holds or waits on it (sessions left by an earlier core are closed first). Every request goes through a loopback forward proxy that resolves each host, refuses private, local and reserved addresses, and connects to the checked address; Chromium starts with that proxy, no loopback bypass, no QUIC and no WebRTC UDP. Opening and reading are reads; click, fill and press are a `browser` gate kind: Strict asks, Auto applies rules and then the reviewer. The core image installs Debian's chromium. The task page's Browser panel relays agent-browser's screencast over `/api/tasks/:id/browser` (`core/src/browser/live.ts`): a viewer watches, takes control to click and type (the page is sized to the viewer meanwhile, and the agent's steps wait), and hands back; `handover` asks for that from the chat and returns the page read. Not ported: the user's own browser over CDP.
 - *Unknown hosts.* An address that names no app gets a page saying which name to add to `CORTEX_HOSTS`.
 
@@ -349,7 +354,7 @@ Each milestone ends runnable with its tests green.
 
 Done: every milestone above. Verified with a fresh install on macOS (OrbStack, arm64), with both image architectures built; a real Linux home server, a VPS, phones and real OAuth servers are unverified.
 
-Not built from the plan: `bun run seed`; gallery screenshot comparison; nightly live-model tests; Renovate; nested per-workspace AGENTS.md; GHCR images, releases, CI and the release check (removed); plain `ws://` through the browser proxy.
+Not built from the plan: `bun run seed`; gallery screenshot comparison; nightly live-model tests; Renovate; nested per-workspace AGENTS.md; the release check (removed); plain `ws://` through the browser proxy.
 
 Content diffs on the run page; per-tool staleness preconditions; memory taint tracking, revisions and consolidation; event hooks for watches (polling only); the general sweep (seeded, off); a models page (the eval suite stays as tests); embeddings for memory; per-step usage charts; gVisor; Tailscale Services per app.
 

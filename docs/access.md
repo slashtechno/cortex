@@ -1,6 +1,6 @@
 # Access
 
-Cortex is one origin: the web app and its API at the same address, behind a sign-in. A port a task opens in the box gets a hostname of its own, `p<port>` under a name that depends on how Cortex is opened, and the gateway sends that name to the port. An app is a port whose process the agent keeps running. Settings, Access shows the address in use and the form its ports take.
+Cortex is one origin: the web app and its API at the same address, behind a sign-in. A port a task opens in the box gets a hostname of its own, `p<port>` under a name that depends on how Cortex is opened, and core sends that name to the port. An app is a port whose process the agent keeps running. Settings, Access shows the address in use and the form its ports take.
 
 | Way in | Cortex at | Port 8000 at | HTTPS |
 |---|---|---|---|
@@ -15,13 +15,13 @@ Push notifications and installing Cortex as an app on a phone need HTTPS.
 
 - Activity lists every port a task has open, with its address as a plain link. It works for as long as the process runs.
 - An app (`bash` with `name` and `port`, or Keep as app in Activity) restarts when it exits and stops after the app lifetime in Settings, Limits.
-- These addresses have no sign-in. Whoever can reach the gateway's port can open them: this device by default, the network with `CORTEX_BIND=0.0.0.0`, the tailnet with the sidecar, and anyone who can reach the name with an app URL pattern.
-- They never reach Cortex: the gateway serves a port only under `localhost`, an sslip.io name or the pattern's domain, sends it only to the box, takes Cortex's session cookie off the request, and core refuses any request that names one.
-- Nothing publishes a box port in `compose.yml`. The gateway's one published port carries them all, so a new port needs no compose change, and the Tailscale sidecar publishes nothing.
+- These addresses have no sign-in. Whoever can reach Cortex's port can open them: this device by default, the network with `CORTEX_BIND=0.0.0.0`, the tailnet with the sidecar, and anyone who can reach the name with an app URL pattern.
+- They never reach Cortex: core serves a port only under `localhost`, an sslip.io name or the pattern's domain, sends it only to the box, takes Cortex's session cookie off the request, and its API refuses any request that names one. The box daemon's own port is never served.
+- Nothing publishes a box port in `compose.yml`. Core's one published port carries them all, so a new port needs no compose change, and the Tailscale sidecar publishes nothing.
 
 ## Local
 
-The default. The gateway publishes `127.0.0.1:8791` and nothing else can reach it. `CORTEX_PORT` in `.env` changes the port.
+The default. Core is published on `127.0.0.1:8791` and nothing else can reach it. `CORTEX_PORT` in `.env` changes the port.
 
 ## LAN
 
@@ -35,7 +35,7 @@ Then `docker compose up -d --wait`. Cortex answers on the machine's address. An 
 
 ## Own domain
 
-A front on the host terminates HTTPS and proxies to the gateway. It must:
+The `https` profile is the shortest way: see [install.md](install.md#vps-with-https). Any other front terminates HTTPS and proxies to Cortex's port. It must:
 
 - pass the `Host` header through unchanged;
 - not buffer responses (the live stream is server-sent events);
@@ -84,23 +84,24 @@ For apps and open ports, add a wildcard DNS record such as `*.apps.example.com` 
 
 ### A front in Docker
 
-A front that runs in Docker (Caddy, Traefik, cloudflared) cannot reach the host's `127.0.0.1`. Put the gateway on the front's network with a `compose.override.yml` beside `compose.yml`, which Compose reads automatically:
+A front that runs in Docker (Caddy, Traefik, cloudflared) cannot reach the host's `127.0.0.1`. Put core on the front's network with a `compose.override.yml` beside `compose.yml`, which Compose reads automatically:
 
 ```yaml
 services:
-  gateway:
+  core:
     ports: !reset []   # optional: no port on the host, the front is the only way in
     environment:
-      GATEWAY_BIND: gateway-front gateway-proxy
+      CORTEX_BIND: 0.0.0.0
+      CORTEX_TRUSTED_PROXY: traefik   # the front's container name, so its forwarded headers count
     networks:
-      proxy: { aliases: [gateway-proxy] }
+      proxy:
 networks:
   proxy:
-    name: caddy   # the front's network
+    name: traefik   # the front's network
     external: true
 ```
 
-Point the front at `gateway-proxy:8080`. `GATEWAY_BIND` lists every network the gateway answers on; the box's network is never one of them.
+Point the front at `core:8792`. With `CORTEX_BIND=0.0.0.0` core also listens on its `back` address, and refuses the box's address there.
 
 ## Tailscale
 
@@ -126,7 +127,7 @@ Settings, Access, Tailscale mode:
 
 ### Apps on Tailscale
 
-With Serve or Funnel on, the sidecar also forwards port 8791 to the gateway's ports-only listener, on your tailnet only, in both modes. A port is at `http://p<port>.<ip-dashed>.sslip.io:8791`, where the address is the sidecar's tailnet IPv4, such as `100-64-1-2`. Links in Activity use this form when Cortex is opened at its tailnet name.
+With Serve or Funnel on, the sidecar also forwards port 8791 to core's ports-only listener, on your tailnet only, in both modes. A port is at `http://p<port>.<ip-dashed>.sslip.io:8791`, where the address is the sidecar's tailnet IPv4, such as `100-64-1-2`. Links in Activity use this form when Cortex is opened at its tailnet name.
 
 - They are plain HTTP inside the tailnet's encrypted tunnel. Browser features that need a secure context (service workers, the clipboard, camera and microphone, push) do not work in them.
 - Anyone on the tailnet who may reach the sidecar's port 8791 can open them.

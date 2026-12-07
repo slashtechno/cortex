@@ -6,28 +6,42 @@ Cortex runs commands a model chose, on content a model read. This page says what
 
 | Container | Trusted | Holds | Networks |
 |---|---|---|---|
-| gateway | yes | the built web app, Caddy | `front`, `apps` |
-| core | yes | the database, the vault, model and connection credentials, the browser | `front`, `back` |
-| box | no | the workspace; runs every command and job | `back`, `apps`, `egress` |
+| core | yes | the database, the vault, model and connection credentials, the browser, the built web app | `front`, `back` |
+| box | no | the workspace; runs every command and job | `back`, `egress` |
+
+Both run the same image, as `cortex core` and `cortex box`. The `https` profile adds Caddy and the `tailscale` profile the sidecar, both on `front` only.
 
 - No container has the Docker socket.
 - Core never mounts the workspace. Files reach it only through the box's API, and the box's answers are treated as untrusted data.
 - The box holds the workspace and one token. It has open internet access through `egress`; what limits a hijacked command is that the box holds nothing else.
-- `back` and `apps` are internal networks. Core listens only on its `front` address and answers only the gateway. The gateway listens only on `front`, so the box, which shares `apps` with it, cannot reach Cortex through it.
-- The gateway publishes on `127.0.0.1` unless `CORTEX_BIND` says otherwise.
+- `back` is internal. Core listens only on its `front` address, so the box cannot connect to it over `back`, and core refuses the box's address on every port.
+- Core is published on `127.0.0.1` unless `CORTEX_BIND` says otherwise.
+- The box can still reach Cortex's published address as any client on the network can: through the host's address, or on Docker Desktop through `host.docker.internal`. It gets what such a client gets: the sign-in, and no forwarded headers believed.
+
+## One container
+
+`cortex all` runs core and the box in one container for platforms that run a single image. It is weaker isolation than two containers, because the box shares core's network and filesystem:
+
+- Core runs as root, the box daemon and every command as the user `box`, and agent-browser and Chromium as the user `browser`, each started with `setpriv` with no capabilities and only `PATH`, locale and its own variables in its environment. If `setpriv` cannot change to either user, core refuses to start; it never runs either as root.
+- The data folder is root's and only passable: the database, the vault key, backups and the generated password are readable by root alone, and the workspace is `work` inside it. `work/skills` is root's in a root-owned sticky folder, so the box cannot replace it.
+- Core refuses any request from this machine's own addresses, loopback included, so the box cannot call the API and a loopback peer is never a trusted proxy. A port opens as an app only when every socket listening on it is the box's, so core's own ports and the browser's never do.
+- What it does not stop: the box can connect to every loopback port, including Chromium's DevTools port and agent-browser's stream server, neither of which asks for credentials. A hijacked command can drive the browser and read its pages, including a site the user signed into in the live view while that session lasts. It cannot read core's files through the browser, which runs as `browser`.
+- The box sees core's process list, and core's source and the image's files, as any user in the container does.
+
+Use two containers (compose) where the browser's sessions matter.
 
 ## Sign-in
 
 - The password is generated on first start and stored as a hash. Its plaintext is in `initial-password` in the data volume until the first sign-in, and never travels over HTTP.
-- Sign-in attempts are checked one at a time after a delay that grows with recent attempts, an address is locked out after five failures, and more than five waiting attempts answer 429. Only the gateway's `X-Forwarded-For` is believed.
+- Sign-in attempts are checked one at a time after a delay that grows with recent attempts, an address is locked out after five failures, and more than five waiting attempts answer 429. `X-Forwarded-For` is believed only from `CORTEX_TRUSTED_PROXY` (compose: the `https` profile's Caddy); otherwise the peer's address counts.
 - Two-factor sign-in uses TOTP with 8 single-use recovery codes. Funnel requires it. `cortex two-factor off` on the server turns it off and drops Funnel to Serve.
 - A passkey signs in alone, in place of the password and the code. A sign-in proves the browser holds a passkey added in Settings, Account and that the person unlocked it (user verification is required). Adding one needs the password, and a code when two-factor is on; removing one needs the password. Failed passkey sign-ins count toward the same lockout, and a signature counter that goes backwards is refused. Funnel still requires two-factor.
-- A passkey is bound to the address it was made on: its RP ID is the hostname the browser used, as checked by the API's host check (a protocol only from the gateway). One made on `localhost` does not work on the tailnet name. Passkeys need HTTPS or `localhost`, and a name rather than an IP address. Changing the password keeps them; `cortex passkeys clear` removes them all.
-- Apps and open ports are not behind the sign-in. Each is a hostname of its own, on another site than Cortex wherever Cortex is opened by `localhost`, an address or its tailnet name, and whoever can reach the gateway's port can open it. That is this device by default; `CORTEX_BIND`, the Tailscale sidecar and an app URL pattern each widen it on purpose.
-- Any web page open in a browser that can reach the gateway can send requests to those hostnames blind, as it can to any server on `localhost` or the network. An app that changes something on a plain request needs its own check.
-- No other site can read what they answer. The gateway serves a port only under a name that cannot be pointed elsewhere and back: `localhost`, an sslip.io name (it resolves to the address written in it), or the app URL pattern's domain. A foreign name resolved to the gateway's address (DNS rebinding) gets a 404.
-- The gateway sends any port number but the box daemon's to the box; it does not check that a task opened it.
-- The gateway sends such a hostname only to the box, never to core, and takes Cortex's session cookie off the request. Core refuses a request that names one, and refuses a state-changing request whose `Origin` is not Cortex's own.
+- A passkey is bound to the address it was made on: its RP ID is the hostname the browser used, as checked by the API's host check (a protocol only from a trusted proxy or the Tailscale listener). One made on `localhost` does not work on the tailnet name. Passkeys need HTTPS or `localhost`, and a name rather than an IP address. Changing the password keeps them; `cortex passkeys clear` removes them all.
+- Apps and open ports are not behind the sign-in. Each is a hostname of its own, on another site than Cortex wherever Cortex is opened by `localhost`, an address or its tailnet name, and whoever can reach Cortex's port can open it. That is this device by default; `CORTEX_BIND`, the Tailscale sidecar and an app URL pattern each widen it on purpose.
+- Any web page open in a browser that can reach Cortex can send requests to those hostnames blind, as it can to any server on `localhost` or the network. An app that changes something on a plain request needs its own check.
+- No other site can read what they answer. Core serves a port only under a name that cannot be pointed elsewhere and back: `localhost`, an sslip.io name (it resolves to the address written in it), or the app URL pattern's domain. A foreign name resolved to Cortex's address (DNS rebinding) gets a 404.
+- Core sends any port number but the box daemon's to the box; it does not check that a task opened it.
+- Core sends such a hostname only to the box, never to its API, and takes Cortex's session cookie off the request, WebSocket upgrades included. The API refuses a request that names one, and refuses a state-changing request whose `Origin` is not Cortex's own.
 - With an app URL pattern on Cortex's own domain, pages served from the box are same-site with Cortex: their requests to it carry the session cookie. The `Origin` check still refuses the ones that change anything, and they cannot read answers. A separate domain rules it out.
 - On Tailscale, ports are on sslip.io names for the sidecar's tailnet address, port 8791, a plain HTTP port that only routes to the box. It stays on the tailnet when Funnel is on.
 - Over HTTPS the session cookie is `__Host-cortex_session`, which a browser accepts only from Cortex's own host, so a page served from the box cannot set or shadow it. Over plain HTTP it is `cortex_session`.
@@ -51,7 +65,7 @@ Notes, skills and schedules the agent writes, and mail it sends, always ask, in 
 
 ## Untrusted text
 
-- The gateway serves the web app with a Content-Security-Policy: scripts, styles, images, fonts and fetches come only from Cortex's own address (images also from `data:` and `blob:`, fonts from `data:`), and no other page may frame it.
+- Core serves the web app with a Content-Security-Policy: scripts, styles, images, fonts and fetches come only from Cortex's own address (images also from `data:` and `blob:`, fonts from `data:`), and no other page may frame it.
 - In replies, posts and file previews, an image from another host is shown as a link with its full address, so rendering a reply sends nothing to that host.
 - A page read by `web_fetch` and a mail read from its HTML lose elements hidden by an inline style, the `hidden` attribute, `aria-hidden`, `<template>` and comments.
 - Unicode tag characters, bidi controls and zero-width characters are removed from everything a model reads except the user's own messages.
@@ -67,7 +81,7 @@ Notes, skills and schedules the agent writes, and mail it sends, always ask, in 
 
 ## The browser
 
-The `browser` tool runs a headless Chromium inside core, not the box, through agent-browser. Core is trusted and can reach the box, a local Ollama, the gateway and anything on the host's networks, so the browser is held at the network layer:
+The `browser` tool runs a headless Chromium inside core, not the box, through agent-browser. Core is trusted and can reach the box, a local Ollama, its own loopback and anything on the host's networks, so the browser is held at the network layer:
 
 - Chromium starts with a proxy on core's loopback as its only way out, with loopback bypass, QUIC, WebRTC UDP outside the proxy and DNS prefetch turned off.
 - The proxy resolves each host itself, refuses private, loopback, link-local, CGNAT, reserved and metadata addresses (IPv4-mapped and embedded IPv6 forms included), and connects to the address it checked, so a name cannot resolve differently between check and connect.
@@ -82,7 +96,7 @@ What it does not stop:
 - A public site can see the requests the browser makes, including anything the model typed into it.
 - A sign-in the user makes in the live view lasts until the session closes, and the agent's later steps run signed in. Its clicks still go through the approval gate; what it reads does not.
 - A page's text reaches the model, which can be steered by it like by any fetched page. Clicks, typed text and key presses go through the approval gate.
-- Chromium itself is a large attack surface in a trusted container. A browser exploit would run with core's access, which includes the database and the vault key.
+- Chromium itself is a large attack surface in a trusted container. With two containers a browser exploit runs with core's access, which includes the database and the vault key; in one container it runs as the user `browser`.
 
 ## Fetches and connections
 

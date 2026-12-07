@@ -1,6 +1,6 @@
 # Cortex
 
-A self-hosted agent for one person. It triages an inbox, edits Notion, researches, and writes small apps that run for a week, with local models or hosted ones. It runs on a laptop that sleeps, a home server or a VPS.
+A self-hosted agent for one person. It triages an inbox, edits Notion, researches, and writes small apps that run for a week, with local models or hosted ones. It runs on a laptop that sleeps, a home server, a VPS or a managed container platform.
 
 - **Tasks** run commands and edit files in one sandboxed workspace container. Strict mode asks before every command and change; Auto mode asks only when rules or a reviewer model flag a call.
 - **Scheduled** lists the watches, follow-ups and routines, which you can edit, pause and delete; their results post to Home's feed.
@@ -23,7 +23,7 @@ Open `http://localhost:8791`, sign in with that password, and add a model: a loc
 
 ## Docs
 
-- [Install](docs/install.md): a laptop, a home server or a VPS
+- [Install](docs/install.md): a laptop, a home server, a VPS or a managed platform
 - [Access](docs/access.md): local, LAN, your own domain, Tailscale
 - [Update and roll back](docs/update.md)
 - [Operations](docs/operations.md): backups, restore, health, diagnostics
