@@ -6,6 +6,12 @@ import { Button, Field, TextInput, errorText } from "../Form.tsx";
 import { LocalSwitch, hostOf } from "./LocalSwitch.tsx";
 import { SignInFields, type SignInValue } from "./SignIn.tsx";
 
+// Hosted servers that sign in with OAuth; a tap fills the name and address.
+const PRESETS = [
+  { name: "notion", label: "Notion", url: "https://mcp.notion.com/mcp" },
+  { name: "linear", label: "Linear", url: "https://mcp.linear.app/mcp" },
+];
+
 export function McpForm({ onDone }: { onDone: (c: ConnectionSummary) => void }) {
   const [name, setName] = useState("");
   const [url, setUrl] = useState("");
@@ -29,6 +35,19 @@ export function McpForm({ onDone }: { onDone: (c: ConnectionSummary) => void }) 
         }
       }}
     >
+      <div className="flex flex-wrap items-center gap-2">
+        {PRESETS.map((p) => (
+          <button
+            key={p.name}
+            type="button"
+            aria-pressed={url === p.url}
+            onClick={() => (setName(p.name), setUrl(p.url), setSignIn((s) => ({ ...s, auth: "oauth" })))}
+            className="press h-8 rounded-1 border border-rule-strong px-3 text-2 text-ink aria-pressed:bg-ink-wash"
+          >
+            {p.label}
+          </button>
+        ))}
+      </div>
       <Field label="Name">
         {(id, d) => (
           <TextInput
