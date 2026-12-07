@@ -37,8 +37,6 @@ export function createSchedules(o: {
   tasks: Tasks;
   now: () => number;
   timeZone: () => string;
-  /** Quiet hours hold every schedule until they end; it then fires once. */
-  quiet: () => boolean;
   /** Reads a stored source as an unattended read through the gate; throws when it cannot run without asking. */
   readSource: (w: Schedule, signal: AbortSignal) => Promise<SourceRead>;
   /** Why a source cannot be stored, or null when it is a read that runs without asking. */
@@ -272,7 +270,7 @@ export function createSchedules(o: {
 
     /** Fires every due schedule once: `next_at` moves on first, so a schedule missed during sleep fires once, however late. */
     async tick() {
-      if (ticking || o.quiet()) return;
+      if (ticking) return;
       ticking = true;
       try {
         const at = now();

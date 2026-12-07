@@ -157,7 +157,6 @@ export function wireCore(o: WireOptions) {
     tasks,
     now,
     timeZone: () => settings.timeZone(),
-    quiet: () => settings.isQuiet(now()),
     readSource,
     checkSource: (projectId, s) => {
       const r = sourceSpec(projectId, s);
@@ -170,7 +169,7 @@ export function wireCore(o: WireOptions) {
     modelFor,
   });
   schedulesRef = schedules;
-  const push = createPush({ store, vault, notifier: o.notifier, guard: o.guard, isQuiet: (at) => settings.isQuiet(at), now });
+  const push = createPush({ store, vault, notifier: o.notifier, guard: o.guard, now });
   const stopPush = push.listen();
 
   const titler = createTitler({
@@ -256,7 +255,6 @@ export function wireCore(o: WireOptions) {
     await jobs.expire();
     await lifecycle.reconcile();
     await lifecycle.retention();
-    await push.tick();
     // Keeps the sidecar's name current, which the host check accepts.
     await access.refresh();
   });
@@ -305,7 +303,7 @@ export function wireCore(o: WireOptions) {
       await fast();
       await slow();
     },
-    /** Job ends and app restarts every few seconds, schedules every ten; children, app expiry, the reconciler, retention and the end of quiet hours every minute; backups hourly. Returns a stop function. */
+    /** Job ends and app restarts every few seconds, schedules every ten; children, app expiry, the reconciler and retention every minute; backups hourly. Returns a stop function. */
     startTicks(fastMs = 3000, slowMs = 60_000, scheduleMs = 10_000, dailyMs = 3_600_000) {
       const a = setInterval(fast, fastMs);
       const b = setInterval(slow, slowMs);

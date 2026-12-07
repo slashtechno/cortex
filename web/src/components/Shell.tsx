@@ -109,7 +109,7 @@ export function Shell() {
   const atHome = !!useMatch("/");
   const home = useQuery({ queryKey: ["home"], queryFn: api.home, staleTime: Infinity });
   const push = useQuery({ queryKey: ["push"], queryFn: api.push });
-  // Schedules and quiet hours need the owner's zone; the server runs in UTC in a container.
+  // Schedules need the owner's zone; the server runs in UTC in a container.
   useEffect(() => {
     if (push.data && !push.data.timeZone) void api.setTimeZone(Intl.DateTimeFormat().resolvedOptions().timeZone).catch(() => {});
   }, [push.data]);

@@ -15,7 +15,7 @@ export function homeRoutes(o: ApiDeps, device: (c: Context) => Device | null) {
   const { store } = o;
   const app = new Hono();
 
-  app.get("/home", (c) => c.json({ taskId: store.homeTask().id, quiet: o.settings.isQuiet(Date.now()) } satisfies HomeState));
+  app.get("/home", (c) => c.json({ taskId: store.homeTask().id } satisfies HomeState));
 
   app.get("/needs", (c) => {
     const titles = new Map<string, { title: string; kind: PendingSummary["taskKind"] }>();

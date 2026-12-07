@@ -1,7 +1,6 @@
 // Home: start a task, what needs a decision, and the updates that scheduled runs post, newest first.
 import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Moon } from "lucide-react";
 import type { TaskView } from "@cortex/shared";
 import { api } from "../lib/api.ts";
 import { closeStale } from "../lib/push.ts";
@@ -75,13 +74,7 @@ export function Home() {
   useSeen(view, home.data?.taskId);
   return (
     <div className="flex min-h-dvh flex-col">
-      <PageHeader title="Home">
-        {home.data?.quiet && (
-          <span className="inline-flex items-center gap-1.5 font-mono text-1 text-ink-3" title="Quiet hours hold posts and notifications">
-            <Moon size={14} strokeWidth={1.75} aria-hidden /> quiet hours
-          </span>
-        )}
-      </PageHeader>
+      <PageHeader title="Home" />
       <div className="flex min-h-0 flex-1">
         <div className="min-w-0 flex-1">
           <div className="mx-auto w-full max-w-[calc(var(--margin)+var(--measure)+2*var(--gutter))] px-[var(--gutter)] pt-6 pb-8">

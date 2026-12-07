@@ -61,7 +61,7 @@ export function messageFor(taskId: string, taskTitle: string, e: TaskEvent, tool
   return null;
 }
 
-export function createPush(o: { store: Store; vault: Vault; notifier: Notifier; guard: UrlGuard; isQuiet: (at: number) => boolean; now: () => number }) {
+export function createPush(o: { store: Store; vault: Vault; notifier: Notifier; guard: UrlGuard; now: () => number }) {
   const { store, notifier } = o;
   let keys: Promise<VapidKeys> | null = null;
 
@@ -110,7 +110,7 @@ export function createPush(o: { store: Store; vault: Vault; notifier: Notifier; 
 
   const push = {
     async state(deviceId: string): Promise<PushState> {
-      return { publicKey: (await vapid()).publicKey, subscribed: store.devicePush(deviceId), quiet: null, timeZone: null };
+      return { publicKey: (await vapid()).publicKey, subscribed: store.devicePush(deviceId), timeZone: null };
     },
     async subscribe(deviceId: string, s: PushSubscriptionInput) {
       await checkEndpoint(s.endpoint);
@@ -126,7 +126,7 @@ export function createPush(o: { store: Store; vault: Vault; notifier: Notifier; 
       for (const tag of tags) await deliver({ kind: "clear", tag }, { except: deviceId });
     },
 
-    /** Turns log events into pushes. Quiet hours hold shows; clears always go, so nothing stale stays on a lock screen. */
+    /** Turns log events into pushes. */
     listen(): () => void {
       return store.onEvent((taskId, e) => {
         if (e.type !== "post" && e.type !== "tool.gated" && e.type !== "action.settled") return;
@@ -135,25 +135,8 @@ export function createPush(o: { store: Store; vault: Vault; notifier: Notifier; 
         const action = e.type === "tool.gated" && e.data.actionId ? store.action(e.data.actionId) : null;
         const m = messageFor(taskId, task.title, e, action ?? undefined);
         if (!m) return;
-        if (m.kind === "show" && o.isQuiet(o.now())) {
-          // Only the start is kept; what to sum up is read back from the log, so a restart loses nothing.
-          if (!store.home().quietHeldSince) store.setHome({ quietHeldSince: e.at });
-          return;
-        }
         send(m);
       });
-    },
-
-    /** When quiet hours end, one notification sums up what they held. */
-    async tick() {
-      const since = store.home().quietHeldSince;
-      if (!since || o.isQuiet(o.now())) return;
-      const waiting = store.allPending().filter((a) => a.createdAt >= since).length;
-      const posts = store.notifyingPostsSince(since);
-      store.setHome({ quietHeldSince: null });
-      if (!waiting && !posts) return;
-      const parts = [waiting && `${waiting} waiting for you`, posts && `${posts} ${posts === 1 ? "update" : "updates"}`].filter(Boolean);
-      await deliver({ kind: "show", tag: "quiet", title: "While quiet", body: parts.join(", "), url: "/" });
     },
   };
   return push;

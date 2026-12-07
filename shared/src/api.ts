@@ -240,8 +240,8 @@ export type FailedRun = { runId: string; taskId: string; taskTitle: string; erro
 /** The "Needs you" header on Home. */
 export type NeedsYou = { actions: PendingSummary[]; failed: FailedRun[] };
 
-/** The task that holds Home's feed, and whether quiet hours hold posts and pushes now. */
-export type HomeState = { taskId: string; quiet: boolean };
+/** The task that holds Home's feed. */
+export type HomeState = { taskId: string };
 
 /** `cron` uses the saved time zone; `every` repeats after its minutes; `once` runs at a time. */
 export type Timing = { kind: "cron"; expr: string } | { kind: "every"; minutes: number } | { kind: "once"; at: number };
@@ -310,10 +310,8 @@ export type NoteSummary = {
 /** A project's notes and the share of the budget every task's prefix loads; token counts are estimates. */
 export type MemoryState = { projectId: string; notes: NoteSummary[]; loaded: { tokens: number; budget: number; notes: number; more: number } };
 
-export type QuietHours = { start: string; end: string; timeZone: string };
-
 /** `subscribed`: this browser gets pushes. `publicKey` is the server's VAPID key to subscribe with. */
-export type PushState = { publicKey: string; subscribed: boolean; quiet: QuietHours | null; timeZone: string | null };
+export type PushState = { publicKey: string; subscribed: boolean; timeZone: string | null };
 
 export type PushSubscriptionInput = { endpoint: string; keys: { p256dh: string; auth: string } };
 

@@ -1,74 +1,12 @@
-// Notifications on this device, a test, and quiet hours, which hold posts, pushes and schedules until they end.
+// Notifications on this device and a test.
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import type { PushState } from "@cortex/shared";
 import { api } from "../../lib/api.ts";
 import { browserZone } from "../../lib/time.ts";
 import { needsHomeScreen, pushSupported, subscribe, unsubscribe } from "../../lib/push.ts";
-import { Button, Field, Row, Switch, TextInput, errorText } from "../../components/Form.tsx";
+import { Button, Row, Switch, errorText } from "../../components/Form.tsx";
 import { SectionTitle } from "../../components/Page.tsx";
 import { useToast } from "../../components/Toaster.tsx";
-
-function Quiet({ state }: { state: PushState }) {
-  const qc = useQueryClient();
-  const [on, setOn] = useState(!!state.quiet);
-  const [start, setStart] = useState(state.quiet?.start ?? "22:00");
-  const [end, setEnd] = useState(state.quiet?.end ?? "07:00");
-  const [error, setError] = useState<string | null>(null);
-  const [saved, setSaved] = useState(false);
-  const zone = browserZone();
-
-  async function save(next: boolean) {
-    setError(null);
-    setSaved(false);
-    try {
-      qc.setQueryData(["push"], await api.setQuiet(next ? { start, end } : null, zone));
-      void qc.invalidateQueries({ queryKey: ["home"] });
-      setSaved(true);
-    } catch (e) {
-      setError(errorText(e));
-    }
-  }
-
-  return (
-    <>
-      <SectionTitle>quiet hours</SectionTitle>
-      <Row aside={<Switch checked={on} onChange={(v) => (setOn(v), void save(v))} label="Quiet hours" />}>
-        <p className="text-3 text-ink">Quiet hours</p>
-        <p className="text-2 text-ink-3">Watches and routines wait; notifications are held, then summed up.</p>
-      </Row>
-      {on && (
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            void save(true);
-          }}
-          className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-[9rem_9rem_auto] sm:items-end"
-        >
-          <Field label="From">{(id) => <TextInput id={id} type="time" value={start} onChange={(e) => setStart(e.target.value)} required />}</Field>
-          <Field label="Until">{(id) => <TextInput id={id} type="time" value={end} onChange={(e) => setEnd(e.target.value)} required />}</Field>
-          <Button type="submit" className="col-span-2 sm:col-span-1">
-            Save
-          </Button>
-        </form>
-      )}
-      <p className="mt-2 font-mono text-1 text-ink-3">
-        time zone · {state.timeZone ?? zone}
-        {state.timeZone && state.timeZone !== zone && <span> · this device is in {zone}</span>}
-      </p>
-      {error && (
-        <p role="alert" className="mt-2 text-2 text-fail">
-          {error}
-        </p>
-      )}
-      {saved && !error && (
-        <p role="status" className="mt-2 text-2 text-ok">
-          Saved
-        </p>
-      )}
-    </>
-  );
-}
 
 export function Notifications() {
   const qc = useQueryClient();
@@ -129,7 +67,7 @@ export function Notifications() {
           {error}
         </p>
       )}
-      {push.data && <Quiet state={push.data} />}
+      {push.data && <p className="mt-4 font-mono text-1 text-ink-3">time zone · {push.data.timeZone ?? browserZone()}</p>}
     </div>
   );
 }

@@ -28,8 +28,6 @@ export type Home = {
   reviewerProviderId: string | null;
   reviewerModel: string | null;
   searchKey: string | null;
-  quietStart: string | null;
-  quietEnd: string | null;
   timeZone: string | null;
   vapid: string | null;
   vapidPublic: string | null;
@@ -43,7 +41,6 @@ export type Home = {
   backupError: string | null;
   volumeWarnPct: number;
   bootVersion: string | null;
-  quietHeldSince: number | null;
 };
 
 const COLUMNS: Record<keyof Home, string> = {
@@ -72,8 +69,6 @@ const COLUMNS: Record<keyof Home, string> = {
   reviewerProviderId: "reviewer_provider_id",
   reviewerModel: "reviewer_model",
   searchKey: "search_key",
-  quietStart: "quiet_start",
-  quietEnd: "quiet_end",
   timeZone: "time_zone",
   vapid: "vapid",
   vapidPublic: "vapid_public",
@@ -87,7 +82,6 @@ const COLUMNS: Record<keyof Home, string> = {
   backupError: "backup_error",
   volumeWarnPct: "volume_warn_pct",
   bootVersion: "boot_version",
-  quietHeldSince: "quiet_held_since",
 };
 const SELECT = `SELECT ${Object.entries(COLUMNS)
   .map(([k, c]) => `${c} AS ${k}`)

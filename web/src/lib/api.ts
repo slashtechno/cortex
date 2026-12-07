@@ -196,7 +196,6 @@ export const api = {
   unsubscribePush: () => call<PushState>("DELETE", "/push"),
   testPush: () => call<void>("POST", "/push/test"),
   setTimeZone: (timeZone: string) => call<PushState>("PUT", "/settings/timezone", { timeZone }),
-  setQuiet: (quiet: { start: string; end: string } | null, timeZone: string) => call<PushState>("PUT", "/settings/quiet", { quiet, timeZone }),
   setProjectModel: (id: string, model: ModelRef | null) => call<ProjectSummary>("PATCH", `/projects/${id}`, { model }),
   setConnectionLocal: (id: string, on: boolean) => call<ConnectionSummary>("PUT", `/connections/${id}/local`, { on }),
   apps: () => call<AppSummary[]>("GET", "/apps"),

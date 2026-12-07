@@ -1,5 +1,5 @@
 // Schedules: a late schedule fires once, a watch posts its matches without a model run, a run gets its own task and posts its reply,
-// Home's feed takes no input, quiet hours hold, and the schedule tool always asks.
+// Home's feed takes no input, and the schedule tool always asks.
 import { expect, test } from "bun:test";
 import { z } from "zod";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -213,24 +213,6 @@ test("Home's feed takes posts only: a message to its task is refused and starts 
   expect((await call("POST", `/tasks/${u}/compact`)).status).toBe(404);
   expect(r.store.events(u)).toHaveLength(0);
   expect(r.model.requests).toHaveLength(0);
-  r.close();
-});
-
-test("quiet hours hold every schedule until they end, and it then fires once", async () => {
-  let now = Date.UTC(2026, 11, 7, 23, 0);
-  const r = rig([{ text: "ok" }, { text: "ok" }], { now: () => now });
-  r.settings.setTimeZone("UTC");
-  r.settings.setQuiet({ start: "22:00", end: "07:00" });
-  const w = r.schedules.create({ title: "Ping", instruction: "Ping.", timing: { kind: "every", minutes: 30 } }, { createdBy: "user" });
-  now += 2 * HOUR;
-  await r.schedules.tick();
-  expect(runsOf(r, w.id)).toHaveLength(0);
-  now = Date.UTC(2026, 11, 8, 7, 5);
-  await r.schedules.tick();
-  await r.schedules.tick();
-  expect(runsOf(r, w.id)).toHaveLength(1);
-  await settled(r.store, runsOf(r, w.id)[0]!.id);
-  expect(r.schedules.get(w.id)!.nextAt).toBe(now + 30 * 60_000);
   r.close();
 });
 
