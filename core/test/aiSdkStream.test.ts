@@ -8,8 +8,7 @@ const server = Bun.serve({
   port: 0,
   async fetch(req) {
     sent = (await req.json()) as typeof sent;
-    const body =
-      chunk({ choices: [{ index: 0, delta: { role: "assistant", content: "hi" }, finish_reason: null }] }) + chunk({ choices: [{ index: 0, delta: {}, finish_reason: "stop" }] }) + "data: [DONE]\n\n";
+    const body = `${chunk({ choices: [{ index: 0, delta: { role: "assistant", content: "hi" }, finish_reason: null }] }) + chunk({ choices: [{ index: 0, delta: {}, finish_reason: "stop" }] })}data: [DONE]\n\n`;
     return new Response(body, { headers: { "content-type": "text/event-stream" } });
   },
 });
