@@ -1,12 +1,15 @@
 // "Needs you": every call waiting for a decision or staged for Apply, across tasks, and runs that failed. Resolved rows drain away.
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
-import { useQuery } from "@tanstack/react-query";
-import { ArrowUpRight } from "lucide-react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { ArrowUpRight, CheckCheck, X } from "lucide-react";
 import { cn } from "../lib/cn.ts";
 import type { FailedRun, NeedsYou as Needs, PendingSummary, ToolItem } from "@cortex/shared";
 import { api } from "../lib/api.ts";
 import { ago } from "../lib/format.ts";
+import { mailCall } from "../lib/mailCall.ts";
+import { Confirm } from "./Confirm.tsx";
+import { Button } from "./Form.tsx";
 import { ApprovalItem, DRAIN_MS, HOLD_MS } from "./Slip.tsx";
 import { StagedItem } from "./StagedItem.tsx";
 import { SectionTitle } from "./Page.tsx";
@@ -95,14 +98,86 @@ function Failed({ f, project }: { f: FailedRun; project: string | null }) {
   );
 }
 
-export function NeedsYouList({ data, projectOf = () => null }: { data: Needs; projectOf?: ProjectOf }) {
+/** "bash × 3 · mcp__mail__send": what a batch holds, by tool. */
+const tally = (list: PendingSummary[]) =>
+  Object.entries(Object.groupBy(list, (a) => a.tool))
+    .map(([tool, of]) => (of && of.length > 1 ? `${tool} × ${of.length}` : tool))
+    .join(" · ");
+
+/** Apply all and Discard all for the staged calls in view; asked calls each keep their own decision. */
+function BulkStaged({ staged, onBulk }: { staged: PendingSummary[]; onBulk: typeof api.decideAllStaged }) {
+  // The ids shown when Apply all was tapped: a call staged while the dialog is open is not applied unseen.
+  const [confirming, setConfirming] = useState<PendingSummary[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  // A confirmed batch runs one call at a time; the bar waits until its rows have left.
+  const [applied, setApplied] = useState<string[]>([]);
+  const applying = staged.some((a) => applied.includes(a.actionId));
+  const [error, setError] = useState<string | null>(null);
+  const qc = useQueryClient();
+  const ids = (list: PendingSummary[]) => list.map((a) => a.actionId);
+  const emails = (confirming ?? []).filter((a) => mailCall(a)?.verb === "send").length;
+
+  async function discard() {
+    setBusy(true);
+    setError(null);
+    try {
+      await onBulk(ids(staged), "discard");
+      await qc.invalidateQueries({ queryKey: ["needs"] });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="mb-4 pl-[calc(var(--margin)+1rem)]">
+      <div className="flex flex-wrap items-center gap-2">
+        <p className="min-w-0 flex-1 basis-40 text-2 text-ink-3">{staged.length} staged</p>
+        <Button variant="quiet" onClick={discard} disabled={busy || applying}>
+          <X size={14} strokeWidth={1.75} aria-hidden />
+          {busy ? "Discarding" : "Discard all"}
+        </Button>
+        <Button variant="outline" onClick={() => setConfirming(staged)} disabled={busy || applying}>
+          <CheckCheck size={14} strokeWidth={1.75} aria-hidden />
+          {applying ? "Applying" : "Apply all"}
+        </Button>
+      </div>
+      {error && (
+        <p role="alert" className="mt-2 text-2 text-fail">
+          {error}
+        </p>
+      )}
+      <Confirm
+        open={!!confirming}
+        onOpenChange={(open) => !open && setConfirming(null)}
+        title={`Apply ${confirming?.length ?? 0} staged actions?`}
+        path={tally(confirming ?? [])}
+        detail={`Each runs now, oldest first.${emails ? ` ${emails === 1 ? "1 email is" : `${emails} emails are`} sent as shown.` : ""}`}
+        action={`Apply ${confirming?.length ?? 0}`}
+        tone="primary"
+        onConfirm={async () => {
+          if (!confirming) return;
+          await onBulk(ids(confirming), "apply");
+          setApplied(ids(confirming));
+          setConfirming(null);
+          await qc.invalidateQueries({ queryKey: ["needs"] });
+        }}
+      />
+    </div>
+  );
+}
+
+export function NeedsYouList({ data, projectOf = () => null, onBulk = api.decideAllStaged }: { data: Needs; projectOf?: ProjectOf; onBulk?: typeof api.decideAllStaged }) {
   const gone = useLeaving(data.actions);
+  const staged = data.actions.filter((a) => a.waits === "stage");
   const rows = [...data.actions.map((a) => ({ a, leaving: false })), ...[...gone.values()].map((a) => ({ a, leaving: true }))].sort((x, y) => x.a.createdAt - y.a.createdAt);
   if (!rows.length && !data.failed.length) return null;
   const count = data.actions.length + data.failed.length;
   return (
     <section aria-label="Needs you, across all tasks" className="mb-6">
       <SectionTitle>needs you, across all tasks{count ? ` · ${count}` : ""}</SectionTitle>
+      {staged.length > 1 && <BulkStaged staged={staged} onBulk={onBulk} />}
       {rows.map(({ a, leaving }) => (
         <Row key={a.actionId} a={a} leaving={leaving} project={projectOf(a.taskId)} />
       ))}

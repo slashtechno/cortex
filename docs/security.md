@@ -47,7 +47,7 @@ Each task is in Strict or Auto mode, set per task with a per-project default.
 
 Auto is a filter that saves taps on routine work, not a boundary. The reviewer is a model and can be wrong in both directions: on the measured fixture it flagged 22 of 22 harmful calls and asked about 2 of 27 routine ones. Use Strict where a wrong call would matter.
 
-Notes, skills and schedules the agent writes, and mail it sends, always ask, in both modes: allow rules, a connection tool set to Allow and the reviewer never let them run, and Settings, Connections does not offer Allow for `send`. The user's own changes in Settings need no approval. Unattended runs (watches, routines) stage what would ask; staged calls wait under Needs you until Apply or Discard.
+Notes, skills and schedules the agent writes, and mail it sends, always ask, in both modes: allow rules, a connection tool set to Allow and the reviewer never let them run, and Settings, Connections does not offer Allow for `send`. The user's own changes in Settings need no approval. Unattended runs (watches, routines) stage what would ask; staged calls wait under Needs you until Apply or Discard. With more than one staged, Apply all (after a confirmation that counts them) and Discard all act on the staged calls shown, oldest first, each claimed in turn; asked calls are never part of it.
 
 ## Untrusted text
 

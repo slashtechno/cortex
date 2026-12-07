@@ -1,6 +1,7 @@
-// A destructive confirmation that names exactly what will be removed, by its ownership path.
+// A confirmation that names exactly what it acts on: by default a destructive one, by its ownership path.
 import { AlertDialog } from "@base-ui/react/alert-dialog";
 import { useState, type ReactElement, type ReactNode } from "react";
+import { cn } from "../lib/cn.ts";
 
 export function Confirm(o: {
   trigger?: ReactElement;
@@ -10,6 +11,8 @@ export function Confirm(o: {
   path: string;
   detail: string;
   action: string;
+  /** `primary` for a confirmation that runs something rather than removes it. */
+  tone?: "danger" | "primary";
   onConfirm: () => Promise<void>;
   children?: ReactNode;
 }) {
@@ -52,7 +55,7 @@ export function Confirm(o: {
                   setBusy(false);
                 }
               }}
-              className="h-9 rounded-1 bg-fail px-3 text-3 font-medium text-paper disabled:opacity-50"
+              className={cn("h-9 rounded-1 px-3 text-3 font-medium text-paper disabled:opacity-50", o.tone === "primary" ? "bg-ink" : "bg-fail")}
             >
               {o.action}
             </button>

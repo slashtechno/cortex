@@ -139,6 +139,8 @@ export const api = {
   setConnectionProjects: (id: string, projectIds: string[]) => call<ConnectionSummary>("PUT", `/connections/${id}/projects`, { projectIds }),
   staged: () => call<StagedSummary[]>("GET", "/staged"),
   decideStaged: (actionId: string, decision: StagedDecision) => call<{ state: string }>("POST", `/staged/${actionId}`, { decision }),
+  /** Only these ids, oldest first; `count`: how many were still staged. */
+  decideAllStaged: (ids: string[], decision: StagedDecision) => call<{ count: number }>("POST", "/staged", { decision, ids }),
   projects: () => call<ProjectSummary[]>("GET", "/projects"),
   tasks: () => call<TaskSummary[]>("GET", "/tasks"),
   createProject: (name: string) => call<ProjectSummary>("POST", "/projects", { name }),

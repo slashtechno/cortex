@@ -17,6 +17,38 @@ async function stagedTask(r: ReturnType<typeof rig>, commands: string[]) {
   return t;
 }
 
+test("Apply all runs only the confirmed staged calls, oldest first, claiming each in turn; Discard all drops them; asked calls are left alone", async () => {
+  const r = rig([{ text: "", calls: [bash("touch a"), bash("touch b"), bash("touch c")] }, { text: "staged" }]);
+  const call = await signIn(r);
+  const t = await stagedTask(r, ["touch a", "touch b", "touch c"]);
+  const [a, b, c] = r.store.stagedActions(t.id);
+  const asked = r.store.createAction({ taskId: t.id, runId: a!.runId!, callId: "asked", tool: "bash", args: { command: "rm x" }, seq: 99, reason: "Strict" });
+
+  // Claimed as reached: the later one is still staged while the first applies, so a restart then leaves it staged.
+  const run = r.runner.stagedAll([c!.id, a!.id], "apply");
+  // A second tap queues behind the first, so c is not claimed before a's result is in.
+  const tap = r.runner.stagedAll([a!.id, c!.id], "apply");
+  expect([run.count, tap.count]).toEqual([2, 2]);
+  expect(r.store.action(c!.id)?.state).toBe("pending");
+  await Promise.all([run.done, tap.done]);
+  expect(r.box.execs.map((e) => e.command)).toEqual(["touch a", "touch c"]);
+  const order = r.store.events(t.id).flatMap((e) => (e.type === "action.applied" || e.type === "action.settled" ? [`${e.type} ${e.data.actionId}`] : []));
+  expect(order).toEqual([`action.settled ${a!.id}`, `action.applied ${a!.id}`, `action.settled ${c!.id}`, `action.applied ${c!.id}`]);
+
+  // A repeat does nothing, and an asked call or an unknown id is not settled by it.
+  const again = await call("POST", "/staged", { decision: "apply", ids: [a!.id, c!.id, asked, "nope"] });
+  expect([again.status, await again.json()]).toEqual([202, { count: 0 }]);
+  expect(r.store.action(asked)?.state).toBe("pending");
+  expect((await call("POST", "/staged", { decision: "apply", ids: [] })).status).toBe(400);
+
+  expect(await (await call("POST", "/staged", { decision: "discard", ids: [b!.id, asked] })).json()).toEqual({ count: 1 });
+  expect(r.store.stagedActions()).toHaveLength(0);
+  expect(r.store.action(asked)?.state).toBe("pending");
+  expect(r.box.execs).toHaveLength(2);
+  expect(view(r.store, t.id).items.flatMap((i) => (i.kind === "tool" ? [i.decision] : []))).toEqual(["approved", "denied", "approved"]);
+  r.close();
+});
+
 test("Apply runs the staged call once, with no model turn, and the next turn reads its result", async () => {
   const r = rig([{ text: "", calls: [bash("touch a"), bash("touch b")] }, { text: "staged both" }, { text: "seen" }]);
   const call = await signIn(r);

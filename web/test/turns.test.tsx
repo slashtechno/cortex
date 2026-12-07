@@ -130,6 +130,30 @@ test("a Needs you row says which task and project it comes from, as a link to th
   r.unmount();
 });
 
+test("Apply all and Discard all act on the staged rows shown, never an asked one, and Apply all confirms how many", async () => {
+  const stage = (actionId: string, tool: string, args: Record<string, unknown>, createdAt: number) => ({ ...NEEDS.actions[0]!, actionId, tool, args, waits: "stage" as const, createdAt });
+  const one = { ...NEEDS, actions: [NEEDS.actions[0]!, stage("s1", "bash", { command: "touch a" }, 2)] };
+  const r = rtl.render(within(client())(React.createElement(NeedsYouList, { data: one })));
+  expect(r.queryByText("Apply all")).toBeNull();
+  r.unmount();
+
+  const calls: [string[], string][] = [];
+  const data = { ...NEEDS, actions: [...one.actions, stage("s2", "mcp__mail__send", { to: "ann@example.com", subject: "Hi", body: "Hello." }, 3)] };
+  const b = rtl.render(within(client())(React.createElement(NeedsYouList, { data, onBulk: async (ids, d) => (calls.push([ids, d]), { count: ids.length }) })));
+  await rtl.act(async () => void rtl.fireEvent.click(b.getByText("Discard all")));
+  rtl.fireEvent.click(b.getByText("Apply all"));
+  const dialog = await b.findByRole("alertdialog");
+  expect(dialog.textContent).toContain("Apply 2 staged actions?");
+  expect(dialog.textContent).toContain("1 email is sent as shown.");
+  await rtl.act(async () => void rtl.fireEvent.click(rtl.within(dialog).getByText("Apply 2")));
+  expect(calls).toEqual([
+    [["s1", "s2"], "discard"],
+    [["s1", "s2"], "apply"],
+  ]);
+  expect((b.getByText("Applying").closest("button") as HTMLButtonElement).disabled).toBe(true);
+  b.unmount();
+});
+
 test("a task's view is never shown under another task, and a page loaded for the task left behind is dropped", async () => {
   let page: (v: unknown) => void = () => {};
   globalThis.fetch = (() => new Promise((resolve) => (page = (v) => resolve(new Response(JSON.stringify(v), { headers: { "content-type": "application/json" } }))))) as never;
