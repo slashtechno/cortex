@@ -1,4 +1,4 @@
-// Every component in every state, for review and screenshot comparison. Development builds only.
+// Development only (/gallery): Every component in every state, for review and screenshot comparison. Development builds only.
 import { useState, type ReactNode } from "react";
 import type { TaskView, ToolItem } from "@cortex/shared";
 import { Entry } from "../components/Entry.tsx";
@@ -10,13 +10,13 @@ import { ApprovalItem } from "../components/Slip.tsx";
 import { UserEntry } from "../components/UserEntry.tsx";
 import { TaskMenu } from "../components/TaskMenu.tsx";
 import { useToast } from "../components/Toaster.tsx";
-import { LoginForm } from "./Login.tsx";
+import { LoginForm } from "../routes/Login.tsx";
 import { AppRow } from "../components/AppRow.tsx";
 import { TaskRow } from "../components/ProjectTree.tsx";
-import { Log } from "./Task.tsx";
-import { JobRow, PortRow, RunRow } from "./Activity.tsx";
-import { NumberField } from "./settings/Limits.tsx";
-import { TrashRow } from "./Trash.tsx";
+import { Log } from "../routes/Task.tsx";
+import { JobRow, PortRow, RunRow } from "../routes/Activity.tsx";
+import { NumberField } from "../routes/settings/Limits.tsx";
+import { TrashRow } from "../routes/Trash.tsx";
 import { InlineName } from "../components/InlineName.tsx";
 import { Empty, Tabs } from "../components/Page.tsx";
 import { BottomBar } from "../components/Shell.tsx";
@@ -24,7 +24,7 @@ import { DeleteConfirm, impactText } from "../components/DeleteConfirm.tsx";
 import type { JobSummary, ProjectSummary, TaskSummary } from "@cortex/shared";
 import { PreviewBody } from "../components/files/FilePreview.tsx";
 import { TreeRow } from "../components/files/FileTree.tsx";
-import { TaskGone } from "./Task.tsx";
+import { TaskGone } from "../routes/Task.tsx";
 import { ProjectSection } from "../components/ProjectTree.tsx";
 import type { Row } from "../lib/files.ts";
 import { AutoGallery } from "./GalleryAuto.tsx";

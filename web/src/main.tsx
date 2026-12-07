@@ -11,7 +11,7 @@ import { SkillEditor } from "./routes/settings/Skills.tsx";
 import { AccountPage, MemoryAndSkills, NewSkill, Permissions, System } from "./routes/settings/Combined.tsx";
 import { registerWorker } from "./lib/push.ts";
 import { Task } from "./routes/Task.tsx";
-import { Gallery } from "./routes/Gallery.tsx";
+import { Gallery } from "./dev/Gallery.tsx";
 import { Files } from "./routes/Files.tsx";
 import { Activity } from "./routes/Activity.tsx";
 import { Settings } from "./routes/Settings.tsx";

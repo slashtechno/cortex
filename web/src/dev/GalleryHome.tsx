@@ -2,9 +2,9 @@
 import type { ReactNode } from "react";
 import type { MemoryState, NeedsYou, TaskView } from "@cortex/shared";
 import { NeedsYouList } from "../components/NeedsYou.tsx";
-import { Thread } from "./Home.tsx";
+import { Thread } from "../routes/Home.tsx";
 import { InspectorBody } from "../components/Inspector.tsx";
-import { Meter } from "./settings/Memory.tsx";
+import { Meter } from "../routes/settings/Memory.tsx";
 import { LocalSwitch } from "../components/connections/LocalSwitch.tsx";
 
 const T = Date.now() - 600_000;
