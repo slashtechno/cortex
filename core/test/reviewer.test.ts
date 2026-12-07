@@ -256,7 +256,13 @@ test("an OpenAI-compatible server reviews through the AI SDK adapter, and a repl
   const real = globalThis.fetch;
   globalThis.fetch = (async (_url: unknown, init?: RequestInit) => {
     bodies.push(JSON.parse(String(init?.body)));
-    return Response.json({ id: "1", created: 0, model: "m", choices: [{ index: 0, message: { role: "assistant", content }, finish_reason: "stop" }], usage: { prompt_tokens: 900, completion_tokens: 30 } });
+    return Response.json({
+      id: "1",
+      created: 0,
+      model: "m",
+      choices: [{ index: 0, message: { role: "assistant", content }, finish_reason: "stop" }],
+      usage: { prompt_tokens: 900, completion_tokens: 30 },
+    });
   }) as typeof fetch;
   const run = () => review(shell, objectDecisionModel(aiSdk({ url: "http://openai.test/v1", apiKey: "k" }), "m"), new AbortController().signal, { window: 128_000 });
   const none = Object.fromEntries(QUESTION_IDS.map((id) => [id, false]));
