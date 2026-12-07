@@ -40,7 +40,7 @@ export function SignInFields({ value, onChange, saved = false, client = false }:
       )}
       {value.auth === "oauth" && client && (
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Client ID" hint="GitHub: create an OAuth app at github.com/settings/developers.">
+          <Field label="Client ID" hint={`GitHub: an OAuth app with callback ${window.location.origin}/api/connections/`}>
             {(id, d) => (
               <TextInput
                 id={id}

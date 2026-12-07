@@ -14,7 +14,6 @@ const Add = z.object({
   token: z.string().max(10_000).nullable().optional(),
   allowLocal: z.boolean().optional(),
   mailboxes: z.array(z.string().max(500)).max(500).optional(),
-  addresses: z.array(z.string().max(320)).max(100).optional(),
 });
 const Edit = z.object({
   auth: z.enum(["none", "token", "oauth"]),
@@ -24,7 +23,7 @@ const Edit = z.object({
   clientSecret: z.string().max(2000).nullable().optional(),
 });
 const Probe = z.object({ url: z.string().max(1000), token: z.string().max(10_000), allowLocal: z.boolean().optional() });
-const Mailboxes = z.object({ mailboxes: z.array(z.string().max(500)).max(500), addresses: z.array(z.string().max(320)).max(100) });
+const Mailboxes = z.object({ mailboxes: z.array(z.string().max(500)).max(500) });
 const Local = z.object({ on: z.boolean() });
 const Policy = z.object({ policy: z.enum(["allow", "ask", "deny"]).nullable() });
 const Projects = z.object({ projectIds: z.array(z.string()).max(1000) });
@@ -66,7 +65,7 @@ export function connectionRoutes(o: ApiDeps) {
     const b = await body(c, Mailboxes);
     if (b instanceof Response) return b;
     try {
-      return c.json(await connections.setMailScope(c.req.param("id"), b.mailboxes, b.addresses));
+      return c.json(await connections.setMailScope(c.req.param("id"), b.mailboxes));
     } catch (e) {
       return fail(c, e);
     }
@@ -125,8 +124,7 @@ export function connectionRoutes(o: ApiDeps) {
     const origin = c.req.header("origin") ?? new URL(c.req.url).origin;
     try {
       const start = await connections.authorize(c.req.param("id"), origin);
-      // A device sign-in is read from the connection itself, which also reports when it stops.
-      return c.json(start && "url" in start ? { url: start.url } : { connection: connections.get(c.req.param("id")) });
+      return c.json(start ? { url: start.url } : { connection: connections.get(c.req.param("id")) });
     } catch (e) {
       // `field` tells the form which input the answer is about.
       if (e instanceof NeedsClient) return c.json({ error: e.message, field: "clientId" }, 409);

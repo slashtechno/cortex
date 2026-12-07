@@ -13,8 +13,6 @@ export type Connection = {
   credentials: string | null;
   /** For mail, the folders it may read and change; `*` is every folder. Null for other kinds. */
   mailboxes: string[] | null;
-  /** For mail, patterns for recipients whose mail it may read and change in any folder. */
-  addresses: string[] | null;
   status: ConnectionStatus;
   error: string | null;
   listedAt: number | null;
@@ -55,7 +53,6 @@ const toConnection = (r: Row): Connection => ({
   header: r.header,
   credentials: r.credentials,
   mailboxes: r.config ? ((JSON.parse(r.config) as { mailboxes?: string[] }).mailboxes ?? null) : null,
-  addresses: r.config ? ((JSON.parse(r.config) as { addresses?: string[] }).addresses ?? []) : null,
   status: r.status,
   error: r.error,
   listedAt: r.listed_at,
@@ -106,8 +103,8 @@ export function createConnectionRows(db: Database, now: () => number, changed: (
       return connection(id)!;
     },
 
-    /** What a mail connection may read and change: folders, and recipients in any folder. */
-    setMailScope(id: string, scope: { mailboxes: string[]; addresses: string[] }) {
+    /** The folders a mail connection may read and change. */
+    setMailScope(id: string, scope: { mailboxes: string[] }) {
       db.run("UPDATE connections SET config = ? WHERE id = ?", [JSON.stringify(scope), id]);
       changed("connection", id);
     },

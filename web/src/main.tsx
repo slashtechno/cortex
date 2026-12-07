@@ -1,6 +1,6 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { createBrowserRouter, Navigate, RouterProvider } from "react-router";
+import { createBrowserRouter, RouterProvider } from "react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import "./styles.css";
 import { Shell } from "./components/Shell.tsx";
@@ -53,22 +53,16 @@ const router = createBrowserRouter([
             element: <Settings />,
             children: [
               { index: true, element: null },
-              { path: "providers", element: <Navigate to="/settings/models" replace /> },
               { path: "models", element: <Models /> },
               { path: "connections", element: <Connections /> },
               { path: "memory", element: <MemoryAndSkills /> },
               { path: "skills", element: <NewSkill /> },
               { path: "skills/:name", element: <SkillEditor /> },
               { path: "permissions", element: <Permissions /> },
-              { path: "rules", element: <Navigate to="/settings/permissions" replace /> },
-              { path: "secrets", element: <Navigate to="/settings/permissions" replace /> },
               { path: "account", element: <AccountPage /> },
-              { path: "notifications", element: <Navigate to="/settings/account" replace /> },
               { path: "access", element: <Access /> },
               { path: "limits", element: <Limits /> },
               { path: "system", element: <System /> },
-              { path: "storage", element: <Navigate to="/settings/system" replace /> },
-              { path: "about", element: <Navigate to="/settings/system" replace /> },
             ],
           },
         ],

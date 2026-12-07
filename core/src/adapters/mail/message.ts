@@ -1,7 +1,6 @@
 // Writing and reading one message: nodemailer builds it, postal-mime parses it.
 import MailComposer from "nodemailer/lib/mail-composer";
 import PostalMime, { addressParser } from "postal-mime";
-import type { Recipients } from "@cortex/shared";
 import { visibleText } from "../../net/html.ts";
 
 /** `replyTo`: the message this answers, whose Message-ID and References keep the thread. Bcc never appears in the built message. */
@@ -36,9 +35,7 @@ export type Parsed = {
   references: string[];
   text: string;
   attachments: string[];
-  recipients: Recipients;
 };
-export type { Recipients };
 
 type Addr = { name?: string; address?: string; group?: Addr[] };
 const people = (list: Addr[] | undefined): string =>
@@ -49,17 +46,9 @@ const people = (list: Addr[] | undefined): string =>
 
 const addresses = (list: Addr[] | undefined): string[] => (list ?? []).flatMap((a) => a.group ?? [a]).flatMap((a) => (a.address ? [a.address] : []));
 
-/** The recipients of a message, from the whole message or from its header block alone. */
-export async function recipientsOf(source: Uint8Array): Promise<Recipients> {
-  return (await parse(source)).recipients;
-}
-
 export async function parse(source: Uint8Array): Promise<Parsed> {
   const m = await PostalMime.parse(source);
-  const top = m.headers.find((h) => h.key === "delivered-to" || h.key === "x-original-to");
-  const delivered = addresses(addressParser(top?.value ?? "")).slice(0, 1);
   return {
-    recipients: { to: [...addresses(m.to), ...addresses(m.cc)], delivered },
     from: people(m.from ? [m.from] : []),
     to: people(m.to),
     cc: people(m.cc),

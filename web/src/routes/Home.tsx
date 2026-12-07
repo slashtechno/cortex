@@ -8,7 +8,6 @@ import { closeStale } from "../lib/push.ts";
 import { useLiveView } from "../components/Shell.tsx";
 import { PageHeader, Empty, SectionTitle } from "../components/Page.tsx";
 import { StartTask } from "../components/StartTask.tsx";
-import { Starters } from "../components/Starters.tsx";
 import { NeedsYou } from "../components/NeedsYou.tsx";
 import { PostEntry } from "../components/Post.tsx";
 import { Button } from "../components/Form.tsx";
@@ -90,8 +89,6 @@ export function Home() {
   useSeen(view, home.data?.taskId);
   const [fill, setFill] = useState<{ text: string; key: number } | undefined>();
   useShared(setFill);
-  // Until the first update, Home offers ways to start.
-  const fresh = !!view && !view.earlier && !view.items.some((i) => i.kind === "post");
   return (
     <div className="flex min-h-dvh flex-col">
       <PageHeader title="Home" />
@@ -100,7 +97,6 @@ export function Home() {
           <div className="mx-auto w-full max-w-[calc(var(--margin)+var(--measure)+2*var(--gutter))] px-[var(--gutter)] pt-6 pb-8">
             <div className="md:pl-[var(--margin)]">
               <StartTask {...(fill ? { fill } : {})} />
-              {fresh && <Starters onPick={(text) => setFill({ text, key: Date.now() })} />}
             </div>
             <div className="mt-8">
               <NeedsYou />

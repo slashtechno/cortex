@@ -1,13 +1,11 @@
 // One signed-in IMAP session, as the few operations the mail tools need; imapflow does the protocol.
 import { isIP } from "node:net";
-import { ImapFlow, type SearchObject } from "imapflow";
-import { recipientsOf, type Recipients } from "./message.ts";
+import { ImapFlow } from "imapflow";
 
 export type Account = { host: string; port: number; secure: boolean; user: string; pass: string /** Connect to this address instead of resolving the host again. */; address?: string };
 export type Folder = { path: string; specialUse: string | null };
-/** `anyRecipient`: text one of To, Cc, Delivered-To or X-Original-To must contain; a first cut by the server, checked again by the caller. */
-export type Query = { text?: string; from?: string; subject?: string; since?: Date; unread?: boolean; anyRecipient?: string[] };
-type Listed = { uid: number; date: Date | null; from: string; subject: string; seen: boolean; flagged: boolean; recipients: Recipients };
+export type Query = { text?: string; from?: string; subject?: string; since?: Date; unread?: boolean };
+type Listed = { uid: number; date: Date | null; from: string; subject: string; seen: boolean; flagged: boolean };
 
 export interface MailSession {
   folders(): Promise<Folder[]>;
@@ -84,8 +82,6 @@ export function imapSession(c: ImapClient): MailSession {
             ...(q.subject ? { subject: q.subject } : {}),
             ...(q.since ? { since: q.since } : {}),
             ...(q.unread ? { seen: false } : {}),
-            // HEADER, not TO or CC: every server matches part of a header, but some match TO only against a whole address.
-            ...(q.anyRecipient?.length ? { or: q.anyRecipient.flatMap((a): SearchObject[] => ["To", "Cc", "Delivered-To", "X-Original-To"].map((h) => ({ header: { [h]: a } }))) } : {}),
             ...(Object.keys(q).length ? {} : { all: true }),
           },
           { uid: true },
@@ -93,7 +89,7 @@ export function imapSession(c: ImapClient): MailSession {
         const uids = (found || []).slice(-limit);
         const out: Listed[] = [];
         if (!uids.length) return out;
-        for await (const m of c.fetch(uids, { envelope: true, flags: true, internalDate: true, headers: ["to", "cc", "delivered-to", "x-original-to"] }, { uid: true })) {
+        for await (const m of c.fetch(uids, { envelope: true, flags: true, internalDate: true }, { uid: true })) {
           const f = m.envelope?.from?.[0];
           out.push({
             uid: m.uid,
@@ -102,7 +98,6 @@ export function imapSession(c: ImapClient): MailSession {
             subject: m.envelope?.subject ?? "",
             seen: !!m.flags?.has("\\Seen"),
             flagged: !!m.flags?.has("\\Flagged"),
-            recipients: m.headers ? await recipientsOf(m.headers) : { to: [], delivered: [] },
           });
         }
         return out.sort((x, y) => y.uid - x.uid);

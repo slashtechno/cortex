@@ -29,7 +29,7 @@ export function createAccess(o: { store: Store; vault: Vault; guard: UrlGuard })
   const target = (c: Connection): ConnectionTarget => {
     const local = c.allowHost ? { allowHost: c.allowHost } : {};
     const kind = kindOf(c.url);
-    if (kind !== "mcp") return { url: c.url, secret: credentials(c).token ?? "", ...(kind === "mail" ? { mailboxes: c.mailboxes ?? [], addresses: c.addresses ?? [] } : {}), ...local };
+    if (kind !== "mcp") return { url: c.url, secret: credentials(c).token ?? "", ...(kind === "mail" ? { mailboxes: c.mailboxes ?? [] } : {}), ...local };
     if (c.auth === "oauth") return { url: c.url, oauth: oauthStore(c.id), ...local };
     const token = c.auth === "token" ? credentials(c).token : undefined;
     if (!token) return { url: c.url, ...local };

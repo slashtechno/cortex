@@ -6,8 +6,7 @@ import { NeedsAuth, NeedsClient, alwaysAsks, kindOf, type AuthStart, type Connec
 import type { Vault } from "../vault/index.ts";
 import type { UrlGuard } from "../net/ssrf.ts";
 import { createAccess } from "./access.ts";
-import { createDeviceSignIns } from "./device.ts";
-import { Invalid, NAME, cleanAddresses, cleanMailboxes, headerFor } from "./input.ts";
+import { Invalid, NAME, cleanMailboxes, headerFor } from "./input.ts";
 import { createSummary } from "./summary.ts";
 import { createConnectionTools } from "./tools.ts";
 
@@ -17,14 +16,11 @@ export { Invalid, NeedsClient };
 
 const LIST_MS = 15_000;
 
-/** `sleep` waits between asks of a device sign-in; tests replace it and `now`. */
-export function createConnections(o: { store: Store; vault: Vault; port: Port; guard: UrlGuard; now?: () => number; sleep?: (ms: number) => Promise<void> }) {
+export function createConnections(o: { store: Store; vault: Vault; port: Port; guard: UrlGuard }) {
   const { store, vault, port } = o;
-  const now = o.now ?? Date.now;
   const access = createAccess({ store, vault, guard: o.guard });
   const { credentials, oauthStore, guardFor, probe, check, target } = access;
-  const device = createDeviceSignIns({ store, port, access, now, sleep: o.sleep ?? ((ms: number) => Bun.sleep(ms)), signedIn: (id) => api.refresh(id) });
-  const summary = createSummary({ store, access, device, now });
+  const summary = createSummary({ store, access });
   const tools = createConnectionTools({ store, port, access });
 
   const need = (id: string) => {
@@ -58,11 +54,11 @@ export function createConnections(o: { store: Store; vault: Vault; port: Port; g
       return api.mailboxes({ url: c.url, token: credentials(c).token ?? null, allowLocal: !!c.allowHost });
     },
 
-    /** Replaces the folders and addresses a mail connection may read and change, then lists its tools again so they name the new ones. */
-    async setMailScope(id: string, mailboxes: string[], addresses: string[]): Promise<ConnectionSummary> {
+    /** Replaces the folders a mail connection may read and change, then lists its tools again so they name the new ones. */
+    async setMailScope(id: string, mailboxes: string[]): Promise<ConnectionSummary> {
       const c = need(id);
       if (kindOf(c.url) !== "mail") throw new Invalid("This is not a mail connection.");
-      store.setMailScope(id, { mailboxes: cleanMailboxes(mailboxes), addresses: cleanAddresses(addresses) });
+      store.setMailScope(id, { mailboxes: cleanMailboxes(mailboxes) });
       return api.refresh(id);
     },
 
@@ -82,7 +78,7 @@ export function createConnections(o: { store: Store; vault: Vault; port: Port; g
       if (kind === "mail") {
         if (!new URL(i.url.trim()).username) throw new Invalid("A mail address reads imaps://user@host:993.");
         if (!i.token) throw new Invalid("Enter the app password.");
-        const scope = { mailboxes: cleanMailboxes(i.mailboxes ?? []), addresses: cleanAddresses(i.addresses ?? []) };
+        const scope = { mailboxes: cleanMailboxes(i.mailboxes ?? []) };
         const c = store.createConnection({ name, url: i.url.trim(), auth: "token", header: null, credentials: vault.seal(JSON.stringify({ token: i.token })) });
         store.setMailScope(c.id, scope);
         if (allowHost) store.setConnection(c.id, { allowHost });
@@ -127,7 +123,6 @@ export function createConnections(o: { store: Store; vault: Vault; port: Port; g
       const secret = e.clientSecret ? e.clientSecret : clientId && clientId === had?.client_id ? (had?.client_secret as string | undefined) : undefined;
       if (c.auth === "oauth" && clientId === had?.client_id && secret === had?.client_secret) return api.get(id);
       // Another client means another sign-in: tokens and any flow in progress go with the old one.
-      device.cancel(id);
       const next: OAuthState = clientId ? { client: { client_id: clientId, ...(secret ? { client_secret: secret } : {}) }, clientStatic: true } : {};
       store.setConnection(id, { auth: "oauth", header: null, credentials: clientId ? vault.seal(JSON.stringify({ oauth: next })) : null, status: "needs_auth", error: null });
       return api.get(id);
@@ -167,18 +162,13 @@ export function createConnections(o: { store: Store; vault: Vault; port: Port; g
       return api.get(id);
     },
 
-    /** Where the browser goes, or the code to type while core asks for the tokens; null when the stored tokens already work. */
+    /** Where the browser goes; null when the stored tokens already work. */
     async authorize(id: string, origin: string): Promise<AuthStart | null> {
       const c = need(id);
       if (c.auth !== "oauth") throw new Invalid("This connection does not use OAuth.");
       await guardFor(c)(c.url);
-      device.cancel(id);
       const start = await port.authorize({ ...target(c), oauth: oauthStore(id) }, `${origin.replace(/\/+$/, "")}/api/connections/${id}/oauth/callback`);
       if (!start) await api.refresh(id);
-      else if ("device" in start) {
-        store.setConnection(id, { status: "needs_auth", error: null });
-        device.start(id);
-      }
       return start;
     },
 

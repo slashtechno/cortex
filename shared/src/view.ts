@@ -48,7 +48,7 @@ export type TaskView = {
   live: Delta | null;
   /** Calls waiting on the user; kept apart from `items` so a windowed view still knows the task waits. */
   asks: string[];
-  /** What the latest prefix loaded: notes and skills, for the inspector. */
+  /** What the latest prefix loaded: notes and skills. */
   context: { notes: LoadedNote[]; more: number; skills: SkillInfo[] } | null;
   /** Items before the first one held here, which "Load earlier" fetches. */
   earlier: number;
