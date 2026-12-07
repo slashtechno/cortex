@@ -9,8 +9,8 @@
 | Variable | Read by | What it does |
 |---|---|---|
 | `CORTEX_BIND` | .env | Address core's port is published on (default `127.0.0.1`; `0.0.0.0` opens it to the network). Inside core, the address core listens on (image: `0.0.0.0`). |
-| `CORTEX_PORT` | .env | Host port Cortex is published on (default `8791`). Inside core, its own port (default `8792`, or `PORT`). |
-| `CORTEX_URL` | .env | The address Cortex is served at behind a domain, such as `https://cortex.example.com`. Its name is served, `https` makes the sign-in cookie Secure, and apps open at `p<port>.<name>` unless Settings, Access sets another pattern. |
+| `CORTEX_PORT` | .env | Host port Cortex is published on (default `8791`). Inside core, its own port (default `8792`). |
+| `CORTEX_URL` | .env | The address Cortex is served at behind a domain, such as `https://cortex.example.com`. Its name is served, requests to it count as sent over its protocol (`https` makes the sign-in cookie Secure and sets the passkey origin), and apps open at `p<port>.<name>`. |
 | `CORTEX_VAULT_PASSWORD` | .env | The vault key. Unset, core generates one into `vault-password` in the data volume. |
 | `CORTEX_TS_NAME` | .env | Machine name of the Tailscale sidecar (default `cortex`). |
 | `TS_AUTHKEY` | .env | Tailscale auth key for the sidecar. Unset, Settings, Access shows a sign-in link. |

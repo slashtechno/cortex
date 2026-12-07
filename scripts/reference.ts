@@ -16,11 +16,11 @@ const ENV: Env[] = [
     where: ".env",
     does: "Address core's port is published on (default `127.0.0.1`; `0.0.0.0` opens it to the network). Inside core, the address core listens on (image: `0.0.0.0`).",
   },
-  { name: "CORTEX_PORT", where: ".env", does: "Host port Cortex is published on (default `8791`). Inside core, its own port (default `8792`, or `PORT`)." },
+  { name: "CORTEX_PORT", where: ".env", does: "Host port Cortex is published on (default `8791`). Inside core, its own port (default `8792`)." },
   {
     name: "CORTEX_URL",
     where: ".env",
-    does: "The address Cortex is served at behind a domain, such as `https://cortex.example.com`. Its name is served, `https` makes the sign-in cookie Secure, and apps open at `p<port>.<name>` unless Settings, Access sets another pattern.",
+    does: "The address Cortex is served at behind a domain, such as `https://cortex.example.com`. Its name is served, requests to it count as sent over its protocol (`https` makes the sign-in cookie Secure and sets the passkey origin), and apps open at `p<port>.<name>`.",
   },
   { name: "CORTEX_VAULT_PASSWORD", where: ".env", does: "The vault key. Unset, core generates one into `vault-password` in the data volume." },
   { name: "CORTEX_TS_NAME", where: ".env", does: "Machine name of the Tailscale sidecar (default `cortex`)." },

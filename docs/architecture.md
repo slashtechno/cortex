@@ -87,3 +87,13 @@ Each tab keeps one server-sent event stream (`/api/stream`): row changes for lis
 Core serves everything on one port (`core/src/http/front.ts`): the web app and `/api` on Cortex's own hostnames (localhost, IP addresses, the tailnet name and `CORTEX_URL`'s name), and a port in the box under the hostname `p<port>` below `localhost`, an sslip.io address or `CORTEX_URL`'s name, proxied with Cortex's session cookie removed, WebSockets included. Any other hostname is a 404. With the Tailscale sidecar, core opens two more listeners: one for the sidecar's HTTPS (Cortex only) and one for its tailnet app port (ports only).
 
 One image runs as `cortex core` or `cortex box` (`scripts/cortex.sh`).
+
+## Design decisions
+
+- One concept, one table: `tasks` (with a `kind`) holds chats, scheduled runs, child tasks and Home's feed; `actions` holds both asked and staged calls, so Approve and Apply are one path; `jobs` holds background jobs and apps (`keep` and a `name`); `notes` holds instructions and facts; settings are columns on `home`; a signed-in browser and its push subscription are one `devices` row.
+- Models are provider-agnostic: the model port has `list`, `stream` and `object`. A server-specific option (Ollama's `num_ctx` and `keep_alive`) lives on the provider row and is read only by its adapter. Pickers offer only models whose server reports the capabilities a role needs; a server that reports none is always offered.
+- The prompt prefix is byte-stable and append-only, so local servers reuse their cache: `context.set` is the only way it changes, and it freezes the task's tools.
+- No text reaches a prompt prefix without a user tap: `remember`, `forget` and `skill_write` always ask. Notes and chat search use SQLite FTS5; there are no embeddings.
+- The schedule tick sets `next_at` before it reads, so a schedule that slept through many slots fires once. A watch's noticing pass is one `object()` call per new item that surfaces or skips it; all skips means no run.
+- Updates are `git pull` and a rebuild; there is no self-update, since that needs the Docker socket.
+- The UI is the Logbook: a margin and a rail hold state, content sits in one column, and a box means something waits on you. IBM Plex Sans for prose and IBM Plex Mono for anything measured or executable; one amber signal for waiting, red and green only on glyphs and rails. Each state is a rail, a lucide glyph, a word and a color. Tokens are in `web/src/styles.css`; motion animates only `transform` and `opacity`. React with Base UI, Tailwind, React Router and TanStack Query; `/gallery` stands in for Storybook.
