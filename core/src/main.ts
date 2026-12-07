@@ -20,7 +20,7 @@ import { agentBrowser } from "./adapters/browser/index.ts";
 import { webPush } from "./adapters/webPush/index.ts";
 import { skillsDir } from "./adapters/skillsDir/index.ts";
 import { tailscale } from "./adapters/tailscale/index.ts";
-import { REPO, VERSION } from "./system/version.ts";
+import { VERSION } from "./system/version.ts";
 import { publicOnly } from "./net/ssrf.ts";
 import type { ModelFactory } from "./ports/model.ts";
 
@@ -96,7 +96,6 @@ const core = wireCore({
   dataDir,
   skillsDir: skillsPath,
   version: VERSION,
-  repo: REPO,
   store,
   box,
   makeModel,

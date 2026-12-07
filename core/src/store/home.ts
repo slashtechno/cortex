@@ -45,10 +45,6 @@ export type Home = {
   totpSecret: string | null;
   totpOn: number;
   recoveryCodes: string;
-  updateCheck: number;
-  latestRelease: string | null;
-  releaseCheckedAt: number | null;
-  dismissedRelease: string | null;
   lastBackupAt: number | null;
   backupError: string | null;
   volumeWarnPct: number;
@@ -99,10 +95,6 @@ const COLUMNS: Record<keyof Home, string> = {
   totpSecret: "totp_secret",
   totpOn: "totp_on",
   recoveryCodes: "recovery_codes",
-  updateCheck: "update_check",
-  latestRelease: "latest_release",
-  releaseCheckedAt: "release_checked_at",
-  dismissedRelease: "dismissed_release",
   lastBackupAt: "last_backup_at",
   backupError: "backup_error",
   volumeWarnPct: "volume_warn_pct",

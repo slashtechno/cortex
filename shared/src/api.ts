@@ -438,18 +438,12 @@ export type StorageState = {
 
 export type Check = { name: string; ok: boolean; detail: string };
 
-export type ReleaseInfo = { version: string; url: string };
-
 export type AboutState = {
   version: string;
   checks: Check[];
   databases: { name: string; bytes: number }[];
   lastBackupAt: number | null;
-  updates: { enabled: boolean; available: boolean; repo: string | null; latest: ReleaseInfo | null; checkedAt: number | null };
 };
-
-/** The update banner: a newer release than this image, not dismissed. */
-export type UpdateNotice = { version: string; url: string; command: string } | null;
 
 /** A skill's folder name: also its `name` in SKILL.md. */
 export const SKILL_NAME = /^[a-z0-9][a-z0-9-]{0,47}$/;

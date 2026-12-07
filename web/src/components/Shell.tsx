@@ -9,7 +9,6 @@ import { api } from "../lib/api.ts";
 import { useLive, useTaskGone } from "../lib/hooks.ts";
 import type { StreamState } from "../lib/stream.ts";
 import { ProjectTree } from "./ProjectTree.tsx";
-import { UpdateBanner } from "./UpdateBanner.tsx";
 
 type Live = StreamState & { loadEarlier: () => Promise<void> };
 const LiveContext = createContext<Live>({ view: null, connected: false, loadEarlier: async () => {} });
@@ -147,7 +146,6 @@ export function Shell() {
               <WifiOff size={14} strokeWidth={1.75} aria-hidden /> Reconnecting
             </div>
           )}
-          {atHome && <UpdateBanner />}
           <Outlet />
         </main>
         {!taskId && <BottomBar />}

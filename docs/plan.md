@@ -279,13 +279,12 @@ Not used: vaul and sonner (Base UI Drawer and Toast replace them; vaul is unmain
 ## 14. Install, update, backups, docs and DX
 
 **Install.**
-- Images published to GHCR, multi-arch (amd64 and arm64 on native runners), tagged `X.Y.Z`, `X.Y`, `X`, `latest`.
-- One `compose.yml` per release, images pinned to the exact version and third-party images by digest. `ollama` and `tailscale` are compose profiles. Build config lives in `compose.dev.yml`.
+- One `compose.yml` builds the three images from the checkout; third-party images are pinned by digest. `ollama` and `tailscale` are compose profiles. No registry images and no release workflow.
 - No `.env` needed: first boot generates the password and internal tokens (the box token is written to a volume only core and box share); `.env` holds overrides only.
 - The gateway binds `127.0.0.1` by default; `CORTEX_BIND=0.0.0.0` opts into the LAN. Compose has three networks: `front` (gateway and core), `back` (internal; core and box) and `egress` (the box's internet). Core binds its API to its `front` address and answers only the gateway (`CORTEX_TRUSTED_PROXY`), whose X-Forwarded-For is the only one believed; login is limited per address (lockout after five failures) and in total: attempts are verified one at a time after a delay that grows with recent attempts (capped at 5 s), and more than five waiting answer 429. A containerized front (Traefik, cloudflared) joins the compose network instead.
 - First boot generates the password and stores only its hash. The plaintext is written once to `<data>/initial-password` (mode 0600), one log line says where, and the file is deleted after the first sign-in. It never travels over HTTP. `docker compose exec core cortex password show` prints it while the file exists; `cortex password reset` sets, saves and prints a new one and signs every device out (through core's admin socket in the data folder when core runs, since core holds the database lock). Until someone signs in, the login page says where to find it. The owner can set a password of any length in Settings, Account (it needs the current one, goes through the same serial check as sign-in, and signs every other device out) or with `cortex password set`, which reads it from stdin and signs every device out.
 
-**Updates.** A daily release check (switchable) shows a banner with the notes link and `docker compose pull && docker compose up -d --wait`. No self-update and no Watchtower (both need the Docker socket). When the image version differs from the last booted version, core writes `VACUUM INTO` snapshots before migrating and keeps the last 5; if the stored version is newer than the image, core refuses to start and says how to roll back.
+**Updates.** `git pull && docker compose up --build -d --wait`. No release check, no self-update and no Watchtower (both need the Docker socket). When the image version differs from the last booted version, core writes `VACUUM INTO` snapshots before migrating and keeps the last 5; if the stored version is newer than the image, core refuses to start and says how to roll back.
 
 **Backups.** Nightly (keep 7) and "Back up now / Download" in Settings: a `VACUUM INTO` copy of `cortex.db`, the vault and config, and a tar of the workspace streamed by the box. Backups contain secrets; the page says so. Restore is a CLI command with the stack down that snapshots the current state first.
 
@@ -298,7 +297,7 @@ Not used: vaul and sonner (Base UI Drawer and Toast replace them; vaul is unmain
 - *Hostnames.* `core/src/apps/hosts.ts` builds a port's link from the browser's address: loopback gives `p<port>.localhost`, an IP gives `p<port>.<ip-dashed>.sslip.io` (IPv6 with `-` for `:`), a domain needs the app URL pattern. X-Forwarded-Proto counts only from the trusted proxy.
 - *Tailscale.* Profile `tailscale` (`tailscale/tailscale:v1.84.0`, userspace, own machine name `CORTEX_TS_NAME`). Core reads the LocalAPI over a shared socket volume and writes `serve.json` into a directory volume (`TS_SERVE_CONFIG`), proxying to a gateway listener on 8081 that sets `X-Forwarded-Proto: https`. Without a key the sidecar waits and Access shows the sign-in link. Funnel needs two-factor on, and two-factor cannot be turned off while Funnel is on. With Serve or Funnel on, the sidecar also forwards plain TCP port 8791, tailnet only and never Funnel, to a gateway listener on 8082 that routes only to the box; from Cortex's tailnet name ports open at `http://p<port>.<sidecar-ipv4-dashed>.sslip.io:8791`, the IPv4 from the LocalAPI status (`Self.TailscaleIPs`).
 - *Two-factor.* otpauth, secret sealed with the vault, 8 single-use recovery codes hashed with Bun.password; sign-in sends password and code in one request through the same serial limiter.
-- *Backups.* One tar in `data/backups/` (`cortex-<stamp>-<nightly|manual|pre-restore>.tar`) holding `cortex.db` (VACUUM INTO), `vault-password` when the key is in the data folder, `skills.tar`, `workspace.tar.gz` streamed from the box's `/archive` (skills excluded) and `manifest.json`. Nightly means once a day by the last backup's time, checked hourly. Restore: `docker compose run --rm restore /data/backups/<file>` (profile `restore`, no network), which refuses while core's admin socket answers, refuses a backup from a newer version, and backs up the current state first. Version snapshots go to `data/backups/snapshots/pre-<version>-<stamp>.db`; the version is the root `package.json` or the `CORTEX_VERSION` build arg, and the release check's repository is the `CORTEX_REPO` build arg (unset: off).
+- *Backups.* One tar in `data/backups/` (`cortex-<stamp>-<nightly|manual|pre-restore>.tar`) holding `cortex.db` (VACUUM INTO), `vault-password` when the key is in the data folder, `skills.tar`, `workspace.tar.gz` streamed from the box's `/archive` (skills excluded) and `manifest.json`. Nightly means once a day by the last backup's time, checked hourly. Restore: `docker compose run --rm restore /data/backups/<file>` (profile `restore`, no network), which refuses while core's admin socket answers, refuses a backup from a newer version, and backs up the current state first. Version snapshots go to `data/backups/snapshots/pre-<version>-<stamp>.db`; the version is the root `package.json` or the `CORTEX_VERSION` build arg.
 - *Notifications.* Quiet hours store only when holding began; the summary is counted from the log. A post on screen on Home clears its notification on the other devices, and pages close stale notifications themselves, since clear-only pushes are never sent to `*.push.apple.com`.
 - *Browser tool.* Ported in M7 (below).
 
@@ -317,16 +316,16 @@ docs/
   contributing/  development.md  conventions.md  gotchas.md  release.md
 ```
 
-The expose page states the contract once (target, no buffering, long idle timeouts, forwarded headers, public URL). The Caddy and Tailscale pages are tested in CI; the nginx, Traefik and Cloudflare Tunnel pages are marked as examples. The gateway's `forward_auth` call to core is a documented contract: request host and cookie in, 200 with the app's upstream or 401 out.
+The expose page states the contract once (target, no buffering, long idle timeouts, forwarded headers, public URL). The Caddy and Tailscale pages are tested; the nginx, Traefik and Cloudflare Tunnel pages are marked as examples. The gateway's `forward_auth` call to core is a documented contract: request host and cookie in, 200 with the app's upstream or 401 out.
 
 **DX.**
 - `bun run dev` runs every workspace's dev script in parallel on a scratch data folder; `bun run seed` resets it with a fake provider and tasks in each state.
 - `bun run check`: Biome, `tsc` per workspace, docs check. `bun test` runs everything offline; live-model tests are separate.
-- CI: `ci.yml` (check, test, image build) on every PR; nightly live tests; `images.yml` on tags; a manual `release.yml` that renders the pinned compose file and drafts notes.
+- No CI workflows; `bun run check` and `bun test` run locally.
 - AGENTS.md stays under 200 lines, principle first.
 
 **As built (M7).**
-- *Release.* `compose.yml` pulls `ghcr.io/<owner>/cortex-{gateway,core,box}:X.Y.Z` with the Tailscale image pinned by digest; `compose.dev.yml` adds the builds. A `v*` tag runs `release.yml`: multi-arch images on native amd64 and arm64 runners, merged per tag (`X.Y.Z`, `X.Y`, `X`, `latest`), then a draft release with notes and `compose.yml`. `ci.yml` runs Biome, typecheck, the docs check, the tests and an image build on every push and pull request. The gateway defaults to port 8791.
+- *Release.* `compose.yml` builds `cortex-{gateway,core,box}:dev` from the checkout, with the Tailscale image pinned by digest. There are no published images, releases or CI workflows. The gateway defaults to port 8791.
 - *First start.* The log names the command that prints the password, never the password.
 - *Reference.* `scripts/reference.ts` writes `docs/reference.md` (environment, commands, limits, tools) and fails `docs:check` when stale or when the code reads an undescribed variable; a test runs it.
 - *Browser tool.* `browser` (open, read, click, fill, press, back) drives a headless Chromium in core through agent-browser, one session per task closed after 10 idle minutes. Every request goes through a loopback forward proxy that resolves each host, refuses private, local and reserved addresses, and connects to the checked address; Chromium starts with that proxy, no loopback bypass, no QUIC and no WebRTC UDP. Opening and reading are reads; click, fill and press are a `browser` gate kind: Strict asks, Auto applies rules and then the reviewer. The core image installs Debian's chromium. Not ported: the user's own browser over CDP, screenshots and hand-over to the user.
@@ -344,13 +343,13 @@ Each milestone ends runnable with its tests green.
 | 4. Auto and connections | Vault, hosted providers, MCP connections, rules, command parser, `tev1` reviewer, staged actions | The 49-call fixture (blocks a model change that misses more than 3 of 22); chat turn, review, chat turn stays cached | Done |
 | 5. Proactivity and memory | `wakes`, the feed on Home and the Scheduled screen, push, `notes`, `skill_write`, chat search | A watch on a fake inbox runs once in its own task, stages a reply, applies it with no model turn; a wake missed during sleep fires once; no note or skill becomes active without a user tap | Done |
 | 6. Apps and access | `keep` jobs, gateway app route, sslip.io and app URL pattern, Tailscale profile, TOTP, Storage, backups | Browser and phone matrix; backup then restore round-trips | Done |
-| 7. Release and cut-over | GHCR images, release flow, docs, carry-over of vault and settings, removal of the old tree | A fresh install on a laptop, a home server and a VPS | Done |
+| 7. Release and cut-over | Checkout build, docs, carry-over of vault and settings, removal of the old tree | A fresh install on a laptop, a home server and a VPS | Done |
 
 ## 16. Deferred
 
 Done: every milestone above. Verified with a fresh install on macOS (OrbStack, arm64), with both image architectures built; a real Linux home server, a VPS, phones and real OAuth servers are unverified.
 
-Not built from the plan: `bun run seed`; gallery screenshot comparison in CI; nightly live-model tests in CI; Renovate; nested per-workspace AGENTS.md; a manual release workflow that renders `compose.yml` (the tag workflow attaches the checked-in one); plain `ws://` through the browser proxy.
+Not built from the plan: `bun run seed`; gallery screenshot comparison; nightly live-model tests; Renovate; nested per-workspace AGENTS.md; GHCR images, releases, CI and the release check (removed); plain `ws://` through the browser proxy.
 
 Content diffs on the run page; per-tool staleness preconditions; memory taint tracking, revisions and consolidation; event hooks for watches (polling only); the general sweep (seeded, off); a models page (the eval suite stays as tests); embeddings for memory; per-step usage charts; gVisor; Tailscale Services per app.
 

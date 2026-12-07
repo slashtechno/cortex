@@ -1,15 +1,14 @@
-// Settings, About: the version, whether each part answers, database sizes, the last backup, the release check and Copy diagnostics.
+// Settings, About: the version, whether each part answers, database sizes, the last backup and Copy diagnostics.
 import { useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CircleCheck, CircleX, Copy, ExternalLink } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { CircleCheck, CircleX, Copy } from "lucide-react";
 import { api } from "../../lib/api.ts";
 import { ago, bytes } from "../../lib/format.ts";
-import { Button, Row, Switch, errorText } from "../../components/Form.tsx";
+import { Button, errorText } from "../../components/Form.tsx";
 import { SectionTitle } from "../../components/Page.tsx";
 import { useToast } from "../../components/Toaster.tsx";
 
 export function About() {
-  const qc = useQueryClient();
   const toast = useToast();
   const about = useQuery({ queryKey: ["about"], queryFn: api.about });
   const [error, setError] = useState<string | null>(null);
@@ -24,23 +23,12 @@ export function About() {
       ...a.checks.map((c) => `${c.name}: ${c.ok ? "ok" : "failing"}`),
       ...a.databases.map((d) => `${d.name}: ${bytes(d.bytes)}`),
       `Last backup: ${a.lastBackupAt ? new Date(a.lastBackupAt).toISOString() : "never"}`,
-      `Release check: ${a.updates.enabled ? "on" : "off"}${a.updates.latest ? `, latest ${a.updates.latest.version}` : ""}`,
     ].join("\n");
     try {
       await navigator.clipboard.writeText(text);
       toast.add({ title: "Diagnostics copied", description: "Names and statuses only. Read it before sharing." });
     } catch (e) {
       setError(`Copying failed: ${errorText(e)}`);
-    }
-  }
-
-  async function setCheck(enabled: boolean) {
-    setError(null);
-    try {
-      qc.setQueryData(["about"], await api.setUpdateCheck(enabled));
-      await qc.invalidateQueries({ queryKey: ["update-notice"] });
-    } catch (e) {
-      setError(errorText(e));
     }
   }
 
@@ -51,7 +39,6 @@ export function About() {
       </p>
     );
   if (!a) return <p className="text-2 text-ink-3">Loading</p>;
-  const u = a.updates;
   return (
     <>
       <SectionTitle
@@ -98,24 +85,6 @@ export function About() {
           <span className="font-mono text-1 text-ink-3">{a.lastBackupAt ? ago(a.lastBackupAt) : "never"}</span>
         </li>
       </ul>
-
-      <SectionTitle>updates</SectionTitle>
-      {u.repo ? (
-        <Row aside={<Switch label="Check for new releases daily" checked={u.enabled} onChange={(v) => void setCheck(v)} />}>
-          <p className="text-3 text-ink">Check for new releases daily</p>
-          <p className="text-2 text-ink-3">
-            From GitHub, <span className="font-mono text-1">{u.repo}</span>
-            {u.checkedAt ? ` · checked ${ago(u.checkedAt)}` : ""}
-          </p>
-          {u.latest && (
-            <a href={u.latest.url} target="_blank" rel="noreferrer" className="mt-1 inline-flex items-center gap-1 text-2 text-ink-2 underline-offset-2 hover:underline">
-              {u.available ? `Cortex ${u.latest.version} is available` : `Latest: ${u.latest.version}`} <ExternalLink size={12} strokeWidth={1.75} aria-hidden />
-            </a>
-          )}
-        </Row>
-      ) : (
-        <p className="text-2 text-ink-3">This build does not check for releases.</p>
-      )}
     </>
   );
 }

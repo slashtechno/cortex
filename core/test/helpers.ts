@@ -54,8 +54,6 @@ type RigOptions<B> = {
   ollamaCandidates?: string[];
   tailnet?: ReturnType<typeof fakeTailnet>;
   version?: string;
-  repo?: string | null;
-  fetch?: typeof fetch;
   hosts?: string[];
   ipDns?: string;
 };
@@ -91,8 +89,6 @@ export function rig<B extends Box = FakeBox>(replies: FakeReply[] | Parameters<t
     dataDir: dir,
     skillsDir: join(dir, "skills"),
     version: o.version ?? "0.6.0",
-    repo: o.repo ?? null,
-    ...(o.fetch ? { fetch: o.fetch } : {}),
     ...(o.ipDns ? { ipDns: o.ipDns } : {}),
     ...(o.now ? { now: o.now } : {}),
     ...(o.sleep ? { sleep: o.sleep } : {}),

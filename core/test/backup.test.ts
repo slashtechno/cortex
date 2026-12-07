@@ -6,7 +6,6 @@ import { cleanup, rig, signIn, tempDir } from "./helpers.ts";
 import { createStore, Downgrade } from "../src/store/index.ts";
 import { createBackups } from "../src/lifecycle/backup.ts";
 import { restore } from "../src/lifecycle/restore.ts";
-import { createUpdates } from "../src/system/updates.ts";
 
 const list = (tar: string) =>
   Bun.spawnSync(["tar", "-tf", tar])
@@ -118,33 +117,5 @@ test("a new image snapshots the database before migrating, keeps five, and an ol
   expect(snaps.at(-1)).toStartWith("pre-0.7.6-");
   expect(() => open("0.7.0")).toThrow(Downgrade);
   expect(() => open("0.7.0")).toThrow("newer than this image (0.7.0)");
-  cleanup(dir);
-});
-
-test("the release check is off without a repository, and shows a newer release until dismissed", async () => {
-  const dir = tempDir();
-  const store = createStore(join(dir, "cortex.db"));
-  let calls = 0;
-  const answer = (tag: string) => (async () => (calls++, Response.json({ tag_name: tag, html_url: `https://github.com/example/cortex/releases/tag/${tag}` }))) as unknown as typeof fetch;
-  const off = createUpdates({ store, version: "0.6.0", repo: null, fetch: answer("v0.7.0") });
-  await off.tick(true);
-  expect(calls).toBe(0);
-  expect(off.notice()).toBeNull();
-  expect(off.state().enabled).toBe(false);
-
-  const on = createUpdates({ store, version: "0.6.0", repo: "example/cortex", fetch: answer("v0.7.0") });
-  await on.tick();
-  await on.tick();
-  expect(calls).toBe(1);
-  expect(on.notice()).toEqual({ version: "0.7.0", url: "https://github.com/example/cortex/releases/tag/v0.7.0", command: "git pull && docker compose up --build -d --wait" });
-  on.dismiss();
-  expect(on.notice()).toBeNull();
-  on.setEnabled(false);
-  await on.tick(true);
-  expect(calls).toBe(1);
-  const older = createUpdates({ store, version: "0.8.0", repo: "example/cortex", fetch: answer("v0.7.0") });
-  store.setHome({ updateCheck: 1, dismissedRelease: null });
-  expect(older.notice()).toBeNull();
-  store.close();
   cleanup(dir);
 });

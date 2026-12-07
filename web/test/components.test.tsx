@@ -10,6 +10,7 @@ let Router: typeof import("react-router");
 let Query: typeof import("@tanstack/react-query");
 let Toast: typeof import("@base-ui/react/toast").Toast;
 let ToolLine: typeof import("../src/components/ToolLine.tsx").ToolLine;
+let InlineName: typeof import("../src/components/InlineName.tsx").InlineName;
 let impactText: typeof import("../src/components/DeleteConfirm.tsx").impactText;
 
 beforeAll(async () => {
@@ -21,6 +22,7 @@ beforeAll(async () => {
   Query = await import("@tanstack/react-query");
   ({ Toast } = await import("@base-ui/react/toast"));
   ({ ToolLine } = await import("../src/components/ToolLine.tsx"));
+  ({ InlineName } = await import("../src/components/InlineName.tsx"));
   ({ impactText } = await import("../src/components/DeleteConfirm.tsx"));
 });
 afterAll(async () => {
@@ -70,4 +72,22 @@ test("files a call changed are listed under it, linking into Files", () => {
 test("the delete confirmation counts what goes", () => {
   expect(impactText("project", { tasks: 2, jobs: 3, runningJobs: 1, files: 14, bytes: 482_113 })).toBe("Deletes its 2 tasks and their logs. Stops 1 running job. Moves 14 files (482 kB) to Trash.");
   expect(impactText("task", { tasks: 1, jobs: 0, runningJobs: 0, files: 0, bytes: 0 })).toBe("Deletes the task and its log. No files to move to Trash.");
+});
+
+test("a name saves once when the input blurs while the save is still running", async () => {
+  const saves: string[] = [];
+  let finish!: () => void;
+  const pending = new Promise<void>((ok) => (finish = ok));
+  let done = 0;
+  const view = wrap(React.createElement(InlineName, { label: "New project name", onSave: (n: string) => (saves.push(n), pending), onDone: () => void done++ }));
+  const input = view.getByLabelText("New project name") as HTMLInputElement;
+  rtl.fireEvent.change(input, { target: { value: "Notes" } });
+  // One act, so React cannot re-render between them: a browser blurs a focused input the moment it is disabled.
+  rtl.act(() => {
+    rtl.fireEvent.submit(input.closest("form")!);
+    rtl.fireEvent.blur(input);
+  });
+  finish();
+  await rtl.waitFor(() => expect(done).toBe(1));
+  expect(saves).toEqual(["Notes"]);
 });

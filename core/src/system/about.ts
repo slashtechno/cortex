@@ -6,9 +6,8 @@ import type { Store } from "../store/index.ts";
 import type { Box } from "../ports/box.ts";
 import type { Models } from "../models/index.ts";
 import type { Access } from "../access/index.ts";
-import type { Updates } from "./updates.ts";
 
-export function aboutState(o: { store: Store; box: Box; models: Models; access: Access; updates: Updates; dataDir: string; version: string }) {
+export function aboutState(o: { store: Store; box: Box; models: Models; access: Access; dataDir: string; version: string }) {
   const size = (f: string) => statSync(join(o.dataDir, f), { throwIfNoEntry: false })?.size ?? 0;
   return async (): Promise<AboutState> => {
     const box: Check = await o.box.health().then(
@@ -34,7 +33,6 @@ export function aboutState(o: { store: Store; box: Box; models: Models; access: 
       checks: [box, ...providers, tailscale],
       databases: [{ name: "cortex.db", bytes: size("cortex.db") }],
       lastBackupAt: o.store.home().lastBackupAt,
-      updates: o.updates.state(),
     };
   };
 }

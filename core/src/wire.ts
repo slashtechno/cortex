@@ -16,7 +16,6 @@ import { createAccess } from "./access/index.ts";
 import { createPasskeys, createTotp } from "./auth/index.ts";
 import { createBackups } from "./lifecycle/backup.ts";
 import { storageState } from "./lifecycle/storage.ts";
-import { createUpdates } from "./system/updates.ts";
 import { aboutState } from "./system/about.ts";
 import { createSettings } from "./settings/index.ts";
 import { createTasks } from "./tasks/index.ts";
@@ -67,11 +66,8 @@ export type WireOptions = {
   /** Core's copy of the skills, which backups include. */
   skillsDir: string;
   version: string;
-  /** The GitHub repository for the release check; null turns it off. */
-  repo: string | null;
   /** CORTEX_IP_DNS: the domain ports get names under when Cortex is opened by address. */
   ipDns?: string;
-  fetch?: typeof fetch;
 };
 
 export function wireCore(o: WireOptions) {
@@ -217,7 +213,6 @@ export function wireCore(o: WireOptions) {
     now,
     keepNightly: () => settings.get().backupsKept,
   });
-  const updates = createUpdates({ store, version: o.version, repo: o.repo, now, ...(o.fetch ? { fetch: o.fetch } : {}) });
   const lifecycle = createLifecycle({ store, box, trashDays: () => settings.get().trashDays, halt: (ids) => r.halt(ids), expire: (id) => void r.expire(id), now });
   const projects = createProjects({ store, box, lifecycle });
 
@@ -246,10 +241,9 @@ export function wireCore(o: WireOptions) {
     await access.refresh();
   });
   const wakeTick = guard(() => wakes.tick());
-  // Hourly: the nightly backup (once a day by its last time) and the daily release check.
+  // Hourly: the nightly backup (once a day by its last time).
   const daily = guard(async () => {
     await backups.nightly().catch((e) => console.error(`core: nightly backup failed: ${e instanceof Error ? e.message : e}`));
-    await updates.tick().catch((e) => console.warn(`core: release check failed: ${e instanceof Error ? e.message : e}`));
   });
 
   return {
@@ -271,9 +265,8 @@ export function wireCore(o: WireOptions) {
     access,
     apps,
     backups,
-    updates,
     storage: storageState({ store, box, backups, trashDays: () => settings.get().trashDays }),
-    about: aboutState({ store, box, models, access, updates, dataDir: o.dataDir, version: o.version }),
+    about: aboutState({ store, box, models, access, dataDir: o.dataDir, version: o.version }),
     services,
     skills: o.skills,
     modelFor,
@@ -291,7 +284,7 @@ export function wireCore(o: WireOptions) {
       await fast();
       await slow();
     },
-    /** Job ends and app restarts every few seconds, wakes every ten; children, app expiry, the reconciler, retention and the end of quiet hours every minute; backups and the release check hourly. Returns a stop function. */
+    /** Job ends and app restarts every few seconds, wakes every ten; children, app expiry, the reconciler, retention and the end of quiet hours every minute; backups hourly. Returns a stop function. */
     startTicks(fastMs = 3000, slowMs = 60_000, wakeMs = 10_000, dailyMs = 3_600_000) {
       const a = setInterval(fast, fastMs);
       const b = setInterval(slow, slowMs);

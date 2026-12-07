@@ -53,7 +53,6 @@ import type {
   TailscaleMode,
   TotpSetup,
   TotpState,
-  UpdateNotice,
 } from "@cortex/shared";
 
 export class ApiError extends Error {
@@ -227,9 +226,6 @@ export const api = {
   backupUrl: (name: string) => `/api/backups/${encodeURIComponent(name)}`,
   deleteBackup: (name: string) => call<void>("DELETE", `/backups/${encodeURIComponent(name)}`),
   about: () => call<AboutState>("GET", "/about"),
-  setUpdateCheck: (enabled: boolean) => call<AboutState>("PUT", "/updates/check", { enabled }),
-  updateNotice: () => call<UpdateNotice>("GET", "/updates/notice"),
-  dismissUpdate: () => call<void>("POST", "/updates/dismiss"),
   seen: (seq: number) => call<void>("POST", "/home/seen", { seq }),
   decide: (actionId: string, decision: "approve" | "deny") => call<{ state: string }>("POST", `/actions/${actionId}`, { decision }),
 };

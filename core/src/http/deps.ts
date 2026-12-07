@@ -20,7 +20,6 @@ import type { Apps } from "../apps/index.ts";
 import type { Access } from "../access/index.ts";
 import type { Passkeys, Totp } from "../auth/index.ts";
 import type { Backups } from "../lifecycle/backup.ts";
-import type { Updates } from "../system/updates.ts";
 import type { AboutState, StorageState } from "@cortex/shared";
 
 export type ApiDeps = {
@@ -47,7 +46,6 @@ export type ApiDeps = {
   passkeys: Passkeys;
   backups: Backups;
   storage: () => Promise<StorageState>;
-  updates: Updates;
   about: () => Promise<AboutState>;
   /** A project's default model, else the default; for new tasks. */
   modelFor: (projectId: string) => { providerId: string | null; model: string };

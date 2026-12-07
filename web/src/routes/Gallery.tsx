@@ -12,7 +12,6 @@ import { TaskMenu } from "../components/TaskMenu.tsx";
 import { useToast } from "../components/Toaster.tsx";
 import { LoginForm } from "./Login.tsx";
 import { AppRow } from "../components/AppRow.tsx";
-import { UpdateBar } from "../components/UpdateBanner.tsx";
 import { TaskRow } from "../components/ProjectTree.tsx";
 import { Log } from "./Task.tsx";
 import { JobRow, PortRow, RunRow } from "./Activity.tsx";
@@ -274,9 +273,6 @@ function Ownership() {
           impact={{ tasks: 4, jobs: 2, runningJobs: 1, files: 37, bytes: 12_400_000 }}
           onConfirm={async () => (await sleep(400), Promise.reject(new Error("The task is running. Stop it or wait, then move it.")))}
         />
-      </Section>
-      <Section title="update banner">
-        <UpdateBar notice={{ version: "0.7.0", url: "https://github.com/example/cortex/releases/tag/v0.7.0", command: "git pull && docker compose up --build -d --wait" }} onDismiss={() => {}} />
       </Section>
       <Section title="apps">
         <ul>

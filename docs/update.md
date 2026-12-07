@@ -22,10 +22,10 @@ A version refuses to start on a database a newer version has opened, and its log
    docker compose down
    ```
 
-2. Check out the older version:
+2. Check out the older version, by tag or commit:
 
    ```sh
-   git checkout v0.7.0
+   git checkout <tag-or-commit>
    ```
 
 3. Find the snapshot taken when 0.8.0 first started:
@@ -40,10 +40,10 @@ A version refuses to start on a database a newer version has opened, and its log
    docker compose run --rm --no-deps --entrypoint cp core /data/backups/snapshots/pre-0.8.0-<time>.db /data/cortex.db
    ```
 
-5. Start Cortex:
+5. Build and start Cortex:
 
    ```sh
-   docker compose up -d --wait
+   docker compose up --build -d --wait
    ```
 
 Anything done in 0.8.0 after that snapshot is lost from the database; workspace files are not touched. A full backup restores the workspace too: see [operations.md](operations.md#restore).

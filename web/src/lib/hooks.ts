@@ -21,7 +21,7 @@ export const TOUCHES: Record<string, string[]> = {
   note: ["memory"],
   push: ["push", "home"],
   backup: ["storage", "about"],
-  access: ["access", "about", "update-notice"],
+  access: ["access", "about"],
 };
 const timers = new Map<string, ReturnType<typeof setTimeout>>();
 
