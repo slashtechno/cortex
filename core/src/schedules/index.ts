@@ -254,8 +254,8 @@ export function createSchedules(o: {
 
     remove: (id: string) => store.deleteSchedule(id),
 
-    /** The time now on the user's clock, for a model that has to write one. */
-    clock: () => localTime(now(), o.timeZone()),
+    /** A time (now by default) on the user's clock, for a model that has to write or read one. */
+    clock: (at?: number) => localTime(at ?? now(), o.timeZone()),
 
     preview(s: Timing): { text: string; next: number[] } {
       try {

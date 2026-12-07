@@ -37,7 +37,11 @@ export const messagesTokens = (messages: ChatMessage[], tools: ToolDef[] = []) =
 // The latest context.set gives the system text. One carrying a summary replaces everything before its `keepFrom`.
 // Everything not typed by the user loses invisible characters here, the one place the log becomes model input.
 // Images are named by path only; `withImages` reads them in before a request is sent.
-export function toMessages(events: TaskEvent[]): ChatMessage[] {
+/** Input arriving this long after the event before it says when it arrived, so a task that resumes days later knows. */
+export const STAMP_GAP_MS = 60 * 60_000;
+
+/** `clock`: a time on the user's clock; with it, input after a long gap is stamped from its own event, so the text never changes. */
+export function toMessages(events: TaskEvent[], clock?: (at: number) => string): ChatMessage[] {
   const ctx = events.findLast((e) => e.type === "context.set");
   const compacted = events.findLast((e) => e.type === "context.set" && !!e.data.summary);
   const out: ChatMessage[] = ctx?.type === "context.set" ? [{ role: "system", text: ctx.data.system }] : [];
@@ -52,13 +56,17 @@ export function toMessages(events: TaskEvent[]): ChatMessage[] {
   const open = new Set<string>();
   let held: ChatMessage[] = [];
   const input = (m: ChatMessage) => (open.size ? held.push(m) : out.push(m));
+  let last: number | null = null;
   for (const e of events) {
+    const gap = last !== null && e.at - last >= STAMP_GAP_MS;
+    last = e.at;
+    const stamp = clock && gap ? `[${clock(e.at)}]\n` : "";
     if (e.type === "message.assistant") for (const c of e.data.toolCalls) callOf.set(c.callId, c);
     if (e.seq < from) continue;
     if (e.type === "message.user") {
       const images = (e.data.attachments ?? []).filter(isImageName).map((name) => ({ name, path: name }));
-      input({ role: "user", text: e.data.text, ...(images.length ? { images } : {}) });
-    } else if (e.type === "notice") input({ role: "user", text: `[${e.data.schedule?.kind ?? e.data.source}] ${stripHidden(e.data.text)}` });
+      input({ role: "user", text: stamp + e.data.text, ...(images.length ? { images } : {}) });
+    } else if (e.type === "notice") input({ role: "user", text: `${stamp}[${e.data.schedule?.kind ?? e.data.source}] ${stripHidden(e.data.text)}` });
     else if (e.type === "message.assistant") {
       out.push(...held);
       held = [];

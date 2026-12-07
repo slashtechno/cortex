@@ -66,6 +66,7 @@ Settings, Limits, except `sessionDays`, which the page does not edit. Each value
 | `jobMinutes` | 30 | 1 to 525600 | Minutes a background job runs before a warning |
 | `jobLogMb` | 50 | 1 to 1000000 | Size of a job's log, in MB, before a warning |
 | `jobRunsInARow` | 5 | 1 to 10000 | Runs started by job and child notices in a row before the task waits for a reply |
+| `scanFiles` | 10000 | 0 to 1000000 | Files a task's folder may hold for a command's changed files to be listed; 0 lists none |
 | `watchItems` | 10 | 1 to 100 | New items one watch check reads; the rest wait for the next check |
 | `stageHours` | 24 | 1 to 720 | Hours a staged action waits for Apply or Discard |
 | `appDays` | 7 | 1 to 3650 | Days a kept app runs after it starts or is extended |

@@ -15,6 +15,7 @@ const GROUPS: { title: string; fields: Field[] }[] = [
     fields: [
       { key: "maxSteps", label: "Model steps per run", unit: "steps", detail: "0 is no limit. A run repeating itself still stops." },
       { key: "commandSeconds", label: "Foreground command time", unit: "s", detail: "Then it keeps running as a background job." },
+      { key: "scanFiles", label: "Files checked for changes", unit: "files", detail: "A bigger folder lists no changed files. 0 turns it off." },
       { key: "reviewerSeconds", label: "Reviewer time", unit: "s", detail: "Past it, Auto asks." },
     ],
   },

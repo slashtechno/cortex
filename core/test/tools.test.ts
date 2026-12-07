@@ -18,6 +18,7 @@ function setup(box: FakeBox = fakeBox()) {
     callId: "c",
     executionId: "x_1",
     resultChars: 60_000,
+    scanFiles: 10_000,
     signal: new AbortController().signal,
     onOutput: () => {},
     jobs: r.jobs,

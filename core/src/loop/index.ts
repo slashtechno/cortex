@@ -165,7 +165,7 @@ export async function runLoop(deps: LoopDeps, run: Run, signal: AbortSignal): Pr
       steps++;
       if (repeating(events, run.id)) return void finish("error", `Stopped: the same calls returned the same results ${REPEATS} times in a row.`);
 
-      const messages = await withImages(toMessages(events), { box: deps.box, cwd: folderOf(store.task(task.id) ?? task), vision: await deps.vision(task) });
+      const messages = await withImages(toMessages(events, deps.services.schedules.clock), { box: deps.box, cwd: folderOf(store.task(task.id) ?? task), vision: await deps.vision(task) });
       const live: Delta = { runId: run.id, text: "", thinking: "" };
       let done: Extract<ModelChunk, { type: "done" }> | undefined;
       try {

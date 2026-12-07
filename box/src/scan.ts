@@ -5,7 +5,7 @@ import { shown } from "./paths.ts";
 
 // Bookkeeping and dependency folders change constantly and would bury what the command did.
 const SKIP = new Set([".cortex", ".git", "node_modules", ".venv", "__pycache__"]);
-const MAX_ENTRIES = 5000;
+const MAX_ENTRIES = 10_000;
 
 export type Snapshot = { files: Map<string, string>; truncated: boolean };
 

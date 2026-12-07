@@ -20,6 +20,7 @@ export type Home = {
   resultChars: number;
   hostedWindow: number;
   memoryTokens: number;
+  scanFiles: number;
   watchItems: number;
   stageHours: number;
   jobDays: number;
@@ -70,6 +71,7 @@ const COLUMNS: Record<keyof Home, string> = {
   resultChars: "result_chars",
   hostedWindow: "hosted_window",
   memoryTokens: "memory_tokens",
+  scanFiles: "scan_files",
   watchItems: "watch_items",
   stageHours: "stage_hours",
   jobDays: "job_days",

@@ -115,7 +115,7 @@ export function wireCore(o: WireOptions) {
 
   // Services reach schedules through a closure: the schedule tool's service exists before the schedules module is built.
   let schedulesRef: ReturnType<typeof createSchedules> | undefined;
-  const services: ToolServices = { notes, schedules: { create: (i, by) => schedulesRef!.create(i, by), clock: () => schedulesRef!.clock() }, skills: o.skills, store };
+  const services: ToolServices = { notes, schedules: { create: (i, by) => schedulesRef!.create(i, by), clock: (at) => schedulesRef!.clock(at) }, skills: o.skills, store };
   const toolContext = (task: Task, callId: string, signal: AbortSignal): ToolContext => ({
     box,
     task,
@@ -124,6 +124,7 @@ export function wireCore(o: WireOptions) {
     callId,
     executionId: newId("x"),
     resultChars: settings.get().resultChars,
+    scanFiles: settings.get().scanFiles,
     signal,
     onOutput: () => {},
     jobs,
