@@ -64,7 +64,6 @@ export type EventData = {
     jobs?: JobStatus[];
     child?: ChildStatus;
     image?: string;
-    shot?: string;
   };
   /** `staged`: the action was staged, so approved means Apply and denied means Discard. */
   "action.settled": { actionId: string; callId: string; decision: Decision; note?: string; staged?: boolean };

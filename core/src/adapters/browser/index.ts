@@ -1,16 +1,17 @@
-// The browser port over the agent-browser CLI: a headless Chromium in core, one session per task, closed after 10 idle minutes.
+// The browser port over the agent-browser CLI: a headless Chromium in core, one session per task, closed after 10 idle minutes, with a live view the user can drive.
 // Every request the browser makes, subresources and page scripts included, goes through the egress proxy's address check.
-import { rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import type { Browser, BrowserPage } from "../../ports/browser.ts";
-import { publicAddress } from "../../net/ssrf.ts";
+import type { Browser, BrowserPage, UserStep } from "../../ports/browser.ts";
+import { publicAddresses } from "../../net/ssrf.ts";
 import { startEgressProxy, type EgressProxy, type PickAddress } from "./egressProxy.ts";
 
 export { startEgressProxy, type PickAddress } from "./egressProxy.ts";
 
 const LAUNCHER = Bun.resolveSync("agent-browser/bin/agent-browser.js", import.meta.dir);
 const STEP_MS = 30_000;
+// The page size the agent works at; the user's own size applies only while they have control.
+const VIEWPORT = ["1280", "720", "1"];
+// Frames are paced by the viewer's acks; the cap keeps a busy page from flooding a phone link.
+const LIVE_QUERY = "?pacing=ack&maxFps=15";
 
 type Step = { success: boolean; error: string | null; result?: Record<string, unknown> };
 
@@ -43,8 +44,23 @@ const launchArgs = (proxyPort: number) => [
 
 /** `pick` decides which addresses the browser may reach; it defaults to public addresses only. */
 export function agentBrowser(o: { pick?: PickAddress; executable?: string } = {}): Browser {
-  const pick: PickAddress = o.pick ?? ((host) => publicAddress(host));
+  const pick: PickAddress = o.pick ?? ((host) => publicAddresses(host));
   let proxy: Promise<EgressProxy> | undefined;
+  const seen = new Map<string, BrowserPage>();
+  const name = (session: string) => `cortex-${session}`;
+
+  /** A command outside a batch, such as the session list or the stream's status, read as JSON. */
+  async function cli(args: string[]): Promise<Record<string, unknown> | null> {
+    const proc = Bun.spawn([process.execPath, LAUNCHER, ...args, "--json"], { stdout: "pipe", stderr: "pipe", signal: AbortSignal.timeout(10_000) });
+    const out = await new Response(proc.stdout).text();
+    await proc.exited;
+    try {
+      const r = JSON.parse(out) as { success: boolean; data?: Record<string, unknown> };
+      return r.success ? (r.data ?? {}) : null;
+    } catch {
+      return null;
+    }
+  }
 
   /** Only http and https pages on allowed addresses, plus the blank page. */
   async function allowed(url: string): Promise<boolean> {
@@ -61,7 +77,7 @@ export function agentBrowser(o: { pick?: PickAddress; executable?: string } = {}
   async function batch(session: string, steps: string[][], signal: AbortSignal): Promise<Step[]> {
     proxy ??= startEgressProxy(pick);
     const { port } = await proxy;
-    const proc = Bun.spawn([process.execPath, LAUNCHER, "--session", `cortex-${session}`, "--idle-timeout", "10m", "batch", "--json", "--bail"], {
+    const proc = Bun.spawn([process.execPath, LAUNCHER, "--session", name(session), "--idle-timeout", "10m", "batch", "--json", "--bail"], {
       stdin: new Blob([JSON.stringify(steps)]),
       stdout: "pipe",
       stderr: "pipe",
@@ -92,7 +108,36 @@ export function agentBrowser(o: { pick?: PickAddress; executable?: string } = {}
     const r = await batch(session, [...steps, ["wait", "300"], ["wait", "--load", "load"], ["get", "url"], ["get", "title"]], signal);
     const page = { url: String(r.at(-2)?.result?.url ?? ""), title: String(r.at(-1)?.result?.title ?? "") };
     await leaveIfRefused(session, page, signal);
+    seen.set(session, page);
     return page;
+  }
+
+  async function user(session: string, step: UserStep, signal: AbortSignal): Promise<void> {
+    switch (step.kind) {
+      case "open":
+        if (!(await allowed(step.url))) throw new BrowserFailed(`${step.url} is not a public http or https address, so the browser may not open it.`);
+        await act(session, [["open", step.url]], signal);
+        return;
+      case "back":
+      case "forward":
+      case "reload":
+        await act(session, [[step.kind]], signal);
+        return;
+      case "tab":
+        if (!/^t\d+$/.test(step.id)) throw new BrowserFailed("Unknown tab.");
+        await act(session, [["tab", step.id]], signal);
+        return;
+      case "text":
+        await batch(session, [["keyboard", "inserttext", "--", step.text]], signal);
+        return;
+      case "viewport": {
+        const size = (n: number, lo: number, hi: number) => String(Math.round(Math.min(hi, Math.max(lo, n))));
+        await batch(session, [["set", "viewport", size(step.width, 320, 3840), size(step.height, 320, 2160), String(Math.min(3, Math.max(1, step.scale)))]], signal);
+        return;
+      }
+      case "reset":
+        await batch(session, [["set", "viewport", ...VIEWPORT]], signal);
+    }
   }
 
   return {
@@ -112,6 +157,7 @@ export function agentBrowser(o: { pick?: PickAddress; executable?: string } = {}
       );
       const page = { url: String(r[0]?.result?.url ?? ""), title: String(r[1]?.result?.title ?? "") };
       await leaveIfRefused(session, page, signal);
+      seen.set(session, page);
       const text = compactSnapshot(String(r[2]?.result?.snapshot ?? ""));
       // The loop caps the result and saves the rest to a file.
       return { page, text };
@@ -120,16 +166,15 @@ export function agentBrowser(o: { pick?: PickAddress; executable?: string } = {}
     fill: (session, target, text, signal) => act(session, [["fill", target, "--", text]], signal),
     press: (session, key, signal) => act(session, [["press", key]], signal),
     back: (session, signal) => act(session, [["back"]], signal),
-    async screenshot(session, signal) {
-      // agent-browser writes the image to a path; it is read once and removed.
-      const path = join(tmpdir(), `cortex-shot-${crypto.randomUUID()}.png`);
-      try {
-        await batch(session, [["screenshot", path]], signal);
-        return await Bun.file(path).bytes();
-      } finally {
-        await rm(path, { force: true });
-      }
+    // The list is read first: asking a session that does not exist for its stream would start its daemon.
+    async live(session) {
+      const list = await cli(["session", "list"]);
+      if (!(list?.sessions as string[] | undefined)?.includes(name(session))) return null;
+      const status = await cli(["--session", name(session), "stream", "status"]);
+      return status?.connected && typeof status.port === "number" ? `ws://127.0.0.1:${status.port}/${LIVE_QUERY}` : null;
     },
+    user,
+    lastPage: (session) => seen.get(session) ?? null,
     async close(session) {
       await batch(session, [["close"]], AbortSignal.timeout(10_000)).catch(() => {});
     },

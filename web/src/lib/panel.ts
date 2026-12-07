@@ -1,13 +1,16 @@
-// The task page's side panel, held in the URL (`?panel=file:<path>` or `folder:<path>`): Back closes it, reload keeps it.
+// The task page's side panel, held in the URL (`?panel=file:<path>`, `folder:<path>` or `browser`): Back closes it, reload keeps it.
 import { createContext, useContext } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router";
 
-export type Panel = { kind: "file" | "folder"; path: string };
+export type Panel = { kind: "file" | "folder"; path: string } | { kind: "browser" };
 
 export function parsePanel(v: string | null): Panel | null {
+  if (v === "browser") return { kind: "browser" };
   const m = v ? /^(file|folder):(.+)$/.exec(v) : null;
-  return m ? { kind: m[1] as Panel["kind"], path: m[2]! } : null;
+  return m ? { kind: m[1] as "file" | "folder", path: m[2]! } : null;
 }
+
+export const panelParam = (p: Panel) => (p.kind === "browser" ? "browser" : `${p.kind}:${p.path}`);
 
 /** The panel and its controls. Opening adds a history entry only when none is open, so Back always closes it in one step. */
 export function usePanel() {
@@ -18,7 +21,7 @@ export function usePanel() {
   const opened = (location.state as { panel?: boolean } | null)?.panel === true;
   const withPanel = (p: Panel | null) => {
     const next = new URLSearchParams(params);
-    if (p) next.set("panel", `${p.kind}:${p.path}`);
+    if (p) next.set("panel", panelParam(p));
     else next.delete("panel");
     const q = next.toString();
     return `${location.pathname}${q ? `?${q}` : ""}`;
@@ -32,8 +35,8 @@ export function usePanel() {
   };
 }
 
-/** Inside a task: its folder, and opening a workspace path in the panel. Outside one, file links go to Files. */
-export const FileLinks = createContext<{ folder: string; open: (path: string) => void } | null>(null);
+/** Inside a task: its folder, and opening a workspace path or the live browser in the panel. Outside one, file links go to Files. */
+export const FileLinks = createContext<{ folder: string; open: (path: string) => void; browser: () => void } | null>(null);
 export const useFileLinks = () => useContext(FileLinks);
 
 // An https address on a reserved name, which never resolves: the Markdown sanitizer keeps it, and `fileOf` reads it back.

@@ -6,6 +6,7 @@ import type { ReviewerFactory } from "./ports/reviewer.ts";
 import type { Connections as ConnectionsPort } from "./ports/connections.ts";
 import type { Web } from "./ports/web.ts";
 import type { Browser } from "./ports/browser.ts";
+import { createBrowserLive } from "./browser/live.ts";
 import type { Box } from "./ports/box.ts";
 import type { UrlGuard } from "./net/ssrf.ts";
 import type { Notifier } from "./ports/notifier.ts";
@@ -115,7 +116,8 @@ export function wireCore(o: WireOptions) {
 
   // Services reach schedules through a closure: the schedule tool's service exists before the schedules module is built.
   let schedulesRef: ReturnType<typeof createSchedules> | undefined;
-  const services: ToolServices = { notes, schedules: { create: (i, by) => schedulesRef!.create(i, by), clock: (at) => schedulesRef!.clock(at) }, skills: o.skills, store };
+  const live = createBrowserLive({ browser: o.browser });
+  const services: ToolServices = { browser: live, notes, schedules: { create: (i, by) => schedulesRef!.create(i, by), clock: (at) => schedulesRef!.clock(at) }, skills: o.skills, store };
   const toolContext = (task: Task, callId: string, signal: AbortSignal): ToolContext => ({
     box,
     task,
@@ -287,6 +289,7 @@ export function wireCore(o: WireOptions) {
     storage: storageState({ store, box, backups, trashDays: () => settings.get().trashDays }),
     about: aboutState({ store, box, models, access, dataDir: o.dataDir, version: o.version }),
     services,
+    live,
     skills: o.skills,
     modelFor,
     /** Web search's optional key, opened from the home row. */

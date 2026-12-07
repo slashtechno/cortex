@@ -1,5 +1,14 @@
-// The browser port: one headless browser session per task, driven by page references from its accessibility snapshot.
+// The browser port: one headless browser session per task, driven by page references from its accessibility snapshot, and watched or driven by the user through its live view.
 export type BrowserPage = { url: string; title: string };
+
+/** A step the user takes from the live view: toolbar, tabs, typed text, and the page size while they have control. */
+export type UserStep =
+  | { kind: "open"; url: string }
+  | { kind: "back" | "forward" | "reload" }
+  | { kind: "tab"; id: string }
+  | { kind: "text"; text: string }
+  | { kind: "viewport"; width: number; height: number; scale: number }
+  | { kind: "reset" };
 
 export interface Browser {
   /** Opens the address in the task's session; the address is checked first, like every page the session lands on. */
@@ -10,7 +19,11 @@ export interface Browser {
   fill(session: string, target: string, text: string, signal: AbortSignal): Promise<BrowserPage>;
   press(session: string, key: string, signal: AbortSignal): Promise<BrowserPage>;
   back(session: string, signal: AbortSignal): Promise<BrowserPage>;
-  /** The visible part of the page as a PNG, for the user. */
-  screenshot(session: string, signal: AbortSignal): Promise<Uint8Array>;
+  /** The live view's WebSocket address on core's loopback, or null when the session has no browser open. */
+  live(session: string): Promise<string | null>;
+  /** A step the user takes in the live view. It is not gated; opening checks the address like `open`. */
+  user(session: string, step: UserStep, signal: AbortSignal): Promise<void>;
+  /** The page the session was last seen on, kept after it closes until core restarts. */
+  lastPage(session: string): BrowserPage | null;
   close(session: string): Promise<void>;
 }

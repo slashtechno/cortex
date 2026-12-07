@@ -66,15 +66,10 @@ test("a task opens and reads a page without asking, and a click waits for approv
     ["ok", `Title of ${PAGE} · ${PAGE}\n\n${SNAPSHOT}`],
     ["waiting", undefined],
   ]);
-  // A step that moves or changes the page is followed by a screenshot for the user; a read is not.
-  expect(browser.calls).toEqual([`${t.id} open ${PAGE}`, `${t.id} screenshot`, `${t.id} snapshot`]);
-  const open = tools[0]!.kind === "tool" ? tools[0]!.shot : undefined;
-  expect(open).toMatch(new RegExp(`^projects/home/${t.id}/\\.cortex/browser/.+\\.png$`));
-  expect(tools[1]!.kind === "tool" && tools[1]!.shot).toBeUndefined();
-  expect(await (await r.box.raw(open!)).text()).toBe(`png of ${PAGE}`);
+  expect(browser.calls).toEqual([`${t.id} open ${PAGE}`, `${t.id} snapshot`]);
   r.runner.decide(pendingAction(v), "approve");
   const done = await settled(r.store, t.id);
-  expect(browser.calls.slice(-2)).toEqual([`${t.id} click @e2`, `${t.id} screenshot`]);
+  expect(browser.calls.at(-1)).toBe(`${t.id} click @e2`);
   expect(done.items.at(-1)).toMatchObject({ kind: "assistant", text: "sent" });
   r.close();
 });
@@ -82,7 +77,7 @@ test("a task opens and reads a page without asking, and a click waits for approv
 test("a reference or key that looks like an option is refused, and a missing argument says what is needed", async () => {
   const r = rig([]);
   const t = r.store.createTask({ model: "fake" });
-  const ctx = { task: t, browser: fakeBrowser(), signal: new AbortController().signal } as never;
+  const ctx = { task: t, browser: fakeBrowser(), signal: new AbortController().signal, onOutput: () => {}, services: r.services } as never;
   const run = (args: object) => tool.run(tool.schema.parse(args), ctx);
   await expect(run({ action: "click", target: "--help" })).rejects.toThrow('target may not start with "-".');
   await expect(run({ action: "open" })).rejects.toThrow("open needs url.");
@@ -91,4 +86,47 @@ test("a reference or key that looks like an option is refused, and a missing arg
 
 test("a snapshot drops empty layout wrappers and keeps their children", () => {
   expect(compactSnapshot('- main\n  - generic\n    - button "Send" [ref=e1]\n  - link "Home" [ref=e2]')).toBe('- main\n  - button "Send" [ref=e1]\n  - link "Home" [ref=e2]');
+});
+
+test("a hand-over asks while the user is there, with any rule or mode, and is refused when nobody is", async () => {
+  const handover = gateOf({ action: "handover", reason: "Solve the captcha" });
+  expect(handover).toEqual({ kind: "user", summary: "browser: Solve the captcha" });
+  const allow: Rule = { id: "a", tool: "browser", pattern: null, verdict: "allow", createdAt: 0 };
+  const c: GateContext = { tool: "browser", mode: "auto", attended: true, rules: [allow], reviewer: () => fakeReviewer(), signal: new AbortController().signal };
+  expect(await check(handover, c)).toEqual({ verdict: "ask", by: "mode", reason: "Only the user can do this." });
+  expect(await check(handover, { ...c, attended: false })).toMatchObject({ verdict: "deny", reason: expect.stringContaining("Nobody is watching this run") });
+});
+
+test("Done on a hand-over gives the page back read; a click after the user had control asks for a fresh read", async () => {
+  const browser = fakeBrowser({ [PAGE]: SNAPSHOT });
+  const r = rig(
+    [
+      { text: "", calls: [{ tool: "browser", args: { action: "open", url: PAGE } }] },
+      { text: "", calls: [{ tool: "browser", args: { action: "handover", reason: "Solve the captcha" } }] },
+      { text: "back", calls: [] },
+    ],
+    { browser },
+  );
+  const t = r.store.createTask({ model: "fake" });
+  r.send(t.id, "get past the captcha");
+  const v = await waiting(r.store, t.id);
+  r.runner.decide(pendingAction(v), "approve");
+  const done = await settled(r.store, t.id);
+  const handed = done.items.filter((i) => i.kind === "tool").at(-1);
+  expect(handed).toMatchObject({ state: "ok", output: `The user is done and handed the browser back.\n\nTitle of ${PAGE} · ${PAGE}\n\n${SNAPSHOT}` });
+  r.close();
+});
+
+test("the agent waits while the user has the browser, and a click after they had it needs a fresh read", async () => {
+  const browser = fakeBrowser({ [PAGE]: SNAPSHOT });
+  let stale = true;
+  const said: string[] = [];
+  const live = { whenFree: async (_t: string, _s: AbortSignal, onWait: () => void) => onWait(), stale: () => stale, fresh: () => void (stale = false), handBack: async () => {}, refresh: () => {} };
+  const ctx = { task: { id: "t1" }, browser, signal: AbortSignal.timeout(1000), onOutput: (s: string) => said.push(s), services: { browser: live } } as never;
+  const run = (args: object) => tool.run(tool.schema.parse(args), ctx);
+  await browser.open("t1", PAGE, AbortSignal.timeout(1000));
+  expect(run({ action: "click", target: "@e2" })).rejects.toThrow("The user used the browser since the page was last read");
+  await run({ action: "read" });
+  expect(await run({ action: "click", target: "@e2" })).toMatchObject({ ok: true });
+  expect(said).toEqual(["Waiting while the user has the browser.\n", "Waiting while the user has the browser.\n", "Waiting while the user has the browser.\n"]);
 });

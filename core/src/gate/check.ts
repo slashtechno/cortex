@@ -11,6 +11,8 @@ export type GateInput =
   | { kind: "write"; summary: string }
   /** Memory, skills and schedules: asks in both modes; allow rules and the reviewer never let it run. */
   | { kind: "always"; summary: string }
+  /** Something only the user can do, such as a captcha or a sign-in in the browser: asks while they are there, refused when nobody is. */
+  | { kind: "user"; summary: string }
   /** A browser step that may change something on a site: a click, typed text or a key press. Opening and reading pages need no decision. */
   | { kind: "browser"; action: string; summary: string; args: Record<string, unknown> }
   /** A connection tool with its annotations and the user's per-tool policy, read when the call is gated. */
@@ -37,6 +39,10 @@ const v = (verdict: Verdict, by: GateBy, reason: string): GateVerdict => ({ verd
 
 /** Unattended runs stage what would ask, so nothing waits on a person who is not there. */
 export async function check(input: GateInput, ctx: GateContext): Promise<GateVerdict> {
+  if (input?.kind === "user")
+    return ctx.attended
+      ? v("ask", "mode", "Only the user can do this.")
+      : v("deny", "mode", "Nobody is watching this run, so it cannot wait for the user. Finish without it and say what the user needs to do");
   const out = await decide(input, ctx);
   return out.verdict === "ask" && !ctx.attended ? { ...out, verdict: "stage" } : out;
 }
@@ -50,6 +56,7 @@ async function decide(input: GateInput, ctx: GateContext): Promise<GateVerdict> 
   if (restricting?.verdict === "deny") return v("deny", "rule", `Denied by the rule ${describeRule(restricting)}.`);
   if (input.kind === "connection" && input.policy === "deny") return v("deny", "rule", `Denied by this tool's setting in Settings, Connections.`);
   if (input.kind === "always") return v("ask", "mode", "Notes, skills and schedules always ask.");
+  if (input.kind === "user") return v("ask", "mode", "Only the user can do this.");
 
   if (ctx.mode === "strict") {
     if (input.kind === "connection" && input.readOnly) return v("run", "mode", "Reads through a connection run without asking.");

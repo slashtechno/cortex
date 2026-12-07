@@ -3,7 +3,7 @@ import { afterAll, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { connect } from "node:net";
 import { agentBrowser, startEgressProxy, type PickAddress } from "../src/adapters/browser/index.ts";
-import { publicAddress } from "../src/net/ssrf.ts";
+import { publicAddress, publicAddresses } from "../src/net/ssrf.ts";
 
 // A second server stands for an internal service; it counts every request that reaches it.
 let internalHits = 0;
@@ -29,7 +29,7 @@ const A = site.port;
 
 // site.test stands for a public site: the test lets exactly it through, pinned to the fixture. rebind.test resolves to loopback.
 const resolve = async (host: string) => (host === "rebind.test" ? ["127.0.0.1"] : host === "public.test" ? ["1.1.1.1"] : []);
-const pick: PickAddress = async (host, port) => (host === "site.test" && port === A ? "127.0.0.1" : publicAddress(host, resolve));
+const pick: PickAddress = async (host, port) => (host === "site.test" && port === A ? ["127.0.0.1"] : publicAddresses(host, resolve));
 
 const proxy = await startEgressProxy(pick);
 const via = { proxy: `http://127.0.0.1:${proxy.port}` };
@@ -55,6 +55,9 @@ test("addresses: a name resolving to loopback is refused, a public one gives the
   await expect(publicAddress("[::ffff:127.0.0.1]", resolve)).rejects.toThrow();
   await expect(publicAddress("169.254.169.254", resolve)).rejects.toThrow();
   expect(await publicAddress("public.test", resolve)).toBe("1.1.1.1");
+  // IPv4 first, since many hosts have no IPv6 route; every address is still checked.
+  expect(await publicAddresses("dual.test", async () => ["2606:4700::1111", "1.0.0.1"])).toEqual(["1.0.0.1", "2606:4700::1111"]);
+  await expect(publicAddresses("mixed.test", async () => ["1.0.0.1", "::1"])).rejects.toThrow();
 });
 
 test("the proxy forwards an allowed host to its checked address and refuses the rest without reaching them", async () => {

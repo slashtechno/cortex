@@ -4,6 +4,8 @@ import { cn } from "../lib/cn.ts";
 import type { ToolItem } from "@cortex/shared";
 import { api, ApiError } from "../lib/api.ts";
 import { toolSubject } from "../lib/format.ts";
+import { useFileLinks } from "../lib/panel.ts";
+import { isHandover } from "../lib/liveBrowser.ts";
 import { Entry } from "./Entry.tsx";
 import { ToolArgs, ToolLine } from "./ToolLine.tsx";
 
@@ -24,6 +26,7 @@ const TITLE: Record<string, string> = {
   schedule: "Schedule this",
 };
 const WORD: Record<Decided, string> = { approved: "Approved", denied: "Denied", expired: "Not run" };
+const HANDED: Record<Decided, string> = { approved: "Done", denied: "Skipped", expired: "Not run" };
 
 const decide = async (actionId: string, d: "approve" | "deny"): Promise<Decided> => {
   try {
@@ -43,6 +46,8 @@ export function ApprovalItem({ item, live, onDecide = decide }: { item: ToolItem
   const [error, setError] = useState<string | null>(null);
   const decided = local ?? (item.state === "waiting" ? null : (item.decision ?? null));
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const handover = isHandover(item);
+  const links = useFileLinks();
 
   // A decision seen live, from this device or another, plays the resolve; one already made at load does not.
   useEffect(() => {
@@ -85,12 +90,21 @@ export function ApprovalItem({ item, live, onDecide = decide }: { item: ToolItem
           )}
         />
         <div className="relative">
-          <p className="text-3 font-medium text-ink">
-            {TITLE[item.tool] ?? `Use ${item.tool}`}
-            {item.tool !== "bash" && !item.tool.startsWith("mcp__") && <span className="ml-2 font-mono text-2 font-normal break-all text-ink-2">{toolSubject(item)}</span>}
-          </p>
-          <ToolArgs item={item} />
-          {item.gate && <p className="mt-2 text-2 text-ink-2">{item.gate.reason}</p>}
+          {handover ? (
+            <>
+              <p className="text-3 font-medium text-ink">{String(item.args.reason ?? "Take over the browser")}</p>
+              <p className="mt-1 text-2 text-ink-2">Take control in the browser, then press Done.</p>
+            </>
+          ) : (
+            <>
+              <p className="text-3 font-medium text-ink">
+                {TITLE[item.tool] ?? `Use ${item.tool}`}
+                {item.tool !== "bash" && !item.tool.startsWith("mcp__") && <span className="ml-2 font-mono text-2 font-normal break-all text-ink-2">{toolSubject(item)}</span>}
+              </p>
+              <ToolArgs item={item} />
+              {item.gate && <p className="mt-2 text-2 text-ink-2">{item.gate.reason}</p>}
+            </>
+          )}
           {error && (
             <p role="alert" className="mt-2 text-2 text-fail">
               {error}
@@ -99,15 +113,20 @@ export function ApprovalItem({ item, live, onDecide = decide }: { item: ToolItem
           <div className="mt-3 grid justify-items-end [&>*]:col-start-1 [&>*]:row-start-1">
             <div className={cn("flex gap-2 transition-opacity duration-[var(--dur-fast)]", resolved && "pointer-events-none opacity-0")} inert={resolved}>
               <button type="button" onClick={() => tap("deny")} disabled={!!busy} className="press h-9 rounded-1 px-3 text-3 text-ink-2 disabled:opacity-50">
-                Deny
+                {handover ? "Skip" : "Deny"}
               </button>
+              {handover && links && (
+                <button type="button" onClick={links.browser} className="press h-9 rounded-1 border border-rule-strong px-3 text-3 text-ink">
+                  Open browser
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => tap("approve")}
                 disabled={!!busy}
                 className="h-9 rounded-1 bg-ink px-4 text-3 font-medium text-paper transition-opacity duration-[var(--dur-instant)] disabled:opacity-50"
               >
-                {busy === "approve" ? "Approving" : "Approve"}
+                {handover ? (busy === "approve" ? "Handing back" : "Done") : busy === "approve" ? "Approving" : "Approve"}
               </button>
             </div>
             <p
@@ -118,7 +137,7 @@ export function ApprovalItem({ item, live, onDecide = decide }: { item: ToolItem
                 decided === "approved" ? "text-ok" : "text-ink-2",
               )}
             >
-              {decided ? WORD[decided] : ""}
+              {decided ? (handover ? HANDED : WORD)[decided] : ""}
             </p>
           </div>
         </div>

@@ -3,7 +3,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useStickToBottom } from "use-stick-to-bottom";
-import { ArrowDown, ChevronLeft, ChevronRight, CornerLeftUp, RotateCcw } from "lucide-react";
+import { ArrowDown, ChevronLeft, ChevronRight, CornerLeftUp, Globe, RotateCcw } from "lucide-react";
 import { cn } from "../lib/cn.ts";
 import type { Mode, TaskItem, TaskView, ToolItem } from "@cortex/shared";
 import { api } from "../lib/api.ts";
@@ -316,10 +316,14 @@ function TaskPage({ taskId }: { taskId: string }) {
     await qc.invalidateQueries({ queryKey: ["tasks"] });
   }
 
+  const openBrowser = () => side.open({ kind: "browser" });
+  const browsed = view?.items.some((i) => i.kind === "tool" && i.tool === "browser");
+  const handingOver = view?.items.some((i) => i.kind === "tool" && i.tool === "browser" && i.args.action === "handover" && i.state === "waiting");
+
   if (gone) return <TaskGone />;
 
   return (
-    <FileLinks.Provider value={folder ? { folder, open: (path) => side.open({ kind: "file", path }) } : null}>
+    <FileLinks.Provider value={folder ? { folder, open: (path) => side.open({ kind: "file", path }), browser: openBrowser } : null}>
       <div className="relative flex h-dvh">
         <div className="relative flex min-w-0 flex-1 flex-col">
           <header className="flex h-14 shrink-0 items-center gap-2 border-b border-rule px-[var(--gutter)]">
@@ -338,6 +342,19 @@ function TaskPage({ taskId }: { taskId: string }) {
             {state && <StatusGlyph state={state} withWord className="shrink-0 max-sm:[&>span:last-child]:sr-only" />}
             {task && <ModeSwitch className="max-sm:hidden" value={task.mode} onChange={setMode} />}
             {task && <TaskModel task={task} running={!!view?.run} />}
+            {(browsed || side.panel?.kind === "browser") && (
+              <button
+                type="button"
+                onClick={() => (side.panel?.kind === "browser" ? side.close() : openBrowser())}
+                aria-label="Browser"
+                aria-pressed={side.panel?.kind === "browser"}
+                title={handingOver ? "The browser waits for you" : "Browser"}
+                className="press relative inline-flex size-8 shrink-0 items-center justify-center rounded-1 text-ink-2 aria-pressed:bg-ink-wash aria-pressed:text-ink"
+              >
+                <Globe size={16} strokeWidth={1.75} aria-hidden />
+                {handingOver && <span aria-hidden className="absolute top-1 right-1 size-2 rounded-full bg-signal" />}
+              </button>
+            )}
             {view && <Inspector context={view.context} />}
             {view && <ContextMeter view={view} onCompact={() => api.compact(taskId)} />}
             <TaskMenu
@@ -350,6 +367,7 @@ function TaskPage({ taskId }: { taskId: string }) {
               onDelete={remove}
               {...(task ? { rename: { title: task.title, onRename: rename }, mode: { value: task.mode, onChange: setMode } } : {})}
               {...(folder ? { onFiles: () => side.open({ kind: "folder", path: folder }) } : {})}
+              onBrowser={openBrowser}
               zen={{ on: zen, onChange: setZen }}
             />
           </header>
@@ -376,7 +394,7 @@ function TaskPage({ taskId }: { taskId: string }) {
             <Composer placeholder="Reply" running={!!view?.run} attach={!!folder} onSend={(text, files) => sendAttached(taskId, folder, text, files)} onStop={() => void api.stop(taskId)} />
           </div>
         </div>
-        {side.panel && <TaskPanel panel={side.panel} onOpen={side.open} onClose={side.close} />}
+        {side.panel && <TaskPanel taskId={taskId} items={view?.items ?? []} panel={side.panel} onOpen={side.open} onClose={side.close} />}
       </div>
     </FileLinks.Provider>
   );

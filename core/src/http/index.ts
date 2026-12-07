@@ -26,6 +26,7 @@ import { appRoutes } from "./apps.ts";
 import { accessRoutes } from "./access.ts";
 import { storageRoutes } from "./storage.ts";
 import { aboutRoutes } from "./about.ts";
+import { browserRoutes } from "./browser.ts";
 
 export type { ApiDeps } from "./deps.ts";
 export { PUBLIC_ROUTES } from "./auth.ts";
@@ -64,6 +65,8 @@ export function createApi(o: ApiDeps) {
     if (!allowed(c.req.header("host"))) return c.json({ error: "Unknown host" }, 421);
     const origin = c.req.header("origin");
     if (c.req.method !== "GET" && origin && !sameOrigin(origin, c.req.header("host"))) return c.json({ error: "Cross-origin request refused" }, 403);
+    // A browser sends cookies with a WebSocket handshake from any page, so an upgrade must name Cortex's own origin.
+    if (c.req.header("upgrade")?.toLowerCase() === "websocket" && !(origin && sameOrigin(origin, c.req.header("host")))) return c.json({ error: "Cross-origin request refused" }, 403);
     await next();
   });
 
@@ -95,5 +98,6 @@ export function createApi(o: ApiDeps) {
   app.route("/", accessRoutes(o));
   app.route("/", storageRoutes(o));
   app.route("/", aboutRoutes(o));
+  app.route("/", browserRoutes(o));
   return app;
 }

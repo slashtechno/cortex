@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { dirname } from "node:path";
 import type { Delta } from "@cortex/shared";
 import { createStore, Downgrade } from "./store/index.ts";
+import { websocket } from "hono/bun";
 import { createApi, adminRoutes, proxyCheck } from "./http/index.ts";
 import { wireCore } from "./wire.ts";
 import { ensurePassword, generateSecret } from "./auth/index.ts";
@@ -131,7 +132,7 @@ const api = createApi({
 
 void core.boot();
 const stopTicks = core.startTicks();
-const server = Bun.serve({ hostname, port, idleTimeout: 0, maxRequestBodySize: MAX_UPLOAD_BYTES, fetch: (req, srv) => api.fetch(req, srv) });
+const server = Bun.serve({ hostname, port, idleTimeout: 0, maxRequestBodySize: MAX_UPLOAD_BYTES, fetch: (req, srv) => api.fetch(req, srv), websocket });
 console.log(`core listening on ${hostname}:${server.port}, data in ${dataDir}`);
 const adminSocket = `${dataDir}/core.sock`;
 rmSync(adminSocket, { force: true });

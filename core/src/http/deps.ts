@@ -1,6 +1,7 @@
 // What the routes are given. Routes only translate; behavior lives in tasks, runner, auth and store.
 import type { Delta } from "@cortex/shared";
 import type { Store } from "../store/index.ts";
+import type { BrowserLive } from "../browser/live.ts";
 import type { Tasks } from "../tasks/index.ts";
 import type { Runner } from "../runner/index.ts";
 import type { Box } from "../ports/box.ts";
@@ -23,6 +24,8 @@ import type { Backups } from "../lifecycle/backup.ts";
 import type { AboutState, StorageState } from "@cortex/shared";
 
 export type ApiDeps = {
+  /** The live browser view each task page can open. */
+  live: BrowserLive;
   hosts: Set<string>;
   store: Store;
   tasks: Tasks;

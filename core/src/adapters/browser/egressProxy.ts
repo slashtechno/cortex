@@ -2,8 +2,24 @@
 import { createServer, request, type IncomingHttpHeaders } from "node:http";
 import { connect, type Socket } from "node:net";
 
-/** The address to connect to for a host and port; throws to refuse. */
-export type PickAddress = (host: string, port: number) => Promise<string>;
+const CONNECT_MS = 5000;
+
+/** A socket to the first of the checked addresses that answers. */
+async function dial(ips: string[], port: number): Promise<Socket> {
+  for (const ip of ips) {
+    const s = await new Promise<Socket | null>((ok) => {
+      const s = connect({ host: ip, port, timeout: CONNECT_MS });
+      s.once("connect", () => (s.setTimeout(0), ok(s)));
+      s.once("timeout", () => (s.destroy(), ok(null)));
+      s.once("error", () => ok(null));
+    });
+    if (s) return s;
+  }
+  throw new Error("No address answered.");
+}
+
+/** The checked addresses to connect to for a host and port, tried in order; throws to refuse. */
+export type PickAddress = (host: string, port: number) => Promise<string[]>;
 
 export type EgressProxy = { port: number; close(): Promise<void> };
 
@@ -25,16 +41,23 @@ export function startEgressProxy(pick: PickAddress): Promise<EgressProxy> {
       return;
     }
     const port = Number(url.port || 80);
-    let ip: string;
+    let ips: string[];
     try {
-      ip = await pick(url.hostname, port);
+      ips = await pick(url.hostname, port);
     } catch {
       res.writeHead(403, { "content-type": "text/plain" }).end(REFUSED);
       return;
     }
     const headers: IncomingHttpHeaders = { ...req.headers, host: url.host, connection: "close" };
     for (const h of PROXY_HEADERS) delete headers[h];
-    const up = request({ host: ip, port, method: req.method, path: `${url.pathname}${url.search}`, headers, setHost: false }, (r) => {
+    let socket: Socket;
+    try {
+      socket = await dial(ips, port);
+    } catch {
+      res.writeHead(502, { "content-type": "text/plain" }).end("The site did not answer.");
+      return;
+    }
+    const up = request({ createConnection: () => socket, method: req.method, path: `${url.pathname}${url.search}`, headers, setHost: false }, (r) => {
       res.writeHead(r.statusCode ?? 502, r.headers);
       r.pipe(res);
     });
@@ -46,18 +69,19 @@ export function startEgressProxy(pick: PickAddress): Promise<EgressProxy> {
   server.on("connect", async (req, client: Socket, head: Buffer) => {
     client.on("error", () => {});
     const t = splitTarget(req.url ?? "");
-    let ip: string | null = null;
-    if (t) ip = await pick(t.host, t.port).catch(() => null);
-    if (!t || !ip) {
+    const ips = t ? await pick(t.host, t.port).catch(() => null) : null;
+    if (!t || !ips?.length) {
       client.end(`HTTP/1.1 403 Forbidden\r\ncontent-type: text/plain\r\n\r\n${REFUSED}`);
       return;
     }
-    const up = connect(t.port, ip, () => {
-      client.write("HTTP/1.1 200 Connection Established\r\n\r\n");
-      if (head.length) up.write(head);
-      up.pipe(client);
-      client.pipe(up);
-    });
+    const up = await dial(ips, t.port).catch(() => null);
+    if (!up) return void client.end("HTTP/1.1 502 Bad Gateway\r\n\r\n");
+    // The page may have given up while the addresses were tried.
+    if (client.destroyed) return void up.destroy();
+    client.write("HTTP/1.1 200 Connection Established\r\n\r\n");
+    if (head.length) up.write(head);
+    up.pipe(client);
+    client.pipe(up);
     up.on("error", () => client.destroy());
     client.on("close", () => up.destroy());
   });

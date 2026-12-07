@@ -12,9 +12,11 @@ import type { Notes } from "../notes/index.ts";
 import type { Schedules } from "../schedules/index.ts";
 import type { SkillFiles } from "../ports/skills.ts";
 import type { Store } from "../store/index.ts";
+import type { BrowserLive } from "../browser/live.ts";
 
-/** Memory, schedules, skills and chat search, for the tools that use them. */
+/** The live browser view, memory, schedules, skills and chat search, for the tools that use them. */
 export type ToolServices = {
+  browser: Pick<BrowserLive, "whenFree" | "stale" | "fresh" | "handBack" | "refresh">;
   notes: Notes;
   schedules: Pick<Schedules, "create" | "clock">;
   skills: SkillFiles;
@@ -44,8 +46,8 @@ export type ToolContext = {
   services: ToolServices;
 };
 
-/** `image`: an image the model is shown after the result, relative to the task's folder. `shot`: a screenshot for the user only, a workspace path. */
-export type ToolResult = { ok: boolean; output: string; filesChanged?: string[]; job?: JobStatus; jobs?: JobStatus[]; child?: ChildStatus; image?: string; shot?: string };
+/** `image`: an image the model is shown after the result, relative to the task's folder. */
+export type ToolResult = { ok: boolean; output: string; filesChanged?: string[]; job?: JobStatus; jobs?: JobStatus[]; child?: ChildStatus; image?: string };
 
 /** What the gate weighs; null means the call never needs a decision. */
 export type GateInfo = GateInput;

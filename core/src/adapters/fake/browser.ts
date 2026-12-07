@@ -1,7 +1,9 @@
-// A browser stand-in for tests: pages from a map, with each call recorded.
+// A browser stand-in for tests: pages from a map, with each call recorded; a session with a page open has a live address.
 import type { Browser, BrowserPage } from "../../ports/browser.ts";
 
 export type FakeBrowser = Browser & { calls: string[] };
+
+export const fakeLiveUrl = (session: string) => `ws://live.test/${session}`;
 
 export function fakeBrowser(pages: Record<string, string> = {}): FakeBrowser {
   const calls: string[] = [];
@@ -35,10 +37,17 @@ export function fakeBrowser(pages: Record<string, string> = {}): FakeBrowser {
       calls.push(`${session} back`);
       return page(session);
     },
-    async screenshot(session) {
-      calls.push(`${session} screenshot`);
-      return new TextEncoder().encode(`png of ${at.get(session) ?? "about:blank"}`);
+    async live(session) {
+      return at.has(session) ? fakeLiveUrl(session) : null;
     },
+    async user(session, step) {
+      calls.push(`${session} user ${JSON.stringify(step)}`);
+      if (step.kind === "open") {
+        if (pages[step.url] === undefined) throw new Error(`${step.url} is not reachable`);
+        at.set(session, step.url);
+      }
+    },
+    lastPage: (session) => (at.has(session) ? page(session) : null),
     async close(session) {
       calls.push(`${session} close`);
       at.delete(session);

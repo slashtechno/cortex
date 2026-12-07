@@ -45,6 +45,6 @@ export default defineConfig(({ command }) => ({
       },
     }),
   ],
-  server: { port: 5173, proxy: { "/api": { target: "http://localhost:8792", changeOrigin: false } } },
+  server: { port: 5173, proxy: { "/api": { target: "http://localhost:8792", changeOrigin: false, ws: true } } },
   preview: { headers: { "Content-Security-Policy": CSP } },
 }));

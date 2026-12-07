@@ -15,6 +15,8 @@ let InlineName: typeof import("../src/components/InlineName.tsx").InlineName;
 let impactText: typeof import("../src/components/DeleteConfirm.tsx").impactText;
 let Log: typeof import("../src/routes/Task.tsx").Log;
 let emptyView: typeof import("@cortex/shared").emptyView;
+let ApprovalItem: typeof import("../src/components/Slip.tsx").ApprovalItem;
+let FileLinks: typeof import("../src/lib/panel.ts").FileLinks;
 
 beforeAll(async () => {
   dom = installDom();
@@ -30,6 +32,8 @@ beforeAll(async () => {
   ({ impactText } = await import("../src/components/DeleteConfirm.tsx"));
   ({ Log } = await import("../src/routes/Task.tsx"));
   ({ emptyView } = await import("@cortex/shared"));
+  ({ ApprovalItem } = await import("../src/components/Slip.tsx"));
+  ({ FileLinks } = await import("../src/lib/panel.ts"));
 });
 afterEach(() => rtl.cleanup());
 afterAll(async () => {
@@ -173,4 +177,24 @@ test("hiding steps leaves the messages, the replies and a call waiting on the us
   expect(text).not.toContain("ls mail");
   expect(text).not.toContain("Reasoning");
   zen.unmount();
+});
+
+test("a hand-over asks in the agent's words, opens the browser, and answers Done or Skip", async () => {
+  let opened = 0;
+  const decided: string[] = [];
+  const handover = item({ tool: "browser", args: { action: "handover", reason: "Solve the captcha" }, state: "waiting", actionId: "act_9", output: undefined });
+  const links = { folder: "projects/home/t_1", open: () => {}, browser: () => void opened++ };
+  const view = wrap(
+    React.createElement(
+      FileLinks.Provider,
+      { value: links },
+      React.createElement(ApprovalItem, { item: handover, onDecide: async (_id: string, d: "approve" | "deny") => (decided.push(d), d === "approve" ? "approved" : "denied") }),
+    ),
+  );
+  expect(view.container.textContent).toContain("Solve the captcha");
+  expect(view.queryByText("Approve")).toBeNull();
+  rtl.fireEvent.click(view.getByText("Open browser"));
+  expect(opened).toBe(1);
+  rtl.fireEvent.click(view.getByText("Done"));
+  await rtl.waitFor(() => expect(decided).toEqual(["approve"]));
 });

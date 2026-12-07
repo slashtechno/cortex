@@ -10,7 +10,8 @@ import type { State } from "./Status.tsx";
 import { useTasks } from "../lib/ownership.ts";
 import { JOB_WORD, JobLogTail, StopButton } from "./JobLog.tsx";
 import { FileLink } from "./FileLink.tsx";
-import { api } from "../lib/api.ts";
+import { useFileLinks } from "../lib/panel.ts";
+import { isHandover } from "../lib/liveBrowser.ts";
 
 /** A call that started a job or child task stays running on the rail until that ends. */
 export const toolState = (t: ToolItem): State =>
@@ -41,7 +42,7 @@ function outcome(t: ToolItem): string {
   if (t.job) return jobOutcome(t.job);
   if (t.child) return t.child.state === "running" ? "Running" : t.child.state === "done" ? "Done" : t.child.state === "stopped" ? "Stopped" : "Failed";
   if (t.state === "staged") return t.decision === "denied" ? "Discarded" : t.decision === "expired" ? "Expired" : "Staged";
-  if (t.decision === "denied") return "Denied";
+  if (t.decision === "denied") return isHandover(t) ? "Skipped" : "Denied";
   if (t.decision === "expired") return "Not run";
   if (t.maybeRan) return "May have run";
   if (t.state === "waiting") return "Waiting for you";
@@ -125,18 +126,20 @@ function JobRef({ job }: { job: NonNullable<ToolItem["job"]> }) {
   );
 }
 
-/** What a call left behind, under its line: a browser screenshot, the job it started, the child task, the files it changed. */
+/** What a call left behind, under its line: the job it started, the child task, the files it changed. */
 export function Refs({ item }: { item: ToolItem }) {
   const files = item.filesChanged ?? [];
   const tasks = useTasks();
   const child = item.child && tasks.data?.find((t) => t.id === item.child!.id);
-  if (!item.job && !item.child && !files.length && !item.shot) return null;
+  const links = useFileLinks();
+  const watch = links && item.tool === "browser" && item.state === "running";
+  if (!item.job && !item.child && !files.length && !watch) return null;
   return (
     <div className="flex flex-col gap-0.5 pb-1 pl-5 font-mono text-1 text-ink-3">
-      {item.shot && (
-        <FileLink path={item.shot} title="Screenshot of the page" className="press w-fit rounded-1">
-          <img src={api.rawUrl(item.shot)} alt="Screenshot of the page after this step" loading="lazy" className="max-h-36 w-auto max-w-full rounded-1 border border-rule" />
-        </FileLink>
+      {watch && (
+        <button type="button" onClick={links.browser} className="w-fit underline-offset-2 hover:underline">
+          Live view
+        </button>
       )}
       {item.job && <JobRef job={item.job} />}
       {item.child && (

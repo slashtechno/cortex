@@ -1,25 +1,32 @@
-// The task page's side panel: a file's preview, or the file tree open at the task's folder. Beside the chat from xl, over it below.
+// The task page's side panel: a file's preview, the file tree open at the task's folder, or the live browser. Beside the chat from xl, over it below.
 import { useMemo } from "react";
 import { Link } from "react-router";
 import { ExternalLink, X } from "lucide-react";
 import { ancestors } from "../lib/files.ts";
 import { useProjects, useTasks } from "../lib/ownership.ts";
+import type { TaskItem } from "@cortex/shared";
 import type { Panel } from "../lib/panel.ts";
+import { BrowserPanel } from "./BrowserPanel.tsx";
 import { FilePreview } from "./files/FilePreview.tsx";
 import { FileTree } from "./files/FileTree.tsx";
 
 const NO_DROPS = { files: () => {}, path: () => {} };
 
-export function TaskPanel({ panel, onOpen, onClose }: { panel: Panel; onOpen: (p: Panel) => void; onClose: () => void }) {
+type Props = { taskId: string; items: TaskItem[]; panel: Panel; onOpen: (p: Panel) => void; onClose: () => void };
+
+export function TaskPanel({ taskId, items, panel, onOpen, onClose }: Props) {
   const projects = useProjects();
   const tasks = useTasks();
-  const initial = useMemo(() => [...ancestors(panel.path), panel.path], [panel.path]);
+  const path = panel.kind === "browser" ? "" : panel.path;
+  const initial = useMemo(() => [...ancestors(path), path], [path]);
   return (
     <aside
-      aria-label={panel.kind === "file" ? "File" : "Files"}
+      aria-label={panel.kind === "file" ? "File" : panel.kind === "browser" ? "Browser" : "Files"}
       className="absolute inset-0 z-20 flex min-h-0 flex-col bg-paper xl:static xl:z-auto xl:w-[min(40rem,45%)] xl:shrink-0 xl:border-l xl:border-rule"
     >
-      {panel.kind === "file" ? (
+      {panel.kind === "browser" ? (
+        <BrowserPanel taskId={taskId} items={items} onClose={onClose} />
+      ) : panel.kind === "file" ? (
         <FilePreview
           key={panel.path}
           path={panel.path}

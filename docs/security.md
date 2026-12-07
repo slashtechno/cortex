@@ -73,11 +73,14 @@ The `browser` tool runs a headless Chromium inside core, not the box, through ag
 - The proxy resolves each host itself, refuses private, loopback, link-local, CGNAT, reserved and metadata addresses (IPv4-mapped and embedded IPv6 forms included), and connects to the address it checked, so a name cannot resolve differently between check and connect.
 - That covers every request a page makes: navigations and redirects, images and scripts, `fetch()` from page code, frames, and WebSockets over `wss`. Plain `ws` through the proxy is refused.
 - Only `http` and `https` pages open; `file:`, `chrome:` and `view-source:` are refused, and a page that lands on a refused address is left for a blank page before anything is read from it.
-- Each task has its own session with no logins, closed after 10 idle minutes.
+- Each task has its own session, closed after 10 idle minutes. Nothing from it is kept after it closes.
+
+The live view (Browser in a task's menu or header) shows that session's page as it is drawn. Only a signed-in viewer reaches it, and only from Cortex's own origin, since a browser sends cookies with a WebSocket handshake from any page. A viewer watches until it takes control; then its clicks, keys and typed text reach the page with no approval, and the agent's next browser step waits until control is handed back. After that, the agent must read the page again before it clicks, fills or presses. A `handover` step asks the user to take over (a captcha, a sign-in, a one-time code) and waits like an approval; a run nobody is watching is refused one.
 
 What it does not stop:
 
 - A public site can see the requests the browser makes, including anything the model typed into it.
+- A sign-in the user makes in the live view lasts until the session closes, and the agent's later steps run signed in. Its clicks still go through the approval gate; what it reads does not.
 - A page's text reaches the model, which can be steered by it like by any fetched page. Clicks, typed text and key presses go through the approval gate.
 - Chromium itself is a large attack surface in a trusted container. A browser exploit would run with core's access, which includes the database and the vault key.
 

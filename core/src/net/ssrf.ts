@@ -45,8 +45,8 @@ async function blockedHost(host: string, resolve: Resolve = resolveAll): Promise
 
 export class UnsafeUrl extends Error {}
 
-/** The address to connect to for a host, when every address it resolves to is public; connecting to exactly this one leaves no second lookup to rebind. */
-export async function publicAddress(host: string, resolve: Resolve = resolveAll): Promise<string> {
+/** The addresses to connect to for a host, IPv4 first, when every address it resolves to is public; connecting to exactly these leaves no second lookup to rebind. */
+export async function publicAddresses(host: string, resolve: Resolve = resolveAll): Promise<string[]> {
   const bare = host.replace(/^\[|\]$/g, "");
   let all: string[];
   try {
@@ -55,8 +55,12 @@ export async function publicAddress(host: string, resolve: Resolve = resolveAll)
     all = [];
   }
   if (!all.length || all.some(blockedAddress)) throw new UnsafeUrl(`${bare} is a private, local or unresolvable address.`);
-  return all[0]!;
+  // Many homes and VPSes have no IPv6 route, so an IPv4 answer goes first.
+  return [...all.filter((a) => isIP(a) === 4), ...all.filter((a) => isIP(a) !== 4)];
 }
+
+/** The first address `publicAddresses` gives, for a client that connects once. */
+export const publicAddress = async (host: string, resolve: Resolve = resolveAll): Promise<string> => (await publicAddresses(host, resolve))[0]!;
 
 /** Throws unless the URL is http(s) and its host resolves only to public addresses. */
 export async function assertPublicUrl(raw: string, resolve?: Resolve): Promise<URL> {
