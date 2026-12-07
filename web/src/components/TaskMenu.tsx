@@ -1,13 +1,14 @@
-// The task's menu: Stop, Compact, the approval mode, Rename, Follow up later, Files, Move to another project, and Delete.
-import { useState } from "react";
-import { CalendarClock, Check, Folder, FolderInput, Minimize2, Pencil, Square, Trash2 } from "lucide-react";
+// The task's menu: Stop, Compact, the approval mode, Hide steps, Rename, Follow up later, Files, Move to another project, and Delete.
+import { useState, type FormEvent } from "react";
+import { CalendarClock, Check, EyeOff, Folder, FolderInput, Minimize2, Pencil, Square, Trash2 } from "lucide-react";
 import type { Impact, Mode, ProjectSummary } from "@cortex/shared";
-import { Dialog } from "./Form.tsx";
+import { Button, Dialog, errorText } from "./Form.tsx";
 import { InlineName } from "./InlineName.tsx";
 import { FollowUpForm } from "./FollowUpForm.tsx";
 import { DeleteConfirm } from "./DeleteConfirm.tsx";
 import { useToast } from "./Toaster.tsx";
-import { MenuButton, MenuGroupLabel, MenuItem, MenuSeparator, SubMenu, menuDanger, menuItem } from "./Menu.tsx";
+import { MenuButton, MenuGroupLabel, MenuItem, MenuSeparator, menuDanger, menuItem } from "./Menu.tsx";
+import { ProjectPicker } from "./ProjectPicker.tsx";
 import { projectLabel } from "../lib/ownership.ts";
 
 const MODES: { value: Mode; label: string; detail: string }[] = [
@@ -28,12 +29,15 @@ export function TaskMenu(o: {
   mode?: { value: Mode; onChange: (m: Mode) => Promise<unknown> };
   /** Opens the task's folder beside the chat. */
   onFiles?: () => void;
+  /** Tool calls and reasoning hidden from the log. */
+  zen?: { on: boolean; onChange: (on: boolean) => void };
   impact?: Impact;
 }) {
   const [confirm, setConfirm] = useState(false);
   const [compacting, setCompacting] = useState(false);
   const [followUp, setFollowUp] = useState(false);
   const [renaming, setRenaming] = useState(false);
+  const [moving, setMoving] = useState(false);
   const toast = useToast();
   const failed = (title: string) => (e: unknown) => toast.add({ title, description: e instanceof Error ? e.message : String(e), type: "error" });
 
@@ -74,6 +78,13 @@ export function TaskMenu(o: {
           </>
         )}
         <MenuSeparator />
+        {o.zen && (
+          <MenuItem className={menuItem} onClick={() => o.zen!.onChange(!o.zen!.on)}>
+            <EyeOff size={16} strokeWidth={1.75} aria-hidden />
+            <span className="flex-1">Hide steps</span>
+            {o.zen.on && <Check size={16} strokeWidth={1.75} aria-label="On" />}
+          </MenuItem>
+        )}
         {o.rename && (
           <MenuItem className={menuItem} onClick={() => setRenaming(true)}>
             <Pencil size={16} strokeWidth={1.75} aria-hidden /> Rename
@@ -88,19 +99,9 @@ export function TaskMenu(o: {
           </MenuItem>
         )}
         {o.move && o.move.projects.length > 1 && (
-          <SubMenu label="Move to" icon={<FolderInput size={16} strokeWidth={1.75} aria-hidden />}>
-            {o.move.projects.map((p) => (
-              <MenuItem
-                key={p.id}
-                className={menuItem}
-                disabled={p.id === o.move!.current}
-                onClick={() => void o.move!.onMove(p.id).then(() => toast.add({ title: `Moved to ${projectLabel(p)}` }), failed("Move failed"))}
-              >
-                <span className="flex-1 truncate">{projectLabel(p)}</span>
-                {p.id === o.move!.current && <Check size={16} strokeWidth={1.75} aria-hidden />}
-              </MenuItem>
-            ))}
-          </SubMenu>
+          <MenuItem className={menuItem} onClick={() => setMoving(true)}>
+            <FolderInput size={16} strokeWidth={1.75} aria-hidden /> Move to
+          </MenuItem>
         )}
         <MenuSeparator />
         <MenuItem className={menuDanger} onClick={() => setConfirm(true)}>
@@ -110,10 +111,58 @@ export function TaskMenu(o: {
       <Dialog open={renaming} onOpenChange={setRenaming} title="Rename task">
         {renaming && o.rename && <InlineName label="Task name" initial={o.rename.title} onSave={o.rename.onRename} onDone={() => setRenaming(false)} />}
       </Dialog>
+      <Dialog open={moving} onOpenChange={setMoving} title="Move task">
+        {moving && o.move && <MoveForm {...o.move} onDone={() => setMoving(false)} />}
+      </Dialog>
       <Dialog open={followUp} onOpenChange={setFollowUp} title="Follow up later">
         {followUp && <FollowUpForm taskId={o.taskId} onDone={() => setFollowUp(false)} />}
       </Dialog>
       <DeleteConfirm kind="task" id={o.taskId} path={o.path} open={confirm} onOpenChange={setConfirm} onConfirm={o.onDelete} {...(o.impact ? { impact: o.impact } : {})} />
     </>
+  );
+}
+
+/** The project to move the task to, from a searchable list. */
+function MoveForm({ projects, current, onMove, onDone }: { projects: ProjectSummary[]; current: string; onMove: (projectId: string) => Promise<void>; onDone: () => void }) {
+  const [to, setTo] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const toast = useToast();
+  const others = projects.filter((p) => p.id !== current);
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    const p = others.find((x) => x.id === to);
+    if (!p) return setError("Choose a project.");
+    setBusy(true);
+    setError(null);
+    try {
+      await onMove(p.id);
+      toast.add({ title: `Moved to ${projectLabel(p)}` });
+      onDone();
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form onSubmit={submit} className="grid gap-4">
+      <ProjectPicker label="Project" value={to} onChange={setTo} projects={others} />
+      {error && (
+        <p role="alert" className="text-2 text-fail">
+          {error}
+        </p>
+      )}
+      <div className="flex justify-end gap-2">
+        <Button variant="quiet" onClick={onDone}>
+          Cancel
+        </Button>
+        <Button variant="primary" type="submit" disabled={busy || !to}>
+          {busy ? "Moving" : "Move"}
+        </Button>
+      </div>
+    </form>
   );
 }

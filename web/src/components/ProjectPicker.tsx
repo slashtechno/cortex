@@ -1,4 +1,4 @@
-// The one project choice, by project id: General under its shown name, and a search field when there are many.
+// The one project choice, by project id: General under its shown name, with a search field.
 import type { ReactNode } from "react";
 import type { ProjectSummary } from "@cortex/shared";
 import { projectLabel } from "../lib/ownership.ts";
@@ -23,5 +23,5 @@ export function ProjectPicker({
   className?: string;
 }) {
   const options = projects.map((p) => ({ value: p.id, label: projectLabel(p), detail: detail?.(p) }));
-  return <Select id={id} label={label} value={value} onChange={onChange} groups={[{ label: "", options }]} placeholder="Choose a project" className={className} />;
+  return <Select id={id} label={label} value={value} onChange={onChange} groups={[{ label: "", options }]} placeholder="Choose a project" className={className} search />;
 }

@@ -97,6 +97,7 @@ export function ModelPicker({
       }}
       groups={groups}
       filters={TAGS}
+      search
       placeholder={placeholder ?? (groups.length ? "Choose a model" : "No models")}
       disabled={!groups.length}
     />

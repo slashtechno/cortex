@@ -29,6 +29,7 @@ import { Inspector } from "../components/Inspector.tsx";
 import { ContextMeter } from "../components/ContextMeter.tsx";
 import { TaskPanel } from "../components/TaskPanel.tsx";
 import { FileLinks, usePanel } from "../lib/panel.ts";
+import { useZen } from "../lib/zen.ts";
 
 function CompactEntry({ summary, auto }: { summary: string; auto?: boolean }) {
   const [open, setOpen] = useState(false);
@@ -130,7 +131,7 @@ function NoticeEntry({ item }: { item: Extract<TaskItem, { kind: "notice" }> }) 
 
 type Retry = (seq: number, text: string) => Promise<void>;
 
-export function LogItem({ item, onRetry, noReply, folder }: { item: Exclude<TaskItem, ToolItem>; onRetry?: Retry; noReply?: { retry?: () => Promise<void> }; folder?: string }) {
+export function LogItem({ item, onRetry, noReply, folder, zen }: { item: Exclude<TaskItem, ToolItem>; onRetry?: Retry; noReply?: { retry?: () => Promise<void> }; folder?: string; zen?: boolean }) {
   switch (item.kind) {
     case "user":
       return <UserEntry text={item.text} {...(item.attachments ? { attachments: item.attachments } : {})} onRetry={onRetry && ((text) => onRetry(item.seq, text))} {...(folder ? { folder } : {})} />;
@@ -138,7 +139,7 @@ export function LogItem({ item, onRetry, noReply, folder }: { item: Exclude<Task
       return (
         // A step that only reasoned sits close to the calls it led to.
         <Entry state="done" {...(!item.text.trim() && !noReply ? { className: "[&>div:last-child]:pb-1" } : {})}>
-          {item.thinking?.trim() && <Reasoning text={item.thinking} />}
+          {!zen && item.thinking?.trim() && <Reasoning text={item.thinking} />}
           {item.text.trim() && <Markdown text={item.text} />}
           {noReply && <NoReply {...(noReply.retry ? { onRetry: noReply.retry } : {})} />}
         </Entry>
@@ -163,8 +164,8 @@ export function LogItem({ item, onRetry, noReply, folder }: { item: Exclude<Task
 
 type Row = { key: string; node: ReactNode; user?: boolean };
 
-/** Consecutive finished calls fold into one line, except the group a live run is still adding to. */
-function rows(view: TaskView, onRetry?: Retry, folder?: string): Row[] {
+/** Consecutive finished calls fold into one line, except the group a live run is still adding to. Zen keeps only replies and what waits on the user. */
+function rows(view: TaskView, onRetry?: Retry, folder?: string, zen?: boolean): Row[] {
   const out: Row[] = [];
   const items = view.items;
   for (let i = 0; i < items.length; ) {
@@ -174,19 +175,21 @@ function rows(view: TaskView, onRetry?: Retry, folder?: string): Row[] {
       const lastUser = items.findLast((x) => x.kind === "user");
       const noReply = item.kind === "assistant" && i === items.length - 1 && !view.run && !item.text.trim() && !!item.thinking?.trim();
       const retry = onRetry && lastUser?.kind === "user" ? () => onRetry(lastUser.seq, lastUser.text) : undefined;
+      i++;
+      if (zen && item.kind === "assistant" && !item.text.trim() && !noReply) continue;
       out.push({
         key: `${item.kind}:${item.seq}`,
         user: item.kind === "user",
-        node: <LogItem item={item} onRetry={onRetry} {...(folder ? { folder } : {})} {...(noReply ? { noReply: retry ? { retry } : {} } : {})} />,
+        node: <LogItem item={item} onRetry={onRetry} zen={zen} {...(folder ? { folder } : {})} {...(noReply ? { noReply: retry ? { retry } : {} } : {})} />,
       });
-      i++;
       continue;
     }
     let j = i;
     while (j < items.length && items[j]!.kind === "tool") j++;
-    const group = items.slice(i, j) as ToolItem[];
+    const all = items.slice(i, j) as ToolItem[];
+    const group = zen ? all.filter((t) => t.state === "waiting" || t.state === "staged") : all;
     const trailing = j === items.length && !!view.run;
-    if (group.length >= 2 && !trailing && group.every(settledTool)) out.push({ key: `steps:${group[0]!.callId}`, node: <Steps items={group} /> });
+    if (!zen && group.length >= 2 && !trailing && group.every(settledTool)) out.push({ key: `steps:${group[0]!.callId}`, node: <Steps items={group} /> });
     else
       for (const t of group) {
         const live = view.live?.tool?.callId === t.callId ? view.live.tool.output : undefined;
@@ -208,9 +211,10 @@ function turns(list: Row[]): Row[][] {
 }
 
 /** `folder`: the task's folder, where the files attached to its messages are. */
-export function Log({ view, onRetry, folder }: { view: TaskView; onRetry?: Retry; folder?: string }) {
-  const toolRunning = view.items.some((i) => i.kind === "tool" && (i.state === "running" || i.state === "queued"));
-  const list = rows(view, onRetry, folder);
+/** `zen`: tool calls and reasoning hidden, the run shown as one live line. */
+export function Log({ view, onRetry, folder, zen }: { view: TaskView; onRetry?: Retry; folder?: string; zen?: boolean }) {
+  const toolRunning = !zen && view.items.some((i) => i.kind === "tool" && (i.state === "running" || i.state === "queued"));
+  const list = rows(view, onRetry, folder, zen);
   if (view.run && view.status === "running" && !toolRunning)
     list.push({
       key: "live",
@@ -280,6 +284,7 @@ function TaskPage({ taskId }: { taskId: string }) {
   const projects = useProjects();
   const task = tasks.data?.find((t) => t.id === taskId);
   const side = usePanel();
+  const [zen, setZen] = useZen();
   const path = ownershipPath(projects.data ?? [], tasks.data ?? [], { taskId });
   const still = useStaticBatch(`${taskId}:${view?.epoch ?? -1}`);
   const { scrollRef, contentRef, isAtBottom, scrollToBottom } = useStickToBottom({ initial: "instant", resize: "instant" });
@@ -345,12 +350,13 @@ function TaskPage({ taskId }: { taskId: string }) {
               onDelete={remove}
               {...(task ? { rename: { title: task.title, onRename: rename }, mode: { value: task.mode, onChange: setMode } } : {})}
               {...(folder ? { onFiles: () => side.open({ kind: "folder", path: folder }) } : {})}
+              zen={{ on: zen, onChange: setZen }}
             />
           </header>
           <div ref={scrollRef} className="relative min-h-0 flex-1 overflow-y-auto">
             <div ref={contentRef} data-static={still ? "" : undefined} className="mx-auto w-full max-w-[calc(var(--margin)+var(--measure)+2*var(--gutter))] px-[var(--gutter)] pt-6 pb-4">
               {view ? (
-                <Log view={view} onRetry={(seq, text) => api.retry(taskId, seq, text, crypto.randomUUID())} {...(folder ? { folder } : {})} />
+                <Log view={view} zen={zen} onRetry={(seq, text) => api.retry(taskId, seq, text, crypto.randomUUID())} {...(folder ? { folder } : {})} />
               ) : (
                 <p className="py-10 text-center text-2 text-ink-3">Loading</p>
               )}

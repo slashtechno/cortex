@@ -1,4 +1,4 @@
-// Components in a DOM: a tool line shows its job's end and the files it changed; Confirm keeps the dialog open with the error.
+// Components in a DOM: a tool line shows its job's end and the files it changed; Confirm keeps the dialog open with the error; zen hides steps.
 import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
 import type { ToolItem } from "@cortex/shared";
 import { installDom } from "./dom.ts";
@@ -13,6 +13,8 @@ let ToolLine: typeof import("../src/components/ToolLine.tsx").ToolLine;
 let Composer: typeof import("../src/components/Composer.tsx").Composer;
 let InlineName: typeof import("../src/components/InlineName.tsx").InlineName;
 let impactText: typeof import("../src/components/DeleteConfirm.tsx").impactText;
+let Log: typeof import("../src/routes/Task.tsx").Log;
+let emptyView: typeof import("@cortex/shared").emptyView;
 
 beforeAll(async () => {
   dom = installDom();
@@ -26,6 +28,8 @@ beforeAll(async () => {
   ({ Composer } = await import("../src/components/Composer.tsx"));
   ({ InlineName } = await import("../src/components/InlineName.tsx"));
   ({ impactText } = await import("../src/components/DeleteConfirm.tsx"));
+  ({ Log } = await import("../src/routes/Task.tsx"));
+  ({ emptyView } = await import("@cortex/shared"));
 });
 afterEach(() => rtl.cleanup());
 afterAll(async () => {
@@ -140,4 +144,33 @@ test("while a send is running the box is read-only and takes no files, and what 
   await rtl.waitFor(() => expect(text.value).toBe(""));
   expect(view.queryByLabelText("Attached files")).toBeNull();
   expect(text.readOnly).toBe(false);
+});
+
+test("hiding steps leaves the messages, the replies and a call waiting on the user, without reasoning", () => {
+  const view = {
+    ...emptyView(),
+    status: "waiting" as const,
+    items: [
+      { kind: "user" as const, seq: 1, text: "Tidy the inbox" },
+      { kind: "assistant" as const, seq: 2, text: "", thinking: "List the mail first." },
+      item({ seq: 3, callId: "a", args: { command: "ls mail" }, output: "12 files" }),
+      item({ seq: 4, callId: "b", args: { command: "cat mail/1" }, output: "hello" }),
+      { kind: "assistant" as const, seq: 5, text: "Twelve messages; archiving the old ones.", thinking: "Most are old." },
+      item({ seq: 6, callId: "c", args: { command: "mv mail/1 archive/" }, state: "waiting", actionId: "act_1" }),
+    ],
+  };
+  const full = wrap(React.createElement(Log, { view }));
+  expect(full.container.textContent).toContain("2 steps");
+  expect(full.container.textContent).toContain("Reasoning");
+  full.unmount();
+
+  const zen = wrap(React.createElement(Log, { view, zen: true }));
+  const text = zen.container.textContent ?? "";
+  expect(text).toContain("Tidy the inbox");
+  expect(text).toContain("Twelve messages");
+  expect(text).toContain("mv mail/1 archive/");
+  expect(text).not.toContain("steps");
+  expect(text).not.toContain("ls mail");
+  expect(text).not.toContain("Reasoning");
+  zen.unmount();
 });

@@ -24,22 +24,6 @@ export function MenuButton({ label, size = "md", children }: { label: string; si
   );
 }
 
-/** A nested menu, such as "Move to". */
-export function SubMenu({ label, icon, children }: { label: string; icon: ReactNode; children: ReactNode }) {
-  return (
-    <Base.SubmenuRoot>
-      <Base.SubmenuTrigger className={menuItem}>
-        {icon} {label}
-      </Base.SubmenuTrigger>
-      <Base.Portal>
-        <Base.Positioner sideOffset={4} alignOffset={-4} className="z-40 outline-none">
-          <Base.Popup className={popup}>{children}</Base.Popup>
-        </Base.Positioner>
-      </Base.Portal>
-    </Base.SubmenuRoot>
-  );
-}
-
 export const MenuItem = Base.Item;
 export const MenuSeparator = () => <Base.Separator className="mx-1 my-1 h-px bg-rule" />;
 export const MenuGroupLabel = ({ children }: { children: ReactNode }) => <div className="px-2.5 pt-1.5 pb-1 font-mono text-1 text-ink-3">{children}</div>;

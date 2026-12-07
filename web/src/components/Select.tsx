@@ -1,4 +1,4 @@
-// The one select: a plain popup for a short list; past SEARCH_FROM options, a search field, tag chips and, on phones, a sheet.
+// The one select: a plain popup for a short list; past SEARCH_FROM options or with `search`, a search field, tag chips and, on phones, a sheet.
 import { useMemo, useState, type ReactNode } from "react";
 import { Select as Base } from "@base-ui/react/select";
 import { Combobox } from "@base-ui/react/combobox";
@@ -23,6 +23,8 @@ type Props = {
   label?: string;
   /** Tags offered as filter chips in a long list; a chip shows only when it would narrow the list. */
   filters?: string[];
+  /** A search field however short the list, for lists that grow (projects, models). */
+  search?: boolean;
 };
 
 // Tags give way before the label does; a phone's closed control shows the label alone.
@@ -51,7 +53,7 @@ const Chevrons = () => <ChevronsUpDown size={14} strokeWidth={1.75} aria-hidden 
 /** A select whose options may be grouped (models by provider). `value` "" shows the placeholder. */
 export function Select(p: Props) {
   const count = p.groups.reduce((n, g) => n + g.options.length, 0);
-  return count > SEARCH_FROM ? <SearchSelect {...p} /> : <ShortSelect {...p} />;
+  return p.search || count > SEARCH_FROM ? <SearchSelect {...p} /> : <ShortSelect {...p} />;
 }
 
 function ShortSelect({ id, value, onChange, groups, placeholder, mono, disabled, className, label }: Props) {
