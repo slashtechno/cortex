@@ -1,5 +1,6 @@
 // Home: start a task, what needs a decision, and the updates that scheduled runs post, newest first.
 import { useEffect, useRef, useState } from "react";
+import { useSearchParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import type { TaskView } from "@cortex/shared";
 import { api } from "../lib/api.ts";
@@ -44,6 +45,20 @@ export function Thread({ view, onLoadEarlier }: { view: TaskView; onLoadEarlier?
   );
 }
 
+/** Text shared to Cortex from another app arrives as ?title, ?text and ?url; it goes in the composer and leaves the address. */
+function useShared(fill: (f: { text: string; key: number }) => void) {
+  const [params, setParams] = useSearchParams();
+  const shared = ["title", "text", "url"].map((k) => params.get(k)?.trim()).filter(Boolean);
+  const text = [...new Set(shared)].join("\n");
+  useEffect(() => {
+    if (!text) return;
+    fill({ text: `${text}\n\n`, key: Date.now() });
+    setParams({}, { replace: true });
+    // Runs once per shared text.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [text]);
+}
+
 /** Posts on screen count as seen: their notifications close here and on the other devices. */
 function useSeen(view: TaskView | null, taskId: string | undefined) {
   const needs = useQuery({ queryKey: ["needs"], queryFn: api.needs });
@@ -74,6 +89,7 @@ export function Home() {
   const home = useQuery({ queryKey: ["home"], queryFn: api.home });
   useSeen(view, home.data?.taskId);
   const [fill, setFill] = useState<{ text: string; key: number } | undefined>();
+  useShared(setFill);
   // Until the first update, Home offers ways to start.
   const fresh = !!view && !view.earlier && !view.items.some((i) => i.kind === "post");
   return (

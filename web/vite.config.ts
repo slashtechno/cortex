@@ -35,6 +35,8 @@ export default defineConfig(({ command }) => ({
         start_url: "/",
         scope: "/",
         display: "standalone",
+        // Sharing a link or text to Cortex from a phone opens Home with it in the composer.
+        share_target: { action: "/", method: "GET", params: { title: "title", text: "text", url: "url" } },
         background_color: "#fafafa",
         theme_color: "#fafafa",
         icons: [
