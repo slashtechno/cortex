@@ -32,7 +32,6 @@ export type Home = {
   vapid: string | null;
   vapidPublic: string | null;
   appDays: number;
-  appPattern: string | null;
   tailscaleMode: "off" | "serve" | "funnel";
   totpSecret: string | null;
   totpOn: number;
@@ -73,7 +72,6 @@ const COLUMNS: Record<keyof Home, string> = {
   vapid: "vapid",
   vapidPublic: "vapid_public",
   appDays: "app_days",
-  appPattern: "app_pattern",
   tailscaleMode: "tailscale_mode",
   totpSecret: "totp_secret",
   totpOn: "totp_on",

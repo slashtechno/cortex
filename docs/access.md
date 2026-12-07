@@ -15,8 +15,8 @@ Push notifications and installing Cortex as an app on a phone need HTTPS.
 
 - Activity lists every port a task has open, with its address as a plain link. It works for as long as the process runs.
 - An app (`bash` with `name` and `port`, or Keep as app in Activity) restarts when it exits and stops after the app lifetime in Settings, Limits.
-- These addresses have no sign-in. Whoever can reach Cortex's port can open them: this device by default, the network with `CORTEX_BIND=0.0.0.0`, the tailnet with the sidecar, and anyone who can reach the name with an app URL pattern.
-- They never reach Cortex: core serves a port only under `localhost`, an sslip.io name or the pattern's domain, sends it only to the box, takes Cortex's session cookie off the request, and its API refuses any request that names one. The box daemon's own port is never served.
+- These addresses have no sign-in. Whoever can reach Cortex's port can open them: this device by default, the network with `CORTEX_BIND=0.0.0.0`, the tailnet with the sidecar, and anyone who can reach names under `CORTEX_URL`'s.
+- They never reach Cortex: core serves a port only under `localhost`, an sslip.io name or a name under `CORTEX_URL`'s, sends it only to the box, takes Cortex's session cookie off the request, and its API refuses any request that names one. The box daemon's own port is never served.
 - Nothing publishes a box port in `compose.yml`. Core's one published port carries them all, so a new port needs no compose change, and the Tailscale sidecar publishes nothing.
 
 ## Local
@@ -31,7 +31,7 @@ In `.env` beside `compose.yml`:
 CORTEX_BIND=0.0.0.0
 ```
 
-Then `docker compose up -d --wait`. Cortex answers on the machine's address. An IP address needs no setting. Port hostnames use sslip.io, a public DNS name that resolves `p8000.192-0-2-10.sslip.io` to `192.0.2.10`, so the device needs working DNS. `CORTEX_IP_DNS` in `.env` names another such service: it must resolve `<ip-dashed>.<domain>`, and names under it, to that IP, as `nip.io` does.
+Then `docker compose up -d --wait`. Cortex answers on the machine's address. An IP address needs no setting. Port hostnames use sslip.io, a public DNS name that resolves `p8000.192-0-2-10.sslip.io` to `192.0.2.10`, so the device needs working DNS.
 
 ## Own domain
 
@@ -47,7 +47,7 @@ In `.env`:
 CORTEX_URL=https://cortex.example.com
 ```
 
-A name that is neither `CORTEX_URL`'s nor in `CORTEX_HOSTS` (more names, space-separated) is not served, and the answer says to set it. Requests to `CORTEX_URL`'s name are taken as sent over its protocol, so its session cookie is Secure and passkeys use its origin. Sign-in limits count the front's address, so failed attempts through the front share one lockout.
+A name other than `CORTEX_URL`'s is not served, and the answer says to set it. Requests to `CORTEX_URL`'s name are taken as sent over its protocol, so its session cookie is Secure and passkeys use its origin. Sign-in limits count the front's address, so failed attempts through the front share one lockout.
 
 Caddy on the host (example):
 
@@ -76,7 +76,7 @@ server {
 }
 ```
 
-For apps and open ports, add a wildcard DNS record `*.cortex.example.com` with a wildcard certificate and proxy it the same way: ports open at `https://p<port>.cortex.example.com`. Another domain goes in Settings, Access as an app URL pattern such as `https://{app}.apps.example.com`. Anyone who can reach that name can open them, so put the front's own sign-in on the wildcard if it is public. Caddy issues wildcard certificates only with a DNS provider module.
+For apps and open ports, add a wildcard DNS record `*.cortex.example.com` with a wildcard certificate and proxy it the same way: ports open at `https://p<port>.cortex.example.com`. Anyone who can reach that name can open them, so put the front's own sign-in on the wildcard if it is public. Caddy issues wildcard certificates only with a DNS provider module.
 
 ### A front in Docker
 

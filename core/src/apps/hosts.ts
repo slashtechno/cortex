@@ -1,7 +1,7 @@
-// Where a port in the box opens, from the address the browser uses for Cortex: p<port>.localhost, p<port>.<ip-dashed>.<the IP DNS domain>, or the owner's URL pattern.
+// Where a port in the box opens, from the address the browser uses for Cortex: p<port>.localhost, p<port>.<ip-dashed>.sslip.io, or p<port> under CORTEX_URL's name.
 // Core routes these names by the port in them (http/front.ts); the API only builds the links.
 import { isIP } from "node:net";
-import type { CortexAddress } from "@cortex/shared";
+import { IP_DNS, type CortexAddress } from "@cortex/shared";
 import { TAILNET_APP_PORT } from "../ports/tailnet.ts";
 
 export const PATTERN_TOKEN = "{app}";
@@ -29,55 +29,40 @@ export function cortexAddress(hostHeader: string, proto: "http" | "https"): Cort
   return p && { url: origin(proto, p.host, p.port), proto, host: p.host, port: p.port, kind: kindOf(p.host) };
 }
 
-/** An address as the IP DNS service reads it: dots or colons become dashes, so `::1` is `--1`. */
+/** An address as sslip.io reads it: dots or colons become dashes, so `::1` is `--1`. */
 export const dashed = (ip: string) => bare(ip).replaceAll(isIP(bare(ip)) === 6 ? ":" : ".", "-");
 
-/** Why a pattern cannot be used, or null. It must be an http(s) origin whose first label is exactly {app}. */
-export function patternError(pattern: string): string | null {
-  const p = pattern.trim();
-  if (p.split(PATTERN_TOKEN).length !== 2) return `The pattern needs ${PATTERN_TOKEN} exactly once, such as https://${PATTERN_TOKEN}.apps.example.com.`;
-  const sample = p.replace(PATTERN_TOKEN, "app");
-  if (!URL.canParse(sample)) return "The pattern is not a URL.";
-  const u = new URL(sample);
-  if (u.protocol !== "http:" && u.protocol !== "https:") return "The pattern must start with http:// or https://.";
-  if ((u.pathname !== "/" && u.pathname !== "") || u.search || u.hash || u.username || u.password) return "The pattern is an origin only: no path, query or user.";
-  if (!p.toLowerCase().startsWith(`${u.protocol}//${PATTERN_TOKEN}.`)) return `${PATTERN_TOKEN} must be the first part of the hostname.`;
-  if (isIP(bare(u.hostname))) return "The pattern needs a domain name, not an address.";
-  return null;
-}
-
-/** The app URL pattern under a site address, `p<port>.<its host>`; null for an IP address, which has no names under it. */
+/** The app pattern under a site address, `p<port>.<its host>`; null for an IP address, which has no names under it. */
 export function patternFor(site: URL): string | null {
-  const p = `${site.protocol}//${PATTERN_TOKEN}.${site.host}`;
-  return patternError(p) ? null : p;
+  return isIP(bare(site.hostname)) || (site.protocol !== "http:" && site.protocol !== "https:") ? null : `${site.protocol}//${PATTERN_TOKEN}.${site.host}`;
 }
 
-/** Whether a hostname is a port's under the owner's pattern: the one kind of port name that needs the stored pattern. */
+/** Whether a hostname is a port's under the pattern from CORTEX_URL. */
 export function underPattern(hostHeader: string | undefined, pattern: string | null): boolean {
   const host = parseHost(hostHeader)?.host;
-  if (!host || !pattern || patternError(pattern)) return false;
-  const suffix = new URL(pattern.trim().replace(PATTERN_TOKEN, "app")).hostname.slice("app".length);
+  if (!host || !pattern) return false;
+  const suffix = new URL(pattern.replace(PATTERN_TOKEN, "app")).hostname.slice("app".length);
   return host.endsWith(suffix) && /^p[1-9]\d{0,4}$/.test(host.slice(0, -suffix.length));
 }
 
 /** The Tailscale sidecar's name, and its tailnet IPv4 while Serve or Funnel forwards the app port. */
 export type TailnetHosts = { cortex: string | null; ip: string | null };
 
-/** What decides the hostnames besides the browser's address: the IP DNS domain (`CORTEX_IP_DNS`), the owner's pattern and the sidecar. */
-export type AppHosts = { ipDns: string; pattern: string | null; tailnet?: TailnetHosts };
+/** What decides the hostnames besides the browser's address: the pattern from CORTEX_URL and the sidecar. */
+export type AppHosts = { pattern: string | null; tailnet?: TailnetHosts };
 
-/** Whether a hostname is under the IP DNS domain: a port's name, never Cortex's. */
-export const underIpDns = (host: string, ipDns: string) => bare(host).endsWith(`.${ipDns}`);
+/** Whether a hostname is under sslip.io: a port's name, never Cortex's. */
+export const underIpDns = (host: string) => bare(host).endsWith(`.${IP_DNS}`);
 
 /**
  * Where a port opens from this Cortex address, as `p<port>` under a name; null when nothing fits. Localhost and addresses derive a name,
- * the sidecar's name uses the IP DNS domain for its tailnet address on the plain app port, and any other domain needs the pattern.
+ * the sidecar's name uses sslip.io for its tailnet address on the plain app port, and any other domain needs the pattern.
  * `port` may be a placeholder, for showing the form.
  */
 export function portUrl(cortex: CortexAddress, port: number | string, o: AppHosts): string | null {
   const label = `p${port}`;
   if (cortex.kind === "loopback") return origin(cortex.proto, `${label}.localhost`, cortex.port);
-  if (cortex.kind === "ip") return origin(cortex.proto, `${label}.${dashed(cortex.host)}.${o.ipDns}`, cortex.port);
-  if (o.tailnet?.ip && cortex.host === o.tailnet.cortex) return origin("http", `${label}.${dashed(o.tailnet.ip)}.${o.ipDns}`, String(TAILNET_APP_PORT));
-  return o.pattern && !patternError(o.pattern) ? o.pattern.trim().replace(PATTERN_TOKEN, label).replace(/\/$/, "") : null;
+  if (cortex.kind === "ip") return origin(cortex.proto, `${label}.${dashed(cortex.host)}.${IP_DNS}`, cortex.port);
+  if (o.tailnet?.ip && cortex.host === o.tailnet.cortex) return origin("http", `${label}.${dashed(o.tailnet.ip)}.${IP_DNS}`, String(TAILNET_APP_PORT));
+  return o.pattern ? o.pattern.replace(PATTERN_TOKEN, label) : null;
 }

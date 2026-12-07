@@ -8,26 +8,24 @@ import { createFront, routeOf, withoutSession, type FrontDeps, type Listener } f
 import { proxyCheck } from "../src/http/peer.ts";
 
 const serves = (h: string) => ["localhost", "cortex.example.com"].includes(new URL(`http://${h}`).hostname) || /^\d+\.\d+\.\d+\.\d+$/.test(new URL(`http://${h}`).hostname);
-const route = (host: string, listener: Listener = "main", ipDns = "sslip.io") => routeOf(host, listener, { ipDns, serves });
+const route = (host: string, listener: Listener = "main") => routeOf(host, listener, { serves });
 
-test("a port's name goes to the box only under localhost or the IP DNS domain; any other p<port> name needs the pattern", () => {
+test("a port's name goes to the box only under localhost or sslip.io; any other p<port> name needs the pattern", () => {
   for (const host of ["p5173.localhost:8791", "p5173.localhost", "p5173.127-0-0-1.sslip.io:8791", "p5173.100-64-1-2.sslip.io:8791", "p5173.2001-db8--1.sslip.io", "P5173.LOCALHOST"])
     expect(route(host)).toEqual({ to: "port", port: 5173 });
   for (const host of ["p5173.evil.example", "p5173.evil.example:8791", "p5173.localhost.evil.example", "p5173.127-0-0-1.sslip.io.evil.example", "p5173.127-0-0-1.nip.io"])
     expect(route(host)).toEqual({ to: "pattern", port: 5173 });
   for (const host of ["notes.localhost", "notes.127-0-0-1.sslip.io", "p05173.localhost", "p.localhost", "xp5173.localhost", "p5173", "p70000.localhost", "", "a b"])
     expect(route(host)).toEqual({ to: "none" });
-  expect(route("p5173.127-0-0-1.nip.io:8791", "main", "nip.io")).toEqual({ to: "port", port: 5173 });
-  expect(route("p5173.127-0-0-1.sslip.io:8791", "main", "nip.io")).toEqual({ to: "pattern", port: 5173 });
 });
 
-test("Cortex is served on its own names and never under the IP DNS domain, whatever the API's host check says", () => {
+test("Cortex is served on its own names and never under sslip.io, whatever the API's host check says", () => {
   for (const host of ["localhost:8791", "192.0.2.10:8791", "cortex.example.com"]) expect(route(host)).toEqual({ to: "cortex" });
-  expect(routeOf("cortex.192-0-2-10.sslip.io", "main", { ipDns: "sslip.io", serves: () => true })).toEqual({ to: "none" });
+  expect(routeOf("cortex.192-0-2-10.sslip.io", "main", { serves: () => true })).toEqual({ to: "none" });
   expect(route("other.example.com")).toEqual({ to: "none" });
 });
 
-test("the tailnet listener serves only Cortex; its app port serves only ports under the IP DNS domain", () => {
+test("the tailnet listener serves only Cortex; its app port serves only ports under sslip.io", () => {
   expect(route("p5173.localhost", "tailnet")).toEqual({ to: "cortex" });
   expect(route("p5173.100-64-1-2.sslip.io:8791", "tailnetApps")).toEqual({ to: "port", port: 5173 });
   for (const host of ["cortex.tail1.ts.net", "localhost", "p5173.localhost", "100.64.1.2:8791", "p5173.apps.example.com"]) expect(route(host, "tailnetApps")).toEqual({ to: "none" });
@@ -93,7 +91,6 @@ function start(o: Partial<FrontDeps> = {}) {
       apiSeen.push({ url: req.url, ...((env as { proto?: string }).proto ? { proto: (env as { proto: string }).proto } : {}) });
       return Response.json({ api: true });
     },
-    ipDns: "sslip.io",
     serves,
     underPattern: (h) => h.endsWith(".apps.example.com"),
     boxHost: "127.0.0.1",
@@ -163,7 +160,7 @@ test("the box daemon's port and a closed port answer plainly", async () => {
   expect(await closed.text()).toContain("Nothing answers on this port");
 });
 
-test("a name under the owner's pattern reaches the port; any other name gets nothing, and the box's address is refused everywhere", async () => {
+test("a name under CORTEX_URL's name reaches the port; any other name gets nothing, and the box's address is refused everywhere", async () => {
   const { main } = start({ boxPeer: proxyCheck("box", async () => ["127.0.0.1"]) });
   expect((await get(main, "/", "localhost")).status).toBe(403);
   const { main: open } = start();

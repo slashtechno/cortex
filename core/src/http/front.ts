@@ -1,6 +1,6 @@
 // Everything core's listeners serve: the web app, /api, and each `p<port>` hostname, proxied to that port in the box without Cortex's session cookie.
-// A port's hostname is `p<port>` under a name that can only point here: `localhost`, a name under the IP DNS domain (it resolves to the address written in it),
-// or the owner's app URL pattern. Any other name is refused, so a foreign name resolved to this address reads nothing (DNS rebinding).
+// A port's hostname is `p<port>` under a name that can only point here: `localhost`, a name under sslip.io (it resolves to the address written in it),
+// or CORTEX_URL's name. Any other name is refused, so a foreign name resolved to this address reads nothing (DNS rebinding).
 import type { Server, ServerWebSocket, WebSocketHandler } from "bun";
 import { Hono } from "hono";
 import { serveStatic, websocket as honoWebsocket } from "hono/bun";
@@ -19,19 +19,19 @@ export type Route = { to: "cortex" } | { to: "port"; port: number } | { to: "pat
 
 const PORT_NAME = /^p([1-9]\d{0,4})\.(.+)$/;
 
-/** Where a request goes by its Host header, in the order the names are matched. A `pattern` route still needs the owner's pattern to cover it. */
-export function routeOf(hostHeader: string | null | undefined, listener: Listener, o: { ipDns: string; serves: (host: string) => boolean }): Route {
+/** Where a request goes by its Host header, in the order the names are matched. A `pattern` route must also be under CORTEX_URL's name. */
+export function routeOf(hostHeader: string | null | undefined, listener: Listener, o: { serves: (host: string) => boolean }): Route {
   if (listener === "tailnet") return { to: "cortex" };
   const host = parseHost(hostHeader)?.host;
   if (!host || !hostHeader) return { to: "none" };
   const m = PORT_NAME.exec(host);
   const port = m && Number(m[1]) <= 65535 ? Number(m[1]) : null;
-  const ipName = underIpDns(host, o.ipDns);
-  // A port under the IP DNS domain, by an address written as hex digits and dashes.
+  const ipName = underIpDns(host);
+  // A port under sslip.io, by an address written as hex digits and dashes.
   if (port && ipName && /^[0-9a-f-]+\./.test(m![2]!)) return { to: "port", port };
   if (listener === "tailnetApps") return { to: "none" };
   if (port && m![2] === "localhost") return { to: "port", port };
-  // Cortex is never served under the IP DNS domain.
+  // Cortex is never served under sslip.io.
   if (ipName) return { to: "none" };
   if (o.serves(hostHeader)) return { to: "cortex" };
   return port ? { to: "pattern", port } : { to: "none" };
@@ -56,10 +56,9 @@ type SocketData = { bridge?: Bridge };
 export type FrontDeps = {
   /** The API's fetch: /api on Cortex's own names. */
   api: (req: Request, env: unknown) => Response | Promise<Response>;
-  ipDns: string;
   /** Whether a Host header names Cortex (the API's host check). */
   serves: (host: string) => boolean;
-  /** Whether a Host header is a port's under the owner's app URL pattern. */
+  /** Whether a Host header is a port's under CORTEX_URL's name. */
   underPattern: (host: string) => boolean;
   /** The host a port is reached at: the box container, or loopback when the box runs beside core. */
   boxHost: string;

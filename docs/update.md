@@ -8,8 +8,6 @@ In the checkout:
 git pull && docker compose up --build -d --wait --remove-orphans
 ```
 
-With a published image, change the version in `CORTEX_IMAGE`, then `docker compose pull && docker compose up -d --wait --remove-orphans`. On a platform, deploy the new tag.
-
 Keep your `.env`; it is not replaced. `--remove-orphans` removes containers a version no longer has, such as the `gateway` of earlier versions.
 
 From 0.9, `CORTEX_URL` replaces `CORTEX_COOKIE_SECURE`: set `CORTEX_URL=https://<your name>` in its place. A pattern saved in Settings, Access still applies.

@@ -331,7 +331,7 @@ export type StreamFrame =
   | { type: "delta"; delta: Delta | null }
   | { type: "changed"; resource: Resource; id: string };
 
-/** The default for `CORTEX_IP_DNS`: a DNS service that resolves `<ip-dashed>.<domain>`, and any name under it, to that address. */
+/** A DNS service that resolves `<ip-dashed>.<domain>`, and any name under it, to that address. */
 export const IP_DNS = "sslip.io";
 
 /** An app: a kept job with a name and a port, which restarts when it exits. Its port opens like any other a task has open. */
@@ -382,11 +382,7 @@ export type AccessState = {
   cortex: CortexAddress;
   /** Plain HTTP away from this device: no push and no secure context. */
   reduced: boolean;
-  /** The saved app URL pattern. */
-  pattern: string | null;
-  /** The pattern from CORTEX_URL, used while none is saved. */
-  defaultPattern: string | null;
-  /** Where a port opens from this address, with `<port>` for its number; null when it is a domain name and no pattern is set. */
+  /** Where a port opens from this address, with `<port>` for its number; null when no name fits. */
   portUrl: string | null;
   tailscale: TailscaleState;
   totp: boolean;

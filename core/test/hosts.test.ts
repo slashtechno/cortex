@@ -1,15 +1,15 @@
-// Where a port opens from the address the browser uses: localhost, sslip.io for IPv4 and IPv6, the sidecar's address, or the owner's pattern.
+// Where a port opens from the address the browser uses: localhost, sslip.io for IPv4 and IPv6, the sidecar's address, or p<port> under CORTEX_URL's name.
 import { expect, test } from "bun:test";
 import { join } from "node:path";
-import { cortexAddress, patternError, patternFor, portUrl } from "../src/apps/index.ts";
+import { cortexAddress, patternFor, portUrl } from "../src/apps/index.ts";
 import { createAccess } from "../src/access/index.ts";
 import { fakeTailnet } from "../src/adapters/fake/tailnet.ts";
 import { createStore } from "../src/store/index.ts";
 import { cleanup, tempDir } from "./helpers.ts";
 
 const at = (host: string, proto: "http" | "https" = "http") => cortexAddress(host, proto)!;
-const PATTERN = "https://{app}.apps.example.com";
-const NONE = { ipDns: "sslip.io", pattern: null };
+const PATTERN = "https://{app}.cortex.example.com";
+const NONE = { pattern: null };
 const TAILNET = { cortex: "cortex.tail1.ts.net", ip: "100.64.1.2" };
 
 test("each address kind derives a port's URL", () => {
@@ -20,7 +20,7 @@ test("each address kind derives a port's URL", () => {
   expect(portUrl(at("[2001:db8::1]:8792"), 8000, NONE)).toBe("http://p8000.2001-db8--1.sslip.io:8792");
   expect(portUrl(at("198.51.100.7", "https"), 8000, NONE)).toBe("https://p8000.198-51-100-7.sslip.io");
   expect(portUrl(at("cortex.example.com", "https"), 8000, NONE)).toBeNull();
-  expect(portUrl(at("cortex.example.com", "https"), 8000, { ...NONE, pattern: PATTERN })).toBe("https://p8000.apps.example.com");
+  expect(portUrl(at("cortex.example.com", "https"), 8000, { ...NONE, pattern: PATTERN })).toBe("https://p8000.cortex.example.com");
   // A pattern does not replace the derived names when Cortex is open by address.
   expect(portUrl(at("192.0.2.10:8792"), 8000, { ...NONE, pattern: PATTERN })).toBe("http://p8000.192-0-2-10.sslip.io:8792");
 });
@@ -31,15 +31,6 @@ test("an address is described with its kind and URL, IPv6 bracketed", () => {
   expect(cortexAddress("bad host", "http")).toBeNull();
 });
 
-test("a pattern is an origin with {app} as its first label", () => {
-  expect(patternError(PATTERN)).toBeNull();
-  expect(patternError("https://{app}.apps.example.com:8443")).toBeNull();
-  expect(patternError("https://apps.example.com")).toContain("{app}");
-  expect(patternError("https://x-{app}.example.com")).toContain("first part");
-  expect(patternError("https://{app}.example.com/path")).toContain("origin only");
-  expect(patternError("ftp://{app}.example.com")).toContain("http");
-});
-
 test("opened through Tailscale, ports use sslip.io for the sidecar's address on the app port and need no pattern", () => {
   const o = { ...NONE, tailnet: TAILNET };
   expect(portUrl(at("cortex.tail1.ts.net", "https"), 8000, o)).toBe("http://p8000.100-64-1-2.sslip.io:8791");
@@ -48,17 +39,11 @@ test("opened through Tailscale, ports use sslip.io for the sidecar's address on 
   expect(portUrl(at("cortex.tail1.ts.net", "https"), 8000, { ...NONE, tailnet: { ...TAILNET, ip: null } })).toBeNull();
 });
 
-test("CORTEX_URL's pattern applies until the owner saves one, and removing the saved one goes back to it", async () => {
+test("Access shows apps at p<port> under CORTEX_URL's name", async () => {
   const dir = tempDir();
   const store = createStore(join(dir, "cortex.db"));
-  const access = createAccess({ store, tailnet: fakeTailnet(), ipDns: "sslip.io", defaultPattern: "https://{app}.cortex.example.com" });
-  const cortex = at("cortex.example.com", "https");
-  expect(access.pattern()).toBe("https://{app}.cortex.example.com");
-  expect(await access.state(cortex)).toMatchObject({ pattern: null, defaultPattern: "https://{app}.cortex.example.com", portUrl: "https://p<port>.cortex.example.com" });
-  access.setPattern(PATTERN);
-  expect((await access.state(cortex)).portUrl).toBe("https://p<port>.apps.example.com");
-  access.setPattern(null);
-  expect(access.pattern()).toBe("https://{app}.cortex.example.com");
+  const access = createAccess({ store, tailnet: fakeTailnet(), pattern: PATTERN });
+  expect((await access.state(at("cortex.example.com", "https"))).portUrl).toBe("https://p<port>.cortex.example.com");
   store.close();
   cleanup(dir);
 });

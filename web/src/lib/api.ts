@@ -207,7 +207,6 @@ export const api = {
   extendApp: (id: string) => call<AppSummary[]>("POST", `/apps/${id}/extend`),
   deleteApp: (id: string) => call<void>("DELETE", `/apps/${id}`),
   access: () => call<AccessState>("GET", "/access"),
-  setAppPattern: (pattern: string | null) => call<AccessState>("PUT", "/access/pattern", { pattern }),
   setTailscale: (mode: TailscaleMode) => call<AccessState>("PUT", "/access/tailscale", { mode }),
   totp: () => call<TotpState>("GET", "/auth/totp"),
   beginTotp: (password: string) => call<TotpSetup>("POST", "/auth/totp/setup", { password }),

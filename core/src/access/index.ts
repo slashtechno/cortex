@@ -1,8 +1,8 @@
-// How Cortex and the ports in its box are reached: the app URL pattern, where a port opens from the browser's address, and the Tailscale sidecar.
+// How Cortex and the ports in its box are reached: where a port opens from the browser's address, and the Tailscale sidecar.
 import type { AccessState, CortexAddress, TailscaleMode, TailscaleState } from "@cortex/shared";
 import type { Store } from "../store/index.ts";
 import { CertUnknown, type Tailnet, type TailnetStatus } from "../ports/tailnet.ts";
-import { patternError, portUrl, type TailnetHosts } from "../apps/hosts.ts";
+import { portUrl, type TailnetHosts } from "../apps/hosts.ts";
 
 export type Access = ReturnType<typeof createAccess>;
 
@@ -15,8 +15,8 @@ const SLOW_MS = 120_000;
 
 type Cert = { state: "pending" | "ready" | "unknown" | "failed"; error: string | null; at: number };
 
-/** `defaultPattern`: the app URL pattern until the owner saves one. */
-export function createAccess(o: { store: Store; tailnet: Tailnet; ipDns: string; now?: () => number; defaultPattern?: string }) {
+/** `pattern`: p<port> under CORTEX_URL's name. */
+export function createAccess(o: { store: Store; tailnet: Tailnet; now?: () => number; pattern?: string | null }) {
   const { store, tailnet } = o;
   const now = o.now ?? Date.now;
   let last: TailnetStatus = { status: "missing", dnsName: null, authUrl: null, error: null, https: false, ipv4: null };
@@ -70,8 +70,6 @@ export function createAccess(o: { store: Store; tailnet: Tailnet; ipDns: string;
   const tailnetHosts = (): TailnetHosts => ({ cortex: tailnetHost(), ip: store.home().tailscaleMode !== "off" && last.status === "running" ? last.ipv4 : null });
 
   return {
-    pattern: (): string | null => store.home().appPattern ?? o.defaultPattern ?? null,
-
     /** The sidecar's MagicDNS name once it is up, which Cortex then answers to. */
     tailnetHost,
 
@@ -85,30 +83,14 @@ export function createAccess(o: { store: Store; tailnet: Tailnet; ipDns: string;
     },
 
     async state(cortex: CortexAddress): Promise<AccessState> {
-      const h = store.home();
-      const pattern = h.appPattern ?? o.defaultPattern ?? null;
-      const defaultPattern = o.defaultPattern ?? null;
       const tailscale = await tailscaleState(true);
       return {
         cortex,
         reduced: cortex.proto === "http" && cortex.kind !== "loopback",
-        pattern: h.appPattern,
-        defaultPattern,
-        portUrl: portUrl(cortex, "<port>", { ipDns: o.ipDns, pattern, tailnet: tailnetHosts() }),
+        portUrl: portUrl(cortex, "<port>", { pattern: o.pattern ?? null, tailnet: tailnetHosts() }),
         tailscale,
-        totp: !!h.totpOn,
+        totp: !!store.home().totpOn,
       };
-    },
-
-    /** Null clears it. */
-    setPattern(pattern: string | null) {
-      const p = pattern?.trim() || null;
-      if (p) {
-        const err = patternError(p);
-        if (err) throw new AccessRefused(err);
-      }
-      store.setHome({ appPattern: p });
-      store.changed("access", "pattern");
     },
 
     /** Funnel puts the sign-in page on the internet, so it needs two-factor first. */

@@ -4,7 +4,7 @@ Cortex is one image with two roles: core (the web app, the API, the store and th
 
 It needs about 2 GB of disk for the image and 1 GB of memory.
 
-The image is `ghcr.io/slashtechno/cortex:<version>`, built for amd64 and arm64. A checkout builds the same image locally. Overrides go in a `.env` beside `compose.yml`; [reference.md](reference.md#environment) lists them.
+Compose builds the image from the checkout. Overrides go in a `.env` beside `compose.yml`; [reference.md](reference.md#environment) lists them.
 
 The first start generates a password. `cortex password show` prints it until the first sign-in. `cortex password set` sets your own from stdin.
 
@@ -33,14 +33,7 @@ CORTEX_BIND=0.0.0.0
 
 Open `http://<server-address>:8791`. Apps open at `p<port>.192-0-2-10.sslip.io:8791` for a server at `192.0.2.10`.
 
-With Dockge, Portainer or plain compose and no checkout, add `compose.yml` as a stack and set:
-
-```sh
-CORTEX_IMAGE=ghcr.io/slashtechno/cortex:0.9.0
-CORTEX_BIND=0.0.0.0
-```
-
-Then `docker compose pull && docker compose up -d --wait`; in Dockge or Portainer, pull and deploy the stack. `CORTEX_DATA_DIR`, `CORTEX_WORK_DIR` and `CORTEX_SKILLS_DIR` put the data on host folders instead of named volumes.
+`CORTEX_DATA_DIR`, `CORTEX_WORK_DIR` and `CORTEX_SKILLS_DIR` put the data on host folders instead of named volumes.
 
 - If Ollama runs on the server, start it with `OLLAMA_HOST=0.0.0.0` so core reaches it at `host.docker.internal:11434`.
 - In Settings, System, check that the nightly backup ran, then copy `backups/` off the machine ([operations.md](operations.md#backups)).

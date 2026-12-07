@@ -1,12 +1,11 @@
-// Settings, Access: the address this browser uses, where apps and open ports are reached from it, the app URL pattern and the Tailscale sidecar.
-import { useEffect, useState } from "react";
+// Settings, Access: the address this browser uses, where apps and open ports are reached from it, and the Tailscale sidecar.
+import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ExternalLink, TriangleAlert } from "lucide-react";
 import type { TailscaleMode, TailscaleState } from "@cortex/shared";
 import { api, ApiError } from "../../lib/api.ts";
-import { Button, Field, Row, Select, TextInput, errorText } from "../../components/Form.tsx";
+import { Row, Select, errorText } from "../../components/Form.tsx";
 import { SectionTitle } from "../../components/Page.tsx";
-import { useToast } from "../../components/Toaster.tsx";
 
 const TS_WORD: Record<TailscaleState["status"], string> = {
   missing: "Sidecar not running",
@@ -31,35 +30,14 @@ function Warning({ children }: { children: React.ReactNode }) {
 
 export function Access() {
   const qc = useQueryClient();
-  const toast = useToast();
   const access = useQuery({
     queryKey: ["access"],
     queryFn: api.access,
     refetchInterval: (q) => (q.state.data && (TS_SETTLING.has(q.state.data.tailscale.status) || q.state.data.tailscale.slowFirstVisit) ? 5000 : false),
   });
-  const [pattern, setPattern] = useState("");
-  const [patternError, setPatternError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [tsError, setTsError] = useState<string | null>(null);
   const a = access.data;
-  useEffect(() => {
-    if (a) setPattern(a.pattern ?? "");
-  }, [a?.pattern]);
-
-  async function savePattern(value: string | null) {
-    setBusy("pattern");
-    setPatternError(null);
-    try {
-      qc.setQueryData(["access"], await api.setAppPattern(value));
-      await qc.invalidateQueries({ queryKey: ["apps"] });
-      toast.add({ title: value ? "App URL pattern saved" : "App URL pattern removed" });
-    } catch (e) {
-      setPatternError(errorText(e));
-    } finally {
-      setBusy(null);
-    }
-  }
-
   async function setMode(mode: TailscaleMode) {
     setBusy("tailscale");
     setTsError(null);
@@ -91,44 +69,8 @@ export function Access() {
       <SectionTitle>app addresses</SectionTitle>
       <Row>
         {a.portUrl ? <p className="truncate font-mono text-2 text-ink">{a.portUrl}</p> : <p className="text-3 text-ink">None from this address</p>}
-        <p className="text-2 text-ink-3">{a.portUrl ? "Apps and open ports have no sign-in of their own." : "Cortex is open at a domain name. Set a pattern below."}</p>
+        {a.portUrl && <p className="text-2 text-ink-3">Apps and open ports have no sign-in of their own.</p>}
       </Row>
-
-      <SectionTitle>app url pattern</SectionTitle>
-      <form
-        className="grid max-w-xl gap-3"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void savePattern(pattern.trim() || null);
-        }}
-      >
-        <Field label="Pattern" error={patternError} hint={a.defaultPattern && !a.pattern ? "Empty uses the address from CORTEX_URL." : "A wildcard name that points at Cortex."}>
-          {(id, d) => (
-            <TextInput
-              id={id}
-              aria-describedby={d}
-              invalid={!!patternError}
-              placeholder={a.defaultPattern ?? "https://{app}.apps.example.com"}
-              value={pattern}
-              onChange={(e) => setPattern(e.target.value)}
-              spellCheck={false}
-              autoComplete="off"
-              className="font-mono text-2"
-            />
-          )}
-        </Field>
-        {(a.pattern || a.defaultPattern) && <Warning>Apps here have no sign-in; anyone who can reach this name can open them.</Warning>}
-        <div className="flex flex-wrap gap-2">
-          <Button variant="primary" type="submit" disabled={busy !== null || (pattern.trim() || null) === a.pattern}>
-            {busy === "pattern" ? "Saving" : "Save"}
-          </Button>
-          {a.pattern && (
-            <Button variant="quiet" disabled={busy !== null} onClick={() => (setPattern(""), void savePattern(null))}>
-              Remove
-            </Button>
-          )}
-        </div>
-      </form>
 
       <SectionTitle>tailscale</SectionTitle>
       <Row

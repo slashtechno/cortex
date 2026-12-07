@@ -34,7 +34,7 @@ export { proxyCheck } from "./peer.ts";
 
 /**
  * Whether Cortex answers at a Host header. DNS rebinding sends a foreign hostname to a loopback address, so every request must name a host Cortex serves.
- * Never a name under the IP DNS domain (sslip.io unless CORTEX_IP_DNS says otherwise): those are ports' in the box.
+ * Never a name under sslip.io: those are ports' in the box.
  */
 export const servesHost = (o: Pick<ApiDeps, "hosts" | "apps" | "access">) => (host: string | undefined | null) => {
   if (!host || !URL.canParse(`http://${host}`)) return false;

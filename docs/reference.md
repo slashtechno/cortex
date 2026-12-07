@@ -11,16 +11,12 @@
 | `CORTEX_BIND` | .env | Address core's port is published on (default `127.0.0.1`; `0.0.0.0` opens it to the network). Inside core, the address core listens on (image: `0.0.0.0`). |
 | `CORTEX_PORT` | .env | Host port Cortex is published on (default `8791`). Inside core, its own port (default `8792`, or `PORT`). |
 | `CORTEX_URL` | .env | The address Cortex is served at behind a domain, such as `https://cortex.example.com`. Its name is served, `https` makes the sign-in cookie Secure, and apps open at `p<port>.<name>` unless Settings, Access sets another pattern. |
-| `CORTEX_HOSTS` | .env | More names Cortex is served at, such as a tunnel's, space- or comma-separated. Localhost and IP addresses need none. |
 | `CORTEX_VAULT_PASSWORD` | .env | The vault key. Unset, core generates one into `vault-password` in the data volume. |
 | `CORTEX_TS_NAME` | .env | Machine name of the Tailscale sidecar (default `cortex`). |
 | `TS_AUTHKEY` | .env | Tailscale auth key for the sidecar. Unset, Settings, Access shows a sign-in link. |
-| `CORTEX_IP_DNS` | .env | The DNS service behind the hostnames of apps and open ports when Cortex is opened by address (default `sslip.io`). It must resolve `<ip-dashed>.<domain>` and names under it to that IP; `nip.io` is another. |
 | `CORTEX_DATA_DIR` | .env | A host folder for the data volume (the database, the vault key, backups). Unset, a named volume. |
 | `CORTEX_WORK_DIR` | .env | A host folder for the workspace. Unset, a named volume. |
 | `CORTEX_SKILLS_DIR` | .env | A host folder for skills. Unset, a named volume. |
-| `CORTEX_SOURCE` | .env | The build context of the image (default `.`, this checkout): another folder, or a git URL such as `https://github.com/slashtechno/cortex.git#main`. |
-| `CORTEX_IMAGE` | .env | The image to run, such as `ghcr.io/slashtechno/cortex:0.9.0`. Unset, the image is built from the checkout and tagged `cortex:<project>`. |
 | `CORTEX_PASSWORD` | core | The password to set on first start instead of generating one. |
 | `CORTEX_DATA` | core, box | The data folder (image: `/data`; development: `.dev/data`). |
 | `CORTEX_BOX_URL` | core | Where core reaches the box (compose: `http://box:8793`). |

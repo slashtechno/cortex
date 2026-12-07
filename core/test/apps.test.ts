@@ -107,26 +107,6 @@ test("the health checks refuse a Host Cortex does not serve", async () => {
   r.close();
 });
 
-test("CORTEX_IP_DNS changes the names ports get and the names Cortex is never served under", async () => {
-  const r = rig([], { ipDns: "nip.io", hosts: ["localhost", "cortex.192-0-2-10.nip.io", "cortex.192-0-2-10.sslip.io"] });
-  const call = await signIn(r);
-  const t = r.store.createTask({ model: "fake" });
-  const { job } = await r.jobs.start(t, { id: "j_app00005", command: "bun serve.ts", cwd: "." });
-  r.jobs.keep(job.id, { name: "notes", port: 8000 });
-  r.box.listening = [{ port: 5173, address: "0.0.0.0", pid: 11, owner: { projectId: t.projectId, taskId: t.id } }];
-  const at = { url: "http://192.0.2.10:8791", proto: "http", host: "192.0.2.10", port: "8791", kind: "ip" } as const;
-  expect((await r.apps.list(at))[0]!.url).toBe("http://p8000.192-0-2-10.nip.io:8791");
-  expect(r.apps.urlFor(at, 5173)).toBe("http://p5173.192-0-2-10.nip.io:8791");
-  expect((await r.access.state(at)).portUrl).toBe("http://p<port>.192-0-2-10.nip.io:8791");
-  const status = async (host: string) => (await r.api.request("http://x/api/auth", { headers: { host } })).status;
-  expect(await status("cortex.192-0-2-10.nip.io")).toBe(421);
-  expect(await status("p8000.192-0-2-10.nip.io:8791")).toBe(421);
-  // sslip.io is an ordinary domain now.
-  expect(await status("cortex.192-0-2-10.sslip.io")).toBe(200);
-  expect((await call("GET", "/apps")).status).toBe(200);
-  r.close();
-});
-
 test("deleting an app stops it and removes its row; the API never answers on an sslip.io name", async () => {
   const r = rig([], { hosts: ["localhost", "cortex.192-0-2-10.sslip.io"] });
   const call = await signIn(r);

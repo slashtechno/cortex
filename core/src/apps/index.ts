@@ -4,23 +4,22 @@ import type { Job, Store } from "../store/index.ts";
 import type { Box } from "../ports/box.ts";
 import { portUrl, underIpDns, underPattern, type TailnetHosts } from "./hosts.ts";
 
-export { cortexAddress, parseHost, patternError, patternFor, portUrl, underPattern, kindOf, PATTERN_TOKEN, type AppHosts, type TailnetHosts } from "./hosts.ts";
+export { cortexAddress, parseHost, patternFor, portUrl, underPattern, kindOf, PATTERN_TOKEN, type AppHosts, type TailnetHosts } from "./hosts.ts";
 
 export type Apps = ReturnType<typeof createApps>;
 
 export function createApps(o: {
   store: Store;
   box: Box;
-  /** The IP DNS domain, from CORTEX_IP_DNS. */
-  ipDns: string;
-  pattern: () => string | null;
+  /** p<port> under CORTEX_URL's name; null without one. */
+  pattern: string | null;
   /** The Tailscale sidecar's name and address; ports open at its address when Cortex is opened at its name. */
   tailnet?: () => TailnetHosts;
 }) {
   const { store, box } = o;
 
   /** Where a port in the box opens from the address this browser uses; null when no hostname fits. */
-  const urlFor = (cortex: CortexAddress | null, port: number) => (cortex ? portUrl(cortex, port, { ipDns: o.ipDns, pattern: o.pattern(), ...(o.tailnet ? { tailnet: o.tailnet() } : {}) }) : null);
+  const urlFor = (cortex: CortexAddress | null, port: number) => (cortex ? portUrl(cortex, port, { pattern: o.pattern, ...(o.tailnet ? { tailnet: o.tailnet() } : {}) }) : null);
 
   const stateOf = (j: Job, running: boolean | undefined): AppSummary["state"] =>
     j.state === "running" ? (running === false ? "restarting" : "running") : j.stopReason === "expired" ? "expired" : "stopped";
@@ -28,11 +27,11 @@ export function createApps(o: {
   return {
     urlFor,
 
-    /** Whether a hostname is under the IP DNS domain, where Cortex is never served. */
-    underIpDns: (host: string) => underIpDns(host, o.ipDns),
+    /** Whether a hostname is under sslip.io, where Cortex is never served. */
+    underIpDns,
 
-    /** The question for a port name that is neither localhost's nor the IP DNS domain's: whether the owner's pattern gives it. */
-    underPattern: (hostHeader: string | undefined) => underPattern(hostHeader, o.pattern()),
+    /** The question for a port name that is neither localhost's nor sslip.io's: whether it is under CORTEX_URL's name. */
+    underPattern: (hostHeader: string | undefined) => underPattern(hostHeader, o.pattern),
 
     /** Every app, with its URL from the address this browser uses. */
     async list(cortex: CortexAddress | null): Promise<AppSummary[]> {

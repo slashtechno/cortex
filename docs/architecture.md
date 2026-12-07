@@ -28,7 +28,7 @@ Each folder in `core/src/` has one job; `core/test/boundaries.test.ts` enforces 
 | `tools/` | One file per built-in tool. |
 | `jobs/`, `schedules/`, `notes/` | Background jobs and their notices; the schedule tick; memory. |
 | `lifecycle/` | Delete, the reconciler, Trash, retention, backups, storage sizes. |
-| `projects/`, `apps/`, `access/` | Projects; apps and the addresses of ports; the app URL pattern and the Tailscale sidecar. |
+| `projects/`, `apps/`, `access/` | Projects; apps and the addresses of ports; the Tailscale sidecar. |
 | `vault/`, `auth/`, `settings/`, `models/`, `connections/`, `push/`, `system/` | Secrets; sign-in and two-factor; typed settings; providers; connections (MCP servers, mail accounts, calendar links; one `Connections` port, the adapter chosen by the address: `http(s)`, `imaps` or `webcal`); Web Push; version and About. |
 | `http/` | Routes and the live stream. Routes only translate. |
 | `wire.ts` | Builds the modules around a store and ports; shared by `main.ts` and tests. |
@@ -84,6 +84,6 @@ Each tab keeps one server-sent event stream (`/api/stream`): row changes for lis
 
 ## The front
 
-Core serves everything on one port (`core/src/http/front.ts`): the web app and `/api` on Cortex's own hostnames (localhost, IP addresses, the tailnet name and `CORTEX_HOSTS`), and a port in the box under the hostname `p<port>` below `localhost`, an sslip.io address or the app URL pattern, proxied with Cortex's session cookie removed, WebSockets included. Any other hostname is a 404. With the Tailscale sidecar, core opens two more listeners: one for the sidecar's HTTPS (Cortex only) and one for its tailnet app port (ports only).
+Core serves everything on one port (`core/src/http/front.ts`): the web app and `/api` on Cortex's own hostnames (localhost, IP addresses, the tailnet name and `CORTEX_URL`'s name), and a port in the box under the hostname `p<port>` below `localhost`, an sslip.io address or `CORTEX_URL`'s name, proxied with Cortex's session cookie removed, WebSockets included. Any other hostname is a 404. With the Tailscale sidecar, core opens two more listeners: one for the sidecar's HTTPS (Cortex only) and one for its tailnet app port (ports only).
 
 One image runs as `cortex core` or `cortex box` (`scripts/cortex.sh`).

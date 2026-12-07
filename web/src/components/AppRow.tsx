@@ -18,7 +18,7 @@ const WORD: Record<AppState, string> = { running: "Running", restarting: "Restar
 
 /** The address a port opens at, as a link, or why there is none from here. */
 export function AppAddress({ url, className }: { url: string | null; className?: string }) {
-  if (!url) return <span className={cn("text-2 text-ink-3", className)}>No address from here. Set an app URL pattern in Settings, Access.</span>;
+  if (!url) return <span className={cn("text-2 text-ink-3", className)}>No address from here.</span>;
   return (
     <a href={url} target="_blank" rel="noreferrer" className={cn("truncate font-mono text-1 text-ink-2 underline-offset-2 hover:underline", className)}>
       {url}

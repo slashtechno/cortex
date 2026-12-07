@@ -35,11 +35,9 @@ const hostname = env("CORTEX_BIND", "127.0.0.1");
 const siteUrl = process.env.CORTEX_URL && URL.canParse(process.env.CORTEX_URL) ? new URL(process.env.CORTEX_URL) : null;
 const sitePattern = siteUrl && patternFor(siteUrl);
 if (process.env.CORTEX_URL && !siteUrl) console.warn(`core: ignoring CORTEX_URL: ${process.env.CORTEX_URL} is not a URL such as https://cortex.example.com`);
-// More hostnames the API answers to, such as a tunnel's, space- or comma-separated. Never a name under the IP DNS domain: those are ports' in the box.
-const named = [siteUrl?.hostname ?? "", ...env("CORTEX_HOSTS", "").split(/[\s,]+/)].map((h) => h.trim().toLowerCase()).filter(Boolean);
-const ipDns = env("CORTEX_IP_DNS", IP_DNS).toLowerCase();
-for (const h of named.filter((h) => h.endsWith(`.${ipDns}`))) console.warn(`core: ignoring ${h} in CORTEX_URL or CORTEX_HOSTS: ${ipDns} names are only for ports in the box`);
-const hosts = new Set(["localhost", "127.0.0.1", "[::1]", "::1", ...named.filter((h) => !h.endsWith(`.${ipDns}`))]);
+// Never a name under sslip.io: those are ports' in the box.
+if (siteUrl?.hostname.endsWith(`.${IP_DNS}`)) console.warn(`core: ignoring CORTEX_URL's name: ${IP_DNS} names are only for ports in the box`);
+const hosts = new Set(["localhost", "127.0.0.1", "[::1]", "::1", ...(siteUrl && !siteUrl.hostname.endsWith(`.${IP_DNS}`) ? [siteUrl.hostname] : [])]);
 
 let store: ReturnType<typeof createStore>;
 try {
@@ -92,8 +90,7 @@ const tsTarget = process.env.CORTEX_TS_TARGET ?? null;
 const tsUrl = new URL(tsTarget ?? "http://127.0.0.1:8081");
 const tsAppsPort = Number(tsUrl.port) + 1;
 const core = wireCore({
-  ipDns,
-  ...(sitePattern ? { sitePattern } : {}),
+  sitePattern,
   tailnet: tailscale({
     socket: env("CORTEX_TS_SOCKET", "/var/run/tailscale/tailscaled.sock"),
     serveDir: env("CORTEX_TS_SERVE_DIR", `${dataDir}/tailscale`),
@@ -144,7 +141,6 @@ const boxPeer = boxLocal ? undefined : proxyCheck(boxUrl.hostname);
 const webRoot = env("CORTEX_WEB", new URL("../../web/dist", import.meta.url).pathname);
 const front = createFront({
   api: (req, e) => api.fetch(req, e),
-  ipDns,
   serves: servesHost(apiDeps),
   underPattern: (h) => core.apps.underPattern(h),
   boxHost: boxUrl.hostname.replace(/^\[|\]$/g, ""),
