@@ -7,19 +7,23 @@ import { capabilitiesOf } from "./capabilities.ts";
 
 export type AiSdkConfig = { url: string; apiKey?: string };
 
-export function toModelMessages(messages: ChatMessage[]): ModelMessage[] {
-  return messages.map((m): ModelMessage => {
-    if (m.role === "system") return { role: "system", content: m.text };
-    if (m.role === "user") {
-      const images = (m.images ?? []).flatMap((i) => (i.data && i.mime ? [{ type: "file" as const, data: i.data, mediaType: i.mime }] : []));
-      return { role: "user", content: images.length ? [{ type: "text", text: m.text }, ...images] : m.text };
-    }
-    if (m.role === "tool") return { role: "tool", content: [{ type: "tool-result", toolCallId: m.callId, toolName: m.tool, output: { type: "text", value: m.text } }] };
-    return {
-      role: "assistant",
-      content: [...(m.text ? [{ type: "text" as const, text: m.text }] : []), ...m.toolCalls.map((c) => ({ type: "tool-call" as const, toolCallId: c.callId, toolName: c.tool, input: c.args }))],
-    };
-  });
+/** The system text as the SDK's `instructions`, which refuses a system message among `messages`, and the rest as messages. */
+export function toModelMessages(messages: ChatMessage[]): { instructions?: string; messages: ModelMessage[] } {
+  const system = messages.flatMap((m) => (m.role === "system" ? [m.text] : []));
+  const rest = messages.flatMap((m) => (m.role === "system" ? [] : [toModelMessage(m)]));
+  return { ...(system.length ? { instructions: system.join("\n\n") } : {}), messages: rest };
+}
+
+function toModelMessage(m: Exclude<ChatMessage, { role: "system" }>): ModelMessage {
+  if (m.role === "user") {
+    const images = (m.images ?? []).flatMap((i) => (i.data && i.mime ? [{ type: "file" as const, data: i.data, mediaType: i.mime }] : []));
+    return { role: "user", content: images.length ? [{ type: "text", text: m.text }, ...images] : m.text };
+  }
+  if (m.role === "tool") return { role: "tool", content: [{ type: "tool-result", toolCallId: m.callId, toolName: m.tool, output: { type: "text", value: m.text } }] };
+  return {
+    role: "assistant",
+    content: [...(m.text ? [{ type: "text" as const, text: m.text }] : []), ...m.toolCalls.map((c) => ({ type: "tool-call" as const, toolCallId: c.callId, toolName: c.tool, input: c.args }))],
+  };
 }
 
 const describe = (e: unknown) => {
@@ -53,7 +57,7 @@ export function aiSdk(config: AiSdkConfig): ModelProvider {
           model: provider.chatModel(r.model),
           output: Output.object({ schema: jsonSchema(r.schema) }),
           prompt: r.prompt,
-          ...(r.system ? { system: r.system } : {}),
+          ...(r.system ? { instructions: r.system } : {}),
           abortSignal: r.signal,
           maxRetries: RETRIES,
         });
@@ -66,7 +70,7 @@ export function aiSdk(config: AiSdkConfig): ModelProvider {
     async *stream(r): AsyncGenerator<ModelChunk> {
       const result = streamText({
         model: provider.chatModel(r.model),
-        messages: toModelMessages(r.messages),
+        ...toModelMessages(r.messages),
         tools: Object.fromEntries(r.tools.map((t) => [t.name, tool({ description: t.description, inputSchema: jsonSchema(t.parameters) })])),
         abortSignal: r.signal,
         maxRetries: RETRIES,
