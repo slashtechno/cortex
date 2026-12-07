@@ -9,6 +9,7 @@ import { Entry, Measure } from "./Entry.tsx";
 import type { State } from "./Status.tsx";
 import { useTasks } from "../lib/ownership.ts";
 import { JOB_WORD, JobLogTail, StopButton } from "./JobLog.tsx";
+import { FileLink } from "./FileLink.tsx";
 
 /** A call that started a job or child task stays running on the rail until that ends. */
 export const toolState = (t: ToolItem): State =>
@@ -143,9 +144,9 @@ export function Refs({ item }: { item: ToolItem }) {
           {files.slice(0, MAX_FILES).map((f, i) => (
             <span key={f}>
               {i > 0 && ", "}
-              <Link to={`/files?file=${encodeURIComponent(f)}`} className="underline-offset-2 hover:underline">
+              <FileLink path={f} className="underline-offset-2 hover:underline">
                 {f.split("/").at(-1)}
-              </Link>
+              </FileLink>
             </span>
           ))}
           {files.length > MAX_FILES && ` +${files.length - MAX_FILES}`}

@@ -119,3 +119,22 @@ test("stop keeps the output a command printed before it was stopped", async () =
   expect(v.items.find((i) => i.kind === "tool")).toMatchObject({ state: "error", output: "tick 1\n[Stopped]" });
   r.close();
 });
+
+test("a chat is titled from its first exchange by the background model; a title the user set stays", async () => {
+  const r = rig([{ text: "Here are three cheap domains." }, { text: "Done." }], { object: () => ({ title: '"Cheap domain names."' }) });
+  const t = r.store.createTask({ model: "fake" });
+  r.tasks.submit(t.id, { text: "Find me awesome domains that aren't horribly expensive", requestId: "req-00001" });
+  await settled(r.store, t.id);
+  for (let i = 0; i < 100 && r.store.task(t.id)!.title !== "Cheap domain names"; i++) await Bun.sleep(5);
+  expect(r.store.task(t.id)!.title).toBe("Cheap domain names");
+  expect(r.model.objects[0]!.prompt).toContain("Here are three cheap domains.");
+
+  const u = r.store.createTask({ model: "fake" });
+  r.store.setTitle(u.id, "Mine");
+  r.tasks.submit(u.id, { text: "hi", requestId: "req-00002" });
+  await settled(r.store, u.id);
+  await Bun.sleep(20);
+  expect(r.store.task(u.id)!.title).toBe("Mine");
+  expect(r.model.objects).toHaveLength(1);
+  r.close();
+});

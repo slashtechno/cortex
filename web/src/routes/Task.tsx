@@ -27,6 +27,8 @@ import { PostEntry } from "../components/Post.tsx";
 import { TaskModel } from "../components/TaskModel.tsx";
 import { Inspector } from "../components/Inspector.tsx";
 import { ContextMeter } from "../components/ContextMeter.tsx";
+import { TaskPanel } from "../components/TaskPanel.tsx";
+import { FileLinks, usePanel } from "../lib/panel.ts";
 
 function CompactEntry({ summary, auto }: { summary: string; auto?: boolean }) {
   const [open, setOpen] = useState(false);
@@ -277,6 +279,7 @@ function TaskPage({ taskId }: { taskId: string }) {
   const tasks = useQuery({ queryKey: ["tasks"], queryFn: api.tasks });
   const projects = useProjects();
   const task = tasks.data?.find((t) => t.id === taskId);
+  const side = usePanel();
   const path = ownershipPath(projects.data ?? [], tasks.data ?? [], { taskId });
   const still = useStaticBatch(`${taskId}:${view?.epoch ?? -1}`);
   const { scrollRef, contentRef, isAtBottom, scrollToBottom } = useStickToBottom({ initial: "instant", resize: "instant" });
@@ -311,59 +314,64 @@ function TaskPage({ taskId }: { taskId: string }) {
   if (gone) return <TaskGone />;
 
   return (
-    <div className="relative flex h-dvh flex-col">
-      <header className="flex h-14 shrink-0 items-center gap-2 border-b border-rule px-[var(--gutter)]">
-        <Link to="/tasks" aria-label="Tasks" className="press -ml-2 inline-flex size-9 items-center justify-center rounded-1 text-ink-2 md:hidden">
-          <ChevronLeft size={18} strokeWidth={1.75} aria-hidden />
-        </Link>
-        {task?.parentId && (
-          <Link to={`/t/${task.parentId}`} aria-label="Parent task" title="Parent task" className="press inline-flex size-8 shrink-0 items-center justify-center rounded-1 text-ink-2">
-            <CornerLeftUp size={16} strokeWidth={1.75} aria-hidden />
-          </Link>
-        )}
-        <p className="min-w-0 flex-1 truncate font-mono text-1 text-ink-3" title={path}>
-          <span className="max-md:hidden">{path}</span>
-          <span className="text-2 text-ink-2 md:hidden">{task?.title || "Untitled"}</span>
-        </p>
-        {state && <StatusGlyph state={state} withWord className="shrink-0 max-sm:[&>span:last-child]:sr-only" />}
-        {task && <ModeSwitch className="max-sm:hidden" value={task.mode} onChange={setMode} />}
-        {task && <TaskModel task={task} running={!!view?.run} />}
-        {view && <Inspector context={view.context} />}
-        {view && <ContextMeter view={view} onCompact={() => api.compact(taskId)} />}
-        <TaskMenu
-          taskId={taskId}
-          path={path}
-          live={!!view?.run}
-          {...(task && !task.parentId && projects.data ? { move: { projects: projects.data, current: task.projectId, onMove: move } } : {})}
-          onStop={() => api.stop(taskId)}
-          onCompact={() => api.compact(taskId)}
-          onDelete={remove}
-          {...(task ? { rename: { title: task.title, onRename: rename }, mode: { value: task.mode, onChange: setMode } } : {})}
-          {...(folder ? { folder } : {})}
-        />
-      </header>
-      <div ref={scrollRef} className="relative min-h-0 flex-1 overflow-y-auto">
-        <div ref={contentRef} data-static={still ? "" : undefined} className="mx-auto w-full max-w-[calc(var(--margin)+var(--measure)+2*var(--gutter))] px-[var(--gutter)] pt-6 pb-4">
-          {view ? (
-            <Log view={view} onRetry={(seq, text) => api.retry(taskId, seq, text, crypto.randomUUID())} {...(folder ? { folder } : {})} />
-          ) : (
-            <p className="py-10 text-center text-2 text-ink-3">Loading</p>
+    <FileLinks.Provider value={folder ? { folder, open: (path) => side.open({ kind: "file", path }) } : null}>
+      <div className="relative flex h-dvh">
+        <div className="relative flex min-w-0 flex-1 flex-col">
+          <header className="flex h-14 shrink-0 items-center gap-2 border-b border-rule px-[var(--gutter)]">
+            <Link to="/tasks" aria-label="Tasks" className="press -ml-2 inline-flex size-9 items-center justify-center rounded-1 text-ink-2 md:hidden">
+              <ChevronLeft size={18} strokeWidth={1.75} aria-hidden />
+            </Link>
+            {task?.parentId && (
+              <Link to={`/t/${task.parentId}`} aria-label="Parent task" title="Parent task" className="press inline-flex size-8 shrink-0 items-center justify-center rounded-1 text-ink-2">
+                <CornerLeftUp size={16} strokeWidth={1.75} aria-hidden />
+              </Link>
+            )}
+            <p className="min-w-0 flex-1 truncate font-mono text-1 text-ink-3" title={path}>
+              <span className="max-md:hidden">{path}</span>
+              <span className="text-2 text-ink-2 md:hidden">{task?.title || "Untitled"}</span>
+            </p>
+            {state && <StatusGlyph state={state} withWord className="shrink-0 max-sm:[&>span:last-child]:sr-only" />}
+            {task && <ModeSwitch className="max-sm:hidden" value={task.mode} onChange={setMode} />}
+            {task && <TaskModel task={task} running={!!view?.run} />}
+            {view && <Inspector context={view.context} />}
+            {view && <ContextMeter view={view} onCompact={() => api.compact(taskId)} />}
+            <TaskMenu
+              taskId={taskId}
+              path={path}
+              live={!!view?.run}
+              {...(task && !task.parentId && projects.data ? { move: { projects: projects.data, current: task.projectId, onMove: move } } : {})}
+              onStop={() => api.stop(taskId)}
+              onCompact={() => api.compact(taskId)}
+              onDelete={remove}
+              {...(task ? { rename: { title: task.title, onRename: rename }, mode: { value: task.mode, onChange: setMode } } : {})}
+              {...(folder ? { onFiles: () => side.open({ kind: "folder", path: folder }) } : {})}
+            />
+          </header>
+          <div ref={scrollRef} className="relative min-h-0 flex-1 overflow-y-auto">
+            <div ref={contentRef} data-static={still ? "" : undefined} className="mx-auto w-full max-w-[calc(var(--margin)+var(--measure)+2*var(--gutter))] px-[var(--gutter)] pt-6 pb-4">
+              {view ? (
+                <Log view={view} onRetry={(seq, text) => api.retry(taskId, seq, text, crypto.randomUUID())} {...(folder ? { folder } : {})} />
+              ) : (
+                <p className="py-10 text-center text-2 text-ink-3">Loading</p>
+              )}
+            </div>
+          </div>
+          {!isAtBottom && (
+            <button
+              type="button"
+              onClick={() => scrollToBottom({ animation: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" })}
+              className="press absolute bottom-28 left-1/2 inline-flex -translate-x-1/2 items-center gap-1 rounded-2 border border-rule-strong bg-raised px-3 py-1.5 text-2 shadow-float"
+            >
+              <ArrowDown size={14} strokeWidth={1.75} aria-hidden /> Jump to latest
+            </button>
           )}
+          <div className="mx-auto grid w-full max-w-[calc(var(--margin)+var(--measure)+2*var(--gutter))] px-[var(--gutter)] pb-[max(1rem,env(safe-area-inset-bottom))] md:grid-cols-[var(--margin)_minmax(0,var(--measure))]">
+            <div className="max-md:hidden" />
+            <Composer placeholder="Reply" running={!!view?.run} attach={!!folder} onSend={(text, files) => sendAttached(taskId, folder, text, files)} onStop={() => void api.stop(taskId)} />
+          </div>
         </div>
+        {side.panel && <TaskPanel panel={side.panel} onOpen={side.open} onClose={side.close} />}
       </div>
-      {!isAtBottom && (
-        <button
-          type="button"
-          onClick={() => scrollToBottom({ animation: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" })}
-          className="press absolute bottom-28 left-1/2 inline-flex -translate-x-1/2 items-center gap-1 rounded-2 border border-rule-strong bg-raised px-3 py-1.5 text-2 shadow-float"
-        >
-          <ArrowDown size={14} strokeWidth={1.75} aria-hidden /> Jump to latest
-        </button>
-      )}
-      <div className="mx-auto grid w-full max-w-[calc(var(--margin)+var(--measure)+2*var(--gutter))] px-[var(--gutter)] pb-[max(1rem,env(safe-area-inset-bottom))] md:grid-cols-[var(--margin)_minmax(0,var(--measure))]">
-        <div className="max-md:hidden" />
-        <Composer placeholder="Reply" running={!!view?.run} attach={!!folder} onSend={(text, files) => sendAttached(taskId, folder, text, files)} onStop={() => void api.stop(taskId)} />
-      </div>
-    </div>
+    </FileLinks.Provider>
   );
 }

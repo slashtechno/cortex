@@ -6,14 +6,16 @@ import { IMAGE_TOKENS, isImageName } from "../tools/image.ts";
 
 export const SYSTEM_TEXT = [
   "Cortex works for one person: it answers, researches and carries out the tasks they ask for, with its tools.",
-  "The tools act on a Linux machine of Cortex's own: files written there are the user's to open under Files, and programs and web servers run there.",
+  "The tools act on a Linux machine of Cortex's own, where programs and web servers run. A file linked in a reply, such as [notes](notes.md), opens beside the chat.",
   "Write plainly and briefly. Use Markdown. Write math between $ and $.",
 ].join("\n");
 
-/** The system text: what Cortex is and when the task started, then the notes and skills this task loads. Skills are read from their files on demand. */
-export function systemText(o: { notes: string; skills: SkillInfo[]; started?: string }): string {
-  // The start, not "now": the prefix is frozen, and this stays true however long the task lives.
-  const parts = [o.started ? `${SYSTEM_TEXT}\nThis task started on ${o.started}.` : SYSTEM_TEXT];
+/** The system text: what Cortex is, when and where the task started, then the notes and skills this task loads. Skills are read from their files on demand. */
+export function systemText(o: { notes: string; skills: SkillInfo[]; started?: string; project?: string; folder?: string }): string {
+  // The start, not "now": the prefix is frozen, and this stays true however long the task lives. A move says the new folder in a notice.
+  const where = [o.started && `This task started on ${o.started}`, o.project && `in the project ${o.project}`].filter(Boolean).join(", ");
+  const lines = [SYSTEM_TEXT, where && `${where}.`, o.folder && `Its working folder is ${o.folder}/.`].filter(Boolean);
+  const parts = [lines.join("\n")];
   if (o.notes) parts.push(o.notes);
   // A task's folder is projects/<project>/<task>, three levels below the workspace root.
   if (o.skills.length)

@@ -1,6 +1,5 @@
 // The task's menu: Stop, Compact, the approval mode, Rename, Follow up later, Files, Move to another project, and Delete.
 import { useState } from "react";
-import { Link } from "react-router";
 import { CalendarClock, Check, Folder, FolderInput, Minimize2, Pencil, Square, Trash2 } from "lucide-react";
 import type { Impact, Mode, ProjectSummary } from "@cortex/shared";
 import { Dialog } from "./Form.tsx";
@@ -27,8 +26,8 @@ export function TaskMenu(o: {
   onDelete: (opts: { deleteNotes: boolean }) => Promise<void>;
   rename?: { title: string; onRename: (title: string) => Promise<void> };
   mode?: { value: Mode; onChange: (m: Mode) => Promise<unknown> };
-  /** The task's folder under projects/, opened in Files. */
-  folder?: string;
+  /** Opens the task's folder beside the chat. */
+  onFiles?: () => void;
   impact?: Impact;
 }) {
   const [confirm, setConfirm] = useState(false);
@@ -83,8 +82,8 @@ export function TaskMenu(o: {
         <MenuItem className={menuItem} onClick={() => setFollowUp(true)}>
           <CalendarClock size={16} strokeWidth={1.75} aria-hidden /> Follow up later
         </MenuItem>
-        {o.folder && (
-          <MenuItem className={menuItem} render={<Link to={`/files?open=${encodeURIComponent(o.folder)}`} />}>
+        {o.onFiles && (
+          <MenuItem className={menuItem} onClick={o.onFiles}>
             <Folder size={16} strokeWidth={1.75} aria-hidden /> Files
           </MenuItem>
         )}

@@ -4,6 +4,7 @@ import { ChevronLeft, Download } from "lucide-react";
 import type { FilePreview as PreviewData, ProjectSummary, TaskSummary } from "@cortex/shared";
 import { api } from "../../lib/api.ts";
 import { bytes } from "../../lib/format.ts";
+import { cn } from "../../lib/cn.ts";
 import { baseName, filePath, isImage, isMarkdown } from "../../lib/files.ts";
 import { Markdown } from "../Markdown.tsx";
 import { Empty } from "../Page.tsx";
@@ -40,19 +41,27 @@ export function FilePreview({
   tasks,
   onClose,
   onMoved,
+  closeAlways,
 }: {
   path: string;
   projects: ProjectSummary[];
   tasks: TaskSummary[];
   onClose: () => void;
   onMoved: (to: string | null) => void;
+  /** Show the close button at every width, as the task's panel does. */
+  closeAlways?: boolean;
 }) {
   const name = baseName(path);
   const preview = useQuery({ queryKey: ["preview", path], queryFn: () => api.preview(path), enabled: !isImage(name), retry: false });
   return (
     <section aria-label={`Preview of ${name}`} className="flex min-h-0 min-w-0 flex-1 flex-col">
       <div className="flex min-h-14 items-center gap-2 border-b border-rule px-[var(--gutter)] py-2">
-        <button type="button" onClick={onClose} aria-label="Back to files" className="press -ml-2 inline-flex size-9 shrink-0 items-center justify-center rounded-1 text-ink-2 lg:hidden">
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label={closeAlways ? "Close" : "Back to files"}
+          className={cn("press -ml-2 inline-flex size-9 shrink-0 items-center justify-center rounded-1 text-ink-2", !closeAlways && "lg:hidden")}
+        >
           <ChevronLeft size={18} strokeWidth={1.75} aria-hidden />
         </button>
         <div className="min-w-0 flex-1">

@@ -29,6 +29,7 @@ import { createModels } from "./models/index.ts";
 import { createConnections } from "./connections/index.ts";
 import { createNotes } from "./notes/index.ts";
 import { createSchedules, type SourceRead } from "./schedules/index.ts";
+import { createTitler } from "./tasks/title.ts";
 import { createPush } from "./push/index.ts";
 import { check } from "./gate/index.ts";
 import { folderOf } from "./loop/index.ts";
@@ -170,6 +171,15 @@ export function wireCore(o: WireOptions) {
   const push = createPush({ store, vault, notifier: o.notifier, guard: o.guard, isQuiet: (at) => settings.isQuiet(at), now });
   const stopPush = push.listen();
 
+  const titler = createTitler({
+    store,
+    object: (r) => {
+      const t = store.task(r.taskId);
+      const { provider, model } = models.forBackground(t ?? store.homeTask());
+      return provider.object({ model, system: r.system, prompt: r.prompt, schema: r.schema, signal: r.signal });
+    },
+  });
+
   runner = createRunner({
     store,
     model: (t) => models.forTask(t),
@@ -188,9 +198,17 @@ export function wireCore(o: WireOptions) {
     reviewer: () => models.reviewer(),
     now,
     spawnChild: (parent, c) => tasks.spawnChild(parent, c),
-    afterRun: (taskId) => tasks.reportChildren(taskId),
+    afterRun: (taskId) => {
+      tasks.reportChildren(taskId);
+      void titler(taskId);
+    },
     services,
-    prefix: async (task) => ({ notes: notes.render(task.projectId, await models.contextWindow(task)), skills: await o.skills.list(), started: schedules.clock() }),
+    prefix: async (task) => ({
+      notes: notes.render(task.projectId, await models.contextWindow(task)),
+      skills: await o.skills.list(),
+      started: schedules.clock(),
+      project: store.project(task.projectId)?.name,
+    }),
   });
   const r = runner;
   const totp = createTotp({ store, vault, now });

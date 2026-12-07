@@ -1,6 +1,6 @@
 // The user's message: a filled block marked `you` in the margin, its attached files as chips. Edit opens it in place; Retry replaces it and everything after.
+import { FileLink } from "./FileLink.tsx";
 import { useRef, useState } from "react";
-import { Link } from "react-router";
 import { Paperclip, Pencil } from "lucide-react";
 import { splitAttached, withAttached } from "../lib/attach.ts";
 import { Entry } from "./Entry.tsx";
@@ -82,9 +82,9 @@ export function UserEntry({ text: message, attachments, folder, onRetry }: { tex
               {names.map((name, i) => (
                 <li key={`${name}:${i}`} className="max-w-full">
                   {folder ? (
-                    <Link to={`/files?file=${encodeURIComponent(`${folder}/${name}`)}`} className={`${chip} press`}>
+                    <FileLink path={`${folder}/${name}`} className={`${chip} press`}>
                       <Paperclip size={12} strokeWidth={1.75} aria-hidden className="shrink-0" /> <span className="truncate">{name}</span>
-                    </Link>
+                    </FileLink>
                   ) : (
                     <span className={chip}>
                       <Paperclip size={12} strokeWidth={1.75} aria-hidden className="shrink-0" /> <span className="truncate">{name}</span>
