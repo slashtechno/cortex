@@ -35,6 +35,10 @@ export function fakeBrowser(pages: Record<string, string> = {}): FakeBrowser {
       calls.push(`${session} back`);
       return page(session);
     },
+    async screenshot(session) {
+      calls.push(`${session} screenshot`);
+      return new TextEncoder().encode(`png of ${at.get(session) ?? "about:blank"}`);
+    },
     async close(session) {
       calls.push(`${session} close`);
       at.delete(session);

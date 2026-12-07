@@ -54,7 +54,18 @@ export type EventData = {
   "tool.gated": { callId: string; verdict: Verdict; by: GateBy; reason: string; actionId?: string };
   "tool.started": { callId: string; executionId: string };
   /** `job`: the job this call started. `jobs`: jobs this call saw end. `child`: the child task it started. `image`: an image it read, relative to the task's folder. */
-  "tool.finished": { callId: string; ok: boolean; output: string; maybeRan?: boolean; filesChanged?: string[]; job?: JobStatus; jobs?: JobStatus[]; child?: ChildStatus; image?: string };
+  "tool.finished": {
+    callId: string;
+    ok: boolean;
+    output: string;
+    maybeRan?: boolean;
+    filesChanged?: string[];
+    job?: JobStatus;
+    jobs?: JobStatus[];
+    child?: ChildStatus;
+    image?: string;
+    shot?: string;
+  };
   /** `staged`: the action was staged, so approved means Apply and denied means Discard. */
   "action.settled": { actionId: string; callId: string; decision: Decision; note?: string; staged?: boolean };
   /** The result of applying a staged call, which ran with no run. */

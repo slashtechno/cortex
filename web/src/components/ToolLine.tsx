@@ -10,6 +10,7 @@ import type { State } from "./Status.tsx";
 import { useTasks } from "../lib/ownership.ts";
 import { JOB_WORD, JobLogTail, StopButton } from "./JobLog.tsx";
 import { FileLink } from "./FileLink.tsx";
+import { api } from "../lib/api.ts";
 
 /** A call that started a job or child task stays running on the rail until that ends. */
 export const toolState = (t: ToolItem): State =>
@@ -124,14 +125,19 @@ function JobRef({ job }: { job: NonNullable<ToolItem["job"]> }) {
   );
 }
 
-/** What a call left behind, under its line: the job it started, the child task, the files it changed. */
+/** What a call left behind, under its line: a browser screenshot, the job it started, the child task, the files it changed. */
 export function Refs({ item }: { item: ToolItem }) {
   const files = item.filesChanged ?? [];
   const tasks = useTasks();
   const child = item.child && tasks.data?.find((t) => t.id === item.child!.id);
-  if (!item.job && !item.child && !files.length) return null;
+  if (!item.job && !item.child && !files.length && !item.shot) return null;
   return (
     <div className="flex flex-col gap-0.5 pb-1 pl-5 font-mono text-1 text-ink-3">
+      {item.shot && (
+        <FileLink path={item.shot} title="Screenshot of the page" className="press w-fit rounded-1">
+          <img src={api.rawUrl(item.shot)} alt="Screenshot of the page after this step" loading="lazy" className="max-h-36 w-auto max-w-full rounded-1 border border-rule" />
+        </FileLink>
+      )}
       {item.job && <JobRef job={item.job} />}
       {item.child && (
         <Link to={`/t/${item.child.id}`} className="w-fit underline-offset-2 hover:underline">

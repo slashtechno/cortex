@@ -1,5 +1,8 @@
 // The browser port over the agent-browser CLI: a headless Chromium in core, one session per task, closed after 10 idle minutes.
 // Every request the browser makes, subresources and page scripts included, goes through the egress proxy's address check.
+import { rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { Browser, BrowserPage } from "../../ports/browser.ts";
 import { publicAddress } from "../../net/ssrf.ts";
 import { startEgressProxy, type EgressProxy, type PickAddress } from "./egressProxy.ts";
@@ -117,6 +120,16 @@ export function agentBrowser(o: { pick?: PickAddress; executable?: string } = {}
     fill: (session, target, text, signal) => act(session, [["fill", target, "--", text]], signal),
     press: (session, key, signal) => act(session, [["press", key]], signal),
     back: (session, signal) => act(session, [["back"]], signal),
+    async screenshot(session, signal) {
+      // agent-browser writes the image to a path; it is read once and removed.
+      const path = join(tmpdir(), `cortex-shot-${crypto.randomUUID()}.png`);
+      try {
+        await batch(session, [["screenshot", path]], signal);
+        return await Bun.file(path).bytes();
+      } finally {
+        await rm(path, { force: true });
+      }
+    },
     async close(session) {
       await batch(session, [["close"]], AbortSignal.timeout(10_000)).catch(() => {});
     },

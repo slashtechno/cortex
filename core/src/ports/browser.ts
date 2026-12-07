@@ -10,5 +10,7 @@ export interface Browser {
   fill(session: string, target: string, text: string, signal: AbortSignal): Promise<BrowserPage>;
   press(session: string, key: string, signal: AbortSignal): Promise<BrowserPage>;
   back(session: string, signal: AbortSignal): Promise<BrowserPage>;
+  /** The visible part of the page as a PNG, for the user. */
+  screenshot(session: string, signal: AbortSignal): Promise<Uint8Array>;
   close(session: string): Promise<void>;
 }

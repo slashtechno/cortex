@@ -66,10 +66,15 @@ test("a task opens and reads a page without asking, and a click waits for approv
     ["ok", `Title of ${PAGE} · ${PAGE}\n\n${SNAPSHOT}`],
     ["waiting", undefined],
   ]);
-  expect(browser.calls).toEqual([`${t.id} open ${PAGE}`, `${t.id} snapshot`]);
+  // A step that moves or changes the page is followed by a screenshot for the user; a read is not.
+  expect(browser.calls).toEqual([`${t.id} open ${PAGE}`, `${t.id} screenshot`, `${t.id} snapshot`]);
+  const open = tools[0]!.kind === "tool" ? tools[0]!.shot : undefined;
+  expect(open).toMatch(new RegExp(`^projects/home/${t.id}/\\.cortex/browser/.+\\.png$`));
+  expect(tools[1]!.kind === "tool" && tools[1]!.shot).toBeUndefined();
+  expect(await (await r.box.raw(open!)).text()).toBe(`png of ${PAGE}`);
   r.runner.decide(pendingAction(v), "approve");
   const done = await settled(r.store, t.id);
-  expect(browser.calls.at(-1)).toBe(`${t.id} click @e2`);
+  expect(browser.calls.slice(-2)).toEqual([`${t.id} click @e2`, `${t.id} screenshot`]);
   expect(done.items.at(-1)).toMatchObject({ kind: "assistant", text: "sent" });
   r.close();
 });

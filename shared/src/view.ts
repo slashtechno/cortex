@@ -21,6 +21,8 @@ export type ToolItem = {
   job?: JobStatus;
   /** The child task this call started. */
   child?: ChildStatus;
+  /** A screenshot of the browser after this step, a workspace path. */
+  shot?: string;
   startedAt?: number;
   finishedAt?: number;
 };
@@ -153,8 +155,8 @@ export function reduce(view: TaskView, e: TaskEvent): TaskView {
       tool(e.data.callId, () => ({ state: "running", startedAt: e.at, finishedAt: undefined }));
       break;
     case "tool.finished": {
-      const { ok, output, maybeRan, filesChanged, job, child } = e.data;
-      tool(e.data.callId, (t) => ({ state: ok ? "ok" : "error", output, maybeRan, filesChanged, job, child, startedAt: t.startedAt ?? e.at, finishedAt: e.at }));
+      const { ok, output, maybeRan, filesChanged, job, child, shot } = e.data;
+      tool(e.data.callId, (t) => ({ state: ok ? "ok" : "error", output, maybeRan, filesChanged, job, child, shot, startedAt: t.startedAt ?? e.at, finishedAt: e.at }));
       for (const j of e.data.jobs ?? []) jobEnd(j);
       unask(v, e.data.callId);
       v.status = settledStatus(v);

@@ -42,8 +42,8 @@ export type ToolContext = {
   services: ToolServices;
 };
 
-/** `image`: an image the model is shown after the result, relative to the task's folder. */
-export type ToolResult = { ok: boolean; output: string; filesChanged?: string[]; job?: JobStatus; jobs?: JobStatus[]; child?: ChildStatus; image?: string };
+/** `image`: an image the model is shown after the result, relative to the task's folder. `shot`: a screenshot for the user only, a workspace path. */
+export type ToolResult = { ok: boolean; output: string; filesChanged?: string[]; job?: JobStatus; jobs?: JobStatus[]; child?: ChildStatus; image?: string; shot?: string };
 
 /** What the gate weighs; null means the call never needs a decision. */
 export type GateInfo = GateInput;
