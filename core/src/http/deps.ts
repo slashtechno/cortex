@@ -13,7 +13,6 @@ import type { SettingsApi } from "../settings/index.ts";
 import type { Models } from "../models/index.ts";
 import type { Connections } from "../connections/index.ts";
 import type { Secrets, Vault } from "../vault/index.ts";
-import type { ProxyCheck } from "./peer.ts";
 import type { Notes } from "../notes/index.ts";
 import type { Schedules } from "../schedules/index.ts";
 import type { Push } from "../push/index.ts";
@@ -54,9 +53,8 @@ export type ApiDeps = {
   modelFor: (projectId: string) => { providerId: string | null; model: string };
   deltas: Map<string, Delta>;
   onDelta: Set<(taskId: string, d: Delta | null) => void>;
-  /** Proxies in front of core (CORTEX_TRUSTED_PROXY): only their X-Forwarded-For and X-Forwarded-Proto count. */
-  proxy?: ProxyCheck;
-  secureCookies?: boolean;
+  /** CORTEX_URL: requests naming its host were sent over its protocol. */
+  site?: URL | null;
   /** The generated password's file, removed after the first sign-in. */
   passwordFile?: string;
   /** How a failed-login delay waits; tests record it instead. */

@@ -31,7 +31,7 @@ const env = (k: string, d: string) => process.env[k] || d;
 const dataDir = env("CORTEX_DATA", new URL("../../.dev/data", import.meta.url).pathname);
 const port = Number(env("CORTEX_PORT", "8792"));
 const hostname = env("CORTEX_BIND", "127.0.0.1");
-// Where Cortex is served, such as https://cortex.example.com: its name is answered to, https makes cookies Secure, and apps default to p<port> under it.
+// Where Cortex is served, such as https://cortex.example.com: its name is answered to, over its protocol, and apps default to p<port> under it.
 const siteUrl = process.env.CORTEX_URL && URL.canParse(process.env.CORTEX_URL) ? new URL(process.env.CORTEX_URL) : null;
 const sitePattern = siteUrl && patternFor(siteUrl);
 if (process.env.CORTEX_URL && !siteUrl) console.warn(`core: ignoring CORTEX_URL: ${process.env.CORTEX_URL} is not a URL such as https://cortex.example.com`);
@@ -133,8 +133,7 @@ const apiDeps = {
   box,
   deltas,
   onDelta: deltaListeners,
-  ...(process.env.CORTEX_TRUSTED_PROXY ? { proxy: proxyCheck(process.env.CORTEX_TRUSTED_PROXY) } : {}),
-  secureCookies: siteUrl?.protocol === "https:",
+  site: siteUrl,
   passwordFile,
 };
 const api = createApi(apiDeps);

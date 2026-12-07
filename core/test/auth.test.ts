@@ -9,7 +9,7 @@ import { rig } from "./helpers.ts";
 
 const H = { host: "localhost", "content-type": "application/json" };
 const login = (r: ReturnType<typeof rig>, password: string, ip = "10.0.0.1") =>
-  r.api.request("http://localhost/api/auth/login", { method: "POST", headers: { ...H, "x-forwarded-for": ip }, body: JSON.stringify({ password }) });
+  r.api.request("http://localhost/api/auth/login", { method: "POST", headers: H, body: JSON.stringify({ password }) }, { requestIP: () => ({ address: ip }) });
 
 test("every route except health and sign-in answers 401 without a session", async () => {
   const r = rig([]);

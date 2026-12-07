@@ -9,22 +9,22 @@ Cortex runs commands a model chose, on content a model read. This page says what
 | core | yes | the database, the vault, model and connection credentials, the browser, the built web app | `front`, `back` |
 | box | no | the workspace; runs every command and job | `back`, `egress` |
 
-Both run the same image, as `cortex core` and `cortex box`. The `https` profile adds Caddy and the `tailscale` profile the sidecar, both on `front` only.
+Both run the same image, as `cortex core` and `cortex box`. The `tailscale` profile adds the sidecar, on `front` only.
 
 - No container has the Docker socket.
 - Core never mounts the workspace. Files reach it only through the box's API, and the box's answers are treated as untrusted data.
 - The box holds the workspace and one token. It has open internet access through `egress`; what limits a hijacked command is that the box holds nothing else.
 - `back` is internal. Core listens only on its `front` address, so the box cannot connect to it over `back`, and core refuses the box's address on every port.
 - Core is published on `127.0.0.1` unless `CORTEX_BIND` says otherwise.
-- The box can still reach Cortex's published address as any client on the network can: through the host's address, or on Docker Desktop through `host.docker.internal`. It gets what such a client gets: the sign-in, and no forwarded headers believed.
+- The box can still reach Cortex's published address as any client on the network can: through the host's address, or on Docker Desktop through `host.docker.internal`. It gets what such a client gets: the sign-in.
 
 ## Sign-in
 
 - The password is generated on first start and stored as a hash. Its plaintext is in `initial-password` in the data volume until the first sign-in, and never travels over HTTP.
-- Sign-in attempts are checked one at a time after a delay that grows with recent attempts, an address is locked out after five failures, and more than five waiting attempts answer 429. `X-Forwarded-For` is believed only from `CORTEX_TRUSTED_PROXY` (compose: the `https` profile's Caddy); otherwise the peer's address counts.
+- Sign-in attempts are checked one at a time after a delay that grows with recent attempts, an address is locked out after five failures, and more than five waiting attempts answer 429. The address is the socket peer's; `X-Forwarded-For` is never believed, so behind a reverse proxy every client shares the proxy's address and its lockout.
 - Two-factor sign-in uses TOTP with 8 single-use recovery codes. Funnel requires it. `cortex two-factor off` on the server turns it off and drops Funnel to Serve.
 - A passkey signs in alone, in place of the password and the code. A sign-in proves the browser holds a passkey added in Settings, Account and that the person unlocked it (user verification is required). Adding one needs the password, and a code when two-factor is on; removing one needs the password. Failed passkey sign-ins count toward the same lockout, and a signature counter that goes backwards is refused. Funnel still requires two-factor.
-- A passkey is bound to the address it was made on: its RP ID is the hostname the browser used, as checked by the API's host check (a protocol only from a trusted proxy or the Tailscale listener). One made on `localhost` does not work on the tailnet name. Passkeys need HTTPS or `localhost`, and a name rather than an IP address. Changing the password keeps them; `cortex passkeys clear` removes them all.
+- A passkey is bound to the address it was made on: its RP ID is the hostname the browser used, as checked by the API's host check, over `CORTEX_URL`'s protocol under its name and HTTPS on the Tailscale listener. One made on `localhost` does not work on the tailnet name. Passkeys need HTTPS or `localhost`, and a name rather than an IP address. Changing the password keeps them; `cortex passkeys clear` removes them all.
 - Apps and open ports are not behind the sign-in. Each is a hostname of its own, on another site than Cortex wherever Cortex is opened by `localhost`, an address or its tailnet name, and whoever can reach Cortex's port can open it. That is this device by default; `CORTEX_BIND`, the Tailscale sidecar and an app URL pattern each widen it on purpose.
 - Any web page open in a browser that can reach Cortex can send requests to those hostnames blind, as it can to any server on `localhost` or the network. An app that changes something on a plain request needs its own check.
 - No other site can read what they answer. Core serves a port only under a name that cannot be pointed elsewhere and back: `localhost`, an sslip.io name (it resolves to the address written in it), or the app URL pattern's domain. A foreign name resolved to Cortex's address (DNS rebinding) gets a 404.

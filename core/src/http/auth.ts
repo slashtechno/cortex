@@ -40,7 +40,7 @@ export function authRoutes(o: ApiDeps) {
   const { settings } = o;
   const limit = createRateLimit();
   const days = () => settings.get().sessionDays;
-  // The cookie name for each request, set by requireSession from the protocol, which only a trusted proxy may report.
+  // The cookie name for each request, set by requireSession from the protocol the browser used.
   const secureRequests = new WeakSet<Request>();
   const cookieName = (c: Context) => (secureRequests.has(c.req.raw) ? SECURE_SESSION_COOKIE : SESSION_COOKIE);
   const token = (c: Context) => getCookie(c, cookieName(c));
@@ -59,7 +59,7 @@ export function authRoutes(o: ApiDeps) {
   };
 
   const requireSession: MiddlewareHandler = async (c, next) => {
-    if (o.secureCookies || (await requestProto(c, o.proxy)) === "https") secureRequests.add(c.req.raw);
+    if (requestProto(c, o.site) === "https") secureRequests.add(c.req.raw);
     if (PUBLIC_ROUTES.has(c.req.path) || device(c)) return next();
     return c.json({ error: "Sign in to continue." }, 401);
   };
@@ -80,7 +80,7 @@ export function authRoutes(o: ApiDeps) {
 
   /** Runs a password or code check through the login's limits: per-address backoff and one verification at a time. */
   async function limited(c: Context, check: () => Promise<Failure | null>): Promise<Response | { succeeded: () => void }> {
-    const ip = await clientIp(c, o.proxy);
+    const ip = clientIp(c);
     const wait = limit.retryAfter(ip);
     if (wait) return c.json({ error: `Too many attempts. Try again in ${Math.ceil(wait / 60)} min.` }, 429, { "retry-after": String(wait) });
     const busy = limit.queueFull();

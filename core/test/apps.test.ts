@@ -2,7 +2,6 @@
 import { expect, test } from "bun:test";
 import { rig, signIn } from "./helpers.ts";
 import { createApi } from "../src/http/index.ts";
-import { proxyCheck } from "../src/http/peer.ts";
 
 const DAY = 86_400_000;
 
@@ -102,35 +101,6 @@ test("core answers no port's hostname, and a page served from one may not change
   r.close();
 });
 
-test("a port's name under another domain is served only under the owner's pattern, so a foreign name pointed at Cortex reads nothing", async () => {
-  const { r } = await withApp();
-  const asked = async (host: string) => (await r.api.request("http://x/api/apps/host", { headers: { host } })).status;
-  expect(await asked("p5173.evil.example")).toBe(404);
-  expect(await asked("p5173.apps.example.com")).toBe(404);
-  r.access.setPattern("https://{app}.apps.example.com");
-  expect(await asked("p5173.apps.example.com")).toBe(204);
-  expect(await asked("p5173.apps.example.com:8443")).toBe(204);
-  for (const host of ["p5173.evil.example", "p5173.apps.example.com.evil.example", "p5173.evilapps.example.com", "notes.apps.example.com", "p5173.x.apps.example.com", "apps.example.com", "localhost"])
-    expect(await asked(host)).toBe(404);
-  // The name still gets nothing else from core.
-  expect((await r.api.request("http://x/api/auth", { headers: { host: "p5173.apps.example.com" } })).status).toBe(421);
-  // An on-demand TLS front asks by `?domain=` from its own address.
-  const ask = async (domain: string) => (await r.api.request(`http://x/api/apps/host?domain=${domain}`, { headers: { host: "core-front:8792" } })).status;
-  expect(await ask("p5173.apps.example.com")).toBe(204);
-  expect(await ask("p5173.evil.example")).toBe(404);
-  expect(await ask("localhost")).toBe(404);
-  r.close();
-});
-
-test("an on-demand TLS front may get a certificate for Cortex's own names, never for localhost or an address", async () => {
-  const r = rig([], { hosts: ["localhost", "127.0.0.1", "cortex.example.com"] });
-  const ask = async (domain: string) => (await r.api.request(`http://x/api/apps/host?domain=${domain}`, { headers: { host: "core-front:8792" } })).status;
-  expect(await ask("cortex.example.com")).toBe(204);
-  expect(await ask("CORTEX.example.com")).toBe(204);
-  for (const d of ["localhost", "127.0.0.1", "other.example.com"]) expect(await ask(d)).toBe(404);
-  r.close();
-});
-
 test("the health checks refuse a Host Cortex does not serve", async () => {
   const r = rig([]);
   for (const p of ["live", "ready"]) expect((await r.api.request(`http://x/api/health/${p}`, { headers: { host: "evil.example" } })).status).toBe(421);
@@ -170,30 +140,29 @@ test("deleting an app stops it and removes its row; the API never answers on an 
   r.close();
 });
 
-test("X-Forwarded-Proto counts only from the trusted proxy", async () => {
-  const r = rig([]);
+test("a request naming CORTEX_URL's host was sent over its protocol; any other host's is the request's own", async () => {
+  const r = rig([], { hosts: ["localhost", "cortex.example.com"] });
   await signIn(r);
-  // An IP address needs no setting.
-  const api = createApi({ hosts: new Set(["localhost"]), ...r, deltas: new Map(), onDelta: new Set(), proxy: proxyCheck("gw", async () => ["192.0.2.5"]), sleep: async () => {} });
-  const login = await api.request(
-    "http://x/api/auth/login",
-    { method: "POST", headers: { host: "192.0.2.10", "content-type": "application/json" }, body: JSON.stringify({ password: "pw" }) },
-    { requestIP: () => ({ address: "127.0.0.1" }) },
-  );
-  const cookie = login.headers.get("set-cookie")!.split(";")[0]!;
-  // Over HTTPS the session cookie has the __Host- name.
-  const both = `${cookie}; __Host-${cookie}`;
-  const access = async (peer: string) =>
-    (await (await api.request("http://x/api/access", { headers: { host: "192.0.2.10:8792", cookie: both, "x-forwarded-proto": "https" } }, { requestIP: () => ({ address: peer }) })).json()) as {
-      cortex: { url: string; proto: string };
-      reduced: boolean;
-    };
-  expect((await access("192.0.2.5")).cortex).toMatchObject({ url: "https://192.0.2.10:8792", proto: "https" });
-  const direct = await access("127.0.0.1");
-  expect(direct.cortex.proto).toBe("http");
-  expect(direct.reduced).toBe(true);
+  const api = createApi({ hosts: new Set(["localhost", "cortex.example.com"]), ...r, deltas: new Map(), onDelta: new Set(), site: new URL("https://cortex.example.com"), sleep: async () => {} });
+  const peer = { requestIP: () => ({ address: "172.20.0.2" }) };
+  const login = (host: string) => api.request("http://x/api/auth/login", { method: "POST", headers: { host, "content-type": "application/json" }, body: JSON.stringify({ password: "pw" }) }, peer);
+  // Behind a proxy that ends HTTPS: the __Host- cookie, and the address passkeys and app links use.
+  const secure = (await login("cortex.example.com")).headers.get("set-cookie")!;
+  expect(secure).toStartWith("__Host-cortex_session=");
+  expect(secure).toContain("Secure");
+  const access = async (host: string, cookie: string) =>
+    (await (await api.request("http://x/api/access", { headers: { host, cookie } }, peer)).json()) as { cortex: { url: string; proto: string }; reduced: boolean };
+  expect((await access("cortex.example.com", secure.split(";")[0]!)).cortex).toMatchObject({ url: "https://cortex.example.com", proto: "https" });
+  // An IP address stays plain HTTP, even with forwarded headers.
+  const plain = (await login("192.0.2.10:8792")).headers.get("set-cookie")!;
+  expect(plain).toStartWith("cortex_session=");
+  const direct = await api.request("http://x/api/access", { headers: { host: "192.0.2.10:8792", cookie: plain.split(";")[0]!, "x-forwarded-proto": "https" } }, peer);
+  const body = (await direct.json()) as { cortex: { proto: string }; reduced: boolean };
+  expect(body.cortex.proto).toBe("http");
+  expect(body.reduced).toBe(true);
   // An IP address is a host, but a page on another address may not post here.
-  const post = (origin: string) => api.request("http://x/api/auth/logout", { method: "POST", headers: { host: "192.0.2.10:8792", cookie, origin } }, { requestIP: () => ({ address: "127.0.0.1" }) });
+  const cookie = plain.split(";")[0]!;
+  const post = (origin: string) => api.request("http://x/api/auth/logout", { method: "POST", headers: { host: "192.0.2.10:8792", cookie, origin } }, peer);
   expect((await post("http://203.0.113.5")).status).toBe(403);
   expect((await post("http://192.0.2.10:8792")).status).toBeLessThan(300);
   r.close();

@@ -35,12 +35,11 @@ Then `docker compose up -d --wait`. Cortex answers on the machine's address. An 
 
 ## Own domain
 
-The `https` profile is the shortest way: see [install.md](install.md#vps-with-https). Any other front terminates HTTPS and proxies to Cortex's port. It must:
+A front terminates HTTPS and proxies to Cortex's port. It must:
 
 - pass the `Host` header through unchanged;
 - not buffer responses (the live stream is server-sent events);
-- allow idle connections of at least an hour;
-- send `X-Forwarded-For` and `X-Forwarded-Proto`.
+- allow idle connections of at least an hour.
 
 In `.env`:
 
@@ -48,7 +47,7 @@ In `.env`:
 CORTEX_URL=https://cortex.example.com
 ```
 
-A name that is neither `CORTEX_URL`'s nor in `CORTEX_HOSTS` (more names, space-separated) is not served, and the answer says to set it.
+A name that is neither `CORTEX_URL`'s nor in `CORTEX_HOSTS` (more names, space-separated) is not served, and the answer says to set it. Requests to `CORTEX_URL`'s name are taken as sent over its protocol, so its session cookie is Secure and passkeys use its origin. Sign-in limits count the front's address, so failed attempts through the front share one lockout.
 
 Caddy on the host (example):
 
@@ -71,8 +70,6 @@ server {
         proxy_pass http://127.0.0.1:8791;
         proxy_http_version 1.1;
         proxy_set_header Host $host;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
         proxy_buffering off;
         proxy_read_timeout 1h;
     }
@@ -91,7 +88,6 @@ services:
     ports: !reset []   # optional: no port on the host, the front is the only way in
     environment:
       CORTEX_BIND: 0.0.0.0
-      CORTEX_TRUSTED_PROXY: traefik   # the front's container name, so its forwarded headers count
     networks:
       proxy:
 networks:

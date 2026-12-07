@@ -1,4 +1,4 @@
-// The socket peer of a request, and the proxies whose X-Forwarded-For and X-Forwarded-Proto are believed.
+// The socket peer of a request, the protocol the browser used, and the box's addresses, which core refuses.
 import type { Context } from "hono";
 import { lookup } from "node:dns/promises";
 
@@ -37,27 +37,14 @@ export function proxyCheck(names: string, resolve = async (n: string) => (await 
   };
 }
 
-async function viaProxy(c: Context, proxy?: ProxyCheck): Promise<boolean> {
-  const peer = peerAddress(c);
-  return !!peer && !!proxy && (await proxy.isProxy(peer));
-}
+/** The address to rate-limit: the socket peer. */
+export const clientIp = (c: Context): string => peerAddress(c) ?? "unknown";
 
-/** The address to rate-limit: X-Forwarded-For only when the socket peer is a trusted proxy. */
-export async function clientIp(c: Context, proxy?: ProxyCheck): Promise<string> {
-  if (await viaProxy(c, proxy)) {
-    const forwarded = c.req.header("x-forwarded-for")?.split(",").at(-1)?.trim();
-    if (forwarded) return normalize(forwarded);
-  }
-  return peerAddress(c) ?? "unknown";
-}
-
-/** The protocol the browser used: the listener's own, else X-Forwarded-Proto only when the socket peer is a trusted proxy, else the request's. */
-export async function requestProto(c: Context, proxy?: ProxyCheck): Promise<"http" | "https"> {
+/** The protocol the browser used: https on the Tailscale listener, CORTEX_URL's under its name, else the request's. */
+export function requestProto(c: Context, site?: URL | null): "http" | "https" {
   const forced = (c.env as ServerEnv | undefined)?.proto;
   if (forced) return forced;
-  if (await viaProxy(c, proxy)) {
-    const p = c.req.header("x-forwarded-proto")?.split(",")[0]?.trim().toLowerCase();
-    if (p === "http" || p === "https") return p;
-  }
+  const host = c.req.header("host");
+  if (site && host && URL.canParse(`http://${host}`) && new URL(`http://${host}`).hostname.toLowerCase() === site.hostname) return site.protocol === "https:" ? "https" : "http";
   return new URL(c.req.url).protocol === "https:" ? "https" : "http";
 }

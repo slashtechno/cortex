@@ -48,22 +48,7 @@ Then `docker compose pull && docker compose up -d --wait`; in Dockge or Portaine
 
 ## VPS with HTTPS
 
-The `https` profile adds Caddy on ports 80 and 443. It gets a Let's Encrypt certificate the first time a name is opened, only for names core accepts: `CORTEX_URL`'s, and app names under it.
-
-1. Point DNS at the VPS: `cortex.example.com`, and `*.cortex.example.com` for apps.
-2. Install Docker Engine and the Compose plugin, clone the repository (or copy `compose.yml` and set `CORTEX_IMAGE`), and create `.env`:
-
-   ```sh
-   COMPOSE_PROFILES=https
-   CORTEX_URL=https://cortex.example.com
-   ```
-
-3. `docker compose up --build -d --wait`, then `docker compose exec core cortex password show`.
-4. Open `https://cortex.example.com`, sign in, and turn on two-factor sign-in in Settings, Account.
-
-Apps open at `https://p<port>.cortex.example.com`.
-
-Leave `CORTEX_BIND` unset: core's own port stays on `127.0.0.1`, and only Caddy's ports are public. Docker's published ports bypass host firewalls such as ufw. On a 1 GB VPS, add 1 to 2 GB of swap.
+Run a reverse proxy such as Caddy in front of core and set `CORTEX_URL`: see [access.md](access.md#own-domain). Leave `CORTEX_BIND` unset so core's own port stays on `127.0.0.1`; Docker's published ports bypass host firewalls such as ufw. On a 1 GB VPS, add 1 to 2 GB of swap.
 
 Without a domain, use [the Tailscale sidecar](access.md#tailscale), which opens no port at all.
 

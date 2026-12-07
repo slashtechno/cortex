@@ -44,11 +44,6 @@ const ENV: Env[] = [
   { name: "CORTEX_DATA", where: "core, box", does: "The data folder (image: `/data`; development: `.dev/data`)." },
   { name: "CORTEX_BOX_URL", where: "core", does: "Where core reaches the box (compose: `http://box:8793`)." },
   { name: "CORTEX_BOX_TOKEN_FILE", where: "core", does: "File core writes the box token to." },
-  {
-    name: "CORTEX_TRUSTED_PROXY",
-    where: ".env",
-    does: "Names or addresses of fronts whose `X-Forwarded-For` and `X-Forwarded-Proto` are believed, space-separated (compose: `caddy`, the `https` profile). Without it, sign-in limits count the front's address.",
-  },
   { name: "CORTEX_SKILLS", where: "core", does: "The skills folder core writes (compose: `/skills`)." },
   { name: "CORTEX_WORK", where: "core", does: "The workspace folder `cortex restore` writes to (restore profile: `/work`)." },
   { name: "CORTEX_TS_SOCKET", where: "core", does: "The Tailscale sidecar's LocalAPI socket." },

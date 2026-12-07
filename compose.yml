@@ -1,7 +1,7 @@
 # Cortex: core (the web app, the API, the store and the loop) and box (the workspace and every command), from one image. No Docker socket anywhere.
-# Networks: `front` is core's and any front's (Caddy, the Tailscale sidecar); `back` (internal) is core reaching the box; `egress` is the box's open internet.
+# Networks: `front` is core's and any front's (the Tailscale sidecar, a reverse proxy); `back` (internal) is core reaching the box; `egress` is the box's open internet.
 # Core listens only on its `front` address, so the box cannot connect to it.
-# Profiles: `https` adds Caddy with certificates for CORTEX_URL and app names; `tailscale` adds the sidecar; `restore` is `docker compose run --rm restore /data/backups/<file>` with the stack down.
+# Profiles: `tailscale` adds the sidecar; `restore` is `docker compose run --rm restore /data/backups/<file>` with the stack down.
 # Run: `docker compose up --build -d --wait` from a checkout, or set CORTEX_IMAGE to a published image and run `docker compose pull && docker compose up -d --wait`. Overrides go in a `.env` beside it.
 # Images are tagged with the project name, so a second stack (`-p <name>` and `CORTEX_PORT`) keeps its own images and volumes.
 # CORTEX_DATA_DIR, CORTEX_WORK_DIR and CORTEX_SKILLS_DIR each take a host folder in place of the named volume.
@@ -17,8 +17,6 @@ services:
       CORTEX_BIND: core-front
       CORTEX_BOX_URL: http://box:8793
       CORTEX_BOX_TOKEN_FILE: /run/box/token
-      # Fronts whose X-Forwarded-For and X-Forwarded-Proto are believed; `caddy` is the `https` profile's.
-      CORTEX_TRUSTED_PROXY: ${CORTEX_TRUSTED_PROXY:-caddy}
       # Where Cortex is served behind a domain, such as https://cortex.example.com.
       CORTEX_URL: ${CORTEX_URL:-}
       # More names Cortex is served at, space-separated.
@@ -68,21 +66,6 @@ services:
     networks: [back, egress]
     restart: unless-stopped
 
-  # Optional: HTTPS on ports 80 and 443 with certificates from Let's Encrypt, issued on first visit to a name core accepts:
-  # CORTEX_URL's name, a name in CORTEX_HOSTS, or an app's name under the app URL pattern.
-  caddy:
-    image: caddy:2.11.7-alpine
-    profiles: [https]
-    ports: ["80:80", "443:443", "443:443/udp"]
-    configs: [{ source: caddyfile, target: /etc/caddy/Caddyfile }]
-    volumes:
-      - caddydata:/data
-      - caddyconfig:/config
-    networks: [front]
-    depends_on:
-      core: { condition: service_healthy }
-    restart: unless-stopped
-
   # Optional: HTTPS on your tailnet (Serve) or the internet (Funnel) under its own machine name, never the host's Tailscale.
   # Ports in the box are on its port 8791, tailnet only, at http://p<port>.<its tailnet IP, dashed>.<CORTEX_IP_DNS>:8791.
   # Without TS_AUTHKEY it waits for a sign-in, shown in Settings, Access.
@@ -121,24 +104,6 @@ services:
       - ${CORTEX_SKILLS_DIR:-skills}:/skills
     network_mode: none
 
-configs:
-  # On-demand certificates: Caddy asks core whether it serves a name before getting one.
-  caddyfile:
-    content: |
-      {
-        on_demand_tls {
-          ask http://core-front:8792/api/apps/host
-        }
-      }
-      https:// {
-        tls {
-          on_demand
-        }
-        reverse_proxy core-front:8792 {
-          flush_interval -1
-        }
-      }
-
 volumes:
   data:
   work:
@@ -147,8 +112,6 @@ volumes:
   tssocket:
   tsserve:
   tsstate:
-  caddydata:
-  caddyconfig:
 
 networks:
   front:

@@ -10,7 +10,6 @@ import { CSP, DEV_CSP } from "@cortex/shared";
 import { parseHost } from "../apps/index.ts";
 import { underIpDns } from "../apps/hosts.ts";
 import { SESSION_COOKIE } from "./auth.ts";
-import { PATTERN_HOST_ROUTE } from "./index.ts";
 import { normalize, type ProxyCheck, type ServerEnv } from "./peer.ts";
 
 /** `main` is Cortex's port; `tailnet` is the Tailscale sidecar's HTTPS target (Cortex only); `tailnetApps` its plain app port (ports only). */
@@ -182,8 +181,6 @@ export function createFront(o: FrontDeps) {
       case "pattern":
         return o.underPattern(host) ? toPort(req, srv, route.port, peer) : text("Nothing is served at this address.", 404);
       case "none":
-        // An on-demand TLS front asks by core's own address, not the name in question.
-        if (listener === "main" && path === PATTERN_HOST_ROUTE) return o.api(req, { server: srv, requestIP: () => srv.requestIP(req) });
         return text(listener === "tailnetApps" ? NO_PORT : NONE(parseHost(host)?.host ?? "this address"), 404);
     }
   }

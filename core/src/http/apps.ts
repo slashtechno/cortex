@@ -9,9 +9,9 @@ import { requestProto } from "./peer.ts";
 
 const Mark = z.object({ name: z.string().min(1).max(40), port: z.number().int() });
 
-/** The address this browser uses for Cortex, with the protocol only a trusted proxy may report. */
+/** The address this browser uses for Cortex. */
 export async function addressOf(c: Context, o: ApiDeps) {
-  return cortexAddress(c.req.header("host") ?? "", await requestProto(c, o.proxy));
+  return cortexAddress(c.req.header("host") ?? "", requestProto(c, o.site));
 }
 
 export function appRoutes(o: ApiDeps) {

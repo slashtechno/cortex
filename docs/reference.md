@@ -25,7 +25,6 @@
 | `CORTEX_DATA` | core, box | The data folder (image: `/data`; development: `.dev/data`). |
 | `CORTEX_BOX_URL` | core | Where core reaches the box (compose: `http://box:8793`). |
 | `CORTEX_BOX_TOKEN_FILE` | core | File core writes the box token to. |
-| `CORTEX_TRUSTED_PROXY` | .env | Names or addresses of fronts whose `X-Forwarded-For` and `X-Forwarded-Proto` are believed, space-separated (compose: `caddy`, the `https` profile). Without it, sign-in limits count the front's address. |
 | `CORTEX_SKILLS` | core | The skills folder core writes (compose: `/skills`). |
 | `CORTEX_WORK` | core | The workspace folder `cortex restore` writes to (restore profile: `/work`). |
 | `CORTEX_TS_SOCKET` | core | The Tailscale sidecar's LocalAPI socket. |
