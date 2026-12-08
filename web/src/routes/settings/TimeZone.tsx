@@ -8,7 +8,7 @@ import { Button, Row, errorText } from "../../components/Form.tsx";
 import { SectionTitle } from "../../components/Page.tsx";
 import { Select, type OptionGroup } from "../../components/Select.tsx";
 
-const SOURCE = { saved: "Chosen here.", server: "The server's zone (TZ) until one is chosen.", default: "UTC until one is chosen." } as const;
+const SOURCE = { saved: "Schedules, Home and every time shown use it.", server: "The server's zone until one is chosen.", default: "UTC until one is chosen." } as const;
 
 /** Every zone this browser knows, with its offset now; `keep` stays listed even when the browser does not know it (UTC in Chromium). */
 function zoneGroups(keep: string[]): OptionGroup[] {

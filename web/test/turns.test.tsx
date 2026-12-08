@@ -101,6 +101,24 @@ test("the log is one turn per message: the message set apart, its files as chips
   r.unmount();
 });
 
+test("a message from another task starts a turn, so the reply to it carries its own label and time", () => {
+  const view: TaskView = {
+    ...VIEW,
+    items: [
+      ...VIEW.items.slice(3),
+      { kind: "notice", seq: 7, source: "task", ref: "t_b", text: 'From "Builder" (/t/t_b):\nThe build is green.' },
+      { kind: "assistant", seq: 8, at: TODAY + 9 * MIN, text: "Noted." },
+    ],
+  };
+  const r = rtl.render(within(client())(React.createElement(Log, { view })));
+  const turns = [...r.container.querySelectorAll(".turn")];
+  expect(turns).toHaveLength(2);
+  const labels = [...turns[1]!.querySelectorAll(".entry > div:first-child")].map((d) => d.textContent);
+  expect(labels).toEqual(["message", "cortex00:09"]);
+  expect(r.getByRole("link", { name: "Builder" }).getAttribute("href")).toBe("/t/t_b");
+  r.unmount();
+});
+
 test("editing a message with attached files edits the text alone and sends the files again", async () => {
   const sent: string[] = [];
   const r = rtl.render(within(client())(React.createElement(Log, { view: VIEW, onRetry: async (_seq, text) => void sent.push(text) })));

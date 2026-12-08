@@ -184,7 +184,10 @@ export function LogItem({ item, onRetry, noReply, folder, zen }: { item: Exclude
   }
 }
 
-/** `seq`: the message or reply the row shows, for links to it. `at`: when a message or a reply with text was written. */
+/**
+ * `user`: input that starts a turn: the user's message, or a message from another task. `seq`: the message or reply the row shows, for links to it.
+ * `at`: when a message or a reply with text was written.
+ */
 type Row = { key: string; node: ReactNode; user?: boolean; seq?: number; at?: number; reply?: boolean };
 
 /** Consecutive finished calls fold into one line, except the group a live run is still adding to. Zen keeps only replies and what waits on the user. */
@@ -202,7 +205,7 @@ function rows(view: TaskView, onRetry?: Retry, folder?: string, zen?: boolean): 
       if (zen && item.kind === "assistant" && !item.text.trim() && !noReply) continue;
       out.push({
         key: `${item.kind}:${item.seq}`,
-        user: item.kind === "user",
+        user: item.kind === "user" || (item.kind === "notice" && item.source === "task"),
         ...(item.kind === "user" || item.kind === "assistant" ? { seq: item.seq, at: item.at } : {}),
         ...(item.kind === "assistant" && item.text.trim() ? { reply: true } : {}),
         node: <LogItem item={item} onRetry={onRetry} zen={zen} {...(folder ? { folder } : {})} {...(noReply ? { noReply: retry ? { retry } : {} } : {})} />,
@@ -225,7 +228,7 @@ function rows(view: TaskView, onRetry?: Retry, folder?: string, zen?: boolean): 
   return out;
 }
 
-/** A turn is the user's message and everything up to the next one; a log that opens without a message starts with a turn of its own. */
+/** A turn is an input (the user's message, another task's) and everything up to the next one; a log that opens without one starts with a turn of its own. */
 function turns(list: Row[]): Row[][] {
   const out: Row[][] = [];
   for (const row of list) {

@@ -39,7 +39,7 @@ test("the picker searches zones with their offsets, and one tap saves the device
   }) as never;
   const qc = new Query.QueryClient();
   const view = rtl.render(React.createElement(Query.QueryClientProvider, { client: qc }, React.createElement(TimeZone)));
-  await view.findByText("The server's zone (TZ) until one is chosen.");
+  await view.findByText("The server's zone until one is chosen.");
 
   const picker = view.getByRole("combobox", { name: "Time zone" });
   expect(picker.textContent).toContain("Pacific/Chatham");
@@ -49,7 +49,7 @@ test("the picker searches zones with their offsets, and one tap saves the device
   const tokyo = await view.findByRole("option", { name: /Asia\/Tokyo/ });
   expect(tokyo.textContent).toContain("UTC+09:00");
   rtl.fireEvent.click(tokyo);
-  await view.findByText("Chosen here.");
+  await view.findByText("Schedules, Home and every time shown use it.");
   expect(puts).toEqual(["Asia/Tokyo"]);
 
   rtl.fireEvent.click(view.getByRole("button", { name: `Use this device's zone (${browserZone()})` }));
