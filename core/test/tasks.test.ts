@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { Text } from "../src/adapters/fake/model.ts";
 import { asked, pendingAction, rig, settled, until, view, waiting } from "./helpers.ts";
 
 test("a message gets one reply, and a resent request id is ignored", async () => {
@@ -104,6 +105,17 @@ test("deleting a task during a run removes every row it owned", async () => {
   r.close();
 });
 
+test("a model that answers the title in prose, not with the answer tool, leaves the chat's title", async () => {
+  const r = rig([{ text: "Hello." }], { object: () => new Text("Test chat.") });
+  const t = r.store.createTask({ model: "fake" });
+  r.tasks.submit(t.id, { text: "testing", requestId: "req-00001" });
+  await settled(r.store, t.id);
+  for (let i = 0; i < 100 && !r.model.objects.length; i++) await Bun.sleep(5);
+  await Bun.sleep(10);
+  expect(r.store.task(t.id)!.title).toBe("testing");
+  r.close();
+});
+
 test("stop keeps the output a command printed before it was stopped", async () => {
   const r = rig([{ text: "", calls: [{ tool: "bash", args: { command: "long" } }] }]);
   r.box.exec = (async (_req, { signal, onOutput }) => {
@@ -120,7 +132,7 @@ test("stop keeps the output a command printed before it was stopped", async () =
   r.close();
 });
 
-test("a chat is titled from its first exchange by the background model; a title the user set stays", async () => {
+test("a chat is titled from its first exchange by the background model's answer tool; a title the user set stays", async () => {
   const r = rig([{ text: "Here are three cheap domains." }, { text: "Done." }], { object: () => ({ title: '"Cheap domain names."' }) });
   const t = r.store.createTask({ model: "fake" });
   r.tasks.submit(t.id, { text: "Find me awesome domains that aren't horribly expensive", requestId: "req-00001" });

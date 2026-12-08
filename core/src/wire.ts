@@ -162,10 +162,7 @@ export function wireCore(o: WireOptions) {
       const r = sourceSpec(projectId, s);
       return typeof r === "string" ? r : null;
     },
-    notice: async (r) => {
-      const { provider, model } = models.forBackground(store.homeTask());
-      return provider.object({ model, ...r });
-    },
+    notice: (r) => models.object(store.homeTask(), r),
     modelFor,
   });
   schedulesRef = schedules;
@@ -174,11 +171,7 @@ export function wireCore(o: WireOptions) {
 
   const titler = createTitler({
     store,
-    object: (r) => {
-      const t = store.task(r.taskId);
-      const { provider, model } = models.forBackground(t ?? store.homeTask());
-      return provider.object({ model, system: r.system, prompt: r.prompt, schema: r.schema, signal: r.signal });
-    },
+    object: (taskId, r) => models.object(store.task(taskId) ?? store.homeTask(), r),
   });
 
   runner = createRunner({

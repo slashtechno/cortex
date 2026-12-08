@@ -1,4 +1,5 @@
 // Schedules: the rows behind watches, follow-ups and routines, and the tick that fires them. A late schedule fires once.
+import { z } from "zod";
 import { stripHidden, type SurfacedItem, type ScheduleInput, type ScheduleRef, type Timing, type ScheduleSource, type ScheduleSummary } from "@cortex/shared";
 import { scheduleKind, type Store, type Schedule } from "../store/index.ts";
 import type { Tasks } from "../tasks/index.ts";
@@ -26,11 +27,7 @@ export type SourceRead = { ok: boolean; output: string; skipLines?: number };
 const deliveryOf = (w: Pick<Schedule, "source" | "instruction" | "targetTaskId">) => (w.targetTaskId ? "task" : w.source && !w.instruction ? "post" : "new_task");
 
 const NOTICE_SYSTEM = "Decide whether one new item from a watched source is worth telling the user about, by the watch's filter. Answer surface when it matches the filter, skip when it does not.";
-const NOTICE_SCHEMA = {
-  type: "object",
-  properties: { decision: { type: "string", enum: ["surface", "skip"] }, reason: { type: "string", description: "One short line telling the user what the item is" } },
-  required: ["decision", "reason"],
-};
+const Notice = z.object({ decision: z.enum(["surface", "skip"]), reason: z.string().describe("One short line telling the user what the item is") });
 
 export function createSchedules(o: {
   store: Store;
@@ -42,7 +39,7 @@ export function createSchedules(o: {
   /** Why a source cannot be stored, or null when it is a read that runs without asking. */
   checkSource: (projectId: string, s: ScheduleSource) => string | null;
   /** One structured answer from the background model. */
-  notice: (r: { system: string; prompt: string; schema: Record<string, unknown>; signal: AbortSignal }) => Promise<unknown>;
+  notice: (r: { system: string; prompt: string; schema: typeof Notice; signal: AbortSignal }) => Promise<z.infer<typeof Notice>>;
   /** The model for a routine's new task: the project's default, else the default. */
   modelFor: (projectId: string) => { providerId: string | null; model: string };
 }) {
@@ -157,19 +154,19 @@ export function createSchedules(o: {
         surfaced.push({ ...it, reason: "" });
         continue;
       }
-      let verdict: { decision?: string; reason?: string };
+      let verdict: z.infer<typeof Notice>;
       try {
-        verdict = (await o.notice({
+        verdict = await o.notice({
           system: NOTICE_SYSTEM,
           prompt: `Watch: ${w.title}\nFilter: ${w.filter}\n\nItem:\n${stripHidden(it.text)}`,
-          schema: NOTICE_SCHEMA,
+          schema: Notice,
           signal: AbortSignal.any([signal, AbortSignal.timeout(NOTICE_MS)]),
-        })) as typeof verdict;
+        });
       } catch (e) {
         // The cursor stays put, so these items are read again next time.
         return result(w, "failed", `The noticing pass failed: ${e instanceof Error ? e.message : e}`);
       }
-      if (verdict?.decision === "surface") surfaced.push({ ...it, reason: String(verdict.reason ?? "").slice(0, 300) });
+      if (verdict.decision === "surface") surfaced.push({ ...it, reason: verdict.reason.slice(0, 300) });
     }
     store.tx(() => {
       const current = store.schedule(w.id);

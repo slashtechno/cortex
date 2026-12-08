@@ -1,7 +1,7 @@
 // Ollama's native /api/chat behind the model port.
 import { Ollama, type AbortableAsyncIterator, type ChatResponse, type Message, type Tool } from "ollama";
 import type { ToolCall } from "@cortex/shared";
-import type { ChatMessage, ModelChunk, ModelProvider, ObjectRequest, StreamRequest } from "../../ports/model.ts";
+import { ANSWER_TOOL, jsonSchemaOf, readAnswer, toolArgs, type ChatMessage, type ModelChunk, type ModelProvider, type ObjectRequest, type StreamRequest } from "../../ports/model.ts";
 
 /** `numCtx` and `keepAlive` only for a server the user runs; Ollama Cloud manages loading itself and gets neither. */
 export type OllamaConfig = {
@@ -11,6 +11,8 @@ export type OllamaConfig = {
   numCtx?: number;
   /** Always sent when set, so the model stays loaded between turns. */
   keepAlive?: string;
+  /** How `object` gets its answer: Ollama's enforced `format`, or the answer tool where `format` is ignored (Ollama Cloud). */
+  answer?: "format" | "tool";
 };
 
 // Consecutive system messages become one, since many chat templates read only the first.
@@ -72,18 +74,20 @@ export function ollama(config: OllamaConfig): ModelProvider {
       }
     },
 
-    async object(r: ObjectRequest) {
+    async object<T>(r: ObjectRequest<T>): Promise<T> {
+      const schema = jsonSchemaOf(r.schema);
       try {
         const res = await client(r.signal).chat({
           model: r.model,
           messages: [...(r.system ? [{ role: "system", content: r.system }] : []), { role: "user", content: r.prompt }],
-          format: r.schema,
+          ...(config.answer === "tool" ? { tools: [{ type: "function", function: { ...ANSWER_TOOL, parameters: schema as Tool["function"]["parameters"] } }] } : { format: schema }),
           stream: false,
           think: false,
           ...loading,
           ...options,
         });
-        return JSON.parse(res.message.content);
+        const call = res.message.tool_calls?.find((c) => c.function.name === ANSWER_TOOL.name);
+        return readAnswer(r.schema, call ? { args: call.function.arguments } : { text: res.message.content });
       } catch (e) {
         throw new Error(describe(e));
       }
@@ -109,7 +113,8 @@ export function ollama(config: OllamaConfig): ModelProvider {
         for await (const c of chunks) {
           if (c.message?.thinking) yield { type: "thinking", delta: c.message.thinking };
           if (c.message?.content) yield { type: "text", delta: c.message.content };
-          for (const t of c.message?.tool_calls ?? []) toolCalls.push({ callId: (t as { id?: string }).id ?? `call_${Bun.randomUUIDv7()}`, tool: t.function.name, args: t.function.arguments ?? {} });
+          for (const t of c.message?.tool_calls ?? [])
+            toolCalls.push({ callId: (t as { id?: string }).id ?? `call_${Bun.randomUUIDv7()}`, tool: t.function.name, args: toolArgs(t.function.arguments) });
           if (c.done) {
             const prompt = c.prompt_eval_count ?? 0;
             const cached = Math.min((c as { prompt_eval_cached_count?: number }).prompt_eval_cached_count ?? 0, prompt);

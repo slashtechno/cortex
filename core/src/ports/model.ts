@@ -1,4 +1,5 @@
 // The model port: everything core knows about a model server.
+import { z } from "zod";
 import type { ProviderKind, ProviderOptions, ToolCall, ToolDef, Usage } from "@cortex/shared";
 
 /** An image in the task's folder; `data` and `mime` are read in before a request is sent, and a part without them is never sent. */
@@ -18,13 +19,52 @@ export type StreamRequest = { model: string; messages: ChatMessage[]; tools: Too
 /** `ownWindow`: the window of a request that sends no num_ctx, as the reviewer's do; absent when the server's default decides it. */
 export type ModelInfo = { id: string; contextLength?: number; ownWindow?: number; capabilities?: string[] };
 
-/** One JSON value that matches `schema` (a JSON Schema object). */
-export type ObjectRequest = { model: string; system?: string; prompt: string; schema: Record<string, unknown>; signal: AbortSignal };
+/** One value of `schema`'s type; adapters send its JSON Schema and return the answer checked against it. */
+export type ObjectRequest<T = unknown> = { model: string; system?: string; prompt: string; schema: z.ZodType<T>; signal: AbortSignal };
+
+/** The JSON Schema a server is sent for a zod schema. */
+export function jsonSchemaOf(schema: z.ZodType): Record<string, unknown> {
+  const { $schema: _drop, ...rest } = z.toJSONSchema(schema) as Record<string, unknown>;
+  return rest;
+}
+
+/** The one tool an adapter whose server ignores a JSON format answers `object` with; its arguments are the answer. */
+export const ANSWER_TOOL = { name: "answer", description: "Give the answer." };
+
+const FENCE = /^```(?:json)?\s*([\s\S]*?)\s*```$/i;
+
+/** A structured answer checked against its schema: the answer tool's arguments, else the reply text as JSON (a ```json fence allowed). Anything else throws, so callers fail closed. */
+export function readAnswer<T>(schema: z.ZodType<T>, reply: { args?: unknown; text?: string }): T {
+  let value = reply.args;
+  if (value === undefined) {
+    const text = (reply.text ?? "").trim().replace(FENCE, "$1");
+    try {
+      value = JSON.parse(text);
+    } catch {
+      throw new Error(text ? "the model answered in prose, not JSON" : "the model gave no answer");
+    }
+  }
+  const r = schema.safeParse(value);
+  if (!r.success) throw new Error(`the answer does not fit its schema: ${r.error.issues[0]?.message ?? "invalid"}`);
+  return r.data;
+}
+
+/** A streamed tool call's arguments: an object as given, or JSON text of one; anything else is passed on so the loop's check tells the model. */
+export function toolArgs(input: unknown): Record<string, unknown> {
+  if (typeof input === "string") {
+    try {
+      return toolArgs(JSON.parse(input.trim() || "{}"));
+    } catch {
+      return input as unknown as Record<string, unknown>;
+    }
+  }
+  return (input ?? {}) as Record<string, unknown>;
+}
 
 export interface ModelProvider {
   list(signal?: AbortSignal): Promise<ModelInfo[]>;
   stream(r: StreamRequest): AsyncIterable<ModelChunk>;
-  object(r: ObjectRequest): Promise<unknown>;
+  object<T>(r: ObjectRequest<T>): Promise<T>;
 }
 
 /** A provider row with its key opened, as an adapter needs it. */

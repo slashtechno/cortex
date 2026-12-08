@@ -1,7 +1,7 @@
 // Providers and their models: add, change and remove model servers, list their models, and resolve which model a task or the reviewer uses.
 import { decisionModel, type ModelChoices, type ModelRef, type ProviderInput, type ProviderModels, type ProviderSummary, type SetupState } from "@cortex/shared";
 import type { Provider, Store, Task } from "../store/index.ts";
-import type { ModelFactory, ModelInfo, ModelProvider, ProviderConfig } from "../ports/model.ts";
+import type { ModelFactory, ModelInfo, ModelProvider, ObjectRequest, ProviderConfig } from "../ports/model.ts";
 import type { Reviewer, ReviewerFactory } from "../ports/reviewer.ts";
 import type { Vault } from "../vault/index.ts";
 
@@ -148,6 +148,12 @@ export function createModels(o: { store: Store; vault: Vault; make: ModelFactory
     forBackground(task: Pick<Task, "providerId" | "model">) {
       const b = ref("background");
       return b && store.provider(b.providerId) ? { provider: client(b.providerId), model: b.model } : models.forTask(task);
+    },
+
+    /** A structured answer from the background model, for work done on a task's behalf (titles, the noticing pass). */
+    object<T>(task: Pick<Task, "providerId" | "model">, r: Omit<ObjectRequest<T>, "model">): Promise<T> {
+      const { provider, model } = models.forBackground(task);
+      return provider.object({ ...r, model });
     },
 
     /**

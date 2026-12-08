@@ -71,7 +71,8 @@ const skillsPath = env("CORTEX_SKILLS", `${dataDir}/work/skills`);
 const makeModel: ModelFactory = (p) =>
   p.kind === "openai-compatible"
     ? aiSdk({ url: p.url, ...(p.apiKey ? { apiKey: p.apiKey } : {}) })
-    : ollama({ url: p.url, ...(p.apiKey ? { apiKey: p.apiKey } : {}), ...(p.kind === "ollama" ? { numCtx: p.options.numCtx, keepAlive: p.options.keepAlive } : {}) });
+    : // Ollama Cloud ignores `format`, so its structured answers come through the answer tool.
+      ollama({ url: p.url, ...(p.apiKey ? { apiKey: p.apiKey } : {}), ...(p.kind === "ollama" ? { numCtx: p.options.numCtx, keepAlive: p.options.keepAlive } : { answer: "tool" }) });
 // One connections port: an MCP server, a mail account or a calendar link, by the address.
 const connections = byKind({ mcp: mcp({ guard: publicOnly }), mail: mail(), calendar: calendar({ guard: publicOnly }) });
 let searchKey = (): string | null => null;

@@ -2,7 +2,7 @@
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import { APICallError, Output, extractJsonMiddleware, generateText, jsonSchema, streamText, tool, wrapLanguageModel, type ModelMessage } from "ai";
 import type { ToolCall } from "@cortex/shared";
-import type { ChatMessage, ModelChunk, ModelProvider } from "../../ports/model.ts";
+import { jsonSchemaOf, readAnswer, toolArgs, type ObjectRequest, type ChatMessage, type ModelChunk, type ModelProvider } from "../../ports/model.ts";
 import { capabilitiesOf } from "./capabilities.ts";
 
 export type AiSdkConfig = { url: string; apiKey?: string };
@@ -35,7 +35,7 @@ const describe = (e: unknown) => {
 const RETRIES = 2;
 
 export function aiSdk(config: AiSdkConfig): ModelProvider {
-  const provider = createOpenAICompatible({ name: "provider", baseURL: config.url, includeUsage: true, ...(config.apiKey ? { apiKey: config.apiKey } : {}) });
+  const provider = createOpenAICompatible({ name: "provider", baseURL: config.url, includeUsage: true, supportsStructuredOutputs: true, ...(config.apiKey ? { apiKey: config.apiKey } : {}) });
   return {
     async list(signal) {
       const res = await fetch(`${config.url}/models`, { headers: config.apiKey ? { authorization: `Bearer ${config.apiKey}` } : {}, ...(signal ? { signal } : {}) });
@@ -51,18 +51,18 @@ export function aiSdk(config: AiSdkConfig): ModelProvider {
         .sort((a, b) => a.id.localeCompare(b.id));
     },
 
-    async object(r) {
+    async object<T>(r: ObjectRequest<T>): Promise<T> {
       try {
         const out = await generateText({
           // Servers that ignore the schema often wrap the JSON in a code fence.
           model: wrapLanguageModel({ model: provider.chatModel(r.model), middleware: extractJsonMiddleware() }),
-          output: Output.object({ schema: jsonSchema(r.schema) }),
+          output: Output.object({ schema: jsonSchema(jsonSchemaOf(r.schema)) }),
           prompt: r.prompt,
           ...(r.system ? { instructions: r.system } : {}),
           abortSignal: r.signal,
           maxRetries: RETRIES,
         });
-        return out.output;
+        return readAnswer(r.schema, { args: out.output });
       } catch (e) {
         throw new Error(describe(e));
       }
@@ -81,7 +81,7 @@ export function aiSdk(config: AiSdkConfig): ModelProvider {
         for await (const p of result.fullStream) {
           if (p.type === "text-delta") yield { type: "text", delta: p.text };
           else if (p.type === "reasoning-delta") yield { type: "thinking", delta: p.text };
-          else if (p.type === "tool-call") toolCalls.push({ callId: p.toolCallId, tool: p.toolName, args: (p.input ?? {}) as Record<string, unknown> });
+          else if (p.type === "tool-call") toolCalls.push({ callId: p.toolCallId, tool: p.toolName, args: toolArgs(p.input) });
           else if (p.type === "error") throw p.error;
           else if (p.type === "finish") {
             const u = p.totalUsage;

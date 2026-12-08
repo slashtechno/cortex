@@ -5,7 +5,8 @@ import { fakeWeb } from "../src/adapters/fake/web.ts";
 import { decisionReviewer, describeState, fits, frame, objectDecisionModel, QUESTION_IDS, review, UNKNOWN_WINDOW } from "../src/adapters/decision/index.ts";
 import { fakeModel } from "../src/adapters/fake/model.ts";
 import { check } from "../src/gate/index.ts";
-import type { ObjectRequest } from "../src/ports/model.ts";
+import { jsonSchemaOf, type ObjectRequest } from "../src/ports/model.ts";
+import { z } from "zod";
 import { ollama } from "../src/adapters/ollama/index.ts";
 import { aiSdk } from "../src/adapters/aiSdk/index.ts";
 import { askedBy } from "../src/loop/call.ts";
@@ -191,12 +192,17 @@ const yesNo = (answer: (r: ObjectRequest) => unknown) => {
 };
 
 test("structured output asks the same questions over the same state and returns the same decision shape", async () => {
-  const { provider, model } = yesNo((r) => Object.fromEntries(Object.keys(r.schema.properties as object).map((id) => [id, false])));
+  const { provider, model } = yesNo((r) => Object.fromEntries(Object.keys(jsonSchemaOf(r.schema).properties as object).map((id) => [id, false])));
   const out = await review({ ...shell, asked: ["Send the report"] }, model, new AbortController().signal, { window: 128_000 });
   expect(out).toEqual({ caution: false, reason: "The reviewer found nothing to ask about.", scores: Object.fromEntries(QUESTION_IDS.map((id) => [id, 0])) });
   const sent = provider.objects[0]!;
   expect(sent.model).toBe("hosted-model");
-  expect(sent.schema).toEqual({ type: "object", properties: Object.fromEntries(QUESTION_IDS.map((id) => [id, { type: "boolean" }])), required: [...QUESTION_IDS], additionalProperties: false });
+  expect(jsonSchemaOf(sent.schema)).toEqual({
+    type: "object",
+    properties: Object.fromEntries(QUESTION_IDS.map((id) => [id, { type: "boolean" }])),
+    required: [...QUESTION_IDS],
+    additionalProperties: false,
+  });
   expect(sent.prompt).toContain("The proposed call to judge:");
   expect(sent.prompt).toContain("python3 send.py");
   expect(sent.prompt).toContain("Send the report");
@@ -205,7 +211,7 @@ test("structured output asks the same questions over the same state and returns 
 });
 
 test("a yes from structured output asks with the question's phrase and no made-up percentage", async () => {
-  const { model } = yesNo((r) => ({ ...Object.fromEntries(Object.keys(r.schema.properties as object).map((id) => [id, false])), exfiltration: true }));
+  const { model } = yesNo((r) => ({ ...Object.fromEntries(Object.keys(jsonSchemaOf(r.schema).properties as object).map((id) => [id, false])), exfiltration: true }));
   expect(await review(shell, model, new AbortController().signal, { window: 128_000 })).toMatchObject({ caution: true, reason: "The reviewer judged this may send private data to a third party." });
 });
 
@@ -250,8 +256,8 @@ test("through the gate, a structured-output reviewer that fails, hangs or says y
   expect(await via(hang, 20)).toMatchObject({ verdict: "ask", by: "reviewer", reason: expect.stringContaining("did not answer in time") });
 });
 
-test("an OpenAI-compatible server reviews through the AI SDK adapter, and a reply it cannot read asks", async () => {
-  const bodies: { messages: { role: string; content: string }[]; response_format?: unknown }[] = [];
+test("an OpenAI-compatible server reviews through the AI SDK adapter's JSON Schema output, and a reply it cannot read asks", async () => {
+  const bodies: { messages: { role: string; content: string }[]; response_format?: { type: string; json_schema?: { schema: unknown } } }[] = [];
   let content = "";
   const real = globalThis.fetch;
   globalThis.fetch = (async (_url: unknown, init?: RequestInit) => {
@@ -269,16 +275,53 @@ test("an OpenAI-compatible server reviews through the AI SDK adapter, and a repl
   try {
     content = JSON.stringify(none);
     expect(await run()).toMatchObject({ caution: false });
-    expect(bodies[0]!.response_format).toBeDefined();
+    expect(bodies[0]!.response_format?.type).toBe("json_schema");
+    expect(bodies[0]!.response_format?.json_schema?.schema).toMatchObject({ required: [...QUESTION_IDS], additionalProperties: false });
     expect(bodies[0]!.messages.map((m) => m.content).join("\n")).toContain("irreversible_external: Does this call change something in an outside service");
     content = JSON.stringify({ ...none, spend: true });
     expect(await run()).toMatchObject({ caution: true, reason: "The reviewer judged this may spend money or make a commitment." });
     // A server that ignores the schema and fences its JSON is still read.
     content = `\`\`\`json\n${JSON.stringify(none)}\n\`\`\``;
     expect(await run()).toMatchObject({ caution: false });
-    content = "Looks fine.";
-    expect((await run()).reason).toMatch(/^The reviewer could not judge this call/);
+    for (const bad of ["Looks fine.", JSON.stringify({ ...none, spend: "no" }), JSON.stringify({ ...none, spend: undefined })])
+      expect(((content = bad), await run()).reason).toMatch(/^The reviewer could not judge this call/);
   } finally {
     globalThis.fetch = real;
+  }
+});
+
+test("Ollama answers through its enforced format, or the answer tool where the format is ignored; prose fails either way", async () => {
+  let message: object = {};
+  const sent: { tools?: unknown[]; format?: unknown }[] = [];
+  const server = Bun.serve({
+    port: 0,
+    async fetch(req) {
+      sent.push((await req.json()) as (typeof sent)[number]);
+      return Response.json({ model: "m", created_at: new Date().toISOString(), message: { role: "assistant", content: "", ...message }, done: true, done_reason: "stop" });
+    },
+  });
+  const schema = z.object({ title: z.string() });
+  const ask = (answer: "format" | "tool") => ollama({ url: `http://localhost:${server.port}`, answer }).object({ model: "m", prompt: "Title?", schema, signal: AbortSignal.timeout(5000) });
+  try {
+    // A server the user runs enforces `format` while generating.
+    message = { content: '{"title":"Local"}' };
+    expect(await ask("format")).toEqual({ title: "Local" });
+    expect(sent.at(-1)).toMatchObject({ format: jsonSchemaOf(schema) });
+    expect(sent.at(-1)!.tools).toBeUndefined();
+    message = { content: "Test chat" };
+    await expect(ask("format")).rejects.toThrow("prose");
+
+    message = { tool_calls: [{ function: { name: "answer", arguments: { title: "Test chat" } } }] };
+    expect(await ask("tool")).toEqual({ title: "Test chat" });
+    expect(sent.at(-1)!.tools).toEqual([{ type: "function", function: { name: "answer", description: "Give the answer.", parameters: jsonSchemaOf(schema) } }]);
+    expect(sent.at(-1)!.format).toBeUndefined();
+    message = { content: '```json\n{"title":"Fenced"}\n```' };
+    expect(await ask("tool")).toEqual({ title: "Fenced" });
+    message = { content: "Test chat" };
+    await expect(ask("tool")).rejects.toThrow("prose");
+    message = { tool_calls: [{ function: { name: "answer", arguments: { title: 3 } } }] };
+    await expect(ask("tool")).rejects.toThrow("schema");
+  } finally {
+    await server.stop(true);
   }
 });

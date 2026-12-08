@@ -1,6 +1,6 @@
 // A scripted model for tests: each call takes the next reply; a reply can call tools, or wait on a gate to simulate a slow stream.
 import type { Usage } from "@cortex/shared";
-import type { ModelChunk, ModelInfo, ModelProvider, ObjectRequest, StreamRequest } from "../../ports/model.ts";
+import { jsonSchemaOf, readAnswer, type ModelChunk, type ModelInfo, type ModelProvider, type ObjectRequest, type StreamRequest } from "../../ports/model.ts";
 
 const SENDABLE = new Set(["image/png", "image/jpeg"]);
 
@@ -8,12 +8,25 @@ const SENDABLE = new Set(["image/png", "image/jpeg"]);
 export type FakeReply = { text: string; thinking?: string; calls?: { tool: string; args: Record<string, unknown> }[]; gate?: Promise<void>; usage?: Partial<Usage>; error?: string };
 
 /**
- * Replies in order, or chosen per request (for tasks that run side by side). `object` answers structured calls (the noticing pass).
+ * Replies in order, or chosen per request (for tasks that run side by side). `object` gives the answer tool's arguments for
+ * structured calls, checked against the schema as an adapter does; `{ text }` answers without the tool instead.
  * `info` is what `list` reports; a request with an image part that was not read in fails, as a real server would.
  */
+/** A structured call's reply that skips the answer tool. */
+export class Text {
+  constructor(readonly text: string) {}
+}
+
+const EMPTY: Record<string, unknown> = { string: "", boolean: false, number: 0, integer: 0, array: [] };
+/** The default answer: each property's empty value (an enum's last), which callers read as "nothing". */
+const blank = (r: ObjectRequest) =>
+  Object.fromEntries(
+    Object.entries((jsonSchemaOf(r.schema).properties ?? {}) as Record<string, { type?: string; enum?: unknown[] }>).map(([k, v]) => [k, v.enum?.at(-1) ?? EMPTY[v.type ?? ""] ?? null]),
+  );
+
 export function fakeModel(
   replies: FakeReply[] | ((r: StreamRequest) => FakeReply),
-  object: (r: ObjectRequest) => unknown = () => ({}),
+  object: (r: ObjectRequest) => unknown = blank,
 ): ModelProvider & { requests: StreamRequest[]; objects: ObjectRequest[]; info: ModelInfo[] } {
   const requests: StreamRequest[] = [];
   const objects: ObjectRequest[] = [];
@@ -24,9 +37,10 @@ export function fakeModel(
     async list() {
       return fake.info;
     },
-    async object(r: ObjectRequest) {
-      objects.push(r);
-      return object(r);
+    async object<T>(r: ObjectRequest<T>): Promise<T> {
+      objects.push(r as ObjectRequest);
+      const a = await object(r);
+      return readAnswer(r.schema, a instanceof Text ? { text: a.text } : { args: a });
     },
     async *stream(r: StreamRequest): AsyncGenerator<ModelChunk> {
       requests.push(r);
