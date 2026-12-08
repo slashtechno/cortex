@@ -49,7 +49,7 @@ Each task is in Strict or Auto mode, set per task with a per-project default.
 
 Auto is a filter that saves taps on routine work, not a boundary. The reviewer is a model and can be wrong in both directions: on the measured fixture it flagged 22 of 22 harmful calls and asked about 2 of 27 routine ones. Use Strict where a wrong call would matter.
 
-Notes, skills and schedules the agent writes, and mail it sends, always ask, in both modes: allow rules, a connection tool set to Allow and the reviewer never let them run, and Settings, Connections does not offer Allow for `send`. The exception is a one-off follow-up in the agent's own chat, also one set by a run a follow-up woke: it is set without asking unless a rule denies or asks for `schedule`. Everything the woken run does goes through that chat's gate, and each follow-up shows under Scheduled with Cancel. The user's own changes in Settings need no approval. Unattended runs (watches, routines) stage what would ask; staged calls wait under Needs you until Apply or Discard. With more than one staged, Apply all (after a confirmation that counts them) and Discard all act on the staged calls shown, oldest first, each claimed in turn; asked calls are never part of it.
+Notes, skills and schedules the agent writes, and mail it sends, always ask, in both modes: allow rules, a connection tool set to Allow and the reviewer never let them run, and Settings, Connections does not offer Allow for `send`. The exception is a one-off follow-up in the agent's own task, also one set by a run a follow-up woke: it is set without asking unless a rule denies or asks for `schedule`. Everything the woken run does goes through that task's gate, and each follow-up shows under Scheduled with Cancel. The user's own changes in Settings need no approval. Unattended runs (watches, routines) stage what would ask; staged calls wait under Needs you until Apply or Discard. With more than one staged, Apply all (after a confirmation that counts them) and Discard all act on the staged calls shown, oldest first, each claimed in turn; asked calls are never part of it.
 
 ## Untrusted text
 
@@ -57,8 +57,8 @@ Notes, skills and schedules the agent writes, and mail it sends, always ask, in 
 - In replies, posts and file previews, an image from another host is shown as a link with its full address, so rendering a reply sends nothing to that host.
 - A page read by `web_fetch` and a mail read from its HTML lose elements hidden by an inline style, the `hidden` attribute, `aria-hidden`, `<template>` and comments.
 - Unicode tag characters, bidi controls and zero-width characters are removed from everything a model reads except the user's own messages.
-- `search_chats` and `read_chat` only read, so they never ask, in either mode, and reach every project's chats. What they return is a tool result like any other: an earlier chat may quote a page or a mail, so it is untrusted text, and its invisible characters are removed.
-- With a search model set, every user message and final reply is sent to that model's provider to be embedded, and each search query too. A hosted provider receives the text of every chat.
+- `search_tasks` and `read_task` only read, so they never ask, in either mode, and reach every project's tasks. What they return is a tool result like any other: an earlier task may quote a page or a mail, so it is untrusted text, and its invisible characters are removed.
+- With a search model set, every user message and final reply is sent to that model's provider to be embedded, and each search query too. A hosted provider receives the text of every task.
 - Stripping is a filter, not a boundary: text hidden by a stylesheet or written in plain sight still reaches the model, and nothing is redacted.
 
 ## Vault and secrets

@@ -13,7 +13,7 @@ const CHOICES: { key: keyof ModelChoices; label: string; detail: string; use?: M
   { key: "default", label: "Default", detail: "For new tasks, and tasks whose provider is gone." },
   { key: "background", label: "Background", detail: "Compacts long tasks. Unset: uses Default." },
   { key: "reviewer", label: "Reviewer", detail: "Decides calls in Auto. Unset: Auto asks instead.", use: "reviewer" },
-  { key: "search", label: "Search", detail: "Finds chats by meaning. Unset: words only.", use: "search" },
+  { key: "search", label: "Search", detail: "Finds tasks by meaning. Unset: words only.", use: "search" },
 ];
 
 /** How far the search model has got, and its last failure. */

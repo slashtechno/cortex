@@ -1,7 +1,7 @@
-// Chats that match a search, as a listbox driven from a text field elsewhere (the palette's or the composer's).
+// Tasks that match a search, as a listbox driven from a text field elsewhere (the palette's or the composer's).
 import { useEffect } from "react";
 import { MessageSquare } from "lucide-react";
-import { byMeaningOnly, type ChatHit } from "@cortex/shared";
+import { byMeaningOnly, type TaskHit } from "@cortex/shared";
 import { cn } from "../lib/cn.ts";
 import { ago } from "../lib/format.ts";
 import { Snippet } from "./Snippet.tsx";
@@ -10,7 +10,7 @@ import { Snippet } from "./Snippet.tsx";
 export const hitId = (listId: string, i: number) => `${listId}-${i}`;
 
 /** `active` is the highlighted row, which follows the pointer; a row is picked by click or by the field's Enter. */
-export function ChatHits({
+export function TaskHits({
   id,
   hits,
   active,
@@ -19,17 +19,17 @@ export function ChatHits({
   className,
 }: {
   id: string;
-  hits: ChatHit[];
+  hits: TaskHit[];
   active: number;
   onActive: (i: number) => void;
-  onPick: (h: ChatHit) => void;
+  onPick: (h: TaskHit) => void;
   className?: string;
 }) {
   useEffect(() => {
     document.getElementById(hitId(id, active))?.scrollIntoView({ block: "nearest" });
   }, [id, active]);
   return (
-    <div role="listbox" id={id} aria-label="Chats" className={cn("grid gap-0.5", className)}>
+    <div role="listbox" id={id} aria-label="Tasks" className={cn("grid gap-0.5", className)}>
       {hits.map((h, i) => (
         // biome-ignore lint/a11y/useKeyWithClickEvents: keys reach the rows through the text field that owns them.
         <div

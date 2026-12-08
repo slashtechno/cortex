@@ -27,7 +27,7 @@ export function TaskMenu(o: {
   onDelete: (opts: { deleteNotes: boolean }) => Promise<void>;
   rename?: { title: string; onRename: (title: string) => Promise<void> };
   mode?: { value: Mode; onChange: (m: Mode) => Promise<unknown> };
-  /** Opens the task's folder beside the chat. */
+  /** Opens the task's folder beside the conversation. */
   onFiles?: () => void;
   onBrowser?: () => void;
   /** Tool calls and reasoning hidden from the log. */

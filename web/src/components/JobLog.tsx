@@ -1,4 +1,4 @@
-// A job's log tail, polled while it runs, and its Stop button; shared by Activity and the chat.
+// A job's log tail, polled while it runs, and its Stop button; shared by Activity and the task page.
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Square } from "lucide-react";

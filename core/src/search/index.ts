@@ -1,12 +1,12 @@
-// Chat search for the user and the agent alike: stemmed words, trigrams, titles and (with a search model) meaning, fused into one ranking of chats.
-import type { ChatHit, SearchIndex, SearchResult, SearchVia } from "@cortex/shared";
+// Task search for the user and the agent alike: stemmed words, trigrams, titles and (with a search model) meaning, fused into one ranking of tasks.
+import type { TaskHit, SearchIndex, SearchResult, SearchVia } from "@cortex/shared";
 import type { ChatMatch, ChatScope, Store } from "../store/index.ts";
 import { fuse } from "./fuse.ts";
 import type { Meaning } from "./meaning.ts";
 
 export type Search = ReturnType<typeof createSearch>;
 
-/** Chats one search returns at most: a page to scan; past it, a narrower query serves better. */
+/** Tasks one search returns at most: a page to scan; past it, a narrower query serves better. */
 export const MAX_HITS = 20;
 /** Characters of a query; a longer one is a paragraph, not a search. */
 export const MAX_QUERY = 300;
@@ -18,7 +18,7 @@ type Rows = Pick<Store, "chatWordHits" | "chatTrigramHits" | "chatTitleHits" | "
 export function createSearch(o: { store: Rows; meaning?: Pick<Meaning, "hits" | "state" | "status"> }) {
   const { store } = o;
   return {
-    /** The best `limit` chats, one hit each: the snippet comes from the first list that found the chat, in the order below. */
+    /** The best `limit` tasks, one hit each: the snippet comes from the first list that found the task, in the order below. */
     async search(query: string, scope: ChatScope, limit: number): Promise<SearchResult> {
       const semantic = o.meaning?.state() ?? "off";
       const lists: [SearchVia, ChatMatch[]][] = [
@@ -27,7 +27,7 @@ export function createSearch(o: { store: Rows; meaning?: Pick<Meaning, "hits" | 
         ["meaning", semantic === "off" ? [] : await o.meaning!.hits(query, scope, limit)],
         ["keyword", store.chatTitleHits(query, scope, limit)],
       ];
-      const best = new Map<string, ChatHit>();
+      const best = new Map<string, TaskHit>();
       for (const [via, list] of lists)
         for (const m of list) {
           const hit = best.get(m.taskId);
@@ -39,10 +39,10 @@ export function createSearch(o: { store: Rows; meaning?: Pick<Meaning, "hits" | 
       return { hits: order.slice(0, limit).map((id) => best.get(id)!), semantic };
     },
 
-    /** How far the search model has got through the chats. */
+    /** How far the search model has got through the tasks. */
     status: (): SearchIndex => o.meaning?.status() ?? { done: 0, total: 0, error: null },
 
-    /** A chat's title, project and messages and final replies from `fromSeq` on; null when there is no such chat. */
+    /** A task's title, project and messages and final replies from `fromSeq` on; null when there is no such task. */
     read(taskId: string, fromSeq = 0) {
       const task = store.task(taskId);
       if (!task || task.kind === "home") return null;

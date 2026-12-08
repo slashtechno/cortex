@@ -4,8 +4,8 @@ import { useRef, useState } from "react";
 import { Paperclip, Pencil } from "lucide-react";
 import { splitAttached, withAttached } from "../lib/attach.ts";
 import { Entry } from "./Entry.tsx";
-import { ChatLink } from "./ChatLink.tsx";
-import { splitChatLinks } from "../lib/chatLink.ts";
+import { TaskLink } from "./TaskLink.tsx";
+import { splitTaskLinks } from "../lib/taskLink.ts";
 
 const chip = "inline-flex h-7 max-w-full items-center gap-1.5 rounded-1 border border-rule-strong px-2 font-mono text-1 text-ink-2";
 
@@ -80,11 +80,11 @@ export function UserEntry({ text: message, attachments, folder, onRetry }: { tex
         <div className="min-w-0 rounded-2 bg-ink-wash px-4 py-2.5">
           {text && (
             <p className="text-4 [overflow-wrap:anywhere] whitespace-pre-wrap md:text-3">
-              {splitChatLinks(text).map((part, i) =>
+              {splitTaskLinks(text).map((part, i) =>
                 "path" in part ? (
-                  <ChatLink key={i} path={part.path}>
+                  <TaskLink key={i} path={part.path}>
                     {part.title}
-                  </ChatLink>
+                  </TaskLink>
                 ) : (
                   part.text
                 ),

@@ -1,12 +1,12 @@
 // The message box. Input is kept until the server accepts it, and every failure is shown beside it.
 import { useEffect, useId, useRef, useState, type ClipboardEvent, type DragEvent, type FormEvent, type KeyboardEvent } from "react";
 import { ArrowUp, Paperclip, Square, X } from "lucide-react";
-import type { ChatHit } from "@cortex/shared";
+import type { TaskHit } from "@cortex/shared";
 import { cn } from "../lib/cn.ts";
-import { insertChatLink, mentionAt } from "../lib/chatLink.ts";
+import { insertTaskLink, mentionAt } from "../lib/taskLink.ts";
 import { useListNav } from "../lib/listNav.ts";
-import { useChatSearch } from "../lib/search.ts";
-import { ChatHits, hitId } from "./ChatHits.tsx";
+import { useTaskSearch } from "../lib/search.ts";
+import { TaskHits, hitId } from "./TaskHits.tsx";
 
 /** A file chip; an image shows a thumbnail. */
 function FileChip({ file, onRemove }: { file: File; onRemove: () => void }) {
@@ -30,7 +30,7 @@ function FileChip({ file, onRemove }: { file: File; onRemove: () => void }) {
 
 const hasFiles = (d: DataTransfer) => d.types.includes("Files");
 
-/** The chats an @ in the box finds, above the box; picking one is the box's Enter or a click. */
+/** The tasks an @ in the box finds, above the box; picking one is the box's Enter or a click. */
 function MentionPicker({
   id,
   query,
@@ -42,18 +42,18 @@ function MentionPicker({
 }: {
   id: string;
   query: string;
-  hits: ChatHit[];
+  hits: TaskHit[];
   pending: boolean;
   active: number;
   onActive: (i: number) => void;
-  onPick: (h: ChatHit) => void;
+  onPick: (h: TaskHit) => void;
 }) {
   return (
     <div className="absolute inset-x-0 bottom-full z-20 mb-2 max-h-[min(20rem,50dvh)] overflow-y-auto overscroll-contain rounded-2 border border-rule-strong bg-raised p-1.5 shadow-float">
       {hits.length ? (
-        <ChatHits id={id} hits={hits} active={active} onActive={onActive} onPick={onPick} />
+        <TaskHits id={id} hits={hits} active={active} onActive={onActive} onPick={onPick} />
       ) : (
-        <p className="px-2.5 py-2 text-2 text-ink-3">{!query.trim() ? "Type to find a chat to reference" : pending ? "Searching" : "No chat matches"}</p>
+        <p className="px-2.5 py-2 text-2 text-ink-3">{!query.trim() ? "Type to find a task to reference" : pending ? "Searching" : "No task matches"}</p>
       )}
     </div>
   );
@@ -61,7 +61,7 @@ function MentionPicker({
 
 /**
  * `focusKey`: focuses the box each time it changes. `fill`: puts its text in the box each time its key changes. `attach`: files can be sent with the message, picked, pasted or dropped.
- * `taskId`: the chat the box writes to, which @ does not offer.
+ * `taskId`: the task the box writes to, which @ does not offer.
  */
 export function Composer(o: {
   placeholder: string;
@@ -86,12 +86,12 @@ export function Composer(o: {
   const [dismissed, setDismissed] = useState<number | null>(null);
   const found = mentionAt(text, caret);
   const mention = found && found.start !== dismissed ? found : null;
-  const search = useChatSearch(mention?.query ?? "", null);
+  const search = useTaskSearch(mention?.query ?? "", null);
   const hits = mention && search.q && search.data ? search.data.hits.filter((h) => h.taskId !== o.taskId) : [];
   const pickerId = useId();
-  const pick = (h: ChatHit) => {
+  const pick = (h: TaskHit) => {
     if (!mention) return;
-    const next = insertChatLink(text, mention, caret, h);
+    const next = insertTaskLink(text, mention, caret, h);
     setText(next.text);
     setCaret(next.caret);
     requestAnimationFrame(() => (ref.current?.focus(), ref.current?.setSelectionRange(next.caret, next.caret)));

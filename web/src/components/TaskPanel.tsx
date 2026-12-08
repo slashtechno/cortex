@@ -1,4 +1,4 @@
-// The task page's side panel: a file's preview, the file tree open at the task's folder, or the live browser. Beside the chat from xl, over it below.
+// The task page's side panel: a file's preview, the file tree open at the task's folder, or the live browser. Beside the conversation from xl, over it below.
 import { useMemo } from "react";
 import { Link } from "react-router";
 import { ExternalLink, X } from "lucide-react";

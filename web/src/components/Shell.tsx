@@ -17,7 +17,7 @@ const LiveContext = createContext<Live>({ view: null, connected: false, loadEarl
 export const useLiveView = () => useContext(LiveContext);
 
 const SearchContext = createContext<() => void>(() => {});
-/** Opens the chat search palette. */
+/** Opens the task search palette. */
 export const useOpenSearch = () => useContext(SearchContext);
 
 // Apple platforms name the shortcut with Command; the rest with Ctrl.

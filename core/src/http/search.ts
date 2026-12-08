@@ -1,4 +1,4 @@
-// Chat search for the palette and the composer's @ picker, and how far the search model has indexed.
+// Task search for the palette and the composer's @ picker, and how far the search model has indexed.
 import { Hono } from "hono";
 import { z } from "zod";
 import type { ApiDeps } from "./deps.ts";

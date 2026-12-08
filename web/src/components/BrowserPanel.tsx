@@ -398,7 +398,7 @@ export function BrowserPanel({ taskId, items, onClose }: { taskId: string; items
             ) : (
               <>
                 <p className="text-ink">No page open</p>
-                <p className="text-ink-3">Enter an address above, or ask in the chat.</p>
+                <p className="text-ink-3">Enter an address above, or ask in the task.</p>
               </>
             )}
           </Cover>

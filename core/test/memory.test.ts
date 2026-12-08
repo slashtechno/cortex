@@ -131,13 +131,13 @@ test("the memory budget in Settings, Limits bounds what a new task loads", () =>
   r.close();
 });
 
-test("memory_search finds notes by word, and search_chats finds earlier messages and replies with a link", async () => {
+test("memory_search finds notes by word, and search_tasks finds earlier messages and replies with a link", async () => {
   const r = rig([
     { text: "The invoice from Acme is due Friday." },
     {
       text: "",
       calls: [
-        { tool: "search_chats", args: { query: "acme invoices" } },
+        { tool: "search_tasks", args: { query: "acme invoices" } },
         { tool: "memory_search", args: { query: "dentist" } },
       ],
     },

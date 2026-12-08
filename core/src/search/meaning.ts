@@ -1,4 +1,4 @@
-// Chat search by meaning: vectors from the search model for every chat document, filled in while no run is live, and a query's nearest chats.
+// Task search by meaning: vectors from the search model for every task document, filled in while no run is live, and a query's nearest tasks.
 import { CHARS_PER_TOKEN, type SearchIndex, type SearchResult } from "@cortex/shared";
 import type { ChatMatch, ChatScope, Store } from "../store/index.ts";
 
@@ -61,7 +61,7 @@ export function createMeaning(o: { store: Rows; embedder: () => Embedder | null;
   };
 
   return {
-    /** Each chat's closest document to the query, closest first; none when the model does not answer in time. A vector pointing away is no match. */
+    /** Each task's closest document to the query, closest first; none when the model does not answer in time. A vector pointing away is no match. */
     async hits(query: string, scope: ChatScope, limit: number): Promise<ChatMatch[]> {
       const e = o.embedder();
       if (!e) return [];

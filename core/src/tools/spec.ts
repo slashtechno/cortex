@@ -14,7 +14,7 @@ import type { SkillFiles } from "../ports/skills.ts";
 import type { BrowserLive } from "../browser/live.ts";
 import type { Search } from "../search/index.ts";
 
-/** The live browser view, memory, schedules, skills and chat search, for the tools that use them. */
+/** The live browser view, memory, schedules, skills and task search, for the tools that use them. */
 export type ToolServices = {
   browser: Pick<BrowserLive, "whenFree" | "stale" | "fresh" | "handBack" | "refresh">;
   notes: Notes;

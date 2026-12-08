@@ -161,7 +161,7 @@ export type ProviderModels = { providerId: string; providerName: string; kind: P
 /** A reviewer model asked through Ollama's decision endpoint; any other reviewer answers through structured output. */
 export const decisionModel = (kind: ProviderKind, capabilities: readonly string[] | undefined) => kind !== "openai-compatible" && !!capabilities?.includes("decision");
 
-/** The default model for new tasks, the model for background work (compaction, titles), the Auto-mode reviewer, and the embedding model chat search uses. */
+/** The default model for new tasks, the model for background work (compaction, titles), the Auto-mode reviewer, and the embedding model task search uses. */
 export type ModelChoices = { default: ModelRef | null; background: ModelRef | null; reviewer: ModelRef | null; search: ModelRef | null };
 
 /** GET /api/setup: what the first-run path still needs. `ollama` is a local server that answered, to prefill. */
@@ -354,14 +354,14 @@ export const MARK = { open: "\u0002", close: "\u0003" } as const;
 /** How a hit was found: stemmed words, trigrams (substring or near spelling), or embeddings. */
 export type SearchVia = "keyword" | "fuzzy" | "meaning";
 
-/** Found by embeddings alone: the nearest chats, which may share no word with the query. */
+/** Found by embeddings alone: the nearest tasks, which may share no word with the query. */
 export const byMeaningOnly = (h: { via: readonly SearchVia[] }) => h.via.length === 1 && h.via[0] === "meaning";
 
 /**
- * A chat that matches, with its best message or reply (`seq` and `role` null when only the title matched).
- * `snippet` marks matches with `MARK`; `at` is when that message was written, or the chat's last change.
+ * A task that matches, with its best message or reply (`seq` and `role` null when only the title matched).
+ * `snippet` marks matches with `MARK`; `at` is when that message was written, or the task's last change.
  */
-export type ChatHit = {
+export type TaskHit = {
   taskId: string;
   taskTitle: string;
   projectId: string;
@@ -374,7 +374,7 @@ export type ChatHit = {
 };
 
 /** GET /api/search. `semantic`: "indexing" while embeddings are more than one batch behind, "off" without a search model. */
-export type SearchResult = { hits: ChatHit[]; semantic: "on" | "off" | "indexing" };
+export type SearchResult = { hits: TaskHit[]; semantic: "on" | "off" | "indexing" };
 
 /** GET /api/search/index: documents with a vector from the search model, of all; `error` is the last batch's failure. */
 export type SearchIndex = { done: number; total: number; error: string | null };

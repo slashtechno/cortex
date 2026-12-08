@@ -1,4 +1,4 @@
-// Sets a follow-up, a routine or a watch: a visible row under Scheduled. A one-off follow-up in this chat is set at once; the rest asks.
+// Sets a follow-up, a routine or a watch: a visible row under Scheduled. A one-off follow-up in this task is set at once; the rest asks.
 import { z } from "zod";
 import type { Timing } from "@cortex/shared";
 import { defineTool } from "./spec.ts";
@@ -36,7 +36,7 @@ function timingOf(a: z.infer<typeof Schema>, now: number, clock: () => string): 
 }
 
 const once = (a: z.infer<typeof Schema>) => a.in_minutes !== undefined || a.at !== undefined;
-/** Whether it runs in this chat: the tool's default for a one-off with no source. */
+/** Whether it runs in this task: the tool's default for a one-off with no source. */
 const runsHere = (a: z.infer<typeof Schema>) => (a.report_to ? a.report_to === "this_task" : once(a) && !a.source);
 
 const when = (a: z.infer<typeof Schema>) => (a.in_minutes !== undefined ? `in ${a.in_minutes} min` : (a.at ?? (a.every_minutes !== undefined ? `every ${a.every_minutes} min` : `cron ${a.cron}`)));
@@ -44,11 +44,11 @@ const when = (a: z.infer<typeof Schema>) => (a.in_minutes !== undefined ? `in ${
 export const schedule = defineTool({
   name: "schedule",
   description:
-    "Schedule work for later: a one-off follow-up, a repeating routine, or a watch that re-reads a source and reports new items that match a filter. It shows under Scheduled. A one-off follow-up in this chat is set at once; anything repeating, a watch, or a new task asks the user first. A watch with an empty instruction posts its matches to Home without a run.",
+    "Schedule work for later: a one-off follow-up, a repeating routine, or a watch that re-reads a source and reports new items that match a filter. It shows under Scheduled. A one-off follow-up in this task is set at once; anything repeating, a watch, or a new task asks the user first. A watch with an empty instruction posts its matches to Home without a run.",
   schema: Schema,
-  // A routine's run creating more schedules compounds; only chats may.
+  // A routine's run creating more schedules compounds; only chat tasks may.
   kinds: ["chat"],
-  // A follow-up only wakes this chat, whose gate still weighs everything the woken run does.
+  // A follow-up only wakes this task, whose gate still weighs everything the woken run does.
   gate: (a) => ({ kind: runsHere(a) && once(a) && !a.source ? "followUp" : "always", summary: `schedule: ${a.title} (${when(a)})` }),
   async run(a, ctx) {
     const timing = timingOf(a, Date.now(), ctx.services.schedules.clock);

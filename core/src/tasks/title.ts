@@ -1,4 +1,4 @@
-// A chat's title from its first exchange, once, by the background model; a title the user set is never replaced.
+// A task's title from its first exchange, once, by the background model; a title the user set is never replaced.
 import { stripHidden, type TaskEvent } from "@cortex/shared";
 import { z } from "zod";
 import type { Store } from "../store/index.ts";

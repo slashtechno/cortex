@@ -60,10 +60,10 @@ test("one hit per chat, in scope, from the lists that found it; Home's feed and 
   r.close();
 });
 
-test("search_chats looks everywhere by default and read_chat pages a chat by id or link", async () => {
+test("search_tasks looks everywhere by default and read_task pages a task by id or link", async () => {
   const r = rig([
-    { text: "", calls: [{ tool: "search_chats", args: { query: "frost" } }] },
-    { text: "", calls: [{ tool: "search_chats", args: { query: "frost", project: "this" } }] },
+    { text: "", calls: [{ tool: "search_tasks", args: { query: "frost" } }] },
+    { text: "", calls: [{ tool: "search_tasks", args: { query: "frost", project: "this" } }] },
     { text: "done" },
   ]);
   const garden = r.store.createProject({ slug: "garden", name: "Garden" });
@@ -76,9 +76,9 @@ test("search_chats looks everywhere by default and read_chat pages a chat by id 
   expect(outputs[0]).toContain(`"Tomatoes" in Garden, `);
   expect(outputs[0]).toContain(`(/t/${a.id}#`);
   expect(outputs[0]).toContain("[frost]");
-  expect(outputs[1]).toBe("No other chat matches.");
+  expect(outputs[1]).toBe("No other task matches.");
 
-  const read = builtinTools().get("read_chat")!;
+  const read = builtinTools().get("read_task")!;
   const ctx = { task: t, resultChars: 700, services: r.services } as unknown as Parameters<typeof read.run>[1];
   const first = await read.run(read.schema.parse({ task: `[Tomatoes](/t/${a.id})` }), ctx);
   expect(first.output).toStartWith(`"Tomatoes" in Garden (/t/${a.id})`);
@@ -86,11 +86,11 @@ test("search_chats looks everywhere by default and read_chat pages a chat by id 
   expect(first.output).toContain("When is the last frost?");
   expect(first.output).toContain("] reply, ");
   expect(first.output.length).toBeLessThanOrEqual(700);
-  const from = Number(first.output.match(/read_chat with from (\d+)\]$/)?.[1]);
+  const from = Number(first.output.match(/read_task with from (\d+)\]$/)?.[1]);
   expect(from).toBeGreaterThan(0);
   const next = await read.run(read.schema.parse({ task: `https://cortex.example/t/${a.id}#3`, from }), ctx);
   expect(next.output).toContain(`[${from}] user`);
-  expect((await read.run(read.schema.parse({ task: "t_nope" }), ctx)).output).toBe("There is no chat t_nope.");
+  expect((await read.run(read.schema.parse({ task: "t_nope" }), ctx)).output).toBe("There is no task t_nope.");
   r.close();
 });
 
@@ -148,7 +148,7 @@ test("with a search model, every document gets a vector while no run is live, an
   const res = await r.search.search("vegetables", {}, 5);
   expect(res.semantic).toBe("on");
   expect(res.hits).toMatchObject([{ taskId: garden.id, seq: 1, via: ["meaning"] }]);
-  const tool = builtinTools().get("search_chats")!;
+  const tool = builtinTools().get("search_tasks")!;
   const other = r.store.createTask({ model: "fake" });
   const ctx = { task: other, services: r.services } as unknown as Parameters<typeof tool.run>[1];
   expect((await tool.run(tool.schema.parse({ query: "vegetables" }), ctx)).output).toContain(`(/t/${garden.id}#1, the user wrote, close in meaning)`);

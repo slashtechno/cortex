@@ -9,8 +9,8 @@ import { api } from "../lib/api.ts";
 import { useMemo } from "react";
 import { fileHref, fileOf, useFileLinks, workspacePath } from "../lib/panel.ts";
 import { FileLink } from "./FileLink.tsx";
-import { ChatLink } from "./ChatLink.tsx";
-import { chatPath, markChat, markedChat } from "../lib/chatLink.ts";
+import { TaskLink } from "./TaskLink.tsx";
+import { taskPath, markTask, markedTask } from "../lib/taskLink.ts";
 
 // Both props replace Streamdown's defaults (GFM, sanitize, harden), so those are passed back in. KaTeX runs after sanitize so its markup survives.
 const rehype = [...Object.values(defaultRehypePlugins), [rehypeKatex, { strict: "ignore" }]] as never;
@@ -18,10 +18,10 @@ const remarkBase = [...Object.values(defaultRemarkPlugins), [remarkMath, { singl
 
 type MdNode = { type: string; url?: string; children?: MdNode[] };
 
-/** Marks links to chats, and links and images to workspace files, before the sanitizer, which blocks a relative address and any unknown scheme. */
+/** Marks links to tasks, and links and images to workspace files, before the sanitizer, which blocks a relative address and any unknown scheme. */
 const remarkLinks = (folder?: string) => () => (tree: MdNode) => {
   const walk = (n: MdNode) => {
-    if (n.type === "link" && chatPath(n.url)) n.url = markChat(n.url!);
+    if (n.type === "link" && taskPath(n.url)) n.url = markTask(n.url!);
     else if ((n.type === "link" || n.type === "image") && n.url && folder) {
       const path = workspacePath(n.url, folder);
       if (path) n.url = fileHref(path);
@@ -34,11 +34,11 @@ const remarkLinks = (folder?: string) => () => (tree: MdNode) => {
 const DefaultImage = defaultComponents.img;
 const Link = defaultComponents.a;
 
-/** Markdown and raw HTML images alike: a workspace file shows inline, another host's image is a link showing its full address. Inside a task, a link to a workspace file opens it beside the chat. */
+/** Markdown and raw HTML images alike: a workspace file shows inline, another host's image is a link showing its full address. Inside a task, a link to a workspace file opens it beside the task. */
 const components: Components = {
   a: (props) => {
-    const chat = markedChat(props.href);
-    if (chat) return <ChatLink path={chat}>{props.children}</ChatLink>;
+    const task = markedTask(props.href);
+    if (task) return <TaskLink path={task}>{props.children}</TaskLink>;
     const path = fileOf(props.href);
     if (!path) return <Link {...props} />;
     return (
