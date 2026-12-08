@@ -2,6 +2,7 @@
 // Home's feed takes no input; a follow-up in its chat is set at once, a routine or watch asks.
 import { expect, test } from "bun:test";
 import { z } from "zod";
+import { scheduleState, type Timing } from "@cortex/shared";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { mcp } from "../src/adapters/mcp/index.ts";
@@ -323,5 +324,22 @@ test("a repeating follow-up in this chat asks, and a rule that denies schedule h
   r.send(t.id, "once then");
   await settled(r.store, t.id);
   expect(r.schedules.list().filter((w) => w.createdBy === "agent")).toHaveLength(0);
+  r.close();
+});
+
+test("bulk pauses, resumes and deletes only the named schedules that change, in one go, and states follow", async () => {
+  const r = rig([]);
+  const make = (title: string, timing: Timing) => r.schedules.create({ title, instruction: "x", timing }, { createdBy: "user" });
+  const a = make("A", { kind: "every", minutes: 60 });
+  const b = make("B", { kind: "every", minutes: 60 });
+  expect(scheduleState(a)).toBe("active");
+  expect(r.schedules.bulk("pause", [a.id, b.id, "s_missing"])).toBe(2);
+  expect(r.schedules.list().map(scheduleState)).toEqual(["paused", "paused"]);
+  expect(r.schedules.bulk("pause", [a.id])).toBe(0);
+  expect(r.schedules.bulk("resume", [a.id])).toBe(1);
+  expect(scheduleState({ enabled: false, nextAt: null, lastAt: 1, timing: { kind: "once", at: 1 } })).toBe("done");
+  expect(scheduleState({ enabled: false, nextAt: null, lastAt: null, timing: { kind: "once", at: 1 } })).toBe("paused");
+  expect(r.schedules.bulk("delete", [a.id, b.id])).toBe(2);
+  expect(r.schedules.list()).toEqual([]);
   r.close();
 });

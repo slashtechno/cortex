@@ -3,10 +3,8 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { Impact } from "@cortex/shared";
 import { api } from "../lib/api.ts";
-import { bytes } from "../lib/format.ts";
+import { bytes, count } from "../lib/format.ts";
 import { Confirm } from "./Confirm.tsx";
-
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 /** The sentence under the path, from the impact counts. */
 export function impactText(kind: "project" | "task", i: Impact | undefined): string {
@@ -19,11 +17,11 @@ export function impactText(kind: "project" | "task", i: Impact | undefined): str
           ? "Deletes its task and the task's log."
           : `Deletes its ${i.tasks} tasks and their logs.`
       : i.tasks > 1
-        ? `Deletes the task, ${plural(i.tasks - 1, "child task")} and their logs.`
+        ? `Deletes the task, ${count(i.tasks - 1, "child task")} and their logs.`
         : "Deletes the task and its log.",
   ];
-  if (i.runningJobs) parts.push(`Stops ${plural(i.runningJobs, "running job")}.`);
-  parts.push(i.files ? `Moves ${plural(i.files, "file")} (${bytes(i.bytes)}) to Trash.` : "No files to move to Trash.");
+  if (i.runningJobs) parts.push(`Stops ${count(i.runningJobs, "running job")}.`);
+  parts.push(i.files ? `Moves ${count(i.files, "file")} (${bytes(i.bytes)}) to Trash.` : "No files to move to Trash.");
   return parts.join(" ");
 }
 
@@ -60,7 +58,7 @@ export function DeleteConfirm(o: {
         <label className="mt-3 flex items-start gap-2 text-3 text-ink">
           <input type="checkbox" checked={withNotes} onChange={(e) => setWithNotes(e.target.checked)} className="mt-1 size-4 accent-[var(--ink)]" />
           <span>
-            Also delete the {plural(notes, "note")} it saved<span className="block text-2 text-ink-3">Otherwise later tasks keep loading {notes === 1 ? "it" : "them"}.</span>
+            Also delete the {count(notes, "note")} it saved<span className="block text-2 text-ink-3">Otherwise later tasks keep loading {notes === 1 ? "it" : "them"}.</span>
           </span>
         </label>
       )}

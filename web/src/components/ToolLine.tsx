@@ -4,7 +4,7 @@ import { Link } from "react-router";
 import { ChevronRight } from "lucide-react";
 import { cn } from "../lib/cn.ts";
 import type { ToolItem } from "@cortex/shared";
-import { duration, elapsed, toolSubject } from "../lib/format.ts";
+import { duration, elapsed, toolSubject, count } from "../lib/format.ts";
 import { mailCall, type MailCall } from "../lib/mailCall.ts";
 import { Entry, Measure } from "./Entry.tsx";
 import type { State } from "./Status.tsx";
@@ -179,7 +179,7 @@ export function Refs({ item }: { item: ToolItem }) {
       )}
       {files.length > 0 && (
         <p className="min-w-0 truncate">
-          {files.length === 1 ? "1 file changed" : `${files.length} files changed`} ·{" "}
+          {count(files.length, "file")} changed ·{" "}
           {files.slice(0, MAX_FILES).map((f, i) => (
             <span key={f}>
               {i > 0 && ", "}

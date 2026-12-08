@@ -7,7 +7,7 @@ import type { SkillDetail, SkillSummary } from "@cortex/shared";
 import { api } from "../../lib/api.ts";
 import { area, control } from "../../lib/control.ts";
 import { cn } from "../../lib/cn.ts";
-import { ago, bytes } from "../../lib/format.ts";
+import { ago, bytes, count } from "../../lib/format.ts";
 import { SEARCH_FROM, filterGroups } from "../../lib/pick.ts";
 import { Button, Field, errorText } from "../../components/Form.tsx";
 import { Confirm } from "../../components/Confirm.tsx";
@@ -20,7 +20,7 @@ const LIST = "/settings/memory";
 const APPLY = "Changes apply to new tasks.";
 const TEMPLATE = "---\nname: \ndescription: \n---\n\n";
 
-const files = (n: number) => `${n} ${n === 1 ? "file" : "files"}`;
+const files = (n: number) => count(n, "file");
 
 /** The skills matching every typed word in their name or description. */
 export function filterSkills(skills: SkillSummary[], query: string): SkillSummary[] {

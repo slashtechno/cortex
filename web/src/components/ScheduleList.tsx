@@ -1,14 +1,16 @@
-// Scheduled runs as rows: each one's schedule, next run, last result and source, with Pause, Run now, Edit and Delete.
+// Scheduled runs as rows by state (active, done, paused): each one's schedule, next run, last result and source, with Pause, Run now, Edit and Delete, one at a time or selected together.
 import { useEffect, useRef, useState } from "react";
 import { useLocation } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bell, BellOff, Pause, Pencil, Play, RotateCw, Trash2 } from "lucide-react";
-import type { ScheduleSummary } from "@cortex/shared";
+import { scheduleState, type ScheduleBulkAction, type ScheduleState, type ScheduleSummary } from "@cortex/shared";
 import { api } from "../lib/api.ts";
 import { cn } from "../lib/cn.ts";
-import { ago } from "../lib/format.ts";
+import { ago, count } from "../lib/format.ts";
+import { useSelection, type Selection } from "../lib/selection.ts";
 import { clock } from "../lib/time.ts";
-import { errorText } from "./Form.tsx";
+import { Button, Checkbox, errorText } from "./Form.tsx";
+import { SelectionBar } from "./SelectionBar.tsx";
 import { Confirm } from "./Confirm.tsx";
 import { Empty, SectionTitle } from "./Page.tsx";
 import { MenuButton, MenuItem, MenuSeparator, menuDanger, menuItem } from "./Menu.tsx";
@@ -23,7 +25,7 @@ function source(w: ScheduleSummary): string | null {
   return w.source.tool === "web_fetch" ? String(w.source.args.url ?? "") : w.source.tool;
 }
 
-function ScheduleRow({ w, onEdit }: { w: ScheduleSummary; onEdit: () => void }) {
+function ScheduleRow({ w, onEdit, selection }: { w: ScheduleSummary; onEdit: () => void; selection: Selection | null }) {
   const qc = useQueryClient();
   const toast = useToast();
   const [confirm, setConfirm] = useState(false);
@@ -37,8 +39,9 @@ function ScheduleRow({ w, onEdit }: { w: ScheduleSummary; onEdit: () => void }) 
     if (linked) row.current?.scrollIntoView({ block: "center" });
   }, [linked]);
   return (
-    <li ref={row} id={w.id} className={cn("border-b border-rule py-3", linked && "bg-ink-wash")}>
+    <li ref={row} id={w.id} className={cn("border-b border-rule py-3", (linked || selection?.has(w.id)) && "bg-ink-wash")}>
       <div className="flex items-start gap-2">
+        {selection && <Checkbox className="mt-0.5" label={`Select ${w.title}`} checked={selection.has(w.id)} onChange={() => selection.toggle(w.id)} />}
         <div className="min-w-0 flex-1">
           <p className="font-mono text-1 text-ink-3">
             {w.kind}
@@ -46,27 +49,29 @@ function ScheduleRow({ w, onEdit }: { w: ScheduleSummary; onEdit: () => void }) 
           </p>
           <p className="truncate text-3 font-medium text-ink">{w.title}</p>
         </div>
-        <MenuButton label={`${w.title} menu`}>
-          <MenuItem className={menuItem} onClick={() => void api.updateSchedule(w.id, { enabled: !w.enabled }).then(refresh, failed("Could not change it"))}>
-            {w.enabled ? <Pause size={16} strokeWidth={1.75} aria-hidden /> : <Play size={16} strokeWidth={1.75} aria-hidden />} {w.enabled ? "Pause" : "Resume"}
-          </MenuItem>
-          <MenuItem className={menuItem} onClick={() => void api.runSchedule(w.id).then(() => (refresh(), toast.add({ title: `Ran ${w.title}` })), failed("Run failed"))}>
-            <RotateCw size={16} strokeWidth={1.75} aria-hidden /> Run now
-          </MenuItem>
-          <MenuItem className={menuItem} onClick={onEdit}>
-            <Pencil size={16} strokeWidth={1.75} aria-hidden /> Edit
-          </MenuItem>
-          <MenuSeparator />
-          <MenuItem className={menuDanger} onClick={() => setConfirm(true)}>
-            <Trash2 size={16} strokeWidth={1.75} aria-hidden /> Delete
-          </MenuItem>
-        </MenuButton>
+        {!selection && (
+          <MenuButton label={`${w.title} menu`}>
+            <MenuItem className={menuItem} onClick={() => void api.updateSchedule(w.id, { enabled: !w.enabled }).then(refresh, failed("Could not change it"))}>
+              {w.enabled ? <Pause size={16} strokeWidth={1.75} aria-hidden /> : <Play size={16} strokeWidth={1.75} aria-hidden />} {w.enabled ? "Pause" : "Resume"}
+            </MenuItem>
+            <MenuItem className={menuItem} onClick={() => void api.runSchedule(w.id).then(() => (refresh(), toast.add({ title: `Ran ${w.title}` })), failed("Run failed"))}>
+              <RotateCw size={16} strokeWidth={1.75} aria-hidden /> Run now
+            </MenuItem>
+            <MenuItem className={menuItem} onClick={onEdit}>
+              <Pencil size={16} strokeWidth={1.75} aria-hidden /> Edit
+            </MenuItem>
+            <MenuSeparator />
+            <MenuItem className={menuDanger} onClick={() => setConfirm(true)}>
+              <Trash2 size={16} strokeWidth={1.75} aria-hidden /> Delete
+            </MenuItem>
+          </MenuButton>
+        )}
       </div>
       <dl className="mt-1 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5 text-2">
         <dt className="text-ink-3">When</dt>
         <dd className="text-ink-2">{w.timingText}</dd>
         <dt className="text-ink-3">Next</dt>
-        <dd className="font-mono text-1 leading-5 text-ink-2 tabular-nums">{w.enabled && w.nextAt ? clock(w.nextAt) : w.enabled ? "Done" : "Paused"}</dd>
+        <dd className="font-mono text-1 leading-5 text-ink-2 tabular-nums">{w.enabled && w.nextAt ? clock(w.nextAt) : scheduleState(w) === "done" ? "Done" : "Paused"}</dd>
         {w.lastAt && (
           <>
             <dt className="text-ink-3">Last</dt>
@@ -108,11 +113,62 @@ function ScheduleRow({ w, onEdit }: { w: ScheduleSummary; onEdit: () => void }) 
   );
 }
 
-export function ScheduleList({ onEdit }: { onEdit: (w: ScheduleSummary) => void }) {
+const SECTIONS: { state: ScheduleState; title: string | null }[] = [
+  { state: "active", title: null },
+  { state: "done", title: "done" },
+  { state: "paused", title: "paused" },
+];
+
+/** Pause, Resume and Delete for the selected rows; Delete confirms with the count. */
+function BulkActions({ picked, onDone }: { picked: ScheduleSummary[]; onDone: () => void }) {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const [confirm, setConfirm] = useState(false);
+  // Pause acts on active rows and Resume on paused ones, so a finished one-off is never started again.
+  const target: Record<ScheduleBulkAction, ScheduleState | null> = { pause: "active", resume: "paused", delete: null };
+  const run = async (action: ScheduleBulkAction) => {
+    const ids = picked.filter((w) => !target[action] || scheduleState(w) === target[action]).map((w) => w.id);
+    const r = await api.bulkSchedules(action, ids);
+    await qc.invalidateQueries({ queryKey: ["schedules"] });
+    toast.add({ title: `${action === "delete" ? "Deleted" : action === "pause" ? "Paused" : "Resumed"} ${count(r.count, "schedule")}` });
+    onDone();
+  };
+  const failed = (e: unknown) => toast.add({ title: "Could not change them", description: errorText(e), type: "error" });
+  const can = (state: ScheduleState) => picked.some((w) => scheduleState(w) === state);
+  return (
+    <>
+      {can("active") && (
+        <Button variant="quiet" onClick={() => void run("pause").catch(failed)}>
+          <Pause size={16} strokeWidth={1.75} aria-hidden /> Pause
+        </Button>
+      )}
+      {can("paused") && (
+        <Button variant="quiet" onClick={() => void run("resume").catch(failed)}>
+          <Play size={16} strokeWidth={1.75} aria-hidden /> Resume
+        </Button>
+      )}
+      <Button variant="danger" disabled={!picked.length} onClick={() => setConfirm(true)}>
+        <Trash2 size={16} strokeWidth={1.75} aria-hidden /> Delete
+      </Button>
+      <Confirm
+        open={confirm}
+        onOpenChange={setConfirm}
+        title={`Delete ${count(picked.length, "schedule")}`}
+        path={picked.map((w) => w.title).join(", ")}
+        detail="Stops them for good. Their tasks and posts stay."
+        action="Delete"
+        onConfirm={() => run("delete")}
+      />
+    </>
+  );
+}
+
+export function ScheduleList({ onEdit, selecting, onSelectingDone }: { onEdit: (w: ScheduleSummary) => void; selecting: boolean; onSelectingDone: () => void }) {
   const schedules = useQuery({ queryKey: ["schedules"], queryFn: api.schedules });
   const list = schedules.data ?? [];
-  const on = list.filter((w) => w.enabled);
-  const off = list.filter((w) => !w.enabled);
+  const ids = list.map((w) => w.id);
+  const selection = useSelection(ids);
+  const of = (state: ScheduleState) => list.filter((w) => scheduleState(w) === state);
   return (
     <>
       {schedules.error && (
@@ -121,23 +177,34 @@ export function ScheduleList({ onEdit }: { onEdit: (w: ScheduleSummary) => void 
         </p>
       )}
       {schedules.data && !list.length && <Empty title="Nothing scheduled" detail="Set a routine or a watch here, or a follow-up from a task's menu." />}
-      {!!on.length && (
-        <ul aria-label="Active">
-          {on.map((w) => (
-            <ScheduleRow key={w.id} w={w} onEdit={() => onEdit(w)} />
-          ))}
-        </ul>
+      {selecting && !!list.length && (
+        <SelectionBar
+          all={ids}
+          selection={selection}
+          noun="schedule"
+          picks={[
+            { label: "Done", ids: of("done").map((w) => w.id) },
+            { label: "Paused", ids: of("paused").map((w) => w.id) },
+            { label: "Set by the agent", ids: list.filter((w) => w.createdBy === "agent").map((w) => w.id) },
+          ]}
+        >
+          <BulkActions picked={list.filter((w) => selection.has(w.id))} onDone={() => (selection.clear(), onSelectingDone())} />
+        </SelectionBar>
       )}
-      {!!off.length && (
-        <>
-          <SectionTitle>paused</SectionTitle>
-          <ul aria-label="Paused">
-            {off.map((w) => (
-              <ScheduleRow key={w.id} w={w} onEdit={() => onEdit(w)} />
-            ))}
-          </ul>
-        </>
-      )}
+      {SECTIONS.map(({ state, title }) => {
+        const rows = of(state);
+        if (!rows.length) return null;
+        return (
+          <section key={state}>
+            {title && <SectionTitle>{title}</SectionTitle>}
+            <ul aria-label={title ?? "Active"}>
+              {rows.map((w) => (
+                <ScheduleRow key={w.id} w={w} onEdit={() => onEdit(w)} selection={selecting ? selection : null} />
+              ))}
+            </ul>
+          </section>
+        );
+      })}
     </>
   );
 }

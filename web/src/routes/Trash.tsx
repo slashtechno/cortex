@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { RotateCcw, Trash2 } from "lucide-react";
 import type { TrashEntry } from "@cortex/shared";
 import { api } from "../lib/api.ts";
-import { ago, bytes } from "../lib/format.ts";
+import { ago, bytes, count } from "../lib/format.ts";
 import { filePath } from "../lib/files.ts";
 import { useProjects, useTasks } from "../lib/ownership.ts";
 import { Confirm } from "../components/Confirm.tsx";
@@ -87,7 +87,7 @@ export function Trash() {
           )
         }
       >
-        {entries.length} {entries.length === 1 ? "item" : "items"} · {bytes(trash.data?.bytes ?? 0)}
+        {count(entries.length, "item")} · {bytes(trash.data?.bytes ?? 0)}
         {days !== undefined && ` · removed after ${days} days`}
       </SectionTitle>
       {trash.error && (
@@ -106,7 +106,7 @@ export function Trash() {
         onOpenChange={setEmptying}
         title="Empty Trash"
         path="cortex / .trash"
-        detail={`Removes ${entries.length} ${entries.length === 1 ? "item" : "items"} (${bytes(trash.data?.bytes ?? 0)}) for good.`}
+        detail={`Removes ${count(entries.length, "item")} (${bytes(trash.data?.bytes ?? 0)}) for good.`}
         action="Empty Trash"
         onConfirm={async () => {
           await api.emptyTrash();

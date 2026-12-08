@@ -5,7 +5,7 @@ import { cn } from "../lib/cn.ts";
 import { ChevronRight, ExternalLink, Play, Square, TriangleAlert } from "lucide-react";
 import { DAY_MS, type AppState, type AppSummary } from "@cortex/shared";
 import { api } from "../lib/api.ts";
-import { ago, duration } from "../lib/format.ts";
+import { ago, duration, count } from "../lib/format.ts";
 import { StatusGlyph, type State } from "./Status.tsx";
 import { Disclosure } from "./ToolLine.tsx";
 import { Confirm } from "./Confirm.tsx";
@@ -63,7 +63,7 @@ export function AppRow({ app, now, path, initiallyOpen = false }: { app: AppSumm
         <span className="font-mono text-1 text-ink-3 tabular-nums">
           {WORD[app.state]}
           {live && ` · up ${duration(now - app.startedAt)}`}
-          {app.restarts > 0 && ` · ${app.restarts} ${app.restarts === 1 ? "restart" : "restarts"}`}
+          {app.restarts > 0 && ` · ${count(app.restarts, "restart")}`}
         </span>
       </div>
       <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 pl-6">

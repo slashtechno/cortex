@@ -1,6 +1,6 @@
 // Schedules: the rows behind watches, follow-ups and routines, and the tick that fires them. A late schedule fires once.
 import { z } from "zod";
-import { stripHidden, type SurfacedItem, type ScheduleInput, type ScheduleRef, type Timing, type ScheduleSource, type ScheduleSummary } from "@cortex/shared";
+import { stripHidden, type SurfacedItem, type ScheduleInput, type ScheduleRef, type Timing, type ScheduleSource, type ScheduleSummary, type ScheduleBulkAction } from "@cortex/shared";
 import { scheduleKind, type Store, type Schedule } from "../store/index.ts";
 import type { Tasks } from "../tasks/index.ts";
 import { checkTiming, describe, localTime, nextAt, upcoming, BadTiming } from "./timing.ts";
@@ -180,6 +180,9 @@ export function createSchedules(o: {
 
   let ticking = false;
 
+  /** Resuming counts the next run from now, so a long pause does not fire at once. */
+  const enable = (w: { id: string; timing: Timing }, enabled: boolean) => store.updateSchedule(w.id, { enabled, ...(enabled ? { nextAt: nextAt(w.timing, now(), o.timeZone()) } : {}) });
+
   const schedules = {
     list: (): ScheduleSummary[] => store.schedules().map(summary),
     get: (id: string): ScheduleSummary | null => {
@@ -235,15 +238,29 @@ export function createSchedules(o: {
       return summary(store.schedule(id)!);
     },
 
-    /** Resuming counts the next run from now, so a long pause does not fire at once. */
     setEnabled(id: string, enabled: boolean): ScheduleSummary {
       const w = store.schedule(id);
       if (!w) throw new Invalid("No such schedule.");
-      store.updateSchedule(id, { enabled, ...(enabled ? { nextAt: nextAt(w.timing, now(), o.timeZone()) } : {}) });
+      enable(w, enabled);
       return summary(store.schedule(id)!);
     },
 
     remove: (id: string) => store.deleteSchedule(id),
+
+    /** Pauses, resumes or deletes the named schedules in one transaction; unknown ids are skipped. Returns how many changed. */
+    bulk(action: ScheduleBulkAction, ids: string[]): number {
+      return store.tx(
+        () =>
+          ids.filter((id) => {
+            const w = store.schedule(id);
+            if (!w) return false;
+            if (action === "delete") return store.deleteSchedule(id);
+            if (w.enabled === (action === "resume")) return false;
+            enable(w, action === "resume");
+            return true;
+          }).length,
+      );
+    },
 
     /** A time (now by default) on the user's clock, for a model that has to write or read one. */
     clock: (at?: number) => localTime(at ?? now(), o.timeZone()),

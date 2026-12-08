@@ -1,5 +1,6 @@
 // Settings, Providers: the model servers, each with its model count or the error it answered with.
 import { useState } from "react";
+import { count } from "../../lib/format.ts";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import type { ProviderSummary } from "@cortex/shared";
@@ -63,7 +64,7 @@ export function Providers() {
               ) : list.error ? (
                 <span className="text-fail">{list.error}</span>
               ) : (
-                <span className="text-ink-2">{list.models.length === 1 ? "1 model" : `${list.models.length} models`}</span>
+                <span className="text-ink-2">{count(list.models.length, "model")}</span>
               )}
               {p.kind === "ollama" && (
                 <span className="ml-2 font-mono text-1 text-ink-3">

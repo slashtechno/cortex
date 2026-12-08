@@ -5,7 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Download, HardDrive, Trash2, TriangleAlert } from "lucide-react";
 import { RECOMMENDED_LIMITS, type BackupKind } from "@cortex/shared";
 import { api } from "../../lib/api.ts";
-import { ago, bytes } from "../../lib/format.ts";
+import { ago, bytes, count } from "../../lib/format.ts";
 import { projectLabel } from "../../lib/ownership.ts";
 import { Button, Row, errorText } from "../../components/Form.tsx";
 import { Confirm } from "../../components/Confirm.tsx";
@@ -102,9 +102,7 @@ export function Storage() {
     <>
       <SectionTitle>workspace</SectionTitle>
       <p className="text-5 font-semibold tracking-tight tabular-nums">{bytes(s.workspace.bytes)}</p>
-      <p className="text-2 text-ink-3">
-        {s.workspace.files} {s.workspace.files === 1 ? "file" : "files"} in projects, apps and Trash
-      </p>
+      <p className="text-2 text-ink-3">{count(s.workspace.files, "file")} in projects, apps and Trash</p>
 
       <SectionTitle>disk</SectionTitle>
       {s.volume ? (
@@ -137,7 +135,7 @@ export function Storage() {
           <li key={p.projectId} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 border-b border-rule py-2">
             <span className="truncate text-3 text-ink">{projectLabel(p)}</span>
             <span className="font-mono text-1 text-ink-3 tabular-nums">
-              {bytes(p.bytes)} · {p.files} {p.files === 1 ? "file" : "files"}
+              {bytes(p.bytes)} · {count(p.files, "file")}
             </span>
             <span className="col-span-2 h-1 overflow-hidden rounded-full bg-paper-sunk">
               <span className="block h-full bg-rule-strong" style={{ width: `${(p.bytes / biggest) * 100}%` }} />
@@ -155,7 +153,7 @@ export function Storage() {
         }
       >
         <p className="text-3 text-ink">
-          {s.trash.items} {s.trash.items === 1 ? "item" : "items"} · {bytes(s.trash.bytes)}
+          {count(s.trash.items, "item")} · {bytes(s.trash.bytes)}
         </p>
         <p className="text-2 text-ink-3">Emptied after {s.trash.days} days</p>
       </Row>

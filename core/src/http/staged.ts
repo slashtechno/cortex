@@ -3,10 +3,10 @@ import { Hono } from "hono";
 import { z } from "zod";
 import type { StagedSummary } from "@cortex/shared";
 import type { ApiDeps } from "./deps.ts";
-import { body } from "./body.ts";
+import { body, Ids } from "./body.ts";
 
 const Decide = z.object({ decision: z.enum(["apply", "discard"]) });
-const Bulk = Decide.extend({ ids: z.array(z.string().max(64)).min(1).max(200) });
+const Bulk = Decide.extend({ ids: Ids });
 
 export function stagedRoutes(o: ApiDeps) {
   const { store, runner } = o;

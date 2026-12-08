@@ -1,8 +1,9 @@
-// Form primitives on Base UI: labelled fields, text inputs, selects with groups, switches, buttons and a dialog.
+// Form primitives on Base UI: labelled fields, text inputs, selects with groups, switches, checkboxes, buttons and a dialog.
 import { useId, type ComponentProps, type ReactNode } from "react";
 import { Switch as BaseSwitch } from "@base-ui/react/switch";
+import { Checkbox as BaseCheckbox } from "@base-ui/react/checkbox";
 import { Dialog as BaseDialog } from "@base-ui/react/dialog";
-import { X } from "lucide-react";
+import { Check, Minus, X } from "lucide-react";
 import { cn } from "../lib/cn.ts";
 import { control } from "../lib/control.ts";
 
@@ -61,6 +62,24 @@ export function Switch({ checked, onChange, label, disabled, id }: { checked: bo
     >
       <BaseSwitch.Thumb className="block size-3.5 rounded-full bg-ink-3 transition-[translate,background-color] duration-[var(--dur-fast)] ease-[var(--ease-out)] data-[checked]:translate-x-4 data-[checked]:bg-paper" />
     </BaseSwitch.Root>
+  );
+}
+
+/** `mixed`: some but not all of a group, shown as a dash. */
+export function Checkbox({ checked, mixed, onChange, label, className }: { checked: boolean; mixed?: boolean; onChange: (v: boolean) => void; label: string; className?: string }) {
+  return (
+    <BaseCheckbox.Root
+      aria-label={label}
+      checked={checked}
+      indeterminate={!!mixed}
+      onCheckedChange={(v) => onChange(v)}
+      className={cn(
+        "flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-1 border border-rule-strong bg-paper text-paper data-[checked]:border-ink data-[checked]:bg-ink data-[indeterminate]:border-ink data-[indeterminate]:bg-ink",
+        className,
+      )}
+    >
+      <BaseCheckbox.Indicator keepMounted={false}>{mixed ? <Minus size={14} strokeWidth={2.25} aria-hidden /> : <Check size={14} strokeWidth={2.25} aria-hidden />}</BaseCheckbox.Indicator>
+    </BaseCheckbox.Root>
   );
 }
 

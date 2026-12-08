@@ -294,6 +294,13 @@ export type ScheduleSummary = {
   lastResult: string | null;
 };
 
+/** Where a schedule stands: due again, a one-off that has run (and so stopped), or paused. */
+export type ScheduleState = "active" | "done" | "paused";
+export const scheduleState = (w: Pick<ScheduleSummary, "enabled" | "nextAt" | "lastAt" | "timing">): ScheduleState =>
+  w.timing.kind === "once" && w.lastAt !== null && !w.nextAt ? "done" : !w.enabled ? "paused" : "active";
+
+export type ScheduleBulkAction = "pause" | "resume" | "delete";
+
 export type ScheduleInput = {
   title: string;
   instruction: string;

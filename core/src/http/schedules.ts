@@ -3,7 +3,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import type { TimingPreview } from "@cortex/shared";
 import type { ApiDeps } from "./deps.ts";
-import { body } from "./body.ts";
+import { body, Ids } from "./body.ts";
 import { fail } from "./fail.ts";
 
 const Timing = z.discriminatedUnion("kind", [
@@ -23,6 +23,7 @@ const Input = z.object({
   notify: z.boolean().optional(),
 });
 const Patch = Input.partial().extend({ enabled: z.boolean().optional() });
+const Bulk = z.object({ action: z.enum(["pause", "resume", "delete"]), ids: Ids });
 
 export function scheduleRoutes(o: ApiDeps) {
   const { schedules } = o;
@@ -51,6 +52,10 @@ export function scheduleRoutes(o: ApiDeps) {
     } catch (e) {
       return fail(c, e);
     }
+  });
+  app.post("/schedules/bulk", async (c) => {
+    const b = await body(c, Bulk);
+    return b instanceof Response ? b : c.json({ count: schedules.bulk(b.action, b.ids) });
   });
   app.delete("/schedules/:id", (c) => (schedules.remove(c.req.param("id")) ? c.body(null, 204) : missing(c)));
   app.post("/schedules/:id/run", async (c) => {

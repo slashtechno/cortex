@@ -28,6 +28,10 @@ export const elapsed = (t: Pick<ToolItem, "startedAt" | "finishedAt">) => (t.sta
 
 export { default as bytes } from "pretty-bytes";
 
+const rules = new Intl.PluralRules("en");
+/** "1 file", "3 files": `many` defaults to `one` plus "s". */
+export const count = (n: number, one: string, many = `${one}s`) => `${n} ${rules.select(n) === "one" ? one : many}`;
+
 const RELATIVE = new Intl.RelativeTimeFormat(undefined, { numeric: "auto", style: "short" });
 
 /** "3 min. ago", "yesterday": for timelines. */
