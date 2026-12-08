@@ -124,7 +124,24 @@ export const RECOMMENDED_LIMITS: Settings = {
 /** `bounds`: the lowest and highest value each limit accepts. */
 export type SettingsState = { values: Settings; recommended: Settings; bounds: Record<keyof Settings, { min: number; max: number }> };
 
-export type Resource = "task" | "job" | "project" | "file" | "secret" | "rule" | "provider" | "connection" | "models" | "staged" | "action" | "schedule" | "note" | "push" | "backup" | "access";
+export type Resource =
+  | "task"
+  | "job"
+  | "project"
+  | "file"
+  | "secret"
+  | "rule"
+  | "provider"
+  | "connection"
+  | "models"
+  | "staged"
+  | "action"
+  | "schedule"
+  | "note"
+  | "push"
+  | "backup"
+  | "access"
+  | "index";
 
 /** `ollama`: a server the user runs (on this machine or the network). The others manage loading themselves. */
 export type ProviderKind = "ollama" | "ollama-cloud" | "openai-compatible";
@@ -144,8 +161,8 @@ export type ProviderModels = { providerId: string; providerName: string; kind: P
 /** A reviewer model asked through Ollama's decision endpoint; any other reviewer answers through structured output. */
 export const decisionModel = (kind: ProviderKind, capabilities: readonly string[] | undefined) => kind !== "openai-compatible" && !!capabilities?.includes("decision");
 
-/** The default model for new tasks, the model for background work (compaction, titles), and the Auto-mode reviewer. */
-export type ModelChoices = { default: ModelRef | null; background: ModelRef | null; reviewer: ModelRef | null };
+/** The default model for new tasks, the model for background work (compaction, titles), the Auto-mode reviewer, and the embedding model chat search uses. */
+export type ModelChoices = { default: ModelRef | null; background: ModelRef | null; reviewer: ModelRef | null; search: ModelRef | null };
 
 /** GET /api/setup: what the first-run path still needs. `ollama` is a local server that answered, to prefill. */
 export type SetupState = { providers: number; defaultModel: ModelRef | null; done: boolean; ollama: string | null };
@@ -330,6 +347,9 @@ export const MARK = { open: "\u0002", close: "\u0003" } as const;
 /** How a hit was found: stemmed words, trigrams (substring or near spelling), or embeddings. */
 export type SearchVia = "keyword" | "fuzzy" | "meaning";
 
+/** Found by embeddings alone: the nearest chats, which may share no word with the query. */
+export const byMeaningOnly = (h: { via: readonly SearchVia[] }) => h.via.length === 1 && h.via[0] === "meaning";
+
 /**
  * A chat that matches, with its best message or reply (`seq` and `role` null when only the title matched).
  * `snippet` marks matches with `MARK`; `at` is when that message was written, or the chat's last change.
@@ -346,8 +366,11 @@ export type ChatHit = {
   via: SearchVia[];
 };
 
-/** GET /api/search. `semantic`: "indexing" while embeddings are behind, "off" without a search model. */
+/** GET /api/search. `semantic`: "indexing" while embeddings are more than one batch behind, "off" without a search model. */
 export type SearchResult = { hits: ChatHit[]; semantic: "on" | "off" | "indexing" };
+
+/** GET /api/search/index: documents with a vector from the search model, of all; `error` is the last batch's failure. */
+export type SearchIndex = { done: number; total: number; error: string | null };
 
 /** Frames on GET /api/stream?task=<id>. A reconnect or an epoch change starts again from a snapshot. */
 export type StreamFrame =

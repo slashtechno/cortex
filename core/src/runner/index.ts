@@ -59,6 +59,9 @@ export function createRunner(o: LoopDeps & { bootId: string; afterRun?: (taskId:
   }
 
   const runner = {
+    /** True when no loop or compaction runs here. */
+    quiet: () => live.size === 0 && compacting.size === 0,
+
     start(run: Run) {
       if (store.claimRun(run.id, bootId)) drive(run);
     },

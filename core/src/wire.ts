@@ -26,10 +26,11 @@ import { createLifecycle } from "./lifecycle/index.ts";
 import { createProjects } from "./projects/index.ts";
 import { builtinTools, type ToolSpec } from "./tools/index.ts";
 import { createSecrets, openVault } from "./vault/index.ts";
-import { createModels } from "./models/index.ts";
+import { createModels, LIST_MS, RETRY_MS } from "./models/index.ts";
 import { createConnections } from "./connections/index.ts";
 import { createNotes } from "./notes/index.ts";
 import { createSearch } from "./search/index.ts";
+import { createMeaning } from "./search/meaning.ts";
 import { createSchedules, type SourceRead } from "./schedules/index.ts";
 import { createTitler } from "./tasks/title.ts";
 import { createPush } from "./push/index.ts";
@@ -119,7 +120,8 @@ export function wireCore(o: WireOptions) {
   let schedulesRef: ReturnType<typeof createSchedules> | undefined;
   // A hand-over keeps its browser open however long it waits.
   const live = createBrowserLive({ browser: o.browser, waiting: (task) => store.pendingActions(task).some((a) => a.tool === "browser" && a.args.action === "handover") });
-  const search = createSearch({ store });
+  const meaning = createMeaning({ store, embedder: () => models.embedder(), idle: () => runner!.quiet(), waitMs: LIST_MS, retryMs: RETRY_MS });
+  const search = createSearch({ store, meaning });
   const services: ToolServices = { browser: live, notes, schedules: { create: (i, by) => schedulesRef!.create(i, by), clock: (at) => schedulesRef!.clock(at) }, skills: o.skills, search };
   const toolContext = (task: Task, callId: string, signal: AbortSignal): ToolContext => ({
     box,
@@ -253,6 +255,7 @@ export function wireCore(o: WireOptions) {
     await access.refresh();
   });
   const scheduleTick = guard(() => schedules.tick());
+  const indexTick = guard(() => meaning.index());
   // Hourly: the nightly backup (once a day by its last time).
   const daily = guard(async () => {
     await backups.nightly().catch((e) => console.error(`core: nightly backup failed: ${e instanceof Error ? e.message : e}`));
@@ -271,6 +274,7 @@ export function wireCore(o: WireOptions) {
     projects,
     notes,
     search,
+    meaning,
     schedules,
     push,
     totp,
@@ -298,14 +302,15 @@ export function wireCore(o: WireOptions) {
       await fast();
       await slow();
     },
-    /** Job ends and app restarts every few seconds, schedules every ten; children, app expiry, the reconciler and retention every minute; backups hourly. Returns a stop function. */
+    /** Job ends, app restarts and chat indexing every few seconds, schedules every ten; children, app expiry, the reconciler and retention every minute; backups hourly. Returns a stop function. */
     startTicks(fastMs = 3000, slowMs = 60_000, scheduleMs = 10_000, dailyMs = 3_600_000) {
       const a = setInterval(fast, fastMs);
       const b = setInterval(slow, slowMs);
       const c = setInterval(scheduleTick, scheduleMs);
       const d = setInterval(daily, dailyMs);
+      const e = setInterval(indexTick, fastMs);
       const first = setTimeout(daily, 60_000);
-      return () => (clearInterval(a), clearInterval(b), clearInterval(c), clearInterval(d), clearTimeout(first), stopPush());
+      return () => (clearInterval(a), clearInterval(b), clearInterval(c), clearInterval(d), clearInterval(e), clearTimeout(first), stopPush());
     },
   };
 }

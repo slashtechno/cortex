@@ -1,4 +1,4 @@
-// Chat search for the palette and the composer's @ picker.
+// Chat search for the palette and the composer's @ picker, and how far the search model has indexed.
 import { Hono } from "hono";
 import { z } from "zod";
 import type { ApiDeps } from "./deps.ts";
@@ -18,5 +18,6 @@ export function searchRoutes(o: ApiDeps) {
     if (q.data.project && !o.store.project(q.data.project)) return c.json({ error: "No such project" }, 404);
     return c.json(await o.search.search(q.data.q, { projectId: q.data.project ?? null }, q.data.limit));
   });
+  app.get("/search/index", (c) => c.json(o.search.status()));
   return app;
 }

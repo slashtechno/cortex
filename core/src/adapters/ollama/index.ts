@@ -1,4 +1,4 @@
-// Ollama's native /api/chat behind the model port.
+// Ollama's native /api/chat and /api/embed behind the model port.
 import { Ollama, type AbortableAsyncIterator, type ChatResponse, type Message, type Tool } from "ollama";
 import type { ToolCall } from "@cortex/shared";
 import { ANSWER_TOOL, jsonSchemaOf, readAnswer, toolArgs, type ChatMessage, type ModelChunk, type ModelProvider, type ObjectRequest, type StreamRequest } from "../../ports/model.ts";
@@ -69,6 +69,14 @@ export function ollama(config: OllamaConfig): ModelProvider {
             return { id: m.name, ...(shown?.capabilities ? { capabilities: shown.capabilities } : {}), ...(length ? { contextLength: length } : {}), ...(own ? { ownWindow: own } : {}) };
           }),
         );
+      } catch (e) {
+        throw new Error(describe(e));
+      }
+    },
+
+    async embed(r) {
+      try {
+        return (await client(r.signal).embed({ model: r.model, input: r.input, ...loading, ...options })).embeddings;
       } catch (e) {
         throw new Error(describe(e));
       }

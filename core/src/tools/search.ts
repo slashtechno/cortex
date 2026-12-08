@@ -1,5 +1,5 @@
 // Finds earlier chats, in this project or all, and reads one, instead of loading them into every task.
-import { MARK, type ChatHit } from "@cortex/shared";
+import { MARK, byMeaningOnly, type ChatHit } from "@cortex/shared";
 import { z } from "zod";
 import { MAX_HITS, MAX_QUERY } from "../search/index.ts";
 import { defineTool } from "./spec.ts";
@@ -7,12 +7,12 @@ import { defineTool } from "./spec.ts";
 const day = (at: number) => new Date(at).toISOString().slice(0, 10);
 const marked = (s: string) => s.replaceAll(MARK.open, "[").replaceAll(MARK.close, "]").replace(/\s+/g, " ").trim();
 const line = (h: ChatHit) =>
-  `- "${h.taskTitle || "Untitled"}" in ${h.projectName}, ${day(h.at)} (/t/${h.taskId}${h.seq === null ? "" : `#${h.seq}`}${h.role ? `, ${h.role === "user" ? "the user wrote" : "reply"}` : ", title"})${h.snippet ? `: ${marked(h.snippet)}` : ""}`;
+  `- "${h.taskTitle || "Untitled"}" in ${h.projectName}, ${day(h.at)} (/t/${h.taskId}${h.seq === null ? "" : `#${h.seq}`}${h.role ? `, ${h.role === "user" ? "the user wrote" : "reply"}` : ", title"}${byMeaningOnly(h) ? ", close in meaning" : ""})${h.snippet ? `: ${marked(h.snippet)}` : ""}`;
 
 export const searchChats = defineTool({
   name: "search_chats",
   description:
-    "Search the user's other chats, in every project or only this one: their messages and final replies, by words, near spellings and titles. Returns each chat's best match with a /t/<id> link; read one with read_chat.",
+    "Search the user's other chats, in every project or only this one: their messages and final replies, by words, near spellings, titles and, when a search model is set, meaning. Returns each chat's best match with a /t/<id> link; read one with read_chat.",
   schema: z.object({
     query: z.string().min(1).max(MAX_QUERY),
     project: z.enum(["this", "all"]).default("all").describe('"this" for this project only'),

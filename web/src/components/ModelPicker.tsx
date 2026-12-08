@@ -11,11 +11,12 @@ const parseRef = (k: string): ModelRef | null => {
   return providerId && model ? { providerId, model } : null;
 };
 
-/** What a model is chosen for: a task needs chat with tools, the reviewer a decision model or any chat model. */
-export type ModelUse = "task" | "reviewer";
+/** What a model is chosen for: a task needs chat with tools, the reviewer a decision model or any chat model, search an embedding model. */
+export type ModelUse = "task" | "reviewer" | "search";
+const NEEDS: Record<ModelUse, { all?: string[]; any?: string[] }> = { task: { all: ["completion", "tools"] }, reviewer: { any: ["decision", "completion"] }, search: { all: ["embedding"] } };
 // A model whose server does not report capabilities is always offered.
 const fits = (m: { capabilities?: string[] }, use: ModelUse) =>
-  !m.capabilities || (use === "task" ? ["completion", "tools"].every((c) => m.capabilities!.includes(c)) : ["decision", "completion"].some((c) => m.capabilities!.includes(c)));
+  !m.capabilities || ((NEEDS[use].all ?? []).every((c) => m.capabilities!.includes(c)) && (!NEEDS[use].any || NEEDS[use].any.some((c) => m.capabilities!.includes(c))));
 
 /**
  * The reviewer first-run setup chooses with a default model: a decision model on the same server, else on a hosted

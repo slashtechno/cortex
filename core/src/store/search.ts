@@ -1,4 +1,4 @@
-// Chat search: user messages and final replies (chat_docs, kept by triggers in step with the log), by stemmed words, trigrams and titles.
+// Chat search: user messages and final replies (chat_docs, kept by triggers in step with the log), by stemmed words, trigrams and titles, and their vectors.
 import type { Database } from "bun:sqlite";
 import { MARK, type ChatRole } from "@cortex/shared";
 
@@ -10,6 +10,9 @@ export type ChatMatch = { taskId: string; title: string; projectId: string; proj
 
 /** One message or final reply of a chat. */
 export type ChatDoc = { seq: number; role: ChatRole; at: number; text: string };
+
+/** A document's unit vector and its chat, for ranking by meaning. */
+export type ChatVector = { docId: number; taskId: string; vec: Float32Array };
 
 // FTS5 reads more than a few words as a long OR; past this a query is a paragraph, not a search.
 const MAX_WORDS = 12;
@@ -111,6 +114,69 @@ export function createSearchRows(db: Database) {
         )
         .all({ ...params, limit, ...scopeParams(scope) })
         .map(toMatch);
+    },
+
+    /** The newest documents without a vector from `model`, each cut to `chars`, as many as fit in `chars` together (at least one). */
+    unembedded(model: string, chars: number): { id: number; text: string }[] {
+      return db
+        .query<{ id: number; text: string }, Record<string, string | number | null>>(
+          `WITH todo AS (
+             SELECT d.id, substr(d.text, 1, $chars) AS text FROM chat_docs d JOIN tasks t ON t.id = d.task_id
+             LEFT JOIN chat_vectors v ON v.doc_id = d.id AND v.model = $model WHERE v.doc_id IS NULL AND d.text != '' AND ${IN_SCOPE}
+           ), run AS (SELECT id, text, SUM(length(text)) OVER (ORDER BY id DESC) AS total, row_number() OVER (ORDER BY id DESC) AS n FROM todo)
+           SELECT id, text FROM run WHERE total <= $chars OR n = 1 ORDER BY id DESC`,
+        )
+        .all({ model, chars, ...scopeParams({}) });
+    },
+
+    /** Stores unit vectors from `model`; a document deleted meanwhile is skipped. */
+    putVectors(model: string, rows: { docId: number; vec: Float32Array }[]) {
+      const put = db.query("INSERT OR REPLACE INTO chat_vectors (doc_id, model, vec) SELECT id, ?, ? FROM chat_docs WHERE id = ?");
+      db.transaction(() => {
+        for (const r of rows) put.run(model, new Uint8Array(r.vec.buffer, r.vec.byteOffset, r.vec.byteLength), r.docId);
+      })();
+    },
+
+    /** Every vector from `model` in scope. */
+    vectors(model: string, scope: ChatScope): ChatVector[] {
+      return db
+        .query<{ doc_id: number; task_id: string; vec: Uint8Array }, Record<string, string | null>>(
+          `SELECT v.doc_id, d.task_id, v.vec FROM chat_vectors v JOIN chat_docs d ON d.id = v.doc_id JOIN tasks t ON t.id = d.task_id WHERE v.model = $model AND ${IN_SCOPE}`,
+        )
+        .all({ model, ...scopeParams(scope) })
+        .map((r) => ({ docId: r.doc_id, taskId: r.task_id, vec: new Float32Array(r.vec.slice().buffer) }));
+    },
+
+    /** Documents as hits, in the order given; the snippet is the text's start, as long as a trigram snippet. */
+    chatDocHits(docIds: number[]): ChatMatch[] {
+      if (!docIds.length) return [];
+      const rows = db
+        .query<Row & { id: number }, (number | string)[]>(
+          `SELECT d.id, d.task_id, t.title, t.project_id, p.name AS project_name, d.seq, d.role, e.at, substr(d.text, 1, ${TRIGRAM_TOKENS}) AS snippet
+           FROM chat_docs d JOIN tasks t ON t.id = d.task_id JOIN projects p ON p.id = t.project_id JOIN events e ON e.task_id = d.task_id AND e.seq = d.seq
+           WHERE d.id IN (${docIds.map(() => "?").join(",")})`,
+        )
+        .all(...docIds);
+      const byId = new Map(rows.map((r) => [r.id, r]));
+      return docIds.flatMap((id) => {
+        const r = byId.get(id);
+        return r ? [toMatch(r)] : [];
+      });
+    },
+
+    /** Documents with text that have a vector from `model`, of all. */
+    vectorCounts(model: string): { done: number; total: number } {
+      return db
+        .query<{ done: number; total: number }, Record<string, string | null>>(
+          `SELECT count(v.doc_id) AS done, count(*) AS total FROM chat_docs d JOIN tasks t ON t.id = d.task_id
+           LEFT JOIN chat_vectors v ON v.doc_id = d.id AND v.model = $model WHERE d.text != '' AND ${IN_SCOPE}`,
+        )
+        .get({ model, ...scopeParams({}) })!;
+    },
+
+    /** Drops vectors from any model but `model`, or all of them. */
+    dropOtherVectors(model: string | null) {
+      db.query("DELETE FROM chat_vectors WHERE $model IS NULL OR model != $model").run({ model });
     },
 
     /** A chat's messages and final replies in order, from `fromSeq` on. */

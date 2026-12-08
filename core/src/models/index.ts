@@ -11,19 +11,21 @@ export class Invalid extends Error {}
 export class NoModel extends Error {}
 
 const OLLAMA_CLOUD_URL = "https://ollama.com";
-const LIST_MS = 6000;
+/** How long a model server is given to answer a request someone is waiting on. */
+export const LIST_MS = 6000;
 const PROBE_MS = 1500;
 // How long a provider's listed windows are trusted, and how soon a failed listing is tried again.
 const WINDOWS_MS = 60 * 60_000;
-const RETRY_MS = 60_000;
+export const RETRY_MS = 60_000;
 /** Ollama's own default window under 24 GiB of VRAM is 4k; 32k fits small models on a 16 GB laptop. */
 const OLLAMA_DEFAULTS = { numCtx: 32768, keepAlive: "15m" };
 
 type Choice = keyof ModelChoices;
-const COLUMNS: Record<Choice, { provider: "defaultProviderId" | "backgroundProviderId" | "reviewerProviderId"; model: "defaultModel" | "backgroundModel" | "reviewerModel" }> = {
+const COLUMNS: Record<Choice, { provider: `${Choice}ProviderId`; model: `${Choice}Model` }> = {
   default: { provider: "defaultProviderId", model: "defaultModel" },
   background: { provider: "backgroundProviderId", model: "backgroundModel" },
   reviewer: { provider: "reviewerProviderId", model: "reviewerModel" },
+  search: { provider: "searchProviderId", model: "searchModel" },
 };
 
 const trimUrl = (u: string) => u.trim().replace(/\/+$/, "");
@@ -125,7 +127,7 @@ export function createModels(o: { store: Store; vault: Vault; make: ModelFactory
 
     lists: (): Promise<ProviderModels[]> => Promise.all(store.providers().map((p) => models.listOne(p.id))),
 
-    choices: (): ModelChoices => ({ default: ref("default"), background: ref("background"), reviewer: ref("reviewer") }),
+    choices: (): ModelChoices => ({ default: ref("default"), background: ref("background"), reviewer: ref("reviewer"), search: ref("search") }),
 
     setChoice(c: Choice, r: ModelRef | null) {
       if (r) {
@@ -154,6 +156,17 @@ export function createModels(o: { store: Store; vault: Vault; make: ModelFactory
     object<T>(task: Pick<Task, "providerId" | "model">, r: Omit<ObjectRequest<T>, "model">): Promise<T> {
       const { provider, model } = models.forBackground(task);
       return provider.object({ ...r, model });
+    },
+
+    /** The search model as chat search uses it: a key naming provider and model, its embedder and its window; null when unset. */
+    embedder() {
+      const r = ref("search");
+      if (!r || !store.provider(r.providerId)) return null;
+      return {
+        key: `${r.providerId}/${r.model}`,
+        embed: (input: string[], signal: AbortSignal) => client(r.providerId).embed({ model: r.model, input, signal }),
+        window: () => models.contextWindow(r),
+      };
     },
 
     /**

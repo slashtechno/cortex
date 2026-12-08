@@ -62,7 +62,7 @@ const MANY_PROJECTS: ProjectSummary[] = ["Home", "Research", "Inbox", "Notion", 
   mode: i % 2 ? "auto" : "strict",
   model: null,
 }));
-const CHOICES: ModelChoices = { default: { providerId: "m_local", model: "gemma4:e2b" }, background: null, reviewer: { providerId: "m_local", model: "tev1:latest" } };
+const CHOICES: ModelChoices = { default: { providerId: "m_local", model: "gemma4:e2b" }, background: null, reviewer: { providerId: "m_local", model: "tev1:latest" }, search: null };
 const PROJECTS: ProjectSummary[] = [
   { id: "p_home", slug: "home", name: "Home", isHome: true, mode: "strict", model: null },
   { id: "p_r", slug: "research", name: "Research", isHome: false, mode: "auto", model: null },

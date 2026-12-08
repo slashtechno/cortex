@@ -53,6 +53,7 @@ import type {
   TailscaleMode,
   TotpSetup,
   TotpState,
+  SearchIndex,
   SearchResult,
 } from "@cortex/shared";
 
@@ -186,6 +187,7 @@ export const api = {
   deleteSchedule: (id: string) => call<void>("DELETE", `/schedules/${id}`),
   runSchedule: (id: string) => call<ScheduleSummary>("POST", `/schedules/${id}/run`),
   previewTiming: (timing: Timing) => call<TimingPreview>("POST", "/schedules/preview", { timing }),
+  searchIndex: () => call<SearchIndex>("GET", "/search/index"),
   search: (q: string, projectId?: string | null) => call<SearchResult>("GET", `/search?${new URLSearchParams({ q, ...(projectId ? { project: projectId } : {}) })}`),
   memory: (projectId: string) => call<MemoryState>("GET", `/memory?project=${encodeURIComponent(projectId)}`),
   addNote: (n: { projectId: string; kind: NoteKind; text: string; origin?: "user" | "agent"; sourceTaskId?: string | null; sourceSeq?: number | null }) => call<MemoryState>("POST", "/notes", n),

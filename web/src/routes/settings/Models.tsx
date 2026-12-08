@@ -1,19 +1,37 @@
-// Settings, Models: the model servers, then the default for new tasks, the one for background work and the Auto reviewer.
+// Settings, Models: the model servers, then the default for new tasks, the one for background work, the Auto reviewer and the search model.
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { decisionModel, type ModelChoices, type ModelRef } from "@cortex/shared";
 import { api } from "../../lib/api.ts";
 import { Button, Row, errorText } from "../../components/Form.tsx";
 import { SectionTitle } from "../../components/Page.tsx";
-import { ModelListNotes, ModelPicker, useModelLists } from "../../components/ModelPicker.tsx";
+import { ModelListNotes, ModelPicker, useModelLists, type ModelUse } from "../../components/ModelPicker.tsx";
 import { useToast } from "../../components/Toaster.tsx";
 import { Providers } from "./Providers.tsx";
 
-const CHOICES: { key: keyof ModelChoices; label: string; detail: string }[] = [
+const CHOICES: { key: keyof ModelChoices; label: string; detail: string; use?: ModelUse }[] = [
   { key: "default", label: "Default", detail: "For new tasks, and tasks whose provider is gone." },
   { key: "background", label: "Background", detail: "Compacts long tasks. Unset: uses Default." },
-  { key: "reviewer", label: "Reviewer", detail: "Decides calls in Auto. Unset: Auto asks instead." },
+  { key: "reviewer", label: "Reviewer", detail: "Decides calls in Auto. Unset: Auto asks instead.", use: "reviewer" },
+  { key: "search", label: "Search", detail: "Finds chats by meaning. Unset: words only.", use: "search" },
 ];
+
+/** How far the search model has got, and its last failure. */
+function IndexStatus() {
+  const index = useQuery({ queryKey: ["searchIndex"], queryFn: api.searchIndex });
+  if (!index.data) return null;
+  const { done, total, error } = index.data;
+  return (
+    <>
+      <p className="text-2 text-ink-2 tabular-nums">{done < total ? `Indexing ${done} of ${total} messages` : `${total} messages indexed`}</p>
+      {error && (
+        <p role="alert" className="text-2 text-fail">
+          {error}
+        </p>
+      )}
+    </>
+  );
+}
 export function Models() {
   const qc = useQueryClient();
   const toast = useToast();
@@ -64,7 +82,7 @@ export function Models() {
                 value={choices.data?.[c.key] ?? null}
                 onChange={(r) => void choose(c.key, r)}
                 lists={lists.data ?? []}
-                {...(c.key === "reviewer" ? { use: "reviewer" as const } : {})}
+                {...(c.use ? { use: c.use } : {})}
                 placeholder={c.key === "default" ? "Choose a model" : "Not set"}
               />
               {c.key !== "default" && choices.data?.[c.key] && (
@@ -78,6 +96,7 @@ export function Models() {
           <p className="text-3 text-ink">{c.label}</p>
           <p className="text-2 text-ink-3">{c.detail}</p>
           {c.key === "reviewer" && windowUnknown && <p className="text-2 text-ink-2">This reviewer's context size is unknown; long calls will ask.</p>}
+          {c.key === "search" && choices.data?.search && <IndexStatus />}
           {errors[c.key] && (
             <p role="alert" className="text-2 text-fail">
               {errors[c.key]}

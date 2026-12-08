@@ -61,8 +61,13 @@ export function toolArgs(input: unknown): Record<string, unknown> {
   return (input ?? {}) as Record<string, unknown>;
 }
 
+/** Texts to embed, each already cut to the model's window. */
+export type EmbedRequest = { model: string; input: string[]; signal: AbortSignal };
+
 export interface ModelProvider {
   list(signal?: AbortSignal): Promise<ModelInfo[]>;
+  /** One vector per input, in order. */
+  embed(r: EmbedRequest): Promise<number[][]>;
   stream(r: StreamRequest): AsyncIterable<ModelChunk>;
   object<T>(r: ObjectRequest<T>): Promise<T>;
 }

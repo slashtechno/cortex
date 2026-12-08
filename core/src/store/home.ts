@@ -27,6 +27,8 @@ export type Home = {
   backgroundModel: string | null;
   reviewerProviderId: string | null;
   reviewerModel: string | null;
+  searchProviderId: string | null;
+  searchModel: string | null;
   searchKey: string | null;
   timeZone: string | null;
   vapid: string | null;
@@ -67,6 +69,8 @@ const COLUMNS: Record<keyof Home, string> = {
   backgroundModel: "background_model",
   reviewerProviderId: "reviewer_provider_id",
   reviewerModel: "reviewer_model",
+  searchProviderId: "search_provider_id",
+  searchModel: "search_model",
   searchKey: "search_key",
   timeZone: "time_zone",
   vapid: "vapid",

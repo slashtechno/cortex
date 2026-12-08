@@ -1,6 +1,6 @@
 // OpenAI-compatible servers (OpenAI, OpenRouter, Groq, LM Studio, vLLM, llama.cpp and others) through the AI SDK.
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
-import { APICallError, Output, extractJsonMiddleware, generateText, jsonSchema, streamText, tool, wrapLanguageModel, type ModelMessage } from "ai";
+import { APICallError, Output, embedMany, extractJsonMiddleware, generateText, jsonSchema, streamText, tool, wrapLanguageModel, type ModelMessage } from "ai";
 import type { ToolCall } from "@cortex/shared";
 import { jsonSchemaOf, readAnswer, toolArgs, type ObjectRequest, type ChatMessage, type ModelChunk, type ModelProvider } from "../../ports/model.ts";
 import { capabilitiesOf } from "./capabilities.ts";
@@ -49,6 +49,14 @@ export function aiSdk(config: AiSdkConfig): ModelProvider {
           return { id: m.id, ...(capabilities ? { capabilities } : {}), ...(length ? { contextLength: length } : {}) };
         })
         .sort((a, b) => a.id.localeCompare(b.id));
+    },
+
+    async embed(r) {
+      try {
+        return (await embedMany({ model: provider.embeddingModel(r.model), values: r.input, abortSignal: r.signal, maxRetries: RETRIES })).embeddings;
+      } catch (e) {
+        throw new Error(describe(e));
+      }
     },
 
     async object<T>(r: ObjectRequest<T>): Promise<T> {

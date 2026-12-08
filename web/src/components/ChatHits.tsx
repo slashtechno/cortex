@@ -1,7 +1,7 @@
 // Chats that match a search, as a listbox driven from a text field elsewhere (the palette's or the composer's).
 import { useEffect } from "react";
 import { MessageSquare } from "lucide-react";
-import type { ChatHit } from "@cortex/shared";
+import { byMeaningOnly, type ChatHit } from "@cortex/shared";
 import { cn } from "../lib/cn.ts";
 import { ago } from "../lib/format.ts";
 import { Snippet } from "./Snippet.tsx";
@@ -53,6 +53,7 @@ export function ChatHits({
             <p className="truncate font-mono text-1 text-ink-3">
               {h.projectName}
               {h.role && <> · {h.role === "user" ? "you wrote" : "reply"}</>}
+              {byMeaningOnly(h) && <> · close in meaning</>}
             </p>
             {h.snippet && <Snippet text={h.snippet} className="mt-0.5" />}
           </div>

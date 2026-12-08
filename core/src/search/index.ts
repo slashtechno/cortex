@@ -1,7 +1,8 @@
 // Chat search for the user and the agent alike: stemmed words, trigrams, titles and (with a search model) meaning, fused into one ranking of chats.
-import type { ChatHit, SearchResult, SearchVia } from "@cortex/shared";
+import type { ChatHit, SearchIndex, SearchResult, SearchVia } from "@cortex/shared";
 import type { ChatMatch, ChatScope, Store } from "../store/index.ts";
 import { fuse } from "./fuse.ts";
+import type { Meaning } from "./meaning.ts";
 
 export type Search = ReturnType<typeof createSearch>;
 
@@ -11,12 +12,10 @@ export const MAX_HITS = 20;
 export const MAX_QUERY = 300;
 export type { ChatScope } from "../store/index.ts";
 
-/** Embedding search, when a search model is set: each chat's closest document, and whether every document has a vector yet. */
-export type Meaning = { hits(query: string, scope: ChatScope, limit: number): Promise<ChatMatch[]>; state(): SearchResult["semantic"] };
-
 type Rows = Pick<Store, "chatWordHits" | "chatTrigramHits" | "chatTitleHits" | "chatDocs" | "task" | "project">;
 
-export function createSearch(o: { store: Rows; meaning?: Meaning }) {
+/** `meaning`: search by embeddings, when a search model is set. */
+export function createSearch(o: { store: Rows; meaning?: Pick<Meaning, "hits" | "state" | "status"> }) {
   const { store } = o;
   return {
     /** The best `limit` chats, one hit each: the snippet comes from the first list that found the chat, in the order below. */
@@ -25,7 +24,7 @@ export function createSearch(o: { store: Rows; meaning?: Meaning }) {
       const lists: [SearchVia, ChatMatch[]][] = [
         ["keyword", store.chatWordHits(query, scope, limit)],
         ["fuzzy", store.chatTrigramHits(query, scope, limit)],
-        ["meaning", semantic === "off" || !o.meaning ? [] : await o.meaning.hits(query, scope, limit)],
+        ["meaning", semantic === "off" ? [] : await o.meaning!.hits(query, scope, limit)],
         ["keyword", store.chatTitleHits(query, scope, limit)],
       ];
       const best = new Map<string, ChatHit>();
@@ -39,6 +38,9 @@ export function createSearch(o: { store: Rows; meaning?: Meaning }) {
       const order = fuse(lists.map(([, list]) => list.map((m) => m.taskId)));
       return { hits: order.slice(0, limit).map((id) => best.get(id)!), semantic };
     },
+
+    /** How far the search model has got through the chats. */
+    status: (): SearchIndex => o.meaning?.status() ?? { done: 0, total: 0, error: null },
 
     /** A chat's title, project and messages and final replies from `fromSeq` on; null when there is no such chat. */
     read(taskId: string, fromSeq = 0) {

@@ -1,6 +1,6 @@
 // A scripted model for tests: each call takes the next reply; a reply can call tools, or wait on a gate to simulate a slow stream.
 import type { Usage } from "@cortex/shared";
-import { jsonSchemaOf, readAnswer, type ModelChunk, type ModelInfo, type ModelProvider, type ObjectRequest, type StreamRequest } from "../../ports/model.ts";
+import { jsonSchemaOf, readAnswer, type EmbedRequest, type ModelChunk, type ModelInfo, type ModelProvider, type ObjectRequest, type StreamRequest } from "../../ports/model.ts";
 
 const SENDABLE = new Set(["image/png", "image/jpeg"]);
 
@@ -24,18 +24,36 @@ const blank = (r: ObjectRequest) =>
     Object.entries((jsonSchemaOf(r.schema).properties ?? {}) as Record<string, { type?: string; enum?: unknown[] }>).map(([k, v]) => [k, v.enum?.at(-1) ?? EMPTY[v.type ?? ""] ?? null]),
   );
 
+// Words hashed into a few buckets: texts that share words point the same way, which is all a test of ranking needs.
+const BUCKETS = 64;
+/** A bag of words as a vector, standing in for an embedding model. */
+export function fakeEmbedding(text: string): number[] {
+  const v = new Array<number>(BUCKETS).fill(0);
+  for (const w of text.toLowerCase().match(/\p{L}{3,}/gu) ?? []) v[Number(BigInt(Bun.hash(w.slice(0, 5))) % BigInt(BUCKETS))]! += 1;
+  return v;
+}
+
 export function fakeModel(
   replies: FakeReply[] | ((r: StreamRequest) => FakeReply),
   object: (r: ObjectRequest) => unknown = blank,
-): ModelProvider & { requests: StreamRequest[]; objects: ObjectRequest[]; info: ModelInfo[] } {
+): ModelProvider & { requests: StreamRequest[]; objects: ObjectRequest[]; embeds: EmbedRequest[]; info: ModelInfo[]; embedError: string | null } {
   const requests: StreamRequest[] = [];
   const objects: ObjectRequest[] = [];
+  const embeds: EmbedRequest[] = [];
   const fake = {
     requests,
     objects,
+    embeds,
     info: [{ id: "fake" }] as ModelInfo[],
+    /** When set, `embed` fails with it. */
+    embedError: null as string | null,
     async list() {
       return fake.info;
+    },
+    async embed(r: EmbedRequest) {
+      embeds.push(r);
+      if (fake.embedError) throw new Error(fake.embedError);
+      return r.input.map(fakeEmbedding);
     },
     async object<T>(r: ObjectRequest<T>): Promise<T> {
       objects.push(r as ObjectRequest);

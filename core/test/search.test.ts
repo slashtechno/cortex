@@ -120,3 +120,81 @@ test("a fuzzy hit needs two trigrams in a row, so one shared syllable is not a m
   expect(r.store.chatTrigramHits("ing", {}, 5)).toHaveLength(2);
   r.close();
 });
+
+test("with a search model, every document gets a vector while no run is live, and a query finds chats by meaning", async () => {
+  const r = rig([]);
+  const garden = chat(r.store, { title: "Garden", user: "Seedlings of tomato want warm soil", reply: "Plant them out in May." });
+  chat(r.store, { title: "Cluster", user: "The ingress controller keeps failing" });
+  chat(r.store, { title: "Empty", user: "" });
+  expect((await r.search.search("tomato", {}, 5)).semantic).toBe("off");
+
+  const p = r.store.providers()[0]!;
+  r.models.setChoice("search", { providerId: p.id, model: "fake-embed" });
+  expect(r.search.status()).toEqual({ done: 0, total: 3, error: null });
+  // A live run holds indexing back.
+  r.runner.quiet = () => false;
+  await r.meaning.index();
+  expect(r.model.embeds).toEqual([]);
+  r.runner.quiet = () => true;
+  await r.meaning.index();
+  // One batch holds every document; an empty one is never sent.
+  expect(r.model.embeds.map((e) => e.input.length)).toEqual([3]);
+  expect(r.search.status()).toEqual({ done: 3, total: 3, error: null });
+
+  // "vegetables" shares no word, stem or trigram run with the chat; this embedding puts it beside "tomato".
+  r.model.embed = async (q) => q.input.map((t) => (/tomato|vegetable/i.test(t) ? [1, 0] : [0, 1]));
+  r.models.setChoice("search", { providerId: p.id, model: "toy-embed" });
+  await r.meaning.index();
+  const res = await r.search.search("vegetables", {}, 5);
+  expect(res.semantic).toBe("on");
+  expect(res.hits).toMatchObject([{ taskId: garden.id, seq: 1, via: ["meaning"] }]);
+  const tool = builtinTools().get("search_chats")!;
+  const other = r.store.createTask({ model: "fake" });
+  const ctx = { task: other, services: r.services } as unknown as Parameters<typeof tool.run>[1];
+  expect((await tool.run(tool.schema.parse({ query: "vegetables" }), ctx)).output).toContain(`(/t/${garden.id}#1, the user wrote, close in meaning)`);
+
+  // Another model's vectors are dropped and the chats indexed again.
+  r.models.setChoice("search", { providerId: p.id, model: "other-embed" });
+  expect(r.search.status().done).toBe(0);
+  r.close();
+});
+
+test("a query's vector that does not come in time leaves the search to words", async () => {
+  const r = rig([]);
+  const t = chat(r.store, { title: "Garden", user: "Seedlings of tomato want warm soil" });
+  r.models.setChoice("search", { providerId: r.store.providers()[0]!.id, model: "fake-embed" });
+  await r.meaning.index();
+  r.model.embedError = "timed out";
+  const res = await r.search.search("tomato", {}, 5);
+  expect(res.hits.map((h) => h.taskId)).toEqual([t.id]);
+  expect(res.hits[0]!.via).not.toContain("meaning");
+  r.close();
+});
+
+test("a document the search model refuses gets an empty vector and never holds the rest back; a model that refuses everything is an error", async () => {
+  const r = rig([]);
+  chat(r.store, { title: "A", user: "first message" });
+  chat(r.store, { title: "B", user: "TOO LONG for the server" });
+  chat(r.store, { title: "C", user: "third message" });
+  r.models.setChoice("search", { providerId: r.store.providers()[0]!.id, model: "fake-embed" });
+  r.model.embed = async (q) => {
+    if (q.input.some((t) => t.startsWith("TOO LONG"))) throw new Error("input too long");
+    return q.input.map(() => [1, 0]);
+  };
+  await r.meaning.index();
+  expect(r.search.status()).toEqual({ done: 3, total: 3, error: null });
+  expect((await r.search.search("message", {}, 5)).hits.map((h) => h.taskTitle).sort()).toEqual(["A", "C"]);
+
+  r.models.setChoice("search", { providerId: r.store.providers()[0]!.id, model: "broken" });
+  r.model.embed = async () => {
+    throw new Error("model not found");
+  };
+  await r.meaning.index();
+  expect(r.search.status()).toEqual({ done: 0, total: 3, error: "model not found" });
+  // A failure waits before trying again.
+  let tries = 0;
+  r.model.embed = async (q) => (tries++, q.input.map(() => [1, 0]));
+  await r.meaning.index();
+  expect(tries).toBe(0);
+  r.close();
+});

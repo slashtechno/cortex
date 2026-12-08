@@ -8,13 +8,14 @@ import { useTasks } from "./ownership.ts";
 /** Which queries a changed row touches. Activity shows runs, jobs and ports, so it follows tasks and jobs. */
 export const TOUCHES: Record<string, string[]> = {
   // "Needs you" names each task and lists failed runs, so a rename, a delete or a run's end changes it.
-  task: ["tasks", "activity", "needs", "search"],
+  task: ["tasks", "activity", "needs", "search", "searchIndex"],
   job: ["activity", "apps"],
   project: ["projects", "tasks", "files", "needs"],
   file: ["files", "trash", "preview"],
   staged: ["staged"],
   provider: ["providers", "models", "choices", "setup"],
-  models: ["models", "choices", "setup"],
+  models: ["models", "choices", "setup", "searchIndex"],
+  index: ["searchIndex"],
   connection: ["connections"],
   action: ["needs", "staged"],
   schedule: ["schedules"],
