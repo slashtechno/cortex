@@ -106,7 +106,7 @@ test("a message from another task starts a turn, so the reply to it carries its 
     ...VIEW,
     items: [
       ...VIEW.items.slice(3),
-      { kind: "notice", seq: 7, source: "task", ref: "t_b", text: 'From "Builder" (/t/t_b):\nThe build is green.' },
+      { kind: "notice", seq: 7, at: TODAY + 8 * MIN, source: "task", ref: "t_b", text: 'From "Builder" (/t/t_b):\nThe build is green.' },
       { kind: "assistant", seq: 8, at: TODAY + 9 * MIN, text: "Noted." },
     ],
   };
@@ -114,8 +114,28 @@ test("a message from another task starts a turn, so the reply to it carries its 
   const turns = [...r.container.querySelectorAll(".turn")];
   expect(turns).toHaveLength(2);
   const labels = [...turns[1]!.querySelectorAll(".entry > div:first-child")].map((d) => d.textContent);
-  expect(labels).toEqual(["message", "cortex00:09"]);
+  expect(labels).toEqual(["message00:08", "cortex00:09"]);
   expect(r.getByRole("link", { name: "Builder" }).getAttribute("href")).toBe("/t/t_b");
+  r.unmount();
+});
+
+test("each follow-up starts its own turn, so it and the reply to it show their times; a system line does not", () => {
+  const view: TaskView = {
+    ...VIEW,
+    items: [
+      { kind: "notice", seq: 1, at: TODAY + 1 * MIN, source: "schedule", text: "Follow-up: check the PR" },
+      { kind: "assistant", seq: 2, at: TODAY + 2 * MIN, text: "Still open." },
+      { kind: "notice", seq: 3, at: TODAY + 3 * MIN, source: "system", text: "Stopped." },
+      { kind: "notice", seq: 4, at: TODAY + 61 * MIN, source: "schedule", text: "Follow-up: check the PR" },
+      { kind: "assistant", seq: 5, at: TODAY + 62 * MIN, text: "Merged." },
+    ],
+  };
+  const r = rtl.render(within(client())(React.createElement(Log, { view })));
+  const turns = [...r.container.querySelectorAll(".turn")].map((t) => [...t.querySelectorAll(".entry > div:first-child")].map((d) => d.textContent));
+  expect(turns).toEqual([
+    ["schedule00:01", "cortex00:02", "system"],
+    ["schedule01:01", "cortex01:02"],
+  ]);
   r.unmount();
 });
 

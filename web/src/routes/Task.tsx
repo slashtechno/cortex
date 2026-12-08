@@ -5,7 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useStickToBottom } from "use-stick-to-bottom";
 import { ArrowDown, ChevronLeft, ChevronRight, CornerLeftUp, Globe, RotateCcw } from "lucide-react";
 import { cn } from "../lib/cn.ts";
-import { parseTaskMessage, type Mode, type TaskItem, type TaskView, type ToolItem } from "@cortex/shared";
+import { parseTaskMessage, startsTurn, type Mode, type TaskItem, type TaskView, type ToolItem } from "@cortex/shared";
 import { api } from "../lib/api.ts";
 import { useLiveView } from "../components/Shell.tsx";
 import { useTaskGone } from "../lib/hooks.ts";
@@ -97,7 +97,7 @@ function NoticeEntry({ item }: { item: Extract<TaskItem, { kind: "notice" }> }) 
   const message = item.source === "task" ? parseTaskMessage(item.text) : null;
   if (message)
     return (
-      <Entry label="message">
+      <Entry label="message" time={item.at}>
         <p className="text-2 text-ink-3">
           From <TaskLink path={`/t/${item.ref ?? message.taskId}`}>{message.title}</TaskLink>
         </p>
@@ -109,7 +109,7 @@ function NoticeEntry({ item }: { item: Extract<TaskItem, { kind: "notice" }> }) 
   const [first, ...rest] = item.text.split("\n");
   const more = rest.join("\n").trim();
   return (
-    <Entry label={item.source}>
+    <Entry label={item.source} {...(startsTurn(item) ? { time: item.at } : {})}>
       <p className="text-2 text-ink-2">
         {first}
         {item.ref && item.source === "child" && (
@@ -185,10 +185,10 @@ export function LogItem({ item, onRetry, noReply, folder, zen }: { item: Exclude
 }
 
 /**
- * `user`: input that starts a turn: the user's message, or a message from another task. `seq`: the message or reply the row shows, for links to it.
- * `at`: when a message or a reply with text was written.
+ * `input`: the row starts a turn (see startsTurn). `seq`: the message or reply the row shows, for links to it.
+ * `at`: when an input or a reply was written.
  */
-type Row = { key: string; node: ReactNode; user?: boolean; seq?: number; at?: number; reply?: boolean };
+type Row = { key: string; node: ReactNode; input?: boolean; seq?: number; at?: number; reply?: boolean };
 
 /** Consecutive finished calls fold into one line, except the group a live run is still adding to. Zen keeps only replies and what waits on the user. */
 function rows(view: TaskView, onRetry?: Retry, folder?: string, zen?: boolean): Row[] {
@@ -205,8 +205,9 @@ function rows(view: TaskView, onRetry?: Retry, folder?: string, zen?: boolean): 
       if (zen && item.kind === "assistant" && !item.text.trim() && !noReply) continue;
       out.push({
         key: `${item.kind}:${item.seq}`,
-        user: item.kind === "user" || (item.kind === "notice" && item.source === "task"),
-        ...(item.kind === "user" || item.kind === "assistant" ? { seq: item.seq, at: item.at } : {}),
+        input: startsTurn(item),
+        ...(item.kind === "user" || item.kind === "assistant" ? { seq: item.seq } : {}),
+        ...(startsTurn(item) || item.kind === "assistant" ? { at: (item as { at: number }).at } : {}),
         ...(item.kind === "assistant" && item.text.trim() ? { reply: true } : {}),
         node: <LogItem item={item} onRetry={onRetry} zen={zen} {...(folder ? { folder } : {})} {...(noReply ? { noReply: retry ? { retry } : {} } : {})} />,
       });
@@ -228,11 +229,11 @@ function rows(view: TaskView, onRetry?: Retry, folder?: string, zen?: boolean): 
   return out;
 }
 
-/** A turn is an input (the user's message, another task's) and everything up to the next one; a log that opens without one starts with a turn of its own. */
+/** A turn is an input (see startsTurn) and everything up to the next one; a log that opens without one starts with a turn of its own. */
 function turns(list: Row[]): Row[][] {
   const out: Row[][] = [];
   for (const row of list) {
-    if (row.user || !out.length) out.push([]);
+    if (row.input || !out.length) out.push([]);
     out.at(-1)!.push(row);
   }
   return out;
@@ -262,7 +263,7 @@ export function Log({ view, onRetry, folder, zen }: { view: TaskView; onRetry?: 
     });
   let lastDay: number | null = null;
   return turns(list).map((turn) => {
-    const reply = turn.findIndex((r) => !r.user);
+    const reply = turn.findIndex((r) => !r.input);
     const at = turn.find((r) => r.at !== undefined)?.at;
     // A day line where the day changes, and above the first turn unless it is today.
     const day = at === undefined ? lastDay : dayNumber(at, zone);

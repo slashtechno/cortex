@@ -311,7 +311,7 @@ const REASONING: TaskView = {
     },
     { kind: "user", seq: 3, at: Date.now(), text: "Why?" },
     { kind: "assistant", seq: 4, at: Date.now(), text: "", thinking: "The user asks why. I should explain the allocation." },
-    { kind: "notice", seq: 5, source: "system", text: "The last reply had reasoning but no text. Reply to the user with text now.", nudge: true },
+    { kind: "notice", seq: 5, at: Date.now(), source: "system", text: "The last reply had reasoning but no text. Reply to the user with text now.", nudge: true },
     { kind: "assistant", seq: 6, at: Date.now(), text: "", thinking: "Still thinking about how to phrase the allocation point." },
   ],
 };

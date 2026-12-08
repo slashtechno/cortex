@@ -29,10 +29,13 @@ export type TaskItem =
   | { kind: "user"; seq: number; at: number; text: string; attachments?: string[] }
   | { kind: "assistant"; seq: number; at: number; text: string; thinking?: string }
   | ToolItem
-  | { kind: "notice"; seq: number; source: NoticeSource; text: string; ref?: string; nudge?: boolean }
+  | { kind: "notice"; seq: number; at: number; source: NoticeSource; text: string; ref?: string; nudge?: boolean }
   | { kind: "compact"; seq: number; summary: string; auto?: boolean }
   | ({ kind: "post"; seq: number; at: number } & PostData)
   | { kind: "error"; seq: number; text: string };
+
+/** An input that wakes the agent and so starts a turn: the user's message, or a notice from another task, a schedule, a child or a job. */
+export const startsTurn = (i: TaskItem): boolean => i.kind === "user" || (i.kind === "notice" && i.source !== "system" && !i.nudge);
 
 export type TaskStatus = "idle" | "running" | "waiting" | "error";
 
@@ -107,7 +110,7 @@ export function reduce(view: TaskView, e: TaskEvent): TaskView {
       push({ kind: "user", seq: e.seq, at: e.at, text: e.data.text, ...(e.data.attachments?.length ? { attachments: e.data.attachments } : {}) });
       break;
     case "notice":
-      push({ kind: "notice", seq: e.seq, source: e.data.source, text: e.data.text, ...(e.data.ref ? { ref: e.data.ref } : {}), ...(e.data.nudge ? { nudge: true } : {}) });
+      push({ kind: "notice", seq: e.seq, at: e.at, source: e.data.source, text: e.data.text, ...(e.data.ref ? { ref: e.data.ref } : {}), ...(e.data.nudge ? { nudge: true } : {}) });
       if (e.data.job) jobEnd(e.data.job);
       if (e.data.child) childEnd(e.data.child);
       break;
@@ -166,7 +169,7 @@ export function reduce(view: TaskView, e: TaskEvent): TaskView {
       v.live = null;
       v.status = e.data.status === "error" ? "error" : "idle";
       if (e.data.status === "error") push({ kind: "error", seq: e.seq, text: e.data.error ?? "The run failed." });
-      if (e.data.status === "aborted") push({ kind: "notice", seq: e.seq, source: "system", text: "Stopped." });
+      if (e.data.status === "aborted") push({ kind: "notice", seq: e.seq, at: e.at, source: "system", text: "Stopped." });
       break;
   }
   return v;

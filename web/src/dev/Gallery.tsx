@@ -137,9 +137,9 @@ const NOTICES: TaskView = {
   earlier: 0,
   live: null,
   items: [
-    { kind: "notice", seq: 1, source: "job", ref: "j_7p0q2r3s", text: "Job j_7p0q2r3s finished with exit code 0 after 20 s.\ndone\n" },
-    { kind: "notice", seq: 2, source: "child", ref: "t_child", text: 'Child task "Compare three laptops" finished.\n**Pick:** the 14-inch model, for battery and weight.' },
-    { kind: "notice", seq: 3, source: "system", text: "Moved to project Research. The task's files are now in projects/research/t_1/." },
+    { kind: "notice", seq: 1, at: Date.now(), source: "job", ref: "j_7p0q2r3s", text: "Job j_7p0q2r3s finished with exit code 0 after 20 s.\ndone\n" },
+    { kind: "notice", seq: 2, at: Date.now(), source: "child", ref: "t_child", text: 'Child task "Compare three laptops" finished.\n**Pick:** the 14-inch model, for battery and weight.' },
+    { kind: "notice", seq: 3, at: Date.now(), source: "system", text: "Moved to project Research. The task's files are now in projects/research/t_1/." },
   ],
 };
 
@@ -463,7 +463,7 @@ const VIEW: TaskView = {
       text: "## Summary\n\n- Invoice from the landlord, due **Friday**\n- A meeting moved to `14:00`\n\n```ts\nconst total = 5 + 6;\n```\n\n$$\\int_0^1 x\\,dx = \\tfrac12$$",
     },
     { kind: "compact", seq: 5, summary: "- Read the three newest emails\n- Drafted two replies" },
-    { kind: "notice", seq: 6, source: "system", text: "Stopped." },
+    { kind: "notice", seq: 6, at: Date.now(), source: "system", text: "Stopped." },
     { kind: "error", seq: 7, text: "Ollama 500: model failed to load" },
   ],
 };

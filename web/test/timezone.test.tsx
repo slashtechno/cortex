@@ -56,4 +56,5 @@ test("the picker searches zones with their offsets, and one tap saves the device
   await rtl.waitFor(() => expect(puts).toEqual(["Asia/Tokyo", browserZone()]));
   await rtl.waitFor(() => expect(view.queryByRole("button", { name: /Use this device's zone/ })).toBeNull());
   view.unmount();
-});
+  // Opening the picker renders every zone (about 450) in happy-dom, which takes seconds on a shared CI runner.
+}, 20_000);

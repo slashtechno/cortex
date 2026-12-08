@@ -25,6 +25,8 @@ export function Entry({ label, state = "idle", rail = true, time, children, clas
   const turnTime = useContext(TurnTime);
   const seq = useContext(EntrySeq);
   const at = starts ? turnTime : time;
+  // Phones hide the margin, so a turn's reply and a timed input with a rail repeat label and time on a line of their own.
+  const inline = starts ? TURN_LABEL : rail && time !== undefined ? label : null;
   return (
     <div data-seq={seq} className={cn("entry grid grid-cols-[var(--margin)_minmax(0,1fr)] md:grid-cols-[var(--margin)_minmax(0,var(--measure))]", className)}>
       <div className="pt-[3px] pr-3 text-right font-mono text-1 text-ink-3 max-md:invisible">
@@ -37,13 +39,13 @@ export function Entry({ label, state = "idle", rail = true, time, children, clas
             <span className="run-mark block h-1/4 w-full bg-signal" />
           </span>
         )}
-        {starts && (
+        {inline && (
           <p className="pb-1 font-mono text-1 text-ink-3 md:hidden">
-            {TURN_LABEL}
-            {turnTime !== undefined && (
+            {inline}
+            {at !== undefined && (
               <>
                 {" · "}
-                <Time at={turnTime} />
+                <Time at={at} />
               </>
             )}
           </p>
