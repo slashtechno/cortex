@@ -38,7 +38,7 @@ Both run the same image, as `cortex core` and `cortex box`. The `tailscale` prof
 
 Each task is in Strict or Auto mode, set per task with a per-project default.
 
-**Strict** asks before every command, file change, connection write and browser click, typed text or key press. Reads through a connection and opening or reading a page run. This is a guarantee: nothing in those groups runs without a tap.
+**Strict** asks before every command, file change, connection write, message to another task and browser click, typed text or key press. Reads through a connection and opening or reading a page run. This is a guarantee: nothing in those groups runs without a tap.
 
 **Auto** decides in layers, and anything that fails asks:
 

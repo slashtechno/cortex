@@ -376,7 +376,7 @@ export type TaskHit = {
 /** A task id from an id or a /t/<id> link, with or without the site, a #seq or Markdown around it. */
 export const taskRef = (ref: string) => ref.match(/\/t\/([\w-]+)/)?.[1] ?? ref.trim();
 
-const FROM_TASK = /^From "(.*)" \(\/t\/([\w-]+)\):\n/s;
+const FROM_TASK = /^From "([^\n]*)" \(\/t\/([\w-]+)\):\n/;
 /** A message from another task as the receiver's notice holds it: the sender's title and link, then the text. */
 export const taskMessage = (title: string, taskId: string, text: string) => `From "${title || "Untitled"}" (/t/${taskId}):\n${text}`;
 /** The sender and text of a `taskMessage`; null when the text is not one. */

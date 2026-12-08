@@ -1,5 +1,6 @@
 // Messages between tasks: message_task delivers a notice from the sender, never the user's words, once per target per user message.
 import { expect, test } from "bun:test";
+import { parseTaskMessage, taskMessage } from "@cortex/shared";
 import type { StreamRequest } from "../src/ports/model.ts";
 import { askedBy } from "../src/loop/call.ts";
 import { check } from "../src/gate/index.ts";
@@ -128,4 +129,11 @@ test("two tasks messaging each other stop: once per user message, and past the r
   expect(b.items.at(-1)).toMatchObject({ text: "Not started: the last 1 run in a row came from jobs, child tasks or other tasks. Reply to continue." });
   expect(r.store.recentRuns(20).filter((x) => x.taskId === ids.b)).toHaveLength(1);
   r.close();
+});
+
+test("a relayed message keeps its own sender: only the first line names one", () => {
+  const inner = taskMessage("Gamma", "t_g", "hi");
+  expect(parseTaskMessage(taskMessage("Alpha", "t_a", `Passing this on:\n${inner}`))).toEqual({ title: "Alpha", taskId: "t_a", text: `Passing this on:\n${inner}` });
+  expect(parseTaskMessage(taskMessage('Say "hi" (/t/x):', "t_a", "body"))).toMatchObject({ title: 'Say "hi" (/t/x):', taskId: "t_a", text: "body" });
+  expect(parseTaskMessage("Job ended")).toBeNull();
 });

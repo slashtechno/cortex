@@ -98,7 +98,7 @@ function NoticeEntry({ item }: { item: Extract<TaskItem, { kind: "notice" }> }) 
     return (
       <Entry label="message">
         <p className="text-2 text-ink-3">
-          From <TaskLink path={`/t/${message.taskId}`}>{message.title}</TaskLink>
+          From <TaskLink path={`/t/${item.ref ?? message.taskId}`}>{message.title}</TaskLink>
         </p>
         <div className="pt-1 text-3 text-ink-2">
           <Markdown text={message.text} />
