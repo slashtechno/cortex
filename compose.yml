@@ -21,6 +21,8 @@ services:
       CORTEX_URL: ${CORTEX_URL:-}
       # Optional: the vault key; without it core generates one into the data volume.
       CORTEX_VAULT_PASSWORD: ${CORTEX_VAULT_PASSWORD:-}
+      # The zone used until one is chosen in Settings, such as Europe/Berlin.
+      TZ: ${TZ:-}
       CORTEX_SKILLS: /skills
       CORTEX_TS_SOCKET: /var/run/tailscale/tailscaled.sock
       CORTEX_TS_SERVE_DIR: /tailscale
@@ -53,6 +55,7 @@ services:
       BOX_PORT: 8793
       BOX_TOKEN_FILE: /run/box/token
       BOX_IN_CONTAINER: "1"
+      TZ: ${TZ:-}
     volumes:
       - ${CORTEX_WORK_DIR:-work}:/work
       # Core writes the token here; it is the only thing of core's the box sees.

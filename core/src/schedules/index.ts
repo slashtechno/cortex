@@ -185,6 +185,10 @@ export function createSchedules(o: {
 
   const schedules = {
     list: (): ScheduleSummary[] => store.schedules().map(summary),
+    /** After the time zone changes: cron schedules count their next run in the new zone. */
+    rezone() {
+      for (const w of store.schedules()) if (w.enabled && w.timing.kind === "cron") store.updateSchedule(w.id, { nextAt: nextAt(w.timing, now(), o.timeZone()) });
+    },
     get: (id: string): ScheduleSummary | null => {
       const w = store.schedule(id);
       return w ? summary(w) : null;

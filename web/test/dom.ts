@@ -12,6 +12,7 @@ const KEYS = [
   "Event",
   "CustomEvent",
   "MutationObserver",
+  "NodeFilter",
   "getComputedStyle",
   "requestAnimationFrame",
   "cancelAnimationFrame",

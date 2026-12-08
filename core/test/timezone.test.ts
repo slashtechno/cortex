@@ -1,0 +1,44 @@
+// The time zone: the one chosen in Settings, else the server's (TZ), else UTC; choosing one moves cron schedules to it.
+import { expect, test } from "bun:test";
+import { join } from "node:path";
+import type { TimeZoneState } from "@cortex/shared";
+import { createStore } from "../src/store/index.ts";
+import { createSettings } from "../src/settings/index.ts";
+import { nextAt } from "../src/schedules/timing.ts";
+import { cleanup, rig, signIn, tempDir } from "./helpers.ts";
+
+test("a saved zone wins, then the server's when it is not UTC, then UTC", () => {
+  const dir = tempDir();
+  const store = createStore(join(dir, "cortex.db"));
+  let machine = "Europe/Berlin";
+  const s = createSettings(store, { machineZone: () => machine });
+  expect(s.zoneState()).toEqual({ zone: "Europe/Berlin", saved: null, source: "server" });
+  machine = "UTC";
+  expect(s.zoneState()).toEqual({ zone: "UTC", saved: null, source: "default" });
+  machine = "Etc/UTC";
+  expect(s.zoneState().source).toBe("default");
+  s.setTimeZone("America/New_York");
+  expect(s.zoneState()).toEqual({ zone: "America/New_York", saved: "America/New_York", source: "saved" });
+  expect(s.timeZone()).toBe("America/New_York");
+  expect(() => s.setTimeZone("Mars/Olympus")).toThrow("not a time zone");
+  store.close();
+  cleanup(dir);
+});
+
+test("the endpoint reads and sets the zone, refuses an unknown one, and cron schedules count their next run in the new zone", async () => {
+  const r = rig([]);
+  const call = await signIn(r);
+  r.settings.setTimeZone("Europe/Berlin");
+  const c = r.schedules.create({ title: "Brief", instruction: "Brief me.", timing: { kind: "cron", expr: "0 8 * * *" } }, { createdBy: "user" });
+  const every = r.schedules.create({ title: "Stretch", instruction: "Stretch.", timing: { kind: "every", minutes: 60 } }, { createdBy: "user" });
+  expect(await ((await call("GET", "/settings/timezone")).json() as Promise<TimeZoneState>)).toMatchObject({ zone: "Europe/Berlin", source: "saved" });
+
+  const bad = await call("PUT", "/settings/timezone", { timeZone: "Nowhere/Land" });
+  expect(bad.status).toBe(400);
+  const res = await call("PUT", "/settings/timezone", { timeZone: "Asia/Tokyo" });
+  expect(await res.json()).toEqual({ zone: "Asia/Tokyo", saved: "Asia/Tokyo", source: "saved" });
+  const next = r.schedules.get(c.id)!.nextAt!;
+  expect(new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Tokyo", hour: "2-digit", hourCycle: "h23" }).format(next)).toBe("08");
+  expect(r.schedules.get(every.id)!.nextAt).toBe(every.nextAt);
+  r.close();
+});

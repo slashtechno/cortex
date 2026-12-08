@@ -22,6 +22,7 @@ import { memoryRoutes } from "./memory.ts";
 import { searchRoutes } from "./search.ts";
 import { skillRoutes } from "./skills.ts";
 import { pushRoutes } from "./push.ts";
+import { timeZoneRoutes } from "./timezone.ts";
 import { appRoutes } from "./apps.ts";
 import { accessRoutes } from "./access.ts";
 import { storageRoutes } from "./storage.ts";
@@ -92,6 +93,7 @@ export function createApi(o: ApiDeps) {
   app.route("/", searchRoutes(o));
   app.route("/", skillRoutes(o));
   app.route("/", pushRoutes(o, auth.device));
+  app.route("/", timeZoneRoutes(o));
   app.route("/", appRoutes(o));
   app.route("/", accessRoutes(o));
   app.route("/", storageRoutes(o));

@@ -23,6 +23,11 @@ const ENV: Env[] = [
     does: "The address Cortex is served at behind a domain, such as `https://cortex.example.com`. Its name is served, requests to it count as sent over its protocol (`https` makes the sign-in cookie Secure and sets the passkey origin), and apps open at `p<port>.<name>`.",
   },
   { name: "CORTEX_VAULT_PASSWORD", where: ".env", does: "The vault key. Unset, core generates one into `vault-password` in the data volume." },
+  {
+    name: "TZ",
+    where: ".env",
+    does: "The time zone schedules, Home and the agent's clock use until one is chosen in Settings, Account, such as `Europe/Berlin`. Unset, the host machine's zone outside Docker, else UTC.",
+  },
   { name: "CORTEX_TS_NAME", where: ".env", does: "Machine name of the Tailscale sidecar (default `cortex`)." },
   { name: "TS_AUTHKEY", where: ".env", does: "Tailscale auth key for the sidecar. Unset, Settings, Access shows a sign-in link." },
   { name: "CORTEX_DATA_DIR", where: ".env", does: "A host folder for the data volume (the database, the vault key, backups). Unset, a named volume." },

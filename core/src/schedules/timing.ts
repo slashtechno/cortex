@@ -1,6 +1,6 @@
 // Schedule schedules: validation, the next run after a moment, and a short description. Cron uses the saved time zone.
 import { CronExpressionParser } from "cron-parser";
-import type { Timing } from "@cortex/shared";
+import { zoneOffset, type Timing } from "@cortex/shared";
 
 export class BadTiming extends Error {}
 
@@ -47,11 +47,7 @@ export function localTime(at: number, timeZone: string): string {
   const day = parts({ weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
     .map((p) => p.value)
     .join("");
-  const offset =
-    parts({ timeZoneName: "longOffset" })
-      .find((p) => p.type === "timeZoneName")
-      ?.value.replace("GMT", "UTC") ?? "UTC";
-  return `${day} (${timeZone}, ${offset === "UTC" ? "UTC+00:00" : offset})`;
+  return `${day} (${timeZone}, ${zoneOffset(timeZone, at)})`;
 }
 
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];

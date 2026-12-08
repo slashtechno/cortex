@@ -1,6 +1,6 @@
 // Typed settings, stored as columns on the home row. Each limit has a recommended value and bounds; the UI warns past the recommended one.
 import { z } from "zod";
-import { RECOMMENDED_LIMITS, type Settings as Limits, type SettingsState } from "@cortex/shared";
+import { RECOMMENDED_LIMITS, type Settings as Limits, type SettingsState, type TimeZoneState } from "@cortex/shared";
 import type { Store } from "../store/index.ts";
 
 const n = (min: number, max: number) => z.number().int().min(min).max(max);
@@ -32,7 +32,10 @@ export type SettingsApi = ReturnType<typeof createSettings>;
 
 export class Invalid extends Error {}
 
-const validZone = (tz: string) => {
+const UTC = "UTC";
+const UTC_NAMES = new Set([UTC, "Etc/UTC", "Etc/GMT", "GMT"]);
+
+export const validZone = (tz: string) => {
   try {
     new Intl.DateTimeFormat("en", { timeZone: tz });
     return true;
@@ -41,7 +44,11 @@ const validZone = (tz: string) => {
   }
 };
 
-export function createSettings(store: Store) {
+/** This machine's zone, which TZ sets; a container without TZ says UTC. */
+const machineZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+/** `machineZone`: for tests. */
+export function createSettings(store: Store, o: { machineZone?: () => string } = {}) {
   const get = (): Settings => {
     const h = store.home();
     return { sessionDays: h.sessionDays, ...(Object.fromEntries(LIMIT_KEYS.map((k) => [k, h[k]])) as Limits) };
@@ -50,13 +57,20 @@ export function createSettings(store: Store) {
     const s = get();
     return { values: Object.fromEntries(LIMIT_KEYS.map((k) => [k, s[k]])) as Limits, recommended: RECOMMENDED, bounds: BOUNDS };
   };
-  const timeZone = () => store.home().timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+  /** The saved zone, else the server's when it names one other than UTC, else UTC. */
+  const zoneState = (): TimeZoneState => {
+    const saved = store.home().timeZone;
+    if (saved) return { zone: saved, saved, source: "saved" };
+    const server = (o.machineZone ?? machineZone)();
+    return server && !UTC_NAMES.has(server) && validZone(server) ? { zone: server, saved, source: "server" } : { zone: UTC, saved, source: "default" };
+  };
+  const timeZone = () => zoneState().zone;
   return {
     get,
     state,
-    /** The zone cron schedules use: the one saved from a browser, else this machine's. */
+    /** The zone schedules, Home's times and the agent's clock use. */
     timeZone,
-    savedTimeZone: () => store.home().timeZone,
+    zoneState,
     setTimeZone(tz: string) {
       if (!validZone(tz)) throw new Invalid(`${tz} is not a time zone.`);
       store.setHome({ timeZone: tz });

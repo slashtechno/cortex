@@ -110,7 +110,7 @@ export function createPush(o: { store: Store; vault: Vault; notifier: Notifier; 
 
   const push = {
     async state(deviceId: string): Promise<PushState> {
-      return { publicKey: (await vapid()).publicKey, subscribed: store.devicePush(deviceId), timeZone: null };
+      return { publicKey: (await vapid()).publicKey, subscribed: store.devicePush(deviceId) };
     },
     async subscribe(deviceId: string, s: PushSubscriptionInput) {
       await checkEndpoint(s.endpoint);

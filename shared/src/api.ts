@@ -339,7 +339,10 @@ export type NoteSummary = {
 export type MemoryState = { projectId: string; notes: NoteSummary[]; loaded: { tokens: number; budget: number; notes: number; more: number } };
 
 /** `subscribed`: this browser gets pushes. `publicKey` is the server's VAPID key to subscribe with. */
-export type PushState = { publicKey: string; subscribed: boolean; timeZone: string | null };
+export type PushState = { publicKey: string; subscribed: boolean };
+
+/** GET /api/settings/timezone. `zone` is the one in use: `saved` in Settings, else the server's (TZ or its machine), else UTC (`default`). */
+export type TimeZoneState = { zone: string; saved: string | null; source: "saved" | "server" | "default" };
 
 export type PushSubscriptionInput = { endpoint: string; keys: { p256dh: string; auth: string } };
 

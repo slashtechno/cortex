@@ -5,6 +5,7 @@ import { About } from "./About.tsx";
 import { Account } from "./Account.tsx";
 import { Memory } from "./Memory.tsx";
 import { Notifications } from "./Notifications.tsx";
+import { TimeZone } from "./TimeZone.tsx";
 import { Rules } from "./Rules.tsx";
 import { Secrets } from "./Secrets.tsx";
 import { SkillEditor, Skills } from "./Skills.tsx";
@@ -39,6 +40,7 @@ export function AccountPage() {
     <>
       <Account />
       <Notifications />
+      <TimeZone />
     </>
   );
 }

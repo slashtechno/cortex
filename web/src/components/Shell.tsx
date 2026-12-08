@@ -9,6 +9,7 @@ import { api } from "../lib/api.ts";
 import { useLive, useTaskGone } from "../lib/hooks.ts";
 import type { StreamState } from "../lib/stream.ts";
 import { useProjects, useTasks } from "../lib/ownership.ts";
+import { browserZone, useZoneState } from "../lib/time.ts";
 import { ProjectTree } from "./ProjectTree.tsx";
 import { SearchPalette } from "./SearchPalette.tsx";
 
@@ -155,11 +156,16 @@ export function Shell() {
   const { taskId = null } = useParams();
   const atHome = !!useMatch("/");
   const home = useQuery({ queryKey: ["home"], queryFn: api.home, staleTime: Infinity });
-  const push = useQuery({ queryKey: ["push"], queryFn: api.push });
-  // Schedules need the owner's zone; the server runs in UTC in a container.
+  const zone = useZoneState();
+  const qc = useQueryClient();
+  // A server with no zone but UTC takes the first browser's; one chosen in Settings or set by TZ is kept.
   useEffect(() => {
-    if (push.data && !push.data.timeZone) void api.setTimeZone(Intl.DateTimeFormat().resolvedOptions().timeZone).catch(() => {});
-  }, [push.data]);
+    if (zone.data?.source === "default" && browserZone() !== zone.data.zone)
+      void api.setTimeZone(browserZone()).then(
+        (s) => qc.setQueryData(["timezone"], s),
+        () => {},
+      );
+  }, [zone.data, qc]);
   // Home's feed has no task page; its links open Home.
   const isHome = !!taskId && taskId === home.data?.taskId;
   // A deleted task has no stream; the page says so instead of reconnecting forever.

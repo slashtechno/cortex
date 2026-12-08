@@ -65,6 +65,7 @@ One reducer in `shared/src/view.ts` folds the log into the task view. The server
 - Home's feed is the log of one task of kind `home` that holds only `post` events. It takes no messages and no model runs in it or reads it.
 - A schedule is a row in `schedules`; its kind is derived from it (`scheduleKind`): a target task makes a follow-up, which is in that task's project and moves with it; a source makes a watch; anything else is a routine. A follow-up reads no source. Where a run goes follows (`deliveryOf` in `core/src/schedules/index.ts`): a follow-up sends its task a notice; a watch with no instruction posts its matches to Home with no run; anything else starts a `scheduled` task, whose reply is posted to Home when the run ends.
 - Reply on a post starts a normal task seeded with the post.
+- One time zone places cron schedules, Home's times, the agent's clock line and every time the web app shows: the one chosen in Settings, Account, else the server's (`TZ`, or the machine's zone outside Docker), else UTC. While it is UTC by default, the first signed-in browser saves its own zone. Choosing another moves each cron schedule's next run to it.
 
 ## Memory
 

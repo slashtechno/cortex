@@ -2,7 +2,6 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../lib/api.ts";
-import { browserZone } from "../../lib/time.ts";
 import { needsHomeScreen, pushSupported, subscribe, unsubscribe } from "../../lib/push.ts";
 import { Button, Row, Switch, errorText } from "../../components/Form.tsx";
 import { SectionTitle } from "../../components/Page.tsx";
@@ -67,7 +66,6 @@ export function Notifications() {
           {error}
         </p>
       )}
-      {push.data && <p className="mt-4 font-mono text-1 text-ink-3">time zone · {push.data.timeZone ?? browserZone()}</p>}
     </div>
   );
 }

@@ -8,3 +8,4 @@ export * from "./hidden.ts";
 export * from "./browser.ts";
 export * from "./csp.ts";
 export * from "./count.ts";
+export * from "./zone.ts";
