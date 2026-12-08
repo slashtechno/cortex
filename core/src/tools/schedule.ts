@@ -7,7 +7,7 @@ const Schema = z.object({
   title: z.string().min(1).max(80).describe("Short name, shown under Scheduled"),
   instruction: z.string().max(4000).describe("What to do when it runs; it is read without this conversation"),
   in_minutes: z.number().int().min(1).max(525_600).optional().describe("Run once, this many minutes from now"),
-  at: z.string().optional().describe("Run once at this ISO 8601 time with its UTC offset, such as 2026-12-08T09:00:00+01:00"),
+  at: z.string().optional().describe("Run once at this ISO 8601 time with UTC offset"),
   every_minutes: z.number().int().min(5).max(525_600).optional().describe("Repeat this often"),
   cron: z.string().max(100).optional().describe("Repeat on this cron schedule, in the user's time zone"),
   source: z
@@ -15,7 +15,7 @@ const Schema = z.object({
     .optional()
     .describe("For a watch: a read call to repeat, such as web_fetch with a url"),
   filter: z.string().max(1000).optional().describe("For a watch: which new items to report, in plain words"),
-  report_to: z.enum(["this_task", "new_task"]).optional().describe("Where it runs: this task (default for a one-off), or a new task each time, with the result posted on Home (default otherwise)"),
+  report_to: z.enum(["this_task", "new_task"]).optional().describe("This task (default for a one-off) or a new task each run, posted to Home (default otherwise)"),
 });
 
 // A time with no offset would be read on the server's clock, which need not be the user's.
@@ -44,7 +44,7 @@ const when = (a: z.infer<typeof Schema>) => (a.in_minutes !== undefined ? `in ${
 export const schedule = defineTool({
   name: "schedule",
   description:
-    "Schedule work for later: a one-off follow-up, a repeating routine, or a watch that re-reads a source and reports new items that match a filter. It shows under Scheduled. A one-off follow-up in this task is set at once; anything repeating, a watch, or a new task asks the user first. A watch with an empty instruction posts its matches to Home without a run.",
+    "Schedule later work: a one-off follow-up, a repeating routine, or a watch that re-reads a source and reports new items matching a filter. A one-off follow-up in this task is set at once; the rest asks the user first. A watch with an empty instruction posts matches to Home without a run.",
   schema: Schema,
   // A routine's run creating more schedules compounds; only chat tasks may.
   kinds: ["chat"],

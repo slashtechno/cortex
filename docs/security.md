@@ -59,7 +59,7 @@ A task can send another of the user's tasks a message with `message_task`. Stric
 - In replies, posts and file previews, an image from another host is shown as a link with its full address, so rendering a reply sends nothing to that host.
 - A page read by `web_fetch` and a mail read from its HTML lose elements hidden by an inline style, the `hidden` attribute, `aria-hidden`, `<template>` and comments.
 - Unicode tag characters, bidi controls and zero-width characters are removed from everything a model reads except the user's own messages.
-- `search_tasks` and `read_task` only read, so they never ask, in either mode, and reach every project's tasks. What they return is a tool result like any other: an earlier task may quote a page or a mail, so it is untrusted text, and its invisible characters are removed.
+- `search_tasks` and `read_task` only read, so they never ask, in either mode, and reach every project's tasks. What they return is a tool result like any other: an earlier task may quote a page or a mail, so it is untrusted text, and its invisible characters are removed. With `steps`, a read also returns the task's tool calls with their arguments and output as logged, including anything a command printed.
 - With a search model set, every user message and final reply is sent to that model's provider to be embedded, and each search query too. A hosted provider receives the text of every task.
 - Stripping is a filter, not a boundary: text hidden by a stylesheet or written in plain sight still reaches the model, and nothing is redacted.
 

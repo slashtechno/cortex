@@ -1,5 +1,5 @@
 // Finds earlier tasks, in this project or all, and reads one, instead of loading them into every task.
-import { MARK, byMeaningOnly, taskRef, type TaskHit } from "@cortex/shared";
+import { MARK, byMeaningOnly, count, startsTurn, taskRef, taskSeq, type TaskHit, type TaskItem } from "@cortex/shared";
 import { z } from "zod";
 import { MAX_HITS, MAX_QUERY } from "../search/index.ts";
 import { defineTool } from "./spec.ts";
@@ -12,10 +12,10 @@ const line = (h: TaskHit) =>
 export const searchTasks = defineTool({
   name: "search_tasks",
   description:
-    "Search the user's other tasks, in every project or only this one: their messages and final replies, by words, near spellings, titles and, when a search model is set, meaning. Returns each task's best match with a /t/<id> link; read one with read_task.",
+    "Search the user's other tasks: messages and final replies, by words, near spellings, titles and, with a search model, meaning. Returns each task's best match as a /t/<id>#<n> link for read_task.",
   schema: z.object({
     query: z.string().min(1).max(MAX_QUERY),
-    project: z.enum(["this", "all"]).default("all").describe('"this" for this project only'),
+    project: z.enum(["this", "all"]).default("all"),
     limit: z.number().int().min(1).max(MAX_HITS).default(8),
   }),
   replay: "safe",
@@ -27,34 +27,73 @@ export const searchTasks = defineTool({
   },
 });
 
+/** A turn's lines, one per seq so a page never splits a step from its calls; hidden steps become one line. */
+function turnLines(turn: TaskItem[], o: { steps: boolean; match: number | null }): { seq: number; text: string }[] {
+  const out: { seq: number; text: string }[] = [];
+  const add = (seq: number, label: string, text = "") => {
+    const last = out.at(-1);
+    const l = `[${seq}] ${label}${seq === o.match && last?.seq !== seq ? " (the match)" : ""}${text && `: ${text}`}`;
+    if (last?.seq === seq) last.text += `\n${l}`;
+    else out.push({ seq, text: l });
+  };
+  const tools = turn.filter((i) => i.kind === "tool");
+  // A final reply is a step's text with no calls, as search indexes it.
+  const calls = new Set(tools.map((t) => t.seq));
+  for (const i of turn) {
+    if (i.kind === "user" || (i.kind === "notice" && startsTurn(i))) add(i.seq, `${i.kind === "user" ? "user" : `${i.source} notice`}, ${day(i.at)}`, i.text);
+    else if (i.kind === "assistant" && i.text.trim() && !calls.has(i.seq)) add(i.seq, `reply, ${day(i.at)}`, i.text);
+    else if (i.kind === "error") add(i.seq, "error", i.text);
+    else if (!o.steps) {
+      if (i === tools[0]) out.push({ seq: i.seq, text: `  ${count(tools.length, "step")}: read_task with from ${turn[0]!.seq} and steps true` });
+    } else if (i.kind === "tool") add(i.seq, `${i.tool} ${JSON.stringify(i.args)} ${i.state}`, i.output);
+    else if (i.kind === "assistant" && i.text.trim()) add(i.seq, "step", i.text);
+    else if (i.kind === "notice") add(i.seq, `${i.source} notice`, i.text);
+  }
+  return out;
+}
+
 export const readTask = defineTool({
   name: "read_task",
-  description: "Read another task's messages and final replies, oldest first. Takes its id or a /t/<id> link, such as one from search_tasks or one the user pasted.",
+  description: "Read a task's messages and final replies, oldest first; steps adds tool calls and their output. Takes an id or /t/<id> link; with #n it opens at that turn.",
   schema: z.object({
-    task: z.string().min(1).max(500).describe("The task's id or /t/<id> link"),
-    from: z.number().int().min(0).optional().describe("The [number] to start at, to read on"),
+    task: z.string().min(1).max(500),
+    from: z.number().int().min(0).optional().describe("The [number] to start at"),
+    steps: z.boolean().optional(),
   }),
   replay: "safe",
   gate: () => null,
   async run(a, ctx) {
     const id = taskRef(a.task);
-    const task = ctx.services.search.read(id, a.from);
+    const task = ctx.services.search.read(id);
     if (!task) return { ok: false, output: `There is no task ${id}.` };
+    const match = taskSeq(a.task);
+    const items = task.items.filter((i) => i.kind !== "compact" && i.kind !== "post");
+    const starts = items.filter(startsTurn).map((i) => i.seq);
+    const start = a.from ?? (match === null ? 0 : (starts.findLast((s) => s <= match) ?? 0));
+    const turns: TaskItem[][] = [];
+    for (const i of items.filter((i) => i.seq >= start)) {
+      if (startsTurn(i) || !turns.length) turns.push([]);
+      turns.at(-1)!.push(i);
+    }
+    // A blank line before each turn.
+    const lines = turns.flatMap((turn, n) => turnLines(turn, { steps: !!a.steps, match }).map((l, k) => (n > 0 && k === 0 ? { ...l, text: `\n${l.text}` } : l)));
     const head = `"${task.title || "Untitled"}" in ${task.projectName} (/t/${id})`;
-    if (!task.docs.length) return { ok: true, output: `${head}\n\nNo messages${a.from ? ` from ${a.from} on` : ""}.` };
-    // A page fits what one result may hold, so another project's task is spilled into this task's folder only when one message alone is longer.
-    const more = (seq: number) => `\n[More follows: read_task with from ${seq}]`;
-    const lines: string[] = [head, ""];
-    let size = head.length + 1;
-    for (const [i, d] of task.docs.entries()) {
-      const l = `[${d.seq}] ${d.role === "user" ? "user" : "reply"}, ${day(d.at)}: ${d.text}`;
-      if (i > 0 && size + l.length + 1 + more(d.seq).length > ctx.resultChars) {
-        lines.push(more(d.seq).slice(1));
+    const steps = a.steps ? " and steps true" : "";
+    const prev = starts.findLast((s) => s < start);
+    const top = [head, ...(prev === undefined ? [] : [`[Earlier: read_task with from ${prev}${steps}]`]), ""];
+    if (!lines.length) return { ok: true, output: `${top.join("\n")}\nNo messages${start ? ` from ${start} on` : ""}.` };
+    // A page fits one result; a single longer entry is spilled to the task's folder like any long result.
+    const more = (seq: number) => `[More follows: read_task with from ${seq}${steps}]`;
+    const page = [...top];
+    let size = page.join("\n").length;
+    for (const [i, l] of lines.entries()) {
+      if (i > 0 && size + l.text.length + 1 + more(l.seq).length + 1 > ctx.resultChars) {
+        page.push(more(l.seq));
         break;
       }
-      lines.push(l);
-      size += l.length + 1;
+      page.push(l.text);
+      size += l.text.length + 1;
     }
-    return { ok: true, output: lines.join("\n") };
+    return { ok: true, output: page.join("\n") };
   },
 });

@@ -16,7 +16,11 @@ test("compact summarizes earlier turns into a context.set and keeps the latest t
   expect(summaryRequest.messages.map((m) => m.text)).toContain("one");
   expect(summaryRequest.messages.map((m) => m.text)).not.toContain("two");
   const ctx = r.store.events(t.id).findLast((e) => e.type === "context.set")!;
-  expect(ctx.type === "context.set" && ctx.data).toMatchObject({ summary: "- asked one, answered a1", tools: expect.any(Array) });
+  const cut = r.store.events(t.id).findLast((e) => e.type === "message.user")!.seq;
+  expect(ctx.type === "context.set" && ctx.data).toMatchObject({
+    summary: `- asked one, answered a1\n\nEarlier log, before [${cut}]: read_task /t/${t.id} (steps true adds tool output).`,
+    keepFrom: cut,
+  });
 
   r.send(t.id, "three");
   const v = await settled(r.store, t.id);
@@ -29,6 +33,34 @@ test("compact summarizes earlier turns into a context.set and keeps the latest t
   // Again right away: only the latest turn is left.
   expect(await r.runner.compact(t.id)).toEqual({ compacted: true });
   expect(await r.runner.compact(t.id)).toMatchObject({ compacted: false, reason: expect.stringContaining("Nothing to compact") });
+  r.close();
+});
+
+test("a second compaction still names the first one's images and points to its own cut; without read_task there is no pointer", async () => {
+  const r = rig([{ text: "a1" }, { text: "a2" }, { text: "- s1" }, { text: "a3" }, { text: "- s2" }, { text: "a4" }, { text: "- s3" }]);
+  const t = r.store.createTask({ model: "fake" });
+  r.tasks.submit(t.id, { text: "look", requestId: crypto.randomUUID(), attachments: ["a.png"] });
+  await settled(r.store, t.id);
+  r.send(t.id, "two");
+  await settled(r.store, t.id);
+  await r.runner.compact(t.id);
+  r.send(t.id, "three");
+  await settled(r.store, t.id);
+  await r.runner.compact(t.id);
+  const summary = () => r.store.events(t.id).findLast((e) => e.type === "context.set")!;
+  const second = summary();
+  const cut = r.store.events(t.id).findLast((e) => e.type === "message.user")!.seq;
+  expect(second.type === "context.set" && second.data.summary).toContain("(read one to view it again): a.png");
+  expect(second.type === "context.set" && second.data.summary).toEndWith(`Earlier log, before [${cut}]: read_task /t/${t.id} (steps true adds tool output).`);
+
+  if (second.type !== "context.set") throw new Error("no context.set");
+  r.store.append(t.id, "context.set", { ...second.data, summary: undefined, tools: second.data.tools.filter((d) => d.name !== "read_task") });
+  r.send(t.id, "four");
+  await settled(r.store, t.id);
+  await r.runner.compact(t.id);
+  const third = summary();
+  expect(third.type === "context.set" && third.data.summary).toStartWith("- s3");
+  expect(third.type === "context.set" && third.data.summary).not.toContain("read_task");
   r.close();
 });
 
@@ -74,7 +106,7 @@ test("a step that would pass the threshold compacts first, once, and the log sho
   let v = await settled(r.store, t.id);
   expect(autoSets(r, t.id)).toHaveLength(1);
   expect(r.model.requests[1]!.tools).toEqual([]);
-  expect(r.model.requests[2]!.messages.map((m) => m.text).slice(1)).toEqual(["Summary of the earlier conversation:\n- asked one", "two"]);
+  expect(r.model.requests[2]!.messages.map((m) => m.text).slice(1)).toEqual([expect.stringMatching(/^Summary of the earlier conversation:\n- asked one\n\n/), "two"]);
   expect(v.items.map((i) => i.kind)).toEqual(["user", "assistant", "user", "compact", "assistant"]);
   expect(v.items.find((i) => i.kind === "compact")).toMatchObject({ auto: true });
   r.send(t.id, "three");
@@ -126,7 +158,7 @@ test("a long turn is compacted inside itself, keeping the user's request word fo
   const v = await settled(r.store, t.id);
   expect(v.status).toBe("idle");
   const [set] = autoSets(r, t.id);
-  expect(set?.type === "context.set" && set.data.summary).toBe("- tried nope twice\n\nThe user's latest message:\n\ndo the long thing");
+  expect(set?.type === "context.set" && set.data.summary).toStartWith("- tried nope twice\n\nThe user's latest message:\n\ndo the long thing\n\n");
   const sent = r.model.requests[3]!.messages;
   // The cut falls at the first step: everything from it fits in what a compaction keeps.
   expect(sent.map((m) => m.role)).toEqual(["system", "user", "assistant", "tool", "assistant", "tool"]);

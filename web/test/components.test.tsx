@@ -80,6 +80,18 @@ test("files a call changed are listed under it, linking into Files", () => {
   r.unmount();
 });
 
+test("a read of another task links to it, at the message the read started from", () => {
+  const linked = wrap(React.createElement(ToolLine, { item: item({ tool: "read_task", args: { task: "[Garden](/t/t_1#42)" }, output: "" }) }));
+  expect(linked.getByText('Read "Untitled" from #42').getAttribute("href")).toBe("/t/t_1#42");
+  linked.unmount();
+  const from = wrap(React.createElement(ToolLine, { item: item({ tool: "read_task", args: { task: "t_1", from: 7 }, output: "" }) }));
+  expect(from.getByText('Read "Untitled" from #7').getAttribute("href")).toBe("/t/t_1#7");
+  from.unmount();
+  const top = wrap(React.createElement(ToolLine, { item: item({ tool: "read_task", args: { task: "/t/t_1#9", from: 0 }, output: "" }) }));
+  expect(top.getByText('Read "Untitled"').getAttribute("href")).toBe("/t/t_1");
+  top.unmount();
+});
+
 test("the delete confirmation counts what goes", () => {
   expect(impactText("project", { tasks: 2, jobs: 3, runningJobs: 1, files: 14, bytes: 482_113 })).toBe("Deletes its 2 tasks and their logs. Stops 1 running job. Moves 14 files (482 kB) to Trash.");
   expect(impactText("task", { tasks: 1, jobs: 0, runningJobs: 0, files: 0, bytes: 0 })).toBe("Deletes the task and its log. No files to move to Trash.");

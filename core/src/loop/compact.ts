@@ -4,6 +4,8 @@ import type { Store } from "../store/index.ts";
 import type { ChatMessage } from "../ports/model.ts";
 import { messagesTokens, toMessages } from "./context.ts";
 import type { ModelFor } from "./index.ts";
+import { isImageName } from "../tools/image.ts";
+import { readTask } from "../tools/search.ts";
 
 const INSTRUCTION =
   "Summarize the conversation so far for whoever continues it: the goal, decisions made, facts learned, files and commands that matter, and what is still open. Use short Markdown bullets. Reply with the summary only.";
@@ -72,7 +74,8 @@ export async function compact(deps: { store: Store; background: ModelFor }, task
   if (ctx?.type !== "context.set" || cut === null) return { compacted: false, reason: "Nothing to compact: only the latest turn is in context." };
 
   const rendered = toMessages(events.filter((e) => e.seq < cut || e === prior));
-  const images = [...new Set(rendered.flatMap((m) => (m.role === "user" ? (m.images ?? []).map((i) => i.path) : [])))];
+  // From the whole log: an earlier compaction's kept part starts after older images.
+  const images = [...new Set(events.flatMap((e) => (e.type === "message.user" && e.seq < cut ? (e.data.attachments ?? []).filter(isImageName) : [])))];
   const messages = rendered.map(clip);
   messages.push({ role: "user", text: INSTRUCTION });
   let summary = "";
@@ -84,6 +87,7 @@ export async function compact(deps: { store: Store; background: ModelFor }, task
   const latest = events.findLast((e) => e.type === "message.user");
   if (latest?.type === "message.user" && latest.seq < cut) summary += `\n\nThe user's latest message:\n\n${latest.data.text}`;
   if (images.length) summary += `\n\nImages from the earlier conversation, in the task's folder (read one to view it again): ${images.join(", ")}`;
+  if (ctx.data.tools.some((t) => t.name === readTask.name)) summary += `\n\nEarlier log, before [${cut}]: read_task /t/${taskId} (steps true adds tool output).`;
   // Notes and skills stay exactly as the task loaded them.
   const { auto: _auto, ...base } = ctx.data;
   store.append(taskId, "context.set", { ...base, summary, keepFrom: cut, ...(o.keep !== undefined ? { auto: true } : {}) }, o.runId);

@@ -1,6 +1,6 @@
 // Chat search: stemmed words, trigrams and titles fused into one hit per chat, scoped to a project or not, for the API and the agent's tools.
 import { expect, test } from "bun:test";
-import { MARK } from "@cortex/shared";
+import { MARK, taskSeq } from "@cortex/shared";
 import { matchQuery, trigramQuery } from "../src/store/search.ts";
 import { fuse, RRF_K } from "../src/search/fuse.ts";
 import type { Store } from "../src/store/index.ts";
@@ -91,6 +91,103 @@ test("search_tasks looks everywhere by default and read_task pages a task by id 
   const next = await read.run(read.schema.parse({ task: `https://cortex.example/t/${a.id}#3`, from }), ctx);
   expect(next.output).toContain(`[${from}] user`);
   expect((await read.run(read.schema.parse({ task: "t_nope" }), ctx)).output).toBe("There is no task t_nope.");
+  r.close();
+});
+
+test("taskSeq is the #seq of a task link, else null", () => {
+  expect(taskSeq("[Garden](https://cortex.example/t/t_1#42)")).toBe(42);
+  expect(taskSeq("/t/t_1")).toBeNull();
+  expect(taskSeq("t_1#42")).toBeNull();
+});
+
+// [1] user, [2] a step with three calls (finished at 3-5), [6] reply; [7] a message from another task, [8] reply; [9] user, [10] reply.
+function garden(store: Store, output = "bed A") {
+  const t = store.createTask({ model: "fake", title: "Garden" });
+  const call = (callId: string, tool: string, args: Record<string, unknown>) => ({ callId, tool, args });
+  store.append(t.id, "message.user", { text: "Set up the garden", requestId: "q1" });
+  store.append(t.id, "message.assistant", {
+    runId: "r",
+    text: "Checking.",
+    toolCalls: [call("c1", "bash", { command: "ls" }), call("c2", "read", { path: "a" }), call("c3", "bash", { command: "pwd" })],
+    usage,
+  });
+  for (const c of ["c1", "c2", "c3"]) store.append(t.id, "tool.finished", { callId: c, ok: true, output: `${output} ${c}` });
+  store.append(t.id, "message.assistant", { runId: "r", text: "The garden is ready.", toolCalls: [], usage });
+  store.append(t.id, "notice", { source: "task", text: "Water the beds" });
+  store.append(t.id, "message.assistant", { runId: "r", text: "Noted.", toolCalls: [], usage });
+  store.append(t.id, "message.user", { text: "How often?", requestId: "q2" });
+  store.append(t.id, "message.assistant", { runId: "r", text: "Daily.", toolCalls: [], usage });
+  return t;
+}
+
+function reader(r: ReturnType<typeof rig>, task: { id: string }, resultChars = 10_000) {
+  const read = builtinTools().get("read_task")!;
+  const ctx = { task, resultChars, services: r.services } as unknown as Parameters<typeof read.run>[1];
+  return async (a: Record<string, unknown>) => (await read.run(read.schema.parse(a), ctx)).output;
+}
+
+test("read_task opens a link at the turn holding its seq, with steps as one line per turn", async () => {
+  const r = rig([]);
+  const t = garden(r.store);
+  const read = reader(r, r.store.createTask({ model: "fake" }));
+  const reply = await read({ task: `/t/${t.id}#6` });
+  expect(reply).toStartWith(`"Garden" in Home (/t/${t.id})\n\n[1] user, `);
+  expect(reply).toContain("[6] reply, ");
+  expect(reply).toContain(" (the match): The garden is ready.");
+  expect(reply).toContain(`  3 steps: read_task with from 1 and steps true`);
+  expect(reply).toContain("\n\n[7] task notice, ");
+  expect(reply).not.toContain("bed A");
+  expect(reply).not.toContain("Checking.");
+  expect(reply).not.toContain("[Earlier");
+  const steps = await read({ task: `/t/${t.id}#2`, steps: true });
+  expect(steps.match(/the match/g)).toHaveLength(1);
+  expect(steps).toContain("[2] step (the match): Checking.\n[2] bash");
+  // A call's finish lands in the same turn.
+  expect(await read({ task: `/t/${t.id}#4` })).toStartWith(`"Garden" in Home (/t/${t.id})\n\n[1] user, `);
+  const past = await read({ task: `/t/${t.id}#99` });
+  expect(past).toStartWith(`"Garden" in Home (/t/${t.id})\n[Earlier: read_task with from 7]\n\n[9] user, `);
+  expect(await read({ task: t.id, from: 8 })).toStartWith(`"Garden" in Home (/t/${t.id})\n[Earlier: read_task with from 7]\n\n[8] reply, `);
+  r.close();
+});
+
+test("read_task with steps shows calls and their output, and pages without splitting a step", async () => {
+  const r = rig([]);
+  const t = garden(r.store, "x".repeat(150));
+  const read = reader(r, r.store.createTask({ model: "fake" }), 400);
+  const all = await reader(r, t)({ task: t.id, steps: true });
+  expect(all).toContain(`[2] step: Checking.\n[2] bash {"command":"ls"} ok: ${"x".repeat(150)} c1\n[2] read {"path":"a"} ok:`);
+  const pages: string[] = [];
+  let from: number | undefined = 0;
+  while (from !== undefined) {
+    const page = await read({ task: t.id, from, steps: true });
+    pages.push(page);
+    const next = page.match(/\[More follows: read_task with from (\d+) and steps true\]$/)?.[1];
+    if (next !== undefined) expect(Number(next)).toBeGreaterThan(from);
+    from = next === undefined ? undefined : Number(next);
+  }
+  expect(pages.length).toBeGreaterThan(1);
+  for (const page of pages.filter((p) => !p.includes("[2] step"))) expect(page.length).toBeLessThanOrEqual(400);
+  expect(pages.join("\n")).toContain("c3");
+  expect(pages.at(-1)).toContain("[10] reply");
+  r.close();
+});
+
+test("read_task shows a failed run in the default view", async () => {
+  const r = rig([]);
+  const t = r.store.createTask({ model: "fake", title: "Broken" });
+  r.store.append(t.id, "message.user", { text: "Try", requestId: "q" });
+  r.store.append(t.id, "run.finished", { runId: "r", status: "error", error: "The model is unreachable.", usage });
+  expect(await reader(r, r.store.createTask({ model: "fake" }))({ task: t.id })).toContain("[2] error: The model is unreachable.");
+  r.close();
+});
+
+test("read_task reads the asking task's own log from before a compaction", async () => {
+  const r = rig([]);
+  const t = garden(r.store);
+  r.store.append(t.id, "context.set", { system: "", tools: [], summary: "- set up the garden", keepFrom: 9 });
+  const own = await reader(r, t)({ task: `/t/${t.id}` });
+  expect(own).toContain("[1] user, ");
+  expect(own).not.toContain("set up the garden\n");
   r.close();
 });
 

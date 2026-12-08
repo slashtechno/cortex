@@ -18,6 +18,8 @@ export function toolSubject(t: Pick<ToolItem, "tool" | "args">): string {
   if (t.tool === "forget") return str(t.args.text ?? t.args.id);
   if (t.tool === "schedule") return str(t.args.title);
   if (t.tool === "message_task") return str(t.args.text);
+  if (t.tool === "search_tasks") return str(t.args.query);
+  if (t.tool === "read_task") return str(t.args.task);
   if (t.tool === "skill_write") return str(t.args.name);
   if (t.tool === "browser") return [t.args.action, t.args.reason ?? t.args.url ?? (t.args.label ? `"${str(t.args.label)}"` : t.args.target) ?? t.args.key].filter(Boolean).map(str).join(" ");
   if (t.tool === "job") return [t.args.action, t.args.id].filter(Boolean).map(str).join(" ");

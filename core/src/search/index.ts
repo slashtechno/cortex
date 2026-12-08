@@ -1,5 +1,5 @@
 // Task search for the user and the agent alike: stemmed words, trigrams, titles and (with a search model) meaning, fused into one ranking of tasks.
-import type { TaskHit, SearchIndex, SearchResult, SearchVia } from "@cortex/shared";
+import { replay, type TaskHit, type SearchIndex, type SearchResult, type SearchVia } from "@cortex/shared";
 import type { ChatMatch, ChatScope, Store } from "../store/index.ts";
 import { fuse } from "./fuse.ts";
 import type { Meaning } from "./meaning.ts";
@@ -12,7 +12,7 @@ export const MAX_HITS = 20;
 export const MAX_QUERY = 300;
 export type { ChatScope } from "../store/index.ts";
 
-type Rows = Pick<Store, "chatWordHits" | "chatTrigramHits" | "chatTitleHits" | "chatDocs" | "task" | "project">;
+type Rows = Pick<Store, "chatWordHits" | "chatTrigramHits" | "chatTitleHits" | "events" | "task" | "project">;
 
 /** `meaning`: search by embeddings, when a search model is set. */
 export function createSearch(o: { store: Rows; meaning?: Pick<Meaning, "hits" | "state" | "status"> }) {
@@ -42,11 +42,11 @@ export function createSearch(o: { store: Rows; meaning?: Pick<Meaning, "hits" | 
     /** How far the search model has got through the tasks. */
     status: (): SearchIndex => o.meaning?.status() ?? { done: 0, total: 0, error: null },
 
-    /** A task's title, project and messages and final replies from `fromSeq` on; null when there is no such task. */
-    read(taskId: string, fromSeq = 0) {
+    /** A task's title, project and log as the view folds it; null when there is no such task. */
+    read(taskId: string) {
       const task = store.task(taskId);
       if (!task || task.kind === "home") return null;
-      return { title: task.title, projectName: store.project(task.projectId)?.name ?? "", docs: store.chatDocs(taskId, fromSeq) };
+      return { title: task.title, projectName: store.project(task.projectId)?.name ?? "", items: replay(store.events(taskId)).items };
     },
   };
 }

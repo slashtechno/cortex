@@ -185,7 +185,7 @@ export function LogItem({ item, onRetry, noReply, folder, zen }: { item: Exclude
 }
 
 /**
- * `input`: the row starts a turn (see startsTurn). `seq`: the message or reply the row shows, for links to it.
+ * `input`: the row starts a turn (see startsTurn). `seq`: the item the row shows, for links to it; calls have none.
  * `at`: when an input or a reply was written.
  */
 type Row = { key: string; node: ReactNode; input?: boolean; seq?: number; at?: number; reply?: boolean };
@@ -206,7 +206,7 @@ function rows(view: TaskView, onRetry?: Retry, folder?: string, zen?: boolean): 
       out.push({
         key: `${item.kind}:${item.seq}`,
         input: startsTurn(item),
-        ...(item.kind === "user" || item.kind === "assistant" ? { seq: item.seq } : {}),
+        seq: item.seq,
         ...(startsTurn(item) || item.kind === "assistant" ? { at: (item as { at: number }).at } : {}),
         ...(item.kind === "assistant" && item.text.trim() ? { reply: true } : {}),
         node: <LogItem item={item} onRetry={onRetry} zen={zen} {...(folder ? { folder } : {})} {...(noReply ? { noReply: retry ? { retry } : {} } : {})} />,
@@ -312,7 +312,7 @@ export function TaskGone() {
 // Long enough to spot the message once the page has scrolled to it.
 const FOUND_MS = 2000;
 
-/** On a /t/<id>#<seq> link: leaves the stick-to-bottom lock, centers that message once it has rendered, and marks it briefly. */
+/** On a /t/<id>#<seq> link: leaves the stick-to-bottom lock, centers that entry once it has rendered, and marks it briefly. */
 function useScrollToSeq(content: { current: HTMLElement | null }, loaded: boolean, stopScroll: () => void) {
   const { hash, key } = useLocation();
   const seq = /^#\d+$/.test(hash) ? hash.slice(1) : null;
@@ -320,7 +320,8 @@ function useScrollToSeq(content: { current: HTMLElement | null }, loaded: boolea
   const done = useRef<string | null>(null);
   useEffect(() => {
     if (!seq || !loaded || done.current === key) return;
-    const el = content.current?.querySelector<HTMLElement>(`[data-seq="${seq}"]`);
+    // A link to a call lands on the nearest entry before it.
+    const el = [...(content.current?.querySelectorAll<HTMLElement>("[data-seq]") ?? [])].findLast((e) => Number(e.dataset.seq) <= Number(seq));
     if (!el) return;
     done.current = key;
     stopScroll();

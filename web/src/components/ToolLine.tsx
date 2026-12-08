@@ -3,7 +3,7 @@ import { Fragment, useId, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { ChevronRight } from "lucide-react";
 import { cn } from "../lib/cn.ts";
-import { taskRef, type ToolItem } from "@cortex/shared";
+import { taskRef, taskSeq, type ToolItem } from "@cortex/shared";
 import { duration, elapsed, toolSubject, count } from "../lib/format.ts";
 import { mailCall, type MailCall } from "../lib/mailCall.ts";
 import { Entry, Measure } from "./Entry.tsx";
@@ -156,6 +156,14 @@ function JobRef({ job }: { job: NonNullable<ToolItem["job"]> }) {
   );
 }
 
+/** The task a call sent to or read, and where a read started. */
+function taskLink(item: ToolItem): { id: string; seq: number | null; verb: string } | null {
+  const ref = String(item.args.task ?? "");
+  if (item.tool === "message_task") return { id: taskRef(ref), seq: null, verb: "Sent to" };
+  if (item.tool === "read_task") return { id: taskRef(ref), seq: typeof item.args.from === "number" ? item.args.from || null : taskSeq(ref), verb: "Read" };
+  return null;
+}
+
 /** What a call left behind, under its line: the job it started, the child task, the files it changed. */
 export function Refs({ item }: { item: ToolItem }) {
   const files = item.filesChanged ?? [];
@@ -163,9 +171,9 @@ export function Refs({ item }: { item: ToolItem }) {
   const child = item.child && tasks.data?.find((t) => t.id === item.child!.id);
   const links = useFileLinks();
   const watch = links && item.tool === "browser" && item.state === "running";
-  const sentTo = item.tool === "message_task" && item.state === "ok" ? taskRef(String(item.args.task ?? "")) : null;
-  const sentTitle = sentTo && tasks.data?.find((t) => t.id === sentTo)?.title;
-  if (!item.job && !item.child && !files.length && !watch && !sentTo) return null;
+  const other = item.state === "ok" ? taskLink(item) : null;
+  const otherTitle = other && (tasks.data?.find((t) => t.id === other.id)?.title || "Untitled");
+  if (!item.job && !item.child && !files.length && !watch && !other) return null;
   return (
     <div className="flex flex-col gap-0.5 pb-1 pl-5 font-mono text-1 text-ink-3">
       {watch && (
@@ -179,9 +187,9 @@ export function Refs({ item }: { item: ToolItem }) {
           child · {child ? child.title || "Untitled" : item.child.id}
         </Link>
       )}
-      {sentTo && (
-        <Link to={`/t/${sentTo}`} className="w-fit underline-offset-2 hover:underline">
-          Sent to "{sentTitle || "Untitled"}"
+      {other && (
+        <Link to={`/t/${other.id}${other.seq === null ? "" : `#${other.seq}`}`} className="w-fit max-w-full min-w-0 truncate underline-offset-2 hover:underline">
+          {other.verb} "{otherTitle}"{other.seq === null ? "" : ` from #${other.seq}`}
         </Link>
       )}
       {files.length > 0 && (

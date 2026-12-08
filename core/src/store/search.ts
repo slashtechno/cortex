@@ -8,9 +8,6 @@ export type ChatScope = { projectId?: string | null; excludeTaskId?: string | nu
 /** A chat's best match in one list: the document (null for a title match), and a snippet whose matches sit between `MARK`s. */
 export type ChatMatch = { taskId: string; title: string; projectId: string; projectName: string; seq: number | null; role: ChatRole | null; at: number; snippet: string };
 
-/** One message or final reply of a chat. */
-export type ChatDoc = { seq: number; role: ChatRole; at: number; text: string };
-
 /** A document's unit vector and its chat, for ranking by meaning. */
 export type ChatVector = { docId: number; taskId: string; vec: Float32Array };
 
@@ -177,15 +174,6 @@ export function createSearchRows(db: Database) {
     /** Drops vectors from any model but `model`, or all of them. */
     dropOtherVectors(model: string | null) {
       db.query("DELETE FROM chat_vectors WHERE $model IS NULL OR model != $model").run({ model });
-    },
-
-    /** A chat's messages and final replies in order, from `fromSeq` on. */
-    chatDocs(taskId: string, fromSeq = 0): ChatDoc[] {
-      return db
-        .query<ChatDoc, [string, number]>(
-          "SELECT d.seq, d.role, e.at, d.text FROM chat_docs d JOIN events e ON e.task_id = d.task_id AND e.seq = d.seq WHERE d.task_id = ? AND d.seq >= ? ORDER BY d.seq",
-        )
-        .all(taskId, fromSeq);
     },
   };
 }
