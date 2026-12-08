@@ -227,7 +227,7 @@ export function createModels(o: { store: Store; vault: Vault; make: ModelFactory
             break;
           }
         }
-      return { providers, defaultModel, done: providers > 0 && !!defaultModel, ollama };
+      return { providers, defaultModel, done: providers > 0 && !!defaultModel, ollama, ollamaUrl: ollama ?? o.ollamaCandidates?.[0] ?? "http://localhost:11434" };
     },
   };
   return models;

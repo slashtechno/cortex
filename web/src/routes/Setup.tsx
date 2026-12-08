@@ -107,7 +107,7 @@ export function Setup() {
             ) : (
               <>
                 <p className="mb-4 text-3 text-ink-2">Add the server your models run on.</p>
-                <ProviderForm suggestedUrl={s.ollama} onSaved={() => void refresh()} submitLabel="Add and continue" />
+                <ProviderForm onSaved={() => void refresh()} submitLabel="Add and continue" />
               </>
             )}
           </div>

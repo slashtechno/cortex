@@ -5,7 +5,7 @@ import { rig, settled, signIn } from "./helpers.ts";
 test("setup reports what is missing until a provider and a default model exist", async () => {
   const r = rig([{ text: "hello" }], { bare: true, ollamaCandidates: ["http://localhost:11434"] });
   const call = await signIn(r);
-  expect(await (await call("GET", "/setup")).json()).toEqual({ providers: 0, defaultModel: null, done: false, ollama: "http://localhost:11434" });
+  expect(await (await call("GET", "/setup")).json()).toEqual({ providers: 0, defaultModel: null, done: false, ollama: "http://localhost:11434", ollamaUrl: "http://localhost:11434" });
   expect((await call("POST", "/tasks", {})).status).toBe(409);
 
   expect((await call("POST", "/providers", { kind: "ollama", name: "", url: "http://localhost:11434" })).status).toBe(400);

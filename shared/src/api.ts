@@ -165,7 +165,8 @@ export const decisionModel = (kind: ProviderKind, capabilities: readonly string[
 export type ModelChoices = { default: ModelRef | null; background: ModelRef | null; reviewer: ModelRef | null; search: ModelRef | null };
 
 /** GET /api/setup: what the first-run path still needs. `ollama` is a local server that answered, to prefill. */
-export type SetupState = { providers: number; defaultModel: ModelRef | null; done: boolean; ollama: string | null };
+/** `ollama` is a local Ollama that answered; `ollamaUrl` is the address a new Ollama provider starts with. */
+export type SetupState = { providers: number; defaultModel: ModelRef | null; done: boolean; ollama: string | null; ollamaUrl: string };
 
 export type SecretSummary = { id: string; name: string; createdAt: number; updatedAt: number; lastUsedAt: number | null; uses: number };
 

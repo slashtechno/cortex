@@ -1,6 +1,9 @@
 // Composition root: reads config, builds adapters and modules, serves. The only file that imports adapters.
 import { createHash } from "node:crypto";
 import { IP_DNS, MAX_UPLOAD_BYTES } from "@cortex/shared";
+
+const LOCAL_OLLAMA = "http://localhost:11434";
+const HOST_OLLAMA = "http://host.docker.internal:11434";
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import type { Delta } from "@cortex/shared";
@@ -116,8 +119,8 @@ const core = wireCore({
   skills: skillsDir(skillsPath),
   guard: publicOnly,
   vaultPassword,
-  // Where a local Ollama answers: this machine, or the host when core runs in a container.
-  ollamaCandidates: [...new Set([process.env.CORTEX_OLLAMA_URL, "http://localhost:11434", "http://host.docker.internal:11434"].filter((u): u is string => !!u))],
+  // Where a local Ollama may answer, most likely first: in a container that is the host, else this machine.
+  ollamaCandidates: [...new Set([process.env.CORTEX_OLLAMA_URL, ...(existsSync("/.dockerenv") ? [HOST_OLLAMA, LOCAL_OLLAMA] : [LOCAL_OLLAMA, HOST_OLLAMA])].filter((u): u is string => !!u))],
   bootId: Bun.randomUUIDv7(),
   onDelta,
 });

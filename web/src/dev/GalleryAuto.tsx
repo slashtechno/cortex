@@ -414,19 +414,22 @@ export function AutoGallery() {
         <Log view={REASONING} onRetry={async () => void (await sleep(400))} />
       </Section>
       <Section title="first run: Ollama found">
-        <SetupStep state={{ providers: 0, defaultModel: null, done: false, ollama: "http://localhost:11434" }} />
+        <SetupStep state={{ providers: 0, defaultModel: null, done: false, ollama: "http://localhost:11434", ollamaUrl: "http://localhost:11434" }} />
       </Section>
       <Section title="first run: no Ollama found">
-        <SetupStep state={{ providers: 0, defaultModel: null, done: false, ollama: null }} />
+        <SetupStep state={{ providers: 0, defaultModel: null, done: false, ollama: null, ollamaUrl: "http://host.docker.internal:11434" }} />
       </Section>
       <Section title="first run: pick a model, empty list">
-        <SetupStep state={{ providers: 1, defaultModel: null, done: false, ollama: null }} lists={[{ providerId: "m_local", providerName: "Ollama", kind: "ollama", models: [] }]} />
+        <SetupStep
+          state={{ providers: 1, defaultModel: null, done: false, ollama: null, ollamaUrl: "http://host.docker.internal:11434" }}
+          lists={[{ providerId: "m_local", providerName: "Ollama", kind: "ollama", models: [] }]}
+        />
       </Section>
       <Section title="first run: pick a model">
-        <SetupStep state={{ providers: 3, defaultModel: null, done: false, ollama: null }} />
+        <SetupStep state={{ providers: 3, defaultModel: null, done: false, ollama: null, ollamaUrl: "http://host.docker.internal:11434" }} />
       </Section>
       <Section title="first run: first task">
-        <SetupStep state={{ providers: 1, defaultModel: CHOICES.default, done: true, ollama: null }} />
+        <SetupStep state={{ providers: 1, defaultModel: CHOICES.default, done: true, ollama: null, ollamaUrl: "http://host.docker.internal:11434" }} />
       </Section>
       {(["filled", "empty"] as const).map((k) => (
         <Seeded key={k} data={k === "filled" ? ALL : EMPTY}>

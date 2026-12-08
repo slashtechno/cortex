@@ -1,5 +1,6 @@
 // Add or edit a model provider: Ollama on this machine or the network, Ollama Cloud with a key, or an OpenAI-compatible server.
 import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import type { ProviderInput, ProviderKind, ProviderModels, ProviderSummary } from "@cortex/shared";
 import { api, ApiError } from "../lib/api.ts";
 import { Button, Field, Select, TextInput, errorText } from "./Form.tsx";
@@ -13,20 +14,21 @@ const KIND_DETAIL: Record<ProviderKind, string> = {
 
 export function ProviderForm({
   initial,
-  suggestedUrl,
   onSaved,
   onCancel,
   submitLabel,
 }: {
   initial?: ProviderSummary;
-  suggestedUrl?: string | null;
   onSaved: (r: { provider: ProviderSummary; models: ProviderModels }) => void;
   onCancel?: () => void;
   submitLabel?: string;
 }) {
   const [kind, setKind] = useState<ProviderKind>(initial?.kind ?? "ollama");
   const [name, setName] = useState(initial?.name ?? "");
-  const [url, setUrl] = useState(initial?.url ?? suggestedUrl ?? "http://localhost:11434");
+  const setup = useQuery({ queryKey: ["setup"], queryFn: api.setup, enabled: !initial });
+  // Untouched, the address follows where core looks for Ollama (the host when core runs in a container).
+  const [typed, setUrl] = useState<string | null>(initial?.url ?? null);
+  const url = typed ?? setup.data?.ollamaUrl ?? "";
   const [apiKey, setApiKey] = useState("");
   const [numCtx, setNumCtx] = useState(String(initial?.options.numCtx ?? 32768));
   const [keepAlive, setKeepAlive] = useState(initial?.options.keepAlive ?? "15m");
@@ -85,7 +87,7 @@ export function ProviderForm({
               autoComplete="off"
               spellCheck={false}
               className="font-mono text-2"
-              placeholder={kind === "ollama" ? "http://localhost:11434" : "https://openrouter.ai/api/v1"}
+              placeholder={kind === "ollama" ? (setup.data?.ollamaUrl ?? "http://localhost:11434") : "https://openrouter.ai/api/v1"}
             />
           )}
         </Field>
