@@ -1,4 +1,4 @@
-// Settings, System: the workspace and each project by size, the disk it is on against its warning threshold, Trash and backups.
+// Settings, Storage: the workspace and each project by size, the disk it is on against its warning threshold, Trash and backups.
 import type { StorageState } from "@cortex/shared";
 import type { Store } from "../store/index.ts";
 import type { Box } from "../ports/box.ts";

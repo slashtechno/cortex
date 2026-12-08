@@ -19,10 +19,17 @@ export const GROUPS = [
   {
     label: "system",
     sections: [
-      { path: "account", label: "Account" },
+      { path: "general", label: "General" },
       { path: "access", label: "Access" },
+      { path: "storage", label: "Storage" },
       { path: "limits", label: "Limits" },
-      { path: "system", label: "System" },
+    ],
+  },
+  {
+    label: "you",
+    sections: [
+      { path: "account", label: "Account" },
+      { path: "notifications", label: "Notifications" },
     ],
   },
 ] as const;

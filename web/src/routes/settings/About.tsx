@@ -1,4 +1,4 @@
-// Settings, About: the version, whether each part answers, database sizes, the last backup and Copy diagnostics.
+// Settings, General: the version, whether each part answers, database sizes, the last backup and Copy diagnostics.
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { CircleCheck, CircleX, Copy } from "lucide-react";

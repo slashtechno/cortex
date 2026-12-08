@@ -117,7 +117,7 @@ export function createPush(o: { store: Store; vault: Vault; notifier: Notifier; 
       store.setDevicePush(deviceId, s);
     },
     unsubscribe: (deviceId: string) => store.setDevicePush(deviceId, null),
-    test: (deviceId: string) => deliver({ kind: "show", tag: "test", title: "Cortex", body: "Notifications work on this device.", url: "/settings/account" }, { only: deviceId }),
+    test: (deviceId: string) => deliver({ kind: "show", tag: "test", title: "Cortex", body: "Notifications work on this device.", url: "/settings/notifications" }, { only: deviceId }),
 
     /** Home's posts up to `seq` were seen on one device: their notifications close on the others. */
     async seen(deviceId: string, seq: number) {

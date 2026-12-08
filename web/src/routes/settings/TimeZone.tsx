@@ -1,4 +1,4 @@
-// Settings, Account: the time zone schedules, Home and the agent's clock use, searchable, with the device's zone one tap away.
+// Settings, General: the time zone schedules, Home and the agent's clock use, searchable, with the device's zone one tap away.
 import { useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { zoneOffset } from "@cortex/shared";

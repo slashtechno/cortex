@@ -1,15 +1,12 @@
-// Settings pages that stack related sections: memory with skills, rules with secrets, account with notifications, storage with about.
+// Settings pages that stack related sections: memory with skills, rules with secrets, and the time zone with the version and health.
 import { Navigate, useSearchParams } from "react-router";
 import { SectionTitle } from "../../components/Page.tsx";
 import { About } from "./About.tsx";
-import { Account } from "./Account.tsx";
 import { Memory } from "./Memory.tsx";
-import { Notifications } from "./Notifications.tsx";
 import { TimeZone } from "./TimeZone.tsx";
 import { Rules } from "./Rules.tsx";
 import { Secrets } from "./Secrets.tsx";
 import { SkillEditor, Skills } from "./Skills.tsx";
-import { Storage } from "./Storage.tsx";
 
 export function MemoryAndSkills() {
   return (
@@ -35,22 +32,10 @@ export function Permissions() {
   );
 }
 
-export function AccountPage() {
+export function General() {
   return (
     <>
-      <Account />
-      <Notifications />
       <TimeZone />
-    </>
-  );
-}
-
-export function System() {
-  return (
-    <>
-      <SectionTitle>storage</SectionTitle>
-      <Storage />
-      <SectionTitle>about</SectionTitle>
       <About />
     </>
   );

@@ -38,7 +38,7 @@ CORTEX_BIND=0.0.0.0
 Open `http://<server-address>:8791`. An IP address needs no other setting. App names use sslip.io, a public DNS service that resolves `p8000.192-0-2-10.sslip.io` to `192.0.2.10`, so the device needs working DNS.
 
 - If Ollama runs on the server, start it with `OLLAMA_HOST=0.0.0.0` so core reaches it at `host.docker.internal:11434`.
-- In Settings, System, check that the nightly backup ran, then copy `backups/` off the machine ([operations.md](operations.md#backups)).
+- In Settings, Storage, check that the nightly backup ran, then copy `backups/` off the machine ([operations.md](operations.md#backups)).
 
 ## Behind your own proxy
 

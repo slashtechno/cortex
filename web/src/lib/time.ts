@@ -1,4 +1,4 @@
-// Times and days as the user's clock shows them: in the server's time zone (Settings, Account), on a 24-hour clock like its schedule text.
+// Times and days as the user's clock shows them: in the server's time zone (Settings, General), on a 24-hour clock like its schedule text.
 import { createContext, useContext } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "./api.ts";

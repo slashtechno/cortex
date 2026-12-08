@@ -1,6 +1,6 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { createBrowserRouter, RouterProvider } from "react-router";
+import { createBrowserRouter, RouterProvider, Navigate } from "react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import "./styles.css";
 import { Shell } from "./components/Shell.tsx";
@@ -8,7 +8,10 @@ import { Home } from "./routes/Home.tsx";
 import { Tasks } from "./routes/Tasks.tsx";
 import { Scheduled } from "./routes/Scheduled.tsx";
 import { SkillEditor } from "./routes/settings/Skills.tsx";
-import { AccountPage, MemoryAndSkills, NewSkill, Permissions, System } from "./routes/settings/Combined.tsx";
+import { General, MemoryAndSkills, NewSkill, Permissions } from "./routes/settings/Combined.tsx";
+import { Account } from "./routes/settings/Account.tsx";
+import { Notifications } from "./routes/settings/Notifications.tsx";
+import { Storage } from "./routes/settings/Storage.tsx";
 import { registerWorker } from "./lib/push.ts";
 import { Task } from "./routes/Task.tsx";
 import { Gallery } from "./dev/Gallery.tsx";
@@ -59,10 +62,14 @@ const router = createBrowserRouter([
               { path: "skills", element: <NewSkill /> },
               { path: "skills/:name", element: <SkillEditor /> },
               { path: "permissions", element: <Permissions /> },
-              { path: "account", element: <AccountPage /> },
+              { path: "general", element: <General /> },
               { path: "access", element: <Access /> },
+              { path: "storage", element: <Storage /> },
               { path: "limits", element: <Limits /> },
-              { path: "system", element: <System /> },
+              { path: "account", element: <Account /> },
+              { path: "notifications", element: <Notifications /> },
+              // The old System page.
+              { path: "system", element: <Navigate to="/settings/general" replace /> },
             ],
           },
         ],

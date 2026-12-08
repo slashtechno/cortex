@@ -1,4 +1,4 @@
-// Notifications on this device and a test.
+// Settings, Notifications: push on this device and a test.
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../lib/api.ts";
