@@ -67,7 +67,7 @@ Settings, Limits, except `sessionDays`, which the page does not edit. Each value
 | `resultChars` | 60000 | 2000 to 1000000 | Characters one tool result may take, whatever the window |
 | `hostedWindow` | 128000 | 4000 to 10000000 | Context window, in tokens, assumed when the provider does not report one |
 | `memoryTokens` | 1500 | 100 to 20000 | Estimated tokens of memory notes loaded into a new task, at most |
-| `jobRunsInARow` | 5 | 1 to 10000 | Runs started by job and child notices in a row before the task waits for a reply |
+| `jobRunsInARow` | 5 | 1 to 10000 | Runs started by job, child and other-task notices in a row before the task waits for a reply |
 | `appDays` | 7 | 1 to 3650 | Days a kept app runs after it starts or is extended |
 | `trashDays` | 30 | 1 to 36500 | Days a deleted folder stays in Trash |
 | `backupsKept` | 7 | 1 to 365 | Nightly backups kept |
@@ -93,4 +93,5 @@ Connection tools are added per project as `mcp__<connection>__<tool>`.
 | `memory_search` | yes | Search saved notes, including ones too many to load into this task. |
 | `search_tasks` | yes | Search the user's other tasks, in every project or only this one: their messages and final replies, by words, near spellings, titles and, when a search model is set, meaning. Returns each task's best match with a /t/<id> link; read one with read_task. |
 | `read_task` | yes | Read another task's messages and final replies, oldest first. Takes its id or a /t/<id> link, such as one from search_tasks or one the user pasted. |
+| `message_task` | no | Send a message to another of the user's tasks, by its id or /t/<id> link (search_tasks finds one). It arrives there as a notice from this task, not from the user, and that task runs on it with its own approval mode. One message per task until the user writes again. |
 | `skill_write` | no | Create or replace a skill: written instructions for recurring work that every new task lists by name and description. The user approves it. |

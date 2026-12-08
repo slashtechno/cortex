@@ -23,6 +23,7 @@ test("a message gets one reply, and a resent request id is ignored", async () =>
     "forget",
     "job",
     "memory_search",
+    "message_task",
     "read",
     "read_task",
     "remember",

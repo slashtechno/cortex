@@ -3,7 +3,7 @@ import { Fragment, useId, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { ChevronRight } from "lucide-react";
 import { cn } from "../lib/cn.ts";
-import type { ToolItem } from "@cortex/shared";
+import { taskRef, type ToolItem } from "@cortex/shared";
 import { duration, elapsed, toolSubject, count } from "../lib/format.ts";
 import { mailCall, type MailCall } from "../lib/mailCall.ts";
 import { Entry, Measure } from "./Entry.tsx";
@@ -163,7 +163,9 @@ export function Refs({ item }: { item: ToolItem }) {
   const child = item.child && tasks.data?.find((t) => t.id === item.child!.id);
   const links = useFileLinks();
   const watch = links && item.tool === "browser" && item.state === "running";
-  if (!item.job && !item.child && !files.length && !watch) return null;
+  const sentTo = item.tool === "message_task" && item.state === "ok" ? taskRef(String(item.args.task ?? "")) : null;
+  const sentTitle = sentTo && tasks.data?.find((t) => t.id === sentTo)?.title;
+  if (!item.job && !item.child && !files.length && !watch && !sentTo) return null;
   return (
     <div className="flex flex-col gap-0.5 pb-1 pl-5 font-mono text-1 text-ink-3">
       {watch && (
@@ -175,6 +177,11 @@ export function Refs({ item }: { item: ToolItem }) {
       {item.child && (
         <Link to={`/t/${item.child.id}`} className="w-fit underline-offset-2 hover:underline">
           child · {child ? child.title || "Untitled" : item.child.id}
+        </Link>
+      )}
+      {sentTo && (
+        <Link to={`/t/${sentTo}`} className="w-fit underline-offset-2 hover:underline">
+          Sent to "{sentTitle || "Untitled"}"
         </Link>
       )}
       {files.length > 0 && (

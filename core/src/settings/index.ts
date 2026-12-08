@@ -16,7 +16,7 @@ export const Settings = z.object({
   resultChars: n(2000, 1_000_000).describe("Characters one tool result may take, whatever the window"),
   hostedWindow: n(4000, 10_000_000).describe("Context window, in tokens, assumed when the provider does not report one"),
   memoryTokens: n(100, 20_000).describe("Estimated tokens of memory notes loaded into a new task, at most"),
-  jobRunsInARow: n(1, 10_000).describe("Runs started by job and child notices in a row before the task waits for a reply"),
+  jobRunsInARow: n(1, 10_000).describe("Runs started by job, child and other-task notices in a row before the task waits for a reply"),
   appDays: n(1, 3650).describe("Days a kept app runs after it starts or is extended"),
   trashDays: n(1, 36_500).describe("Days a deleted folder stays in Trash"),
   backupsKept: n(1, 365).describe("Nightly backups kept"),

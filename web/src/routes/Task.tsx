@@ -5,7 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useStickToBottom } from "use-stick-to-bottom";
 import { ArrowDown, ChevronLeft, ChevronRight, CornerLeftUp, Globe, RotateCcw } from "lucide-react";
 import { cn } from "../lib/cn.ts";
-import type { Mode, TaskItem, TaskView, ToolItem } from "@cortex/shared";
+import { parseTaskMessage, type Mode, type TaskItem, type TaskView, type ToolItem } from "@cortex/shared";
 import { api } from "../lib/api.ts";
 import { useLiveView } from "../components/Shell.tsx";
 import { useTaskGone } from "../lib/hooks.ts";
@@ -14,6 +14,7 @@ import { Composer } from "../components/Composer.tsx";
 import { sendAttached } from "../lib/attach.ts";
 import { Entry, EntrySeq, Measure, TurnStart } from "../components/Entry.tsx";
 import { Markdown } from "../components/Markdown.tsx";
+import { TaskLink } from "../components/TaskLink.tsx";
 import { StatusGlyph, type State } from "../components/Status.tsx";
 import { Block, ToolLine, Disclosure, settledTool } from "../components/ToolLine.tsx";
 import { Steps } from "../components/Steps.tsx";
@@ -90,6 +91,18 @@ function NoticeEntry({ item }: { item: Extract<TaskItem, { kind: "notice" }> }) 
     return (
       <Entry label="system">
         <p className="text-2 text-ink-3">Asked the model to reply.</p>
+      </Entry>
+    );
+  const message = item.source === "task" ? parseTaskMessage(item.text) : null;
+  if (message)
+    return (
+      <Entry label="message">
+        <p className="text-2 text-ink-3">
+          From <TaskLink path={`/t/${message.taskId}`}>{message.title}</TaskLink>
+        </p>
+        <div className="pt-1 text-3 text-ink-2">
+          <Markdown text={message.text} />
+        </div>
       </Entry>
     );
   const [first, ...rest] = item.text.split("\n");

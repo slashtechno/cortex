@@ -44,7 +44,7 @@ Skills are folders in core's skills volume, each with a `SKILL.md` (frontmatter 
 
 ## The event log
 
-Every change to a task is an event appended to its log: messages, tool calls and their gate decisions, results, settled approvals, posts, run starts and ends. Every reason a task runs (a message, a job ending, a child finishing, a schedule) is an input appended through `tasks.submit`.
+Every change to a task is an event appended to its log: messages, tool calls and their gate decisions, results, settled approvals, posts, run starts and ends. Every reason a task runs (a message, a job ending, a child finishing, another task's message, a schedule) is an input appended through `tasks.submit`.
 
 One reducer in `shared/src/view.ts` folds the log into the task view. The server snapshot, the live stream and the web app all use it, so they cannot disagree. Streaming text is never stored; a reconnect gets a snapshot with the current partial text.
 

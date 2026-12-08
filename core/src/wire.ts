@@ -122,7 +122,14 @@ export function wireCore(o: WireOptions) {
   const live = createBrowserLive({ browser: o.browser, waiting: (task) => store.pendingActions(task).some((a) => a.tool === "browser" && a.args.action === "handover") });
   const meaning = createMeaning({ store, embedder: () => models.embedder(), idle: () => runner!.quiet(), waitMs: LIST_MS, retryMs: RETRY_MS });
   const search = createSearch({ store, meaning });
-  const services: ToolServices = { browser: live, notes, schedules: { create: (i, by) => schedulesRef!.create(i, by), clock: (at) => schedulesRef!.clock(at) }, skills: o.skills, search };
+  const services: ToolServices = {
+    browser: live,
+    notes,
+    schedules: { create: (i, by) => schedulesRef!.create(i, by), clock: (at) => schedulesRef!.clock(at) },
+    skills: o.skills,
+    search,
+    tasks: { message: (from, to, text) => tasks.message(from, to, text) },
+  };
   const toolContext = (task: Task, callId: string, signal: AbortSignal): ToolContext => ({
     box,
     task,

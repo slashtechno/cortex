@@ -20,7 +20,7 @@ export type JobStatus = { id: string; state: JobState; exitCode?: number | null;
 
 export type ChildStatus = { id: string; state: "running" | "done" | "failed" | "stopped" };
 
-export type NoticeSource = "job" | "schedule" | "system" | "child";
+export type NoticeSource = "job" | "schedule" | "system" | "child" | "task";
 
 /** A follow-up runs in its task, a watch reads a source, a routine runs in a new task each time. */
 export type ScheduleKind = "watch" | "follow-up" | "routine";
@@ -78,7 +78,7 @@ export type EventType = keyof EventData;
 
 export type TaskEvent = { [K in EventType]: { seq: number; type: K; data: EventData[K]; at: number } }[EventType];
 
-export type RunTrigger = "message" | "schedule" | "job" | "child" | "action" | "resume";
+export type RunTrigger = "message" | "schedule" | "job" | "child" | "task" | "action" | "resume";
 
 export type ToolDef = { name: string; description: string; parameters: Record<string, unknown> };
 

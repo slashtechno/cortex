@@ -14,13 +14,15 @@ import type { SkillFiles } from "../ports/skills.ts";
 import type { BrowserLive } from "../browser/live.ts";
 import type { Search } from "../search/index.ts";
 
-/** The live browser view, memory, schedules, skills and task search, for the tools that use them. */
+/** The live browser view, memory, schedules, skills, task search and messages to other tasks, for the tools that use them. */
 export type ToolServices = {
   browser: Pick<BrowserLive, "whenFree" | "stale" | "fresh" | "handBack" | "refresh">;
   notes: Notes;
   schedules: Pick<Schedules, "create" | "clock">;
   skills: SkillFiles;
   search: Search;
+  /** Sends text to another task as a notice from `from`; the output says whether it went. */
+  tasks: { message: (from: Task, toId: string, text: string) => { ok: boolean; output: string } };
 };
 
 export type ToolContext = {

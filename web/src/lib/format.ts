@@ -17,6 +17,7 @@ export function toolSubject(t: Pick<ToolItem, "tool" | "args">): string {
   if (t.tool === "remember") return str(t.args.text);
   if (t.tool === "forget") return str(t.args.text ?? t.args.id);
   if (t.tool === "schedule") return str(t.args.title);
+  if (t.tool === "message_task") return str(t.args.text);
   if (t.tool === "skill_write") return str(t.args.name);
   if (t.tool === "browser") return [t.args.action, t.args.reason ?? t.args.url ?? (t.args.label ? `"${str(t.args.label)}"` : t.args.target) ?? t.args.key].filter(Boolean).map(str).join(" ");
   if (t.tool === "job") return [t.args.action, t.args.id].filter(Boolean).map(str).join(" ");
@@ -28,9 +29,7 @@ export const elapsed = (t: Pick<ToolItem, "startedAt" | "finishedAt">) => (t.sta
 
 export { default as bytes } from "pretty-bytes";
 
-const rules = new Intl.PluralRules("en");
-/** "1 file", "3 files": `many` defaults to `one` plus "s". */
-export const count = (n: number, one: string, many = `${one}s`) => `${n} ${rules.select(n) === "one" ? one : many}`;
+export { count } from "@cortex/shared";
 
 const RELATIVE = new Intl.RelativeTimeFormat(undefined, { numeric: "auto", style: "short" });
 

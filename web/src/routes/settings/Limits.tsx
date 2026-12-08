@@ -33,7 +33,7 @@ const GROUPS: { title: string; fields: Field[] }[] = [
   },
   {
     title: "background work",
-    fields: [{ key: "jobRunsInARow", label: "Runs from finished jobs, in a row", unit: "runs", detail: "Then the task waits for your reply." }],
+    fields: [{ key: "jobRunsInARow", label: "Runs from jobs and other tasks, in a row", unit: "runs", detail: "Then the task waits for your reply." }],
   },
   { title: "apps", fields: [{ key: "appDays", label: "Keep apps running for", unit: "days", detail: "Counted from Start or Extend in Activity." }] },
   {

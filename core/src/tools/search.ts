@@ -1,5 +1,5 @@
 // Finds earlier tasks, in this project or all, and reads one, instead of loading them into every task.
-import { MARK, byMeaningOnly, type TaskHit } from "@cortex/shared";
+import { MARK, byMeaningOnly, taskRef, type TaskHit } from "@cortex/shared";
 import { z } from "zod";
 import { MAX_HITS, MAX_QUERY } from "../search/index.ts";
 import { defineTool } from "./spec.ts";
@@ -26,9 +26,6 @@ export const searchTasks = defineTool({
     return { ok: true, output: hits.length ? hits.map(line).join("\n") : "No other task matches." };
   },
 });
-
-/** A task id from an id or a /t/<id> link, with or without the site, a #seq or Markdown around it. */
-export const taskRef = (ref: string) => ref.match(/\/t\/([\w-]+)/)?.[1] ?? ref.trim();
 
 export const readTask = defineTool({
   name: "read_task",

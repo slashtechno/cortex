@@ -373,6 +373,18 @@ export type TaskHit = {
   via: SearchVia[];
 };
 
+/** A task id from an id or a /t/<id> link, with or without the site, a #seq or Markdown around it. */
+export const taskRef = (ref: string) => ref.match(/\/t\/([\w-]+)/)?.[1] ?? ref.trim();
+
+const FROM_TASK = /^From "(.*)" \(\/t\/([\w-]+)\):\n/s;
+/** A message from another task as the receiver's notice holds it: the sender's title and link, then the text. */
+export const taskMessage = (title: string, taskId: string, text: string) => `From "${title || "Untitled"}" (/t/${taskId}):\n${text}`;
+/** The sender and text of a `taskMessage`; null when the text is not one. */
+export function parseTaskMessage(notice: string): { title: string; taskId: string; text: string } | null {
+  const m = notice.match(FROM_TASK);
+  return m ? { title: m[1]!, taskId: m[2]!, text: notice.slice(m[0].length) } : null;
+}
+
 /** GET /api/search. `semantic`: "indexing" while embeddings are more than one batch behind, "off" without a search model. */
 export type SearchResult = { hits: TaskHit[]; semantic: "on" | "off" | "indexing" };
 

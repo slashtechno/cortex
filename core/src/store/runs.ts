@@ -4,6 +4,9 @@ import type { RunSummary, RunTrigger, Usage } from "@cortex/shared";
 import { newId } from "./db.ts";
 
 export type RunStatus = "queued" | "running" | "parked" | "done" | "error" | "aborted";
+/** Triggers that count toward the limit of runs in a row without the user. */
+const NOTICE_TRIGGERS = new Set<RunTrigger>(["job", "child", "task"]);
+
 export type Run = { id: string; taskId: string; trigger: RunTrigger; attended: boolean; status: RunStatus; owner: string | null };
 
 type RunRow = { id: string; task_id: string; trigger: RunTrigger; attended: number; status: RunStatus; owner: string | null };
@@ -112,10 +115,10 @@ export function createRunRows(db: Database, now: () => number) {
         .map((r) => ({ runId: r.id, taskId: r.task_id, taskTitle: r.title, at: r.finished_at }));
     },
 
-    /** How many of the task's latest runs in a row a job or a child started, back to the last other trigger. */
+    /** How many of the task's latest runs in a row a job, a child or another task started, back to the last other trigger. */
     noticeRunsInARow(taskId: string): number {
       const triggers = db.query<{ trigger: RunTrigger }, [string]>("SELECT trigger FROM runs WHERE task_id = ? ORDER BY created_at DESC, id DESC LIMIT 100").all(taskId);
-      const i = triggers.findIndex((r) => r.trigger !== "job" && r.trigger !== "child");
+      const i = triggers.findIndex((r) => !NOTICE_TRIGGERS.has(r.trigger));
       return i < 0 ? triggers.length : i;
     },
   };

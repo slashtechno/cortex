@@ -1,4 +1,4 @@
-// The verdict for one call. Strict asks before every command, file change and connection write.
+// The verdict for one call. Strict asks before every command, file change, connection write and message to another task.
 // Auto goes through user rules, the read-only command list, the connection rule and the reviewer; any failure asks.
 import { RECOMMENDED_LIMITS, type GateBy, type Rule, type Verdict } from "@cortex/shared";
 import type { Mode } from "../store/index.ts";
@@ -13,6 +13,8 @@ export type GateInput =
   | { kind: "always"; summary: string }
   /** A one-off follow-up in the agent's own task: runs unless a rule denies or asks. */
   | { kind: "followUp"; summary: string }
+  /** A message to another task, which runs on it under its own gate: Strict asks, Auto sends. */
+  | { kind: "message"; summary: string }
   /** Something only the user can do, such as a captcha or a sign-in in the browser: asks while they are there, refused when nobody is. */
   | { kind: "user"; summary: string }
   /** A browser step that may change something on a site: a click, typed text or a key press. Opening and reading pages need no decision. */
@@ -74,7 +76,15 @@ async function decide(input: GateInput, ctx: GateContext): Promise<GateVerdict> 
   if (ctx.mode === "strict") {
     if (input.kind === "connection" && input.readOnly) return v("run", "mode", "Reads through a connection run without asking.");
     const what =
-      input.kind === "shell" ? "command" : input.kind === "write" ? "file change" : input.kind === "browser" ? "click, key press or typed text in the browser" : "change through a connection";
+      input.kind === "shell"
+        ? "command"
+        : input.kind === "write"
+          ? "file change"
+          : input.kind === "browser"
+            ? "click, key press or typed text in the browser"
+            : input.kind === "message"
+              ? "message to another task"
+              : "change through a connection";
     return v("ask", "mode", `Strict asks before every ${what}.`);
   }
 
@@ -85,6 +95,7 @@ async function decide(input: GateInput, ctx: GateContext): Promise<GateVerdict> 
   if (input.kind === "connection" && input.policy === "allow") return v("run", "rule", "Allowed by this tool's setting in Settings, Connections.");
 
   if (input.kind === "write") return v("run", "mode", "Auto runs file changes in the task's folder.");
+  if (input.kind === "message") return v("run", "mode", "Auto sends messages to other tasks.");
   if (input.kind === "shell" && !input.secrets.length && readOnlyCommand(input.command)) return v("run", "parser", "A read-only command.");
   if (input.kind === "connection") {
     if (input.readOnly) return v("run", "connection", "The tool declares that it only reads.");
