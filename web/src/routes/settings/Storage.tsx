@@ -6,6 +6,7 @@ import { Download, HardDrive, Trash2, TriangleAlert } from "lucide-react";
 import { RECOMMENDED_LIMITS, type BackupKind } from "@cortex/shared";
 import { api } from "../../lib/api.ts";
 import { ago, bytes, count } from "../../lib/format.ts";
+import { dateTime, useZone } from "../../lib/time.ts";
 import { projectLabel } from "../../lib/ownership.ts";
 import { Button, Row, errorText } from "../../components/Form.tsx";
 import { Confirm } from "../../components/Confirm.tsx";
@@ -13,7 +14,6 @@ import { SectionTitle } from "../../components/Page.tsx";
 import { useToast } from "../../components/Toaster.tsx";
 
 const KIND: Record<BackupKind, string> = { nightly: "nightly", manual: "manual", "pre-restore": "before a restore" };
-const when = (at: number) => new Date(at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 
 function WarnAt({ value }: { value: number }) {
   const qc = useQueryClient();
@@ -66,6 +66,7 @@ function WarnAt({ value }: { value: number }) {
 
 export function Storage() {
   const qc = useQueryClient();
+  const zone = useZone();
   const toast = useToast();
   const storage = useQuery({ queryKey: ["storage"], queryFn: api.storage });
   const kept = useQuery({ queryKey: ["settings"], queryFn: api.settings }).data?.values.backupsKept ?? RECOMMENDED_LIMITS.backupsKept;
@@ -168,7 +169,7 @@ export function Storage() {
         backups
       </SectionTitle>
       <p className="text-2 text-ink-2">
-        Database, skills and workspace, daily; the last {kept} are kept. Last: {s.lastBackupAt ? `${ago(s.lastBackupAt)} (${when(s.lastBackupAt)})` : "never"}
+        Database, skills and workspace, daily; the last {kept} are kept. Last: {s.lastBackupAt ? `${ago(s.lastBackupAt)} (${dateTime(s.lastBackupAt, zone)})` : "never"}
       </p>
       <p className="mt-2 flex gap-2 rounded-1 bg-signal-wash px-3 py-2 text-2 text-signal-ink">
         <TriangleAlert size={16} strokeWidth={1.75} aria-hidden className="mt-0.5 shrink-0" />
@@ -191,7 +192,7 @@ export function Storage() {
         {s.backups.map((b) => (
           <li key={b.name} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-rule py-2">
             <span className="min-w-0 flex-1 basis-56">
-              <span className="block truncate text-3 text-ink">{when(b.createdAt)}</span>
+              <span className="block truncate text-3 text-ink">{dateTime(b.createdAt, zone)}</span>
               <span className="block truncate font-mono text-1 text-ink-3">
                 {KIND[b.kind]} · {bytes(b.bytes)}
               </span>

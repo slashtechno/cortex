@@ -5,12 +5,11 @@ import { KeyRound } from "lucide-react";
 import type { PasskeySummary } from "@cortex/shared";
 import { api, ApiError } from "../lib/api.ts";
 import { ago } from "../lib/format.ts";
+import { date, useZone } from "../lib/time.ts";
 import { addPasskey, passkeyBlocked, passkeyError } from "../lib/passkey.ts";
 import { Button, Dialog, Field, Row, TextInput, errorText } from "./Form.tsx";
 import { ReauthForm } from "./TwoFactor.tsx";
 import { useToast } from "./Toaster.tsx";
-
-const day = (at: number) => new Date(at).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
 
 function Rename({ passkey, onDone }: { passkey: PasskeySummary; onDone: () => void }) {
   const qc = useQueryClient();
@@ -49,6 +48,7 @@ function Rename({ passkey, onDone }: { passkey: PasskeySummary; onDone: () => vo
 
 export function Passkeys() {
   const qc = useQueryClient();
+  const zone = useZone();
   const toast = useToast();
   const list = useQuery({ queryKey: ["passkeys"], queryFn: api.passkeys });
   const totp = useQuery({ queryKey: ["totp"], queryFn: api.totp });
@@ -86,7 +86,7 @@ export function Passkeys() {
             <span className="truncate">{p.name}</span>
           </p>
           <p className="text-2 text-ink-3">
-            <span className="font-mono text-1 break-all text-ink-2">{p.rpId}</span> · added {day(p.createdAt)} · {p.lastUsedAt ? `used ${ago(p.lastUsedAt)}` : "not used yet"}
+            <span className="font-mono text-1 break-all text-ink-2">{p.rpId}</span> · added {date(p.createdAt, zone)} · {p.lastUsedAt ? `used ${ago(p.lastUsedAt)}` : "not used yet"}
           </p>
         </Row>
       ))}

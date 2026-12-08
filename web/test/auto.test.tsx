@@ -116,8 +116,8 @@ test("a run that ended on reasoning alone shows Reasoning, No reply text and a R
     context: null,
     earlier: 0,
     items: [
-      { kind: "user", seq: 1, text: "why?" },
-      { kind: "assistant", seq: 2, text: "", thinking: "hmm" },
+      { kind: "user", seq: 1, at: Date.now(), text: "why?" },
+      { kind: "assistant", seq: 2, at: Date.now(), text: "", thinking: "hmm" },
     ],
   };
   const r = wrap(React.createElement(Log, { view, onRetry: async (seq: number, text: string) => void retried.push([seq, text]) }));
@@ -127,7 +127,7 @@ test("a run that ended on reasoning alone shows Reasoning, No reply text and a R
   expect(retried).toEqual([[1, "why?"]]);
   r.unmount();
 
-  const answered = wrap(React.createElement(Log, { view: { ...view, items: [...view.items, { kind: "assistant", seq: 3, text: "Because.", thinking: "" }] } }));
+  const answered = wrap(React.createElement(Log, { view: { ...view, items: [...view.items, { kind: "assistant", seq: 3, at: Date.now(), text: "Because.", thinking: "" }] } }));
   expect(answered.queryByText("No reply text")).toBeNull();
   answered.unmount();
 });

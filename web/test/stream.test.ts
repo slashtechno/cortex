@@ -46,7 +46,7 @@ const VIEW: TaskView = {
   context: null,
   earlier: 0,
   live: null,
-  items: [{ kind: "user", seq: 1, text: "hi" }],
+  items: [{ kind: "user", seq: 1, at: Date.now(), text: "hi" }],
 };
 
 let dom: ReturnType<typeof installDom>;
@@ -164,12 +164,12 @@ test("35 s of silence counts as a dead connection and reconnects; pings keep it 
 test("a closed stream says nothing more: a late frame, a late page and a late error leave the view alone", () => {
   const s = open();
   s.es().open();
-  s.es().send({ type: "snapshot", view: { ...VIEW, seq: 9, earlier: 3, items: [{ kind: "user", seq: 9, text: "hi" }] } });
+  s.es().send({ type: "snapshot", view: { ...VIEW, seq: 9, earlier: 3, items: [{ kind: "user", seq: 9, at: Date.now(), text: "hi" }] } });
   const before = s.states.length;
   s.close();
   s.es().send({ type: "delta", delta: { runId: "r", text: "late", thinking: "" } });
   // "Load earlier" answered after the user opened another task.
-  s.prepend({ items: [{ kind: "user", seq: 2, text: "from the task left behind" }], earlier: 0 });
+  s.prepend({ items: [{ kind: "user", seq: 2, at: Date.now(), text: "from the task left behind" }], earlier: 0 });
   s.es().fail(true);
   expect(s.states).toHaveLength(before);
 });

@@ -77,7 +77,7 @@ test("a truncated log replays from a fresh view on the new epoch", () => {
   const cut = [...log.slice(0, 1), { seq: 15, at: 30, type: "message.user", data: { text: "edited", requestId: "r2" } } as TaskEvent];
   const v = replay(cut, emptyView(1));
   expect(v.epoch).toBe(1);
-  expect(v.items).toEqual([{ kind: "user", seq: 15, text: "edited" }]);
+  expect(v.items).toEqual([{ kind: "user", seq: 15, at: 30, text: "edited" }]);
 });
 
 test("a failed run leaves a visible error", () => {
@@ -150,4 +150,15 @@ test("a window never splits the tool calls of one step", () => {
 test("a user message carries its attachments to the view", () => {
   const v = replay([{ seq: 1, at: 1, type: "message.user", data: { text: "look", requestId: "r", attachments: ["a.png"] } }]);
   expect(v.items[0]).toMatchObject({ kind: "user", text: "look", attachments: ["a.png"] });
+});
+
+test("a message and a reply carry when they were written", () => {
+  const v = replay([
+    { seq: 1, at: 1000, type: "message.user", data: { text: "hi", requestId: "r1" } },
+    { seq: 2, at: 2000, type: "message.assistant", data: { runId: "r", text: "hello", toolCalls: [], usage: U } },
+  ]);
+  expect(v.items).toMatchObject([
+    { kind: "user", seq: 1, at: 1000 },
+    { kind: "assistant", seq: 2, at: 2000 },
+  ]);
 });

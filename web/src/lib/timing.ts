@@ -1,5 +1,6 @@
 // The schedule choices of the Scheduled form, to and from the stored schedule (once, every N minutes, or cron).
 import type { Timing } from "@cortex/shared";
+import { fromWallTime, wallTime } from "./time.ts";
 
 export type When = "once" | "15" | "30" | "60" | "daily" | "weekdays" | "weekly" | "minutes" | "cron";
 
@@ -22,20 +23,13 @@ export const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday",
 
 const two = (n: number | string) => String(n).padStart(2, "0");
 
-/** A datetime-local value for a time, in the browser's zone. */
-const localValue = (at: number) => new Date(at - new Date(at).getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+const HOUR_MS = 3_600_000;
 
-/** An hour from now, rounded to the minute. */
-function inAnHour(now = Date.now()): string {
-  const d = new Date(now + 3_600_000);
-  d.setSeconds(0, 0);
-  return localValue(d.getTime());
-}
-
-export function initialWhen(s: Timing | undefined, fallback: When, now = Date.now()): WhenState {
-  const base: WhenState = { when: fallback, at: inAnHour(now), time: "08:00", weekday: "1", minutes: "45", cron: "0 8 * * *" };
+/** `zone`: the time zone the form's times are in, the server's. */
+export function initialWhen(s: Timing | undefined, fallback: When, zone: string, now = Date.now()): WhenState {
+  const base: WhenState = { when: fallback, at: wallTime(now + HOUR_MS, zone), time: "08:00", weekday: "1", minutes: "45", cron: "0 8 * * *" };
   if (!s) return base;
-  if (s.kind === "once") return { ...base, when: "once", at: localValue(s.at) };
+  if (s.kind === "once") return { ...base, when: "once", at: wallTime(s.at, zone) };
   if (s.kind === "every") return s.minutes === 15 || s.minutes === 30 || s.minutes === 60 ? { ...base, when: String(s.minutes) as When } : { ...base, when: "minutes", minutes: String(s.minutes) };
   const m = /^(\d{1,2}) (\d{1,2}) \* \* (\*|1-5|[0-6])$/.exec(s.expr.trim());
   if (!m) return { ...base, when: "cron", cron: s.expr };
@@ -46,10 +40,10 @@ export function initialWhen(s: Timing | undefined, fallback: When, now = Date.no
 }
 
 /** The schedule to store, or null while a needed field is empty or invalid. */
-export function toTiming(s: WhenState): Timing | null {
+export function toTiming(s: WhenState, zone: string): Timing | null {
   switch (s.when) {
     case "once": {
-      const at = new Date(s.at).getTime();
+      const at = fromWallTime(s.at, zone);
       return Number.isFinite(at) ? { kind: "once", at } : null;
     }
     case "15":

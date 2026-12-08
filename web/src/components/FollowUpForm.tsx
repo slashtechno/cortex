@@ -5,7 +5,7 @@ import { Trash2 } from "lucide-react";
 import type { ScheduleSummary } from "@cortex/shared";
 import { api } from "../lib/api.ts";
 import { area } from "../lib/control.ts";
-import { clock } from "../lib/time.ts";
+import { clock, useZone } from "../lib/time.ts";
 import { initialWhen, toTiming } from "../lib/timing.ts";
 import { Button, Field, errorText } from "./Form.tsx";
 import { WhenFields } from "./WhenFields.tsx";
@@ -20,7 +20,8 @@ export function FollowUpForm({ taskId, schedule, onDone }: { taskId: string; sch
   const qc = useQueryClient();
   const schedules = useQuery({ queryKey: ["schedules"], queryFn: api.schedules });
   const [instruction, setInstruction] = useState(schedule?.instruction ?? "");
-  const [w, setW] = useState(() => initialWhen(schedule?.timing, "once"));
+  const zone = useZone();
+  const [w, setW] = useState(() => initialWhen(schedule?.timing, "once", zone));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const others = (schedules.data ?? []).filter((x) => x.targetTaskId === taskId && x.enabled && x.id !== schedule?.id);
@@ -28,7 +29,7 @@ export function FollowUpForm({ taskId, schedule, onDone }: { taskId: string; sch
   async function submit(e: FormEvent) {
     e.preventDefault();
     setError(null);
-    const timing = toTiming(w);
+    const timing = toTiming(w, zone);
     if (!timing) return setError("Choose when it runs.");
     const input = { title: titleOf(instruction), instruction: instruction.trim(), timing, targetTaskId: taskId };
     setBusy(true);
@@ -79,7 +80,7 @@ export function FollowUpForm({ taskId, schedule, onDone }: { taskId: string; sch
                 <span className="min-w-0 flex-1 truncate text-ink-2" title={x.instruction}>
                   {x.title}
                 </span>
-                <span className="font-mono text-1 text-ink-3 tabular-nums">{x.nextAt ? clock(x.nextAt) : x.timingText}</span>
+                <span className="font-mono text-1 text-ink-3 tabular-nums">{x.nextAt ? clock(x.nextAt, zone) : x.timingText}</span>
                 <button type="button" aria-label={`Delete ${x.title}`} onClick={() => void remove(x.id)} className="press inline-flex size-7 items-center justify-center rounded-1 text-ink-3">
                   <Trash2 size={14} strokeWidth={1.75} aria-hidden />
                 </button>

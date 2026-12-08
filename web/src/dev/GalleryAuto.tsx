@@ -301,12 +301,18 @@ const REASONING: TaskView = {
   context: null,
   earlier: 0,
   items: [
-    { kind: "user", seq: 1, text: "Which of these is faster?" },
-    { kind: "assistant", seq: 2, text: "The second one, by about a third.", thinking: "Compare the two loops: the second avoids an allocation per iteration, so it should win by roughly 30%." },
-    { kind: "user", seq: 3, text: "Why?" },
-    { kind: "assistant", seq: 4, text: "", thinking: "The user asks why. I should explain the allocation." },
+    { kind: "user", seq: 1, at: Date.now(), text: "Which of these is faster?" },
+    {
+      kind: "assistant",
+      seq: 2,
+      at: Date.now(),
+      text: "The second one, by about a third.",
+      thinking: "Compare the two loops: the second avoids an allocation per iteration, so it should win by roughly 30%.",
+    },
+    { kind: "user", seq: 3, at: Date.now(), text: "Why?" },
+    { kind: "assistant", seq: 4, at: Date.now(), text: "", thinking: "The user asks why. I should explain the allocation." },
     { kind: "notice", seq: 5, source: "system", text: "The last reply had reasoning but no text. Reply to the user with text now.", nudge: true },
-    { kind: "assistant", seq: 6, text: "", thinking: "Still thinking about how to phrase the allocation point." },
+    { kind: "assistant", seq: 6, at: Date.now(), text: "", thinking: "Still thinking about how to phrase the allocation point." },
   ],
 };
 

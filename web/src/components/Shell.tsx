@@ -9,7 +9,7 @@ import { api } from "../lib/api.ts";
 import { useLive, useTaskGone } from "../lib/hooks.ts";
 import type { StreamState } from "../lib/stream.ts";
 import { useProjects, useTasks } from "../lib/ownership.ts";
-import { browserZone, useZoneState } from "../lib/time.ts";
+import { browserZone, useZoneState, ZoneContext } from "../lib/time.ts";
 import { ProjectTree } from "./ProjectTree.tsx";
 import { SearchPalette } from "./SearchPalette.tsx";
 
@@ -175,40 +175,42 @@ export function Shell() {
   if (isHome) return <Navigate to="/" replace />;
   return (
     <LiveContext value={live}>
-      <SearchHost taskId={taskId}>
-        <div className="flex min-h-dvh">
-          <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col border-r border-rule bg-paper-sunk md:flex">
-            <div className="flex h-14 items-center justify-between px-4">
-              <Link to="/" className="font-mono text-2 font-medium tracking-tight text-ink">
-                cortex
-              </Link>
-            </div>
-            <div className="px-2">
-              <Link {...newTaskLink()} className="press mb-2 flex h-[var(--row)] items-center gap-2 rounded-1 border border-rule-strong bg-raised px-3 text-3 text-ink">
-                <SquarePen size={16} strokeWidth={1.75} aria-hidden /> New task
-              </Link>
-              <RailSearch />
-              {DESTINATIONS.filter((d) => d.rail).map((d) => (
-                <RailLink key={d.to} {...d} />
-              ))}
-            </div>
-            <ProjectTree className="mt-3 min-h-0 flex-1 overflow-y-auto border-t border-rule px-2 pt-2 pb-4" />
-            <div className="border-t border-rule px-2 py-2">
-              <RailLink to="/settings" label="Settings" icon={Settings} />
-              <SignOut />
-            </div>
-          </aside>
-          <main className={cn("min-w-0 flex-1", !taskId && "max-md:pb-[calc(3.5rem+env(safe-area-inset-bottom))]")}>
-            {!live.connected && taskId && !gone && (
-              <div role="status" className="flex items-center gap-2 border-b border-rule bg-signal-wash px-4 py-2 text-2 text-signal-ink">
-                <WifiOff size={14} strokeWidth={1.75} aria-hidden /> Reconnecting
+      <ZoneContext value={zone.data?.zone ?? null}>
+        <SearchHost taskId={taskId}>
+          <div className="flex min-h-dvh">
+            <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col border-r border-rule bg-paper-sunk md:flex">
+              <div className="flex h-14 items-center justify-between px-4">
+                <Link to="/" className="font-mono text-2 font-medium tracking-tight text-ink">
+                  cortex
+                </Link>
               </div>
-            )}
-            <Outlet />
-          </main>
-          {!taskId && <BottomBar />}
-        </div>
-      </SearchHost>
+              <div className="px-2">
+                <Link {...newTaskLink()} className="press mb-2 flex h-[var(--row)] items-center gap-2 rounded-1 border border-rule-strong bg-raised px-3 text-3 text-ink">
+                  <SquarePen size={16} strokeWidth={1.75} aria-hidden /> New task
+                </Link>
+                <RailSearch />
+                {DESTINATIONS.filter((d) => d.rail).map((d) => (
+                  <RailLink key={d.to} {...d} />
+                ))}
+              </div>
+              <ProjectTree className="mt-3 min-h-0 flex-1 overflow-y-auto border-t border-rule px-2 pt-2 pb-4" />
+              <div className="border-t border-rule px-2 py-2">
+                <RailLink to="/settings" label="Settings" icon={Settings} />
+                <SignOut />
+              </div>
+            </aside>
+            <main className={cn("min-w-0 flex-1", !taskId && "max-md:pb-[calc(3.5rem+env(safe-area-inset-bottom))]")}>
+              {!live.connected && taskId && !gone && (
+                <div role="status" className="flex items-center gap-2 border-b border-rule bg-signal-wash px-4 py-2 text-2 text-signal-ink">
+                  <WifiOff size={14} strokeWidth={1.75} aria-hidden /> Reconnecting
+                </div>
+              )}
+              <Outlet />
+            </main>
+            {!taskId && <BottomBar />}
+          </div>
+        </SearchHost>
+      </ZoneContext>
     </LiveContext>
   );
 }

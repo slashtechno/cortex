@@ -454,11 +454,12 @@ const VIEW: TaskView = {
   earlier: 0,
   live: { runId: "r", text: "Streaming text with a **bold** word and a price of $5 and $6, then math $x^2$", thinking: "" },
   items: [
-    { kind: "user", seq: 1, text: "Summarize the three newest emails and draft replies." },
+    { kind: "user", seq: 1, at: Date.now(), text: "Summarize the three newest emails and draft replies." },
     ...STEPS.slice(0, 2),
     {
       kind: "assistant",
       seq: 4,
+      at: Date.now(),
       text: "## Summary\n\n- Invoice from the landlord, due **Friday**\n- A meeting moved to `14:00`\n\n```ts\nconst total = 5 + 6;\n```\n\n$$\\int_0^1 x\\,dx = \\tfrac12$$",
     },
     { kind: "compact", seq: 5, summary: "- Read the three newest emails\n- Drafted two replies" },
@@ -471,7 +472,7 @@ const PARKED: TaskView = {
   ...VIEW,
   status: "waiting",
   live: null,
-  items: [{ kind: "user", seq: 1, text: "Fetch the page and save it." }, WAITING({})],
+  items: [{ kind: "user", seq: 1, at: Date.now(), text: "Fetch the page and save it." }, WAITING({})],
 };
 
 function Section({ title, children }: { title: string; children: ReactNode }) {

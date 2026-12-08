@@ -5,6 +5,7 @@ import { KeyRound, Plus, Trash2 } from "lucide-react";
 import type { SecretSummary } from "@cortex/shared";
 import { api } from "../../lib/api.ts";
 import { ago } from "../../lib/format.ts";
+import { dateTime, useZone } from "../../lib/time.ts";
 import { Button, Dialog, Field, Row, TextInput, errorText } from "../../components/Form.tsx";
 import { Empty, SectionTitle } from "../../components/Page.tsx";
 import { Confirm } from "../../components/Confirm.tsx";
@@ -69,6 +70,7 @@ function SecretForm({ name: fixed, onDone }: { name?: string; onDone: () => void
 }
 
 function Uses({ secret }: { secret: SecretSummary }) {
+  const zone = useZone();
   const uses = useQuery({ queryKey: ["secret-uses", secret.id, secret.uses], queryFn: () => api.secretUses(secret.id) });
   if (uses.error)
     return (
@@ -81,7 +83,7 @@ function Uses({ secret }: { secret: SecretSummary }) {
     <ul className="grid gap-0.5 font-mono text-1 text-ink-3">
       {uses.data.map((u) => (
         <li key={`${u.callId}${u.at}`} className="flex gap-2">
-          <span className="shrink-0 tabular-nums">{new Date(u.at).toLocaleString()}</span>
+          <span className="shrink-0 tabular-nums">{dateTime(u.at, zone)}</span>
           <span className="min-w-0 truncate">
             {u.tool} · {u.taskTitle ?? "deleted task"}
           </span>

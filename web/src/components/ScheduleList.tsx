@@ -8,7 +8,7 @@ import { api } from "../lib/api.ts";
 import { cn } from "../lib/cn.ts";
 import { ago, count } from "../lib/format.ts";
 import { useSelection, type Selection } from "../lib/selection.ts";
-import { clock } from "../lib/time.ts";
+import { clock, useZone } from "../lib/time.ts";
 import { Button, Checkbox, errorText } from "./Form.tsx";
 import { SelectionBar } from "./SelectionBar.tsx";
 import { Confirm } from "./Confirm.tsx";
@@ -32,6 +32,7 @@ function ScheduleRow({ w, onEdit, selection }: { w: ScheduleSummary; onEdit: () 
   const refresh = () => qc.invalidateQueries({ queryKey: ["schedules"] });
   const failed = (title: string) => (e: unknown) => toast.add({ title, description: errorText(e), type: "error" });
   const src = source(w);
+  const zone = useZone();
   // A post's header links here by id.
   const linked = useLocation().hash === `#${w.id}`;
   const row = useRef<HTMLLIElement>(null);
@@ -71,7 +72,7 @@ function ScheduleRow({ w, onEdit, selection }: { w: ScheduleSummary; onEdit: () 
         <dt className="text-ink-3">When</dt>
         <dd className="text-ink-2">{w.timingText}</dd>
         <dt className="text-ink-3">Next</dt>
-        <dd className="font-mono text-1 leading-5 text-ink-2 tabular-nums">{w.enabled && w.nextAt ? clock(w.nextAt) : scheduleState(w) === "done" ? "Done" : "Paused"}</dd>
+        <dd className="font-mono text-1 leading-5 text-ink-2 tabular-nums">{w.enabled && w.nextAt ? clock(w.nextAt, zone) : scheduleState(w) === "done" ? "Done" : "Paused"}</dd>
         {w.lastAt && (
           <>
             <dt className="text-ink-3">Last</dt>

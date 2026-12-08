@@ -26,8 +26,8 @@ export type ToolItem = {
 };
 
 export type TaskItem =
-  | { kind: "user"; seq: number; text: string; attachments?: string[] }
-  | { kind: "assistant"; seq: number; text: string; thinking?: string }
+  | { kind: "user"; seq: number; at: number; text: string; attachments?: string[] }
+  | { kind: "assistant"; seq: number; at: number; text: string; thinking?: string }
   | ToolItem
   | { kind: "notice"; seq: number; source: NoticeSource; text: string; ref?: string; nudge?: boolean }
   | { kind: "compact"; seq: number; summary: string; auto?: boolean }
@@ -104,7 +104,7 @@ export function reduce(view: TaskView, e: TaskEvent): TaskView {
       push({ kind: "post", seq: e.seq, at: e.at, ...e.data });
       break;
     case "message.user":
-      push({ kind: "user", seq: e.seq, text: e.data.text, ...(e.data.attachments?.length ? { attachments: e.data.attachments } : {}) });
+      push({ kind: "user", seq: e.seq, at: e.at, text: e.data.text, ...(e.data.attachments?.length ? { attachments: e.data.attachments } : {}) });
       break;
     case "notice":
       push({ kind: "notice", seq: e.seq, source: e.data.source, text: e.data.text, ...(e.data.ref ? { ref: e.data.ref } : {}), ...(e.data.nudge ? { nudge: true } : {}) });
@@ -120,7 +120,7 @@ export function reduce(view: TaskView, e: TaskEvent): TaskView {
       v.live = null;
       v.usage = addUsage(v.usage, e.data.usage);
       if (v.window) v.window = { ...v.window, used: e.data.usage.input + e.data.usage.cached };
-      if (e.data.text || e.data.thinking) push({ kind: "assistant", seq: e.seq, text: e.data.text, thinking: e.data.thinking });
+      if (e.data.text || e.data.thinking) push({ kind: "assistant", seq: e.seq, at: e.at, text: e.data.text, thinking: e.data.thinking });
       for (const c of e.data.toolCalls) push({ kind: "tool", seq: e.seq, callId: c.callId, tool: c.tool, args: c.args, state: "queued" });
       break;
     case "tool.gated": {

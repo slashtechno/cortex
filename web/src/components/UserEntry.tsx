@@ -3,14 +3,17 @@ import { FileLink } from "./FileLink.tsx";
 import { useRef, useState } from "react";
 import { Paperclip, Pencil } from "lucide-react";
 import { splitAttached, withAttached } from "../lib/attach.ts";
-import { Entry } from "./Entry.tsx";
+import { Entry, Time } from "./Entry.tsx";
 import { TaskLink } from "./TaskLink.tsx";
 import { splitTaskLinks } from "../lib/taskLink.ts";
 
 const chip = "inline-flex h-7 max-w-full items-center gap-1.5 rounded-1 border border-rule-strong px-2 font-mono text-1 text-ink-2";
 
-/** `attachments`: the files the message's event names; an older message names them in its text. `folder`: the task's folder, which makes each a link into Files. */
-export function UserEntry({ text: message, attachments, folder, onRetry }: { text: string; attachments?: string[]; folder?: string; onRetry?: (text: string) => Promise<void> }) {
+/**
+ * `attachments`: the files the message's event names; an older message names them in its text. `folder`: the task's folder, which makes each a link into Files.
+ * `at`: when it was sent: in the margin from md, beside the message below it.
+ */
+export function UserEntry({ text: message, at, attachments, folder, onRetry }: { text: string; at?: number; attachments?: string[]; folder?: string; onRetry?: (text: string) => Promise<void> }) {
   const { text, names: inText } = splitAttached(message);
   const names = attachments?.length ? attachments : inText;
   const [editing, setEditing] = useState(false);
@@ -75,7 +78,7 @@ export function UserEntry({ text: message, attachments, folder, onRetry }: { tex
     );
 
   return (
-    <Entry label="you" rail={false} className="group [&>div:last-child]:pb-3">
+    <Entry label="you" rail={false} {...(at !== undefined ? { time: at } : {})} className="group [&>div:last-child]:pb-3">
       <div className="flex items-start gap-1">
         <div className="min-w-0 rounded-2 bg-ink-wash px-4 py-2.5">
           {text && (
@@ -109,6 +112,7 @@ export function UserEntry({ text: message, attachments, folder, onRetry }: { tex
             </ul>
           )}
         </div>
+        {at !== undefined && <Time at={at} className="mt-3 shrink-0 md:hidden" />}
         {onRetry && (
           <button
             type="button"

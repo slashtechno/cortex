@@ -30,6 +30,7 @@ let Query: typeof import("@tanstack/react-query");
 let Log: typeof import("../src/routes/Task.tsx").Log;
 let NeedsYouList: typeof import("../src/components/NeedsYou.tsx").NeedsYouList;
 let hooks: typeof import("../src/lib/hooks.ts");
+let ZoneContext: typeof import("../src/lib/time.ts").ZoneContext;
 const realFetch = globalThis.fetch;
 
 beforeAll(async () => {
@@ -42,6 +43,7 @@ beforeAll(async () => {
   ({ Log } = await import("../src/routes/Task.tsx"));
   ({ NeedsYouList } = await import("../src/components/NeedsYou.tsx"));
   hooks = await import("../src/lib/hooks.ts");
+  ({ ZoneContext } = await import("../src/lib/time.ts"));
 });
 afterAll(async () => {
   rtl.cleanup();
@@ -55,23 +57,27 @@ afterEach(() => {
 
 const client = (enabled = false) => new Query.QueryClient({ defaultOptions: { queries: { enabled, retry: false } } });
 const within = (qc: InstanceType<typeof Query.QueryClient>) => (node: React.ReactNode) =>
-  React.createElement(Query.QueryClientProvider, { client: qc }, React.createElement(Router.MemoryRouter, null, node));
+  React.createElement(Query.QueryClientProvider, { client: qc }, React.createElement(ZoneContext, { value: "UTC" }, React.createElement(Router.MemoryRouter, null, node)));
 
 const base = { epoch: 0, status: "idle" as const, run: null, usage: { input: 0, cached: 0, output: 0 }, live: null, asks: [], context: null, earlier: 0 };
+const MIN = 60_000;
+// Midnight UTC today, so the first turn is yesterday at 09:00 and the second today just after midnight.
+const TODAY = Math.floor(Date.now() / (1440 * MIN)) * 1440 * MIN;
+const YESTERDAY_9 = TODAY - 15 * 60 * MIN;
 const VIEW: TaskView = {
   ...base,
   seq: 6,
   items: [
-    { kind: "user", seq: 1, text: "Summarize these\n\nAttached in the working folder: a.pdf, notes (2).md" },
+    { kind: "user", seq: 1, at: YESTERDAY_9, text: "Summarize these\n\nAttached in the working folder: a.pdf, notes (2).md" },
     { kind: "tool", seq: 2, callId: "c1", tool: "read", args: { path: "a.pdf" }, state: "ok", output: "" },
-    { kind: "assistant", seq: 3, text: "Two invoices." },
-    { kind: "user", seq: 4, text: "And the total?" },
-    { kind: "assistant", seq: 5, text: "", thinking: "Add them up." },
-    { kind: "assistant", seq: 6, text: "It is 40." },
+    { kind: "assistant", seq: 3, at: YESTERDAY_9 + MIN, text: "Two invoices." },
+    { kind: "user", seq: 4, at: TODAY + MIN, text: "And the total?" },
+    { kind: "assistant", seq: 5, at: TODAY + 2 * MIN, text: "", thinking: "Add them up." },
+    { kind: "assistant", seq: 6, at: TODAY + 3 * MIN, text: "It is 40." },
   ],
 };
 
-test("the log is one turn per message: the message set apart, its files as chips, and the reply labelled where it starts", () => {
+test("the log is one turn per message: the message set apart, its files as chips, the reply labelled where it starts, each with its time", () => {
   const r = rtl.render(within(client())(React.createElement(Log, { view: VIEW, folder: "projects/home/t_1" })));
   const turns = [...r.container.querySelectorAll(".turn")];
   expect(turns).toHaveLength(2);
@@ -80,12 +86,18 @@ test("the log is one turn per message: the message set apart, its files as chips
   const chips = [...turns[0]!.querySelectorAll('[aria-label="Attached files"] a')];
   expect(chips.map((a) => a.textContent?.trim())).toEqual(["a.pdf", "notes (2).md"]);
   expect(chips[1]!.getAttribute("href")).toBe(`/files?file=${encodeURIComponent("projects/home/t_1/notes (2).md")}`);
-  // Each turn: `you`, then one label where the reply starts, and none on the entries after it.
-  for (const t of turns) {
+  // Each turn: `you` and the message's time, then one label where the reply starts with the final reply's time, and none on the entries after it.
+  const times = [
+    ["09:00", "09:01"],
+    ["00:01", "00:03"],
+  ];
+  for (const [i, t] of turns.entries()) {
     const labels = [...t.querySelectorAll(".entry > div:first-child")].map((d) => d.textContent);
-    expect(labels.slice(0, 2)).toEqual(["you", "cortex"]);
+    expect(labels.slice(0, 2)).toEqual([`you${times[i]![0]}`, `cortex${times[i]![1]}`]);
     expect(labels.slice(2).every((l) => !l)).toBe(true);
   }
+  // A day line above the first turn, which is not today's, and where the day changes.
+  expect(turns.map((t) => t.firstElementChild?.textContent)).toEqual(["Yesterday", "Today"]);
   r.unmount();
 });
 
@@ -168,7 +180,7 @@ test("a task's view is never shown under another task, and a page loaded for the
     { initialProps: { id: "t_a" }, wrapper: ({ children }) => within(qc)(children) },
   );
   const a = FakeEventSource.all.at(-1)!;
-  rtl.act(() => a.send({ type: "snapshot", view: { ...base, seq: 9, earlier: 5, items: [{ kind: "user", seq: 9, text: "in A" }] } }));
+  rtl.act(() => a.send({ type: "snapshot", view: { ...base, seq: 9, earlier: 5, items: [{ kind: "user", seq: 9, at: Date.now(), text: "in A" }] } }));
   expect(r.result.current.view?.items).toHaveLength(1);
   const late = r.result.current.loadEarlier();
 
@@ -178,9 +190,9 @@ test("a task's view is never shown under another task, and a page loaded for the
   expect(a.readyState).toBe(2);
   const b = FakeEventSource.all.at(-1)!;
   expect(b.url).toBe("/api/stream?task=t_b");
-  rtl.act(() => b.send({ type: "snapshot", view: { ...base, seq: 20, earlier: 5, items: [{ kind: "user", seq: 20, text: "in B" }] } }));
+  rtl.act(() => b.send({ type: "snapshot", view: { ...base, seq: 20, earlier: 5, items: [{ kind: "user", seq: 20, at: Date.now(), text: "in B" }] } }));
   await rtl.act(async () => {
-    page({ items: [{ kind: "user", seq: 2, text: "earlier in A" }], earlier: 0 });
+    page({ items: [{ kind: "user", seq: 2, at: Date.now(), text: "earlier in A" }], earlier: 0 });
     await late;
   });
   expect(r.result.current.view?.items.map((i) => i.kind === "user" && i.text)).toEqual(["in B"]);

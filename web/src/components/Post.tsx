@@ -4,7 +4,7 @@ import { useNavigate } from "react-router";
 import { ArrowUpRight, CornerDownRight } from "lucide-react";
 import type { TaskItem } from "@cortex/shared";
 import { api } from "../lib/api.ts";
-import { clock } from "../lib/time.ts";
+import { clock, useZone } from "../lib/time.ts";
 import { Entry } from "./Entry.tsx";
 import { Markdown } from "./Markdown.tsx";
 import { Link } from "react-router";
@@ -27,6 +27,7 @@ function useInAppLinks() {
 export function PostEntry({ item, onReply = api.reply }: { item: PostItem; onReply?: (seq: number) => Promise<{ taskId: string }> }) {
   const navigate = useNavigate();
   const links = useInAppLinks();
+  const zone = useZone();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -53,7 +54,7 @@ export function PostEntry({ item, onReply = api.reply }: { item: PostItem; onRep
           ) : (
             <span className="min-w-0 truncate text-ink-2">{item.title}</span>
           )}
-          <span className="shrink-0">· {clock(item.at)}</span>
+          <span className="shrink-0">· {clock(item.at, zone)}</span>
         </p>
         {/* biome-ignore lint/a11y/useKeyWithClickEvents lint/a11y/noStaticElementInteractions: catches clicks on the links inside, which keyboards reach and activate themselves */}
         <div className="mt-1 text-3" onClick={links}>

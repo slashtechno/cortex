@@ -3,13 +3,14 @@ import { useQuery } from "@tanstack/react-query";
 import type { Timing } from "@cortex/shared";
 import { api } from "../lib/api.ts";
 import { useDebounced } from "../lib/hooks.ts";
-import { clock } from "../lib/time.ts";
+import { clock, useZone } from "../lib/time.ts";
 import { WEEKDAYS, WHEN_OPTIONS, toTiming, type When, type WhenState } from "../lib/timing.ts";
 import { Field, Select, TextInput } from "./Form.tsx";
 
 /** The next three runs of a schedule, from the server, which knows the saved time zone. */
 function Preview({ timing }: { timing: Timing | null }) {
   const shown = useDebounced(timing);
+  const zone = useZone();
   const q = useQuery({ queryKey: ["schedule", shown], queryFn: () => api.previewTiming(shown!), enabled: !!shown, staleTime: 30_000 });
   if (!shown || !q.data) return null;
   if ("error" in q.data)
@@ -23,7 +24,7 @@ function Preview({ timing }: { timing: Timing | null }) {
       <p>{q.data.text}</p>
       <ul aria-label="Next runs" className="mt-1 grid gap-0.5 font-mono text-1 text-ink-3 tabular-nums">
         {q.data.next.map((at) => (
-          <li key={at}>{clock(at)}</li>
+          <li key={at}>{clock(at, zone)}</li>
         ))}
       </ul>
     </div>
@@ -34,6 +35,7 @@ function Preview({ timing }: { timing: Timing | null }) {
 export function WhenFields({ value: w, onChange: setW, repeatOnly }: { value: WhenState; onChange: (w: WhenState) => void; repeatOnly?: boolean }) {
   const options = WHEN_OPTIONS.filter((o) => !repeatOnly || o.value !== "once");
   const once = w.when === "once";
+  const zone = useZone();
   return (
     <div className="grid gap-4">
       <div className="grid gap-2">
@@ -71,7 +73,7 @@ export function WhenFields({ value: w, onChange: setW, repeatOnly }: { value: Wh
           </Field>
         )}
       </div>
-      <Preview timing={toTiming(w)} />
+      <Preview timing={toTiming(w, zone)} />
     </div>
   );
 }

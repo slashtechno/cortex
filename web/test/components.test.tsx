@@ -155,11 +155,11 @@ test("hiding steps leaves the messages, the replies and a call waiting on the us
     ...emptyView(),
     status: "waiting" as const,
     items: [
-      { kind: "user" as const, seq: 1, text: "Tidy the inbox" },
-      { kind: "assistant" as const, seq: 2, text: "", thinking: "List the mail first." },
+      { kind: "user" as const, seq: 1, at: Date.now(), text: "Tidy the inbox" },
+      { kind: "assistant" as const, seq: 2, at: Date.now(), text: "", thinking: "List the mail first." },
       item({ seq: 3, callId: "a", args: { command: "ls mail" }, output: "12 files" }),
       item({ seq: 4, callId: "b", args: { command: "cat mail/1" }, output: "hello" }),
-      { kind: "assistant" as const, seq: 5, text: "Twelve messages; archiving the old ones.", thinking: "Most are old." },
+      { kind: "assistant" as const, seq: 5, at: Date.now(), text: "Twelve messages; archiving the old ones.", thinking: "Most are old." },
       item({ seq: 6, callId: "c", args: { command: "mv mail/1 archive/" }, state: "waiting", actionId: "act_1" }),
     ],
   };

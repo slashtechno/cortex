@@ -12,7 +12,8 @@ import { useTaskGone } from "../lib/hooks.ts";
 import { newTaskLink } from "../lib/nav.ts";
 import { Composer } from "../components/Composer.tsx";
 import { sendAttached } from "../lib/attach.ts";
-import { Entry, EntrySeq, Measure, TurnStart } from "../components/Entry.tsx";
+import { DayDivider, Entry, EntrySeq, Measure, TurnStart, TurnTime } from "../components/Entry.tsx";
+import { dayLabel, dayNumber, useZone } from "../lib/time.ts";
 import { Markdown } from "../components/Markdown.tsx";
 import { TaskLink } from "../components/TaskLink.tsx";
 import { StatusGlyph, type State } from "../components/Status.tsx";
@@ -147,7 +148,15 @@ type Retry = (seq: number, text: string) => Promise<void>;
 export function LogItem({ item, onRetry, noReply, folder, zen }: { item: Exclude<TaskItem, ToolItem>; onRetry?: Retry; noReply?: { retry?: () => Promise<void> }; folder?: string; zen?: boolean }) {
   switch (item.kind) {
     case "user":
-      return <UserEntry text={item.text} {...(item.attachments ? { attachments: item.attachments } : {})} onRetry={onRetry && ((text) => onRetry(item.seq, text))} {...(folder ? { folder } : {})} />;
+      return (
+        <UserEntry
+          text={item.text}
+          at={item.at}
+          {...(item.attachments ? { attachments: item.attachments } : {})}
+          onRetry={onRetry && ((text) => onRetry(item.seq, text))}
+          {...(folder ? { folder } : {})}
+        />
+      );
     case "assistant":
       return (
         // A step that only reasoned sits close to the calls it led to.
@@ -175,8 +184,8 @@ export function LogItem({ item, onRetry, noReply, folder, zen }: { item: Exclude
   }
 }
 
-/** `seq`: the message or reply the row shows, for links to it. */
-type Row = { key: string; node: ReactNode; user?: boolean; seq?: number };
+/** `seq`: the message or reply the row shows, for links to it. `at`: when a message or a reply with text was written. */
+type Row = { key: string; node: ReactNode; user?: boolean; seq?: number; at?: number; reply?: boolean };
 
 /** Consecutive finished calls fold into one line, except the group a live run is still adding to. Zen keeps only replies and what waits on the user. */
 function rows(view: TaskView, onRetry?: Retry, folder?: string, zen?: boolean): Row[] {
@@ -194,7 +203,8 @@ function rows(view: TaskView, onRetry?: Retry, folder?: string, zen?: boolean): 
       out.push({
         key: `${item.kind}:${item.seq}`,
         user: item.kind === "user",
-        ...(item.kind === "user" || item.kind === "assistant" ? { seq: item.seq } : {}),
+        ...(item.kind === "user" || item.kind === "assistant" ? { seq: item.seq, at: item.at } : {}),
+        ...(item.kind === "assistant" && item.text.trim() ? { reply: true } : {}),
         node: <LogItem item={item} onRetry={onRetry} zen={zen} {...(folder ? { folder } : {})} {...(noReply ? { noReply: retry ? { retry } : {} } : {})} />,
       });
       continue;
@@ -228,6 +238,8 @@ function turns(list: Row[]): Row[][] {
 /** `folder`: the task's folder, where the files attached to its messages are. */
 /** `zen`: tool calls and reasoning hidden, the run shown as one live line. */
 export function Log({ view, onRetry, folder, zen }: { view: TaskView; onRetry?: Retry; folder?: string; zen?: boolean }) {
+  const zone = useZone();
+  const now = Date.now();
   const toolRunning = !zen && view.items.some((i) => i.kind === "tool" && (i.state === "running" || i.state === "queued"));
   const list = rows(view, onRetry, folder, zen);
   if (view.run && view.status === "running" && !toolRunning)
@@ -245,15 +257,24 @@ export function Log({ view, onRetry, folder, zen }: { view: TaskView; onRetry?: 
         </Entry>
       ),
     });
+  let lastDay: number | null = null;
   return turns(list).map((turn) => {
     const reply = turn.findIndex((r) => !r.user);
+    const at = turn.find((r) => r.at !== undefined)?.at;
+    // A day line where the day changes, and above the first turn unless it is today.
+    const day = at === undefined ? lastDay : dayNumber(at, zone);
+    const divider = at !== undefined && day !== lastDay && (lastDay !== null || day !== dayNumber(now, zone)) ? dayLabel(at, zone, now) : null;
+    lastDay = day;
     return (
       <section key={turn[0]!.key} className="turn">
-        {turn.map((r, i) => (
-          <TurnStart key={r.key} value={i === reply}>
-            <EntrySeq value={r.seq}>{r.node}</EntrySeq>
-          </TurnStart>
-        ))}
+        {divider && <DayDivider label={divider} />}
+        <TurnTime value={turn.findLast((r) => r.reply)?.at}>
+          {turn.map((r, i) => (
+            <TurnStart key={r.key} value={i === reply}>
+              <EntrySeq value={r.seq}>{r.node}</EntrySeq>
+            </TurnStart>
+          ))}
+        </TurnTime>
       </section>
     );
   });

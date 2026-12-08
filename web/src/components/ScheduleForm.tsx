@@ -7,6 +7,7 @@ import { area } from "../lib/control.ts";
 import { useProjects } from "../lib/ownership.ts";
 import { ProjectPicker } from "./ProjectPicker.tsx";
 import { initialWhen, toTiming } from "../lib/timing.ts";
+import { useZone } from "../lib/time.ts";
 import { WhenFields } from "./WhenFields.tsx";
 import { Tabs } from "./Page.tsx";
 import { Button, Field, Select, Switch, TextInput, errorText } from "./Form.tsx";
@@ -28,12 +29,13 @@ export function ScheduleForm({ schedule, onDone }: { schedule?: ScheduleSummary;
   const [url, setUrl] = useState(String(schedule?.source?.tool === WEB ? (schedule.source.args.url ?? "") : ""));
   // A connection watch keeps the arguments it was set with, or its preset.
   const [args, setArgs] = useState<Record<string, unknown>>(schedule?.source && schedule.source.tool !== WEB ? schedule.source.args : {});
-  const [w, setW] = useState(() => initialWhen(schedule?.timing, "daily"));
+  const zone = useZone();
+  const [w, setW] = useState(() => initialWhen(schedule?.timing, "daily", zone));
   const [notify, setNotify] = useState(schedule?.notify ?? true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const timing = toTiming(w);
+  const timing = toTiming(w, zone);
 
   function chooseDoes(d: Does) {
     setDoes(d);
