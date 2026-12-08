@@ -98,22 +98,20 @@ export function writeStored<T>(k: StoredKey<T>, value: T): void {
   notify(id(k));
 }
 
-let listening = false;
-/** Another tab changed a device-wide key. */
-function listenToTabs() {
-  if (listening || typeof window === "undefined") return;
-  listening = true;
-  window.addEventListener("storage", (e) => {
-    if (e.key && e.storageArea === area("local")) notify(`local:${e.key}`);
-  });
-}
-
 function subscribe(key: string, fn: () => void): () => void {
-  listenToTabs();
   let set = listeners.get(key);
   if (!set) listeners.set(key, (set = new Set()));
   set.add(fn);
-  return () => void set.delete(fn);
+  // Another tab changed a device-wide key; bound to the window current at subscribe time.
+  const win = key.startsWith("local:") && typeof window !== "undefined" ? window : null;
+  const onTab = (e: StorageEvent) => {
+    if (e.key && `local:${e.key}` === key && e.storageArea === area("local")) fn();
+  };
+  win?.addEventListener("storage", onTab);
+  return () => {
+    set.delete(fn);
+    win?.removeEventListener("storage", onTab);
+  };
 }
 
 /** A stored value as state; every component on the same key, and every tab for a local one, sees each change. */
