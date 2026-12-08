@@ -1,4 +1,4 @@
-// Chat search in the web app: snippets highlight only the server's marks, and the palette searches as typing pauses and opens a hit at its message.
+// Chat search in the web app: snippets highlight only the server's marks, the palette opens a hit at its message, and @ in the composer links a chat.
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { MARK, type ChatHit, type SearchResult } from "@cortex/shared";
 import { installDom } from "./dom.ts";
@@ -10,6 +10,10 @@ let Router: typeof import("react-router");
 let Query: typeof import("@tanstack/react-query");
 let snippetParts: typeof import("../src/components/Snippet.tsx").snippetParts;
 let SearchPalette: typeof import("../src/components/SearchPalette.tsx").SearchPalette;
+let Composer: typeof import("../src/components/Composer.tsx").Composer;
+let Markdown: typeof import("../src/components/Markdown.tsx").Markdown;
+let UserEntry: typeof import("../src/components/UserEntry.tsx").UserEntry;
+let links: typeof import("../src/lib/chatLink.ts");
 
 beforeAll(async () => {
   dom = installDom();
@@ -19,6 +23,10 @@ beforeAll(async () => {
   Query = await import("@tanstack/react-query");
   ({ snippetParts } = await import("../src/components/Snippet.tsx"));
   ({ SearchPalette } = await import("../src/components/SearchPalette.tsx"));
+  ({ Composer } = await import("../src/components/Composer.tsx"));
+  ({ Markdown } = await import("../src/components/Markdown.tsx"));
+  ({ UserEntry } = await import("../src/components/UserEntry.tsx"));
+  links = await import("../src/lib/chatLink.ts");
 });
 const realFetch = globalThis.fetch;
 afterAll(async () => {
@@ -93,5 +101,64 @@ test("the palette searches once typing pauses, scopes to the project, and Enter 
   rtl.fireEvent.keyDown(input, { key: "ArrowUp" });
   rtl.fireEvent.keyDown(input, { key: "Enter" });
   expect(view.getByLabelText("Where").textContent).toBe("/t/t_1#4");
+  view.unmount();
+});
+
+test("an @ after a space or at the start is a mention; a picked chat becomes a Markdown link that reads back", () => {
+  expect(links.mentionAt("see @tom", 8)).toEqual({ start: 4, query: "tom" });
+  expect(links.mentionAt("@", 1)).toEqual({ start: 0, query: "" });
+  expect(links.mentionAt("mail me@example.com", 19)).toBeNull();
+  expect(links.mentionAt("@tom\nnext", 9)).toBeNull();
+  const next = links.insertChatLink("see @tom and", { start: 4 }, 8, { taskTitle: "Plan [v2]", taskId: "t_1" });
+  expect(next.text).toBe("see [Plan \\[v2\\]](/t/t_1) and");
+  expect(next.text.slice(0, next.caret)).toBe("see [Plan \\[v2\\]](/t/t_1) ");
+  expect(links.splitChatLinks(next.text)).toEqual([{ text: "see " }, { title: "Plan [v2]", path: "/t/t_1" }, { text: " and" }]);
+  expect(links.chatPath("/t/t_1#4")).toBe("/t/t_1#4");
+  expect(links.chatPath("/t/t_1/../x")).toBeNull();
+  expect(links.markedChat(links.markChat("/t/t_1"))).toBe("/t/t_1");
+  expect(links.markedChat("https://evil.example/t/t_1")).toBeNull();
+});
+
+const routed = (node: React.ReactNode) => rtl.render(React.createElement(Router.MemoryRouter, null, node));
+
+test("a chat link opens in the app, in a reply and in the user's own message", async () => {
+  const reply = routed(React.createElement(Markdown, { text: "From [Tomatoes](/t/t_1#4), and [a page](https://example.com)." }));
+  await rtl.waitFor(() => expect(reply.getByText("Tomatoes").closest("a")?.getAttribute("href")).toBe("/t/t_1#4"));
+  reply.unmount();
+  const mine = routed(React.createElement(UserEntry, { text: "Like [Plan \\[v2\\]](/t/t_2) but *shorter*" }));
+  expect(mine.getByText("Plan [v2]").closest("a")?.getAttribute("href")).toBe("/t/t_2");
+  expect(mine.container.textContent).toContain("but *shorter*");
+  mine.unmount();
+});
+
+test("typing @ in the composer finds chats other than this one, and Enter inserts a link instead of sending", async () => {
+  globalThis.fetch = (async () => {
+    const body: SearchResult = { hits: [hit({ taskId: "t_self", taskTitle: "This chat" }), hit({})], semantic: "off" };
+    return new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } });
+  }) as never;
+  const sent: string[] = [];
+  const view = rtl.render(
+    React.createElement(
+      Query.QueryClientProvider,
+      { client: new Query.QueryClient() },
+      React.createElement(Router.MemoryRouter, null, React.createElement(Composer, { placeholder: "Reply", taskId: "t_self", onSend: async (t: string) => void sent.push(t) })),
+    ),
+  );
+  const box = view.getByLabelText("Message") as HTMLTextAreaElement;
+  rtl.fireEvent.change(box, { target: { value: "like @", selectionStart: 6 } });
+  expect(view.getByText("Type to find a chat to reference")).toBeTruthy();
+  rtl.fireEvent.change(box, { target: { value: "like @tomat", selectionStart: 11 } });
+  await view.findByText("Tomatoes");
+  expect(view.queryByText("This chat")).toBeNull();
+  rtl.fireEvent.keyDown(box, { key: "Enter" });
+  expect(box.value).toBe("like [Tomatoes](/t/t_1) ");
+  expect(sent).toEqual([]);
+  expect(view.queryByRole("listbox")).toBeNull();
+
+  rtl.fireEvent.change(box, { target: { value: "like @tom", selectionStart: 9 } });
+  await view.findByText("Tomatoes");
+  rtl.fireEvent.keyDown(box, { key: "Escape" });
+  expect(view.queryByText("Tomatoes")).toBeNull();
+  expect(box.value).toBe("like @tom");
   view.unmount();
 });

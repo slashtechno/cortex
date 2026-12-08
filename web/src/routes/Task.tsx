@@ -415,7 +415,14 @@ function TaskPage({ taskId }: { taskId: string }) {
           )}
           <div className="mx-auto grid w-full max-w-[calc(var(--margin)+var(--measure)+2*var(--gutter))] px-[var(--gutter)] pb-[max(1rem,env(safe-area-inset-bottom))] md:grid-cols-[var(--margin)_minmax(0,var(--measure))]">
             <div className="max-md:hidden" />
-            <Composer placeholder="Reply" running={!!view?.run} attach={!!folder} onSend={(text, files) => sendAttached(taskId, folder, text, files)} onStop={() => void api.stop(taskId)} />
+            <Composer
+              placeholder="Reply"
+              taskId={taskId}
+              running={!!view?.run}
+              attach={!!folder}
+              onSend={(text, files) => sendAttached(taskId, folder, text, files)}
+              onStop={() => void api.stop(taskId)}
+            />
           </div>
         </div>
         {side.panel && <TaskPanel taskId={taskId} items={view?.items ?? []} panel={side.panel} onOpen={side.open} onClose={side.close} />}

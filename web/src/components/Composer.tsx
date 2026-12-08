@@ -1,7 +1,12 @@
 // The message box. Input is kept until the server accepts it, and every failure is shown beside it.
-import { useEffect, useRef, useState, type ClipboardEvent, type DragEvent, type FormEvent, type KeyboardEvent } from "react";
+import { useEffect, useId, useRef, useState, type ClipboardEvent, type DragEvent, type FormEvent, type KeyboardEvent } from "react";
 import { ArrowUp, Paperclip, Square, X } from "lucide-react";
+import type { ChatHit } from "@cortex/shared";
 import { cn } from "../lib/cn.ts";
+import { insertChatLink, mentionAt } from "../lib/chatLink.ts";
+import { useListNav } from "../lib/listNav.ts";
+import { useChatSearch } from "../lib/search.ts";
+import { ChatHits, hitId } from "./ChatHits.tsx";
 
 /** A file chip; an image shows a thumbnail. */
 function FileChip({ file, onRemove }: { file: File; onRemove: () => void }) {
@@ -25,7 +30,39 @@ function FileChip({ file, onRemove }: { file: File; onRemove: () => void }) {
 
 const hasFiles = (d: DataTransfer) => d.types.includes("Files");
 
-/** `focusKey`: focuses the box each time it changes. `fill`: puts its text in the box each time its key changes. `attach`: files can be sent with the message, picked, pasted or dropped. */
+/** The chats an @ in the box finds, above the box; picking one is the box's Enter or a click. */
+function MentionPicker({
+  id,
+  query,
+  hits,
+  pending,
+  active,
+  onActive,
+  onPick,
+}: {
+  id: string;
+  query: string;
+  hits: ChatHit[];
+  pending: boolean;
+  active: number;
+  onActive: (i: number) => void;
+  onPick: (h: ChatHit) => void;
+}) {
+  return (
+    <div className="absolute inset-x-0 bottom-full z-20 mb-2 max-h-[min(20rem,50dvh)] overflow-y-auto overscroll-contain rounded-2 border border-rule-strong bg-raised p-1.5 shadow-float">
+      {hits.length ? (
+        <ChatHits id={id} hits={hits} active={active} onActive={onActive} onPick={onPick} />
+      ) : (
+        <p className="px-2.5 py-2 text-2 text-ink-3">{!query.trim() ? "Type to find a chat to reference" : pending ? "Searching" : "No chat matches"}</p>
+      )}
+    </div>
+  );
+}
+
+/**
+ * `focusKey`: focuses the box each time it changes. `fill`: puts its text in the box each time its key changes. `attach`: files can be sent with the message, picked, pasted or dropped.
+ * `taskId`: the chat the box writes to, which @ does not offer.
+ */
 export function Composer(o: {
   placeholder: string;
   running?: boolean;
@@ -35,6 +72,7 @@ export function Composer(o: {
   focusKey?: string;
   fill?: { text: string; key: number };
   attach?: boolean;
+  taskId?: string;
 }) {
   const [text, setText] = useState("");
   const [files, setFiles] = useState<File[]>([]);
@@ -43,6 +81,22 @@ export function Composer(o: {
   const [error, setError] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
   const ref = useRef<HTMLTextAreaElement>(null);
+  // The @ before the caret opens the picker; Escape closes it for that @.
+  const [caret, setCaret] = useState(0);
+  const [dismissed, setDismissed] = useState<number | null>(null);
+  const found = mentionAt(text, caret);
+  const mention = found && found.start !== dismissed ? found : null;
+  const search = useChatSearch(mention?.query ?? "", null);
+  const hits = mention && search.q && search.data ? search.data.hits.filter((h) => h.taskId !== o.taskId) : [];
+  const pickerId = useId();
+  const pick = (h: ChatHit) => {
+    if (!mention) return;
+    const next = insertChatLink(text, mention, caret, h);
+    setText(next.text);
+    setCaret(next.caret);
+    requestAnimationFrame(() => (ref.current?.focus(), ref.current?.setSelectionRange(next.caret, next.caret)));
+  };
+  const nav = useListNav(hits.length, (i) => pick(hits[i]!), `${search.q}|${search.dataUpdatedAt}`);
   // Copied now: the browser empties a picker's FileList when its value is reset, before a queued update runs.
   const add = (list: FileList | File[]) => {
     if (busy) return;
@@ -72,6 +126,7 @@ export function Composer(o: {
       await o.onSend(value, files);
       // Inert while sending, so nothing typed or attached meanwhile is lost here.
       setText("");
+      setCaret(0);
       setFiles([]);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -82,6 +137,12 @@ export function Composer(o: {
   }
 
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (mention && nav.onKey(e)) return;
+    if (mention && e.key === "Escape") {
+      e.preventDefault();
+      setDismissed(mention.start);
+      return;
+    }
     if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) void submit();
     if (e.key === "Enter" && !e.shiftKey) e.preventDefault();
   };
@@ -112,12 +173,17 @@ export function Composer(o: {
       onDragOver={onDragOver}
       onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && setDragging(false)}
       onDrop={onDrop}
-      className={cn("min-w-0 rounded-2 border border-rule-strong bg-raised focus-within:border-ink", dragging && "border-ink")}
+      className={cn("relative min-w-0 rounded-2 border border-rule-strong bg-raised focus-within:border-ink", dragging && "border-ink")}
     >
+      {mention && <MentionPicker id={pickerId} query={mention.query} hits={hits} pending={search.pending} active={nav.active} onActive={nav.setActive} onPick={pick} />}
       <textarea
         ref={ref}
         value={text}
-        onChange={(e) => setText(e.target.value)}
+        onChange={(e) => (setText(e.target.value), setCaret(e.target.selectionStart))}
+        onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
+        aria-controls={mention ? pickerId : undefined}
+        aria-autocomplete="list"
+        {...(hits.length ? { "aria-activedescendant": hitId(pickerId, nav.active) } : {})}
         onKeyDown={onKey}
         onPaste={onPaste}
         placeholder={o.placeholder}

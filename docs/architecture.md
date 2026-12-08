@@ -72,7 +72,7 @@ Notes are rows the user approved or wrote. A new task loads Home's and its proje
 
 ## Chat search
 
-`chat_docs` holds every user message and final reply, copied from the log by triggers, so edit-and-retry and deleting a task remove them too. One search (`core/src/search/`) serves the palette (Cmd/Ctrl+K) and the `search_chats` tool: stemmed words (FTS5 `porter`), trigrams for substrings and near spellings (FTS5 `trigram`) and titles each give their best document per chat, and reciprocal rank fusion orders the chats. `read_chat` pages a chat's messages and replies within one tool result. A link `/t/<id>#<seq>` opens a chat at that message.
+`chat_docs` holds every user message and final reply, copied from the log by triggers, so edit-and-retry and deleting a task remove them too. One search (`core/src/search/`) serves the palette (Cmd/Ctrl+K), the composer's @ picker, which inserts a Markdown link `[title](/t/<id>)`, and the `search_chats` tool: stemmed words (FTS5 `porter`), trigrams for substrings and near spellings (FTS5 `trigram`) and titles each give their best document per chat, and reciprocal rank fusion orders the chats. `read_chat` pages a chat's messages and replies within one tool result. A link `/t/<id>#<seq>` opens a chat at that message.
 
 ## Images
 
