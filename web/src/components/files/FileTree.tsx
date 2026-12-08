@@ -1,4 +1,5 @@
 // The file tree: one row per project, task folder and file, virtualized. Folders take dropped files (an upload) and dragged rows (a move).
+import { readStored, writeStored, type StoredKey } from "../../lib/stored.ts";
 import { useEffect, useRef, useState, type CSSProperties, type DragEvent } from "react";
 import { Link } from "react-router";
 import { useVirtualizer } from "@tanstack/react-virtual";
@@ -117,6 +118,7 @@ export function FileTree({
   onFolder,
   drops,
   onMoved,
+  remember,
 }: {
   selected: string | null;
   onSelect: (path: string) => void;
@@ -126,8 +128,13 @@ export function FileTree({
   onFolder: (path: string) => void;
   drops: Drops;
   onMoved: (from: string, to: string | null) => void;
+  /** Keeps the open folders under this key, so a reload or going back shows them open. */
+  remember?: StoredKey<string[]>;
 }) {
-  const [expanded, setExpanded] = useState(() => new Set(["projects/home", ...initial]));
+  const [expanded, setExpanded] = useState(() => new Set(["projects/home", ...(remember ? readStored(remember) : []), ...initial]));
+  useEffect(() => {
+    if (remember) writeStored(remember, [...expanded]);
+  }, [remember, expanded]);
   useEffect(() => setExpanded((e) => (initial.every((p) => e.has(p)) ? e : new Set([...e, ...initial]))), [initial]);
   const { rows, errors, isEmpty, projects, tasks } = useFileRows(expanded);
   const scroll = useRef<HTMLDivElement>(null);

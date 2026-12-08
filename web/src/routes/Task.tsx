@@ -31,7 +31,7 @@ import { Inspector } from "../components/Inspector.tsx";
 import { ContextMeter } from "../components/ContextMeter.tsx";
 import { TaskPanel } from "../components/TaskPanel.tsx";
 import { FileLinks, usePanel } from "../lib/panel.ts";
-import { useZen } from "../lib/zen.ts";
+import { STORED, useStored } from "../lib/stored.ts";
 
 function CompactEntry({ summary, auto }: { summary: string; auto?: boolean }) {
   const [open, setOpen] = useState(false);
@@ -341,7 +341,7 @@ function TaskPage({ taskId }: { taskId: string }) {
   const projects = useProjects();
   const task = tasks.data?.find((t) => t.id === taskId);
   const side = usePanel();
-  const [zen, setZen] = useZen();
+  const [zen, setZen] = useStored(STORED.hideSteps);
   const path = ownershipPath(projects.data ?? [], tasks.data ?? [], { taskId });
   const still = useStaticBatch(`${taskId}:${view?.epoch ?? -1}`);
   const { scrollRef, contentRef, isAtBottom, scrollToBottom, stopScroll } = useStickToBottom({ initial: "instant", resize: "instant" });
@@ -452,6 +452,7 @@ function TaskPage({ taskId }: { taskId: string }) {
             <Composer
               placeholder="Reply"
               taskId={taskId}
+              draft={taskId}
               running={!!view?.run}
               attach={!!folder}
               onSend={(text, files) => sendAttached(taskId, folder, text, files)}

@@ -62,15 +62,13 @@ test("a new build is noticed only when both ids are known and differ; a missing 
   expect(isNewBuild("a", "<!doctype html>")).toBe(false);
   expect(isNewBuild("a", { id: "" })).toBe(false);
 
-  const kv = new Map<string, string>();
-  const store = { getItem: (k: string) => kv.get(k) ?? null, setItem: (k: string, v: string) => void kv.set(k, v) };
   let reloads = 0;
   const reload = location.reload;
   Object.defineProperty(location, "reload", { value: () => reloads++, configurable: true });
   const ev = () => new Event("vite:preloadError", { cancelable: true });
-  expect(reloadForMissingChunk(ev(), 100_000, store)).toBe(true);
-  expect(reloadForMissingChunk(ev(), 105_000, store)).toBe(false);
-  expect(reloadForMissingChunk(ev(), 120_000, store)).toBe(true);
+  expect(reloadForMissingChunk(ev(), 100_000)).toBe(true);
+  expect(reloadForMissingChunk(ev(), 105_000)).toBe(false);
+  expect(reloadForMissingChunk(ev(), 120_000)).toBe(true);
   expect(reloads).toBe(2);
   Object.defineProperty(location, "reload", { value: reload, configurable: true });
 });

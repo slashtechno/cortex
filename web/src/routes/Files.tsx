@@ -1,4 +1,5 @@
 // Files: one tree per project and task with a preview beside it (in place of it on narrow screens), uploads and new folders, and Trash.
+import { STORED, useStored, writeStored } from "../lib/stored.ts";
 import { useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import { FolderPlus, Upload } from "lucide-react";
@@ -30,7 +31,10 @@ export function Files() {
   const changed = useFilesChanged();
   const uploads = useUploads();
   const picker = useRef<HTMLInputElement>(null);
-  const [folder, setFolder] = useState(open ?? HOME_SHARED);
+  // A link's folder becomes the one uploads go to; otherwise this tab's last one stays.
+  useState(() => open && writeStored(STORED.filesFolder, open));
+  const [saved, setFolder] = useStored(STORED.filesFolder);
+  const folder = saved || HOME_SHARED;
   const [naming, setNaming] = useState(false);
   const initial = useMemo(() => [...(selected ? ancestors(selected) : []), ...ancestors(folder), folder], [selected, folder]);
   const select = (file: string | null) => setParams(file ? { file } : {});
@@ -94,6 +98,7 @@ export function Files() {
               initial={initial}
               folder={folder}
               onFolder={setFolder}
+              remember={STORED.filesOpen}
               drops={drops}
               onMoved={(from, to) => {
                 if (from === selected) select(to);

@@ -1,4 +1,5 @@
 // Search across tasks: a field and its hits in a dialog near the top (a sheet under the top edge on phones), opened by Cmd/Ctrl+K or a Search button.
+import { STORED, useStored } from "../lib/stored.ts";
 import { useId, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { Dialog as BaseDialog } from "@base-ui/react/dialog";
@@ -11,12 +12,10 @@ import { backdrop } from "./Form.tsx";
 import { Empty } from "./Page.tsx";
 import { Segmented } from "./Segmented.tsx";
 
-type Scope = "project" | "all";
-
 /** `project`: the project the user is in, offered as a narrower scope. */
 export function SearchPalette({ open, onOpenChange, project }: { open: boolean; onOpenChange: (o: boolean) => void; project: { id: string; name: string } | null }) {
   const [query, setQuery] = useState("");
-  const [scope, setScope] = useState<Scope>("all");
+  const [scope, setScope] = useStored(STORED.searchScope);
   const here = scope === "project" && project ? project.id : null;
   const search = useTaskSearch(query, here);
   const hits = search.q && search.data ? search.data.hits : [];

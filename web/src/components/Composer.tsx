@@ -6,6 +6,7 @@ import { cn } from "../lib/cn.ts";
 import { insertTaskLink, mentionAt } from "../lib/taskLink.ts";
 import { useListNav } from "../lib/listNav.ts";
 import { useTaskSearch } from "../lib/search.ts";
+import { STORED, readStored, writeStored } from "../lib/stored.ts";
 import { TaskHits, hitId } from "./TaskHits.tsx";
 
 /** A file chip; an image shows a thumbnail. */
@@ -61,7 +62,7 @@ function MentionPicker({
 
 /**
  * `focusKey`: focuses the box each time it changes. `fill`: puts its text in the box each time its key changes. `attach`: files can be sent with the message, picked, pasted or dropped.
- * `taskId`: the task the box writes to, which @ does not offer.
+ * `taskId`: the task the box writes to, which @ does not offer. `draft`: unsent text is kept for this tab under this name until it is sent.
  */
 export function Composer(o: {
   placeholder: string;
@@ -73,8 +74,14 @@ export function Composer(o: {
   fill?: { text: string; key: number };
   attach?: boolean;
   taskId?: string;
+  draft?: string;
 }) {
-  const [text, setText] = useState("");
+  const draft = o.draft === undefined ? null : STORED.draft(o.draft);
+  const [text, setTextState] = useState(() => (draft ? readStored(draft) : ""));
+  const setText = (t: string) => {
+    setTextState(t);
+    if (draft) writeStored(draft, t);
+  };
   const [files, setFiles] = useState<File[]>([]);
   const picker = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);

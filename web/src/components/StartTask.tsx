@@ -52,6 +52,7 @@ export function StartTask({ autoFocus, fill }: { autoFocus?: boolean; fill?: { t
       <Composer
         placeholder="Start a task: research, write, or work through something"
         onSend={start}
+        draft="new"
         attach
         autoFocus={autoFocus}
         {...(fill ? { fill } : {})}

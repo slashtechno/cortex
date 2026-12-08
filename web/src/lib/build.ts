@@ -1,4 +1,5 @@
 // Noticing a deploy: the running bundle's build id against the one the gateway serves now in /build.json.
+import { STORED, readStored, writeStored } from "./stored.ts";
 
 declare const __BUILD_ID__: string | undefined;
 
@@ -30,12 +31,13 @@ export function onNewBuild(fn: () => void): () => void {
   return () => void listeners.delete(fn);
 }
 
-const RELOADED = "cortex:chunk-reload";
+/** Reloads closer together than this are a loop. */
+const RELOAD_GAP_MS = 10_000;
 
 /** A chunk of the old build is gone after a deploy: reload once, never in a loop. */
-export function reloadForMissingChunk(e: Event, now = Date.now(), store: Pick<Storage, "getItem" | "setItem"> = sessionStorage): boolean {
-  if (now - Number(store.getItem(RELOADED) ?? 0) < 10_000) return false;
-  store.setItem(RELOADED, String(now));
+export function reloadForMissingChunk(e: Event, now = Date.now()): boolean {
+  if (now - readStored(STORED.chunkReload) < RELOAD_GAP_MS) return false;
+  writeStored(STORED.chunkReload, now);
   e.preventDefault();
   location.reload();
   return true;

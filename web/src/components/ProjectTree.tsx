@@ -3,7 +3,8 @@ import { useState } from "react";
 import { Link, NavLink } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { cn } from "../lib/cn.ts";
-import { Check, Cpu, FolderPlus, Pencil, Plus, Trash2 } from "lucide-react";
+import { Check, ChevronRight, Cpu, FolderPlus, Pencil, Plus, Trash2 } from "lucide-react";
+import { STORED, useStored } from "../lib/stored.ts";
 import { newTaskLink } from "../lib/nav.ts";
 import { ProjectModel } from "./ProjectModel.tsx";
 import type { Mode } from "@cortex/shared";
@@ -39,6 +40,8 @@ export function ProjectSection({ project: p, tasks, projects }: { project: Proje
   const [renaming, setRenaming] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [model, setModel] = useState(false);
+  const [folded, setFolded] = useStored(STORED.foldedProjects);
+  const open = !folded.includes(p.id);
   const mine = tasks.filter((t) => t.projectId === p.id);
   const top = mine.filter((t) => !t.parentId);
   return (
@@ -55,7 +58,18 @@ export function ProjectSection({ project: p, tasks, projects }: { project: Proje
         />
       ) : (
         <div className="group flex h-8 items-center gap-1 pr-1 pl-3">
-          <h2 className="min-w-0 flex-1 truncate font-mono text-1 text-ink-3">{projectLabel(p)}</h2>
+          <h2 className="min-w-0 flex-1">
+            <button
+              type="button"
+              aria-expanded={open}
+              onClick={() => setFolded((f) => (open ? [...f, p.id] : f.filter((id) => id !== p.id)))}
+              className="press -ml-1.5 flex h-7 max-w-full items-center gap-1 rounded-1 px-1.5 font-mono text-1 text-ink-3"
+            >
+              <ChevronRight size={12} strokeWidth={1.75} aria-hidden className={cn("shrink-0 transition-transform duration-[var(--dur-fast)] ease-[var(--ease-out)]", open && "rotate-90")} />
+              <span className="truncate">{projectLabel(p)}</span>
+              {!open && top.length > 0 && <span className="shrink-0 tabular-nums">· {top.length}</span>}
+            </button>
+          </h2>
           <Link {...newTaskLink(p.id)} aria-label={`New task in ${projectLabel(p)}`} title="New task" className="press inline-flex size-7 shrink-0 items-center justify-center rounded-1 text-ink-2">
             <Plus size={16} strokeWidth={1.75} aria-hidden />
           </Link>
@@ -97,17 +111,18 @@ export function ProjectSection({ project: p, tasks, projects }: { project: Proje
           </MenuButton>
         </div>
       )}
-      {top.length === 0 && <p className="px-3 pb-1 text-2 text-ink-3">No tasks.</p>}
-      {top.map((t) => (
-        <div key={t.id}>
-          <TaskRow task={t} />
-          {mine
-            .filter((c) => c.parentId === t.id)
-            .map((c) => (
-              <TaskRow key={c.id} task={c} child />
-            ))}
-        </div>
-      ))}
+      {open && top.length === 0 && <p className="px-3 pb-1 text-2 text-ink-3">No tasks.</p>}
+      {open &&
+        top.map((t) => (
+          <div key={t.id}>
+            <TaskRow task={t} />
+            {mine
+              .filter((c) => c.parentId === t.id)
+              .map((c) => (
+                <TaskRow key={c.id} task={c} child />
+              ))}
+          </div>
+        ))}
       <ProjectModel project={p} open={model} onOpenChange={setModel} />
       {!p.isHome && (
         <DeleteConfirm

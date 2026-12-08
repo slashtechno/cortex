@@ -4,7 +4,6 @@ import { join } from "node:path";
 import type { TimeZoneState } from "@cortex/shared";
 import { createStore } from "../src/store/index.ts";
 import { createSettings } from "../src/settings/index.ts";
-import { nextAt } from "../src/schedules/timing.ts";
 import { cleanup, rig, signIn, tempDir } from "./helpers.ts";
 
 test("a saved zone wins, then the server's when it is not UTC, then UTC", () => {
