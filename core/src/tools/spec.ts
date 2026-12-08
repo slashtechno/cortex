@@ -11,8 +11,8 @@ import type { GateInput } from "../gate/index.ts";
 import type { Notes } from "../notes/index.ts";
 import type { Schedules } from "../schedules/index.ts";
 import type { SkillFiles } from "../ports/skills.ts";
-import type { Store } from "../store/index.ts";
 import type { BrowserLive } from "../browser/live.ts";
+import type { Search } from "../search/index.ts";
 
 /** The live browser view, memory, schedules, skills and chat search, for the tools that use them. */
 export type ToolServices = {
@@ -20,7 +20,7 @@ export type ToolServices = {
   notes: Notes;
   schedules: Pick<Schedules, "create" | "clock">;
   skills: SkillFiles;
-  store: Pick<Store, "searchChats">;
+  search: Search;
 };
 
 export type ToolContext = {

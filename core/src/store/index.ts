@@ -30,6 +30,7 @@ export { DataInUse, newId } from "./db.ts";
 export { Downgrade, stamp } from "./snapshot.ts";
 export { scheduleKind, type Schedule, type ScheduleRow } from "./schedules.ts";
 export type { Note } from "./notes.ts";
+export type { ChatDoc, ChatMatch, ChatScope } from "./search.ts";
 export type { PushDevice } from "./home.ts";
 export type { Passkey } from "./passkeys.ts";
 

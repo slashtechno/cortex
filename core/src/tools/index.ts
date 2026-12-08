@@ -7,7 +7,7 @@ import { job } from "./job.ts";
 import { agent } from "./agent.ts";
 import { webFetch, webSearch } from "./web.ts";
 import { forget, memorySearch, remember } from "./memory.ts";
-import { searchChats } from "./search.ts";
+import { readChat, searchChats } from "./search.ts";
 import { skillWrite } from "./skill.ts";
 import { schedule } from "./schedule.ts";
 import { browser } from "./browser.ts";
@@ -17,4 +17,4 @@ export type { ToolSpec, ToolContext, ToolResult, GateInfo, ToolServices } from "
 export { toToolDef, defineTool } from "./spec.ts";
 
 export const builtinTools = (): Map<string, ToolSpec> =>
-  new Map([bash, read, write, edit, job, agent, webSearch, webFetch, browser, schedule, remember, forget, memorySearch, searchChats, skillWrite].map((t) => [t.name, t]));
+  new Map([bash, read, write, edit, job, agent, webSearch, webFetch, browser, schedule, remember, forget, memorySearch, searchChats, readChat, skillWrite].map((t) => [t.name, t]));

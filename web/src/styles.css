@@ -150,6 +150,25 @@
   }
 }
 
+/* A message a /t/<id>#<seq> link points at: a wash behind it that fades in, then out. */
+.entry[data-seq] > div:last-child {
+  isolation: isolate;
+}
+.entry[data-seq] > div:last-child::after {
+  content: "";
+  position: absolute;
+  inset: -0.25rem -0.5rem 0.75rem;
+  z-index: -1;
+  border-radius: var(--radius-2);
+  background: var(--signal-wash);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur-toast) var(--ease-out);
+}
+.entry[data-found] > div:last-child::after {
+  opacity: 1;
+}
+
 /* A turn: the user's message and the reply to it. Turns sit further apart than the entries inside one, and a turn's rail ends with its last entry. */
 .turn + .turn {
   margin-top: 1.75rem;

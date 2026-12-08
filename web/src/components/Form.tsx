@@ -80,12 +80,16 @@ export function LinkButton({ variant = "outline", className, ...p }: ComponentPr
   return <a target="_blank" rel="noreferrer" className={cn("inline-flex shrink-0 items-center justify-center gap-1.5", BUTTON[variant], className)} {...p} />;
 }
 
+/** The dimmed layer under a dialog. */
+export const backdrop =
+  "fixed inset-0 z-50 bg-[oklch(0_0_0/0.3)] transition-opacity duration-[var(--dur-sheet)] data-[ending-style]:opacity-0 data-[ending-style]:duration-[var(--dur-base)] data-[starting-style]:opacity-0";
+
 /** A centered dialog on wide screens, a sheet from the bottom on narrow ones. */
 export function Dialog({ open, onOpenChange, title, children }: { open: boolean; onOpenChange: (o: boolean) => void; title: string; children: ReactNode }) {
   return (
     <BaseDialog.Root open={open} onOpenChange={onOpenChange}>
       <BaseDialog.Portal>
-        <BaseDialog.Backdrop className="fixed inset-0 z-50 bg-[oklch(0_0_0/0.3)] transition-opacity duration-[var(--dur-sheet)] data-[ending-style]:opacity-0 data-[ending-style]:duration-[var(--dur-base)] data-[starting-style]:opacity-0" />
+        <BaseDialog.Backdrop className={backdrop} />
         <BaseDialog.Popup className="fixed inset-x-0 bottom-0 z-50 max-h-[90dvh] overflow-y-auto rounded-t-sheet border border-rule-strong bg-raised p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-float transition-[opacity,translate] duration-[var(--dur-sheet)] ease-[var(--ease-drawer)] data-[ending-style]:translate-y-4 data-[ending-style]:opacity-0 data-[starting-style]:translate-y-4 data-[starting-style]:opacity-0 sm:inset-x-auto sm:top-1/2 sm:bottom-auto sm:left-1/2 sm:w-[min(30rem,calc(100vw-2rem))] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-2 sm:data-[ending-style]:translate-y-[-48%] sm:data-[starting-style]:translate-y-[-48%]">
           <div className="mb-4 flex items-center gap-2">
             <BaseDialog.Title className="flex-1 text-4 font-semibold">{title}</BaseDialog.Title>

@@ -57,6 +57,7 @@ Notes, skills and schedules the agent writes, and mail it sends, always ask, in 
 - In replies, posts and file previews, an image from another host is shown as a link with its full address, so rendering a reply sends nothing to that host.
 - A page read by `web_fetch` and a mail read from its HTML lose elements hidden by an inline style, the `hidden` attribute, `aria-hidden`, `<template>` and comments.
 - Unicode tag characters, bidi controls and zero-width characters are removed from everything a model reads except the user's own messages.
+- `search_chats` and `read_chat` only read, so they never ask, in either mode, and reach every project's chats. What they return is a tool result like any other: an earlier chat may quote a page or a mail, so it is untrusted text, and its invisible characters are removed.
 - Stripping is a filter, not a boundary: text hidden by a stylesheet or written in plain sight still reaches the model, and nothing is redacted.
 
 ## Vault and secrets

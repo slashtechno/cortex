@@ -322,7 +322,32 @@ export type PushSubscriptionInput = { endpoint: string; keys: { p256dh: string; 
 /** A page of items before the window a snapshot held. */
 export type ItemsPage = { items: TaskItem[]; earlier: number };
 
-export type ChatHit = { taskId: string; taskTitle: string; seq: number; role: "user" | "assistant"; snippet: string };
+export type ChatRole = "user" | "assistant";
+
+/** Control characters around a match in a snippet; a message's own `[` and `]` stay text. */
+export const MARK = { open: "\u0002", close: "\u0003" } as const;
+
+/** How a hit was found: stemmed words, trigrams (substring or near spelling), or embeddings. */
+export type SearchVia = "keyword" | "fuzzy" | "meaning";
+
+/**
+ * A chat that matches, with its best message or reply (`seq` and `role` null when only the title matched).
+ * `snippet` marks matches with `MARK`; `at` is when that message was written, or the chat's last change.
+ */
+export type ChatHit = {
+  taskId: string;
+  taskTitle: string;
+  projectId: string;
+  projectName: string;
+  seq: number | null;
+  role: ChatRole | null;
+  at: number;
+  snippet: string;
+  via: SearchVia[];
+};
+
+/** GET /api/search. `semantic`: "indexing" while embeddings are behind, "off" without a search model. */
+export type SearchResult = { hits: ChatHit[]; semantic: "on" | "off" | "indexing" };
 
 /** Frames on GET /api/stream?task=<id>. A reconnect or an epoch change starts again from a snapshot. */
 export type StreamFrame =

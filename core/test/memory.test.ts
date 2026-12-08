@@ -145,7 +145,7 @@ test("memory_search finds notes by word, and search_chats finds earlier messages
   ]);
   r.notes.create({ projectId: "p_home", kind: "fact", text: "The dentist is Dr. Silva on Tuesdays.", origin: "user" });
   r.notes.create({ projectId: "p_home", kind: "fact", text: "Unrelated.", origin: "user" });
-  expect(r.store.searchChats("acme", 5)).toEqual([]);
+  expect((await r.search.search("acme", {}, 5)).hits).toEqual([]);
   const a = r.store.createTask({ model: "fake", title: "Bills" });
   r.send(a.id, "When is the Acme invoice due?");
   await settled(r.store, a.id);
@@ -154,15 +154,15 @@ test("memory_search finds notes by word, and search_chats finds earlier messages
   await settled(r.store, b.id);
   const tools = view(r.store, b.id).items.filter((i) => i.kind === "tool");
   const chats = tools[0]!.kind === "tool" ? tools[0]!.output : "";
-  expect(chats).toContain(`"Bills" (/t/${a.id}#`);
-  expect(chats).toContain("the user wrote");
-  expect(chats).toContain("reply");
+  expect(chats).toContain(`"Bills" in Home, `);
+  expect(chats).toContain(`(/t/${a.id}#`);
+  expect(chats).toMatch(/the user wrote|reply/);
   expect(chats).toContain("[Acme]");
   expect(tools[1]!.kind === "tool" && tools[1]!.output).toMatch(/n_[\w-]+ \(fact\): The dentist is Dr\. Silva/);
   expect(r.store.searchNotes('dent" OR *', ["p_home"], 5)).toEqual([]);
   // Deleting the task removes it from the index.
   await r.lifecycle.deleteTask(a.id);
-  expect(r.store.searchChats("acme", 5)).toEqual([]);
+  expect((await r.search.search("acme", {}, 5)).hits).toEqual([]);
   r.close();
 });
 

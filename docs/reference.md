@@ -91,5 +91,6 @@ Connection tools are added per project as `mcp__<connection>__<tool>`.
 | `remember` | no | Save a short note that every later task loads; nothing else carries over between tasks. Call it when the user states a lasting preference or asks to remember something. The user approves each note. At most 300 characters; keep detail in a file. |
 | `forget` | no | Delete a note so later tasks no longer load it. The user approves it. Find the note's id with memory_search. |
 | `memory_search` | yes | Search saved notes, including ones too many to load into this task. |
-| `search_chats` | yes | Search the user's earlier tasks: their messages and the final replies. Returns snippets with a link to each task. |
+| `search_chats` | yes | Search the user's other chats, in every project or only this one: their messages and final replies, by words, near spellings and titles. Returns each chat's best match with a /t/<id> link; read one with read_chat. |
+| `read_chat` | yes | Read another chat's messages and final replies, oldest first. Takes its id or a /t/<id> link, such as one from search_chats or one the user pasted. |
 | `skill_write` | no | Create or replace a skill: written instructions for recurring work that every new task lists by name and description. The user approves it. |

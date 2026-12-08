@@ -8,7 +8,7 @@ import { useTasks } from "./ownership.ts";
 /** Which queries a changed row touches. Activity shows runs, jobs and ports, so it follows tasks and jobs. */
 export const TOUCHES: Record<string, string[]> = {
   // "Needs you" names each task and lists failed runs, so a rename, a delete or a run's end changes it.
-  task: ["tasks", "activity", "needs"],
+  task: ["tasks", "activity", "needs", "search"],
   job: ["activity", "apps"],
   project: ["projects", "tasks", "files", "needs"],
   file: ["files", "trash", "preview"],
@@ -82,6 +82,20 @@ export function useTaskGone(taskId: string | null): boolean {
     return () => void (current = false);
   }, [missing, taskId, checked, refetch]);
   return missing && checked === taskId;
+}
+
+/** How long typing pauses before a search or a preview asks the server. */
+export const TYPING_MS = 300;
+
+/** `value` once it has stayed the same for `ms`; compared by its JSON, so an object rebuilt each render still settles. */
+export function useDebounced<T>(value: T, ms = TYPING_MS): T {
+  const [settled, setSettled] = useState(value);
+  const key = JSON.stringify(value);
+  useEffect(() => {
+    const t = setTimeout(() => setSettled(value), ms);
+    return () => clearTimeout(t);
+  }, [key, ms]);
+  return settled;
 }
 
 /** Whether a media query matches now, kept current. */

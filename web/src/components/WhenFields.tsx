@@ -1,19 +1,15 @@
 // When a scheduled run runs: once or repeating, with the next three runs from the server.
-import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { Timing } from "@cortex/shared";
 import { api } from "../lib/api.ts";
+import { useDebounced } from "../lib/hooks.ts";
 import { clock } from "../lib/time.ts";
 import { WEEKDAYS, WHEN_OPTIONS, toTiming, type When, type WhenState } from "../lib/timing.ts";
 import { Field, Select, TextInput } from "./Form.tsx";
 
 /** The next three runs of a schedule, from the server, which knows the saved time zone. */
 function Preview({ timing }: { timing: Timing | null }) {
-  const [shown, setShown] = useState(timing);
-  useEffect(() => {
-    const t = setTimeout(() => setShown(timing), 300);
-    return () => clearTimeout(t);
-  }, [JSON.stringify(timing)]);
+  const shown = useDebounced(timing);
   const q = useQuery({ queryKey: ["schedule", shown], queryFn: () => api.previewTiming(shown!), enabled: !!shown, staleTime: 30_000 });
   if (!shown || !q.data) return null;
   if ("error" in q.data)

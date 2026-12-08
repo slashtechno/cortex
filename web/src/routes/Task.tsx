@@ -1,6 +1,6 @@
 // A task's log: entries down one column, state on the rail, the composer pinned below.
-import { useEffect, useState, type ReactNode } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useStickToBottom } from "use-stick-to-bottom";
 import { ArrowDown, ChevronLeft, ChevronRight, CornerLeftUp, Globe, RotateCcw } from "lucide-react";
@@ -12,7 +12,7 @@ import { useTaskGone } from "../lib/hooks.ts";
 import { newTaskLink } from "../lib/nav.ts";
 import { Composer } from "../components/Composer.tsx";
 import { sendAttached } from "../lib/attach.ts";
-import { Entry, Measure, TurnStart } from "../components/Entry.tsx";
+import { Entry, EntrySeq, Measure, TurnStart } from "../components/Entry.tsx";
 import { Markdown } from "../components/Markdown.tsx";
 import { StatusGlyph, type State } from "../components/Status.tsx";
 import { Block, ToolLine, Disclosure, settledTool } from "../components/ToolLine.tsx";
@@ -162,7 +162,8 @@ export function LogItem({ item, onRetry, noReply, folder, zen }: { item: Exclude
   }
 }
 
-type Row = { key: string; node: ReactNode; user?: boolean };
+/** `seq`: the message or reply the row shows, for links to it. */
+type Row = { key: string; node: ReactNode; user?: boolean; seq?: number };
 
 /** Consecutive finished calls fold into one line, except the group a live run is still adding to. Zen keeps only replies and what waits on the user. */
 function rows(view: TaskView, onRetry?: Retry, folder?: string, zen?: boolean): Row[] {
@@ -180,6 +181,7 @@ function rows(view: TaskView, onRetry?: Retry, folder?: string, zen?: boolean): 
       out.push({
         key: `${item.kind}:${item.seq}`,
         user: item.kind === "user",
+        ...(item.kind === "user" || item.kind === "assistant" ? { seq: item.seq } : {}),
         node: <LogItem item={item} onRetry={onRetry} zen={zen} {...(folder ? { folder } : {})} {...(noReply ? { noReply: retry ? { retry } : {} } : {})} />,
       });
       continue;
@@ -236,7 +238,7 @@ export function Log({ view, onRetry, folder, zen }: { view: TaskView; onRetry?: 
       <section key={turn[0]!.key} className="turn">
         {turn.map((r, i) => (
           <TurnStart key={r.key} value={i === reply}>
-            {r.node}
+            <EntrySeq value={r.seq}>{r.node}</EntrySeq>
           </TurnStart>
         ))}
       </section>
@@ -269,6 +271,27 @@ export function TaskGone() {
   );
 }
 
+// Long enough to spot the message once the page has scrolled to it.
+const FOUND_MS = 2000;
+
+/** On a /t/<id>#<seq> link: leaves the stick-to-bottom lock, centers that message once it has rendered, and marks it briefly. */
+function useScrollToSeq(content: { current: HTMLElement | null }, loaded: boolean, stopScroll: () => void) {
+  const { hash, key } = useLocation();
+  const seq = /^#\d+$/.test(hash) ? hash.slice(1) : null;
+  // Once per navigation, so a live run's later renders leave the reader where they are.
+  const done = useRef<string | null>(null);
+  useEffect(() => {
+    if (!seq || !loaded || done.current === key) return;
+    const el = content.current?.querySelector<HTMLElement>(`[data-seq="${seq}"]`);
+    if (!el) return;
+    done.current = key;
+    stopScroll();
+    el.scrollIntoView({ block: "center" });
+    el.dataset.found = "";
+    setTimeout(() => delete el.dataset.found, FOUND_MS);
+  }, [seq, key, loaded, content, stopScroll]);
+}
+
 /** Keyed by task, so a draft, an open edit or the scroll position never carries into the next task. */
 export function Task() {
   const { taskId = "" } = useParams();
@@ -287,7 +310,8 @@ function TaskPage({ taskId }: { taskId: string }) {
   const [zen, setZen] = useZen();
   const path = ownershipPath(projects.data ?? [], tasks.data ?? [], { taskId });
   const still = useStaticBatch(`${taskId}:${view?.epoch ?? -1}`);
-  const { scrollRef, contentRef, isAtBottom, scrollToBottom } = useStickToBottom({ initial: "instant", resize: "instant" });
+  const { scrollRef, contentRef, isAtBottom, scrollToBottom, stopScroll } = useStickToBottom({ initial: "instant", resize: "instant" });
+  useScrollToSeq(contentRef, !!view, stopScroll);
   const state = view ? headerState(view) : null;
 
   async function remove({ deleteNotes }: { deleteNotes: boolean }) {

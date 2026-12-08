@@ -17,7 +17,7 @@ test("every table reaches home through NOT NULL ON DELETE CASCADE keys", () => {
   try {
     const all = db.query<{ name: string; sql: string }, []>("SELECT name, sql FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").all();
     const fts = all.filter((t) => /^CREATE VIRTUAL TABLE .* USING fts5/i.test(t.sql)).map((t) => t.name);
-    expect(fts.sort()).toEqual(["chat_fts", "notes_fts"]);
+    expect(fts.sort()).toEqual(["chat_fts", "chat_tri", "notes_fts"]);
     const index = new Set(fts.flatMap((f) => [f, ...FTS_SHADOW.map((s) => `${f}_${s}`)]));
     const tables = all.map((t) => t.name).filter((t) => !index.has(t));
     const owner = new Map<string, string>();
@@ -118,6 +118,18 @@ test("wakes become schedules: rows, task kinds, run triggers and the log keep wo
     expect(data[1]).toEqual({ source: "schedule", ref: "w_1", text: "Due.", schedule: { id: "w_1", kind: "follow-up", title: "Check", instruction: "Check it." } });
     expect(data[2].toolCalls[0].tool).toBe("schedule");
     expect(data[3]).toEqual({ text: "1 new.", label: "watch", title: "W", scheduleId: "w_1", notify: true });
+  } finally {
+    done();
+  }
+});
+
+test("chat trigrams index the messages and replies saved before the migration", () => {
+  const { store, done } = migratedFrom("20261221100000", (old) => {
+    old.run("INSERT INTO tasks (id, project_id, kind, title, model, created_at, updated_at) VALUES ('t_chat', 'p_home', 'chat', 'Chat', 'm', 1, 1)");
+    old.run("INSERT INTO events (task_id, seq, type, data, at) VALUES ('t_chat', 1, 'message.user', ?, 1)", [JSON.stringify({ text: "Restore the kubernetes backup", requestId: "q" })]);
+  });
+  try {
+    expect(store.chatTrigramHits("kubernets", {}, 5)).toMatchObject([{ taskId: "t_chat", seq: 1, role: "user" }]);
   } finally {
     done();
   }

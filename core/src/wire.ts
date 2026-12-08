@@ -29,6 +29,7 @@ import { createSecrets, openVault } from "./vault/index.ts";
 import { createModels } from "./models/index.ts";
 import { createConnections } from "./connections/index.ts";
 import { createNotes } from "./notes/index.ts";
+import { createSearch } from "./search/index.ts";
 import { createSchedules, type SourceRead } from "./schedules/index.ts";
 import { createTitler } from "./tasks/title.ts";
 import { createPush } from "./push/index.ts";
@@ -118,7 +119,8 @@ export function wireCore(o: WireOptions) {
   let schedulesRef: ReturnType<typeof createSchedules> | undefined;
   // A hand-over keeps its browser open however long it waits.
   const live = createBrowserLive({ browser: o.browser, waiting: (task) => store.pendingActions(task).some((a) => a.tool === "browser" && a.args.action === "handover") });
-  const services: ToolServices = { browser: live, notes, schedules: { create: (i, by) => schedulesRef!.create(i, by), clock: (at) => schedulesRef!.clock(at) }, skills: o.skills, store };
+  const search = createSearch({ store });
+  const services: ToolServices = { browser: live, notes, schedules: { create: (i, by) => schedulesRef!.create(i, by), clock: (at) => schedulesRef!.clock(at) }, skills: o.skills, search };
   const toolContext = (task: Task, callId: string, signal: AbortSignal): ToolContext => ({
     box,
     task,
@@ -268,6 +270,7 @@ export function wireCore(o: WireOptions) {
     lifecycle,
     projects,
     notes,
+    search,
     schedules,
     push,
     totp,

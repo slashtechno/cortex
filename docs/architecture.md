@@ -70,6 +70,10 @@ One reducer in `shared/src/view.ts` folds the log into the task view. The server
 
 Notes are rows the user approved or wrote. A new task loads Home's and its project's notes into its prefix: instructions first, then the newest facts, within 6% of the model's window (at least 250 tokens, at most `memoryTokens` in Settings, Limits); the rest are found with `memory_search`. Settings, Memory deletes a note at once and offers Undo, which adds it back with its origin and source.
 
+## Chat search
+
+`chat_docs` holds every user message and final reply, copied from the log by triggers, so edit-and-retry and deleting a task remove them too. One search (`core/src/search/`) serves the palette (Cmd/Ctrl+K) and the `search_chats` tool: stemmed words (FTS5 `porter`), trigrams for substrings and near spellings (FTS5 `trigram`) and titles each give their best document per chat, and reciprocal rank fusion orders the chats. `read_chat` pages a chat's messages and replies within one tool result. A link `/t/<id>#<seq>` opens a chat at that message.
+
 ## Images
 
 - Files sent with a message (paperclip, paste or drop onto the composer) are uploaded into the task's folder; the message names them in its text and in `message.user`'s `attachments`. A message carries at most 50, refused before any upload. A retry after a failure uploads no file twice and sends under the same request id, so the server counts one message.
