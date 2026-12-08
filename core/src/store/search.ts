@@ -11,8 +11,6 @@ export type ChatMatch = { taskId: string; title: string; projectId: string; proj
 /** A document's unit vector and its chat, for ranking by meaning. */
 export type ChatVector = { docId: number; taskId: string; vec: Float32Array };
 
-// FTS5 reads more than a few words as a long OR; past this a query is a paragraph, not a search.
-const MAX_WORDS = 12;
 // Snippet windows in tokens: about a sentence of stemmed words, and snippet()'s largest window for trigrams, one per character.
 const WORD_TOKENS = 16;
 const TRIGRAM_TOKENS = 64;
@@ -22,8 +20,7 @@ const queryWords = (raw: string) =>
   raw
     .split(/\s+/)
     .map((w) => w.replace(/"/g, "").trim())
-    .filter(Boolean)
-    .slice(0, MAX_WORDS);
+    .filter(Boolean);
 
 /** FTS5 reads *, ", -, AND, OR and NOT as operators, so a query becomes an OR of quoted words. */
 export function matchQuery(raw: string): string | null {

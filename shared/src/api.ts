@@ -377,6 +377,9 @@ export type TaskHit = {
   via: SearchVia[];
 };
 
+/** Characters of one message to a task, from the user or another task. */
+export const MAX_MESSAGE = 100_000;
+
 /** A task id from an id or a /t/<id> link, with or without the site, a #seq or Markdown around it. */
 export const taskRef = (ref: string) => ref.match(/\/t\/([\w-]+)/)?.[1] ?? ref.trim();
 /** The #seq of a /t/<id>#<seq> link; null without one. */

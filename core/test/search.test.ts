@@ -94,6 +94,20 @@ test("search_tasks looks everywhere by default and read_task pages a task by id 
   r.close();
 });
 
+test("search_tasks returns as many hits as one result holds, always the best one", async () => {
+  const r = rig([]);
+  for (let i = 0; i < 5; i++) chat(r.store, { title: `Frost ${i}`, user: `frost note ${i}` });
+  const search = builtinTools().get("search_tasks")!;
+  const run = async (resultChars: number) =>
+    (await search.run(search.schema.parse({ query: "frost" }), { task: r.store.createTask({ model: "fake" }), resultChars, services: r.services } as unknown as Parameters<typeof search.run>[1]))
+      .output;
+  const all = (await run(Number.POSITIVE_INFINITY)).split("\n");
+  expect(all).toHaveLength(5);
+  expect((await run(all[0]!.length + 1 + all[1]!.length)).split("\n")).toEqual(all.slice(0, 2));
+  expect((await run(1)).split("\n")).toEqual(all.slice(0, 1));
+  r.close();
+});
+
 test("taskSeq is the #seq of a task link, else null", () => {
   expect(taskSeq("[Garden](https://cortex.example/t/t_1#42)")).toBe(42);
   expect(taskSeq("/t/t_1")).toBeNull();

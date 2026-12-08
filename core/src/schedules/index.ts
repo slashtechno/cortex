@@ -1,6 +1,6 @@
 // Schedules: the rows behind watches, follow-ups and routines, and the tick that fires them. A late schedule fires once.
 import { z } from "zod";
-import { stripHidden, type SurfacedItem, type ScheduleInput, type ScheduleRef, type Timing, type ScheduleSource, type ScheduleSummary, type ScheduleBulkAction } from "@cortex/shared";
+import { errorExcerpt, stripHidden, type SurfacedItem, type ScheduleInput, type ScheduleRef, type Timing, type ScheduleSource, type ScheduleSummary, type ScheduleBulkAction } from "@cortex/shared";
 import { scheduleKind, type Store, type Schedule } from "../store/index.ts";
 import type { Tasks } from "../tasks/index.ts";
 import { checkTiming, describe, localTime, nextAt, upcoming, BadTiming } from "./timing.ts";
@@ -27,7 +27,7 @@ export type SourceRead = { ok: boolean; output: string; skipLines?: number };
 const deliveryOf = (w: Pick<Schedule, "source" | "instruction" | "targetTaskId">) => (w.targetTaskId ? "task" : w.source && !w.instruction ? "post" : "new_task");
 
 const NOTICE_SYSTEM = "Decide whether one new item from a watched source is worth telling the user about, by the watch's filter. Answer surface when it matches the filter, skip when it does not.";
-const Notice = z.object({ decision: z.enum(["surface", "skip"]), reason: z.string().describe("One short line telling the user what the item is") });
+const Notice = z.object({ decision: z.enum(["surface", "skip"]), reason: z.string().describe("One short sentence telling the user what the item is") });
 
 export function createSchedules(o: {
   store: Store;
@@ -144,7 +144,7 @@ export function createSchedules(o: {
     } catch (e) {
       return result(w, "failed", `Reading the source failed: ${e instanceof Error ? e.message : e}`);
     }
-    if (!read.ok) return result(w, "failed", `The source returned an error: ${read.output.slice(0, 300)}`);
+    if (!read.ok) return result(w, "failed", `The source returned an error: ${errorExcerpt(read.output)}`);
     const seen = new Set(w.cursor);
     const fresh = itemsOf(read.output, read.skipLines).filter((i) => !seen.has(i.id));
     const surfaced: SurfacedItem[] = [];
@@ -166,7 +166,7 @@ export function createSchedules(o: {
         // The cursor stays put, so these items are read again next time.
         return result(w, "failed", `The noticing pass failed: ${e instanceof Error ? e.message : e}`);
       }
-      if (verdict.decision === "surface") surfaced.push({ ...it, reason: verdict.reason.slice(0, 300) });
+      if (verdict.decision === "surface") surfaced.push({ ...it, reason: verdict.reason });
     }
     store.tx(() => {
       const current = store.schedule(w.id);

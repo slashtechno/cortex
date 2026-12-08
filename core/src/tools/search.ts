@@ -16,14 +16,21 @@ export const searchTasks = defineTool({
   schema: z.object({
     query: z.string().min(1).max(MAX_QUERY),
     project: z.enum(["this", "all"]).default("all"),
-    limit: z.number().int().min(1).max(MAX_HITS).default(8),
   }),
   replay: "safe",
   gate: () => null,
   async run(a, ctx) {
     const scope = { projectId: a.project === "this" ? ctx.task.projectId : null, excludeTaskId: ctx.task.id };
-    const { hits } = await ctx.services.search.search(a.query, scope, a.limit);
-    return { ok: true, output: hits.length ? hits.map(line).join("\n") : "No other task matches." };
+    const { hits } = await ctx.services.search.search(a.query, scope, MAX_HITS);
+    if (!hits.length) return { ok: true, output: "No other task matches." };
+    // As many of the best as one result holds.
+    const out = [line(hits[0]!)];
+    for (const h of hits.slice(1)) {
+      const l = line(h);
+      if (out.join("\n").length + 1 + l.length > ctx.resultChars) break;
+      out.push(l);
+    }
+    return { ok: true, output: out.join("\n") };
   },
 });
 
