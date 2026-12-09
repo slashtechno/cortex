@@ -12,7 +12,7 @@
 | `CORTEX_PORT` | .env | Host port Cortex is published on (default `8791`). Inside core, its own port (default `8792`). |
 | `CORTEX_URL` | .env | The address Cortex is served at behind a domain, such as `https://cortex.example.com`. Its name is served, requests to it count as sent over its protocol (`https` makes the sign-in cookie Secure and sets the passkey origin), and apps open at `p<port>.<name>`. |
 | `CORTEX_VAULT_PASSWORD` | .env | The vault key. Unset, core generates one into `vault-password` in the data volume. |
-| `TZ` | .env | The time zone schedules, Home and the agent's clock use until one is chosen in Settings, General, such as `Europe/Berlin`. Unset, the host machine's zone outside Docker, else UTC. |
+| `TZ` | .env | The time zone schedules, Home and the clock line a model reads use until one is chosen in Settings, General, such as `Europe/Berlin`. Unset, the host machine's zone outside Docker, else UTC. |
 | `CORTEX_TS_NAME` | .env | Machine name of the Tailscale sidecar (default `cortex`). |
 | `TS_AUTHKEY` | .env | Tailscale auth key for the sidecar. Unset, Settings, Access shows a sign-in link. |
 | `CORTEX_DATA_DIR` | .env | A host folder for the data volume (the database, the vault key, backups). Unset, a named volume. |

@@ -9,7 +9,7 @@ import { mcp } from "../src/adapters/mcp/index.ts";
 import { builtinTools } from "../src/tools/index.ts";
 import { itemsOf } from "../src/schedules/items.ts";
 import { describe as describeTiming, localTime, nextAt } from "../src/schedules/timing.ts";
-import { pendingAction, rig, settled, signIn, view, waiting } from "./helpers.ts";
+import { pendingAction, rig, settled, signIn, texts, view, waiting } from "./helpers.ts";
 
 const HOUR = 3_600_000;
 type Rig = ReturnType<typeof rig>;
@@ -70,7 +70,7 @@ test("a one-off follow-up fires once into its task as an unattended run, then tu
   await r.schedules.tick();
   await settled(r.store, t.id);
   expect(r.store.events(t.id).find((e) => e.type === "run.started")?.data).toMatchObject({ trigger: "schedule", attended: false });
-  expect(r.model.requests[0]!.messages.at(-1)!.text).toContain('[follow-up] "Check the build" is due: Check whether the build passed.\nThe reply goes to the user.');
+  expect(texts(r.model.requests[0]!).at(-1)).toContain('[follow-up] "Check the build" is due: Check whether the build passed.\nThe reply goes to the user.');
   expect(r.schedules.get(w.id)).toMatchObject({ enabled: false, nextAt: null, lastStatus: "ran" });
   now += 2 * HOUR;
   await r.schedules.tick();
@@ -173,7 +173,7 @@ test("a watch with something to do runs in its own task, stages a reply, and App
   // Nothing new on the second check, so no second task.
   await r.schedules.runNow(w.id);
   expect(runsOf(r, w.id)).toHaveLength(1);
-  expect(r.model.requests[0]!.messages.at(-1)!.text).toContain("Q3 numbers today?");
+  expect(texts(r.model.requests[0]!).at(-1)).toContain("Q3 numbers today?");
   expect(posts(r)).toEqual([expect.objectContaining({ label: "watch", title: "Inbox", scheduleId: w.id, taskId: run.id, text: "A reply is staged." })]);
   expect(f.sent).toHaveLength(0);
 

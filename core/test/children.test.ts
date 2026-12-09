@@ -1,9 +1,9 @@
 // Child tasks: the agent tool starts one in the same project and folder, and its result reaches the parent as a notice, once.
 import { expect, test } from "bun:test";
 import type { StreamRequest } from "../src/ports/model.ts";
-import { rig, settled, until } from "./helpers.ts";
+import { rig, settled, texts, until } from "./helpers.ts";
 
-const isChild = (r: StreamRequest) => r.messages.some((m) => m.role === "user" && m.text === "Count the files.");
+const isChild = (r: StreamRequest) => texts(r).includes("Count the files.");
 
 test("a child task runs on its own and its final reply reaches the parent", async () => {
   let parentSteps = 0;

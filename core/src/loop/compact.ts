@@ -1,14 +1,14 @@
 // Compaction: the history before a cut becomes a summary in a new context.set; everything from the cut is sent as it was.
 import type { CompactResult, TaskEvent, ToolDef } from "@cortex/shared";
 import type { Store } from "../store/index.ts";
-import type { ChatMessage } from "../ports/model.ts";
+import { clockMessage, type ChatMessage } from "../ports/model.ts";
 import { messagesTokens, toMessages } from "./context.ts";
 import type { ModelFor } from "./index.ts";
 import { isImageName } from "../tools/image.ts";
 import { readTask } from "../tools/search.ts";
 
 const INSTRUCTION =
-  "Summarize the conversation so far for whoever continues it: the goal, decisions made, facts learned, files and commands that matter, and what is still open. Use short Markdown bullets. Reply with the summary only.";
+  "Summarize the conversation so far for whoever continues it: the goal, decisions made, facts learned, files and commands that matter, and what is still open. Keep every time and deadline as it was written, with its UTC stamp, and state no time of your own. Use short Markdown bullets. Reply with the summary only.";
 
 /** Characters of one tool result the summary request sees, so a long history still fits the request. */
 const CLIP = 4000;
@@ -61,8 +61,13 @@ export function nextRequestTokens(events: TaskEvent[], tools: ToolDef[]): number
   return Math.max(counted, input + cached + output + messagesTokens(toMessages(events.filter((e) => e.seq > step.seq && e.type !== "context.set"))));
 }
 
-/** `runId` and `keep` come from the loop compacting on its own; `keep` lets it cut inside the latest turn. */
-export async function compact(deps: { store: Store; background: ModelFor }, taskId: string, signal: AbortSignal, o: { runId?: string; keep?: number } = {}): Promise<CompactResult> {
+/** `runId` and `keep` come from the loop compacting on its own; `keep` lets it cut inside the latest turn; `clockNow` places the deadlines in the history against the time now. */
+export async function compact(
+  deps: { store: Store; background: ModelFor; clockNow: () => string },
+  taskId: string,
+  signal: AbortSignal,
+  o: { runId?: string; keep?: number } = {},
+): Promise<CompactResult> {
   const { store } = deps;
   const task = store.task(taskId);
   if (!task) throw new Error("No such task");
@@ -77,7 +82,7 @@ export async function compact(deps: { store: Store; background: ModelFor }, task
   // From the whole log: an earlier compaction's kept part starts after older images.
   const images = [...new Set(events.flatMap((e) => (e.type === "message.user" && e.seq < cut ? (e.data.attachments ?? []).filter(isImageName) : [])))];
   const messages = rendered.map(clip);
-  messages.push({ role: "user", text: INSTRUCTION });
+  messages.push(clockMessage(deps.clockNow()), { role: "user", text: INSTRUCTION });
   let summary = "";
   const { provider, model } = deps.background(task);
   for await (const c of provider.stream({ model, messages, tools: [], signal })) if (c.type === "text") summary += c.delta;

@@ -1,4 +1,4 @@
-// Settings, General: the time zone schedules, Home and the agent's clock use, searchable, with the device's zone one tap away.
+// Settings, General: the time zone schedules, Home and the model's clock line use, searchable, with the device's zone one tap away.
 import { useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { zoneOffset } from "@cortex/shared";
@@ -8,7 +8,7 @@ import { Button, Row, errorText } from "../../components/Form.tsx";
 import { SectionTitle } from "../../components/Page.tsx";
 import { Select, type OptionGroup } from "../../components/Select.tsx";
 
-const SOURCE = { saved: "Schedules, Home and every time shown use it.", server: "The server's zone until one is chosen.", default: "UTC until one is chosen." } as const;
+const SOURCE = { saved: "Schedules, Home, the time a model is told and every time shown use it.", server: "The server's zone until one is chosen.", default: "UTC until one is chosen." } as const;
 
 /** Every zone this browser knows, with its offset now; `keep` stays listed even when the browser does not know it (UTC in Chromium). */
 function zoneGroups(keep: string[]): OptionGroup[] {
@@ -54,7 +54,7 @@ export function TimeZone() {
         }
       >
         <p className="text-3 text-ink">Time zone</p>
-        <p className="text-2 text-ink-3">{state.data ? SOURCE[state.data.source] : "Schedules, Home and the agent's clock use it."}</p>
+        <p className="text-2 text-ink-3">{state.data ? SOURCE[state.data.source] : "Schedules, Home and the time a model is told use it."}</p>
       </Row>
       {error && (
         <p role="alert" className="mt-2 text-2 text-fail">

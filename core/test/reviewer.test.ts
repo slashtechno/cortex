@@ -153,7 +153,7 @@ test("a listed decision model goes to the decision endpoint with its own window;
   const made: { decision: boolean; window: number | null }[] = [];
   const r = rig([]);
   r.model.info = [{ id: "fake" }, { id: "fake-reviewer", capabilities: ["decision"], ownWindow: 65_536, contextLength: 262_144 }];
-  const models = createModels({ store: r.store, vault: r.vault, make: () => r.model, makeReviewer: (_p, _m, o) => (made.push(o), r.reviewer), hostedWindow: () => 8192 });
+  const models = createModels({ store: r.store, vault: r.vault, make: () => r.model, makeReviewer: (_p, _m, o) => (made.push(o), r.reviewer), hostedWindow: () => 8192, clock: () => "now" });
   const call = { tool: "bash", kind: "shell" as const, summary: "x", args: {}, secrets: [] };
   await models.reviewer()!.review(call, new AbortController().signal);
   // An unreported own window is unknown on the decision endpoint.

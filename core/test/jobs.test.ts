@@ -2,7 +2,7 @@
 import { expect, test } from "bun:test";
 import type { TaskEvent } from "@cortex/shared";
 import { fakeBox } from "../src/adapters/fake/box.ts";
-import { pendingAction, rig, settled, until, view, waiting } from "./helpers.ts";
+import { lastSent, pendingAction, rig, sent, settled, until, view, waiting } from "./helpers.ts";
 
 const notices = (events: TaskEvent[]) => events.flatMap((e) => (e.type === "notice" ? [e.data] : []));
 const bash = (args: Record<string, unknown>) => ({ tool: "bash", args });
@@ -33,7 +33,7 @@ test("bash with background starts a job; its end is told to the task once, which
   // The line that started the job now shows how it ended.
   expect(v.items.find((i) => i.kind === "tool")).toMatchObject({ job: { id, state: "done", exitCode: 0 } });
   expect(r.store.recentRuns(5).map((x) => x.trigger)).toEqual(["job", "message"]);
-  expect(r.model.requests.at(-1)!.messages.at(-1)).toMatchObject({ role: "user", text: expect.stringContaining("[job]") });
+  expect(lastSent(r.model.requests.at(-1)!)).toMatchObject({ role: "user", text: expect.stringContaining("[job]") });
   r.close();
 });
 
@@ -167,8 +167,12 @@ test("a notice that reaches a parked task waits for the decision, and the model 
   expect(view(r.store, t.id).status).toBe("waiting");
   r.runner.decide(pendingAction(v), "approve");
   await settled(r.store, t.id);
-  expect(r.model.requests[1]!.messages.slice(-3).map((m) => m.role)).toEqual(["assistant", "tool", "user"]);
-  expect(r.model.requests[1]!.messages.at(-1)!.text).toContain("[job] Job j_park0001 finished");
+  expect(
+    sent(r.model.requests[1]!)
+      .slice(-3)
+      .map((m) => m.role),
+  ).toEqual(["assistant", "tool", "user"]);
+  expect(lastSent(r.model.requests[1]!).text).toContain("[job] Job j_park0001 finished");
   r.close();
 });
 

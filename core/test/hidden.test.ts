@@ -65,5 +65,5 @@ test("tool output and notices reach the model without invisible characters; the 
     { seq: 3, at, type: "tool.finished", data: { callId: "c", ok: true, output: "page\u{E0041}‮" } },
     { seq: 4, at, type: "notice", data: { source: "job", text: "done​" } },
   ] as never);
-  expect(msgs.map((m) => m.text)).toEqual(["hi‍", "", "page", "[job] done"]);
+  expect(msgs.map((m) => m.text)).toEqual(["[1970-01-01T00:00:00Z]\nhi‍", "", "[1970-01-01T00:00:00Z]\npage", "[1970-01-01T00:00:00Z]\n[job] done"]);
 });

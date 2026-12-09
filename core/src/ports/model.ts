@@ -13,6 +13,12 @@ export type ChatMessage =
 
 export type ModelChunk = { type: "text"; delta: string } | { type: "thinking"; delta: string } | { type: "done"; toolCalls: ToolCall[]; usage: Usage; stop: "stop" | "length" | "tool" };
 
+/** The time now, as every request ends: the one place a model learns it. */
+export const clockLine = (clock: string) => `[clock] The user's clock now: ${clock}.`;
+
+/** The clock line as a request's last message; `user`, never `system`, which adapters fold into the cached prefix. */
+export const clockMessage = (clock: string): ChatMessage => ({ role: "user", text: clockLine(clock) });
+
 export type StreamRequest = { model: string; messages: ChatMessage[]; tools: ToolDef[]; signal: AbortSignal };
 
 /** `capabilities` as the server reports them (Ollama: completion, tools, decision, embedding…); absent when it does not say. */

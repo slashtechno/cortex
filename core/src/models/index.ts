@@ -1,7 +1,7 @@
 // Providers and their models: add, change and remove model servers, list their models, and resolve which model a task or the reviewer uses.
 import { decisionModel, type ModelChoices, type ModelRef, type ProviderInput, type ProviderModels, type ProviderSummary, type SetupState } from "@cortex/shared";
 import type { Provider, Store, Task } from "../store/index.ts";
-import type { ModelFactory, ModelInfo, ModelProvider, ObjectRequest, ProviderConfig } from "../ports/model.ts";
+import { clockLine, type ModelFactory, type ModelInfo, type ModelProvider, type ObjectRequest, type ProviderConfig } from "../ports/model.ts";
 import type { Reviewer, ReviewerFactory } from "../ports/reviewer.ts";
 import type { Vault } from "../vault/index.ts";
 
@@ -44,8 +44,8 @@ function cleanInput(i: ProviderInput): { name: string; url: string; options: Pro
   return { name, url, options };
 }
 
-/** `hostedWindow`: the window assumed when a provider does not report one (Settings, Limits). */
-export function createModels(o: { store: Store; vault: Vault; make: ModelFactory; makeReviewer: ReviewerFactory; ollamaCandidates?: string[]; hostedWindow: () => number }) {
+/** `hostedWindow`: the window assumed when a provider does not report one (Settings, Limits); `clock`: the time now on the user's clock. */
+export function createModels(o: { store: Store; vault: Vault; make: ModelFactory; makeReviewer: ReviewerFactory; ollamaCandidates?: string[]; hostedWindow: () => number; clock: () => string }) {
   const { store, vault } = o;
 
   const config = (p: Provider): ProviderConfig => ({ id: p.id, kind: p.kind, url: p.url, options: p.options, ...(p.apiKey ? { apiKey: vault.open(p.apiKey) } : {}) });
@@ -152,10 +152,10 @@ export function createModels(o: { store: Store; vault: Vault; make: ModelFactory
       return b && store.provider(b.providerId) ? { provider: client(b.providerId), model: b.model } : models.forTask(task);
     },
 
-    /** A structured answer from the background model, for work done on a task's behalf (titles, the noticing pass). */
+    /** A structured answer from the background model, for work done on a task's behalf (titles, the noticing pass); it reads the clock like every other request. */
     object<T>(task: Pick<Task, "providerId" | "model">, r: Omit<ObjectRequest<T>, "model">): Promise<T> {
       const { provider, model } = models.forBackground(task);
-      return provider.object({ ...r, model });
+      return provider.object({ ...r, model, system: [r.system, clockLine(o.clock())].filter(Boolean).join("\n\n") });
     },
 
     /** The search model as chat search uses it: a key naming provider and model, its embedder and its window; null when unset. */

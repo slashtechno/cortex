@@ -1,7 +1,7 @@
 // A real kill -9 between tool.started and tool.finished: a safe tool reruns, anything else is reported as maybe run.
 import { expect, test } from "bun:test";
 import { join } from "node:path";
-import { cleanup, rig, settled, tempDir } from "./helpers.ts";
+import { cleanup, lastSent, rig, settled, tempDir } from "./helpers.ts";
 import { MAYBE_RAN } from "../src/loop/call.ts";
 
 async function crashMidCall(scenario: "safe" | "unsafe"): Promise<{ dir: string; taskId: string }> {
@@ -41,7 +41,7 @@ test("an approved command cut off by kill -9 is not run again; it is marked as m
   const v = await settled(r.store, taskId);
   expect(r.box.execs).toHaveLength(0);
   expect(v.items.find((i) => i.kind === "tool")).toMatchObject({ state: "error", maybeRan: true, output: MAYBE_RAN, decision: "approved" });
-  expect(r.model.requests[0]!.messages.at(-1)).toMatchObject({ role: "tool", text: MAYBE_RAN });
+  expect(lastSent(r.model.requests[0]!)).toMatchObject({ role: "tool", text: expect.stringContaining(MAYBE_RAN) });
   expect(v.items.at(-1)).toMatchObject({ kind: "assistant", text: "recovered" });
   r.close();
   cleanup(dir);

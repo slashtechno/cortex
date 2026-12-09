@@ -21,7 +21,7 @@ const Schema = z.object({
 // A time with no offset would be read on the server's clock, which need not be the user's.
 const OFFSET = /(Z|[+-]\d\d:?\d\d)$/i;
 
-/** `clock`: the time now on the user's clock, said when a time cannot be read, since a model does not know it. */
+/** `clock`: the time now on the user's clock, quoted back when a time cannot be read. */
 function timingOf(a: z.infer<typeof Schema>, now: number, clock: () => string): Timing | string {
   const given = [a.in_minutes !== undefined, a.at !== undefined, a.every_minutes !== undefined, a.cron !== undefined].filter(Boolean).length;
   if (given !== 1) return "NOT SET: nothing was scheduled. Give exactly one of in_minutes, at, every_minutes or cron.";

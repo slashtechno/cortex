@@ -1,11 +1,11 @@
 // Runs one claimed run until it ends or parks, appending every step to the task log. Holds nothing durable in memory.
 import type { Delta, EventData, SkillInfo, TaskEvent, Usage } from "@cortex/shared";
 import { scheduleKind, type Run } from "../store/index.ts";
-import type { ModelChunk, ModelProvider } from "../ports/model.ts";
+import { clockMessage, type ModelChunk, type ModelProvider } from "../ports/model.ts";
 import type { Task } from "../store/index.ts";
 import { toToolDef } from "../tools/index.ts";
 import { closeOpen, openCalls } from "../gate/index.ts";
-import { systemText, toMessages } from "./context.ts";
+import { messagesTokens, systemText, toMessages } from "./context.ts";
 import type { Rendered } from "../notes/index.ts";
 import { folderOf, settleCall, Stopped, type CallDeps } from "./call.ts";
 import { withImages } from "../tools/image.ts";
@@ -29,10 +29,10 @@ export { folderOf, runTool, MAYBE_RAN } from "./call.ts";
 
 /** Which server and model a task's steps go to; `background` is for compaction. */
 export type ModelFor = (task: Task) => { provider: ModelProvider; model: string };
-/** What a task's prefix loads: its notes within the budget, the skills' names and descriptions, and when it started on the user's clock. */
-type Prefix = (task: Task) => Promise<{ notes: Rendered; skills: SkillInfo[]; started?: string; project?: string }>;
-/** `vision`: whether a task's model can view images, as its server reports. */
-export type LoopDeps = CallDeps & { model: ModelFor; background: ModelFor; prefix: Prefix; vision: (task: Task) => Promise<boolean> };
+/** What a task's prefix loads: its notes within the budget, the skills' names and descriptions, and its project. */
+type Prefix = (task: Task) => Promise<{ notes: Rendered; skills: SkillInfo[]; project?: string }>;
+/** `vision`: whether a task's model can view images, as its server reports; `clockNow`: the time now on the user's clock. */
+export type LoopDeps = CallDeps & { model: ModelFor; background: ModelFor; prefix: Prefix; vision: (task: Task) => Promise<boolean>; clockNow: () => string };
 
 /** Said once when a step returns reasoning but no text and no tool calls. */
 const NUDGE = "The last reply had reasoning but no text. Reply to the user with text now.";
@@ -69,7 +69,6 @@ async function ensureContext(deps: LoopDeps, task: Task, run: Run) {
       notes: prefix.notes.text,
       skills: prefix.skills,
       folder: folderOf(task),
-      ...(prefix.started ? { started: prefix.started } : {}),
       ...(prefix.project ? { project: prefix.project } : {}),
     }),
     tools: [...deps.toolsFor(task).values()].filter((t) => !t.kinds || t.kinds.includes(task.kind)).map(toToolDef),
@@ -154,7 +153,9 @@ export async function runLoop(deps: LoopDeps, run: Run, signal: AbortSignal): Pr
       if (!needsModel(events)) return void finish("done");
       const ctx = events.findLast((e) => e.type === "context.set");
       const tools = ctx?.type === "context.set" ? ctx.data.tools : [];
-      const estimate = nextRequestTokens(events, tools);
+      // The clock travels with the request rather than the frozen prefix, so it counts against the window it could push past.
+      const clock = clockMessage(deps.clockNow());
+      const estimate = nextRequestTokens(events, tools) + messagesTokens([clock]);
       if (estimate >= (deps.limits().compactAt / 100) * window) {
         if (!compactedSinceStep(events) && (await autoCompact())) continue;
         // Ollama cuts a prompt past num_ctx without an error, so a request that cannot fit is never sent.
@@ -165,7 +166,7 @@ export async function runLoop(deps: LoopDeps, run: Run, signal: AbortSignal): Pr
       steps++;
       if (repeating(events, run.id)) return void finish("error", `Stopped: the same calls returned the same results ${REPEATS} times in a row.`);
 
-      const messages = await withImages(toMessages(events, deps.services.schedules.clock), { box: deps.box, cwd: folderOf(store.task(task.id) ?? task), vision: await deps.vision(task) });
+      const messages = [...(await withImages(toMessages(events), { box: deps.box, cwd: folderOf(store.task(task.id) ?? task), vision: await deps.vision(task) })), clock];
       const live: Delta = { runId: run.id, text: "", thinking: "" };
       let done: Extract<ModelChunk, { type: "done" }> | undefined;
       try {

@@ -1,7 +1,7 @@
 // Compaction: everything before the latest turn becomes one summary; the latest turn is sent as it was.
 import { expect, test } from "bun:test";
 import { resultLimit } from "../src/loop/cap.ts";
-import { asked, rig, settled, view } from "./helpers.ts";
+import { asked, lastSent, rig, sent, settled, texts, view } from "./helpers.ts";
 
 test("compact summarizes earlier turns into a context.set and keeps the latest turn", async () => {
   const r = rig([{ text: "a1" }, { text: "a2" }, { text: "- asked one, answered a1" }, { text: "a3" }]);
@@ -14,8 +14,8 @@ test("compact summarizes earlier turns into a context.set and keeps the latest t
   expect(await r.runner.compact(t.id)).toEqual({ compacted: true });
   const summaryRequest = r.model.requests[2]!;
   expect(summaryRequest.tools).toEqual([]);
-  expect(summaryRequest.messages.map((m) => m.text)).toContain("one");
-  expect(summaryRequest.messages.map((m) => m.text)).not.toContain("two");
+  expect(texts(summaryRequest)).toContain("one");
+  expect(texts(summaryRequest)).not.toContain("two");
   const ctx = r.store.events(t.id).findLast((e) => e.type === "context.set")!;
   const cut = r.store.events(t.id).findLast((e) => e.type === "message.user")!.seq;
   expect(ctx.type === "context.set" && ctx.data).toMatchObject({
@@ -25,10 +25,10 @@ test("compact summarizes earlier turns into a context.set and keeps the latest t
 
   r.send(t.id, "three");
   const v = await settled(r.store, t.id);
-  const sent = r.model.requests[3]!.messages;
-  expect(sent.map((m) => m.role)).toEqual(["system", "user", "user", "assistant", "user"]);
-  expect(sent[1]!.text).toContain("asked one");
-  expect(sent.slice(2).map((m) => m.text)).toEqual(["two", "a2", "three"]);
+  const asked3 = r.model.requests[3]!;
+  expect(sent(asked3).map((m) => m.role)).toEqual(["system", "user", "user", "assistant", "user"]);
+  expect(texts(asked3)[1]).toContain("asked one");
+  expect(texts(asked3).slice(2)).toEqual(["two", "a2", "three"]);
   expect(v.items.some((i) => i.kind === "compact")).toBe(true);
 
   // Again right away: only the latest turn is left.
@@ -107,7 +107,7 @@ test("a step that would pass the threshold compacts first, once, and the log sho
   let v = await settled(r.store, t.id);
   expect(autoSets(r, t.id)).toHaveLength(1);
   expect(r.model.requests[1]!.tools).toEqual([]);
-  expect(r.model.requests[2]!.messages.map((m) => m.text).slice(1)).toEqual([expect.stringMatching(/^Summary of the earlier conversation:\n- asked one\n\n/), "two"]);
+  expect(texts(r.model.requests[2]!).slice(1)).toEqual([expect.stringMatching(/^Summary of the earlier conversation:\n- asked one\n\n/), "two"]);
   expect(v.items.map((i) => i.kind)).toEqual(["user", "assistant", "user", "compact", "assistant"]);
   expect(v.items.find((i) => i.kind === "compact")).toMatchObject({ auto: true });
   r.send(t.id, "three");
@@ -160,10 +160,9 @@ test("a long turn is compacted inside itself, keeping the user's request word fo
   expect(v.status).toBe("idle");
   const [set] = autoSets(r, t.id);
   expect(set?.type === "context.set" && set.data.summary).toStartWith("- tried nope twice\n\nThe user's latest message:\n\ndo the long thing\n\n");
-  const sent = r.model.requests[3]!.messages;
   // The cut falls at the first step: everything from it fits in what a compaction keeps.
-  expect(sent.map((m) => m.role)).toEqual(["system", "user", "assistant", "tool", "assistant", "tool"]);
-  expect(r.model.requests[2]!.messages.map((m) => m.text).slice(1)).toEqual(["do the long thing", expect.stringContaining("Summarize")]);
+  expect(sent(r.model.requests[3]!).map((m) => m.role)).toEqual(["system", "user", "assistant", "tool", "assistant", "tool"]);
+  expect(texts(r.model.requests[2]!).slice(1)).toEqual(["do the long thing", expect.stringContaining("Summarize")]);
   r.close();
 });
 
@@ -217,7 +216,7 @@ test("a takeover after a crash mid-compaction compacts once and keeps the latest
   second.runner.resume();
   const v = await settled(second.store, t.id);
   expect(autoSets(second, t.id)).toHaveLength(1);
-  expect(second.model.requests[1]!.messages.at(-1)).toMatchObject({ role: "user", text: "two" });
+  expect(lastSent(second.model.requests[1]!)).toMatchObject({ role: "user", text: expect.stringContaining("two") });
   expect(v.items.at(-1)).toMatchObject({ kind: "assistant", text: "a2" });
   second.close();
 });
@@ -237,7 +236,7 @@ test("a takeover after a crash right after compacting goes straight to the step"
   const v = await settled(second.store, t.id);
   expect(autoSets(second, t.id)).toHaveLength(1);
   expect(second.model.requests).toHaveLength(1);
-  expect(second.model.requests[0]!.messages.at(-1)).toMatchObject({ role: "user", text: "two" });
+  expect(lastSent(second.model.requests[0]!)).toMatchObject({ role: "user", text: expect.stringContaining("two") });
   expect(v.items.at(-1)).toMatchObject({ kind: "assistant", text: "a2" });
   second.close();
 });

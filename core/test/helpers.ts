@@ -15,7 +15,7 @@ import { fakeNotifier } from "../src/adapters/fake/notify.ts";
 import { skillsDir } from "../src/adapters/skillsDir/index.ts";
 import type { SkillFiles } from "../src/ports/skills.ts";
 import { fakeTailnet } from "../src/adapters/fake/tailnet.ts";
-import type { ObjectRequest } from "../src/ports/model.ts";
+import type { ChatMessage, ObjectRequest } from "../src/ports/model.ts";
 import type { Notifier } from "../src/ports/notifier.ts";
 import type { Connections } from "../src/ports/connections.ts";
 import type { Web } from "../src/ports/web.ts";
@@ -132,6 +132,18 @@ export async function until(store: Store, taskId: string, ok: (v: TaskView) => b
   }
   throw new Error(`Timed out waiting for ${what}: ${JSON.stringify(view(store, taskId).items.map((i) => i.kind + ("state" in i ? `:${i.state}` : "")))}`);
 }
+
+/** A request's messages without the clock line that closes it: the history a test reads. */
+export const sent = (r: { messages: ChatMessage[] }) => r.messages.filter((m) => !(m.role === "user" && m.text.startsWith("[clock] ")));
+
+/** A request's last message before its clock line. */
+export const lastSent = (r: { messages: ChatMessage[] }) => sent(r).at(-1)!;
+
+/** A request's messages without the clock line and without the UTC stamp on each: the content a test reads. */
+export const texts = (r: { messages: ChatMessage[] }) => sent(r).map((m) => m.text.replace(/^\[[^\]]*\]\n/, ""));
+
+/** A request's user messages, without the stamp on each. */
+export const users = (r: { messages: ChatMessage[] }) => sent(r).flatMap((m) => (m.role === "user" ? [m.text.replace(/^\[[^\]]*\]\n/, "")] : []));
 
 /** Waits until the model has been asked `n` times: the loop has reached that step, however busy the machine is. */
 export async function asked(model: { requests: unknown[] }, n: number): Promise<void> {

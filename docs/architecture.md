@@ -65,7 +65,7 @@ One reducer in `shared/src/view.ts` folds the log into the task view. The server
 - Home's feed is the log of one task of kind `home` that holds only `post` events. It takes no messages and no model runs in it or reads it.
 - A schedule is a row in `schedules`; its kind is derived from it (`scheduleKind`): a target task makes a follow-up, which is in that task's project and moves with it; a source makes a watch; anything else is a routine. A follow-up reads no source. Where a run goes follows (`deliveryOf` in `core/src/schedules/index.ts`): a follow-up sends its task a notice; a watch with no instruction posts its matches to Home with no run; anything else starts a `scheduled` task, whose reply is posted to Home when the run ends.
 - Reply on a post starts a normal task seeded with the post.
-- One time zone places cron schedules, Home's times, the agent's clock line and every time the web app shows: the one chosen in Settings, General, else the server's (`TZ`, or the machine's zone outside Docker), else UTC. While it is UTC by default, the first signed-in browser saves its own zone. Choosing another moves each cron schedule's next run to it.
+- One time zone places cron schedules, Home's times, the clock line each request carries and every time the web app shows: the one chosen in Settings, General, else the server's (`TZ`, or the machine's zone outside Docker), else UTC. While it is UTC by default, the first signed-in browser saves its own zone. Choosing another moves each cron schedule's next run to it.
 
 ## Memory
 
@@ -99,7 +99,7 @@ One image runs as `cortex core` or `cortex box` (`scripts/cortex.sh`).
 
 - One concept, one table: `tasks` (with a `kind`) holds the user's tasks (kind `chat`), scheduled runs, child tasks and Home's feed; `actions` holds both asked and staged calls, so Approve and Apply are one path; `jobs` holds background jobs and apps (`keep` and a `name`); `notes` holds instructions and facts; settings are columns on `home`; a signed-in browser and its push subscription are one `devices` row.
 - Models are provider-agnostic: the model port has `list`, `stream` and `object`. A server-specific option (Ollama's `num_ctx` and `keep_alive`) lives on the provider row and is read only by its adapter. Pickers offer only models whose server reports the capabilities a role needs; a server that reports none is always offered.
-- The prompt prefix is byte-stable and append-only, so local servers reuse their cache: `context.set` is the only way it changes, and it freezes the task's tools.
+- The prompt prefix is byte-stable and append-only, so local servers reuse their cache: `context.set` is the only way it changes, and it freezes the task's tools. It holds no time: every message from the log starts with its event's time in UTC, and each request ends with the time now on the user's clock, so a long task reads the time it is in rather than the time its prefix was written.
 - No text reaches a prompt prefix without a user tap: `remember`, `forget` and `skill_write` always ask. Notes and task search use SQLite FTS5; task search adds embeddings only when a search model is set.
 - The schedule tick sets `next_at` before it reads, so a schedule that slept through many slots fires once. A watch's noticing pass is one `object()` call per new item that surfaces or skips it; all skips means no run.
 - Updates are `git pull` and a rebuild; there is no self-update, since that needs the Docker socket.

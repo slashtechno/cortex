@@ -32,6 +32,7 @@ import { createNotes } from "./notes/index.ts";
 import { createSearch } from "./search/index.ts";
 import { createMeaning } from "./search/meaning.ts";
 import { createSchedules, type SourceRead } from "./schedules/index.ts";
+import { clockText } from "./schedules/timing.ts";
 import { createTitler } from "./tasks/title.ts";
 import { createPush } from "./push/index.ts";
 import { check } from "./gate/index.ts";
@@ -78,9 +79,19 @@ export function wireCore(o: WireOptions) {
   const { store, box } = o;
   const now = o.now ?? Date.now;
   const settings = createSettings(store);
+  // The time now for the model, on the user's clock: the same zone every other time in the app is shown in.
+  const clockNow = () => clockText(now(), settings.timeZone());
   const vault = openVault(store, o.vaultPassword, o.vaultIterations);
   const secrets = createSecrets({ store, vault });
-  const models = createModels({ store, vault, make: o.makeModel, makeReviewer: o.makeReviewer, ollamaCandidates: o.ollamaCandidates ?? [], hostedWindow: () => settings.get().hostedWindow });
+  const models = createModels({
+    store,
+    vault,
+    make: o.makeModel,
+    makeReviewer: o.makeReviewer,
+    ollamaCandidates: o.ollamaCandidates ?? [],
+    hostedWindow: () => settings.get().hostedWindow,
+    clock: clockNow,
+  });
   const connections = createConnections({ store, vault, port: o.connections, guard: o.guard, ...(o.now ? { now: o.now } : {}), ...(o.sleep ? { sleep: o.sleep } : {}) });
   const builtins = builtinTools();
   const toolsFor = (task: Pick<Task, "projectId">): Map<string, ToolSpec> => new Map([...builtins, ...connections.toolsFor(task.projectId).map((t) => [t.name, t] as const)]);
@@ -208,10 +219,10 @@ export function wireCore(o: WireOptions) {
       void titler(taskId);
     },
     services,
+    clockNow,
     prefix: async (task) => ({
       notes: notes.render(task.projectId, await models.contextWindow(task)),
       skills: await o.skills.list(),
-      started: schedules.clock(),
       project: store.project(task.projectId)?.name,
     }),
   });

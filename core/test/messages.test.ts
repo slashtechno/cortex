@@ -5,9 +5,9 @@ import type { StreamRequest } from "../src/ports/model.ts";
 import { askedBy } from "../src/loop/call.ts";
 import { check } from "../src/gate/index.ts";
 import { fakeReviewer } from "../src/adapters/fake/web.ts";
-import { asked, pendingAction, rig, settled, until, view, waiting } from "./helpers.ts";
+import { asked, lastSent, pendingAction, rig, sent, settled, texts, until, view, waiting } from "./helpers.ts";
 
-const lastText = (r: StreamRequest) => r.messages.at(-1)?.text ?? "";
+const lastText = (r: StreamRequest) => texts(r).at(-1) ?? "";
 const send = (task: string, text: string) => ({ tool: "message_task", args: { task, text } });
 
 test("an idle task runs on a message, attended, and reads it as a notice from the sender, not as the user's ask", async () => {
@@ -17,7 +17,7 @@ test("an idle task runs on a message, attended, and reads it as a notice from th
   expect(r.tasks.message(a, b.id, "Build is green.")).toEqual({ ok: true, output: `Sent to "Beta" (/t/${b.id}).` });
   const v = await settled(r.store, b.id);
   expect(v.items[0]).toMatchObject({ kind: "notice", source: "task", ref: a.id, text: `From "Alpha" (/t/${a.id}):\nBuild is green.` });
-  expect(r.model.requests[0]!.messages.at(-1)).toMatchObject({ role: "user", text: `[task] From "Alpha" (/t/${a.id}):\nBuild is green.` });
+  expect(texts(r.model.requests[0]!).at(-1)).toBe(`[task] From "Alpha" (/t/${a.id}):\nBuild is green.`);
   expect(r.store.recentRuns(5).find((x) => x.taskId === b.id)).toMatchObject({ trigger: "task" });
   expect(r.store.events(b.id).find((e) => e.type === "run.started")).toMatchObject({ data: { attended: true } });
   expect(askedBy(r.store, b)).toEqual([]);
@@ -44,7 +44,11 @@ test("a running task reads a message at its next step; a parked one after the de
   expect(r.store.liveRun(b.id)?.status).toBe("parked");
   r.runner.decide(pendingAction(w), "approve");
   await settled(r.store, b.id);
-  expect(r.model.requests[3]!.messages.slice(-3).map((m) => m.role)).toEqual(["assistant", "tool", "user"]);
+  expect(
+    sent(r.model.requests[3]!)
+      .slice(-3)
+      .map((m) => m.role),
+  ).toEqual(["assistant", "tool", "user"]);
   expect(lastText(r.model.requests[3]!)).toContain("while parked");
   r.close();
 });
@@ -91,7 +95,7 @@ test("the gate: Strict asks, Auto sends, a deny rule denies, and an unattended r
 
 test("message_task through the loop: Strict waits for approval, Auto sends at once and links the receiver", async () => {
   const ids = { b: "" };
-  const r = rig((req) => (req.messages.at(-1)?.role === "tool" ? { text: "done" } : { text: "", calls: [send(`/t/${ids.b}`, "hello")] }));
+  const r = rig((req) => (lastSent(req).role === "tool" ? { text: "done" } : { text: "", calls: [send(`/t/${ids.b}`, "hello")] }));
   const strict = r.store.createTask({ model: "fake", title: "Strict sender", mode: "strict" });
   const auto = r.store.createTask({ model: "fake", title: "Auto sender", mode: "auto" });
   ids.b = r.store.createTask({ model: "fake", title: "Beta", mode: "auto" }).id;
@@ -109,8 +113,8 @@ test("two tasks messaging each other stop: once per user message, and past the r
   const ids = { a: "", b: "" };
   // Each task answers a message by messaging the other back.
   const r = rig((req) => {
-    if (req.messages.at(-1)?.role === "tool") return { text: "ok" };
-    const isA = req.messages.some((m) => m.role === "user" && m.text.startsWith("go"));
+    if (lastSent(req).role === "tool") return { text: "ok" };
+    const isA = texts(req).some((t) => t.startsWith("go"));
     return { text: "", calls: [send(isA ? ids.b : ids.a, "ping")] };
   });
   r.settings.update({ jobRunsInARow: 1 });

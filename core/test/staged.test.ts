@@ -1,7 +1,7 @@
 // Staged calls: Apply runs the stored call once, Discard and expiry close it, and an apply cut off by a restart says it may have run.
 import { expect, test } from "bun:test";
 import type { TaskEvent } from "@cortex/shared";
-import { rig, settled, signIn, view } from "./helpers.ts";
+import { rig, settled, signIn, texts, view } from "./helpers.ts";
 
 const bash = (command: string) => ({ tool: "bash", args: { command } });
 
@@ -82,9 +82,8 @@ test("Apply runs the staged call once, with no model turn, and the next turn rea
 
   r.send(t.id, "what happened?");
   await settled(r.store, t.id);
-  const texts = r.model.requests[2]!.messages.map((m) => m.text);
-  expect(texts.some((x) => x.startsWith("[system] The user applied the staged bash; it ran."))).toBe(true);
-  expect(texts.some((x) => x.includes("staged bash was discarded by the user"))).toBe(true);
+  expect(texts(r.model.requests[2]!).some((x) => x.startsWith("[system] The user applied the staged bash; it ran."))).toBe(true);
+  expect(texts(r.model.requests[2]!).some((x) => x.includes("staged bash was discarded by the user"))).toBe(true);
   r.close();
 });
 

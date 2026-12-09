@@ -3,7 +3,7 @@ import { expect, test } from "bun:test";
 import { aiSdk } from "../src/adapters/aiSdk/index.ts";
 import { toOllamaMessages } from "../src/adapters/ollama/index.ts";
 import { compact } from "../src/loop/index.ts";
-import { rig, settled } from "./helpers.ts";
+import { rig, sent, settled } from "./helpers.ts";
 
 const DOT = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0));
 const png = (w: number, h: number) => new Bun.Image(DOT).resize(w, h).png().bytes() as Promise<Uint8Array<ArrayBuffer>>;
@@ -16,7 +16,7 @@ function setup(replies: Parameters<typeof rig>[0], vision: boolean) {
   return { r, task, folder: `projects/home/${task.id}` };
 }
 
-const lastUser = (r: ReturnType<typeof rig>) => r.model.requests.at(-1)!.messages.findLast((m) => m.role === "user");
+const lastUser = (r: ReturnType<typeof rig>) => sent(r.model.requests.at(-1)!).findLast((m) => m.role === "user");
 const base64 = (b: Uint8Array) => Buffer.from(b).toString("base64");
 
 test("an attached image reaches a vision model scaled to fit, and the log holds only its name", async () => {
@@ -76,7 +76,7 @@ test("an image that is gone or not an image becomes a line, and a binary file st
   r.box.blobs.set(`${folder}/blob.png`, new Uint8Array([0, 1, 2, 3]));
   r.tasks.submit(task.id, { text: "see gone.png", requestId: crypto.randomUUID(), attachments: ["gone.png", "notes.txt"] });
   await settled(r.store, task.id);
-  const first = r.model.requests[0]!.messages.findLast((m) => m.role === "user");
+  const first = sent(r.model.requests[0]!).findLast((m) => m.role === "user");
   expect(first).toEqual({ role: "user", text: expect.stringMatching(/\n\[image: gone\.png could not be read: .*gone\.png does not exist\.\]$/) });
   expect(r.store.events(task.id).find((e) => e.type === "tool.finished")?.data).toMatchObject({ ok: false, output: "blob.png is a binary file (4 bytes)." });
   r.close();
@@ -89,7 +89,8 @@ test("images count toward the estimate, and compaction names them in the summary
   await settled(r.store, task.id);
   r.send(task.id, "And now?");
   await settled(r.store, task.id);
-  const summaryRequest = (await compact({ store: r.store, background: () => ({ provider: r.model, model: "fake" }) }, task.id, new AbortController().signal), r.model.requests.at(-1)!);
+  const summaryRequest =
+    (await compact({ store: r.store, background: () => ({ provider: r.model, model: "fake" }), clockNow: () => "now" }, task.id, new AbortController().signal), r.model.requests.at(-1)!);
   expect(summaryRequest.messages.some((m) => m.role === "user" && !m.images && m.text.includes("[image: shot.png]"))).toBe(true);
   const ctx = r.store.events(task.id).findLast((e) => e.type === "context.set");
   expect(ctx?.type === "context.set" && ctx.data.summary).toContain("read one to view it again): shot.png");

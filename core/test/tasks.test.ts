@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { Text } from "../src/adapters/fake/model.ts";
-import { asked, pendingAction, rig, settled, until, view, waiting } from "./helpers.ts";
+import { asked, pendingAction, rig, sent, settled, texts, until, view, waiting } from "./helpers.ts";
 
 test("a message gets one reply, and a resent request id is ignored", async () => {
   const r = rig([{ text: "hello there" }]);
@@ -12,8 +12,10 @@ test("a message gets one reply, and a resent request id is ignored", async () =>
     { kind: "user", text: "hi" },
     { kind: "assistant", text: "hello there" },
   ]);
-  expect(r.model.requests[0]!.messages.map((m) => m.role)).toEqual(["system", "user"]);
-  expect(r.model.requests[0]!.messages[1]).toMatchObject({ text: "hi" });
+  expect(sent(r.model.requests[0]!).map((m) => m.role)).toEqual(["system", "user"]);
+  expect(texts(r.model.requests[0]!)[1]).toBe("hi");
+  // The time now rides in the last line, so the prefix a provider caches holds no clock.
+  expect(r.model.requests[0]!.messages.at(-1)!.text).toStartWith("[clock] ");
   expect(r.model.requests[0]!.messages[0]!.role === "system" && r.model.requests[0]!.messages[0]!.text).not.toMatch(/\byou are\b/i);
   expect(r.model.requests[0]!.tools.map((t) => t.name).sort()).toEqual([
     "agent",
@@ -86,7 +88,7 @@ test("a run cut off by a crash is resumed by the next process and completes", as
   const second = rig([{ text: "answered after restart" }], { dir: first.dir });
   second.runner.resume();
   const v = await settled(second.store, t.id);
-  expect(second.model.requests[0]!.messages.some((m) => m.role === "user" && m.text === "survive this")).toBe(true);
+  expect(texts(second.model.requests[0]!)).toContain("survive this");
   expect(v.items).toMatchObject([
     { kind: "user", text: "survive this" },
     { kind: "assistant", text: "answered after restart" },

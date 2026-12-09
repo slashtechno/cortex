@@ -65,7 +65,6 @@ export function homeRoutes(o: ApiDeps, device: (c: Context) => Device | null) {
     const projectId = (e.data.scheduleId && store.schedule(e.data.scheduleId)?.projectId) || "p_home";
     const m = o.modelFor(projectId);
     if (!m.providerId) return c.json({ error: "No model is set up. Add a provider in Settings." }, 409);
-    const at = new Intl.DateTimeFormat("en-GB", { timeZone: o.settings.timeZone(), hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(e.at);
     const task = store.tx(() => {
       const t = store.createTask({ projectId, providerId: m.providerId, model: m.model, title: `Re: ${e.data.title}`.slice(0, 80) });
       o.tasks.notify(
@@ -74,7 +73,8 @@ export function homeRoutes(o: ApiDeps, device: (c: Context) => Device | null) {
           source: "schedule",
           ref: e.data.scheduleId,
           requestId: `reply:${b.seq}:${t.id}`,
-          text: `From Home (${e.data.label} · ${e.data.title} · ${at}):\n\n${[e.data.text, ...(e.data.items ?? []).map((i) => `- ${i}`)].join("\n")}`,
+          // The post's own time is the stamp on this notice; naming it again here only gave a clock without a day.
+          text: `From Home (${e.data.label} · ${e.data.title}):\n\n${[e.data.text, ...(e.data.items ?? []).map((i) => `- ${i}`)].join("\n")}`,
         },
         "schedule",
         false,

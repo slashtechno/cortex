@@ -1,6 +1,6 @@
 // A step with reasoning but no text is nudged once per run; web tools return text from the Web port.
 import { expect, test } from "bun:test";
-import { rig, settled } from "./helpers.ts";
+import { lastSent, rig, settled } from "./helpers.ts";
 
 test("a thinking-only step gets one nudge, and a second one ends the run without another", async () => {
   const r = rig([{ text: "", thinking: "hmm" }, { text: "", thinking: "still hmm" }, { text: "", thinking: "a" }, { text: "answer" }]);
@@ -8,7 +8,7 @@ test("a thinking-only step gets one nudge, and a second one ends the run without
   r.send(t.id, "q");
   let v = await settled(r.store, t.id);
   expect(r.model.requests).toHaveLength(2);
-  expect(r.model.requests[1]!.messages.at(-1)).toMatchObject({ role: "user", text: expect.stringContaining("had reasoning but no text") });
+  expect(lastSent(r.model.requests[1]!)).toMatchObject({ role: "user", text: expect.stringContaining("had reasoning but no text") });
   expect(v.items.filter((i) => i.kind === "notice")).toHaveLength(1);
   expect(v.items.at(-1)).toMatchObject({ kind: "assistant", text: "", thinking: "still hmm" });
 
