@@ -1,6 +1,6 @@
 // Connections (MCP servers, mail accounts, calendar links): add, edit, authorize, list tools, per-tool policy and which projects offer them.
 // Credentials stay sealed on the row and never reach the box.
-import type { ConnectionEdit, ConnectionInput, ConnectionSummary, MailboxInfo, RuleVerdict } from "@cortex/shared";
+import { timedOut, type ConnectionEdit, type ConnectionInput, type ConnectionSummary, type MailboxInfo, type RuleVerdict } from "@cortex/shared";
 import type { Store } from "../store/index.ts";
 import { NeedsAuth, NeedsClient, alwaysAsks, kindOf, type AuthStart, type Connections as Port, type OAuthState } from "../ports/connections.ts";
 import type { Vault } from "../vault/index.ts";
@@ -43,11 +43,12 @@ export function createConnections(o: { store: Store; vault: Vault; port: Port; g
       if (kindOf(url) !== "mail" || !URL.canParse(url) || !new URL(url).username) throw new Invalid("A mail address reads imaps://user@host:993.");
       if (!i.token) throw new Invalid("Enter the app password.");
       const allowHost = i.allowLocal ? new URL(url).host.toLowerCase() : null;
+      const signal = AbortSignal.timeout(LIST_MS);
       try {
         await guardFor({ allowHost })(probe(url));
-        return (await port.mailboxes?.({ url, secret: i.token, ...(allowHost ? { allowHost } : {}) }, AbortSignal.timeout(LIST_MS))) ?? [];
+        return (await port.mailboxes?.({ url, secret: i.token, ...(allowHost ? { allowHost } : {}) }, signal)) ?? [];
       } catch (e) {
-        throw new Invalid(e instanceof Error && e.name === "TimeoutError" ? `No answer from ${new URL(url).host} in ${LIST_MS / 1000} s.` : e instanceof Error ? e.message : String(e));
+        throw new Invalid(timedOut(signal) ? `No answer from ${new URL(url).host} in ${LIST_MS / 1000} s.` : e instanceof Error ? e.message : String(e));
       }
     },
 
@@ -152,16 +153,17 @@ export function createConnections(o: { store: Store; vault: Vault; port: Port; g
     /** Lists the server's tools again; a server that wants authorization marks the row for it. */
     async refresh(id: string): Promise<ConnectionSummary> {
       const c = need(id);
+      const signal = AbortSignal.timeout(LIST_MS);
       try {
         await check(c);
-        const tools = await port.listTools(target(c), AbortSignal.timeout(LIST_MS));
+        const tools = await port.listTools(target(c), signal);
         store.tx(() => {
           store.replaceConnectionTools(id, tools);
           store.setConnection(id, { status: "ready", error: null });
         });
       } catch (e) {
         const needsAuth = e instanceof NeedsAuth;
-        const msg = e instanceof Error && e.name === "TimeoutError" ? `No answer from ${new URL(c.url).host} in ${LIST_MS / 1000} s.` : e instanceof Error ? e.message : String(e);
+        const msg = timedOut(signal) ? `No answer from ${new URL(c.url).host} in ${LIST_MS / 1000} s.` : e instanceof Error ? e.message : String(e);
         store.setConnection(id, { status: needsAuth ? "needs_auth" : "error", error: msg });
       }
       return api.get(id);

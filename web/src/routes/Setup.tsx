@@ -119,7 +119,7 @@ export function Setup() {
             {lists.data && <ModelListNotes lists={lists.data} />}
             <div className="flex flex-wrap items-center gap-2">
               <div className="min-w-0 flex-1 basis-64">
-                <ModelPicker label="Default model" value={model} onChange={setModel} lists={lists.data ?? []} />
+                <ModelPicker label="Default model" value={model} onChange={setModel} lists={lists.data} />
               </div>
               <Button variant="quiet" onClick={() => void qc.invalidateQueries({ queryKey: ["models"] })}>
                 <RefreshCw size={14} strokeWidth={1.75} aria-hidden className={cn(lists.isFetching && "motion-safe:animate-spin")} /> Check again

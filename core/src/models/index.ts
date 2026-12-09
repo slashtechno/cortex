@@ -1,7 +1,7 @@
 // Providers and their models: add, change and remove model servers, list their models, and resolve which model a task or the reviewer uses.
-import { decisionModel, type ModelChoices, type ModelRef, type ProviderInput, type ProviderModels, type ProviderSummary, type SetupState } from "@cortex/shared";
+import { decisionModel, timedOut, type ModelChoices, type ModelRef, type ProviderInput, type ProviderModels, type ProviderSummary, type SetupState } from "@cortex/shared";
 import type { Provider, Store, Task } from "../store/index.ts";
-import { type ModelFactory, type ModelInfo, type ModelProvider, type ObjectRequest, type ProviderConfig } from "../ports/model.ts";
+import type { ModelFactory, ModelInfo, ModelProvider, ObjectRequest, ProviderConfig } from "../ports/model.ts";
 import type { Reviewer, ReviewerFactory } from "../ports/reviewer.ts";
 import type { Vault } from "../vault/index.ts";
 
@@ -45,9 +45,10 @@ function cleanInput(i: ProviderInput): { name: string; url: string; options: Pro
   return { name, url, options };
 }
 
-/** `hostedWindow`: the window assumed when a provider does not report one (Settings, Limits). */
-export function createModels(o: { store: Store; vault: Vault; make: ModelFactory; makeReviewer: ReviewerFactory; ollamaCandidates?: string[]; hostedWindow: () => number }) {
+/** `hostedWindow`: the window assumed when a provider does not report one (Settings, Limits). `listMs`: for tests. */
+export function createModels(o: { store: Store; vault: Vault; make: ModelFactory; makeReviewer: ReviewerFactory; ollamaCandidates?: string[]; hostedWindow: () => number; listMs?: number }) {
   const { store, vault } = o;
+  const listMs = o.listMs ?? LIST_MS;
 
   const config = (p: Provider): ProviderConfig => ({ id: p.id, kind: p.kind, url: p.url, options: p.options, ...(p.apiKey ? { apiKey: vault.open(p.apiKey) } : {}) });
   const summary = (p: Provider): ProviderSummary => ({ id: p.id, kind: p.kind, name: p.name, url: p.url, hasKey: !!p.apiKey, options: p.options });
@@ -110,8 +111,9 @@ export function createModels(o: { store: Store; vault: Vault; make: ModelFactory
     async listOne(id: string): Promise<ProviderModels> {
       const p = store.provider(id);
       if (!p) throw new Invalid("No such provider.");
+      const signal = AbortSignal.timeout(listMs);
       try {
-        const list = await o.make(config(p)).list(AbortSignal.timeout(LIST_MS));
+        const list = await o.make(config(p)).list(signal);
         remember(p.id, list);
         return {
           providerId: p.id,
@@ -121,7 +123,7 @@ export function createModels(o: { store: Store; vault: Vault; make: ModelFactory
         };
       } catch (e) {
         remember(p.id, null);
-        const why = e instanceof Error && e.name === "TimeoutError" ? `no answer from ${p.url} in ${LIST_MS / 1000} s` : e instanceof Error ? e.message : String(e);
+        const why = timedOut(signal) ? `no answer from ${p.url} in ${listMs / 1000} s` : e instanceof Error ? e.message : String(e);
         return { providerId: p.id, providerName: p.name, kind: p.kind, models: [], error: why };
       }
     },

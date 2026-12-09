@@ -1,5 +1,5 @@
 // Models grouped by provider, as one select with capability chips; a provider that did not answer says so instead of listing nothing.
-import { useQuery } from "@tanstack/react-query";
+import { useQueries, useQuery } from "@tanstack/react-query";
 import { decisionModel, type ModelRef, type ProviderModels } from "@cortex/shared";
 import { api } from "../lib/api.ts";
 import { Select, type OptionGroup } from "./Select.tsx";
@@ -22,7 +22,7 @@ const fits = (m: { capabilities?: string[] }, use: ModelUse) =>
  * The reviewer first-run setup chooses with a default model: a decision model on the same server, else on a hosted
  * provider the default itself; a local Ollama gets none, since reviews on the chat model would evict its cached prompt.
  */
-export function setupReviewer(lists: ProviderModels[], model: ModelRef): ModelRef | null {
+export function setupReviewer(lists: ModelList[], model: ModelRef): ModelRef | null {
   const p = lists.find((l) => l.providerId === model.providerId);
   if (!p) return null;
   const decision = p.models.filter((m) => decisionModel(p.kind, m.capabilities)).sort((a, b) => a.id.localeCompare(b.id));
@@ -35,7 +35,7 @@ export function setupReviewer(lists: ProviderModels[], model: ModelRef): ModelRe
 const TAGS = ["vision", "thinking", "audio"];
 const modelTags = (m: { capabilities?: string[] }) => TAGS.filter((t) => m.capabilities?.includes(t));
 
-export function modelGroups(lists: ProviderModels[], filter?: (p: ProviderModels) => boolean, use: ModelUse = "task"): OptionGroup[] {
+export function modelGroups(lists: ModelList[], filter?: (p: ProviderModels) => boolean, use: ModelUse = "task"): OptionGroup[] {
   return lists
     .filter((p) => !filter || filter(p))
     .map((p) => ({
@@ -48,11 +48,46 @@ export function modelGroups(lists: ProviderModels[], filter?: (p: ProviderModels
     .filter((g) => g.options.length);
 }
 
-export const useModelLists = () => useQuery({ queryKey: ["models"], queryFn: api.models, staleTime: 30_000 });
+/**
+ * The picker's groups. A chosen model not among them stays visible, so the choice is never silently replaced: under its
+ * provider, "Removed provider" only once the providers are known and it is not one, "Not listed" only when its list answered without it.
+ */
+export function pickerGroups(lists: ModelList[] | undefined, value: ModelRef | null, filter?: (p: ProviderModels) => boolean, use: ModelUse = "task"): OptionGroup[] {
+  const groups = modelGroups(lists ?? [], filter, use);
+  const key = refKey(value);
+  if (!value || groups.some((g) => g.options.some((o) => o.value === key))) return groups;
+  const list = lists?.find((p) => p.providerId === value.providerId);
+  const unlisted = list && !list.pending && !list.error;
+  return [
+    ...groups,
+    { label: list?.providerName ?? (lists ? "Removed provider" : ""), options: [{ value: key, label: value.model, ...(unlisted ? { detail: "Not listed by the server now" } : {}) }] },
+  ];
+}
+
+/** A provider's models; `pending` while its server has not answered yet. */
+export type ModelList = ProviderModels & { pending?: boolean };
+
+// A picker opened again within this reuses the lists; pulling a model shows after it.
+const LISTS_STALE_MS = 30_000;
+
+/**
+ * Every stored provider's models, each fetched on its own so a slow server holds back only its own group.
+ * `data` is undefined until the providers are known, then has one entry per provider, `pending` until it answers.
+ */
+export function useModelLists() {
+  const providers = useQuery({ queryKey: ["providers"], queryFn: api.providers });
+  const lists = useQueries({
+    queries: (providers.data ?? []).map((p) => ({ queryKey: ["models", p.id], queryFn: () => api.providerModels(p.id), staleTime: LISTS_STALE_MS })),
+  });
+  const data = providers.data?.map(
+    (p, i): ModelList => lists[i]?.data ?? { providerId: p.id, providerName: p.name, kind: p.kind, models: [], ...(lists[i]?.error ? { error: lists[i].error.message } : { pending: true }) },
+  );
+  return { data, error: providers.error, isFetching: providers.isFetching || lists.some((q) => q.isFetching) };
+}
 
 /** The lists' problems, one line each: a provider that failed to answer, or one with no models pulled. */
-export function ModelListNotes({ lists }: { lists: ProviderModels[] }) {
-  const notes = lists.filter((p) => p.error || !p.models.length);
+export function ModelListNotes({ lists }: { lists: ModelList[] }) {
+  const notes = lists.filter((p) => p.error || (!p.pending && !p.models.length));
   if (!notes.length) return null;
   return (
     <ul className="grid gap-1 text-2">
@@ -86,19 +121,15 @@ export function ModelPicker({
   id?: string;
   value: ModelRef | null;
   onChange: (r: ModelRef) => void;
-  lists: ProviderModels[];
+  /** Undefined until the providers are known. */
+  lists: ModelList[] | undefined;
   filter?: (p: ProviderModels) => boolean;
   use?: ModelUse;
   placeholder?: string;
   label?: string;
 }) {
-  const groups = modelGroups(lists, filter, use);
-  // A chosen model the server no longer lists stays visible, so the choice is never silently replaced.
+  const groups = pickerGroups(lists, value, filter, use);
   const key = refKey(value);
-  if (value && !groups.some((g) => g.options.some((o) => o.value === key))) {
-    const name = lists.find((p) => p.providerId === value.providerId)?.providerName ?? "Removed provider";
-    groups.push({ label: name, options: [{ value: key, label: value.model, detail: "Not listed by the server now" }] });
-  }
   return (
     <Select
       id={id}

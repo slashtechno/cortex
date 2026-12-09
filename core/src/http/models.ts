@@ -53,7 +53,6 @@ export function modelRoutes(o: ApiDeps) {
     }
   });
 
-  app.get("/models", async (c) => c.json(await models.lists()));
   app.get("/models/choices", (c) => c.json(models.choices()));
   app.patch("/models/choices", async (c) => {
     const b = await body(c, Choices);

@@ -4,6 +4,7 @@
 import { randomBytes } from "node:crypto";
 import type { Experimental_DecisionModelV4 } from "@ai-sdk/provider";
 import { experimental_decide } from "ai";
+import { timedOut } from "@cortex/shared";
 import type { Review, ReviewCall, Reviewer } from "../../ports/reviewer.ts";
 import { YES_NO_PROVIDER } from "./objectDecision.ts";
 
@@ -89,7 +90,7 @@ export async function review(call: ReviewCall, model: Experimental_DecisionModel
   try {
     result = await experimental_decide({ model, state, questions, abortSignal: signal, maxRetries: 0 });
   } catch (e) {
-    if (signal.aborted && signal.reason instanceof Error && signal.reason.name === "TimeoutError") return caution("it did not answer in time");
+    if (timedOut(signal)) return caution("it did not answer in time");
     if (signal.aborted) throw e;
     if (e instanceof Error && /does not support decision/.test(e.message)) return caution(`${model.modelId} is not a decision model`);
     return caution(e instanceof Error ? e.message.slice(0, 160) : "it failed");

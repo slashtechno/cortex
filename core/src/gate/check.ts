@@ -1,6 +1,6 @@
 // The verdict for one call. Strict asks before every command, file change, connection write and message to another task.
 // Auto goes through user rules, the read-only command list, the connection rule and the reviewer; any failure asks.
-import { RECOMMENDED_LIMITS, type GateBy, type Rule, type Verdict } from "@cortex/shared";
+import { RECOMMENDED_LIMITS, timedOut, type GateBy, type Rule, type Verdict } from "@cortex/shared";
 import type { Mode } from "../store/index.ts";
 import type { Reviewer } from "../ports/reviewer.ts";
 import { readOnlyCommand } from "./parse.ts";
@@ -112,16 +112,16 @@ async function decide(input: GateInput, ctx: GateContext): Promise<GateVerdict> 
         ? { tool: ctx.tool, kind: "browser" as const, summary: input.summary, args: input.args, secrets: [] }
         : { tool: ctx.tool, kind: "connection" as const, summary: `${input.service}: ${input.tool}`, args: input.args, secrets: [] };
   const call = ctx.asked ? { ...base, asked: ctx.asked } : base;
+  const deadline = AbortSignal.timeout(ctx.reviewMs ?? RECOMMENDED_LIMITS.reviewerSeconds * 1000);
   try {
-    const r = await reviewer.review(call, AbortSignal.any([ctx.signal, AbortSignal.timeout(ctx.reviewMs ?? RECOMMENDED_LIMITS.reviewerSeconds * 1000)]));
+    const r = await reviewer.review(call, AbortSignal.any([ctx.signal, deadline]));
     return v(r.caution ? "ask" : "run", "reviewer", `Sent for review. ${r.reason}`);
   } catch (e) {
     if (ctx.signal.aborted) throw e;
-    const timedOut = e instanceof Error && e.name === "TimeoutError";
     return v(
       "ask",
       "reviewer",
-      timedOut ? "Sent for review. The reviewer did not answer in time, so Auto asks." : `Sent for review. The reviewer failed (${e instanceof Error ? e.message : e}), so Auto asks.`,
+      timedOut(deadline) ? "Sent for review. The reviewer did not answer in time, so Auto asks." : `Sent for review. The reviewer failed (${e instanceof Error ? e.message : e}), so Auto asks.`,
     );
   }
 }

@@ -149,6 +149,15 @@ test("the listing gives a model's own window: its num_ctx, a hosted model's trai
   }
 });
 
+test("a provider that does not answer in time says so, even when its adapter rewraps the timeout", async () => {
+  const r = rig([]);
+  const silent = { ...r.model, list: (signal: AbortSignal) => new Promise<never>((_, reject) => signal.addEventListener("abort", () => reject(new Error("The operation timed out.")))) };
+  const models = createModels({ store: r.store, vault: r.vault, make: () => silent, makeReviewer: () => r.reviewer, hostedWindow: () => 8192, listMs: 1 });
+  const p = models.add({ kind: "ollama", name: "Away", url: "http://away.test:11434" });
+  expect((await models.listOne(p.id)).error).toStartWith("no answer from http://away.test:11434 in ");
+  r.close();
+});
+
 test("a listed decision model goes to the decision endpoint with its own window; any other model uses structured output and the task window", async () => {
   const made: { decision: boolean; window: number | null }[] = [];
   const r = rig([]);

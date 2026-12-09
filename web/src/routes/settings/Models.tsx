@@ -81,7 +81,7 @@ export function Models() {
                 label={`${c.label} model`}
                 value={choices.data?.[c.key] ?? null}
                 onChange={(r) => void choose(c.key, r)}
-                lists={lists.data ?? []}
+                lists={lists.data}
                 {...(c.use ? { use: c.use } : {})}
                 placeholder={c.key === "default" ? "Choose a model" : "Not set"}
               />

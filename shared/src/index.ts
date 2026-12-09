@@ -9,3 +9,4 @@ export * from "./browser.ts";
 export * from "./csp.ts";
 export * from "./count.ts";
 export * from "./zone.ts";
+export * from "./timeout.ts";
