@@ -58,7 +58,7 @@ export async function runTool(deps: CallDeps, task: Task, spec: ToolSpec, args: 
   let tail = "";
   const live: Delta = { runId: o.runId, text: "", thinking: "" };
   try {
-    const limit = resultLimit(await deps.contextWindow(task), { share: deps.limits().resultShare, chars: deps.limits().resultChars });
+    const limit = resultLimit(await deps.contextWindow(task), deps.limits());
     const r = await spec.run(args, {
       box: deps.box,
       task,

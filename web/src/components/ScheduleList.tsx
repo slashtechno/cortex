@@ -78,7 +78,11 @@ function ScheduleRow({ w, onEdit, selection }: { w: ScheduleSummary; onEdit: () 
             <dt className="text-ink-3">Last</dt>
             <dd className={w.lastStatus === "failed" ? "text-fail" : "text-ink-2"}>
               {w.lastStatus ? LAST[w.lastStatus] : ""} {ago(w.lastAt)}
-              {w.lastResult && <span className="block break-words text-ink-3">{w.lastResult}</span>}
+              {w.lastResult && (
+                <span title={w.lastResult} className="line-clamp-3 break-words text-ink-3">
+                  {w.lastResult}
+                </span>
+              )}
             </dd>
           </>
         )}

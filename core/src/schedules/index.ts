@@ -1,6 +1,6 @@
 // Schedules: the rows behind watches, follow-ups and routines, and the tick that fires them. A late schedule fires once.
 import { z } from "zod";
-import { errorExcerpt, stripHidden, type SurfacedItem, type ScheduleInput, type ScheduleRef, type Timing, type ScheduleSource, type ScheduleSummary, type ScheduleBulkAction } from "@cortex/shared";
+import { stripHidden, type SurfacedItem, type ScheduleInput, type ScheduleRef, type Timing, type ScheduleSource, type ScheduleSummary, type ScheduleBulkAction } from "@cortex/shared";
 import { scheduleKind, type Store, type Schedule } from "../store/index.ts";
 import type { Tasks } from "../tasks/index.ts";
 import { checkTiming, clockText, describe, localTime, nextAt, upcoming, BadTiming } from "./timing.ts";
@@ -14,7 +14,7 @@ export class Invalid extends Error {}
 
 // Seen item ids a watch keeps: well above a feed's page (RSS and mail lists give 20 to 100), so a seen item never surfaces twice.
 const CURSOR_MAX = 500;
-// One source read, and one noticing answer from the background model.
+// Liveness bounds: a stuck source or background model fails the run, and the watch tries again at its next time.
 const READ_MS = 5 * 60_000;
 const NOTICE_MS = 60_000;
 /** Characters of one match shown in a post. */
@@ -145,7 +145,7 @@ export function createSchedules(o: {
     } catch (e) {
       return result(w, "failed", `Reading the source failed: ${e instanceof Error ? e.message : e}`);
     }
-    if (!read.ok) return result(w, "failed", `The source returned an error: ${errorExcerpt(read.output)}`);
+    if (!read.ok) return result(w, "failed", `The source returned an error: ${read.output.trim()}`);
     const seen = new Set(w.cursor);
     const fresh = itemsOf(read.output, read.skipLines).filter((i) => !seen.has(i.id));
     const surfaced: SurfacedItem[] = [];

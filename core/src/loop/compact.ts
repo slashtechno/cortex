@@ -1,7 +1,8 @@
 // Compaction: the history before a cut becomes a summary in a new context.set; everything from the cut is sent as it was.
-import { EXCERPT_CHARS, type CompactResult, type TaskEvent, type ToolDef } from "@cortex/shared";
-import type { Store } from "../store/index.ts";
+import type { CompactResult, Settings, TaskEvent, ToolDef } from "@cortex/shared";
+import type { Store, Task } from "../store/index.ts";
 import { clockMessage, type ChatMessage } from "../ports/model.ts";
+import { resultLimit } from "./cap.ts";
 import { messagesTokens, toMessages } from "./context.ts";
 import type { ModelFor } from "./index.ts";
 import { isImageName } from "../tools/image.ts";
@@ -13,12 +14,14 @@ const INSTRUCTION =
 const said = (e: TaskEvent) => e.type === "message.user" || e.type === "message.assistant";
 // The kept part's size, without the context.set events that would restart the rendering.
 const keptTokens = (events: TaskEvent[], cut: number) => messagesTokens(toMessages(events.filter((e) => e.seq >= cut && e.type !== "context.set")));
-// Images are named, not sent: the background model may not view them.
-const clip = (m: ChatMessage): ChatMessage => {
-  if (m.role === "tool" && m.text.length > EXCERPT_CHARS) return { ...m, text: `${m.text.slice(0, EXCERPT_CHARS)}\n[clipped]` };
-  if (m.role === "user" && m.images?.length) return { role: "user", text: [m.text, ...m.images.map((i) => `[image: ${i.path}]`)].join("\n") };
-  return m;
-};
+// A tool result is cut as a result for the background model would be; images are named, not sent, since that model may not view them.
+const clip =
+  (limit: number) =>
+  (m: ChatMessage): ChatMessage => {
+    if (m.role === "tool" && m.text.length > limit) return { ...m, text: `${m.text.slice(0, limit)}\n[clipped]` };
+    if (m.role === "user" && m.images?.length) return { role: "user", text: [m.text, ...m.images.map((i) => `[image: ${i.path}]`)].join("\n") };
+    return m;
+  };
 
 /**
  * Where the kept part starts, or null when nothing before it is left to summarize. By hand: the latest user message.
@@ -60,7 +63,7 @@ export function nextRequestTokens(events: TaskEvent[], tools: ToolDef[]): number
 
 /** `runId` and `keep` come from the loop compacting on its own; `keep` lets it cut inside the latest turn; `clockNow` places the deadlines in the history against the time now. */
 export async function compact(
-  deps: { store: Store; background: ModelFor; clockNow: () => string },
+  deps: { store: Store; background: ModelFor; clockNow: () => string; backgroundWindow: (task: Task) => Promise<number>; limits: () => Settings },
   taskId: string,
   signal: AbortSignal,
   o: { runId?: string; keep?: number } = {},
@@ -78,7 +81,7 @@ export async function compact(
   const rendered = toMessages(events.filter((e) => e.seq < cut || e === prior));
   // From the whole log: an earlier compaction's kept part starts after older images.
   const images = [...new Set(events.flatMap((e) => (e.type === "message.user" && e.seq < cut ? (e.data.attachments ?? []).filter(isImageName) : [])))];
-  const messages = rendered.map(clip);
+  const messages = rendered.map(clip(resultLimit(await deps.backgroundWindow(task), deps.limits())));
   messages.push(clockMessage(deps.clockNow()), { role: "user", text: INSTRUCTION });
   let summary = "";
   const { provider, model } = deps.background(task);

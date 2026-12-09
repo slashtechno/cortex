@@ -2,7 +2,7 @@
 import { copyFile, mkdir, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { DAY_MS, RECOMMENDED_LIMITS, errorExcerpt, type BackupKind, type BackupSummary } from "@cortex/shared";
+import { DAY_MS, RECOMMENDED_LIMITS, type BackupKind, type BackupSummary } from "@cortex/shared";
 import { stamp, type Store } from "../store/index.ts";
 
 const NAME = /^cortex-(\d{8}-\d{9})-(nightly|manual|pre-restore)\.tar$/;
@@ -15,7 +15,7 @@ export type Manifest = { version: string; createdAt: number; kind: BackupKind; v
 async function run(cmd: string[]) {
   const p = Bun.spawn(cmd, { stdout: "ignore", stderr: "pipe" });
   const code = await p.exited;
-  if (code !== 0) throw new Error(`${cmd[0]} failed: ${errorExcerpt(await new Response(p.stderr).text())}`);
+  if (code !== 0) throw new Error(`${cmd[0]} failed: ${(await new Response(p.stderr).text()).trim()}`);
 }
 
 const parse = (name: string): { kind: BackupKind; createdAt: number } | null => {

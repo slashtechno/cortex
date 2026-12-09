@@ -269,8 +269,7 @@ test("a huge result on Ollama's own default window is cut with a note, kept whol
   const v = await settled(r.store, t.id);
   const tool = v.items.find((i) => i.kind === "tool");
   const output = tool?.kind === "tool" ? (tool.output ?? "") : "";
-  const { resultShare: share, resultChars: chars } = r.settings.get();
-  const limit = resultLimit(OLLAMA_OWN_DEFAULT, { share, chars });
+  const limit = resultLimit(OLLAMA_OWN_DEFAULT, r.settings.get());
   expect(output).toContain(`[Output cut at ${limit} of ${huge.length} characters; the full output is in .cortex/out/`);
   expect(output.indexOf("\n[Output cut")).toBe(limit);
   const path = output.match(/\.cortex\/out\/\S+\.txt/)![0];

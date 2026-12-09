@@ -37,6 +37,7 @@ import { createTitler } from "./tasks/title.ts";
 import { createPush } from "./push/index.ts";
 import { check } from "./gate/index.ts";
 import { folderOf } from "./loop/index.ts";
+import { resultLimit } from "./loop/cap.ts";
 import { newId, type Schedule } from "./store/index.ts";
 import type { ToolContext, ToolServices } from "./tools/index.ts";
 
@@ -170,7 +171,9 @@ export function wireCore(o: WireOptions) {
     const feed = store.homeTask();
     const project = store.project(w.projectId)!;
     const r = await found.spec.run(found.args, toolContext({ ...feed, projectId: project.id, projectSlug: project.slug }, `schedule:${w.id}`, signal));
-    return { ok: r.ok, output: r.output, skipLines: s.tool === "web_fetch" ? 2 : 0 };
+    // Capped like a tool result for the background model, which reads it in the noticing pass.
+    const limit = resultLimit(await models.backgroundWindow(feed), settings.get());
+    return { ok: r.ok, output: r.output.slice(0, limit), skipLines: s.tool === "web_fetch" ? 2 : 0 };
   }
 
   const schedules = createSchedules({
@@ -192,6 +195,7 @@ export function wireCore(o: WireOptions) {
 
   const titler = createTitler({
     store,
+    limit: async (taskId) => resultLimit(await models.backgroundWindow(store.task(taskId) ?? store.homeTask()), settings.get()),
     object: (taskId, r) => models.object(store.task(taskId) ?? store.homeTask(), r),
   });
 
@@ -200,6 +204,7 @@ export function wireCore(o: WireOptions) {
     model: (t) => models.forTask(t),
     background: (t) => models.forBackground(t),
     contextWindow: (t) => models.contextWindow(t),
+    backgroundWindow: (t) => models.backgroundWindow(t),
     vision: (t) => models.vision(t),
     limits: () => settings.get(),
     box,

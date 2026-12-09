@@ -11,8 +11,9 @@ export class Invalid extends Error {}
 export class NoModel extends Error {}
 
 const OLLAMA_CLOUD_URL = "https://ollama.com";
-/** How long a model server is given to answer a request someone is waiting on. */
+/** How long a model server is given to answer a request someone is waiting on, so a dead server shows as an error, not a spinner. */
 export const LIST_MS = 6000;
+// Setup probes each likely Ollama address in turn; a local server answers well within this.
 const PROBE_MS = 1500;
 // How long a provider's listed windows are trusted, and how soon a failed listing is tried again.
 const WINDOWS_MS = 60 * 60_000;
@@ -150,6 +151,12 @@ export function createModels(o: { store: Store; vault: Vault; make: ModelFactory
     forBackground(task: Pick<Task, "providerId" | "model">) {
       const b = ref("background");
       return b && store.provider(b.providerId) ? { provider: client(b.providerId), model: b.model } : models.forTask(task);
+    },
+
+    /** The window of the model background work runs on: the background model when set, else the task's. */
+    backgroundWindow(task: Pick<Task, "providerId" | "model">): Promise<number> {
+      const b = ref("background");
+      return models.contextWindow(b && store.provider(b.providerId) ? b : task);
     },
 
     /** A structured answer from the background model, for work done on a task's behalf (titles, the noticing pass). */

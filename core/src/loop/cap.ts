@@ -1,10 +1,10 @@
 // Caps a tool result before it enters the log, so one result cannot fill a small model's window; the full text stays in the task folder.
-import { CHARS_PER_TOKEN } from "@cortex/shared";
+import { CHARS_PER_TOKEN, type Settings } from "@cortex/shared";
 import type { Box } from "../ports/box.ts";
 import { wrapLines } from "../tools/wrap.ts";
 
-/** Characters one tool result may take: `share` percent of the window, estimated in characters, and never more than `chars` (Settings, Limits). */
-export const resultLimit = (window: number, o: { share: number; chars: number }) => Math.min(o.chars, Math.floor((o.share / 100) * window * CHARS_PER_TOKEN));
+/** Characters one tool result may take: `resultShare` percent of the window, estimated in characters, and never more than `resultChars` (Settings, Limits). */
+export const resultLimit = (window: number, l: Pick<Settings, "resultShare" | "resultChars">) => Math.min(l.resultChars, Math.floor((l.resultShare / 100) * window * CHARS_PER_TOKEN));
 
 /** The result as it is when it fits; else its start and a note naming the file, next to bash's spilled output, that holds all of it. */
 export async function capResult(box: Box, output: string, o: { cwd: string; executionId: string; limit: number }): Promise<string> {

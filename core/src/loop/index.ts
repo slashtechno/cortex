@@ -32,7 +32,14 @@ export type ModelFor = (task: Task) => { provider: ModelProvider; model: string 
 /** What a task's prefix loads: its notes within the budget, the skills' names and descriptions, and its project. */
 type Prefix = (task: Task) => Promise<{ notes: Rendered; skills: SkillInfo[]; project?: string }>;
 /** `vision`: whether a task's model can view images, as its server reports; `clockNow`: the time now on the user's clock. */
-export type LoopDeps = CallDeps & { model: ModelFor; background: ModelFor; prefix: Prefix; vision: (task: Task) => Promise<boolean>; clockNow: () => string };
+export type LoopDeps = CallDeps & {
+  model: ModelFor;
+  background: ModelFor;
+  prefix: Prefix;
+  vision: (task: Task) => Promise<boolean>;
+  clockNow: () => string;
+  backgroundWindow: (task: Task) => Promise<number>;
+};
 
 /** Said once when a step returns reasoning but no text and no tool calls. */
 const NUDGE = "The last reply had reasoning but no text. Reply to the user with text now.";

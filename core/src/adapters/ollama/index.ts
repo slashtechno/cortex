@@ -96,23 +96,44 @@ export function ollama(config: OllamaConfig): ModelProvider {
 
     async object<T>(r: ObjectRequest<T>): Promise<T> {
       const schema = jsonSchemaOf(r.schema);
+      // Both: cloud models ignore `format` and small local ones skip the tool; a model without tools refuses a request that offers one.
+      const tools = await takesTools(r.model, r.signal);
+      const chat = async (messages: Message[]) => {
+        try {
+          const res = await client(r.signal).chat({
+            model: r.model,
+            messages,
+            format: schema,
+            ...(tools ? { tools: [{ type: "function", function: { ...ANSWER_TOOL, parameters: schema as Tool["function"]["parameters"] } }] } : {}),
+            stream: false,
+            think: false,
+            ...loading,
+            ...options,
+          });
+          return res.message;
+        } catch (e) {
+          throw new Error(describe(e));
+        }
+      };
+      const callOf = (m: Message) => m.tool_calls?.find((c) => c.function.name === ANSWER_TOOL.name);
+      const read = (m: Message) => {
+        const call = callOf(m);
+        return readAnswer(r.schema, call ? { args: call.function.arguments } : { text: m.content });
+      };
+      const messages: Message[] = [...(r.system ? [{ role: "system", content: r.system }] : []), { role: "user", content: r.prompt }];
+      const first = await chat(messages);
       try {
-        // Both: cloud models ignore `format` and small local ones skip the tool; a model without tools refuses a request that offers one.
-        const answer = (await takesTools(r.model, r.signal)) ? { tools: [{ type: "function", function: { ...ANSWER_TOOL, parameters: schema as Tool["function"]["parameters"] } }] } : {};
-        const res = await client(r.signal).chat({
-          model: r.model,
-          messages: [...(r.system ? [{ role: "system", content: r.system }] : []), { role: "user", content: r.prompt }],
-          format: schema,
-          ...answer,
-          stream: false,
-          think: false,
-          ...loading,
-          ...options,
-        });
-        const call = res.message.tool_calls?.find((c) => c.function.name === ANSWER_TOOL.name);
-        return readAnswer(r.schema, call ? { args: call.function.arguments } : { text: res.message.content });
+        return read(first);
       } catch (e) {
-        throw new Error(describe(e));
+        // One repair, telling the model why its answer could not be used: no tool_choice forces the tool, and a hosted server ignores `format`.
+        const error = e instanceof Error ? e.message : String(e);
+        const repair: Message[] = callOf(first)
+          ? [{ role: "assistant", content: first.content, tool_calls: first.tool_calls }, { role: "tool", tool_name: ANSWER_TOOL.name, content: error } as Message]
+          : [
+              { role: "assistant", content: first.content },
+              { role: "user", content: `That reply could not be used: ${error}. ${tools ? `Answer by calling the ${ANSWER_TOOL.name} tool.` : "Reply with JSON only."}` },
+            ];
+        return read(await chat([...messages, ...repair]));
       }
     },
 

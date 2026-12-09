@@ -290,11 +290,11 @@ test("an OpenAI-compatible server reviews through the AI SDK adapter's JSON Sche
   }
 });
 
-test("Ollama gets the format and the answer tool together, the format alone for a model without tools; either reply parses, prose fails", async () => {
-  let message: object = {};
+test("Ollama gets the format and the answer tool together, the format alone for a model without tools; an unusable answer gets one repair", async () => {
+  let replies: object[] = [];
   let showFails = false;
   const shows: string[] = [];
-  const sent: { tools?: unknown[]; format?: unknown }[] = [];
+  const sent: { tools?: unknown[]; format?: unknown; messages: { role: string; content: string; tool_calls?: unknown[]; tool_name?: string }[] }[] = [];
   const server = Bun.serve({
     port: 0,
     async fetch(req) {
@@ -305,6 +305,7 @@ test("Ollama gets the format and the answer tool together, the format alone for 
         return Response.json({ capabilities: body.model === "ocr" ? ["completion", "vision"] : ["completion", "tools"] });
       }
       sent.push(body);
+      const message = replies.length > 1 ? replies.shift()! : replies[0]!;
       return Response.json({ model: body.model, created_at: new Date().toISOString(), message: { role: "assistant", content: "", ...message }, done: true, done_reason: "stop" });
     },
   });
@@ -312,32 +313,45 @@ test("Ollama gets the format and the answer tool together, the format alone for 
   const provider = ollama({ url: `http://localhost:${server.port}` });
   const ask = (model = "m") => provider.object({ model, prompt: "Title?", schema, signal: AbortSignal.timeout(5000) });
   const answerTool = [{ type: "function", function: { name: "answer", description: "Give the answer.", parameters: jsonSchemaOf(schema) } }];
+  const toolCall = (args: object) => ({ tool_calls: [{ function: { name: "answer", arguments: args } }] });
+  const asking = async (model: string, ...r: object[]) => ((replies = r), (sent.length = 0), await ask(model));
   try {
-    message = { tool_calls: [{ function: { name: "answer", arguments: { title: "Test chat" } } }] };
-    expect(await ask()).toEqual({ title: "Test chat" });
-    expect(sent.at(-1)).toMatchObject({ format: jsonSchemaOf(schema), tools: answerTool });
-    message = { content: '{"title":"Local"}' };
-    expect(await ask()).toEqual({ title: "Local" });
-    message = { content: '```json\n{"title":"Fenced"}\n```' };
-    expect(await ask()).toEqual({ title: "Fenced" });
-    message = { content: "Test chat" };
-    await expect(ask()).rejects.toThrow("prose");
-    message = { tool_calls: [{ function: { name: "answer", arguments: { title: 3 } } }] };
-    await expect(ask()).rejects.toThrow("schema");
+    expect(await asking("m", toolCall({ title: "Test chat" }))).toEqual({ title: "Test chat" });
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({ format: jsonSchemaOf(schema), tools: answerTool });
+    expect(await asking("m", { content: '```json\n{"title":"Fenced"}\n```' })).toEqual({ title: "Fenced" });
     // One lookup per model.
     expect(shows).toEqual(["m"]);
 
-    message = { content: '{"title":"Scan"}' };
-    expect(await ask("ocr")).toEqual({ title: "Scan" });
-    expect(sent.at(-1)).toMatchObject({ format: jsonSchemaOf(schema) });
-    expect(sent.at(-1)!.tools).toBeUndefined();
+    // Prose, then the tool: the repair carries the reply and why it failed.
+    expect(await asking("m", { content: "Test chat" }, toolCall({ title: "Fixed" }))).toEqual({ title: "Fixed" });
+    expect(sent).toHaveLength(2);
+    expect(sent[1]!.messages.slice(-2)).toMatchObject([
+      { role: "assistant", content: "Test chat" },
+      { role: "user", content: expect.stringContaining("the model answered in prose, not JSON") },
+    ]);
+    await expect(asking("m", { content: "Test chat" })).rejects.toThrow("prose");
+    expect(sent).toHaveLength(2);
+
+    // A call that misfits the schema gets its error as the tool's result.
+    expect(await asking("m", toolCall({ title: 3 }), toolCall({ title: "Three" }))).toEqual({ title: "Three" });
+    expect(sent[1]!.messages.slice(-2)).toMatchObject([
+      { role: "assistant", tool_calls: [{ function: { name: "answer", arguments: { title: 3 } } }] },
+      { role: "tool", tool_name: "answer", content: expect.stringContaining("does not fit its schema") },
+    ]);
+    await expect(asking("m", toolCall({ title: 3 }))).rejects.toThrow("schema");
+
+    // Without tools: the format alone, in the repair too.
+    expect(await asking("ocr", { content: "Scan" }, { content: '{"title":"Scan"}' })).toEqual({ title: "Scan" });
+    expect(sent.map((b) => b.tools)).toEqual([undefined, undefined]);
+    expect(sent[1]!.messages.at(-1)).toMatchObject({ role: "user", content: expect.stringContaining("prose") });
 
     // A failed lookup offers the tool and is asked again next time.
     showFails = true;
-    expect(await ask("new")).toEqual({ title: "Scan" });
-    expect(sent.at(-1)!.tools).toEqual(answerTool);
+    await asking("new", toolCall({ title: "New" }));
+    expect(sent[0]!.tools).toEqual(answerTool);
     showFails = false;
-    await ask("new");
+    await asking("new", toolCall({ title: "New" }));
     expect(shows.filter((m) => m === "new")).toHaveLength(2);
   } finally {
     await server.stop(true);

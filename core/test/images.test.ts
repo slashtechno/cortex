@@ -90,7 +90,12 @@ test("images count toward the estimate, and compaction names them in the summary
   r.send(task.id, "And now?");
   await settled(r.store, task.id);
   const summaryRequest =
-    (await compact({ store: r.store, background: () => ({ provider: r.model, model: "fake" }), clockNow: () => "now" }, task.id, new AbortController().signal), r.model.requests.at(-1)!);
+    (await compact(
+      { store: r.store, background: () => ({ provider: r.model, model: "fake" }), clockNow: () => "now", backgroundWindow: (t) => r.models.backgroundWindow(t), limits: () => r.settings.get() },
+      task.id,
+      new AbortController().signal,
+    ),
+    r.model.requests.at(-1)!);
   expect(summaryRequest.messages.some((m) => m.role === "user" && !m.images && m.text.includes("[image: shot.png]"))).toBe(true);
   const ctx = r.store.events(task.id).findLast((e) => e.type === "context.set");
   expect(ctx?.type === "context.set" && ctx.data.summary).toContain("read one to view it again): shot.png");
