@@ -1,11 +1,11 @@
 // Sets a follow-up, a routine or a watch: a visible row under Scheduled. A one-off follow-up in this task is set at once; the rest asks.
 import { z } from "zod";
-import type { Timing } from "@cortex/shared";
+import { MAX_FILTER, MAX_INSTRUCTION, MAX_TITLE, type Timing } from "@cortex/shared";
 import { defineTool } from "./spec.ts";
 
 const Schema = z.object({
-  title: z.string().min(1).max(80).describe("Short name, shown under Scheduled"),
-  instruction: z.string().max(4000).describe("What to do when it runs; it is read without this conversation"),
+  title: z.string().min(1).max(MAX_TITLE).describe("Short name, shown under Scheduled"),
+  instruction: z.string().max(MAX_INSTRUCTION).describe("What to do when it runs; it is read without this conversation"),
   in_minutes: z.number().int().min(1).max(525_600).optional().describe("Run once, this many minutes from now"),
   at: z.string().optional().describe("Run once at this ISO 8601 time with UTC offset"),
   every_minutes: z.number().int().min(5).max(525_600).optional().describe("Repeat this often"),
@@ -14,7 +14,7 @@ const Schema = z.object({
     .object({ tool: z.string().min(1), args: z.record(z.string(), z.unknown()) })
     .optional()
     .describe("For a watch: a read call to repeat, such as web_fetch with a url"),
-  filter: z.string().max(1000).optional().describe("For a watch: which new items to report, in plain words"),
+  filter: z.string().max(MAX_FILTER).optional().describe("For a watch: which new items to report, in plain words"),
   report_to: z.enum(["this_task", "new_task"]).optional().describe("This task (default for a one-off) or a new task each run, posted to Home (default otherwise)"),
 });
 

@@ -1,5 +1,8 @@
 // The live browser view's messages over /api/tasks/:id/browser. Frames, tabs and input are agent-browser's own stream messages, relayed as they are.
 
+/** Characters of a key's `key` and `code` names: well above the longest DOM key name. */
+export const MAX_KEY_NAME = 40;
+
 export type LivePage = { url: string; title: string };
 export type LiveTab = { tabId: string; title: string; url: string; active: boolean };
 export type FrameMeta = { deviceWidth: number; deviceHeight: number; timestamp: number };

@@ -1,6 +1,18 @@
 // Schedules: the rows behind watches, follow-ups and routines, and the tick that fires them. A late schedule fires once.
 import { z } from "zod";
-import { stripHidden, type SurfacedItem, type ScheduleInput, type ScheduleRef, type Timing, type ScheduleSource, type ScheduleSummary, type ScheduleBulkAction } from "@cortex/shared";
+import {
+  MAX_FILTER,
+  MAX_INSTRUCTION,
+  MAX_TITLE,
+  stripHidden,
+  type SurfacedItem,
+  type ScheduleInput,
+  type ScheduleRef,
+  type Timing,
+  type ScheduleSource,
+  type ScheduleSummary,
+  type ScheduleBulkAction,
+} from "@cortex/shared";
 import { scheduleKind, type Store, type Schedule } from "../store/index.ts";
 import type { Tasks } from "../tasks/index.ts";
 import { checkTiming, clockText, describe, localTime, nextAt, upcoming, BadTiming } from "./timing.ts";
@@ -81,9 +93,9 @@ export function createSchedules(o: {
   function validate(i: ScheduleInput, projectId: string) {
     const title = i.title.replace(/\s+/g, " ").trim();
     if (!title) throw new Invalid("Give it a title.");
-    if (title.length > 80) throw new Invalid("Keep the title under 80 characters.");
-    if (i.instruction.length > 4000) throw new Invalid("Keep the instruction under 4,000 characters.");
-    if ((i.filter ?? "").length > 1000) throw new Invalid("Keep the filter under 1,000 characters.");
+    if (title.length > MAX_TITLE) throw new Invalid(`Keep the title under ${MAX_TITLE} characters.`);
+    if (i.instruction.length > MAX_INSTRUCTION) throw new Invalid(`Keep the instruction under ${MAX_INSTRUCTION.toLocaleString("en")} characters.`);
+    if ((i.filter ?? "").length > MAX_FILTER) throw new Invalid(`Keep the filter under ${MAX_FILTER.toLocaleString("en")} characters.`);
     if (!i.source && !i.instruction.trim()) throw new Invalid("Say what to do when it runs.");
     try {
       checkTiming(i.timing, o.timeZone());

@@ -379,6 +379,11 @@ export type TaskHit = {
 
 /** Characters of one message to a task, from the user or another task. */
 export const MAX_MESSAGE = 100_000;
+/** Characters of a task's or a schedule's title: one line in a list. */
+export const MAX_TITLE = 80;
+/** Characters of a schedule's instruction and of a watch's filter, as a person would write them. */
+export const MAX_INSTRUCTION = 4000;
+export const MAX_FILTER = 1000;
 
 /** A task id from an id or a /t/<id> link, with or without the site, a #seq or Markdown around it. */
 export const taskRef = (ref: string) => ref.match(/\/t\/([\w-]+)/)?.[1] ?? ref.trim();

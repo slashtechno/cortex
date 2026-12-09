@@ -4,6 +4,9 @@ import { streamSSE } from "hono/streaming";
 import { emptyView, replay, windowed, type Delta, type StreamFrame } from "@cortex/shared";
 import type { ApiDeps } from "./deps.ts";
 
+// A ping on a quiet stream, so proxies and phones do not drop it as idle.
+const PING_MS = 15_000;
+
 export const SNAPSHOT_ITEMS = 100;
 
 export function streamRoutes(o: ApiDeps) {
@@ -49,7 +52,7 @@ export function streamRoutes(o: ApiDeps) {
         if (s) await sse.writeSSE({ data: JSON.stringify(s) });
       }
       while (!sse.aborted) {
-        if (!queue.length) await Promise.race([new Promise<void>((r) => (wake = r)), sse.sleep(15_000)]);
+        if (!queue.length) await Promise.race([new Promise<void>((r) => (wake = r)), sse.sleep(PING_MS)]);
         if (!queue.length && !sse.aborted) await sse.writeSSE({ event: "ping", data: "" });
         // Only the newest delta and one notice per changed resource matter within a batch.
         const batch = queue.splice(0);

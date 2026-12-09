@@ -135,6 +135,18 @@ test("two tasks messaging each other stop: once per user message, and past the r
   r.close();
 });
 
+test("runs in a row are counted up to the limit asked for, however high it is set", () => {
+  const r = rig([]);
+  const t = r.store.createTask({ model: "fake" });
+  const run = (trigger: "message" | "job") => r.store.finishRun(r.store.queueRun(t.id, trigger).id, "done");
+  run("message");
+  const runs = 150;
+  for (let i = 0; i < runs; i++) run("job");
+  expect(r.store.noticeRunsInARow(t.id, Number.POSITIVE_INFINITY)).toBe(runs);
+  expect(r.store.noticeRunsInARow(t.id, runs - 1)).toBe(runs - 1);
+  r.close();
+});
+
 test("a relayed message keeps its own sender: only the first line names one", () => {
   const inner = taskMessage("Gamma", "t_g", "hi");
   expect(parseTaskMessage(taskMessage("Alpha", "t_a", `Passing this on:\n${inner}`))).toEqual({ title: "Alpha", taskId: "t_a", text: `Passing this on:\n${inner}` });

@@ -1,7 +1,7 @@
 // Home's feed: the task whose log holds the posts, "Needs you" across tasks, and Reply, which opens a task seeded with a post.
 import { Hono, type Context } from "hono";
 import { z } from "zod";
-import { DAY_MS, type NeedsYou, type PendingSummary, type HomeState } from "@cortex/shared";
+import { DAY_MS, MAX_TITLE, type NeedsYou, type PendingSummary, type HomeState } from "@cortex/shared";
 import type { ApiDeps } from "./deps.ts";
 import type { Device } from "../store/index.ts";
 import { body } from "./body.ts";
@@ -66,7 +66,7 @@ export function homeRoutes(o: ApiDeps, device: (c: Context) => Device | null) {
     const m = o.modelFor(projectId);
     if (!m.providerId) return c.json({ error: "No model is set up. Add a provider in Settings." }, 409);
     const task = store.tx(() => {
-      const t = store.createTask({ projectId, providerId: m.providerId, model: m.model, title: `Re: ${e.data.title}`.slice(0, 80) });
+      const t = store.createTask({ projectId, providerId: m.providerId, model: m.model, title: `Re: ${e.data.title}`.slice(0, MAX_TITLE) });
       o.tasks.notify(
         t.id,
         {

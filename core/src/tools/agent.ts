@@ -1,5 +1,6 @@
 // Starts a child task that works on its own and reports back to this one as a notice.
 import { z } from "zod";
+import { MAX_TITLE } from "@cortex/shared";
 import { defineTool } from "./spec.ts";
 
 export const agent = defineTool({
@@ -7,7 +8,7 @@ export const agent = defineTool({
   description:
     "Start a child task that works on a separate piece of the job in this task's folder, with the same model and approval mode. It returns at once; the child's final reply arrives later as a notice.",
   schema: z.object({
-    title: z.string().min(1).max(80).describe("A short title for the child task"),
+    title: z.string().min(1).max(MAX_TITLE).describe("A short title for the child task"),
     prompt: z.string().min(1).describe("Everything the child needs to know and do; it does not see this conversation"),
   }),
   kinds: ["chat", "scheduled"],

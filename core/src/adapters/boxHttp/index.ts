@@ -3,6 +3,10 @@ import { EventSourceParserStream } from "eventsource-parser/stream";
 import type { BoxFailure, BoxHealth, BoxJob, BoxJobLog, BoxUsage, ExecResult, Listener, Proc } from "@cortex/shared";
 import { BoxError, type Box } from "../../ports/box.ts";
 
+// Health and usage feed status pages: a box that does not answer soon shows as down rather than holding the page.
+const HEALTH_MS = 3000;
+const USAGE_MS = 5000;
+
 export function boxHttp(o: { url: string; token: () => string }): Box {
   const headers = () => ({ authorization: `Bearer ${o.token()}`, "content-type": "application/json" });
 
@@ -66,8 +70,8 @@ export function boxHttp(o: { url: string; token: () => string }): Box {
     procs: () => json<Proc[]>("GET", "/procs"),
     kill: async (tasks) => (await json<{ pids: number[] }>("POST", "/kill", { tasks })).pids,
     listeners: () => json<Listener[]>("GET", "/listeners"),
-    health: () => json<BoxHealth>("GET", "/health", undefined, AbortSignal.timeout(3000)),
-    usage: () => json<BoxUsage>("GET", "/usage", undefined, AbortSignal.timeout(5000)),
+    health: () => json<BoxHealth>("GET", "/health", undefined, AbortSignal.timeout(HEALTH_MS)),
+    usage: () => json<BoxUsage>("GET", "/usage", undefined, AbortSignal.timeout(USAGE_MS)),
     archive: async () => (await call("GET", "/archive")).body!,
   };
 }

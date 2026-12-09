@@ -73,6 +73,8 @@ export type FrontDeps = {
 };
 
 const text = (body: string, status: number) => new Response(body, { status, headers: { "content-type": "text/plain; charset=utf-8" } });
+// An app port that has not accepted the WebSocket by then is treated as closed.
+const UPSTREAM_OPEN_MS = 10_000;
 const NO_PORT = "No port at this address.";
 const CLOSED = "Nothing answers on this port. Activity in Cortex lists the open ports.";
 const NONE = (host: string) => `Nothing is served at ${host}. If this is the address of Cortex itself, set it as CORTEX_URL (in the .env file beside compose.yml) and restart Cortex.`;
@@ -94,7 +96,7 @@ export function createFront(o: FrontDeps) {
       up.onopen = () => resolve(true);
       up.onerror = () => resolve(false);
       up.onclose = () => resolve(false);
-      setTimeout(() => resolve(false), 10_000);
+      setTimeout(() => resolve(false), UPSTREAM_OPEN_MS);
     });
     if (!opened) {
       up.close();

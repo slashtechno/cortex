@@ -3,6 +3,9 @@ import { z } from "zod";
 import { defineTool } from "./spec.ts";
 
 const PAGE_CHARS = 30_000;
+// A fetched page starts with its address and status line, then a blank line; a watch skips them, since they change on every read.
+const fetchHead = (head: string) => [head, ""];
+export const FETCH_HEAD_LINES = fetchHead("").length;
 
 export const webSearch = defineTool({
   name: "web_search",
@@ -34,6 +37,6 @@ export const webFetch = defineTool({
     const text = page.text.slice(from);
     const head = `${page.url} · ${page.status} · ${page.contentType || "unknown type"}`;
     const more = page.truncated ? `\n[More follows. Continue with offset ${from + text.length}.]` : "";
-    return { ok: page.status < 400, output: `${head}\n\n${text || "(empty)"}${more}` };
+    return { ok: page.status < 400, output: [...fetchHead(head), `${text || "(empty)"}${more}`].join("\n") };
   },
 });

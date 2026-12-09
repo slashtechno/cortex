@@ -1,5 +1,5 @@
 // Pointer, wheel and key events on the live browser view, as agent-browser's input messages in the page's own coordinates.
-import type { FrameMeta } from "@cortex/shared";
+import { MAX_KEY_NAME, type FrameMeta } from "@cortex/shared";
 
 type Mods = { altKey: boolean; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean };
 type Rect = { left: number; top: number; width: number; height: number };
@@ -49,8 +49,8 @@ export function keyMessage(eventType: "keyDown" | "keyUp", e: Mods & { key: stri
   return {
     type: "input_keyboard" as const,
     eventType,
-    key: e.key.slice(0, 40),
-    code: e.code.slice(0, 40),
+    key: e.key.slice(0, MAX_KEY_NAME),
+    code: e.code.slice(0, MAX_KEY_NAME),
     ...(text ? { text } : {}),
     windowsVirtualKeyCode: e.keyCode,
     modifiers: modifierBits(e),

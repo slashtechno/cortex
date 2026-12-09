@@ -25,6 +25,7 @@ import { createRunner, type Runner } from "./runner/index.ts";
 import { createLifecycle } from "./lifecycle/index.ts";
 import { createProjects } from "./projects/index.ts";
 import { builtinTools, type ToolSpec } from "./tools/index.ts";
+import { FETCH_HEAD_LINES, webFetch } from "./tools/web.ts";
 import { createSecrets, openVault } from "./vault/index.ts";
 import { createModels, LIST_MS, RETRY_MS } from "./models/index.ts";
 import { createConnections } from "./connections/index.ts";
@@ -173,7 +174,7 @@ export function wireCore(o: WireOptions) {
     const r = await found.spec.run(found.args, toolContext({ ...feed, projectId: project.id, projectSlug: project.slug }, `schedule:${w.id}`, signal));
     // Capped like a tool result for the background model, which reads it in the noticing pass.
     const limit = resultLimit(await models.backgroundWindow(feed), settings.get());
-    return { ok: r.ok, output: r.output.slice(0, limit), skipLines: s.tool === "web_fetch" ? 2 : 0 };
+    return { ok: r.ok, output: r.output.slice(0, limit), skipLines: s.tool === webFetch.name ? FETCH_HEAD_LINES : 0 };
   }
 
   const schedules = createSchedules({
@@ -324,14 +325,14 @@ export function wireCore(o: WireOptions) {
       await fast();
       await slow();
     },
-    /** Job ends, app restarts and chat indexing every few seconds, schedules every ten; children, app expiry, the reconciler and retention every minute; backups hourly. Returns a stop function. */
+    /** Job ends, app restarts and chat indexing every few seconds, schedules every ten; children, app expiry, the reconciler and retention every minute; backups hourly, first a minute after start. Returns a stop function. */
     startTicks(fastMs = 3000, slowMs = 60_000, scheduleMs = 10_000, dailyMs = 3_600_000) {
       const a = setInterval(fast, fastMs);
       const b = setInterval(slow, slowMs);
       const c = setInterval(scheduleTick, scheduleMs);
       const d = setInterval(daily, dailyMs);
       const e = setInterval(indexTick, fastMs);
-      const first = setTimeout(daily, 60_000);
+      const first = setTimeout(daily, slowMs);
       return () => (clearInterval(a), clearInterval(b), clearInterval(c), clearInterval(d), clearInterval(e), clearTimeout(first), stopPush());
     },
   };

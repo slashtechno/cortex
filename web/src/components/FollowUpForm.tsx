@@ -2,7 +2,7 @@
 import { useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Trash2 } from "lucide-react";
-import type { ScheduleSummary } from "@cortex/shared";
+import { MAX_TITLE, type ScheduleSummary } from "@cortex/shared";
 import { api } from "../lib/api.ts";
 import { area } from "../lib/control.ts";
 import { clock, useZone } from "../lib/time.ts";
@@ -13,7 +13,7 @@ import { WhenFields } from "./WhenFields.tsx";
 /** A title from the instruction's first line, as the Scheduled list shows it. */
 const titleOf = (text: string) => {
   const line = text.trim().split("\n")[0]!.replace(/\s+/g, " ");
-  return line.length > 80 ? `${line.slice(0, 79)}…` : line;
+  return line.length > MAX_TITLE ? `${line.slice(0, MAX_TITLE - 1)}…` : line;
 };
 
 export function FollowUpForm({ taskId, schedule, onDone }: { taskId: string; schedule?: ScheduleSummary; onDone: () => void }) {

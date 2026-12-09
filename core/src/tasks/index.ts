@@ -1,5 +1,5 @@
 // The one way work starts: submit records input and queues a run. Driving runs is the runner's job.
-import { count, taskMessage, type ChildStatus, type JobStatus, type NoticeSource, type TaskEvent, type ScheduleRef } from "@cortex/shared";
+import { MAX_TITLE, count, taskMessage, type ChildStatus, type JobStatus, type NoticeSource, type TaskEvent, type ScheduleRef } from "@cortex/shared";
 import type { Store, Run, Task } from "../store/index.ts";
 import { closeOpen } from "../gate/index.ts";
 
@@ -9,7 +9,7 @@ export type Notice = { source: NoticeSource; text: string; requestId: string; re
 
 const RESULT_CHARS = 4000;
 /** The title a task takes from its first message. */
-export const titleOf = (text: string) => text.replace(/\s+/g, " ").trim().slice(0, 80);
+export const titleOf = (text: string) => text.replace(/\s+/g, " ").trim().slice(0, MAX_TITLE);
 
 /** The text a child's run ended with, for its parent. */
 function childResult(events: TaskEvent[], status: string): string {
@@ -57,7 +57,7 @@ export function createTasks(o: { store: Store; onQueued: (run: Run) => void; not
         store.append(taskId, "notice", data);
         if (!run || store.liveRun(taskId)) return true;
         const limit = o.noticeRunLimit?.() ?? Infinity;
-        const inARow = store.noticeRunsInARow(taskId);
+        const inARow = store.noticeRunsInARow(taskId, limit);
         if (trigger !== "schedule" && inARow >= limit) {
           store.append(taskId, "notice", { source: "system", text: `Not started: the last ${count(inARow, "run")} in a row came from jobs, child tasks or other tasks. Reply to continue.` });
           return true;

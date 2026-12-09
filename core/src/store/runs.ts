@@ -115,9 +115,12 @@ export function createRunRows(db: Database, now: () => number) {
         .map((r) => ({ runId: r.id, taskId: r.task_id, taskTitle: r.title, at: r.finished_at }));
     },
 
-    /** How many of the task's latest runs in a row a job, a child or another task started, back to the last other trigger. */
-    noticeRunsInARow(taskId: string): number {
-      const triggers = db.query<{ trigger: RunTrigger }, [string]>("SELECT trigger FROM runs WHERE task_id = ? ORDER BY created_at DESC, id DESC LIMIT 100").all(taskId);
+    /** How many of the task's latest runs in a row a job, a child or another task started, back to the last other trigger, counting at most `atMost`. */
+    noticeRunsInARow(taskId: string, atMost: number): number {
+      // SQLite reads a negative LIMIT as none.
+      const triggers = db
+        .query<{ trigger: RunTrigger }, [string, number]>("SELECT trigger FROM runs WHERE task_id = ? ORDER BY created_at DESC, id DESC LIMIT ?")
+        .all(taskId, Number.isFinite(atMost) ? atMost : -1);
       const i = triggers.findIndex((r) => !NOTICE_TRIGGERS.has(r.trigger));
       return i < 0 ? triggers.length : i;
     },

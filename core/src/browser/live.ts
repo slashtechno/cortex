@@ -1,7 +1,7 @@
 // The live browser view: who drives each task's browser, and the relay between a viewer and agent-browser's stream.
 // While a viewer holds control the agent's steps wait; once it lets go, the agent reads the page again before acting on it.
 import { z } from "zod";
-import type { LiveControl, LiveServerMessage, LiveTab } from "@cortex/shared";
+import { MAX_KEY_NAME, type LiveControl, type LiveServerMessage, type LiveTab } from "@cortex/shared";
 import type { Browser } from "../ports/browser.ts";
 
 const STEP_MS = 60_000;
@@ -32,8 +32,8 @@ const Mouse = z.object({
 const Key = z.object({
   type: z.literal("input_keyboard"),
   eventType: z.enum(["keyDown", "keyUp", "rawKeyDown", "char"]),
-  key: z.string().max(40),
-  code: z.string().max(40),
+  key: z.string().max(MAX_KEY_NAME),
+  code: z.string().max(MAX_KEY_NAME),
   text: z.string().max(8).optional(),
   windowsVirtualKeyCode: z.number().int().optional(),
   modifiers: z.number().int().min(0).max(15),

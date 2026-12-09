@@ -10,6 +10,8 @@ export { Refused, confine } from "./paths.ts";
 export type Lifecycle = ReturnType<typeof createLifecycle>;
 
 const RESTORED = "shared/restored";
+// Names tried for a restored item beside one that exists ("a (2).txt" and on) before giving up.
+const RESTORE_NAMES = 20;
 
 export class NotAllowed extends Error {}
 
@@ -168,7 +170,7 @@ export function createLifecycle(o: {
         const e = (await box.fs({ op: "trashList" })).entries.find((x) => x.id === id);
         if (!e) throw new Refused("That item is no longer in Trash.");
         const target = restoreTarget(e.path, e.name);
-        for (let n = 1; n <= 20; n++) {
+        for (let n = 1; n <= RESTORE_NAMES; n++) {
           const to = n === 1 ? target : target.replace(/(\.[^./]+)?$/, ` (${n})$1`);
           try {
             const r = await box.fs({ op: "restore", id, to });

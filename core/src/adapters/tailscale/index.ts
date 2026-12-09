@@ -4,6 +4,10 @@ import { isIP } from "node:net";
 import { join } from "node:path";
 import writeFileAtomic from "write-file-atomic";
 import type { TailscaleMode } from "@cortex/shared";
+
+// The sidecar answers status at once when it runs; issuing a certificate takes up to a minute, given room to spare.
+const STATUS_MS = 2000;
+const CERT_MS = 180_000;
 import { CertUnknown, TAILNET_APP_PORT, type Tailnet, type TailnetStatus } from "../../ports/tailnet.ts";
 
 // containerboot replaces this with the node's MagicDNS name.
@@ -53,7 +57,7 @@ export function tailscale(o: { socket: string; serveDir: string; target: string;
     async status(): Promise<TailnetStatus> {
       let res: Response;
       try {
-        res = await local("status?peers=false", 2000);
+        res = await local("status?peers=false", STATUS_MS);
       } catch {
         return { status: "missing", dnsName: null, authUrl: null, error: null, https: false, ipv4: null };
       }
@@ -65,7 +69,7 @@ export function tailscale(o: { socket: string; serveDir: string; target: string;
     async cert(domain) {
       let res: Response;
       try {
-        res = await local(`cert/${encodeURIComponent(domain)}?type=cert`, 180_000);
+        res = await local(`cert/${encodeURIComponent(domain)}?type=cert`, CERT_MS);
       } catch (e) {
         throw new CertUnknown(e instanceof Error ? e.message : String(e));
       }
