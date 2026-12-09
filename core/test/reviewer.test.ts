@@ -290,37 +290,55 @@ test("an OpenAI-compatible server reviews through the AI SDK adapter's JSON Sche
   }
 });
 
-test("Ollama answers through its enforced format, or the answer tool where the format is ignored; prose fails either way", async () => {
+test("Ollama gets the format and the answer tool together, the format alone for a model without tools; either reply parses, prose fails", async () => {
   let message: object = {};
+  let showFails = false;
+  const shows: string[] = [];
   const sent: { tools?: unknown[]; format?: unknown }[] = [];
   const server = Bun.serve({
     port: 0,
     async fetch(req) {
-      sent.push((await req.json()) as (typeof sent)[number]);
-      return Response.json({ model: "m", created_at: new Date().toISOString(), message: { role: "assistant", content: "", ...message }, done: true, done_reason: "stop" });
+      const body = (await req.json()) as { model: string } & (typeof sent)[number];
+      if (new URL(req.url).pathname === "/api/show") {
+        shows.push(body.model);
+        if (showFails) return Response.json({ error: "down" }, { status: 500 });
+        return Response.json({ capabilities: body.model === "ocr" ? ["completion", "vision"] : ["completion", "tools"] });
+      }
+      sent.push(body);
+      return Response.json({ model: body.model, created_at: new Date().toISOString(), message: { role: "assistant", content: "", ...message }, done: true, done_reason: "stop" });
     },
   });
   const schema = z.object({ title: z.string() });
-  const ask = (answer: "format" | "tool") => ollama({ url: `http://localhost:${server.port}`, answer }).object({ model: "m", prompt: "Title?", schema, signal: AbortSignal.timeout(5000) });
+  const provider = ollama({ url: `http://localhost:${server.port}` });
+  const ask = (model = "m") => provider.object({ model, prompt: "Title?", schema, signal: AbortSignal.timeout(5000) });
+  const answerTool = [{ type: "function", function: { name: "answer", description: "Give the answer.", parameters: jsonSchemaOf(schema) } }];
   try {
-    // A server the user runs enforces `format` while generating.
+    message = { tool_calls: [{ function: { name: "answer", arguments: { title: "Test chat" } } }] };
+    expect(await ask()).toEqual({ title: "Test chat" });
+    expect(sent.at(-1)).toMatchObject({ format: jsonSchemaOf(schema), tools: answerTool });
     message = { content: '{"title":"Local"}' };
-    expect(await ask("format")).toEqual({ title: "Local" });
+    expect(await ask()).toEqual({ title: "Local" });
+    message = { content: '```json\n{"title":"Fenced"}\n```' };
+    expect(await ask()).toEqual({ title: "Fenced" });
+    message = { content: "Test chat" };
+    await expect(ask()).rejects.toThrow("prose");
+    message = { tool_calls: [{ function: { name: "answer", arguments: { title: 3 } } }] };
+    await expect(ask()).rejects.toThrow("schema");
+    // One lookup per model.
+    expect(shows).toEqual(["m"]);
+
+    message = { content: '{"title":"Scan"}' };
+    expect(await ask("ocr")).toEqual({ title: "Scan" });
     expect(sent.at(-1)).toMatchObject({ format: jsonSchemaOf(schema) });
     expect(sent.at(-1)!.tools).toBeUndefined();
-    message = { content: "Test chat" };
-    await expect(ask("format")).rejects.toThrow("prose");
 
-    message = { tool_calls: [{ function: { name: "answer", arguments: { title: "Test chat" } } }] };
-    expect(await ask("tool")).toEqual({ title: "Test chat" });
-    expect(sent.at(-1)!.tools).toEqual([{ type: "function", function: { name: "answer", description: "Give the answer.", parameters: jsonSchemaOf(schema) } }]);
-    expect(sent.at(-1)!.format).toBeUndefined();
-    message = { content: '```json\n{"title":"Fenced"}\n```' };
-    expect(await ask("tool")).toEqual({ title: "Fenced" });
-    message = { content: "Test chat" };
-    await expect(ask("tool")).rejects.toThrow("prose");
-    message = { tool_calls: [{ function: { name: "answer", arguments: { title: 3 } } }] };
-    await expect(ask("tool")).rejects.toThrow("schema");
+    // A failed lookup offers the tool and is asked again next time.
+    showFails = true;
+    expect(await ask("new")).toEqual({ title: "Scan" });
+    expect(sent.at(-1)!.tools).toEqual(answerTool);
+    showFails = false;
+    await ask("new");
+    expect(shows.filter((m) => m === "new")).toHaveLength(2);
   } finally {
     await server.stop(true);
   }

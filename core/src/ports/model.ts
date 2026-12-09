@@ -34,7 +34,7 @@ export function jsonSchemaOf(schema: z.ZodType): Record<string, unknown> {
   return rest;
 }
 
-/** The one tool an adapter whose server ignores a JSON format answers `object` with; its arguments are the answer. */
+/** The tool `object` offers beside a JSON format, which some servers ignore; its arguments are the answer. */
 export const ANSWER_TOOL = { name: "answer", description: "Give the answer." };
 
 const FENCE = /^```(?:json)?\s*([\s\S]*?)\s*```$/i;

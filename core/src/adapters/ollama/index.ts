@@ -11,8 +11,6 @@ export type OllamaConfig = {
   numCtx?: number;
   /** Always sent when set, so the model stays loaded between turns. */
   keepAlive?: string;
-  /** How `object` gets its answer: Ollama's enforced `format`, or the answer tool where `format` is ignored (Ollama Cloud). */
-  answer?: "format" | "tool";
 };
 
 // Consecutive system messages become one, since many chat templates read only the first.
@@ -47,6 +45,20 @@ export function ollama(config: OllamaConfig): ModelProvider {
     });
 
   const loading = { ...(config.keepAlive ? { keep_alive: config.keepAlive } : {}) };
+
+  // Whether a model takes tools, as /api/show says (yes when it does not say); a failed lookup is not kept, so the next call asks again.
+  const shownTools = new Map<string, Promise<boolean>>();
+  const takesTools = (model: string, signal: AbortSignal) => {
+    let known = shownTools.get(model);
+    if (!known) {
+      known = client(signal)
+        .show({ model })
+        .then((s) => (s as { capabilities?: string[] }).capabilities?.includes("tools") ?? true);
+      shownTools.set(model, known);
+      known.catch(() => shownTools.delete(model));
+    }
+    return known.catch(() => true);
+  };
   const options = config.numCtx ? { options: { num_ctx: config.numCtx } } : {};
 
   return {
@@ -85,10 +97,13 @@ export function ollama(config: OllamaConfig): ModelProvider {
     async object<T>(r: ObjectRequest<T>): Promise<T> {
       const schema = jsonSchemaOf(r.schema);
       try {
+        // Both: cloud models ignore `format` and small local ones skip the tool; a model without tools refuses a request that offers one.
+        const answer = (await takesTools(r.model, r.signal)) ? { tools: [{ type: "function", function: { ...ANSWER_TOOL, parameters: schema as Tool["function"]["parameters"] } }] } : {};
         const res = await client(r.signal).chat({
           model: r.model,
           messages: [...(r.system ? [{ role: "system", content: r.system }] : []), { role: "user", content: r.prompt }],
-          ...(config.answer === "tool" ? { tools: [{ type: "function", function: { ...ANSWER_TOOL, parameters: schema as Tool["function"]["parameters"] } }] } : { format: schema }),
+          format: schema,
+          ...answer,
           stream: false,
           think: false,
           ...loading,
