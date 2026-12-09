@@ -1,15 +1,15 @@
 // A task's title from its first exchange, once, by the background model; a title the user set is never replaced.
-import { stripHidden, type TaskEvent } from "@cortex/shared";
+import { EXCERPT_CHARS, stripHidden, type TaskEvent } from "@cortex/shared";
 import { z } from "zod";
 import type { Store } from "../store/index.ts";
 import { titleOf } from "./index.ts";
 
 const SYSTEM = "Write a title for this conversation: at most six words, in the language of the request, no quotes and no full stop.";
 const Title = z.object({ title: z.string() });
-const CLIP = 1000;
+// A model that stops answering gives up here, so a title is never waited on for good.
 const TITLE_MS = 30_000;
 
-const clip = (s: string) => stripHidden(s).slice(0, CLIP);
+const clip = (s: string) => stripHidden(s).slice(0, EXCERPT_CHARS);
 
 export function createTitler(o: { store: Store; object: (taskId: string, r: { system: string; prompt: string; schema: typeof Title; signal: AbortSignal }) => Promise<z.infer<typeof Title>> }) {
   // Tried once per task per start, so a failing model is not asked after every run.

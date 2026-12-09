@@ -1,5 +1,5 @@
 // Compaction: the history before a cut becomes a summary in a new context.set; everything from the cut is sent as it was.
-import type { CompactResult, TaskEvent, ToolDef } from "@cortex/shared";
+import { EXCERPT_CHARS, type CompactResult, type TaskEvent, type ToolDef } from "@cortex/shared";
 import type { Store } from "../store/index.ts";
 import { clockMessage, type ChatMessage } from "../ports/model.ts";
 import { messagesTokens, toMessages } from "./context.ts";
@@ -10,15 +10,12 @@ import { readTask } from "../tools/search.ts";
 const INSTRUCTION =
   "Summarize the conversation so far for whoever continues it: the goal, decisions made, facts learned, files and commands that matter, and what is still open. Keep every time and deadline as it was written, with its UTC stamp, and state no time of your own. Use short Markdown bullets. Reply with the summary only.";
 
-/** Characters of one tool result the summary request sees, so a long history still fits the request. */
-const CLIP = 4000;
-
 const said = (e: TaskEvent) => e.type === "message.user" || e.type === "message.assistant";
 // The kept part's size, without the context.set events that would restart the rendering.
 const keptTokens = (events: TaskEvent[], cut: number) => messagesTokens(toMessages(events.filter((e) => e.seq >= cut && e.type !== "context.set")));
 // Images are named, not sent: the background model may not view them.
 const clip = (m: ChatMessage): ChatMessage => {
-  if (m.role === "tool" && m.text.length > CLIP) return { ...m, text: `${m.text.slice(0, CLIP)}\n[clipped]` };
+  if (m.role === "tool" && m.text.length > EXCERPT_CHARS) return { ...m, text: `${m.text.slice(0, EXCERPT_CHARS)}\n[clipped]` };
   if (m.role === "user" && m.images?.length) return { role: "user", text: [m.text, ...m.images.map((i) => `[image: ${i.path}]`)].join("\n") };
   return m;
 };

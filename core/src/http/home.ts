@@ -73,7 +73,6 @@ export function homeRoutes(o: ApiDeps, device: (c: Context) => Device | null) {
           source: "schedule",
           ref: e.data.scheduleId,
           requestId: `reply:${b.seq}:${t.id}`,
-          // The post's own time is the stamp on this notice; naming it again here only gave a clock without a day.
           text: `From Home (${e.data.label} · ${e.data.title}):\n\n${[e.data.text, ...(e.data.items ?? []).map((i) => `- ${i}`)].join("\n")}`,
         },
         "schedule",

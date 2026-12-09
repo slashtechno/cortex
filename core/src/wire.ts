@@ -90,7 +90,6 @@ export function wireCore(o: WireOptions) {
     makeReviewer: o.makeReviewer,
     ollamaCandidates: o.ollamaCandidates ?? [],
     hostedWindow: () => settings.get().hostedWindow,
-    clock: clockNow,
   });
   const connections = createConnections({ store, vault, port: o.connections, guard: o.guard, ...(o.now ? { now: o.now } : {}), ...(o.sleep ? { sleep: o.sleep } : {}) });
   const builtins = builtinTools();

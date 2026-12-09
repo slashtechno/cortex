@@ -3,8 +3,9 @@ import { z } from "zod";
 import { errorExcerpt, stripHidden, type SurfacedItem, type ScheduleInput, type ScheduleRef, type Timing, type ScheduleSource, type ScheduleSummary, type ScheduleBulkAction } from "@cortex/shared";
 import { scheduleKind, type Store, type Schedule } from "../store/index.ts";
 import type { Tasks } from "../tasks/index.ts";
-import { checkTiming, describe, localTime, nextAt, upcoming, BadTiming } from "./timing.ts";
+import { checkTiming, clockText, describe, localTime, nextAt, upcoming, BadTiming } from "./timing.ts";
 import { itemsOf } from "./items.ts";
+import { clockLine } from "../ports/model.ts";
 
 export { BadTiming } from "./timing.ts";
 export type Schedules = ReturnType<typeof createSchedules>;
@@ -158,7 +159,7 @@ export function createSchedules(o: {
       try {
         verdict = await o.notice({
           system: NOTICE_SYSTEM,
-          prompt: `Watch: ${w.title}\nFilter: ${w.filter}\n\nItem:\n${stripHidden(it.text)}`,
+          prompt: `Watch: ${w.title}\nFilter: ${w.filter}\n\nItem:\n${stripHidden(it.text)}\n\n${clockLine(clockText(now(), o.timeZone()))}`,
           schema: Notice,
           signal: AbortSignal.any([signal, AbortSignal.timeout(NOTICE_MS)]),
         });

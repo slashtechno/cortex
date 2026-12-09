@@ -116,6 +116,8 @@ test("a watch with nothing to do posts its matches to Home, and no model run sta
   await r.schedules.runNow(w.id);
   expect(r.model.objects).toHaveLength(2);
   expect(r.model.objects[0]!.model).toBe("fake");
+  // The noticing pass reads "today" against the time now.
+  expect(r.model.objects[0]!.prompt).toMatch(/\n\n\[clock\] The user's clock now: [^\n]+\.$/);
   expect(posts(r)).toHaveLength(0);
   expect(r.schedules.get(w.id)).toMatchObject({ lastStatus: "quiet", lastResult: "2 new, none matched the filter." });
 

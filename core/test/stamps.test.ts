@@ -1,4 +1,4 @@
-// The two times a model sees: every message from the log says when its event happened in UTC, and the request ends with the time now on the user's clock.
+// The two times a model sees: every input from the log says when its event happened in UTC, and the request ends with the time now on the user's clock.
 import { expect, test } from "bun:test";
 import { systemText, toMessages } from "../src/loop/context.ts";
 import { clockMessage } from "../src/ports/model.ts";
@@ -7,14 +7,23 @@ import { asked, rig, settled, sent } from "./helpers.ts";
 
 const AT = Date.UTC(2026, 11, 6, 18, 41);
 
-test("every message, result and notice says its own event's time, in UTC", () => {
+test("each input from the log says its own event's time, in UTC; replies and results do not", () => {
   const events = [
     { seq: 1, at: AT, type: "message.user", data: { text: "start", requestId: "r1" } },
-    { seq: 2, at: AT + 1000, type: "message.assistant", data: { text: "ok", toolCalls: [] } },
+    { seq: 2, at: AT + 1000, type: "message.assistant", data: { text: "ok", toolCalls: [{ callId: "c1", tool: "write", args: {} }] } },
     { seq: 3, at: AT + 2000, type: "tool.finished", data: { callId: "c1", output: "out" } },
     { seq: 4, at: AT + 3000, type: "notice", data: { source: "schedule", text: "Due." } },
+    { seq: 5, at: AT + 4000, type: "action.settled", data: { actionId: "a", callId: "c1", decision: "expired", staged: true } },
+    { seq: 6, at: AT + 5000, type: "action.applied", data: { actionId: "a", callId: "c1", ok: true, output: "done" } },
   ] as never;
-  expect(toMessages(events).map((m) => m.text)).toEqual(["[2026-12-06T18:41:00Z]\nstart", "[2026-12-06T18:41:01Z]\nok", "[2026-12-06T18:41:02Z]\nout", "[2026-12-06T18:41:03Z]\n[schedule] Due."]);
+  expect(toMessages(events).map((m) => m.text)).toEqual([
+    "[2026-12-06T18:41:00Z]\nstart",
+    "ok",
+    "out",
+    "[2026-12-06T18:41:03Z]\n[schedule] Due.",
+    "[2026-12-06T18:41:04Z]\n[system] The staged write expired and did not run.",
+    "[2026-12-06T18:41:05Z]\n[system] The user applied the staged write; it ran. Result:\ndone",
+  ]);
 });
 
 test("the system text names the project and the folder, and carries no time of its own", () => {
@@ -23,15 +32,6 @@ test("the system text names the project and the folder, and carries no time of i
   expect(text).toContain("Its working folder is projects/garden/t1/.");
   // A prefix is frozen for the task's life, so a time in it would be read as the time now, however old it is.
   expect(text).not.toMatch(/\d{4}|\d\d:\d\d/);
-});
-
-test("a prefix written before the time moved to the request keeps its project and loses the start line", () => {
-  const prefix = (system: string) => toMessages([{ seq: 1, at: AT, type: "context.set", data: { system, tools: [], notes: [], skills: [] } }] as never)[0]!.text;
-  const start = "Monday, 7 December 2026 at 22:05 (Europe/Berlin, UTC+01:00)";
-  expect(prefix(`Cortex works.\nThis task started on ${start}, in the project Garden.\nIts working folder is p/.\nNotes.`)).toBe(
-    "Cortex works.\nThis task is in the project Garden.\nIts working folder is p/.\nNotes.",
-  );
-  expect(prefix(`Cortex works.\nThis task started on ${start}.\nIts working folder is p/.`)).toBe("Cortex works.\nIts working folder is p/.");
 });
 
 test("the clock line carries the user's clock, the zone's offset and the instant", () => {
@@ -55,13 +55,12 @@ test("each request ends with a fresh clock line, and the history before it does 
   r.close();
 });
 
-test("a structured background call carries the clock too", async () => {
+test("a title is asked for without a clock", async () => {
   const r = rig([{ text: "done" }]);
   const t = r.store.createTask({ model: "fake" });
   r.send(t.id, "title this");
   await settled(r.store, t.id);
-  // The titler's call runs after the run; its system text says the time like any request.
   for (let i = 0; i < 100 && !r.model.objects.length; i++) await Bun.sleep(5);
-  expect(r.model.objects.at(-1)?.system).toContain("[clock] The user's clock now:");
+  expect(r.model.objects.at(-1)?.system).not.toContain("[clock]");
   r.close();
 });

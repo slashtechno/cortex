@@ -37,27 +37,13 @@ export const messagesTokens = (messages: ChatMessage[], tools: ToolDef[] = []) =
 // Everything not typed by the user loses invisible characters here, the one place the log becomes model input.
 // Images are named by path only; `withImages` reads them in before a request is sent.
 
-// A prefix written before the time moved to the request tail said when the task started, which read as the time now.
-const STARTED = /^This task started on (.+?)(?:, in the project (.+))?\.$/;
-
-/** The system text without that line, keeping the project it named. */
-function withoutStarted(system: string): string {
-  return system
-    .split("\n")
-    .flatMap((line) => {
-      const m = STARTED.exec(line);
-      return m ? [m[2] && `This task is in the project ${m[2]}.`].filter(Boolean) : [line];
-    })
-    .join("\n");
-}
-
-/** A message from the log says when its event happened, in UTC, so it renders the same bytes however old it is; an empty one carries nothing to date. */
+/** An input from the log says when its event happened, in UTC, so it renders the same bytes however old it is. Replies and results go unstamped, or models copy the stamp into replies. */
 const stamped = (at: number, text: string) => (text ? `[${instant(at)}]\n${text}` : "");
 
 export function toMessages(events: TaskEvent[]): ChatMessage[] {
   const ctx = events.findLast((e) => e.type === "context.set");
   const compacted = events.findLast((e) => e.type === "context.set" && !!e.data.summary);
-  const out: ChatMessage[] = ctx?.type === "context.set" ? [{ role: "system", text: withoutStarted(ctx.data.system) }] : [];
+  const out: ChatMessage[] = ctx?.type === "context.set" ? [{ role: "system", text: ctx.data.system }] : [];
   let from = 0;
   if (compacted?.type === "context.set") {
     out.push({ role: "user", text: `Summary of the earlier conversation:\n${compacted.data.summary}` });
@@ -81,17 +67,17 @@ export function toMessages(events: TaskEvent[]): ChatMessage[] {
       held = [];
       open.clear();
       for (const c of e.data.toolCalls) open.add(c.callId);
-      out.push({ role: "assistant", text: stamped(e.at, e.data.text), toolCalls: e.data.toolCalls });
+      out.push({ role: "assistant", text: e.data.text, toolCalls: e.data.toolCalls });
     } else if (e.type === "tool.finished" || (e.type === "tool.gated" && e.data.verdict === "stage")) {
       const call = callOf.get(e.data.callId);
       const text = e.type === "tool.finished" ? stripHidden(e.data.output) : staged(call ?? { tool: "tool", args: {} }, e.data.reason);
-      out.push({ role: "tool", callId: e.data.callId, tool: call?.tool ?? "tool", text: stamped(e.at, text) });
+      out.push({ role: "tool", callId: e.data.callId, tool: call?.tool ?? "tool", text });
       open.delete(e.data.callId);
       // Tool results cannot carry images everywhere, so an image read follows the step's results as a user message.
       if (e.type === "tool.finished" && e.data.image)
         input({
           role: "user",
-          text: stamped(e.at, `[${call?.tool ?? "tool"}] ${e.data.image}`),
+          text: `[${call?.tool ?? "tool"}] ${e.data.image}`,
           images: [{ name: e.data.image.split("/").at(-1)!, path: e.data.image }],
         });
       if (!open.size) out.push(...held.splice(0));
