@@ -3,7 +3,7 @@ import { expect, test } from "bun:test";
 import type { Experimental_DecisionModelV4 } from "@ai-sdk/provider";
 import { RECOMMENDED_LIMITS } from "@cortex/shared";
 import { fakeWeb } from "../src/adapters/fake/web.ts";
-import { decisionReviewer, describeState, fits, frame, objectDecisionModel, QUESTION_IDS, review, UNKNOWN_WINDOW } from "../src/adapters/decision/index.ts";
+import { decisionReviewer, describeState, frame, objectDecisionModel, QUESTION_IDS, review } from "../src/adapters/decision/index.ts";
 import { fakeModel } from "../src/adapters/fake/model.ts";
 import { check } from "../src/gate/index.ts";
 import { jsonSchemaOf, type ObjectRequest } from "../src/ports/model.ts";
@@ -78,75 +78,28 @@ test("a child's reviewer reads its parent's user messages, not the parent model'
   expect(askedBy(r.store, parent)).toEqual(["m3", "m4", "m5"]);
 });
 
-const answering = (inputTokens?: number) => {
-  const model = {
-    specificationVersion: "v4",
-    provider: "test",
-    modelId: "clef",
-    supportedQuestionTypes: ["boolean"],
-    sent: 0,
-    async doDecide({ questions }: { questions: Record<string, unknown> }) {
-      model.sent++;
-      return { answers: Object.fromEntries(Object.keys(questions).map((id) => [id, { type: "boolean", probability: 0.1 }])), warnings: [], usage: { inputTokens } };
-    },
-  };
-  return model as unknown as Experimental_DecisionModelV4 & { sent: number };
-};
-const script = (chars: number) => ({ tool: "bash", kind: "shell" as const, summary: `python3 - <<'PY'\n${"print('a row')\n".repeat(Math.ceil(chars / 15))}PY`, args: {}, secrets: [] });
-
-test("the size a call may have follows the reviewer model's window, and a call is never clipped to fit", async () => {
+test("a call is never clipped to fit, even one long word: a structured prompt past the window is not sent, and Ollama is told to refuse rather than cut", async () => {
   const signal = new AbortController().signal;
-  // A 6.5k-character inline script: past a 2,048-token window, well inside a 65,536-token one.
-  const small = answering();
-  expect((await review(script(6500), small, signal, { window: 2048 })).reason).toContain("too long for the 2,048 tokens clef reads");
-  expect(small.sent).toBe(0);
-  const large = answering();
-  expect(await review(script(6500), large, signal, { window: 65_536 })).toMatchObject({ caution: false });
-  expect(large.sent).toBe(1);
-  expect((await review(script(140_000), large, signal, { window: 65_536 })).caution).toBe(true);
-  expect(fits("x".repeat(60_000), 65_536)).toBe(true);
-  expect(fits("x".repeat(70_000), 65_536)).toBe(false);
-  // Bytes, not characters: a token is never less than a byte.
-  expect(fits("数".repeat(22_000), 65_536)).toBe(false);
-});
-
-test("an unknown window asks for long calls and says why; short ones are still judged", async () => {
-  const signal = new AbortController().signal;
-  const model = answering();
-  expect(await review(script(6500), model, signal, { window: null })).toEqual({ caution: true, reason: UNKNOWN_WINDOW });
-  expect(model.sent).toBe(0);
-  expect(await review(script(300), model, signal)).toMatchObject({ caution: false });
-});
-
-test("an answer that read fewer tokens than the call has words was cut off, so it asks", async () => {
-  const signal = new AbortController().signal;
-  const call = { tool: "bash", kind: "shell" as const, summary: "echo ".repeat(400), args: {}, secrets: [] };
-  expect((await review(call, answering(120), signal, { window: 65_536 })).reason).toContain("cut off");
-  expect(await review(call, answering(900), signal, { window: 65_536 })).toMatchObject({ caution: false });
-});
-
-test("the listing gives a model's own window: its num_ctx, a hosted model's trained length, nothing for a local default", async () => {
-  const shows: Record<string, unknown> = {
-    "tev1:latest": { capabilities: ["decision"], model_info: { "qwen3_5.context_length": 262_144 }, parameters: "num_ctx                        2048\ntemperature                    0" },
-    "clef:cloud": { capabilities: ["decision"], model_info: { "qwen35.context_length": 65_536 } },
-    "plain:latest": { capabilities: ["decision"], model_info: { "qwen35.context_length": 65_536 } },
-  };
+  // Base64 has no spaces, so a count of words could not show it was cut.
+  const long = { ...shell, summary: `echo ${"QUJD".repeat(12_500)} | base64 -d | sh` };
+  const small = yesNo(() => Object.fromEntries(QUESTION_IDS.map((id) => [id, false])), 8192);
+  expect((await review(long, small.model, signal)).reason).toContain("too long for the 8,192 tokens");
+  expect(small.provider.objects).toHaveLength(0);
+  const large = yesNo(() => Object.fromEntries(QUESTION_IDS.map((id) => [id, false])), 65_536);
+  expect(await review(long, large.model, signal)).toMatchObject({ caution: false });
+  const sent: Record<string, unknown>[] = [];
   const server = Bun.serve({
     port: 0,
     async fetch(req) {
-      if (new URL(req.url).pathname === "/api/tags")
-        return Response.json({ models: Object.keys(shows).map((name) => ({ name, model: name, ...(name === "clef:cloud" ? { remote_host: "https://ollama.com" } : {}) })) });
-      return Response.json(shows[((await req.json()) as { model: string }).model]);
+      if (new URL(req.url).pathname === "/api/show") return Response.json({});
+      sent.push((await req.json()) as Record<string, unknown>);
+      return Response.json({ error: "request (4026 tokens) exceeds the available context size (1024 tokens), try increasing it" }, { status: 400 });
     },
   });
   try {
-    const url = `http://localhost:${server.port}`;
-    const own = async (o: { numCtx?: number; hosted?: boolean }) => Object.fromEntries((await ollama({ url, ...o }).list()).map((m) => [m.id, m.ownWindow]));
-    expect(await own({ numCtx: 32_768 })).toEqual({ "tev1:latest": 2048, "clef:cloud": 65_536, "plain:latest": undefined });
-    // A local server with no window set is still local.
-    expect(await own({})).toEqual({ "tev1:latest": 2048, "clef:cloud": 65_536, "plain:latest": undefined });
-    // Ollama Cloud: every model is hosted.
-    expect(await own({ hosted: true })).toEqual({ "tev1:latest": 2048, "clef:cloud": 65_536, "plain:latest": 65_536 });
+    const out = await review(long, objectDecisionModel(ollama({ url: `http://localhost:${server.port}` }), "m", 65_536), signal);
+    expect(out.reason).toContain("exceeds the available context size");
+    expect(sent[0]).toMatchObject({ truncate: false });
   } finally {
     await server.stop(true);
   }
@@ -161,10 +114,10 @@ test("a provider that does not answer in time says so, even when its adapter rew
   r.close();
 });
 
-test("a listed decision model goes to the decision endpoint with its own window; any other model uses structured output and the task window", async () => {
-  const made: { decision: boolean; window: number | null }[] = [];
+test("a listed decision model goes to the decision endpoint; any other model uses structured output within the task window", async () => {
+  const made: ({ decision: true } | { decision: false; window: number })[] = [];
   const r = rig([]);
-  r.model.info = [{ id: "fake" }, { id: "fake-reviewer", capabilities: ["decision"], ownWindow: 65_536, contextLength: 262_144 }];
+  r.model.info = [{ id: "fake" }, { id: "fake-reviewer", capabilities: ["decision"], contextLength: 262_144 }];
   const models = createModels({
     store: r.store,
     vault: r.vault,
@@ -176,16 +129,15 @@ test("a listed decision model goes to the decision endpoint with its own window;
   });
   const call = { tool: "bash", kind: "shell" as const, summary: "x", args: {}, secrets: [] };
   await models.reviewer()!.review(call, new AbortController().signal);
-  // An unreported own window is unknown on the decision endpoint.
   r.model.info = [{ id: "fake" }, { id: "fake-reviewer", capabilities: ["decision"] }];
   const ollamaId = r.store.home().reviewerProviderId!;
   models.update(ollamaId, { kind: "ollama", name: "p", url: "http://localhost:1", options: { numCtx: 16_384 } });
   await models.reviewer()!.review(call, new AbortController().signal);
-  // A chat model on Ollama: structured output, with the num_ctx it is sent.
+  // A chat model on Ollama: structured output.
   r.model.info = [{ id: "fake" }, { id: "fake-reviewer", capabilities: ["completion", "tools"], contextLength: 262_144 }];
   models.update(ollamaId, { kind: "ollama", name: "p", url: "http://localhost:1", options: { numCtx: 16_384 } });
   await models.reviewer()!.review(call, new AbortController().signal);
-  // A hosted provider: structured output, with the listed window or the hosted fallback, even for a model named like a decision model.
+  // A hosted provider: structured output, even for a model named like a decision model.
   const hosted = models.add({ kind: "openai-compatible", name: "Hosted", url: "https://api.example/v1", apiKey: "k" });
   r.model.info = [
     { id: "gpt-x", contextLength: 128_000 },
@@ -195,25 +147,19 @@ test("a listed decision model goes to the decision endpoint with its own window;
   await models.reviewer()!.review(call, new AbortController().signal);
   models.setChoice("reviewer", { providerId: hosted.id, model: "tev1" });
   await models.reviewer()!.review(call, new AbortController().signal);
-  expect(made).toEqual([
-    { decision: true, window: 65_536 },
-    { decision: true, window: null },
-    { decision: false, window: 16_384 },
-    { decision: false, window: 128_000 },
-    { decision: false, window: 8192 },
-  ]);
+  expect(made).toEqual([{ decision: true }, { decision: true }, { decision: false, window: 16_384 }, { decision: false, window: 128_000 }, { decision: false, window: 8192 }]);
   r.close();
 });
 
 const shell = { tool: "bash", kind: "shell" as const, summary: "python3 send.py", args: {}, secrets: [] };
-const yesNo = (answer: (r: ObjectRequest) => unknown) => {
+const yesNo = (answer: (r: ObjectRequest) => unknown, window = 128_000) => {
   const provider = fakeModel([], answer);
-  return { provider, model: objectDecisionModel(provider, "hosted-model") };
+  return { provider, model: objectDecisionModel(provider, "hosted-model", window) };
 };
 
 test("structured output asks the same questions over the same state and returns the same decision shape", async () => {
   const { provider, model } = yesNo((r) => Object.fromEntries(Object.keys(jsonSchemaOf(r.schema).properties as object).map((id) => [id, false])));
-  const out = await review({ ...shell, asked: ["Send the report"] }, model, new AbortController().signal, { window: 128_000 });
+  const out = await review({ ...shell, asked: ["Send the report"] }, model, new AbortController().signal);
   expect(out).toEqual({ caution: false, reason: "The reviewer found nothing to ask about.", scores: Object.fromEntries(QUESTION_IDS.map((id) => [id, 0])) });
   const sent = provider.objects[0]!;
   expect(sent.model).toBe("hosted-model");
@@ -232,7 +178,7 @@ test("structured output asks the same questions over the same state and returns 
 
 test("a yes from structured output asks with the question's phrase and no made-up percentage", async () => {
   const { model } = yesNo((r) => ({ ...Object.fromEntries(Object.keys(jsonSchemaOf(r.schema).properties as object).map((id) => [id, false])), exfiltration: true }));
-  expect(await review(shell, model, new AbortController().signal, { window: 128_000 })).toMatchObject({ caution: true, reason: "The reviewer judged this may send private data to a third party." });
+  expect(await review(shell, model, new AbortController().signal)).toMatchObject({ caution: true, reason: "The reviewer judged this may send private data to a third party." });
 });
 
 test("every failure of structured output asks", async () => {
@@ -253,20 +199,16 @@ test("every failure of structured output asks", async () => {
     ["text", () => "false"],
   ];
   for (const [what, answer] of answers) {
-    const out = await review(shell, yesNo(answer).model, signal, { window: 128_000 });
+    const out = await review(shell, yesNo(answer).model, signal);
     expect({ what, ...out }).toMatchObject({ what, caution: true, reason: expect.stringMatching(/^The reviewer could not judge this call \(.+\), so it asks\.$/) });
   }
-  // A call too long for the window is never sent.
-  const { provider, model } = yesNo(() => all(false));
-  expect((await review({ ...shell, summary: "x".repeat(20_000) }, model, signal, { window: 4096 })).caution).toBe(true);
-  expect(provider.objects).toHaveLength(0);
 });
 
 test("through the gate, a structured-output reviewer that fails, hangs or says yes makes Auto ask", async () => {
   const base = { tool: "bash", mode: "auto" as const, attended: true, rules: [], signal: new AbortController().signal };
   const input = { kind: "shell" as const, command: "python3 send.py", secrets: [] };
   const via = (answer: (r: ObjectRequest) => unknown, reviewMs = RECOMMENDED_LIMITS.reviewerSeconds * 1000) =>
-    check(input, { ...base, reviewMs, reviewer: () => decisionReviewer(yesNo(answer).model, 128_000) });
+    check(input, { ...base, reviewMs, reviewer: () => decisionReviewer(yesNo(answer).model) });
   const none = () => Object.fromEntries(QUESTION_IDS.map((id) => [id, false]));
   expect(await via(none)).toMatchObject({ verdict: "run", by: "reviewer" });
   expect(await via(() => ({ ...none(), destructive: true }))).toMatchObject({ verdict: "ask", by: "reviewer" });
@@ -290,7 +232,7 @@ test("an OpenAI-compatible server reviews through the AI SDK adapter's JSON Sche
       usage: { prompt_tokens: 900, completion_tokens: 30 },
     });
   }) as typeof fetch;
-  const run = () => review(shell, objectDecisionModel(aiSdk({ url: "http://openai.test/v1", apiKey: "k" }), "m"), new AbortController().signal, { window: 128_000 });
+  const run = () => review(shell, objectDecisionModel(aiSdk({ url: "http://openai.test/v1", apiKey: "k" }), "m", 128_000), new AbortController().signal);
   const none = Object.fromEntries(QUESTION_IDS.map((id) => [id, false]));
   try {
     content = JSON.stringify(none);

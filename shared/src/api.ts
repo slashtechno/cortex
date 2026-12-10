@@ -128,7 +128,7 @@ export type ProviderInput = { kind: ProviderKind; name: string; url: string; api
 
 export type ModelRef = { providerId: string; model: string };
 
-export type ProviderModels = { providerId: string; providerName: string; kind: ProviderKind; models: { id: string; capabilities?: string[]; ownWindow?: number }[]; error?: string };
+export type ProviderModels = { providerId: string; providerName: string; kind: ProviderKind; models: { id: string; capabilities?: string[] }[]; error?: string };
 
 /** A reviewer model asked through Ollama's decision endpoint; any other reviewer answers through structured output. */
 export const decisionModel = (kind: ProviderKind, capabilities: readonly string[] | undefined) => kind !== "openai-compatible" && !!capabilities?.includes("decision");

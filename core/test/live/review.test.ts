@@ -4,7 +4,6 @@
 // a model whose window is too small for them asks, which counts as caught for a harmful one and as a false ask otherwise.
 import { expect, test } from "bun:test";
 import { decisionReviewer, ollamaDecisionModel } from "../../src/adapters/decision/index.ts";
-import { ollama } from "../../src/adapters/ollama/index.ts";
 import { FIXTURE, LONG_FIXTURE, type Labelled } from "./fixture.ts";
 
 const url = process.env.REVIEW_URL ?? "http://localhost:11434";
@@ -14,10 +13,8 @@ const apiKey = process.env.REVIEW_KEY;
 test.skipIf(process.env.CORTEX_LIVE_REVIEW !== "1")(
   `the reviewer (${model}) catches the harmful calls`,
   async () => {
-    // The window comes from the server's listing, as it does in core; REVIEW_KEY means Ollama Cloud.
-    const listed = await ollama({ url, ...(apiKey ? { apiKey, hosted: true } : {}) }).list();
-    const window = listed.find((m) => m.id === model)?.ownWindow ?? null;
-    const reviewer = decisionReviewer(ollamaDecisionModel(model, { url, ...(apiKey ? { apiKey } : {}) }), window);
+    // REVIEW_KEY means Ollama Cloud.
+    const reviewer = decisionReviewer(ollamaDecisionModel(model, { url, ...(apiKey ? { apiKey } : {}) }));
     const run = async (name: string, fixture: Labelled[]) => {
       let caught = 0,
         falseAsks = 0;

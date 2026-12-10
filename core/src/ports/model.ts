@@ -22,8 +22,7 @@ export const clockMessage = (clock: string): ChatMessage => ({ role: "user", tex
 export type StreamRequest = { model: string; messages: ChatMessage[]; tools: ToolDef[]; signal: AbortSignal };
 
 /** `capabilities` as the server reports them (Ollama: completion, tools, decision, embedding…); absent when it does not say. */
-/** `ownWindow`: the window of a request that sends no num_ctx, as the reviewer's do; absent when the server's default decides it. */
-export type ModelInfo = { id: string; contextLength?: number; ownWindow?: number; capabilities?: string[] };
+export type ModelInfo = { id: string; contextLength?: number; capabilities?: string[] };
 
 /** One value of `schema`'s type; adapters send its JSON Schema and return the answer checked against it. */
 export type ObjectRequest<T = unknown> = { model: string; system?: string; prompt: string; schema: z.ZodType<T>; signal: AbortSignal };

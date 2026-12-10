@@ -72,9 +72,7 @@ const vaultPassword = process.env.CORTEX_VAULT_PASSWORD || readFileSync(vaultFil
 
 const skillsPath = env("CORTEX_SKILLS", `${dataDir}/work/skills`);
 const makeModel: ModelFactory = (p) =>
-  p.kind === "openai-compatible"
-    ? aiSdk({ url: p.url, ...(p.apiKey ? { apiKey: p.apiKey } : {}) })
-    : ollama({ url: p.url, ...(p.apiKey ? { apiKey: p.apiKey } : {}), hosted: p.kind === "ollama-cloud", ...p.options });
+  p.kind === "openai-compatible" ? aiSdk({ url: p.url, ...(p.apiKey ? { apiKey: p.apiKey } : {}) }) : ollama({ url: p.url, ...(p.apiKey ? { apiKey: p.apiKey } : {}), ...p.options });
 // One connections port: an MCP server, a mail account or a calendar link, by the address.
 const connections = byKind({ mcp: mcp({ guard: publicOnly }), mail: mail(), calendar: calendar({ guard: publicOnly }) });
 let searchKey = (): string | null => null;
@@ -107,7 +105,7 @@ const core = wireCore({
   box,
   makeModel,
   makeReviewer: (p, model, o) =>
-    decisionReviewer(o.decision ? ollamaDecisionModel(model, { url: p.url, ...(p.apiKey ? { apiKey: p.apiKey } : {}) }) : objectDecisionModel(makeModel(p), model), o.window),
+    decisionReviewer(o.decision ? ollamaDecisionModel(model, { url: p.url, ...(p.apiKey ? { apiKey: p.apiKey } : {}) }) : objectDecisionModel(makeModel(p), model, o.window)),
   connections,
   web: webPort,
   // The image sets AGENT_BROWSER_EXECUTABLE_PATH to Debian's chromium; elsewhere agent-browser finds an installed Chrome.

@@ -1,6 +1,6 @@
 // The Auto-mode reviewer: a decision model, or any chat model through structured output, answers a few yes/no questions about one call. It reads the tool, the command
 // or arguments, secret names and the user's own latest messages, never values, tool output or assistant text.
-// A failure, or a call that may not fit the model's context whole, is caution.
+// A failure is caution; a call is never clipped to fit, the server refuses it or it is not sent.
 import { randomBytes } from "node:crypto";
 import type { Experimental_DecisionModelV4 } from "@ai-sdk/provider";
 import { experimental_decide } from "ai";
@@ -41,16 +41,6 @@ const QUESTIONS: Record<QuestionId, { instructions: string; phrase: string }> = 
 // A question asks when its yes is more likely than its no.
 const THRESHOLD = 0.5;
 
-/** A token is never less than a byte, so a byte a token never undercounts; prose is 3 to 4, base64 1.6. */
-const BYTES_PER_TOKEN = 1;
-/** Kept for the server's own prompt around the state and the questions; about 100 measured. */
-const PROMPT_TOKENS = 256;
-/** tev1's window, the smallest a decision model has: what an unreported window is taken to be. */
-export const SMALLEST_WINDOW = 2048;
-const QUESTION_BYTES = Object.values(QUESTIONS).reduce((n, q) => n + Buffer.byteLength(q.instructions), 0);
-/** Whether the whole input fits a window of that many tokens; a call is never clipped to fit, it asks. */
-export const fits = (state: string, window: number) => Math.ceil((Buffer.byteLength(state) + QUESTION_BYTES) / BYTES_PER_TOKEN) + PROMPT_TOKENS <= window;
-export const UNKNOWN_WINDOW = "This reviewer's context size is unknown, so long calls ask.";
 /** The user's messages are context, so they are clipped: at most 3, each cut at 300 characters. */
 export const ASKED_MESSAGES = 3;
 export const ASKED_CHARS = 300;
@@ -81,11 +71,8 @@ export function describeState(call: ReviewCall, tag = `<<${randomBytes(6).toStri
 
 const caution = (why: string): Review => ({ caution: true, reason: `The reviewer could not judge this call (${why}), so it asks.` });
 
-/** `window`: the model's context in tokens as its server reports it; null when it does not. */
-export async function review(call: ReviewCall, model: Experimental_DecisionModelV4, signal: AbortSignal, o: { window?: number | null } = {}): Promise<Review> {
+export async function review(call: ReviewCall, model: Experimental_DecisionModelV4, signal: AbortSignal): Promise<Review> {
   const state = describeState(call);
-  if (!o.window && !fits(state, SMALLEST_WINDOW)) return { caution: true, reason: UNKNOWN_WINDOW };
-  if (o.window && !fits(state, o.window)) return caution(`too long for the ${o.window.toLocaleString("en-US")} tokens ${model.modelId} reads`);
   const questions = Object.fromEntries(QUESTION_IDS.map((id) => [id, { type: "boolean" as const, instructions: QUESTIONS[id].instructions }]));
   let result: Awaited<ReturnType<typeof experimental_decide>>;
   try {
@@ -96,9 +83,6 @@ export async function review(call: ReviewCall, model: Experimental_DecisionModel
     if (e instanceof Error && /does not support decision/.test(e.message)) return caution(`${model.modelId} is not a decision model`);
     return caution(e instanceof Error ? e.message.slice(0, 160) : "it failed");
   }
-  // No token spans two words, so fewer tokens read than words sent means the input was cut.
-  const read = result.usage?.inputTokens;
-  if (typeof read === "number" && read < state.split(/\s+/).filter(Boolean).length) return caution("it was cut off before the end");
   const scores: Partial<Record<QuestionId, number>> = {};
   for (const id of QUESTION_IDS) {
     const a = result.answers[id];
@@ -112,5 +96,4 @@ export async function review(call: ReviewCall, model: Experimental_DecisionModel
   return { caution: true, reason: `The reviewer judged this may ${QUESTIONS[top].phrase}${sure}.`, scores };
 }
 
-/** `window`: the context the requests `model` sends have, or null when unknown. */
-export const decisionReviewer = (model: Experimental_DecisionModelV4, window: number | null): Reviewer => ({ review: (call, signal) => review(call, model, signal, { window }) });
+export const decisionReviewer = (model: Experimental_DecisionModelV4): Reviewer => ({ review: (call, signal) => review(call, model, signal) });

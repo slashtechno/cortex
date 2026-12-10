@@ -63,13 +63,12 @@ export function createModels(o: { store: Store; vault: Vault; make: ModelFactory
   };
 
   // Each provider's listed context lengths and capabilities by model, from its last listing.
-  const windows = new Map<string, { at: number; ttl: number; lengths: Map<string, number>; own: Map<string, number>; capabilities: Map<string, string[]> }>();
+  const windows = new Map<string, { at: number; ttl: number; lengths: Map<string, number>; capabilities: Map<string, string[]> }>();
   const remember = (id: string, list: ModelInfo[] | null) =>
     windows.set(id, {
       at: Date.now(),
       ttl: list ? WINDOWS_MS : RETRY_MS,
       lengths: new Map((list ?? []).flatMap((m) => (m.contextLength ? [[m.id, m.contextLength] as const] : []))),
-      own: new Map((list ?? []).flatMap((m) => (m.ownWindow ? [[m.id, m.ownWindow] as const] : []))),
       capabilities: new Map((list ?? []).flatMap((m) => (m.capabilities ? [[m.id, m.capabilities] as const] : []))),
     });
   // The provider and its listing for a task's model, listed again when an hour old.
@@ -128,7 +127,7 @@ export function createModels(o: { store: Store; vault: Vault; make: ModelFactory
           providerId: p.id,
           providerName: p.name,
           kind: p.kind,
-          models: list.map((m) => ({ id: m.id, ...(m.capabilities ? { capabilities: m.capabilities } : {}), ...(m.ownWindow ? { ownWindow: m.ownWindow } : {}) })),
+          models: list.map((m) => ({ id: m.id, ...(m.capabilities ? { capabilities: m.capabilities } : {}) })),
         };
       } catch (e) {
         remember(p.id, null);
@@ -207,7 +206,7 @@ export function createModels(o: { store: Store; vault: Vault; make: ModelFactory
 
     /**
      * Null until a reviewer is chosen; Auto then asks for every reviewed call. A model an Ollama server lists as a decision
-     * model goes to the decision endpoint with its own window; any other answers through structured output with the task window.
+     * model goes to the decision endpoint; any other answers through structured output within the task window.
      */
     reviewer(): Reviewer | null {
       const r = ref("reviewer");
@@ -217,8 +216,7 @@ export function createModels(o: { store: Store; vault: Vault; make: ModelFactory
         review: async (call, signal) => {
           const l = await listing(r);
           const decision = decisionModel(p.kind, l?.listed?.capabilities.get(r.model));
-          const window = decision ? (l?.listed?.own.get(r.model) ?? null) : await models.contextWindow(r);
-          return o.makeReviewer(config(p), r.model, { decision, window }).review(call, signal);
+          return o.makeReviewer(config(p), r.model, decision ? { decision } : { decision, window: await models.contextWindow(r) }).review(call, signal);
         },
       };
     },

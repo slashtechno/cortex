@@ -1,7 +1,7 @@
 // Settings, Models: the model servers, then the default for new tasks, the one for background work, the Auto reviewer and the search model.
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { decisionModel, type ModelChoices, type ModelRef } from "@cortex/shared";
+import type { ModelChoices, ModelRef } from "@cortex/shared";
 import { api } from "../../lib/api.ts";
 import { Button, FormError, Row, errorText } from "../../components/Form.tsx";
 import { SectionTitle } from "../../components/Page.tsx";
@@ -34,12 +34,6 @@ export function Models() {
   const lists = useModelLists();
   const choices = useQuery({ queryKey: ["choices"], queryFn: api.choices });
   const [errors, setErrors] = useState<Partial<Record<keyof ModelChoices, string>>>({});
-
-  // Only a listed decision model with no reported window; other reviewers get the task window, and an unreachable provider says so itself.
-  const reviewer = choices.data?.reviewer;
-  const provider = reviewer && lists.data?.find((l) => l.providerId === reviewer.providerId);
-  const listed = provider?.models.find((m) => m.id === reviewer?.model);
-  const windowUnknown = !!provider && !!listed && decisionModel(provider.kind, listed.capabilities) && !listed.ownWindow;
 
   async function choose(key: keyof ModelChoices, ref: ModelRef | null) {
     setErrors((e) => ({ ...e, [key]: undefined }));
@@ -87,7 +81,6 @@ export function Models() {
         >
           <p className="text-3 text-ink">{c.label}</p>
           <p className="text-2 text-ink-3">{c.detail}</p>
-          {c.key === "reviewer" && windowUnknown && <p className="text-2 text-ink-2">This reviewer's context size is unknown; long calls will ask.</p>}
           {c.key === "search" && choices.data?.search && <IndexStatus />}
           <FormError error={errors[c.key]} />
         </Row>

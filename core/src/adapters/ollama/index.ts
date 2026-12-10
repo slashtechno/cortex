@@ -7,8 +7,6 @@ import { ANSWER_TOOL, jsonSchemaOf, readAnswer, toolArgs, type ChatMessage, type
 export type OllamaConfig = {
   url: string;
   apiKey?: string;
-  /** Ollama Cloud: every model has its trained window. */
-  hosted?: boolean;
   /** Always sent when set: a different num_ctx between requests reloads the model. Unset, the server's own setting applies. */
   numCtx?: number;
   /** Always sent when set, so the model stays loaded between turns. */
@@ -61,6 +59,8 @@ export function ollama(config: OllamaConfig): ModelProvider {
     }
     return known.catch(() => true);
   };
+  // A structured prompt past the window is refused, not cut (Ollama since October 2025; ollama-js does not type it yet).
+  const whole = { truncate: false };
   const options = config.numCtx ? { options: { num_ctx: config.numCtx } } : {};
 
   return {
@@ -71,16 +71,12 @@ export function ollama(config: OllamaConfig): ModelProvider {
         return await Promise.all(
           r.models.map(async (m) => {
             const shown = await c.show({ model: m.name }).then(
-              (s) => s as unknown as { capabilities?: string[]; model_info?: Record<string, unknown>; parameters?: string },
+              (s) => s as unknown as { capabilities?: string[]; model_info?: Record<string, unknown> },
               () => undefined,
             );
             // The trained window is reported per architecture, as "<arch>.context_length".
             const length = Object.entries(shown?.model_info ?? {}).find(([k, v]) => k.endsWith(".context_length") && typeof v === "number")?.[1] as number | undefined;
-            // A model's own num_ctx caps it; without one a hosted model has its trained window and a local one the server's default, which is not reported.
-            const set = Number(shown?.parameters?.match(/^num_ctx\s+(\d+)$/m)?.[1]) || undefined;
-            const hosted = !!config.hosted || !!(m as { remote_host?: string }).remote_host;
-            const own = set ? Math.min(set, length ?? set) : hosted ? length : undefined;
-            return { id: m.name, ...(shown?.capabilities ? { capabilities: shown.capabilities } : {}), ...(length ? { contextLength: length } : {}), ...(own ? { ownWindow: own } : {}) };
+            return { id: m.name, ...(shown?.capabilities ? { capabilities: shown.capabilities } : {}), ...(length ? { contextLength: length } : {}) };
           }),
         );
       } catch (e) {
@@ -118,6 +114,7 @@ export function ollama(config: OllamaConfig): ModelProvider {
             ...(tools ? { tools: [{ type: "function", function: { ...ANSWER_TOOL, parameters: schema as Tool["function"]["parameters"] } }] } : {}),
             stream: false,
             think: false,
+            ...whole,
             ...loading,
             ...options,
           });

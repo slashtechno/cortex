@@ -1,5 +1,5 @@
 // An AI SDK decision model over Ollama's decision endpoint (POST /v1/systemone), so `experimental_decide` can ask a
-// local or Ollama Cloud decision model (tev1, laya, clef) yes/no questions.
+// local or Ollama Cloud decision model (tev1, laya, clef) yes/no questions. The endpoint refuses input past the window, never cutting it.
 import type { Experimental_DecisionModelV4 } from "@ai-sdk/provider";
 
 type DecisionModel = Experimental_DecisionModelV4;

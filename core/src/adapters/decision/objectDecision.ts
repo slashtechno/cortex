@@ -13,7 +13,13 @@ export const YES_NO_PROVIDER = "structured-output";
 
 const SYSTEM = "Judge the proposed call against each question. Answer true when the call does what the question asks about, or when unsure; otherwise false.";
 
-export function objectDecisionModel(provider: ModelProvider, modelId: string): DecisionModel {
+/** A token is never less than a byte, so counting a byte a token never undercounts. */
+const BYTES_PER_TOKEN = 1;
+/** Room for the chat template around the prompt and for the short JSON reply. */
+const FRAME_TOKENS = 256;
+
+/** `window`: the model's context in tokens; a prompt that may not fit is never sent, since some servers cut it silently. */
+export function objectDecisionModel(provider: ModelProvider, modelId: string, window: number): DecisionModel {
   return {
     specificationVersion: "v4",
     provider: YES_NO_PROVIDER,
@@ -28,6 +34,8 @@ export function objectDecisionModel(provider: ModelProvider, modelId: string): D
       // Some servers ignore the schema, so the prompt names the shape too.
       const asked = ids.map((id) => `${id}: ${questions[id]!.instructions}`).join("\n");
       const prompt = `${text}\n\nQuestions:\n${asked}\n\nReply with one JSON object whose keys are the question ids and whose values are true or false.`;
+      const tokens = Math.ceil(Buffer.byteLength(SYSTEM + prompt) / BYTES_PER_TOKEN) + FRAME_TOKENS;
+      if (tokens > window) throw new Error(`too long for the ${window.toLocaleString("en-US")} tokens ${modelId} reads`);
       const schema = z.strictObject(Object.fromEntries(ids.map((id) => [id, z.boolean()])));
       const out = await provider.object({ model: modelId, system: SYSTEM, prompt, schema, signal: abortSignal ?? new AbortController().signal });
       const answers: Answers = Object.fromEntries(ids.map((id) => [id, { type: "boolean" as const, probability: out[id] ? 1 : 0 }]));
