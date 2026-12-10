@@ -37,6 +37,20 @@ export function fakeBrowser(pages: Record<string, string> = {}): FakeBrowser {
       calls.push(`${session} back`);
       return page(session);
     },
+    async eval(session, script) {
+      calls.push(`${session} eval ${script}`);
+      return JSON.stringify(pages[at.get(session) ?? ""] ?? null);
+    },
+    async upload(session, target, file) {
+      calls.push(`${session} upload ${target} ${await Bun.file(file).text()}`);
+      return page(session);
+    },
+    /** Saves the page's text as the file, named after the target. */
+    async download(session, target, file) {
+      calls.push(`${session} download ${target}`);
+      await Bun.write(file, pages[at.get(session) ?? ""] ?? "");
+      return { name: `${target.replace("@", "")}.txt` };
+    },
     async live(session) {
       return at.has(session) ? fakeLiveUrl(session) : null;
     },

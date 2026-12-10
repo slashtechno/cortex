@@ -1,9 +1,10 @@
-// The browser tool against a fake browser: opening and reading run, clicks, typing and keys ask in Strict and go to the reviewer in Auto.
+// The browser tool against a fake browser: opening and reading run, clicks, typing, keys, scripts and files ask in Strict and go to the reviewer in Auto.
 import { expect, test } from "bun:test";
 import { RECOMMENDED_LIMITS, type Rule } from "@cortex/shared";
 import { check, type GateContext } from "../src/gate/index.ts";
 import { fakeReviewer } from "../src/adapters/fake/web.ts";
 import { fakeBrowser } from "../src/adapters/fake/browser.ts";
+import { fakeBox } from "../src/adapters/fake/box.ts";
 import { compactSnapshot } from "../src/adapters/browser/index.ts";
 import { builtinTools } from "../src/tools/index.ts";
 import { pendingAction, rig, settled, waiting } from "./helpers.ts";
@@ -23,6 +24,25 @@ test("opening, reading and going back need no decision; clicks, typing and keys 
   });
   expect(gateOf({ action: "fill", target: "@e1", text: "Ann" })).toMatchObject({ kind: "browser", summary: "browser: fill @e1", args: { text: "Ann" } });
   expect(gateOf({ action: "press", key: "Enter" })).toMatchObject({ kind: "browser", summary: "browser: press Enter" });
+  expect(gateOf({ action: "eval", script: "document.title" })).toMatchObject({ kind: "browser", summary: "browser: eval document.title", args: { script: "document.title" } });
+  expect(gateOf({ action: "upload", target: "@e3", label: "Resume", path: "cv.pdf" })).toMatchObject({ kind: "browser", summary: 'browser: upload cv.pdf to "Resume"', args: { path: "cv.pdf" } });
+  expect(gateOf({ action: "download", target: "@e4", label: "Invoice" })).toMatchObject({ kind: "browser", action: "download", summary: 'browser: download "Invoice"' });
+});
+
+test("upload sends a file from the task's folder; download saves into it under the server's name, never over a file; eval's JSON is cut to the result size", async () => {
+  const browser = fakeBrowser({ [PAGE]: "invoice text" });
+  const box = fakeBox();
+  const live = { whenFree: async () => {}, stale: () => false, fresh: () => {}, handBack: async () => {}, refresh: () => {} };
+  const ctx = { task: { id: "t1" }, box, cwd: "p/t1", browser, resultChars: 8, signal: AbortSignal.timeout(5000), onOutput: () => {}, services: { browser: live } } as never;
+  const run = (args: object) => tool.run(tool.schema.parse(args), ctx);
+  await box.fs({ op: "write", cwd: "p/t1", path: "cv.txt", content: "my cv" });
+  await browser.open("t1", PAGE, AbortSignal.timeout(1000));
+  await run({ action: "upload", target: "@e3", path: "cv.txt" });
+  expect(browser.calls.at(-1)).toBe("t1 upload @e3 my cv");
+  expect(await run({ action: "download", target: "@e4" })).toMatchObject({ output: "Downloaded to e4.txt (12 bytes).", filesChanged: ["p/t1/e4.txt"] });
+  expect(await run({ action: "download", target: "@e4" })).toMatchObject({ filesChanged: ["p/t1/e4 (2).txt"] });
+  expect(await (await box.raw("p/t1/e4 (2).txt")).text()).toBe("invoice text");
+  expect((await run({ action: "eval", script: "document.body.innerText" })).output).toStartWith('"invoice');
 });
 
 test("Strict asks before a browser step; Auto applies rules, then the reviewer; unattended runs stage it", async () => {
@@ -40,7 +60,7 @@ test("Strict asks before a browser step; Auto applies rules, then the reviewer; 
   const click = gateOf({ action: "click", target: "@e9", label: "Place order button" });
   const fill = gateOf({ action: "fill", target: "@e1", text: "Ann" });
 
-  expect(await check(fill, { ...c, mode: "strict" })).toEqual({ verdict: "ask", by: "mode", reason: "Strict asks before every click, key press or typed text in the browser." });
+  expect(await check(fill, { ...c, mode: "strict" })).toEqual({ verdict: "ask", by: "mode", reason: "Strict asks before every browser step that may change a site." });
   expect(await check(fill, { ...c, mode: "strict", attended: false })).toMatchObject({ verdict: "stage", by: "mode" });
   expect(await check(fill, c)).toMatchObject({ verdict: "run", by: "reviewer" });
   expect(await check(click, c)).toMatchObject({ verdict: "ask", by: "reviewer" });

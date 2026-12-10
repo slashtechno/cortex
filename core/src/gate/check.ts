@@ -17,7 +17,7 @@ export type GateInput =
   | { kind: "message"; summary: string }
   /** Something only the user can do, such as a captcha or a sign-in in the browser: asks while they are there, refused when nobody is. */
   | { kind: "user"; summary: string }
-  /** A browser step that may change something on a site: a click, typed text or a key press. Opening and reading pages need no decision. */
+  /** A browser step that may change something on a site: a click, typed text, a key press, a script or a file moved. Opening and reading pages need no decision. */
   | { kind: "browser"; action: string; summary: string; args: Record<string, unknown> }
   /** A connection tool with its annotations and the user's per-tool policy, read when the call is gated. `always`: asks like `always` once denials are weighed. */
   | {
@@ -80,7 +80,7 @@ async function decide(input: Exclude<GateInput, { kind: "user" }>, ctx: GateCont
         : input.kind === "write"
           ? "file change"
           : input.kind === "browser"
-            ? "click, key press or typed text in the browser"
+            ? "browser step that may change a site"
             : input.kind === "message"
               ? "message to another task"
               : "change through a connection";

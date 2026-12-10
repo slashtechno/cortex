@@ -1,6 +1,8 @@
 // The browser's egress proxy: every request is checked and sent to the checked address; a refused address is never reached.
 import { afterAll, expect, test } from "bun:test";
-import { existsSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { connect } from "node:net";
 import { agentBrowser, startEgressProxy, type PickAddress } from "../src/adapters/browser/index.ts";
 import { publicAddress, publicAddresses } from "../src/net/ssrf.ts";
@@ -22,6 +24,8 @@ const site = Bun.serve({
          <script>fetch("http://127.0.0.1:${B}/fetch").catch(() => {}); fetch("http://localhost:${B}/fetch2").catch(() => {}); try { new WebSocket("ws://127.0.0.1:${B}/ws"); } catch {}</script>`,
         { headers: { "content-type": "text/html" } },
       );
+    if (path === "/files") return new Response(`<!doctype html><title>Files</title><a href="/report">Report</a><input type="file" aria-label="Attach">`, { headers: { "content-type": "text/html" } });
+    if (path === "/report") return new Response("report body", { headers: { "content-disposition": 'attachment; filename="report 1.txt"' } });
     return new Response(`hello from ${req.headers.get("host")}`);
   },
 });
@@ -93,6 +97,32 @@ test.skipIf(!CHROME)(
       expect(internalHits).toBe(before);
     } finally {
       await b.close(s);
+    }
+  },
+  120_000,
+);
+
+test.skipIf(!CHROME)(
+  "a real browser runs a script, sets a file input, and downloads through the proxy under the server's name",
+  async () => {
+    const b = agentBrowser({ pick, ...(CHROME ? { executable: CHROME } : {}) });
+    const s = `files-${process.pid}`;
+    const signal = AbortSignal.timeout(90_000);
+    const dir = mkdtempSync(join(tmpdir(), "cortex-files-"));
+    try {
+      await b.open(s, `http://site.test:${A}/files`, signal);
+      expect(await b.eval(s, "({ title: document.title })", signal)).toBe('{"title":"Files"}');
+      const refs = (await b.snapshot(s, signal)).text;
+      const ref = (name: string) => `@${refs.match(new RegExp(`"${name}"[^\\n]*\\[ref=(e\\d+)\\]`))![1]}`;
+      writeFileSync(join(dir, "cv.txt"), "cv");
+      await b.upload(s, ref("Attach"), join(dir, "cv.txt"), signal);
+      expect(await b.eval(s, "document.querySelector('input').files[0].name", signal)).toBe('"cv.txt"');
+      // site.test resolves only through the proxy, so the file arriving shows the download went through it.
+      expect(await b.download(s, ref("Report"), join(dir, "got"), signal)).toEqual({ name: "report 1.txt" });
+      expect(await Bun.file(join(dir, "got")).text()).toBe("report body");
+    } finally {
+      await b.close(s);
+      rmSync(dir, { recursive: true, force: true });
     }
   },
   120_000,

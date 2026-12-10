@@ -1,5 +1,6 @@
 // The browser port over the agent-browser CLI: a headless Chromium in core, one session per task, closed by the live view once nobody uses it, with a live view the user can drive.
 // Every request the browser makes, subresources and page scripts included, goes through the egress proxy's address check.
+import { parse as parseDisposition } from "content-disposition";
 import type { Browser, BrowserPage, UserStep } from "../../ports/browser.ts";
 import { publicAddresses } from "../../net/ssrf.ts";
 import { startEgressProxy, type EgressProxy, type PickAddress } from "./egressProxy.ts";
@@ -181,6 +182,31 @@ export function agentBrowser(o: { pick?: PickAddress; executable?: string; owner
     fill: (session, target, text, signal) => act(session, [["fill", target, "--", text]], signal),
     press: (session, key, signal) => act(session, [["press", key]], signal),
     back: (session, signal) => act(session, [["back"]], signal),
+    // Base64, so the script is never read as flags or operands.
+    async eval(session, script, signal) {
+      const r = (await batch(session, [["eval", "-b", Buffer.from(script).toString("base64")]], signal))[0]?.result ?? {};
+      return typeof r.unserializable === "string" ? r.unserializable : JSON.stringify(r.result ?? null);
+    },
+    upload: (session, target, file, signal) => act(session, [["upload", target, file]], signal),
+    // The server's name comes from the download response's Content-Disposition, read from the network log.
+    async download(session, target, file, signal) {
+      const r = await batch(
+        session,
+        [
+          ["network", "requests", "--clear"],
+          ["download", target, file],
+          ["network", "requests"],
+        ],
+        signal,
+      );
+      const requests = (r[2]?.result?.requests ?? []) as { responseHeaders?: Record<string, string> }[];
+      const header = requests.map((q) => Object.entries(q.responseHeaders ?? {}).find(([k]) => k.toLowerCase() === "content-disposition")?.[1]).findLast((h) => h !== undefined);
+      let name: string | null = null;
+      try {
+        if (header) name = String(parseDisposition(header).parameters.filename ?? "") || null;
+      } catch {}
+      return { name };
+    },
     // The list is read first: asking a session that does not exist for its stream would start its daemon.
     async live(session) {
       await sweep();

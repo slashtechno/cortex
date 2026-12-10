@@ -38,7 +38,7 @@ Both run the same image, as `cortex core` and `cortex box`. The `tailscale` prof
 
 Each task is in Strict or Auto mode, set per task with a per-project default.
 
-**Strict** asks before every command, file change, connection write, message to another task and browser click, typed text or key press. Reads through a connection and opening or reading a page run. This is a guarantee: nothing in those groups runs without a tap.
+**Strict** asks before every command, file change, connection write, message to another task and browser step that may change a site: a click, typed text, a key press, a script, an upload or a download. Reads through a connection and opening or reading a page run. This is a guarantee: nothing in those groups runs without a tap.
 
 **Auto** decides in layers, and anything that fails asks:
 
@@ -77,8 +77,9 @@ The `browser` tool runs a headless Chromium inside core, not the box, through ag
 
 - Chromium starts with a proxy on core's loopback as its only way out, with loopback bypass, QUIC, WebRTC UDP outside the proxy and DNS prefetch turned off.
 - The proxy resolves each host itself, refuses private, loopback, link-local, CGNAT, reserved and metadata addresses (IPv4-mapped and embedded IPv6 forms included), and connects to the address it checked, so a name cannot resolve differently between check and connect.
-- That covers every request a page makes: navigations and redirects, images and scripts, `fetch()` from page code, frames, and WebSockets over `wss`. Plain `ws` through the proxy is refused.
+- That covers every request a page makes: navigations and redirects, images and scripts, `fetch()` from page code, frames, downloads, and WebSockets over `wss`. Plain `ws` through the proxy is refused.
 - Only `http` and `https` pages open; `file:`, `chrome:` and `view-source:` are refused, and a page that lands on a refused address is left for a blank page before anything is read from it.
+- `upload` copies a file from the task's folder through the box into a temporary folder in core, hands it to the file input and deletes it. `download` saves into a temporary folder in core, then into the task's folder under the server's name, never over an existing file, and deletes the temporary copy. Either refuses a file over 2 GB.
 - Each task has its own session. It closes 10 minutes after the last step once nobody watches it, holds control or has a hand-over waiting. Nothing from it is kept after it closes.
 
 The live view (Browser in a task's menu or header) shows that session's page as it is drawn. Only a signed-in viewer reaches it, and only from Cortex's own origin, since a browser sends cookies with a WebSocket handshake from any page. A viewer watches until it takes control; then its clicks, keys and typed text reach the page with no approval, and the agent's next browser step waits until control is handed back, taken from another device, or the run is stopped. Closing the panel keeps control, so a reload or a trip to another app comes back holding it. After that, the agent must read the page again before it clicks, fills or presses. A `handover` step asks the user to take over (a captcha, a sign-in, a one-time code) and waits like an approval; a run nobody is watching is refused one.
@@ -87,7 +88,7 @@ What it does not stop:
 
 - A public site can see the requests the browser makes, including anything the model typed into it.
 - A sign-in the user makes in the live view lasts until the session closes, and the agent's later steps run signed in. Its clicks still go through the approval gate; what it reads does not.
-- A page's text reaches the model, which can be steered by it like by any fetched page. Clicks, typed text and key presses go through the approval gate.
+- A page's text reaches the model, which can be steered by it like by any fetched page. Clicks, typed text, key presses, scripts, uploads and downloads go through the approval gate.
 - Chromium itself is a large attack surface in a trusted container. A browser exploit runs with core's access, which includes the database and the vault key.
 
 ## Fetches and connections

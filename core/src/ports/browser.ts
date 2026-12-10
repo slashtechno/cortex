@@ -19,6 +19,12 @@ export interface Browser {
   fill(session: string, target: string, text: string, signal: AbortSignal): Promise<BrowserPage>;
   press(session: string, key: string, signal: AbortSignal): Promise<BrowserPage>;
   back(session: string, signal: AbortSignal): Promise<BrowserPage>;
+  /** Runs a script in the page: its result as JSON, or the JavaScript token of a value JSON cannot hold. */
+  eval(session: string, script: string, signal: AbortSignal): Promise<string>;
+  /** Sets a file input to a file on core's disk. */
+  upload(session: string, target: string, file: string, signal: AbortSignal): Promise<BrowserPage>;
+  /** Clicks what starts a download and saves it at `file` on core's disk; `name` is the server's name for it, when it gives one. */
+  download(session: string, target: string, file: string, signal: AbortSignal): Promise<{ name: string | null }>;
   /** The live view's WebSocket address on core's loopback, or null when the session has no browser open. */
   live(session: string): Promise<string | null>;
   /** A step the user takes in the live view. It is not gated; opening checks the address like `open`. */
