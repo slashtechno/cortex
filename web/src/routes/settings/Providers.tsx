@@ -68,7 +68,7 @@ export function Providers() {
               )}
               {p.kind === "ollama" && (
                 <span className="ml-2 font-mono text-1 text-ink-3">
-                  ctx {p.options.numCtx} · keep {p.options.keepAlive}
+                  {p.options.numCtx ? `ctx ${p.options.numCtx} · ` : ""}keep {p.options.keepAlive}
                 </span>
               )}
             </p>

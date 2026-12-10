@@ -140,10 +140,12 @@ test("the listing gives a model's own window: its num_ctx, a hosted model's trai
   });
   try {
     const url = `http://localhost:${server.port}`;
-    const own = async (o: { numCtx?: number }) => Object.fromEntries((await ollama({ url, ...o }).list()).map((m) => [m.id, m.ownWindow]));
+    const own = async (o: { numCtx?: number; hosted?: boolean }) => Object.fromEntries((await ollama({ url, ...o }).list()).map((m) => [m.id, m.ownWindow]));
     expect(await own({ numCtx: 32_768 })).toEqual({ "tev1:latest": 2048, "clef:cloud": 65_536, "plain:latest": undefined });
+    // A local server with no window set is still local.
+    expect(await own({})).toEqual({ "tev1:latest": 2048, "clef:cloud": 65_536, "plain:latest": undefined });
     // Ollama Cloud: every model is hosted.
-    expect(await own({})).toEqual({ "tev1:latest": 2048, "clef:cloud": 65_536, "plain:latest": 65_536 });
+    expect(await own({ hosted: true })).toEqual({ "tev1:latest": 2048, "clef:cloud": 65_536, "plain:latest": 65_536 });
   } finally {
     await server.stop(true);
   }
@@ -336,6 +338,8 @@ test("Ollama gets the format and the answer tool together, the format alone for 
     expect(await asking("m", toolCall({ title: "Test chat" }))).toEqual({ title: "Test chat" });
     expect(sent).toHaveLength(1);
     expect(sent[0]).toMatchObject({ format: jsonSchemaOf(schema), tools: answerTool });
+    // No window set: no num_ctx, so the server's own applies.
+    expect(sent[0]).not.toHaveProperty("options.num_ctx");
     expect(await asking("m", { content: '```json\n{"title":"Fenced"}\n```' })).toEqual({ title: "Fenced" });
     // One lookup per model.
     expect(shows).toEqual(["m"]);

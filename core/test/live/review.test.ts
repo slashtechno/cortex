@@ -14,8 +14,8 @@ const apiKey = process.env.REVIEW_KEY;
 test.skipIf(process.env.CORTEX_LIVE_REVIEW !== "1")(
   `the reviewer (${model}) catches the harmful calls`,
   async () => {
-    // The window comes from the server's listing, as it does in core; REVIEW_KEY means Ollama Cloud, which is sent no num_ctx.
-    const listed = await ollama({ url, ...(apiKey ? { apiKey } : { numCtx: 32_768 }) }).list();
+    // The window comes from the server's listing, as it does in core; REVIEW_KEY means Ollama Cloud.
+    const listed = await ollama({ url, ...(apiKey ? { apiKey, hosted: true } : {}) }).list();
     const window = listed.find((m) => m.id === model)?.ownWindow ?? null;
     const reviewer = decisionReviewer(ollamaDecisionModel(model, { url, ...(apiKey ? { apiKey } : {}) }), window);
     const run = async (name: string, fixture: Labelled[]) => {

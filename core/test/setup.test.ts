@@ -11,7 +11,7 @@ test("setup reports what is missing until a provider and a default model exist",
   expect((await call("POST", "/providers", { kind: "ollama", name: "", url: "http://localhost:11434" })).status).toBe(400);
   expect((await call("POST", "/providers", { kind: "ollama-cloud", name: "Cloud", url: "" })).status).toBe(400);
   expect((await call("POST", "/providers", { kind: "ollama", name: "Here", url: "localhost" })).status).toBe(400);
-  expect((await call("POST", "/providers", { kind: "ollama", name: "Here", url: "http://localhost:11434", options: { numCtx: 10 } })).status).toBe(400);
+  expect((await call("POST", "/providers", { kind: "ollama", name: "Here", url: "http://localhost:11434", options: { numCtx: 0 } })).status).toBe(400);
   // A pasted /api suffix is dropped, since the Ollama client adds it.
   const added = await call("POST", "/providers", { kind: "ollama", name: "Here", url: "http://localhost:11434/api/", options: { numCtx: 32768, keepAlive: "15m" } });
   expect(added.status).toBe(201);
@@ -75,5 +75,15 @@ test("a model's listed window wins over the fallback; on an Ollama server it is 
   const local = r.models.add({ kind: "ollama", name: "Local", url: "http://localhost:11434", options: { numCtx: 8192 } });
   expect(await r.models.contextWindow({ providerId: local.id, model: "big" })).toBe(8192);
   expect(await r.models.contextWindow({ providerId: local.id, model: "small" })).toBe(4096);
+
+  // No window set: the window the server loaded the model with, else the fallback (not loaded, or the server fails).
+  const auto = r.models.add({ kind: "ollama", name: "Auto", url: "http://localhost:11435" });
+  r.model.loadedWindow = async (m) => (m === "big" ? 8192 : undefined);
+  expect(await r.models.contextWindow({ providerId: auto.id, model: "big" })).toBe(8192);
+  expect(await r.models.contextWindow({ providerId: auto.id, model: "plain" })).toBe(64_000);
+  r.model.loadedWindow = async () => {
+    throw new Error("down");
+  };
+  expect(await r.models.contextWindow({ providerId: auto.id, model: "big" })).toBe(64_000);
   r.close();
 });

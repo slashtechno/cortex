@@ -30,7 +30,7 @@ export function ProviderForm({
   const [typed, setUrl] = useState<string | null>(initial?.url ?? null);
   const url = typed ?? setup.data?.ollamaUrl ?? "";
   const [apiKey, setApiKey] = useState("");
-  const [numCtx, setNumCtx] = useState(String(initial?.options.numCtx ?? 32768));
+  const [numCtx, setNumCtx] = useState(initial?.options.numCtx ? String(initial.options.numCtx) : "");
   const [keepAlive, setKeepAlive] = useState(initial?.options.keepAlive ?? "15m");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -44,7 +44,7 @@ export function ProviderForm({
         name: name.trim() || KIND_LABEL[kind],
         url: kind === "ollama-cloud" ? "" : url,
         ...(apiKey ? { apiKey } : {}),
-        ...(kind === "ollama" ? { options: { numCtx: Number(numCtx), keepAlive } } : {}),
+        ...(kind === "ollama" ? { options: { ...(numCtx.trim() ? { numCtx: Number(numCtx) } : {}), keepAlive } } : {}),
       };
       onSaved(initial ? await api.updateProvider(initial.id, body) : await api.addProvider(body));
     } catch (e) {
@@ -102,7 +102,7 @@ export function ProviderForm({
       )}
       {kind === "ollama" && (
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Context window" hint="Tokens per request. Larger needs more memory.">
+          <Field label="Context window" hint="Tokens per request. Empty uses the server's.">
             {(id, d) => <TextInput id={id} aria-describedby={d} value={numCtx} onChange={(e) => setNumCtx(e.target.value)} inputMode="numeric" className="font-mono text-2" />}
           </Field>
           <Field label="Keep loaded" hint="Such as 15m or 2h.">

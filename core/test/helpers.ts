@@ -94,7 +94,7 @@ export function rig<B extends Box = FakeBox>(replies: FakeReply[] | Parameters<t
     ...(o.promoteAfterMs ? { promoteAfterMs: o.promoteAfterMs } : {}),
   });
   if (!o.bare && !store.providers().length) {
-    const p = core.models.add({ kind: "ollama", name: "Fake", url: "http://fake.test" });
+    const p = core.models.add({ kind: "ollama", name: "Fake", url: "http://fake.test", options: { numCtx: 32_768 } });
     core.models.setChoice("default", { providerId: p.id, model: "fake" });
     core.models.setChoice("reviewer", { providerId: p.id, model: "fake-reviewer" });
   }

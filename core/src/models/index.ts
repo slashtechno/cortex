@@ -18,8 +18,8 @@ const PROBE_MS = 1500;
 // How long a provider's listed windows are trusted, and how soon a failed listing is tried again.
 const WINDOWS_MS = 60 * 60_000;
 export const RETRY_MS = 60_000;
-/** Ollama's own default window under 24 GiB of VRAM is 4k; 32k fits small models on a 16 GB laptop. */
-const OLLAMA_DEFAULTS = { numCtx: 32768, keepAlive: "15m" };
+// Long enough to keep a model loaded between turns, short enough to free a laptop's memory soon after.
+const KEEP_ALIVE = "15m";
 
 type Choice = keyof ModelChoices;
 const COLUMNS: Record<Choice, { provider: `${Choice}ProviderId`; model: `${Choice}Model` }> = {
@@ -38,9 +38,10 @@ function cleanInput(i: ProviderInput): { name: string; url: string; options: Pro
   const url = i.kind === "ollama-cloud" ? OLLAMA_CLOUD_URL : i.kind === "ollama" ? trimUrl(i.url).replace(/\/api$/, "") : trimUrl(i.url);
   if (!URL.canParse(url) || !/^https?:$/.test(new URL(url).protocol)) throw new Invalid("Enter an http or https address, such as http://localhost:11434.");
   // Loading options exist only for a server the user runs; hosted servers manage loading themselves.
-  const options = i.kind === "ollama" ? { numCtx: i.options?.numCtx ?? OLLAMA_DEFAULTS.numCtx, keepAlive: i.options?.keepAlive?.trim() || OLLAMA_DEFAULTS.keepAlive } : {};
-  if (options.numCtx !== undefined && (!Number.isInteger(options.numCtx) || options.numCtx < 2048 || options.numCtx > 1_048_576))
-    throw new Invalid("The context window must be a whole number of tokens from 2048 to 1048576.");
+  // No window: Ollama's own setting decides it.
+  const numCtx = i.kind === "ollama" ? i.options?.numCtx : undefined;
+  const options: Provider["options"] = i.kind === "ollama" ? { ...(numCtx === undefined ? {} : { numCtx }), keepAlive: i.options?.keepAlive?.trim() || KEEP_ALIVE } : {};
+  if (numCtx !== undefined && !(Number.isInteger(numCtx) && numCtx > 0)) throw new Invalid("The context window must be a positive whole number of tokens.");
   if (options.keepAlive !== undefined && !/^(-1|0|\d+(\.\d+)?(ms|s|m|h))$/.test(options.keepAlive)) throw new Invalid("Keep loaded takes a duration such as 15m, 2h or -1 for always.");
   return { name, url, options };
 }
@@ -182,19 +183,21 @@ export function createModels(o: { store: Store; vault: Vault; make: ModelFactory
     },
 
     /**
-     * The window a task's model has: the length its provider lists (on an Ollama server, at most num_ctx, which is what is
-     * sent), else num_ctx, else the window set for when none is known. A provider is listed at most hourly.
+     * The window a task's model has: the length its provider lists; on an Ollama server the num_ctx sent (at most that length),
+     * else the window the server loaded it with; else the window set for when none is known. A provider is listed at most hourly.
      */
     async contextWindow(task: Pick<Task, "providerId" | "model">): Promise<number> {
       const l = await listing(task);
       if (!l) return o.hostedWindow();
-      const { p } = l;
-      const listed = l.listed?.lengths.get(l.model);
-      if (p.kind === "ollama") {
-        const numCtx = p.options.numCtx ?? OLLAMA_DEFAULTS.numCtx;
-        return listed ? Math.min(listed, numCtx) : numCtx;
-      }
-      return listed ?? o.hostedWindow();
+      const { p, model } = l;
+      const listed = l.listed?.lengths.get(model);
+      if (p.kind !== "ollama") return listed ?? o.hostedWindow();
+      if (p.options.numCtx) return listed ? Math.min(listed, p.options.numCtx) : p.options.numCtx;
+      // A model not loaded yet has no loaded window, so its first request budgets against the setting.
+      const loaded = await client(p.id)
+        .loadedWindow?.(model, AbortSignal.timeout(listMs))
+        .catch(() => undefined);
+      return loaded ?? o.hostedWindow();
     },
 
     /** True when the task's model is listed with vision; a server that reports no capabilities gets no images. */

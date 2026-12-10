@@ -7,7 +7,9 @@ import { ANSWER_TOOL, jsonSchemaOf, readAnswer, toolArgs, type ChatMessage, type
 export type OllamaConfig = {
   url: string;
   apiKey?: string;
-  /** Always sent when set: a different num_ctx between requests reloads the model. */
+  /** Ollama Cloud: every model has its trained window. */
+  hosted?: boolean;
+  /** Always sent when set: a different num_ctx between requests reloads the model. Unset, the server's own setting applies. */
   numCtx?: number;
   /** Always sent when set, so the model stays loaded between turns. */
   keepAlive?: string;
@@ -76,11 +78,20 @@ export function ollama(config: OllamaConfig): ModelProvider {
             const length = Object.entries(shown?.model_info ?? {}).find(([k, v]) => k.endsWith(".context_length") && typeof v === "number")?.[1] as number | undefined;
             // A model's own num_ctx caps it; without one a hosted model has its trained window and a local one the server's default, which is not reported.
             const set = Number(shown?.parameters?.match(/^num_ctx\s+(\d+)$/m)?.[1]) || undefined;
-            const hosted = config.numCtx === undefined || !!(m as { remote_host?: string }).remote_host;
+            const hosted = !!config.hosted || !!(m as { remote_host?: string }).remote_host;
             const own = set ? Math.min(set, length ?? set) : hosted ? length : undefined;
             return { id: m.name, ...(shown?.capabilities ? { capabilities: shown.capabilities } : {}), ...(length ? { contextLength: length } : {}), ...(own ? { ownWindow: own } : {}) };
           }),
         );
+      } catch (e) {
+        throw new Error(describe(e));
+      }
+    },
+
+    async loadedWindow(model, signal) {
+      try {
+        const loaded = (await client(signal).ps()).models.find((m) => m.name === model || m.model === model);
+        return (loaded as { context_length?: number } | undefined)?.context_length || undefined;
       } catch (e) {
         throw new Error(describe(e));
       }

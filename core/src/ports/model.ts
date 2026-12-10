@@ -76,6 +76,8 @@ export interface ModelProvider {
   embed(r: EmbedRequest): Promise<number[][]>;
   stream(r: StreamRequest): AsyncIterable<ModelChunk>;
   object<T>(r: ObjectRequest<T>): Promise<T>;
+  /** The window a loaded model was loaded with; undefined when it is not loaded. Only servers that load models on demand. */
+  loadedWindow?(model: string, signal: AbortSignal): Promise<number | undefined>;
 }
 
 /** A provider row with its key opened, as an adapter needs it. */
