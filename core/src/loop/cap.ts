@@ -3,8 +3,8 @@ import { CHARS_PER_TOKEN, type Settings } from "@cortex/shared";
 import type { Box } from "../ports/box.ts";
 import { wrapLines } from "../tools/wrap.ts";
 
-/** Characters one tool result may take: `resultShare` percent of the window, estimated in characters, and never more than `resultChars` (Settings, Limits). */
-export const resultLimit = (window: number, l: Pick<Settings, "resultShare" | "resultChars">) => Math.min(l.resultChars, Math.floor((l.resultShare / 100) * window * CHARS_PER_TOKEN));
+/** Characters one tool result may take: `resultShare` percent of the window (Settings, Limits), estimated in characters. */
+export const resultLimit = (window: number, l: Pick<Settings, "resultShare">) => Math.floor((l.resultShare / 100) * window * CHARS_PER_TOKEN);
 
 /** The result as it is when it fits; else its start and a note naming the file, next to bash's spilled output, that holds all of it. */
 export async function capResult(box: Box, output: string, o: { cwd: string; executionId: string; limit: number }): Promise<string> {

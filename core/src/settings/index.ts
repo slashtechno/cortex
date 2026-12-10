@@ -1,4 +1,4 @@
-// Typed settings, stored as columns on the home row. Each limit has a recommended value and bounds; the UI warns past the recommended one.
+// Typed settings, stored as columns on the home row. Each limit has a recommended value and bounds.
 import { z } from "zod";
 import { RECOMMENDED_LIMITS, type Settings as Limits, type SettingsState, type TimeZoneState } from "@cortex/shared";
 import type { Store } from "../store/index.ts";
@@ -13,13 +13,13 @@ export const Settings = z.object({
   // At least 50 so a compaction, which keeps up to 30% of the window, always frees room; at most 95 so a request still fits.
   compactAt: n(50, 95).describe("Percent of the model's window past which a run compacts its context"),
   resultShare: n(5, 50).describe("Percent of the model's window one tool result may take"),
-  resultChars: n(2000, 1_000_000).describe("Characters one tool result may take, whatever the window"),
   hostedWindow: n(4000, 10_000_000).describe("Context window, in tokens, assumed when the provider does not report one"),
   memoryTokens: n(100, 20_000).describe("Estimated tokens of memory notes loaded into a new task, at most"),
   jobRunsInARow: n(1, 10_000).describe("Runs started by job, child and other-task notices in a row before the task waits for a reply"),
   appDays: n(1, 3650).describe("Days a kept app runs after it starts or is extended"),
   trashDays: n(1, 36_500).describe("Days a deleted folder stays in Trash"),
   backupsKept: n(1, 365).describe("Nightly backups kept"),
+  volumeWarnPct: n(1, 100).describe("Percent of the disk used past which Storage warns"),
 });
 export type Settings = z.infer<typeof Settings>;
 
@@ -54,7 +54,7 @@ export function createSettings(store: Store) {
   };
   const state = (): SettingsState => {
     const s = get();
-    return { values: Object.fromEntries(LIMIT_KEYS.map((k) => [k, s[k]])) as Limits, recommended: RECOMMENDED, bounds: BOUNDS };
+    return { values: Object.fromEntries(LIMIT_KEYS.map((k) => [k, s[k]])) as Limits, bounds: BOUNDS };
   };
   /** The saved zone, else the server's when it names one other than UTC, else UTC. */
   const zoneState = (): TimeZoneState => {

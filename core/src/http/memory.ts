@@ -19,20 +19,18 @@ const Add = z.object({
 export function memoryRoutes(o: ApiDeps) {
   const { notes, store } = o;
   const app = new Hono();
-  // The budget is measured against the default model's window, which new tasks use.
-  const window = () => o.models.contextWindow({ providerId: null, model: "" });
 
   app.get("/memory", async (c) => {
     const projectId = c.req.query("project") || HOME_PROJECT;
     if (!store.project(projectId)) return c.json({ error: "No such project" }, 404);
-    return c.json(notes.state(projectId, await window()));
+    return c.json(notes.state(projectId));
   });
   app.post("/notes", async (c) => {
     const b = await body(c, Add);
     if (b instanceof Response) return b;
     try {
       notes.create(b);
-      return c.json(notes.state(b.projectId, await window()), 201);
+      return c.json(notes.state(b.projectId), 201);
     } catch (e) {
       return fail(c, e);
     }
@@ -41,7 +39,7 @@ export function memoryRoutes(o: ApiDeps) {
     const n = store.note(c.req.param("id"));
     if (!n) return c.json({ error: "No such note" }, 404);
     notes.remove(n.id);
-    return c.json(notes.state(n.projectId, await window()));
+    return c.json(notes.state(n.projectId));
   });
   return app;
 }

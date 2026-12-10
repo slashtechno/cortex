@@ -8,57 +8,12 @@ import { api } from "../../lib/api.ts";
 import { ago, bytes, count } from "../../lib/format.ts";
 import { dateTime, useZone } from "../../lib/time.ts";
 import { projectLabel, useSettings } from "../../lib/ownership.ts";
-import { Button, Row, errorText, FormError } from "../../components/Form.tsx";
+import { Button, Row, FormError } from "../../components/Form.tsx";
 import { Confirm } from "../../components/Confirm.tsx";
 import { SectionTitle } from "../../components/Page.tsx";
 import { useToast } from "../../components/Toaster.tsx";
 
 const KIND: Record<BackupKind, string> = { nightly: "nightly", manual: "manual", "pre-restore": "before a restore" };
-
-function WarnAt({ value }: { value: number }) {
-  const qc = useQueryClient();
-  const [draft, setDraft] = useState(String(value));
-  const [error, setError] = useState<string | null>(null);
-  const n = Number(draft);
-  async function save() {
-    setError(null);
-    try {
-      qc.setQueryData(["storage"], await api.setVolumeWarn(n));
-    } catch (e) {
-      setError(errorText(e));
-    }
-  }
-  return (
-    <form
-      className="mt-3 flex flex-wrap items-center gap-2"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void save();
-      }}
-    >
-      <label htmlFor="warn-pct" className="text-2 text-ink-2">
-        Warn at
-      </label>
-      <input
-        id="warn-pct"
-        type="number"
-        inputMode="numeric"
-        min={1}
-        max={100}
-        value={draft}
-        onChange={(e) => setDraft(e.target.value)}
-        className="h-8 w-20 rounded-1 border border-rule-strong bg-raised px-2 text-right font-mono text-2 text-ink tabular-nums outline-none focus:border-ink"
-      />
-      <span className="font-mono text-1 text-ink-3">% used</span>
-      {String(value) !== draft && (
-        <Button variant="outline" type="submit" className="h-8 text-2" disabled={!Number.isInteger(n) || n < 1 || n > 100}>
-          Save
-        </Button>
-      )}
-      <FormError error={error} className="w-full" />
-    </form>
-  );
-}
 
 export function Storage() {
   const qc = useQueryClient();
@@ -107,7 +62,6 @@ export function Storage() {
               <TriangleAlert size={14} strokeWidth={1.75} aria-hidden /> The disk is {pct}% full. Cortex is using {bytes(s.workspace.bytes)} of it.
             </p>
           )}
-          <WarnAt value={s.warnPct} />
         </div>
       ) : (
         <p className="text-2 text-fail">{s.volumeError ?? "The box did not report its disk."}</p>

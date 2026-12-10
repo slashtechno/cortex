@@ -14,7 +14,6 @@ export type Home = {
   reviewerSeconds: number;
   compactAt: number;
   resultShare: number;
-  resultChars: number;
   hostedWindow: number;
   memoryTokens: number;
   backupsKept: number;
@@ -56,7 +55,6 @@ const COLUMNS: Record<keyof Home, string> = {
   reviewerSeconds: "reviewer_seconds",
   compactAt: "compact_at",
   resultShare: "result_share",
-  resultChars: "result_chars",
   hostedWindow: "hosted_window",
   memoryTokens: "memory_tokens",
   backupsKept: "backups_kept",

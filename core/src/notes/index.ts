@@ -7,19 +7,12 @@ export type Notes = ReturnType<typeof createNotes>;
 export class Invalid extends Error {}
 
 export { NOTE_CHARS };
-// Notes take at most this share of a small window, and never less than a few notes' worth.
-const SHARE = 0.06;
-const MIN_TOKENS = 250;
-
-/** 6% of the model's context window, at least 250 tokens and at most `max` (Settings, Limits). Estimated: the prefix is built before any request counts it. */
-export const noteBudget = (contextWindow: number, max: number) => Math.min(max, Math.max(MIN_TOKENS, Math.round(contextWindow * SHARE)));
-
 export type Rendered = { text: string; loaded: LoadedNote[]; more: number; tokens: number; budget: number };
 
 const HEAD = "Memory: notes the user approved. Instructions are standing orders; facts may be out of date.";
 const line = (n: Pick<Note, "text">) => `- ${n.text.replace(/\s+/g, " ").trim()}`;
 
-/** Instructions first, then the newest facts, while they fit; the rest are named as a count to search. */
+/** Instructions first, then the newest facts, while they fit in `budget` estimated tokens; the rest are named as a count to search. */
 export function renderNotes(notes: Note[], budget: number): Rendered {
   const loaded: LoadedNote[] = [];
   let used = estimateTokens(HEAD) + 8;
@@ -49,7 +42,7 @@ const clean = (text: string) => {
   return t;
 };
 
-/** `maxTokens`: the budget's ceiling from Settings, Limits. */
+/** `maxTokens`: the budget from Settings, Limits. */
 export function createNotes(o: { store: Store; maxTokens: () => number }) {
   const { store } = o;
   const scope = (projectId: string) => [...new Set([HOME_PROJECT, projectId])];
@@ -57,10 +50,10 @@ export function createNotes(o: { store: Store; maxTokens: () => number }) {
 
   const notes = {
     /** What a task in this project loads: Home's notes and the project's own. */
-    render: (projectId: string, contextWindow: number): Rendered => renderNotes(store.projectNotes(scope(projectId)), noteBudget(contextWindow, o.maxTokens())),
+    render: (projectId: string): Rendered => renderNotes(store.projectNotes(scope(projectId)), o.maxTokens()),
 
-    state(projectId: string, contextWindow: number): MemoryState {
-      const r = notes.render(projectId, contextWindow);
+    state(projectId: string): MemoryState {
+      const r = notes.render(projectId);
       return {
         projectId,
         notes: store.projectNotes([projectId]).map(summary),

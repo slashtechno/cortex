@@ -85,33 +85,33 @@ export type Settings = {
   reviewerSeconds: number;
   compactAt: number;
   resultShare: number;
-  resultChars: number;
   hostedWindow: number;
   memoryTokens: number;
   jobRunsInARow: number;
   appDays: number;
   trashDays: number;
   backupsKept: number;
+  volumeWarnPct: number;
 };
 
-/** Each limit's recommended value, also its default; the UI warns past it. */
+/** Each limit's recommended value, also its default. */
 export const RECOMMENDED_LIMITS: Settings = {
   maxSteps: 0,
   commandSeconds: 120,
   reviewerSeconds: 20,
   compactAt: 80,
   resultShare: 25,
-  resultChars: 60_000,
   hostedWindow: 128_000,
   memoryTokens: 1500,
   jobRunsInARow: 5,
   appDays: 7,
   trashDays: 30,
   backupsKept: 7,
+  volumeWarnPct: 80,
 };
 
 /** `bounds`: the lowest and highest value each limit accepts. */
-export type SettingsState = { values: Settings; recommended: Settings; bounds: Record<keyof Settings, { min: number; max: number }> };
+export type SettingsState = { values: Settings; bounds: Record<keyof Settings, { min: number; max: number }> };
 
 export type Resource = "task" | "job" | "project" | "file" | "secret" | "rule" | "provider" | "connection" | "models" | "action" | "schedule" | "note" | "zone" | "backup" | "access" | "index";
 

@@ -1,23 +1,12 @@
-// Settings, Storage: sizes, the volume warning, and backups (Back up now, Download, Delete).
+// Settings, Storage: sizes and backups (Back up now, Download, Delete).
 import { create as contentDisposition } from "content-disposition";
 import { Hono } from "hono";
-import { z } from "zod";
 import type { ApiDeps } from "./deps.ts";
-import { body } from "./body.ts";
-
-const Warn = z.object({ volumeWarnPct: z.number().int().min(1).max(100) });
 
 export function storageRoutes(o: ApiDeps) {
   const app = new Hono();
 
   app.get("/storage", async (c) => c.json(await o.storage()));
-
-  app.patch("/storage", async (c) => {
-    const b = await body(c, Warn);
-    if (b instanceof Response) return b;
-    o.store.setHome({ volumeWarnPct: b.volumeWarnPct });
-    return c.json(await o.storage());
-  });
 
   app.post("/backups", async (c) => {
     try {

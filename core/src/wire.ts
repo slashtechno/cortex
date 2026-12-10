@@ -148,14 +148,14 @@ export function wireCore(o: WireOptions) {
     search,
     tasks: { message: (from, to, text) => tasks.message(from, to, text) },
   };
-  const toolContext = (task: Task, callId: string, signal: AbortSignal): ToolContext => ({
+  const toolContext = (task: Task, callId: string, signal: AbortSignal, resultChars: number): ToolContext => ({
     box,
     task,
     cwd: folderOf(task),
     owner: { projectId: task.projectId, taskId: task.id },
     callId,
     executionId: newId("x"),
-    resultChars: settings.get().resultChars,
+    resultChars,
     signal,
     onOutput: () => {},
     jobs,
@@ -185,9 +185,9 @@ export function wireCore(o: WireOptions) {
     if (verdict.verdict !== "run") throw new Error(`The source would need approval (${verdict.reason}), so it cannot be watched.`);
     const feed = store.homeTask();
     const project = store.project(w.projectId)!;
-    const r = await found.spec.run(found.args, toolContext({ ...feed, projectId: project.id, projectSlug: project.slug }, `schedule:${w.id}`, signal));
     // Capped like a tool result for the background model, which reads it in the noticing pass.
     const limit = resultLimit(await models.backgroundWindow(feed), settings.get());
+    const r = await found.spec.run(found.args, toolContext({ ...feed, projectId: project.id, projectSlug: project.slug }, `schedule:${w.id}`, signal, limit));
     return { ok: r.ok, output: r.output.slice(0, limit), skipLines: s.tool === webFetch.name ? FETCH_HEAD_LINES : 0 };
   }
 
@@ -240,7 +240,7 @@ export function wireCore(o: WireOptions) {
     services,
     clockNow,
     prefix: async (task) => ({
-      notes: notes.render(task.projectId, await models.contextWindow(task)),
+      notes: notes.render(task.projectId),
       skills: await o.skills.list(),
       project: store.project(task.projectId)?.name,
     }),

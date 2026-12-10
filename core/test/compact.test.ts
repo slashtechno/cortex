@@ -281,16 +281,17 @@ test("a huge result on Ollama's own default window is cut with a note, kept whol
 });
 
 test("the tool result cap in Settings, Limits applies to the next result", async () => {
-  const long = "x".repeat(5000);
+  const long = "x".repeat(10_000);
   const r = rig([{ text: "", calls: [{ tool: "web_search", args: { query: "a" } }] }, { text: "done" }], {
     web: { search: async () => long, fetch: async () => Promise.reject(new Error("no")) },
   });
-  r.settings.update({ resultChars: 2000 });
+  // 5% of the rig's 32,768-token window, at four characters a token.
+  r.settings.update({ resultShare: 5 });
   const t = r.store.createTask({ model: "fake" });
   r.send(t.id, "find it");
   const v = await settled(r.store, t.id);
   const tool = v.items.find((i) => i.kind === "tool");
-  expect(tool?.kind === "tool" ? tool.output : "").toContain("[Output cut at 2000 of 5000 characters;");
+  expect(tool?.kind === "tool" ? tool.output : "").toContain("[Output cut at 6553 of 10000 characters;");
   r.close();
 });
 

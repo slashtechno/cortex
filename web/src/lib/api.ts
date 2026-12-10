@@ -227,7 +227,6 @@ export const api = {
   passkeyLoginOptions: () => call<PasskeyChallenge>("POST", "/auth/passkey/options"),
   passkeyLogin: (id: string, response: unknown) => call<void>("POST", "/auth/passkey/login", { id, response }),
   storage: () => call<StorageState>("GET", "/storage"),
-  setVolumeWarn: (volumeWarnPct: number) => call<StorageState>("PATCH", "/storage", { volumeWarnPct }),
   backUp: () => call<BackupSummary>("POST", "/backups"),
   backupUrl: (name: string) => `/api/backups/${encodeURIComponent(name)}`,
   deleteBackup: (name: string) => call<void>("DELETE", `/backups/${encodeURIComponent(name)}`),

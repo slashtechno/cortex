@@ -1,8 +1,7 @@
-// Settings, Limits: runs, context, memory, background work, apps and storage. Each shows its recommended value and warns past it.
+// Settings, Limits: runs, context, memory, background work, apps and storage. Each shows its recommended value.
 import { Fragment, useEffect, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { TriangleAlert } from "lucide-react";
-import type { SettingsState, Settings as Values } from "@cortex/shared";
+import { RECOMMENDED_LIMITS, type SettingsState, type Settings as Values } from "@cortex/shared";
 import { api } from "../../lib/api.ts";
 import { SectionTitle } from "../../components/Page.tsx";
 import { useToast } from "../../components/Toaster.tsx";
@@ -25,13 +24,12 @@ const GROUPS: { title: string; fields: Field[] }[] = [
     fields: [
       { key: "compactAt", label: "Compact the context past", unit: "%", detail: "Of the model's window." },
       { key: "resultShare", label: "One tool result, at most", unit: "%", detail: "Of the window. The rest is saved to a file." },
-      { key: "resultChars", label: "One tool result, at most", unit: "chars", detail: "Whatever the window." },
       { key: "hostedWindow", label: "Window when unknown", unit: "tokens", detail: "Used when the provider does not report a model's window." },
     ],
   },
   {
     title: "memory",
-    fields: [{ key: "memoryTokens", label: "Notes loaded into a new task", unit: "tokens", detail: "Estimated at four characters a token; small windows get less." }],
+    fields: [{ key: "memoryTokens", label: "Notes loaded into a new task", unit: "tokens", detail: "Estimated at four characters a token." }],
   },
   {
     title: "background work",
@@ -43,16 +41,14 @@ const GROUPS: { title: string; fields: Field[] }[] = [
     fields: [
       { key: "trashDays", label: "Keep Trash for", unit: "days", detail: "Older items are removed for good." },
       { key: "backupsKept", label: "Nightly backups kept", unit: "backups" },
+      { key: "volumeWarnPct", label: "Warn when the disk is past", unit: "% full" },
     ],
   },
 ];
 const FIELDS = GROUPS.flatMap((g) => g.fields);
 
 function NumberField({ f, value, recommended, min = 1, max, onChange }: { f: Field; value: string; recommended: number; min?: number; max?: number; onChange: (v: string) => void }) {
-  const n = Number(value);
   const id = `setting-${f.key}`;
-  // A recommended 0 means no limit, so any number is a choice, not an overshoot.
-  const over = recommended > 0 && value !== "" && Number.isFinite(n) && n > recommended;
   return (
     <div className="grid gap-x-6 gap-y-1 border-b border-rule py-3 sm:grid-cols-[minmax(0,1fr)_auto]">
       <div className="min-w-0">
@@ -78,11 +74,6 @@ function NumberField({ f, value, recommended, min = 1, max, onChange }: { f: Fie
       </div>
       <p id={`${id}-rec`} className="font-mono text-1 text-ink-3 sm:col-span-2">
         recommended {recommended}
-        {over && (
-          <span className="ml-2 inline-flex items-center gap-1 font-sans text-2 text-signal-ink">
-            <TriangleAlert size={14} strokeWidth={1.75} aria-hidden /> Above the recommended value
-          </span>
-        )}
       </p>
     </div>
   );
@@ -108,7 +99,12 @@ export function Limits() {
       }
       return api.saveSettings(patch);
     },
-    onSuccess: (saved) => (qc.setQueryData(["settings"], saved), toast.add({ title: "Settings saved" })),
+    onSuccess: (saved) => {
+      qc.setQueryData(["settings"], saved);
+      // Storage shows the volume warning.
+      void qc.invalidateQueries({ queryKey: ["storage"] });
+      toast.add({ title: "Settings saved" });
+    },
   });
 
   const field = (f: Field) =>
@@ -117,7 +113,7 @@ export function Limits() {
         key={f.key}
         f={f}
         value={draft[f.key] ?? ""}
-        recommended={s.recommended[f.key]}
+        recommended={RECOMMENDED_LIMITS[f.key]}
         min={s.bounds[f.key].min}
         max={s.bounds[f.key].max}
         onChange={(v) => setDraft({ ...draft, [f.key]: v })}
