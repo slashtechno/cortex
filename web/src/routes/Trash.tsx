@@ -12,7 +12,7 @@ import { useToast } from "../components/Toaster.tsx";
 import { Empty, PageBody, SectionTitle } from "../components/Page.tsx";
 import { errorText, FormError } from "../components/Form.tsx";
 
-export function TrashRow({ e, path }: { e: TrashEntry; path: string }) {
+function TrashRow({ e, path }: { e: TrashEntry; path: string }) {
   const qc = useQueryClient();
   const toast = useToast();
   const [removing, setRemoving] = useState(false);

@@ -11,7 +11,7 @@ import { Empty } from "../Page.tsx";
 import { FormError } from "../Form.tsx";
 import { FileMenu } from "./FileActions.tsx";
 
-export function PreviewBody({ name, src, data, error }: { name: string; src: string; data?: PreviewData; error?: Error | null }) {
+function PreviewBody({ name, src, data, error }: { name: string; src: string; data?: PreviewData; error?: Error | null }) {
   if (isImage(name)) return <img src={src} alt={name} className="max-w-full rounded-1 border border-rule" />;
   if (error) return <FormError error={error} />;
   if (!data) return <p className="text-2 text-ink-3">Loading</p>;

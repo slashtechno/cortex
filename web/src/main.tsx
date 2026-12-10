@@ -14,7 +14,6 @@ import { Notifications } from "./routes/settings/Notifications.tsx";
 import { Storage } from "./routes/settings/Storage.tsx";
 import { registerWorker } from "./lib/push.ts";
 import { Task } from "./routes/Task.tsx";
-import { Gallery } from "./dev/Gallery.tsx";
 import { Files } from "./routes/Files.tsx";
 import { Activity } from "./routes/Activity.tsx";
 import { Settings } from "./routes/Settings.tsx";
@@ -74,7 +73,6 @@ const router = createBrowserRouter([
       },
     ],
   },
-  ...(import.meta.env.DEV ? [{ path: "/gallery", element: <Gallery /> }] : []),
 ]);
 
 registerWorker();

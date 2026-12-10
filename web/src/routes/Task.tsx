@@ -295,7 +295,7 @@ function useStaticBatch(key: string) {
 }
 
 /** A task deleted elsewhere, or a stale link. */
-export function TaskGone() {
+function TaskGone() {
   return (
     <div className="flex h-dvh flex-col items-center justify-center px-6 text-center">
       <p className="text-3 text-ink-2">This task no longer exists.</p>

@@ -37,7 +37,7 @@ const TRIGGER: Record<RunSummary["trigger"], string> = {
   task: "another task",
 };
 
-export function JobRow({ job, now, path, initiallyOpen = false }: { job: JobSummary; now: number; path: string; initiallyOpen?: boolean }) {
+function JobRow({ job, now, path, initiallyOpen = false }: { job: JobSummary; now: number; path: string; initiallyOpen?: boolean }) {
   const [open, setOpen] = useState(initiallyOpen);
   const ms = (job.finishedAt ?? now) - job.startedAt;
   return (
@@ -70,7 +70,7 @@ export function JobRow({ job, now, path, initiallyOpen = false }: { job: JobSumm
   );
 }
 
-export function RunRow({ run, now, path }: { run: RunSummary; now: number; path: string }) {
+function RunRow({ run, now, path }: { run: RunSummary; now: number; path: string }) {
   const live = run.status === "running" || run.status === "queued" || run.status === "parked";
   // The title is on the line above, so the path stops at what holds the task.
   const title = run.taskTitle || "Untitled";
@@ -92,7 +92,7 @@ export function RunRow({ run, now, path }: { run: RunSummary; now: number; path:
 }
 
 /** A port a task opened in the box, with the address it opens at: its app's, or its own for as long as the process runs. */
-export function PortRow({ l, jobs, apps, path }: { l: ListenerSummary; jobs: JobSummary[]; apps: AppSummary[]; path: string }) {
+function PortRow({ l, jobs, apps, path }: { l: ListenerSummary; jobs: JobSummary[]; apps: AppSummary[]; path: string }) {
   const job = l.jobId ? jobs.find((j) => j.id === l.jobId) : undefined;
   const app = job?.name ? apps.find((a) => a.id === job.id && a.port === l.port) : undefined;
   return (

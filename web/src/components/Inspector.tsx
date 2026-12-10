@@ -5,7 +5,7 @@ import { BookMarked } from "lucide-react";
 import type { TaskView } from "@cortex/shared";
 import { Dialog } from "./Form.tsx";
 
-export function InspectorBody({ context }: { context: TaskView["context"] }) {
+function InspectorBody({ context }: { context: TaskView["context"] }) {
   const notes = context?.notes ?? [];
   const skills = context?.skills ?? [];
   if (!notes.length && !skills.length && !context?.more) return <p className="text-3 text-ink-2">This task loaded no notes and no skills.</p>;

@@ -26,11 +26,11 @@ function useInAppLinks() {
   };
 }
 
-export function PostEntry({ item, onReply = api.reply }: { item: PostItem; onReply?: (seq: number) => Promise<{ taskId: string }> }) {
+export function PostEntry({ item }: { item: PostItem }) {
   const navigate = useNavigate();
   const links = useInAppLinks();
   const zone = useZone();
-  const reply = useMutation({ mutationFn: () => onReply(item.seq), onSuccess: ({ taskId }) => navigate(`/t/${taskId}`) });
+  const reply = useMutation({ mutationFn: () => api.reply(item.seq), onSuccess: ({ taskId }) => navigate(`/t/${taskId}`) });
   // Stays busy until the task opens.
   const busy = reply.isPending || reply.isSuccess;
 

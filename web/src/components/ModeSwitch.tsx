@@ -10,12 +10,12 @@ const MODES: Segment<Mode>[] = [
   { value: "auto", label: "auto", title: "Auto: rules, read-only commands and the reviewer decide; anything doubtful asks" },
 ];
 
-export function ModeSwitch({ value, onChange, label = "Approval mode", className }: { value: Mode; onChange: (m: Mode) => Promise<unknown>; label?: string; className?: string }) {
+export function ModeSwitch({ value, onChange, className }: { value: Mode; onChange: (m: Mode) => Promise<unknown>; className?: string }) {
   const change = useMutation({ mutationFn: onChange });
   const shown = change.isPending ? change.variables : value;
   return (
     <div className={cn("flex flex-col items-end", className)}>
-      <Segmented label={label} value={shown} options={MODES} onChange={(m) => change.mutate(m)} />
+      <Segmented label="Approval mode" value={shown} options={MODES} onChange={(m) => change.mutate(m)} />
       <FormError error={change.error} className="mt-1 text-1" />
     </div>
   );

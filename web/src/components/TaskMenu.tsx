@@ -2,7 +2,7 @@
 import { useMutation } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { CalendarClock, Check, EyeOff, Folder, FolderInput, Globe, Minimize2, Pencil, Square, Trash2 } from "lucide-react";
-import type { Impact, Mode, ProjectSummary } from "@cortex/shared";
+import type { Mode, ProjectSummary } from "@cortex/shared";
 import { Button, Dialog, errorText, FormError } from "./Form.tsx";
 import { InlineName } from "./InlineName.tsx";
 import { FollowUpForm } from "./FollowUpForm.tsx";
@@ -33,7 +33,6 @@ export function TaskMenu(o: {
   onBrowser?: () => void;
   /** Tool calls and reasoning hidden from the log. */
   zen?: { on: boolean; onChange: (on: boolean) => void };
-  impact?: Impact;
 }) {
   const [confirm, setConfirm] = useState(false);
   const [compacting, setCompacting] = useState(false);
@@ -124,7 +123,7 @@ export function TaskMenu(o: {
       <Dialog open={followUp} onOpenChange={setFollowUp} title="Follow up later">
         {followUp && <FollowUpForm taskId={o.taskId} onDone={() => setFollowUp(false)} />}
       </Dialog>
-      <DeleteConfirm kind="task" id={o.taskId} path={o.path} open={confirm} onOpenChange={setConfirm} onConfirm={o.onDelete} {...(o.impact ? { impact: o.impact } : {})} />
+      <DeleteConfirm kind="task" id={o.taskId} path={o.path} open={confirm} onOpenChange={setConfirm} onConfirm={o.onDelete} />
     </>
   );
 }

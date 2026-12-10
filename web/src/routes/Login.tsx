@@ -10,20 +10,10 @@ import { errorText } from "../components/Form.tsx";
 const input = "mt-1.5 block h-11 w-full rounded-2 border border-rule-strong bg-raised px-3 font-mono text-4 outline-none focus:border-ink md:text-3";
 
 /** `autofill` waits for a passkey picked from the password field; the page never says whether one exists. */
-export function LoginForm({
-  firstLogin,
-  onLogin,
-  askCode = false,
-  onPasskey,
-}: {
-  firstLogin: boolean;
-  onLogin: (password: string, code?: string) => Promise<void>;
-  askCode?: boolean;
-  onPasskey?: (autofill: boolean) => Promise<void>;
-}) {
+function LoginForm({ firstLogin, onLogin, onPasskey }: { firstLogin: boolean; onLogin: (password: string, code?: string) => Promise<void>; onPasskey?: (autofill: boolean) => Promise<void> }) {
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
-  const [needsCode, setNeedsCode] = useState(askCode);
+  const [needsCode, setNeedsCode] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const blocked = onPasskey ? passkeyBlocked() : null;

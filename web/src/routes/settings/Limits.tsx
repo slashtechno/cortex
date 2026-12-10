@@ -48,7 +48,7 @@ const GROUPS: { title: string; fields: Field[] }[] = [
 ];
 const FIELDS = GROUPS.flatMap((g) => g.fields);
 
-export function NumberField({ f, value, recommended, min = 1, max, onChange }: { f: Field; value: string; recommended: number; min?: number; max?: number; onChange: (v: string) => void }) {
+function NumberField({ f, value, recommended, min = 1, max, onChange }: { f: Field; value: string; recommended: number; min?: number; max?: number; onChange: (v: string) => void }) {
   const n = Number(value);
   const id = `setting-${f.key}`;
   // A recommended 0 means no limit, so any number is a choice, not an overshoot.

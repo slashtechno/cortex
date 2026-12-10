@@ -14,7 +14,7 @@ import { Empty, SectionTitle } from "../../components/Page.tsx";
 import { useToast } from "../../components/Toaster.tsx";
 
 /** "Loaded into every task: about 410 / 500 tokens", with a bar; counts are estimates. */
-export function Meter({ loaded }: { loaded: MemoryState["loaded"] }) {
+function Meter({ loaded }: { loaded: MemoryState["loaded"] }) {
   const share = Math.min(1, loaded.tokens / loaded.budget);
   return (
     <div className="grid gap-1.5">

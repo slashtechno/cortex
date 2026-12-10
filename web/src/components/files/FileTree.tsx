@@ -25,7 +25,7 @@ function RowIcon({ row, open }: { row: Row; open: boolean }) {
 export type Drops = { files: (folder: string, files: File[]) => void; path: (from: string, folder: string) => void };
 
 /** One row of the tree, absolutely placed by the virtual list. */
-export function TreeRow({
+function TreeRow({
   row,
   open,
   selected,

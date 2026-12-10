@@ -13,7 +13,7 @@ import { PostEntry } from "../components/Post.tsx";
 import { Button, FormError } from "../components/Form.tsx";
 
 /** The feed, newest first. */
-export function Thread({ view, onLoadEarlier }: { view: TaskView; onLoadEarlier?: () => Promise<void> }) {
+function Thread({ view, onLoadEarlier }: { view: TaskView; onLoadEarlier?: () => Promise<void> }) {
   const earlier = useMutation({ mutationFn: async () => onLoadEarlier?.() });
   const posts = view.items.filter((i) => i.kind === "post").reverse();
   return (

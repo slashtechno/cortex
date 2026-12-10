@@ -107,7 +107,7 @@ function RailLink({ to, label, icon: Icon }: Destination) {
 }
 
 /** The destinations at the bottom of a narrow screen, above the home indicator. */
-export function BottomBar({ preview = false }: { preview?: boolean }) {
+function BottomBar() {
   const { pathname } = useLocation();
   const shown = DESTINATIONS.filter((d) => d.bar);
   const openSearch = useOpenSearch();
@@ -116,7 +116,7 @@ export function BottomBar({ preview = false }: { preview?: boolean }) {
     <nav
       aria-label="Main"
       style={{ gridTemplateColumns: `repeat(${shown.length + 1}, minmax(0, 1fr))` }}
-      className={cn("inset-x-0 bottom-0 z-30 grid border-t border-rule bg-paper-sunk pb-[env(safe-area-inset-bottom)]", preview ? "absolute" : "fixed md:hidden")}
+      className={cn("inset-x-0 bottom-0 z-30 grid border-t border-rule bg-paper-sunk pb-[env(safe-area-inset-bottom)]", "fixed md:hidden")}
     >
       {shown.map(({ to, label, icon: Icon, also }, i) => [
         // Search sits after Tasks, the list it searches.

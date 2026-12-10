@@ -19,7 +19,7 @@ import { MenuButton, MenuGroupLabel, MenuItem, MenuSeparator, menuDanger, menuIt
 import { errorText, FormError } from "./Form.tsx";
 
 /** One task in the list; a parked task says it is waiting under its title. */
-export function TaskRow({ task: t, child = false }: { task: Pick<TaskSummary, "id" | "title" | "status">; child?: boolean }) {
+function TaskRow({ task: t, child = false }: { task: Pick<TaskSummary, "id" | "title" | "status">; child?: boolean }) {
   const state = stateOf(t.status);
   return (
     <NavLink
@@ -35,7 +35,7 @@ export function TaskRow({ task: t, child = false }: { task: Pick<TaskSummary, "i
   );
 }
 
-export function ProjectSection({ project: p, tasks, projects }: { project: ProjectSummary; tasks: TaskSummary[]; projects: ProjectSummary[] }) {
+function ProjectSection({ project: p, tasks, projects }: { project: ProjectSummary; tasks: TaskSummary[]; projects: ProjectSummary[] }) {
   const qc = useQueryClient();
   const toast = useToast();
   const [renaming, setRenaming] = useState(false);

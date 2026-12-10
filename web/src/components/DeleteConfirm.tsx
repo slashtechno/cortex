@@ -25,7 +25,7 @@ export function impactText(kind: "project" | "task", i: Impact | undefined): str
   return parts.join(" ");
 }
 
-/** `impact` given up front skips the lookup (the gallery). A task whose calls saved notes offers to delete them too. */
+/** A task whose calls saved notes offers to delete them too. */
 export function DeleteConfirm(o: {
   kind: "project" | "task";
   id: string;
@@ -33,17 +33,16 @@ export function DeleteConfirm(o: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onConfirm: (opts: { deleteNotes: boolean }) => Promise<void>;
-  impact?: Impact;
 }) {
   const [withNotes, setWithNotes] = useState(false);
   const impact = useQuery({
     queryKey: ["impact", o.kind, o.id],
     queryFn: () => (o.kind === "project" ? api.projectImpact(o.id) : api.taskImpact(o.id)),
-    enabled: o.open && !o.impact,
+    enabled: o.open,
     staleTime: 0,
   });
-  const detail = impact.error ? `Deletes the ${o.kind} and everything in it. ${impact.error.message}` : impactText(o.kind, o.impact ?? impact.data);
-  const notes = (o.impact ?? impact.data)?.notes ?? 0;
+  const detail = impact.error ? `Deletes the ${o.kind} and everything in it. ${impact.error.message}` : impactText(o.kind, impact.data);
+  const notes = impact.data?.notes ?? 0;
   return (
     <Confirm
       open={o.open}
