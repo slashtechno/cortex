@@ -248,7 +248,7 @@ export function wireCore(o: WireOptions) {
   const r = runner;
   const totp = createTotp({ store, vault, now });
   const passkeys = createPasskeys({ store, now });
-  const access = createAccess({ store, tailnet: o.tailnet, now, pattern: o.sitePattern ?? null });
+  const access = createAccess({ store, tailnet: o.tailnet, pattern: o.sitePattern ?? null });
   const apps = createApps({
     store,
     box,

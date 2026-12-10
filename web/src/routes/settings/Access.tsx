@@ -10,12 +10,11 @@ const TS_WORD: Record<TailscaleState["status"], string> = {
   "needs-key": "Needs an auth key or sign-in",
   "key-refused": "Auth key refused",
   starting: "Starting",
-  certificate: "Getting a certificate, about a minute",
   running: "Connected",
   error: "Error",
 };
 // States that change on their own, so the page asks again.
-const TS_SETTLING = new Set<TailscaleState["status"]>(["needs-key", "key-refused", "starting", "certificate"]);
+const TS_SETTLING = new Set<TailscaleState["status"]>(["needs-key", "key-refused", "starting"]);
 
 function Warning({ children }: { children: React.ReactNode }) {
   return (
@@ -31,7 +30,7 @@ export function Access() {
   const access = useQuery({
     queryKey: ["access"],
     queryFn: api.access,
-    refetchInterval: (q) => (q.state.data && (TS_SETTLING.has(q.state.data.tailscale.status) || q.state.data.tailscale.slowFirstVisit) ? 5000 : false),
+    refetchInterval: (q) => (q.state.data && TS_SETTLING.has(q.state.data.tailscale.status) ? 5000 : false),
   });
   const a = access.data;
   const setMode = useMutation({ mutationFn: api.setTailscale, onSuccess: (next) => qc.setQueryData(["access"], next) });
@@ -81,7 +80,6 @@ export function Access() {
             {ts.url} <ExternalLink size={12} strokeWidth={1.75} aria-hidden />
           </a>
         )}
-        {ts.slowFirstVisit && <p className="text-2 text-ink-3">The first visit may take a minute while the certificate is issued.</p>}
         {ts.authUrl && (
           <a href={ts.authUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-2 text-ink underline underline-offset-2">
             Sign in to Tailscale <ExternalLink size={12} strokeWidth={1.75} aria-hidden />

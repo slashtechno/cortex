@@ -8,7 +8,7 @@ import type { TailscaleMode } from "@cortex/shared";
 // The sidecar answers status at once when it runs; issuing a certificate takes up to a minute, given room to spare.
 const STATUS_MS = 2000;
 const CERT_MS = 180_000;
-import { CertUnknown, TAILNET_APP_PORT, type Tailnet, type TailnetStatus } from "../../ports/tailnet.ts";
+import { TAILNET_APP_PORT, type Tailnet, type TailnetStatus } from "../../ports/tailnet.ts";
 
 // containerboot replaces this with the node's MagicDNS name.
 // biome-ignore lint/suspicious/noTemplateCurlyInString: tailscaled expands it in serve.json
@@ -67,16 +67,8 @@ export function tailscale(o: { socket: string; serveDir: string; target: string;
 
     // The certificate alone; the key stays in the sidecar. Issuing one takes up to a minute.
     async cert(domain) {
-      let res: Response;
-      try {
-        res = await local(`cert/${encodeURIComponent(domain)}?type=cert`, CERT_MS);
-      } catch (e) {
-        throw new CertUnknown(e instanceof Error ? e.message : String(e));
-      }
-      if (res.ok) return;
-      const text = (await res.text()).trim();
-      if (res.status === 403 || res.status === 404 || res.status === 405) throw new CertUnknown(text);
-      throw new Error(text || `The sidecar answered ${res.status}.`);
+      const res = await local(`cert/${encodeURIComponent(domain)}?type=cert`, CERT_MS);
+      if (!res.ok) throw new Error((await res.text()).trim() || `The sidecar answered ${res.status}.`);
     },
 
     // Whole-file replace, and only on change: the sidecar stops on a half-written file and reloads on every write.

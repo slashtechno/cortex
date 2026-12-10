@@ -14,12 +14,9 @@ export type TailnetStatus = {
 /** The sidecar's plain TCP port for ports in the box, tailnet only: `http://p<port>.<ip-dashed>.sslip.io:8791`. */
 export const TAILNET_APP_PORT = 8791;
 
-/** The sidecar would not say whether the certificate exists, such as when its API refuses the call. */
-export class CertUnknown extends Error {}
-
 export interface Tailnet {
   status(): Promise<TailnetStatus>;
-  /** Resolves once the HTTPS certificate for `domain` exists, getting it first if needed; CertUnknown when the sidecar cannot tell. */
+  /** Resolves once the HTTPS certificate for `domain` exists, getting it first if needed. */
   cert(domain: string): Promise<void>;
   /** Writes the serve config for a mode: Cortex on 443, and apps on a tailnet-only plain TCP port. The sidecar picks up the change. */
   serve(mode: TailscaleMode): Promise<void>;
