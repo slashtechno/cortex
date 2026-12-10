@@ -3,7 +3,6 @@ import type { PushState, PushSubscriptionInput, TaskEvent } from "@cortex/shared
 import type { Store } from "../store/index.ts";
 import type { Notifier, PushMessage, VapidKeys } from "../ports/notifier.ts";
 import type { Vault } from "../vault/index.ts";
-import type { UrlGuard } from "../net/ssrf.ts";
 
 export class BadEndpoint extends Error {}
 
@@ -61,7 +60,7 @@ export function messageFor(taskId: string, taskTitle: string, e: TaskEvent, tool
   return null;
 }
 
-export function createPush(o: { store: Store; vault: Vault; notifier: Notifier; guard: UrlGuard; now: () => number }) {
+export function createPush(o: { store: Store; vault: Vault; notifier: Notifier; now: () => number }) {
   const { store, notifier } = o;
   let keys: Promise<VapidKeys> | null = null;
 
@@ -74,16 +73,6 @@ export function createPush(o: { store: Store; vault: Vault; notifier: Notifier; 
       return k;
     })().catch((e) => ((keys = null), Promise.reject(e))));
 
-  /** A known push service that resolves to public addresses only; checked at subscribe and before each send, since DNS can change. */
-  async function checkEndpoint(endpoint: string) {
-    if (!knownPushService(endpoint)) throw new BadEndpoint("This browser's push service is not one Cortex sends to.");
-    try {
-      await o.guard(endpoint);
-    } catch (e) {
-      throw new BadEndpoint(e instanceof Error ? e.message : String(e));
-    }
-  }
-
   /** Sends to every subscribed device; a clear only to devices that were shown the tag, and never to Apple's service, which revokes a subscription whose pushes show nothing. */
   async function deliver(m: PushMessage, o2: { only?: string; except?: string } = {}) {
     const devices = store.pushDevices();
@@ -93,11 +82,6 @@ export function createPush(o: { store: Store; vault: Vault; notifier: Notifier; 
       devices.map(async (d) => {
         if ((o2.only && d.id !== o2.only) || d.id === o2.except) return;
         if (m.kind === "clear" && (!d.tags.includes(m.tag) || silentForbidden(d.subscription.endpoint))) return;
-        try {
-          await checkEndpoint(d.subscription.endpoint);
-        } catch (e) {
-          return console.warn(`core: push skipped: ${e instanceof Error ? e.message : e}`);
-        }
         const r = await notifier.send(d.subscription, m, k);
         if (r === "gone") return store.setDevicePush(d.id, null);
         const tags = m.kind === "show" ? [...d.tags.filter((t) => t !== m.tag), m.tag].slice(-TAGS_KEPT) : d.tags.filter((t) => t !== m.tag);
@@ -113,7 +97,7 @@ export function createPush(o: { store: Store; vault: Vault; notifier: Notifier; 
       return { publicKey: (await vapid()).publicKey, subscribed: store.devicePush(deviceId) };
     },
     async subscribe(deviceId: string, s: PushSubscriptionInput) {
-      await checkEndpoint(s.endpoint);
+      if (!knownPushService(s.endpoint)) throw new BadEndpoint("This browser's push service is not one Cortex sends to.");
       store.setDevicePush(deviceId, s);
     },
     unsubscribe: (deviceId: string) => store.setDevicePush(deviceId, null),

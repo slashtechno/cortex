@@ -79,7 +79,7 @@ test("messages carry the tag a later clear names, and the request asks the push 
   expect([seen[0]!.headers.get("urgency"), seen[1]!.headers.get("urgency")]).toEqual(["high", "low"]);
 });
 
-test("only https endpoints on a known push service are stored or sent to, through the address guard, and a 410 forgets the subscription", async () => {
+test("only https endpoints on a known push service are stored, and a 410 forgets the subscription", async () => {
   for (const bad of [
     "http://fcm.googleapis.com/fcm/send/1",
     "https://169.254.169.254/latest",
@@ -99,13 +99,7 @@ test("only https endpoints on a known push service are stored or sent to, throug
   ])
     expect([good, knownPushService(good)]).toEqual([good, true]);
 
-  const blocked = new Set<string>();
-  const r = rig([], {
-    guard: async (u: string) => {
-      if (blocked.has(new URL(u).hostname)) throw new Error(`${new URL(u).hostname} is a private address.`);
-      return new URL(u);
-    },
-  });
+  const r = rig([]);
   const call = await signIn(r);
   for (const bad of ["http://fcm.googleapis.com/fcm/send/1", "https://169.254.169.254/latest", "https://localhost/push", "https://evil.example/push"]) {
     const res = await call("PUT", "/push", sub(1, bad));
@@ -113,11 +107,6 @@ test("only https endpoints on a known push service are stored or sent to, throug
   }
   expect(r.store.pushDevices()).toEqual([]);
   expect((await call("PUT", "/push", sub(1))).status).toBe(200);
-  // DNS that later points the push host somewhere private stops the send.
-  blocked.add("fcm.googleapis.com");
-  r.store.append(r.store.homeTask().id, "post", { text: "x", label: "watch", title: "W", notify: true });
-  await flush();
-  expect(r.notifier.sent).toEqual([]);
   r.close();
 
   const seen: RequestInit[] = [];

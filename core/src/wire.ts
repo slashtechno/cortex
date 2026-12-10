@@ -205,7 +205,7 @@ export function wireCore(o: WireOptions) {
     modelFor,
   });
   schedulesRef = schedules;
-  const push = createPush({ store, vault, notifier: o.notifier, guard: o.guard, now });
+  const push = createPush({ store, vault, notifier: o.notifier, now });
   const stopPush = push.listen();
 
   const titler = createTitler({
