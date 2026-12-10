@@ -141,7 +141,7 @@ test("the agent waits while the user has the browser, and a click after they had
   const ctx = { task: { id: "t1" }, browser, signal: AbortSignal.timeout(1000), onOutput: (s: string) => said.push(s), services: { browser: live } } as never;
   const run = (args: object) => tool.run(tool.schema.parse(args), ctx);
   await browser.open("t1", PAGE, AbortSignal.timeout(1000));
-  expect(run({ action: "click", target: "@e2" })).rejects.toThrow("The user used the browser since the page was last read");
+  await expect(run({ action: "click", target: "@e2" })).rejects.toThrow("The user used the browser since the page was last read");
   await run({ action: "read" });
   expect(await run({ action: "click", target: "@e2" })).toMatchObject({ ok: true });
   expect(said).toEqual(["Waiting while the user has the browser.\n", "Waiting while the user has the browser.\n", "Waiting while the user has the browser.\n"]);

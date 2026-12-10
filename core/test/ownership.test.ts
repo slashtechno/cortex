@@ -75,7 +75,7 @@ test("deleting a project in the real box leaves no row, process or folder", asyn
 
 test("the Home project cannot be deleted", async () => {
   const r = rig([]);
-  expect(r.projects.delete("p_home")).rejects.toThrow("cannot be deleted");
+  await expect(r.projects.delete("p_home")).rejects.toThrow("cannot be deleted");
   r.close();
 });
 
@@ -122,8 +122,8 @@ test("deleting a task stops its jobs and trashes its folder; Trash restores into
 
   // A file from a task that still exists goes back where it was.
   const f = await r.lifecycle.trashFile(`projects/home/${other.id}/keep.md`);
-  expect(r.lifecycle.trashFile(`projects/home/${other.id}`)).rejects.toThrow("goes with its project or task");
-  expect(r.lifecycle.trashFile(".cortex/jobs/x.log")).rejects.toThrow("Only files under projects/");
+  await expect(r.lifecycle.trashFile(`projects/home/${other.id}`)).rejects.toThrow("goes with its project or task");
+  await expect(r.lifecycle.trashFile(".cortex/jobs/x.log")).rejects.toThrow("Only files under projects/");
   expect(await r.lifecycle.restore(f.id)).toEqual({ path: `projects/home/${other.id}/keep.md` });
   r.close();
 });
@@ -134,7 +134,7 @@ test("moving a task renames its folder, leaves a notice, and is refused while it
   const t = r.store.createTask({ model: "fake" });
   r.box.files.set(`projects/home/${t.id}/n.md`, "n");
   await r.jobs.start(t, { id: "j_move0001", command: "serve", cwd: "x" });
-  expect(r.projects.moveTask(t.id, p.id)).rejects.toThrow("running jobs");
+  await expect(r.projects.moveTask(t.id, p.id)).rejects.toThrow("running jobs");
   await r.jobs.stop("j_move0001", "user");
   await r.projects.moveTask(t.id, p.id);
   expect(r.store.task(t.id)?.projectId).toBe(p.id);
@@ -143,7 +143,7 @@ test("moving a task renames its folder, leaves a notice, and is refused while it
   expect(r.store.events(t.id).at(-1)).toMatchObject({ type: "notice", data: { source: "system", text: expect.stringContaining(`projects/research/${t.id}/`) } });
   r.send(t.id, "go");
   await asked(r.model, 1);
-  expect(r.projects.moveTask(t.id, "p_home")).rejects.toThrow("running");
+  await expect(r.projects.moveTask(t.id, "p_home")).rejects.toThrow("running");
   r.runner.stop(t.id);
   await r.runner.idle();
   r.close();
@@ -153,7 +153,7 @@ test("a renamed project keeps its folder", async () => {
   const r = rig([]);
   const p = await r.projects.create("Taxes");
   expect(r.projects.rename(p.id, "Finance")).toMatchObject({ name: "Finance", slug: "taxes" });
-  expect(r.projects.create("  ")).rejects.toThrow("Give the project a name");
+  await expect(r.projects.create("  ")).rejects.toThrow("Give the project a name");
   expect((await r.projects.create("Taxes")).slug).toBe("taxes-2");
   r.close();
 });

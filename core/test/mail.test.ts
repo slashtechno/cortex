@@ -275,8 +275,8 @@ test("the server is reached at its checked address with the certificate name kep
   const a = await account();
   await a.port.listTools(target(["Cortex"]));
   expect(a.opened[0]).toMatchObject({ host: "imap.example.com", port: 993, secure: true, user: "me@example.com", address: "203.0.113.9" });
-  expect(a.port.listTools({ ...target(["Cortex"]), secret: "wrong" })).rejects.toThrow("imap.example.com said: Invalid credentials (Failure)");
-  expect(a.port.listTools({ url: "imap://me@mail.example.com", secret: "app-pw" })).rejects.toThrow("local address only");
+  await expect(a.port.listTools({ ...target(["Cortex"]), secret: "wrong" })).rejects.toThrow("imap.example.com said: Invalid credentials (Failure)");
+  await expect(a.port.listTools({ url: "imap://me@mail.example.com", secret: "app-pw" })).rejects.toThrow("local address only");
   expect(await a.port.mailboxes!(target([]))).toContainEqual({ path: "[Gmail]/All Mail", all: true });
 });
 
@@ -419,7 +419,7 @@ test("a calendar link lists events with repeats expanded, keeps the link sealed,
       ].join("\n"),
     );
     expect((await port.call(t, "events", { from: "2026-03-02", to: "2026-03-04", text: "dentist" }, none)).output).toContain("1 events");
-    expect(port.listTools({ url: c.url, secret: `http://127.0.0.1:${server.port}/other.ics` })).rejects.toThrow("answered 404");
+    await expect(port.listTools({ url: c.url, secret: `http://127.0.0.1:${server.port}/other.ics` })).rejects.toThrow("answered 404");
   } finally {
     r.close();
     await server.stop(true);

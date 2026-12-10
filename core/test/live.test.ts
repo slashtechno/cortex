@@ -127,7 +127,7 @@ test("a stopped run stops waiting for the browser", async () => {
   const stop = new AbortController();
   const wait = live.whenFree("t1", stop.signal, () => {});
   stop.abort(new Error("stopped"));
-  expect(wait).rejects.toThrow("stopped");
+  await expect(wait).rejects.toThrow("stopped");
 });
 
 test("an upgrade to the live view needs Cortex's own origin", async () => {
@@ -176,7 +176,7 @@ test("a dropped viewer keeps control until it comes back, another device takes i
   const wait = live.whenFree("t1", stop.signal, () => {});
   await tick();
   stop.abort(new Error("stopped"));
-  expect(wait).rejects.toThrow("stopped");
+  await expect(wait).rejects.toThrow("stopped");
   await tick();
   await live.whenFree("t1", AbortSignal.timeout(1000), () => {});
   expect(browser.calls.at(-1)).toBe(`t1 user ${JSON.stringify({ kind: "reset" })}`);

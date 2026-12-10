@@ -31,7 +31,7 @@ test.skipIf(!url)(
     const nobody = { ...t, mailboxes: [], addresses: ["nobody-here@example.org"] };
     expect((await port.call(nobody, "search", { mailbox: "INBOX", subject }, none)).output).toContain("No messages match");
     expect((await port.call(nobody, "read", { id }, none)).ok).toBe(false);
-    expect(port.listTools({ ...t, secret: "wrong-password" })).rejects.toThrow(`${new URL(url).hostname} said: `);
+    await expect(port.listTools({ ...t, secret: "wrong-password" })).rejects.toThrow(`${new URL(url).hostname} said: `);
   },
   30_000,
 );

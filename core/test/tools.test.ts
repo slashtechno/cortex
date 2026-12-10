@@ -62,7 +62,7 @@ test("read returns a window of lines and says how to continue", async () => {
   box.files.set(`${cwd}/f.txt`, `${Array.from({ length: 10 }, (_, i) => `line ${i + 1}`).join("\n")}\n`);
   expect((await run("read", { path: "f.txt" })).output).toBe(Array.from({ length: 10 }, (_, i) => `line ${i + 1}`).join("\n"));
   expect((await run("read", { path: "f.txt", offset: 3, limit: 2 })).output).toBe("line 3\nline 4\n[Lines 3-4 of 10. Continue with offset 5.]");
-  expect(run("read", { path: "missing" })).rejects.toThrow("does not exist");
+  await expect(run("read", { path: "missing" })).rejects.toThrow("does not exist");
   expect(await run("read", { path: "f.txt", offset: 11 })).toEqual({ ok: false, output: "f.txt has 10 lines." });
   r.close();
 });
