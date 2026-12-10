@@ -42,6 +42,8 @@ Open `http://<server-address>:8791`. An IP address needs no other setting. App n
   ```
   [Service]
   Environment="OLLAMA_HOST=0.0.0.0"
+  # Optional: use an integrated GPU, which Ollama skips by default; `ollama ps` shows the processor
+  Environment="OLLAMA_IGPU_ENABLE=1"
   ```
 
   ```sh
