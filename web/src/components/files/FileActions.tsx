@@ -1,12 +1,13 @@
 // What can be done to a file or a plain folder: Download, Rename, Move to, Copy to and Move to Trash, each with its dialog.
-import { useState, type FormEvent } from "react";
+import { NameDialog } from "../NameDialog.tsx";
+import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Copy, Download, FolderInput, Pencil, Trash2 } from "lucide-react";
 import type { ProjectSummary, TaskSummary } from "@cortex/shared";
 import { ApiError, api } from "../../lib/api.ts";
 import { baseName, filePath, parent } from "../../lib/files.ts";
 import { Confirm } from "../Confirm.tsx";
-import { Button, Dialog, Field, TextInput, errorText, FormError } from "../Form.tsx";
+import { Button, Dialog, errorText, FormError } from "../Form.tsx";
 import { MenuButton, MenuItem, MenuSeparator, menuDanger, menuItem } from "../Menu.tsx";
 import { FolderPicker } from "./FolderPicker.tsx";
 
@@ -18,40 +19,12 @@ export function useFilesChanged() {
   return () => Promise.all([qc.invalidateQueries({ queryKey: ["files"] }), qc.invalidateQueries({ queryKey: ["trash"] })]);
 }
 
-/** One text field in a dialog: a new name for a file, or a new folder's name. */
-export function NameDialog(o: { open: boolean; onOpenChange: (open: boolean) => void; title: string; label: string; initial?: string; action: string; onSave: (name: string) => Promise<void> }) {
-  const [name, setName] = useState(o.initial ?? "");
-  const clean = name.trim();
-  const save = useMutation({
-    mutationFn: async (clean: string) => {
-      if (!clean || clean.includes("/")) throw new Error("A name cannot be empty or contain /.");
-      await o.onSave(clean);
-    },
-    onSuccess: () => o.onOpenChange(false),
-  });
-  const error = save.error && fileError(save.error, save.variables ?? clean);
-  function submit(e: FormEvent) {
-    e.preventDefault();
-    save.mutate(clean);
-  }
-  return (
-    <Dialog open={o.open} onOpenChange={o.onOpenChange} title={o.title}>
-      <form onSubmit={submit} className="grid gap-4">
-        <Field label={o.label} error={error}>
-          {(id, d) => <TextInput id={id} aria-describedby={d} autoFocus value={name} onChange={(e) => (setName(e.target.value), save.reset())} maxLength={200} invalid={!!error} />}
-        </Field>
-        <div className="flex justify-end gap-2">
-          <Button variant="quiet" onClick={() => o.onOpenChange(false)}>
-            Cancel
-          </Button>
-          <Button variant="primary" type="submit" disabled={save.isPending || !clean || clean === o.initial}>
-            {o.action}
-          </Button>
-        </div>
-      </form>
-    </Dialog>
-  );
-}
+// File and folder names: at most this long, and never a path.
+export const FILE_NAME_CHARS = 200;
+export const fileName = (save: (name: string) => Promise<void>) => async (name: string) => {
+  if (name.includes("/")) throw new Error("A name cannot be empty or contain /.");
+  await save(name);
+};
 
 /** Choose a folder, then move or copy the item into it. */
 function PlaceDialog({ path, isDir, verb, onClose, onDone }: { path: string; isDir: boolean; verb: "move" | "copy"; onClose: () => void; onDone?: (to: string) => void }) {
@@ -122,12 +95,14 @@ export function FileMenu({ path, isDir, projects, tasks, onMoved }: { path: stri
           label="Name"
           initial={name}
           action="Rename"
-          onSave={async (next) => {
+          maxLength={FILE_NAME_CHARS}
+          errorOf={fileError}
+          onSave={fileName(async (next) => {
             const to = `${parent(path)}/${next}`;
             await api.moveFile(path, to);
             await changed();
             onMoved?.(to);
-          }}
+          })}
         />
       )}
       {(open === "move" || open === "copy") && <PlaceDialog path={path} isDir={isDir} verb={open} onClose={() => setOpen(null)} {...(open === "move" && onMoved ? { onDone: onMoved } : {})} />}

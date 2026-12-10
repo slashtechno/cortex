@@ -3,6 +3,9 @@ import { useMutation } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { FormError } from "./Form.tsx";
 
+// Task and project names, at most this long.
+export const NAME_CHARS = 60;
+
 export function InlineName(o: { initial?: string; label: string; placeholder?: string; onSave: (name: string) => Promise<void>; onDone: () => void }) {
   const [value, setValue] = useState(o.initial ?? "");
   // A ref, not `isPending`: disabling the focused input blurs it before state updates, which would save twice.
@@ -33,7 +36,7 @@ export function InlineName(o: { initial?: string; label: string; placeholder?: s
         value={value}
         disabled={rename.isPending}
         placeholder={o.placeholder}
-        maxLength={60}
+        maxLength={NAME_CHARS}
         onChange={(e) => (setValue(e.target.value), rename.reset())}
         onKeyDown={(e) => e.key === "Escape" && o.onDone()}
         onBlur={() => !rename.error && save()}

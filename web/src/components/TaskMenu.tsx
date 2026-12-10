@@ -1,10 +1,12 @@
-// The task's menu: Stop, Compact, the approval mode, Hide steps, Rename, Follow up later, Files, Move to another project, and Delete.
+// The task's menu: Stop, the approval mode on phones, Hide steps, Rename, Follow up later, Files, Move to another project, and Delete.
 import { useMutation } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
-import { CalendarClock, Check, EyeOff, Folder, FolderInput, Globe, Minimize2, Pencil, Square, Trash2 } from "lucide-react";
+import { CalendarClock, Check, EyeOff, Folder, FolderInput, Globe, Pencil, Square, Trash2 } from "lucide-react";
 import type { Mode, ProjectSummary } from "@cortex/shared";
 import { Button, Dialog, errorText, FormError } from "./Form.tsx";
-import { InlineName } from "./InlineName.tsx";
+import { NameDialog } from "./NameDialog.tsx";
+import { NAME_CHARS } from "./InlineName.tsx";
+import { useMedia } from "../lib/hooks.ts";
 import { FollowUpForm } from "./FollowUpForm.tsx";
 import { DeleteConfirm } from "./DeleteConfirm.tsx";
 import { useToast } from "./Toaster.tsx";
@@ -24,7 +26,6 @@ export function TaskMenu(o: {
   /** Omitted for a child task, which moves with its parent. */
   move?: { projects: ProjectSummary[]; current: string; onMove: (projectId: string) => Promise<void> };
   onStop: () => Promise<void>;
-  onCompact: () => Promise<{ compacted: boolean; reason?: string }>;
   onDelete: (opts: { deleteNotes: boolean }) => Promise<void>;
   rename?: { title: string; onRename: (title: string) => Promise<void> };
   mode?: { value: Mode; onChange: (m: Mode) => Promise<unknown> };
@@ -35,24 +36,13 @@ export function TaskMenu(o: {
   zen?: { on: boolean; onChange: (on: boolean) => void };
 }) {
   const [confirm, setConfirm] = useState(false);
-  const [compacting, setCompacting] = useState(false);
   const [followUp, setFollowUp] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const [moving, setMoving] = useState(false);
+  // Wider screens switch the mode in the task header.
+  const narrow = !useMedia("(min-width: 40rem)");
   const toast = useToast();
   const failed = (title: string) => (e: unknown) => toast.add({ title, description: errorText(e), type: "error" });
-
-  async function compact() {
-    setCompacting(true);
-    try {
-      const r = await o.onCompact();
-      toast.add(r.compacted ? { title: "Context compacted", description: "Earlier turns are now one summary." } : { title: "Nothing compacted", description: r.reason });
-    } catch (e) {
-      failed("Compaction failed")(e);
-    } finally {
-      setCompacting(false);
-    }
-  }
 
   return (
     <>
@@ -60,10 +50,7 @@ export function TaskMenu(o: {
         <MenuItem className={menuItem} disabled={!o.live} onClick={() => void o.onStop().catch(failed("Stop failed"))}>
           <Square size={16} strokeWidth={1.75} aria-hidden /> Stop
         </MenuItem>
-        <MenuItem className={menuItem} disabled={o.live || compacting} onClick={() => void compact()}>
-          <Minimize2 size={16} strokeWidth={1.75} aria-hidden /> {compacting ? "Compacting" : "Compact"}
-        </MenuItem>
-        {o.mode && (
+        {o.mode && narrow && (
           <>
             <MenuSeparator />
             <MenuGroupLabel>approvals</MenuGroupLabel>
@@ -114,9 +101,9 @@ export function TaskMenu(o: {
           <Trash2 size={16} strokeWidth={1.75} aria-hidden /> Delete
         </MenuItem>
       </MenuButton>
-      <Dialog open={renaming} onOpenChange={setRenaming} title="Rename task">
-        {renaming && o.rename && <InlineName label="Task name" initial={o.rename.title} onSave={o.rename.onRename} onDone={() => setRenaming(false)} />}
-      </Dialog>
+      {renaming && o.rename && (
+        <NameDialog open onOpenChange={setRenaming} title="Rename task" label="Task name" initial={o.rename.title} action="Rename" maxLength={NAME_CHARS} onSave={o.rename.onRename} />
+      )}
       <Dialog open={moving} onOpenChange={setMoving} title="Move task">
         {moving && o.move && <MoveForm {...o.move} onDone={() => setMoving(false)} />}
       </Dialog>

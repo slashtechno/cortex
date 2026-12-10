@@ -423,7 +423,6 @@ function TaskPage({ taskId }: { taskId: string }) {
               live={!!view?.run}
               {...(task && !task.parentId && projects.data ? { move: { projects: projects.data, current: task.projectId, onMove: move } } : {})}
               onStop={() => api.stop(taskId)}
-              onCompact={() => api.compact(taskId)}
               onDelete={remove}
               {...(task ? { rename: { title: task.title, onRename: rename }, mode: { value: task.mode, onChange: setMode } } : {})}
               {...(folder ? { onFiles: () => side.open({ kind: "folder", path: folder }) } : {})}

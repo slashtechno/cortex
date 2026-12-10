@@ -1,45 +1,19 @@
 // Passkeys in Settings, Account: add one (password, and a code when two-factor is on), list them with the address each works on, rename, and remove with the password.
 import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { KeyRound } from "lucide-react";
 import type { PasskeySummary } from "@cortex/shared";
 import { api, ApiError } from "../lib/api.ts";
 import { ago } from "../lib/format.ts";
 import { date, useZone } from "../lib/time.ts";
 import { addPasskey, passkeyBlocked, passkeyError } from "../lib/passkey.ts";
-import { Button, Dialog, Field, Row, TextInput, FormError } from "./Form.tsx";
+import { Button, Dialog, Row, FormError } from "./Form.tsx";
 import { ReauthForm } from "./TwoFactor.tsx";
+import { NameDialog } from "./NameDialog.tsx";
 import { useToast } from "./Toaster.tsx";
 
-function Rename({ passkey, onDone }: { passkey: PasskeySummary; onDone: () => void }) {
-  const qc = useQueryClient();
-  const [name, setName] = useState(passkey.name);
-  const submit = useMutation({
-    mutationFn: async () => {
-      await api.renamePasskey(passkey.id, name);
-      await qc.invalidateQueries({ queryKey: ["passkeys"] });
-      onDone();
-    },
-  });
-  return (
-    <form
-      className="grid gap-4"
-      onSubmit={(e) => {
-        e.preventDefault();
-        submit.mutate();
-      }}
-    >
-      <Field label="Name" error={submit.error}>
-        {(id, d) => <TextInput id={id} aria-describedby={d} invalid={!!submit.error} autoFocus maxLength={100} value={name} onChange={(e) => setName(e.target.value)} />}
-      </Field>
-      <div className="flex justify-end">
-        <Button variant="primary" type="submit" disabled={submit.isPending || !name.trim()}>
-          {submit.isPending ? "Saving" : "Save"}
-        </Button>
-      </div>
-    </form>
-  );
-}
+// A passkey's name, as the server keeps it.
+const PASSKEY_NAME_CHARS = 100;
 
 export function Passkeys() {
   const qc = useQueryClient();
@@ -120,9 +94,21 @@ export function Passkeys() {
           />
         )}
       </Dialog>
-      <Dialog open={open?.kind === "rename"} onOpenChange={(o) => !o && close()} title="Rename passkey">
-        {open?.kind === "rename" && <Rename passkey={open.passkey} onDone={close} />}
-      </Dialog>
+      {open?.kind === "rename" && (
+        <NameDialog
+          open
+          onOpenChange={(o) => !o && close()}
+          title="Rename passkey"
+          label="Name"
+          initial={open.passkey.name}
+          action="Save"
+          maxLength={PASSKEY_NAME_CHARS}
+          onSave={async (name) => {
+            await api.renamePasskey(open.passkey.id, name);
+            await qc.invalidateQueries({ queryKey: ["passkeys"] });
+          }}
+        />
+      )}
       <Dialog open={open?.kind === "remove"} onOpenChange={(o) => !o && close()} title="Remove passkey">
         {open?.kind === "remove" && (
           <>

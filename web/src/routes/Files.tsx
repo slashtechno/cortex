@@ -11,7 +11,8 @@ import { useUploads } from "../lib/uploads.ts";
 import { Button } from "../components/Form.tsx";
 import { PageHeader, Tabs, Empty } from "../components/Page.tsx";
 import { useToast } from "../components/Toaster.tsx";
-import { NameDialog, fileError, useFilesChanged } from "../components/files/FileActions.tsx";
+import { FILE_NAME_CHARS, fileError, fileName, useFilesChanged } from "../components/files/FileActions.tsx";
+import { NameDialog } from "../components/NameDialog.tsx";
 import { FilePreview } from "../components/files/FilePreview.tsx";
 import { FileTree, type Drops } from "../components/files/FileTree.tsx";
 import { UploadList } from "../components/files/UploadList.tsx";
@@ -122,11 +123,13 @@ export function Files() {
           title="New folder"
           label={`Name, in ${where}`}
           action="Create"
-          onSave={async (name) => {
+          maxLength={FILE_NAME_CHARS}
+          errorOf={fileError}
+          onSave={fileName(async (name) => {
             await api.makeFolder(`${folder}/${name}`);
             await changed();
             setFolder(`${folder}/${name}`);
-          }}
+          })}
         />
       )}
     </div>
