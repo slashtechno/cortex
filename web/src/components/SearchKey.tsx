@@ -9,13 +9,13 @@ import { useToast } from "./Toaster.tsx";
 export function SearchKey() {
   const qc = useQueryClient();
   const toast = useToast();
-  const state = useQuery({ queryKey: ["search"], queryFn: api.searchKey });
+  const state = useQuery({ queryKey: ["searchKey"], queryFn: api.searchKey });
   const [key, setKey] = useState("");
   const [error, setError] = useState<string | null>(null);
   async function save(value: string | null) {
     setError(null);
     try {
-      qc.setQueryData(["search"], await api.setSearchKey(value));
+      qc.setQueryData(["searchKey"], await api.setSearchKey(value));
       setKey("");
       toast.add({ title: value ? "Search key saved" : "Search key removed" });
     } catch (e) {

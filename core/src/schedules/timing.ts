@@ -1,11 +1,8 @@
 // Schedule schedules: validation, the next run after a moment, and a short description. Cron uses the saved time zone.
 import { CronExpressionParser } from "cron-parser";
-import { instant, zoneOffset, type Timing } from "@cortex/shared";
+import { instant, MAX_EVERY, MIN_EVERY, zoneOffset, type Timing } from "@cortex/shared";
 
 export class BadTiming extends Error {}
-
-const MIN_EVERY = 5;
-const MAX_EVERY = 525_600;
 
 export function checkTiming(s: Timing, timeZone: string): void {
   if (s.kind === "every" && (!Number.isInteger(s.minutes) || s.minutes < MIN_EVERY || s.minutes > MAX_EVERY)) throw new BadTiming(`Repeat every ${MIN_EVERY} minutes or more, in whole minutes.`);

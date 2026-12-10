@@ -3,7 +3,7 @@ import { copyFile, mkdir } from "node:fs/promises";
 import { dirname } from "node:path";
 import type { ExecRequest, ExecResult } from "@cortex/shared";
 import { resolveIn, shown } from "./paths.ts";
-import { forgetJobs, spawnJob, stopProcess } from "./jobs.ts";
+import { exitCode, forgetJobs, spawnJob, stopProcess } from "./jobs.ts";
 import { changed, snapshot } from "./scan.ts";
 
 const POLL_MS = 100;
@@ -74,14 +74,7 @@ export async function runExec(root: string, req: ExecRequest, signal: AbortSigna
     signal.removeEventListener("abort", onAbort);
   }
 
-  const code = promoted
-    ? null
-    : await Bun.file(paths.exit)
-        .text()
-        .then(
-          (t) => (/^\d+$/.test(t.trim()) ? Number(t.trim()) : null),
-          () => null,
-        );
+  const code = promoted ? null : await exitCode(paths);
   const after = scanDir && before ? await snapshot(scanDir) : null;
   const filesChanged = before && after ? changed(root, before, after) : undefined;
   let spilled: string | undefined;

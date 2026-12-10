@@ -1,10 +1,9 @@
 // Projects: list, create, rename, delete, and what a delete would remove.
 import { Hono } from "hono";
 import { z } from "zod";
-import { NotAllowed } from "../lifecycle/index.ts";
-import { Invalid } from "../projects/index.ts";
 import type { ApiDeps } from "./deps.ts";
 import { body } from "./body.ts";
+import { fail } from "./fail.ts";
 
 const Name = z.object({ name: z.string().max(200) });
 const Patch = z.object({
@@ -19,12 +18,6 @@ const Patch = z.object({
 
 export function projectRoutes(o: ApiDeps) {
   const app = new Hono();
-  const fail = (e: unknown) => {
-    if (e instanceof Invalid) return { error: e.message, status: 400 as const };
-    if (e instanceof NotAllowed) return { error: e.message, status: 409 as const };
-    throw e;
-  };
-
   app.get("/projects", (c) => c.json(o.store.projects()));
 
   app.post("/projects", async (c) => {
@@ -33,8 +26,7 @@ export function projectRoutes(o: ApiDeps) {
     try {
       return c.json(await o.projects.create(b.name), 201);
     } catch (e) {
-      const f = fail(e);
-      return c.json({ error: f.error }, f.status);
+      return fail(c, e);
     }
   });
 
@@ -51,8 +43,7 @@ export function projectRoutes(o: ApiDeps) {
       }
       return c.json(b.name !== undefined ? o.projects.rename(id, b.name) : o.store.project(id));
     } catch (e) {
-      const f = fail(e);
-      return c.json({ error: f.error }, f.status);
+      return fail(c, e);
     }
   });
 
@@ -62,8 +53,7 @@ export function projectRoutes(o: ApiDeps) {
     try {
       return (await o.projects.delete(c.req.param("id"))) ? c.body(null, 204) : c.json({ error: "No such project" }, 404);
     } catch (e) {
-      const f = fail(e);
-      return c.json({ error: f.error }, f.status);
+      return fail(c, e);
     }
   });
 

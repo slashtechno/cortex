@@ -9,7 +9,7 @@ import { api } from "../lib/api.ts";
 import { ago } from "../lib/format.ts";
 import { mailCall } from "../lib/mailCall.ts";
 import { Confirm } from "./Confirm.tsx";
-import { Button } from "./Form.tsx";
+import { Button, errorText } from "./Form.tsx";
 import { ApprovalItem, DRAIN_MS, HOLD_MS } from "./Slip.tsx";
 import { StagedItem } from "./StagedItem.tsx";
 import { SectionTitle } from "./Page.tsx";
@@ -124,7 +124,7 @@ function BulkStaged({ staged, onBulk }: { staged: PendingSummary[]; onBulk: type
       await onBulk(ids(staged), "discard");
       await qc.invalidateQueries({ queryKey: ["needs"] });
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(errorText(e));
     } finally {
       setBusy(false);
     }

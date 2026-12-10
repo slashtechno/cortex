@@ -26,7 +26,6 @@ const dot = (a: Float32Array, b: Float32Array) => {
 export function createMeaning(o: { store: Rows; embedder: () => Embedder | null; idle: () => boolean; waitMs: number; retryMs: number }) {
   const { store } = o;
   let failed: { key: string; error: string; at: number } | null = null;
-  let running = false;
   // A batch is one window of text: one call costs about one full prompt, so a run that starts waits at most that long.
   const batchChars = async (e: Embedder) => (await e.window()) * CHARS_PER_TOKEN;
   let lastChars = 0;
@@ -98,8 +97,7 @@ export function createMeaning(o: { store: Rows; embedder: () => Embedder | null;
     /** Embeds the newest documents a batch at a time until none is left or a run starts; after a failure, waits `retryMs`. */
     async index() {
       const e = o.embedder();
-      if (!e || running || (failed?.key === e.key && Date.now() - failed.at < o.retryMs)) return;
-      running = true;
+      if (!e || (failed?.key === e.key && Date.now() - failed.at < o.retryMs)) return;
       try {
         store.dropOtherVectors(e.key);
         const chars = await batchChars(e);
@@ -114,8 +112,6 @@ export function createMeaning(o: { store: Rows; embedder: () => Embedder | null;
       } catch (err) {
         failed = { key: e.key, error: err instanceof Error ? err.message : String(err), at: Date.now() };
         store.changed("index", e.key);
-      } finally {
-        running = false;
       }
     },
   };

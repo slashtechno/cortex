@@ -1,7 +1,18 @@
 // Resolves a caller's path inside the box root; anything that lands outside, including through a symlink, is refused.
-import { realpathSync } from "node:fs";
+import { realpathSync, type Stats } from "node:fs";
+import { lstat } from "node:fs/promises";
 import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
+import type { FileEntry } from "@cortex/shared";
 import { BoxError } from "./errors.ts";
+
+export const typeOf = (s: Stats): FileEntry["type"] => (s.isSymbolicLink() ? "link" : s.isDirectory() ? "dir" : s.isFile() ? "file" : "other");
+
+/** Whether anything, a dangling link included, is at `p`. */
+export const exists = (p: string) =>
+  lstat(p).then(
+    () => true,
+    () => false,
+  );
 
 const inside = (root: string, p: string) => p === root || p.startsWith(root + sep);
 

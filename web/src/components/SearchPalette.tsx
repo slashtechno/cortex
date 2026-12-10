@@ -8,7 +8,7 @@ import type { TaskHit } from "@cortex/shared";
 import { hitHref, useTaskSearch } from "../lib/search.ts";
 import { useListNav } from "../lib/listNav.ts";
 import { TaskHits, hitId } from "./TaskHits.tsx";
-import { backdrop } from "./Form.tsx";
+import { backdrop } from "../lib/control.ts";
 import { Empty } from "./Page.tsx";
 import { Segmented } from "./Segmented.tsx";
 

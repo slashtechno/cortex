@@ -4,7 +4,7 @@ import type { Stats } from "node:fs";
 import { basename, dirname, join, relative, sep } from "node:path";
 import { pageLines, type FileEntry, type FsRequest, type FsResponse } from "@cortex/shared";
 import { BoxError } from "./errors.ts";
-import { resolveIn, shown } from "./paths.ts";
+import { exists, resolveIn, shown, typeOf } from "./paths.ts";
 import { usage } from "./scan.ts";
 import * as trash from "./trash.ts";
 
@@ -12,14 +12,21 @@ const READ_DEFAULT = 1024 * 1024;
 // A NUL byte this early marks a file as binary.
 const BINARY_SNIFF = 8192;
 
-const typeOf = (s: Stats): FileEntry["type"] => (s.isSymbolicLink() ? "link" : s.isDirectory() ? "dir" : s.isFile() ? "file" : "other");
 const entry = (name: string, s: Stats): FileEntry => ({ name, type: typeOf(s), size: s.size, mtime: Math.round(s.mtimeMs) });
 
-const exists = (p: string) =>
-  lstat(p).then(
-    () => true,
-    () => false,
-  );
+/** Writes through a sibling temp file, so a reader never sees half a file. */
+async function writeAtomic(p: string, data: Response): Promise<number> {
+  await mkdir(dirname(p), { recursive: true });
+  const temp = join(dirname(p), `.${basename(p)}.${crypto.randomUUID()}.part`);
+  try {
+    const size = await Bun.write(temp, data);
+    await rename(temp, p);
+    return size;
+  } catch (e) {
+    await rm(temp, { force: true });
+    throw e;
+  }
+}
 
 // Skills are written by core only (the container mounts the folder read-only); file operations refuse it here too.
 function writable(root: string, abs: string): string {
@@ -35,16 +42,8 @@ export async function writeStream(root: string, path: string, body: ReadableStre
   const now = await lstat(p).catch(() => null);
   if (now?.isDirectory()) throw new BoxError("is_directory", `${path} is a folder`);
   if (now && !overwrite) throw new BoxError("exists", `${path} already exists`);
-  await mkdir(dirname(p), { recursive: true });
-  const temp = join(dirname(p), `.${basename(p)}.${crypto.randomUUID()}.part`);
-  try {
-    const size = await Bun.write(temp, new Response(body));
-    await rename(temp, p);
-    return { path: shown(root, p), size, created: !now };
-  } catch (e) {
-    await rm(temp, { force: true });
-    throw e;
-  }
+  const size = await writeAtomic(p, new Response(body));
+  return { path: shown(root, p), size, created: !now };
 }
 
 export async function runFs(root: string, r: FsRequest): Promise<FsResponse[FsRequest["op"]]> {
@@ -81,16 +80,8 @@ export async function runFs(root: string, r: FsRequest): Promise<FsResponse[FsRe
     case "write": {
       const p = writable(root, resolveIn(root, r.cwd, r.path));
       const created = !(await exists(p));
-      await mkdir(dirname(p), { recursive: true });
-      const temp = join(dirname(p), `.${basename(p)}.${crypto.randomUUID()}.part`);
-      try {
-        const size = await Bun.write(temp, r.content);
-        await rename(temp, p);
-        return { path: shown(root, p), size, created };
-      } catch (e) {
-        await rm(temp, { force: true });
-        throw e;
-      }
+      const size = await writeAtomic(p, new Response(r.content));
+      return { path: shown(root, p), size, created };
     }
     case "move": {
       const from = writable(root, resolveIn(root, r.cwd, r.from));

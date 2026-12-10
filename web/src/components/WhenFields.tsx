@@ -1,6 +1,6 @@
 // When a scheduled run runs: once or repeating, with the next three runs from the server.
 import { useQuery } from "@tanstack/react-query";
-import type { Timing } from "@cortex/shared";
+import { MIN_EVERY, type Timing } from "@cortex/shared";
 import { api } from "../lib/api.ts";
 import { useDebounced } from "../lib/hooks.ts";
 import { clock, useZone } from "../lib/time.ts";
@@ -39,20 +39,28 @@ export function WhenFields({ value: w, onChange: setW, repeatOnly }: { value: Wh
   return (
     <div className="grid gap-4">
       <div className="grid gap-2">
-        <Field label="When">{(id) => <Select id={id} value={w.when} onChange={(v) => setW({ ...w, when: v as When })} groups={[{ label: "", options }]} />}</Field>
+        <Field label="When">{(id) => <Select id={id} value={w.when} onChange={(v) => setW({ ...w, when: v as When })} options={options} />}</Field>
         {once && <Field label="At">{(id) => <TextInput id={id} type="datetime-local" value={w.at} onChange={(e) => setW({ ...w, at: e.target.value })} required />}</Field>}
         {w.when === "weekly" && (
-          <Field label="On">
-            {(id) => <Select id={id} value={w.weekday} onChange={(v) => setW({ ...w, weekday: v })} groups={[{ label: "", options: WEEKDAYS.map((d, i) => ({ value: String(i), label: d })) }]} />}
-          </Field>
+          <Field label="On">{(id) => <Select id={id} value={w.weekday} onChange={(v) => setW({ ...w, weekday: v })} options={WEEKDAYS.map((d, i) => ({ value: String(i), label: d }))} />}</Field>
         )}
         {(w.when === "daily" || w.when === "weekdays" || w.when === "weekly") && (
           <Field label="At">{(id) => <TextInput id={id} type="time" value={w.time} onChange={(e) => setW({ ...w, time: e.target.value })} required />}</Field>
         )}
         {w.when === "minutes" && (
-          <Field label="Minutes" hint="5 or more.">
+          <Field label="Minutes" hint={`${MIN_EVERY} or more.`}>
             {(id, d) => (
-              <TextInput id={id} aria-describedby={d} type="number" min={5} step={5} inputMode="numeric" value={w.minutes} onChange={(e) => setW({ ...w, minutes: e.target.value })} required />
+              <TextInput
+                id={id}
+                aria-describedby={d}
+                type="number"
+                min={MIN_EVERY}
+                step={MIN_EVERY}
+                inputMode="numeric"
+                value={w.minutes}
+                onChange={(e) => setW({ ...w, minutes: e.target.value })}
+                required
+              />
             )}
           </Field>
         )}

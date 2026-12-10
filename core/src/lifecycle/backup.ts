@@ -12,7 +12,8 @@ export const BACKUP_FILES = { db: "cortex.db", vaultKey: "vault-password", skill
 
 export type Manifest = { version: string; createdAt: number; kind: BackupKind; vaultKey: boolean };
 
-async function run(cmd: string[]) {
+/** Runs a command, throwing its stderr when it fails. */
+export async function run(cmd: string[]) {
   const p = Bun.spawn(cmd, { stdout: "ignore", stderr: "pipe" });
   const code = await p.exited;
   if (code !== 0) throw new Error(`${cmd[0]} failed: ${(await new Response(p.stderr).text()).trim()}`);

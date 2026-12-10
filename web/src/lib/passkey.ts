@@ -10,6 +10,7 @@ import {
   type PublicKeyCredentialRequestOptionsJSON,
 } from "@simplewebauthn/browser";
 import { api } from "./api.ts";
+import { errorText } from "./format.ts";
 
 const isIpHost = (h: string) => /^\d{1,3}(\.\d{1,3}){3}$/.test(h) || h.startsWith("[");
 
@@ -25,7 +26,7 @@ export function passkeyBlocked(): string | null {
 export function passkeyError(e: unknown): string {
   if (e instanceof WebAuthnError && e.code === "ERROR_AUTHENTICATOR_PREVIOUSLY_REGISTERED") return "This device already has a passkey for this address.";
   if (e instanceof Error && (e.name === "NotAllowedError" || e.name === "AbortError")) return "The passkey prompt was closed or timed out.";
-  return e instanceof Error ? e.message : String(e);
+  return errorText(e);
 }
 
 export const isAbort = (e: unknown) => e instanceof Error && (e.name === "AbortError" || (e instanceof WebAuthnError && e.code === "ERROR_CEREMONY_ABORTED"));

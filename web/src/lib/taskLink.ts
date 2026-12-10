@@ -1,4 +1,5 @@
 // Links to tasks in text: the Markdown link the composer's @ inserts, reading one back out of a message, and the @ being typed.
+import { marker } from "./marker.ts";
 
 /** A task link's path: /t/<id>, with a #<seq> for one message. */
 const PATH = /^\/t\/([\w-]+)(#\d+)?$/;
@@ -16,11 +17,10 @@ export const taskLinkMarkdown = (title: string, taskId: string) => `[${escapeTit
 /** The in-app path a link names when it is a task link, else null. */
 export const taskPath = (href: unknown): string | null => (typeof href === "string" && PATH.test(href) ? href : null);
 
-// An https address on a reserved name, which never resolves: the Markdown sanitizer keeps it, where it drops a relative one.
-const TASK = "https://task.cortex.invalid";
+const TASK = marker("task");
 /** A task path marked for the sanitizer; `markedTask` reads it back. */
-export const markTask = (path: string) => TASK + path;
-export const markedTask = (href: unknown): string | null => (typeof href === "string" && href.startsWith(`${TASK}/`) ? taskPath(href.slice(TASK.length)) : null);
+export const markTask = TASK.mark;
+export const markedTask = (href: unknown): string | null => taskPath(TASK.read(href));
 
 /** A message as text and task links, in order. */
 export function splitTaskLinks(text: string): ({ text: string } | { title: string; path: string })[] {

@@ -46,3 +46,6 @@ export function ago(at: number, now = Date.now()): string {
     if (Math.abs(s) >= size) return RELATIVE.format(Math.round(s / size), unit);
   return RELATIVE.format(s, "second");
 }
+
+/** A thrown value as text: an error's message, else the value. */
+export const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));

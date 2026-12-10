@@ -6,7 +6,7 @@ import type { Reviewer } from "../ports/reviewer.ts";
 import type { Web } from "../ports/web.ts";
 import type { Browser } from "../ports/browser.ts";
 import type { ToolContext, ToolResult, ToolServices, ToolSpec } from "../tools/index.ts";
-import { ask, check, notRun, stage, type OpenCall } from "../gate/index.ts";
+import { check, hold, notRun, type OpenCall } from "../gate/index.ts";
 import { capResult, resultLimit } from "./cap.ts";
 
 export type CallDeps = {
@@ -54,11 +54,17 @@ const LIVE_TAIL = 4000;
 export class Stopped extends Error {}
 
 /** Runs a tool's effect, streaming its output tail as a delta. Throws only when stopped. */
-export async function runTool(deps: CallDeps, task: Task, spec: ToolSpec, args: unknown, o: { callId: string; executionId: string; runId: string; signal: AbortSignal }): Promise<ToolResult> {
+export async function runTool(
+  deps: CallDeps,
+  task: Task,
+  spec: ToolSpec,
+  args: unknown,
+  o: { callId: string; executionId: string; runId: string; signal: AbortSignal; window: number },
+): Promise<ToolResult> {
   let tail = "";
   const live: Delta = { runId: o.runId, text: "", thinking: "" };
   try {
-    const limit = resultLimit(await deps.contextWindow(task), deps.limits());
+    const limit = resultLimit(o.window, deps.limits());
     const r = await spec.run(args, {
       box: deps.box,
       task,
@@ -97,7 +103,7 @@ export async function runTool(deps: CallDeps, task: Task, spec: ToolSpec, args: 
 }
 
 /** "parked" when the call now waits on the user; the run must exit holding nothing. */
-export async function settleCall(deps: CallDeps, task: Task, run: Run, c: OpenCall, offered: Set<string>, signal: AbortSignal): Promise<"done" | "parked"> {
+export async function settleCall(deps: CallDeps, task: Task, run: Run, c: OpenCall, offered: Set<string>, signal: AbortSignal, window: number): Promise<"done" | "parked"> {
   const { store } = deps;
   const callId = c.call.callId;
   const finish = (ok: boolean, output: string, extra: Omit<ToolResult, "ok" | "output"> & { maybeRan?: boolean } = {}) =>
@@ -113,7 +119,7 @@ export async function settleCall(deps: CallDeps, task: Task, run: Run, c: OpenCa
     const executionId = newId("x");
     store.append(task.id, "tool.started", { callId, executionId }, run.id);
     try {
-      const { ok, output, filesChanged, ...refs } = await runTool(deps, task, spec, args, { callId, executionId, runId: run.id, signal });
+      const { ok, output, filesChanged, ...refs } = await runTool(deps, task, spec, args, { callId, executionId, runId: run.id, signal, window });
       finish(ok, output, { ...(filesChanged?.length ? { filesChanged } : {}), ...refs });
     } catch (e) {
       if (!(e instanceof Stopped)) throw e;
@@ -167,10 +173,7 @@ export async function settleCall(deps: CallDeps, task: Task, run: Run, c: OpenCa
     });
     return "done";
   }
-  if (verdict.verdict === "stage") {
-    stage(store, { run, callId, tool: spec.name, args: c.call.args, verdict, now: deps.now() });
-    return "done";
-  }
-  ask(store, { run, callId, tool: spec.name, args: c.call.args, verdict });
-  return "parked";
+  const waits = verdict.verdict === "stage" ? "stage" : "ask";
+  hold(store, { run, callId, tool: spec.name, args: c.call.args, verdict, waits });
+  return waits === "stage" ? "done" : "parked";
 }

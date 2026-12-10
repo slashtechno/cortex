@@ -154,7 +154,7 @@ export async function runLoop(deps: LoopDeps, run: Run, signal: AbortSignal): Pr
       if (open.length) {
         const ctx = events.findLast((e) => e.type === "context.set");
         const offered = new Set(ctx?.type === "context.set" ? ctx.data.tools.map((t) => t.name) : []);
-        for (const c of open) if ((await settleCall(deps, task, run, c, offered, signal)) === "parked") return;
+        for (const c of open) if ((await settleCall(deps, task, run, c, offered, signal, window)) === "parked") return;
         continue;
       }
       if (!needsModel(events)) return void finish("done");

@@ -1,6 +1,6 @@
 // Adding an MCP server: its URL and how it signs in.
 import { useState } from "react";
-import type { ConnectionSummary } from "@cortex/shared";
+import { TOKEN_HEADER, type ConnectionSummary } from "@cortex/shared";
 import { api } from "../../lib/api.ts";
 import { Button, Field, TextInput, errorText } from "../Form.tsx";
 import { LocalSwitch, hostOf } from "./LocalSwitch.tsx";
@@ -15,7 +15,7 @@ const PRESETS = [
 export function McpForm({ onDone }: { onDone: (c: ConnectionSummary) => void }) {
   const [name, setName] = useState("");
   const [url, setUrl] = useState("");
-  const [signIn, setSignIn] = useState<SignInValue>({ auth: "oauth", header: "Authorization", token: "", clientId: "", clientSecret: "" });
+  const [signIn, setSignIn] = useState<SignInValue>({ auth: "oauth", header: TOKEN_HEADER, token: "", clientId: "", clientSecret: "" });
   const [local, setLocal] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);

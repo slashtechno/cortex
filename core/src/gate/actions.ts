@@ -4,33 +4,13 @@ import type { Action, Run, Store } from "../store/index.ts";
 import { openCalls } from "./calls.ts";
 import type { GateVerdict } from "./check.ts";
 
-/** Records the pending action and parks the run, in one transaction. */
-export function ask(store: Store, o: { run: Run; callId: string; tool: string; args: Record<string, unknown>; verdict: GateVerdict }): string {
+/** Records the action and its verdict in one transaction. An asked one parks the run; a staged one lets it go on without the call, waiting for Apply or Discard. */
+export function hold(store: Store, o: { run: Run; callId: string; tool: string; args: Record<string, unknown>; verdict: GateVerdict; waits: "ask" | "stage" }): string {
   return store.tx(() => {
     const seq = store.task(o.run.taskId)!.seq + 1;
-    const actionId = store.createAction({ taskId: o.run.taskId, runId: o.run.id, callId: o.callId, tool: o.tool, args: o.args, seq, reason: o.verdict.reason });
+    const actionId = store.createAction({ taskId: o.run.taskId, runId: o.run.id, callId: o.callId, tool: o.tool, args: o.args, seq, reason: o.verdict.reason, waits: o.waits });
     store.append(o.run.taskId, "tool.gated", { callId: o.callId, ...o.verdict, actionId }, o.run.id);
-    store.parkRun(o.run.id);
-    store.changed("action", actionId);
-    return actionId;
-  });
-}
-
-/** Records a staged action and its verdict; the run goes on without the call. It waits for Apply or Discard. */
-export function stage(store: Store, o: { run: Run; callId: string; tool: string; args: Record<string, unknown>; verdict: GateVerdict; now: number }): string {
-  return store.tx(() => {
-    const seq = store.task(o.run.taskId)!.seq + 1;
-    const actionId = store.createAction({
-      taskId: o.run.taskId,
-      runId: o.run.id,
-      callId: o.callId,
-      tool: o.tool,
-      args: o.args,
-      seq,
-      reason: o.verdict.reason,
-      waits: "stage",
-    });
-    store.append(o.run.taskId, "tool.gated", { callId: o.callId, ...o.verdict, actionId }, o.run.id);
+    if (o.waits === "ask") store.parkRun(o.run.id);
     store.changed("action", actionId);
     return actionId;
   });

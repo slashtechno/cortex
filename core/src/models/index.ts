@@ -89,6 +89,11 @@ export function createModels(o: { store: Store; vault: Vault; make: ModelFactory
     return providerId && model ? { providerId, model } : null;
   };
 
+  const background = (task: Pick<Task, "providerId" | "model">) => {
+    const b = ref("background");
+    return b && store.provider(b.providerId) ? b : task;
+  };
+
   const models = {
     providers: (): ProviderSummary[] => store.providers().map(summary),
 
@@ -154,16 +159,10 @@ export function createModels(o: { store: Store; vault: Vault; make: ModelFactory
     },
 
     /** Compaction and other background work: the background model when set, else the task's. */
-    forBackground(task: Pick<Task, "providerId" | "model">) {
-      const b = ref("background");
-      return b && store.provider(b.providerId) ? { provider: client(b.providerId), model: b.model } : models.forTask(task);
-    },
+    forBackground: (task: Pick<Task, "providerId" | "model">) => models.forTask(background(task)),
 
     /** The window of the model background work runs on: the background model when set, else the task's. */
-    backgroundWindow(task: Pick<Task, "providerId" | "model">): Promise<number> {
-      const b = ref("background");
-      return models.contextWindow(b && store.provider(b.providerId) ? b : task);
-    },
+    backgroundWindow: (task: Pick<Task, "providerId" | "model">): Promise<number> => models.contextWindow(background(task)),
 
     /** A structured answer from the background model, for work done on a task's behalf (titles, the noticing pass). */
     object<T>(task: Pick<Task, "providerId" | "model">, r: Omit<ObjectRequest<T>, "model">): Promise<T> {

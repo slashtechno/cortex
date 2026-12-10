@@ -24,7 +24,9 @@ export function ScheduleForm({ schedule, onDone }: { schedule?: ScheduleSummary;
   const [title, setTitle] = useState(schedule?.title ?? "");
   const [instruction, setInstruction] = useState(schedule?.instruction ?? "");
   const [filter, setFilter] = useState(schedule?.filter ?? "");
-  const [projectId, setProjectId] = useState(schedule?.projectId ?? "p_home");
+  const [chosen, setProjectId] = useState(schedule?.projectId ?? null);
+  // Unchosen means Home, which the server also assumes.
+  const projectId = chosen ?? projects.data?.find((p) => p.isHome)?.id ?? null;
   const [tool, setTool] = useState(schedule?.source?.tool ?? WEB);
   const [url, setUrl] = useState(String(schedule?.source?.tool === WEB ? (schedule.source.args.url ?? "") : ""));
   // A connection watch keeps the arguments it was set with, or its preset.
@@ -44,7 +46,7 @@ export function ScheduleForm({ schedule, onDone }: { schedule?: ScheduleSummary;
 
   // One group per connection, so a long list is searched by connection name too.
   const sources = (connections.data ?? [])
-    .filter((c) => c.status === "ready" && c.projectIds.includes(projectId))
+    .filter((c) => c.status === "ready" && !!projectId && c.projectIds.includes(projectId))
     .map((c) => ({
       label: c.name,
       options: c.tools
@@ -72,7 +74,7 @@ export function ScheduleForm({ schedule, onDone }: { schedule?: ScheduleSummary;
       filter: watch ? filter.trim() : "",
       timing,
       source,
-      projectId,
+      ...(projectId ? { projectId } : {}),
       notify,
     };
     setBusy(true);
@@ -102,7 +104,7 @@ export function ScheduleForm({ schedule, onDone }: { schedule?: ScheduleSummary;
       <Field label="Title">
         {(id, d) => <TextInput id={id} aria-describedby={d} value={title} onChange={(e) => setTitle(e.target.value)} placeholder={watch ? "Status page" : "Morning brief"} required maxLength={200} />}
       </Field>
-      {(projects.data?.length ?? 0) > 1 && <Field label="Project">{(id) => <ProjectPicker id={id} value={projectId} onChange={setProjectId} projects={projects.data!} />}</Field>}
+      {(projects.data?.length ?? 0) > 1 && <Field label="Project">{(id) => <ProjectPicker id={id} value={projectId ?? ""} onChange={setProjectId} projects={projects.data!} />}</Field>}
       {watch && (
         <>
           <Field label="Source" hint={tool === WEB ? "Each change to the page counts as new." : "Each new item in the result counts as new."}>

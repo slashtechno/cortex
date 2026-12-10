@@ -5,7 +5,7 @@ import { Checkbox as BaseCheckbox } from "@base-ui/react/checkbox";
 import { Dialog as BaseDialog } from "@base-ui/react/dialog";
 import { Check, Minus, X } from "lucide-react";
 import { cn } from "../lib/cn.ts";
-import { control } from "../lib/control.ts";
+import { backdrop, control } from "../lib/control.ts";
 
 export { Select, type Option, type OptionGroup } from "./Select.tsx";
 
@@ -90,18 +90,17 @@ const BUTTON = {
   danger: "press h-9 rounded-1 px-3 text-3 text-fail disabled:opacity-40",
 } as const;
 
+/** A button's look, for a router link or other element that acts as one. */
+export const buttonClass = (variant: keyof typeof BUTTON = "outline") => cn("inline-flex shrink-0 items-center justify-center gap-1.5", BUTTON[variant]);
+
 export function Button({ variant = "outline", className, ...p }: ComponentProps<"button"> & { variant?: keyof typeof BUTTON }) {
-  return <button type="button" className={cn("inline-flex shrink-0 items-center justify-center gap-1.5", BUTTON[variant], className)} {...p} />;
+  return <button type="button" className={cn(buttonClass(variant), className)} {...p} />;
 }
 
 /** A button that is a link to another site: a new tab that gets no handle on this one. */
 export function LinkButton({ variant = "outline", className, ...p }: ComponentProps<"a"> & { variant?: keyof typeof BUTTON }) {
-  return <a target="_blank" rel="noreferrer" className={cn("inline-flex shrink-0 items-center justify-center gap-1.5", BUTTON[variant], className)} {...p} />;
+  return <a target="_blank" rel="noreferrer" className={cn(buttonClass(variant), className)} {...p} />;
 }
-
-/** The dimmed layer under a dialog. */
-export const backdrop =
-  "fixed inset-0 z-50 bg-[oklch(0_0_0/0.3)] transition-opacity duration-[var(--dur-sheet)] data-[ending-style]:opacity-0 data-[ending-style]:duration-[var(--dur-base)] data-[starting-style]:opacity-0";
 
 /** A centered dialog on wide screens, a sheet from the bottom on narrow ones. */
 export function Dialog({ open, onOpenChange, title, children }: { open: boolean; onOpenChange: (o: boolean) => void; title: string; children: ReactNode }) {
@@ -133,5 +132,4 @@ export function Row({ children, aside, stack, className }: { children: ReactNode
   );
 }
 
-/** A thrown value as text: an error's message, else the value. */
-export const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+export { errorText } from "../lib/format.ts";

@@ -31,21 +31,12 @@ export function blockedAddress(ip: string): boolean {
 export type Resolve = (host: string) => Promise<string[]>;
 const resolveAll: Resolve = async (host) => (await lookup(host, { all: true })).map((r) => r.address);
 
-// Every answer must be public: DNS could return a public address first and an internal one second.
-async function blockedHost(host: string, resolve: Resolve = resolveAll): Promise<boolean> {
-  const bare = host.replace(/^\[|\]$/g, "");
-  if (isIP(bare)) return blockedAddress(bare);
-  try {
-    const all = await resolve(bare);
-    return all.length === 0 || all.some(blockedAddress);
-  } catch {
-    return true;
-  }
-}
-
 export class UnsafeUrl extends Error {}
 
-/** The addresses to connect to for a host, IPv4 first, when every address it resolves to is public; connecting to exactly these leaves no second lookup to rebind. */
+/**
+ * The addresses to connect to for a host, IPv4 first, when every address it resolves to is public (DNS could answer a public
+ * address first and an internal one second); connecting to exactly these leaves no second lookup to rebind.
+ */
 export async function publicAddresses(host: string, resolve: Resolve = resolveAll): Promise<string[]> {
   const bare = host.replace(/^\[|\]$/g, "");
   let all: string[];
@@ -72,7 +63,7 @@ export async function assertPublicUrl(raw: string, resolve?: Resolve): Promise<U
   }
   if (url.protocol !== "https:" && url.protocol !== "http:") throw new UnsafeUrl(`Only http and https addresses are allowed, not ${url.protocol}`);
   if (url.username || url.password) throw new UnsafeUrl("Addresses with a user name or password are not allowed.");
-  if (await blockedHost(url.hostname, resolve)) throw new UnsafeUrl(`${url.hostname} is a private, local or unresolvable address.`);
+  await publicAddresses(url.hostname, resolve);
   return url;
 }
 

@@ -1,4 +1,4 @@
-// The provider form: an Ollama provider's empty context window is sent as none, so the server's own applies.
+// The provider form: an Ollama provider's empty fields are sent as none, so the server's defaults apply.
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { installDom } from "./dom.ts";
 
@@ -22,7 +22,7 @@ afterAll(async () => {
   await dom.uninstall();
 });
 
-test("a new Ollama provider starts with no context window and sends none", async () => {
+test("a new Ollama provider starts with empty options and sends none", async () => {
   const posted: { options?: object }[] = [];
   globalThis.fetch = (async (url: string, init?: RequestInit) => {
     if (init?.method === "POST") posted.push(JSON.parse(String(init.body)));
@@ -34,5 +34,5 @@ test("a new Ollama provider starts with no context window and sends none", async
   expect((view.getByLabelText("Context window") as HTMLInputElement).value).toBe("");
   rtl.fireEvent.click(view.getByRole("button", { name: "Add provider" }));
   await rtl.waitFor(() => expect(saved).toHaveLength(1));
-  expect(posted[0]!.options).toEqual({ keepAlive: "15m" });
+  expect(posted[0]!.options).toEqual({});
 });

@@ -10,6 +10,7 @@ import { useFileLinks } from "../lib/panel.ts";
 import { isHandover } from "../lib/liveBrowser.ts";
 import { Entry } from "./Entry.tsx";
 import { ToolArgs, ToolLine } from "./ToolLine.tsx";
+import { Button, buttonClass, errorText } from "./Form.tsx";
 
 type Decided = "approved" | "denied" | "expired";
 type Phase = "open" | "resolved" | "draining" | "done";
@@ -75,7 +76,7 @@ export function ApprovalItem({ item, live, taskId, onDecide = decide }: { item: 
     try {
       setLocal(await onDecide(item.actionId, d));
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(errorText(e));
     } finally {
       setBusy(null);
     }
@@ -115,29 +116,22 @@ export function ApprovalItem({ item, live, taskId, onDecide = decide }: { item: 
           )}
           <div className="mt-3 grid justify-items-end [&>*]:col-start-1 [&>*]:row-start-1">
             <div className={cn("flex gap-2 transition-opacity duration-[var(--dur-fast)]", resolved && "pointer-events-none opacity-0")} inert={resolved}>
-              <button type="button" onClick={() => tap("deny")} disabled={!!busy} className="press h-9 rounded-1 px-3 text-3 text-ink-2 disabled:opacity-50">
+              <Button variant="quiet" onClick={() => tap("deny")} disabled={!!busy}>
                 {handover ? "Skip" : "Deny"}
-              </button>
+              </Button>
               {handover &&
                 (links ? (
-                  <button type="button" onClick={links.browser} className="press h-9 rounded-1 border border-rule-strong px-3 text-3 text-ink">
-                    Open browser
-                  </button>
+                  <Button onClick={links.browser}>Open browser</Button>
                 ) : (
                   taskId && (
-                    <Link to={`/t/${taskId}?panel=browser`} className="press inline-flex h-9 items-center rounded-1 border border-rule-strong px-3 text-3 text-ink">
+                    <Link to={`/t/${taskId}?panel=browser`} className={buttonClass()}>
                       Open browser
                     </Link>
                   )
                 ))}
-              <button
-                type="button"
-                onClick={() => tap("approve")}
-                disabled={!!busy}
-                className="h-9 rounded-1 bg-ink px-4 text-3 font-medium text-paper transition-opacity duration-[var(--dur-instant)] disabled:opacity-50"
-              >
+              <Button variant="primary" onClick={() => tap("approve")} disabled={!!busy}>
                 {handover ? (busy === "approve" ? "Handing back" : "Done") : busy === "approve" ? "Approving" : "Approve"}
-              </button>
+              </Button>
             </div>
             <p
               role="status"

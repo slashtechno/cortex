@@ -8,6 +8,7 @@ import { clock, useZone } from "../lib/time.ts";
 import { Entry } from "./Entry.tsx";
 import { Markdown } from "./Markdown.tsx";
 import { Link } from "react-router";
+import { errorText } from "./Form.tsx";
 
 export type PostItem = Extract<TaskItem, { kind: "post" }>;
 
@@ -37,7 +38,7 @@ export function PostEntry({ item, onReply = api.reply }: { item: PostItem; onRep
     try {
       navigate(`/t/${(await onReply(item.seq)).taskId}`);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(errorText(e));
       setBusy(false);
     }
   }

@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { Check, Copy, ExternalLink } from "lucide-react";
 import type { DeviceSignIn } from "@cortex/shared";
-import { Button } from "../Form.tsx";
+import { Button, LinkButton } from "../Form.tsx";
 
 export function DeviceCode({ device }: { device: DeviceSignIn }) {
   const [copied, setCopied] = useState(false);
@@ -30,9 +30,9 @@ export function DeviceCode({ device }: { device: DeviceSignIn }) {
             {copied ? <Check size={14} strokeWidth={1.75} aria-hidden /> : <Copy size={14} strokeWidth={1.75} aria-hidden />} {copied ? "Copied" : "Copy code"}
           </Button>
           {page && (
-            <a href={page} target="_blank" rel="noreferrer" className="press inline-flex h-9 items-center gap-1.5 rounded-1 bg-ink px-3 text-3 font-medium text-paper">
+            <LinkButton variant="primary" href={page}>
               <ExternalLink size={14} strokeWidth={1.75} aria-hidden /> Open {host}
-            </a>
+            </LinkButton>
           )}
         </div>
       )}

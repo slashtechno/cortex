@@ -1,6 +1,6 @@
 // Sets a follow-up, a routine or a watch: a visible row under Scheduled. A one-off follow-up in this task is set at once; the rest asks.
 import { z } from "zod";
-import { MAX_FILTER, MAX_INSTRUCTION, MAX_TITLE, type Timing } from "@cortex/shared";
+import { MAX_EVERY, MAX_FILTER, MAX_INSTRUCTION, MAX_TITLE, MIN_EVERY, type Timing } from "@cortex/shared";
 import { defineTool } from "./spec.ts";
 
 const Schema = z.object({
@@ -8,7 +8,7 @@ const Schema = z.object({
   instruction: z.string().max(MAX_INSTRUCTION).describe("What to do when it runs; it is read without this conversation"),
   in_minutes: z.number().int().min(1).max(525_600).optional().describe("Run once, this many minutes from now"),
   at: z.string().optional().describe("Run once at this ISO 8601 time with UTC offset"),
-  every_minutes: z.number().int().min(5).max(525_600).optional().describe("Repeat this often"),
+  every_minutes: z.number().int().min(MIN_EVERY).max(MAX_EVERY).optional().describe("Repeat this often"),
   cron: z.string().max(100).optional().describe("Repeat on this cron schedule, in the user's time zone"),
   source: z
     .object({ tool: z.string().min(1), args: z.record(z.string(), z.unknown()) })

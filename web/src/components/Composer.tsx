@@ -8,6 +8,7 @@ import { useListNav } from "../lib/listNav.ts";
 import { useTaskSearch } from "../lib/search.ts";
 import { STORED, readStored, writeStored } from "../lib/stored.ts";
 import { TaskHits, hitId } from "./TaskHits.tsx";
+import { errorText } from "./Form.tsx";
 
 /** A file chip; an image shows a thumbnail. */
 function FileChip({ file, onRemove }: { file: File; onRemove: () => void }) {
@@ -136,7 +137,7 @@ export function Composer(o: {
       setCaret(0);
       setFiles([]);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorText(err));
     } finally {
       setBusy(false);
       ref.current?.focus();

@@ -1,6 +1,6 @@
 // How an MCP connection signs in: the fields, shared by the add form and by a saved connection's row, where they change in place.
 import { useState } from "react";
-import type { ConnectionAuth, ConnectionSummary } from "@cortex/shared";
+import { TOKEN_HEADER, type ConnectionAuth, type ConnectionSummary } from "@cortex/shared";
 import { api } from "../../lib/api.ts";
 import { Button, Field, Select, TextInput, errorText } from "../Form.tsx";
 
@@ -16,7 +16,7 @@ const OPTIONS = [
 export function SignInFields({ value, onChange, saved = false, client = false }: { value: SignInValue; onChange: (v: SignInValue) => void; saved?: boolean; client?: boolean }) {
   return (
     <>
-      <Field label="Sign-in">{(id) => <Select id={id} value={value.auth} onChange={(v) => onChange({ ...value, auth: v as ConnectionAuth })} groups={[{ label: "", options: OPTIONS }]} />}</Field>
+      <Field label="Sign-in">{(id) => <Select id={id} value={value.auth} onChange={(v) => onChange({ ...value, auth: v as ConnectionAuth })} options={OPTIONS} />}</Field>
       {value.auth === "token" && (
         <div className="grid gap-4 sm:grid-cols-[10rem_minmax(0,1fr)]">
           <Field label="Header">
@@ -74,7 +74,7 @@ export function SignInFields({ value, onChange, saved = false, client = false }:
 
 /** A saved connection's sign-in, changed without removing it. `needsClient`: its server asked for a client ID. */
 export function SignIn({ c, onSaved, needsClient = false }: { c: ConnectionSummary; onSaved: (next: ConnectionSummary) => void; needsClient?: boolean }) {
-  const initial: SignInValue = { auth: c.auth, header: c.header ?? "Authorization", token: "", clientId: c.clientId ?? "", clientSecret: "" };
+  const initial: SignInValue = { auth: c.auth, header: c.header ?? TOKEN_HEADER, token: "", clientId: c.clientId ?? "", clientSecret: "" };
   const client = needsClient || c.clientId !== null;
   const [value, setValue] = useState(initial);
   const [busy, setBusy] = useState(false);
@@ -98,7 +98,7 @@ export function SignIn({ c, onSaved, needsClient = false }: { c: ConnectionSumma
             ...(value.auth === "oauth" && client ? { clientId: value.clientId, ...(value.clientSecret ? { clientSecret: value.clientSecret } : {}) } : {}),
           });
           onSaved(next);
-          setValue({ auth: next.auth, header: next.header ?? "Authorization", token: "", clientId: next.clientId ?? "", clientSecret: "" });
+          setValue({ auth: next.auth, header: next.header ?? TOKEN_HEADER, token: "", clientId: next.clientId ?? "", clientSecret: "" });
         } catch (x) {
           setError(errorText(x));
         } finally {

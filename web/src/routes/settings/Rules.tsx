@@ -50,7 +50,7 @@ export function Rules() {
               id={id}
               value={verdict}
               onChange={(v) => setVerdict(v as RuleVerdict)}
-              groups={[{ label: "", options: (Object.keys(VERDICT) as RuleVerdict[]).map((v) => ({ value: v, label: VERDICT[v], detail: VERDICT_DETAIL[v] })) }]}
+              options={(Object.keys(VERDICT) as RuleVerdict[]).map((v) => ({ value: v, label: VERDICT[v], detail: VERDICT_DETAIL[v] }))}
             />
           )}
         </Field>

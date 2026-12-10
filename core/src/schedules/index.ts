@@ -13,7 +13,7 @@ import {
   type ScheduleSummary,
   type ScheduleBulkAction,
 } from "@cortex/shared";
-import { scheduleKind, type Store, type Schedule } from "../store/index.ts";
+import { HOME_PROJECT, scheduleKind, type Store, type Schedule } from "../store/index.ts";
 import type { Tasks } from "../tasks/index.ts";
 import { checkTiming, clockText, describe, localTime, nextAt, upcoming, BadTiming } from "./timing.ts";
 import { itemsOf } from "./items.ts";
@@ -191,8 +191,6 @@ export function createSchedules(o: {
     });
   }
 
-  let ticking = false;
-
   /** Resuming counts the next run from now, so a long pause does not fire at once. */
   const enable = (w: { id: string; timing: Timing }, enabled: boolean) => store.updateSchedule(w.id, { enabled, ...(enabled ? { nextAt: nextAt(w.timing, now(), o.timeZone()) } : {}) });
 
@@ -210,7 +208,7 @@ export function createSchedules(o: {
     create(i: ScheduleInput, by: { createdBy: "user" | "agent"; originTaskId?: string | null }): ScheduleSummary {
       // A follow-up is in its task's project.
       const target = i.targetTaskId ? store.task(i.targetTaskId) : null;
-      const projectId = target?.projectId ?? i.projectId ?? "p_home";
+      const projectId = target?.projectId ?? i.projectId ?? HOME_PROJECT;
       if (!store.project(projectId)) throw new Invalid("No such project.");
       const clean = validate(i, projectId);
       const w = store.createSchedule({
@@ -300,20 +298,14 @@ export function createSchedules(o: {
 
     /** Fires every due schedule once: `next_at` moves on first, so a schedule missed during sleep fires once, however late. */
     async tick() {
-      if (ticking) return;
-      ticking = true;
-      try {
-        const at = now();
-        for (const w of store.dueSchedules(at)) {
-          if (!store.advanceSchedule(w.id, w.nextAt!, nextAt(w.timing, at, o.timeZone(), w.nextAt))) continue;
-          try {
-            await fire(w, w.nextAt!);
-          } catch (e) {
-            result(w, "failed", e instanceof Error ? e.message : String(e));
-          }
+      const at = now();
+      for (const w of store.dueSchedules(at)) {
+        if (!store.advanceSchedule(w.id, w.nextAt!, nextAt(w.timing, at, o.timeZone(), w.nextAt))) continue;
+        try {
+          await fire(w, w.nextAt!);
+        } catch (e) {
+          result(w, "failed", e instanceof Error ? e.message : String(e));
         }
-      } finally {
-        ticking = false;
       }
     },
   };

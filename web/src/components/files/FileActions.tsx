@@ -6,12 +6,12 @@ import type { ProjectSummary, TaskSummary } from "@cortex/shared";
 import { ApiError, api } from "../../lib/api.ts";
 import { baseName, filePath, parent } from "../../lib/files.ts";
 import { Confirm } from "../Confirm.tsx";
-import { Button, Dialog, Field, TextInput } from "../Form.tsx";
+import { Button, Dialog, Field, TextInput, errorText } from "../Form.tsx";
 import { MenuButton, MenuItem, MenuSeparator, menuDanger, menuItem } from "../Menu.tsx";
 import { FolderPicker } from "./FolderPicker.tsx";
 
 /** A name clash reads the same wherever it happens. */
-export const fileError = (e: unknown, name: string) => (e instanceof ApiError && e.status === 409 ? `${name} already exists there.` : e instanceof Error ? e.message : String(e));
+export const fileError = (e: unknown, name: string) => (e instanceof ApiError && e.status === 409 ? `${name} already exists there.` : errorText(e));
 
 export function useFilesChanged() {
   const qc = useQueryClient();

@@ -1,7 +1,7 @@
 // A task's log: entries down one column, state on the rail, the composer pinned below.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { useStickToBottom } from "use-stick-to-bottom";
 import { ArrowDown, ChevronLeft, ChevronRight, CornerLeftUp, Globe, RotateCcw } from "lucide-react";
 import { cn } from "../lib/cn.ts";
@@ -24,7 +24,7 @@ import { StagedItem } from "../components/StagedItem.tsx";
 import { ModeSwitch } from "../components/ModeSwitch.tsx";
 import { UserEntry } from "../components/UserEntry.tsx";
 import { TaskMenu } from "../components/TaskMenu.tsx";
-import { ownershipPath, useProjects } from "../lib/ownership.ts";
+import { ownershipPath, useProjects, useTasks } from "../lib/ownership.ts";
 import { PostEntry } from "../components/Post.tsx";
 import { TaskModel } from "../components/TaskModel.tsx";
 import { Inspector } from "../components/Inspector.tsx";
@@ -342,7 +342,7 @@ function TaskPage({ taskId }: { taskId: string }) {
   const gone = useTaskGone(taskId);
   const navigate = useNavigate();
   const qc = useQueryClient();
-  const tasks = useQuery({ queryKey: ["tasks"], queryFn: api.tasks });
+  const tasks = useTasks();
   const projects = useProjects();
   const task = tasks.data?.find((t) => t.id === taskId);
   const side = usePanel();

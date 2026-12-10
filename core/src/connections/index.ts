@@ -72,34 +72,32 @@ export function createConnections(o: { store: Store; vault: Vault; port: Port; g
       const name = i.name.trim().toLowerCase();
       if (!NAME.test(name)) throw new Invalid("Name it with lowercase letters, digits, - or _, starting with a letter (at most 24).");
       if (store.connectionNameTaken(name)) throw new Invalid(`A connection named ${name} exists.`);
-      if (!URL.canParse(i.url.trim())) throw new Invalid(`${i.url} is not a valid URL.`);
-      const kind = kindOf(i.url.trim());
-      const allowHost = i.allowLocal ? new URL(i.url.trim()).host.toLowerCase() : null;
+      const url = i.url.trim();
+      if (!URL.canParse(url)) throw new Invalid(`${i.url} is not a valid URL.`);
+      const kind = kindOf(url);
+      const allowHost = i.allowLocal ? new URL(url).host.toLowerCase() : null;
       try {
-        await guardFor({ allowHost })(probe(i.url.trim()));
+        await guardFor({ allowHost })(probe(url));
       } catch (e) {
         throw new Invalid(`${e instanceof Error ? e.message : String(e)}${allowHost ? "" : " For a server on this machine or the local network, turn on Allow local network address."}`);
       }
       if (kind === "mail") {
-        if (!new URL(i.url.trim()).username) throw new Invalid("A mail address reads imaps://user@host:993.");
+        if (!new URL(url).username) throw new Invalid("A mail address reads imaps://user@host:993.");
         if (!i.token) throw new Invalid("Enter the app password.");
         const scope = { mailboxes: cleanMailboxes(i.mailboxes ?? []), addresses: cleanAddresses(i.addresses ?? []) };
-        const c = store.createConnection({ name, url: i.url.trim(), auth: "token", header: null, credentials: vault.seal(JSON.stringify({ token: i.token })) });
+        const c = store.createConnection({ name, url, auth: "token", header: null, credentials: vault.seal(JSON.stringify({ token: i.token })), allowHost });
         store.setMailScope(c.id, scope);
-        if (allowHost) store.setConnection(c.id, { allowHost });
         return api.refresh(c.id);
       }
       if (kind === "calendar") {
         // The link is the credential: it is sealed, and the row keeps only its host.
-        const link = new URL(i.url.trim());
-        const c = store.createConnection({ name, url: `${link.protocol}//${link.host}`, auth: "token", header: null, credentials: vault.seal(JSON.stringify({ token: link.href })) });
-        if (allowHost) store.setConnection(c.id, { allowHost });
+        const link = new URL(url);
+        const c = store.createConnection({ name, url: `${link.protocol}//${link.host}`, auth: "token", header: null, credentials: vault.seal(JSON.stringify({ token: link.href })), allowHost });
         return api.refresh(c.id);
       }
       if (i.auth === "token" && !i.token) throw new Invalid("Enter the token.");
       const header = headerFor(i);
-      const c = store.createConnection({ name, url: i.url.trim(), auth: i.auth, header, credentials: i.auth === "token" ? vault.seal(JSON.stringify({ token: i.token })) : null });
-      if (allowHost) store.setConnection(c.id, { allowHost });
+      const c = store.createConnection({ name, url, auth: i.auth, header, credentials: i.auth === "token" ? vault.seal(JSON.stringify({ token: i.token })) : null, allowHost });
       if (c.auth === "oauth") {
         store.setConnection(c.id, { status: "needs_auth" });
         return api.get(c.id);

@@ -8,6 +8,7 @@ import type { ApiDeps } from "./deps.ts";
 import { body } from "./body.ts";
 import { MAX_ATTACHMENTS, MAX_MESSAGE, MAX_TITLE, emptyView, itemsBefore, replay, type ItemsPage } from "@cortex/shared";
 import { SNAPSHOT_ITEMS } from "./stream.ts";
+import { HOME_PROJECT } from "../store/index.ts";
 
 // An attachment is named within the task's folder, where the web uploaded it.
 const FileName = z
@@ -41,7 +42,7 @@ export function taskRoutes(o: ApiDeps) {
     const b = await body(c, Create);
     if (b instanceof Response) return b;
     if (b.projectId && !store.project(b.projectId)) return c.json({ error: "No such project" }, 404);
-    const fallback = o.modelFor(b.projectId ?? "p_home");
+    const fallback = o.modelFor(b.projectId ?? HOME_PROJECT);
     const ref = b.providerId && b.model ? { providerId: b.providerId, model: b.model } : fallback.providerId ? { providerId: fallback.providerId, model: fallback.model } : null;
     if (!ref) return c.json({ error: "No model is set up. Add a provider in Settings." }, 409);
     if (!store.provider(ref.providerId)) return c.json({ error: "No such provider" }, 404);

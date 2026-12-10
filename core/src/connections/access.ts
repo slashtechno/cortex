@@ -3,6 +3,7 @@ import type { Connection, Store } from "../store/index.ts";
 import { kindOf, type ConnectionTarget, type OAuthState, type OAuthStore } from "../ports/connections.ts";
 import type { Vault } from "../vault/index.ts";
 import { allowingHost, type UrlGuard } from "../net/ssrf.ts";
+import { TOKEN_HEADER } from "@cortex/shared";
 
 export type Access = ReturnType<typeof createAccess>;
 
@@ -33,7 +34,7 @@ export function createAccess(o: { store: Store; vault: Vault; guard: UrlGuard })
     if (c.auth === "oauth") return { url: c.url, oauth: oauthStore(c.id), ...local };
     const token = c.auth === "token" ? credentials(c).token : undefined;
     if (!token) return { url: c.url, ...local };
-    const header = c.header || "Authorization";
+    const header = c.header || TOKEN_HEADER;
     return { url: c.url, headers: { [header]: header.toLowerCase() === "authorization" ? `Bearer ${token}` : token }, ...local };
   };
 

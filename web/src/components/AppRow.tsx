@@ -9,7 +9,7 @@ import { ago, duration, count } from "../lib/format.ts";
 import { StatusGlyph, type State } from "./Status.tsx";
 import { Disclosure } from "./ToolLine.tsx";
 import { Confirm } from "./Confirm.tsx";
-import { Button, LinkButton } from "./Form.tsx";
+import { Button, LinkButton, errorText } from "./Form.tsx";
 import { JobLogTail } from "./JobLog.tsx";
 import { useToast } from "./Toaster.tsx";
 
@@ -40,7 +40,7 @@ export function AppRow({ app, now, path, initiallyOpen = false }: { app: AppSumm
       await fn();
       await qc.invalidateQueries({ queryKey: ["apps"] });
     } catch (e) {
-      toast.add({ title: `${label} failed`, description: e instanceof Error ? e.message : String(e), type: "error" });
+      toast.add({ title: `${label} failed`, description: errorText(e), type: "error" });
     } finally {
       setBusy(null);
     }

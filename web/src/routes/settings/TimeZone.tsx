@@ -6,16 +6,16 @@ import { api } from "../../lib/api.ts";
 import { browserZone, useZoneState } from "../../lib/time.ts";
 import { Button, Row, errorText } from "../../components/Form.tsx";
 import { SectionTitle } from "../../components/Page.tsx";
-import { Select, type OptionGroup } from "../../components/Select.tsx";
+import { Select, type Option } from "../../components/Select.tsx";
 
 const USES = "Schedules, the model's clock and every time shown use it.";
 const SOURCE = { saved: USES, server: "The server's zone until one is chosen.", default: "UTC until one is chosen." } as const;
 
 /** Every zone this browser knows, with its offset now; `keep` stays listed even when the browser does not know it (UTC in Chromium). */
-function zoneGroups(keep: string[]): OptionGroup[] {
+function zoneOptions(keep: string[]): Option[] {
   const now = Date.now();
   const zones = [...new Set([...keep, ...Intl.supportedValuesOf("timeZone")])].sort();
-  return [{ label: "", options: zones.map((z) => ({ value: z, label: z, tags: [zoneOffset(z, now)] })) }];
+  return zones.map((z) => ({ value: z, label: z, tags: [zoneOffset(z, now)] }));
 }
 
 export function TimeZone() {
@@ -24,7 +24,7 @@ export function TimeZone() {
   const [error, setError] = useState<string | null>(null);
   const device = browserZone();
   const zone = state.data?.zone;
-  const groups = useMemo(() => zoneGroups(["UTC", ...(zone ? [zone] : [])]), [zone]);
+  const options = useMemo(() => zoneOptions(["UTC", ...(zone ? [zone] : [])]), [zone]);
 
   async function choose(tz: string) {
     setError(null);
@@ -49,7 +49,7 @@ export function TimeZone() {
           zone && (
             <>
               {device !== zone && <Button onClick={() => void choose(device)}>Use this device's zone ({device})</Button>}
-              <Select label="Time zone" search value={zone} onChange={(v) => void choose(v)} groups={groups} mono className="w-64 max-sm:w-full" />
+              <Select label="Time zone" search value={zone} onChange={(v) => void choose(v)} options={options} mono className="w-64 max-sm:w-full" />
             </>
           )
         }

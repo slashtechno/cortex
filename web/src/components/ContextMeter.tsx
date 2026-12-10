@@ -1,12 +1,11 @@
 // How full the model's context window is: a ring in the task header that opens the numbers and Compact now.
 import { useState } from "react";
 import { Popover } from "@base-ui/react/popover";
-import { useQuery } from "@tanstack/react-query";
 import { RECOMMENDED_LIMITS, type CompactResult, type TaskView } from "@cortex/shared";
-import { api } from "../lib/api.ts";
 import { cn } from "../lib/cn.ts";
 import { Button, errorText } from "./Form.tsx";
 import { popup } from "./Menu.tsx";
+import { useSettings } from "../lib/ownership.ts";
 
 export type Tone = "ok" | "warn" | "full";
 
@@ -46,7 +45,7 @@ function Line({ label, tokens, size }: { label: string; tokens: number; size: nu
 export function ContextMeter({ view, onCompact }: { view: TaskView; onCompact: () => Promise<CompactResult> }) {
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState<{ text: string; error?: boolean } | null>(null);
-  const compactAt = useQuery({ queryKey: ["settings"], queryFn: api.settings }).data?.values.compactAt ?? RECOMMENDED_LIMITS.compactAt;
+  const compactAt = useSettings().data?.values.compactAt ?? RECOMMENDED_LIMITS.compactAt;
   const w = view.window;
   if (!w) return null;
   const used = w.used;

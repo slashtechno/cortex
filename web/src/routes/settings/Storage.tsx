@@ -7,7 +7,7 @@ import { RECOMMENDED_LIMITS, type BackupKind } from "@cortex/shared";
 import { api } from "../../lib/api.ts";
 import { ago, bytes, count } from "../../lib/format.ts";
 import { dateTime, useZone } from "../../lib/time.ts";
-import { projectLabel } from "../../lib/ownership.ts";
+import { projectLabel, useSettings } from "../../lib/ownership.ts";
 import { Button, Row, errorText } from "../../components/Form.tsx";
 import { Confirm } from "../../components/Confirm.tsx";
 import { SectionTitle } from "../../components/Page.tsx";
@@ -69,7 +69,7 @@ export function Storage() {
   const zone = useZone();
   const toast = useToast();
   const storage = useQuery({ queryKey: ["storage"], queryFn: api.storage });
-  const kept = useQuery({ queryKey: ["settings"], queryFn: api.settings }).data?.values.backupsKept ?? RECOMMENDED_LIMITS.backupsKept;
+  const kept = useSettings().data?.values.backupsKept ?? RECOMMENDED_LIMITS.backupsKept;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);

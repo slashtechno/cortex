@@ -10,8 +10,6 @@ import { BrowserPanel } from "./BrowserPanel.tsx";
 import { FilePreview } from "./files/FilePreview.tsx";
 import { FileTree } from "./files/FileTree.tsx";
 
-const NO_DROPS = { files: () => {}, path: () => {} };
-
 type Props = { taskId: string; items: TaskItem[]; panel: Panel; onOpen: (p: Panel) => void; onClose: () => void };
 
 export function TaskPanel({ taskId, items, panel, onOpen, onClose }: Props) {
@@ -47,7 +45,7 @@ export function TaskPanel({ taskId, items, panel, onOpen, onClose }: Props) {
               <ExternalLink size={14} strokeWidth={1.75} aria-hidden /> Open in Files
             </Link>
           </div>
-          <FileTree selected={null} onSelect={(path) => onOpen({ kind: "file", path })} initial={initial} folder="" onFolder={() => {}} drops={NO_DROPS} onMoved={() => {}} />
+          <FileTree selected={null} onSelect={(path) => onOpen({ kind: "file", path })} initial={initial} />
         </>
       )}
     </aside>

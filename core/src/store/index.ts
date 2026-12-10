@@ -15,7 +15,7 @@ import { createScheduleRows } from "./schedules.ts";
 import { createNoteRows } from "./notes.ts";
 import { createSearchRows } from "./search.ts";
 import { createPasskeyRows } from "./passkeys.ts";
-import { newId } from "./db.ts";
+import { HOME_PROJECT, newId } from "./db.ts";
 import { dirname, join } from "node:path";
 
 export type { Task, Mode, Project } from "./tasks.ts";
@@ -26,7 +26,7 @@ export type { Home, Device } from "./home.ts";
 export type { SecretRow } from "./secrets.ts";
 export type { Provider } from "./providers.ts";
 export type { Connection, ConnectionTool, ListedTool } from "./connections.ts";
-export { DataInUse, newId } from "./db.ts";
+export { DataInUse, HOME_PROJECT, newId } from "./db.ts";
 export { Downgrade, stamp } from "./snapshot.ts";
 export { scheduleKind, type Schedule, type ScheduleRow } from "./schedules.ts";
 export type { Note } from "./notes.ts";
@@ -41,10 +41,11 @@ export function createStore(path: string, now: () => number = Date.now, o: { ver
   const db: Database = openDb(path, o.version ? { version: o.version, snapshots: join(dirname(path), "backups", "snapshots"), now: now() } : undefined);
   db.transaction(() => {
     db.run("INSERT OR IGNORE INTO home (id, created_at) VALUES ('home', ?)", [now()]);
-    db.run("INSERT OR IGNORE INTO projects (id, home_id, slug, name, is_home, created_at) VALUES ('p_home', 'home', 'home', 'Home', 1, ?)", [now()]);
+    db.run("INSERT OR IGNORE INTO projects (id, home_id, slug, name, is_home, created_at) VALUES (?, 'home', 'home', 'Home', 1, ?)", [HOME_PROJECT, now()]);
     // Home's feed is the log of one task that only holds posts.
-    db.run("INSERT INTO tasks (id, project_id, kind, title, model, created_at, updated_at) SELECT ?, 'p_home', 'home', 'Home', '', ?, ? WHERE NOT EXISTS (SELECT 1 FROM tasks WHERE kind = 'home')", [
+    db.run("INSERT INTO tasks (id, project_id, kind, title, model, created_at, updated_at) SELECT ?, ?, 'home', 'Home', '', ?, ? WHERE NOT EXISTS (SELECT 1 FROM tasks WHERE kind = 'home')", [
       newId("t"),
+      HOME_PROJECT,
       now(),
       now(),
     ]);

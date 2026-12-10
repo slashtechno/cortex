@@ -10,6 +10,7 @@ const MIGRATIONS = join(import.meta.dir, "migrations");
 export class DataInUse extends Error {}
 
 const inUse = (path: string) => new DataInUse(`Another Cortex core is using ${path}. Stop it first.`);
+const lockedOr = (path: string, e: unknown) => (/locked|busy/i.test(String(e)) ? inUse(path) : e);
 
 function migrate(path: string): void {
   const p = Bun.spawnSync([resolveBinary(), "--migrations-dir", MIGRATIONS, "--no-dump-schema", "up"], {
@@ -18,11 +19,10 @@ function migrate(path: string): void {
     stderr: "pipe",
   });
   const out = p.stderr.toString() || p.stdout.toString();
-  if (/database is locked/i.test(out)) throw inUse(path);
   if (!p.success) throw new Error(`Migrations failed: ${out}`);
 }
 
-// dbmate waits silently on a locked file, so probe the lock first.
+// dbmate waits silently on a locked file, so the lock is probed before it runs.
 function assertFree(path: string) {
   if (!existsSync(path)) return;
   const probe = new Database(path);
@@ -30,7 +30,7 @@ function assertFree(path: string) {
     probe.exec("PRAGMA busy_timeout = 1500");
     probe.query("SELECT count(*) FROM sqlite_master").get();
   } catch (e) {
-    throw /locked|busy/i.test(String(e)) ? inUse(path) : e;
+    throw lockedOr(path, e);
   } finally {
     probe.close();
   }
@@ -52,10 +52,13 @@ export function openDb(path: string, version?: { version: string; snapshots: str
     db.exec("BEGIN EXCLUSIVE; COMMIT;");
   } catch (e) {
     db.close();
-    throw /locked|busy/i.test(String(e)) ? inUse(path) : e;
+    throw lockedOr(path, e);
   }
   db.exec("PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;");
   return db;
 }
+
+/** The Home project's id, made with the database. */
+export const HOME_PROJECT = "p_home";
 
 export const newId = (prefix: "p" | "t" | "r" | "a" | "x" | "d" | "s" | "u" | "m" | "c" | "w" | "n" | "k") => `${prefix}_${Bun.randomUUIDv7()}`;

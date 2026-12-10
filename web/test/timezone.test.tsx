@@ -27,13 +27,13 @@ afterAll(async () => {
 
 test("the picker searches zones with their offsets, and one tap saves the device's zone", async () => {
   // A zone no test machine is in, so the device's differs.
-  let state: TimeZoneState = { zone: "Pacific/Chatham", saved: null, source: "server" };
+  let state: TimeZoneState = { zone: "Pacific/Chatham", source: "server" };
   const puts: string[] = [];
   globalThis.fetch = (async (_url: string, init?: RequestInit) => {
     if (init?.method === "PUT") {
       const tz = (JSON.parse(String(init.body)) as { timeZone: string }).timeZone;
       puts.push(tz);
-      state = { zone: tz, saved: tz, source: "saved" };
+      state = { zone: tz, source: "saved" };
     }
     return new Response(JSON.stringify(state), { headers: { "content-type": "application/json" } });
   }) as never;

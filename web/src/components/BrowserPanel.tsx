@@ -7,7 +7,7 @@ import { cn } from "../lib/cn.ts";
 import { control as field } from "../lib/control.ts";
 import { addressOf, keyMessage, mouseMessage, toPage, wheelMessage } from "../lib/browserInput.ts";
 import { isHandover, useLiveBrowser } from "../lib/liveBrowser.ts";
-import { Button } from "./Form.tsx";
+import { Button, errorText } from "./Form.tsx";
 
 const TAP_SLOP = 8;
 const DOUBLE_MS = 400;
@@ -25,8 +25,8 @@ export function BrowserPanel({ taskId, items, onClose }: { taskId: string; items
   const handover = items.findLast((i): i is ToolItem => isBrowser(i) && isHandover(i) && i.state === "waiting" && !!i.actionId);
   const stepping = items.some((i) => isBrowser(i) && !isHandover(i) && i.state === "running");
   const active = tabs.find((t) => t.active);
-  const [address, setAddress] = useState("");
-  const [editing, setEditing] = useState(false);
+  // What the user is typing; otherwise the address shows the page's.
+  const [editingAddress, setTyped] = useState<string | null>(null);
   const [box, setBox] = useState({ width: 0, height: 0 });
   const [hint, setHint] = useState(false);
   const [deciding, setDeciding] = useState(false);
@@ -66,18 +66,16 @@ export function BrowserPanel({ taskId, items, onClose }: { taskId: string; items
     if (!open) send({ type: "check" });
   }, [steps, open, send]);
 
-  useEffect(() => {
-    if (!editing) setAddress(active?.url ?? state?.last?.url ?? "");
-  }, [active?.url, state?.last?.url, editing]);
-
   const take = () => send({ type: "control", take: true, ...viewport() });
   const giveBack = () => send({ type: "control", take: false });
+
+  const address = editingAddress ?? active?.url ?? state?.last?.url ?? "";
 
   function go(e: FormEvent) {
     e.preventDefault();
     const url = addressOf(address);
     if (!address.trim()) return;
-    setEditing(false);
+    setTyped(null);
     if (!open) wantControl.current = true;
     send({ type: "step", step: { kind: "open", url } });
     (document.activeElement as HTMLElement | null)?.blur();
@@ -91,7 +89,7 @@ export function BrowserPanel({ taskId, items, onClose }: { taskId: string; items
       if (mine) giveBack();
       await api.decide(handover.actionId, d);
     } catch (e) {
-      setFailed(e instanceof Error ? e.message : String(e));
+      setFailed(errorText(e));
     } finally {
       setDeciding(false);
     }
@@ -227,9 +225,9 @@ export function BrowserPanel({ taskId, items, onClose }: { taskId: string; items
           <input
             aria-label="Address"
             value={address}
-            onChange={(e) => setAddress(e.target.value)}
-            onFocus={(e) => (setEditing(true), e.currentTarget.select())}
-            onBlur={() => setEditing(false)}
+            onChange={(e) => setTyped(e.target.value)}
+            onFocus={(e) => (setTyped(address), e.currentTarget.select())}
+            onBlur={() => setTyped(null)}
             readOnly={open && !mine}
             placeholder="Search or enter an address"
             inputMode="url"

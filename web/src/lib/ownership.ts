@@ -32,6 +32,11 @@ export function useTasks() {
   return useQuery({ queryKey: ["tasks"], queryFn: api.tasks });
 }
 
+/** Settings, Limits, shared by every screen that reads one. */
+export function useSettings() {
+  return useQuery({ queryKey: ["settings"], queryFn: api.settings });
+}
+
 /** Paths from the cached project and task lists. */
 export function useOwnership() {
   const projects = useProjects();

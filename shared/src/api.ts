@@ -308,7 +308,7 @@ export type MemoryState = { projectId: string; notes: NoteSummary[]; loaded: { t
 export type PushState = { publicKey: string; subscribed: boolean };
 
 /** GET /api/settings/timezone. `zone` is the one in use: `saved` in Settings, else the server's (TZ or its machine), else UTC (`default`). */
-export type TimeZoneState = { zone: string; saved: string | null; source: "saved" | "server" | "default" };
+export type TimeZoneState = { zone: string; source: "saved" | "server" | "default" };
 
 export type PushSubscriptionInput = { endpoint: string; keys: { p256dh: string; auth: string } };
 
@@ -349,6 +349,13 @@ export const MAX_TITLE = 80;
 /** Characters of a schedule's instruction and of a watch's filter, as a person would write them. */
 export const MAX_INSTRUCTION = 4000;
 export const MAX_FILTER = 1000;
+/** Minutes between a repeating schedule's runs: often enough for a watch, at most a year apart. */
+export const MIN_EVERY = 5;
+export const MAX_EVERY = 525_600;
+/** One-time codes two-factor sign-in hands out. */
+export const RECOVERY_CODES = 8;
+/** The header a connection's token goes in unless another is named. */
+export const TOKEN_HEADER = "Authorization";
 
 /** A task id from an id or a /t/<id> link, with or without the site, a #seq or Markdown around it. */
 export const taskRef = (ref: string) => ref.match(/\/t\/([\w-]+)/)?.[1] ?? ref.trim();

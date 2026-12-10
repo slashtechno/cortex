@@ -40,7 +40,7 @@ export function TaskMenu(o: {
   const [renaming, setRenaming] = useState(false);
   const [moving, setMoving] = useState(false);
   const toast = useToast();
-  const failed = (title: string) => (e: unknown) => toast.add({ title, description: e instanceof Error ? e.message : String(e), type: "error" });
+  const failed = (title: string) => (e: unknown) => toast.add({ title, description: errorText(e), type: "error" });
 
   async function compact() {
     setCompacting(true);

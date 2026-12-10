@@ -1,5 +1,5 @@
 // Checks and tidies what a user types for a connection: its name, token header, mail folders and address patterns.
-import { EVERY_MAILBOX, badAddressPattern, type ConnectionInput } from "@cortex/shared";
+import { EVERY_MAILBOX, TOKEN_HEADER, badAddressPattern, type ConnectionInput } from "@cortex/shared";
 
 export class Invalid extends Error {}
 
@@ -17,7 +17,7 @@ export const cleanAddresses = (list: string[]): string[] => {
 
 /** The header a token is sent in; none for other sign-ins. */
 export function headerFor(i: { auth: ConnectionInput["auth"]; header?: string | null }): string | null {
-  const header = i.auth === "token" ? i.header?.trim() || "Authorization" : null;
+  const header = i.auth === "token" ? i.header?.trim() || TOKEN_HEADER : null;
   if (header && !/^[A-Za-z0-9-]{1,64}$/.test(header)) throw new Invalid("The header name takes letters, digits and -.");
   return header;
 }

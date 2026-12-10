@@ -31,7 +31,7 @@ export function ProviderForm({
   const url = typed ?? setup.data?.ollamaUrl ?? "";
   const [apiKey, setApiKey] = useState("");
   const [numCtx, setNumCtx] = useState(initial?.options.numCtx ? String(initial.options.numCtx) : "");
-  const [keepAlive, setKeepAlive] = useState(initial?.options.keepAlive ?? "15m");
+  const [keepAlive, setKeepAlive] = useState(initial?.options.keepAlive ?? "");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -44,7 +44,7 @@ export function ProviderForm({
         name: name.trim() || KIND_LABEL[kind],
         url: kind === "ollama-cloud" ? "" : url,
         ...(apiKey ? { apiKey } : {}),
-        ...(kind === "ollama" ? { options: { ...(numCtx.trim() ? { numCtx: Number(numCtx) } : {}), keepAlive } } : {}),
+        ...(kind === "ollama" ? { options: { ...(numCtx.trim() ? { numCtx: Number(numCtx) } : {}), ...(keepAlive.trim() ? { keepAlive } : {}) } } : {}),
       };
       onSaved(initial ? await api.updateProvider(initial.id, body) : await api.addProvider(body));
     } catch (e) {
@@ -69,7 +69,7 @@ export function ProviderForm({
               id={id}
               value={kind}
               onChange={(v) => setKind(v as ProviderKind)}
-              groups={[{ label: "", options: (Object.keys(KIND_LABEL) as ProviderKind[]).map((k) => ({ value: k, label: KIND_LABEL[k], detail: KIND_DETAIL[k] })) }]}
+              options={(Object.keys(KIND_LABEL) as ProviderKind[]).map((k) => ({ value: k, label: KIND_LABEL[k], detail: KIND_DETAIL[k] }))}
             />
           )}
         </Field>

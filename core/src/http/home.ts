@@ -3,7 +3,7 @@ import { Hono, type Context } from "hono";
 import { z } from "zod";
 import { DAY_MS, MAX_TITLE, type NeedsYou, type PendingSummary, type HomeState } from "@cortex/shared";
 import type { ApiDeps } from "./deps.ts";
-import type { Device } from "../store/index.ts";
+import { HOME_PROJECT, type Device } from "../store/index.ts";
 import { body } from "./body.ts";
 
 const Reply = z.object({ seq: z.number().int().positive() });
@@ -62,7 +62,7 @@ export function homeRoutes(o: ApiDeps, device: (c: Context) => Device | null) {
     const u = store.homeTask();
     const e = store.events(u.id, b.seq - 1)[0];
     if (e?.seq !== b.seq || e.type !== "post") return c.json({ error: "That post is no longer on Home." }, 404);
-    const projectId = (e.data.scheduleId && store.schedule(e.data.scheduleId)?.projectId) || "p_home";
+    const projectId = (e.data.scheduleId && store.schedule(e.data.scheduleId)?.projectId) || HOME_PROJECT;
     const m = o.modelFor(projectId);
     if (!m.providerId) return c.json({ error: "No model is set up. Add a provider in Settings." }, 409);
     const task = store.tx(() => {

@@ -90,15 +90,16 @@ export function createConnectionRows(db: Database, now: () => number, changed: (
     },
 
     /** Offered in every project that exists now. */
-    createConnection(o: { name: string; url: string; auth: ConnectionAuth; header: string | null; credentials: string | null }): Connection {
+    createConnection(o: { name: string; url: string; auth: ConnectionAuth; header: string | null; credentials: string | null; allowHost: string | null }): Connection {
       const id = newId("c");
-      db.run("INSERT INTO connections (id, home_id, name, url, auth, header, credentials, created_at) VALUES (?, 'home', ?, ?, ?, ?, ?, ?)", [
+      db.run("INSERT INTO connections (id, home_id, name, url, auth, header, credentials, allow_host, created_at) VALUES (?, 'home', ?, ?, ?, ?, ?, ?, ?)", [
         id,
         o.name,
         o.url,
         o.auth,
         o.header,
         o.credentials,
+        o.allowHost,
         now(),
       ]);
       db.run("INSERT INTO project_connections (project_id, connection_id) SELECT id, ? FROM projects", [id]);

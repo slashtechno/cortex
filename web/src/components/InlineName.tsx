@@ -1,5 +1,6 @@
 // A name typed in place: Enter saves, Escape cancels, and a failure keeps the text with the reason beside it.
 import { useRef, useState } from "react";
+import { errorText } from "./Form.tsx";
 
 export function InlineName(o: { initial?: string; label: string; placeholder?: string; onSave: (name: string) => Promise<void>; onDone: () => void }) {
   const [value, setValue] = useState(o.initial ?? "");
@@ -17,7 +18,7 @@ export function InlineName(o: { initial?: string; label: string; placeholder?: s
       await o.onSave(name);
       o.onDone();
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(errorText(e));
     } finally {
       saving.current = false;
       setBusy(false);

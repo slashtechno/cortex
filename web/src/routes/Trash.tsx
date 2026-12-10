@@ -6,10 +6,11 @@ import type { TrashEntry } from "@cortex/shared";
 import { api } from "../lib/api.ts";
 import { ago, bytes, count } from "../lib/format.ts";
 import { filePath } from "../lib/files.ts";
-import { useProjects, useTasks } from "../lib/ownership.ts";
+import { useProjects, useTasks, useSettings } from "../lib/ownership.ts";
 import { Confirm } from "../components/Confirm.tsx";
 import { useToast } from "../components/Toaster.tsx";
 import { Empty, PageBody, SectionTitle } from "../components/Page.tsx";
+import { errorText } from "../components/Form.tsx";
 
 export function TrashRow({ e, path }: { e: TrashEntry; path: string }) {
   const qc = useQueryClient();
@@ -24,7 +25,7 @@ export function TrashRow({ e, path }: { e: TrashEntry; path: string }) {
       toast.add({ title: "Restored", description: r.path });
       await refresh();
     } catch (err) {
-      toast.add({ title: "Restore failed", description: err instanceof Error ? err.message : String(err), type: "error" });
+      toast.add({ title: "Restore failed", description: errorText(err), type: "error" });
     } finally {
       setBusy(false);
     }
@@ -70,7 +71,7 @@ export function TrashRow({ e, path }: { e: TrashEntry; path: string }) {
 export function Trash() {
   const qc = useQueryClient();
   const trash = useQuery({ queryKey: ["trash"], queryFn: api.trash });
-  const settings = useQuery({ queryKey: ["settings"], queryFn: api.settings });
+  const settings = useSettings();
   const projects = useProjects();
   const tasks = useTasks();
   const [emptying, setEmptying] = useState(false);

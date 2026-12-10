@@ -3,6 +3,7 @@ import { useCallback, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { ApiError, api } from "./api.ts";
 import { numbered } from "./files.ts";
+import { errorText } from "./format.ts";
 
 export type Upload = { id: string; folder: string; name: string; file: File; fraction: number; state: "sending" | "exists" | "failed"; error?: string };
 
@@ -30,7 +31,7 @@ export function useUploads() {
       } catch (e) {
         const clash = e instanceof ApiError && e.status === 409;
         if (clash && o.keepBoth) continue;
-        return patch(u.id, clash ? { state: "exists" } : { state: "failed", error: e instanceof Error ? e.message : String(e) });
+        return patch(u.id, clash ? { state: "exists" } : { state: "failed", error: errorText(e) });
       }
     }
     patch(u.id, { state: "failed", error: "Too many files with that name." });

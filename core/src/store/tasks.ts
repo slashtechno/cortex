@@ -1,7 +1,7 @@
 // Projects, tasks and the request ids that make a resent message or notice a no-op.
 import type { Database } from "bun:sqlite";
 import type { ProjectSummary, Resource, TaskKind, TaskSummary } from "@cortex/shared";
-import { newId } from "./db.ts";
+import { HOME_PROJECT, newId } from "./db.ts";
 
 export type Mode = "strict" | "auto";
 export type Task = {
@@ -89,7 +89,7 @@ export function createTaskRows(db: Database, now: () => number, changed: (resour
       const id = newId("p");
       db.run("INSERT INTO projects (id, home_id, slug, name, created_at) VALUES (?, 'home', ?, ?, ?)", [id, o.slug, o.name, now()]);
       // A new project offers the connections Home offers.
-      db.run("INSERT INTO project_connections (project_id, connection_id) SELECT ?, connection_id FROM project_connections WHERE project_id = 'p_home'", [id]);
+      db.run("INSERT INTO project_connections (project_id, connection_id) SELECT ?, connection_id FROM project_connections WHERE project_id = ?", [id, HOME_PROJECT]);
       changed("project", id);
       return project(id)!;
     },
@@ -110,7 +110,7 @@ export function createTaskRows(db: Database, now: () => number, changed: (resour
     createTask(o: { projectId?: string; providerId?: string | null; model: string; title?: string; mode?: Mode; kind?: TaskKind; parentId?: string; scheduleId?: string }): Task {
       const id = newId("t");
       const at = now();
-      const projectId = o.projectId ?? "p_home";
+      const projectId = o.projectId ?? HOME_PROJECT;
       const mode = o.mode ?? project(projectId)?.mode ?? "strict";
       db.run("INSERT INTO tasks (id, project_id, kind, parent_id, schedule_id, title, provider_id, model, mode, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", [
         id,

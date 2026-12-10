@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import QRCode from "qrcode";
 import { Copy, ShieldCheck } from "lucide-react";
-import type { TotpSetup } from "@cortex/shared";
+import { RECOVERY_CODES, type TotpSetup } from "@cortex/shared";
 import { api, ApiError } from "../lib/api.ts";
 import { Button, Dialog, Field, Row, TextInput, errorText } from "./Form.tsx";
 import { useToast } from "./Toaster.tsx";
@@ -50,10 +50,24 @@ function RecoveryCodes({ codes }: { codes: string[] }) {
   );
 }
 
+/** Recovery codes shown once, with what they replace and Done. */
+function CodesShown({ lead, codes, onDone }: { lead: string; codes: string[]; onDone: () => void }) {
+  return (
+    <div className="grid gap-4">
+      <p className="text-3 text-ink-2">{lead} Save these recovery codes: each works once, shown only now.</p>
+      <RecoveryCodes codes={codes} />
+      <div className="flex justify-end">
+        <Button variant="primary" onClick={onDone}>
+          Done
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 function Setup({ onDone }: { onDone: () => void }) {
   const qc = useQueryClient();
   const [step, setStep] = useState<"password" | "scan" | "codes">("password");
-  const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
   const [setup, setSetup] = useState<TotpSetup | null>(null);
   const [codes, setCodes] = useState<string[]>([]);
@@ -73,18 +87,7 @@ function Setup({ onDone }: { onDone: () => void }) {
     }
   }
 
-  if (step === "codes")
-    return (
-      <div className="grid gap-4">
-        <p className="text-3 text-ink-2">Two-factor is on. Save these recovery codes: each works once, shown only now.</p>
-        <RecoveryCodes codes={codes} />
-        <div className="flex justify-end">
-          <Button variant="primary" onClick={onDone}>
-            Done
-          </Button>
-        </div>
-      </div>
-    );
+  if (step === "codes") return <CodesShown lead="Two-factor is on." codes={codes} onDone={onDone} />;
 
   if (step === "scan" && setup)
     return (
@@ -137,42 +140,15 @@ function Setup({ onDone }: { onDone: () => void }) {
     );
 
   return (
-    <form
-      className="grid gap-4"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void run(async () => {
-          setSetup(await api.beginTotp(password));
-          setPassword("");
-          setStep("scan");
-        });
+    <ReauthForm
+      needsCode={false}
+      verb="Continue"
+      busyVerb="Checking"
+      onSubmit={async (password) => {
+        setSetup(await api.beginTotp(password));
+        setStep("scan");
       }}
-    >
-      <Field label="Password" error={errors.password}>
-        {(id, d) => (
-          <TextInput
-            id={id}
-            aria-describedby={d}
-            invalid={!!errors.password}
-            type="password"
-            autoComplete="current-password"
-            autoFocus
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />
-        )}
-      </Field>
-      {errors.form && (
-        <p role="alert" className="text-2 text-fail">
-          {errors.form}
-        </p>
-      )}
-      <div className="flex justify-end">
-        <Button variant="primary" type="submit" disabled={busy || !password}>
-          {busy ? "Checking" : "Continue"}
-        </Button>
-      </div>
-    </form>
+    />
   );
 }
 
@@ -237,18 +213,7 @@ export function ReauthForm({ needsCode, verb, busyVerb, onSubmit }: { needsCode:
 function Checked({ submit, verb, busyVerb, onDone }: { submit: (password: string, code: string) => Promise<string[] | undefined>; verb: string; busyVerb: string; onDone: () => void }) {
   const qc = useQueryClient();
   const [codes, setCodes] = useState<string[] | null>(null);
-  if (codes)
-    return (
-      <div className="grid gap-4">
-        <p className="text-3 text-ink-2">The old codes no longer work. Save these: each works once, shown only now.</p>
-        <RecoveryCodes codes={codes} />
-        <div className="flex justify-end">
-          <Button variant="primary" onClick={onDone}>
-            Done
-          </Button>
-        </div>
-      </div>
-    );
+  if (codes) return <CodesShown lead="The old codes no longer work." codes={codes} onDone={onDone} />;
   return (
     <ReauthForm
       needsCode
@@ -299,7 +264,7 @@ export function TwoFactor() {
             {t.enabled && <ShieldCheck size={16} strokeWidth={1.75} aria-hidden className="text-ok" />}
             {t.enabled ? "On" : "Off"}
           </p>
-          <p className="text-2 text-ink-3">{t.enabled ? `Password sign-in asks for an app code · ${t.recoveryLeft} of 8 recovery codes left` : "Password sign-in asks for no code."}</p>
+          <p className="text-2 text-ink-3">{t.enabled ? `Password sign-in asks for an app code · ${t.recoveryLeft} of ${RECOVERY_CODES} recovery codes left` : "Password sign-in asks for no code."}</p>
         </Row>
       )}
       {t?.enabled && (

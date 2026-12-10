@@ -8,6 +8,7 @@ import { bytes } from "../lib/format.ts";
 import { cn } from "../lib/cn.ts";
 import { Block } from "./ToolLine.tsx";
 import { useToast } from "./Toaster.tsx";
+import { errorText } from "./Form.tsx";
 
 export const JOB_WORD: Record<JobState, string> = { running: "Running", done: "Done", failed: "Failed", stopped: "Stopped", lost: "Lost" };
 
@@ -37,7 +38,7 @@ export function StopButton({ id, small }: { id: string; small?: boolean }) {
           await api.stopJob(id);
           await qc.invalidateQueries({ queryKey: ["activity"] });
         } catch (e) {
-          toast.add({ title: "Stop failed", description: e instanceof Error ? e.message : String(e), type: "error" });
+          toast.add({ title: "Stop failed", description: errorText(e), type: "error" });
         } finally {
           setBusy(false);
         }

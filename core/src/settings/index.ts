@@ -60,9 +60,9 @@ export function createSettings(store: Store, o: { machineZone?: () => string } =
   /** The saved zone, else the server's when it names one other than UTC, else UTC. */
   const zoneState = (): TimeZoneState => {
     const saved = store.home().timeZone;
-    if (saved) return { zone: saved, saved, source: "saved" };
+    if (saved) return { zone: saved, source: "saved" };
     const server = (o.machineZone ?? machineZone)();
-    return server && !UTC_NAMES.has(server) && validZone(server) ? { zone: server, saved, source: "server" } : { zone: UTC, saved, source: "default" };
+    return server && !UTC_NAMES.has(server) && validZone(server) ? { zone: server, source: "server" } : { zone: UTC, source: "default" };
   };
   const timeZone = () => zoneState().zone;
   return {

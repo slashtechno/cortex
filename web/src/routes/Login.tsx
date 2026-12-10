@@ -5,6 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { KeyRound } from "lucide-react";
 import { api, ApiError } from "../lib/api.ts";
 import { autofillAvailable, cancelPasskey, isAbort, passkeyBlocked, passkeyError, signInWithPasskey } from "../lib/passkey.ts";
+import { errorText } from "../components/Form.tsx";
 
 const input = "mt-1.5 block h-11 w-full rounded-2 border border-rule-strong bg-raised px-3 font-mono text-4 outline-none focus:border-ink md:text-3";
 
@@ -83,7 +84,7 @@ export function LoginForm({
     } catch (err) {
       // The server asks for the second step after a right password.
       if (err instanceof ApiError && err.field === "code" && !needsCode) setNeedsCode(true);
-      else setError(err instanceof Error ? err.message : String(err));
+      else setError(errorText(err));
       if (needsCode) setCode("");
     } finally {
       setBusy(false);

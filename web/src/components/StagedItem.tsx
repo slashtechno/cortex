@@ -6,6 +6,7 @@ import { toolSubject } from "../lib/format.ts";
 import { MAIL_STAGED, mailTitle } from "../lib/mailCall.ts";
 import { Entry } from "./Entry.tsx";
 import { ToolArgs, ToolLine } from "./ToolLine.tsx";
+import { Button, errorText } from "./Form.tsx";
 
 const TITLE: Record<string, string> = {
   bash: "Staged command",
@@ -30,7 +31,7 @@ export function StagedItem({ item, onDecide = api.decideStaged }: { item: ToolIt
       await onDecide(item.actionId, d);
     } catch (e) {
       // Another device settled it first; the log will show how.
-      if (!(e instanceof ApiError && e.status === 409)) setError(e instanceof Error ? e.message : String(e));
+      if (!(e instanceof ApiError && e.status === 409)) setError(errorText(e));
     } finally {
       setBusy(null);
     }
@@ -38,12 +39,12 @@ export function StagedItem({ item, onDecide = api.decideStaged }: { item: ToolIt
 
   const buttons = (
     <>
-      <button type="button" onClick={() => tap("discard")} disabled={!!busy} className="press h-9 rounded-1 px-3 text-3 text-ink-2 disabled:opacity-50">
+      <Button variant="quiet" onClick={() => tap("discard")} disabled={!!busy}>
         {busy === "discard" ? "Discarding" : "Discard"}
-      </button>
-      <button type="button" onClick={() => tap("apply")} disabled={!!busy} className="h-9 rounded-1 bg-ink px-4 text-3 font-medium text-paper disabled:opacity-50">
+      </Button>
+      <Button variant="primary" onClick={() => tap("apply")} disabled={!!busy}>
         {busy === "apply" ? "Applying" : "Apply"}
-      </button>
+      </Button>
     </>
   );
   return (

@@ -4,7 +4,7 @@ import { Select as Base } from "@base-ui/react/select";
 import { Combobox } from "@base-ui/react/combobox";
 import { Check, ChevronsUpDown, Search } from "lucide-react";
 import { cn } from "../lib/cn.ts";
-import { control } from "../lib/control.ts";
+import { backdrop, control } from "../lib/control.ts";
 import { SEARCH_FROM, filterGroups, textOf, usefulTags } from "../lib/pick.ts";
 
 /** `tags`: short mono words right of the label, also what filter chips match. `text`: what search matches when the label is not a string. */
@@ -50,8 +50,9 @@ function RowText({ o, label }: { o: Option; label: ReactNode }) {
 
 const Chevrons = () => <ChevronsUpDown size={14} strokeWidth={1.75} aria-hidden />;
 
-/** A select whose options may be grouped (models by provider). `value` "" shows the placeholder. */
-export function Select(p: Props) {
+/** A select of `options`, or of `groups` (models by provider). `value` "" shows the placeholder. */
+export function Select({ options, groups, ...rest }: Omit<Props, "groups"> & ({ groups: OptionGroup[]; options?: never } | { options: Option[]; groups?: never })) {
+  const p: Props = { ...rest, groups: groups ?? [{ label: "", options: options! }] };
   const count = p.groups.reduce((n, g) => n + g.options.length, 0);
   return p.search || count > SEARCH_FROM ? <SearchSelect {...p} /> : <ShortSelect {...p} />;
 }
@@ -131,7 +132,7 @@ function SearchSelect({ id, value, onChange, groups, placeholder, mono, disabled
         </Combobox.Icon>
       </Combobox.Trigger>
       <Combobox.Portal>
-        <Combobox.Backdrop className="fixed inset-0 z-50 bg-[oklch(0_0_0/0.3)] transition-opacity duration-[var(--dur-fast)] data-[ending-style]:opacity-0 data-[starting-style]:opacity-0 sm:hidden" />
+        <Combobox.Backdrop className={cn(backdrop, "duration-[var(--dur-fast)] data-[ending-style]:duration-[var(--dur-fast)] sm:hidden")} />
         <Combobox.Positioner align="start" sideOffset={4} className={cn("z-50 outline-none", sheet)}>
           <Combobox.Popup aria-label={label ?? "Choose"} className={cn(popup, "flex w-[max(var(--anchor-width),18rem)] max-w-[var(--available-width)] flex-col max-sm:w-full max-sm:max-w-none")}>
             <div className="flex h-11 shrink-0 items-center gap-2 border-b border-rule px-3 text-ink-3 sm:h-10">

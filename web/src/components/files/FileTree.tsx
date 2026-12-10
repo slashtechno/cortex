@@ -124,10 +124,11 @@ export function FileTree({
   onSelect: (path: string) => void;
   /** Folders to show open. */
   initial: string[];
-  folder: string;
-  onFolder: (path: string) => void;
-  drops: Drops;
-  onMoved: (from: string, to: string | null) => void;
+  /** The folder uploads go to; without `drops`, rows neither take drops nor drag. */
+  folder?: string;
+  onFolder?: (path: string) => void;
+  drops?: Drops;
+  onMoved?: (from: string, to: string | null) => void;
   /** Keeps the open folders under this key, so a reload or going back shows them open. */
   remember?: StoredKey<string[]>;
 }) {
@@ -144,7 +145,7 @@ export function FileTree({
     if (row.type !== "dir") return onSelect(row.path);
     const into = holder(row.path);
     // Opening a folder makes it the place uploads go; closing it changes nothing.
-    if (into && !expanded.has(row.path)) onFolder(into);
+    if (into && !expanded.has(row.path)) onFolder?.(into);
     setExpanded((e) => toggled(e, row.path));
   }
 
@@ -154,9 +155,9 @@ export function FileTree({
       className="min-h-0 flex-1 overflow-y-auto px-2 py-2"
       role="tree"
       aria-label="Files"
-      onDragOver={(e) => e.dataTransfer.types.includes("Files") && e.preventDefault()}
+      onDragOver={(e) => drops && e.dataTransfer.types.includes("Files") && e.preventDefault()}
       onDrop={(e) => {
-        if (!e.dataTransfer.types.includes("Files")) return;
+        if (!drops || folder === undefined || !e.dataTransfer.types.includes("Files")) return;
         e.preventDefault();
         drops.files(folder, [...e.dataTransfer.files]);
       }}
@@ -182,8 +183,8 @@ export function FileTree({
               onActivate={() => activate(row)}
               projects={projects}
               tasks={tasks}
-              drops={drops}
-              onMoved={(to) => onMoved(row.path, to)}
+              {...(drops ? { drops } : {})}
+              {...(onMoved ? { onMoved: (to: string | null) => onMoved(row.path, to) } : {})}
             />
           );
         })}

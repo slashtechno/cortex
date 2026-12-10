@@ -2,6 +2,7 @@
 import { z } from "zod";
 import { NOTE_CHARS } from "../notes/index.ts";
 import { defineTool } from "./spec.ts";
+import { HOME_PROJECT } from "../store/index.ts";
 
 export const remember = defineTool({
   name: "remember",
@@ -13,7 +14,7 @@ export const remember = defineTool({
   }),
   gate: (a) => ({ kind: "always", summary: `remember: ${a.text}` }),
   async run(a, ctx) {
-    const projectId = a.scope === "everywhere" ? "p_home" : ctx.task.projectId;
+    const projectId = a.scope === "everywhere" ? HOME_PROJECT : ctx.task.projectId;
     const n = ctx.services.notes.create({ projectId, kind: a.kind, text: a.text, origin: "agent", sourceTaskId: ctx.task.id, sourceCallId: ctx.callId });
     return { ok: true, output: `Saved note ${n.id}. Tasks started from now on load it.` };
   },

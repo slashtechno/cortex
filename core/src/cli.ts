@@ -1,7 +1,7 @@
 // `cortex health`, `cortex password show|reset|set`, `cortex two-factor off`, `cortex passkeys clear` and `cortex restore <file>`. Password reset and set go through the running core's admin socket, or open the data directly when core is stopped.
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { createStore } from "./store/index.ts";
+import { createStore, type Store } from "./store/index.ts";
 import { resetPassword, setPassword, twoFactorOff } from "./auth/index.ts";
 import { restore, RestoreRefused } from "./lifecycle/restore.ts";
 import { VERSION } from "./system/version.ts";
@@ -58,16 +58,21 @@ if (area === "restore") {
   process.exit(0);
 }
 
-if (area === "two-factor") {
-  if (command !== "off") fail(USAGE);
-  const viaCore = await fetch("http://core/two-factor/off", { method: "POST", unix: socket }).catch(() => null);
-  let funnel: boolean;
-  if (viaCore?.ok) funnel = ((await viaCore.json()) as { funnel: boolean }).funnel;
-  else {
-    const store = createStore(join(dataDir, "cortex.db"));
-    funnel = twoFactorOff(store);
+/** Asks the running core over its admin socket; when core is stopped, does it on the data directly. A 204 answers undefined. */
+async function viaCoreOr<T>(path: string, direct: (store: Store) => T | Promise<T>, body?: object): Promise<T> {
+  const r = await fetch(`http://core${path}`, { method: "POST", unix: socket, ...(body ? { body: JSON.stringify(body) } : {}) }).catch(() => null);
+  if (r?.ok) return (r.status === 204 ? undefined : await r.json()) as T;
+  const store = createStore(join(dataDir, "cortex.db"));
+  try {
+    return await direct(store);
+  } finally {
     store.close();
   }
+}
+
+if (area === "two-factor") {
+  if (command !== "off") fail(USAGE);
+  const { funnel } = await viaCoreOr("/two-factor/off", (store) => ({ funnel: twoFactorOff(store) }));
   console.log("Two-factor sign-in is off. Sign in with the password, then set it up again in Settings, Account.");
   if (funnel) console.log("Tailscale Funnel needs two-factor, so it is now Serve (tailnet only).");
   process.exit(0);
@@ -75,14 +80,7 @@ if (area === "two-factor") {
 
 if (area === "passkeys") {
   if (command !== "clear") fail(USAGE);
-  const viaCore = await fetch("http://core/passkeys/clear", { method: "POST", unix: socket }).catch(() => null);
-  let removed: number;
-  if (viaCore?.ok) removed = ((await viaCore.json()) as { removed: number }).removed;
-  else {
-    const store = createStore(join(dataDir, "cortex.db"));
-    removed = store.deletePasskeys();
-    store.close();
-  }
+  const { removed } = await viaCoreOr("/passkeys/clear", (store) => ({ removed: store.deletePasskeys() }));
   console.log(`Removed ${removed} passkey${removed === 1 ? "" : "s"}. Sign in with the password.`);
   process.exit(0);
 }
@@ -110,12 +108,7 @@ async function readPassword(): Promise<string> {
 if (command === "set") {
   const password = (await readPassword()).replace(/\r$/, "");
   if (!password) fail("The password cannot be empty.");
-  const viaCore = await fetch("http://core/password/set", { method: "POST", unix: socket, body: JSON.stringify({ password }) }).catch(() => null);
-  if (!viaCore?.ok) {
-    const store = createStore(join(dataDir, "cortex.db"));
-    await setPassword(store, password, { file: passwordFile });
-    store.close();
-  }
+  await viaCoreOr("/password/set", (store) => setPassword(store, password, { file: passwordFile }), { password });
   console.log("Password set. Every signed-in browser was signed out.");
   process.exit(0);
 }
@@ -126,12 +119,5 @@ if (command === "show") {
   process.exit(0);
 }
 
-const viaCore = await fetch("http://core/password/reset", { method: "POST", unix: socket }).catch(() => null);
-if (viaCore?.ok) {
-  console.log(((await viaCore.json()) as { password: string }).password);
-} else {
-  const store = createStore(join(dataDir, "cortex.db"));
-  console.log(await resetPassword(store, passwordFile));
-  store.close();
-}
+console.log((await viaCoreOr("/password/reset", async (store) => ({ password: await resetPassword(store, passwordFile) }))).password);
 console.log("Every signed-in browser was signed out.");

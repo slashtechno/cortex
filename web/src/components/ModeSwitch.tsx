@@ -3,6 +3,7 @@ import { useState } from "react";
 import { cn } from "../lib/cn.ts";
 import { Segmented, type Segment } from "./Segmented.tsx";
 import type { Mode } from "@cortex/shared";
+import { errorText } from "./Form.tsx";
 
 const MODES: Segment<Mode>[] = [
   { value: "strict", label: "strict", title: "Strict: asks before every command, file change, connection write, browser step and message to another task" },
@@ -25,7 +26,7 @@ export function ModeSwitch({ value, onChange, label = "Approval mode", className
           try {
             await onChange(m);
           } catch (e) {
-            setError(e instanceof Error ? e.message : String(e));
+            setError(errorText(e));
           } finally {
             setPending(null);
           }

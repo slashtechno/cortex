@@ -142,7 +142,8 @@ export async function restartJob(root: string, id: string, env?: Record<string, 
   return (await spawnJob(root, { id, command, cwd, owner: { projectId: owner.projectId, taskId: owner.taskId }, ...(env ? { env } : {}) }, true)).meta;
 }
 
-async function exitCode(p: Paths): Promise<number | null> {
+/** The code a job wrote when it exited; null while it runs or when it wrote none. */
+export async function exitCode(p: Paths): Promise<number | null> {
   const text = await readFile(p.exit, "utf8").catch(() => null);
   return text === null || !/^\d+$/.test(text.trim()) ? null : Number(text.trim());
 }

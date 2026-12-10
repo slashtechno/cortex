@@ -23,5 +23,5 @@ export function ProjectPicker({
   className?: string;
 }) {
   const options = projects.map((p) => ({ value: p.id, label: projectLabel(p), detail: detail?.(p) }));
-  return <Select id={id} label={label} value={value} onChange={onChange} groups={[{ label: "", options }]} placeholder="Choose a project" className={className} search />;
+  return <Select id={id} label={label} value={value} onChange={onChange} options={options} placeholder="Choose a project" className={className} search />;
 }

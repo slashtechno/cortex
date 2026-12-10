@@ -1,12 +1,11 @@
 // Two-factor sign-in: a TOTP secret sealed in the vault, pending until a first code confirms it, and single-use recovery codes stored hashed.
 import { randomBytes } from "node:crypto";
 import * as OTPAuth from "otpauth";
-import type { TotpSetup, TotpState } from "@cortex/shared";
+import { RECOVERY_CODES, type TotpSetup, type TotpState } from "@cortex/shared";
 import type { Store } from "../store/index.ts";
 import type { Vault } from "../vault/index.ts";
 
 const ISSUER = "Cortex";
-const RECOVERY_COUNT = 8;
 
 export type Totp = ReturnType<typeof createTotp>;
 
@@ -17,7 +16,7 @@ const normalize = (code: string) => code.trim().toLowerCase().replace(/[\s-]/g, 
 
 /** Eight fresh codes, returned once, and their hashes for the store. */
 async function newCodes(): Promise<{ codes: string[]; stored: string }> {
-  const codes = Array.from({ length: RECOVERY_COUNT }, () => {
+  const codes = Array.from({ length: RECOVERY_CODES }, () => {
     const hex = randomBytes(5).toString("hex");
     return `${hex.slice(0, 5)}-${hex.slice(5)}`;
   });

@@ -3,14 +3,9 @@ import { copyFile, mkdir, readdir, readFile, rm } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { createStore, stamp } from "../store/index.ts";
-import { BACKUP_FILES, createBackups, type Manifest } from "./backup.ts";
+import { BACKUP_FILES, createBackups, run, type Manifest } from "./backup.ts";
 
 export class RestoreRefused extends Error {}
-
-async function run(cmd: string[]) {
-  const p = Bun.spawn(cmd, { stdout: "ignore", stderr: "pipe" });
-  if ((await p.exited) !== 0) throw new Error(`${cmd.join(" ")} failed: ${(await new Response(p.stderr).text()).trim()}`);
-}
 
 /** Empties a folder, keeping the entries named in `keep`. */
 async function empty(dir: string, keep: string[] = []) {

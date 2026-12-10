@@ -1,11 +1,13 @@
 // Settings, Limits: runs, context, memory, background work, apps and storage. Each shows its recommended value and warns past it.
 import { Fragment, useEffect, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { TriangleAlert } from "lucide-react";
 import type { Settings as Values } from "@cortex/shared";
 import { api } from "../../lib/api.ts";
 import { SectionTitle } from "../../components/Page.tsx";
 import { useToast } from "../../components/Toaster.tsx";
+import { errorText } from "../../components/Form.tsx";
+import { useSettings } from "../../lib/ownership.ts";
 
 export type Field = { key: keyof Values; label: string; unit: string; detail?: string };
 
@@ -89,7 +91,7 @@ export function NumberField({ f, value, recommended, min = 1, max, onChange }: {
 export function Limits() {
   const qc = useQueryClient();
   const toast = useToast();
-  const settings = useQuery({ queryKey: ["settings"], queryFn: api.settings });
+  const settings = useSettings();
   const [draft, setDraft] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -112,7 +114,7 @@ export function Limits() {
       qc.setQueryData(["settings"], await api.saveSettings(patch));
       toast.add({ title: "Settings saved" });
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(errorText(e));
     } finally {
       setBusy(false);
     }

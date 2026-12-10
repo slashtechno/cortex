@@ -8,12 +8,11 @@ const HEALTH_MS = 3000;
 const USAGE_MS = 5000;
 
 export function boxHttp(o: { url: string; token: () => string }): Box {
-  const headers = () => ({ authorization: `Bearer ${o.token()}`, "content-type": "application/json" });
-
-  async function call(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<Response> {
+  /** A request with the token; an unreachable box or a failure the box reports becomes a BoxError. */
+  async function send(path: string, init: RequestInit, signal?: AbortSignal): Promise<Response> {
     let res: Response;
     try {
-      res = await fetch(`${o.url}${path}`, { method, headers: headers(), body: body === undefined ? undefined : JSON.stringify(body), signal });
+      res = await fetch(`${o.url}${path}`, { ...init, headers: { authorization: `Bearer ${o.token()}`, ...init.headers }, signal: signal ?? null });
     } catch (e) {
       if (signal?.aborted) throw e;
       throw new BoxError("unreachable", `The box is unreachable at ${o.url}: ${e instanceof Error ? e.message : e}`);
@@ -24,6 +23,8 @@ export function boxHttp(o: { url: string; token: () => string }): Box {
     }
     return res;
   }
+  const call = (method: string, path: string, body?: unknown, signal?: AbortSignal) =>
+    send(path, { method, headers: { "content-type": "application/json" }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }, signal);
   const json = async <T>(method: string, path: string, body?: unknown, signal?: AbortSignal) => (await (await call(method, path, body, signal)).json()) as T;
 
   return {
@@ -43,24 +44,12 @@ export function boxHttp(o: { url: string; token: () => string }): Box {
     },
     fs: (req, signal) => json("POST", "/fs", req, signal),
     raw: (path) => call("GET", `/raw?path=${encodeURIComponent(path)}`),
-    async put(path, body, { overwrite }) {
-      let res: Response;
-      try {
-        res = await fetch(`${o.url}/raw?path=${encodeURIComponent(path)}${overwrite ? "&overwrite=1" : ""}`, {
-          method: "PUT",
-          headers: { authorization: `Bearer ${o.token()}` },
-          body,
-          duplex: "half",
-        } as RequestInit);
-      } catch (e) {
-        throw new BoxError("unreachable", `The box is unreachable at ${o.url}: ${e instanceof Error ? e.message : e}`);
-      }
-      if (!res.ok) {
-        const f = (await res.json().catch(() => null)) as BoxFailure | null;
-        throw new BoxError(f?.error.code ?? "unknown", f?.error.message ?? `The box answered ${res.status}`);
-      }
-      return (await res.json()) as { path: string; size: number; created: boolean };
-    },
+    put: async (path, body, { overwrite }) =>
+      (await (await send(`/raw?path=${encodeURIComponent(path)}${overwrite ? "&overwrite=1" : ""}`, { method: "PUT", body, duplex: "half" } as RequestInit)).json()) as {
+        path: string;
+        size: number;
+        created: boolean;
+      },
     startJob: async (req) => void (await call("POST", "/jobs", req)),
     restartJob: async (id, env) => void (await call("POST", `/jobs/${encodeURIComponent(id)}/restart`, env ? { env } : {})),
     jobs: () => json<BoxJob[]>("GET", "/jobs"),

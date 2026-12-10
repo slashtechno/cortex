@@ -4,6 +4,7 @@ import { z } from "zod";
 import type { ApiDeps } from "./deps.ts";
 import { body } from "./body.ts";
 import { fail } from "./fail.ts";
+import { HOME_PROJECT } from "../store/index.ts";
 
 // Undo after a delete sends the note's origin and source back.
 const Add = z.object({
@@ -22,7 +23,7 @@ export function memoryRoutes(o: ApiDeps) {
   const window = () => o.models.contextWindow({ providerId: null, model: "" });
 
   app.get("/memory", async (c) => {
-    const projectId = c.req.query("project") || "p_home";
+    const projectId = c.req.query("project") || HOME_PROJECT;
     if (!store.project(projectId)) return c.json({ error: "No such project" }, 404);
     return c.json(notes.state(projectId, await window()));
   });

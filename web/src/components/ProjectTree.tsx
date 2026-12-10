@@ -16,6 +16,7 @@ import { InlineName } from "./InlineName.tsx";
 import { useToast } from "./Toaster.tsx";
 import { DeleteConfirm } from "./DeleteConfirm.tsx";
 import { MenuButton, MenuGroupLabel, MenuItem, MenuSeparator, menuDanger, menuItem } from "./Menu.tsx";
+import { errorText } from "./Form.tsx";
 
 /** One task in the list; a parked task says it is waiting under its title. */
 export function TaskRow({ task: t, child = false }: { task: Pick<TaskSummary, "id" | "title" | "status">; child?: boolean }) {
@@ -84,7 +85,7 @@ export function ProjectSection({ project: p, tasks, projects }: { project: Proje
                     await api.setProjectMode(p.id, m);
                     await qc.invalidateQueries({ queryKey: ["projects"] });
                   } catch (e) {
-                    toast.add({ title: "Could not change the default mode", description: e instanceof Error ? e.message : String(e), type: "error" });
+                    toast.add({ title: "Could not change the default mode", description: errorText(e), type: "error" });
                   }
                 }}
               >

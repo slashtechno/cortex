@@ -1,6 +1,7 @@
 // The task page's side panel, held in the URL (`?panel=file:<path>`, `folder:<path>` or `browser`): Back closes it, reload keeps it.
 import { createContext, useContext } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router";
+import { marker } from "./marker.ts";
 
 export type Panel = { kind: "file" | "folder"; path: string } | { kind: "browser" };
 
@@ -39,19 +40,13 @@ export function usePanel() {
 export const FileLinks = createContext<{ folder: string; open: (path: string) => void; browser: () => void } | null>(null);
 export const useFileLinks = () => useContext(FileLinks);
 
-// An https address on a reserved name, which never resolves: the Markdown sanitizer keeps it, and `fileOf` reads it back.
-const FILE = "https://file.cortex.invalid/";
-export const fileHref = (path: string) => FILE + encodeURIComponent(path);
+const FILE = marker("file");
+export const fileHref = FILE.mark;
 
 /** The workspace path a marked link names; a malformed or hand-written one that leaves projects/ is null. */
 export function fileOf(href: unknown): string | null {
-  if (typeof href !== "string" || !href.startsWith(FILE)) return null;
-  try {
-    const path = decodeURIComponent(href.slice(FILE.length));
-    return workspacePath(path, "") === path ? path : null;
-  } catch {
-    return null;
-  }
+  const path = FILE.read(href);
+  return path !== null && workspacePath(path, "") === path ? path : null;
 }
 
 /** A link in a reply as a workspace path: relative to the task's folder, or absolute under /work. Null for web links and anchors. */

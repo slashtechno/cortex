@@ -54,7 +54,13 @@ export function createRunner(o: LoopDeps & { bootId: string; afterRun?: (taskId:
     const parsed = spec?.schema.safeParse(a.args);
     if (!spec || !parsed?.success) return void record(false, spec ? "The stored arguments are no longer valid for this tool." : `There is no tool named ${a.tool} now.`);
     try {
-      const out = await runTool(deps, task, spec, parsed.data, { callId: a.callId, executionId: newId("x"), runId: a.runId ?? a.id, signal: new AbortController().signal });
+      const out = await runTool(deps, task, spec, parsed.data, {
+        callId: a.callId,
+        executionId: newId("x"),
+        runId: a.runId ?? a.id,
+        signal: new AbortController().signal,
+        window: await deps.contextWindow(task),
+      });
       record(out.ok, out.output, out.filesChanged);
     } catch (e) {
       record(false, e instanceof Error ? e.message : String(e));

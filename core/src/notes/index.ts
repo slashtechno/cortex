@@ -1,6 +1,6 @@
 // Memory: notes the user approved, rendered into a task's prefix within a token budget, and searched on demand.
 import { estimateTokens, NOTE_CHARS, type LoadedNote, type MemoryState, type NoteKind, type NoteSummary } from "@cortex/shared";
-import type { Note, Store } from "../store/index.ts";
+import { HOME_PROJECT, type Note, type Store } from "../store/index.ts";
 
 export type Notes = ReturnType<typeof createNotes>;
 
@@ -52,7 +52,7 @@ const clean = (text: string) => {
 /** `maxTokens`: the budget's ceiling from Settings, Limits. */
 export function createNotes(o: { store: Store; maxTokens: () => number }) {
   const { store } = o;
-  const scope = (projectId: string) => [...new Set(["p_home", projectId])];
+  const scope = (projectId: string) => [...new Set([HOME_PROJECT, projectId])];
   const summary = (n: Note): NoteSummary => ({ ...n, tokens: estimateTokens(line(n)) });
 
   const notes = {

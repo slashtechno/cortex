@@ -59,9 +59,7 @@ export function MailForm({ onDone }: { onDone: (c: ConnectionSummary) => void })
       }}
     >
       <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_10rem]">
-        <Field label="Provider">
-          {(id) => <Select id={id} value={provider} onChange={edit(setProvider)} groups={[{ label: "", options: MAIL_PRESETS.map((p) => ({ value: p.id, label: p.label })) }]} />}
-        </Field>
+        <Field label="Provider">{(id) => <Select id={id} value={provider} onChange={edit(setProvider)} options={MAIL_PRESETS.map((p) => ({ value: p.id, label: p.label }))} />}</Field>
         <Field label="Name">
           {(id) => <TextInput id={id} value={name} onChange={(e) => setName(e.target.value.toLowerCase())} className="font-mono text-2" spellCheck={false} autoComplete="off" />}
         </Field>

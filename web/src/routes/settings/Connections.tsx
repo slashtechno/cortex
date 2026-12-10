@@ -214,7 +214,7 @@ function ConnectionCard({ c }: { c: ConnectionSummary }) {
                         label={`Setting for ${t.name}`}
                         value={t.policy ?? "default"}
                         onChange={(v) => run(`tool:${t.name}`, async () => put(await api.setToolPolicy(c.id, t.name, v === "default" ? null : (v as RuleVerdict))))}
-                        groups={[{ label: "", options: t.gate === "always" ? POLICY_OPTIONS.filter((p) => p.value !== "allow") : POLICY_OPTIONS }]}
+                        options={t.gate === "always" ? POLICY_OPTIONS.filter((p) => p.value !== "allow") : POLICY_OPTIONS}
                       />
                     </div>
                   }

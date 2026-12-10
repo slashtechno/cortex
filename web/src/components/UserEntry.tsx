@@ -6,6 +6,7 @@ import { splitAttached, withAttached } from "../lib/attach.ts";
 import { Entry, Time } from "./Entry.tsx";
 import { TaskLink } from "./TaskLink.tsx";
 import { splitTaskLinks } from "../lib/taskLink.ts";
+import { errorText } from "./Form.tsx";
 
 const chip = "inline-flex h-7 max-w-full items-center gap-1.5 rounded-1 border border-rule-strong px-2 font-mono text-1 text-ink-2";
 
@@ -31,7 +32,7 @@ export function UserEntry({ text: message, at, attachments, folder, onRetry }: {
       await onRetry(withAttached(value, inText));
       setEditing(false);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(errorText(e));
     } finally {
       setBusy(false);
     }

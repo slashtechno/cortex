@@ -3,7 +3,7 @@ import { lstat, mkdir, readdir, readFile, rename, rm, rmdir } from "node:fs/prom
 import { basename, dirname, join } from "node:path";
 import type { BoxTrashEntry, FileEntry } from "@cortex/shared";
 import { BoxError } from "./errors.ts";
-import { resolveIn, shown } from "./paths.ts";
+import { exists, resolveIn, shown, typeOf } from "./paths.ts";
 import { usage } from "./scan.ts";
 
 const TRASH_DIR = ".trash";
@@ -11,8 +11,6 @@ const ORIGIN = ".origin.json";
 const ENTRY = /^\d{4}-\d{2}-\d{2}\/[\w-]+$/;
 
 type Origin = { path: string; name: string; type: FileEntry["type"]; size: number; trashedAt: number };
-
-const typeOf = (s: Awaited<ReturnType<typeof lstat>>): FileEntry["type"] => (s.isSymbolicLink() ? "link" : s.isDirectory() ? "dir" : s.isFile() ? "file" : "other");
 
 function entryDir(root: string, id: string): string {
   if (!ENTRY.test(id)) throw new BoxError("invalid", `Bad trash entry ${id}`);
@@ -68,13 +66,7 @@ export async function restore(root: string, id: string, to?: string): Promise<{ 
   );
   if (!o) throw new BoxError("not_found", "That item is no longer in Trash");
   const target = resolveIn(root, ".", to ?? o.path);
-  if (
-    await lstat(target).then(
-      () => true,
-      () => false,
-    )
-  )
-    throw new BoxError("exists", `${shown(root, target)} already exists`);
+  if (await exists(target)) throw new BoxError("exists", `${shown(root, target)} already exists`);
   await mkdir(dirname(target), { recursive: true });
   await rename(join(dir, o.name), target);
   await drop(root, id);
