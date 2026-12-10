@@ -45,7 +45,7 @@ Open `http://<server-address>:8791`. An IP address needs no other setting. App n
   ```
 
   ```sh
-  sudo ufw allow in from 172.16.0.0/12 to any port 11434 proto tcp
+  sudo ufw allow from 172.16.0.0/12 to any port 11434 proto tcp
   ```
 - In Settings, Storage, check that the nightly backup ran, then copy `backups/` off the machine ([operations.md](operations.md#backups)).
 
