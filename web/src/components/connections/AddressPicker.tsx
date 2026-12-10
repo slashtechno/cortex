@@ -2,7 +2,7 @@
 import { useId, useState } from "react";
 import { X } from "lucide-react";
 import { badAddressPattern } from "@cortex/shared";
-import { TextInput } from "../Form.tsx";
+import { TextInput, FormError } from "../Form.tsx";
 
 export function AddressPicker({ value, onChange, disabled }: { value: string[]; onChange: (next: string[]) => void; disabled?: boolean }) {
   const id = useId();
@@ -78,11 +78,7 @@ export function AddressPicker({ value, onChange, disabled }: { value: string[]; 
         autoComplete="off"
         placeholder="you+cortex@gmail.com"
       />
-      {error && (
-        <p role="alert" className="text-2 text-fail">
-          {error}
-        </p>
-      )}
+      <FormError error={error} />
     </div>
   );
 }

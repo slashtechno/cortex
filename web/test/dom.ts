@@ -1,4 +1,5 @@
 // A happy-dom window installed as globals for one test file, and removed after, so other workspaces' tests see plain Bun.
+import { notifyManager } from "@tanstack/react-query";
 import { Window } from "happy-dom";
 
 const KEYS = [
@@ -31,6 +32,8 @@ export function installDom(url = "http://localhost/") {
     Object.defineProperty(globalThis, k, { value: typeof v === "function" && /^[a-z]/.test(k) ? v.bind(win) : v, configurable: true, writable: true });
   }
   g.IS_REACT_ACT_ENVIRONMENT = true;
+  // As in main.tsx: query and mutation state renders before the next event.
+  notifyManager.setScheduler(queueMicrotask);
   return {
     win,
     async uninstall() {

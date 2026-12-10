@@ -1,10 +1,10 @@
 // Settings, General: the time zone schedules, Home and the model's clock line use, searchable, with the device's zone one tap away.
-import { useMemo, useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useMemo } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { zoneOffset } from "@cortex/shared";
 import { api } from "../../lib/api.ts";
 import { browserZone, useZoneState } from "../../lib/time.ts";
-import { Button, Row, errorText } from "../../components/Form.tsx";
+import { Button, Row, FormError } from "../../components/Form.tsx";
 import { SectionTitle } from "../../components/Page.tsx";
 import { Select, type Option } from "../../components/Select.tsx";
 
@@ -21,35 +21,23 @@ function zoneOptions(keep: string[]): Option[] {
 export function TimeZone() {
   const qc = useQueryClient();
   const state = useZoneState();
-  const [error, setError] = useState<string | null>(null);
   const device = browserZone();
   const zone = state.data?.zone;
   const options = useMemo(() => zoneOptions(["UTC", ...(zone ? [zone] : [])]), [zone]);
 
-  async function choose(tz: string) {
-    setError(null);
-    try {
-      qc.setQueryData(["timezone"], await api.setTimeZone(tz));
-    } catch (e) {
-      setError(errorText(e));
-    }
-  }
+  const choose = useMutation({ mutationFn: api.setTimeZone, onSuccess: (next) => qc.setQueryData(["timezone"], next) });
 
   return (
     <div>
       <SectionTitle>time zone</SectionTitle>
-      {state.error && (
-        <p role="alert" className="text-2 text-fail">
-          {state.error.message}
-        </p>
-      )}
+      <FormError error={state.error} />
       <Row
         stack
         aside={
           zone && (
             <>
-              {device !== zone && <Button onClick={() => void choose(device)}>Use this device's zone ({device})</Button>}
-              <Select label="Time zone" search value={zone} onChange={(v) => void choose(v)} options={options} mono className="w-64 max-sm:w-full" />
+              {device !== zone && <Button onClick={() => choose.mutate(device)}>Use this device's zone ({device})</Button>}
+              <Select label="Time zone" search value={zone} onChange={(v) => choose.mutate(v)} options={options} mono className="w-64 max-sm:w-full" />
             </>
           )
         }
@@ -57,11 +45,7 @@ export function TimeZone() {
         <p className="text-3 text-ink">Time zone</p>
         <p className="text-2 text-ink-3">{state.data ? SOURCE[state.data.source] : USES}</p>
       </Row>
-      {error && (
-        <p role="alert" className="mt-2 text-2 text-fail">
-          {error}
-        </p>
-      )}
+      <FormError error={choose.error} className="mt-2" />
     </div>
   );
 }

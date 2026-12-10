@@ -1,4 +1,5 @@
 // The approval slip: the only boxed element in the log. Resolving cross-fades the buttons to the decision, holds, then drains into a plain line.
+import { useMutation } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { cn } from "../lib/cn.ts";
@@ -10,7 +11,7 @@ import { useFileLinks } from "../lib/panel.ts";
 import { isHandover } from "../lib/liveBrowser.ts";
 import { Entry } from "./Entry.tsx";
 import { ToolArgs, ToolLine } from "./ToolLine.tsx";
-import { Button, buttonClass, errorText } from "./Form.tsx";
+import { Button, buttonClass, FormError } from "./Form.tsx";
 
 type Decided = "approved" | "denied" | "expired";
 type Phase = "open" | "resolved" | "draining" | "done";
@@ -46,8 +47,8 @@ const decide = async (actionId: string, d: "approve" | "deny"): Promise<Decided>
 export function ApprovalItem({ item, live, taskId, onDecide = decide }: { item: ToolItem; live?: string; taskId?: string; onDecide?: typeof decide }) {
   const [phase, setPhase] = useState<Phase>(item.state === "waiting" ? "open" : "done");
   const [local, setLocal] = useState<Decided | null>(null);
-  const [busy, setBusy] = useState<"approve" | "deny" | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const decision = useMutation({ mutationFn: (d: "approve" | "deny") => onDecide(item.actionId!, d), onSuccess: setLocal });
+  const busy = decision.isPending ? decision.variables : null;
   const decided = local ?? (item.state === "waiting" ? null : (item.decision ?? null));
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const handover = isHandover(item);
@@ -69,18 +70,7 @@ export function ApprovalItem({ item, live, taskId, onDecide = decide }: { item: 
 
   if (phase === "done") return <ToolLine item={item} live={live} />;
 
-  async function tap(d: "approve" | "deny") {
-    if (!item.actionId || busy) return;
-    setBusy(d);
-    setError(null);
-    try {
-      setLocal(await onDecide(item.actionId, d));
-    } catch (e) {
-      setError(errorText(e));
-    } finally {
-      setBusy(null);
-    }
-  }
+  const tap = (d: "approve" | "deny") => item.actionId && !busy && decision.mutate(d);
 
   const resolved = phase !== "open";
   return (
@@ -109,11 +99,7 @@ export function ApprovalItem({ item, live, taskId, onDecide = decide }: { item: 
               {item.gate && <p className="mt-2 text-2 text-ink-2">{item.gate.reason}</p>}
             </>
           )}
-          {error && (
-            <p role="alert" className="mt-2 text-2 text-fail">
-              {error}
-            </p>
-          )}
+          <FormError error={decision.error} className="mt-2" />
           <div className="mt-3 grid justify-items-end [&>*]:col-start-1 [&>*]:row-start-1">
             <div className={cn("flex gap-2 transition-opacity duration-[var(--dur-fast)]", resolved && "pointer-events-none opacity-0")} inert={resolved}>
               <Button variant="quiet" onClick={() => tap("deny")} disabled={!!busy}>

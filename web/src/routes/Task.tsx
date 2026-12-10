@@ -1,7 +1,7 @@
 // A task's log: entries down one column, state on the rail, the composer pinned below.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
-import { useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useStickToBottom } from "use-stick-to-bottom";
 import { ArrowDown, ChevronLeft, ChevronRight, CornerLeftUp, Globe, RotateCcw } from "lucide-react";
 import { cn } from "../lib/cn.ts";
@@ -11,6 +11,7 @@ import { useLiveView } from "../components/Shell.tsx";
 import { useTaskGone } from "../lib/hooks.ts";
 import { newTaskLink } from "../lib/nav.ts";
 import { Composer } from "../components/Composer.tsx";
+import { FormError } from "../components/Form.tsx";
 import { sendAttached } from "../lib/attach.ts";
 import { DayDivider, Entry, EntrySeq, Measure, TurnStart, TurnTime } from "../components/Entry.tsx";
 import { dayLabel, dayNumber, useZone } from "../lib/time.ts";
@@ -67,20 +68,16 @@ function Reasoning({ text }: { text: string }) {
 
 /** A reply that was only reasoning and ended the run: said plainly, with Retry. */
 function NoReply({ onRetry }: { onRetry?: () => Promise<void> }) {
-  const [error, setError] = useState<string | null>(null);
+  const retry = useMutation({ mutationFn: async () => onRetry?.() });
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
       <p className="text-2 text-ink-3">No reply text</p>
       {onRetry && (
-        <button type="button" onClick={() => onRetry().catch((e: Error) => setError(e.message))} className="press -mx-1.5 inline-flex items-center gap-1 rounded-1 px-1.5 text-2 text-ink-2">
+        <button type="button" onClick={() => retry.mutate()} className="press -mx-1.5 inline-flex items-center gap-1 rounded-1 px-1.5 text-2 text-ink-2">
           <RotateCcw size={12} strokeWidth={1.75} aria-hidden /> Retry
         </button>
       )}
-      {error && (
-        <p role="alert" className="text-2 text-fail">
-          {error}
-        </p>
-      )}
+      <FormError error={retry.error} />
     </div>
   );
 }

@@ -1,8 +1,9 @@
 // How an MCP connection signs in: the fields, shared by the add form and by a saved connection's row, where they change in place.
+import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { TOKEN_HEADER, type ConnectionAuth, type ConnectionSummary } from "@cortex/shared";
 import { api } from "../../lib/api.ts";
-import { Button, Field, Select, TextInput, errorText } from "../Form.tsx";
+import { Button, Field, Select, TextInput, FormError } from "../Form.tsx";
 
 export type SignInValue = { auth: ConnectionAuth; header: string; token: string; clientId: string; clientSecret: string };
 
@@ -77,8 +78,17 @@ export function SignIn({ c, onSaved, needsClient = false }: { c: ConnectionSumma
   const initial: SignInValue = { auth: c.auth, header: c.header ?? TOKEN_HEADER, token: "", clientId: c.clientId ?? "", clientSecret: "" };
   const client = needsClient || c.clientId !== null;
   const [value, setValue] = useState(initial);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const submit = useMutation({
+    mutationFn: async () => {
+      const next = await api.editConnection(c.id, {
+        auth: value.auth,
+        ...(value.auth === "token" ? { header: value.header, ...(value.token ? { token: value.token } : {}) } : {}),
+        ...(value.auth === "oauth" && client ? { clientId: value.clientId, ...(value.clientSecret ? { clientSecret: value.clientSecret } : {}) } : {}),
+      });
+      onSaved(next);
+      setValue({ auth: next.auth, header: next.header ?? TOKEN_HEADER, token: "", clientId: next.clientId ?? "", clientSecret: "" });
+    },
+  });
   const hasToken = c.auth === "token" && c.hasCredentials;
   const changed =
     value.auth !== initial.auth ||
@@ -87,35 +97,17 @@ export function SignIn({ c, onSaved, needsClient = false }: { c: ConnectionSumma
   return (
     <form
       className="grid gap-4"
-      onSubmit={async (e) => {
+      onSubmit={(e) => {
         e.preventDefault();
-        setBusy(true);
-        setError(null);
-        try {
-          const next = await api.editConnection(c.id, {
-            auth: value.auth,
-            ...(value.auth === "token" ? { header: value.header, ...(value.token ? { token: value.token } : {}) } : {}),
-            ...(value.auth === "oauth" && client ? { clientId: value.clientId, ...(value.clientSecret ? { clientSecret: value.clientSecret } : {}) } : {}),
-          });
-          onSaved(next);
-          setValue({ auth: next.auth, header: next.header ?? TOKEN_HEADER, token: "", clientId: next.clientId ?? "", clientSecret: "" });
-        } catch (x) {
-          setError(errorText(x));
-        } finally {
-          setBusy(false);
-        }
+        submit.mutate();
       }}
     >
       <SignInFields value={value} onChange={setValue} saved={hasToken} client={client} />
-      {error && (
-        <p role="alert" className="text-2 text-fail">
-          {error}
-        </p>
-      )}
+      <FormError error={submit.error} />
       {changed && (
         <div>
-          <Button variant="primary" type="submit" disabled={busy || (value.auth === "token" && !value.token && !hasToken)}>
-            {busy ? "Saving" : "Save sign-in"}
+          <Button variant="primary" type="submit" disabled={submit.isPending || (value.auth === "token" && !value.token && !hasToken)}>
+            {submit.isPending ? "Saving" : "Save sign-in"}
           </Button>
         </div>
       )}

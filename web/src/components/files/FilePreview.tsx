@@ -8,16 +8,12 @@ import { cn } from "../../lib/cn.ts";
 import { baseName, filePath, isImage, isMarkdown } from "../../lib/files.ts";
 import { Markdown } from "../Markdown.tsx";
 import { Empty } from "../Page.tsx";
+import { FormError } from "../Form.tsx";
 import { FileMenu } from "./FileActions.tsx";
 
 export function PreviewBody({ name, src, data, error }: { name: string; src: string; data?: PreviewData; error?: Error | null }) {
   if (isImage(name)) return <img src={src} alt={name} className="max-w-full rounded-1 border border-rule" />;
-  if (error)
-    return (
-      <p role="alert" className="text-2 text-fail">
-        {error.message}
-      </p>
-    );
+  if (error) return <FormError error={error} />;
   if (!data) return <p className="text-2 text-ink-3">Loading</p>;
   if (data.binary) return <Empty title="No preview for this file" detail="Download it to open it." />;
   return (

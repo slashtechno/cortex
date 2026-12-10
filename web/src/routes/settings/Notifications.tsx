@@ -1,9 +1,7 @@
-// Settings, Notifications: push on this device and a test.
-import { useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../lib/api.ts";
 import { needsHomeScreen, pushSupported, subscribe, unsubscribe } from "../../lib/push.ts";
-import { Button, Row, Switch, errorText } from "../../components/Form.tsx";
+import { Button, Row, Switch, FormError } from "../../components/Form.tsx";
 import { SectionTitle } from "../../components/Page.tsx";
 import { useToast } from "../../components/Toaster.tsx";
 
@@ -11,48 +9,29 @@ export function Notifications() {
   const qc = useQueryClient();
   const toast = useToast();
   const push = useQuery({ queryKey: ["push"], queryFn: api.push });
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const supported = pushSupported();
   const homeScreen = needsHomeScreen();
 
-  async function toggle(on: boolean) {
-    if (!push.data) return;
-    setBusy(true);
-    setError(null);
-    try {
-      qc.setQueryData(["push"], on ? await subscribe(push.data.publicKey) : await unsubscribe());
-    } catch (e) {
-      setError(errorText(e));
-    } finally {
-      setBusy(false);
-    }
-  }
+  const toggle = useMutation({
+    mutationFn: ({ on, key }: { on: boolean; key: string }) => (on ? subscribe(key) : unsubscribe()),
+    onSuccess: (state) => qc.setQueryData(["push"], state),
+  });
+  const test = useMutation({ mutationFn: api.testPush, onSuccess: () => toast.add({ title: "Test sent" }) });
 
   return (
     <div>
       <SectionTitle>notifications</SectionTitle>
-      {push.error && (
-        <p role="alert" className="text-2 text-fail">
-          {push.error.message}
-        </p>
-      )}
+      <FormError error={push.error} />
       <Row
         aside={
           <>
-            {push.data?.subscribed && (
-              <Button
-                onClick={() =>
-                  void api.testPush().then(
-                    () => toast.add({ title: "Test sent" }),
-                    (e) => setError(errorText(e)),
-                  )
-                }
-              >
-                Send a test
-              </Button>
-            )}
-            <Switch checked={!!push.data?.subscribed} onChange={(v) => void toggle(v)} disabled={!supported || homeScreen || busy || !push.data} label="Notifications on this device" />
+            {push.data?.subscribed && <Button onClick={() => test.mutate()}>Send a test</Button>}
+            <Switch
+              checked={!!push.data?.subscribed}
+              onChange={(on) => push.data && toggle.mutate({ on, key: push.data.publicKey })}
+              disabled={!supported || homeScreen || toggle.isPending || !push.data}
+              label="Notifications on this device"
+            />
           </>
         }
       >
@@ -61,11 +40,7 @@ export function Notifications() {
         {homeScreen && <p className="mt-1 text-2 text-signal-ink">On iPhone or iPad: Share, Add to Home Screen, then open it from there.</p>}
         {!supported && !homeScreen && <p className="mt-1 text-2 text-signal-ink">This browser does not support notifications.</p>}
       </Row>
-      {error && (
-        <p role="alert" className="mt-2 text-2 text-fail">
-          {error}
-        </p>
-      )}
+      <FormError error={toggle.error ?? test.error} className="mt-2" />
     </div>
   );
 }

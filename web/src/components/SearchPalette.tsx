@@ -9,6 +9,7 @@ import { hitHref, useTaskSearch } from "../lib/search.ts";
 import { useListNav } from "../lib/listNav.ts";
 import { TaskHits, hitId } from "./TaskHits.tsx";
 import { backdrop } from "../lib/control.ts";
+import { FormError } from "./Form.tsx";
 import { Empty } from "./Page.tsx";
 import { Segmented } from "./Segmented.tsx";
 
@@ -75,9 +76,7 @@ export function SearchPalette({ open, onOpenChange, project }: { open: boolean; 
           )}
           <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-1.5">
             {search.error ? (
-              <p role="alert" className="px-2.5 py-3 text-2 text-fail">
-                {search.error.message}
-              </p>
+              <FormError error={search.error} className="px-2.5 py-3" />
             ) : !query.trim() ? (
               <Empty className="py-8" title="Search tasks" detail={here ? `Messages and replies in ${project?.name}.` : "Messages and replies in every project."} />
             ) : hits.length ? (

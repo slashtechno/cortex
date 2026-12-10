@@ -1,6 +1,6 @@
 // The Scheduled page's form: a routine (a prompt in a new task each time) or a watch (a source re-read for new items), and when.
 import { useState, type FormEvent } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import type { ScheduleInput, ScheduleSummary } from "@cortex/shared";
 import { api } from "../lib/api.ts";
 import { area } from "../lib/control.ts";
@@ -10,7 +10,7 @@ import { initialWhen, toTiming } from "../lib/timing.ts";
 import { useZone } from "../lib/time.ts";
 import { WhenFields } from "./WhenFields.tsx";
 import { Tabs } from "./Page.tsx";
-import { Button, Field, Select, Switch, TextInput, errorText } from "./Form.tsx";
+import { Button, Field, Select, Switch, TextInput, FormError } from "./Form.tsx";
 
 const WEB = "web_fetch";
 
@@ -34,8 +34,6 @@ export function ScheduleForm({ schedule, onDone }: { schedule?: ScheduleSummary;
   const zone = useZone();
   const [w, setW] = useState(() => initialWhen(schedule?.timing, "daily", zone));
   const [notify, setNotify] = useState(schedule?.notify ?? true);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
   const timing = toTiming(w, zone);
 
@@ -60,33 +58,30 @@ export function ScheduleForm({ schedule, onDone }: { schedule?: ScheduleSummary;
     setArgs(sources.flatMap((g) => g.options).find((t) => t.value === next)?.args ?? {});
   };
 
-  async function submit(e: FormEvent) {
-    e.preventDefault();
-    setError(null);
-    if (!timing) return setError("Choose when it runs.");
-    let source: ScheduleInput["source"] = null;
-    if (watch) {
-      source = tool === WEB ? { tool: WEB, args: { url: url.trim() } } : { tool, args };
-    }
-    const input: ScheduleInput = {
-      title: title.trim(),
-      instruction: instruction.trim(),
-      filter: watch ? filter.trim() : "",
-      timing,
-      source,
-      ...(projectId ? { projectId } : {}),
-      notify,
-    };
-    setBusy(true);
-    try {
+  const save = useMutation({
+    mutationFn: async () => {
+      if (!timing) throw new Error("Choose when it runs.");
+      let source: ScheduleInput["source"] = null;
+      if (watch) {
+        source = tool === WEB ? { tool: WEB, args: { url: url.trim() } } : { tool, args };
+      }
+      const input: ScheduleInput = {
+        title: title.trim(),
+        instruction: instruction.trim(),
+        filter: watch ? filter.trim() : "",
+        timing,
+        source,
+        ...(projectId ? { projectId } : {}),
+        notify,
+      };
       if (schedule) await api.updateSchedule(schedule.id, input);
       else await api.createSchedule(input);
       onDone();
-    } catch (err) {
-      setError(errorText(err));
-    } finally {
-      setBusy(false);
-    }
+    },
+  });
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    save.mutate();
   }
 
   return (
@@ -144,17 +139,13 @@ export function ScheduleForm({ schedule, onDone }: { schedule?: ScheduleSummary;
         Send a notification for each post
         <Switch checked={notify} onChange={setNotify} label="Send a notification for each post" />
       </label>
-      {error && (
-        <p role="alert" className="text-2 text-fail">
-          {error}
-        </p>
-      )}
+      <FormError error={save.error} />
       <div className="flex justify-end gap-2">
         <Button variant="quiet" onClick={onDone}>
           Cancel
         </Button>
-        <Button variant="primary" type="submit" disabled={busy}>
-          {busy ? "Saving" : schedule ? "Save" : "Schedule"}
+        <Button variant="primary" type="submit" disabled={save.isPending}>
+          {save.isPending ? "Saving" : schedule ? "Save" : "Schedule"}
         </Button>
       </div>
     </form>

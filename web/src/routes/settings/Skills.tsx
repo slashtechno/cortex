@@ -1,7 +1,7 @@
 // Settings, Skills: every skill by name and description, a search past eight, and a page per skill to edit its SKILL.md.
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronLeft, Plus, Save, Search, Trash2 } from "lucide-react";
 import type { SkillDetail, SkillSummary } from "@cortex/shared";
 import { api } from "../../lib/api.ts";
@@ -9,7 +9,7 @@ import { area, control } from "../../lib/control.ts";
 import { cn } from "../../lib/cn.ts";
 import { ago, bytes, count } from "../../lib/format.ts";
 import { SEARCH_FROM, filterGroups } from "../../lib/pick.ts";
-import { Button, Field, errorText } from "../../components/Form.tsx";
+import { Button, Field, FormError } from "../../components/Form.tsx";
 import { Confirm } from "../../components/Confirm.tsx";
 import { Empty, SectionTitle } from "../../components/Page.tsx";
 import { useToast } from "../../components/Toaster.tsx";
@@ -78,11 +78,7 @@ export function Skills() {
         {`skills${skills.data ? ` · ${skills.data.length}` : ""}`}
       </SectionTitle>
       <p className="mb-2 text-2 text-ink-3">Instructions each new task lists by name and description. {APPLY}</p>
-      {skills.error && (
-        <p role="alert" className="text-2 text-fail">
-          {skills.error.message}
-        </p>
-      )}
+      <FormError error={skills.error} />
       {skills.data?.length === 0 && <Empty title="No skills" detail="Add one, or approve one a task writes." />}
       {skills.data && <SkillList skills={skills.data} />}
     </>
@@ -97,35 +93,26 @@ export function SkillEditor() {
   const navigate = useNavigate();
   const skill = useQuery({ queryKey: ["skill", name], queryFn: () => api.skill(name!), enabled: !!name });
   const [draft, setDraft] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
   const saved = name ? skill.data?.text : TEMPLATE;
   const text = draft ?? saved ?? "";
   const changed = saved !== undefined && text !== saved;
 
   // A different skill starts from its own text.
-  useEffect(() => {
-    setDraft(null);
-    setError(null);
-  }, [name]);
-
-  async function save() {
-    if (busy) return;
-    setBusy(true);
-    setError(null);
-    try {
-      const s: SkillDetail = name ? await api.updateSkill(name, text) : await api.createSkill(text);
+  const save = useMutation({
+    mutationFn: (): Promise<SkillDetail> => (name ? api.updateSkill(name, text) : api.createSkill(text)),
+    onSuccess: (s) => {
       qc.setQueryData(["skill", s.name], s);
       setDraft(null);
       void qc.invalidateQueries({ queryKey: ["skills"] });
       toast.add({ title: name ? "Skill saved" : "Skill added", description: APPLY });
       if (!name) navigate(`${BASE}/${s.name}`, { replace: true });
-    } catch (e) {
-      setError(errorText(e));
-    } finally {
-      setBusy(false);
-    }
-  }
+    },
+  });
+  const { reset } = save;
+  useEffect(() => {
+    setDraft(null);
+    reset();
+  }, [name, reset]);
 
   async function remove() {
     await api.deleteSkill(name!);
@@ -157,28 +144,24 @@ export function SkillEditor() {
             onConfirm={remove}
           />
         )}
-        <Button variant="primary" onClick={() => void save()} disabled={busy || (!!name && !changed)}>
+        <Button variant="primary" onClick={() => save.mutate()} disabled={save.isPending || (!!name && !changed)}>
           <Save size={14} strokeWidth={1.75} aria-hidden /> {name ? "Save" : "Add"}
         </Button>
       </div>
-      {skill.error && (
-        <p role="alert" className="text-2 text-fail">
-          {skill.error.message}
-        </p>
-      )}
+      <FormError error={skill.error} />
       {(!name || d) && (
-        <Field label="SKILL.md" error={error} hint={name ? APPLY : "Name: lowercase letters, digits and -. The description says when to use it."}>
+        <Field label="SKILL.md" error={save.error} hint={name ? APPLY : "Name: lowercase letters, digits and -. The description says when to use it."}>
           {(id, described) => (
             <textarea
               id={id}
               aria-describedby={described}
-              aria-invalid={!!error || undefined}
+              aria-invalid={!!save.error || undefined}
               value={text}
               onChange={(e) => setDraft(e.target.value)}
               onKeyDown={(e) => {
                 if ((e.metaKey || e.ctrlKey) && e.key === "s") {
                   e.preventDefault();
-                  void save();
+                  if (!save.isPending) save.mutate();
                 }
               }}
               spellCheck={false}

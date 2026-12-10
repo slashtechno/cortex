@@ -1,10 +1,8 @@
-// Settings, Access: the address this browser uses, where apps and open ports are reached from it, and the Tailscale sidecar.
-import { useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ExternalLink, TriangleAlert } from "lucide-react";
 import type { TailscaleMode, TailscaleState } from "@cortex/shared";
-import { api, ApiError } from "../../lib/api.ts";
-import { Row, Select, errorText } from "../../components/Form.tsx";
+import { api } from "../../lib/api.ts";
+import { Row, Select, FormError } from "../../components/Form.tsx";
 import { SectionTitle } from "../../components/Page.tsx";
 
 const TS_WORD: Record<TailscaleState["status"], string> = {
@@ -35,27 +33,10 @@ export function Access() {
     queryFn: api.access,
     refetchInterval: (q) => (q.state.data && (TS_SETTLING.has(q.state.data.tailscale.status) || q.state.data.tailscale.slowFirstVisit) ? 5000 : false),
   });
-  const [busy, setBusy] = useState<string | null>(null);
-  const [tsError, setTsError] = useState<string | null>(null);
   const a = access.data;
-  async function setMode(mode: TailscaleMode) {
-    setBusy("tailscale");
-    setTsError(null);
-    try {
-      qc.setQueryData(["access"], await api.setTailscale(mode));
-    } catch (e) {
-      setTsError(e instanceof ApiError ? e.message : errorText(e));
-    } finally {
-      setBusy(null);
-    }
-  }
+  const setMode = useMutation({ mutationFn: api.setTailscale, onSuccess: (next) => qc.setQueryData(["access"], next) });
 
-  if (access.error)
-    return (
-      <p role="alert" className="text-2 text-fail">
-        {access.error.message}
-      </p>
-    );
+  if (access.error) return <FormError error={access.error} />;
   if (!a) return <p className="text-2 text-ink-3">Loading</p>;
   const ts = a.tailscale;
   return (
@@ -78,8 +59,8 @@ export function Access() {
           <Select
             label="Tailscale mode"
             value={ts.mode}
-            onChange={(v) => void setMode(v as TailscaleMode)}
-            disabled={busy !== null}
+            onChange={(v) => setMode.mutate(v as TailscaleMode)}
+            disabled={setMode.isPending}
             className="w-56"
             groups={[
               {
@@ -119,11 +100,7 @@ export function Access() {
         )}
       </Row>
       {ts.mode === "funnel" && <Warning>The sign-in page is on the internet. Apps stay on your tailnet.</Warning>}
-      {tsError && (
-        <p role="alert" className="mt-2 text-2 text-fail">
-          {tsError}
-        </p>
-      )}
+      <FormError error={setMode.error} className="mt-2" />
     </>
   );
 }

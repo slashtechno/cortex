@@ -1,4 +1,5 @@
 // The message box. Input is kept until the server accepts it, and every failure is shown beside it.
+import { useMutation } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState, type ClipboardEvent, type DragEvent, type FormEvent, type KeyboardEvent } from "react";
 import { ArrowUp, Paperclip, Square, X } from "lucide-react";
 import type { TaskHit } from "@cortex/shared";
@@ -8,7 +9,7 @@ import { useListNav } from "../lib/listNav.ts";
 import { useTaskSearch } from "../lib/search.ts";
 import { STORED, readStored, writeStored } from "../lib/stored.ts";
 import { TaskHits, hitId } from "./TaskHits.tsx";
-import { errorText } from "./Form.tsx";
+import { FormError } from "./Form.tsx";
 
 /** A file chip; an image shows a thumbnail. */
 function FileChip({ file, onRemove }: { file: File; onRemove: () => void }) {
@@ -85,8 +86,13 @@ export function Composer(o: {
   };
   const [files, setFiles] = useState<File[]>([]);
   const picker = useRef<HTMLInputElement>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const send = useMutation({
+    mutationFn: ({ value, files }: { value: string; files: File[] }) => o.onSend(value, files),
+    // Inert while sending, so nothing typed or attached meanwhile is lost here.
+    onSuccess: () => (setText(""), setCaret(0), setFiles([])),
+    onSettled: () => ref.current?.focus(),
+  });
+  const busy = send.isPending;
   const [dragging, setDragging] = useState(false);
   const ref = useRef<HTMLTextAreaElement>(null);
   // The @ before the caret opens the picker; Escape closes it for that @.
@@ -124,24 +130,11 @@ export function Composer(o: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [o.fill?.key]);
 
-  async function submit(e?: FormEvent) {
+  function submit(e?: FormEvent) {
     e?.preventDefault();
     const value = text.trim();
     if ((!value && !files.length) || busy) return;
-    setBusy(true);
-    setError(null);
-    try {
-      await o.onSend(value, files);
-      // Inert while sending, so nothing typed or attached meanwhile is lost here.
-      setText("");
-      setCaret(0);
-      setFiles([]);
-    } catch (err) {
-      setError(errorText(err));
-    } finally {
-      setBusy(false);
-      ref.current?.focus();
-    }
+    send.mutate({ value, files });
   }
 
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -233,11 +226,7 @@ export function Composer(o: {
             />
           </>
         )}
-        {error && (
-          <p role="alert" className="min-w-0 flex-1 truncate pl-1 text-2 text-fail">
-            {error}
-          </p>
-        )}
+        <FormError error={send.error} className="min-w-0 flex-1 truncate pl-1" />
         <div className="ml-auto flex gap-1">
           {o.running && o.onStop && (
             <button type="button" onClick={o.onStop} className="press inline-flex h-8 items-center gap-1.5 rounded-1 px-2.5 text-2 text-ink-2">

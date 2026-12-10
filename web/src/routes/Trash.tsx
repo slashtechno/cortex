@@ -1,6 +1,6 @@
 // Trash: what was deleted, where it came from, restore or remove it, and Empty Trash.
 import { useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { RotateCcw, Trash2 } from "lucide-react";
 import type { TrashEntry } from "@cortex/shared";
 import { api } from "../lib/api.ts";
@@ -10,26 +10,21 @@ import { useProjects, useTasks, useSettings } from "../lib/ownership.ts";
 import { Confirm } from "../components/Confirm.tsx";
 import { useToast } from "../components/Toaster.tsx";
 import { Empty, PageBody, SectionTitle } from "../components/Page.tsx";
-import { errorText } from "../components/Form.tsx";
+import { errorText, FormError } from "../components/Form.tsx";
 
 export function TrashRow({ e, path }: { e: TrashEntry; path: string }) {
   const qc = useQueryClient();
   const toast = useToast();
   const [removing, setRemoving] = useState(false);
-  const [busy, setBusy] = useState(false);
   const refresh = () => Promise.all([qc.invalidateQueries({ queryKey: ["trash"] }), qc.invalidateQueries({ queryKey: ["files"] })]);
-  async function restore() {
-    setBusy(true);
-    try {
+  const restore = useMutation({
+    mutationFn: async () => {
       const r = await api.restore(e.id);
       toast.add({ title: "Restored", description: r.path });
       await refresh();
-    } catch (err) {
-      toast.add({ title: "Restore failed", description: errorText(err), type: "error" });
-    } finally {
-      setBusy(false);
-    }
-  }
+    },
+    onError: (err) => toast.add({ title: "Restore failed", description: errorText(err), type: "error" }),
+  });
   return (
     <li className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-rule py-2.5">
       <div className="min-w-0 flex-1 basis-60">
@@ -45,7 +40,12 @@ export function TrashRow({ e, path }: { e: TrashEntry; path: string }) {
         {bytes(e.size)} · {ago(e.trashedAt)}
       </span>
       <div className="flex gap-1">
-        <button type="button" disabled={busy} onClick={() => void restore()} className="press inline-flex h-8 items-center gap-1.5 rounded-1 px-2.5 text-2 text-ink-2 disabled:opacity-50">
+        <button
+          type="button"
+          disabled={restore.isPending}
+          onClick={() => restore.mutate()}
+          className="press inline-flex h-8 items-center gap-1.5 rounded-1 px-2.5 text-2 text-ink-2 disabled:opacity-50"
+        >
           <RotateCcw size={14} strokeWidth={1.75} aria-hidden /> Restore
         </button>
         <button type="button" aria-label={`Delete ${e.name} now`} onClick={() => setRemoving(true)} className="press inline-flex size-8 items-center justify-center rounded-1 text-fail">
@@ -91,11 +91,7 @@ export function Trash() {
         {count(entries.length, "item")} · {bytes(trash.data?.bytes ?? 0)}
         {days !== undefined && ` · removed after ${days} days`}
       </SectionTitle>
-      {trash.error && (
-        <p role="alert" className="text-2 text-fail">
-          {trash.error.message}
-        </p>
-      )}
+      <FormError error={trash.error} />
       {trash.data && entries.length === 0 && <Empty title="Trash is empty" detail="Deleted files, tasks and projects land here." />}
       <ul>
         {entries.map((e) => (

@@ -1,5 +1,6 @@
 // A post on Home: a mono header (kind · title · time), the text with in-app links, a watch's matches as plain text, and Reply.
-import { useState, type MouseEvent } from "react";
+import { useMutation } from "@tanstack/react-query";
+import type { MouseEvent } from "react";
 import { useNavigate } from "react-router";
 import { ArrowUpRight, CornerDownRight } from "lucide-react";
 import type { TaskItem } from "@cortex/shared";
@@ -8,7 +9,7 @@ import { clock, useZone } from "../lib/time.ts";
 import { Entry } from "./Entry.tsx";
 import { Markdown } from "./Markdown.tsx";
 import { Link } from "react-router";
-import { errorText } from "./Form.tsx";
+import { FormError } from "./Form.tsx";
 
 export type PostItem = Extract<TaskItem, { kind: "post" }>;
 
@@ -29,19 +30,9 @@ export function PostEntry({ item, onReply = api.reply }: { item: PostItem; onRep
   const navigate = useNavigate();
   const links = useInAppLinks();
   const zone = useZone();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  async function reply() {
-    setBusy(true);
-    setError(null);
-    try {
-      navigate(`/t/${(await onReply(item.seq)).taskId}`);
-    } catch (e) {
-      setError(errorText(e));
-      setBusy(false);
-    }
-  }
+  const reply = useMutation({ mutationFn: () => onReply(item.seq), onSuccess: ({ taskId }) => navigate(`/t/${taskId}`) });
+  // Stays busy until the task opens.
+  const busy = reply.isPending || reply.isSuccess;
 
   return (
     <Entry label={item.label}>
@@ -71,7 +62,7 @@ export function PostEntry({ item, onReply = api.reply }: { item: PostItem; onRep
           </ul>
         )}
         <div className="mt-2 flex flex-wrap items-center gap-x-1 gap-y-1">
-          <button type="button" onClick={() => void reply()} disabled={busy} className="press -ml-1.5 inline-flex h-8 items-center gap-1.5 rounded-1 px-1.5 text-2 text-ink-2 disabled:opacity-50">
+          <button type="button" onClick={() => reply.mutate()} disabled={busy} className="press -ml-1.5 inline-flex h-8 items-center gap-1.5 rounded-1 px-1.5 text-2 text-ink-2 disabled:opacity-50">
             <CornerDownRight size={14} strokeWidth={1.75} aria-hidden /> {busy ? "Opening" : "Reply"}
           </button>
           {item.taskId && (
@@ -80,11 +71,7 @@ export function PostEntry({ item, onReply = api.reply }: { item: PostItem; onRep
             </Link>
           )}
         </div>
-        {error && (
-          <p role="alert" className="text-2 text-fail">
-            {error}
-          </p>
-        )}
+        <FormError error={reply.error} />
       </article>
     </Entry>
   );

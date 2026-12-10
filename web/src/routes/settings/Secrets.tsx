@@ -1,12 +1,12 @@
 // Settings, Secrets: values go in and never come back. A command gets one only by naming it.
 import { useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { KeyRound, Plus, Trash2 } from "lucide-react";
 import type { SecretSummary } from "@cortex/shared";
 import { api } from "../../lib/api.ts";
 import { ago } from "../../lib/format.ts";
 import { dateTime, useZone } from "../../lib/time.ts";
-import { Button, Dialog, Field, Row, TextInput, errorText } from "../../components/Form.tsx";
+import { Button, Dialog, Field, Row, TextInput, FormError } from "../../components/Form.tsx";
 import { Empty, SectionTitle } from "../../components/Page.tsx";
 import { Confirm } from "../../components/Confirm.tsx";
 import { Disclosure } from "../../components/ToolLine.tsx";
@@ -16,23 +16,16 @@ function SecretForm({ name: fixed, onDone }: { name?: string; onDone: () => void
   const qc = useQueryClient();
   const [name, setName] = useState(fixed ?? "");
   const [value, setValue] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const save = useMutation({
+    mutationFn: () => api.putSecret(name.trim(), value),
+    onSuccess: (all) => (qc.setQueryData(["secrets"], all), onDone()),
+  });
   return (
     <form
       className="grid gap-4"
-      onSubmit={async (e) => {
+      onSubmit={(e) => {
         e.preventDefault();
-        setBusy(true);
-        setError(null);
-        try {
-          qc.setQueryData(["secrets"], await api.putSecret(name.trim(), value));
-          onDone();
-        } catch (x) {
-          setError(errorText(x));
-        } finally {
-          setBusy(false);
-        }
+        save.mutate();
       }}
     >
       {!fixed && (
@@ -52,16 +45,12 @@ function SecretForm({ name: fixed, onDone }: { name?: string; onDone: () => void
         </Field>
       )}
       <Field label="Value">{(id) => <TextInput id={id} type="password" value={value} onChange={(e) => setValue(e.target.value)} autoComplete="off" spellCheck={false} />}</Field>
-      {error && (
-        <p role="alert" className="text-2 text-fail">
-          {error}
-        </p>
-      )}
+      <FormError error={save.error} />
       <div className="flex justify-end gap-2">
         <Button variant="quiet" onClick={onDone}>
           Cancel
         </Button>
-        <Button variant="primary" type="submit" disabled={busy || !value || !name.trim()}>
+        <Button variant="primary" type="submit" disabled={save.isPending || !value || !name.trim()}>
           {fixed ? "Replace" : "Add secret"}
         </Button>
       </div>
@@ -72,12 +61,7 @@ function SecretForm({ name: fixed, onDone }: { name?: string; onDone: () => void
 function Uses({ secret }: { secret: SecretSummary }) {
   const zone = useZone();
   const uses = useQuery({ queryKey: ["secret-uses", secret.id, secret.uses], queryFn: () => api.secretUses(secret.id) });
-  if (uses.error)
-    return (
-      <p role="alert" className="text-2 text-fail">
-        {uses.error.message}
-      </p>
-    );
+  if (uses.error) return <FormError error={uses.error} />;
   if (!uses.data) return <p className="text-2 text-ink-3">Loading</p>;
   return (
     <ul className="grid gap-0.5 font-mono text-1 text-ink-3">
@@ -162,11 +146,7 @@ export function Secrets() {
         secrets
       </SectionTitle>
       <p className="mb-2 text-2 text-ink-3">Encrypted. A command gets one only by naming it; output is not redacted.</p>
-      {secrets.error && (
-        <p role="alert" className="text-2 text-fail">
-          {secrets.error.message}
-        </p>
-      )}
+      <FormError error={secrets.error} />
       {secrets.data?.length === 0 && <Empty title="No secrets" detail="Add a token, such as GITHUB_TOKEN." />}
       {secrets.data?.map((s) => (
         <SecretRow key={s.id} s={s} />

@@ -1,15 +1,15 @@
 // Two-factor sign-in in Settings, Account: set up with a QR code or the key, confirm with a code, keep the recovery codes; new codes and turning off need the password and a code.
 import { useEffect, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import QRCode from "qrcode";
 import { Copy, ShieldCheck } from "lucide-react";
 import { RECOVERY_CODES, type TotpSetup } from "@cortex/shared";
 import { api, ApiError } from "../lib/api.ts";
-import { Button, Dialog, Field, Row, TextInput, errorText } from "./Form.tsx";
+import { Button, Dialog, Field, FormError, Row, TextInput, errorText } from "./Form.tsx";
 import { useToast } from "./Toaster.tsx";
 
 type Errors = { password?: string; code?: string; form?: string };
-const fieldError = (e: unknown): Errors => (e instanceof ApiError && (e.field === "password" || e.field === "code") ? { [e.field]: e.message } : { form: errorText(e) });
+const fieldError = (e: unknown): Errors => (!e ? {} : e instanceof ApiError && (e.field === "password" || e.field === "code") ? { [e.field]: e.message } : { form: errorText(e) });
 
 function useQr(text: string | null) {
   const [src, setSrc] = useState<string | null>(null);
@@ -71,21 +71,16 @@ function Setup({ onDone }: { onDone: () => void }) {
   const [code, setCode] = useState("");
   const [setup, setSetup] = useState<TotpSetup | null>(null);
   const [codes, setCodes] = useState<string[]>([]);
-  const [errors, setErrors] = useState<Errors>({});
-  const [busy, setBusy] = useState(false);
   const qr = useQr(setup?.uri ?? null);
-
-  async function run(fn: () => Promise<void>) {
-    setBusy(true);
-    setErrors({});
-    try {
-      await fn();
-    } catch (e) {
-      setErrors(fieldError(e));
-    } finally {
-      setBusy(false);
-    }
-  }
+  const enable = useMutation({
+    mutationFn: async () => {
+      setCodes((await api.enableTotp(code)).codes);
+      await qc.invalidateQueries({ queryKey: ["totp"] });
+      await qc.invalidateQueries({ queryKey: ["access"] });
+      setStep("codes");
+    },
+  });
+  const errors = fieldError(enable.error);
 
   if (step === "codes") return <CodesShown lead="Two-factor is on." codes={codes} onDone={onDone} />;
 
@@ -95,12 +90,7 @@ function Setup({ onDone }: { onDone: () => void }) {
         className="grid gap-4"
         onSubmit={(e) => {
           e.preventDefault();
-          void run(async () => {
-            setCodes((await api.enableTotp(code)).codes);
-            await qc.invalidateQueries({ queryKey: ["totp"] });
-            await qc.invalidateQueries({ queryKey: ["access"] });
-            setStep("codes");
-          });
+          enable.mutate();
         }}
       >
         <p className="text-3 text-ink-2">Scan with an authenticator app, or type the key.</p>
@@ -126,14 +116,10 @@ function Setup({ onDone }: { onDone: () => void }) {
             />
           )}
         </Field>
-        {errors.form && (
-          <p role="alert" className="text-2 text-fail">
-            {errors.form}
-          </p>
-        )}
+        <FormError error={errors.form} />
         <div className="flex justify-end">
-          <Button variant="primary" type="submit" disabled={busy || !code}>
-            {busy ? "Checking" : "Turn on"}
+          <Button variant="primary" type="submit" disabled={enable.isPending || !code}>
+            {enable.isPending ? "Checking" : "Turn on"}
           </Button>
         </div>
       </form>
@@ -156,22 +142,14 @@ function Setup({ onDone }: { onDone: () => void }) {
 export function ReauthForm({ needsCode, verb, busyVerb, onSubmit }: { needsCode: boolean; verb: string; busyVerb: string; onSubmit: (password: string, code?: string) => Promise<void> }) {
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
-  const [errors, setErrors] = useState<Errors>({});
-  const [busy, setBusy] = useState(false);
+  const submit = useMutation({ mutationFn: () => onSubmit(password, needsCode ? code : undefined) });
+  const errors = fieldError(submit.error);
   return (
     <form
       className="grid gap-4"
-      onSubmit={async (e) => {
+      onSubmit={(e) => {
         e.preventDefault();
-        setBusy(true);
-        setErrors({});
-        try {
-          await onSubmit(password, needsCode ? code : undefined);
-        } catch (err) {
-          setErrors(fieldError(err));
-        } finally {
-          setBusy(false);
-        }
+        submit.mutate();
       }}
     >
       <Field label="Password" error={errors.password}>
@@ -195,14 +173,10 @@ export function ReauthForm({ needsCode, verb, busyVerb, onSubmit }: { needsCode:
           )}
         </Field>
       )}
-      {errors.form && (
-        <p role="alert" className="text-2 text-fail">
-          {errors.form}
-        </p>
-      )}
+      <FormError error={errors.form} />
       <div className="flex justify-end">
-        <Button variant="primary" type="submit" disabled={busy || !password || (needsCode && !code)}>
-          {busy ? busyVerb : verb}
+        <Button variant="primary" type="submit" disabled={submit.isPending || !password || (needsCode && !code)}>
+          {submit.isPending ? busyVerb : verb}
         </Button>
       </div>
     </form>
@@ -236,11 +210,7 @@ export function TwoFactor() {
   const t = totp.data;
   return (
     <>
-      {totp.error && (
-        <p role="alert" className="text-2 text-fail">
-          {totp.error.message}
-        </p>
-      )}
+      <FormError error={totp.error} />
       {t && (
         <Row
           aside={

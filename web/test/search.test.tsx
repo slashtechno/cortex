@@ -119,7 +119,7 @@ test("an @ after a space or at the start is a mention; a picked task becomes a M
   expect(links.markedTask("https://evil.example/t/t_1")).toBeNull();
 });
 
-const routed = (node: React.ReactNode) => rtl.render(React.createElement(Router.MemoryRouter, null, node));
+const routed = (node: React.ReactNode) => rtl.render(React.createElement(Query.QueryClientProvider, { client: new Query.QueryClient() }, React.createElement(Router.MemoryRouter, null, node)));
 
 test("a task link opens in the app, in a reply and in the user's own message", async () => {
   const reply = routed(React.createElement(Markdown, { text: "From [Tomatoes](/t/t_1#4), and [a page](https://example.com)." }));

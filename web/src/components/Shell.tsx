@@ -1,7 +1,7 @@
 // The frame: on wide screens a side rail with the destinations and projects; on narrow ones a bottom bar, hidden inside a task.
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { Link, Navigate, NavLink, Outlet, useLocation, useMatch, useParams, useSearchParams } from "react-router";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Activity, CalendarClock, Folder, House, ListTodo, LogOut, Search, Settings, SquarePen, WifiOff, type LucideIcon } from "lucide-react";
 import { cn } from "../lib/cn.ts";
 import { newTaskLink } from "../lib/nav.ts";
@@ -10,6 +10,7 @@ import { useLive, useTaskGone } from "../lib/hooks.ts";
 import type { StreamState } from "../lib/stream.ts";
 import { useProjects, useTasks } from "../lib/ownership.ts";
 import { browserZone, useZoneState, ZoneContext } from "../lib/time.ts";
+import { FormError } from "./Form.tsx";
 import { ProjectTree } from "./ProjectTree.tsx";
 import { SearchPalette } from "./SearchPalette.tsx";
 
@@ -62,26 +63,13 @@ function RailSearch() {
 
 export function SignOut({ className }: { className?: string }) {
   const qc = useQueryClient();
-  const [error, setError] = useState<string | null>(null);
+  const signOut = useMutation({ mutationFn: api.logout, onSuccess: () => qc.setQueryData(["auth"], { signedIn: false, firstLogin: false }) });
   return (
     <div className={className}>
-      <button
-        type="button"
-        onClick={() =>
-          api.logout().then(
-            () => qc.setQueryData(["auth"], { signedIn: false, firstLogin: false }),
-            (e: Error) => setError(e.message),
-          )
-        }
-        className="press flex h-[var(--row)] w-full items-center gap-2 rounded-1 px-3 text-3 text-ink-2"
-      >
+      <button type="button" onClick={() => signOut.mutate()} className="press flex h-[var(--row)] w-full items-center gap-2 rounded-1 px-3 text-3 text-ink-2">
         <LogOut size={16} strokeWidth={1.75} aria-hidden /> Sign out
       </button>
-      {error && (
-        <p role="alert" className="px-3 text-2 text-fail">
-          {error}
-        </p>
-      )}
+      <FormError error={signOut.error} className="px-3" />
     </div>
   );
 }

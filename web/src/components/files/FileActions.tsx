@@ -1,12 +1,12 @@
 // What can be done to a file or a plain folder: Download, Rename, Move to, Copy to and Move to Trash, each with its dialog.
 import { useState, type FormEvent } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Copy, Download, FolderInput, Pencil, Trash2 } from "lucide-react";
 import type { ProjectSummary, TaskSummary } from "@cortex/shared";
 import { ApiError, api } from "../../lib/api.ts";
 import { baseName, filePath, parent } from "../../lib/files.ts";
 import { Confirm } from "../Confirm.tsx";
-import { Button, Dialog, Field, TextInput, errorText } from "../Form.tsx";
+import { Button, Dialog, Field, TextInput, errorText, FormError } from "../Form.tsx";
 import { MenuButton, MenuItem, MenuSeparator, menuDanger, menuItem } from "../Menu.tsx";
 import { FolderPicker } from "./FolderPicker.tsx";
 
@@ -21,34 +21,30 @@ export function useFilesChanged() {
 /** One text field in a dialog: a new name for a file, or a new folder's name. */
 export function NameDialog(o: { open: boolean; onOpenChange: (open: boolean) => void; title: string; label: string; initial?: string; action: string; onSave: (name: string) => Promise<void> }) {
   const [name, setName] = useState(o.initial ?? "");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const clean = name.trim();
-  async function submit(e: FormEvent) {
-    e.preventDefault();
-    if (!clean || clean.includes("/")) return setError("A name cannot be empty or contain /.");
-    setBusy(true);
-    setError(null);
-    try {
+  const save = useMutation({
+    mutationFn: async (clean: string) => {
+      if (!clean || clean.includes("/")) throw new Error("A name cannot be empty or contain /.");
       await o.onSave(clean);
-      o.onOpenChange(false);
-    } catch (err) {
-      setError(fileError(err, clean));
-    } finally {
-      setBusy(false);
-    }
+    },
+    onSuccess: () => o.onOpenChange(false),
+  });
+  const error = save.error && fileError(save.error, save.variables ?? clean);
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    save.mutate(clean);
   }
   return (
     <Dialog open={o.open} onOpenChange={o.onOpenChange} title={o.title}>
       <form onSubmit={submit} className="grid gap-4">
         <Field label={o.label} error={error}>
-          {(id, d) => <TextInput id={id} aria-describedby={d} autoFocus value={name} onChange={(e) => (setName(e.target.value), setError(null))} maxLength={200} invalid={!!error} />}
+          {(id, d) => <TextInput id={id} aria-describedby={d} autoFocus value={name} onChange={(e) => (setName(e.target.value), save.reset())} maxLength={200} invalid={!!error} />}
         </Field>
         <div className="flex justify-end gap-2">
           <Button variant="quiet" onClick={() => o.onOpenChange(false)}>
             Cancel
           </Button>
-          <Button variant="primary" type="submit" disabled={busy || !clean || clean === o.initial}>
+          <Button variant="primary" type="submit" disabled={save.isPending || !clean || clean === o.initial}>
             {o.action}
           </Button>
         </div>
@@ -62,38 +58,25 @@ function PlaceDialog({ path, isDir, verb, onClose, onDone }: { path: string; isD
   const changed = useFilesChanged();
   const name = baseName(path);
   const [to, setTo] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  async function go() {
-    if (!to) return;
-    setBusy(true);
-    setError(null);
-    try {
+  const place = useMutation({
+    mutationFn: async (to: string) => {
       const dest = `${to}/${name}`;
       await (verb === "move" ? api.moveFile(path, dest) : api.copyFile(path, dest));
       await changed();
       onDone?.(dest);
       onClose();
-    } catch (e) {
-      setError(fileError(e, name));
-    } finally {
-      setBusy(false);
-    }
-  }
+    },
+  });
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()} title={`${verb === "move" ? "Move" : "Copy"} ${name}`}>
       <div className="grid gap-4">
-        <FolderPicker value={to} onChange={(p) => (setTo(p), setError(null))} {...(isDir ? { exclude: path } : {})} />
-        {error && (
-          <p role="alert" className="text-2 text-fail">
-            {error}
-          </p>
-        )}
+        <FolderPicker value={to} onChange={(p) => (setTo(p), place.reset())} {...(isDir ? { exclude: path } : {})} />
+        <FormError error={place.error && fileError(place.error, name)} />
         <div className="flex justify-end gap-2">
           <Button variant="quiet" onClick={onClose}>
             Cancel
           </Button>
-          <Button variant="primary" disabled={busy || !to || (verb === "move" && to === parent(path))} onClick={() => void go()}>
+          <Button variant="primary" disabled={place.isPending || !to || (verb === "move" && to === parent(path))} onClick={() => to && place.mutate(to)}>
             {verb === "move" ? "Move here" : "Copy here"}
           </Button>
         </div>

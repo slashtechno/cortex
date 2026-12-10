@@ -6,6 +6,7 @@ import { Dialog as BaseDialog } from "@base-ui/react/dialog";
 import { Check, Minus, X } from "lucide-react";
 import { cn } from "../lib/cn.ts";
 import { backdrop, control } from "../lib/control.ts";
+import { errorText } from "../lib/format.ts";
 
 export { Select, type Option, type OptionGroup } from "./Select.tsx";
 
@@ -19,7 +20,8 @@ export function Field({
 }: {
   label: ReactNode;
   hint?: ReactNode;
-  error?: string | null;
+  /** A message, or a failed request's error. */
+  error?: unknown;
   children: (id: string, describedBy: string | undefined) => ReactNode;
   id?: string;
 }) {
@@ -35,7 +37,7 @@ export function Field({
       {children(fid, note)}
       {error ? (
         <p id={note} role="alert" className="text-2 text-fail">
-          {error}
+          {errorText(error)}
         </p>
       ) : hint ? (
         <p id={note} className="text-2 text-ink-3">
@@ -132,4 +134,14 @@ export function Row({ children, aside, stack, className }: { children: ReactNode
   );
 }
 
-export { errorText } from "../lib/format.ts";
+/** An error from a failed request or check, as one alert line; nothing when there is none. */
+export function FormError({ error, className }: { error: unknown; className?: string }) {
+  if (!error) return null;
+  return (
+    <p role="alert" className={cn("text-2 text-fail", className)}>
+      {errorText(error)}
+    </p>
+  );
+}
+
+export { errorText };

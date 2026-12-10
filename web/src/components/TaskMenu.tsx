@@ -1,8 +1,9 @@
 // The task's menu: Stop, Compact, the approval mode, Hide steps, Rename, Follow up later, Files, Move to another project, and Delete.
+import { useMutation } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { CalendarClock, Check, EyeOff, Folder, FolderInput, Globe, Minimize2, Pencil, Square, Trash2 } from "lucide-react";
 import type { Impact, Mode, ProjectSummary } from "@cortex/shared";
-import { Button, Dialog, errorText } from "./Form.tsx";
+import { Button, Dialog, errorText, FormError } from "./Form.tsx";
 import { InlineName } from "./InlineName.tsx";
 import { FollowUpForm } from "./FollowUpForm.tsx";
 import { DeleteConfirm } from "./DeleteConfirm.tsx";
@@ -131,42 +132,33 @@ export function TaskMenu(o: {
 /** The project to move the task to, from a searchable list. */
 function MoveForm({ projects, current, onMove, onDone }: { projects: ProjectSummary[]; current: string; onMove: (projectId: string) => Promise<void>; onDone: () => void }) {
   const [to, setTo] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const toast = useToast();
   const others = projects.filter((p) => p.id !== current);
-
-  async function submit(e: FormEvent) {
-    e.preventDefault();
-    const p = others.find((x) => x.id === to);
-    if (!p) return setError("Choose a project.");
-    setBusy(true);
-    setError(null);
-    try {
+  const move = useMutation({
+    mutationFn: async () => {
+      const p = others.find((x) => x.id === to);
+      if (!p) throw new Error("Choose a project.");
       await onMove(p.id);
       toast.add({ title: `Moved to ${projectLabel(p)}` });
       onDone();
-    } catch (err) {
-      setError(errorText(err));
-    } finally {
-      setBusy(false);
-    }
+    },
+  });
+
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    move.mutate();
   }
 
   return (
     <form onSubmit={submit} className="grid gap-4">
       <ProjectPicker label="Project" value={to} onChange={setTo} projects={others} />
-      {error && (
-        <p role="alert" className="text-2 text-fail">
-          {error}
-        </p>
-      )}
+      <FormError error={move.error} />
       <div className="flex justify-end gap-2">
         <Button variant="quiet" onClick={onDone}>
           Cancel
         </Button>
-        <Button variant="primary" type="submit" disabled={busy || !to}>
-          {busy ? "Moving" : "Move"}
+        <Button variant="primary" type="submit" disabled={move.isPending || !to}>
+          {move.isPending ? "Moving" : "Move"}
         </Button>
       </div>
     </form>

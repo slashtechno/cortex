@@ -1,14 +1,14 @@
 // Memory: each scope's notes, how much of every task's prefix they take, adding one and deleting one, with Undo.
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Trash2 } from "lucide-react";
 import { NOTE_CHARS, type MemoryState, type NoteKind, type NoteSummary } from "@cortex/shared";
 import { api } from "../../lib/api.ts";
 import { ago } from "../../lib/format.ts";
 import { useProjects } from "../../lib/ownership.ts";
 import { Confirm } from "../../components/Confirm.tsx";
-import { Button, Field, Row, Select, TextInput, errorText } from "../../components/Form.tsx";
+import { Button, Field, Row, Select, TextInput, errorText, FormError } from "../../components/Form.tsx";
 import { ProjectPicker } from "../../components/ProjectPicker.tsx";
 import { Empty, SectionTitle } from "../../components/Page.tsx";
 import { useToast } from "../../components/Toaster.tsx";
@@ -70,7 +70,10 @@ export function Memory() {
   const memory = useQuery({ queryKey: ["memory", projectId], queryFn: () => api.memory(projectId) });
   const [kind, setKind] = useState<NoteKind>("instruction");
   const [text, setText] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const addNote = useMutation({
+    mutationFn: () => api.addNote({ projectId, kind, text }),
+    onSuccess: (m) => (qc.setQueryData(["memory", projectId], m), setText("")),
+  });
   const project = projects.data?.find((p) => p.id === projectId);
 
   async function remove(n: NoteSummary) {
@@ -88,15 +91,9 @@ export function Memory() {
     });
   }
 
-  async function add(e: FormEvent) {
+  function add(e: FormEvent) {
     e.preventDefault();
-    setError(null);
-    try {
-      qc.setQueryData(["memory", projectId], await api.addNote({ projectId, kind, text }));
-      setText("");
-    } catch (err) {
-      setError(errorText(err));
-    }
+    addNote.mutate();
   }
 
   return (
@@ -106,11 +103,7 @@ export function Memory() {
           <ProjectPicker label="Scope" value={projectId} onChange={setProjectId} projects={projects.data!} detail={(p) => (p.isHome ? "Loaded by every task" : undefined)} />
         </div>
       )}
-      {memory.error && (
-        <p role="alert" className="text-2 text-fail">
-          {memory.error.message}
-        </p>
-      )}
+      <FormError error={memory.error} />
       {memory.data && <Meter loaded={memory.data.loaded} />}
       {project && !project.isHome && <p className="mt-2 text-2 text-ink-3">Tasks in {project.name} load these and General&apos;s notes.</p>}
 
@@ -134,7 +127,7 @@ export function Memory() {
             />
           )}
         </Field>
-        <Field label="Note" error={error} hint={`${text.length} / ${NOTE_CHARS}`}>
+        <Field label="Note" error={addNote.error} hint={`${text.length} / ${NOTE_CHARS}`}>
           {(id, d) => (
             <TextInput
               id={id}
@@ -144,7 +137,7 @@ export function Memory() {
               maxLength={NOTE_CHARS}
               required
               placeholder={kind === "instruction" ? "Reply in short paragraphs" : "My team ships on Thursdays"}
-              invalid={!!error}
+              invalid={!!addNote.error}
             />
           )}
         </Field>

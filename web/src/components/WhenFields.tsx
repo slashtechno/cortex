@@ -5,7 +5,7 @@ import { api } from "../lib/api.ts";
 import { useDebounced } from "../lib/hooks.ts";
 import { clock, useZone } from "../lib/time.ts";
 import { WEEKDAYS, WHEN_OPTIONS, toTiming, type When, type WhenState } from "../lib/timing.ts";
-import { Field, Select, TextInput } from "./Form.tsx";
+import { Field, Select, TextInput, FormError } from "./Form.tsx";
 
 /** The next three runs of a schedule, from the server, which knows the saved time zone. */
 function Preview({ timing }: { timing: Timing | null }) {
@@ -13,12 +13,7 @@ function Preview({ timing }: { timing: Timing | null }) {
   const zone = useZone();
   const q = useQuery({ queryKey: ["schedule", shown], queryFn: () => api.previewTiming(shown!), enabled: !!shown, staleTime: 30_000 });
   if (!shown || !q.data) return null;
-  if ("error" in q.data)
-    return (
-      <p role="alert" className="text-2 text-fail">
-        {q.data.error}
-      </p>
-    );
+  if ("error" in q.data) return <FormError error={q.data.error} />;
   return (
     <div className="text-2 text-ink-2">
       <p>{q.data.text}</p>

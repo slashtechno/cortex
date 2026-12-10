@@ -1,8 +1,9 @@
 // Adding an MCP server: its URL and how it signs in.
+import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { TOKEN_HEADER, type ConnectionSummary } from "@cortex/shared";
 import { api } from "../../lib/api.ts";
-import { Button, Field, TextInput, errorText } from "../Form.tsx";
+import { Button, Field, TextInput, FormError } from "../Form.tsx";
 import { LocalSwitch, hostOf } from "./LocalSwitch.tsx";
 import { SignInFields, type SignInValue } from "./SignIn.tsx";
 
@@ -17,22 +18,17 @@ export function McpForm({ onDone }: { onDone: (c: ConnectionSummary) => void }) 
   const [url, setUrl] = useState("");
   const [signIn, setSignIn] = useState<SignInValue>({ auth: "oauth", header: TOKEN_HEADER, token: "", clientId: "", clientSecret: "" });
   const [local, setLocal] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const submit = useMutation({
+    mutationFn: async () => {
+      onDone(await api.addConnection({ name, url, auth: signIn.auth, ...(signIn.auth === "token" ? { header: signIn.header, token: signIn.token } : {}), ...(local ? { allowLocal: true } : {}) }));
+    },
+  });
   return (
     <form
       className="grid gap-4"
-      onSubmit={async (e) => {
+      onSubmit={(e) => {
         e.preventDefault();
-        setBusy(true);
-        setError(null);
-        try {
-          onDone(await api.addConnection({ name, url, auth: signIn.auth, ...(signIn.auth === "token" ? { header: signIn.header, token: signIn.token } : {}), ...(local ? { allowLocal: true } : {}) }));
-        } catch (x) {
-          setError(errorText(x));
-        } finally {
-          setBusy(false);
-        }
+        submit.mutate();
       }}
     >
       <div className="flex flex-wrap items-center gap-2">
@@ -79,14 +75,10 @@ export function McpForm({ onDone }: { onDone: (c: ConnectionSummary) => void }) 
       </Field>
       <SignInFields value={signIn} onChange={setSignIn} />
       <LocalSwitch name={name} host={hostOf(url)} checked={local && !!hostOf(url)} onChange={setLocal} />
-      {error && (
-        <p role="alert" className="text-2 text-fail">
-          {error}
-        </p>
-      )}
+      <FormError error={submit.error} />
       <div className="flex justify-end">
-        <Button variant="primary" type="submit" disabled={busy || !name || !url}>
-          {busy ? "Connecting" : "Add connection"}
+        <Button variant="primary" type="submit" disabled={submit.isPending || !name || !url}>
+          {submit.isPending ? "Connecting" : "Add connection"}
         </Button>
       </div>
     </form>

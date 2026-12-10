@@ -1,10 +1,10 @@
 // Settings, Rules: what Auto mode does with a tool or command before anything else. Deny also holds in Strict.
 import { useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Trash2 } from "lucide-react";
 import type { RuleVerdict } from "@cortex/shared";
 import { api } from "../../lib/api.ts";
-import { Button, Field, Row, Select, TextInput, errorText } from "../../components/Form.tsx";
+import { Button, Field, Row, Select, TextInput, FormError } from "../../components/Form.tsx";
 import { Empty, SectionTitle } from "../../components/Page.tsx";
 
 const VERDICT: Record<RuleVerdict, string> = { allow: "Allow", ask: "Ask", deny: "Deny" };
@@ -17,19 +17,19 @@ export function Rules() {
   const [verdict, setVerdict] = useState<RuleVerdict>("allow");
   const [tool, setTool] = useState("bash");
   const [pattern, setPattern] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [rowError, setRowError] = useState<string | null>(null);
-
-  async function add() {
-    setError(null);
-    try {
+  const add = useMutation({
+    mutationFn: async () => {
       await api.addRule({ tool: tool.trim(), pattern: pattern.trim() || null, verdict });
       setPattern("");
       await qc.invalidateQueries({ queryKey: ["rules"] });
-    } catch (e) {
-      setError(errorText(e));
-    }
-  }
+    },
+  });
+  const remove = useMutation({
+    mutationFn: async (id: string) => {
+      await api.deleteRule(id);
+      await qc.invalidateQueries({ queryKey: ["rules"] });
+    },
+  });
 
   return (
     <>
@@ -41,7 +41,7 @@ export function Rules() {
         className="grid gap-3 rounded-2 border border-rule p-3 sm:grid-cols-[7rem_10rem_minmax(0,1fr)_auto] sm:items-end"
         onSubmit={(e) => {
           e.preventDefault();
-          void add();
+          add.mutate();
         }}
       >
         <Field label="Verdict">
@@ -63,41 +63,17 @@ export function Rules() {
         <Button variant="primary" type="submit" disabled={!tool.trim()}>
           Add rule
         </Button>
-        {error && (
-          <p role="alert" className="text-2 text-fail sm:col-span-4">
-            {error}
-          </p>
-        )}
+        <FormError error={add.error} className="sm:col-span-4" />
       </form>
       <div className="mt-4">
-        {rules.error && (
-          <p role="alert" className="text-2 text-fail">
-            {rules.error.message}
-          </p>
-        )}
+        <FormError error={rules.error} />
         {rules.data?.length === 0 && <Empty title="No rules" detail="Auto uses its defaults." />}
-        {rowError && (
-          <p role="alert" className="text-2 text-fail">
-            {rowError}
-          </p>
-        )}
+        <FormError error={remove.error} />
         {rules.data?.map((r) => (
           <Row
             key={r.id}
             aside={
-              <Button
-                variant="danger"
-                aria-label={`Delete rule ${r.verdict} ${r.tool} ${r.pattern ?? ""}`}
-                onClick={async () => {
-                  setRowError(null);
-                  try {
-                    await api.deleteRule(r.id);
-                    await qc.invalidateQueries({ queryKey: ["rules"] });
-                  } catch (e) {
-                    setRowError(errorText(e));
-                  }
-                }}
-              >
+              <Button variant="danger" aria-label={`Delete rule ${r.verdict} ${r.tool} ${r.pattern ?? ""}`} onClick={() => remove.mutate(r.id)}>
                 <Trash2 size={14} strokeWidth={1.75} aria-hidden />
               </Button>
             }

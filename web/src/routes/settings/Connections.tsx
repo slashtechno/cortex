@@ -1,14 +1,14 @@
 // Settings, Connections: MCP servers, mail accounts and calendar links, their tools with a per-tool setting, and which projects offer them.
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CalendarDays, Mail, Plug, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { cn } from "../../lib/cn.ts";
 import type { ConnectionKind, ConnectionSummary, ConnectionToolSummary, RuleVerdict } from "@cortex/shared";
 import { ApiError, api } from "../../lib/api.ts";
 import { useProjects, projectLabel } from "../../lib/ownership.ts";
 import { MAIL_PRESETS, mailAccount } from "../../lib/mail.ts";
-import { Button, Dialog, Field, Row, Select, Switch, TextInput, errorText } from "../../components/Form.tsx";
+import { Button, Dialog, Field, Row, Select, Switch, TextInput, FormError } from "../../components/Form.tsx";
 import { Empty, SectionTitle, Tabs } from "../../components/Page.tsx";
 import { SearchKey } from "../../components/SearchKey.tsx";
 import { AddressPicker } from "../../components/connections/AddressPicker.tsx";
@@ -49,8 +49,8 @@ function Mailboxes({ c, onSaved }: { c: ConnectionSummary; onSaved: (next: Conne
   const [chosen, setChosen] = useState(saved);
   const savedAddresses = c.addresses ?? [];
   const [addresses, setAddresses] = useState(savedAddresses);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const save = useMutation({ mutationFn: () => api.setConnectionMailboxes(c.id, chosen, addresses), onSuccess: onSaved });
+  const busy = save.isPending;
   const preset = MAIL_PRESETS.find((p) => p.host === mailAccount(c.url).host) ?? MAIL_PRESETS.at(-1)!;
   const same = (a: string[], b: string[]) => [...a].sort().join("\n") === [...b].sort().join("\n");
   const changed = !same(chosen, saved) || !same(addresses, savedAddresses);
@@ -58,28 +58,10 @@ function Mailboxes({ c, onSaved }: { c: ConnectionSummary; onSaved: (next: Conne
     <div className="grid gap-4">
       <MailboxPicker all={folders.data?.mailboxes ?? []} value={chosen} onChange={setChosen} hint={preset.folders} disabled={busy} />
       <AddressPicker value={addresses} onChange={setAddresses} disabled={busy} />
-      {(error ?? folders.error?.message) && (
-        <p role="alert" className="text-2 text-fail">
-          {error ?? folders.error?.message}
-        </p>
-      )}
+      <FormError error={save.error ?? folders.error} />
       {changed && (
         <div>
-          <Button
-            variant="primary"
-            disabled={busy}
-            onClick={async () => {
-              setBusy(true);
-              setError(null);
-              try {
-                onSaved(await api.setConnectionMailboxes(c.id, chosen, addresses));
-              } catch (e) {
-                setError(errorText(e));
-              } finally {
-                setBusy(false);
-              }
-            }}
-          >
+          <Button variant="primary" disabled={busy} onClick={() => save.mutate()}>
             Save access
           </Button>
         </div>
@@ -92,23 +74,13 @@ function ConnectionCard({ c }: { c: ConnectionSummary }) {
   const qc = useQueryClient();
   const projects = useProjects();
   const [open, setOpen] = useState(c.status !== "ready");
-  const [busy, setBusy] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const action = useMutation({ mutationFn: ({ fn }: { what: string; fn: () => Promise<void> }) => fn() });
+  const busy = action.isPending ? action.variables.what : null;
   const [removing, setRemoving] = useState(false);
   const [needsClient, setNeedsClient] = useState(false);
   const [token, setToken] = useState("");
   const put = (next: ConnectionSummary) => void qc.setQueryData<ConnectionSummary[]>(["connections"], (all) => all?.map((x) => (x.id === next.id ? next : x)));
-  const run = async (what: string, fn: () => Promise<void>) => {
-    setBusy(what);
-    setError(null);
-    try {
-      await fn();
-    } catch (e) {
-      setError(errorText(e));
-    } finally {
-      setBusy(null);
-    }
-  };
+  const run = (what: string, fn: () => Promise<void>) => action.mutate({ what, fn });
   const status = STATUS[c.status];
   const Icon = ICON[c.kind];
   return (
@@ -158,11 +130,7 @@ function ConnectionCard({ c }: { c: ConnectionSummary }) {
           </Button>
         </div>
       </div>
-      {(error || c.error) && (
-        <p role="alert" className="mt-1 text-2 text-fail">
-          {error ?? c.error}
-        </p>
-      )}
+      <FormError error={action.error ?? c.error} className="mt-1" />
       {c.device && <DeviceCode device={c.device} />}
       <Disclosure open={open} id={`conn-${c.id}`}>
         <div className="grid gap-4 pt-3 pl-1">
@@ -286,11 +254,7 @@ export function Connections() {
         connections
       </SectionTitle>
       <p className="mb-2 text-2 text-ink-3">MCP servers, mail and calendars whose tools tasks can use.</p>
-      {connections.error && (
-        <p role="alert" className="text-2 text-fail">
-          {connections.error.message}
-        </p>
-      )}
+      <FormError error={connections.error} />
       {connections.data?.length === 0 && <Empty title="No connections" detail="Add an MCP server such as Notion, a mail account or a calendar." />}
       {connections.data?.map((c) => (
         <ConnectionCard key={c.id} c={c} />

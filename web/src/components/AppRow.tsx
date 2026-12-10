@@ -1,6 +1,6 @@
 // An app in Activity: its name, owner, address and state, with Open, Stop or Start, Extend, Delete and its log.
 import { useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { cn } from "../lib/cn.ts";
 import { ChevronRight, ExternalLink, Play, Square, TriangleAlert } from "lucide-react";
 import { DAY_MS, type AppState, type AppSummary } from "@cortex/shared";
@@ -30,21 +30,18 @@ export function AppRow({ app, now, path, initiallyOpen = false }: { app: AppSumm
   const qc = useQueryClient();
   const toast = useToast();
   const [open, setOpen] = useState(initiallyOpen);
-  const [busy, setBusy] = useState<string | null>(null);
+  const action = useMutation({
+    mutationFn: async ({ fn }: { label: string; fn: () => Promise<unknown> }) => {
+      await fn();
+      await qc.invalidateQueries({ queryKey: ["apps"] });
+    },
+    onError: (e, { label }) => toast.add({ title: `${label} failed`, description: errorText(e), type: "error" }),
+  });
+  const busy = action.isPending ? action.variables.label : null;
   const [deleting, setDeleting] = useState(false);
   const live = app.state === "running" || app.state === "restarting";
 
-  async function act(label: string, fn: () => Promise<unknown>) {
-    setBusy(label);
-    try {
-      await fn();
-      await qc.invalidateQueries({ queryKey: ["apps"] });
-    } catch (e) {
-      toast.add({ title: `${label} failed`, description: errorText(e), type: "error" });
-    } finally {
-      setBusy(null);
-    }
-  }
+  const act = (label: string, fn: () => Promise<unknown>) => action.mutate({ label, fn });
 
   const left = app.expiresAt ? app.expiresAt - now : null;
   return (

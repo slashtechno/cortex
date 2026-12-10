@@ -1,5 +1,5 @@
 // How full the model's context window is: a ring in the task header that opens the numbers and Compact now.
-import { useState } from "react";
+import { useMutation } from "@tanstack/react-query";
 import { Popover } from "@base-ui/react/popover";
 import { RECOMMENDED_LIMITS, type CompactResult, type TaskView } from "@cortex/shared";
 import { cn } from "../lib/cn.ts";
@@ -43,8 +43,8 @@ function Line({ label, tokens, size }: { label: string; tokens: number; size: nu
 }
 
 export function ContextMeter({ view, onCompact }: { view: TaskView; onCompact: () => Promise<CompactResult> }) {
-  const [busy, setBusy] = useState(false);
-  const [said, setSaid] = useState<{ text: string; error?: boolean } | null>(null);
+  const compact = useMutation({ mutationFn: onCompact });
+  const said = compact.error ? { text: errorText(compact.error), error: true } : compact.data ? { text: compact.data.compacted ? "Compacted." : (compact.data.reason ?? "Nothing compacted.") } : null;
   const compactAt = useSettings().data?.values.compactAt ?? RECOMMENDED_LIMITS.compactAt;
   const w = view.window;
   if (!w) return null;
@@ -54,21 +54,8 @@ export function ContextMeter({ view, onCompact }: { view: TaskView; onCompact: (
   const label = used === null ? "Context: measured at the next step" : w.size ? `Context: ${percent}% used` : `Context: ${formatTokens(used)} tokens`;
   const running = !!view.run;
 
-  async function compact() {
-    setBusy(true);
-    setSaid(null);
-    try {
-      const r = await onCompact();
-      setSaid({ text: r.compacted ? "Compacted." : (r.reason ?? "Nothing compacted.") });
-    } catch (e) {
-      setSaid({ text: errorText(e), error: true });
-    } finally {
-      setBusy(false);
-    }
-  }
-
   return (
-    <Popover.Root onOpenChange={(open) => open && setSaid(null)}>
+    <Popover.Root onOpenChange={(open) => open && compact.reset()}>
       <Popover.Trigger aria-label={label} title={label} className={cn("press inline-flex size-8 shrink-0 items-center justify-center rounded-1 data-[popup-open]:bg-ink-wash", TONE[tone])}>
         <Ring percent={percent} />
       </Popover.Trigger>
@@ -98,8 +85,8 @@ export function ContextMeter({ view, onCompact }: { view: TaskView; onCompact: (
               This task: {formatTokens(view.usage.input + view.usage.cached)} in · {formatTokens(view.usage.output)} out
             </p>
             <div className="grid gap-1.5 border-t border-rule pt-3">
-              <Button disabled={busy || running} onClick={() => void compact()}>
-                {busy ? "Compacting" : "Compact now"}
+              <Button disabled={compact.isPending || running} onClick={() => compact.mutate()}>
+                {compact.isPending ? "Compacting" : "Compact now"}
               </Button>
               {said ? (
                 <p role={said.error ? "alert" : "status"} className={cn("text-2", said.error ? "text-fail" : "text-ink-2")}>

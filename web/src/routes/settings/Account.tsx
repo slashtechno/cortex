@@ -1,7 +1,8 @@
 // Settings, Account: change the password (any length; other devices are signed out), passkeys and two-factor sign-in.
+import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, ApiError } from "../../lib/api.ts";
-import { Button, Field, TextInput, errorText } from "../../components/Form.tsx";
+import { Button, Field, TextInput, FormError } from "../../components/Form.tsx";
 import { SectionTitle } from "../../components/Page.tsx";
 import { useToast } from "../../components/Toaster.tsx";
 import { TwoFactor } from "../../components/TwoFactor.tsx";
@@ -12,25 +13,18 @@ export function Account() {
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   const [confirm, setConfirm] = useState("");
-  const [errors, setErrors] = useState<{ current?: string; confirm?: string; form?: string }>({});
-  const [busy, setBusy] = useState(false);
-
-  async function save() {
-    if (next !== confirm) return setErrors({ confirm: "The two new passwords differ." });
-    setBusy(true);
-    setErrors({});
-    try {
+  const save = useMutation({
+    mutationFn: async () => {
+      if (next !== confirm) throw new ApiError("The two new passwords differ.", 400, "confirm");
       await api.changePassword(current, next);
       setCurrent("");
       setNext("");
       setConfirm("");
       toast.add({ title: "Password changed", description: "Other devices were signed out." });
-    } catch (e) {
-      setErrors(e instanceof ApiError && e.field === "current" ? { current: e.message } : { form: errorText(e) });
-    } finally {
-      setBusy(false);
-    }
-  }
+    },
+  });
+  const e = save.error;
+  const errors: { current?: string; confirm?: string; form?: unknown } = !e ? {} : e instanceof ApiError && (e.field === "current" || e.field === "confirm") ? { [e.field]: e.message } : { form: e };
 
   return (
     <>
@@ -39,7 +33,7 @@ export function Account() {
         className="grid max-w-md gap-4"
         onSubmit={(e) => {
           e.preventDefault();
-          void save();
+          save.mutate();
         }}
       >
         <Field label="Current password" error={errors.current}>
@@ -53,14 +47,10 @@ export function Account() {
         <Field label="Confirm new password" error={errors.confirm}>
           {(id, d) => <TextInput id={id} aria-describedby={d} invalid={!!errors.confirm} type="password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} />}
         </Field>
-        {errors.form && (
-          <p role="alert" className="text-2 text-fail">
-            {errors.form}
-          </p>
-        )}
+        <FormError error={errors.form} />
         <div>
-          <Button variant="primary" type="submit" disabled={busy || !current || !next || !confirm}>
-            {busy ? "Changing" : "Change password"}
+          <Button variant="primary" type="submit" disabled={save.isPending || !current || !next || !confirm}>
+            {save.isPending ? "Changing" : "Change password"}
           </Button>
         </div>
         <p className="text-2 text-ink-3">Signs out every other device.</p>

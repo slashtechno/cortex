@@ -1,45 +1,40 @@
 // Passkeys in Settings, Account: add one (password, and a code when two-factor is on), list them with the address each works on, rename, and remove with the password.
 import { useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { KeyRound } from "lucide-react";
 import type { PasskeySummary } from "@cortex/shared";
 import { api, ApiError } from "../lib/api.ts";
 import { ago } from "../lib/format.ts";
 import { date, useZone } from "../lib/time.ts";
 import { addPasskey, passkeyBlocked, passkeyError } from "../lib/passkey.ts";
-import { Button, Dialog, Field, Row, TextInput, errorText } from "./Form.tsx";
+import { Button, Dialog, Field, Row, TextInput, FormError } from "./Form.tsx";
 import { ReauthForm } from "./TwoFactor.tsx";
 import { useToast } from "./Toaster.tsx";
 
 function Rename({ passkey, onDone }: { passkey: PasskeySummary; onDone: () => void }) {
   const qc = useQueryClient();
   const [name, setName] = useState(passkey.name);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const submit = useMutation({
+    mutationFn: async () => {
+      await api.renamePasskey(passkey.id, name);
+      await qc.invalidateQueries({ queryKey: ["passkeys"] });
+      onDone();
+    },
+  });
   return (
     <form
       className="grid gap-4"
-      onSubmit={async (e) => {
+      onSubmit={(e) => {
         e.preventDefault();
-        setBusy(true);
-        setError(null);
-        try {
-          await api.renamePasskey(passkey.id, name);
-          await qc.invalidateQueries({ queryKey: ["passkeys"] });
-          onDone();
-        } catch (err) {
-          setError(errorText(err));
-        } finally {
-          setBusy(false);
-        }
+        submit.mutate();
       }}
     >
-      <Field label="Name" error={error}>
-        {(id, d) => <TextInput id={id} aria-describedby={d} invalid={!!error} autoFocus maxLength={100} value={name} onChange={(e) => setName(e.target.value)} />}
+      <Field label="Name" error={submit.error}>
+        {(id, d) => <TextInput id={id} aria-describedby={d} invalid={!!submit.error} autoFocus maxLength={100} value={name} onChange={(e) => setName(e.target.value)} />}
       </Field>
       <div className="flex justify-end">
-        <Button variant="primary" type="submit" disabled={busy || !name.trim()}>
-          {busy ? "Saving" : "Save"}
+        <Button variant="primary" type="submit" disabled={submit.isPending || !name.trim()}>
+          {submit.isPending ? "Saving" : "Save"}
         </Button>
       </div>
     </form>
@@ -62,11 +57,7 @@ export function Passkeys() {
 
   return (
     <>
-      {list.error && (
-        <p role="alert" className="text-2 text-fail">
-          {list.error.message}
-        </p>
-      )}
+      <FormError error={list.error} />
       {list.data?.map((p) => (
         <Row
           key={p.id}

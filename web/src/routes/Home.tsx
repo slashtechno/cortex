@@ -1,7 +1,7 @@
 // Home: start a task, what needs a decision, and the updates that scheduled runs post, newest first.
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import type { TaskView } from "@cortex/shared";
 import { api } from "../lib/api.ts";
 import { closeStale } from "../lib/push.ts";
@@ -10,34 +10,21 @@ import { PageHeader, Empty, SectionTitle } from "../components/Page.tsx";
 import { StartTask } from "../components/StartTask.tsx";
 import { NeedsYou } from "../components/NeedsYou.tsx";
 import { PostEntry } from "../components/Post.tsx";
-import { Button } from "../components/Form.tsx";
+import { Button, FormError } from "../components/Form.tsx";
 
 /** The feed, newest first. */
 export function Thread({ view, onLoadEarlier }: { view: TaskView; onLoadEarlier?: () => Promise<void> }) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const earlier = useMutation({ mutationFn: async () => onLoadEarlier?.() });
   const posts = view.items.filter((i) => i.kind === "post").reverse();
   return (
     <div>
       {posts.length ? posts.map((item) => <PostEntry key={item.seq} item={item} />) : !view.earlier && <Empty title="No updates yet" detail="Routines and watches post here." />}
       {view.earlier > 0 && onLoadEarlier && (
         <div className="flex flex-col items-center gap-1 py-4">
-          <Button
-            disabled={busy}
-            onClick={async () => {
-              setBusy(true);
-              setError(null);
-              await onLoadEarlier().catch((e: Error) => setError(e.message));
-              setBusy(false);
-            }}
-          >
-            {busy ? "Loading" : "Load earlier"}
+          <Button disabled={earlier.isPending} onClick={() => earlier.mutate()}>
+            {earlier.isPending ? "Loading" : "Load earlier"}
           </Button>
-          {error && (
-            <p role="alert" className="text-2 text-fail">
-              {error}
-            </p>
-          )}
+          <FormError error={earlier.error} />
         </div>
       )}
     </div>

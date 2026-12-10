@@ -13,6 +13,7 @@ import { Disclosure } from "../components/ToolLine.tsx";
 import { JOB_WORD, JobLogTail, StopButton } from "../components/JobLog.tsx";
 import { AppAddress, AppRow } from "../components/AppRow.tsx";
 import { OpenAsApp } from "../components/OpenAsApp.tsx";
+import { FormError } from "../components/Form.tsx";
 import { Empty, PageBody, PageHeader, SectionTitle } from "../components/Page.tsx";
 import { TasksTabs } from "./Tasks.tsx";
 
@@ -141,11 +142,7 @@ export function Activity() {
         <TasksTabs value="activity" />
       </PageHeader>
       <PageBody>
-        {activity.error && (
-          <p role="alert" className="mb-4 text-2 text-fail">
-            {activity.error.message}
-          </p>
-        )}
+        <FormError error={activity.error} className="mb-4" />
         {!a ? (
           !activity.error && <p className="text-2 text-ink-3">Loading</p>
         ) : (
@@ -153,11 +150,7 @@ export function Activity() {
             {(!!apps.data?.length || !!apps.error) && (
               <>
                 <SectionTitle>apps</SectionTitle>
-                {apps.error && (
-                  <p role="alert" className="text-2 text-fail">
-                    {apps.error.message}
-                  </p>
-                )}
+                <FormError error={apps.error} />
                 <ul>
                   {apps.data?.map((x) => (
                     <AppRow key={x.id} app={x} now={now} path={pathOf({ projectId: x.projectId, taskId: x.taskId, jobId: x.id })} initiallyOpen={hash === `#${x.id}`} />
@@ -179,11 +172,7 @@ export function Activity() {
             )}
 
             <SectionTitle>ports</SectionTitle>
-            {a.listenersError && (
-              <p role="alert" className="text-2 text-fail">
-                {a.listenersError}
-              </p>
-            )}
+            <FormError error={a.listenersError} />
             {a.listeners.length === 0 && !a.listenersError ? (
               <p className="py-2 text-2 text-ink-3">No task has a port open.</p>
             ) : (

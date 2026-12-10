@@ -1,4 +1,5 @@
 // The user's message: a filled block marked `you` in the margin, its attached files as chips. Edit opens it in place; Retry replaces it and everything after.
+import { useMutation } from "@tanstack/react-query";
 import { FileLink } from "./FileLink.tsx";
 import { useRef, useState } from "react";
 import { Paperclip, Pencil } from "lucide-react";
@@ -19,23 +20,12 @@ export function UserEntry({ text: message, at, attachments, folder, onRetry }: {
   const names = attachments?.length ? attachments : inText;
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(text);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const retryMutation = useMutation({ mutationFn: (value: string) => onRetry!(withAttached(value, inText)), onSuccess: () => setEditing(false) });
   const ref = useRef<HTMLTextAreaElement>(null);
 
-  async function retry() {
+  function retry() {
     const value = draft.trim();
-    if (!value || !onRetry) return;
-    setBusy(true);
-    setError(null);
-    try {
-      await onRetry(withAttached(value, inText));
-      setEditing(false);
-    } catch (e) {
-      setError(errorText(e));
-    } finally {
-      setBusy(false);
-    }
+    if (value && onRetry) retryMutation.mutate(value);
   }
 
   if (editing)
@@ -51,7 +41,7 @@ export function UserEntry({ text: message, at, attachments, folder, onRetry }: {
               if (e.key === "Escape") setEditing(false);
               if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
                 e.preventDefault();
-                void retry();
+                retry();
               }
             }}
             aria-label="Edit message"
@@ -59,9 +49,9 @@ export function UserEntry({ text: message, at, attachments, folder, onRetry }: {
           />
           <div className="flex flex-wrap items-center gap-2 px-2 pb-2">
             <p className="min-w-0 flex-1 pl-1 text-2 text-ink-3">
-              {error ? (
+              {retryMutation.error ? (
                 <span role="alert" className="text-fail">
-                  {error}
+                  {errorText(retryMutation.error)}
                 </span>
               ) : (
                 "Replaces this message and everything after it."
@@ -70,8 +60,8 @@ export function UserEntry({ text: message, at, attachments, folder, onRetry }: {
             <button type="button" onClick={() => setEditing(false)} className="press h-8 rounded-1 px-2.5 text-2 text-ink-2">
               Cancel
             </button>
-            <button type="button" onClick={() => void retry()} disabled={busy || !draft.trim()} className="h-8 rounded-1 bg-ink px-3 text-2 font-medium text-paper disabled:opacity-40">
-              {busy ? "Retrying" : "Retry"}
+            <button type="button" onClick={retry} disabled={retryMutation.isPending || !draft.trim()} className="h-8 rounded-1 bg-ink px-3 text-2 font-medium text-paper disabled:opacity-40">
+              {retryMutation.isPending ? "Retrying" : "Retry"}
             </button>
           </div>
         </div>

@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { CircleCheck, CircleX, Copy } from "lucide-react";
 import { api } from "../../lib/api.ts";
 import { ago, bytes } from "../../lib/format.ts";
-import { Button, errorText } from "../../components/Form.tsx";
+import { Button, errorText, FormError } from "../../components/Form.tsx";
 import { SectionTitle } from "../../components/Page.tsx";
 import { useToast } from "../../components/Toaster.tsx";
 
@@ -32,12 +32,7 @@ export function About() {
     }
   }
 
-  if (about.error)
-    return (
-      <p role="alert" className="text-2 text-fail">
-        {about.error.message}
-      </p>
-    );
+  if (about.error) return <FormError error={about.error} />;
   if (!a) return <p className="text-2 text-ink-3">Loading</p>;
   return (
     <>
@@ -51,11 +46,7 @@ export function About() {
         version
       </SectionTitle>
       <p className="font-mono text-4 text-ink">{a.version}</p>
-      {error && (
-        <p role="alert" className="mt-2 text-2 text-fail">
-          {error}
-        </p>
-      )}
+      <FormError error={error} className="mt-2" />
 
       <SectionTitle>reachability</SectionTitle>
       <ul>

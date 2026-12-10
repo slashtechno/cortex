@@ -9,7 +9,7 @@ import { cn } from "../lib/cn.ts";
 import { ago, count } from "../lib/format.ts";
 import { useSelection, type Selection } from "../lib/selection.ts";
 import { clock, useZone } from "../lib/time.ts";
-import { Button, Checkbox, errorText } from "./Form.tsx";
+import { Button, Checkbox, errorText, FormError } from "./Form.tsx";
 import { SelectionBar } from "./SelectionBar.tsx";
 import { Confirm } from "./Confirm.tsx";
 import { Empty, SectionTitle } from "./Page.tsx";
@@ -176,11 +176,7 @@ export function ScheduleList({ onEdit, selecting, onSelectingDone }: { onEdit: (
   const of = (state: ScheduleState) => list.filter((w) => scheduleState(w) === state);
   return (
     <>
-      {schedules.error && (
-        <p role="alert" className="text-2 text-fail">
-          {schedules.error.message}
-        </p>
-      )}
+      <FormError error={schedules.error} />
       {schedules.data && !list.length && <Empty title="Nothing scheduled" detail="Set a routine or a watch here, or a follow-up from a task's menu." />}
       {selecting && !!list.length && (
         <SelectionBar

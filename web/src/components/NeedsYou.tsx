@@ -1,7 +1,7 @@
 // "Needs you": every call waiting for a decision or staged for Apply, across tasks, and runs that failed. Resolved rows drain away.
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowUpRight, CheckCheck, X } from "lucide-react";
 import { cn } from "../lib/cn.ts";
 import type { FailedRun, NeedsYou as Needs, PendingSummary, ToolItem } from "@cortex/shared";
@@ -9,7 +9,7 @@ import { api } from "../lib/api.ts";
 import { ago } from "../lib/format.ts";
 import { mailCall } from "../lib/mailCall.ts";
 import { Confirm } from "./Confirm.tsx";
-import { Button, errorText } from "./Form.tsx";
+import { Button, FormError } from "./Form.tsx";
 import { ApprovalItem, DRAIN_MS, HOLD_MS } from "./Slip.tsx";
 import { StagedItem } from "./StagedItem.tsx";
 import { SectionTitle } from "./Page.tsx";
@@ -108,46 +108,34 @@ const tally = (list: PendingSummary[]) =>
 function BulkStaged({ staged, onBulk }: { staged: PendingSummary[]; onBulk: typeof api.decideAllStaged }) {
   // The ids shown when Apply all was tapped: a call staged while the dialog is open is not applied unseen.
   const [confirming, setConfirming] = useState<PendingSummary[] | null>(null);
-  const [busy, setBusy] = useState(false);
   // A confirmed batch runs one call at a time; the bar waits until its rows have left.
   const [applied, setApplied] = useState<string[]>([]);
   const applying = staged.some((a) => applied.includes(a.actionId));
-  const [error, setError] = useState<string | null>(null);
   const qc = useQueryClient();
   const ids = (list: PendingSummary[]) => list.map((a) => a.actionId);
   const emails = (confirming ?? []).filter((a) => mailCall(a)?.verb === "send").length;
 
-  async function discard() {
-    setBusy(true);
-    setError(null);
-    try {
+  const discard = useMutation({
+    mutationFn: async () => {
       await onBulk(ids(staged), "discard");
       await qc.invalidateQueries({ queryKey: ["needs"] });
-    } catch (e) {
-      setError(errorText(e));
-    } finally {
-      setBusy(false);
-    }
-  }
+    },
+  });
 
   return (
     <div className="mb-4 pl-[calc(var(--margin)+1rem)]">
       <div className="flex flex-wrap items-center gap-2">
         <p className="min-w-0 flex-1 basis-40 text-2 text-ink-3">{staged.length} staged</p>
-        <Button variant="quiet" onClick={discard} disabled={busy || applying}>
+        <Button variant="quiet" onClick={() => discard.mutate()} disabled={discard.isPending || applying}>
           <X size={14} strokeWidth={1.75} aria-hidden />
-          {busy ? "Discarding" : "Discard all"}
+          {discard.isPending ? "Discarding" : "Discard all"}
         </Button>
-        <Button variant="outline" onClick={() => setConfirming(staged)} disabled={busy || applying}>
+        <Button variant="outline" onClick={() => setConfirming(staged)} disabled={discard.isPending || applying}>
           <CheckCheck size={14} strokeWidth={1.75} aria-hidden />
           {applying ? "Applying" : "Apply all"}
         </Button>
       </div>
-      {error && (
-        <p role="alert" className="mt-2 text-2 text-fail">
-          {error}
-        </p>
-      )}
+      <FormError error={discard.error} className="mt-2" />
       <Confirm
         open={!!confirming}
         onOpenChange={(open) => !open && setConfirming(null)}
@@ -196,11 +184,6 @@ export function NeedsYou() {
     const p = projects.data?.find((x) => x.id === tasks.data?.find((t) => t.id === taskId)?.projectId);
     return p ? projectLabel(p) : null;
   };
-  if (needs.error)
-    return (
-      <p role="alert" className="mb-6 text-2 text-fail">
-        {needs.error.message}
-      </p>
-    );
+  if (needs.error) return <FormError error={needs.error} className="mb-6" />;
   return needs.data ? <NeedsYouList data={needs.data} projectOf={projectOf} /> : null;
 }

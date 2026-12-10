@@ -1,9 +1,9 @@
 // Add or edit a model provider: Ollama on this machine or the network, Ollama Cloud with a key, or an OpenAI-compatible server.
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import type { ProviderInput, ProviderKind, ProviderModels, ProviderSummary } from "@cortex/shared";
 import { api } from "../lib/api.ts";
-import { Button, Field, Select, TextInput, errorText } from "./Form.tsx";
+import { Button, Field, Select, TextInput, FormError } from "./Form.tsx";
 
 export const KIND_LABEL: Record<ProviderKind, string> = { ollama: "Ollama", "ollama-cloud": "Ollama Cloud", "openai-compatible": "OpenAI-compatible" };
 const KIND_DETAIL: Record<ProviderKind, string> = {
@@ -32,13 +32,9 @@ export function ProviderForm({
   const [apiKey, setApiKey] = useState("");
   const [numCtx, setNumCtx] = useState(initial?.options.numCtx ? String(initial.options.numCtx) : "");
   const [keepAlive, setKeepAlive] = useState(initial?.options.keepAlive ?? "");
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
 
-  async function save() {
-    setBusy(true);
-    setError(null);
-    try {
+  const save = useMutation({
+    mutationFn: async () => {
       const body: ProviderInput = {
         kind,
         name: name.trim() || KIND_LABEL[kind],
@@ -47,19 +43,15 @@ export function ProviderForm({
         ...(kind === "ollama" ? { options: { ...(numCtx.trim() ? { numCtx: Number(numCtx) } : {}), ...(keepAlive.trim() ? { keepAlive } : {}) } } : {}),
       };
       onSaved(initial ? await api.updateProvider(initial.id, body) : await api.addProvider(body));
-    } catch (e) {
-      setError(errorText(e));
-    } finally {
-      setBusy(false);
-    }
-  }
+    },
+  });
 
   return (
     <form
       className="grid gap-4"
       onSubmit={(e) => {
         e.preventDefault();
-        void save();
+        save.mutate();
       }}
     >
       {!initial && (
@@ -110,19 +102,15 @@ export function ProviderForm({
           </Field>
         </div>
       )}
-      {error && (
-        <p role="alert" className="text-2 text-fail">
-          {error}
-        </p>
-      )}
+      <FormError error={save.error} />
       <div className="flex flex-wrap justify-end gap-2">
         {onCancel && (
           <Button variant="quiet" onClick={onCancel}>
             Cancel
           </Button>
         )}
-        <Button variant="primary" type="submit" disabled={busy}>
-          {busy ? "Checking" : (submitLabel ?? (initial ? "Save" : "Add provider"))}
+        <Button variant="primary" type="submit" disabled={save.isPending}>
+          {save.isPending ? "Checking" : (submitLabel ?? (initial ? "Save" : "Add provider"))}
         </Button>
       </div>
     </form>

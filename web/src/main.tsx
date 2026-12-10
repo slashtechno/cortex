@@ -1,7 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { createBrowserRouter, RouterProvider } from "react-router";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, notifyManager } from "@tanstack/react-query";
 import "./styles.css";
 import { Shell } from "./components/Shell.tsx";
 import { Home } from "./routes/Home.tsx";
@@ -80,6 +80,8 @@ const router = createBrowserRouter([
 registerWorker();
 window.addEventListener("vite:preloadError", (e) => reloadForMissingChunk(e));
 
+// A pending mutation renders before the next click or key press, so a busy button cannot be pressed twice.
+notifyManager.setScheduler(queueMicrotask);
 const queries = new QueryClient({ defaultOptions: { queries: { staleTime: 5_000, retry: 1 } } });
 
 createRoot(document.getElementById("root")!).render(

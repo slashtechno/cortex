@@ -1,14 +1,14 @@
 // Settings, Storage: the workspace and the disk it is on, sizes per project, Trash, and backups (Back up now, Download, Delete).
 import { useState } from "react";
 import { Link } from "react-router";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Download, HardDrive, Trash2, TriangleAlert } from "lucide-react";
 import { RECOMMENDED_LIMITS, type BackupKind } from "@cortex/shared";
 import { api } from "../../lib/api.ts";
 import { ago, bytes, count } from "../../lib/format.ts";
 import { dateTime, useZone } from "../../lib/time.ts";
 import { projectLabel, useSettings } from "../../lib/ownership.ts";
-import { Button, Row, errorText } from "../../components/Form.tsx";
+import { Button, Row, errorText, FormError } from "../../components/Form.tsx";
 import { Confirm } from "../../components/Confirm.tsx";
 import { SectionTitle } from "../../components/Page.tsx";
 import { useToast } from "../../components/Toaster.tsx";
@@ -55,11 +55,7 @@ function WarnAt({ value }: { value: number }) {
           Save
         </Button>
       )}
-      {error && (
-        <p role="alert" className="w-full text-2 text-fail">
-          {error}
-        </p>
-      )}
+      <FormError error={error} className="w-full" />
     </form>
   );
 }
@@ -70,31 +66,18 @@ export function Storage() {
   const toast = useToast();
   const storage = useQuery({ queryKey: ["storage"], queryFn: api.storage });
   const kept = useSettings().data?.values.backupsKept ?? RECOMMENDED_LIMITS.backupsKept;
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
   const s = storage.data;
 
-  async function backUp() {
-    setBusy(true);
-    setError(null);
-    try {
+  const backUp = useMutation({
+    mutationFn: async () => {
       const b = await api.backUp();
       await qc.invalidateQueries({ queryKey: ["storage"] });
       toast.add({ title: "Backed up", description: `${b.name} · ${bytes(b.bytes)}` });
-    } catch (e) {
-      setError(errorText(e));
-    } finally {
-      setBusy(false);
-    }
-  }
+    },
+  });
 
-  if (storage.error)
-    return (
-      <p role="alert" className="text-2 text-fail">
-        {storage.error.message}
-      </p>
-    );
+  if (storage.error) return <FormError error={storage.error} />;
   if (!s) return <p className="text-2 text-ink-3">Loading</p>;
   const pct = s.volume?.total ? Math.round((s.volume.used / s.volume.total) * 100) : null;
   const over = pct !== null && pct >= s.warnPct;
@@ -161,8 +144,8 @@ export function Storage() {
 
       <SectionTitle
         aside={
-          <Button variant="primary" className="h-8 text-2" disabled={busy || s.backingUp} onClick={() => void backUp()}>
-            {busy || s.backingUp ? "Backing up" : "Back up now"}
+          <Button variant="primary" className="h-8 text-2" disabled={backUp.isPending || s.backingUp} onClick={() => backUp.mutate()}>
+            {backUp.isPending || s.backingUp ? "Backing up" : "Back up now"}
           </Button>
         }
       >
@@ -183,11 +166,7 @@ export function Storage() {
           The last backup failed: {s.backupError}
         </p>
       )}
-      {error && (
-        <p role="alert" className="mt-2 text-2 text-fail">
-          {error}
-        </p>
-      )}
+      <FormError error={backUp.error} className="mt-2" />
       <ul className="mt-2">
         {s.backups.map((b) => (
           <li key={b.name} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-rule py-2">

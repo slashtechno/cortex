@@ -1,12 +1,12 @@
 // Settings, Limits: runs, context, memory, background work, apps and storage. Each shows its recommended value and warns past it.
 import { Fragment, useEffect, useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { TriangleAlert } from "lucide-react";
-import type { Settings as Values } from "@cortex/shared";
+import type { SettingsState, Settings as Values } from "@cortex/shared";
 import { api } from "../../lib/api.ts";
 import { SectionTitle } from "../../components/Page.tsx";
 import { useToast } from "../../components/Toaster.tsx";
-import { errorText } from "../../components/Form.tsx";
+import { FormError } from "../../components/Form.tsx";
 import { useSettings } from "../../lib/ownership.ts";
 
 export type Field = { key: keyof Values; label: string; unit: string; detail?: string };
@@ -93,32 +93,23 @@ export function Limits() {
   const toast = useToast();
   const settings = useSettings();
   const [draft, setDraft] = useState<Record<string, string>>({});
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
   useEffect(() => {
     if (settings.data) setDraft(Object.fromEntries(Object.entries(settings.data.values).map(([k, v]) => [k, String(v)])));
   }, [settings.data]);
   const s = settings.data;
   const dirty = !!s && Object.entries(draft).some(([k, v]) => String(s.values[k as keyof Values]) !== v);
 
-  async function save() {
-    if (!s) return;
-    setBusy(true);
-    setError(null);
-    try {
+  const save = useMutation({
+    mutationFn: async (s: SettingsState) => {
       const patch = Object.fromEntries(Object.entries(draft).map(([k, v]) => [k, Number(v)]));
       for (const [k, v] of Object.entries(patch)) {
         const b = s.bounds[k as keyof Values];
         if (!Number.isInteger(v) || v < b.min || v > b.max) throw new Error(`${FIELDS.find((f) => f.key === k)?.label ?? k} must be a whole number from ${b.min} to ${b.max}.`);
       }
-      qc.setQueryData(["settings"], await api.saveSettings(patch));
-      toast.add({ title: "Settings saved" });
-    } catch (e) {
-      setError(errorText(e));
-    } finally {
-      setBusy(false);
-    }
-  }
+      return api.saveSettings(patch);
+    },
+    onSuccess: (saved) => (qc.setQueryData(["settings"], saved), toast.add({ title: "Settings saved" })),
+  });
 
   const field = (f: Field) =>
     s && (
@@ -134,17 +125,13 @@ export function Limits() {
     );
   return (
     <>
-      {settings.error && (
-        <p role="alert" className="text-2 text-fail">
-          {settings.error.message}
-        </p>
-      )}
+      <FormError error={settings.error} />
       {!s && !settings.error && <p className="text-2 text-ink-3">Loading</p>}
       {s && (
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            void save();
+            save.mutate(s);
           }}
         >
           {GROUPS.map((g) => (
@@ -154,19 +141,15 @@ export function Limits() {
             </Fragment>
           ))}
           <div className="mt-5 flex flex-wrap items-center gap-3">
-            <button type="submit" disabled={!dirty || busy} className="h-9 rounded-1 bg-ink px-4 text-3 font-medium text-paper disabled:opacity-40">
-              {busy ? "Saving" : "Save"}
+            <button type="submit" disabled={!dirty || save.isPending} className="h-9 rounded-1 bg-ink px-4 text-3 font-medium text-paper disabled:opacity-40">
+              {save.isPending ? "Saving" : "Save"}
             </button>
-            {dirty && !busy && (
+            {dirty && !save.isPending && (
               <button type="button" onClick={() => setDraft(Object.fromEntries(Object.entries(s.values).map(([k, v]) => [k, String(v)])))} className="press h-9 rounded-1 px-3 text-3 text-ink-2">
                 Discard changes
               </button>
             )}
-            {error && (
-              <p role="alert" className="text-2 text-fail">
-                {error}
-              </p>
-            )}
+            <FormError error={save.error} />
           </div>
         </form>
       )}

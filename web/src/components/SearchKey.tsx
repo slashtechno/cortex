@@ -1,6 +1,6 @@
 // The optional Exa key for web search, shown with the connections.
 import { useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../lib/api.ts";
 import { Button, Field, TextInput, errorText } from "./Form.tsx";
 import { SectionTitle } from "./Page.tsx";
@@ -11,17 +11,11 @@ export function SearchKey() {
   const toast = useToast();
   const state = useQuery({ queryKey: ["searchKey"], queryFn: api.searchKey });
   const [key, setKey] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  async function save(value: string | null) {
-    setError(null);
-    try {
-      qc.setQueryData(["searchKey"], await api.setSearchKey(value));
-      setKey("");
-      toast.add({ title: value ? "Search key saved" : "Search key removed" });
-    } catch (e) {
-      setError(errorText(e));
-    }
-  }
+  const save = useMutation({
+    mutationFn: api.setSearchKey,
+    onSuccess: (next, value) => (qc.setQueryData(["searchKey"], next), setKey(""), toast.add({ title: value ? "Search key saved" : "Search key removed" })),
+  });
+  const error = save.error && errorText(save.error);
   return (
     <>
       <SectionTitle>web search</SectionTitle>
@@ -29,7 +23,7 @@ export function SearchKey() {
         className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end"
         onSubmit={(e) => {
           e.preventDefault();
-          if (key.trim()) void save(key.trim());
+          if (key.trim()) save.mutate(key.trim());
         }}
       >
         <Field label="Exa API key">
@@ -50,7 +44,7 @@ export function SearchKey() {
             Save
           </Button>
           {state.data?.hasKey && (
-            <Button variant="danger" onClick={() => void save(null)}>
+            <Button variant="danger" onClick={() => save.mutate(null)}>
               Remove
             </Button>
           )}

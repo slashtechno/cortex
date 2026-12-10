@@ -16,7 +16,7 @@ import { InlineName } from "./InlineName.tsx";
 import { useToast } from "./Toaster.tsx";
 import { DeleteConfirm } from "./DeleteConfirm.tsx";
 import { MenuButton, MenuGroupLabel, MenuItem, MenuSeparator, menuDanger, menuItem } from "./Menu.tsx";
-import { errorText } from "./Form.tsx";
+import { errorText, FormError } from "./Form.tsx";
 
 /** One task in the list; a parked task says it is waiting under its title. */
 export function TaskRow({ task: t, child = false }: { task: Pick<TaskSummary, "id" | "title" | "status">; child?: boolean }) {
@@ -168,11 +168,7 @@ export function ProjectTree({ className }: { className?: string }) {
           onDone={() => setCreating(false)}
         />
       )}
-      {error && (
-        <p role="alert" className="px-3 py-2 text-2 text-fail">
-          {error.message}
-        </p>
-      )}
+      <FormError error={error} className="px-3 py-2" />
       {projects.data?.map((p) => (
         <ProjectSection key={p.id} project={p} tasks={tasks.data ?? []} projects={projects.data ?? []} />
       ))}

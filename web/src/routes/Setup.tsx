@@ -1,13 +1,13 @@
 // The first run: add a model provider, pick a default model, then start the first task.
 import { useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, RefreshCw } from "lucide-react";
 import { cn } from "../lib/cn.ts";
 import type { ModelRef } from "@cortex/shared";
 import { api } from "../lib/api.ts";
 import { sendAttached } from "../lib/attach.ts";
-import { Button, errorText } from "../components/Form.tsx";
+import { Button, FormError } from "../components/Form.tsx";
 import { ProviderForm } from "../components/ProviderForm.tsx";
 import { ModelListNotes, ModelPicker, setupReviewer, useModelLists } from "../components/ModelPicker.tsx";
 import { Composer } from "../components/Composer.tsx";
@@ -33,7 +33,6 @@ export function Setup() {
   const setup = useQuery({ queryKey: ["setup"], queryFn: api.setup });
   const lists = useModelLists();
   const [model, setModel] = useState<ModelRef | null>(null);
-  const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [useDetected, setUseDetected] = useState(true);
 
@@ -41,28 +40,20 @@ export function Setup() {
   const step = !s ? -1 : s.providers === 0 ? 0 : !s.defaultModel && !saved ? 1 : 2;
   const refresh = () => Promise.all(["setup", "models", "providers", "choices"].map((k) => qc.invalidateQueries({ queryKey: [k] })));
 
-  async function addDetected(url: string) {
-    setError(null);
-    try {
+  const addDetected = useMutation({
+    mutationFn: async (url: string) => {
       await api.addProvider({ kind: "ollama", name: "Ollama", url });
       await refresh();
-    } catch (e) {
-      setError(errorText(e));
-    }
-  }
-
-  async function chooseModel() {
-    if (!model) return;
-    setError(null);
-    try {
+    },
+  });
+  const chooseModel = useMutation({
+    mutationFn: async (model: ModelRef) => {
       const reviewer = setupReviewer(lists.data ?? [], model);
       await api.setChoices({ default: model, ...(reviewer ? { reviewer } : {}) });
       setSaved(true);
       await refresh();
-    } catch (e) {
-      setError(errorText(e));
-    }
-  }
+    },
+  });
 
   // Kept across a failed send, so a retry does not make a second task.
   const made = useRef<string | null>(null);
@@ -81,11 +72,7 @@ export function Setup() {
         <p className="font-mono text-2 font-medium text-ink">cortex</p>
         <h1 className="mt-6 text-5 font-semibold tracking-tight">Set up a model</h1>
         <div className="mt-3">{step >= 0 && <StepList at={step} />}</div>
-        {setup.error && (
-          <p role="alert" className="mt-6 text-2 text-fail">
-            {setup.error.message}
-          </p>
-        )}
+        <FormError error={setup.error} className="mt-6" />
         {!s && !setup.error && <p className="mt-6 text-2 text-ink-3">Loading</p>}
 
         {step === 0 && s && (
@@ -96,7 +83,7 @@ export function Setup() {
                   Ollama answers at <span className="font-mono text-2">{s.ollama}</span>.
                 </p>
                 <div className="mt-3 flex flex-wrap gap-2">
-                  <Button variant="primary" onClick={() => void addDetected(s.ollama!)}>
+                  <Button variant="primary" onClick={() => addDetected.mutate(s.ollama!)}>
                     Use this Ollama
                   </Button>
                   <Button variant="quiet" onClick={() => setUseDetected(false)}>
@@ -126,7 +113,7 @@ export function Setup() {
               </Button>
             </div>
             <div>
-              <Button variant="primary" disabled={!model} onClick={() => void chooseModel()}>
+              <Button variant="primary" disabled={!model} onClick={() => model && chooseModel.mutate(model)}>
                 Continue
               </Button>
             </div>
@@ -151,11 +138,7 @@ export function Setup() {
             </p>
           </div>
         )}
-        {error && (
-          <p role="alert" className="mt-4 text-2 text-fail">
-            {error}
-          </p>
-        )}
+        <FormError error={addDetected.error ?? chooseModel.error} className="mt-4" />
       </div>
     </div>
   );

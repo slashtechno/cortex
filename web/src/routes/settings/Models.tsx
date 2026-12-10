@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { decisionModel, type ModelChoices, type ModelRef } from "@cortex/shared";
 import { api } from "../../lib/api.ts";
-import { Button, Row, errorText } from "../../components/Form.tsx";
+import { Button, FormError, Row, errorText } from "../../components/Form.tsx";
 import { SectionTitle } from "../../components/Page.tsx";
 import { ModelListNotes, ModelPicker, useModelLists, type ModelUse } from "../../components/ModelPicker.tsx";
 import { useToast } from "../../components/Toaster.tsx";
@@ -24,11 +24,7 @@ function IndexStatus() {
   return (
     <>
       <p className="text-2 text-ink-2 tabular-nums">{done < total ? `Indexing ${done} of ${total} messages` : `${total} messages indexed`}</p>
-      {error && (
-        <p role="alert" className="text-2 text-fail">
-          {error}
-        </p>
-      )}
+      <FormError error={error} />
     </>
   );
 }
@@ -66,11 +62,7 @@ export function Models() {
           <ModelListNotes lists={lists.data} />
         </div>
       )}
-      {(lists.error ?? choices.error) && (
-        <p role="alert" className="text-2 text-fail">
-          {(lists.error ?? choices.error)!.message}
-        </p>
-      )}
+      <FormError error={lists.error ?? choices.error} />
       {CHOICES.map((c) => (
         <Row
           key={c.key}
@@ -97,11 +89,7 @@ export function Models() {
           <p className="text-2 text-ink-3">{c.detail}</p>
           {c.key === "reviewer" && windowUnknown && <p className="text-2 text-ink-2">This reviewer's context size is unknown; long calls will ask.</p>}
           {c.key === "search" && choices.data?.search && <IndexStatus />}
-          {errors[c.key] && (
-            <p role="alert" className="text-2 text-fail">
-              {errors[c.key]}
-            </p>
-          )}
+          <FormError error={errors[c.key]} />
         </Row>
       ))}
     </>
