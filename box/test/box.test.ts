@@ -12,10 +12,13 @@ afterAll(() => rmSync(root, { recursive: true, force: true }));
 const app = createBoxApp({ root, token: () => "secret-token", version: "test" });
 const auth = { authorization: "Bearer secret-token", "content-type": "application/json" };
 const owner = { projectId: "p_home", taskId: "t_1" };
+// What bash keeps of a command's output; the box itself has no default.
+const KEEP_BYTES = 64 * 1024;
 
 const fs = (body: object) => app.request("/fs", { method: "POST", headers: auth, body: JSON.stringify(body) });
 
-async function exec(body: object, signal?: AbortSignal, base?: string): Promise<{ out: string; result?: ExecResult; error?: unknown }> {
+async function exec(input: object, signal?: AbortSignal, base?: string): Promise<{ out: string; result?: ExecResult; error?: unknown }> {
+  const body = { keepBytes: KEEP_BYTES, ...input };
   const res = base
     ? await fetch(`${base}/exec`, { method: "POST", headers: auth, body: JSON.stringify(body), signal })
     : await app.request("/exec", { method: "POST", headers: auth, body: JSON.stringify(body) });
@@ -89,10 +92,7 @@ test("files: write, read, list, stat, move and remove inside a task folder", asy
   const clash = await fs({ op: "move", cwd, from: "b/c.txt", to: "x.txt" });
   expect(clash.status).toBe(409);
   expect(await clash.json()).toMatchObject({ error: { code: "exists" } });
-  expect(await (await fs({ op: "remove", cwd, path: "b" })).json()).toMatchObject({ removed: true });
-  expect(existsSync(join(root, cwd, "b"))).toBe(false);
   expect((await fs({ op: "read", cwd, path: "notes" })).status).toBe(409);
-  expect((await fs({ op: "remove", cwd: ".", path: "." })).status).toBe(400);
 });
 
 test("files: copy a file and a folder, refusing a clash and a copy into itself", async () => {
@@ -137,7 +137,6 @@ test("file operations refuse skills/, which only core writes", async () => {
     { op: "write", cwd: "projects/home/t_1", path: "../../../skills/x/SKILL.md", content: "no" },
     { op: "write", cwd: ".", path: "skills/x/SKILL.md", content: "no" },
     { op: "mkdir", cwd: ".", path: "skills/y" },
-    { op: "remove", cwd: ".", path: "skills" },
   ] as const) {
     const r = await fs(req);
     expect(r.status).toBe(409);
@@ -151,7 +150,7 @@ test("exec streams output, reports the exit code, tags the owner and hides the d
   const r = await exec({
     id: "x1",
     // biome-ignore lint/suspicious/noTemplateCurlyInString: a shell expansion, run by the box
-    command: 'echo out; echo err >&2; echo "[$CORTEX_TASK_ID $CORTEX_PROJECT_ID $CORTEX_EXEC_ID ${BOX_TOKEN:-none} $FOO]"; exit 3',
+    command: 'echo out; echo err >&2; echo "[$CORTEX_TASK_ID $CORTEX_PROJECT_ID $CORTEX_JOB_ID ${BOX_TOKEN:-none} $FOO]"; exit 3',
     cwd: "projects/home/t_2",
     owner,
     env: { FOO: "bar" },

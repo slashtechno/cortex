@@ -5,7 +5,6 @@ export type OpenCall = {
   call: ToolCall;
   gated?: EventData["tool.gated"];
   started?: EventData["tool.started"];
-  settled?: EventData["action.settled"];
 };
 
 /** Every call is closed before the next model step, so only the latest assistant message can hold open ones. */
@@ -23,7 +22,6 @@ export function openCalls(events: TaskEvent[]): OpenCall[] {
       for (const e of after) {
         if (e.type === "tool.gated" && e.data.callId === call.callId) o.gated = e.data;
         if (e.type === "tool.started" && e.data.callId === call.callId) o.started = e.data;
-        if (e.type === "action.settled" && e.data.callId === call.callId) o.settled = e.data;
       }
       return o;
     });

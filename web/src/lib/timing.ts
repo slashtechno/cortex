@@ -1,5 +1,5 @@
 // The schedule choices of the Scheduled form, to and from the stored schedule (once, every N minutes, or cron).
-import type { Timing } from "@cortex/shared";
+import { HOUR_MS, type Timing } from "@cortex/shared";
 import { fromWallTime, wallTime } from "./time.ts";
 
 export type When = "once" | "15" | "30" | "60" | "daily" | "weekdays" | "weekly" | "minutes" | "cron";
@@ -22,8 +22,6 @@ export const WHEN_OPTIONS: { value: When; label: string }[] = [
 export const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
 const two = (n: number | string) => String(n).padStart(2, "0");
-
-const HOUR_MS = 3_600_000;
 
 /** `zone`: the time zone the form's times are in, the server's. */
 export function initialWhen(s: Timing | undefined, fallback: When, zone: string, now = Date.now()): WhenState {

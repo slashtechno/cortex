@@ -1,6 +1,7 @@
 // Times and days as the user's clock shows them: in the server's time zone (Settings, General), on a 24-hour clock like its schedule text.
 import { createContext, useContext } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { DAY_MS } from "@cortex/shared";
 import { api } from "./api.ts";
 
 export const browserZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -12,7 +13,6 @@ export const useZoneState = () => useQuery({ queryKey: ["timezone"], queryFn: ap
 export const ZoneContext = createContext<string | null>(null);
 export const useZone = () => useContext(ZoneContext) ?? browserZone();
 
-const DAY_MS = 86_400_000;
 const formats = new Map<string, Intl.DateTimeFormat>();
 /** The parts of a moment in a zone, by type; formatters are cached per zone and options. */
 function parts(at: number, zone: string, o: Intl.DateTimeFormatOptions): Record<string, string> {

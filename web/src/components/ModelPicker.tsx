@@ -35,9 +35,8 @@ export function setupReviewer(lists: ModelList[], model: ModelRef): ModelRef | n
 const TAGS = ["vision", "thinking", "audio"];
 const modelTags = (m: { capabilities?: string[] }) => TAGS.filter((t) => m.capabilities?.includes(t));
 
-export function modelGroups(lists: ModelList[], filter?: (p: ProviderModels) => boolean, use: ModelUse = "task"): OptionGroup[] {
+export function modelGroups(lists: ModelList[], use: ModelUse = "task"): OptionGroup[] {
   return lists
-    .filter((p) => !filter || filter(p))
     .map((p) => ({
       label: p.providerName,
       options: p.models
@@ -52,8 +51,8 @@ export function modelGroups(lists: ModelList[], filter?: (p: ProviderModels) => 
  * The picker's groups. A chosen model not among them stays visible, so the choice is never silently replaced: under its
  * provider, "Removed provider" only once the providers are known and it is not one, "Not listed" only when its list answered without it.
  */
-export function pickerGroups(lists: ModelList[] | undefined, value: ModelRef | null, filter?: (p: ProviderModels) => boolean, use: ModelUse = "task"): OptionGroup[] {
-  const groups = modelGroups(lists ?? [], filter, use);
+export function pickerGroups(lists: ModelList[] | undefined, value: ModelRef | null, use: ModelUse = "task"): OptionGroup[] {
+  const groups = modelGroups(lists ?? [], use);
   const key = refKey(value);
   if (!value || groups.some((g) => g.options.some((o) => o.value === key))) return groups;
   const list = lists?.find((p) => p.providerId === value.providerId);
@@ -113,7 +112,6 @@ export function ModelPicker({
   value,
   onChange,
   lists,
-  filter,
   use = "task",
   placeholder,
   label,
@@ -123,12 +121,11 @@ export function ModelPicker({
   onChange: (r: ModelRef) => void;
   /** Undefined until the providers are known. */
   lists: ModelList[] | undefined;
-  filter?: (p: ProviderModels) => boolean;
   use?: ModelUse;
   placeholder?: string;
   label?: string;
 }) {
-  const groups = pickerGroups(lists, value, filter, use);
+  const groups = pickerGroups(lists, value, use);
   const key = refKey(value);
   return (
     <Select

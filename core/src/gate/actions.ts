@@ -75,12 +75,12 @@ export function settle(store: Store, actionId: string, decision: Decision): Sett
 }
 
 /** Gives every open call of the latest step a result saying why it did not run, expiring its pending action. Call inside a transaction. */
-export function closeOpen(store: Store, taskId: string, why: string, runId: string | null, note: Decision = "expired") {
+export function closeOpen(store: Store, taskId: string, why: string, runId: string | null) {
   const pending = new Map(store.pendingActions(taskId).map((a) => [a.callId, a]));
   for (const c of openCalls(store.events(taskId))) {
     const a = pending.get(c.call.callId);
-    if (a && store.claimAction(a.id, note)) {
-      store.append(taskId, "action.settled", { actionId: a.id, callId: a.callId, decision: note }, runId);
+    if (a && store.claimAction(a.id, "expired")) {
+      store.append(taskId, "action.settled", { actionId: a.id, callId: a.callId, decision: "expired" }, runId);
       store.changed("action", a.id);
     }
     // A call cut off while running may have had effects, so only one that never started says nothing changed.

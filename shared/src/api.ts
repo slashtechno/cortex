@@ -23,13 +23,6 @@ export type TaskSummary = {
 /** `mode` and `model` are the defaults for new tasks in the project; no model means the default model. */
 export type ProjectSummary = { id: string; slug: string; name: string; isHome: boolean; mode: Mode; model: ModelRef | null };
 
-export type SendMessage = { text: string; requestId: string };
-
-/** Replaces the user message at `seq` and everything after it. */
-export type RetryRequest = { seq: number; text: string; requestId: string };
-
-export type DecideRequest = { decision: "approve" | "deny" };
-
 /** Apply runs a staged call with no run; Discard drops it. */
 export type StagedDecision = "apply" | "discard";
 
@@ -37,8 +30,6 @@ export type CompactResult = { compacted: true } | { compacted: false; reason: st
 
 /** GET /api/auth: whether this browser is signed in, and whether anyone has signed in yet. Never carries the password. */
 export type AuthState = { signedIn: boolean; firstLogin: boolean };
-
-export type LoginRequest = { password: string; code?: string };
 
 /** What deleting a project or task removes, for the confirmation. `notes`: active notes the task's calls saved. */
 export type Impact = { tasks: number; jobs: number; runningJobs: number; files: number; bytes: number; notes?: number };
@@ -54,8 +45,6 @@ export type JobSummary = {
   startedAt: number;
   finishedAt: number | null;
   logBytes: number;
-  /** Log bytes the UI has shown; the model reads from its own cursor. */
-  uiCursor: number;
   /** Set for an app, which Activity lists with the apps. */
   name: string | null;
   port: number | null;
@@ -124,24 +113,7 @@ export const RECOMMENDED_LIMITS: Settings = {
 /** `bounds`: the lowest and highest value each limit accepts. */
 export type SettingsState = { values: Settings; recommended: Settings; bounds: Record<keyof Settings, { min: number; max: number }> };
 
-export type Resource =
-  | "task"
-  | "job"
-  | "project"
-  | "file"
-  | "secret"
-  | "rule"
-  | "provider"
-  | "connection"
-  | "models"
-  | "action"
-  | "schedule"
-  | "note"
-  | "push"
-  | "zone"
-  | "backup"
-  | "access"
-  | "index";
+export type Resource = "task" | "job" | "project" | "file" | "secret" | "rule" | "provider" | "connection" | "models" | "action" | "schedule" | "note" | "zone" | "backup" | "access" | "index";
 
 /** `ollama`: a server the user runs (on this machine or the network). The others manage loading themselves. */
 export type ProviderKind = "ollama" | "ollama-cloud" | "openai-compatible";
@@ -164,8 +136,7 @@ export const decisionModel = (kind: ProviderKind, capabilities: readonly string[
 /** The default model for new tasks, the model for background work (compaction, titles), the Auto-mode reviewer, and the embedding model task search uses. */
 export type ModelChoices = { default: ModelRef | null; background: ModelRef | null; reviewer: ModelRef | null; search: ModelRef | null };
 
-/** GET /api/setup: what the first-run path still needs. `ollama` is a local server that answered, to prefill. */
-/** `ollama` is a local Ollama that answered; `ollamaUrl` is the address a new Ollama provider starts with, null when core knows none. */
+/** GET /api/setup: what the first-run path still needs. `ollama`: a local Ollama that answered; `ollamaUrl`: the address a new Ollama provider starts with, null when core knows none. */
 export type SetupState = { providers: number; defaultModel: ModelRef | null; done: boolean; ollama: string | null; ollamaUrl: string | null };
 
 export type SecretSummary = { id: string; name: string; createdAt: number; updatedAt: number; lastUsedAt: number | null; uses: number };
@@ -225,8 +196,7 @@ export type ConnectionSummary = {
   projectIds: string[];
 };
 
-/** `allowLocal`: let it reach its own host on a private or local address. */
-/** Mail: `url` is `imaps://user@host:993`, `token` the app password. Calendar: `url` is the link, as `webcal://` or `https://`. */
+/** `allowLocal`: let it reach its own host on a private or local address. Mail: `url` is `imaps://user@host:993`, `token` the app password. Calendar: `url` is the link, as `webcal://` or `https://`. */
 export type ConnectionInput = { name: string; url: string; auth: ConnectionAuth; header?: string | null; token?: string | null; allowLocal?: boolean; mailboxes?: string[]; addresses?: string[] };
 
 /**
@@ -237,10 +207,6 @@ export type ConnectionEdit = { auth: ConnectionAuth; header?: string | null; tok
 
 /** A device sign-in: the user types `userCode` at `verificationUri`. `waiting` is false once Cortex stopped asking (a restart, or the code expired). */
 export type DeviceSignIn = { userCode: string; verificationUri: string; verificationUriComplete: string | null; expiresAt: number; waiting: boolean };
-
-/** A staged call waiting for Apply or Discard, across tasks. */
-
-export type SearchSettings = { hasKey: boolean };
 
 /** A call waiting on the user in any task: an asked approval, or a staged call waiting for Apply or Discard. */
 export type PendingSummary = {

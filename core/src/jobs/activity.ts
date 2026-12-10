@@ -16,7 +16,6 @@ export async function activity(store: Store, box: Box, recent = 50): Promise<Omi
     startedAt: j.startedAt,
     finishedAt: j.finishedAt,
     logBytes: j.logBytes,
-    uiCursor: j.uiCursor,
     name: j.keep ? j.name : null,
     port: j.port,
   }));

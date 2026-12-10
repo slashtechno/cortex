@@ -8,7 +8,6 @@ export type Access = ReturnType<typeof createAccess>;
 
 export class AccessRefused extends Error {}
 
-const STATUS_MS = 15_000;
 const CERT_RETRY_MS = 60_000;
 // How long after Serve comes up the first visit may wait on the certificate, when the sidecar cannot say.
 const SLOW_MS = 120_000;
@@ -20,23 +19,24 @@ export function createAccess(o: { store: Store; tailnet: Tailnet; now?: () => nu
   const { store, tailnet } = o;
   const now = o.now ?? Date.now;
   let last: TailnetStatus = { status: "missing", dnsName: null, authUrl: null, error: null, https: false, ipv4: null };
-  let at = 0;
+  let asked = false;
   // The sidecar restarts after a refused key, so the reason is kept until it runs or offers a sign-in.
   let refused: string | null = null;
   let servingSince = 0;
   const certs = new Map<string, Cert>();
 
-  /** The sidecar's status, asked at most every 15 s unless `fresh`. */
-  async function status(fresh = false): Promise<TailnetStatus> {
-    if (fresh || now() - at > STATUS_MS) {
-      const next = await tailnet.status();
-      if (at && next.status === "running" && last.status !== "running") servingSince = now();
-      if (next.status === "key-refused") refused = next.error;
-      if (next.status === "running" || next.authUrl) refused = null;
-      last = next;
-      at = now();
-    }
-    return refused && last.status !== "running" && last.status !== "error" ? { ...last, status: "key-refused", error: refused } : last;
+  /** The last status asked, with a refused key's reason kept. */
+  const shown = (): TailnetStatus => (refused && last.status !== "running" && last.status !== "error" ? { ...last, status: "key-refused", error: refused } : last);
+
+  /** Asks the sidecar for its status. */
+  async function status(): Promise<TailnetStatus> {
+    const next = await tailnet.status();
+    if (asked && next.status === "running" && last.status !== "running") servingSince = now();
+    if (next.status === "key-refused") refused = next.error;
+    if (next.status === "running" || next.authUrl) refused = null;
+    last = next;
+    asked = true;
+    return shown();
   }
 
   /** Asks the sidecar for the certificate once (again a minute after a failure), which also gets it issued early. */
@@ -52,8 +52,8 @@ export function createAccess(o: { store: Store; tailnet: Tailnet; now?: () => nu
     return pending;
   }
 
-  const tailscaleState = async (fresh = false): Promise<TailscaleState> => {
-    const s = await status(fresh);
+  const tailscaleState = async (): Promise<TailscaleState> => {
+    const s = await status();
     const mode = store.home().tailscaleMode;
     const base = { mode, url: null, authUrl: s.authUrl, error: s.error, slowFirstVisit: false };
     if (s.status !== "running" || !s.dnsName) return { ...base, status: s.status };
@@ -78,12 +78,12 @@ export function createAccess(o: { store: Store; tailnet: Tailnet; now?: () => nu
 
     /** Also asks for the certificate early, so the first visit does not wait on it. */
     async refresh() {
-      await tailscaleState(true);
-      return status();
+      await tailscaleState();
+      return shown();
     },
 
     async state(cortex: CortexAddress): Promise<AccessState> {
-      const tailscale = await tailscaleState(true);
+      const tailscale = await tailscaleState();
       return {
         cortex,
         reduced: cortex.proto === "http" && cortex.kind !== "loopback",
@@ -100,13 +100,13 @@ export function createAccess(o: { store: Store; tailnet: Tailnet; now?: () => nu
       if (mode !== "off" && store.home().tailscaleMode === "off") servingSince = now();
       store.setHome({ tailscaleMode: mode });
       store.changed("access", "tailscale");
-      return tailscaleState(true);
+      return tailscaleState();
     },
 
     /** Writes the stored mode's serve config, so a sidecar started later serves it. */
     async boot() {
       await tailnet.serve(store.home().tailscaleMode).catch((e) => console.warn(`core: tailscale serve config not written: ${e instanceof Error ? e.message : e}`));
-      await status(true);
+      await status();
     },
   };
 }

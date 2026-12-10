@@ -40,8 +40,10 @@ export type SkillInfo = { name: string; description: string };
 export type PostData = { text: string; items?: string[]; label: ScheduleKind | "note"; title: string; scheduleId?: string; taskId?: string; notify: boolean };
 
 export type EventData = {
-  /** `summary` replaces the history before `keepFrom` (a compaction); without it, only the prefix changes. */
-  /** `notes`, `notesMore` and `skills` record exactly what the system text loaded. `auto`: the loop compacted because the context neared the model's window. */
+  /**
+   * `summary` replaces the history before `keepFrom` (a compaction); without it, only the prefix changes. `notes`, `notesMore` and
+   * `skills` record exactly what the system text loaded. `auto`: the loop compacted because the context neared the model's window.
+   */
   "context.set": { system: string; tools: ToolDef[]; summary?: string; keepFrom?: number; auto?: boolean; notes?: LoadedNote[]; notesMore?: number; skills?: SkillInfo[] };
   /** `attachments`: files sent with the message, by name in the task's folder; images among them reach a vision model. */
   "message.user": { text: string; requestId: string; attachments?: string[] };
@@ -78,7 +80,7 @@ export type EventType = keyof EventData;
 
 export type TaskEvent = { [K in EventType]: { seq: number; type: K; data: EventData[K]; at: number } }[EventType];
 
-export type RunTrigger = "message" | "schedule" | "job" | "child" | "task" | "action" | "resume";
+export type RunTrigger = "message" | "schedule" | "job" | "child" | "task";
 
 export type ToolDef = { name: string; description: string; parameters: Record<string, unknown> };
 

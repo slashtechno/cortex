@@ -141,7 +141,7 @@ const api = createApi(apiDeps);
 // The box never calls core: in compose, requests from the box container's address are refused.
 const boxLocal = ["127.0.0.1", "localhost", "[::1]"].includes(boxUrl.hostname);
 const boxPeer = boxLocal ? undefined : proxyCheck(boxUrl.hostname);
-const webRoot = env("CORTEX_WEB", new URL("../../web/dist", import.meta.url).pathname);
+const webRoot = new URL("../../web/dist", import.meta.url).pathname;
 const front = createFront({
   api: (req, e) => api.fetch(req, e),
   serves: servesHost(apiDeps),

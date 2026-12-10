@@ -19,7 +19,6 @@ export const TOUCHES: Record<string, string[]> = {
   action: ["needs"],
   schedule: ["schedules"],
   note: ["memory"],
-  push: ["push", "home"],
   // Schedule texts and previews are written in the zone on the server.
   zone: ["timezone", "schedules", "schedule"],
   backup: ["storage", "about"],

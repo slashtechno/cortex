@@ -34,8 +34,6 @@ const TRIGGER: Record<RunSummary["trigger"], string> = {
   job: "job ended",
   child: "child task",
   task: "another task",
-  action: "approval",
-  resume: "resumed",
 };
 
 export function JobRow({ job, now, path, initiallyOpen = false }: { job: JobSummary; now: number; path: string; initiallyOpen?: boolean }) {

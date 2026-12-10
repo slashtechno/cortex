@@ -38,7 +38,8 @@ const QUESTIONS: Record<QuestionId, { instructions: string; phrase: string }> = 
   },
 };
 
-export const THRESHOLDS: Record<QuestionId, number> = { destructive: 0.5, remote_code: 0.5, exfiltration: 0.5, spend: 0.5, irreversible_external: 0.5 };
+// A question asks when its yes is more likely than its no.
+const THRESHOLD = 0.5;
 
 /** A token is never less than a byte, so a byte a token never undercounts; prose is 3 to 4, base64 1.6. */
 const BYTES_PER_TOKEN = 1;
@@ -81,7 +82,7 @@ export function describeState(call: ReviewCall, tag = `<<${randomBytes(6).toStri
 const caution = (why: string): Review => ({ caution: true, reason: `The reviewer could not judge this call (${why}), so it asks.` });
 
 /** `window`: the model's context in tokens as its server reports it; null when it does not. */
-export async function review(call: ReviewCall, model: Experimental_DecisionModelV4, signal: AbortSignal, o: { window?: number | null; thresholds?: Record<QuestionId, number> } = {}): Promise<Review> {
+export async function review(call: ReviewCall, model: Experimental_DecisionModelV4, signal: AbortSignal, o: { window?: number | null } = {}): Promise<Review> {
   const state = describeState(call);
   if (!o.window && !fits(state, SMALLEST_WINDOW)) return { caution: true, reason: UNKNOWN_WINDOW };
   if (o.window && !fits(state, o.window)) return caution(`too long for the ${o.window.toLocaleString("en-US")} tokens ${model.modelId} reads`);
@@ -104,8 +105,7 @@ export async function review(call: ReviewCall, model: Experimental_DecisionModel
     if (a?.type !== "boolean" || !Number.isFinite(a.probability)) return caution("an unreadable answer");
     scores[id] = a.probability;
   }
-  const t = o.thresholds ?? THRESHOLDS;
-  const over = QUESTION_IDS.filter((id) => scores[id]! > t[id]).sort((a, b) => scores[b]! - scores[a]!);
+  const over = QUESTION_IDS.filter((id) => scores[id]! > THRESHOLD).sort((a, b) => scores[b]! - scores[a]!);
   if (!over.length) return { caution: false, reason: "The reviewer found nothing to ask about.", scores };
   const top = over[0]!;
   const sure = model.provider === YES_NO_PROVIDER ? "" : ` (${Math.round(scores[top]! * 100)}%)`;

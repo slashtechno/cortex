@@ -23,7 +23,7 @@ export function JobLogTail({ id, running }: { id: string; running: boolean }) {
   return <Block label={log.data.from > 0 ? `log · last ${bytes(log.data.size - log.data.from)} of ${bytes(log.data.size)}` : "log"}>{log.data.text || "(no output yet)"}</Block>;
 }
 
-export function StopButton({ id, label = "Stop", small }: { id: string; label?: string; small?: boolean }) {
+export function StopButton({ id, small }: { id: string; small?: boolean }) {
   const qc = useQueryClient();
   const toast = useToast();
   const [busy, setBusy] = useState(false);
@@ -44,7 +44,7 @@ export function StopButton({ id, label = "Stop", small }: { id: string; label?: 
       }}
       className={cn("press inline-flex shrink-0 items-center gap-1.5 rounded-1 text-ink-2 disabled:opacity-50", small ? "h-6 px-1.5 text-1" : "h-8 px-2.5 text-2")}
     >
-      <Square size={14} strokeWidth={1.75} aria-hidden /> {busy ? "Stopping" : label}
+      <Square size={14} strokeWidth={1.75} aria-hidden /> {busy ? "Stopping" : "Stop"}
     </button>
   );
 }

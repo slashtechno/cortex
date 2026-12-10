@@ -1,12 +1,9 @@
 // Activity (live runs, jobs, ports, recent runs) and one job's log and Stop.
 import { Hono } from "hono";
-import { z } from "zod";
 import type { Activity } from "@cortex/shared";
 import type { ApiDeps } from "./deps.ts";
-import { body } from "./body.ts";
 import { addressOf } from "./apps.ts";
 
-const Seen = z.object({ cursor: z.number().int().min(0) });
 const LOG_MAX = 256 * 1024;
 
 export function jobRoutes(o: ApiDeps) {
@@ -33,14 +30,6 @@ export function jobRoutes(o: ApiDeps) {
   app.post("/jobs/:id/stop", async (c) => {
     const j = await o.jobs.stop(c.req.param("id"), "user");
     return j ? c.json({ state: j.state }) : missing(c);
-  });
-
-  app.post("/jobs/:id/seen", async (c) => {
-    if (!o.store.job(c.req.param("id"))) return missing(c);
-    const b = await body(c, Seen);
-    if (b instanceof Response) return b;
-    o.jobs.seen(c.req.param("id"), b.cursor);
-    return c.body(null, 204);
   });
 
   return app;

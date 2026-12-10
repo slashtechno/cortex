@@ -77,7 +77,7 @@ test("a foreground command still running at the promotion time becomes a job and
   r.close();
 });
 
-test("job read continues from the model's cursor; from re-reads; the UI cursor is separate", async () => {
+test("job read continues from the model's cursor; from re-reads", async () => {
   const r = rig([
     { text: "", calls: [jobTool({ action: "read", id: "j_cursor01" })] },
     { text: "", calls: [jobTool({ action: "read", id: "j_cursor01" })] },
@@ -88,7 +88,6 @@ test("job read continues from the model's cursor; from re-reads; the UI cursor i
   const t = r.store.createTask({ model: "fake" });
   await r.jobs.start(t, { id: "j_cursor01", command: "server", cwd: "x" });
   r.box.boxJobs.get("j_cursor01")!.log = "line 1\n";
-  r.jobs.seen("j_cursor01", 3);
   let reads = 0;
   const next = r.model.stream.bind(r.model);
   r.model.stream = (req) => {
@@ -103,7 +102,7 @@ test("job read continues from the model's cursor; from re-reads; the UI cursor i
   expect(outputs[1]).toContain("Bytes 7-14 of 14");
   expect(outputs[2]).toStartWith("line 1\nline 2\n");
   expect(outputs[3]).toContain("j_cursor01 is running");
-  expect(r.store.job("j_cursor01")).toMatchObject({ modelCursor: 14, uiCursor: 3 });
+  expect(r.store.job("j_cursor01")).toMatchObject({ modelCursor: 14 });
   r.close();
 });
 

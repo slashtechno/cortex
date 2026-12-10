@@ -140,10 +140,6 @@ export function createJobs(o: {
       return box.jobLog(id, from, max);
     },
 
-    seen(id: string, cursor: number) {
-      store.setJob(id, { uiCursor: cursor });
-    },
-
     ...createApps({ store, box, tracker, appDays: () => o.limits().appDays, stop, now, ...shellEnv }),
 
     activity: (recent?: number) => activity(store, box, recent),

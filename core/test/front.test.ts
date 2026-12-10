@@ -186,7 +186,7 @@ test("the web app carries the CSP and its cache rules; the API and ports do not 
   expect(missing.headers.get("cache-control")).toBeNull();
   expect((await get(main, "/build.json", "localhost")).headers.get("cache-control")).toBe("no-cache");
   expect((await get(main, "/../../etc/passwd", "localhost")).headers.get("content-type")).toContain("text/html");
-  const api = await get(main, "/api/health", "localhost");
+  const api = await get(main, "/api/health/live", "localhost");
   expect(((await api.json()) as { api: boolean }).api).toBe(true);
   expect(api.headers.get("content-security-policy")).toBeNull();
   expect((await get(main, "/", `p${app.port}.localhost`)).headers.get("content-security-policy")).toBeNull();

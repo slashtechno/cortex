@@ -18,7 +18,7 @@ const lists: ProviderModels[] = [
   { providerId: "p_2", providerName: "Hosted", kind: "openai-compatible", models: [{ id: "any-model" }] },
 ];
 
-const labels = (use?: "task" | "reviewer") => modelGroups(lists, undefined, use).map((g) => [g.label, g.options.map((o) => o.label)]);
+const labels = (use?: "task" | "reviewer") => modelGroups(lists, use).map((g) => [g.label, g.options.map((o) => o.label)]);
 
 test("a task picker hides embedding, decision-only and tool-less models, and keeps models with no reported capabilities", () => {
   expect(labels()).toEqual([

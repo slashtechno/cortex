@@ -13,7 +13,6 @@ export type Job = {
   logBytes: number;
   notified: boolean;
   modelCursor: number;
-  uiCursor: number;
   stopReason: string | null;
   startedAt: number;
   finishedAt: number | null;
@@ -37,7 +36,6 @@ type JobRow = {
   log_bytes: number;
   notified: number;
   model_cursor: number;
-  ui_cursor: number;
   stop_reason: string | null;
   started_at: number;
   finished_at: number | null;
@@ -60,7 +58,6 @@ const toJob = (r: JobRow): Job => ({
   logBytes: r.log_bytes,
   notified: !!r.notified,
   modelCursor: r.model_cursor,
-  uiCursor: r.ui_cursor,
   stopReason: r.stop_reason,
   startedAt: r.started_at,
   finishedAt: r.finished_at,
@@ -121,8 +118,8 @@ export function createJobRows(db: Database, now: () => number, changed: (resourc
       return db.run("UPDATE jobs SET notified = 1 WHERE id = ? AND notified = 0", [id]).changes > 0;
     },
 
-    setJob(id: string, patch: Partial<Pick<Job, "logBytes" | "modelCursor" | "uiCursor" | "stopReason">>) {
-      const cols: Record<string, string> = { logBytes: "log_bytes", modelCursor: "model_cursor", uiCursor: "ui_cursor", stopReason: "stop_reason" };
+    setJob(id: string, patch: Partial<Pick<Job, "logBytes" | "modelCursor" | "stopReason">>) {
+      const cols: Record<string, string> = { logBytes: "log_bytes", modelCursor: "model_cursor", stopReason: "stop_reason" };
       const keys = Object.keys(patch) as (keyof typeof patch)[];
       if (!keys.length) return;
       db.run(`UPDATE jobs SET ${keys.map((k) => `${cols[k]} = ?`).join(", ")} WHERE id = ?`, [...keys.map((k) => patch[k] ?? null), id]);

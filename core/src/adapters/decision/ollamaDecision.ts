@@ -1,5 +1,5 @@
 // An AI SDK decision model over Ollama's decision endpoint (POST /v1/systemone), so `experimental_decide` can ask a
-// local or Ollama Cloud decision model (tev1, laya, clef) yes/no, choice and score questions.
+// local or Ollama Cloud decision model (tev1, laya, clef) yes/no questions.
 import type { Experimental_DecisionModelV4 } from "@ai-sdk/provider";
 
 type DecisionModel = Experimental_DecisionModelV4;
@@ -11,18 +11,17 @@ export function ollamaDecisionModel(modelId: string, opts: { url: string; apiKey
     specificationVersion: "v4",
     provider: "ollama",
     modelId,
-    supportedQuestionTypes: ["choice", "score", "boolean"],
+    supportedQuestionTypes: ["boolean"],
     async doDecide({ state, questions, abortSignal, headers }: Options) {
       const text = state
         .map((part) => (part.type === "text" ? part.text : part.type === "json" ? JSON.stringify(part.value) : ""))
         .filter(Boolean)
         .join("\n\n");
       const wire = Object.fromEntries(
-        Object.entries(questions).map(([id, q]) =>
-          q.type === "boolean"
-            ? [id, { type: "noul", instructions: q.instructions, criteria: { false: q.criteria?.false ?? "No", true: q.criteria?.true ?? "Yes" } }]
-            : [id, { type: q.type, instructions: q.instructions, criteria: q.criteria }],
-        ),
+        Object.entries(questions).map(([id, q]) => {
+          if (q.type !== "boolean") throw new Error(`Only yes/no questions are supported, not ${q.type}`);
+          return [id, { type: "noul", instructions: q.instructions, criteria: { false: q.criteria?.false ?? "No", true: q.criteria?.true ?? "Yes" } }];
+        }),
       );
       const res = await doFetch(`${opts.url.replace(/\/+$/, "")}/v1/systemone`, {
         method: "POST",
@@ -32,16 +31,14 @@ export function ollamaDecisionModel(modelId: string, opts: { url: string; apiKey
       });
       if (!res.ok) throw new Error(`Ollama's decision endpoint returned ${res.status}: ${(await res.text().catch(() => "")).slice(0, 200)}`);
       const body = (await res.json()) as {
-        answers: Record<string, { type: string; noul?: number; choice?: string; score?: number; probabilities?: Record<string, number> }>;
+        answers: Record<string, { noul?: number }>;
         usage?: { input_tokens?: number; output_tokens?: number };
       };
       const answers: Awaited<ReturnType<DecisionModel["doDecide"]>>["answers"] = {};
       for (const id of Object.keys(questions)) {
         const a = body.answers[id];
         if (!a) throw new Error(`Ollama's decision endpoint did not answer "${id}"`);
-        if (a.type === "noul") answers[id] = { type: "boolean", probability: a.noul ?? NaN };
-        else if (a.type === "choice") answers[id] = { type: "choice", choice: a.choice ?? "", probabilities: a.probabilities };
-        else answers[id] = { type: "score", score: a.score ?? NaN, probabilities: a.probabilities };
+        answers[id] = { type: "boolean", probability: a.noul ?? NaN };
       }
       return { answers, rounding: { probabilityDecimals: 4, scoreDecimals: 4 }, usage: { inputTokens: body.usage?.input_tokens, outputTokens: body.usage?.output_tokens }, warnings: [] };
     },

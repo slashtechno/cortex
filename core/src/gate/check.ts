@@ -61,7 +61,7 @@ export async function check(input: GateInput, ctx: GateContext): Promise<GateVer
   return out.verdict === "ask" && !ctx.attended ? { ...out, verdict: "stage" } : out;
 }
 
-async function decide(input: GateInput, ctx: GateContext): Promise<GateVerdict> {
+async function decide(input: Exclude<GateInput, { kind: "user" }>, ctx: GateContext): Promise<GateVerdict> {
   if (!input) return v("run", "mode", "Reads run without asking.");
   const command = input.kind === "shell" ? input.command : null;
 
@@ -71,7 +71,6 @@ async function decide(input: GateInput, ctx: GateContext): Promise<GateVerdict> 
   if (input.kind === "connection" && input.policy === "deny") return v("deny", "rule", `Denied by this tool's setting in Settings, Connections.`);
   if (input.kind === "followUp") return restricting ? v("ask", "rule", `Asked by the rule ${describeRule(restricting)}.`) : v("run", "mode", "A one-off follow-up in this task runs without asking.");
   if (input.kind === "always" || (input.kind === "connection" && input.always)) return v("ask", "mode", "Notes, skills, schedules and sending mail always ask.");
-  if (input.kind === "user") return v("ask", "mode", "Only the user can do this.");
 
   if (ctx.mode === "strict") {
     if (input.kind === "connection" && input.readOnly) return v("run", "mode", "Reads through a connection run without asking.");

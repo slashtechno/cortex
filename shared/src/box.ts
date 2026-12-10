@@ -13,7 +13,7 @@ export type ExecRequest = {
   env?: Record<string, string>;
   timeoutSec?: number;
   /** Bytes of output returned in `result`; the rest is only in the spill file. */
-  keepBytes?: number;
+  keepBytes: number;
   /** Where the full output is copied when it is longer than `keepBytes`. */
   spillPath?: string;
   /** Still running after this long: the command keeps running as a background job and the call returns. */
@@ -22,8 +22,7 @@ export type ExecRequest = {
   scan?: string;
 };
 
-/** Server-sent events on POST /exec: `out` while running, then exactly one `result`. */
-export type ExecOut = { text: string };
+/** Server-sent events on POST /exec: `out` ({ text }) while running, then exactly one `result`. */
 export type ExecResult = {
   exitCode: number | null;
   timedOut: boolean;
@@ -62,7 +61,6 @@ export type FsRequest =
   | { op: "move"; cwd: string; from: string; to: string }
   /** Copies a file or a folder with everything in it; refused when `to` exists. */
   | { op: "copy"; cwd: string; from: string; to: string }
-  | { op: "remove"; cwd: string; path: string }
   | { op: "mkdir"; cwd: string; path: string }
   /** Total size and file count under a folder. */
   | { op: "usage"; cwd: string; path: string }
@@ -89,8 +87,6 @@ export type FsResponse = {
   restore: { path: string };
   emptyTrash: { removed: number };
 };
-
-export type FsOp = FsRequest["op"];
 
 /** The largest upload core and the box accept. */
 export const MAX_UPLOAD_BYTES = 2 * 1024 ** 3;

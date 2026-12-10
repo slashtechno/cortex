@@ -27,7 +27,6 @@
 | `CORTEX_TS_SOCKET` | core | The Tailscale sidecar's LocalAPI socket. |
 | `CORTEX_TS_SERVE_DIR` | core | Folder core writes the sidecar's `serve.json` to. |
 | `CORTEX_TS_TARGET` | core | Core's listener for the Tailscale sidecar, which core opens when this is set (compose: `http://core-front:8081`). The tailnet app port goes to the next port. |
-| `CORTEX_WEB` | core | The built web app (default `web/dist` in the checkout or image). |
 | `CORTEX_WEB_DEV` | core | Development only: Vite's address, which core proxies in place of the built web app. |
 | `CORTEX_OLLAMA_URL` | core | Development only: seeds a first Ollama provider when there is none. |
 | `BOX_ROOT` | box | The workspace folder (image: `/work`). |

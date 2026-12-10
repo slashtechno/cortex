@@ -4,7 +4,6 @@ import type { ApiDeps } from "./deps.ts";
 
 export function healthRoutes(o: ApiDeps) {
   const app = new Hono();
-  app.get("/health", (c) => c.json({ ok: true }));
   app.get("/health/live", (c) => c.json({ ok: true }));
   app.get("/health/ready", async (c) => {
     const db = (() => {

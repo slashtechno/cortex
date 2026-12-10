@@ -6,7 +6,6 @@ import { resolveIn, shown } from "./paths.ts";
 import { forgetJobs, spawnJob, stopProcess } from "./jobs.ts";
 import { changed, snapshot } from "./scan.ts";
 
-const KEEP_DEFAULT = 64 * 1024;
 const POLL_MS = 100;
 
 /** The last `max` bytes of a byte stream. */
@@ -31,7 +30,7 @@ class Tail {
 }
 
 export async function runExec(root: string, req: ExecRequest, signal: AbortSignal, onOut: (text: string) => void): Promise<ExecResult> {
-  const keep = req.keepBytes ?? KEEP_DEFAULT;
+  const keep = req.keepBytes;
   const scanDir = req.scan !== undefined ? resolveIn(root, req.cwd, req.scan) : null;
   const before = scanDir ? await snapshot(scanDir) : null;
   const { proc, paths } = await spawnJob(root, { id: req.id, command: req.command, cwd: req.cwd, owner: req.owner, env: req.env, timeoutSec: req.timeoutSec });

@@ -123,8 +123,7 @@ export function Dialog({ open, onOpenChange, title, children }: { open: boolean;
   );
 }
 
-/** A row in a settings list: content on the left, controls on the right, stacking on narrow screens. */
-/** `stack`: on phones the aside takes its own full-width line, for wide controls such as selects. */
+/** A row in a settings list: content on the left, controls on the right. `stack`: on phones the aside takes its own full-width line. */
 export function Row({ children, aside, stack, className }: { children: ReactNode; aside?: ReactNode; stack?: boolean; className?: string }) {
   return (
     <div className={cn("flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-rule py-3", className)}>
@@ -134,5 +133,5 @@ export function Row({ children, aside, stack, className }: { children: ReactNode
   );
 }
 
-/** Runs an async action, keeping its error for display and a busy flag for the button. */
+/** A thrown value as text: an error's message, else the value. */
 export const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));

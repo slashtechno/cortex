@@ -107,7 +107,7 @@ export async function spawnJob(root: string, req: JobStart, again = false): Prom
   const owner = { ...req.owner, jobId: req.id };
   const proc = Bun.spawn([...sandboxed(root), "bash", "-c", WRAPPER, tag(req.id), req.command, paths.log], {
     cwd,
-    env: commandEnv({ ...req.env, CORTEX_EXEC_ID: req.id, CORTEX_JOB_ID: req.id, CORTEX_TASK_ID: owner.taskId, CORTEX_PROJECT_ID: owner.projectId }),
+    env: commandEnv({ ...req.env, CORTEX_JOB_ID: req.id, CORTEX_TASK_ID: owner.taskId, CORTEX_PROJECT_ID: owner.projectId }),
     stdio: ["ignore", "ignore", "ignore"],
     detached: true,
   });

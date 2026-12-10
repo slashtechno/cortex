@@ -22,7 +22,7 @@ const Start = z.object({
   timeoutSec: z.number().positive().optional(),
 });
 const Exec = Start.extend({
-  keepBytes: z.number().int().positive().optional(),
+  keepBytes: z.number().int().positive(),
   spillPath: z.string().min(1).optional(),
   promoteAfterMs: z.number().int().positive().optional(),
   scan: z.string().optional(),
@@ -47,7 +47,6 @@ const Fs = z.discriminatedUnion("op", [
   z.object({ op: z.literal("write"), cwd: z.string(), path: z.string(), content: z.string() }),
   z.object({ op: z.literal("move"), cwd: z.string(), from: z.string(), to: z.string() }),
   z.object({ op: z.literal("copy"), cwd: z.string(), from: z.string(), to: z.string() }),
-  z.object({ op: z.literal("remove"), cwd: z.string(), path: z.string() }),
   z.object({ op: z.literal("mkdir"), cwd: z.string(), path: z.string() }),
   z.object({ op: z.literal("usage"), cwd: z.string(), path: z.string() }),
   z.object({ op: z.literal("trash"), cwd: z.string(), path: z.string() }),

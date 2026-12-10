@@ -7,7 +7,7 @@ import { api } from "../lib/api.ts";
 import { Dialog, errorText } from "./Form.tsx";
 import { ModelListNotes, ModelPicker, useModelLists } from "./ModelPicker.tsx";
 
-export function TaskModel({ task, running, onChange = api.setTaskModel }: { task: TaskSummary; running: boolean; onChange?: (id: string, m: ModelRef) => Promise<unknown> }) {
+export function TaskModel({ task, running }: { task: TaskSummary; running: boolean }) {
   const lists = useModelLists();
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
@@ -19,7 +19,7 @@ export function TaskModel({ task, running, onChange = api.setTaskModel }: { task
   async function change(m: ModelRef) {
     setError(null);
     try {
-      await onChange(task.id, m);
+      await api.setTaskModel(task.id, m);
       await qc.invalidateQueries({ queryKey: ["tasks"] });
       setOpen(false);
     } catch (e) {

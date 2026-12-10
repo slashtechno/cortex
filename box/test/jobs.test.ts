@@ -19,7 +19,7 @@ const get = async (path: string): Promise<Json> => (await app.request(path, { he
 const job = async (id: string) => ((await get("/jobs")) as BoxJob[]).find((j) => j.id === id);
 
 async function exec(body: object): Promise<ExecResult> {
-  const text = await (await app.request("/exec", { method: "POST", headers: H, body: JSON.stringify(body) })).text();
+  const text = await (await app.request("/exec", { method: "POST", headers: H, body: JSON.stringify({ keepBytes: 64 * 1024, ...body }) })).text();
   const block = text.split("\n\n").find((b) => /^event: result$/m.test(b));
   return JSON.parse(block!.match(/^data: (.*)$/m)![1]!);
 }

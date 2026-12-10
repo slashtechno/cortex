@@ -46,7 +46,6 @@ const ENV: Env[] = [
     where: "core",
     does: "Core's listener for the Tailscale sidecar, which core opens when this is set (compose: `http://core-front:8081`). The tailnet app port goes to the next port.",
   },
-  { name: "CORTEX_WEB", where: "core", does: "The built web app (default `web/dist` in the checkout or image)." },
   { name: "CORTEX_WEB_DEV", where: "core", does: "Development only: Vite's address, which core proxies in place of the built web app." },
   { name: "CORTEX_OLLAMA_URL", where: "core", does: "Development only: seeds a first Ollama provider when there is none." },
   { name: "BOX_ROOT", where: "box", does: "The workspace folder (image: `/work`)." },

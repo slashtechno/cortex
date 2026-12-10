@@ -17,8 +17,7 @@ const TITLE: Record<string, string> = {
   schedule: "Staged schedule",
 };
 
-/** `compact`: one line with the buttons beside it, for a card under a post on Home. */
-export function StagedItem({ item, onDecide = api.decideStaged, compact = false }: { item: ToolItem; onDecide?: typeof api.decideStaged; compact?: boolean }) {
+export function StagedItem({ item, onDecide = api.decideStaged }: { item: ToolItem; onDecide?: typeof api.decideStaged }) {
   const [busy, setBusy] = useState<"apply" | "discard" | null>(null);
   const [error, setError] = useState<string | null>(null);
   if (item.state !== "staged" || item.decision) return <ToolLine item={item} />;
@@ -47,23 +46,6 @@ export function StagedItem({ item, onDecide = api.decideStaged, compact = false 
       </button>
     </>
   );
-  if (compact)
-    return (
-      <Entry label="staged" state="staged">
-        <div className="-mx-1 mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-2 border border-dashed border-rule-strong py-1.5 pr-1.5 pl-3">
-          <p className="min-w-0 flex-1 basis-48 truncate font-mono text-2 text-ink-2" title={toolSubject(item)}>
-            <span className="text-ink">{item.tool}</span> {toolSubject(item)}
-          </p>
-          <div className="flex gap-1">{buttons}</div>
-          {error && (
-            <p role="alert" className="w-full text-2 text-fail">
-              {error}
-            </p>
-          )}
-        </div>
-      </Entry>
-    );
-
   return (
     <Entry label="staged" state="staged">
       <div className="-mx-1 mt-0.5 rounded-2 border border-dashed border-rule-strong px-3 py-3">

@@ -154,7 +154,6 @@ const JOB = (o: Partial<JobSummary>): JobSummary => ({
   startedAt: Date.now() - 95_000,
   finishedAt: null,
   logBytes: 2048,
-  uiCursor: 0,
   name: null,
   port: null,
   ...o,

@@ -25,7 +25,7 @@ const log: TaskEvent[] = [
   { seq: 7, at: 9, type: "tool.finished", data: { callId: "c", ok: true, output: "done" } },
   { seq: 8, at: 10, type: "tool.gated", data: { callId: "d", verdict: "ask", by: "mode", reason: "Strict asks.", actionId: "a1" } },
   { seq: 9, at: 20, type: "action.settled", data: { actionId: "a1", callId: "d", decision: "approved" } },
-  { seq: 10, at: 21, type: "run.started", data: { runId: "r", trigger: "action", model: "m", attended: true } },
+  { seq: 10, at: 21, type: "run.started", data: { runId: "r", trigger: "message", model: "m", attended: true } },
   { seq: 11, at: 22, type: "tool.started", data: { callId: "d", executionId: "x2" } },
   { seq: 12, at: 25, type: "tool.finished", data: { callId: "d", ok: true, output: "a b" } },
   { seq: 13, at: 26, type: "message.assistant", data: { runId: "r", text: "hello", toolCalls: [], usage: { input: 1, cached: 1, output: 1 } } },

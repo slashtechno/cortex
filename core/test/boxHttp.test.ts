@@ -31,7 +31,10 @@ afterAll(() => {
 test("exec streams output and returns the result; files round-trip; errors keep their code", async () => {
   const box = boxHttp({ url, token: () => "test-token" });
   const chunks: string[] = [];
-  const r = await box.exec({ id: "x1", command: "echo one; echo two >&2; exit 4", cwd: "projects/home/t_box", owner }, { signal: new AbortController().signal, onOutput: (t) => chunks.push(t) });
+  const r = await box.exec(
+    { id: "x1", command: "echo one; echo two >&2; exit 4", cwd: "projects/home/t_box", owner, keepBytes: 1000 },
+    { signal: new AbortController().signal, onOutput: (t) => chunks.push(t) },
+  );
   expect(r).toMatchObject({ exitCode: 4, timedOut: false });
   expect(chunks.join("")).toContain("one");
   expect(await box.fs({ op: "write", cwd: "projects/home/t_box", path: "a/b.txt", content: "hi" })).toMatchObject({ created: true, size: 2 });
@@ -53,7 +56,7 @@ test("a wrong token is refused", async () => {
 test("aborting exec kills the command", async () => {
   const box = boxHttp({ url, token: () => "test-token" });
   const ctl = new AbortController();
-  const p = box.exec({ id: "x2", command: "sleep 2; touch survived", cwd: "kill", owner }, { signal: ctl.signal }).catch((e) => e);
+  const p = box.exec({ id: "x2", command: "sleep 2; touch survived", cwd: "kill", owner, keepBytes: 1000 }, { signal: ctl.signal }).catch((e) => e);
   await Bun.sleep(300);
   ctl.abort();
   await p;

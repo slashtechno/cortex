@@ -111,13 +111,6 @@ export async function runFs(root: string, r: FsRequest): Promise<FsResponse[FsRe
       await cp(from, to, { recursive: true, errorOnExist: true, force: false, verbatimSymlinks: true });
       return { from: shown(root, from), to: shown(root, to) };
     }
-    case "remove": {
-      const p = writable(root, resolveIn(root, r.cwd, r.path));
-      if (p === root) throw new BoxError("invalid", "The workspace root cannot be removed");
-      const removed = await exists(p);
-      await rm(p, { recursive: true, force: true });
-      return { path: shown(root, p), removed };
-    }
     case "mkdir": {
       const p = writable(root, resolveIn(root, r.cwd, r.path));
       await mkdir(p, { recursive: true });

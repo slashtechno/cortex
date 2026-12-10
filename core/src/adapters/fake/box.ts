@@ -123,13 +123,6 @@ export function fakeBox(handler: FakeExec = (r) => ({ output: `ran: ${r.command}
         for (const d of [...dirs].filter(under(from))) dirs.add(to + d.slice(from.length));
         return { from, to };
       }
-      case "remove": {
-        const p = at(r.cwd, r.path);
-        const removed = exists(p);
-        for (const k of [...files.keys()].filter(under(p))) files.delete(k);
-        for (const d of [...dirs].filter(under(p))) dirs.delete(d);
-        return { path: p, removed };
-      }
       case "mkdir": {
         const p = at(r.cwd, r.path);
         dirs.add(p);

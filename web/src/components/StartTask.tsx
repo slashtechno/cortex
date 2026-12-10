@@ -10,7 +10,7 @@ import { ModelListNotes, ModelPicker, useModelLists } from "./ModelPicker.tsx";
 import { useProjects } from "../lib/ownership.ts";
 import { ProjectPicker } from "./ProjectPicker.tsx";
 
-export function StartTask({ autoFocus, fill }: { autoFocus?: boolean; fill?: { text: string; key: number } }) {
+export function StartTask({ fill }: { fill?: { text: string; key: number } }) {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const lists = useModelLists();
@@ -54,7 +54,6 @@ export function StartTask({ autoFocus, fill }: { autoFocus?: boolean; fill?: { t
         onSend={start}
         draft="new"
         attach
-        autoFocus={autoFocus}
         {...(fill ? { fill } : {})}
         {...((location.state as { compose?: boolean } | null)?.compose ? { focusKey: location.key } : {})}
       />

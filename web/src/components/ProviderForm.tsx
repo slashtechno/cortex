@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { ProviderInput, ProviderKind, ProviderModels, ProviderSummary } from "@cortex/shared";
-import { api, ApiError } from "../lib/api.ts";
+import { api } from "../lib/api.ts";
 import { Button, Field, Select, TextInput, errorText } from "./Form.tsx";
 
 export const KIND_LABEL: Record<ProviderKind, string> = { ollama: "Ollama", "ollama-cloud": "Ollama Cloud", "openai-compatible": "OpenAI-compatible" };
@@ -48,7 +48,7 @@ export function ProviderForm({
       };
       onSaved(initial ? await api.updateProvider(initial.id, body) : await api.addProvider(body));
     } catch (e) {
-      setError(e instanceof ApiError || e instanceof Error ? e.message : errorText(e));
+      setError(errorText(e));
     } finally {
       setBusy(false);
     }
