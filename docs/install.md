@@ -37,7 +37,16 @@ CORTEX_BIND=0.0.0.0
 
 Open `http://<server-address>:8791`. An IP address needs no other setting. App names use sslip.io, a public DNS service that resolves `p8000.192-0-2-10.sslip.io` to `192.0.2.10`, so the device needs working DNS.
 
-- If Ollama runs on the server, start it with `OLLAMA_HOST=0.0.0.0` so core reaches it at `host.docker.internal:11434`.
+- If Ollama runs on the server, core reaches it at `host.docker.internal:11434` once it listens beyond localhost (`sudo systemctl edit ollama`) and the firewall lets Docker's networks in:
+
+  ```
+  [Service]
+  Environment="OLLAMA_HOST=0.0.0.0"
+  ```
+
+  ```sh
+  sudo ufw allow in from 172.16.0.0/12 to any port 11434 proto tcp
+  ```
 - In Settings, Storage, check that the nightly backup ran, then copy `backups/` off the machine ([operations.md](operations.md#backups)).
 
 ## Behind your own proxy
