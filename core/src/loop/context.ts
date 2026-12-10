@@ -12,7 +12,7 @@ export const SYSTEM_TEXT = [
 
 /** The system text: what Cortex is, then the notes and skills this task loads. Skills are read from their files on demand. */
 export function systemText(o: { notes: string; skills: SkillInfo[]; project?: string; folder?: string }): string {
-  // No time here: the prefix is frozen for the task's life, so the time now travels with each request instead.
+  // No time here: the system text is fixed for the task's life, so the time now travels with each request instead.
   const lines = [SYSTEM_TEXT, o.project && `This task is in the project ${o.project}.`, o.folder && `Its working folder is ${o.folder}/.`].filter(Boolean);
   const parts = [lines.join("\n")];
   if (o.notes) parts.push(o.notes);

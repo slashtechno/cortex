@@ -101,7 +101,8 @@ export function reduce(view: TaskView, e: TaskEvent): TaskView {
     case "context.set":
       if (e.data.summary) push({ kind: "compact", seq: e.seq, summary: e.data.summary, ...(e.data.auto ? { auto: true } : {}) });
       v.context = { notes: e.data.notes ?? [], more: e.data.notesMore ?? 0, skills: e.data.skills ?? [] };
-      v.window = { used: null, size: v.window?.size ?? null, system: estimateTokens(e.data.system), tools: estimateTokens(JSON.stringify(e.data.tools)) };
+      // Only a compaction makes the last reported size stale.
+      v.window = { used: e.data.summary ? null : (v.window?.used ?? null), size: v.window?.size ?? null, system: estimateTokens(e.data.system), tools: estimateTokens(JSON.stringify(e.data.tools)) };
       break;
     case "post":
       push({ kind: "post", seq: e.seq, at: e.at, ...e.data });

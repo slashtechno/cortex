@@ -61,9 +61,16 @@ function needsModel(events: TaskEvent[]): boolean {
   return events.some((e) => isInput(e) && e.seq > read) || events.slice(i + 1).some((e) => e.type === "tool.finished" || (e.type === "tool.gated" && e.data.verdict === "stage"));
 }
 
-/** A task's prefix is frozen in its first context.set (tools, notes, skills), so it stays byte-stable for the model server's cache. */
+/** Notes and skills are fixed by a task's first context.set; tools are code, so a run whose tools changed appends one with the same system text. */
 async function ensureContext(deps: LoopDeps, task: Task, run: Run) {
-  if (deps.store.events(task.id).some((e) => e.type === "context.set")) return;
+  const tools = [...deps.toolsFor(task).values()].filter((t) => !t.kinds || t.kinds.includes(task.kind)).map(toToolDef);
+  const last = deps.store.events(task.id).findLast((e) => e.type === "context.set");
+  if (last?.type === "context.set") {
+    if (JSON.stringify(last.data.tools) === JSON.stringify(tools)) return;
+    const { system, notes, notesMore, skills } = last.data;
+    deps.store.append(task.id, "context.set", { system, tools, ...(notes ? { notes } : {}), ...(notesMore !== undefined ? { notesMore } : {}), ...(skills ? { skills } : {}) }, run.id);
+    return;
+  }
   let prefix: Awaited<ReturnType<Prefix>>;
   try {
     prefix = await deps.prefix(task);
@@ -78,7 +85,7 @@ async function ensureContext(deps: LoopDeps, task: Task, run: Run) {
       folder: folderOf(task),
       ...(prefix.project ? { project: prefix.project } : {}),
     }),
-    tools: [...deps.toolsFor(task).values()].filter((t) => !t.kinds || t.kinds.includes(task.kind)).map(toToolDef),
+    tools,
     notes: prefix.notes.loaded,
     notesMore: prefix.notes.more,
     skills: prefix.skills,
@@ -160,7 +167,7 @@ export async function runLoop(deps: LoopDeps, run: Run, signal: AbortSignal): Pr
       if (!needsModel(events)) return void finish("done");
       const ctx = events.findLast((e) => e.type === "context.set");
       const tools = ctx?.type === "context.set" ? ctx.data.tools : [];
-      // The clock travels with the request rather than the frozen prefix, so it counts against the window it could push past.
+      // The clock travels with the request rather than the fixed prefix, so it counts against the window it could push past.
       const clock = clockMessage(deps.clockNow());
       const estimate = nextRequestTokens(events, tools) + messagesTokens([clock]);
       if (estimate >= (deps.limits().compactAt / 100) * window) {

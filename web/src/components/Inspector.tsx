@@ -46,7 +46,7 @@ function InspectorBody({ context }: { context: TaskView["context"] }) {
         </section>
       )}
       <p className="text-2 text-ink-3">
-        These were fixed when the task started.{" "}
+        Notes and skills were fixed when the task started.{" "}
         <Link to="/settings/memory" className="underline underline-offset-2">
           Memory settings
         </Link>

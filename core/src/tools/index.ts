@@ -1,4 +1,4 @@
-// The built-in tools, by name. A task freezes the list it was offered in its first context.set.
+// The built-in tools, by name. A run whose tools differ from its task's latest context.set appends a new one.
 import { bash } from "./bash.ts";
 import { read } from "./read.ts";
 import { write } from "./write.ts";

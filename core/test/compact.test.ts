@@ -55,9 +55,9 @@ test("a second compaction still names the first one's images and points to its o
   expect(second.type === "context.set" && second.data.summary).toEndWith(`Earlier log, before [${cut}]: read_task /t/${t.id} (steps true adds tool output).`);
 
   if (second.type !== "context.set") throw new Error("no context.set");
-  r.store.append(t.id, "context.set", { ...second.data, summary: undefined, tools: second.data.tools.filter((d) => d.name !== "read_task") });
   r.send(t.id, "four");
   await settled(r.store, t.id);
+  r.store.append(t.id, "context.set", { ...second.data, summary: undefined, tools: second.data.tools.filter((d) => d.name !== "read_task") });
   await r.runner.compact(t.id);
   const third = summary();
   expect(third.type === "context.set" && third.data.summary).toStartWith("- s3");
@@ -343,4 +343,25 @@ test("with no step limit, a run that repeats the same calls and results stops; o
   await settled(varied.store, u.id);
   expect(varied.model.requests).toHaveLength(9);
   varied.close();
+});
+
+test("a task offered fewer tools gets the current ones at its next run with the same system text, once, and a compaction keeps its summary", async () => {
+  const r = rig([{ text: "- earlier" }, { text: "a1" }, { text: "a2" }]);
+  const t = r.store.createTask({ model: "fake" });
+  r.send(t.id, "one");
+  await settled(r.store, t.id);
+  const contexts = () => r.store.events(t.id).flatMap((e) => (e.type === "context.set" ? [e.data] : []));
+  const first = contexts()[0]!;
+  // As an older version left it: compacted, without one of today's tools.
+  r.store.append(t.id, "context.set", { ...first, tools: first.tools.slice(1), summary: "- earlier", keepFrom: r.store.events(t.id).at(-1)!.seq + 1 });
+  r.send(t.id, "two");
+  await settled(r.store, t.id);
+  expect(contexts().at(-1)).toEqual({ system: first.system, tools: first.tools, notes: first.notes, notesMore: first.notesMore, skills: first.skills });
+  expect(r.model.requests.at(-1)!.tools.map((x) => x.name)).toEqual(first.tools.map((x) => x.name));
+  expect(texts(r.model.requests.at(-1)!)[1]).toContain("Summary of the earlier conversation:\n- earlier");
+  const count = contexts().length;
+  r.send(t.id, "three");
+  await settled(r.store, t.id);
+  expect(contexts()).toHaveLength(count);
+  r.close();
 });

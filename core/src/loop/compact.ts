@@ -54,9 +54,10 @@ export function compactedSinceStep(events: TaskEvent[]): boolean {
 /** The next request's size: the larger of a count of its text and the last step's reported input plus what came after it. */
 export function nextRequestTokens(events: TaskEvent[], tools: ToolDef[]): number {
   const counted = messagesTokens(toMessages(events), tools);
-  const ctx = events.findLast((e) => e.type === "context.set")?.seq ?? -1;
+  // A compaction makes the last step's reported size stale; a context.set that only changes tools does not.
+  const compacted = events.findLast((e) => e.type === "context.set" && !!e.data.summary)?.seq ?? -1;
   const step = events.findLast((e) => e.type === "message.assistant");
-  if (step?.type !== "message.assistant" || step.seq < ctx) return counted;
+  if (step?.type !== "message.assistant" || step.seq < compacted) return counted;
   const { input, cached, output } = step.data.usage;
   return Math.max(counted, input + cached + output + messagesTokens(toMessages(events.filter((e) => e.seq > step.seq && e.type !== "context.set"))));
 }
