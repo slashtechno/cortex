@@ -10,7 +10,7 @@ import { z } from "zod";
 import { ollama } from "../src/adapters/ollama/index.ts";
 import { aiSdk } from "../src/adapters/aiSdk/index.ts";
 import { askedBy } from "../src/loop/call.ts";
-import { createModels } from "../src/models/index.ts";
+import { createModels, LIST_MS } from "../src/models/index.ts";
 import { rig, settled } from "./helpers.ts";
 
 test("the reviewer gets the user's latest messages and the call, and never a tool result", async () => {
@@ -152,9 +152,9 @@ test("the listing gives a model's own window: its num_ctx, a hosted model's trai
 test("a provider that does not answer in time says so, even when its adapter rewraps the timeout", async () => {
   const r = rig([]);
   const silent = { ...r.model, list: (signal: AbortSignal) => new Promise<never>((_, reject) => signal.addEventListener("abort", () => reject(new Error("The operation timed out.")))) };
-  const models = createModels({ store: r.store, vault: r.vault, make: () => silent, makeReviewer: () => r.reviewer, hostedWindow: () => 8192, listMs: 1 });
+  const models = createModels({ store: r.store, vault: r.vault, make: () => silent, makeReviewer: () => r.reviewer, ollamaCandidates: [], hostedWindow: () => 8192, listMs: 1 });
   const p = models.add({ kind: "ollama", name: "Away", url: "http://away.test:11434" });
-  expect((await models.listOne(p.id)).error).toStartWith("no answer from http://away.test:11434 in ");
+  expect((await models.listOne(p.id)).error).toStartWith("No answer from http://away.test:11434 in ");
   r.close();
 });
 
@@ -162,7 +162,15 @@ test("a listed decision model goes to the decision endpoint with its own window;
   const made: { decision: boolean; window: number | null }[] = [];
   const r = rig([]);
   r.model.info = [{ id: "fake" }, { id: "fake-reviewer", capabilities: ["decision"], ownWindow: 65_536, contextLength: 262_144 }];
-  const models = createModels({ store: r.store, vault: r.vault, make: () => r.model, makeReviewer: (_p, _m, o) => (made.push(o), r.reviewer), hostedWindow: () => 8192 });
+  const models = createModels({
+    store: r.store,
+    vault: r.vault,
+    make: () => r.model,
+    makeReviewer: (_p, _m, o) => (made.push(o), r.reviewer),
+    ollamaCandidates: [],
+    hostedWindow: () => 8192,
+    listMs: LIST_MS,
+  });
   const call = { tool: "bash", kind: "shell" as const, summary: "x", args: {}, secrets: [] };
   await models.reviewer()!.review(call, new AbortController().signal);
   // An unreported own window is unknown on the decision endpoint.

@@ -63,7 +63,7 @@ export const readTask = defineTool({
   name: "read_task",
   description: "Read a task's messages and final replies, oldest first; steps adds tool calls and their output. Takes an id or /t/<id> link; with #n it opens at that turn.",
   schema: z.object({
-    task: z.string().min(1).max(500),
+    task: z.string().min(1),
     from: z.number().int().min(0).optional().describe("The [number] to start at"),
     steps: z.boolean().optional(),
   }),

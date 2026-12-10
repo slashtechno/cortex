@@ -60,7 +60,7 @@ export type WireOptions = {
   /** PBKDF2 rounds for a new vault; tests use few. */
   vaultIterations?: number;
   /** Local Ollama addresses the first-run setup offers when one answers. */
-  ollamaCandidates?: string[];
+  ollamaCandidates: string[];
   bootId: string;
   onDelta: (taskId: string, d: Delta | null) => void;
   promoteAfterMs?: number;
@@ -90,8 +90,9 @@ export function wireCore(o: WireOptions) {
     vault,
     make: o.makeModel,
     makeReviewer: o.makeReviewer,
-    ollamaCandidates: o.ollamaCandidates ?? [],
+    ollamaCandidates: o.ollamaCandidates,
     hostedWindow: () => settings.get().hostedWindow,
+    listMs: LIST_MS,
   });
   const connections = createConnections({ store, vault, port: o.connections, guard: o.guard, ...(o.now ? { now: o.now } : {}), ...(o.sleep ? { sleep: o.sleep } : {}) });
   const builtins = builtinTools();

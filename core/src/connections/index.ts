@@ -1,6 +1,6 @@
 // Connections (MCP servers, mail accounts, calendar links): add, edit, authorize, list tools, per-tool policy and which projects offer them.
 // Credentials stay sealed on the row and never reach the box.
-import { timedOut, type ConnectionEdit, type ConnectionInput, type ConnectionSummary, type MailboxInfo, type RuleVerdict } from "@cortex/shared";
+import { noAnswer, timedOut, type ConnectionEdit, type ConnectionInput, type ConnectionSummary, type MailboxInfo, type RuleVerdict } from "@cortex/shared";
 import type { Store } from "../store/index.ts";
 import { NeedsAuth, NeedsClient, alwaysAsks, kindOf, type AuthStart, type Connections as Port, type OAuthState } from "../ports/connections.ts";
 import type { Vault } from "../vault/index.ts";
@@ -48,7 +48,7 @@ export function createConnections(o: { store: Store; vault: Vault; port: Port; g
         await guardFor({ allowHost })(probe(url));
         return (await port.mailboxes?.({ url, secret: i.token, ...(allowHost ? { allowHost } : {}) }, signal)) ?? [];
       } catch (e) {
-        throw new Invalid(timedOut(signal) ? `No answer from ${new URL(url).host} in ${LIST_MS / 1000} s.` : e instanceof Error ? e.message : String(e));
+        throw new Invalid(timedOut(signal) ? noAnswer(new URL(url).host, LIST_MS) : e instanceof Error ? e.message : String(e));
       }
     },
 
@@ -163,7 +163,7 @@ export function createConnections(o: { store: Store; vault: Vault; port: Port; g
         });
       } catch (e) {
         const needsAuth = e instanceof NeedsAuth;
-        const msg = timedOut(signal) ? `No answer from ${new URL(c.url).host} in ${LIST_MS / 1000} s.` : e instanceof Error ? e.message : String(e);
+        const msg = timedOut(signal) ? noAnswer(new URL(c.url).host, LIST_MS) : e instanceof Error ? e.message : String(e);
         store.setConnection(id, { status: needsAuth ? "needs_auth" : "error", error: msg });
       }
       return api.get(id);

@@ -12,15 +12,16 @@ export const TOUCHES: Record<string, string[]> = {
   job: ["activity", "apps"],
   project: ["projects", "tasks", "files", "needs"],
   file: ["files", "trash", "preview"],
-  staged: ["staged"],
   provider: ["providers", "models", "choices", "setup"],
   models: ["models", "choices", "setup", "searchIndex"],
   index: ["searchIndex"],
   connection: ["connections"],
-  action: ["needs", "staged"],
+  action: ["needs"],
   schedule: ["schedules"],
   note: ["memory"],
   push: ["push", "home"],
+  // Schedule texts and previews are written in the zone on the server.
+  zone: ["timezone", "schedules", "schedule"],
   backup: ["storage", "about"],
   access: ["access", "about"],
 };

@@ -1,7 +1,6 @@
-// Staged calls: the list across tasks, and Apply or Discard through the same claim as an approval.
+// Staged calls: Apply or Discard, one or all, through the same claim as an approval.
 import { Hono } from "hono";
 import { z } from "zod";
-import type { StagedSummary } from "@cortex/shared";
 import type { ApiDeps } from "./deps.ts";
 import { body, Ids } from "./body.ts";
 
@@ -9,24 +8,8 @@ const Decide = z.object({ decision: z.enum(["apply", "discard"]) });
 const Bulk = Decide.extend({ ids: Ids });
 
 export function stagedRoutes(o: ApiDeps) {
-  const { store, runner } = o;
+  const { runner } = o;
   const app = new Hono();
-  app.get("/staged", (c) =>
-    c.json(
-      store.stagedActions().map(
-        (a): StagedSummary => ({
-          actionId: a.id,
-          taskId: a.taskId,
-          taskTitle: store.task(a.taskId)?.title ?? "",
-          tool: a.tool,
-          args: a.args,
-          reason: a.reason,
-          createdAt: a.createdAt,
-          expiresAt: a.expiresAt,
-        }),
-      ),
-    ),
-  );
   // Apply all or Discard all: only the ids the user confirmed, so a call staged meanwhile is left for its own decision.
   app.post("/staged", async (c) => {
     const b = await body(c, Bulk);

@@ -74,7 +74,7 @@ export function createSettings(store: Store, o: { machineZone?: () => string } =
     setTimeZone(tz: string) {
       if (!validZone(tz)) throw new Invalid(`${tz} is not a time zone.`);
       store.setHome({ timeZone: tz });
-      store.changed("push", "zone");
+      store.changed("zone", "zone");
     },
     update(patch: Partial<Settings>): SettingsState {
       store.setHome(Settings.partial().parse(patch));

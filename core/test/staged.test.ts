@@ -56,8 +56,7 @@ test("Apply runs the staged call once, with no model turn, and the next turn rea
   expect(r.box.execs).toHaveLength(0);
   const [a, b] = r.store.stagedActions(t.id);
 
-  const list = await (await call("GET", "/staged")).json();
-  expect(list.map((s: { tool: string; taskId: string }) => [s.tool, s.taskId])).toEqual([
+  expect(r.store.stagedActions().map((s) => [s.tool, s.taskId])).toEqual([
     ["bash", t.id],
     ["bash", t.id],
   ]);

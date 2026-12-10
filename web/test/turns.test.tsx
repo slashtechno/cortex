@@ -242,6 +242,10 @@ test("a change to a task or a project refreshes Needs you, which names both", ()
   expect(hooks.TOUCHES.project).toContain("needs");
 });
 
+test("a new time zone refreshes the zone every tab shows and the schedule texts written in it", () => {
+  expect(hooks.TOUCHES.zone).toEqual(expect.arrayContaining(["timezone", "schedules"]));
+});
+
 const summary = (id: string): TaskSummary => ({ id, projectId: "p_home", kind: "chat", parentId: null, title: "", status: "idle", updatedAt: 1, mode: "strict", providerId: null, model: "m" });
 
 test("a task missing from a stale list is looked up again before it is called gone", async () => {

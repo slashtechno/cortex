@@ -87,7 +87,7 @@ export function ProviderForm({
               autoComplete="off"
               spellCheck={false}
               className="font-mono text-2"
-              placeholder={kind === "ollama" ? (setup.data?.ollamaUrl ?? "http://localhost:11434") : "https://openrouter.ai/api/v1"}
+              placeholder={kind === "ollama" ? (setup.data?.ollamaUrl ?? undefined) : "https://openrouter.ai/api/v1"}
             />
           )}
         </Field>

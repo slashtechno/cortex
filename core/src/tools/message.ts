@@ -8,7 +8,7 @@ export const messageTask = defineTool({
   description:
     "Send a message to another of the user's tasks, by id or /t/<id> link. It arrives as a notice from this task, and that task runs on it with its own approval mode. One message per task until the user writes again.",
   schema: z.object({
-    task: z.string().min(1).max(500),
+    task: z.string().min(1),
     text: z.string().min(1).max(MAX_MESSAGE),
   }),
   kinds: ["chat"],

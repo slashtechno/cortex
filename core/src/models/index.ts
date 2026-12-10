@@ -1,5 +1,5 @@
 // Providers and their models: add, change and remove model servers, list their models, and resolve which model a task or the reviewer uses.
-import { decisionModel, timedOut, type ModelChoices, type ModelRef, type ProviderInput, type ProviderModels, type ProviderSummary, type SetupState } from "@cortex/shared";
+import { decisionModel, noAnswer, timedOut, type ModelChoices, type ModelRef, type ProviderInput, type ProviderModels, type ProviderSummary, type SetupState } from "@cortex/shared";
 import type { Provider, Store, Task } from "../store/index.ts";
 import type { ModelFactory, ModelInfo, ModelProvider, ObjectRequest, ProviderConfig } from "../ports/model.ts";
 import type { Reviewer, ReviewerFactory } from "../ports/reviewer.ts";
@@ -45,10 +45,13 @@ function cleanInput(i: ProviderInput): { name: string; url: string; options: Pro
   return { name, url, options };
 }
 
-/** `hostedWindow`: the window assumed when a provider does not report one (Settings, Limits). `listMs`: for tests. */
-export function createModels(o: { store: Store; vault: Vault; make: ModelFactory; makeReviewer: ReviewerFactory; ollamaCandidates?: string[]; hostedWindow: () => number; listMs?: number }) {
+/**
+ * `ollamaCandidates`: where a local Ollama may answer, most likely first. `hostedWindow`: the window assumed when a provider
+ * does not report one (Settings, Limits). `listMs`: how long a provider is given to list its models.
+ */
+export function createModels(o: { store: Store; vault: Vault; make: ModelFactory; makeReviewer: ReviewerFactory; ollamaCandidates: string[]; hostedWindow: () => number; listMs: number }) {
   const { store, vault } = o;
-  const listMs = o.listMs ?? LIST_MS;
+  const { listMs } = o;
 
   const config = (p: Provider): ProviderConfig => ({ id: p.id, kind: p.kind, url: p.url, options: p.options, ...(p.apiKey ? { apiKey: vault.open(p.apiKey) } : {}) });
   const summary = (p: Provider): ProviderSummary => ({ id: p.id, kind: p.kind, name: p.name, url: p.url, hasKey: !!p.apiKey, options: p.options });
@@ -123,7 +126,7 @@ export function createModels(o: { store: Store; vault: Vault; make: ModelFactory
         };
       } catch (e) {
         remember(p.id, null);
-        const why = timedOut(signal) ? `no answer from ${p.url} in ${listMs / 1000} s` : e instanceof Error ? e.message : String(e);
+        const why = timedOut(signal) ? noAnswer(p.url, listMs) : e instanceof Error ? e.message : String(e);
         return { providerId: p.id, providerName: p.name, kind: p.kind, models: [], error: why };
       }
     },
@@ -223,7 +226,7 @@ export function createModels(o: { store: Store; vault: Vault; make: ModelFactory
       const defaultModel = ref("default");
       let ollama: string | null = null;
       if (!providers)
-        for (const url of o.ollamaCandidates ?? []) {
+        for (const url of o.ollamaCandidates) {
           const ok = await o
             .make({ id: "probe", kind: "ollama", url, options: {} })
             .list(AbortSignal.timeout(PROBE_MS))
@@ -236,7 +239,7 @@ export function createModels(o: { store: Store; vault: Vault; make: ModelFactory
             break;
           }
         }
-      return { providers, defaultModel, done: providers > 0 && !!defaultModel, ollama, ollamaUrl: ollama ?? o.ollamaCandidates?.[0] ?? "http://localhost:11434" };
+      return { providers, defaultModel, done: providers > 0 && !!defaultModel, ollama, ollamaUrl: ollama ?? o.ollamaCandidates[0] ?? null };
     },
   };
   return models;

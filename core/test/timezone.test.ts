@@ -34,7 +34,11 @@ test("the endpoint reads and sets the zone, refuses an unknown one, and cron sch
 
   const bad = await call("PUT", "/settings/timezone", { timeZone: "Nowhere/Land" });
   expect(bad.status).toBe(400);
+  const changed: string[] = [];
+  r.store.onChanged((resource) => changed.push(resource));
   const res = await call("PUT", "/settings/timezone", { timeZone: "Asia/Tokyo" });
+  // Every open tab hears of it, not only the one that saved.
+  expect(changed).toContain("zone");
   expect(await res.json()).toEqual({ zone: "Asia/Tokyo", saved: "Asia/Tokyo", source: "saved" });
   const next = r.schedules.get(c.id)!.nextAt!;
   expect(new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Tokyo", hour: "2-digit", hourCycle: "h23" }).format(next)).toBe("08");

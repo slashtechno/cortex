@@ -90,7 +90,7 @@ export function rig<B extends Box = FakeBox>(replies: FakeReply[] | Parameters<t
     version: o.version ?? "0.6.0",
     ...(o.now ? { now: o.now } : {}),
     ...(o.sleep ? { sleep: o.sleep } : {}),
-    ...(o.ollamaCandidates ? { ollamaCandidates: o.ollamaCandidates } : {}),
+    ollamaCandidates: o.ollamaCandidates ?? [],
     ...(o.promoteAfterMs ? { promoteAfterMs: o.promoteAfterMs } : {}),
   });
   if (!o.bare && !store.providers().length) {

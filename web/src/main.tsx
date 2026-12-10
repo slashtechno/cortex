@@ -1,6 +1,6 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { createBrowserRouter, RouterProvider, Navigate } from "react-router";
+import { createBrowserRouter, RouterProvider } from "react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import "./styles.css";
 import { Shell } from "./components/Shell.tsx";
@@ -68,8 +68,6 @@ const router = createBrowserRouter([
               { path: "limits", element: <Limits /> },
               { path: "account", element: <Account /> },
               { path: "notifications", element: <Notifications /> },
-              // The old System page.
-              { path: "system", element: <Navigate to="/settings/general" replace /> },
             ],
           },
         ],

@@ -31,7 +31,6 @@ export function stage(store: Store, o: { run: Run; callId: string; tool: string;
       waits: "stage",
     });
     store.append(o.run.taskId, "tool.gated", { callId: o.callId, ...o.verdict, actionId }, o.run.id);
-    store.changed("staged", actionId);
     store.changed("action", actionId);
     return actionId;
   });
@@ -63,7 +62,6 @@ export function settle(store: Store, actionId: string, decision: Decision): Sett
     if (action.waits === "stage") {
       // A staged call already has its place in the log; Apply runs it with no run, and nothing is re-queued.
       store.append(action.taskId, "action.settled", { actionId, callId: action.callId, decision, staged: true });
-      store.changed("staged", actionId);
       store.changed("action", actionId);
       return { ok: true, action: { ...action, state: decision }, requeue: null };
     }

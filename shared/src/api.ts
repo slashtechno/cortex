@@ -134,11 +134,11 @@ export type Resource =
   | "provider"
   | "connection"
   | "models"
-  | "staged"
   | "action"
   | "schedule"
   | "note"
   | "push"
+  | "zone"
   | "backup"
   | "access"
   | "index";
@@ -165,8 +165,8 @@ export const decisionModel = (kind: ProviderKind, capabilities: readonly string[
 export type ModelChoices = { default: ModelRef | null; background: ModelRef | null; reviewer: ModelRef | null; search: ModelRef | null };
 
 /** GET /api/setup: what the first-run path still needs. `ollama` is a local server that answered, to prefill. */
-/** `ollama` is a local Ollama that answered; `ollamaUrl` is the address a new Ollama provider starts with. */
-export type SetupState = { providers: number; defaultModel: ModelRef | null; done: boolean; ollama: string | null; ollamaUrl: string };
+/** `ollama` is a local Ollama that answered; `ollamaUrl` is the address a new Ollama provider starts with, null when core knows none. */
+export type SetupState = { providers: number; defaultModel: ModelRef | null; done: boolean; ollama: string | null; ollamaUrl: string | null };
 
 export type SecretSummary = { id: string; name: string; createdAt: number; updatedAt: number; lastUsedAt: number | null; uses: number };
 
@@ -239,7 +239,6 @@ export type ConnectionEdit = { auth: ConnectionAuth; header?: string | null; tok
 export type DeviceSignIn = { userCode: string; verificationUri: string; verificationUriComplete: string | null; expiresAt: number; waiting: boolean };
 
 /** A staged call waiting for Apply or Discard, across tasks. */
-export type StagedSummary = { actionId: string; taskId: string; taskTitle: string; tool: string; args: Record<string, unknown>; reason: string; createdAt: number; expiresAt: number | null };
 
 export type SearchSettings = { hasKey: boolean };
 
