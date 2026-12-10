@@ -47,8 +47,7 @@ export const validZone = (tz: string) => {
 /** This machine's zone, which TZ sets; a container without TZ says UTC. */
 const machineZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
-/** `machineZone`: for tests. */
-export function createSettings(store: Store, o: { machineZone?: () => string } = {}) {
+export function createSettings(store: Store) {
   const get = (): Settings => {
     const h = store.home();
     return { sessionDays: h.sessionDays, ...(Object.fromEntries(LIMIT_KEYS.map((k) => [k, h[k]])) as Limits) };
@@ -61,7 +60,7 @@ export function createSettings(store: Store, o: { machineZone?: () => string } =
   const zoneState = (): TimeZoneState => {
     const saved = store.home().timeZone;
     if (saved) return { zone: saved, source: "saved" };
-    const server = (o.machineZone ?? machineZone)();
+    const server = machineZone();
     return server && !UTC_NAMES.has(server) && validZone(server) ? { zone: server, source: "server" } : { zone: UTC, source: "default" };
   };
   const timeZone = () => zoneState().zone;

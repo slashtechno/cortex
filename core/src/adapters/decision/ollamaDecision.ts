@@ -5,8 +5,7 @@ import type { Experimental_DecisionModelV4 } from "@ai-sdk/provider";
 type DecisionModel = Experimental_DecisionModelV4;
 type Options = Parameters<DecisionModel["doDecide"]>[0];
 
-export function ollamaDecisionModel(modelId: string, opts: { url: string; apiKey?: string; fetch?: typeof fetch }): DecisionModel {
-  const doFetch = opts.fetch ?? fetch;
+export function ollamaDecisionModel(modelId: string, opts: { url: string; apiKey?: string }): DecisionModel {
   return {
     specificationVersion: "v4",
     provider: "ollama",
@@ -23,7 +22,7 @@ export function ollamaDecisionModel(modelId: string, opts: { url: string; apiKey
           return [id, { type: "noul", instructions: q.instructions, criteria: { false: q.criteria?.false ?? "No", true: q.criteria?.true ?? "Yes" } }];
         }),
       );
-      const res = await doFetch(`${opts.url.replace(/\/+$/, "")}/v1/systemone`, {
+      const res = await fetch(`${opts.url.replace(/\/+$/, "")}/v1/systemone`, {
         method: "POST",
         headers: { "Content-Type": "application/json", ...(opts.apiKey ? { Authorization: `Bearer ${opts.apiKey}` } : {}), ...(headers as Record<string, string> | undefined) },
         body: JSON.stringify({ model: modelId, state: text, questions: wire }),

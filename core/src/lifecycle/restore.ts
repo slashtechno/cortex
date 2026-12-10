@@ -33,7 +33,7 @@ export async function restore(o: { file: string; dataDir: string; skillsDir: str
     if (existsSync(dbPath)) {
       const store = createStore(dbPath);
       try {
-        const b = createBackups({ snapshot: store.snapshotTo, archive: localArchive(o.workDir), dataDir: o.dataDir, skillsDir: o.skillsDir, version: o.version, now });
+        const b = createBackups({ store, archive: localArchive(o.workDir), dataDir: o.dataDir, skillsDir: o.skillsDir, version: o.version, now });
         snapshot = (await b.create("pre-restore")).name;
       } finally {
         store.close();

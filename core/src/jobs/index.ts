@@ -29,15 +29,15 @@ export function createJobs(o: {
   tasks: Tasks;
   limits: () => { appDays: number; commandSeconds: number };
   /** The environment for a restarted app's secrets, for those that still exist. */
-  shellEnv?: ShellEnv;
-  now?: () => number;
+  shellEnv: ShellEnv;
+  now: () => number;
   /** Tests only: overrides `commandSeconds`, which cannot go below 5 s. */
   promoteAfterMs?: number;
 }) {
   const { store, box, tasks } = o;
-  const now = o.now ?? Date.now;
-  const shellEnv = o.shellEnv ? { shellEnv: o.shellEnv } : {};
-  const tracker = createTracker({ store, box, tasks, now, ...shellEnv });
+  const { now } = o;
+  const { shellEnv } = o;
+  const tracker = createTracker({ store, box, tasks, now, shellEnv });
 
   const owned = (task: Task, id: string): Job => {
     const j = store.job(id);
@@ -140,7 +140,7 @@ export function createJobs(o: {
       return box.jobLog(id, from, max);
     },
 
-    ...createApps({ store, box, tracker, appDays: () => o.limits().appDays, stop, now, ...shellEnv }),
+    ...createApps({ store, box, tracker, appDays: () => o.limits().appDays, stop, now, shellEnv }),
 
     activity: (recent?: number) => activity(store, box, recent),
   };

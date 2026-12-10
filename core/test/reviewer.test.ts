@@ -1,6 +1,7 @@
 // What the Auto reviewer reads: the call and the user's own latest messages, framed by a fresh delimiter; never tool output.
 import { expect, test } from "bun:test";
 import type { Experimental_DecisionModelV4 } from "@ai-sdk/provider";
+import { RECOMMENDED_LIMITS } from "@cortex/shared";
 import { fakeWeb } from "../src/adapters/fake/web.ts";
 import { decisionReviewer, describeState, fits, frame, objectDecisionModel, QUESTION_IDS, review, UNKNOWN_WINDOW } from "../src/adapters/decision/index.ts";
 import { fakeModel } from "../src/adapters/fake/model.ts";
@@ -264,8 +265,8 @@ test("every failure of structured output asks", async () => {
 test("through the gate, a structured-output reviewer that fails, hangs or says yes makes Auto ask", async () => {
   const base = { tool: "bash", mode: "auto" as const, attended: true, rules: [], signal: new AbortController().signal };
   const input = { kind: "shell" as const, command: "python3 send.py", secrets: [] };
-  const via = (answer: (r: ObjectRequest) => unknown, reviewMs?: number) =>
-    check(input, { ...base, ...(reviewMs ? { reviewMs } : {}), reviewer: () => decisionReviewer(yesNo(answer).model, 128_000) });
+  const via = (answer: (r: ObjectRequest) => unknown, reviewMs = RECOMMENDED_LIMITS.reviewerSeconds * 1000) =>
+    check(input, { ...base, reviewMs, reviewer: () => decisionReviewer(yesNo(answer).model, 128_000) });
   const none = () => Object.fromEntries(QUESTION_IDS.map((id) => [id, false]));
   expect(await via(none)).toMatchObject({ verdict: "run", by: "reviewer" });
   expect(await via(() => ({ ...none(), destructive: true }))).toMatchObject({ verdict: "ask", by: "reviewer" });

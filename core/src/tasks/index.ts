@@ -24,7 +24,7 @@ function childResult(events: TaskEvent[], status: string): string {
   return text.length > RESULT_CHARS ? `${text.slice(0, RESULT_CHARS)}\n[Cut at ${RESULT_CHARS} characters; the child task has the rest.]` : text;
 }
 
-export function createTasks(o: { store: Store; onQueued: (run: Run) => void; noticeRunLimit?: () => number }) {
+export function createTasks(o: { store: Store; onQueued: (run: Run) => void; noticeRunLimit: () => number }) {
   const { store } = o;
 
   const tasks = {
@@ -56,7 +56,7 @@ export function createTasks(o: { store: Store; onQueued: (run: Run) => void; not
         const { requestId: _drop, ...data } = n;
         store.append(taskId, "notice", data);
         if (!run || store.liveRun(taskId)) return true;
-        const limit = o.noticeRunLimit?.() ?? Infinity;
+        const limit = o.noticeRunLimit();
         const inARow = store.noticeRunsInARow(taskId, limit);
         if (trigger !== "schedule" && inARow >= limit) {
           store.append(taskId, "notice", { source: "system", text: `Not started: the last ${count(inARow, "run")} in a row came from jobs, child tasks or other tasks. Reply to continue.` });

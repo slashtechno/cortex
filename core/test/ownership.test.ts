@@ -1,6 +1,6 @@
 // Ownership: rows are the truth. Deleting a project or task leaves no row, process or folder; the reconciler removes what no row owns.
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { existsSync } from "node:fs";
+import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Subprocess } from "bun";
 import { boxHttp } from "../src/adapters/boxHttp/index.ts";
@@ -22,8 +22,11 @@ let daemon: Subprocess<"ignore", "pipe", "inherit">;
 let url = "";
 
 beforeAll(async () => {
+  // The token reaches the box as core gives it: in a file.
+  const tokenFile = `${root}.token`;
+  writeFileSync(tokenFile, "test-token");
   daemon = Bun.spawn(["bun", join(import.meta.dir, "../../box/src/main.ts")], {
-    env: { ...process.env, BOX_ROOT: root, BOX_TOKEN: "test-token", BOX_PORT: "0", BOX_IN_CONTAINER: "1" },
+    env: { ...process.env, BOX_ROOT: root, BOX_TOKEN_FILE: tokenFile, BOX_PORT: "0", BOX_IN_CONTAINER: "1" },
     stdout: "pipe",
     stderr: "inherit",
   });
@@ -35,6 +38,7 @@ beforeAll(async () => {
 afterAll(() => {
   daemon.kill();
   cleanup(root);
+  cleanup(`${root}.token`);
 });
 
 test("deleting a project in the real box leaves no row, process or folder", async () => {

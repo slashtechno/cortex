@@ -23,10 +23,10 @@ export function createLifecycle(o: {
   halt: (taskIds: string[]) => Promise<void>;
   /** Expires a pending action through the gate, so its run moves on. */
   expire: (actionId: string) => void;
-  now?: () => number;
+  now: () => number;
 }) {
   const { store, box } = o;
-  const now = o.now ?? Date.now;
+  const { now } = o;
   const exclusive = createMutex();
   const fileChanged = (path: string) => store.changed("file", path);
 

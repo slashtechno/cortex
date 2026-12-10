@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ExecResult } from "@cortex/shared";
 import { createBoxApp } from "../src/app.ts";
-import { _address, shown } from "../src/listeners.ts";
+import { address, shown } from "../src/listeners.ts";
 
 const root = realpathSync(mkdtempSync(join(tmpdir(), "cortex-box-")));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
@@ -199,10 +199,10 @@ test("the caller hanging up kills the command", async () => {
 }, 10_000);
 
 test("listener addresses decode from /proc's little-endian hex", () => {
-  expect(_address("0100007F")).toBe("127.0.0.1");
-  expect(_address("00000000")).toBe("0.0.0.0");
-  expect(_address("00000000000000000000000000000000")).toBe("[::]");
-  expect(_address("00000000000000000000000001000000")).toBe("[::1]");
+  expect(address("0100007F")).toBe("127.0.0.1");
+  expect(address("00000000")).toBe("0.0.0.0");
+  expect(address("00000000000000000000000000000000")).toBe("[::]");
+  expect(address("00000000000000000000000001000000")).toBe("[::1]");
 });
 
 test("the ports list leaves out the daemon itself and loopback ports no task started", () => {

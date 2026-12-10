@@ -1,6 +1,6 @@
 // Messages between tasks: message_task delivers a notice from the sender, never the user's words, once per target per user message.
 import { expect, test } from "bun:test";
-import { parseTaskMessage, taskMessage } from "@cortex/shared";
+import { parseTaskMessage, RECOMMENDED_LIMITS, taskMessage } from "@cortex/shared";
 import type { StreamRequest } from "../src/ports/model.ts";
 import { askedBy } from "../src/loop/call.ts";
 import { check } from "../src/gate/index.ts";
@@ -83,7 +83,7 @@ test("a second message to the same task before the user writes again is not sent
 
 test("the gate: Strict asks, Auto sends, a deny rule denies, and an unattended run stages", async () => {
   const input = { kind: "message" as const, summary: "message to /t/x: hi" };
-  const base = { tool: "message_task", rules: [], reviewer: () => fakeReviewer(() => true), signal: new AbortController().signal };
+  const base = { tool: "message_task", rules: [], reviewer: () => fakeReviewer(() => true), signal: new AbortController().signal, reviewMs: RECOMMENDED_LIMITS.reviewerSeconds * 1000 };
   expect(await check(input, { ...base, mode: "strict", attended: true })).toMatchObject({ verdict: "ask", reason: "Strict asks before every message to another task." });
   expect(await check(input, { ...base, mode: "auto", attended: true })).toMatchObject({ verdict: "run", by: "mode" });
   const deny = [{ id: "r1", tool: "message_task", pattern: null, verdict: "deny" as const, createdAt: 0 }];

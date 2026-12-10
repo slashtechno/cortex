@@ -1,6 +1,6 @@
 // The browser tool against a fake browser: opening and reading run, clicks, typing and keys ask in Strict and go to the reviewer in Auto.
 import { expect, test } from "bun:test";
-import type { Rule } from "@cortex/shared";
+import { RECOMMENDED_LIMITS, type Rule } from "@cortex/shared";
 import { check, type GateContext } from "../src/gate/index.ts";
 import { fakeReviewer } from "../src/adapters/fake/web.ts";
 import { fakeBrowser } from "../src/adapters/fake/browser.ts";
@@ -28,7 +28,15 @@ test("opening, reading and going back need no decision; clicks, typing and keys 
 test("Strict asks before a browser step; Auto applies rules, then the reviewer; unattended runs stage it", async () => {
   const reviewer = fakeReviewer((c) => /Place order/.test(c.summary));
   const rule = (verdict: Rule["verdict"]): Rule => ({ id: verdict, tool: "browser", pattern: null, verdict, createdAt: 0 });
-  const c: GateContext = { tool: "browser", mode: "auto", attended: true, rules: [], reviewer: () => reviewer, signal: new AbortController().signal };
+  const c: GateContext = {
+    tool: "browser",
+    mode: "auto",
+    attended: true,
+    rules: [],
+    reviewer: () => reviewer,
+    signal: new AbortController().signal,
+    reviewMs: RECOMMENDED_LIMITS.reviewerSeconds * 1000,
+  };
   const click = gateOf({ action: "click", target: "@e9", label: "Place order button" });
   const fill = gateOf({ action: "fill", target: "@e1", text: "Ann" });
 
@@ -92,7 +100,15 @@ test("a hand-over asks while the user is there, with any rule or mode, and is re
   const handover = gateOf({ action: "handover", reason: "Solve the captcha" });
   expect(handover).toEqual({ kind: "user", summary: "browser: Solve the captcha" });
   const allow: Rule = { id: "a", tool: "browser", pattern: null, verdict: "allow", createdAt: 0 };
-  const c: GateContext = { tool: "browser", mode: "auto", attended: true, rules: [allow], reviewer: () => fakeReviewer(), signal: new AbortController().signal };
+  const c: GateContext = {
+    tool: "browser",
+    mode: "auto",
+    attended: true,
+    rules: [allow],
+    reviewer: () => fakeReviewer(),
+    signal: new AbortController().signal,
+    reviewMs: RECOMMENDED_LIMITS.reviewerSeconds * 1000,
+  };
   expect(await check(handover, c)).toEqual({ verdict: "ask", by: "mode", reason: "Only the user can do this." });
   expect(await check(handover, { ...c, attended: false })).toMatchObject({ verdict: "deny", reason: expect.stringContaining("Nobody is watching this run") });
 });

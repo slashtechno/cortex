@@ -1,6 +1,6 @@
 // Auto's layers in order: rules, the read-only list, the connection rule, the reviewer; any failure asks; Strict ignores Auto's layers.
 import { expect, test } from "bun:test";
-import type { Rule } from "@cortex/shared";
+import { RECOMMENDED_LIMITS, type Rule } from "@cortex/shared";
 import { check, parseCommand, readOnlyCommand, type GateContext, type GateInput } from "../src/gate/index.ts";
 import { fakeReviewer } from "../src/adapters/fake/web.ts";
 
@@ -20,7 +20,16 @@ const conn = (o: Partial<Extract<GateInput, { kind: "connection" }>> = {}): Gate
 
 function ctx(o: Partial<GateContext> & { judge?: Parameters<typeof fakeReviewer>[0]; none?: boolean } = {}) {
   const reviewer = fakeReviewer(o.judge ?? ((c) => /rm -rf|\| *sh/.test(c.summary)));
-  const c: GateContext = { tool: "bash", mode: "auto", attended: true, rules: [], reviewer: () => (o.none ? null : reviewer), signal: new AbortController().signal, ...o };
+  const c: GateContext = {
+    tool: "bash",
+    mode: "auto",
+    attended: true,
+    rules: [],
+    reviewer: () => (o.none ? null : reviewer),
+    signal: new AbortController().signal,
+    reviewMs: RECOMMENDED_LIMITS.reviewerSeconds * 1000,
+    ...o,
+  };
   return { c, reviewer };
 }
 

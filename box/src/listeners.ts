@@ -5,7 +5,8 @@ import type { Listener, Owner } from "@cortex/shared";
 const LISTEN = "0A";
 
 // /proc/net/tcp6 stores each 32-bit word of the address in host (little-endian) byte order.
-function address(hex: string): string {
+/** A /proc/net address in hex as an IP. */
+export function address(hex: string): string {
   const bytes = hex.match(/../g)!.map((b) => parseInt(b, 16));
   const words: number[][] = [];
   for (let i = 0; i < bytes.length; i += 4) words.push(bytes.slice(i, i + 4).reverse());
@@ -83,5 +84,3 @@ export async function listeners(): Promise<Listener[]> {
   }
   return out.sort((a, b) => a.port - b.port);
 }
-
-export const _address = address;

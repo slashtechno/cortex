@@ -1,6 +1,6 @@
 // The boxHttp adapter against the real box daemon in its own process, and a Strict approval that runs a real command.
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Subprocess } from "bun";
 import { boxHttp } from "../src/adapters/boxHttp/index.ts";
@@ -13,8 +13,11 @@ let url = "";
 const owner = { projectId: "p_home", taskId: "t_box" };
 
 beforeAll(async () => {
+  // The token reaches the box as core gives it: in a file.
+  const tokenFile = `${root}.token`;
+  writeFileSync(tokenFile, "test-token");
   daemon = Bun.spawn(["bun", join(import.meta.dir, "../../box/src/main.ts")], {
-    env: { ...process.env, BOX_ROOT: root, BOX_TOKEN: "test-token", BOX_PORT: "0", BOX_IN_CONTAINER: "1" },
+    env: { ...process.env, BOX_ROOT: root, BOX_TOKEN_FILE: tokenFile, BOX_PORT: "0", BOX_IN_CONTAINER: "1" },
     stdout: "pipe",
     stderr: "inherit",
   });
@@ -26,6 +29,7 @@ beforeAll(async () => {
 afterAll(() => {
   daemon.kill();
   cleanup(root);
+  cleanup(`${root}.token`);
 });
 
 test("exec streams output and returns the result; files round-trip; errors keep their code", async () => {

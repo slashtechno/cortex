@@ -50,7 +50,7 @@ test("nightly runs once a day by the last backup and keeps the newest seven", as
   const store = createStore(join(dir, "cortex.db"), () => at);
   // A workspace apart from the data folder, so each backup does not hold the ones before it.
   mkdirSync(join(dir, "work"));
-  const b = createBackups({ snapshot: store.snapshotTo, archive: localArchive(join(dir, "work")), dataDir: dir, skillsDir: join(dir, "none"), version: "0.6.0", store, now: () => at });
+  const b = createBackups({ archive: localArchive(join(dir, "work")), dataDir: dir, skillsDir: join(dir, "none"), version: "0.6.0", store, now: () => at });
   for (let day = 0; day < 9; day++) {
     expect(await b.nightly()).not.toBeNull();
     at += 3_600_000;
@@ -74,7 +74,7 @@ test("restore puts back the database, vault key, skills and workspace, after bac
   const store = createStore(join(dir, "cortex.db"));
   store.createProject({ name: "Research", slug: "research" });
   const projects = store.projects().length;
-  const b = createBackups({ snapshot: store.snapshotTo, archive: localArchive(work), dataDir: dir, skillsDir: skills, version: "0.6.0", store });
+  const b = createBackups({ archive: localArchive(work), dataDir: dir, skillsDir: skills, version: "0.6.0", store, now: Date.now });
   const made = await b.create("manual");
   store.close();
 

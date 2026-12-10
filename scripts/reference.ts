@@ -51,7 +51,6 @@ const ENV: Env[] = [
   { name: "BOX_ROOT", where: "box", does: "The workspace folder (image: `/work`)." },
   { name: "BOX_BIND", where: "box", does: "Address the box daemon listens on." },
   { name: "BOX_PORT", where: "box", does: "Port the box daemon listens on (default `8793`). Never opened as an app." },
-  { name: "BOX_TOKEN", where: "box", does: "The token core sends; tests set it directly." },
   { name: "BOX_TOKEN_FILE", where: "box", does: "File the box reads core's token from." },
   { name: "BOX_IN_CONTAINER", where: "box", does: "`1` in the image; without it the development box runs commands under a sandbox where the platform has one." },
 ];

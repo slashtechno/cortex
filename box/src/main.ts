@@ -17,7 +17,7 @@ mkdirSync(root, { recursive: true });
 const realRoot = realpathSync(root);
 
 // Core writes the token on its first boot, possibly after this starts; read it lazily until it appears.
-let token: string | null = env("BOX_TOKEN") ?? null;
+let token: string | null = null;
 const readToken = () => {
   if (token) return token;
   try {

@@ -2,7 +2,7 @@
 import { copyFile, mkdir, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { DAY_MS, RECOMMENDED_LIMITS, type BackupKind, type BackupSummary } from "@cortex/shared";
+import { DAY_MS, type BackupKind, type BackupSummary } from "@cortex/shared";
 import { stamp, type Store } from "../store/index.ts";
 
 const NAME = /^cortex-(\d{8}-\d{9})-(nightly|manual|pre-restore)\.tar$/;
@@ -30,19 +30,16 @@ const parse = (name: string): { kind: BackupKind; createdAt: number } | null => 
 export type Backups = ReturnType<typeof createBackups>;
 
 export function createBackups(o: {
-  /** A store to copy, or a function that copies the database into a file (restore uses a fresh one). */
-  snapshot: (file: string) => void;
   /** The workspace as a gzipped tar stream, without skills. */
   archive: () => Promise<ReadableStream<Uint8Array>>;
   dataDir: string;
   skillsDir: string;
   version: string;
-  store?: Store;
-  now?: () => number;
-  /** Nightly backups kept (Settings, Limits). */
-  keepNightly?: () => number;
+  /** The store to copy; restore passes one it opened itself. */
+  store: Store;
+  now: () => number;
 }) {
-  const now = o.now ?? Date.now;
+  const { now } = o;
   const dir = join(o.dataDir, "backups");
   const vaultKey = join(o.dataDir, "vault-password");
   let busy: Promise<BackupSummary> | null = null;
@@ -65,7 +62,7 @@ export function createBackups(o: {
     const tmp = join(dir, `.tmp-${stamp(at)}`);
     await mkdir(tmp, { recursive: true });
     try {
-      o.snapshot(join(tmp, BACKUP_FILES.db));
+      o.store.snapshotTo(join(tmp, BACKUP_FILES.db));
       const hasKey = existsSync(vaultKey);
       if (hasKey) await copyFile(vaultKey, join(tmp, BACKUP_FILES.vaultKey));
       if (existsSync(o.skillsDir)) await run(["tar", "-cf", join(tmp, BACKUP_FILES.skills), "-C", o.skillsDir, "."]);
@@ -94,10 +91,10 @@ export function createBackups(o: {
     create(kind: BackupKind): Promise<BackupSummary> {
       busy ??= make(kind)
         .then(
-          (b) => (o.store?.setHome({ lastBackupAt: b.createdAt, backupError: null }), o.store?.changed("backup", b.name), b),
+          (b) => (o.store.setHome({ lastBackupAt: b.createdAt, backupError: null }), o.store.changed("backup", b.name), b),
           (e) => {
-            o.store?.setHome({ backupError: e instanceof Error ? e.message : String(e) });
-            o.store?.changed("backup", "error");
+            o.store.setHome({ backupError: e instanceof Error ? e.message : String(e) });
+            o.store.changed("backup", "error");
             throw e;
           },
         )
@@ -114,7 +111,7 @@ export function createBackups(o: {
       const p = backups.path(name);
       if (!p) return false;
       await rm(p, { force: true });
-      o.store?.changed("backup", name);
+      o.store.changed("backup", name);
       return true;
     },
 
@@ -124,7 +121,7 @@ export function createBackups(o: {
       if (last && now() - last.createdAt < DAY_MS) return null;
       const b = await backups.create("nightly");
       const nightly = (await list()).filter((x) => x.kind === "nightly");
-      for (const x of nightly.slice(o.keepNightly?.() ?? RECOMMENDED_LIMITS.backupsKept)) await rm(join(dir, x.name), { force: true });
+      for (const x of nightly.slice(o.store.home().backupsKept)) await rm(join(dir, x.name), { force: true });
       return b;
     },
   };

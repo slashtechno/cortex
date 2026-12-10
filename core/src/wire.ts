@@ -1,5 +1,5 @@
 // Builds core's modules around a store, the box and the other ports, and the ticks that keep rows and the box in step. Used by main and tests.
-import type { Delta } from "@cortex/shared";
+import { HOUR_MS, type Delta } from "@cortex/shared";
 import type { Store, Task } from "./store/index.ts";
 import type { ModelFactory } from "./ports/model.ts";
 import type { ReviewerFactory } from "./ports/reviewer.ts";
@@ -76,6 +76,11 @@ export type WireOptions = {
   /** p<port> under CORTEX_URL's name, where apps open. */
   sitePattern?: string | null;
 };
+
+// How often the ticks run: job ends and indexing soon after they happen, schedules within their minute, upkeep each minute.
+const FAST_MS = 3000;
+const SCHEDULE_MS = 10_000;
+const SLOW_MS = 60_000;
 
 export function wireCore(o: WireOptions) {
   const { store, box } = o;
@@ -168,7 +173,15 @@ export function wireCore(o: WireOptions) {
     const s = w.source!;
     const found = sourceSpec(w.projectId, s);
     if (typeof found === "string") throw new Error(found);
-    const verdict = await check(found.spec.gate(found.args), { tool: s.tool, mode: "strict", attended: false, rules: store.rules(), reviewer: () => null, signal });
+    const verdict = await check(found.spec.gate(found.args), {
+      tool: s.tool,
+      mode: "strict",
+      attended: false,
+      rules: store.rules(),
+      reviewer: () => null,
+      signal,
+      reviewMs: settings.get().reviewerSeconds * 1000,
+    });
     if (verdict.verdict !== "run") throw new Error(`The source would need approval (${verdict.reason}), so it cannot be watched.`);
     const feed = store.homeTask();
     const project = store.project(w.projectId)!;
@@ -243,14 +256,12 @@ export function wireCore(o: WireOptions) {
     tailnet: () => access.tailnetHosts(),
   });
   const backups = createBackups({
-    snapshot: store.snapshotTo,
     archive: () => box.archive(),
     dataDir: o.dataDir,
     skillsDir: o.skillsDir,
     version: o.version,
     store,
     now,
-    keepNightly: () => settings.get().backupsKept,
   });
   const lifecycle = createLifecycle({ store, box, trashDays: () => settings.get().trashDays, halt: (ids) => r.halt(ids), expire: (id) => void r.expire(id), now });
   const projects = createProjects({ store, box, lifecycle });
@@ -327,13 +338,13 @@ export function wireCore(o: WireOptions) {
       await slow();
     },
     /** Job ends, app restarts and chat indexing every few seconds, schedules every ten; children, app expiry, the reconciler and retention every minute; backups hourly, first a minute after start. Returns a stop function. */
-    startTicks(fastMs = 3000, slowMs = 60_000, scheduleMs = 10_000, dailyMs = 3_600_000) {
-      const a = setInterval(fast, fastMs);
-      const b = setInterval(slow, slowMs);
-      const c = setInterval(scheduleTick, scheduleMs);
-      const d = setInterval(daily, dailyMs);
-      const e = setInterval(indexTick, fastMs);
-      const first = setTimeout(daily, slowMs);
+    startTicks() {
+      const a = setInterval(fast, FAST_MS);
+      const b = setInterval(slow, SLOW_MS);
+      const c = setInterval(scheduleTick, SCHEDULE_MS);
+      const d = setInterval(daily, HOUR_MS);
+      const e = setInterval(indexTick, FAST_MS);
+      const first = setTimeout(daily, SLOW_MS);
       return () => (clearInterval(a), clearInterval(b), clearInterval(c), clearInterval(d), clearInterval(e), clearTimeout(first), stopPush());
     },
   };

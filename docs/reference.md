@@ -32,7 +32,6 @@
 | `BOX_ROOT` | box | The workspace folder (image: `/work`). |
 | `BOX_BIND` | box | Address the box daemon listens on. |
 | `BOX_PORT` | box | Port the box daemon listens on (default `8793`). Never opened as an app. |
-| `BOX_TOKEN` | box | The token core sends; tests set it directly. |
 | `BOX_TOKEN_FILE` | box | File the box reads core's token from. |
 | `BOX_IN_CONTAINER` | box | `1` in the image; without it the development box runs commands under a sandbox where the platform has one. |
 

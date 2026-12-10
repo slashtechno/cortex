@@ -17,7 +17,7 @@ export function createApps(o: {
   tracker: Tracker;
   appDays: () => number;
   stop: (id: string, by: "user" | "expired") => Promise<Job | null>;
-  shellEnv?: ShellEnv;
+  shellEnv: ShellEnv;
   now: () => number;
 }) {
   const { store, box, tracker, now } = o;
@@ -53,7 +53,7 @@ export function createApps(o: {
       const j = store.job(id);
       if (!j?.keep) return null;
       if (j.state === "running") return j;
-      const env = j.secrets.length ? o.shellEnv?.(j.secrets, { jobId: j.id, taskId: j.taskId }) : undefined;
+      const env = j.secrets.length ? o.shellEnv(j.secrets, { jobId: j.id, taskId: j.taskId }) : undefined;
       await box.restartJob(id, env);
       store.reopenApp(id, { startedAt: now(), expiresAt: now() + o.appDays() * DAY_MS });
       tracker.forget(id);

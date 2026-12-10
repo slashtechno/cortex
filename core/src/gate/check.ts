@@ -1,6 +1,6 @@
 // The verdict for one call. Strict asks before every command, file change, connection write and message to another task.
 // Auto goes through user rules, the read-only command list, the connection rule and the reviewer; any failure asks.
-import { RECOMMENDED_LIMITS, timedOut, type GateBy, type Rule, type Verdict } from "@cortex/shared";
+import { timedOut, type GateBy, type Rule, type Verdict } from "@cortex/shared";
 import type { Mode } from "../store/index.ts";
 import type { Reviewer } from "../ports/reviewer.ts";
 import { readOnlyCommand } from "./parse.ts";
@@ -44,7 +44,7 @@ export type GateContext = {
   reviewer: () => Reviewer | null;
   signal: AbortSignal;
   /** How long the reviewer may take before the call asks (Settings, Limits). */
-  reviewMs?: number;
+  reviewMs: number;
   folder?: string;
   asked?: string[];
 };
@@ -111,7 +111,7 @@ async function decide(input: Exclude<GateInput, { kind: "user" }>, ctx: GateCont
         ? { tool: ctx.tool, kind: "browser" as const, summary: input.summary, args: input.args, secrets: [] }
         : { tool: ctx.tool, kind: "connection" as const, summary: `${input.service}: ${input.tool}`, args: input.args, secrets: [] };
   const call = ctx.asked ? { ...base, asked: ctx.asked } : base;
-  const deadline = AbortSignal.timeout(ctx.reviewMs ?? RECOMMENDED_LIMITS.reviewerSeconds * 1000);
+  const deadline = AbortSignal.timeout(ctx.reviewMs);
   try {
     const r = await reviewer.review(call, AbortSignal.any([ctx.signal, deadline]));
     return v(r.caution ? "ask" : "run", "reviewer", `Sent for review. ${r.reason}`);

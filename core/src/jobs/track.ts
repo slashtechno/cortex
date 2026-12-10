@@ -16,7 +16,7 @@ const FIRST_DELAY_MS = 5_000;
 const MAX_DELAY_MS = 5 * 60_000;
 const delayFor = (failures: number) => (failures === 0 ? 0 : Math.min(FIRST_DELAY_MS * 2 ** (failures - 1), MAX_DELAY_MS));
 
-export function createTracker(o: { store: Store; box: Box; tasks: Tasks; shellEnv?: ShellEnv; now: () => number }) {
+export function createTracker(o: { store: Store; box: Box; tasks: Tasks; shellEnv: ShellEnv; now: () => number }) {
   const { store, box, tasks, now } = o;
   const backoff = new Map<string, { failures: number; notBefore: number; pending: boolean }>();
 
@@ -54,7 +54,7 @@ export function createTracker(o: { store: Store; box: Box; tasks: Tasks; shellEn
     if (now() < b.notBefore) return;
     b.pending = false;
     try {
-      const env = j.secrets.length ? o.shellEnv?.(j.secrets, { jobId: j.id, taskId: j.taskId }) : undefined;
+      const env = j.secrets.length ? o.shellEnv(j.secrets, { jobId: j.id, taskId: j.taskId }) : undefined;
       await box.restartJob(j.id, env);
       store.restartedJob(j.id, now());
     } catch (e) {
