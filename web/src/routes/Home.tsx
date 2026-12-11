@@ -1,7 +1,7 @@
 // Home: start a task, what needs a decision, and the updates that scheduled runs post, newest first.
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import type { TaskView } from "@cortex/shared";
 import { api } from "../lib/api.ts";
 import { closeStale } from "../lib/push.ts";
@@ -10,23 +10,15 @@ import { PageHeader, Empty, SectionTitle } from "../components/Page.tsx";
 import { StartTask } from "../components/StartTask.tsx";
 import { NeedsYou } from "../components/NeedsYou.tsx";
 import { PostEntry } from "../components/Post.tsx";
-import { Button, FormError } from "../components/Form.tsx";
+import { LoadEarlier } from "../components/LoadEarlier.tsx";
 
 /** The feed, newest first. */
-function Thread({ view, onLoadEarlier }: { view: TaskView; onLoadEarlier?: () => Promise<void> }) {
-  const earlier = useMutation({ mutationFn: async () => onLoadEarlier?.() });
+function Thread({ view, loadEarlier }: { view: TaskView; loadEarlier: () => Promise<void> }) {
   const posts = view.items.filter((i) => i.kind === "post").reverse();
   return (
     <div>
       {posts.length ? posts.map((item) => <PostEntry key={item.seq} item={item} />) : !view.earlier && <Empty title="No updates yet" detail="Routines and watches post here." />}
-      {view.earlier > 0 && onLoadEarlier && (
-        <div className="flex flex-col items-center gap-1 py-4">
-          <Button disabled={earlier.isPending} onClick={() => earlier.mutate()}>
-            {earlier.isPending ? "Loading" : "Load earlier"}
-          </Button>
-          <FormError error={earlier.error} />
-        </div>
-      )}
+      <LoadEarlier earlier={view.earlier} load={loadEarlier} />
     </div>
   );
 }
@@ -88,7 +80,7 @@ export function Home() {
             <div className="mt-8">
               <NeedsYou />
               <SectionTitle>updates</SectionTitle>
-              {view ? <Thread view={view} onLoadEarlier={loadEarlier} /> : <p className="py-10 text-center text-2 text-ink-3">Loading</p>}
+              {view ? <Thread view={view} loadEarlier={loadEarlier} /> : <p className="py-10 text-center text-2 text-ink-3">Loading</p>}
             </div>
           </div>
         </div>

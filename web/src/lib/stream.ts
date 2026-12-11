@@ -11,7 +11,7 @@ const SILENCE_LIMIT = 35_000;
 /** `prepend` puts a "Load earlier" page in front of the held items. */
 export function openStream(o: { taskId: string | null; onView: (s: StreamState) => void; onChanged: (resource: string, id: string) => void; onDrop?: () => void }): {
   close: () => void;
-  prepend: (page: ItemsPage) => void;
+  prepend: (page: ItemsPage, epoch: number) => void;
 } {
   let state: StreamState = { view: null, connected: false };
   let closed = false;
@@ -85,9 +85,10 @@ export function openStream(o: { taskId: string | null; onView: (s: StreamState) 
     document.removeEventListener("visibilitychange", wake);
     window.removeEventListener("online", wake);
   };
-  const prepend = (page: ItemsPage) => {
+  const prepend = (page: ItemsPage, epoch: number) => {
     const first = state.view?.items[0];
-    if (!state.view || (first && page.items.some((i) => i.seq >= first.seq))) return;
+    // A page fetched before edit-and-retry rewrote the log belongs to the old one; the snapshot that follows holds the new.
+    if (!state.view || state.view.epoch !== epoch || (first && page.items.some((i) => i.seq >= first.seq))) return;
     emit({ ...state, view: prependItems(state.view, page) });
   };
   return { close, prepend };

@@ -17,6 +17,7 @@ let Log: typeof import("../src/routes/Task.tsx").Log;
 let emptyView: typeof import("@cortex/shared").emptyView;
 let ApprovalItem: typeof import("../src/components/Slip.tsx").ApprovalItem;
 let FileLinks: typeof import("../src/lib/panel.ts").FileLinks;
+let LoadEarlier: typeof import("../src/components/LoadEarlier.tsx").LoadEarlier;
 
 beforeAll(async () => {
   dom = installDom();
@@ -34,6 +35,7 @@ beforeAll(async () => {
   ({ emptyView } = await import("@cortex/shared"));
   ({ ApprovalItem } = await import("../src/components/Slip.tsx"));
   ({ FileLinks } = await import("../src/lib/panel.ts"));
+  ({ LoadEarlier } = await import("../src/components/LoadEarlier.tsx"));
 });
 afterEach(() => rtl.cleanup());
 afterAll(async () => {
@@ -209,4 +211,26 @@ test("a hand-over asks in the agent's words, opens the browser, and answers Done
   expect(opened).toBe(1);
   rtl.fireEvent.click(view.getByText("Done"));
   await rtl.waitFor(() => expect(decided).toEqual(["approve"]));
+});
+
+test("Load earlier is absent with nothing older, then pages back, staying disabled while the page loads", async () => {
+  expect(wrap(React.createElement(LoadEarlier, { earlier: 0, load: async () => {} })).container.textContent).toBe("");
+  let finish!: () => void;
+  let loads = 0;
+  const view = wrap(React.createElement(LoadEarlier, { earlier: 4, load: () => (loads++, new Promise<void>((ok) => (finish = ok))) }));
+  rtl.fireEvent.click(view.getByText("Load earlier"));
+  const loading = (await rtl.waitFor(() => view.getByText("Loading"))).closest("button") as HTMLButtonElement;
+  expect(loading.disabled).toBe(true);
+  // A second tap while the page is in flight would ask for it twice.
+  rtl.fireEvent.click(loading);
+  finish();
+  await rtl.waitFor(() => expect(view.getByText("Load earlier")).toBeTruthy());
+  expect(loads).toBe(1);
+});
+
+test("a page that fails to load says so and keeps the button", async () => {
+  const view = wrap(React.createElement(LoadEarlier, { earlier: 4, load: () => Promise.reject(new Error("offline")) }));
+  rtl.fireEvent.click(view.getByText("Load earlier"));
+  await rtl.waitFor(() => expect(view.getByRole("alert").textContent).toBe("offline"));
+  expect(view.getByText("Load earlier")).toBeTruthy();
 });

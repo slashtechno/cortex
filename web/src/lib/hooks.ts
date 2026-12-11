@@ -62,10 +62,11 @@ export function useLive(taskId: string | null): StreamState & { loadEarlier: () 
   }, [taskId, qc]);
   const loadEarlier = useCallback(async () => {
     const first = state.view?.items[0];
-    // The page belongs to the stream that asked for it; one closed since then drops it.
+    const epoch = state.view?.epoch;
+    // The page belongs to the stream and the log that asked for it; one closed or rewritten since then drops it.
     const asked = stream.current;
-    if (!taskId || !first || !state.view?.earlier || !asked) return;
-    asked.prepend(await api.itemsBefore(taskId, first.seq));
+    if (!taskId || !first || epoch === undefined || !state.view?.earlier || !asked) return;
+    asked.prepend(await api.itemsBefore(taskId, first.seq), epoch);
   }, [taskId, state.view]);
   return { ...state, loadEarlier };
 }
