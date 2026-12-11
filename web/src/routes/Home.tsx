@@ -13,7 +13,7 @@ import { PostEntry } from "../components/Post.tsx";
 import { LoadEarlier } from "../components/LoadEarlier.tsx";
 
 /** The feed, newest first. */
-function Thread({ view, loadEarlier }: { view: TaskView; loadEarlier: () => Promise<void> }) {
+function Thread({ view, loadEarlier }: { view: TaskView; loadEarlier: () => Promise<boolean> }) {
   const posts = view.items.filter((i) => i.kind === "post").reverse();
   return (
     <div>

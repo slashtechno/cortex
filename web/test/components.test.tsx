@@ -228,9 +228,12 @@ test("Load earlier is absent with nothing older, then pages back, staying disabl
   expect(loads).toBe(1);
 });
 
-test("a page that fails to load says so and keeps the button", async () => {
-  const view = wrap(React.createElement(LoadEarlier, { earlier: 4, load: () => Promise.reject(new Error("offline")) }));
-  rtl.fireEvent.click(view.getByText("Load earlier"));
+test("a linked entry older than the window loads pages on its own; a failure says so and waits for a tap", async () => {
+  let loads = 0;
+  const view = wrap(React.createElement(LoadEarlier, { earlier: 4, want: true, load: () => (loads++, Promise.reject(new Error("offline"))) }));
   await rtl.waitFor(() => expect(view.getByRole("alert").textContent).toBe("offline"));
   expect(view.getByText("Load earlier")).toBeTruthy();
+  expect(loads).toBe(1);
+  rtl.fireEvent.click(view.getByText("Load earlier"));
+  await rtl.waitFor(() => expect(loads).toBe(2));
 });

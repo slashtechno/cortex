@@ -39,13 +39,15 @@ function invalidate(qc: QueryClient, resource: string) {
 
 const IDLE: StreamState = { view: null, connected: false };
 
-/** The open task's live view; list queries are invalidated by the same connection. */
-export function useLive(taskId: string | null): StreamState & { loadEarlier: () => Promise<void> } {
+/** The open task's live view; list queries are invalidated by the same connection. `loadEarlier` resolves to whether a page joined the items. */
+export function useLive(taskId: string | null): StreamState & { loadEarlier: () => Promise<boolean> } {
   const qc = useQueryClient();
   const [held, setHeld] = useState<{ taskId: string | null; state: StreamState }>({ taskId, state: IDLE });
   // The first render after a navigation still holds the last task's view; it is never shown under another task.
   const state = held.taskId === taskId ? held.state : IDLE;
   const stream = useRef<ReturnType<typeof openStream> | null>(null);
+  // One page at a time: a second ask while one is in flight shares it rather than fetching the same page again.
+  const paging = useRef<Promise<boolean> | null>(null);
   useEffect(() => {
     const s = openStream({
       taskId,
@@ -58,15 +60,20 @@ export function useLive(taskId: string | null): StreamState & { loadEarlier: () 
         ),
     });
     stream.current = s;
+    paging.current = null;
     return () => s.close();
   }, [taskId, qc]);
-  const loadEarlier = useCallback(async () => {
+  const loadEarlier = useCallback(() => {
     const first = state.view?.items[0];
     const epoch = state.view?.epoch;
     // The page belongs to the stream and the log that asked for it; one closed or rewritten since then drops it.
     const asked = stream.current;
-    if (!taskId || !first || epoch === undefined || !state.view?.earlier || !asked) return;
-    asked.prepend(await api.itemsBefore(taskId, first.seq), epoch);
+    if (!taskId || !first || epoch === undefined || !state.view?.earlier || !asked) return Promise.resolve(false);
+    if (paging.current) return paging.current;
+    const page = api.itemsBefore(taskId, first.seq).then((p) => asked.prepend(p, epoch));
+    paging.current = page;
+    void page.finally(() => paging.current === page && (paging.current = null)).catch(() => {});
+    return page;
   }, [taskId, state.view]);
   return { ...state, loadEarlier };
 }

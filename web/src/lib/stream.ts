@@ -8,10 +8,10 @@ const MAX_BACKOFF = 10_000;
 // The server pings every 15 s; silence past this means a half-open connection (a proxy, NAT or sleep).
 const SILENCE_LIMIT = 35_000;
 
-/** `prepend` puts a "Load earlier" page in front of the held items. */
+/** `prepend` puts a "Load earlier" page in front of the held items, and says whether it did. */
 export function openStream(o: { taskId: string | null; onView: (s: StreamState) => void; onChanged: (resource: string, id: string) => void; onDrop?: () => void }): {
   close: () => void;
-  prepend: (page: ItemsPage, epoch: number) => void;
+  prepend: (page: ItemsPage, epoch: number) => boolean;
 } {
   let state: StreamState = { view: null, connected: false };
   let closed = false;
@@ -88,8 +88,9 @@ export function openStream(o: { taskId: string | null; onView: (s: StreamState) 
   const prepend = (page: ItemsPage, epoch: number) => {
     const first = state.view?.items[0];
     // A page fetched before edit-and-retry rewrote the log belongs to the old one; the snapshot that follows holds the new.
-    if (!state.view || state.view.epoch !== epoch || (first && page.items.some((i) => i.seq >= first.seq))) return;
+    if (closed || !state.view || state.view.epoch !== epoch || (first && page.items.some((i) => i.seq >= first.seq))) return false;
     emit({ ...state, view: prependItems(state.view, page) });
+    return true;
   };
   return { close, prepend };
 }

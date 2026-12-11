@@ -7,6 +7,7 @@ import type { ApiDeps } from "./deps.ts";
 // A ping on a quiet stream, so proxies and phones do not drop it as idle.
 const PING_MS = 15_000;
 
+/** A page of a thread: the snapshot paints fast, and older pages load as the reader scrolls to them, so nothing is out of reach. */
 export const SNAPSHOT_ITEMS = 100;
 
 export function streamRoutes(o: ApiDeps) {
@@ -16,7 +17,6 @@ export function streamRoutes(o: ApiDeps) {
   const snapshot = (id: string): StreamFrame | null => {
     const task = store.task(id);
     if (!task) return null;
-    // Home's feed grows forever, so a snapshot holds the latest items; "Load earlier" fetches the rest.
     return { type: "snapshot", view: { ...windowed(replay(store.events(id), emptyView(task.epoch)), SNAPSHOT_ITEMS), live: o.deltas.get(id) ?? null } };
   };
 

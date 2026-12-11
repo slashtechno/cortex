@@ -178,11 +178,11 @@ test("a page joins the items in front, and one fetched before edit-and-retry rew
   const s = open();
   s.es().open();
   s.es().send({ type: "snapshot", view: { ...VIEW, seq: 9, earlier: 4, items: [{ kind: "user", seq: 9, at: Date.now(), text: "hi" }] } });
-  s.prepend({ items: [{ kind: "user", seq: 4, at: Date.now(), text: "older" }], earlier: 2 }, 0);
+  expect(s.prepend({ items: [{ kind: "user", seq: 4, at: Date.now(), text: "older" }], earlier: 2 }, 0)).toBe(true);
   expect(s.last().view?.items.map((i) => i.seq)).toEqual([4, 9]);
   expect(s.last().view?.earlier).toBe(2);
   // The log was rewritten while the page was in flight: its numbers no longer mean anything.
-  s.prepend({ items: [{ kind: "user", seq: 2, at: Date.now(), text: "from the old log" }], earlier: 0 }, 1);
+  expect(s.prepend({ items: [{ kind: "user", seq: 2, at: Date.now(), text: "from the old log" }], earlier: 0 }, 1)).toBe(false);
   expect(s.last().view?.items.map((i) => i.seq)).toEqual([4, 9]);
   s.close();
 });

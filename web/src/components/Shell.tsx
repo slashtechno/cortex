@@ -7,15 +7,13 @@ import { cn } from "../lib/cn.ts";
 import { newTaskLink } from "../lib/nav.ts";
 import { api } from "../lib/api.ts";
 import { useLive, useTaskGone } from "../lib/hooks.ts";
-import type { StreamState } from "../lib/stream.ts";
 import { useProjects, useTasks } from "../lib/ownership.ts";
 import { browserZone, useZoneState, ZoneContext } from "../lib/time.ts";
 import { FormError } from "./Form.tsx";
 import { ProjectTree } from "./ProjectTree.tsx";
 import { SearchPalette } from "./SearchPalette.tsx";
 
-type Live = StreamState & { loadEarlier: () => Promise<void> };
-const LiveContext = createContext<Live>({ view: null, connected: false, loadEarlier: async () => {} });
+const LiveContext = createContext<ReturnType<typeof useLive>>({ view: null, connected: false, loadEarlier: async () => false });
 export const useLiveView = () => useContext(LiveContext);
 
 const SearchContext = createContext<() => void>(() => {});

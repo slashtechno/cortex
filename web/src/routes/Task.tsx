@@ -1,6 +1,6 @@
 // A task's log: entries down one column, state on the rail, the composer pinned below.
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
-import { Link, useLocation, useNavigate, useParams } from "react-router";
+import { useEffect, useState, type ReactNode } from "react";
+import { Link, useNavigate, useParams } from "react-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useStickToBottom } from "use-stick-to-bottom";
 import { ArrowDown, ChevronLeft, ChevronRight, CornerLeftUp, Globe, RotateCcw } from "lucide-react";
@@ -34,6 +34,7 @@ import { TaskPanel } from "../components/TaskPanel.tsx";
 import { LoadEarlier } from "../components/LoadEarlier.tsx";
 import { FileLinks, usePanel } from "../lib/panel.ts";
 import { STORED, useStored } from "../lib/stored.ts";
+import { useKeepPlace, useScrollToSeq } from "../lib/threadScroll.ts";
 
 function CompactEntry({ summary, auto }: { summary: string; auto?: boolean }) {
   const [open, setOpen] = useState(false);
@@ -307,49 +308,6 @@ function TaskGone() {
   );
 }
 
-// Long enough to spot the message once the page has scrolled to it.
-const FOUND_MS = 2000;
-
-/** On a /t/<id>#<seq> link: leaves the stick-to-bottom lock, centers that entry once it has rendered, and marks it briefly. */
-function useScrollToSeq(content: { current: HTMLElement | null }, view: TaskView | null, stopScroll: () => void) {
-  const { hash, key } = useLocation();
-  const seq = /^#\d+$/.test(hash) ? hash.slice(1) : null;
-  // Once per navigation, so a live run's later renders leave the reader where they are.
-  const done = useRef<string | null>(null);
-  useEffect(() => {
-    if (!seq || !view || done.current === key) return;
-    // A link to a call lands on the nearest entry before it.
-    const el = [...(content.current?.querySelectorAll<HTMLElement>("[data-seq]") ?? [])].findLast((e) => Number(e.dataset.seq) <= Number(seq));
-    // A target older than the window waits for its pages to be loaded by hand.
-    if (!el) return;
-    done.current = key;
-    stopScroll();
-    el.scrollIntoView({ block: "center" });
-    el.dataset.found = "";
-    setTimeout(() => delete el.dataset.found, FOUND_MS);
-    // `view` retries a target the held window does not reach yet, once a page joins the items.
-  }, [seq, key, view, content, stopScroll]);
-}
-
-/** Paged-back entries land above the reader: the viewport moves down by the height they added, so the entry they were on stays put. */
-function useKeepPlaceOnPrepend(scroll: RefObject<HTMLElement | null>, content: RefObject<HTMLElement | null>) {
-  const held = useRef<{ top: number; height: number; first?: string } | null>(null);
-  useLayoutEffect(() => {
-    const h = held.current;
-    const box = scroll.current;
-    if (!h || !box) return;
-    // A failed or dropped page leaves nothing new above, so the reading place is left alone.
-    if (content.current?.querySelector<HTMLElement>("[data-seq]")?.dataset.seq === h.first) return;
-    box.scrollTop = h.top + (box.scrollHeight - h.height);
-    held.current = null;
-  });
-  return (load: () => Promise<void>) => {
-    const box = scroll.current;
-    if (box) held.current = { top: box.scrollTop, height: box.scrollHeight, first: content.current?.querySelector<HTMLElement>("[data-seq]")?.dataset.seq };
-    return load();
-  };
-}
-
 /** Keyed by task, so a draft, an open edit or the scroll position never carries into the next task. */
 export function Task() {
   const { taskId = "" } = useParams();
@@ -367,11 +325,11 @@ function TaskPage({ taskId }: { taskId: string }) {
   const side = usePanel();
   const [zen, setZen] = useStored(STORED.hideSteps);
   const path = ownershipPath(projects.data ?? [], tasks.data ?? [], { taskId });
-  // A page loaded by hand joins the held items, which is a new first entry rather than a new stream.
+  // An earlier page joins the held items, which is a new first entry rather than a new stream.
   const still = useStaticBatch(`${taskId}:${view?.epoch ?? -1}:${view?.items[0]?.seq ?? 0}`);
   const { scrollRef, contentRef, isAtBottom, scrollToBottom, stopScroll } = useStickToBottom({ initial: "instant", resize: "instant" });
-  const older = useKeepPlaceOnPrepend(scrollRef, contentRef);
-  useScrollToSeq(contentRef, view, stopScroll);
+  const keepPlace = useKeepPlace(scrollRef, contentRef, view, isAtBottom);
+  const linkedEarlier = useScrollToSeq(contentRef, view, stopScroll);
   const state = view ? headerState(view) : null;
 
   async function remove({ deleteNotes }: { deleteNotes: boolean }) {
@@ -454,11 +412,12 @@ function TaskPage({ taskId }: { taskId: string }) {
               zen={{ on: zen, onChange: setZen }}
             />
           </header>
-          <div ref={scrollRef} className="relative min-h-0 flex-1 overflow-y-auto [overflow-anchor:none]">
+          <div ref={scrollRef} className="relative min-h-0 flex-1 overflow-y-auto">
             <div ref={contentRef} data-static={still ? "" : undefined} className="mx-auto w-full max-w-[calc(var(--margin)+var(--measure)+2*var(--gutter))] px-[var(--gutter)] pt-6 pb-4">
               {view ? (
                 <>
-                  <LoadEarlier earlier={view.earlier} load={() => older(loadEarlier)} className="md:pl-[var(--margin)]" />
+                  {/* Only once the reader leaves the bottom: the first frame, before the thread scrolls down, shows the top. */}
+                  <LoadEarlier earlier={view.earlier} load={() => keepPlace(loadEarlier)} auto={!isAtBottom} want={linkedEarlier} className="md:pl-[var(--margin)]" />
                   <Log view={view} zen={zen} onRetry={(seq, text) => api.retry(taskId, seq, text, crypto.randomUUID())} {...(folder ? { folder } : {})} />
                 </>
               ) : (
