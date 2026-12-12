@@ -11,6 +11,8 @@ const LAUNCHER = Bun.resolveSync("agent-browser/bin/agent-browser.js", import.me
 const STEP_MS = 30_000;
 // A status or list call answers at once; past this the daemon is stuck.
 const CLI_MS = 10_000;
+// What agent-browser says when a step's reply missed its wait.
+const LATE_REPLY = "no response came back";
 // The page size the agent works at; the user's own size applies only while they have control.
 const VIEWPORT = ["1280", "720", "1"];
 // Frames are paced by the viewer's acks; the cap keeps a busy page from flooding a phone link.
@@ -19,6 +21,8 @@ const LIVE_QUERY = "?pacing=ack&maxFps=15";
 type Step = { success: boolean; error: string | null; result?: Record<string, unknown> };
 
 class BrowserFailed extends Error {}
+/** A step whose reply did not come in time: it may or may not have run. */
+class LateReply extends BrowserFailed {}
 
 /** Drops nameless, ref-less generic wrappers from a snapshot and re-indents their children: layout divs with nothing to read or click. */
 export function compactSnapshot(snapshot: string): string {
@@ -53,7 +57,7 @@ export function agentBrowser(o: { pick?: PickAddress; executable?: string; owner
   const pick: PickAddress = o.pick ?? ((host) => publicAddresses(host));
   let proxy: Promise<EgressProxy> | undefined;
   const seen = new Map<string, BrowserPage>();
-  // agent-browser waits 30 s for each command's reply; a new session launches Chromium in a command of its own, so a slow start never eats the first step's time.
+  // agent-browser waits 30 s for each step's reply; a new session launches Chromium in a step of its own, so a slow start never fails the first real step.
   const launched = new Set<string>();
   const mine = `cortex-${o.owner ?? process.pid}-`;
   const name = (session: string) => `${mine}${session}`;
@@ -93,7 +97,11 @@ export function agentBrowser(o: { pick?: PickAddress; executable?: string; owner
 
   async function batch(session: string, steps: string[][], signal: AbortSignal): Promise<Step[]> {
     if (!launched.has(session)) {
-      await run(session, [["open"]], signal);
+      // Opening the browser again while it starts does nothing, so a late reply is asked once more; a second one means the daemon is stuck.
+      await run(session, [["open"]], signal).catch((e) => {
+        if (signal.aborted || !(e instanceof LateReply)) throw e;
+        return run(session, [["open"]], signal);
+      });
       launched.add(session);
     }
     return run(session, steps, signal);
@@ -103,22 +111,24 @@ export function agentBrowser(o: { pick?: PickAddress; executable?: string; owner
     await sweep();
     proxy ??= startEgressProxy(pick);
     const { port } = await proxy;
+    const late = AbortSignal.timeout(STEP_MS * steps.length);
     const proc = Bun.spawn([process.execPath, LAUNCHER, "--session", name(session), "batch", "--json", "--bail"], {
       stdin: new Blob([JSON.stringify(steps)]),
       stdout: "pipe",
       stderr: "pipe",
       env: { ...process.env, AGENT_BROWSER_ARGS: launchArgs(port).join("\n"), ...(o.executable ? { AGENT_BROWSER_EXECUTABLE_PATH: o.executable } : {}) },
-      signal: AbortSignal.any([signal, AbortSignal.timeout(STEP_MS * steps.length)]),
+      signal: AbortSignal.any([signal, late]),
     });
     const [out, err] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
+    const fail = (message: string) => (late.aborted || message.includes(LATE_REPLY) ? new LateReply(message) : new BrowserFailed(message));
     let parsed: Step[];
     try {
       parsed = JSON.parse(out) as Step[];
     } catch {
-      throw new BrowserFailed((err || out).trim().slice(0, 400) || `The browser did not answer (exit ${proc.exitCode}).`);
+      throw fail((err || out).trim().slice(0, 400) || `The browser did not answer (exit ${proc.exitCode}).`);
     }
     const failed = parsed.find((s) => !s.success);
-    if (failed) throw new BrowserFailed(failed.error || "The browser step failed.");
+    if (failed) throw fail(failed.error || "The browser step failed.");
     return parsed;
   }
 
