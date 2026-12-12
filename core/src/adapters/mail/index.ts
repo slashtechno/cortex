@@ -64,7 +64,8 @@ function tools(allowed: string[], addresses: string[]): RemoteTool[] {
           text: { type: "string", description: "Words anywhere in the message." },
           from: { type: "string" },
           subject: { type: "string" },
-          since: { type: "string", description: "A date, YYYY-MM-DD." },
+          since: { type: "string", description: "On or after this date, YYYY-MM-DD." },
+          before: { type: "string", description: "Before this date, YYYY-MM-DD, to reach older mail than the newest matches." },
           unread: { type: "boolean", description: "Only unread messages." },
           limit: { type: "integer", minimum: 1, maximum: MAX_LIMIT },
         },
@@ -194,7 +195,8 @@ export function mail(o: { open?: OpenMail; send?: SendMail; resolve?: (host: str
         const whole = allows(t, mailbox);
         if (!whole && !rules(t).length) return refused(mailbox);
         const since = str(args.since);
-        if (since && Number.isNaN(Date.parse(since))) return fail("since takes a date, YYYY-MM-DD.");
+        const before = str(args.before);
+        if ([since, before].some((d) => d && Number.isNaN(Date.parse(d)))) return fail("since and before take a date, YYYY-MM-DD.");
         const limit = Math.min(MAX_LIMIT, Math.max(1, Number(args.limit) || DEFAULT_LIMIT));
         const text = str(args.text);
         const from = str(args.from);
@@ -209,6 +211,7 @@ export function mail(o: { open?: OpenMail; send?: SendMail; resolve?: (host: str
             ...(from ? { from } : {}),
             ...(subject ? { subject } : {}),
             ...(since ? { since: new Date(since) } : {}),
+            ...(before ? { before: new Date(before) } : {}),
             ...(args.unread === true ? { unread: true } : {}),
           },
           limit,

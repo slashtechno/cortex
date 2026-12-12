@@ -136,8 +136,8 @@ export function wireCore(o: WireOptions) {
 
   // Services reach schedules through a closure: the schedule tool's service exists before the schedules module is built.
   let schedulesRef: ReturnType<typeof createSchedules> | undefined;
-  // A hand-over keeps its browser open however long it waits.
-  const live = createBrowserLive({ browser: o.browser, waiting: (task) => store.pendingActions(task).some((a) => a.tool === "browser" && a.args.action === "handover") });
+  // A browser step waiting on the user, a hand-over or an approval, keeps its browser and sign-ins open however long it waits.
+  const live = createBrowserLive({ browser: o.browser, waiting: (task) => store.pendingActions(task).some((a) => a.tool === "browser") });
   const meaning = createMeaning({ store, embedder: () => models.embedder(), idle: () => runner!.quiet(), waitMs: LIST_MS, retryMs: RETRY_MS });
   const search = createSearch({ store, meaning });
   const services: ToolServices = {

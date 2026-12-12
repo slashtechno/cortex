@@ -6,7 +6,7 @@ import { recipientsOf, type Recipients } from "./message.ts";
 export type Account = { host: string; port: number; secure: boolean; user: string; pass: string /** Connect to this address instead of resolving the host again. */; address?: string };
 export type Folder = { path: string; specialUse: string | null };
 /** `anyRecipient`: text one of To, Cc, Delivered-To or X-Original-To must contain; a first cut by the server, checked again by the caller. */
-export type Query = { text?: string; from?: string; subject?: string; since?: Date; unread?: boolean; anyRecipient?: string[] };
+export type Query = { text?: string; from?: string; subject?: string; since?: Date; before?: Date; unread?: boolean; anyRecipient?: string[] };
 type Listed = { uid: number; date: Date | null; from: string; subject: string; seen: boolean; flagged: boolean; recipients: Recipients };
 
 export interface MailSession {
@@ -83,6 +83,7 @@ export function imapSession(c: ImapClient): MailSession {
             ...(q.from ? { from: q.from } : {}),
             ...(q.subject ? { subject: q.subject } : {}),
             ...(q.since ? { since: q.since } : {}),
+            ...(q.before ? { before: q.before } : {}),
             ...(q.unread ? { seen: false } : {}),
             // HEADER, not TO or CC: every server matches part of a header, but some match TO only against a whole address.
             ...(q.anyRecipient?.length ? { or: q.anyRecipient.flatMap((a): SearchObject[] => ["To", "Cc", "Delivered-To", "X-Original-To"].map((h) => ({ header: { [h]: a } }))) } : {}),

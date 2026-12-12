@@ -150,10 +150,9 @@ export function createSchedules(o: {
       });
       return;
     }
-    const signal = AbortSignal.timeout(READ_MS);
     let read: SourceRead;
     try {
-      read = await o.readSource(w, signal);
+      read = await o.readSource(w, AbortSignal.timeout(READ_MS));
     } catch (e) {
       return result(w, "failed", `Reading the source failed: ${e instanceof Error ? e.message : e}`);
     }
@@ -161,10 +160,14 @@ export function createSchedules(o: {
     const seen = new Set(w.cursor);
     const fresh = itemsOf(read.output, read.skipLines).filter((i) => !seen.has(i.id));
     const surfaced: SurfacedItem[] = [];
+    // Items decided before a noticing pass fails are kept, so a long first read makes progress run by run.
+    const decided: typeof fresh = [];
+    let failure: string | null = null;
     for (const it of fresh) {
       // No filter: everything new surfaces, and no model is asked.
       if (!w.filter) {
         surfaced.push({ ...it, reason: "" });
+        decided.push(it);
         continue;
       }
       let verdict: z.infer<typeof Notice>;
@@ -173,20 +176,23 @@ export function createSchedules(o: {
           system: NOTICE_SYSTEM,
           prompt: `Watch: ${w.title}\nFilter: ${w.filter}\n\nItem:\n${stripHidden(it.text)}\n\n${clockLine(clockText(now(), o.timeZone()))}`,
           schema: Notice,
-          signal: AbortSignal.any([signal, AbortSignal.timeout(NOTICE_MS)]),
+          signal: AbortSignal.timeout(NOTICE_MS),
         });
       } catch (e) {
-        // The cursor stays put, so these items are read again next time.
-        return result(w, "failed", `The noticing pass failed: ${e instanceof Error ? e.message : e}`);
+        // The rest stay unread, so the next run picks them up.
+        failure = `The noticing pass failed after ${decided.length} of ${fresh.length} new: ${e instanceof Error ? e.message : e}`;
+        break;
       }
       if (verdict.decision === "surface") surfaced.push({ ...it, reason: verdict.reason });
+      decided.push(it);
     }
     store.tx(() => {
       const current = store.schedule(w.id);
       if (!current) return;
-      store.setScheduleCursor(w.id, [...current.cursor, ...fresh.map((i) => i.id)].slice(-CURSOR_MAX));
+      store.setScheduleCursor(w.id, [...current.cursor, ...decided.map((i) => i.id)].slice(-CURSOR_MAX));
+      if (surfaced.length) dispatch(current, firedAt, surfaced);
+      if (failure) return result(w, "failed", surfaced.length ? `${failure}. ${surfaced.length} surfaced.` : failure);
       if (!surfaced.length) return result(w, "quiet", fresh.length ? `${fresh.length} new, none matched the filter.` : "Nothing new.");
-      dispatch(current, firedAt, surfaced);
       result(w, "surfaced", `${surfaced.length} of ${fresh.length} new surfaced.`);
     });
   }
