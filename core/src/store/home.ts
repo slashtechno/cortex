@@ -1,22 +1,13 @@
 // The home row's settings, vault header and model choices, and the devices (signed-in browsers) that hang off it.
 import type { Database } from "bun:sqlite";
+import { RECOMMENDED_LIMITS, type Settings } from "@cortex/shared";
 import { newId } from "./db.ts";
 
-export type Home = {
+export type Home = Settings & {
   passwordHash: string | null;
   firstLoginAt: number | null;
   boxToken: string | null;
   sessionDays: number;
-  jobRunsInARow: number;
-  trashDays: number;
-  maxSteps: number;
-  commandSeconds: number;
-  reviewerSeconds: number;
-  compactAt: number;
-  resultShare: number;
-  hostedWindow: number;
-  memoryTokens: number;
-  backupsKept: number;
   vaultSalt: string | null;
   vaultIterations: number | null;
   vaultCheck: string | null;
@@ -32,32 +23,24 @@ export type Home = {
   timeZone: string | null;
   vapid: string | null;
   vapidPublic: string | null;
-  appDays: number;
   tailscaleMode: "off" | "serve" | "funnel";
   totpSecret: string | null;
   totpOn: number;
   recoveryCodes: string;
   lastBackupAt: number | null;
   backupError: string | null;
-  volumeWarnPct: number;
   bootVersion: string | null;
 };
 
+// A limit's column is its key in snake_case.
+const limitColumns = Object.fromEntries(Object.keys(RECOMMENDED_LIMITS).map((k) => [k, k.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`)])) as Record<keyof Settings, string>;
+
 const COLUMNS: Record<keyof Home, string> = {
+  ...limitColumns,
   passwordHash: "password_hash",
   firstLoginAt: "first_login_at",
   boxToken: "box_token",
   sessionDays: "session_days",
-  jobRunsInARow: "job_runs_in_a_row",
-  trashDays: "trash_days",
-  maxSteps: "max_steps",
-  commandSeconds: "command_seconds",
-  reviewerSeconds: "reviewer_seconds",
-  compactAt: "compact_at",
-  resultShare: "result_share",
-  hostedWindow: "hosted_window",
-  memoryTokens: "memory_tokens",
-  backupsKept: "backups_kept",
   vaultSalt: "vault_salt",
   vaultIterations: "vault_iterations",
   vaultCheck: "vault_check",
@@ -73,14 +56,12 @@ const COLUMNS: Record<keyof Home, string> = {
   timeZone: "time_zone",
   vapid: "vapid",
   vapidPublic: "vapid_public",
-  appDays: "app_days",
   tailscaleMode: "tailscale_mode",
   totpSecret: "totp_secret",
   totpOn: "totp_on",
   recoveryCodes: "recovery_codes",
   lastBackupAt: "last_backup_at",
   backupError: "backup_error",
-  volumeWarnPct: "volume_warn_pct",
   bootVersion: "boot_version",
 };
 const SELECT = `SELECT ${Object.entries(COLUMNS)

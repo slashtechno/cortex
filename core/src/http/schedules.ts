@@ -1,7 +1,7 @@
 // Schedules for the Scheduled screen: list, create, edit, pause, delete, run now, and a schedule's next run times.
 import { Hono } from "hono";
 import { z } from "zod";
-import type { TimingPreview } from "@cortex/shared";
+import { MAX_FILTER, MAX_INSTRUCTION, MAX_TITLE, type TimingPreview } from "@cortex/shared";
 import type { ApiDeps } from "./deps.ts";
 import { body, Ids } from "./body.ts";
 import { fail } from "./fail.ts";
@@ -13,9 +13,9 @@ const Timing = z.discriminatedUnion("kind", [
 ]);
 const Source = z.object({ tool: z.string().min(1).max(100), args: z.record(z.string(), z.unknown()) });
 const Input = z.object({
-  title: z.string().max(200),
-  instruction: z.string().max(8000),
-  filter: z.string().max(2000).optional(),
+  title: z.string().max(MAX_TITLE),
+  instruction: z.string().max(MAX_INSTRUCTION),
+  filter: z.string().max(MAX_FILTER).optional(),
   timing: Timing,
   source: Source.nullable().optional(),
   targetTaskId: z.string().nullable().optional(),

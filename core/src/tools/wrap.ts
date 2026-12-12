@@ -1,5 +1,7 @@
 // Wraps long lines, so text made of one huge line (JSON, minified HTML) can be paged by lines.
 export const WRAP_CHARS = 2000;
+// Room in a paged result for the note that names the next offset.
+export const PAGE_NOTE_CHARS = 400;
 
 /** Wraps lines longer than `WRAP_CHARS`, never between the halves of a surrogate pair. */
 export function wrapLines(text: string): string {

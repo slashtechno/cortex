@@ -3,9 +3,6 @@ import { z } from "zod";
 import { defineTool } from "./spec.ts";
 import { SecretRefused } from "../vault/index.ts";
 
-// The end of the output the box returns; the full text goes to the spill file.
-const KEEP_BYTES = 30_000;
-
 export const bash = defineTool({
   name: "bash",
   description:
@@ -60,7 +57,8 @@ export const bash = defineTool({
         cwd: ctx.cwd,
         owner: ctx.owner,
         ...(env ? { env } : {}),
-        keepBytes: KEEP_BYTES,
+        // The end of the output, as much as one result holds; the full text goes to the spill file.
+        keepBytes: ctx.resultChars,
         spillPath,
         promoteAfterMs: ctx.jobs.promoteAfterMs,
         scan: ".",

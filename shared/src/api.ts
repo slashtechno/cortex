@@ -79,23 +79,8 @@ export type TrashEntry = { id: string; path: string; name: string; type: FileEnt
 export const HOUR_MS = 3_600_000;
 export const DAY_MS = 86_400_000;
 
-export type Settings = {
-  maxSteps: number;
-  commandSeconds: number;
-  reviewerSeconds: number;
-  compactAt: number;
-  resultShare: number;
-  hostedWindow: number;
-  memoryTokens: number;
-  jobRunsInARow: number;
-  appDays: number;
-  trashDays: number;
-  backupsKept: number;
-  volumeWarnPct: number;
-};
-
-/** Each limit's recommended value, also its default. */
-export const RECOMMENDED_LIMITS: Settings = {
+/** Each limit's recommended value, also its default. A key here is a limit everywhere: a `home` column in snake_case, a field in Settings, Limits. */
+export const RECOMMENDED_LIMITS = {
   maxSteps: 0,
   commandSeconds: 120,
   reviewerSeconds: 20,
@@ -108,7 +93,8 @@ export const RECOMMENDED_LIMITS: Settings = {
   trashDays: 30,
   backupsKept: 7,
   volumeWarnPct: 80,
-};
+} satisfies Record<string, number>;
+export type Settings = Record<keyof typeof RECOMMENDED_LIMITS, number>;
 
 /** `bounds`: the lowest and highest value each limit accepts. */
 export type SettingsState = { values: Settings; bounds: Record<keyof Settings, { min: number; max: number }> };
@@ -346,8 +332,9 @@ export type TaskHit = {
 export const MAX_MESSAGE = 100_000;
 /** Characters of a task's or a schedule's title: one line in a list. */
 export const MAX_TITLE = 80;
-/** Characters of a schedule's instruction and of a watch's filter, as a person would write them. */
-export const MAX_INSTRUCTION = 4000;
+/** A routine's instruction is a message it sends itself when it runs. */
+export const MAX_INSTRUCTION = MAX_MESSAGE;
+/** Characters of a watch's filter, as a person would write one. */
 export const MAX_FILTER = 1000;
 /** Minutes between a repeating schedule's runs: often enough for a watch, at most a year apart. */
 export const MIN_EVERY = 5;

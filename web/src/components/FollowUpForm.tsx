@@ -2,7 +2,7 @@
 import { useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Trash2 } from "lucide-react";
-import { MAX_TITLE, type ScheduleSummary } from "@cortex/shared";
+import { MAX_INSTRUCTION, MAX_TITLE, type ScheduleSummary } from "@cortex/shared";
 import { api } from "../lib/api.ts";
 import { area } from "../lib/control.ts";
 import { clock, useZone } from "../lib/time.ts";
@@ -59,7 +59,7 @@ export function FollowUpForm({ taskId, schedule, onDone }: { taskId: string; sch
             placeholder="Check whether the build finished"
             required
             className={area}
-            maxLength={4000}
+            maxLength={MAX_INSTRUCTION}
           />
         )}
       </Field>

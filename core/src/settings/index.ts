@@ -20,7 +20,7 @@ export const Settings = z.object({
   trashDays: n(1, 36_500).describe("Days a deleted folder stays in Trash"),
   backupsKept: n(1, 365).describe("Nightly backups kept"),
   volumeWarnPct: n(1, 100).describe("Percent of the disk used past which Storage warns"),
-});
+} satisfies Record<keyof Limits | "sessionDays", z.ZodNumber>);
 export type Settings = z.infer<typeof Settings>;
 
 export const RECOMMENDED = RECOMMENDED_LIMITS;

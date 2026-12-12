@@ -53,7 +53,7 @@ test("bash reports failures, timeouts and spilled output with the file to read",
   const id = box.execs[2]!.id;
   expect(id).toMatch(/^j_[0-9a-z]{8}$/);
   expect(big.output).toBe(`[Only the end of the output is shown below: it was 90000 bytes. All of it is in .cortex/out/${id}.log; search it with grep or read it in parts.]\ntail`);
-  expect(box.execs[2]).toMatchObject({ cwd, owner: { taskId: task.id }, spillPath: `.cortex/out/${id}.log`, keepBytes: 30_000, scan: ".", promoteAfterMs: 120_000 });
+  expect(box.execs[2]).toMatchObject({ cwd, owner: { taskId: task.id }, spillPath: `.cortex/out/${id}.log`, keepBytes: expect.any(Number), scan: ".", promoteAfterMs: 120_000 });
   r.close();
 });
 

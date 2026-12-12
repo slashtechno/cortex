@@ -9,7 +9,6 @@ import { openImap, serverText, type Account, type MailSession, type OpenMail } f
 import { sendSmtp, type SendMail, type SmtpAccount } from "./smtp.ts";
 
 const EVERY = "*";
-const BODY_CHARS = 20_000;
 const DEFAULT_LIMIT = 20;
 const MAX_LIMIT = 50;
 const SMTP_PORT = 587;
@@ -234,7 +233,6 @@ export function mail(o: { open?: OpenMail; send?: SendMail; resolve?: (host: str
         const raw = at.raw ?? (await s.source(at.mailbox, at.uid));
         if (!raw) return fail(`No message ${args.id}.`);
         const m = await parse(raw);
-        const body = m.text.length > BODY_CHARS ? `${m.text.slice(0, BODY_CHARS)}\n[Cut at ${BODY_CHARS} characters.]` : m.text;
         const head = [
           `From: ${m.from}`,
           `To: ${m.to}`,
@@ -243,7 +241,7 @@ export function mail(o: { open?: OpenMail; send?: SendMail; resolve?: (host: str
           `Subject: ${m.subject}`,
           ...(m.attachments.length ? [`Attachments: ${m.attachments.join(", ")}`] : []),
         ];
-        return { ok: true, output: `${head.join("\n")}\n\n${body}` };
+        return { ok: true, output: `${head.join("\n")}\n\n${m.text}` };
       }
       case "draft": {
         const to = str(args.to);

@@ -30,7 +30,7 @@ export class SkillRefused extends Error {
 }
 
 export const SKILL_FRONT = /^---\n([\s\S]*?)\n---\n?/;
-const MAX_TEXT = 64_000;
+export const MAX_SKILL_TEXT = 64_000;
 const MAX_DESCRIPTION = 1024;
 
 /** The name or refusal for a folder name a user sent. */
@@ -42,7 +42,7 @@ export function skillName(name: string): string {
 /** A SKILL.md a user wrote, checked: frontmatter with a valid `name` and a one-line `description`. Returns it with LF line ends. */
 export function checkSkill(raw: string): SkillInfo & { text: string } {
   const text = raw.replace(/\r\n?/g, "\n");
-  if (text.length > MAX_TEXT) throw new SkillRefused(`SKILL.md is over ${MAX_TEXT / 1000}k characters.`);
+  if (text.length > MAX_SKILL_TEXT) throw new SkillRefused(`SKILL.md is over ${MAX_SKILL_TEXT / 1000}k characters.`);
   const m = SKILL_FRONT.exec(text);
   if (!m) throw new SkillRefused("SKILL.md must start with frontmatter between --- lines.");
   let meta: unknown;

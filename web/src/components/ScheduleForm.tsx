@@ -1,7 +1,7 @@
 // The Scheduled page's form: a routine (a prompt in a new task each time) or a watch (a source re-read for new items), and when.
 import { useState, type FormEvent } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import type { ScheduleInput, ScheduleSummary } from "@cortex/shared";
+import { MAX_FILTER, MAX_INSTRUCTION, MAX_TITLE, type ScheduleInput, type ScheduleSummary } from "@cortex/shared";
 import { api } from "../lib/api.ts";
 import { area } from "../lib/control.ts";
 import { useProjects } from "../lib/ownership.ts";
@@ -97,7 +97,9 @@ export function ScheduleForm({ schedule, onDone }: { schedule?: ScheduleSummary;
         />
       )}
       <Field label="Title">
-        {(id, d) => <TextInput id={id} aria-describedby={d} value={title} onChange={(e) => setTitle(e.target.value)} placeholder={watch ? "Status page" : "Morning brief"} required maxLength={200} />}
+        {(id, d) => (
+          <TextInput id={id} aria-describedby={d} value={title} onChange={(e) => setTitle(e.target.value)} placeholder={watch ? "Status page" : "Morning brief"} required maxLength={MAX_TITLE} />
+        )}
       </Field>
       {(projects.data?.length ?? 0) > 1 && <Field label="Project">{(id) => <ProjectPicker id={id} value={projectId ?? ""} onChange={setProjectId} projects={projects.data!} />}</Field>}
       {watch && (
@@ -114,7 +116,15 @@ export function ScheduleForm({ schedule, onDone }: { schedule?: ScheduleSummary;
           )}
           <Field label="Only when" hint="Optional. Empty: every change counts.">
             {(id, d) => (
-              <textarea id={id} aria-describedby={d} value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="The status is no longer operational" className={area} maxLength={2000} />
+              <textarea
+                id={id}
+                aria-describedby={d}
+                value={filter}
+                onChange={(e) => setFilter(e.target.value)}
+                placeholder="The status is no longer operational"
+                className={area}
+                maxLength={MAX_FILTER}
+              />
             )}
           </Field>
         </>
@@ -129,7 +139,7 @@ export function ScheduleForm({ schedule, onDone }: { schedule?: ScheduleSummary;
             placeholder={watch ? "Say what changed in one line" : "Summarize my calendar and anything due today"}
             required={!watch}
             className={area}
-            maxLength={8000}
+            maxLength={MAX_INSTRUCTION}
           />
         )}
       </Field>

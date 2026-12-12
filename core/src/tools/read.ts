@@ -2,12 +2,10 @@
 import { z } from "zod";
 import { defineTool } from "./spec.ts";
 import { describeImage, isImageName } from "./image.ts";
-import { WRAP_CHARS } from "./wrap.ts";
+import { PAGE_NOTE_CHARS, WRAP_CHARS } from "./wrap.ts";
 
 const MAX_LINES = 2000;
 const MAX_BYTES = 256 * 1024;
-// Room for the note that names the lines shown.
-const NOTE_CHARS = 400;
 
 export const read = defineTool({
   name: "read",
@@ -21,7 +19,7 @@ export const read = defineTool({
   gate: () => null,
   async run(a, ctx) {
     // The page ends on a whole line inside what a result may hold, so the note that names the next offset is never cut off.
-    const maxBytes = Math.max(WRAP_CHARS, Math.min(MAX_BYTES, ctx.resultChars) - NOTE_CHARS);
+    const maxBytes = Math.max(WRAP_CHARS, Math.min(MAX_BYTES, ctx.resultChars) - PAGE_NOTE_CHARS);
     const from = (a.offset ?? 1) - 1;
     const r = await ctx.box.fs({ op: "lines", cwd: ctx.cwd, path: a.path, offset: from + 1, limit: a.limit ?? MAX_LINES, maxBytes, wrapBytes: WRAP_CHARS }, ctx.signal);
     if (r.binary || isImageName(a.path)) {

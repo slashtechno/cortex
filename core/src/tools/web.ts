@@ -1,8 +1,8 @@
 // Web search and page fetches, run by core: a page comes back as text, and private or local addresses are refused.
 import { z } from "zod";
 import { defineTool } from "./spec.ts";
+import { PAGE_NOTE_CHARS, WRAP_CHARS } from "./wrap.ts";
 
-const PAGE_CHARS = 30_000;
 // A fetched page starts with its address and status line, then a blank line; a watch skips them, since they change on every read.
 const fetchHead = (head: string) => [head, ""];
 export const FETCH_HEAD_LINES = fetchHead("").length;
@@ -24,7 +24,7 @@ export const webSearch = defineTool({
 
 export const webFetch = defineTool({
   name: "web_fetch",
-  description: `Fetch one web page or text file and return it as plain text (at most ${PAGE_CHARS / 1000}k characters; use offset for more). Private and local addresses are refused.`,
+  description: "Fetch one web page or text file and return it as plain text, a part at a time (use offset for more). Private and local addresses are refused.",
   schema: z.object({
     url: z.string().min(1).describe("An http or https address"),
     offset: z.number().int().min(0).optional().describe("Characters to skip, to read past the first part"),
@@ -33,7 +33,9 @@ export const webFetch = defineTool({
   gate: () => null,
   async run(a, ctx) {
     const from = a.offset ?? 0;
-    const page = await ctx.web.fetch(a.url, { maxChars: from + PAGE_CHARS, signal: ctx.signal });
+    // A part is what one result may hold, less room for the address line and the note that names the next offset.
+    const part = Math.max(WRAP_CHARS, ctx.resultChars - PAGE_NOTE_CHARS - a.url.length);
+    const page = await ctx.web.fetch(a.url, { maxChars: from + part, signal: ctx.signal });
     const text = page.text.slice(from);
     const head = `${page.url} · ${page.status} · ${page.contentType || "unknown type"}`;
     const more = page.truncated ? `\n[More follows. Continue with offset ${from + text.length}.]` : "";
