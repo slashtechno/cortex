@@ -53,6 +53,8 @@ export function agentBrowser(o: { pick?: PickAddress; executable?: string; owner
   const pick: PickAddress = o.pick ?? ((host) => publicAddresses(host));
   let proxy: Promise<EgressProxy> | undefined;
   const seen = new Map<string, BrowserPage>();
+  // agent-browser waits 30 s for each command's reply; a new session launches Chromium in a command of its own, so a slow start never eats the first step's time.
+  const launched = new Set<string>();
   const mine = `cortex-${o.owner ?? process.pid}-`;
   const name = (session: string) => `${mine}${session}`;
 
@@ -90,6 +92,14 @@ export function agentBrowser(o: { pick?: PickAddress; executable?: string; owner
     })().catch(() => {}));
 
   async function batch(session: string, steps: string[][], signal: AbortSignal): Promise<Step[]> {
+    if (!launched.has(session)) {
+      await run(session, [["open"]], signal);
+      launched.add(session);
+    }
+    return run(session, steps, signal);
+  }
+
+  async function run(session: string, steps: string[][], signal: AbortSignal): Promise<Step[]> {
     await sweep();
     proxy ??= startEgressProxy(pick);
     const { port } = await proxy;
@@ -218,6 +228,7 @@ export function agentBrowser(o: { pick?: PickAddress; executable?: string; owner
     user,
     lastPage: (session) => seen.get(session) ?? null,
     async close(session) {
+      launched.delete(session);
       await cli(["--session", name(session), "close"]);
     },
   };
