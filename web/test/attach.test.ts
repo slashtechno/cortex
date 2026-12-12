@@ -1,4 +1,5 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, test } from "bun:test";
+import { RECOMMENDED_LIMITS } from "@cortex/shared";
 import { ApiError, api } from "../src/lib/api.ts";
 import { sendAttached, splitAttached, withAttached } from "../src/lib/attach.ts";
 
@@ -15,8 +16,11 @@ test("a shown message splits back into its text and attached names", () => {
   expect(splitAttached("x\n\nAttached in the working folder: a.pdf\nmore")).toEqual({ text: "x\n\nAttached in the working folder: a.pdf\nmore", names: [] });
 });
 
-const real = { upload: api.upload, send: api.send };
+const real = { upload: api.upload, send: api.send, settings: api.settings };
 afterEach(() => Object.assign(api, real));
+beforeEach(() => {
+  api.settings = (async () => ({ values: RECOMMENDED_LIMITS, bounds: {} })) as unknown as typeof api.settings;
+});
 
 test("a retry after a failed send uploads nothing again and reuses the request id, but an edited message gets a new one", async () => {
   const uploads: string[] = [];
@@ -81,6 +85,6 @@ test("more files than a message can carry are refused before any upload", async 
   let uploads = 0;
   api.upload = (async (path: string) => (uploads++, { path, size: 1, created: true })) as typeof api.upload;
   const files = Array.from({ length: 51 }, (_, i) => new File(["x"], `f${i}.txt`));
-  await expect(sendAttached("t4", "f", "x", files)).rejects.toThrow("at most 50 files. Remove 1.");
+  await expect(sendAttached("t4", "f", "x", files)).rejects.toThrow("at most 50 files (Settings, Limits). Remove 1.");
   expect(uploads).toBe(0);
 });

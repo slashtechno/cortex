@@ -38,7 +38,7 @@ Each folder in `core/src/` has one job; `core/test/boundaries.test.ts` enforces 
 
 Every durable thing is a row in `cortex.db` whose foreign keys cascade from one `home` row, so deleting a project or task removes everything it owns. `core/test/schema.test.ts` checks the chain with no hand-kept list.
 
-Files are not rows: project and task folders under `/work/projects/<slug>/`, job logs under `.cortex/jobs/`, long tool output under `.cortex/out/`, and `.trash/`. The reconciler, run at boot, on a tick and after each delete, removes processes and folders that no row owns. An upload from the web app streams through core to the box (`PUT /api/files/raw`, up to 2 GB) and lands only inside a project's `shared` folder or a task's folder; move and copy keep to the same folders.
+Files are not rows: project and task folders under `/work/projects/<slug>/`, job logs under `.cortex/jobs/`, long tool output under `.cortex/out/`, and `.trash/`. The reconciler, run at boot, on a tick and after each delete, removes processes and folders that no row owns. An upload from the web app streams through core to the box (`PUT /api/files/raw`, up to `uploadMb` in Settings, Limits, counted as the bytes arrive) and lands only inside a project's `shared` folder or a task's folder; move and copy keep to the same folders.
 
 Skills are folders in core's skills volume, each with a `SKILL.md` (frontmatter `name` and `description`) and any other files; the box reads them at `/work/skills`. A new task lists every skill's name and description in its system text and reads a file when it needs it, so a change reaches new tasks only. The agent writes one with `skill_write`, which always asks. Settings, Skills lists, edits, adds and removes them without asking; a removed skill is deleted, not moved to Trash, and backups keep earlier copies.
 
@@ -80,7 +80,7 @@ With a search model (Settings, Models, Search: any model listed with the `embedd
 ## Images
 
 - Files sent with a message (paperclip, paste or drop onto the composer) are uploaded into the task's folder; the message names them in its text and in `message.user`'s `attachments`. A message carries at most 50, refused before any upload. A retry after a failure uploads no file twice and sends under the same request id, so the server counts one message.
-- The log holds only names. Before each request the loop reads the images (PNG, JPEG, WebP, GIF) through the box (`core/src/tools/image.ts`) and sends them as image parts: `image_url` data URLs on OpenAI-compatible servers, `images` on Ollama. Anything over 1568 px on its longest side, and every WebP or GIF, is scaled and re-encoded with `Bun.Image`; files over 30 MB are not read.
+- The log holds only names. Before each request the loop reads the images (PNG, JPEG, WebP, GIF) through the box (`core/src/tools/image.ts`) and sends them as image parts: `image_url` data URLs on OpenAI-compatible servers, `images` on Ollama. Anything over 1568 px on its longest side, and every WebP or GIF, is scaled and re-encoded with `Bun.Image`; files over 64 MB or 64 megapixels are not read.
 - `read` of an image returns its format and size; the image follows the step's tool results as a user message, since tool results cannot carry images on every server.
 - Only a model whose server lists the `vision` capability gets images. Any other model, or a file that is gone, gets a line in place of each image.
 - Each image counts about 1,600 tokens toward the context estimate. Compaction names the images it summarizes, and the summary lists them so they can be read again.

@@ -5,8 +5,6 @@ import { MAX_KEY_NAME, type LiveControl, type LiveServerMessage, type LiveTab } 
 import type { Browser } from "../ports/browser.ts";
 
 const STEP_MS = 60_000;
-// How long a browser nobody uses stays open, for the agent's next step or the user's next look.
-const IDLE_MS = 10 * 60_000;
 
 const Step = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("open"), url: z.string().min(1).max(8000) }),
@@ -55,7 +53,12 @@ type Hold = { id: string; viewer: Viewer | null };
 export type BrowserLive = ReturnType<typeof createBrowserLive>;
 
 /** `waiting` says whether a hand-over waits on the task; `connect` opens the stream's WebSocket, and tests pass their own. */
-export function createBrowserLive(o: { browser: Browser; waiting: (task: string) => boolean; connect?: (url: string) => WebSocket; idleMs?: number }) {
+export function createBrowserLive(o: {
+  browser: Browser;
+  waiting: (task: string) => boolean;
+  connect?: (url: string) => WebSocket /** How long a browser nobody uses stays open, with its sign-ins (`browserIdleMinutes`). */;
+  idleMs: () => number;
+}) {
   const viewers = new Map<string, Set<Viewer>>();
   const holders = new Map<string, Hold>();
   const releasing = new Map<string, Promise<void>>();
@@ -73,7 +76,7 @@ export function createBrowserLive(o: { browser: Browser; waiting: (task: string)
         idle.delete(task);
         if (viewers.get(task)?.size || holders.has(task) || o.waiting(task)) return used(task);
         if (await o.browser.live(task).catch(() => null)) await o.browser.close(task).catch(() => {});
-      }, o.idleMs ?? IDLE_MS).unref(),
+      }, o.idleMs()).unref(),
     );
   }
 

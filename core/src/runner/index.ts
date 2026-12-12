@@ -14,8 +14,6 @@ const NO_USAGE = { input: 0, cached: 0, output: 0 };
 
 // How long a halt waits for running loops to settle before going on without them.
 const HALT_WAIT_MS = 10_000;
-// A compaction asked for by hand gives up here, so a stuck background model never holds the task busy for good.
-const COMPACT_MS = 10 * 60_000;
 
 /** `afterRun` hears each loop that ends here, finished or parked; child tasks report to their parents through it. */
 export function createRunner(o: LoopDeps & { bootId: string; afterRun?: (taskId: string) => void }) {
@@ -179,7 +177,7 @@ export function createRunner(o: LoopDeps & { bootId: string; afterRun?: (taskId:
       if (store.liveRun(taskId) || compacting.has(taskId)) throw new Busy("The task is running. Stop it or wait, then compact.");
       compacting.add(taskId);
       try {
-        return await compact(deps, taskId, AbortSignal.timeout(COMPACT_MS));
+        return await compact(deps, taskId, AbortSignal.timeout(deps.limits().compactMinutes * 60_000));
       } finally {
         compacting.delete(taskId);
       }

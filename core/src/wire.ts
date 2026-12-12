@@ -137,7 +137,7 @@ export function wireCore(o: WireOptions) {
   // Services reach schedules through a closure: the schedule tool's service exists before the schedules module is built.
   let schedulesRef: ReturnType<typeof createSchedules> | undefined;
   // A browser step waiting on the user, a hand-over or an approval, keeps its browser and sign-ins open however long it waits.
-  const live = createBrowserLive({ browser: o.browser, waiting: (task) => store.pendingActions(task).some((a) => a.tool === "browser") });
+  const live = createBrowserLive({ browser: o.browser, waiting: (task) => store.pendingActions(task).some((a) => a.tool === "browser"), idleMs: () => settings.get().browserIdleMinutes * 60_000 });
   const meaning = createMeaning({ store, embedder: () => models.embedder(), idle: () => runner!.quiet(), waitMs: LIST_MS, retryMs: RETRY_MS });
   const search = createSearch({ store, meaning });
   const services: ToolServices = {
@@ -156,6 +156,7 @@ export function wireCore(o: WireOptions) {
     callId,
     executionId: newId("x"),
     resultChars,
+    fileBytes: settings.get().uploadMb * 1024 ** 2,
     signal,
     onOutput: () => {},
     jobs,
@@ -196,6 +197,7 @@ export function wireCore(o: WireOptions) {
     tasks,
     now,
     timeZone: () => settings.timeZone(),
+    limits: () => settings.get(),
     readSource,
     checkSource: (projectId, s) => {
       const r = sourceSpec(projectId, s);

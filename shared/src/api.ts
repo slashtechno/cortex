@@ -93,6 +93,20 @@ export const RECOMMENDED_LIMITS = {
   trashDays: 30,
   backupsKept: 7,
   volumeWarnPct: 80,
+  // ChatGPT takes 512 MB a file and Claude 500 MB; a self-hosted disk can take more.
+  uploadMb: 2048,
+  // Claude takes 20 files a message, Gemini 10; images, not files, are what fill a window.
+  attachments: 50,
+  // The floor of GitHub Actions and IFTTT Pro; faster keeps a local model busy for little gain.
+  everyMinutes: 5,
+  // Busy subscribed calendars reach 13 MB.
+  calendarMb: 20,
+  // Closing a browser drops its sign-ins; AWS AgentCore keeps one 15 minutes, Playwright MCP an hour.
+  browserIdleMinutes: 30,
+  // An item of about 800 tokens on a laptop CPU, plus waiting behind a running task.
+  noticeSeconds: 120,
+  // About 26k tokens read at 70 to 100 a second on a laptop CPU is 7 to 12 minutes.
+  compactMinutes: 20,
 } satisfies Record<string, number>;
 export type Settings = Record<keyof typeof RECOMMENDED_LIMITS, number>;
 
@@ -336,8 +350,7 @@ export const MAX_TITLE = 80;
 export const MAX_INSTRUCTION = MAX_MESSAGE;
 /** Characters of a watch's filter, as a person would write one. */
 export const MAX_FILTER = 1000;
-/** Minutes between a repeating schedule's runs: often enough for a watch, at most a year apart. */
-export const MIN_EVERY = 5;
+/** Minutes between a repeating schedule's runs at most: a year. The shortest is `everyMinutes` in Settings, Limits. */
 export const MAX_EVERY = 525_600;
 /** One-time codes two-factor sign-in hands out. */
 export const RECOVERY_CODES = 8;

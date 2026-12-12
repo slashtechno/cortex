@@ -12,6 +12,7 @@ import {
   type ScheduleSource,
   type ScheduleSummary,
   type ScheduleBulkAction,
+  type Settings,
 } from "@cortex/shared";
 import { HOME_PROJECT, scheduleKind, type Store, type Schedule } from "../store/index.ts";
 import type { Tasks } from "../tasks/index.ts";
@@ -28,7 +29,6 @@ export class Invalid extends Error {}
 const CURSOR_MAX = 500;
 // Liveness bounds: a stuck source or background model fails the run, and the watch tries again at its next time.
 const READ_MS = 5 * 60_000;
-const NOTICE_MS = 60_000;
 /** Characters of one match shown in a post. */
 const POST_ITEMS = 300;
 const clip = (s: string) => (s.length > POST_ITEMS ? `${s.slice(0, POST_ITEMS)}…` : s);
@@ -47,6 +47,7 @@ export function createSchedules(o: {
   tasks: Tasks;
   now: () => number;
   timeZone: () => string;
+  limits: () => Pick<Settings, "everyMinutes" | "noticeSeconds">;
   /** Reads a stored source as an unattended read through the gate; throws when it cannot run without asking. */
   readSource: (w: Schedule, signal: AbortSignal) => Promise<SourceRead>;
   /** Why a source cannot be stored, or null when it is a read that runs without asking. */
@@ -98,7 +99,7 @@ export function createSchedules(o: {
     if ((i.filter ?? "").length > MAX_FILTER) throw new Invalid(`Keep the filter under ${MAX_FILTER.toLocaleString("en")} characters.`);
     if (!i.source && !i.instruction.trim()) throw new Invalid("Say what to do when it runs.");
     try {
-      checkTiming(i.timing, o.timeZone());
+      checkTiming(i.timing, o.timeZone(), o.limits().everyMinutes);
     } catch (e) {
       throw new Invalid(e instanceof BadTiming ? e.message : String(e));
     }
@@ -176,7 +177,7 @@ export function createSchedules(o: {
           system: NOTICE_SYSTEM,
           prompt: `Watch: ${w.title}\nFilter: ${w.filter}\n\nItem:\n${stripHidden(it.text)}\n\n${clockLine(clockText(now(), o.timeZone()))}`,
           schema: Notice,
-          signal: AbortSignal.timeout(NOTICE_MS),
+          signal: AbortSignal.timeout(o.limits().noticeSeconds * 1000),
         });
       } catch (e) {
         // The rest stay unread, so the next run picks them up.
@@ -288,7 +289,7 @@ export function createSchedules(o: {
 
     preview(s: Timing): { text: string; next: number[] } {
       try {
-        checkTiming(s, o.timeZone());
+        checkTiming(s, o.timeZone(), o.limits().everyMinutes);
       } catch (e) {
         throw new Invalid(e instanceof Error ? e.message : String(e));
       }

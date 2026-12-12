@@ -88,10 +88,10 @@ export type FsResponse = {
   emptyTrash: { removed: number };
 };
 
-/** The largest upload core and the box accept. */
-export const MAX_UPLOAD_BYTES = 2 * 1024 ** 3;
-/** Files one message can carry. */
-export const MAX_ATTACHMENTS = 50;
+/** The largest request body core and the box accept: the ceiling of `uploadMb` in Settings, Limits, which core checks as the bytes arrive. */
+export const MAX_UPLOAD_BYTES = 10 * 1024 ** 3;
+/** Files one message can carry at most: the ceiling of `attachments` in Settings, Limits. */
+export const MAX_ATTACHMENTS = 200;
 
 export type BoxErrorCode = "not_found" | "exists" | "is_directory" | "not_directory" | "outside_root" | "invalid" | "no_space" | "permission_denied" | "unknown";
 

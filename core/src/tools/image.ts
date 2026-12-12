@@ -9,8 +9,10 @@ export const isImageName = (name: string) => /\.(png|jpe?g|webp|gif)$/i.test(nam
 export const IMAGE_TOKENS = 1600;
 
 const LONGEST = 1568;
-const MAX_SOURCE_BYTES = 30 * 1024 * 1024;
-const MAX_PIXELS = 50_000_000;
+// The file is held in core before decoding; 64 MB covers a 50 MP phone photo with room.
+const MAX_SOURCE_BYTES = 64 * 1024 * 1024;
+// Checked from the header before decoding, against images that unpack to gigabytes; a 50 MP photo is 8160×6144.
+const MAX_PIXELS = 64_000_000;
 // A scaled image above this is sent as a JPEG.
 const MAX_SENT_BYTES = 4 * 1024 * 1024;
 const LABELS: Record<string, string> = { png: "PNG", jpeg: "JPEG", webp: "WebP", gif: "GIF" };

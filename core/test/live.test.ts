@@ -35,7 +35,7 @@ function setup() {
   handover = false;
   const browser = fakeBrowser({ [PAGE]: '- button "Pay" [ref=e1]' });
   const streams: FakeStream[] = [];
-  const live = createBrowserLive({ browser, waiting: () => handover, idleMs: 20, connect: (url) => (streams.push(new FakeStream(url)), streams.at(-1) as unknown as WebSocket) });
+  const live = createBrowserLive({ browser, waiting: () => handover, idleMs: () => 20, connect: (url) => (streams.push(new FakeStream(url)), streams.at(-1) as unknown as WebSocket) });
   const viewer = (id?: string) => {
     const got: Record<string, unknown>[] = [];
     const v = live.connect("t1", (m) => got.push(JSON.parse(m)), id);

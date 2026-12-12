@@ -1,19 +1,28 @@
 // Schedule schedules: validation, the next run after a moment, and a short description. Cron uses the saved time zone.
 import { CronExpressionParser } from "cron-parser";
-import { instant, MAX_EVERY, MIN_EVERY, zoneOffset, type Timing } from "@cortex/shared";
+import { instant, MAX_EVERY, zoneOffset, type Timing } from "@cortex/shared";
 
 export class BadTiming extends Error {}
 
-export function checkTiming(s: Timing, timeZone: string): void {
-  if (s.kind === "every" && (!Number.isInteger(s.minutes) || s.minutes < MIN_EVERY || s.minutes > MAX_EVERY)) throw new BadTiming(`Repeat every ${MIN_EVERY} minutes or more, in whole minutes.`);
+// Runs of a cron schedule compared for the shortest gap: enough to catch an hourly burst such as "*/1 9 * * *".
+const CRON_SAMPLE = 120;
+
+/** `minEvery`: the shortest gap between runs in minutes, from Settings, Limits; a cron schedule is held to it too. */
+export function checkTiming(s: Timing, timeZone: string, minEvery: number): void {
+  const tooOften = `Repeat every ${minEvery} minutes or more, in whole minutes (Settings, Limits).`;
+  if (s.kind === "every" && (!Number.isInteger(s.minutes) || s.minutes < minEvery || s.minutes > MAX_EVERY)) throw new BadTiming(tooOften);
   if (s.kind === "once" && !Number.isFinite(s.at)) throw new BadTiming("Choose when it runs.");
   if (s.kind === "cron") {
     if (s.expr.trim().split(/\s+/).length !== 5) throw new BadTiming("A cron schedule has five fields: minute, hour, day of month, month and day of week.");
+    let runs: number[];
     try {
-      CronExpressionParser.parse(s.expr, { tz: timeZone }).next();
+      runs = CronExpressionParser.parse(s.expr, { tz: timeZone })
+        .take(CRON_SAMPLE)
+        .map((d) => d.getTime());
     } catch (e) {
       throw new BadTiming(`That cron schedule does not parse: ${e instanceof Error ? e.message : e}.`);
     }
+    if (runs.some((t, i) => i > 0 && t - runs[i - 1]! < minEvery * 60_000)) throw new BadTiming(tooOften);
   }
 }
 

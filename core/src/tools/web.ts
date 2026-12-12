@@ -38,7 +38,11 @@ export const webFetch = defineTool({
     const page = await ctx.web.fetch(a.url, { maxChars: from + part, signal: ctx.signal });
     const text = page.text.slice(from);
     const head = `${page.url} · ${page.status} · ${page.contentType || "unknown type"}`;
-    const more = page.truncated ? `\n[More follows. Continue with offset ${from + text.length}.]` : "";
+    const more = page.truncated
+      ? `\n[More follows. Continue with offset ${from + text.length}.]`
+      : page.cutAt
+        ? `\n[The page is larger than ${page.cutAt / 1_000_000} MB; the rest was not read.]`
+        : "";
     return { ok: page.status < 400, output: [...fetchHead(head), `${text || "(empty)"}${more}`].join("\n") };
   },
 });

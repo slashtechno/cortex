@@ -3,7 +3,6 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, posix } from "node:path";
 import { z } from "zod";
-import { MAX_UPLOAD_BYTES } from "@cortex/shared";
 import { BoxError } from "../ports/box.ts";
 import type { BrowserPage } from "../ports/browser.ts";
 import { defineTool, type ToolContext, type ToolResult } from "./spec.ts";
@@ -12,7 +11,7 @@ const ACTIONS = ["open", "read", "click", "fill", "press", "back", "eval", "uplo
 const CHANGES = new Set(["click", "fill", "press", "eval", "upload", "download"]);
 // Acting on a reference the user may have moved since the last read could land on something else.
 const BY_REFERENCE = new Set(["click", "fill", "press", "upload", "download"]);
-const TOO_BIG = `Files over ${MAX_UPLOAD_BYTES / 1024 ** 3} GB are not moved.`;
+const tooBig = (ctx: ToolContext) => new Error(`Files over ${ctx.fileBytes / 1024 ** 2} MB are not moved (Settings, Limits).`);
 
 const at = (p: BrowserPage) => `${p.title ? `${p.title} · ` : ""}${p.url}`;
 
@@ -111,7 +110,7 @@ async function step(a: z.infer<typeof Schema>, ctx: ToolContext): Promise<ToolRe
     case "upload": {
       const target = need(a.target, "target");
       const file = await ctx.box.fs({ op: "stat", cwd: ctx.cwd, path: need(a.path, "path") }, ctx.signal);
-      if (file.size > MAX_UPLOAD_BYTES) throw new Error(TOO_BIG);
+      if (file.size > ctx.fileBytes) throw tooBig(ctx);
       return inTemp(async (dir) => {
         // The page sees the file's own name.
         const local = join(dir, posix.basename(file.path));
@@ -125,7 +124,7 @@ async function step(a: z.infer<typeof Schema>, ctx: ToolContext): Promise<ToolRe
         const local = join(dir, "download");
         const { name } = await ctx.browser.download(s, target, local, ctx.signal);
         const f = Bun.file(local);
-        if (f.size > MAX_UPLOAD_BYTES) throw new Error(TOO_BIG);
+        if (f.size > ctx.fileBytes) throw tooBig(ctx);
         const saved = await saveFree(ctx, fileName(name), f);
         return { ok: true, output: `Downloaded to ${posix.relative(ctx.cwd, saved.path)} (${saved.size} bytes).`, filesChanged: [saved.path] };
       });

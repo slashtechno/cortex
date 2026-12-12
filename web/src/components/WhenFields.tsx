@@ -1,8 +1,9 @@
 // When a scheduled run runs: once or repeating, with the next three runs from the server.
 import { useQuery } from "@tanstack/react-query";
-import { MIN_EVERY, type Timing } from "@cortex/shared";
+import { RECOMMENDED_LIMITS, type Timing } from "@cortex/shared";
 import { api } from "../lib/api.ts";
 import { useDebounced } from "../lib/hooks.ts";
+import { useSettings } from "../lib/ownership.ts";
 import { clock, useZone } from "../lib/time.ts";
 import { WEEKDAYS, WHEN_OPTIONS, toTiming, type When, type WhenState } from "../lib/timing.ts";
 import { Field, Select, TextInput, FormError } from "./Form.tsx";
@@ -28,6 +29,7 @@ function Preview({ timing }: { timing: Timing | null }) {
 
 /** `repeatOnly`: a watch, which has no one-off run. */
 export function WhenFields({ value: w, onChange: setW, repeatOnly }: { value: WhenState; onChange: (w: WhenState) => void; repeatOnly?: boolean }) {
+  const every = useSettings().data?.values.everyMinutes ?? RECOMMENDED_LIMITS.everyMinutes;
   const options = WHEN_OPTIONS.filter((o) => !repeatOnly || o.value !== "once");
   const once = w.when === "once";
   const zone = useZone();
@@ -43,19 +45,9 @@ export function WhenFields({ value: w, onChange: setW, repeatOnly }: { value: Wh
           <Field label="At">{(id) => <TextInput id={id} type="time" value={w.time} onChange={(e) => setW({ ...w, time: e.target.value })} required />}</Field>
         )}
         {w.when === "minutes" && (
-          <Field label="Minutes" hint={`${MIN_EVERY} or more.`}>
+          <Field label="Minutes" hint={`${every} or more.`}>
             {(id, d) => (
-              <TextInput
-                id={id}
-                aria-describedby={d}
-                type="number"
-                min={MIN_EVERY}
-                step={MIN_EVERY}
-                inputMode="numeric"
-                value={w.minutes}
-                onChange={(e) => setW({ ...w, minutes: e.target.value })}
-                required
-              />
+              <TextInput id={id} aria-describedby={d} type="number" min={every} step={1} inputMode="numeric" value={w.minutes} onChange={(e) => setW({ ...w, minutes: e.target.value })} required />
             )}
           </Field>
         )}

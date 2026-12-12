@@ -103,6 +103,8 @@ export function taskRoutes(o: ApiDeps) {
     if (feed(c)) return c.json({ error: "Home's feed takes no messages." }, 409);
     const b = await body(c, Send);
     if (b instanceof Response) return b;
+    const most = o.settings.get().attachments;
+    if ((b.attachments?.length ?? 0) > most) return c.json({ error: `A message carries at most ${most} files (Settings, Limits).` }, 400);
     tasks.submit(c.req.param("id"), b);
     return c.body(null, 202);
   });

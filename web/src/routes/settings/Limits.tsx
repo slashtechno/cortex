@@ -25,6 +25,7 @@ const GROUPS: { title: string; fields: Field[] }[] = [
       { key: "compactAt", label: "Compact the context past", unit: "%", detail: "Of the model's window." },
       { key: "resultShare", label: "One tool result, at most", unit: "%", detail: "Of the window. The rest is saved to a file." },
       { key: "hostedWindow", label: "Window when unknown", unit: "tokens", detail: "Used when the provider does not report a model's window." },
+      { key: "compactMinutes", label: "Compaction time", unit: "min", detail: "For the background model. A laptop CPU needs about 10." },
     ],
   },
   {
@@ -34,6 +35,22 @@ const GROUPS: { title: string; fields: Field[] }[] = [
   {
     title: "background work",
     fields: [{ key: "jobRunsInARow", label: "Runs from jobs and other tasks, in a row", unit: "runs", detail: "Then the task waits for your reply." }],
+  },
+  {
+    title: "schedules and watches",
+    fields: [
+      { key: "everyMinutes", label: "Shortest repeat", unit: "min", detail: "Cron schedules too." },
+      { key: "noticeSeconds", label: "Judging one new item", unit: "s", detail: "For a watch with a filter. Past it, the run fails." },
+      { key: "calendarMb", label: "Calendar file size", unit: "MB", detail: "Of a calendar link's .ics file." },
+    ],
+  },
+  {
+    title: "files and browser",
+    fields: [
+      { key: "uploadMb", label: "One file, at most", unit: "MB", detail: "Uploads, and files the browser moves." },
+      { key: "attachments", label: "Files per message", unit: "files" },
+      { key: "browserIdleMinutes", label: "Keep an unused browser open", unit: "min", detail: "Closing it signs out of sites." },
+    ],
   },
   { title: "apps", fields: [{ key: "appDays", label: "Keep apps running for", unit: "days", detail: "Counted from Start or Extend in Activity." }] },
   {

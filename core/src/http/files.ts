@@ -2,7 +2,6 @@
 import { create as contentDisposition } from "content-disposition";
 import { Hono, type Context } from "hono";
 import { z } from "zod";
-import { MAX_UPLOAD_BYTES } from "@cortex/shared";
 import { BoxError } from "../ports/box.ts";
 import { confine, Refused } from "../lifecycle/index.ts";
 import type { ApiDeps } from "./deps.ts";
@@ -73,14 +72,27 @@ export function fileRoutes(o: ApiDeps) {
     }
   });
 
-  // An upload: the body streams through to the box and is never held here.
+  // An upload: the body streams through to the box and is never held here; its bytes are counted as they pass, since a chunked body names no length.
   app.put("/files/raw", async (c) => {
     if (!c.req.raw.body) return c.json({ error: "Send the file as the request body." }, 400);
-    if (Number(c.req.header("content-length")) > MAX_UPLOAD_BYTES) return c.json({ error: `A file can be at most ${MAX_UPLOAD_BYTES / 1024 ** 3} GB.` }, 413);
+    const mb = o.settings.get().uploadMb;
+    const max = mb * 1024 ** 2;
+    const tooBig = () => c.json({ error: `A file can be at most ${mb} MB (Settings, Limits).` }, 413);
+    if (Number(c.req.header("content-length")) > max) return tooBig();
+    let size = 0;
+    const counted = c.req.raw.body.pipeThrough(
+      new TransformStream<Uint8Array, Uint8Array>({
+        transform(chunk, out) {
+          size += chunk.byteLength;
+          if (size > max) out.error(new Error("too big"));
+          else out.enqueue(chunk);
+        },
+      }),
+    );
     try {
-      return c.json(await lifecycle.uploadFile(c.req.query("path") ?? "", c.req.raw.body, c.req.query("overwrite") === "1"));
+      return c.json(await lifecycle.uploadFile(c.req.query("path") ?? "", counted, c.req.query("overwrite") === "1"));
     } catch (e) {
-      return failed(c, e);
+      return size > max ? tooBig() : failed(c, e);
     }
   });
 

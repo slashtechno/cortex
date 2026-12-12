@@ -79,6 +79,7 @@ export async function runTool(
       callId: o.callId,
       executionId: o.executionId,
       resultChars: limit,
+      fileBytes: deps.limits().uploadMb * 1024 ** 2,
       signal: o.signal,
       onOutput: (text) => {
         tail = (tail + text).slice(-LIVE_TAIL);

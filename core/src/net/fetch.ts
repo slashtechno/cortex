@@ -28,3 +28,21 @@ export function guardedFetch(guard: Guard): typeof fetch {
     }
   }) as typeof fetch;
 }
+
+/** A body read up to `max` bytes; past it the rest is not downloaded. */
+export async function readCapped(res: Response, max: number): Promise<{ bytes: Uint8Array; cut: boolean }> {
+  const reader = res.body?.getReader();
+  if (!reader) return { bytes: new Uint8Array(), cut: false };
+  const parts: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return { bytes: Buffer.concat(parts), cut: false };
+    parts.push(value);
+    size += value.byteLength;
+    if (size > max) {
+      await reader.cancel().catch(() => {});
+      return { bytes: Buffer.concat(parts).subarray(0, max), cut: true };
+    }
+  }
+}

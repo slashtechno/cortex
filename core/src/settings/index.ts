@@ -1,6 +1,6 @@
 // Typed settings, stored as columns on the home row. Each limit has a recommended value and bounds.
 import { z } from "zod";
-import { RECOMMENDED_LIMITS, type Settings as Limits, type SettingsState, type TimeZoneState } from "@cortex/shared";
+import { MAX_ATTACHMENTS, MAX_UPLOAD_BYTES, RECOMMENDED_LIMITS, type Settings as Limits, type SettingsState, type TimeZoneState } from "@cortex/shared";
 import type { Store } from "../store/index.ts";
 
 const n = (min: number, max: number) => z.number().int().min(min).max(max);
@@ -20,6 +20,13 @@ export const Settings = z.object({
   trashDays: n(1, 36_500).describe("Days a deleted folder stays in Trash"),
   backupsKept: n(1, 365).describe("Nightly backups kept"),
   volumeWarnPct: n(1, 100).describe("Percent of the disk used past which Storage warns"),
+  uploadMb: n(10, MAX_UPLOAD_BYTES / 1024 ** 2).describe("Megabytes one uploaded or downloaded file may take"),
+  attachments: n(1, MAX_ATTACHMENTS).describe("Files one message may carry"),
+  everyMinutes: n(1, 60).describe("Minutes between a repeating schedule's runs, at least"),
+  calendarMb: n(1, 50).describe("Megabytes a calendar link's .ics file may take"),
+  browserIdleMinutes: n(5, 240).describe("Minutes an unused browser stays open, with its sign-ins"),
+  noticeSeconds: n(10, 600).describe("Seconds the background model has to judge one new item for a watch"),
+  compactMinutes: n(2, 60).describe("Minutes the background model has to compact a task's context"),
 } satisfies Record<keyof Limits | "sessionDays", z.ZodNumber>);
 export type Settings = z.infer<typeof Settings>;
 

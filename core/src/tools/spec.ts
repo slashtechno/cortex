@@ -35,6 +35,8 @@ export type ToolContext = {
   executionId: string;
   /** Characters this call's result may take before the loop cuts it. */
   resultChars: number;
+  /** Bytes one file moved in or out of the task's folder may take (`uploadMb`). */
+  fileBytes: number;
   signal: AbortSignal;
   onOutput: (text: string) => void;
   jobs: Jobs;

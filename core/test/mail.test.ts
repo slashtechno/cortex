@@ -398,7 +398,7 @@ test("a calendar link lists events with repeats expanded, keeps the link sealed,
     fetch: (req) => (new URL(req.url).pathname === "/secret-abc/basic.ics" ? new Response(ICS, { headers: { "content-type": "text/calendar" } }) : new Response("no", { status: 404 })),
   });
   const link = `http://127.0.0.1:${server.port}/secret-abc/basic.ics`;
-  const port = calendar({ guard: async () => {} });
+  const port = calendar({ guard: async () => {}, maxBytes: () => 1024 ** 2 });
   const a = await account();
   const r = rig([], { connections: byKind({ mcp: a.port, mail: a.port, calendar: port }) });
   try {

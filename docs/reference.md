@@ -70,6 +70,13 @@ Settings, Limits, except `sessionDays`, which the page does not edit. Each value
 | `trashDays` | 30 | 1 to 36500 | Days a deleted folder stays in Trash |
 | `backupsKept` | 7 | 1 to 365 | Nightly backups kept |
 | `volumeWarnPct` | 80 | 1 to 100 | Percent of the disk used past which Storage warns |
+| `uploadMb` | 2048 | 10 to 10240 | Megabytes one uploaded or downloaded file may take |
+| `attachments` | 50 | 1 to 200 | Files one message may carry |
+| `everyMinutes` | 5 | 1 to 60 | Minutes between a repeating schedule's runs, at least |
+| `calendarMb` | 20 | 1 to 50 | Megabytes a calendar link's .ics file may take |
+| `browserIdleMinutes` | 30 | 5 to 240 | Minutes an unused browser stays open, with its sign-ins |
+| `noticeSeconds` | 120 | 10 to 600 | Seconds the background model has to judge one new item for a watch |
+| `compactMinutes` | 20 | 2 to 60 | Minutes the background model has to compact a task's context |
 
 ## Built-in tools
 

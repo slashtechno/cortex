@@ -137,7 +137,7 @@ export async function runLoop(deps: LoopDeps, run: Run, signal: AbortSignal): Pr
   // Decided from the log alone, so a run taken over after a crash compacts at most once before its next step.
   const autoCompact = async () => {
     try {
-      return (await compact(deps, task.id, signal, { runId: run.id, keep: Math.floor(KEEP_AT * window) })).compacted;
+      return (await compact(deps, task.id, AbortSignal.any([signal, AbortSignal.timeout(deps.limits().compactMinutes * 60_000)]), { runId: run.id, keep: Math.floor(KEEP_AT * window) })).compacted;
     } catch (e) {
       if (signal.aborted) throw new Stopped();
       throw new Error(`Compacting the context failed: ${e instanceof Error ? e.message : String(e)}`);

@@ -2,11 +2,11 @@
 import { DAY_MS } from "@cortex/shared";
 import ical from "node-ical";
 import { NeedsAuth, type CallResult, type ConnectionTarget, type Connections, type RemoteTool } from "../../ports/connections.ts";
-import { guardedFetch, type Guard } from "../../net/fetch.ts";
+import { guardedFetch, readCapped, type Guard } from "../../net/fetch.ts";
 import { allowingHost } from "../../net/ssrf.ts";
 
-const MAX_BYTES = 10_000_000;
 const FETCH_MS = 20_000;
+// Page sizes: a narrower range or the text filter reaches the rest.
 const MAX_EVENTS = 100;
 const MAX_DAYS = 366;
 
@@ -31,7 +31,8 @@ const TOOLS: RemoteTool[] = [
 const when = (d: Date, fullDay: boolean) => (fullDay ? d.toISOString().slice(0, 10) : `${d.toISOString().slice(0, 16).replace("T", " ")}Z`);
 const plain = (v: unknown): string => (typeof v === "string" ? v : v && typeof v === "object" && "val" in v ? String((v as { val: unknown }).val) : "");
 
-export function calendar(o: { guard: Guard }): Connections {
+/** `maxBytes`: the largest .ics file read (`calendarMb`); the whole calendar is parsed in memory. */
+export function calendar(o: { guard: Guard; maxBytes: () => number }): Connections {
   const fetchFor = (t: ConnectionTarget) => guardedFetch(t.allowHost ? allowingHost(t.allowHost, async (u) => (await o.guard(u)) as URL) : o.guard);
 
   /** The link is the credential, so no error repeats it. */
@@ -39,8 +40,10 @@ export function calendar(o: { guard: Guard }): Connections {
     if (!t.secret) throw new Error("This calendar has no link saved.");
     const res = await fetchFor(t)(t.secret.replace(/^webcal/i, "http"), { signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(FETCH_MS)]) : AbortSignal.timeout(FETCH_MS) });
     if (!res.ok) throw new Error(`The calendar's server answered ${res.status}.`);
-    const text = await res.text();
-    if (text.length > MAX_BYTES) throw new Error("The calendar is larger than 10 MB.");
+    const max = o.maxBytes();
+    const { bytes, cut } = await readCapped(res, max);
+    if (cut) throw new Error(`The calendar is larger than ${max / 1024 ** 2} MB (Settings, Limits).`);
+    const text = new TextDecoder().decode(bytes);
     if (!/BEGIN:VCALENDAR/i.test(text)) throw new Error("That link did not return a calendar (.ics).");
     return ical.sync.parseICS(text);
   }
