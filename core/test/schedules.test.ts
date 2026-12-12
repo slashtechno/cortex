@@ -345,3 +345,45 @@ test("bulk pauses, resumes and deletes only the named schedules that change, in 
   expect(r.schedules.list()).toEqual([]);
   r.close();
 });
+
+test("a noticing pass that fails keeps what it decided, and a watch still running is not run again", async () => {
+  const f = inbox([
+    { id: "m1", from: "a", subject: "one" },
+    { id: "m2", from: "b", subject: "two" },
+    { id: "m3", from: "c", subject: "three" },
+  ]);
+  let failOn: string | null = "three";
+  let release = () => {};
+  let hold: Promise<void> | null = null;
+  const r = rig(() => ({ text: "" }), {
+    connections: f.port,
+    object: async (q) => {
+      if (hold) await hold;
+      if (failOn && q.prompt.includes(failOn)) throw new Error("model gone");
+      return { decision: "skip", reason: "" };
+    },
+  });
+  await r.connections.add({ name: "mail", url: "https://mail.example/mcp", auth: "none" });
+  const w = r.schedules.create(
+    { title: "Inbox", instruction: "", filter: "anything", timing: { kind: "every", minutes: 30 }, source: { tool: "mcp__mail__list_inbox", args: {} } },
+    { createdBy: "user" },
+  );
+
+  await r.schedules.runNow(w.id);
+  expect(r.schedules.get(w.id)).toMatchObject({ lastStatus: "failed" });
+  expect(r.schedules.get(w.id)!.lastResult).toContain("after 2 of 3 new");
+  // Only the item left undecided is judged again.
+  failOn = null;
+  await r.schedules.runNow(w.id);
+  expect(r.model.objects.map((o) => o.prompt.match(/subject":"(\w+)/)?.[1])).toEqual(["one", "two", "three", "three"]);
+
+  f.mail.push({ id: "m4", from: "d", subject: "four" });
+  hold = new Promise((ok) => (release = ok));
+  const first = r.schedules.runNow(w.id);
+  await Bun.sleep(20);
+  await expect(r.schedules.runNow(w.id)).rejects.toThrow("running now");
+  release();
+  await first;
+  expect(r.model.objects).toHaveLength(5);
+  r.close();
+});

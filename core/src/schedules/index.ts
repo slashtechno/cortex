@@ -143,6 +143,19 @@ export function createSchedules(o: {
   }
 
   /** Reads the source and keeps what the filter surfaces; the cursor and the dispatch commit together. */
+  // Runs in progress, so a slow watch never runs twice at once; a restart ends them all, so memory is enough.
+  const running = new Set<string>();
+  async function guarded(w: Schedule, firedAt: number) {
+    running.add(w.id);
+    try {
+      await fire(w, firedAt);
+    } catch (e) {
+      result(w, "failed", e instanceof Error ? e.message : String(e));
+    } finally {
+      running.delete(w.id);
+    }
+  }
+
   async function fire(w: Schedule, firedAt: number) {
     if (!w.source) {
       store.tx(() => {
@@ -296,24 +309,24 @@ export function createSchedules(o: {
       return { text: describe(s, o.timeZone()), next: upcoming(s, now(), o.timeZone()) };
     },
 
-    /** Fires one schedule now, outside its schedule. */
+    /** Fires one schedule now, outside its schedule; one already running is left to finish. */
     async runNow(id: string) {
       const w = store.schedule(id);
       if (!w) throw new Invalid("No such schedule.");
-      await fire(w, now());
+      if (running.has(id)) throw new Invalid("It is running now.");
+      await guarded(w, now());
     },
 
-    /** Fires every due schedule once: `next_at` moves on first, so a schedule missed during sleep fires once, however late. */
+    /** Starts every due schedule once, side by side, and resolves when all have finished: `next_at` moves on first, so a schedule missed during sleep fires once, however late. A schedule still running is skipped and fires once it is free. */
     async tick() {
       const at = now();
+      const started: Promise<void>[] = [];
       for (const w of store.dueSchedules(at)) {
+        if (running.has(w.id)) continue;
         if (!store.advanceSchedule(w.id, w.nextAt!, nextAt(w.timing, at, o.timeZone(), w.nextAt))) continue;
-        try {
-          await fire(w, w.nextAt!);
-        } catch (e) {
-          result(w, "failed", e instanceof Error ? e.message : String(e));
-        }
+        started.push(guarded(w, w.nextAt!));
       }
+      await Promise.all(started);
     },
   };
   return schedules;

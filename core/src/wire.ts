@@ -291,7 +291,8 @@ export function wireCore(o: WireOptions) {
     // Keeps the sidecar's name current, which the host check accepts.
     await access.refresh();
   });
-  const scheduleTick = guard(() => schedules.tick());
+  // Not guarded: a slow watch must not hold back the others; each schedule guards its own run.
+  const scheduleTick = () => void schedules.tick().catch((e) => console.error(`core: ${e instanceof Error ? e.message : e}`));
   const indexTick = guard(() => meaning.index());
   // Hourly: the nightly backup (once a day by its last time).
   const daily = guard(async () => {
