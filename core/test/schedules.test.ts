@@ -387,3 +387,29 @@ test("a noticing pass that fails keeps what it decided, and a watch still runnin
   expect(r.model.objects).toHaveLength(5);
   r.close();
 });
+
+test("watches due together read side by side but judge one item at a time, so a queued item's time starts with its turn", async () => {
+  const f = inbox([
+    { id: "m1", from: "a", subject: "one" },
+    { id: "m2", from: "b", subject: "two" },
+  ]);
+  let now = 0;
+  let most = 0;
+  const r = rig(() => ({ text: "" }), {
+    connections: f.port,
+    object: async () => {
+      most = Math.max(most, ++now);
+      await Bun.sleep(10);
+      now--;
+      return { decision: "skip", reason: "" };
+    },
+  });
+  await r.connections.add({ name: "mail", url: "https://mail.example/mcp", auth: "none" });
+  const make = (title: string) =>
+    r.schedules.create({ title, instruction: "", filter: "anything", timing: { kind: "every", minutes: 30 }, source: { tool: "mcp__mail__list_inbox", args: {} } }, { createdBy: "user" });
+  const [a, b] = [make("A"), make("B")];
+  await Promise.all([r.schedules.runNow(a.id), r.schedules.runNow(b.id)]);
+  expect(r.model.objects).toHaveLength(4);
+  expect(most).toBe(1);
+  r.close();
+});

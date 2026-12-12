@@ -156,6 +156,14 @@ export function createSchedules(o: {
     }
   }
 
+  // A background model answers one request at a time, so items are judged in turn across watches and each one's time starts with its turn.
+  let turn: Promise<unknown> = Promise.resolve();
+  const inTurn = <T>(fn: () => Promise<T>): Promise<T> => {
+    const mine = turn.then(fn, fn);
+    turn = mine.catch(() => {});
+    return mine;
+  };
+
   async function fire(w: Schedule, firedAt: number) {
     if (!w.source) {
       store.tx(() => {
@@ -186,12 +194,10 @@ export function createSchedules(o: {
       }
       let verdict: z.infer<typeof Notice>;
       try {
-        verdict = await o.notice({
-          system: NOTICE_SYSTEM,
-          prompt: `Watch: ${w.title}\nFilter: ${w.filter}\n\nItem:\n${stripHidden(it.text)}\n\n${clockLine(clockText(now(), o.timeZone()))}`,
-          schema: Notice,
-          signal: AbortSignal.timeout(o.limits().noticeSeconds * 1000),
-        });
+        const prompt = `Watch: ${w.title}\nFilter: ${w.filter}\n\nItem:\n${stripHidden(it.text)}`;
+        verdict = await inTurn(() =>
+          o.notice({ system: NOTICE_SYSTEM, prompt: `${prompt}\n\n${clockLine(clockText(now(), o.timeZone()))}`, schema: Notice, signal: AbortSignal.timeout(o.limits().noticeSeconds * 1000) }),
+        );
       } catch (e) {
         // The rest stay unread, so the next run picks them up.
         failure = `The noticing pass failed after ${decided.length} of ${fresh.length} new: ${e instanceof Error ? e.message : e}`;
