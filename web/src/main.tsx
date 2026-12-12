@@ -23,6 +23,7 @@ import { Connections } from "./routes/settings/Connections.tsx";
 import { Limits } from "./routes/settings/Limits.tsx";
 import { Access } from "./routes/settings/Access.tsx";
 import { Login } from "./routes/Login.tsx";
+import { NotFound, RouteError } from "./routes/RouteError.tsx";
 import { AuthGate } from "./components/AuthGate.tsx";
 import { Toaster } from "./components/Toaster.tsx";
 import { NewBuild } from "./components/NewBuild.tsx";
@@ -36,37 +37,45 @@ applyTheme();
 dark.addEventListener("change", applyTheme);
 
 const router = createBrowserRouter([
-  { path: "/login", element: <Login /> },
+  { path: "/login", element: <Login />, errorElement: <RouteError /> },
   {
     element: <AuthGate />,
+    errorElement: <RouteError />,
     children: [
       { path: "/setup", element: <Setup /> },
       {
         element: <Shell />,
         children: [
-          { path: "/", element: <Home /> },
-          { path: "/tasks", element: <Tasks /> },
-          { path: "/scheduled", element: <Scheduled /> },
-          { path: "/t/:taskId", element: <Task /> },
-          { path: "/files", element: <Files /> },
-          { path: "/activity", element: <Activity /> },
+          // A screen that fails keeps the navigation around it.
           {
-            path: "/settings",
-            element: <Settings />,
+            errorElement: <RouteError />,
             children: [
-              { index: true, element: null },
-              { path: "models", element: <Models /> },
-              { path: "connections", element: <Connections /> },
-              { path: "memory", element: <MemoryAndSkills /> },
-              { path: "skills", element: <NewSkill /> },
-              { path: "skills/:name", element: <SkillEditor /> },
-              { path: "permissions", element: <Permissions /> },
-              { path: "general", element: <General /> },
-              { path: "access", element: <Access /> },
-              { path: "storage", element: <Storage /> },
-              { path: "limits", element: <Limits /> },
-              { path: "account", element: <Account /> },
-              { path: "notifications", element: <Notifications /> },
+              { path: "/", element: <Home /> },
+              { path: "/tasks", element: <Tasks /> },
+              { path: "/scheduled", element: <Scheduled /> },
+              { path: "/t/:taskId", element: <Task /> },
+              { path: "/files", element: <Files /> },
+              { path: "/activity", element: <Activity /> },
+              {
+                path: "/settings",
+                element: <Settings />,
+                children: [
+                  { index: true, element: null },
+                  { path: "models", element: <Models /> },
+                  { path: "connections", element: <Connections /> },
+                  { path: "memory", element: <MemoryAndSkills /> },
+                  { path: "skills", element: <NewSkill /> },
+                  { path: "skills/:name", element: <SkillEditor /> },
+                  { path: "permissions", element: <Permissions /> },
+                  { path: "general", element: <General /> },
+                  { path: "access", element: <Access /> },
+                  { path: "storage", element: <Storage /> },
+                  { path: "limits", element: <Limits /> },
+                  { path: "account", element: <Account /> },
+                  { path: "notifications", element: <Notifications /> },
+                ],
+              },
+              { path: "*", element: <NotFound /> },
             ],
           },
         ],
