@@ -73,7 +73,7 @@ A task can send another of the user's tasks a message with `message_task`. Stric
 
 ## The browser
 
-The `browser` tool runs a headless Chromium inside core, not the box, through agent-browser. Core is trusted and can reach the box, a local Ollama, its own loopback and anything on the host's networks, so the browser is held at the network layer:
+The `browser` tool runs a headless Chromium inside core, not the box, through agent-browser, so no command in the box can read a sign-in made in it or drive it around the gate. Core is trusted and can reach the box, a local Ollama, its own loopback and anything on the host's networks, so the browser is held at the network layer:
 
 - Chromium starts with a proxy on core's loopback as its only way out, with loopback bypass, QUIC, WebRTC UDP outside the proxy and DNS prefetch turned off.
 - The proxy resolves each host itself, refuses private, loopback, link-local, CGNAT, reserved and metadata addresses (IPv4-mapped and embedded IPv6 forms included), and connects to the address it checked, so a name cannot resolve differently between check and connect.
