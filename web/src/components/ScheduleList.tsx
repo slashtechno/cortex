@@ -27,10 +27,10 @@ function source(w: ScheduleSummary): string | null {
 
 /** Where the last run's result is: the task it ran in, or Home for matches posted there. */
 function resultLink(w: ScheduleSummary): string | null {
-  // A quiet or failed fire started nothing, and an older run's task would mislead.
+  if (w.lastTaskId) return `/t/${w.lastTaskId}`;
   if (w.lastStatus !== "ran" && w.lastStatus !== "surfaced") return null;
-  const task = w.targetTaskId ?? w.lastTaskId;
-  return task ? `/t/${task}` : w.source && !w.instruction ? "/" : null;
+  // A follow-up reports to its task; a watch with no instruction posts its matches to Home.
+  return w.targetTaskId ? `/t/${w.targetTaskId}` : w.source && !w.instruction ? "/" : null;
 }
 
 function ScheduleRow({ w, onEdit, selection }: { w: ScheduleSummary; onEdit: () => void; selection: Selection | null }) {

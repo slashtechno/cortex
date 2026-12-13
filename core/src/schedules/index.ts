@@ -75,7 +75,7 @@ export function createSchedules(o: {
     source: w.source,
     targetTaskId: w.targetTaskId,
     targetTaskTitle: w.targetTaskId ? (store.task(w.targetTaskId)?.title ?? null) : null,
-    lastTaskId: store.lastScheduledTask(w.id),
+    lastTaskId: w.lastTaskId,
     notify: w.notify,
     enabled: w.enabled,
     lastAt: w.lastAt,
@@ -121,11 +121,11 @@ export function createSchedules(o: {
     return { title, instruction: i.instruction.trim(), filter: (i.filter ?? "").trim() };
   }
 
-  /** Records the outcome of a fire; a failure also says what to do. */
-  const result = (w: Schedule, status: NonNullable<Schedule["lastStatus"]>, text: string) => store.setScheduleResult(w.id, status, text);
+  /** Records the outcome of a fire, with the task it started if it started one. */
+  const result = (w: Schedule, status: NonNullable<Schedule["lastStatus"]>, text: string, taskId: string | null = null) => store.setScheduleResult(w.id, status, text, taskId);
 
-  /** Starts the work a schedule asks for. `firedAt` keys the request, so a retried fire is a no-op. */
-  function dispatch(w: Schedule, firedAt: number, items?: SurfacedItem[]) {
+  /** Starts the work a schedule asks for and returns the task it started, if a new one. `firedAt` keys the request, so a retried fire is a no-op. */
+  function dispatch(w: Schedule, firedAt: number, items?: SurfacedItem[]): string | null {
     const ref = refOf(w, items);
     const requestId = `schedule:${w.id}:${firedAt}`;
     // Instructions are often a bare "Check the oven", so the notice says who the reply is for and what a reminder is.
@@ -134,20 +134,25 @@ export function createSchedules(o: {
       : [`"${w.title}" is due.`];
     const lines = [...due, ...(items ?? []).map((it) => `- ${it.text}`)];
     const delivery = deliveryOf(w);
-    if (delivery === "task") return tasks.notify(w.targetTaskId!, { source: "schedule", ref: w.id, text: lines.join("\n"), requestId, schedule: ref }, "schedule");
+    if (delivery === "task") {
+      tasks.notify(w.targetTaskId!, { source: "schedule", ref: w.id, text: lines.join("\n"), requestId, schedule: ref }, "schedule");
+      return null;
+    }
     const home = store.homeTask().id;
-    store.tx(() => {
-      if (!store.claimRequest(home, requestId)) return;
+    return store.tx(() => {
+      if (!store.claimRequest(home, requestId)) return null;
       // No model reads these: the noticing pass's line for each match is the post.
       if (delivery === "post") {
         const found = (items ?? []).map((it) => clip(stripHidden(it.reason || it.text).replace(/\s*\n\s*/g, "\n")));
-        return store.append(home, "post", { text: `${found.length} new.`, items: found, label: ref.kind, title: w.title, scheduleId: w.id, notify: w.notify });
+        store.append(home, "post", { text: `${found.length} new.`, items: found, label: ref.kind, title: w.title, scheduleId: w.id, notify: w.notify });
+        return null;
       }
       // The run is its own task; its reply is posted to Home when it ends.
       const m = o.modelFor(w.projectId);
       const day = new Intl.DateTimeFormat("en-GB", { timeZone: o.timeZone(), day: "numeric", month: "short" }).format(firedAt);
       const t = store.createTask({ projectId: w.projectId, providerId: m.providerId, model: m.model, kind: "scheduled", scheduleId: w.id, title: `${w.title} · ${day}` });
       tasks.notify(t.id, { source: "schedule", ref: w.id, text: lines.join("\n"), requestId, schedule: ref }, "schedule");
+      return t.id;
     });
   }
 
@@ -179,8 +184,8 @@ export function createSchedules(o: {
   async function fire(w: Schedule, firedAt: number) {
     if (!w.source) {
       store.tx(() => {
-        dispatch(w, firedAt);
-        result(w, "ran", deliveryOf(w) === "task" ? "Sent to its task." : "Started a run.");
+        const started = dispatch(w, firedAt);
+        result(w, "ran", deliveryOf(w) === "task" ? "Sent to its task." : "Started a run.", started);
       });
       return;
     }
@@ -226,10 +231,10 @@ export function createSchedules(o: {
       const current = store.schedule(w.id);
       if (!current) return;
       store.setScheduleCursor(w.id, [...current.cursor, ...decided.map((i) => i.id)].slice(-CURSOR_MAX));
-      if (surfaced.length) dispatch(current, firedAt, surfaced);
-      if (failure) return result(w, "failed", surfaced.length ? `${failure}. ${surfaced.length} surfaced.` : failure);
+      const started = surfaced.length ? dispatch(current, firedAt, surfaced) : null;
+      if (failure) return result(w, "failed", surfaced.length ? `${failure}. ${surfaced.length} surfaced.` : failure, started);
       if (!surfaced.length) return result(w, "quiet", fresh.length ? `${fresh.length} new, none matched the filter.` : "Nothing new.");
-      result(w, "surfaced", `${surfaced.length} of ${fresh.length} new surfaced.`);
+      result(w, "surfaced", `${surfaced.length} of ${fresh.length} new surfaced.`, started);
     });
   }
 

@@ -21,13 +21,14 @@ export type Schedule = {
   lastAt: number | null;
   lastStatus: "surfaced" | "quiet" | "ran" | "failed" | null;
   lastResult: string | null;
+  lastTaskId: string | null;
   createdAt: number;
 };
 
 /** A follow-up runs in its task; a watch reads a source; a routine runs in a new task each time. */
 export const scheduleKind = (w: Pick<Schedule, "source" | "targetTaskId">): ScheduleKind => (w.targetTaskId ? "follow-up" : w.source ? "watch" : "routine");
 
-export type ScheduleRow = Omit<Schedule, "id" | "cursor" | "lastAt" | "lastStatus" | "lastResult" | "createdAt">;
+export type ScheduleRow = Omit<Schedule, "id" | "cursor" | "lastAt" | "lastStatus" | "lastResult" | "lastTaskId" | "createdAt">;
 
 type Row = {
   id: string;
@@ -47,6 +48,7 @@ type Row = {
   last_at: number | null;
   last_status: Schedule["lastStatus"];
   last_result: string | null;
+  last_task_id: string | null;
   created_at: number;
 };
 
@@ -68,6 +70,7 @@ const toSchedule = (r: Row): Schedule => ({
   lastAt: r.last_at,
   lastStatus: r.last_status,
   lastResult: r.last_result,
+  lastTaskId: r.last_task_id,
   createdAt: r.created_at,
 });
 
@@ -142,8 +145,8 @@ export function createScheduleRows(db: Database, now: () => number, changed: (re
       db.run("UPDATE schedules SET cursor = ? WHERE id = ?", [JSON.stringify(cursor), id]);
     },
 
-    setScheduleResult(id: string, status: NonNullable<Schedule["lastStatus"]>, result: string) {
-      db.run("UPDATE schedules SET last_at = ?, last_status = ?, last_result = ? WHERE id = ?", [now(), status, result, id]);
+    setScheduleResult(id: string, status: NonNullable<Schedule["lastStatus"]>, result: string, taskId: string | null) {
+      db.run("UPDATE schedules SET last_at = ?, last_status = ?, last_result = ?, last_task_id = ? WHERE id = ?", [now(), status, result, taskId, id]);
       changed("schedule", id);
     },
   };

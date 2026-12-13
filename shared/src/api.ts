@@ -258,7 +258,7 @@ export type ScheduleSummary = {
   lastAt: number | null;
   lastStatus: "surfaced" | "quiet" | "ran" | "failed" | null;
   lastResult: string | null;
-  /** The task the latest run started: a routine's, or a watch's that runs on its matches. */
+  /** The task the latest fire started (a routine's run, or a watch's run on its matches), null once deleted. */
   lastTaskId: string | null;
 };
 
