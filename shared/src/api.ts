@@ -258,6 +258,8 @@ export type ScheduleSummary = {
   lastAt: number | null;
   lastStatus: "surfaced" | "quiet" | "ran" | "failed" | null;
   lastResult: string | null;
+  /** The task the latest run started: a routine's, or a watch's that runs on its matches. */
+  lastTaskId: string | null;
 };
 
 /** Where a schedule stands: due again, a one-off that has run (and so stopped), or paused. */

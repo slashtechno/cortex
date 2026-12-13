@@ -196,6 +196,11 @@ export function createTaskRows(db: Database, now: () => number, changed: (resour
       changed("task", id);
     },
 
+    /** The task a schedule's latest run started, if any still exists. */
+    lastScheduledTask(scheduleId: string): string | null {
+      return db.query<{ id: string }, [string]>("SELECT id FROM tasks WHERE schedule_id = ? ORDER BY created_at DESC LIMIT 1").get(scheduleId)?.id ?? null;
+    },
+
     /** The one task that holds Home's feed. */
     homeTask(): Task {
       const r = db.query<{ id: string }, []>("SELECT id FROM tasks WHERE kind = 'home' LIMIT 1").get();

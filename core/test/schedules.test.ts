@@ -44,7 +44,7 @@ test("a schedule missed during a long sleep fires once, and the next run counts 
   await r.schedules.tick();
   expect(runsOf(r, w.id)).toHaveLength(1);
   await settled(r.store, runsOf(r, w.id)[0]!.id);
-  expect(r.schedules.get(w.id)!.nextAt).toBe(now + HOUR);
+  expect(r.schedules.get(w.id)).toMatchObject({ nextAt: now + HOUR, lastTaskId: runsOf(r, w.id)[0]!.id });
 
   // A cron schedule that slept through many slots also fires once.
   const c = r.schedules.create({ title: "Brief", instruction: "Brief me.", timing: { kind: "cron", expr: "0 8 * * *" } }, { createdBy: "user" });

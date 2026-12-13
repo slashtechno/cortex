@@ -75,6 +75,7 @@ export function createSchedules(o: {
     source: w.source,
     targetTaskId: w.targetTaskId,
     targetTaskTitle: w.targetTaskId ? (store.task(w.targetTaskId)?.title ?? null) : null,
+    lastTaskId: store.lastScheduledTask(w.id),
     notify: w.notify,
     enabled: w.enabled,
     lastAt: w.lastAt,

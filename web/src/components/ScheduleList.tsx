@@ -1,7 +1,7 @@
 // Scheduled runs as rows by state (active, done, paused): each one's schedule, next run, last result and source, with Pause, Run now, Edit and Delete, one at a time or selected together.
 import { useEffect, useRef, useState } from "react";
-import { useLocation } from "react-router";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link, useLocation } from "react-router";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bell, BellOff, Pause, Pencil, Play, RotateCw, Trash2 } from "lucide-react";
 import { scheduleState, type ScheduleBulkAction, type ScheduleState, type ScheduleSummary } from "@cortex/shared";
 import { api } from "../lib/api.ts";
@@ -23,6 +23,14 @@ const LAST: Record<NonNullable<ScheduleSummary["lastStatus"]>, string> = { surfa
 function source(w: ScheduleSummary): string | null {
   if (!w.source) return null;
   return w.source.tool === "web_fetch" ? String(w.source.args.url ?? "") : w.source.tool;
+}
+
+/** Where the last run's result is: the task it ran in, or Home for matches posted there. */
+function resultLink(w: ScheduleSummary): string | null {
+  // A quiet or failed fire started nothing, and an older run's task would mislead.
+  if (w.lastStatus !== "ran" && w.lastStatus !== "surfaced") return null;
+  const task = w.targetTaskId ?? w.lastTaskId;
+  return task ? `/t/${task}` : w.source && !w.instruction ? "/" : null;
 }
 
 function ScheduleRow({ w, onEdit, selection }: { w: ScheduleSummary; onEdit: () => void; selection: Selection | null }) {
@@ -78,6 +86,11 @@ function ScheduleRow({ w, onEdit, selection }: { w: ScheduleSummary; onEdit: () 
             <dt className="text-ink-3">Last</dt>
             <dd className={w.lastStatus === "failed" ? "text-fail" : "text-ink-2"}>
               {w.lastStatus ? LAST[w.lastStatus] : ""} {ago(w.lastAt)}
+              {resultLink(w) && (
+                <Link to={resultLink(w)!} className="ml-2 text-ink-2 underline underline-offset-2">
+                  Open
+                </Link>
+              )}
               {w.lastResult && (
                 <span title={w.lastResult} className="line-clamp-3 break-words text-ink-3">
                   {w.lastResult}
@@ -118,11 +131,34 @@ function ScheduleRow({ w, onEdit, selection }: { w: ScheduleSummary; onEdit: () 
   );
 }
 
-const SECTIONS: { state: ScheduleState; title: string | null }[] = [
-  { state: "active", title: null },
-  { state: "done", title: "done" },
-  { state: "paused", title: "paused" },
+const SECTIONS: { state: ScheduleState; title: string }[] = [
+  { state: "active", title: "Active" },
+  { state: "done", title: "Done" },
+  { state: "paused", title: "Paused" },
 ];
+
+/** Pauses every active schedule at once; each resumes on its own. */
+function PauseAll({ active }: { active: ScheduleSummary[] }) {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const pause = useMutation({
+    mutationFn: () =>
+      api.bulkSchedules(
+        "pause",
+        active.map((w) => w.id),
+      ),
+    onSuccess: async (r) => {
+      await qc.invalidateQueries({ queryKey: ["schedules"] });
+      toast.add({ title: `Paused ${count(r.count, "schedule")}` });
+    },
+    onError: (e) => toast.add({ title: "Could not pause them", description: errorText(e), type: "error" }),
+  });
+  return (
+    <Button variant="quiet" onClick={() => pause.mutate()} disabled={pause.isPending}>
+      <Pause size={16} strokeWidth={1.75} aria-hidden /> Pause all
+    </Button>
+  );
+}
 
 /** Pause, Resume and Delete for the selected rows; Delete confirms with the count. */
 function BulkActions({ picked, onDone }: { picked: ScheduleSummary[]; onDone: () => void }) {
@@ -197,8 +233,8 @@ export function ScheduleList({ onEdit, selecting, onSelectingDone }: { onEdit: (
         if (!rows.length) return null;
         return (
           <section key={state}>
-            {title && <SectionTitle>{title}</SectionTitle>}
-            <ul aria-label={title ?? "Active"}>
+            <SectionTitle aside={state === "active" && !selecting && rows.length > 1 ? <PauseAll active={rows} /> : undefined}>{title}</SectionTitle>
+            <ul aria-label={title}>
               {rows.map((w) => (
                 <ScheduleRow key={w.id} w={w} onEdit={() => onEdit(w)} selection={selecting ? selection : null} />
               ))}
