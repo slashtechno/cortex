@@ -1,4 +1,5 @@
 // A file beside the tree (in place of it on narrow screens): an image, rendered markdown, text, or a note when there is no preview.
+import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronLeft, Download, X } from "lucide-react";
 import type { FilePreview as PreviewData, ProjectSummary, TaskSummary } from "@cortex/shared";
@@ -38,8 +39,11 @@ export function FilePreview({
   onClose,
   onMoved,
   closeAlways,
+  origin,
 }: {
   path: string;
+  /** Where the file came from, such as the step of a task that wrote it. */
+  origin?: ReactNode;
   projects: ProjectSummary[];
   tasks: TaskSummary[];
   onClose: () => void;
@@ -73,6 +77,7 @@ export function FilePreview({
         </a>
         <FileMenu path={path} isDir={false} projects={projects} tasks={tasks} onMoved={onMoved} />
       </div>
+      {origin && <div className="border-b border-rule px-[var(--gutter)] py-1.5 text-2 text-ink-3">{origin}</div>}
       <div className="min-h-0 flex-1 overflow-auto px-[var(--gutter)] py-4">
         <PreviewBody name={name} src={api.rawUrl(path)} data={preview.data} error={preview.error} />
       </div>

@@ -27,6 +27,7 @@ import { UserEntry } from "../components/UserEntry.tsx";
 import { TaskMenu } from "../components/TaskMenu.tsx";
 import { ownershipPath, projectLabel, useProjects, useTasks } from "../lib/ownership.ts";
 import { PostEntry } from "../components/Post.tsx";
+import { Outputs } from "../components/Outputs.tsx";
 import { TaskModel } from "../components/TaskModel.tsx";
 import { Inspector } from "../components/Inspector.tsx";
 import { ContextMeter } from "../components/ContextMeter.tsx";
@@ -257,7 +258,14 @@ export function Log({ view, onRetry, folder, zen }: { view: TaskView; onRetry?: 
       ),
     });
   let lastDay: number | null = null;
-  return turns(list).map((turn) => {
+  const grouped = turns(list);
+  const starts = grouped.map((t) => (t[0]!.input ? t[0]!.seq! : Number.NEGATIVE_INFINITY));
+  return grouped.map((turn, n) => {
+    // A finished turn ends with the files it wrote; the turn still running has not finished writing.
+    const live = n === grouped.length - 1 && !!view.run;
+    const from = starts[n]!;
+    const to = starts[n + 1] ?? Number.POSITIVE_INFINITY;
+    const files = live ? [] : [...new Set(view.items.flatMap((i) => (i.kind === "tool" && i.seq >= from && i.seq < to ? (i.filesChanged ?? []) : [])))];
     const reply = turn.findIndex((r) => !r.input);
     const at = turn.find((r) => r.at !== undefined)?.at;
     // A day line where the day changes, and above the first turn unless it is today.
@@ -273,6 +281,7 @@ export function Log({ view, onRetry, folder, zen }: { view: TaskView; onRetry?: 
               <EntrySeq value={r.seq}>{r.node}</EntrySeq>
             </TurnStart>
           ))}
+          {files.length > 0 && <Outputs files={files} />}
         </TurnTime>
       </section>
     );
@@ -366,8 +375,9 @@ function TaskPage({ taskId }: { taskId: string }) {
   return (
     <FileLinks.Provider value={folder ? { folder, open: (path) => side.open({ kind: "file", path }), browser: openBrowser } : null}>
       <div className="relative flex h-dvh">
-        <div className="relative flex min-w-0 flex-1 flex-col">
-          <header className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b border-rule px-[var(--gutter)] py-2 md:h-14 md:flex-nowrap md:py-0">
+        <div className="@container relative flex min-w-0 flex-1 flex-col">
+          {/* Sized by the conversation's width, which the side panel narrows, not the screen's. */}
+          <header className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b border-rule px-[var(--gutter)] py-2 @3xl:h-14 @3xl:flex-nowrap @3xl:py-0">
             <Link to="/tasks" aria-label="Tasks" className="press -ml-2 inline-flex size-9 items-center justify-center rounded-1 text-ink-2 md:hidden">
               <ChevronLeft size={18} strokeWidth={1.75} aria-hidden />
             </Link>
@@ -378,10 +388,10 @@ function TaskPage({ taskId }: { taskId: string }) {
             )}
             <p className="min-w-0 flex-1 truncate text-3" title={path}>
               <span className="font-medium text-ink">{task?.title || "Untitled"}</span>
-              {project && <span className="text-ink-3 max-md:hidden"> · {project}</span>}
+              {project && <span className="text-ink-3 max-@3xl:hidden"> · {project}</span>}
             </p>
             {state && <StatusGlyph state={state} withWord className="shrink-0" />}
-            <div className="md:order-last">
+            <div className="@3xl:order-last">
               <TaskMenu
                 taskId={taskId}
                 path={path}
@@ -396,7 +406,7 @@ function TaskPage({ taskId }: { taskId: string }) {
               />
             </div>
             {/* Below the title on a phone, beside it on a wide screen. */}
-            <div className="-mx-[var(--gutter)] flex basis-full items-center gap-1.5 overflow-x-auto px-[var(--gutter)] md:mx-0 md:basis-auto md:px-0">
+            <div className="-mx-[var(--gutter)] flex basis-full items-center gap-1.5 overflow-x-auto px-[var(--gutter)] @3xl:mx-0 @3xl:basis-auto @3xl:px-0">
               {task && <ModeSwitch value={task.mode} onChange={setMode} />}
               {task && <TaskModel task={task} running={!!view?.run} />}
               {ports.map((l) => (
