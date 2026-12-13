@@ -1,11 +1,8 @@
 // Two-factor: setup needs the password, a code turns it on and returns recovery codes, sign-in then needs a code or a spent-once recovery code.
-import { expect, setDefaultTimeout, test } from "bun:test";
+import { expect, test } from "bun:test";
 import * as OTPAuth from "otpauth";
 import { adminRoutes } from "../src/http/index.ts";
 import { rig, signIn } from "./helpers.ts";
-
-// Each test runs about twenty real argon2 hashes, which a busy laptop takes several seconds over.
-setDefaultTimeout(30_000);
 
 const codeFor = (secret: string, at = Date.now()) => new OTPAuth.TOTP({ secret: OTPAuth.Secret.fromBase32(secret) }).generate({ timestamp: at });
 
@@ -42,7 +39,8 @@ test("setup, enable, sign in with a code or a recovery code once, and disable wi
   expect((await call("POST", "/auth/totp/disable", { password: "pw", code: codeFor(setup.secret) })).status).toBe(204);
   expect((await login({ password: "pw" })).status).toBe(204);
   r.close();
-});
+  // About twenty real argon2 hashes, which take several seconds on a busy laptop.
+}, 30_000);
 
 test("Funnel needs two-factor, and two-factor cannot be turned off while Funnel is on", async () => {
   const r = rig([]);
@@ -68,7 +66,8 @@ test("new recovery codes need the password and a code, and replace the old ones"
   expect(await r.totp.verify(codes[0])).toBe(true);
   expect(r.totp.state().recoveryLeft).toBe(7);
   r.close();
-});
+  // About twenty real argon2 hashes, which take several seconds on a busy laptop.
+}, 30_000);
 
 test("the terminal's two-factor off also drops Funnel to Serve and rewrites the sidecar config", async () => {
   const r = rig([]);

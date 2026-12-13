@@ -14,9 +14,6 @@ const totpOf = (secret: string) => new OTPAuth.TOTP({ issuer: ISSUER, label: "ow
 /** Recovery codes look like `3f9a1-c07be`; spaces, dashes and case do not matter when typed. */
 const normalize = (code: string) => code.trim().toLowerCase().replace(/[\s-]/g, "");
 
-// OWASP's argon2id minimum: a code is 40 random bits, so the default 64 MiB cost only multiplies the wait by eight hashes.
-const CODE_HASH = { algorithm: "argon2id", memoryCost: 19_456, timeCost: 2 } as const;
-
 /** Eight fresh codes, returned once, and their hashes for the store. */
 async function newCodes(): Promise<{ codes: string[]; stored: string }> {
   const codes = Array.from({ length: RECOVERY_CODES }, () => {
@@ -25,7 +22,7 @@ async function newCodes(): Promise<{ codes: string[]; stored: string }> {
   });
   // One at a time: each argon2 hash takes 64 MiB, and eight at once can push a small server into swap.
   const stored: string[] = [];
-  for (const c of codes) stored.push(await Bun.password.hash(normalize(c), CODE_HASH));
+  for (const c of codes) stored.push(await Bun.password.hash(normalize(c)));
   return { codes, stored: JSON.stringify(stored) };
 }
 

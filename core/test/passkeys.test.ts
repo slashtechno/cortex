@@ -72,7 +72,8 @@ test("with two-factor on, adding a passkey needs a code too, and a passkey sign-
   expect((await add("pw", codeFor(t.secret))).status).toBe(200);
   expect((await login()).status).toBe(204);
   r.close();
-});
+  // About twenty real argon2 hashes, which take several seconds on a busy laptop.
+}, 30_000);
 
 test("a wrong origin or RP ID is refused, at registration and at sign-in", async () => {
   const { r, add, login } = await setup(["localhost", "cortex.example.ts.net"]);
