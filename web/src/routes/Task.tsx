@@ -389,7 +389,7 @@ function TaskPage({ taskId }: { taskId: string }) {
             )}
             <p className="min-w-0 flex-1 truncate text-3" title={path}>
               <span className="font-medium text-ink">{task?.title || "Untitled"}</span>
-              {project && <span className="text-ink-3 max-@3xl:hidden"> · {project}</span>}
+              {project && <span className="text-ink-3 @max-3xl:hidden"> · {project}</span>}
             </p>
             {state && <StatusGlyph state={state} withWord className="shrink-0" />}
             <div className="@3xl:order-last">
