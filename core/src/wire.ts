@@ -37,10 +37,10 @@ import { clockText } from "./schedules/timing.ts";
 import { createTitler } from "./tasks/title.ts";
 import { createPush } from "./push/index.ts";
 import { check } from "./gate/index.ts";
-import { folderOf } from "./loop/index.ts";
+import { toolContext } from "./loop/index.ts";
 import { resultLimit } from "./loop/cap.ts";
 import { newId, type Schedule } from "./store/index.ts";
-import type { ToolContext, ToolServices } from "./tools/index.ts";
+import type { ToolServices } from "./tools/index.ts";
 
 export type Core = ReturnType<typeof wireCore>;
 
@@ -148,26 +148,6 @@ export function wireCore(o: WireOptions) {
     search,
     tasks: { message: (from, to, text) => tasks.message(from, to, text) },
   };
-  const toolContext = (task: Task, callId: string, signal: AbortSignal, resultChars: number): ToolContext => ({
-    box,
-    task,
-    cwd: folderOf(task),
-    owner: { projectId: task.projectId, taskId: task.id },
-    callId,
-    executionId: newId("x"),
-    resultChars,
-    fileBytes: settings.get().uploadMb * 1024 ** 2,
-    signal,
-    onOutput: () => {},
-    jobs,
-    spawnChild: () => {
-      throw new Error("A watch's source cannot start tasks.");
-    },
-    secrets,
-    web: o.web,
-    browser: o.browser,
-    services,
-  });
 
   /** A watch's read runs through the gate as an unattended read in Strict, so anything that would ask is refused, never staged. */
   async function readSource(w: Schedule, signal: AbortSignal): Promise<SourceRead> {
@@ -188,7 +168,23 @@ export function wireCore(o: WireOptions) {
     const project = store.project(w.projectId)!;
     // Capped like a tool result for the background model, which reads it in the noticing pass.
     const limit = resultLimit(await models.backgroundWindow(feed), settings.get());
-    const r = await found.spec.run(found.args, toolContext({ ...feed, projectId: project.id, projectSlug: project.slug }, `schedule:${w.id}`, signal, limit));
+    const r = await found.spec.run(
+      found.args,
+      toolContext(
+        { box, jobs, secrets, web: o.web, browser: o.browser, services, limits: () => settings.get() },
+        { ...feed, projectId: project.id, projectSlug: project.slug },
+        {
+          callId: `schedule:${w.id}`,
+          executionId: newId("x"),
+          resultChars: limit,
+          signal,
+          onOutput: () => {},
+          spawnChild: () => {
+            throw new Error("A watch's source cannot start tasks.");
+          },
+        },
+      ),
+    );
     return { ok: r.ok, output: r.output.slice(0, limit), skipLines: s.tool === webFetch.name ? FETCH_HEAD_LINES : 0 };
   }
 
@@ -268,6 +264,7 @@ export function wireCore(o: WireOptions) {
   const lifecycle = createLifecycle({ store, box, trashDays: () => settings.get().trashDays, halt: (ids) => r.halt(ids), expire: (id) => void r.expire(id), now });
   const projects = createProjects({ store, box, lifecycle });
 
+  const logError = (e: unknown) => console.error(`core: ${e instanceof Error ? e.message : e}`);
   const guard = (fn: () => Promise<unknown>) => {
     let busy = false;
     return async () => {
@@ -276,7 +273,7 @@ export function wireCore(o: WireOptions) {
       try {
         await fn();
       } catch (e) {
-        console.error(`core: ${e instanceof Error ? e.message : e}`);
+        logError(e);
       } finally {
         busy = false;
       }
@@ -292,7 +289,7 @@ export function wireCore(o: WireOptions) {
     await access.refresh();
   });
   // Not guarded: a slow watch must not hold back the others; each schedule guards its own run.
-  const scheduleTick = () => void schedules.tick().catch((e) => console.error(`core: ${e instanceof Error ? e.message : e}`));
+  const scheduleTick = () => void schedules.tick().catch(logError);
   const indexTick = guard(() => meaning.index());
   // Hourly: the nightly backup (once a day by its last time).
   const daily = guard(async () => {

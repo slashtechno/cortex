@@ -2,6 +2,7 @@
 import { useQuery } from "@tanstack/react-query";
 import type { ProjectSummary, TaskSummary } from "@cortex/shared";
 import { api } from "./api.ts";
+import { settingsQuery } from "./queries.ts";
 
 /** A project's shown name; the default project is General whatever its row says. */
 export const projectLabel = (p: Pick<ProjectSummary, "isHome" | "name">) => (p.isHome ? "General" : p.name);
@@ -34,7 +35,7 @@ export function useTasks() {
 
 /** Settings, Limits, shared by every screen that reads one. */
 export function useSettings() {
-  return useQuery({ queryKey: ["settings"], queryFn: api.settings });
+  return useQuery(settingsQuery);
 }
 
 /** Paths from the cached project and task lists. */

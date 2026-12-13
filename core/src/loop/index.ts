@@ -25,7 +25,7 @@ export function repeating(events: TaskEvent[], runId: string): boolean {
   const key = (e: TaskEvent) => (e.type === "message.assistant" ? JSON.stringify(e.data.toolCalls.map((c) => [c.tool, c.args, results.get(c.callId)])) : "");
   return steps.every((e) => key(e) === key(steps[0]!));
 }
-export { folderOf, runTool, MAYBE_RAN } from "./call.ts";
+export { folderOf, runTool, toolContext, MAYBE_RAN } from "./call.ts";
 
 /** Which server and model a task's steps go to; `background` is for compaction. */
 export type ModelFor = (task: Task) => { provider: ModelProvider; model: string };

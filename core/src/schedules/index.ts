@@ -142,7 +142,6 @@ export function createSchedules(o: {
     });
   }
 
-  /** Reads the source and keeps what the filter surfaces; the cursor and the dispatch commit together. */
   // Runs in progress, so a slow watch never runs twice at once; a restart ends them all, so memory is enough.
   const running = new Set<string>();
   async function guarded(w: Schedule, firedAt: number) {
@@ -156,7 +155,7 @@ export function createSchedules(o: {
     }
   }
 
-  // A background model answers one request at a time, so items are judged in turn across watches and each one's time starts with its turn.
+  // Items are judged one at a time across watches: an item's time is spent on that item, and a burst of watches holds at most one request ahead of the reviewer, titles and compaction.
   let turn: Promise<unknown> = Promise.resolve();
   const inTurn = <T>(fn: () => Promise<T>): Promise<T> => {
     const mine = turn.then(fn, fn);
@@ -164,6 +163,7 @@ export function createSchedules(o: {
     return mine;
   };
 
+  /** Reads the source and keeps what the filter surfaces; the cursor and the dispatch commit together. */
   async function fire(w: Schedule, firedAt: number) {
     if (!w.source) {
       store.tx(() => {

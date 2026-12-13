@@ -1,6 +1,6 @@
 // Composition root: reads config, builds adapters and modules, serves. The only file that imports adapters.
 import { createHash } from "node:crypto";
-import { IP_DNS, MAX_UPLOAD_BYTES, RECOMMENDED_LIMITS } from "@cortex/shared";
+import { IP_DNS, MAX_UPLOAD_BYTES } from "@cortex/shared";
 
 const LOCAL_OLLAMA = "http://localhost:11434";
 const HOST_OLLAMA = "http://host.docker.internal:11434";
@@ -11,6 +11,7 @@ import { createStore, Downgrade } from "./store/index.ts";
 import { createApi, adminRoutes, proxyCheck, servesHost } from "./http/index.ts";
 import { createFront, type Listener } from "./http/front.ts";
 import { wireCore } from "./wire.ts";
+import { createSettings } from "./settings/index.ts";
 import { ensurePassword, generateSecret } from "./auth/index.ts";
 import { ollama } from "./adapters/ollama/index.ts";
 import { aiSdk } from "./adapters/aiSdk/index.ts";
@@ -74,9 +75,8 @@ const skillsPath = env("CORTEX_SKILLS", `${dataDir}/work/skills`);
 const makeModel: ModelFactory = (p) =>
   p.kind === "openai-compatible" ? aiSdk({ url: p.url, ...(p.apiKey ? { apiKey: p.apiKey } : {}) }) : ollama({ url: p.url, ...(p.apiKey ? { apiKey: p.apiKey } : {}), ...p.options });
 // One connections port: an MCP server, a mail account or a calendar link, by the address.
-// Settings are read once core is wired.
-let calendarBytes = () => RECOMMENDED_LIMITS.calendarMb * 1024 ** 2;
-const connections = byKind({ mcp: mcp({ guard: publicOnly }), mail: mail(), calendar: calendar({ guard: publicOnly, maxBytes: () => calendarBytes() }) });
+const settings = createSettings(store);
+const connections = byKind({ mcp: mcp({ guard: publicOnly }), mail: mail(), calendar: calendar({ guard: publicOnly, maxBytes: () => settings.get().calendarMb * 1024 ** 2 }) });
 let searchKey = (): string | null => null;
 const webPort = web({ guard: publicOnly, connections, searchKey: () => searchKey() });
 
@@ -124,7 +124,6 @@ const core = wireCore({
   onDelta,
 });
 searchKey = core.searchKey;
-calendarBytes = () => core.settings.get().calendarMb * 1024 ** 2;
 // In development, CORTEX_OLLAMA_URL seeds a first provider so the setup can be skipped; it never changes one that exists.
 if (process.env.CORTEX_OLLAMA_URL && !store.providers().length) core.models.add({ kind: "ollama", name: "Ollama", url: process.env.CORTEX_OLLAMA_URL });
 const apiDeps = {

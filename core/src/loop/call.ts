@@ -32,6 +32,24 @@ export type CallDeps = {
 /** A task's folder; a child works in its parent's. */
 export const folderOf = (t: Task) => `projects/${t.projectSlug}/${t.parentId ?? t.id}`;
 
+/** The ports every call's context carries, from the loop or from a watch's source read. */
+export type ToolPorts = Pick<CallDeps, "box" | "jobs" | "secrets" | "web" | "browser" | "services"> & { limits: () => Pick<Settings, "uploadMb"> };
+
+/** A call's context: the ports, the task's folder and owner, and the call's own fields. */
+export const toolContext = (p: ToolPorts, task: Task, call: Pick<ToolContext, "callId" | "executionId" | "signal" | "resultChars" | "onOutput" | "spawnChild">): ToolContext => ({
+  box: p.box,
+  jobs: p.jobs,
+  secrets: p.secrets,
+  web: p.web,
+  browser: p.browser,
+  services: p.services,
+  task,
+  cwd: folderOf(task),
+  owner: { projectId: task.projectId, taskId: task.id },
+  fileBytes: p.limits().uploadMb * 1024 ** 2,
+  ...call,
+});
+
 const ASKED = 3;
 
 /** The user's latest messages, oldest first; a child's come from its parent, since its own first message is the parent model's. */
@@ -65,27 +83,20 @@ export async function runTool(
   const live: Delta = { runId: o.runId, text: "", thinking: "" };
   try {
     const limit = resultLimit(o.window, deps.limits());
-    const r = await spec.run(args, {
-      box: deps.box,
-      task,
-      cwd: folderOf(task),
-      owner: { projectId: task.projectId, taskId: task.id },
-      jobs: deps.jobs,
-      spawnChild: (c) => deps.spawnChild(task, c),
-      secrets: deps.secrets,
-      web: deps.web,
-      browser: deps.browser,
-      services: deps.services,
-      callId: o.callId,
-      executionId: o.executionId,
-      resultChars: limit,
-      fileBytes: deps.limits().uploadMb * 1024 ** 2,
-      signal: o.signal,
-      onOutput: (text) => {
-        tail = (tail + text).slice(-LIVE_TAIL);
-        deps.onDelta(task.id, { ...live, tool: { callId: o.callId, output: tail } });
-      },
-    });
+    const r = await spec.run(
+      args,
+      toolContext(deps, task, {
+        callId: o.callId,
+        executionId: o.executionId,
+        resultChars: limit,
+        signal: o.signal,
+        spawnChild: (c) => deps.spawnChild(task, c),
+        onOutput: (text) => {
+          tail = (tail + text).slice(-LIVE_TAIL);
+          deps.onDelta(task.id, { ...live, tool: { callId: o.callId, output: tail } });
+        },
+      }),
+    );
     for (const path of r.filesChanged ?? []) deps.store.changed("file", path);
     return {
       ...r,
