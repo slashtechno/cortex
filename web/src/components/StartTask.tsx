@@ -59,8 +59,8 @@ export function StartTask({ fill }: { fill?: { text: string; key: number } }) {
       />
       <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-2 text-ink-2">
         <span className="flex min-w-0 items-center gap-2">
-          <label htmlFor="model" className="font-mono text-1 text-ink-3">
-            model
+          <label htmlFor="model" className="text-2 text-ink-3">
+            Model
           </label>
           {lists.error ? (
             <span className="text-fail">{lists.error.message}</span>
@@ -72,8 +72,8 @@ export function StartTask({ fill }: { fill?: { text: string; key: number } }) {
         </span>
         {(projects.data?.length ?? 0) > 1 && (
           <span className="flex min-w-0 items-center gap-2">
-            <label htmlFor="project" className="font-mono text-1 text-ink-3">
-              project
+            <label htmlFor="project" className="text-2 text-ink-3">
+              Project
             </label>
             <span className="w-44">
               <ProjectPicker
@@ -89,7 +89,7 @@ export function StartTask({ fill }: { fill?: { text: string; key: number } }) {
       </div>
       {lists.data && (
         <div className="mt-3">
-          <ModelListNotes lists={lists.data} />
+          <ModelListNotes lists={lists.data} errors={false} />
         </div>
       )}
     </div>

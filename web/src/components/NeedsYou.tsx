@@ -1,12 +1,15 @@
 // "Needs you": every call waiting for a decision or staged for Apply, across tasks, and runs that failed. Resolved rows drain away.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Link } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowUpRight, CheckCheck, X } from "lucide-react";
+import { ArrowUpRight, CheckCheck, ChevronRight, X } from "lucide-react";
 import { cn } from "../lib/cn.ts";
 import type { FailedRun, NeedsYou as Needs, PendingSummary, ToolItem } from "@cortex/shared";
 import { api } from "../lib/api.ts";
-import { ago } from "../lib/format.ts";
+import { ago, toolSubject } from "../lib/format.ts";
+import { askOf } from "../lib/asks.ts";
+import { useModelLists } from "./ModelPicker.tsx";
+import { Disclosure } from "./ToolLine.tsx";
 import { mailCall } from "../lib/mailCall.ts";
 import { Confirm } from "./Confirm.tsx";
 import { Button, FormError } from "./Form.tsx";
@@ -65,20 +68,67 @@ function useLeaving(actions: PendingSummary[]) {
   return gone;
 }
 
+/** One line per item: what it asks, its target and where it comes from; tapping opens its card in place. */
 function Row({ a, leaving, project }: { a: PendingSummary; leaving: boolean; project: string | null }) {
   const [collapse, setCollapse] = useState(false);
+  const [open, setOpen] = useState(false);
+  const id = useId();
   useEffect(() => {
     if (!leaving) return;
     const t = setTimeout(() => setCollapse(true), HOLD_MS);
     return () => clearTimeout(t);
   }, [leaving]);
   const item = asToolItem(a, leaving);
+  const subject = a.tool === "bash" ? String(a.args.command ?? "") : toolSubject(item);
   return (
     <div className={cn("grid transition-[grid-template-rows,opacity] duration-[var(--dur-base)] ease-[var(--ease-out)]", collapse ? "grid-rows-[0fr] opacity-0" : "grid-rows-[1fr]")}>
       {/* The slip overhangs its column by 4px; the clip leaves room for it. */}
       <div className="-mr-1 min-h-0 overflow-hidden pr-1">
-        <Origin taskId={a.taskId} title={a.taskTitle} project={project} at={a.createdAt} className="mb-1.5 pl-[calc(var(--margin)+1rem)]" />
-        {a.waits === "ask" ? <ApprovalItem item={item} taskId={a.taskId} /> : <StagedItem item={item} />}
+        <div className="grid grid-cols-[var(--margin)_minmax(0,1fr)] md:grid-cols-[var(--margin)_minmax(0,var(--measure))]">
+          <div className="max-md:invisible" />
+          <div className={cn("border-l-2 pb-3 pl-4", a.waits === "ask" ? "border-signal" : "border-dashed border-rule-strong")}>
+            <button
+              type="button"
+              aria-expanded={open}
+              aria-controls={id}
+              onClick={() => setOpen(!open)}
+              className="press -mx-1.5 flex w-[calc(100%+0.75rem)] items-center gap-2 rounded-1 px-1.5 py-1 text-left"
+            >
+              <StatusGlyph state={a.waits === "ask" ? "waiting" : "staged"} className="shrink-0" />
+              <span className="shrink-0 text-3 text-ink">{askOf(item).title}</span>
+              <span className="min-w-0 flex-1 truncate font-mono text-2 text-ink-2">{subject}</span>
+              <ChevronRight
+                size={14}
+                strokeWidth={1.75}
+                aria-hidden
+                className={cn("shrink-0 text-ink-3 transition-transform duration-[var(--dur-fast)] ease-[var(--ease-out)]", open && "rotate-90")}
+              />
+            </button>
+            <Origin taskId={a.taskId} title={a.taskTitle} project={project} at={a.createdAt} className="pl-6" />
+          </div>
+        </div>
+        <Disclosure open={open || leaving} id={id}>
+          <div className="pr-1">{(open || leaving) && (a.waits === "ask" ? <ApprovalItem item={item} taskId={a.taskId} /> : <StagedItem item={item} />)}</div>
+        </Disclosure>
+      </div>
+    </div>
+  );
+}
+
+/** A provider the model lists cannot reach, with where to fix it. */
+function ProviderRow({ name, error }: { name: string; error: string }) {
+  return (
+    <div className="grid grid-cols-[var(--margin)_minmax(0,1fr)] md:grid-cols-[var(--margin)_minmax(0,var(--measure))]">
+      <div className="max-md:invisible" />
+      <div className="border-l-2 border-fail pb-3 pl-4">
+        <p className="flex items-center gap-2 py-1 text-3 text-ink">
+          <StatusGlyph state="failed" className="shrink-0" />
+          <span className="min-w-0 flex-1">{name} cannot be reached</span>
+          <Link to="/settings/models" className="shrink-0 text-2 text-ink-2 underline underline-offset-2">
+            Models
+          </Link>
+        </p>
+        <p className="pl-6 font-mono text-1 break-words text-ink-3">{error}</p>
       </div>
     </div>
   );
@@ -87,12 +137,13 @@ function Row({ a, leaving, project }: { a: PendingSummary; leaving: boolean; pro
 function Failed({ f, project }: { f: FailedRun; project: string | null }) {
   return (
     <div className="grid grid-cols-[var(--margin)_minmax(0,1fr)] md:grid-cols-[var(--margin)_minmax(0,var(--measure))]">
-      <div className="pt-[3px] pr-3 text-right font-mono text-1 text-ink-3 max-md:invisible">failed</div>
-      <div className="border-l-2 border-fail pb-4 pl-4">
-        <Origin taskId={f.taskId} title={f.taskTitle} project={project} at={f.at} />
-        <p className="mt-1 flex items-start gap-2 text-3 break-words text-fail">
-          <StatusGlyph state="failed" className="mt-0.5 shrink-0" /> <span className="min-w-0">{f.error}</span>
+      <div className="max-md:invisible" />
+      <div className="border-l-2 border-fail pb-3 pl-4">
+        <p className="flex items-center gap-2 py-1 text-3 text-ink">
+          <StatusGlyph state="failed" className="shrink-0" /> Run failed
         </p>
+        <Origin taskId={f.taskId} title={f.taskTitle} project={project} at={f.at} className="pl-6" />
+        <p className="pl-6 font-mono text-1 break-words text-ink-3">{f.error}</p>
       </div>
     </div>
   );
@@ -156,15 +207,28 @@ function BulkStaged({ staged, onBulk }: { staged: PendingSummary[]; onBulk: type
   );
 }
 
-export function NeedsYouList({ data, projectOf = () => null, onBulk = api.decideAllStaged }: { data: Needs; projectOf?: ProjectOf; onBulk?: typeof api.decideAllStaged }) {
+export function NeedsYouList({
+  data,
+  projectOf = () => null,
+  onBulk = api.decideAllStaged,
+  providers = [],
+}: {
+  data: Needs;
+  projectOf?: ProjectOf;
+  onBulk?: typeof api.decideAllStaged;
+  providers?: { name: string; error: string }[];
+}) {
   const gone = useLeaving(data.actions);
   const staged = data.actions.filter((a) => a.waits === "stage");
   const rows = [...data.actions.map((a) => ({ a, leaving: false })), ...[...gone.values()].map((a) => ({ a, leaving: true }))].sort((x, y) => x.a.createdAt - y.a.createdAt);
-  if (!rows.length && !data.failed.length) return null;
-  const count = data.actions.length + data.failed.length;
+  if (!rows.length && !data.failed.length && !providers.length) return null;
+  const count = data.actions.length + data.failed.length + providers.length;
   return (
     <section aria-label="Needs you, across all tasks" className="mb-6">
-      <SectionTitle>needs you, across all tasks{count ? ` · ${count}` : ""}</SectionTitle>
+      <SectionTitle>Needs you{count ? ` · ${count}` : ""}</SectionTitle>
+      {providers.map((p) => (
+        <ProviderRow key={p.name} {...p} />
+      ))}
       {staged.length > 1 && <BulkStaged staged={staged} onBulk={onBulk} />}
       {rows.map(({ a, leaving }) => (
         <Row key={a.actionId} a={a} leaving={leaving} project={projectOf(a.taskId)} />
@@ -184,6 +248,8 @@ export function NeedsYou() {
     const p = projects.data?.find((x) => x.id === tasks.data?.find((t) => t.id === taskId)?.projectId);
     return p ? projectLabel(p) : null;
   };
+  const lists = useModelLists();
+  const providers = (lists.data ?? []).flatMap((p) => (p.error ? [{ name: p.providerName, error: p.error }] : []));
   if (needs.error) return <FormError error={needs.error} className="mb-6" />;
-  return needs.data ? <NeedsYouList data={needs.data} projectOf={projectOf} /> : null;
+  return needs.data ? <NeedsYouList data={needs.data} projectOf={projectOf} providers={providers} /> : null;
 }

@@ -3,20 +3,10 @@ import { useMutation } from "@tanstack/react-query";
 import type { ToolItem } from "@cortex/shared";
 import { api, ApiError } from "../lib/api.ts";
 import { toolSubject } from "../lib/format.ts";
-import { MAIL_STAGED, mailTitle } from "../lib/mailCall.ts";
+import { askOf } from "../lib/asks.ts";
 import { Entry } from "./Entry.tsx";
-import { ToolArgs, ToolLine } from "./ToolLine.tsx";
+import { RawArgs, ToolArgs, ToolLine } from "./ToolLine.tsx";
 import { Button, FormError } from "./Form.tsx";
-
-const TITLE: Record<string, string> = {
-  bash: "Staged command",
-  write: "Staged file write",
-  edit: "Staged file edit",
-  remember: "Staged note",
-  forget: "Staged forget",
-  skill_write: "Staged skill",
-  schedule: "Staged schedule",
-};
 
 export function StagedItem({ item, onDecide = api.decideStaged }: { item: ToolItem; onDecide?: typeof api.decideStaged }) {
   const decision = useMutation({ mutationFn: (d: "apply" | "discard") => onDecide(item.actionId!, d) });
@@ -41,11 +31,12 @@ export function StagedItem({ item, onDecide = api.decideStaged }: { item: ToolIt
     <Entry label="staged" state="staged">
       <div className="-mx-1 mt-0.5 rounded-2 border border-dashed border-rule-strong px-3 py-3">
         <p className="text-3 font-medium text-ink">
-          {TITLE[item.tool] ?? mailTitle(item, MAIL_STAGED) ?? `Staged ${item.tool}`}
+          {askOf(item).title}
           {item.tool !== "bash" && !item.tool.startsWith("mcp__") && <span className="ml-2 font-mono text-2 font-normal break-all text-ink-2">{toolSubject(item)}</span>}
         </p>
+        {item.gate && <p className="mt-0.5 text-2 text-ink-2">{item.gate.reason}</p>}
         <ToolArgs item={item} />
-        {item.gate && <p className="mt-2 text-2 text-ink-3">{item.gate.reason}</p>}
+        <RawArgs item={item} />
         <FormError error={error} className="mt-2" />
         <div className="mt-3 flex justify-end gap-2">{buttons}</div>
       </div>

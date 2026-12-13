@@ -171,7 +171,7 @@ const NEEDS: NeedsYou = {
 
 test("a Needs you row says which task and project it comes from, as a link to that task", () => {
   const r = rtl.render(within(client())(React.createElement(NeedsYouList, { data: NEEDS, projectOf: (id) => (id === "t_a" ? "Website" : null) })));
-  expect(r.getByRole("heading").textContent).toBe("needs you, across all tasks · 2");
+  expect(r.getByRole("heading").textContent).toBe("Needs you · 2");
   const [ask, failed] = [...r.container.querySelectorAll('a[href^="/t/"]')];
   expect(ask!.getAttribute("href")).toBe("/t/t_a");
   expect(ask!.textContent).toBe("fromClean the build folder· Website");

@@ -1,4 +1,4 @@
-// Home: start a task, what needs a decision, and the updates that scheduled runs post, newest first.
+// Home: start a task, what needs a decision, what is working, and the updates that scheduled runs post, newest first.
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
@@ -9,6 +9,7 @@ import { useLiveView } from "../components/Shell.tsx";
 import { PageHeader, Empty, SectionTitle } from "../components/Page.tsx";
 import { StartTask } from "../components/StartTask.tsx";
 import { NeedsYou } from "../components/NeedsYou.tsx";
+import { Working } from "../components/Working.tsx";
 import { PostEntry } from "../components/Post.tsx";
 import { LoadEarlier } from "../components/LoadEarlier.tsx";
 
@@ -79,7 +80,8 @@ export function Home() {
             </div>
             <div className="mt-8">
               <NeedsYou />
-              <SectionTitle>updates</SectionTitle>
+              <Working />
+              <SectionTitle>Updates</SectionTitle>
               {view ? <Thread view={view} loadEarlier={loadEarlier} /> : <p className="py-10 text-center text-2 text-ink-3">Loading</p>}
             </div>
           </div>

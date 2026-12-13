@@ -17,11 +17,3 @@ export function mailCall(t: Pick<ToolItem, "tool" | "args">): MailCall | null {
   const opt = (k: keyof MailCall, v: unknown) => (text(v) ? { [k]: text(v) } : {});
   return { verb, subject, body, ...opt("to", to), ...opt("cc", a.cc), ...opt("bcc", a.bcc), ...opt("replyTo", a.reply_to), ...opt("forward", a.forward) };
 }
-
-/** Staged titles. */
-export const MAIL_STAGED: Record<MailVerb, string> = { send: "Staged email", draft: "Staged draft", deliver_to_self: "Staged Inbox message" };
-
-export const mailTitle = (t: Pick<ToolItem, "tool" | "args">, titles: Record<MailVerb, string>): string | undefined => {
-  const m = mailCall(t);
-  return m ? titles[m.verb] : undefined;
-};

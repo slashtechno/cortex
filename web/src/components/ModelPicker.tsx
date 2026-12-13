@@ -85,8 +85,9 @@ export function useModelLists() {
 }
 
 /** The lists' problems, one line each: a provider that failed to answer, or one with no models pulled. */
-export function ModelListNotes({ lists }: { lists: ModelList[] }) {
-  const notes = lists.filter((p) => p.error || (!p.pending && !p.models.length));
+/** `errors` false: where a provider that cannot be reached is shown elsewhere, as on Home. */
+export function ModelListNotes({ lists, errors = true }: { lists: ModelList[]; errors?: boolean }) {
+  const notes = lists.filter((p) => (p.error ? errors : !p.pending && !p.models.length));
   if (!notes.length) return null;
   return (
     <ul className="grid gap-1 text-2">

@@ -97,7 +97,7 @@ test("a staged email shows every recipient, the subject and the whole body", () 
       item: { ...staged, tool: "mcp__mail__send", args: { to: "ann@example.com", cc: "bob@example.com", bcc: "boss@example.com", subject: "Lunch", body } },
     }),
   );
-  expect(r.getByText("Staged email")).toBeTruthy();
+  expect(r.getByText("Send this email")).toBeTruthy();
   for (const text of ["ann@example.com", "bob@example.com", "boss@example.com", "Lunch"]) expect(r.getByText(text)).toBeTruthy();
   expect(r.container.querySelector("pre")?.textContent).toBe(body);
   r.unmount();
