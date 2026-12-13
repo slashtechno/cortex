@@ -13,6 +13,7 @@ import { JOB_WORD, JobLogTail, StopButton } from "./JobLog.tsx";
 import { FileLink } from "./FileLink.tsx";
 import { useFileLinks } from "../lib/panel.ts";
 import { isHandover } from "../lib/liveBrowser.ts";
+import { hm, useZone } from "../lib/time.ts";
 
 /** A call that started a job or child task stays running on the rail until that ends. */
 export const toolState = (t: ToolItem): State =>
@@ -210,7 +211,13 @@ export function Refs({ item }: { item: ToolItem }) {
   );
 }
 
-const DECIDER: Record<NonNullable<ToolItem["gate"]>["by"], string> = { mode: "mode", rule: "rule", parser: "read-only list", connection: "connection", reviewer: "reviewer" };
+const DECIDER: Record<NonNullable<ToolItem["gate"]>["by"], string> = { read: "read", mode: "mode", rule: "rule", parser: "read-only list", connection: "connection", reviewer: "reviewer" };
+
+/** Who let the call run or stopped it, for the collapsed line: you and when, else what passed it. */
+function decider(t: ToolItem, zone: string): string | null {
+  if (t.decidedAt) return `you ${hm(t.decidedAt, zone)}`;
+  return t.gate && t.gate.by !== "read" && (t.gate.verdict === "run" || t.gate.verdict === "deny") ? DECIDER[t.gate.by] : null;
+}
 const VERDICT: Record<NonNullable<ToolItem["gate"]>["verdict"], string> = { run: "ran", ask: "asked", stage: "staged", deny: "denied" };
 
 /** Who decided whether the call ran, and why. */
@@ -228,6 +235,7 @@ export function GateNote({ gate }: { gate: NonNullable<ToolItem["gate"]> }) {
 export function ToolLine({ item, live, bare = false }: { item: ToolItem; live?: string; bare?: boolean }) {
   const [open, setOpen] = useState(false);
   const id = useId();
+  const who = decider(item, useZone());
   const line = (
     <div>
       <button
@@ -241,6 +249,7 @@ export function ToolLine({ item, live, bare = false }: { item: ToolItem; live?: 
         <span className="shrink-0 text-ink">{item.tool}</span>
         <span className="min-w-0 flex-1 truncate text-ink-2">{toolSubject(item)}</span>
         <Measure>
+          {who && <span>{who} · </span>}
           <span
             className={cn(
               item.state === "waiting" && "text-signal-ink",

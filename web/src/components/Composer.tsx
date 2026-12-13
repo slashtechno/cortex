@@ -1,7 +1,7 @@
 // The message box. Input is kept until the server accepts it, and every failure is shown beside it.
 import { useMutation } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState, type ClipboardEvent, type DragEvent, type FormEvent, type KeyboardEvent } from "react";
-import { ArrowUp, Paperclip, Square, X } from "lucide-react";
+import { ArrowUp, Paperclip, CircleStop, X } from "lucide-react";
 import type { TaskHit } from "@cortex/shared";
 import { cn } from "../lib/cn.ts";
 import { insertTaskLink, mentionAt } from "../lib/taskLink.ts";
@@ -229,8 +229,13 @@ export function Composer(o: {
         <FormError error={send.error} className="min-w-0 flex-1 truncate pl-1" />
         <div className="ml-auto flex gap-1">
           {o.running && o.onStop && (
-            <button type="button" onClick={o.onStop} className="press inline-flex h-8 items-center gap-1.5 rounded-1 px-2.5 text-2 text-ink-2">
-              <Square size={14} strokeWidth={1.75} aria-hidden /> Stop
+            <button
+              type="button"
+              onClick={o.onStop}
+              title="Stops this run. Background jobs and schedules keep going."
+              className="press inline-flex h-8 items-center gap-1.5 rounded-1 border border-rule-strong px-2.5 text-2 text-ink"
+            >
+              <CircleStop size={14} strokeWidth={1.75} aria-hidden /> Stop run
             </button>
           )}
           <button

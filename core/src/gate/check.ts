@@ -62,7 +62,7 @@ export async function check(input: GateInput, ctx: GateContext): Promise<GateVer
 }
 
 async function decide(input: Exclude<GateInput, { kind: "user" }>, ctx: GateContext): Promise<GateVerdict> {
-  if (!input) return v("run", "mode", "Reads run without asking.");
+  if (!input) return v("run", "read", "Reads run without asking.");
   const command = input.kind === "shell" ? input.command : null;
 
   // Denials only tighten, so they hold in both modes.
@@ -73,7 +73,7 @@ async function decide(input: Exclude<GateInput, { kind: "user" }>, ctx: GateCont
   if (input.kind === "always" || (input.kind === "connection" && input.always)) return v("ask", "mode", "Notes, skills, schedules and sending mail always ask.");
 
   if (ctx.mode === "strict") {
-    if (input.kind === "connection" && input.readOnly) return v("run", "mode", "Reads through a connection run without asking.");
+    if (input.kind === "connection" && input.readOnly) return v("run", "connection", "Reads through a connection run without asking.");
     const what =
       input.kind === "shell"
         ? "command"

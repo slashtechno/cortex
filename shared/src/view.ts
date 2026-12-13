@@ -15,6 +15,8 @@ export type ToolItem = {
   gate?: { verdict: Verdict; by: GateBy; reason: string };
   actionId?: string;
   decision?: Decision;
+  /** When the user approved or denied it. */
+  decidedAt?: number;
   maybeRan?: boolean;
   filesChanged?: string[];
   /** The background job this call started, kept current by later notices and `job` calls. */
@@ -143,6 +145,7 @@ export function reduce(view: TaskView, e: TaskEvent): TaskView {
       unask(v, e.data.callId);
       tool(e.data.callId, (t) => ({
         decision: e.data.decision,
+        ...(e.data.decision !== "expired" ? { decidedAt: e.at } : {}),
         state: e.data.decision !== "approved" ? t.state : t.state === "waiting" ? "queued" : t.state === "staged" ? "running" : t.state,
         ...(e.data.staged && e.data.decision === "approved" ? { startedAt: e.at, finishedAt: undefined } : {}),
       }));

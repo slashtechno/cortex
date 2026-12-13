@@ -435,7 +435,7 @@ function TaskPage({ taskId }: { taskId: string }) {
           <div className="mx-auto grid w-full max-w-[calc(var(--margin)+var(--measure)+2*var(--gutter))] px-[var(--gutter)] pb-[max(1rem,env(safe-area-inset-bottom))] md:grid-cols-[var(--margin)_minmax(0,var(--measure))]">
             <div className="max-md:hidden" />
             <Composer
-              placeholder="Reply"
+              placeholder={view?.run ? "Add to this run" : "Reply"}
               taskId={taskId}
               draft={taskId}
               running={!!view?.run}
