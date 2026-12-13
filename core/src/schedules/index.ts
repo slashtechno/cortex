@@ -91,6 +91,14 @@ export function createSchedules(o: {
     ...(items ? { items } : {}),
   });
 
+  /** A follow-up is in its task's project. */
+  function projectOf(i: ScheduleInput) {
+    const target = i.targetTaskId ? store.task(i.targetTaskId) : null;
+    const projectId = target?.projectId ?? i.projectId ?? HOME_PROJECT;
+    if (!store.project(projectId)) throw new Invalid("No such project.");
+    return projectId;
+  }
+
   function validate(i: ScheduleInput, projectId: string) {
     const title = i.title.replace(/\s+/g, " ").trim();
     if (!title) throw new Invalid("Give it a title.");
@@ -144,12 +152,15 @@ export function createSchedules(o: {
 
   // Runs in progress, so a slow watch never runs twice at once; a restart ends them all, so memory is enough.
   const running = new Set<string>();
-  async function guarded(w: Schedule, firedAt: number) {
+  /** Fires once at a time per schedule; a failure is recorded as its result and returned, so Run now can report it. */
+  async function guarded(w: Schedule, firedAt: number): Promise<unknown> {
     running.add(w.id);
     try {
       await fire(w, firedAt);
+      return null;
     } catch (e) {
       result(w, "failed", e instanceof Error ? e.message : String(e));
+      return e;
     } finally {
       running.delete(w.id);
     }
@@ -199,7 +210,11 @@ export function createSchedules(o: {
           o.notice({ system: NOTICE_SYSTEM, prompt: `${prompt}\n\n${clockLine(clockText(now(), o.timeZone()))}`, schema: Notice, signal: AbortSignal.timeout(o.limits().noticeSeconds * 1000) }),
         );
       } catch (e) {
-        // The rest stay unread, so the next run picks them up.
+        // An item that takes too long is posted unjudged, so one item can never hold the watch in place; the rest wait for the next run.
+        if (e instanceof Error && e.name === "TimeoutError") {
+          surfaced.push({ ...it, reason: `Not judged in time: ${it.text}` });
+          decided.push(it);
+        }
         failure = `The noticing pass failed after ${decided.length} of ${fresh.length} new: ${e instanceof Error ? e.message : e}`;
         break;
       }
@@ -231,11 +246,19 @@ export function createSchedules(o: {
       return w ? summary(w) : null;
     },
 
+    /** Why this schedule cannot be set, or null; create checks the same. */
+    check(i: ScheduleInput): string | null {
+      try {
+        validate(i, projectOf(i));
+        return null;
+      } catch (e) {
+        if (e instanceof Invalid) return e.message;
+        throw e;
+      }
+    },
+
     create(i: ScheduleInput, by: { createdBy: "user" | "agent"; originTaskId?: string | null }): ScheduleSummary {
-      // A follow-up is in its task's project.
-      const target = i.targetTaskId ? store.task(i.targetTaskId) : null;
-      const projectId = target?.projectId ?? i.projectId ?? HOME_PROJECT;
-      if (!store.project(projectId)) throw new Invalid("No such project.");
+      const projectId = projectOf(i);
       const clean = validate(i, projectId);
       const w = store.createSchedule({
         projectId,
@@ -320,13 +343,14 @@ export function createSchedules(o: {
       const w = store.schedule(id);
       if (!w) throw new Invalid("No such schedule.");
       if (running.has(id)) throw new Invalid("It is running now.");
-      await guarded(w, now());
+      const failed = await guarded(w, now());
+      if (failed) throw failed;
     },
 
     /** Starts every due schedule once, side by side, and resolves when all have finished: `next_at` moves on first, so a schedule missed during sleep fires once, however late. A schedule still running is skipped and fires once it is free. */
     async tick() {
       const at = now();
-      const started: Promise<void>[] = [];
+      const started: Promise<unknown>[] = [];
       for (const w of store.dueSchedules(at)) {
         if (running.has(w.id)) continue;
         if (!store.advanceSchedule(w.id, w.nextAt!, nextAt(w.timing, at, o.timeZone(), w.nextAt))) continue;

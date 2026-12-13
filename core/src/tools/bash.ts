@@ -1,5 +1,6 @@
 // Runs a shell command in the task's folder. Long output keeps its end; a command still running after the time in Settings, Limits, or one asked to run in the background, becomes a job.
 import { z } from "zod";
+import { PAGE_NOTE_CHARS, WRAP_CHARS } from "./wrap.ts";
 import { defineTool } from "./spec.ts";
 import { SecretRefused } from "../vault/index.ts";
 
@@ -57,8 +58,8 @@ export const bash = defineTool({
         cwd: ctx.cwd,
         owner: ctx.owner,
         ...(env ? { env } : {}),
-        // The end of the output, as much as one result holds; the full text goes to the spill file.
-        keepBytes: ctx.resultChars,
+        // The end of the output, as much as one result holds beside its notes; the full text goes to the spill file.
+        keepBytes: Math.max(WRAP_CHARS, ctx.resultChars - PAGE_NOTE_CHARS),
         spillPath,
         promoteAfterMs: ctx.jobs.promoteAfterMs,
         scan: ".",

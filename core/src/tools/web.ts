@@ -33,16 +33,17 @@ export const webFetch = defineTool({
   gate: () => null,
   async run(a, ctx) {
     const from = a.offset ?? 0;
-    // A part is what one result may hold, less room for the address line and the note that names the next offset.
-    const part = Math.max(WRAP_CHARS, ctx.resultChars - PAGE_NOTE_CHARS - a.url.length);
-    const page = await ctx.web.fetch(a.url, { maxChars: from + part, signal: ctx.signal });
-    const text = page.text.slice(from);
+    const page = await ctx.web.fetch(a.url, { maxChars: from + ctx.resultChars, signal: ctx.signal });
     const head = `${page.url} · ${page.status} · ${page.contentType || "unknown type"}`;
-    const more = page.truncated
-      ? `\n[More follows. Continue with offset ${from + text.length}.]`
-      : page.cutAt
-        ? `\n[The page is larger than ${page.cutAt / 1_000_000} MB; the rest was not read.]`
-        : "";
+    // A part is what one result may hold, less the address line (after redirects) and the note that names the next offset.
+    const part = Math.max(WRAP_CHARS, ctx.resultChars - PAGE_NOTE_CHARS - head.length);
+    const text = page.text.slice(from, from + part);
+    const more =
+      page.truncated || page.text.length > from + part
+        ? `\n[More follows. Continue with offset ${from + text.length}.]`
+        : page.cutAt
+          ? `\n[The page is larger than ${page.cutAt / 1_000_000} MB; the rest was not read.]`
+          : "";
     return { ok: page.status < 400, output: [...fetchHead(head), `${text || "(empty)"}${more}`].join("\n") };
   },
 });

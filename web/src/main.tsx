@@ -38,10 +38,10 @@ applyTheme();
 dark.addEventListener("change", applyTheme);
 
 const router = createBrowserRouter([
-  { path: "/login", element: <Login />, errorElement: <RouteError /> },
+  { path: "/login", element: <Login />, errorElement: <RouteError full /> },
   {
     element: <AuthGate />,
-    errorElement: <RouteError />,
+    errorElement: <RouteError full />,
     children: [
       { path: "/setup", element: <Setup /> },
       {

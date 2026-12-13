@@ -1,6 +1,7 @@
 // Sets a follow-up, a routine or a watch: a visible row under Scheduled. A one-off follow-up in this task is set at once; the rest asks.
 import { z } from "zod";
-import { MAX_EVERY, MAX_FILTER, MAX_INSTRUCTION, MAX_TITLE, type Timing } from "@cortex/shared";
+import { MAX_EVERY, MAX_FILTER, MAX_INSTRUCTION, MAX_TITLE, type ScheduleInput, type Timing } from "@cortex/shared";
+import type { Task } from "../store/index.ts";
 import { defineTool } from "./spec.ts";
 
 const Schema = z.object({
@@ -24,15 +25,30 @@ const OFFSET = /(Z|[+-]\d\d:?\d\d)$/i;
 /** `clock`: the time now on the user's clock, quoted back when a time cannot be read. */
 function timingOf(a: z.infer<typeof Schema>, now: number, clock: () => string): Timing | string {
   const given = [a.in_minutes !== undefined, a.at !== undefined, a.every_minutes !== undefined, a.cron !== undefined].filter(Boolean).length;
-  if (given !== 1) return "NOT SET: nothing was scheduled. Give exactly one of in_minutes, at, every_minutes or cron.";
+  if (given !== 1) return "Give exactly one of in_minutes, at, every_minutes or cron.";
   if (a.in_minutes !== undefined) return { kind: "once", at: now + a.in_minutes * 60_000 };
   if (a.at !== undefined) {
     const t = OFFSET.test(a.at.trim()) ? Date.parse(a.at.trim()) : Number.NaN;
-    if (!Number.isFinite(t)) return `NOT SET: nothing was scheduled. at must be an ISO 8601 time with its UTC offset, such as 2026-12-08T09:00:00+01:00. It is now ${clock()}.`;
+    if (!Number.isFinite(t)) return `at must be an ISO 8601 time with its UTC offset, such as 2026-12-08T09:00:00+01:00. It is now ${clock()}.`;
     return { kind: "once", at: t };
   }
   if (a.every_minutes !== undefined) return { kind: "every", minutes: a.every_minutes };
   return { kind: "cron", expr: a.cron! };
+}
+
+/** The schedule the call asks for, or why its timing cannot be read. */
+function inputOf(a: z.infer<typeof Schema>, task: Task, clock: () => string): ScheduleInput | string {
+  const timing = timingOf(a, Date.now(), clock);
+  if (typeof timing === "string") return timing;
+  return {
+    title: a.title,
+    instruction: a.instruction,
+    filter: a.filter ?? "",
+    timing,
+    source: a.source ?? null,
+    ...(runsHere(a) ? { targetTaskId: task.id } : {}),
+    projectId: task.projectId,
+  };
 }
 
 const once = (a: z.infer<typeof Schema>) => a.in_minutes !== undefined || a.at !== undefined;
@@ -50,24 +66,15 @@ export const schedule = defineTool({
   kinds: ["chat"],
   // A follow-up only wakes this task, whose gate still weighs everything the woken run does.
   gate: (a) => ({ kind: runsHere(a) && once(a) && !a.source ? "followUp" : "always", summary: `schedule: ${a.title} (${when(a)})` }),
+  check(a, ctx) {
+    const i = inputOf(a, ctx.task, ctx.services.schedules.clock);
+    return typeof i === "string" ? i : ctx.services.schedules.check(i);
+  },
   async run(a, ctx) {
-    const timing = timingOf(a, Date.now(), ctx.services.schedules.clock);
-    if (typeof timing === "string") return { ok: false, output: timing };
-    const here = runsHere(a);
-    const taskId = ctx.task.id;
+    const i = inputOf(a, ctx.task, ctx.services.schedules.clock);
+    if (typeof i === "string") return { ok: false, output: `NOT SET: nothing was scheduled. ${i}` };
     try {
-      const w = ctx.services.schedules.create(
-        {
-          title: a.title,
-          instruction: a.instruction,
-          filter: a.filter ?? "",
-          timing,
-          source: a.source ?? null,
-          ...(here ? { targetTaskId: taskId } : {}),
-          projectId: ctx.task.projectId,
-        },
-        { createdBy: "agent", originTaskId: ctx.task.id },
-      );
+      const w = ctx.services.schedules.create(i, { createdBy: "agent", originTaskId: ctx.task.id });
       return { ok: true, output: `Set ${w.kind} ${w.id} "${w.title}": ${w.timingText}${w.nextAt ? `, next at ${new Date(w.nextAt).toISOString()}` : ""}.` };
     } catch (e) {
       return { ok: false, output: `NOT SET: nothing was scheduled. ${e instanceof Error ? e.message : String(e)}` };

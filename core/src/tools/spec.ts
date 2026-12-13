@@ -18,7 +18,7 @@ import type { Search } from "../search/index.ts";
 export type ToolServices = {
   browser: Pick<BrowserLive, "whenFree" | "stale" | "fresh" | "handBack" | "refresh">;
   notes: Notes;
-  schedules: Pick<Schedules, "create" | "clock">;
+  schedules: Pick<Schedules, "create" | "check" | "clock">;
   skills: SkillFiles;
   search: Search;
   /** Sends text to another task as a notice from `from`; the output says whether it went. */
@@ -65,6 +65,8 @@ export interface ToolSpec<S extends z.ZodType = z.ZodType> {
   /** The JSON Schema the model sees, when it comes from elsewhere (a connection) rather than `schema`. */
   parameters?: Record<string, unknown>;
   gate(args: z.infer<S>): GateInfo;
+  /** Why the call cannot run, found before the gate asks, so the user is never asked to approve a call that would be refused. */
+  check?(args: z.infer<S>, ctx: Pick<ToolContext, "task" | "services">): string | null;
   run(args: z.infer<S>, ctx: ToolContext): Promise<ToolResult>;
 }
 

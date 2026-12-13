@@ -30,7 +30,8 @@ function Preview({ timing }: { timing: Timing | null }) {
 /** `repeatOnly`: a watch, which has no one-off run. */
 export function WhenFields({ value: w, onChange: setW, repeatOnly }: { value: WhenState; onChange: (w: WhenState) => void; repeatOnly?: boolean }) {
   const every = useSettings().data?.values.everyMinutes ?? RECOMMENDED_LIMITS.everyMinutes;
-  const options = WHEN_OPTIONS.filter((o) => !repeatOnly || o.value !== "once");
+  // A preset shorter than Settings, Limits allows would only fail on save.
+  const options = WHEN_OPTIONS.filter((o) => (!repeatOnly || o.value !== "once") && (o.value === w.when || !(Number(o.value) < every)));
   const once = w.when === "once";
   const zone = useZone();
   return (

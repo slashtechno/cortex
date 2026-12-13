@@ -143,7 +143,7 @@ export function wireCore(o: WireOptions) {
   const services: ToolServices = {
     browser: live,
     notes,
-    schedules: { create: (i, by) => schedulesRef!.create(i, by), clock: (at) => schedulesRef!.clock(at) },
+    schedules: { create: (i, by) => schedulesRef!.create(i, by), check: (i) => schedulesRef!.check(i), clock: (at) => schedulesRef!.clock(at) },
     skills: o.skills,
     search,
     tasks: { message: (from, to, text) => tasks.message(from, to, text) },

@@ -58,7 +58,7 @@ export function agentBrowser(o: { pick?: PickAddress; executable?: string; owner
   let proxy: Promise<EgressProxy> | undefined;
   const seen = new Map<string, BrowserPage>();
   // agent-browser waits 30 s for each step's reply; a new session launches Chromium in a step of its own, so a slow start never fails the first real step.
-  const launched = new Set<string>();
+  const launched = new Map<string, Promise<void>>();
   const mine = `cortex-${o.owner ?? process.pid}-`;
   const name = (session: string) => `${mine}${session}`;
 
@@ -96,15 +96,25 @@ export function agentBrowser(o: { pick?: PickAddress; executable?: string; owner
     })().catch(() => {}));
 
   async function batch(session: string, steps: string[][], signal: AbortSignal): Promise<Step[]> {
-    if (!launched.has(session)) {
+    let launch = launched.get(session);
+    if (!launch) {
       // Opening the browser again while it starts does nothing, so a late reply is asked once more; a second one means the daemon is stuck.
-      await run(session, [["open"]], signal).catch((e) => {
-        if (signal.aborted || !(e instanceof LateReply)) throw e;
-        return run(session, [["open"]], signal);
-      });
-      launched.add(session);
+      launch = run(session, [["open"]], signal)
+        .catch((e) => {
+          if (signal.aborted || !(e instanceof LateReply)) throw e;
+          return run(session, [["open"]], signal);
+        })
+        .then(() => {});
+      const current = launch;
+      launched.set(session, current);
+      current.catch(() => launched.get(session) === current && launched.delete(session));
     }
-    return run(session, steps, signal);
+    await launch;
+    return run(session, steps, signal).catch((e) => {
+      // Chromium may have gone (a crash, an out-of-memory kill), so the next step launches it again on its own.
+      if (e instanceof LateReply) launched.delete(session);
+      throw e;
+    });
   }
 
   async function run(session: string, steps: string[][], signal: AbortSignal): Promise<Step[]> {

@@ -18,12 +18,13 @@ export function NotFound() {
   );
 }
 
-export function RouteError() {
+/** `full`: outside the app's frame, so it fills the screen itself. */
+export function RouteError({ full = false }: { full?: boolean }) {
   const e = useRouteError();
   if (isRouteErrorResponse(e) && e.status === 404) return <NotFound />;
   const message = isRouteErrorResponse(e) ? `${e.status} ${e.statusText}` : e instanceof Error ? e.message : String(e);
   return (
-    <div className="flex min-h-dvh flex-1 flex-col">
+    <div className={`flex flex-1 flex-col ${full ? "min-h-dvh" : "min-h-0"}`}>
       <Empty
         title="This screen failed to load."
         detail={

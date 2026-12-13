@@ -126,6 +126,8 @@ export async function settleCall(deps: CallDeps, task: Task, run: Run, c: OpenCa
   const parsed = spec.schema.safeParse(c.call.args);
   if (!parsed.success) return (finish(false, `NOT RUN: invalid arguments. ${parsed.error.issues.map(issueText).join("; ")}. Call ${c.call.tool} again with them corrected.`), "done");
   const args = parsed.data;
+  const refused = spec.check?.(args, { task, services: deps.services });
+  if (refused) return (finish(false, `NOT RUN: ${refused}`), "done");
 
   const execute = async () => {
     const executionId = newId("x");

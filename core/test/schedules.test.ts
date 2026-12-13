@@ -265,6 +265,16 @@ test("a one-off follow-up in this chat is set without asking, even in Strict and
   r.close();
 });
 
+test("a schedule the settings refuse is refused before it asks", async () => {
+  const r = rig([{ text: "", calls: [{ tool: "schedule", args: { title: "Ping", instruction: "Check.", every_minutes: 1 } }] }, { text: "Too often." }]);
+  const t = r.store.createTask({ model: "fake", mode: "strict" });
+  r.send(t.id, "ping me every minute");
+  const v = await settled(r.store, t.id);
+  expect(v.items.find((i) => i.kind === "tool")).toMatchObject({ state: "error", output: expect.stringMatching(/^NOT RUN: Repeat every \d+ minutes or more/) });
+  expect(r.store.pendingActions(t.id)).toHaveLength(0);
+  r.close();
+});
+
 test("a watch's source must be a read that runs without asking", async () => {
   const f = inbox([]);
   const r = rig([], { connections: f.port });
@@ -360,6 +370,7 @@ test("a noticing pass that fails keeps what it decided, and a watch still runnin
     object: async (q) => {
       if (hold) await hold;
       if (failOn && q.prompt.includes(failOn)) throw new Error("model gone");
+      if (q.prompt.includes("slow")) throw new DOMException("The operation timed out.", "TimeoutError");
       return { decision: "skip", reason: "" };
     },
   });
@@ -385,6 +396,18 @@ test("a noticing pass that fails keeps what it decided, and a watch still runnin
   release();
   await first;
   expect(r.model.objects).toHaveLength(5);
+
+  // An item that always takes too long is posted unjudged once, so it cannot hold the watch in place.
+  f.mail.push({ id: "m5", from: "e", subject: "slow" });
+  await r.schedules.runNow(w.id);
+  await r.schedules.runNow(w.id);
+  expect(r.model.objects).toHaveLength(6);
+  expect(
+    r.store
+      .events(r.store.homeTask().id)
+      .filter((e) => e.type === "post")
+      .map((e) => JSON.stringify(e.data)),
+  ).toEqual([expect.stringContaining("Not judged in time")]);
   r.close();
 });
 
