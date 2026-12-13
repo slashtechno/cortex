@@ -7,11 +7,11 @@ import { Check, ChevronRight, Cpu, FolderPlus, Pencil, Plus, Trash2 } from "luci
 import { STORED, useStored } from "../lib/stored.ts";
 import { newTaskLink } from "../lib/nav.ts";
 import { ProjectModel } from "./ProjectModel.tsx";
-import type { Mode } from "@cortex/shared";
+import { runState, STATE_WORD, type Mode } from "@cortex/shared";
 import type { ProjectSummary, TaskSummary } from "@cortex/shared";
 import { api } from "../lib/api.ts";
 import { ownershipPath, useProjects, useTasks, projectLabel } from "../lib/ownership.ts";
-import { StatusGlyph, stateOf } from "./Status.tsx";
+import { StatusGlyph } from "./Status.tsx";
 import { InlineName } from "./InlineName.tsx";
 import { useToast } from "./Toaster.tsx";
 import { DeleteConfirm } from "./DeleteConfirm.tsx";
@@ -20,7 +20,7 @@ import { errorText, FormError } from "./Form.tsx";
 
 /** One task in the list; a parked task says it is waiting under its title. */
 function TaskRow({ task: t, child = false }: { task: Pick<TaskSummary, "id" | "title" | "status">; child?: boolean }) {
-  const state = stateOf(t.status);
+  const state = runState(t.status);
   return (
     <NavLink
       to={`/t/${t.id}`}
@@ -29,7 +29,7 @@ function TaskRow({ task: t, child = false }: { task: Pick<TaskSummary, "id" | "t
       <StatusGlyph state={state} />
       <span className="min-w-0 flex-1">
         <span className="block truncate">{t.title || "Untitled"}</span>
-        {state === "waiting" && <span className="block font-mono text-1 text-signal-ink">Waiting for you</span>}
+        {state === "waiting" && <span className="block text-1 text-signal-ink">{STATE_WORD.waiting}</span>}
       </span>
     </NavLink>
   );

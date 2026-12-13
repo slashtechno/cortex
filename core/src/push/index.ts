@@ -1,5 +1,5 @@
 // Push notifications, derived from the log: a new post that notifies and a new pending action show one; a settled action clears it everywhere.
-import type { PushState, PushSubscriptionInput, TaskEvent } from "@cortex/shared";
+import { STATE_WORD, type PushState, type PushSubscriptionInput, type TaskEvent } from "@cortex/shared";
 import type { Store } from "../store/index.ts";
 import type { Notifier, PushMessage, VapidKeys } from "../ports/notifier.ts";
 import type { Vault } from "../vault/index.ts";
@@ -51,7 +51,7 @@ export function messageFor(taskId: string, taskTitle: string, e: TaskEvent, tool
     return {
       kind: "show",
       tag: `action:${e.data.actionId}`,
-      title: handover ? "The browser waits for you" : e.data.verdict === "ask" ? "Waiting for you" : "Staged for you",
+      title: handover ? "The browser waits for you" : STATE_WORD[e.data.verdict === "ask" ? "waiting" : "staged"],
       body: `${taskTitle || "Untitled"}: ${what}`,
       url: e.data.verdict === "ask" ? `/t/${taskId}${handover ? "?panel=browser" : ""}` : "/",
     };

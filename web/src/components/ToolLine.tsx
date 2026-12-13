@@ -3,7 +3,7 @@ import { Fragment, useId, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { ChevronRight } from "lucide-react";
 import { cn } from "../lib/cn.ts";
-import { taskRef, taskSeq, type ToolItem } from "@cortex/shared";
+import { STATE_WORD, taskRef, taskSeq, type ToolItem } from "@cortex/shared";
 import { duration, elapsed, toolSubject, count } from "../lib/format.ts";
 import { mailCall, type MailCall } from "../lib/mailCall.ts";
 import { Entry, Measure } from "./Entry.tsx";
@@ -46,7 +46,7 @@ function outcome(t: ToolItem): string {
   if (t.decision === "denied") return isHandover(t) ? "Skipped" : "Denied";
   if (t.decision === "expired") return "Not run";
   if (t.maybeRan) return "May have run";
-  if (t.state === "waiting") return "Waiting for you";
+  if (t.state === "waiting") return STATE_WORD.waiting;
   if (t.state === "queued") return t.decision === "approved" ? "Approved" : "Queued";
   if (t.state === "running") return "Running";
   const ms = elapsed(t);

@@ -24,7 +24,7 @@ test("a waiting call shows a tagged notification on every device, and deciding i
   await flush();
   const id = pendingAction(v);
   expect(notifier.sent).toEqual([
-    { endpoint: "https://fcm.googleapis.com/fcm/send/1", message: { kind: "show", tag: `action:${id}`, title: "Waiting for you", body: "Cleanup: bash rm -rf build", url: `/t/${t.id}` } },
+    { endpoint: "https://fcm.googleapis.com/fcm/send/1", message: { kind: "show", tag: `action:${id}`, title: "Needs you", body: "Cleanup: bash rm -rf build", url: `/t/${t.id}` } },
   ]);
 
   // A device subscribed after the notice was shown gets no clear.

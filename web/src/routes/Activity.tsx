@@ -4,11 +4,11 @@ import { Link, useLocation } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { cn } from "../lib/cn.ts";
 import { ChevronRight } from "lucide-react";
-import type { AppSummary, JobState, JobSummary, ListenerSummary, RunSummary } from "@cortex/shared";
+import { runState, type AppSummary, type JobState, type JobSummary, type ListenerSummary, type RunSummary } from "@cortex/shared";
 import { api } from "../lib/api.ts";
 import { ago, duration } from "../lib/format.ts";
 import { useOwnership } from "../lib/ownership.ts";
-import { StatusGlyph, stateOf, type State } from "../components/Status.tsx";
+import { StatusGlyph, type State } from "../components/Status.tsx";
 import { Disclosure } from "../components/ToolLine.tsx";
 import { JOB_WORD, JobLogTail, StopButton } from "../components/JobLog.tsx";
 import { AppAddress, AppRow } from "../components/AppRow.tsx";
@@ -78,7 +78,7 @@ function RunRow({ run, now, path }: { run: RunSummary; now: number; path: string
   return (
     <li className="flex flex-wrap items-center gap-x-3 gap-y-0.5 border-b border-rule py-2">
       <Link to={`/t/${run.taskId}`} className="press -mx-1.5 flex min-w-0 flex-1 basis-64 items-center gap-2 rounded-1 px-1.5 py-1">
-        <StatusGlyph state={stateOf(run.status)} />
+        <StatusGlyph state={runState(run.status)} />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-3">{run.taskTitle || "Untitled"}</span>
           <span className="block truncate font-mono text-1 text-ink-3">{where}</span>

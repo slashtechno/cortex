@@ -5,7 +5,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useStickToBottom } from "use-stick-to-bottom";
 import { ArrowDown, ChevronLeft, ChevronRight, CornerLeftUp, Globe, RotateCcw } from "lucide-react";
 import { cn } from "../lib/cn.ts";
-import { parseTaskMessage, startsTurn, type Mode, type TaskItem, type TaskView, type ToolItem } from "@cortex/shared";
+import { parseTaskMessage, startsTurn, viewState, type Mode, type TaskItem, type TaskView, type ToolItem } from "@cortex/shared";
 import { api } from "../lib/api.ts";
 import { useLiveView } from "../components/Shell.tsx";
 import { useTaskGone } from "../lib/hooks.ts";
@@ -17,7 +17,7 @@ import { DayDivider, Entry, EntrySeq, Measure, TurnStart, TurnTime } from "../co
 import { dayLabel, dayNumber, useZone } from "../lib/time.ts";
 import { Markdown } from "../components/Markdown.tsx";
 import { TaskLink } from "../components/TaskLink.tsx";
-import { StatusGlyph, type State } from "../components/Status.tsx";
+import { StatusGlyph } from "../components/Status.tsx";
 import { Block, ToolLine, Disclosure, settledTool } from "../components/ToolLine.tsx";
 import { Steps } from "../components/Steps.tsx";
 import { ApprovalItem } from "../components/Slip.tsx";
@@ -283,8 +283,6 @@ export function Log({ view, onRetry, folder, zen }: { view: TaskView; onRetry?: 
   });
 }
 
-const headerState = (v: TaskView): State | null => (v.status === "waiting" ? "waiting" : v.status === "running" ? "running" : v.status === "error" ? "failed" : null);
-
 // A snapshot (first load, reconnect, retry) renders statically; only entries that join afterwards animate in.
 function useStaticBatch(key: string) {
   const [still, setStill] = useState(true);
@@ -330,7 +328,7 @@ function TaskPage({ taskId }: { taskId: string }) {
   const { scrollRef, contentRef, isAtBottom, scrollToBottom, stopScroll } = useStickToBottom({ initial: "instant", resize: "instant" });
   const keepPlace = useKeepPlace(scrollRef, contentRef, view, isAtBottom);
   const linkedEarlier = useScrollToSeq(contentRef, view, stopScroll);
-  const state = view ? headerState(view) : null;
+  const state = view && view.status !== "idle" ? viewState(view.status) : null;
 
   async function remove({ deleteNotes }: { deleteNotes: boolean }) {
     await api.deleteTask(taskId, deleteNotes);
