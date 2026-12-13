@@ -1,0 +1,39 @@
+// What an approval card asks and the verb on its button, by the kind of call, and the rule it may offer.
+import type { ToolItem } from "@cortex/shared";
+import { mailCall, type MailVerb } from "./mailCall.ts";
+
+export type Ask = { title: string; verb: string };
+
+const ASKS: Record<string, Ask> = {
+  bash: { title: "Run this command", verb: "Run" },
+  write: { title: "Write this file", verb: "Write" },
+  edit: { title: "Edit this file", verb: "Edit" },
+  remember: { title: "Remember this", verb: "Remember" },
+  forget: { title: "Forget this note", verb: "Forget" },
+  skill_write: { title: "Save this skill", verb: "Save" },
+  schedule: { title: "Schedule this", verb: "Schedule" },
+  message_task: { title: "Message another task", verb: "Send" },
+  browser: { title: "Take this browser step", verb: "Allow" },
+};
+const MAIL: Record<MailVerb, Ask> = {
+  send: { title: "Send this email", verb: "Send" },
+  draft: { title: "Save this draft", verb: "Save draft" },
+  deliver_to_self: { title: "Put this in your Inbox", verb: "Put in Inbox" },
+};
+
+export function askOf(t: Pick<ToolItem, "tool" | "args">): Ask {
+  const mail = mailCall(t);
+  if (mail) return MAIL[mail.verb];
+  return ASKS[t.tool] ?? { title: `Use ${t.tool}`, verb: "Approve" };
+}
+
+// Words a rule pattern keeps as typed: no quotes, globs, expansions or operators, so the pattern equals the parsed command.
+const PLAIN = /^[\w@%+=:,./-]+( +[\w@%+=:,./-]+)*$/;
+
+/** The exact-command allow rule an approval may offer: only for one plain command the reviewer held, never one with secrets. */
+export function ruleOffer(t: Pick<ToolItem, "tool" | "args" | "gate">): string | null {
+  if (t.tool !== "bash" || t.gate?.by !== "reviewer") return null;
+  if (Array.isArray(t.args.secrets) && t.args.secrets.length) return null;
+  const command = String(t.args.command ?? "").trim();
+  return PLAIN.test(command) ? command.replace(/ +/g, " ") : null;
+}

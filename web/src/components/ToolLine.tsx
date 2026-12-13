@@ -79,6 +79,8 @@ export function ToolArgs({ item }: { item: ToolItem }) {
   const mail = mailCall(item);
   if (mail) return <MailArgs mail={mail} />;
   if (item.tool === "write") return <Block label={`content · ${String(a.path ?? "")}`}>{String(a.content ?? "")}</Block>;
+  if (item.tool === "schedule")
+    return <Block label={`${String(a.title ?? "")} · ${scheduleWhen(a)}`}>{[a.instruction, a.filter && `Filter: ${a.filter}`].filter(Boolean).map(String).join("\n\n") || "(no instruction)"}</Block>;
   if (item.tool === "edit")
     return (
       <Block label={String(a.path ?? "")}>
@@ -88,6 +90,26 @@ export function ToolArgs({ item }: { item: ToolItem }) {
       </Block>
     );
   return <Block label="arguments">{JSON.stringify(a, null, 2)}</Block>;
+}
+
+const SHAPED = new Set(["bash", "write", "edit", "schedule"]);
+
+/** The arguments as sent, behind a toggle, for a call whose preview shows them shaped. */
+export function RawArgs({ item }: { item: ToolItem }) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  if (!SHAPED.has(item.tool) && !mailCall(item)) return null;
+  return (
+    <div className="mt-2">
+      <button type="button" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)} className="press inline-flex items-center gap-1 rounded-1 text-2 text-ink-3">
+        <ChevronRight size={12} strokeWidth={1.75} aria-hidden className={cn("transition-transform duration-[var(--dur-fast)] ease-[var(--ease-out)]", open && "rotate-90")} />
+        Arguments as sent
+      </button>
+      <Disclosure open={open} id={id}>
+        <Pre>{JSON.stringify(item.args, null, 2)}</Pre>
+      </Disclosure>
+    </div>
+  );
 }
 
 /** A message as it will go out: every recipient, the subject and the whole body. */
@@ -127,10 +149,24 @@ export function Block({ label, children }: { label: string; children: ReactNode 
   return (
     <div className="mt-2">
       <p className="font-mono text-1 text-ink-3">{label}</p>
-      <pre className="mt-1 max-h-72 overflow-auto rounded-1 border border-rule bg-paper-sunk px-2.5 py-2 font-mono text-1 leading-relaxed whitespace-pre-wrap break-words text-ink-2">{children}</pre>
+      <Pre>{children}</Pre>
     </div>
   );
 }
+
+const Pre = ({ children }: { children: ReactNode }) => (
+  <pre className="mt-1 max-h-72 overflow-auto rounded-1 border border-rule bg-paper-sunk px-2.5 py-2 font-mono text-1 leading-relaxed whitespace-pre-wrap break-words text-ink-2">{children}</pre>
+);
+
+/** When a schedule call runs, from whichever timing it gives. */
+const scheduleWhen = (a: Record<string, unknown>) =>
+  a.in_minutes != null
+    ? `in ${count(Number(a.in_minutes), "minute")}`
+    : a.at
+      ? String(a.at)
+      : a.every_minutes != null
+        ? `every ${count(Number(a.every_minutes), "minute")}`
+        : `cron ${String(a.cron ?? "")}`;
 
 const MAX_FILES = 3;
 

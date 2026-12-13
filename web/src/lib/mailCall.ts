@@ -18,8 +18,7 @@ export function mailCall(t: Pick<ToolItem, "tool" | "args">): MailCall | null {
   return { verb, subject, body, ...opt("to", to), ...opt("cc", a.cc), ...opt("bcc", a.bcc), ...opt("replyTo", a.reply_to), ...opt("forward", a.forward) };
 }
 
-/** Slip and staged titles. */
-export const MAIL_ASK: Record<MailVerb, string> = { send: "Send this email", draft: "Save this draft", deliver_to_self: "Put this in your Inbox" };
+/** Staged titles. */
 export const MAIL_STAGED: Record<MailVerb, string> = { send: "Staged email", draft: "Staged draft", deliver_to_self: "Staged Inbox message" };
 
 export const mailTitle = (t: Pick<ToolItem, "tool" | "args">, titles: Record<MailVerb, string>): string | undefined => {

@@ -6,11 +6,11 @@ import { cn } from "../lib/cn.ts";
 import type { ToolItem } from "@cortex/shared";
 import { api, ApiError } from "../lib/api.ts";
 import { toolSubject } from "../lib/format.ts";
-import { MAIL_ASK, mailTitle } from "../lib/mailCall.ts";
+import { askOf, ruleOffer } from "../lib/asks.ts";
 import { useFileLinks } from "../lib/panel.ts";
 import { isHandover } from "../lib/liveBrowser.ts";
 import { Entry } from "./Entry.tsx";
-import { ToolArgs, ToolLine } from "./ToolLine.tsx";
+import { RawArgs, ToolArgs, ToolLine } from "./ToolLine.tsx";
 import { Button, buttonClass, FormError } from "./Form.tsx";
 
 type Decided = "approved" | "denied" | "expired";
@@ -20,15 +20,6 @@ type Phase = "open" | "resolved" | "draining" | "done";
 export const HOLD_MS = 600;
 export const DRAIN_MS = 200;
 
-const TITLE: Record<string, string> = {
-  bash: "Run this command",
-  write: "Write this file",
-  edit: "Edit this file",
-  remember: "Remember this",
-  forget: "Forget this note",
-  skill_write: "Save this skill",
-  schedule: "Schedule this",
-};
 const WORD: Record<Decided, string> = { approved: "Approved", denied: "Denied", expired: "Not run" };
 const HANDED: Record<Decided, string> = { approved: "Done", denied: "Skipped", expired: "Not run" };
 
@@ -50,9 +41,16 @@ export function ApprovalItem({ item, live, taskId, onDecide = decide }: { item: 
   const decision = useMutation({ mutationFn: (d: "approve" | "deny") => onDecide(item.actionId!, d), onSuccess: setLocal });
   const busy = decision.isPending ? decision.variables : null;
   const decided = local ?? (item.state === "waiting" ? null : (item.decision ?? null));
+  const tap = (d: "approve" | "deny") => item.actionId && !busy && decision.mutate(d);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const handover = isHandover(item);
   const links = useFileLinks();
+  const ask = askOf(item);
+  const rule = ruleOffer(item);
+  const allow = useMutation({
+    mutationFn: (pattern: string) => api.addRule({ tool: "bash", pattern, verdict: "allow" }),
+    onSuccess: () => tap("approve"),
+  });
 
   // A decision seen live, from this device or another, plays the resolve; one already made at load does not.
   useEffect(() => {
@@ -69,8 +67,6 @@ export function ApprovalItem({ item, live, taskId, onDecide = decide }: { item: 
   useEffect(() => () => timers.current.forEach(clearTimeout), []);
 
   if (phase === "done") return <ToolLine item={item} live={live} />;
-
-  const tap = (d: "approve" | "deny") => item.actionId && !busy && decision.mutate(d);
 
   const resolved = phase !== "open";
   return (
@@ -92,16 +88,22 @@ export function ApprovalItem({ item, live, taskId, onDecide = decide }: { item: 
           ) : (
             <>
               <p className="text-3 font-medium text-ink">
-                {TITLE[item.tool] ?? mailTitle(item, MAIL_ASK) ?? `Use ${item.tool}`}
+                {ask.title}
                 {item.tool !== "bash" && !item.tool.startsWith("mcp__") && <span className="ml-2 font-mono text-2 font-normal break-all text-ink-2">{toolSubject(item)}</span>}
               </p>
+              {item.gate && <p className="mt-0.5 text-2 text-ink-2">{item.gate.reason}</p>}
               <ToolArgs item={item} />
-              {item.gate && <p className="mt-2 text-2 text-ink-2">{item.gate.reason}</p>}
+              <RawArgs item={item} />
             </>
           )}
-          <FormError error={decision.error} className="mt-2" />
+          <FormError error={decision.error ?? allow.error} className="mt-2" />
           <div className="mt-3 grid justify-items-end [&>*]:col-start-1 [&>*]:row-start-1">
-            <div className={cn("flex gap-2 transition-opacity duration-[var(--dur-fast)]", resolved && "pointer-events-none opacity-0")} inert={resolved}>
+            <div className={cn("flex flex-wrap justify-end gap-2 transition-opacity duration-[var(--dur-fast)]", resolved && "pointer-events-none opacity-0")} inert={resolved}>
+              {rule && (
+                <Button variant="quiet" onClick={() => allow.mutate(rule)} disabled={!!busy || allow.isPending} title={`Adds the rule allow bash "${rule}" in Settings, Rules`}>
+                  Always allow
+                </Button>
+              )}
               <Button variant="quiet" onClick={() => tap("deny")} disabled={!!busy}>
                 {handover ? "Skip" : "Deny"}
               </Button>
@@ -116,7 +118,7 @@ export function ApprovalItem({ item, live, taskId, onDecide = decide }: { item: 
                   )
                 ))}
               <Button variant="primary" onClick={() => tap("approve")} disabled={!!busy}>
-                {handover ? (busy === "approve" ? "Handing back" : "Done") : busy === "approve" ? "Approving" : "Approve"}
+                {handover ? (busy === "approve" ? "Handing back" : "Done") : ask.verb}
               </Button>
             </div>
             <p
