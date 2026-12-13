@@ -45,7 +45,7 @@ export type JobSummary = {
   startedAt: number;
   finishedAt: number | null;
   logBytes: number;
-  /** Set for an app, which Activity lists with the apps. */
+  /** Set for an app, which Tasks lists with the apps. */
   name: string | null;
   port: number | null;
 };

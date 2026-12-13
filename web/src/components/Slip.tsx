@@ -39,7 +39,12 @@ export function ApprovalItem({ item, live, taskId, onDecide = decide }: { item: 
   const [phase, setPhase] = useState<Phase>(item.state === "waiting" ? "open" : "done");
   const [local, setLocal] = useState<Decided | null>(null);
   const decision = useMutation({ mutationFn: (d: "approve" | "deny") => onDecide(item.actionId!, d), onSuccess: setLocal });
-  const busy = decision.isPending ? decision.variables : null;
+  // Always allow approves once its rule is saved, so the other buttons wait for it.
+  const allow = useMutation({
+    mutationFn: (pattern: string) => api.addRule({ tool: "bash", pattern, verdict: "allow" }),
+    onSuccess: () => item.actionId && decision.mutate("approve"),
+  });
+  const busy = decision.isPending ? decision.variables : allow.isPending ? "approve" : null;
   const decided = local ?? (item.state === "waiting" ? null : (item.decision ?? null));
   const tap = (d: "approve" | "deny") => item.actionId && !busy && decision.mutate(d);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
@@ -47,10 +52,6 @@ export function ApprovalItem({ item, live, taskId, onDecide = decide }: { item: 
   const links = useFileLinks();
   const ask = askOf(item);
   const rule = ruleOffer(item);
-  const allow = useMutation({
-    mutationFn: (pattern: string) => api.addRule({ tool: "bash", pattern, verdict: "allow" }),
-    onSuccess: () => tap("approve"),
-  });
 
   // A decision seen live, from this device or another, plays the resolve; one already made at load does not.
   useEffect(() => {
@@ -100,7 +101,7 @@ export function ApprovalItem({ item, live, taskId, onDecide = decide }: { item: 
           <div className="mt-3 grid justify-items-end [&>*]:col-start-1 [&>*]:row-start-1">
             <div className={cn("flex flex-wrap justify-end gap-2 transition-opacity duration-[var(--dur-fast)]", resolved && "pointer-events-none opacity-0")} inert={resolved}>
               {rule && (
-                <Button variant="quiet" onClick={() => allow.mutate(rule)} disabled={!!busy || allow.isPending} title={`Adds the rule allow bash "${rule}" in Settings, Rules`}>
+                <Button variant="quiet" onClick={() => allow.mutate(rule)} disabled={!!busy} title={`Adds the rule allow bash "${rule}" in Settings, Rules`}>
                   Always allow
                 </Button>
               )}

@@ -216,7 +216,7 @@ export function NeedsYouList({
   data: Needs;
   projectOf?: ProjectOf;
   onBulk?: typeof api.decideAllStaged;
-  providers?: { name: string; error: string }[];
+  providers?: { id: string; name: string; error: string }[];
 }) {
   const gone = useLeaving(data.actions);
   const staged = data.actions.filter((a) => a.waits === "stage");
@@ -227,7 +227,7 @@ export function NeedsYouList({
     <section aria-label="Needs you, across all tasks" className="mb-6">
       <SectionTitle>Needs you{count ? ` · ${count}` : ""}</SectionTitle>
       {providers.map((p) => (
-        <ProviderRow key={p.name} {...p} />
+        <ProviderRow key={p.id} name={p.name} error={p.error} />
       ))}
       {staged.length > 1 && <BulkStaged staged={staged} onBulk={onBulk} />}
       {rows.map(({ a, leaving }) => (
@@ -249,7 +249,7 @@ export function NeedsYou() {
     return p ? projectLabel(p) : null;
   };
   const lists = useModelLists();
-  const providers = (lists.data ?? []).flatMap((p) => (p.error ? [{ name: p.providerName, error: p.error }] : []));
+  const providers = (lists.data ?? []).flatMap((p) => (p.error ? [{ id: p.providerId, name: p.providerName, error: p.error }] : []));
   if (needs.error) return <FormError error={needs.error} className="mb-6" />;
   return needs.data ? <NeedsYouList data={needs.data} projectOf={projectOf} providers={providers} /> : null;
 }

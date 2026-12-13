@@ -4,7 +4,8 @@ import { useMutation } from "@tanstack/react-query";
 import { CircleStop } from "lucide-react";
 import { runState, type TaskSummary } from "@cortex/shared";
 import { api } from "../lib/api.ts";
-import { projectLabel, useProjects, useTasks } from "../lib/ownership.ts";
+import { projectNameOf, useProjects, useTasks } from "../lib/ownership.ts";
+import { STOP_RUN_HINT } from "./Composer.tsx";
 import { FormError } from "./Form.tsx";
 import { SectionTitle } from "./Page.tsx";
 import { StatusGlyph } from "./Status.tsx";
@@ -25,7 +26,7 @@ function Row({ task: t, project }: { task: TaskSummary; project: string | null }
             type="button"
             onClick={() => stop.mutate()}
             disabled={stop.isPending}
-            title="Stops this run. Background jobs and schedules keep going."
+            title={STOP_RUN_HINT}
             className="press inline-flex h-8 shrink-0 items-center gap-1.5 rounded-1 border border-rule-strong px-2.5 text-2 text-ink disabled:opacity-50"
           >
             <CircleStop size={14} strokeWidth={1.75} aria-hidden /> Stop
@@ -42,16 +43,12 @@ export function Working() {
   const projects = useProjects();
   const working = (tasks.data ?? []).filter((t) => runState(t.status) === "running");
   if (!working.length) return null;
-  const projectOf = (t: TaskSummary) => {
-    const p = projects.data?.find((x) => x.id === t.projectId);
-    return p && !p.isHome ? projectLabel(p) : null;
-  };
   return (
     <section aria-label="Working" className="mb-6">
       <SectionTitle>Working · {working.length}</SectionTitle>
       <ul>
         {working.map((t) => (
-          <Row key={t.id} task={t} project={projectOf(t)} />
+          <Row key={t.id} task={t} project={projectNameOf(projects.data, t.projectId)} />
         ))}
       </ul>
     </section>

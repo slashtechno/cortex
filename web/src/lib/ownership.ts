@@ -8,6 +8,12 @@ import { settingsQuery } from "./queries.ts";
 export const projectLabel = (p: Pick<ProjectSummary, "isHome" | "name">) => (p.isHome ? "General" : p.name);
 
 /** Where every ownership path starts. */
+/** A project's name for a list row; Home goes unnamed there. */
+export const projectNameOf = (projects: ProjectSummary[] | undefined, id: string) => {
+  const p = projects?.find((x) => x.id === id);
+  return p && !p.isHome ? projectLabel(p) : null;
+};
+
 export const ROOT = "cortex";
 
 export type Owner = { projectId?: string | null; taskId?: string | null; jobId?: string | null; file?: string };

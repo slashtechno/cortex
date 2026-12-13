@@ -3,6 +3,7 @@ import type { AppSummary, JobSummary, ListenerSummary } from "@cortex/shared";
 import { AppAddress } from "./AppRow.tsx";
 import { OpenAsApp } from "./OpenAsApp.tsx";
 import { StopButton } from "./JobLog.tsx";
+import { loopback } from "../lib/ports.ts";
 
 /** A port a task opened in the box, with the address it opens at: its app's, or its own for as long as the process runs. */
 export function PortRow({ l, jobs, apps }: { l: ListenerSummary; jobs: JobSummary[]; apps: AppSummary[] }) {
@@ -20,7 +21,7 @@ export function PortRow({ l, jobs, apps }: { l: ListenerSummary; jobs: JobSummar
           job && <span className="block truncate font-mono text-1 text-ink-2">{job.command}</span>
         )}
         <AppAddress url={app ? app.url : l.url} className="block" />
-        {!app && (l.address.startsWith("127.") || l.address === "[::1]") && <span className="block text-2 text-signal-ink">Listens on {l.address} only; listen on 0.0.0.0 to open it.</span>}
+        {!app && loopback(l) && <span className="block text-2 text-signal-ink">Listens on {l.address} only; listen on 0.0.0.0 to open it.</span>}
       </span>
       {job?.state === "running" && !job.name && <OpenAsApp jobId={job.id} port={l.port} address={l.address} title={job.taskTitle} />}
       {job?.state === "running" && !job.name && <StopButton id={job.id} />}

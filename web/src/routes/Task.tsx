@@ -25,7 +25,8 @@ import { StagedItem } from "../components/StagedItem.tsx";
 import { ModeSwitch } from "../components/ModeSwitch.tsx";
 import { UserEntry } from "../components/UserEntry.tsx";
 import { TaskMenu } from "../components/TaskMenu.tsx";
-import { ownershipPath, projectLabel, useProjects, useTasks } from "../lib/ownership.ts";
+import { ownershipPath, projectNameOf, useProjects, useTasks } from "../lib/ownership.ts";
+import { byPort, loopback } from "../lib/ports.ts";
 import { PostEntry } from "../components/Post.tsx";
 import { Outputs } from "../components/Outputs.tsx";
 import { TaskModel } from "../components/TaskModel.tsx";
@@ -335,11 +336,10 @@ function TaskPage({ taskId }: { taskId: string }) {
   const keepPlace = useKeepPlace(scrollRef, contentRef, view, isAtBottom);
   const linkedEarlier = useScrollToSeq(contentRef, view, stopScroll);
   const state = view && view.status !== "idle" ? viewState(view.status) : null;
-  const projectRow = projects.data?.find((p) => p.id === task?.projectId);
-  const project = projectRow && !projectRow.isHome ? projectLabel(projectRow) : null;
+  const project = task ? projectNameOf(projects.data, task.projectId) : null;
   // Ports change without a task event, so they are read again while the task is open.
   const activity = useQuery({ queryKey: ["activity"], queryFn: api.activity, refetchInterval: 15_000 });
-  const ports = activity.data?.listeners.filter((l) => l.taskId === taskId) ?? [];
+  const ports = byPort(activity.data?.listeners.filter((l) => l.taskId === taskId) ?? []);
 
   async function remove({ deleteNotes }: { deleteNotes: boolean }) {
     await api.deleteTask(taskId, deleteNotes);
@@ -413,12 +413,12 @@ function TaskPage({ taskId }: { taskId: string }) {
               {ports.map((l) => (
                 <a
                   key={l.port}
-                  href={l.url ?? undefined}
+                  href={l.url && !loopback(l) ? l.url : undefined}
                   target="_blank"
                   rel="noreferrer"
-                  aria-disabled={!l.url}
+                  aria-disabled={!l.url || loopback(l)}
                   className={chipClass}
-                  title={l.url ? `Open port ${l.port}` : `Port ${l.port} listens on ${l.address} only`}
+                  title={l.url && !loopback(l) ? `Open port ${l.port}` : `Port ${l.port} listens on ${l.address} only; listen on 0.0.0.0 to open it`}
                 >
                   <Plug size={14} strokeWidth={1.75} aria-hidden /> Port {l.port}
                 </a>

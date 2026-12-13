@@ -8,7 +8,8 @@ import { useTasks } from "./ownership.ts";
 /** Which queries a changed row touches. Tasks shows runs, jobs and ports, so activity follows tasks and jobs. */
 export const TOUCHES: Record<string, string[]> = {
   // "Needs you" names each task and lists failed runs, so a rename, a delete or a run's end changes it.
-  task: ["tasks", "activity", "needs", "search", "searchIndex"],
+  // A deleted task clears the schedule rows that linked to it.
+  task: ["tasks", "activity", "needs", "search", "searchIndex", "schedules"],
   job: ["activity", "apps"],
   project: ["projects", "tasks", "files", "needs"],
   file: ["files", "trash", "preview"],

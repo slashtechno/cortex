@@ -1,13 +1,15 @@
-// Tasks: every task by state (with the apps, ports and jobs each one runs) or by project.
+// Tasks: every task by state (with the apps, ports and jobs each one runs, and any no task owns) or by project.
 import { Link, useLocation, useSearchParams } from "react-router";
 import { useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { SquarePen } from "lucide-react";
-import { runState, STATE_WORD, type Activity, type AppSummary, type State, type TaskSummary } from "@cortex/shared";
+import { runState, STATE_WORD, type Activity, type AppSummary, type JobSummary, type ListenerSummary, type State, type TaskSummary } from "@cortex/shared";
 import { api } from "../lib/api.ts";
 import { ago } from "../lib/format.ts";
 import { newTaskLink } from "../lib/nav.ts";
-import { projectLabel, useOwnership, useProjects, useTasks } from "../lib/ownership.ts";
+import { projectNameOf, useOwnership, useProjects, useTasks } from "../lib/ownership.ts";
+import { byPort } from "../lib/ports.ts";
+import { StopButton } from "../components/JobLog.tsx";
 import { AppRow } from "../components/AppRow.tsx";
 import { FormError } from "../components/Form.tsx";
 import { Empty, PageBody, PageHeader, SectionTitle, Tabs, Loading } from "../components/Page.tsx";
@@ -23,26 +25,37 @@ const GROUPS: { state: State; title: string }[] = [
   { state: "failed", title: STATE_WORD.failed },
   { state: "done", title: "Recent" },
 ];
-// Done and idle share Recent: both are finished for now.
-const groupOf = (t: TaskSummary): State => (runState(t.status) === "idle" ? "done" : runState(t.status));
 
-function TaskRow({ task: t, project, activity, apps, now }: { task: TaskSummary; project: string | null; activity: Activity | undefined; apps: AppSummary[]; now: number }) {
-  const state = runState(t.status);
-  const ports = activity?.listeners.filter((l) => l.taskId === t.id) ?? [];
-  const jobs = activity?.jobs.filter((j) => j.taskId === t.id && j.state === "running" && !j.name).length ?? 0;
+/** A running job with Stop: one that listens is shown by its port instead. */
+function JobLine({ job }: { job: JobSummary }) {
+  return (
+    <li className="flex items-center gap-3 py-1">
+      <span className="min-w-0 flex-1 truncate font-mono text-1 text-ink-2" title={job.command}>
+        {job.command}
+      </span>
+      <StopButton id={job.id} small />
+    </li>
+  );
+}
+
+type Row = { task: TaskSummary; ports: ListenerSummary[]; jobs: JobSummary[]; staged: boolean };
+
+function TaskRow({ row: { task: t, ports, jobs, staged }, project, activity, apps, now }: { row: Row; project: string | null; activity: Activity | undefined; apps: AppSummary[]; now: number }) {
   return (
     <li className="border-b border-rule py-1.5">
       <Link to={`/t/${t.id}`} className="press -mx-1.5 flex min-w-0 items-center gap-2 rounded-1 px-1.5 py-1">
-        <StatusGlyph state={state} className="shrink-0" />
+        <StatusGlyph state={staged ? "waiting" : runState(t.status)} className="shrink-0" />
         <span className="min-w-0 flex-1 truncate text-3 text-ink">{t.title || "Untitled"}</span>
-        {jobs > 0 && <span className="shrink-0 rounded-1 bg-ink-wash px-1.5 text-1 text-ink-2">{jobs === 1 ? "1 job" : `${jobs} jobs`}</span>}
         <span className="shrink-0 text-2 text-ink-3 tabular-nums">{ago(t.updatedAt, now)}</span>
       </Link>
       {project && <p className="truncate pl-6 text-2 text-ink-3">{project}</p>}
-      {ports.length > 0 && (
+      {ports.length + jobs.length > 0 && (
         <ul className="pl-6">
           {ports.map((l) => (
-            <PortRow key={`${l.address}:${l.port}`} l={l} jobs={activity!.jobs} apps={apps} />
+            <PortRow key={`${l.address}:${l.port}`} l={l} jobs={activity?.jobs ?? []} apps={apps} />
+          ))}
+          {jobs.map((j) => (
+            <JobLine key={j.id} job={j} />
           ))}
         </ul>
       )}
@@ -56,23 +69,40 @@ function ByState() {
   // Ports and jobs change without a task event, so they are read again while the page is open.
   const activity = useQuery({ queryKey: ["activity"], queryFn: api.activity, refetchInterval: 15_000 });
   const apps = useQuery({ queryKey: ["apps"], queryFn: api.apps, refetchInterval: 15_000 });
+  const needs = useQuery({ queryKey: ["needs"], queryFn: api.needs });
   const pathOf = useOwnership();
   const { hash } = useLocation();
   const now = Date.now();
   useEffect(() => {
     if (hash && apps.data) document.getElementById(hash.slice(1))?.scrollIntoView({ block: "center" });
   }, [hash, apps.data]);
-  const projectOf = (t: TaskSummary) => {
-    const p = projects.data?.find((x) => x.id === t.projectId);
-    return p && !p.isHome ? projectLabel(p) : null;
-  };
-  // Children show inside their parent's task.
-  const all = (tasks.data ?? []).filter((t) => !t.parentId).sort((a, b) => b.updatedAt - a.updatedAt);
   if (tasks.error) return <FormError error={tasks.error} />;
   if (!tasks.data) return <Loading />;
+
+  // Children show inside their parent's task, so their ports, jobs and staged work count on the parent's row.
+  const byId = new Map(tasks.data.map((t) => [t.id, t]));
+  const rootOf = (id: string | null) => {
+    let t = id ? byId.get(id) : undefined;
+    while (t?.parentId && byId.has(t.parentId)) t = byId.get(t.parentId);
+    return t?.id ?? null;
+  };
+  const listeners = byPort(activity.data?.listeners ?? []);
+  const listening = new Set(listeners.map((l) => l.jobId));
+  const running = (activity.data?.jobs ?? []).filter((j) => j.state === "running" && !j.name && !listening.has(j.id));
+  const staged = new Set((needs.data?.actions ?? []).map((a) => rootOf(a.taskId)));
+  const rows: Row[] = tasks.data
+    .filter((t) => !t.parentId)
+    .sort((a, b) => b.updatedAt - a.updatedAt)
+    .map((t) => ({ task: t, ports: listeners.filter((l) => rootOf(l.taskId) === t.id), jobs: running.filter((j) => rootOf(j.taskId) === t.id), staged: staged.has(t.id) }));
+  // A task with work for the user to approve or apply needs them, whatever its last run did; done and idle share Recent.
+  const groupOf = (r: Row): State => (r.staged ? "waiting" : runState(r.task.status) === "idle" ? "done" : runState(r.task.status));
+  const loose = listeners.filter((l) => !rootOf(l.taskId));
+  const looseJobs = running.filter((j) => !rootOf(j.taskId));
+
   return (
     <>
       <FormError error={activity.error ?? apps.error} className="mb-4" />
+      {activity.data?.listenersError && <FormError error={new Error(`Open ports could not be read: ${activity.data.listenersError}`)} className="mb-4" />}
       {!!apps.data?.length && (
         <>
           <SectionTitle>Apps</SectionTitle>
@@ -83,22 +113,35 @@ function ByState() {
           </ul>
         </>
       )}
-      {!all.length && <Empty title="No tasks yet" detail="Start one from Home or New task." />}
+      {!rows.length && <Empty title="No tasks yet" detail="Start one from Home or New task." />}
       {GROUPS.map(({ state, title }) => {
-        const group = all.filter((t) => groupOf(t) === state);
+        const group = rows.filter((r) => groupOf(r) === state);
         return group.length ? (
           <section key={state} aria-label={title}>
             <SectionTitle>
               {title} · {group.length}
             </SectionTitle>
             <ul>
-              {group.map((t) => (
-                <TaskRow key={t.id} task={t} project={projectOf(t)} activity={activity.data} apps={apps.data ?? []} now={now} />
+              {group.map((r) => (
+                <TaskRow key={r.task.id} row={r} project={projectNameOf(projects.data, r.task.projectId)} activity={activity.data} apps={apps.data ?? []} now={now} />
               ))}
             </ul>
           </section>
         ) : null;
       })}
+      {loose.length + looseJobs.length > 0 && (
+        <section aria-label="Other ports and jobs">
+          <SectionTitle>Not from a task</SectionTitle>
+          <ul>
+            {loose.map((l) => (
+              <PortRow key={`${l.address}:${l.port}`} l={l} jobs={activity.data?.jobs ?? []} apps={apps.data ?? []} />
+            ))}
+            {looseJobs.map((j) => (
+              <JobLine key={j.id} job={j} />
+            ))}
+          </ul>
+        </section>
+      )}
     </>
   );
 }

@@ -11,6 +11,8 @@ import { STORED, readStored, writeStored } from "../lib/stored.ts";
 import { TaskHits, hitId } from "./TaskHits.tsx";
 import { FormError } from "./Form.tsx";
 
+export const STOP_RUN_HINT = "Stops this run. Background jobs and schedules keep going.";
+
 /** A file chip; an image shows a thumbnail. */
 function FileChip({ file, onRemove }: { file: File; onRemove: () => void }) {
   const [url, setUrl] = useState<string | null>(null);
@@ -229,12 +231,7 @@ export function Composer(o: {
         <FormError error={send.error} className="min-w-0 flex-1 truncate pl-1" />
         <div className="ml-auto flex gap-1">
           {o.running && o.onStop && (
-            <button
-              type="button"
-              onClick={o.onStop}
-              title="Stops this run. Background jobs and schedules keep going."
-              className="press inline-flex h-8 items-center gap-1.5 rounded-1 border border-rule-strong px-2.5 text-2 text-ink"
-            >
+            <button type="button" onClick={o.onStop} title={STOP_RUN_HINT} className="press inline-flex h-8 items-center gap-1.5 rounded-1 border border-rule-strong px-2.5 text-2 text-ink">
               <CircleStop size={14} strokeWidth={1.75} aria-hidden /> Stop run
             </button>
           )}
