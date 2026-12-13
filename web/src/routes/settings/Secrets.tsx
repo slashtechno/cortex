@@ -7,7 +7,7 @@ import { api } from "../../lib/api.ts";
 import { ago } from "../../lib/format.ts";
 import { dateTime, useZone } from "../../lib/time.ts";
 import { Button, Dialog, Field, Row, TextInput, FormError } from "../../components/Form.tsx";
-import { Empty, SectionTitle } from "../../components/Page.tsx";
+import { Empty, SectionTitle, Loading } from "../../components/Page.tsx";
 import { Confirm } from "../../components/Confirm.tsx";
 import { Disclosure } from "../../components/ToolLine.tsx";
 import { useToast } from "../../components/Toaster.tsx";
@@ -62,7 +62,7 @@ function Uses({ secret }: { secret: SecretSummary }) {
   const zone = useZone();
   const uses = useQuery({ queryKey: ["secret-uses", secret.id, secret.uses], queryFn: () => api.secretUses(secret.id) });
   if (uses.error) return <FormError error={uses.error} />;
-  if (!uses.data) return <p className="text-2 text-ink-3">Loading</p>;
+  if (!uses.data) return <Loading />;
   return (
     <ul className="grid gap-0.5 font-mono text-1 text-ink-3">
       {uses.data.map((u) => (
@@ -143,7 +143,7 @@ export function Secrets() {
           </Button>
         }
       >
-        secrets
+        Secrets
       </SectionTitle>
       <p className="mb-2 text-2 text-ink-3">Encrypted. A command gets one only by naming it; output is not redacted.</p>
       <FormError error={secrets.error} />

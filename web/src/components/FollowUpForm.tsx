@@ -66,7 +66,7 @@ export function FollowUpForm({ taskId, schedule, onDone }: { taskId: string; sch
       <WhenFields value={w} onChange={setW} />
       {others.length > 0 && (
         <section>
-          <h3 className="mb-1 font-mono text-1 text-ink-3">also set for this task</h3>
+          <h3 className="mb-1 text-2 font-medium text-ink-2">Also set for this task</h3>
           <ul className="grid gap-1">
             {others.map((x) => (
               <li key={x.id} className="flex items-center gap-2 text-2">

@@ -174,9 +174,9 @@ test("a Needs you row says which task and project it comes from, as a link to th
   expect(r.getByRole("heading").textContent).toBe("Needs you · 2");
   const [ask, failed] = [...r.container.querySelectorAll('a[href^="/t/"]')];
   expect(ask!.getAttribute("href")).toBe("/t/t_a");
-  expect(ask!.textContent).toBe("fromClean the build folder· Website");
+  expect(ask!.textContent).toBe("FromClean the build folder· Website");
   expect(failed!.getAttribute("href")).toBe("/t/t_f");
-  expect(failed!.textContent).toBe("fromUntitled");
+  expect(failed!.textContent).toBe("FromUntitled");
   r.unmount();
 });
 

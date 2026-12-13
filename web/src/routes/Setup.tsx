@@ -11,6 +11,7 @@ import { Button, FormError } from "../components/Form.tsx";
 import { ProviderForm } from "../components/ProviderForm.tsx";
 import { ModelListNotes, ModelPicker, setupReviewer, useModelLists } from "../components/ModelPicker.tsx";
 import { Composer } from "../components/Composer.tsx";
+import { Loading } from "../components/Page.tsx";
 
 const STEPS = ["Provider", "Model", "First task"] as const;
 
@@ -73,7 +74,7 @@ export function Setup() {
         <h1 className="mt-6 text-5 font-semibold tracking-tight">Set up a model</h1>
         <div className="mt-3">{step >= 0 && <StepList at={step} />}</div>
         <FormError error={setup.error} className="mt-6" />
-        {!s && !setup.error && <p className="mt-6 text-2 text-ink-3">Loading</p>}
+        {!s && !setup.error && <Loading className="mt-6" />}
 
         {step === 0 && s && (
           <div className="mt-6">

@@ -33,7 +33,7 @@ const Tags = ({ tags, className }: { tags: string[]; className?: string }) => <s
 const trigger = "inline-flex items-center justify-between gap-2 text-left data-[disabled]:opacity-50";
 const popup = "rounded-2 border border-rule-strong bg-raised shadow-float outline-none transition-opacity duration-[var(--dur-fast)] data-[ending-style]:opacity-0 data-[starting-style]:opacity-0";
 const group = "[&+&]:mt-1 [&+&]:border-t [&+&]:border-rule [&+&]:pt-1";
-const groupLabel = "px-2.5 py-1 font-mono text-1 text-ink-3";
+const groupLabel = "px-2.5 py-1 text-1 font-medium text-ink-3";
 const row = "grid min-h-[var(--row)] cursor-default grid-cols-[1rem_minmax(0,1fr)] items-center gap-2 rounded-1 px-2.5 py-1.5 text-3 text-ink outline-none select-none data-[highlighted]:bg-ink-wash";
 
 function RowText({ o, label }: { o: Option; label: ReactNode }) {

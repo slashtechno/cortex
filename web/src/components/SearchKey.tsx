@@ -18,7 +18,7 @@ export function SearchKey() {
   const error = save.error && errorText(save.error);
   return (
     <>
-      <SectionTitle>web search</SectionTitle>
+      <SectionTitle>Web search</SectionTitle>
       <form
         className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end"
         onSubmit={(e) => {

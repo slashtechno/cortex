@@ -25,9 +25,9 @@ type ProjectOf = (taskId: string) => string | null;
 /** Where a row comes from: its task and project, as the link that opens the task. */
 function Origin({ taskId, title, project, at, className }: { taskId: string; title: string; project: string | null; at: number; className?: string }) {
   return (
-    <p className={cn("flex min-w-0 items-baseline gap-1.5 font-mono text-1 text-ink-3", className)}>
+    <p className={cn("flex min-w-0 items-baseline gap-1.5 text-2 text-ink-3", className)}>
       <Link to={`/t/${taskId}`} className="group flex min-w-0 items-baseline gap-1.5 hover:text-ink-2">
-        <span className="shrink-0">from</span>
+        <span className="shrink-0">From</span>
         <span className="truncate text-ink-2 underline decoration-rule-strong underline-offset-2 group-hover:text-ink group-hover:decoration-ink-3">{title || "Untitled"}</span>
         {project && <span className="max-w-[40%] shrink-0 truncate">· {project}</span>}
         <ArrowUpRight size={12} strokeWidth={1.75} aria-hidden className="shrink-0 self-center" />

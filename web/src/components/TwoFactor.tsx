@@ -97,7 +97,7 @@ function Setup({ onDone }: { onDone: () => void }) {
         <div className="flex flex-wrap items-center gap-4">
           {qr ? <img src={qr} alt="QR code for the authenticator app" width={192} height={192} className="rounded-1 bg-white p-1" /> : <div className="size-48 rounded-1 bg-paper-sunk" />}
           <div className="min-w-0 flex-1 basis-40">
-            <p className="font-mono text-1 text-ink-3">key</p>
+            <p className="text-2 text-ink-3">Key</p>
             <p className="font-mono text-2 break-all text-ink select-all">{setup.secret.match(/.{1,4}/g)?.join(" ")}</p>
           </div>
         </div>

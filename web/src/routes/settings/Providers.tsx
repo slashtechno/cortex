@@ -30,7 +30,7 @@ export function Providers() {
           </Button>
         }
       >
-        providers
+        Providers
       </SectionTitle>
       <FormError error={providers.error} />
       {providers.data?.length === 0 && <Empty title="No providers" detail="Add Ollama, Ollama Cloud or another server to run tasks." />}

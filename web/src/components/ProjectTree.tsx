@@ -64,7 +64,7 @@ function ProjectSection({ project: p, tasks, projects }: { project: ProjectSumma
               type="button"
               aria-expanded={open}
               onClick={() => setFolded((f) => (open ? [...f, p.id] : f.filter((id) => id !== p.id)))}
-              className="press -ml-1.5 flex h-7 max-w-full items-center gap-1 rounded-1 px-1.5 font-mono text-1 text-ink-3"
+              className="press -ml-1.5 flex h-7 max-w-full items-center gap-1 rounded-1 px-1.5 text-2 font-medium text-ink-3"
             >
               <ChevronRight size={12} strokeWidth={1.75} aria-hidden className={cn("shrink-0 transition-transform duration-[var(--dur-fast)] ease-[var(--ease-out)]", open && "rotate-90")} />
               <span className="truncate">{projectLabel(p)}</span>
@@ -75,7 +75,7 @@ function ProjectSection({ project: p, tasks, projects }: { project: ProjectSumma
             <Plus size={16} strokeWidth={1.75} aria-hidden />
           </Link>
           <MenuButton label={`${projectLabel(p)} menu`} size="sm">
-            <MenuGroupLabel>new tasks start in</MenuGroupLabel>
+            <MenuGroupLabel>New tasks start in</MenuGroupLabel>
             {(["strict", "auto"] as Mode[]).map((m) => (
               <MenuItem
                 key={m}
@@ -152,7 +152,7 @@ export function ProjectTree({ className }: { className?: string }) {
   return (
     <nav aria-label="Projects and tasks" className={cn("flex flex-col", className)}>
       <div className="flex h-8 items-center pr-1 pl-3">
-        <span className="flex-1 font-mono text-1 text-ink-3">projects</span>
+        <span className="flex-1 text-2 font-medium text-ink-3">Projects</span>
         <button type="button" aria-label="New project" onClick={() => setCreating(true)} className="press inline-flex size-7 items-center justify-center rounded-1 text-ink-2">
           <FolderPlus size={16} strokeWidth={1.75} aria-hidden />
         </button>

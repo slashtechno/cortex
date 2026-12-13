@@ -36,6 +36,7 @@ import { LoadEarlier } from "../components/LoadEarlier.tsx";
 import { FileLinks, usePanel } from "../lib/panel.ts";
 import { STORED, useStored } from "../lib/stored.ts";
 import { useKeepPlace, useScrollToSeq } from "../lib/threadScroll.ts";
+import { Loading } from "../components/Page.tsx";
 
 function CompactEntry({ summary, auto }: { summary: string; auto?: boolean }) {
   const [open, setOpen] = useState(false);
@@ -58,7 +59,7 @@ function Reasoning({ text }: { text: string }) {
   const [open, setOpen] = useState(false);
   return (
     <div className="mb-1">
-      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="press -mx-1.5 flex items-center gap-1.5 rounded-1 px-1.5 font-mono text-1 text-ink-3">
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="press -mx-1.5 flex items-center gap-1.5 rounded-1 px-1.5 text-2 text-ink-3">
         <ChevronRight size={12} strokeWidth={1.75} aria-hidden className={cn("transition-transform duration-[var(--dur-fast)] ease-[var(--ease-out)]", open && "rotate-90")} />
         Reasoning
       </button>
@@ -447,7 +448,7 @@ function TaskPage({ taskId }: { taskId: string }) {
                   <Log view={view} zen={zen} onRetry={(seq, text) => api.retry(taskId, seq, text, crypto.randomUUID())} {...(folder ? { folder } : {})} />
                 </>
               ) : (
-                <p className="py-10 text-center text-2 text-ink-3">Loading</p>
+                <Loading className="py-10 text-center" />
               )}
             </div>
           </div>

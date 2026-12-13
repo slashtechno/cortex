@@ -35,12 +35,15 @@ export function Tabs<T extends string>({ value, onChange, options }: { value: T;
 
 export function SectionTitle({ children, aside }: { children: ReactNode; aside?: ReactNode }) {
   return (
-    <div className="mt-8 mb-2 flex items-baseline gap-3 first:mt-0 [.sr-only+&]:mt-0">
-      <h2 className="flex-1 font-mono text-1 text-ink-3">{children}</h2>
+    <div className="mt-8 mb-2 flex items-baseline gap-3 first:mt-0 [.sr-only+&]:mt-0 [section:not(:first-child)>&]:mt-8">
+      <h2 className="flex-1 text-2 font-medium text-ink-2">{children}</h2>
       {aside}
     </div>
   );
 }
+
+/** The one placeholder while a page's data is on its way. */
+export const Loading = ({ className }: { className?: string }) => <p className={cn("text-2 text-ink-3", className)}>Loading</p>;
 
 export function Empty({ title, detail, className }: { title: string; detail?: ReactNode; className?: string }) {
   return (

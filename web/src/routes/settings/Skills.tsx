@@ -75,7 +75,7 @@ export function Skills() {
           </Link>
         }
       >
-        {`skills${skills.data ? ` · ${skills.data.length}` : ""}`}
+        {`Skills${skills.data ? ` · ${skills.data.length}` : ""}`}
       </SectionTitle>
       <p className="mb-2 text-2 text-ink-3">Instructions each new task lists by name and description. {APPLY}</p>
       <FormError error={skills.error} />
@@ -172,7 +172,7 @@ export function SkillEditor() {
       )}
       {d && d.others.length > 0 && (
         <div>
-          <SectionTitle>{`other files · ${d.others.length + d.more}`}</SectionTitle>
+          <SectionTitle>{`Other files · ${d.others.length + d.more}`}</SectionTitle>
           {d.others.map((f) => (
             <div key={f.path} className="flex items-baseline gap-3 border-b border-rule py-2">
               <span className="min-w-0 flex-1 font-mono text-2 break-all text-ink">{f.path}</span>

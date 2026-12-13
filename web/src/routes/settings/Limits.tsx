@@ -3,7 +3,7 @@ import { Fragment, useEffect, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { RECOMMENDED_LIMITS, type SettingsState, type Settings as Values } from "@cortex/shared";
 import { api } from "../../lib/api.ts";
-import { SectionTitle } from "../../components/Page.tsx";
+import { SectionTitle, Loading } from "../../components/Page.tsx";
 import { useToast } from "../../components/Toaster.tsx";
 import { FormError } from "../../components/Form.tsx";
 import { useSettings } from "../../lib/ownership.ts";
@@ -12,7 +12,7 @@ export type Field = { key: keyof Values; label: string; unit: string; detail?: s
 
 const GROUPS: { title: string; fields: Field[] }[] = [
   {
-    title: "runs",
+    title: "Runs",
     fields: [
       { key: "maxSteps", label: "Model steps per run", unit: "steps", detail: "0 is no limit. A run repeating itself still stops." },
       { key: "commandSeconds", label: "Foreground command time", unit: "s", detail: "Then it keeps running as a background job." },
@@ -20,7 +20,7 @@ const GROUPS: { title: string; fields: Field[] }[] = [
     ],
   },
   {
-    title: "context",
+    title: "Context",
     fields: [
       { key: "compactAt", label: "Compact the context past", unit: "%", detail: "Of the model's window." },
       { key: "resultShare", label: "One tool result, at most", unit: "%", detail: "Of the window. The rest is saved to a file." },
@@ -29,15 +29,15 @@ const GROUPS: { title: string; fields: Field[] }[] = [
     ],
   },
   {
-    title: "memory",
+    title: "Memory",
     fields: [{ key: "memoryTokens", label: "Notes loaded into a new task", unit: "tokens", detail: "Estimated at four characters a token." }],
   },
   {
-    title: "background work",
+    title: "Background work",
     fields: [{ key: "jobRunsInARow", label: "Runs from jobs and other tasks, in a row", unit: "runs", detail: "Then the task waits for your reply." }],
   },
   {
-    title: "schedules and watches",
+    title: "Schedules and watches",
     fields: [
       { key: "everyMinutes", label: "Shortest repeat", unit: "min", detail: "Cron schedules too." },
       { key: "noticeSeconds", label: "Judging one new item", unit: "s", detail: "For a watch with a filter. Past it, the run fails." },
@@ -45,16 +45,16 @@ const GROUPS: { title: string; fields: Field[] }[] = [
     ],
   },
   {
-    title: "files and browser",
+    title: "Files and browser",
     fields: [
       { key: "uploadMb", label: "One file, at most", unit: "MB", detail: "Uploads, and files the browser moves." },
       { key: "attachments", label: "Files per message", unit: "files" },
       { key: "browserIdleMinutes", label: "Keep an unused browser open", unit: "min", detail: "Closing it signs out of sites." },
     ],
   },
-  { title: "apps", fields: [{ key: "appDays", label: "Keep apps running for", unit: "days", detail: "Counted from Start or Extend under Apps in Tasks." }] },
+  { title: "Apps", fields: [{ key: "appDays", label: "Keep apps running for", unit: "days", detail: "Counted from Start or Extend under Apps in Tasks." }] },
   {
-    title: "storage",
+    title: "Storage",
     fields: [
       { key: "trashDays", label: "Keep Trash for", unit: "days", detail: "Older items are removed for good." },
       { key: "backupsKept", label: "Nightly backups kept", unit: "backups" },
@@ -87,10 +87,10 @@ function NumberField({ f, value, recommended, min = 1, max, onChange }: { f: Fie
           aria-describedby={`${id}-rec`}
           className="h-8 w-24 rounded-1 border border-rule-strong bg-raised px-2 text-right font-mono text-2 text-ink tabular-nums outline-none focus:border-ink"
         />
-        <span className="w-14 font-mono text-1 text-ink-3">{f.unit}</span>
+        <span className="w-14 text-2 text-ink-3">{f.unit}</span>
       </div>
-      <p id={`${id}-rec`} className="font-mono text-1 text-ink-3 sm:col-span-2">
-        recommended {recommended}
+      <p id={`${id}-rec`} className="text-2 text-ink-3 tabular-nums sm:col-span-2">
+        Recommended {recommended}
       </p>
     </div>
   );
@@ -139,7 +139,7 @@ export function Limits() {
   return (
     <>
       <FormError error={settings.error} />
-      {!s && !settings.error && <p className="text-2 text-ink-3">Loading</p>}
+      {!s && !settings.error && <Loading />}
       {s && (
         <form
           onSubmit={(e) => {

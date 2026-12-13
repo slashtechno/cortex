@@ -33,7 +33,7 @@ export function Rules() {
 
   return (
     <>
-      <SectionTitle>rules</SectionTitle>
+      <SectionTitle>Rules</SectionTitle>
       <p className="mb-3 text-2 text-ink-3">
         Override Auto for matching calls. <code className="font-mono">*</code> matches anything.
       </p>

@@ -10,7 +10,7 @@ import { newTaskLink } from "../lib/nav.ts";
 import { projectLabel, useOwnership, useProjects, useTasks } from "../lib/ownership.ts";
 import { AppRow } from "../components/AppRow.tsx";
 import { FormError } from "../components/Form.tsx";
-import { Empty, PageBody, PageHeader, SectionTitle, Tabs } from "../components/Page.tsx";
+import { Empty, PageBody, PageHeader, SectionTitle, Tabs, Loading } from "../components/Page.tsx";
 import { PortRow } from "../components/PortRow.tsx";
 import { ProjectTree } from "../components/ProjectTree.tsx";
 import { SearchButton } from "../components/Shell.tsx";
@@ -69,7 +69,7 @@ function ByState() {
   // Children show inside their parent's task.
   const all = (tasks.data ?? []).filter((t) => !t.parentId).sort((a, b) => b.updatedAt - a.updatedAt);
   if (tasks.error) return <FormError error={tasks.error} />;
-  if (!tasks.data) return <p className="text-2 text-ink-3">Loading</p>;
+  if (!tasks.data) return <Loading />;
   return (
     <>
       <FormError error={activity.error ?? apps.error} className="mb-4" />
@@ -87,7 +87,7 @@ function ByState() {
       {GROUPS.map(({ state, title }) => {
         const group = all.filter((t) => groupOf(t) === state);
         return group.length ? (
-          <section key={state} aria-label={title} className="mt-6 first:mt-0">
+          <section key={state} aria-label={title}>
             <SectionTitle>
               {title} · {group.length}
             </SectionTitle>

@@ -29,7 +29,7 @@ export function TimeZone() {
 
   return (
     <div>
-      <SectionTitle>time zone</SectionTitle>
+      <SectionTitle>Time zone</SectionTitle>
       <FormError error={state.error} />
       <Row
         stack

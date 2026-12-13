@@ -20,7 +20,7 @@ export function Notifications() {
 
   return (
     <div>
-      <SectionTitle>notifications</SectionTitle>
+      <SectionTitle>Notifications</SectionTitle>
       <FormError error={push.error} />
       <Row
         aside={

@@ -6,7 +6,7 @@ import type { TaskView } from "@cortex/shared";
 import { api } from "../lib/api.ts";
 import { closeStale } from "../lib/push.ts";
 import { useLiveView, SearchButton } from "../components/Shell.tsx";
-import { PageHeader, Empty, SectionTitle } from "../components/Page.tsx";
+import { PageHeader, Empty, SectionTitle, Loading } from "../components/Page.tsx";
 import { StartTask } from "../components/StartTask.tsx";
 import { NeedsYou } from "../components/NeedsYou.tsx";
 import { Working } from "../components/Working.tsx";
@@ -84,7 +84,7 @@ export function Home() {
               <NeedsYou />
               <Working />
               <SectionTitle>Updates</SectionTitle>
-              {view ? <Thread view={view} loadEarlier={loadEarlier} /> : <p className="py-10 text-center text-2 text-ink-3">Loading</p>}
+              {view ? <Thread view={view} loadEarlier={loadEarlier} /> : <Loading className="py-10 text-center" />}
             </div>
           </div>
         </div>

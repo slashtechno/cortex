@@ -26,4 +26,4 @@ export function MenuButton({ label, size = "md", children }: { label: string; si
 
 export const MenuItem = Base.Item;
 export const MenuSeparator = () => <Base.Separator className="mx-1 my-1 h-px bg-rule" />;
-export const MenuGroupLabel = ({ children }: { children: ReactNode }) => <div className="px-2.5 pt-1.5 pb-1 font-mono text-1 text-ink-3">{children}</div>;
+export const MenuGroupLabel = ({ children }: { children: ReactNode }) => <div className="px-2.5 pt-1.5 pb-1 text-1 font-medium text-ink-3">{children}</div>;

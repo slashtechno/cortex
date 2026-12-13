@@ -8,7 +8,7 @@ import { SignOut } from "../components/Shell.tsx";
 
 export const GROUPS = [
   {
-    label: "agent",
+    label: "Agent",
     sections: [
       { path: "models", label: "Models" },
       { path: "connections", label: "Connections" },
@@ -17,7 +17,7 @@ export const GROUPS = [
     ],
   },
   {
-    label: "system",
+    label: "System",
     sections: [
       { path: "general", label: "General" },
       { path: "access", label: "Access" },
@@ -26,7 +26,7 @@ export const GROUPS = [
     ],
   },
   {
-    label: "you",
+    label: "You",
     sections: [
       { path: "account", label: "Account" },
       { path: "notifications", label: "Notifications" },
@@ -40,7 +40,7 @@ function SectionList({ wide }: { wide: boolean }) {
     <nav aria-label="Settings sections" className={wide ? "w-48 shrink-0 overflow-y-auto border-r border-rule p-3" : "px-[var(--gutter)] py-3"}>
       {GROUPS.map((g) => (
         <div key={g.label} className="mb-3">
-          <h2 className="px-3 py-1 font-mono text-1 text-ink-3">{g.label}</h2>
+          <h2 className="px-3 py-1 text-2 font-medium text-ink-3">{g.label}</h2>
           {g.sections.map((s) => (
             <NavLink
               key={s.path}

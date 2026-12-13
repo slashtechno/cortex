@@ -86,7 +86,7 @@ test("an open tool line says who decided and why", () => {
   expect(r.container.textContent).toContain("A read-only command.");
   r.unmount();
   const a = wrap(React.createElement(ToolArgs, { item: { ...staged, state: "waiting" } }));
-  expect(a.container.textContent).toContain("secrets · GITHUB_TOKEN");
+  expect(a.container.textContent).toContain("Secrets · GITHUB_TOKEN");
   a.unmount();
 });
 

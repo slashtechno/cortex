@@ -11,7 +11,7 @@ import { SkillEditor, Skills } from "./Skills.tsx";
 export function MemoryAndSkills() {
   return (
     <>
-      <SectionTitle>memory</SectionTitle>
+      <SectionTitle>Memory</SectionTitle>
       <Memory />
       <Skills />
     </>

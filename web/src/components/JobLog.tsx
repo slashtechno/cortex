@@ -7,13 +7,14 @@ import { cn } from "../lib/cn.ts";
 import { Block } from "./ToolLine.tsx";
 import { useToast } from "./Toaster.tsx";
 import { errorText, FormError } from "./Form.tsx";
+import { Loading } from "./Page.tsx";
 
 export const JOB_WORD: Record<JobState, string> = { running: "Running", done: "Done", failed: "Failed", stopped: "Stopped", lost: "Lost" };
 
 export function JobLogTail({ id, running }: { id: string; running: boolean }) {
   const log = useQuery({ queryKey: ["activity", "log", id], queryFn: () => api.jobLog(id), refetchInterval: running ? 2000 : false });
   if (log.error) return <FormError error={log.error} className="mt-2" />;
-  if (!log.data) return <p className="mt-2 text-2 text-ink-3">Loading</p>;
+  if (!log.data) return <Loading className="mt-2" />;
   return <Block label={log.data.from > 0 ? `log · last ${bytes(log.data.size - log.data.from)} of ${bytes(log.data.size)}` : "log"}>{log.data.text || "(no output yet)"}</Block>;
 }
 

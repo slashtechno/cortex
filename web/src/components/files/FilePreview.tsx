@@ -8,14 +8,14 @@ import { bytes } from "../../lib/format.ts";
 import { cn } from "../../lib/cn.ts";
 import { baseName, filePath, isImage, isMarkdown } from "../../lib/files.ts";
 import { Markdown } from "../Markdown.tsx";
-import { Empty } from "../Page.tsx";
+import { Empty, Loading } from "../Page.tsx";
 import { FormError } from "../Form.tsx";
 import { FileMenu } from "./FileActions.tsx";
 
 function PreviewBody({ name, src, data, error }: { name: string; src: string; data?: PreviewData; error?: Error | null }) {
   if (isImage(name)) return <img src={src} alt={name} className="max-w-full rounded-1 border border-rule" />;
   if (error) return <FormError error={error} />;
-  if (!data) return <p className="text-2 text-ink-3">Loading</p>;
+  if (!data) return <Loading />;
   if (data.binary) return <Empty title="No preview for this file" detail="Download it to open it." />;
   return (
     <>
@@ -26,7 +26,7 @@ function PreviewBody({ name, src, data, error }: { name: string; src: string; da
       ) : (
         <pre className="font-mono text-1 leading-relaxed whitespace-pre-wrap break-words text-ink-2">{data.text}</pre>
       )}
-      {data.truncated && <p className="mt-3 font-mono text-1 text-ink-3">Showing the first {bytes(data.text.length)}. Download the file for all of it.</p>}
+      {data.truncated && <p className="mt-3 text-2 text-ink-3">Showing the first {bytes(data.text.length)}. Download the file for all of it.</p>}
     </>
   );
 }

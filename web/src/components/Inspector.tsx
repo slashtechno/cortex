@@ -13,7 +13,7 @@ function InspectorBody({ context }: { context: TaskView["context"] }) {
     const xs = notes.filter((n) => n.kind === kind);
     return xs.length ? (
       <section>
-        <h3 className="mb-1 font-mono text-1 text-ink-3">{title}</h3>
+        <h3 className="mb-1 text-2 font-medium text-ink-2">{title}</h3>
         <ul className="grid gap-1 text-3 text-ink">
           {xs.map((n) => (
             <li key={n.id} className="break-words">
@@ -26,8 +26,8 @@ function InspectorBody({ context }: { context: TaskView["context"] }) {
   };
   return (
     <div className="grid gap-4">
-      {group("instruction", "instructions")}
-      {group("fact", "facts")}
+      {group("instruction", "Instructions")}
+      {group("fact", "Facts")}
       {!!context?.more && (
         <p className="text-2 text-ink-3">
           {context.more} more {context.more === 1 ? "note was" : "notes were"} left out to fit; the task finds them with memory_search.
@@ -35,7 +35,7 @@ function InspectorBody({ context }: { context: TaskView["context"] }) {
       )}
       {!!skills.length && (
         <section>
-          <h3 className="mb-1 font-mono text-1 text-ink-3">skills</h3>
+          <h3 className="mb-1 text-2 font-medium text-ink-2">Skills</h3>
           <ul className="grid gap-1 text-3">
             {skills.map((s) => (
               <li key={s.name}>

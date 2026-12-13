@@ -44,7 +44,7 @@ function NoteRow({ n, onDelete }: { n: NoteSummary; onDelete: (n: NoteSummary) =
       }
     >
       <p className="text-3 break-words text-ink">{n.text}</p>
-      <p className="mt-0.5 font-mono text-1 text-ink-3">
+      <p className="mt-0.5 text-2 text-ink-3 first-letter:uppercase">
         {n.kind} · about {n.tokens} tokens · {n.origin === "agent" ? "saved from " : "added "}
         {n.sourceTaskId ? (
           <Link to={`/t/${n.sourceTaskId}${n.sourceSeq ? `#${n.sourceSeq}` : ""}`} className="underline underline-offset-2 hover:text-ink-2">
@@ -107,7 +107,7 @@ export function Memory() {
       {memory.data && <Meter loaded={memory.data.loaded} />}
       {project && !project.isHome && <p className="mt-2 text-2 text-ink-3">Tasks in {project.name} load these and General&apos;s notes.</p>}
 
-      <SectionTitle>add a note</SectionTitle>
+      <SectionTitle>Add a note</SectionTitle>
       <form onSubmit={add} className="grid gap-3 sm:grid-cols-[10rem_minmax(0,1fr)_auto] sm:items-start">
         <Field label="Kind">
           {(id) => (
@@ -146,7 +146,7 @@ export function Memory() {
         </Button>
       </form>
 
-      <SectionTitle>{`notes${memory.data ? ` · ${memory.data.notes.length}` : ""}`}</SectionTitle>
+      <SectionTitle>{`Notes${memory.data ? ` · ${memory.data.notes.length}` : ""}`}</SectionTitle>
       {memory.data && !memory.data.notes.length && <Empty title="No notes" detail="Add one above, or approve one a task suggests." />}
       {memory.data?.notes.map((n) => (
         <NoteRow key={n.id} n={n} onDelete={remove} />

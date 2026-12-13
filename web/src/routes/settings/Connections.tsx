@@ -154,7 +154,7 @@ function ConnectionCard({ c }: { c: ConnectionSummary }) {
           )}
           <LocalSwitch name={c.name} host={hostOf(c.url)} checked={!!c.allowHost} disabled={!!busy} onChange={(on) => run("local", async () => put(await api.setConnectionLocal(c.id, on)))} />
           <div>
-            <p className="font-mono text-1 text-ink-3">offered in</p>
+            <p className="text-2 text-ink-3">Offered in</p>
             <div className="mt-1 flex flex-wrap gap-x-5 gap-y-2">
               {projects.data?.map((p) => (
                 // biome-ignore lint/a11y/noLabelWithoutControl: Switch renders its control inside the label
@@ -171,7 +171,7 @@ function ConnectionCard({ c }: { c: ConnectionSummary }) {
           </div>
           {c.tools.length > 0 && (
             <div>
-              <p className="font-mono text-1 text-ink-3">tools</p>
+              <p className="text-2 text-ink-3">Tools</p>
               {c.tools.map((t) => (
                 <Row
                   key={t.name}
@@ -189,7 +189,7 @@ function ConnectionCard({ c }: { c: ConnectionSummary }) {
                 >
                   <p className="truncate font-mono text-2 text-ink">{t.name}</p>
                   {t.description && <p className="line-clamp-2 text-2 text-ink-3">{t.description}</p>}
-                  <p className="font-mono text-1 text-ink-3">auto default · {GATE[t.gate]}</p>
+                  <p className="text-1 text-ink-3">Auto default · {GATE[t.gate]}</p>
                 </Row>
               ))}
             </div>
@@ -251,7 +251,7 @@ export function Connections() {
           </Button>
         }
       >
-        connections
+        Connections
       </SectionTitle>
       <p className="mb-2 text-2 text-ink-3">MCP servers, mail and calendars whose tools tasks can use.</p>
       <FormError error={connections.error} />

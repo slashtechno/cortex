@@ -28,7 +28,7 @@ export function Account() {
 
   return (
     <>
-      <SectionTitle>change password</SectionTitle>
+      <SectionTitle>Change password</SectionTitle>
       <form
         className="grid max-w-md gap-4"
         onSubmit={(e) => {
@@ -55,9 +55,9 @@ export function Account() {
         </div>
         <p className="text-2 text-ink-3">Signs out every other device.</p>
       </form>
-      <SectionTitle>passkeys</SectionTitle>
+      <SectionTitle>Passkeys</SectionTitle>
       <Passkeys />
-      <SectionTitle>two-factor sign-in</SectionTitle>
+      <SectionTitle>Two-factor sign-in</SectionTitle>
       <TwoFactor />
     </>
   );

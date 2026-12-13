@@ -70,8 +70,8 @@ export function ToolArgs({ item }: { item: ToolItem }) {
       <>
         <Block label="command">{String(a.command ?? "")}</Block>
         {Array.isArray(a.secrets) && a.secrets.length > 0 && (
-          <p className="mt-2 font-mono text-1 text-ink-3">
-            secrets · <span className="text-ink-2">{a.secrets.map(String).join(", ")}</span>
+          <p className="mt-2 text-2 text-ink-3">
+            Secrets · <span className="text-ink-2">{a.secrets.map(String).join(", ")}</span>
           </p>
         )}
       </>
@@ -148,7 +148,7 @@ const prefix = (p: string, text: string) =>
 export function Block({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="mt-2">
-      <p className="font-mono text-1 text-ink-3">{label}</p>
+      <p className="text-2 text-ink-3 first-letter:uppercase">{label}</p>
       <Pre>{children}</Pre>
     </div>
   );

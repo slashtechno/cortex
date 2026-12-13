@@ -5,7 +5,7 @@ import { CircleCheck, CircleX, Copy } from "lucide-react";
 import { api } from "../../lib/api.ts";
 import { ago, bytes } from "../../lib/format.ts";
 import { Button, errorText, FormError } from "../../components/Form.tsx";
-import { SectionTitle } from "../../components/Page.tsx";
+import { SectionTitle, Loading } from "../../components/Page.tsx";
 import { useToast } from "../../components/Toaster.tsx";
 
 export function About() {
@@ -33,7 +33,7 @@ export function About() {
   }
 
   if (about.error) return <FormError error={about.error} />;
-  if (!a) return <p className="text-2 text-ink-3">Loading</p>;
+  if (!a) return <Loading />;
   return (
     <>
       <SectionTitle
@@ -43,12 +43,12 @@ export function About() {
           </Button>
         }
       >
-        version
+        Version
       </SectionTitle>
       <p className="font-mono text-4 text-ink">{a.version}</p>
       <FormError error={error} className="mt-2" />
 
-      <SectionTitle>reachability</SectionTitle>
+      <SectionTitle>Reachability</SectionTitle>
       <ul>
         {a.checks.map((c) => (
           <li key={c.name} className="flex flex-wrap items-center gap-x-3 gap-y-0.5 border-b border-rule py-2">
@@ -63,7 +63,7 @@ export function About() {
         ))}
       </ul>
 
-      <SectionTitle>data</SectionTitle>
+      <SectionTitle>Data</SectionTitle>
       <ul>
         {a.databases.map((d) => (
           <li key={d.name} className="flex justify-between gap-3 border-b border-rule py-2">

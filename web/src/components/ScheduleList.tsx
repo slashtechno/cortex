@@ -12,7 +12,7 @@ import { clock, useZone } from "../lib/time.ts";
 import { Button, Checkbox, errorText, FormError } from "./Form.tsx";
 import { SelectionBar } from "./SelectionBar.tsx";
 import { Confirm } from "./Confirm.tsx";
-import { Empty, SectionTitle } from "./Page.tsx";
+import { Empty, Loading, SectionTitle } from "./Page.tsx";
 import { MenuButton, MenuItem, MenuSeparator, menuDanger, menuItem } from "./Menu.tsx";
 import { useToast } from "./Toaster.tsx";
 
@@ -52,7 +52,7 @@ function ScheduleRow({ w, onEdit, selection }: { w: ScheduleSummary; onEdit: () 
       <div className="flex items-start gap-2">
         {selection && <Checkbox className="mt-0.5" label={`Select ${w.title}`} checked={selection.has(w.id)} onChange={() => selection.toggle(w.id)} />}
         <div className="min-w-0 flex-1">
-          <p className="font-mono text-1 text-ink-3">
+          <p className="text-2 text-ink-3 first-letter:uppercase">
             {w.kind}
             {w.createdBy === "agent" && w.originTaskTitle ? ` · from ${w.originTaskTitle}` : ""}
           </p>
@@ -213,6 +213,7 @@ export function ScheduleList({ onEdit, selecting, onSelectingDone }: { onEdit: (
   return (
     <>
       <FormError error={schedules.error} />
+      {schedules.isPending && <Loading />}
       {schedules.data && !list.length && <Empty title="Nothing scheduled" detail="Set a routine or a watch here, or a follow-up from a task's menu." />}
       {selecting && !!list.length && (
         <SelectionBar

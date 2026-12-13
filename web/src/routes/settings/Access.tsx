@@ -3,7 +3,7 @@ import { ExternalLink, TriangleAlert } from "lucide-react";
 import type { TailscaleMode, TailscaleState } from "@cortex/shared";
 import { api } from "../../lib/api.ts";
 import { Row, Select, FormError } from "../../components/Form.tsx";
-import { SectionTitle } from "../../components/Page.tsx";
+import { SectionTitle, Loading } from "../../components/Page.tsx";
 
 const TS_WORD: Record<TailscaleState["status"], string> = {
   missing: "Sidecar not running",
@@ -36,23 +36,23 @@ export function Access() {
   const setMode = useMutation({ mutationFn: api.setTailscale, onSuccess: (next) => qc.setQueryData(["access"], next) });
 
   if (access.error) return <FormError error={access.error} />;
-  if (!a) return <p className="text-2 text-ink-3">Loading</p>;
+  if (!a) return <Loading />;
   const ts = a.tailscale;
   return (
     <>
-      <SectionTitle>this browser</SectionTitle>
+      <SectionTitle>This browser</SectionTitle>
       <Row aside={<span className="font-mono text-1 text-ink-3">{a.cortex.kind === "loopback" ? "this device" : a.cortex.kind === "ip" ? "by address" : "by name"}</span>}>
         <p className="truncate font-mono text-2 text-ink">{a.cortex.url}</p>
       </Row>
       {a.reduced && <Warning>Plain HTTP: no notifications or installing as an app. Use HTTPS for those.</Warning>}
 
-      <SectionTitle>app addresses</SectionTitle>
+      <SectionTitle>App addresses</SectionTitle>
       <Row>
         {a.portUrl ? <p className="truncate font-mono text-2 text-ink">{a.portUrl}</p> : <p className="text-3 text-ink">None from this address</p>}
         {a.portUrl && <p className="text-2 text-ink-3">Apps and open ports have no sign-in of their own.</p>}
       </Row>
 
-      <SectionTitle>tailscale</SectionTitle>
+      <SectionTitle>Tailscale</SectionTitle>
       <Row
         aside={
           <Select

@@ -1,8 +1,11 @@
 // Two-factor: setup needs the password, a code turns it on and returns recovery codes, sign-in then needs a code or a spent-once recovery code.
-import { expect, test } from "bun:test";
+import { expect, setDefaultTimeout, test } from "bun:test";
 import * as OTPAuth from "otpauth";
 import { adminRoutes } from "../src/http/index.ts";
 import { rig, signIn } from "./helpers.ts";
+
+// Each test runs about twenty real argon2 hashes, which a busy laptop takes several seconds over.
+setDefaultTimeout(30_000);
 
 const codeFor = (secret: string, at = Date.now()) => new OTPAuth.TOTP({ secret: OTPAuth.Secret.fromBase32(secret) }).generate({ timestamp: at });
 

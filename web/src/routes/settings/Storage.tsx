@@ -10,7 +10,7 @@ import { dateTime, useZone } from "../../lib/time.ts";
 import { projectLabel, useSettings } from "../../lib/ownership.ts";
 import { Button, Row, FormError } from "../../components/Form.tsx";
 import { Confirm } from "../../components/Confirm.tsx";
-import { SectionTitle } from "../../components/Page.tsx";
+import { SectionTitle, Loading } from "../../components/Page.tsx";
 import { useToast } from "../../components/Toaster.tsx";
 
 const KIND: Record<BackupKind, string> = { nightly: "nightly", manual: "manual", "pre-restore": "before a restore" };
@@ -33,17 +33,17 @@ export function Storage() {
   });
 
   if (storage.error) return <FormError error={storage.error} />;
-  if (!s) return <p className="text-2 text-ink-3">Loading</p>;
+  if (!s) return <Loading />;
   const pct = s.volume?.total ? Math.round((s.volume.used / s.volume.total) * 100) : null;
   const over = pct !== null && pct >= s.warnPct;
   const biggest = Math.max(1, ...s.projects.map((p) => p.bytes));
   return (
     <>
-      <SectionTitle>workspace</SectionTitle>
+      <SectionTitle>Workspace</SectionTitle>
       <p className="text-5 font-semibold tracking-tight tabular-nums">{bytes(s.workspace.bytes)}</p>
       <p className="text-2 text-ink-3">{count(s.workspace.files, "file")} in projects, apps and Trash</p>
 
-      <SectionTitle>disk</SectionTitle>
+      <SectionTitle>Disk</SectionTitle>
       {s.volume ? (
         <div className="max-w-xl">
           <div className="flex items-baseline justify-between gap-3 font-mono text-1 text-ink-3 tabular-nums">
@@ -67,7 +67,7 @@ export function Storage() {
         <p className="text-2 text-fail">{s.volumeError ?? "The box did not report its disk."}</p>
       )}
 
-      <SectionTitle>projects</SectionTitle>
+      <SectionTitle>Projects</SectionTitle>
       <ul>
         {s.projects.map((p) => (
           <li key={p.projectId} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 border-b border-rule py-2">
@@ -82,7 +82,7 @@ export function Storage() {
         ))}
       </ul>
 
-      <SectionTitle>trash</SectionTitle>
+      <SectionTitle>Trash</SectionTitle>
       <Row
         aside={
           <Link to="/files?view=trash" className="press inline-flex h-8 items-center rounded-1 px-2.5 text-2 text-ink-2">
@@ -103,7 +103,7 @@ export function Storage() {
           </Button>
         }
       >
-        backups
+        Backups
       </SectionTitle>
       <p className="text-2 text-ink-2">
         Database, skills and workspace, daily; the last {kept} are kept. Last: {s.lastBackupAt ? `${ago(s.lastBackupAt)} (${dateTime(s.lastBackupAt, zone)})` : "never"}
