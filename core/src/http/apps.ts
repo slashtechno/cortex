@@ -24,7 +24,7 @@ export function appRoutes(o: ApiDeps) {
 
   app.get("/apps", async (c) => c.json(await o.apps.list(await addressOf(c, o))));
 
-  // "Keep as app" on a running job's port in Activity.
+  // "Keep as app" on a running job's port in Tasks.
   app.post("/jobs/:id/app", async (c) => {
     const b = await body(c, Mark);
     if (b instanceof Response) return b;

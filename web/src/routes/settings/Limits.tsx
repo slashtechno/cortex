@@ -52,7 +52,7 @@ const GROUPS: { title: string; fields: Field[] }[] = [
       { key: "browserIdleMinutes", label: "Keep an unused browser open", unit: "min", detail: "Closing it signs out of sites." },
     ],
   },
-  { title: "apps", fields: [{ key: "appDays", label: "Keep apps running for", unit: "days", detail: "Counted from Start or Extend in Activity." }] },
+  { title: "apps", fields: [{ key: "appDays", label: "Keep apps running for", unit: "days", detail: "Counted from Start or Extend under Apps in Tasks." }] },
   {
     title: "storage",
     fields: [

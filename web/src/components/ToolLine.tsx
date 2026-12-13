@@ -184,9 +184,6 @@ function JobRef({ job }: { job: NonNullable<ToolItem["job"]> }) {
           {job.ms != null && ` · ${duration(job.ms)}`}
         </button>
         {running && <StopButton id={job.id} small />}
-        <Link to={`/activity#${job.id}`} className="w-fit underline-offset-2 hover:underline">
-          Activity
-        </Link>
       </div>
       {open && <JobLogTail id={job.id} running={running} />}
     </div>

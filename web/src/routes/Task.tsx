@@ -116,11 +116,7 @@ function NoticeEntry({ item }: { item: Extract<TaskItem, { kind: "notice" }> }) 
             open child task
           </Link>
         )}
-        {item.ref && item.source === "job" && (
-          <Link to={`/activity#${item.ref}`} className="ml-2 font-mono text-1 text-ink-3 underline-offset-2 hover:underline">
-            {item.ref}
-          </Link>
-        )}
+        {item.ref && item.source === "job" && <span className="ml-2 font-mono text-1 text-ink-3">{item.ref}</span>}
       </p>
       {more && (
         <>

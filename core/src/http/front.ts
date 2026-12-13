@@ -76,7 +76,7 @@ const text = (body: string, status: number) => new Response(body, { status, head
 // An app port that has not accepted the WebSocket by then is treated as closed.
 const UPSTREAM_OPEN_MS = 10_000;
 const NO_PORT = "No port at this address.";
-const CLOSED = "Nothing answers on this port. Activity in Cortex lists the open ports.";
+const CLOSED = "Nothing answers on this port. Tasks in Cortex lists the open ports.";
 const NONE = (host: string) => `Nothing is served at ${host}. If this is the address of Cortex itself, set it as CORTEX_URL (in the .env file beside compose.yml) and restart Cortex.`;
 
 export function createFront(o: FrontDeps) {

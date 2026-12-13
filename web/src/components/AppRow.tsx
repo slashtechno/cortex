@@ -1,4 +1,4 @@
-// An app in Activity: its name, owner, address and state, with Open, Stop or Start, Extend, Delete and its log.
+// An app under Tasks: its name, owner, address and state, with Open, Stop or Start, Extend, Delete and its log.
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { cn } from "../lib/cn.ts";

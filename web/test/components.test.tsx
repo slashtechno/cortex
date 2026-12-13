@@ -63,7 +63,6 @@ test("a tool line that started a job runs on the rail until the job ends, then s
   const running = wrap(React.createElement(ToolLine, { item: item({ job: { id: "j_1", state: "running" } }) }));
   expect(running.container.textContent).toContain("Running");
   expect(running.container.querySelector(".run-mark")).not.toBeNull();
-  expect(running.getByText("Activity").getAttribute("href")).toBe("/activity#j_1");
   expect(running.getByText("Stop")).not.toBeNull();
   running.unmount();
 

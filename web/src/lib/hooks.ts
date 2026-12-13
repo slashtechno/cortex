@@ -5,7 +5,7 @@ import { openStream, type StreamState } from "./stream.ts";
 import { api } from "./api.ts";
 import { useTasks } from "./ownership.ts";
 
-/** Which queries a changed row touches. Activity shows runs, jobs and ports, so it follows tasks and jobs. */
+/** Which queries a changed row touches. Tasks shows runs, jobs and ports, so activity follows tasks and jobs. */
 export const TOUCHES: Record<string, string[]> = {
   // "Needs you" names each task and lists failed runs, so a rename, a delete or a run's end changes it.
   task: ["tasks", "activity", "needs", "search", "searchIndex"],

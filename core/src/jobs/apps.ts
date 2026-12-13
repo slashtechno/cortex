@@ -28,7 +28,7 @@ export function createApps(o: {
     if (!APP_NAME.test(name)) return "An app name is 1 to 40 lowercase letters, digits or hyphens, starting and ending with a letter or digit.";
     if (!Number.isInteger(app.port) || app.port < 1 || app.port > 65_535 || app.port === BOX_PORT) return `Port ${app.port} cannot be an app's port.`;
     const other = store.appByName(name);
-    if (other && other.id !== id) return `Another app is already named ${name}. Delete it in Activity or choose another name.`;
+    if (other && other.id !== id) return `Another app is already named ${name}. Delete it under Apps in Tasks or choose another name.`;
     const clash = store.apps().find((a) => a.port === app.port && a.state === "running" && a.id !== id);
     if (clash) return `App ${clash.name} already uses port ${app.port}.`;
     return null;

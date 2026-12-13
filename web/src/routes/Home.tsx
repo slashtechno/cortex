@@ -5,7 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import type { TaskView } from "@cortex/shared";
 import { api } from "../lib/api.ts";
 import { closeStale } from "../lib/push.ts";
-import { useLiveView } from "../components/Shell.tsx";
+import { useLiveView, SearchButton } from "../components/Shell.tsx";
 import { PageHeader, Empty, SectionTitle } from "../components/Page.tsx";
 import { StartTask } from "../components/StartTask.tsx";
 import { NeedsYou } from "../components/NeedsYou.tsx";
@@ -71,7 +71,9 @@ export function Home() {
   useShared(setFill);
   return (
     <div className="flex min-h-dvh flex-col">
-      <PageHeader title="Home" />
+      <PageHeader title="Home">
+        <SearchButton />
+      </PageHeader>
       <div className="flex min-h-0 flex-1">
         <div className="min-w-0 flex-1">
           <div className="mx-auto w-full max-w-[calc(var(--margin)+var(--measure)+2*var(--gutter))] px-[var(--gutter)] pt-6 pb-8">

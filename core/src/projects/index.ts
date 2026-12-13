@@ -51,7 +51,7 @@ export function createProjects(o: { store: Store; box: Box; lifecycle: Lifecycle
       if (task.projectId === projectId) return;
       const family = store.family(taskId);
       if (family.some((id) => ["queued", "running"].includes(store.liveRun(id)?.status ?? ""))) throw new NotAllowed("The task is running. Stop it or wait, then move it.");
-      if (family.some((id) => store.jobs({ taskId: id, state: "running" }).length)) throw new NotAllowed("The task has running jobs. Stop them in Activity, then move it.");
+      if (family.some((id) => store.jobs({ taskId: id, state: "running" }).length)) throw new NotAllowed("The task has running jobs. Stop them in the task or under Tasks, then move it.");
       await lifecycle.exclusive(async () => {
         const from = `projects/${task.projectSlug}/${task.id}`;
         const dest = `projects/${to.slug}/${task.id}`;

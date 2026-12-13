@@ -9,6 +9,7 @@ import { ancestors, baseName, filePath } from "../lib/files.ts";
 import { useProjects, useTasks } from "../lib/ownership.ts";
 import { useUploads } from "../lib/uploads.ts";
 import { Button } from "../components/Form.tsx";
+import { SearchButton } from "../components/Shell.tsx";
 import { PageHeader, Tabs, Empty } from "../components/Page.tsx";
 import { useToast } from "../components/Toaster.tsx";
 import { FILE_NAME_CHARS, fileError, fileName, useFilesChanged } from "../components/files/FileActions.tsx";
@@ -56,6 +57,7 @@ export function Files() {
   return (
     <div className="flex h-dvh flex-col max-md:h-[calc(100dvh-3.5rem-env(safe-area-inset-bottom))]">
       <PageHeader title="Files">
+        <SearchButton />
         <Tabs
           value={view}
           onChange={(v) => setParams(v === "trash" ? { view: "trash" } : {})}

@@ -9,7 +9,7 @@ export const bash = defineTool({
   description:
     "Run a bash command in the task's folder and return its output. The network is open. Output past 30 KB keeps only its end; the result names the file that holds all of it. " +
     "A command still running after the time set in Settings, Limits continues as a background job; set background for long work, and use job to read, wait for or stop one. " +
-    "A server listening on 0.0.0.0 can be opened by the user from Activity while it runs; to keep one running as an app, set name and port: it restarts by itself.",
+    "A server listening on 0.0.0.0 can be opened by the user from Tasks while it runs; to keep one running as an app, set name and port: it restarts by itself.",
   schema: z.object({
     command: z.string().min(1),
     background: z.boolean().optional().describe("Run as a background job and return at once"),
@@ -40,7 +40,7 @@ export const bash = defineTool({
       const app = ctx.jobs.keep(job.id, { name: a.name, port: a.port });
       return {
         ok: true,
-        output: `Started app ${app.name} as job ${job.id}, on port ${app.port}. It restarts if it exits; use job to read its output or stop it. Tell the user to open ${app.name} under Apps in Activity. Give no localhost link: it does not open in their browser.`,
+        output: `Started app ${app.name} as job ${job.id}, on port ${app.port}. It restarts if it exits; use job to read its output or stop it. Tell the user to open ${app.name} under Apps in Tasks. Give no localhost link: it does not open in their browser.`,
         job: ctx.jobs.status(app),
       };
     }

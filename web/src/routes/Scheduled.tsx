@@ -4,6 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { ListChecks, Plus } from "lucide-react";
 import type { ScheduleSummary } from "@cortex/shared";
 import { Button, Dialog } from "../components/Form.tsx";
+import { SearchButton } from "../components/Shell.tsx";
 import { PageBody, PageHeader } from "../components/Page.tsx";
 import { FollowUpForm } from "../components/FollowUpForm.tsx";
 import { ScheduleForm } from "../components/ScheduleForm.tsx";
@@ -20,6 +21,7 @@ export function Scheduled() {
   return (
     <div className="flex h-dvh flex-col max-md:h-[calc(100dvh-3.5rem-env(safe-area-inset-bottom))]">
       <PageHeader title="Scheduled">
+        <SearchButton />
         <Button variant={selecting ? "outline" : "quiet"} aria-pressed={selecting} onClick={() => setSelecting((s) => !s)}>
           {selecting ? (
             "Cancel"

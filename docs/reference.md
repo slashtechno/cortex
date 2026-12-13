@@ -84,7 +84,7 @@ Connection tools are added per project as `mcp__<connection>__<tool>`.
 
 | Tool | Reruns after a crash | Description |
 |---|---|---|
-| `bash` | no | Run a bash command in the task's folder and return its output. The network is open. Output past 30 KB keeps only its end; the result names the file that holds all of it. A command still running after the time set in Settings, Limits continues as a background job; set background for long work, and use job to read, wait for or stop one. A server listening on 0.0.0.0 can be opened by the user from Activity while it runs; to keep one running as an app, set name and port: it restarts by itself. |
+| `bash` | no | Run a bash command in the task's folder and return its output. The network is open. Output past 30 KB keeps only its end; the result names the file that holds all of it. A command still running after the time set in Settings, Limits continues as a background job; set background for long work, and use job to read, wait for or stop one. A server listening on 0.0.0.0 can be opened by the user from Tasks while it runs; to keep one running as an app, set name and port: it restarts by itself. |
 | `read` | yes | Read a text file or an image (PNG, JPEG, WebP, GIF). Paths are relative to the task's folder. Returns up to 2000 lines; use offset to continue. |
 | `write` | yes | Create or overwrite a file. Paths are relative to the task's folder; missing folders are created. |
 | `edit` | no | Replace one exact piece of text in a file. old_text must appear exactly once; include enough surrounding lines to make it unique. |

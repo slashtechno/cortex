@@ -1,8 +1,8 @@
 // The frame: on wide screens a side rail with the destinations and projects; on narrow ones a bottom bar, hidden inside a task.
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
-import { Link, Navigate, NavLink, Outlet, useLocation, useMatch, useParams, useSearchParams } from "react-router";
+import { Link, Navigate, NavLink, Outlet, useMatch, useParams, useSearchParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Activity, CalendarClock, Folder, House, ListTodo, LogOut, Search, Settings, SquarePen, WifiOff, type LucideIcon } from "lucide-react";
+import { CalendarClock, Folder, House, ListTodo, LogOut, Search, Settings, SquarePen, WifiOff, type LucideIcon } from "lucide-react";
 import { cn } from "../lib/cn.ts";
 import { newTaskLink } from "../lib/nav.ts";
 import { api } from "../lib/api.ts";
@@ -48,6 +48,16 @@ function SearchHost({ taskId, children }: { taskId: string | null; children: Rea
   );
 }
 
+/** Search in a top-level page's header on narrow screens, where the rail and its Search entry are hidden. */
+export function SearchButton() {
+  const open = useOpenSearch();
+  return (
+    <button type="button" onClick={open} aria-label="Search" className="press inline-flex size-9 items-center justify-center rounded-1 text-ink-2 md:hidden">
+      <Search size={18} strokeWidth={1.75} aria-hidden />
+    </button>
+  );
+}
+
 /** The rail's Search entry, with its shortcut. */
 function RailSearch() {
   const open = useOpenSearch();
@@ -72,14 +82,13 @@ export function SignOut({ className }: { className?: string }) {
   );
 }
 
-/** `rail` and `bar` say where a destination shows; `also` lists paths that light it up in the bar. */
-type Destination = { to: string; label: string; icon: LucideIcon; rail?: boolean; bar?: boolean; also?: string[] };
+/** `rail` and `bar` say where a destination shows. */
+type Destination = { to: string; label: string; icon: LucideIcon; rail?: boolean; bar?: boolean };
 const DESTINATIONS: Destination[] = [
   { to: "/", label: "Home", icon: House, rail: true, bar: true },
-  { to: "/tasks", label: "Tasks", icon: ListTodo, bar: true, also: ["/activity"] },
+  { to: "/tasks", label: "Tasks", icon: ListTodo, rail: true, bar: true },
   { to: "/scheduled", label: "Scheduled", icon: CalendarClock, rail: true, bar: true },
   { to: "/files", label: "Files", icon: Folder, rail: true, bar: true },
-  { to: "/activity", label: "Activity", icon: Activity, rail: true },
   { to: "/settings", label: "Settings", icon: Settings, bar: true },
 ];
 
@@ -106,25 +115,16 @@ function RailLink({ to, label, icon: Icon }: Destination) {
 
 /** The destinations at the bottom of a narrow screen, above the home indicator. */
 function BottomBar() {
-  const { pathname } = useLocation();
   const shown = DESTINATIONS.filter((d) => d.bar);
-  const openSearch = useOpenSearch();
   const cell = "press relative flex h-14 flex-col items-center justify-center gap-0.5 text-1";
   return (
     <nav
       aria-label="Main"
-      style={{ gridTemplateColumns: `repeat(${shown.length + 1}, minmax(0, 1fr))` }}
+      style={{ gridTemplateColumns: `repeat(${shown.length}, minmax(0, 1fr))` }}
       className={cn("inset-x-0 bottom-0 z-30 grid border-t border-rule bg-paper-sunk pb-[env(safe-area-inset-bottom)]", "fixed md:hidden")}
     >
-      {shown.map(({ to, label, icon: Icon, also }, i) => [
-        // Search sits after Tasks, the list it searches.
-        i === 2 && (
-          <button key="search" type="button" onClick={openSearch} className={cn(cell, "text-ink-3")}>
-            <Search size={20} strokeWidth={1.75} aria-hidden />
-            Search
-          </button>
-        ),
-        <NavLink key={to} to={to} end={to === "/"} className={({ isActive }) => cn(cell, isActive || also?.some((p) => pathname.startsWith(p)) ? "text-ink" : "text-ink-3")}>
+      {shown.map(({ to, label, icon: Icon }) => (
+        <NavLink key={to} to={to} end={to === "/"} className={({ isActive }) => cn(cell, isActive ? "text-ink" : "text-ink-3")}>
           <Icon size={20} strokeWidth={1.75} aria-hidden />
           {label}
           {to === "/" && (
@@ -132,8 +132,8 @@ function BottomBar() {
               <Waiting />
             </span>
           )}
-        </NavLink>,
-      ])}
+        </NavLink>
+      ))}
     </nav>
   );
 }

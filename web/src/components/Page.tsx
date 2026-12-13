@@ -1,4 +1,4 @@
-// Page furniture shared by Files, Activity and Settings: the header, segmented tabs, section titles and empty states.
+// Page furniture shared by the top-level pages and Settings: the header, segmented tabs, section titles and empty states.
 import type { ReactNode } from "react";
 import { cn } from "../lib/cn.ts";
 
