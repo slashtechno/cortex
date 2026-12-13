@@ -1,9 +1,9 @@
 // A task's log: entries down one column, state on the rail, the composer pinned below.
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useStickToBottom } from "use-stick-to-bottom";
-import { ArrowDown, ChevronLeft, ChevronRight, CornerLeftUp, Globe, RotateCcw } from "lucide-react";
+import { ArrowDown, ChevronLeft, ChevronRight, CornerLeftUp, Globe, Plug, RotateCcw } from "lucide-react";
 import { cn } from "../lib/cn.ts";
 import { parseTaskMessage, startsTurn, viewState, type Mode, type TaskItem, type TaskView, type ToolItem } from "@cortex/shared";
 import { api } from "../lib/api.ts";
@@ -11,7 +11,7 @@ import { useLiveView } from "../components/Shell.tsx";
 import { useTaskGone } from "../lib/hooks.ts";
 import { newTaskLink } from "../lib/nav.ts";
 import { Composer } from "../components/Composer.tsx";
-import { FormError } from "../components/Form.tsx";
+import { chipClass, FormError } from "../components/Form.tsx";
 import { sendAttached } from "../lib/attach.ts";
 import { DayDivider, Entry, EntrySeq, Measure, TurnStart, TurnTime } from "../components/Entry.tsx";
 import { dayLabel, dayNumber, useZone } from "../lib/time.ts";
@@ -25,7 +25,7 @@ import { StagedItem } from "../components/StagedItem.tsx";
 import { ModeSwitch } from "../components/ModeSwitch.tsx";
 import { UserEntry } from "../components/UserEntry.tsx";
 import { TaskMenu } from "../components/TaskMenu.tsx";
-import { ownershipPath, useProjects, useTasks } from "../lib/ownership.ts";
+import { ownershipPath, projectLabel, useProjects, useTasks } from "../lib/ownership.ts";
 import { PostEntry } from "../components/Post.tsx";
 import { TaskModel } from "../components/TaskModel.tsx";
 import { Inspector } from "../components/Inspector.tsx";
@@ -325,6 +325,11 @@ function TaskPage({ taskId }: { taskId: string }) {
   const keepPlace = useKeepPlace(scrollRef, contentRef, view, isAtBottom);
   const linkedEarlier = useScrollToSeq(contentRef, view, stopScroll);
   const state = view && view.status !== "idle" ? viewState(view.status) : null;
+  const projectRow = projects.data?.find((p) => p.id === task?.projectId);
+  const project = projectRow && !projectRow.isHome ? projectLabel(projectRow) : null;
+  // Ports change without a task event, so they are read again while the task is open.
+  const activity = useQuery({ queryKey: ["activity"], queryFn: api.activity, refetchInterval: 15_000 });
+  const ports = activity.data?.listeners.filter((l) => l.taskId === taskId) ?? [];
 
   async function remove({ deleteNotes }: { deleteNotes: boolean }) {
     await api.deleteTask(taskId, deleteNotes);
@@ -362,7 +367,7 @@ function TaskPage({ taskId }: { taskId: string }) {
     <FileLinks.Provider value={folder ? { folder, open: (path) => side.open({ kind: "file", path }), browser: openBrowser } : null}>
       <div className="relative flex h-dvh">
         <div className="relative flex min-w-0 flex-1 flex-col">
-          <header className="flex h-14 shrink-0 items-center gap-2 border-b border-rule px-[var(--gutter)]">
+          <header className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b border-rule px-[var(--gutter)] py-2 md:h-14 md:flex-nowrap md:py-0">
             <Link to="/tasks" aria-label="Tasks" className="press -ml-2 inline-flex size-9 items-center justify-center rounded-1 text-ink-2 md:hidden">
               <ChevronLeft size={18} strokeWidth={1.75} aria-hidden />
             </Link>
@@ -371,40 +376,57 @@ function TaskPage({ taskId }: { taskId: string }) {
                 <CornerLeftUp size={16} strokeWidth={1.75} aria-hidden />
               </Link>
             )}
-            <p className="min-w-0 flex-1 truncate font-mono text-1 text-ink-3" title={path}>
-              <span className="max-md:hidden">{path}</span>
-              <span className="text-2 text-ink-2 md:hidden">{task?.title || "Untitled"}</span>
+            <p className="min-w-0 flex-1 truncate text-3" title={path}>
+              <span className="font-medium text-ink">{task?.title || "Untitled"}</span>
+              {project && <span className="text-ink-3 max-md:hidden"> · {project}</span>}
             </p>
-            {state && <StatusGlyph state={state} withWord className="shrink-0 max-sm:[&>span:last-child]:sr-only" />}
-            {task && <ModeSwitch className="max-sm:hidden" value={task.mode} onChange={setMode} />}
-            {task && <TaskModel task={task} running={!!view?.run} />}
-            {(browsed || side.panel?.kind === "browser") && (
-              <button
-                type="button"
-                onClick={() => (side.panel?.kind === "browser" ? side.close() : openBrowser())}
-                aria-label="Browser"
-                aria-pressed={side.panel?.kind === "browser"}
-                title={handingOver ? "The browser waits for you" : "Browser"}
-                className="press relative inline-flex size-8 shrink-0 items-center justify-center rounded-1 text-ink-2 aria-pressed:bg-ink-wash aria-pressed:text-ink"
-              >
-                <Globe size={16} strokeWidth={1.75} aria-hidden />
-                {handingOver && <span aria-hidden className="absolute top-1 right-1 size-2 rounded-full bg-signal" />}
-              </button>
-            )}
-            {view && <Inspector context={view.context} />}
-            {view && <ContextMeter view={view} onCompact={() => api.compact(taskId)} />}
-            <TaskMenu
-              taskId={taskId}
-              path={path}
-              live={!!view?.run}
-              {...(task && !task.parentId && projects.data ? { move: { projects: projects.data, current: task.projectId, onMove: move } } : {})}
-              onStop={() => api.stop(taskId)}
-              onDelete={remove}
-              {...(task ? { rename: { title: task.title, onRename: rename }, mode: { value: task.mode, onChange: setMode } } : {})}
-              {...(folder ? { onFiles: () => side.open({ kind: "folder", path: folder }) } : {})}
-              onBrowser={openBrowser}
-              zen={{ on: zen, onChange: setZen }}
-            />
+            {state && <StatusGlyph state={state} withWord className="shrink-0" />}
+            <div className="md:order-last">
+              <TaskMenu
+                taskId={taskId}
+                path={path}
+                live={!!view?.run}
+                {...(task && !task.parentId && projects.data ? { move: { projects: projects.data, current: task.projectId, onMove: move } } : {})}
+                onStop={() => api.stop(taskId)}
+                onDelete={remove}
+                {...(task ? { rename: { title: task.title, onRename: rename } } : {})}
+                {...(folder ? { onFiles: () => side.open({ kind: "folder", path: folder }) } : {})}
+                onBrowser={openBrowser}
+                zen={{ on: zen, onChange: setZen }}
+              />
+            </div>
+            {/* Below the title on a phone, beside it on a wide screen. */}
+            <div className="-mx-[var(--gutter)] flex basis-full items-center gap-1.5 overflow-x-auto px-[var(--gutter)] md:mx-0 md:basis-auto md:px-0">
+              {task && <ModeSwitch value={task.mode} onChange={setMode} />}
+              {task && <TaskModel task={task} running={!!view?.run} />}
+              {ports.map((l) => (
+                <a
+                  key={l.port}
+                  href={l.url ?? undefined}
+                  target="_blank"
+                  rel="noreferrer"
+                  aria-disabled={!l.url}
+                  className={chipClass}
+                  title={l.url ? `Open port ${l.port}` : `Port ${l.port} listens on ${l.address} only`}
+                >
+                  <Plug size={14} strokeWidth={1.75} aria-hidden /> Port {l.port}
+                </a>
+              ))}
+              {(browsed || side.panel?.kind === "browser") && (
+                <button
+                  type="button"
+                  onClick={() => (side.panel?.kind === "browser" ? side.close() : openBrowser())}
+                  aria-pressed={side.panel?.kind === "browser"}
+                  title={handingOver ? "The browser waits for you" : undefined}
+                  className={cn(chipClass, "relative")}
+                >
+                  <Globe size={14} strokeWidth={1.75} aria-hidden /> Browser
+                  {handingOver && <span aria-hidden className="size-2 rounded-full bg-signal" />}
+                </button>
+              )}
+              {view && <Inspector context={view.context} />}
+              {view && <ContextMeter view={view} onCompact={() => api.compact(taskId)} />}
+            </div>
           </header>
           <div ref={scrollRef} className="relative min-h-0 flex-1 overflow-y-auto">
             <div ref={contentRef} data-static={still ? "" : undefined} className="mx-auto w-full max-w-[calc(var(--margin)+var(--measure)+2*var(--gutter))] px-[var(--gutter)] pt-6 pb-4">

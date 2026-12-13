@@ -1,23 +1,17 @@
-// The task's menu: Stop, the approval mode on phones, Hide steps, Rename, Follow up later, Files, Move to another project, and Delete.
+// The task's menu: Stop run, Hide steps, Rename, Follow up later, Files, Move to another project, and Delete.
 import { useMutation } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
-import { CalendarClock, Check, EyeOff, Folder, FolderInput, Globe, Pencil, Square, Trash2 } from "lucide-react";
-import type { Mode, ProjectSummary } from "@cortex/shared";
+import { CalendarClock, Check, CircleStop, EyeOff, Folder, FolderInput, Globe, Pencil, Trash2 } from "lucide-react";
+import type { ProjectSummary } from "@cortex/shared";
 import { Button, Dialog, errorText, FormError } from "./Form.tsx";
 import { NameDialog } from "./NameDialog.tsx";
 import { NAME_CHARS } from "./InlineName.tsx";
-import { useMedia } from "../lib/hooks.ts";
 import { FollowUpForm } from "./FollowUpForm.tsx";
 import { DeleteConfirm } from "./DeleteConfirm.tsx";
 import { useToast } from "./Toaster.tsx";
-import { MenuButton, MenuGroupLabel, MenuItem, MenuSeparator, menuDanger, menuItem } from "./Menu.tsx";
+import { MenuButton, MenuItem, MenuSeparator, menuDanger, menuItem } from "./Menu.tsx";
 import { ProjectPicker } from "./ProjectPicker.tsx";
 import { projectLabel } from "../lib/ownership.ts";
-
-const MODES: { value: Mode; label: string; detail: string }[] = [
-  { value: "strict", label: "Strict", detail: "Asks before every change" },
-  { value: "auto", label: "Auto", detail: "Asks only when in doubt" },
-];
 
 export function TaskMenu(o: {
   taskId: string;
@@ -28,7 +22,6 @@ export function TaskMenu(o: {
   onStop: () => Promise<void>;
   onDelete: (opts: { deleteNotes: boolean }) => Promise<void>;
   rename?: { title: string; onRename: (title: string) => Promise<void> };
-  mode?: { value: Mode; onChange: (m: Mode) => Promise<unknown> };
   /** Opens the task's folder beside the conversation. */
   onFiles?: () => void;
   onBrowser?: () => void;
@@ -39,8 +32,6 @@ export function TaskMenu(o: {
   const [followUp, setFollowUp] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const [moving, setMoving] = useState(false);
-  // Wider screens switch the mode in the task header.
-  const narrow = !useMedia("(min-width: 40rem)");
   const toast = useToast();
   const failed = (title: string) => (e: unknown) => toast.add({ title, description: errorText(e), type: "error" });
 
@@ -48,23 +39,8 @@ export function TaskMenu(o: {
     <>
       <MenuButton label="Task menu">
         <MenuItem className={menuItem} disabled={!o.live} onClick={() => void o.onStop().catch(failed("Stop failed"))}>
-          <Square size={16} strokeWidth={1.75} aria-hidden /> Stop
+          <CircleStop size={16} strokeWidth={1.75} aria-hidden /> Stop run
         </MenuItem>
-        {o.mode && narrow && (
-          <>
-            <MenuSeparator />
-            <MenuGroupLabel>approvals</MenuGroupLabel>
-            {MODES.map((m) => (
-              <MenuItem key={m.value} className={menuItem} onClick={() => void o.mode!.onChange(m.value).catch(failed("Could not change the mode"))}>
-                <span className="inline-flex size-4 shrink-0 items-center justify-center">{o.mode!.value === m.value && <Check size={14} strokeWidth={1.75} aria-hidden />}</span>
-                <span>
-                  {m.label}
-                  <span className="block text-1 text-ink-3">{m.detail}</span>
-                </span>
-              </MenuItem>
-            ))}
-          </>
-        )}
         <MenuSeparator />
         {o.zen && (
           <MenuItem className={menuItem} onClick={() => o.zen!.onChange(!o.zen!.on)}>

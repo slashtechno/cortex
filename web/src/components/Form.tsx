@@ -95,6 +95,10 @@ const BUTTON = {
 /** A button's look, for a router link or other element that acts as one. */
 export const buttonClass = (variant: keyof typeof BUTTON = "outline") => cn("inline-flex shrink-0 items-center justify-center gap-1.5", BUTTON[variant]);
 
+/** A labelled control in a task's header: its icon, a word and a value. */
+export const chipClass =
+  "press inline-flex h-8 min-w-0 shrink-0 items-center gap-1.5 rounded-1 border border-rule px-2 text-2 text-ink-2 aria-pressed:bg-ink-wash aria-pressed:text-ink data-[popup-open]:bg-ink-wash";
+
 export function Button({ variant = "outline", className, ...p }: ComponentProps<"button"> & { variant?: keyof typeof BUTTON }) {
   return <button type="button" className={cn(buttonClass(variant), className)} {...p} />;
 }

@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Link } from "react-router";
 import { BookMarked } from "lucide-react";
 import type { TaskView } from "@cortex/shared";
-import { Dialog } from "./Form.tsx";
+import { chipClass, Dialog } from "./Form.tsx";
 
 function InspectorBody({ context }: { context: TaskView["context"] }) {
   const notes = context?.notes ?? [];
@@ -60,14 +60,8 @@ export function Inspector({ context }: { context: TaskView["context"] }) {
   const n = (context?.notes.length ?? 0) + (context?.skills.length ?? 0);
   return (
     <>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        aria-label={`Loaded memory: ${n}`}
-        title="Loaded notes and skills"
-        className="press inline-flex h-8 shrink-0 items-center gap-1 rounded-1 px-2 font-mono text-1 text-ink-2"
-      >
-        <BookMarked size={14} strokeWidth={1.75} aria-hidden /> {n > 0 && <span className="tabular-nums">{n}</span>}
+      <button type="button" onClick={() => setOpen(true)} aria-label={`Loaded memory: ${n}`} title="Loaded notes and skills" className={chipClass}>
+        <BookMarked size={14} strokeWidth={1.75} aria-hidden /> Notes <span className="tabular-nums">{n}</span>
       </button>
       <Dialog open={open} onOpenChange={setOpen} title="Loaded into this task">
         <InspectorBody context={context} />

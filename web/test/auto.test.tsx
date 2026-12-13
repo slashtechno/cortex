@@ -134,8 +134,8 @@ test("a run that ended on reasoning alone shows Reasoning, No reply text and a R
 
 test("the mode switch shows the pending choice and an error that keeps the old mode", async () => {
   const r = wrap(React.createElement(ModeSwitch, { value: "strict", onChange: () => Promise.reject(new Error("No such task")) }));
-  await rtl.act(async () => void rtl.fireEvent.click(r.getByText("auto")));
+  await rtl.act(async () => void rtl.fireEvent.click(r.getByText("Auto")));
   expect(r.getByRole("alert").textContent).toBe("No such task");
-  expect(r.getByText("strict").getAttribute("aria-checked")).toBe("true");
+  expect(r.getByText("Strict").getAttribute("aria-checked")).toBe("true");
   r.unmount();
 });

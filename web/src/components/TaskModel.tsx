@@ -4,7 +4,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Cpu } from "lucide-react";
 import type { ModelRef, TaskSummary } from "@cortex/shared";
 import { api } from "../lib/api.ts";
-import { Dialog, FormError } from "./Form.tsx";
+import { chipClass, Dialog, FormError } from "./Form.tsx";
 import { ModelListNotes, ModelPicker, useModelLists } from "./ModelPicker.tsx";
 
 export function TaskModel({ task, running }: { task: TaskSummary; running: boolean }) {
@@ -25,15 +25,9 @@ export function TaskModel({ task, running }: { task: TaskSummary; running: boole
 
   return (
     <>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        title={label}
-        aria-label={`Model: ${label}`}
-        className="press inline-flex h-8 min-w-0 shrink items-center gap-1.5 rounded-1 px-2 font-mono text-1 text-ink-2"
-      >
+      <button type="button" onClick={() => setOpen(true)} title={label} aria-label={`Model: ${label}`} className={chipClass}>
         <Cpu size={14} strokeWidth={1.75} aria-hidden className="shrink-0" />
-        <span className="max-w-44 truncate max-md:hidden">{label}</span>
+        <span className="max-w-44 truncate font-mono text-1">{label}</span>
       </button>
       <Dialog open={open} onOpenChange={setOpen} title="Model">
         <div className="grid gap-3">

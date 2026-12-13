@@ -6,8 +6,8 @@ import type { Mode } from "@cortex/shared";
 import { FormError } from "./Form.tsx";
 
 const MODES: Segment<Mode>[] = [
-  { value: "strict", label: "strict", title: "Strict: asks before every command, file change, connection write, browser step and message to another task" },
-  { value: "auto", label: "auto", title: "Auto: rules, read-only commands and the reviewer decide; anything doubtful asks" },
+  { value: "strict", label: "Strict", title: "Strict: asks before every command, file change, connection write, browser step and message to another task" },
+  { value: "auto", label: "Auto", title: "Auto: rules, read-only commands and the reviewer decide; anything doubtful asks" },
 ];
 
 export function ModeSwitch({ value, onChange, className }: { value: Mode; onChange: (m: Mode) => Promise<unknown>; className?: string }) {

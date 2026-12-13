@@ -3,7 +3,7 @@ import { useMutation } from "@tanstack/react-query";
 import { Popover } from "@base-ui/react/popover";
 import { RECOMMENDED_LIMITS, type CompactResult, type TaskView } from "@cortex/shared";
 import { cn } from "../lib/cn.ts";
-import { Button, errorText } from "./Form.tsx";
+import { Button, chipClass, errorText } from "./Form.tsx";
 import { popup } from "./Menu.tsx";
 import { useSettings } from "../lib/ownership.ts";
 
@@ -56,8 +56,11 @@ export function ContextMeter({ view, onCompact }: { view: TaskView; onCompact: (
 
   return (
     <Popover.Root onOpenChange={(open) => open && compact.reset()}>
-      <Popover.Trigger aria-label={label} title={label} className={cn("press inline-flex size-8 shrink-0 items-center justify-center rounded-1 data-[popup-open]:bg-ink-wash", TONE[tone])}>
-        <Ring percent={percent} />
+      <Popover.Trigger aria-label={label} title={label} className={chipClass}>
+        <span className={TONE[tone]}>
+          <Ring percent={percent} />
+        </span>
+        <span className="tabular-nums">{used === null ? "Context" : w.size ? `${percent}%` : formatTokens(used)}</span>
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner sideOffset={4} align="end" collisionPadding={8} className="z-40 outline-none">
