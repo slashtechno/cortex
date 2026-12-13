@@ -20,7 +20,10 @@ async function newCodes(): Promise<{ codes: string[]; stored: string }> {
     const hex = randomBytes(5).toString("hex");
     return `${hex.slice(0, 5)}-${hex.slice(5)}`;
   });
-  return { codes, stored: JSON.stringify(await Promise.all(codes.map((c) => Bun.password.hash(normalize(c))))) };
+  // One at a time: each argon2 hash takes 64 MiB, and eight at once can push a small server into swap.
+  const stored: string[] = [];
+  for (const c of codes) stored.push(await Bun.password.hash(normalize(c)));
+  return { codes, stored: JSON.stringify(stored) };
 }
 
 /** The terminal's way back in: two-factor off, and Funnel down to Serve since it needs two-factor. Returns whether Funnel was on. */
