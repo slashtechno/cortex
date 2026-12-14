@@ -91,8 +91,8 @@ test("notes load instructions first, then the newest facts, within the budget, a
   expect(renderNotes([], 250)).toMatchObject({ text: "", tokens: 0 });
 });
 
-test("a task loads Home's and its project's notes in a frozen prefix, and the store orders them for that", async () => {
-  const r = rig([{ text: "one" }, { text: "two" }]);
+test("a task loads Home's and its project's notes; a later change reaches its next turn after the conversation, its prefix unchanged", async () => {
+  const r = rig([{ text: "one" }, { text: "two" }, { text: "three" }]);
   const p = await r.projects.create("Garden");
   r.notes.create({ projectId: "p_home", kind: "fact", text: "Lives in Lisbon.", origin: "user" });
   r.notes.create({ projectId: p.id, kind: "instruction", text: "Use the garden journal.", origin: "user" });
@@ -101,13 +101,24 @@ test("a task loads Home's and its project's notes in a frozen prefix, and the st
   const t = r.store.createTask({ model: "fake", projectId: p.id });
   r.send(t.id, "hi");
   await settled(r.store, t.id);
-  // A note added mid-task is not loaded until a new task starts.
   r.notes.create({ projectId: "p_home", kind: "fact", text: "Added later.", origin: "user" });
   r.send(t.id, "again");
   await settled(r.store, t.id);
-  for (const q of r.model.requests) expect(q.messages[0]!.text).toContain("- Use the garden journal.");
-  expect(r.model.requests[1]!.messages[0]!.text).not.toContain("Added later.");
-  expect(view(r.store, t.id).context?.notes.map((n) => n.text)).toEqual(["Use the garden journal.", "Has a cat.", "Lives in Lisbon."]);
+  r.send(t.id, "once more");
+  await settled(r.store, t.id);
+  const [first, second, third] = r.model.requests;
+  // The prefix stays byte for byte, so a local server keeps its cache; the change follows the conversation.
+  expect(second!.messages[0]!.text).toBe(first!.messages[0]!.text);
+  expect(first!.messages[0]!.text).toContain("- Use the garden journal.");
+  const told = second!.messages.filter((m) => m.role === "user" && m.text.includes("Added later."));
+  expect(told).toHaveLength(1);
+  expect(told[0]!.text).toContain("These replace the ones given before.");
+  // Told once: a turn with nothing new adds nothing.
+  expect(third!.messages.filter((m) => m.text.includes("These replace the ones given before."))).toHaveLength(1);
+  expect(r.store.events(t.id).filter((e) => e.type === "context.updated")).toHaveLength(1);
+  const v = view(r.store, t.id);
+  expect(v.context?.notes.map((n) => n.text)).toEqual(["Use the garden journal.", "Added later.", "Has a cat.", "Lives in Lisbon."]);
+  expect(v.items.filter((i) => i.kind === "context")).toMatchObject([{ notes: 4 }]);
   // A task in another project does not load the garden's notes.
   const o = r.store.createTask({ model: "fake" });
   expect(r.notes.render(o.projectId).text).not.toContain("garden");

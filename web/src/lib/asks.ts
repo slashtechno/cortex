@@ -8,7 +8,6 @@ const ASKS: Record<string, Ask> = {
   bash: { title: "Run this command", verb: "Run" },
   write: { title: "Write this file", verb: "Write" },
   edit: { title: "Edit this file", verb: "Edit" },
-  remember: { title: "Remember this", verb: "Remember" },
   forget: { title: "Forget this note", verb: "Forget" },
   skill_write: { title: "Save this skill", verb: "Save" },
   schedule: { title: "Schedule this", verb: "Schedule" },
@@ -24,6 +23,8 @@ const MAIL: Record<MailVerb, Ask> = {
 export function askOf(t: Pick<ToolItem, "tool" | "args">): Ask {
   const mail = mailCall(t);
   if (mail) return MAIL[mail.verb];
+  // Where a note loads is part of what is approved; unset means every task, as the tool defaults.
+  if (t.tool === "remember") return { title: t.args.scope === "project" ? "Remember this for this project" : "Remember this for every task", verb: "Remember" };
   return ASKS[t.tool] ?? { title: `Use ${t.tool}`, verb: "Approve" };
 }
 

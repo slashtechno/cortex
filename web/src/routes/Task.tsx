@@ -168,6 +168,14 @@ export function LogItem({ item, onRetry, noReply, folder, zen }: { item: Exclude
       return <NoticeEntry item={item} />;
     case "compact":
       return <CompactEntry summary={item.summary} {...(item.auto ? { auto: true } : {})} />;
+    case "context":
+      return (
+        <Entry label="context">
+          <p className="text-2 text-ink-2">
+            Changed notes and skills loaded <span className="text-ink-3 tabular-nums">· {item.notes === 1 ? "1 note" : `${item.notes} notes`}</span>
+          </p>
+        </Entry>
+      );
     case "post":
       return <PostEntry item={item} />;
     case "error":
@@ -200,7 +208,7 @@ function rows(view: TaskView, onRetry?: Retry, folder?: string, zen?: boolean): 
       const noReply = item.kind === "assistant" && i === items.length - 1 && !view.run && !item.text.trim() && !!item.thinking?.trim();
       const retry = onRetry && lastUser?.kind === "user" ? () => onRetry(lastUser.seq, lastUser.text) : undefined;
       i++;
-      if (zen && item.kind === "assistant" && !item.text.trim() && !noReply) continue;
+      if (zen && ((item.kind === "assistant" && !item.text.trim() && !noReply) || item.kind === "context")) continue;
       out.push({
         key: `${item.kind}:${item.seq}`,
         input: startsTurn(item),

@@ -29,7 +29,7 @@ The one property every change protects is that it *just works*: a dropped connec
 - **Secrets stay in core.** Provider keys and connection tokens never reach the box. A shell secret reaches a command only when the `bash` call names it, and each use is recorded. There is no scrubber, so never claim output is redacted.
 - **The browser is in core, behind a proxy.** In the box, any command could read its sign-ins or drive it over CDP, around the `browser` gate. Core can reach the box, Ollama and the host's networks, and opening or reading a page never asks, so Chromium reaches the network only through `adapters/browser/egressProxy.ts`, which connects to checked public addresses only, like `web_fetch`.
 - **Proactivity is visible rows.** Schedules ("Scheduled" in the UI) are rows: a follow-up runs in its own task, a routine runs in a new task whose reply is posted to Home, a watch posts its matches to Home or runs on them. No model reads Home or runs in it, so a run sees only its own task, never every watch's untrusted content at once. No text reaches a prompt prefix without a user tap.
-- **A small, stable system prompt** (`core/src/loop/context.ts`), so the prefix stays byte-stable and local servers reuse their cache. Capabilities are described by tool descriptions; a capability that wants a paragraph is the sign to find a smaller version.
+- **A small, stable system prompt** (`core/src/loop/context.ts`), so the prefix stays byte-stable and local servers reuse their cache; changed notes or skills reach a running task after the conversation, never by rewriting the prefix. Capabilities are described by tool descriptions; a capability that wants a paragraph is the sign to find a smaller version.
 
 ## Patterns
 

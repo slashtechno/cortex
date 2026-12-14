@@ -94,8 +94,11 @@ export async function compact(
   if (latest?.type === "message.user" && latest.seq < cut) summary += `\n\nThe user's latest message:\n\n${latest.data.text}`;
   if (images.length) summary += `\n\nImages from the earlier conversation, in the task's folder (read one to view it again): ${images.join(", ")}`;
   if (ctx.data.tools.some((t) => t.name === readTask.name)) summary += `\n\nEarlier log, before [${cut}]: read_task /t/${taskId} (steps true adds tool output).`;
-  // Notes and skills stay exactly as the task loaded them.
+  // The prefix changes here anyway, so it takes the notes, skills and project the task was last given.
   const { auto: _auto, ...base } = ctx.data;
-  store.append(taskId, "context.set", { ...base, summary, keepFrom: cut, ...(o.keep !== undefined ? { auto: true } : {}) }, o.runId);
+  const update = events.findLast((e) => e.type === "context.updated");
+  const given =
+    update?.type === "context.updated" && update.seq > (prior?.seq ?? -1) ? { system: update.data.system, notes: update.data.notes, notesMore: update.data.notesMore, skills: update.data.skills } : {};
+  store.append(taskId, "context.set", { ...base, ...given, summary, keepFrom: cut, ...(o.keep !== undefined ? { auto: true } : {}) }, o.runId);
   return { compacted: true };
 }

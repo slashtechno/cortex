@@ -11,21 +11,44 @@ export const SYSTEM_TEXT = [
   "Write plainly and briefly. Use Markdown. Write math between $ and $.",
 ].join("\n");
 
-/** The system text: what Cortex is, then the notes and skills this task loads. Skills are read from their files on demand. */
-export function systemText(o: { notes: string; skills: SkillInfo[]; project?: string; folder?: string }): string {
-  // No time here: the system text is fixed for the task's life, so the time now travels with each request instead.
-  const lines = [SYSTEM_TEXT, o.project && `This task is in the project ${o.project}.`, o.folder && `Its working folder is ${o.folder}/.`].filter(Boolean);
-  const parts = [lines.join("\n")];
-  if (o.notes) parts.push(o.notes);
-  // A task's folder is projects/<project>/<task>, three levels below the workspace root.
-  if (o.skills.length)
-    parts.push(
-      [
+type PrefixParts = { notes: string; skills: SkillInfo[]; project?: string; folder?: string };
+
+const placeLines = (o: PrefixParts) => [o.project && `This task is in the project ${o.project}.`, o.folder && `Its working folder is ${o.folder}/.`].filter(Boolean).join("\n");
+
+// A task's folder is projects/<project>/<task>, three levels below the workspace root.
+const skillsText = (skills: SkillInfo[]) =>
+  skills.length
+    ? [
         "Skills: written instructions for recurring work. Read a skill's file before following it.",
-        ...o.skills.map((s) => `- ${s.name}: ${s.description || "(no description)"} (../../../skills/${s.name}/SKILL.md)`),
-      ].join("\n"),
-    );
-  return parts.join("\n\n");
+        ...skills.map((s) => `- ${s.name}: ${s.description || "(no description)"} (../../../skills/${s.name}/SKILL.md)`),
+      ].join("\n")
+    : "";
+
+/** The system text: what Cortex is, then the notes and skills this task loads. Skills are read from their files on demand. */
+export function systemText(o: PrefixParts): string {
+  // No time here: the system text is kept byte for byte, so the time now travels with each request instead.
+  return [[SYSTEM_TEXT, placeLines(o)].filter(Boolean).join("\n"), o.notes, skillsText(o.skills)].filter(Boolean).join("\n\n");
+}
+
+/** What a task is told when its notes, skills or project changed since its prefix: the whole current set, which replaces the earlier one. */
+export function updateText(o: PrefixParts): string {
+  return [
+    "The saved notes, skills or project changed since this task began. These replace the ones given before.",
+    placeLines(o),
+    o.notes || "Memory: no saved notes.",
+    skillsText(o.skills) || "Skills: none.",
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+}
+
+/** The system text the model now works from: a context.updated after the latest compaction, else the prefix itself. */
+export function givenSystem(events: TaskEvent[]): string | null {
+  const prefix = events.findLast((e) => e.type === "context.set");
+  const compacted = events.findLast((e) => e.type === "context.set" && !!e.data.summary);
+  const update = events.findLast((e) => e.type === "context.updated");
+  if (update?.type === "context.updated" && update.seq > (compacted?.seq ?? -1)) return update.data.system;
+  return prefix?.type === "context.set" ? prefix.data.system : null;
 }
 
 /** A rough token count of messages, their images and the tools offered with them. */
@@ -62,6 +85,9 @@ export function toMessages(events: TaskEvent[]): ChatMessage[] {
     if (e.type === "message.user") {
       const images = (e.data.attachments ?? []).filter(isImageName).map((name) => ({ name, path: name }));
       input({ role: "user", text: stamped(e.at, e.data.text), ...(images.length ? { images } : {}) });
+    } else if (e.type === "context.updated") {
+      // A compaction after it put the change in the prefix.
+      if (e.seq > (compacted?.seq ?? -1)) input({ role: "user", text: stamped(e.at, `[system] ${e.data.text}`) });
     } else if (e.type === "notice") input({ role: "user", text: stamped(e.at, `[${e.data.schedule?.kind ?? e.data.source}] ${stripHidden(e.data.text)}`) });
     else if (e.type === "message.assistant") {
       out.push(...held);

@@ -16,6 +16,6 @@ export const skillWrite = defineTool({
   gate: (a) => ({ kind: "always", summary: `skill_write: ${a.name}` }),
   async run(a, ctx) {
     const path = await ctx.services.skills.write(a);
-    return { ok: true, output: `Wrote ${path}. Tasks started from now on list it.` };
+    return { ok: true, output: `Wrote ${path}. Tasks list it from their next turn.` };
   },
 });

@@ -1,11 +1,11 @@
 // Runs one claimed run until it ends or parks, appending every step to the task log. Holds nothing durable in memory.
-import type { Delta, EventData, SkillInfo, TaskEvent, Usage } from "@cortex/shared";
+import type { Delta, SkillInfo, TaskEvent, Usage } from "@cortex/shared";
 import { scheduleKind, type Run } from "../store/index.ts";
 import { clockMessage, type ModelChunk, type ModelProvider } from "../ports/model.ts";
 import type { Task } from "../store/index.ts";
 import { toToolDef } from "../tools/index.ts";
 import { closeOpen, openCalls } from "../gate/index.ts";
-import { messagesTokens, systemText, toMessages } from "./context.ts";
+import { givenSystem, messagesTokens, systemText, toMessages, updateText } from "./context.ts";
 import type { Rendered } from "../notes/index.ts";
 import { folderOf, settleCall, Stopped, type CallDeps } from "./call.ts";
 import { withImages } from "../tools/image.ts";
@@ -61,36 +61,34 @@ function needsModel(events: TaskEvent[]): boolean {
   return events.some((e) => isInput(e) && e.seq > read) || events.slice(i + 1).some((e) => e.type === "tool.finished" || (e.type === "tool.gated" && e.data.verdict === "stage"));
 }
 
-/** Notes and skills are fixed by a task's first context.set; tools are code, so a run whose tools changed appends one with the same system text. */
+/**
+ * A task's first run sets its prefix. Later runs keep it byte for byte, so a local server's cache holds: changed notes, skills or
+ * project are sent after the conversation as a context.updated, and tools, which are code, get a context.set with the same system text.
+ */
 async function ensureContext(deps: LoopDeps, task: Task, run: Run) {
   const tools = [...deps.toolsFor(task).values()].filter((t) => !t.kinds || t.kinds.includes(task.kind)).map(toToolDef);
-  const last = deps.store.events(task.id).findLast((e) => e.type === "context.set");
-  if (last?.type === "context.set") {
-    if (JSON.stringify(last.data.tools) === JSON.stringify(tools)) return;
-    const { system, notes, notesMore, skills } = last.data;
-    deps.store.append(task.id, "context.set", { system, tools, ...(notes ? { notes } : {}), ...(notesMore !== undefined ? { notesMore } : {}), ...(skills ? { skills } : {}) }, run.id);
-    return;
-  }
-  let prefix: Awaited<ReturnType<Prefix>>;
+  const events = deps.store.events(task.id);
+  const last = events.findLast((e) => e.type === "context.set");
+  let prefix: Awaited<ReturnType<Prefix>> | null = null;
   try {
     prefix = await deps.prefix(task);
   } catch (e) {
     console.error(`core: loading notes and skills failed: ${e instanceof Error ? e.message : e}`);
-    prefix = { notes: { text: "", loaded: [], more: 0, tokens: 0, budget: 0 }, skills: [] };
   }
-  const data: EventData["context.set"] = {
-    system: systemText({
-      notes: prefix.notes.text,
-      skills: prefix.skills,
-      folder: folderOf(task),
-      ...(prefix.project ? { project: prefix.project } : {}),
-    }),
-    tools,
-    notes: prefix.notes.loaded,
-    notesMore: prefix.notes.more,
-    skills: prefix.skills,
-  };
-  deps.store.append(task.id, "context.set", data, run.id);
+  const parts = prefix && { notes: prefix.notes.text, skills: prefix.skills, folder: folderOf(task), ...(prefix.project ? { project: prefix.project } : {}) };
+  const loaded = prefix ? { notes: prefix.notes.loaded, notesMore: prefix.notes.more, skills: prefix.skills } : { notes: [], notesMore: 0, skills: [] };
+  if (last?.type !== "context.set") {
+    // A first prefix that failed to load goes without notes and skills rather than holding the run.
+    deps.store.append(task.id, "context.set", { system: systemText(parts ?? { notes: "", skills: [], folder: folderOf(task) }), tools, ...loaded }, run.id);
+    return;
+  }
+  // A failed load says nothing: the task keeps what it was given.
+  const changed = !!parts && systemText(parts) !== givenSystem(events);
+  if (changed) deps.store.append(task.id, "context.updated", { system: systemText(parts), text: updateText(parts), ...loaded }, run.id);
+  if (JSON.stringify(last.data.tools) === JSON.stringify(tools)) return;
+  // Same system text; the notes and skills listed are the ones the task now has.
+  const { summary: _s, keepFrom: _k, auto: _a, ...kept } = last.data;
+  deps.store.append(task.id, "context.set", { ...kept, ...(changed ? loaded : {}), tools }, run.id);
 }
 
 const POST_CHARS = 4000;

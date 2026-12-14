@@ -37,6 +37,24 @@ test("compact summarizes earlier turns into a context.set and keeps the latest t
   r.close();
 });
 
+test("a compaction takes the notes the task was last given into its prefix, and the next turn is not told again", async () => {
+  const r = rig([{ text: "a1" }, { text: "a2" }, { text: "summary" }, { text: "a3" }]);
+  const t = r.store.createTask({ model: "fake" });
+  r.send(t.id, "one");
+  await settled(r.store, t.id);
+  r.notes.create({ projectId: "p_home", kind: "fact", text: "Has a cat.", origin: "user" });
+  r.send(t.id, "two");
+  await settled(r.store, t.id);
+  expect(r.model.requests[1]!.messages[0]!.text).not.toContain("Has a cat.");
+  await r.runner.compact(t.id);
+  r.send(t.id, "three");
+  await settled(r.store, t.id);
+  const next = r.model.requests[3]!;
+  expect(next.messages[0]!.text).toContain("Has a cat.");
+  expect(next.messages.filter((m) => m.text.includes("These replace the ones given before."))).toHaveLength(0);
+  r.close();
+});
+
 test("a second compaction still names the first one's images and points to its own cut; without read_task there is no pointer", async () => {
   const r = rig([{ text: "a1" }, { text: "a2" }, { text: "- s1" }, { text: "a3" }, { text: "- s2" }, { text: "a4" }, { text: "- s3" }]);
   const t = r.store.createTask({ model: "fake" });

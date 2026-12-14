@@ -46,6 +46,11 @@ export type EventData = {
    * `skills` record exactly what the system text loaded. `auto`: the loop compacted because the context neared the model's window.
    */
   "context.set": { system: string; tools: ToolDef[]; summary?: string; keepFrom?: number; auto?: boolean; notes?: LoadedNote[]; notesMore?: number; skills?: SkillInfo[] };
+  /**
+   * The task's notes, skills or project changed since its prefix was set: `text` reaches the model after the conversation, so the
+   * cached prefix stays as it was; `system` is the prefix that now applies, which the next compaction takes.
+   */
+  "context.updated": { system: string; text: string; notes: LoadedNote[]; notesMore: number; skills: SkillInfo[] };
   /** `attachments`: files sent with the message, by name in the task's folder; images among them reach a vision model. */
   "message.user": { text: string; requestId: string; attachments?: string[] };
   /** `job` or `child` carries the end of what the notice reports, so the line that started it can show it. */

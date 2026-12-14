@@ -74,7 +74,7 @@ export const readTask = defineTool({
     const task = ctx.services.search.read(id);
     if (!task) return { ok: false, output: `There is no task ${id}.` };
     const match = taskSeq(a.task);
-    const items = task.items.filter((i) => i.kind !== "compact" && i.kind !== "post");
+    const items = task.items.filter((i) => i.kind !== "compact" && i.kind !== "post" && i.kind !== "context");
     const starts = items.filter(startsTurn).map((i) => i.seq);
     const start = a.from ?? (match === null ? 0 : (starts.findLast((s) => s <= match) ?? 0));
     const turns: TaskItem[][] = [];
