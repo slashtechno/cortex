@@ -15,7 +15,9 @@ const parseRef = (k: string): ModelRef | null => {
 export type ModelUse = "task" | "reviewer" | "search";
 const NEEDS: Record<Exclude<ModelUse, "reviewer">, string[]> = { task: ["completion", "tools"], search: ["embedding"] };
 /** Why a chosen model that its server lists is not offered. */
-const UNFIT: Record<ModelUse, string> = { task: "Cannot call tools", reviewer: "Not a decision model", search: "Not an embedding model" };
+const UNFIT: Record<ModelUse, string> = { task: "Cannot run tasks", reviewer: "Not a decision model", search: "Not an embedding model" };
+/** What a picker with nothing to offer says, in place of its placeholder. */
+const NONE: Record<ModelUse, string> = { task: "No models", reviewer: "No decision models", search: "No embedding models" };
 // The reviewer takes only a listed decision model; for the rest, a model whose server does not report capabilities is always offered.
 const fits = (kind: ProviderKind, m: { capabilities?: string[] }, use: ModelUse) =>
   use === "reviewer" ? decisionModel(kind, m.capabilities) : !m.capabilities || NEEDS[use].every((c) => m.capabilities!.includes(c));
@@ -142,7 +144,7 @@ export function ModelPicker({
       groups={groups}
       filters={TAGS}
       search
-      placeholder={placeholder ?? (groups.length ? "Choose a model" : "No models")}
+      placeholder={groups.length ? (placeholder ?? "Choose a model") : NONE[use]}
       disabled={!groups.length}
     />
   );
