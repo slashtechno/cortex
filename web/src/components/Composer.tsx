@@ -2,7 +2,7 @@
 import { useMutation } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState, type ClipboardEvent, type DragEvent, type FormEvent, type KeyboardEvent } from "react";
 import { ArrowUp, Paperclip, CircleStop, X } from "lucide-react";
-import type { TaskHit } from "@cortex/shared";
+import { MAX_MESSAGE, type TaskHit } from "@cortex/shared";
 import { cn } from "../lib/cn.ts";
 import { insertTaskLink, mentionAt } from "../lib/taskLink.ts";
 import { useListNav } from "../lib/listNav.ts";
@@ -63,6 +63,12 @@ function MentionPicker({
     </div>
   );
 }
+
+/** A pasted text longer than this attaches as a file: a long log or document reads better as a file opened on demand, and never meets the message limit. */
+const PASTE_AS_FILE = 10_000;
+
+/** "pasted-153012.txt": named by the time, so two pastes in one message stay apart. */
+const pastedName = () => `pasted-${new Date().toTimeString().slice(0, 8).replaceAll(":", "")}.txt`;
 
 /**
  * `focusKey`: focuses the box each time it changes. `fill`: puts its text in the box each time its key changes. `attach`: files can be sent with the message, picked, pasted or dropped.
@@ -132,10 +138,12 @@ export function Composer(o: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [o.fill?.key]);
 
+  const tooLong = text.trim().length > MAX_MESSAGE;
+
   function submit(e?: FormEvent) {
     e?.preventDefault();
     const value = text.trim();
-    if ((!value && !files.length) || busy) return;
+    if ((!value && !files.length) || busy || tooLong) return;
     send.mutate({ value, files });
   }
 
@@ -150,9 +158,16 @@ export function Composer(o: {
     if (e.key === "Enter" && !e.shiftKey) e.preventDefault();
   };
 
-  // Files on the clipboard attach; a paste that also carries HTML (a spreadsheet, a document) stays text.
+  // Files on the clipboard attach; a paste that also carries HTML (a spreadsheet, a document) stays text, unless it is long.
   const onPaste = (e: ClipboardEvent<HTMLTextAreaElement>) => {
-    if (!o.attach || !e.clipboardData.files.length || e.clipboardData.types.includes("text/html")) return;
+    if (!o.attach) return;
+    const pasted = e.clipboardData.getData("text/plain");
+    if (pasted.length > PASTE_AS_FILE) {
+      e.preventDefault();
+      add([new File([pasted], pastedName(), { type: "text/plain" })]);
+      return;
+    }
+    if (!e.clipboardData.files.length || e.clipboardData.types.includes("text/html")) return;
     e.preventDefault();
     add(e.clipboardData.files);
   };
@@ -228,7 +243,14 @@ export function Composer(o: {
             />
           </>
         )}
-        <FormError error={send.error} className="min-w-0 flex-1 truncate pl-1" />
+        <FormError
+          error={
+            tooLong
+              ? new Error(`Too long to send: ${text.trim().length.toLocaleString()} of ${MAX_MESSAGE.toLocaleString()} characters.${o.attach ? " Paste it again to attach it as a file." : ""}`)
+              : send.error
+          }
+          className="min-w-0 flex-1 pl-1 break-words"
+        />
         <div className="ml-auto flex gap-1">
           {o.running && o.onStop && (
             <button type="button" onClick={o.onStop} title={STOP_RUN_HINT} className="press inline-flex h-8 items-center gap-1.5 rounded-1 border border-rule-strong px-2.5 text-2 text-ink">
@@ -237,7 +259,7 @@ export function Composer(o: {
           )}
           <button
             type="submit"
-            disabled={(!text.trim() && !files.length) || busy}
+            disabled={(!text.trim() && !files.length) || busy || tooLong}
             aria-label="Send"
             className={cn("inline-flex size-8 items-center justify-center rounded-1 bg-ink text-paper transition-opacity duration-[var(--dur-instant)]", "disabled:opacity-30")}
           >

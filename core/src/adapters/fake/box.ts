@@ -25,7 +25,7 @@ export type FakeBox = Box & {
   trashed: BoxTrashEntry[];
   /** Ends a running job as if its command exited. */
   endJob(id: string, exitCode: number | null, output?: string): void;
-  restarts: { id: string; env?: Record<string, string> }[];
+  restarts: { id: string; env?: Record<string, string>; cwd?: string; projectId?: string }[];
   restartBox(): void;
 };
 
@@ -38,7 +38,7 @@ export function fakeBox(handler: FakeExec = (r) => ({ output: `ran: ${r.command}
   const reads: string[] = [];
   const boxJobs = new Map<string, FakeJob>();
   const trashed: BoxTrashEntry[] = [];
-  const restarts: { id: string; env?: Record<string, string> }[] = [];
+  const restarts: { id: string; env?: Record<string, string>; cwd?: string; projectId?: string }[] = [];
   const at = (cwd: string, p: string) => {
     const full = posix.normalize(posix.join("/", cwd, p)).slice(1);
     if (full.startsWith("..")) throw new BoxError("outside_root", `${p} is outside the workspace`);
@@ -222,11 +222,11 @@ export function fakeBox(handler: FakeExec = (r) => ({ output: `ran: ${r.command}
       if (boxJobs.has(req.id)) throw new BoxError("exists", `Job ${req.id} already exists`);
       boxJobs.set(req.id, { id: req.id, owner: { ...req.owner, jobId: req.id }, command: req.command, startedAt: Date.now(), running: true, exitCode: null, log: "" });
     },
-    async restartJob(id, env) {
+    async restartJob(id, o) {
       const j = boxJobs.get(id);
       if (!j) throw new BoxError("not_found", `No job ${id}`);
       if (j.running) throw new BoxError("exists", `Job ${id} is still running`);
-      restarts.push({ id, env });
+      restarts.push({ id, ...o });
       j.running = true;
       j.exitCode = null;
       j.startedAt = Date.now();

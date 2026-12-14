@@ -130,16 +130,16 @@ export async function spawnJob(root: string, req: JobStart, again = false): Prom
   return { proc, paths, meta };
 }
 
-/** Starts an ended job's command again under the same id, appending to its log. */
-export async function restartJob(root: string, id: string, env?: Record<string, string>): Promise<Meta> {
+/** Starts an ended job's command again under the same id, appending to its log; `cwd` and `projectId` follow a move of its task. */
+export async function restartJob(root: string, id: string, o: { env?: Record<string, string>; cwd?: string; projectId?: string } = {}): Promise<Meta> {
   const m = readMeta(root, id);
   if (!m) throw new BoxError("not_found", `No job ${id}`);
   if (alive(commandLines(), m)) throw new BoxError("exists", `Job ${id} is still running`);
   const p = jobPaths(root, id);
   await rm(p.exit, { force: true });
   await appendFile(p.log, `\n[restarted ${new Date().toISOString()}]\n`);
-  const { owner, command, cwd } = m;
-  return (await spawnJob(root, { id, command, cwd, owner: { projectId: owner.projectId, taskId: owner.taskId }, ...(env ? { env } : {}) }, true)).meta;
+  const { owner, command } = m;
+  return (await spawnJob(root, { id, command, cwd: o.cwd ?? m.cwd, owner: { projectId: o.projectId ?? owner.projectId, taskId: owner.taskId }, ...(o.env ? { env: o.env } : {}) }, true)).meta;
 }
 
 /** The code a job wrote when it exited; null while it runs or when it wrote none. */

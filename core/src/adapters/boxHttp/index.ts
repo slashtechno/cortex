@@ -51,7 +51,7 @@ export function boxHttp(o: { url: string; token: () => string }): Box {
         created: boolean;
       },
     startJob: async (req) => void (await call("POST", "/jobs", req)),
-    restartJob: async (id, env) => void (await call("POST", `/jobs/${encodeURIComponent(id)}/restart`, env ? { env } : {})),
+    restartJob: async (id, o) => void (await call("POST", `/jobs/${encodeURIComponent(id)}/restart`, o)),
     jobs: () => json<BoxJob[]>("GET", "/jobs"),
     jobLog: (id, from, max) => json<BoxJobLog>("GET", `/jobs/${encodeURIComponent(id)}/log?from=${from}&max=${max}`),
     stopJob: async (id) => (await json<{ stopped: boolean }>("POST", `/jobs/${encodeURIComponent(id)}/stop`, {})).stopped,

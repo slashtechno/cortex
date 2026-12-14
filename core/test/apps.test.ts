@@ -45,8 +45,12 @@ test("an app stops when its time runs out, notes it without a run, and Start giv
   expect(r.store.liveRun(t.id)).toBeNull();
   const apps = await (await call("GET", "/apps")).json();
   expect(apps).toMatchObject([{ name: "notes", state: "expired", url: "http://p8000.localhost" }]);
+  // A stopped app's task may move; Start runs it where the task is now.
+  const garden = await r.projects.create("Garden");
+  await r.projects.moveTask(t.id, garden.id);
   const started = await (await call("POST", `/apps/${job.id}/start`)).json();
   expect(started[0]).toMatchObject({ state: "running", expiresAt: at + 7 * DAY });
+  expect(r.box.restarts.at(-1)).toMatchObject({ id: job.id, cwd: `projects/garden/${t.id}`, projectId: garden.id });
   r.close();
 });
 

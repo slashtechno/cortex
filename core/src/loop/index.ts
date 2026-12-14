@@ -129,7 +129,8 @@ export async function runLoop(deps: LoopDeps, run: Run, signal: AbortSignal): Pr
     });
     return;
   }
-  const window = await deps.contextWindow(task);
+  // Read again before each step: an Ollama model not loaded yet is budgeted against the setting until a step loads it.
+  let window = await deps.contextWindow(task);
   store.append(task.id, "run.started", { runId: run.id, trigger: run.trigger, model: target.model, attended: run.attended, contextWindow: window }, run.id);
 
   // Decided from the log alone, so a run taken over after a crash compacts at most once before its next step.
@@ -154,6 +155,7 @@ export async function runLoop(deps: LoopDeps, run: Run, signal: AbortSignal): Pr
   try {
     for (let steps = 0; ; ) {
       if (signal.aborted) throw new Stopped();
+      if (steps > 0) window = await deps.contextWindow(task);
       const events = store.events(task.id);
       const open = openCalls(events);
       if (open.length) {

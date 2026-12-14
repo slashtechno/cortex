@@ -40,13 +40,15 @@ test("setup reports what is missing until a provider and a default model exist",
   r.close();
 });
 
-test("a task's mode changes at any time, its model only while idle, and a removed provider falls back to the default", async () => {
+test("a task's mode changes at any time, with its children's, its model only while idle, and a removed provider falls back to the default", async () => {
   const r = rig([{ text: "a" }, { text: "b" }]);
   const call = await signIn(r);
   const def = r.models.choices().default!;
   const other = r.models.add({ kind: "ollama", name: "Second", url: "http://second.test" });
   const t = await (await call("POST", "/tasks", { providerId: other.id, model: "big" })).json();
+  const child = r.store.createTask({ model: "big", parentId: t.id, kind: "child" });
   expect(await (await call("PATCH", `/tasks/${t.id}`, { mode: "auto" })).json()).toMatchObject({ mode: "auto" });
+  expect(r.store.task(child.id)!.mode).toBe("auto");
   expect((await call("PATCH", `/tasks/${t.id}`, { model: "x" })).status).toBe(400);
   expect(await (await call("PATCH", `/tasks/${t.id}`, { title: "  Tea notes " })).json()).toMatchObject({ title: "Tea notes" });
   expect((await call("PATCH", `/tasks/${t.id}`, { title: " " })).status).toBe(400);

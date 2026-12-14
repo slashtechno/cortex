@@ -119,7 +119,12 @@ export function wireCore(o: WireOptions) {
   /** A source's spec and arguments, checked: it must exist in the project and read without asking. */
   const sourceSpec = (projectId: string, src: { tool: string; args: Record<string, unknown> }) => {
     const spec = toolsFor({ projectId }).get(src.tool);
-    if (!spec) return `There is no tool named ${src.tool} in this project.`;
+    if (!spec) {
+      const down = store.connections().find((c) => c.status !== "ready" && src.tool.startsWith(`mcp__${c.name}__`));
+      return down
+        ? `The connection ${down.name} is not connected (${down.status === "needs_auth" ? "it needs signing in again" : (down.error ?? down.status)}). Fix it in Settings, Connections.`
+        : `There is no tool named ${src.tool} in this project.`;
+    }
     const args = spec.schema.safeParse(src.args);
     if (!args.success) return `The source's arguments do not fit ${src.tool}: ${args.error.issues[0]?.message ?? "invalid"}.`;
     const gate = spec.gate(args.data);

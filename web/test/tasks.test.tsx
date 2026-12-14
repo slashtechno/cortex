@@ -46,7 +46,7 @@ test("a child's port shows on its parent's row, a port with no task is listed ap
   qc.setQueryData(["activity"], { live: [], jobs: [], recent: [], listeners: [listener(3000, "t_child"), listener(4000, null)] } satisfies Activity);
   qc.setQueryData(["apps"], []);
   const stage = { actionId: "a1", taskId: "t_staged", taskTitle: "t_staged", taskKind: "chat", tool: "bash", args: {}, reason: "", waits: "stage", createdAt: 1, expiresAt: null } as const;
-  qc.setQueryData(["needs"], { actions: [stage], failed: [] } satisfies NeedsYou);
+  qc.setQueryData(["needs"], { actions: [stage], failed: [], schedules: [] } satisfies NeedsYou);
 
   const r = rtl.render(React.createElement(Query.QueryClientProvider, { client: qc }, React.createElement(Router.MemoryRouter, null, React.createElement(Tasks))));
   const section = (name: string) => r.getByRole("region", { name });

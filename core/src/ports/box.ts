@@ -20,7 +20,8 @@ export interface Box {
   put(path: string, body: ReadableStream<Uint8Array>, o: { overwrite: boolean }): Promise<{ path: string; size: number; created: boolean }>;
   startJob(req: JobStart): Promise<void>;
   /** Starts an ended job's command again under its id, appending to its log. */
-  restartJob(id: string, env?: Record<string, string>): Promise<void>;
+  /** `cwd` and `projectId`: where the owning task is now, which a move may have changed since the job started. */
+  restartJob(id: string, o: { cwd?: string; projectId?: string; env?: Record<string, string> }): Promise<void>;
   jobs(): Promise<BoxJob[]>;
   jobLog(id: string, from: number, max: number): Promise<BoxJobLog>;
   /** False when the job was not running. */

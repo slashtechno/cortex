@@ -30,7 +30,8 @@ export type CallDeps = {
 };
 
 /** A task's folder; a child works in its parent's. */
-export const folderOf = (t: Task) => `projects/${t.projectSlug}/${t.parentId ?? t.id}`;
+import { folderOf } from "../store/index.ts";
+export { folderOf };
 
 /** The ports every call's context carries, from the loop or from a watch's source read. */
 export type ToolPorts = Pick<CallDeps, "box" | "jobs" | "secrets" | "web" | "browser" | "services"> & { limits: () => Pick<Settings, "uploadMb"> };

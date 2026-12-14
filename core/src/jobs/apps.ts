@@ -2,7 +2,7 @@
 import { DAY_MS } from "@cortex/shared";
 import type { Job, Store } from "../store/index.ts";
 import type { Box } from "../ports/box.ts";
-import type { ShellEnv, Tracker } from "./track.ts";
+import { restartOf, type ShellEnv, type Tracker } from "./track.ts";
 
 /** A hostname label: lowercase letters, digits and inner hyphens. */
 const APP_NAME = /^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/;
@@ -54,7 +54,7 @@ export function createApps(o: {
       if (!j?.keep) return null;
       if (j.state === "running") return j;
       const env = j.secrets.length ? o.shellEnv(j.secrets, { jobId: j.id, taskId: j.taskId }) : undefined;
-      await box.restartJob(id, env);
+      await box.restartJob(id, restartOf(store, j, env));
       store.reopenApp(id, { startedAt: now(), expiresAt: now() + o.appDays() * DAY_MS });
       tracker.forget(id);
       return store.job(id);

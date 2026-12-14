@@ -3,7 +3,7 @@ import { Hono, type Context } from "hono";
 import { z } from "zod";
 import { DAY_MS, MAX_TITLE, type NeedsYou, type PendingSummary, type HomeState } from "@cortex/shared";
 import type { ApiDeps } from "./deps.ts";
-import { HOME_PROJECT, type Device } from "../store/index.ts";
+import { HOME_PROJECT, scheduleKind, type Device } from "../store/index.ts";
 import { body } from "./body.ts";
 
 const Reply = z.object({ seq: z.number().int().positive() });
@@ -44,7 +44,13 @@ export function homeRoutes(o: ApiDeps, device: (c: Context) => Device | null) {
       const end = store.events(f.taskId).findLast((e) => e.type === "run.finished" && e.data.runId === f.runId);
       return { ...f, error: (end?.type === "run.finished" && end.data.error) || "The run failed." };
     });
-    return c.json({ actions, failed } satisfies NeedsYou);
+    // A routine's failed run is already listed above.
+    const runs = new Set(failed.map((f) => f.taskId));
+    const schedules = store
+      .schedules()
+      .filter((w) => w.enabled && w.lastStatus === "failed" && !(w.lastTaskId && runs.has(w.lastTaskId)))
+      .map((w) => ({ id: w.id, title: w.title, kind: scheduleKind(w), error: w.lastResult ?? "The last run failed.", at: w.lastAt ?? w.createdAt }));
+    return c.json({ actions, failed, schedules } satisfies NeedsYou);
   });
 
   // Posts up to `seq` are on this device's screen; their notifications close on the other devices.
@@ -63,6 +69,8 @@ export function homeRoutes(o: ApiDeps, device: (c: Context) => Device | null) {
     const e = store.events(u.id, b.seq - 1)[0];
     if (e?.seq !== b.seq || e.type !== "post") return c.json({ error: "That post is no longer on Home." }, 404);
     const projectId = (e.data.scheduleId && store.schedule(e.data.scheduleId)?.projectId) || HOME_PROJECT;
+    // A routine's post is cut to fit Home; its task holds the whole reply.
+    const source = e.data.taskId && store.task(e.data.taskId) ? e.data.taskId : null;
     const m = o.modelFor(projectId);
     if (!m.providerId) return c.json({ error: "No model is set up. Add a provider in Settings." }, 409);
     const task = store.tx(() => {
@@ -73,7 +81,7 @@ export function homeRoutes(o: ApiDeps, device: (c: Context) => Device | null) {
           source: "schedule",
           ref: e.data.scheduleId,
           requestId: `reply:${b.seq}:${t.id}`,
-          text: `From Home (${e.data.label} · ${e.data.title}):\n\n${[e.data.text, ...(e.data.items ?? []).map((i) => `- ${i}`)].join("\n")}`,
+          text: `From Home (${e.data.label} · ${e.data.title}):\n\n${[e.data.text, ...(e.data.items ?? []).map((i) => `- ${i}`)].join("\n")}${source ? `\n\nThe run it reports, in full: read_task /t/${source}` : ""}`,
         },
         "schedule",
         false,

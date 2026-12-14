@@ -16,7 +16,15 @@ const FileName = z
   .min(1)
   .max(255)
   .refine((n) => !n.includes("/") && n !== "." && n !== "..", "an attachment is a name in the task's folder");
-const Send = z.object({ text: z.string().trim().min(1).max(MAX_MESSAGE), requestId: z.string().min(8).max(100), attachments: z.array(FileName).max(MAX_ATTACHMENTS).optional() });
+const Send = z.object({
+  text: z
+    .string()
+    .trim()
+    .min(1)
+    .max(MAX_MESSAGE, `A message is at most ${MAX_MESSAGE.toLocaleString("en-US")} characters; attach long text as a file.`),
+  requestId: z.string().min(8).max(100),
+  attachments: z.array(FileName).max(MAX_ATTACHMENTS).optional(),
+});
 const Retry = Send.omit({ attachments: true }).extend({ seq: z.number().int().positive() });
 const Create = z.object({ providerId: z.string().min(1).optional(), model: z.string().min(1).max(300).optional(), projectId: z.string().optional() });
 const Patch = z.object({

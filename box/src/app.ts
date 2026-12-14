@@ -54,7 +54,7 @@ const Fs = z.discriminatedUnion("op", [
   z.object({ op: z.literal("restore"), id: z.string(), to: z.string().optional() }),
   z.object({ op: z.literal("emptyTrash"), id: z.string().optional(), before: z.number().optional() }),
 ]);
-const Env = z.object({ env: z.record(z.string(), z.string()).optional() });
+const Restart = z.object({ env: z.record(z.string(), z.string()).optional(), cwd: z.string().min(1).optional(), projectId: z.string().min(1).optional() });
 const Ids = z.object({ ids: z.array(z.string()).max(10_000) });
 const Kill = z.object({ tasks: z.array(z.string()).max(10_000) });
 
@@ -134,8 +134,8 @@ export function createBoxApp(o: { root: string; token: () => string | null; vers
   app.get("/jobs", async (c) => c.json(await listJobs(root)));
   app.get("/jobs/:id/log", async (c) => c.json(await readLog(root, c.req.param("id"), Number(c.req.query("from") ?? 0), Math.min(Number(c.req.query("max") ?? 65_536), 1 << 20))));
   app.post("/jobs/:id/restart", async (c) => {
-    const b = await parse(Env, c.req.raw);
-    const m = await restartJob(root, c.req.param("id"), b.env);
+    const b = await parse(Restart, c.req.raw);
+    const m = await restartJob(root, c.req.param("id"), b);
     return c.json({ id: m.id, pid: m.pid, startedAt: m.startedAt });
   });
   app.post("/jobs/:id/stop", (c) => c.json({ stopped: stopProcess(root, c.req.param("id")) }));

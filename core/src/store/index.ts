@@ -19,6 +19,7 @@ import { HOME_PROJECT, newId } from "./db.ts";
 import { dirname, join } from "node:path";
 
 export type { Task, Mode, Project } from "./tasks.ts";
+export { folderOf } from "./tasks.ts";
 export type { Job } from "./jobs.ts";
 export type { Run, RunStatus } from "./runs.ts";
 export type { Action } from "./actions.ts";

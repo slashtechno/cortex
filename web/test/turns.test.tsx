@@ -167,11 +167,14 @@ const NEEDS: NeedsYou = {
     },
   ],
   failed: [{ runId: "r1", taskId: "t_f", taskTitle: "", error: "The model did not answer.", at: 1 }],
+  schedules: [{ id: "w_1", title: "Inbox", kind: "watch", error: "The connection mail is not connected.", at: 1 }],
 };
 
-test("a Needs you row says which task and project it comes from, as a link to that task", () => {
+test("a Needs you row says which task and project it comes from, as a link to that task; a failing schedule links to Scheduled", () => {
   const r = rtl.render(within(client())(React.createElement(NeedsYouList, { data: NEEDS, projectOf: (id) => (id === "t_a" ? "Website" : null) })));
-  expect(r.getByRole("heading").textContent).toBe("Needs you · 2");
+  expect(r.getByRole("heading").textContent).toBe("Needs you · 3");
+  expect(r.container.querySelector('a[href="/scheduled#w_1"]')).not.toBeNull();
+  expect(r.container.textContent).toContain("The connection mail is not connected.");
   const [ask, failed] = [...r.container.querySelectorAll('a[href^="/t/"]')];
   expect(ask!.getAttribute("href")).toBe("/t/t_a");
   expect(ask!.textContent).toBe("FromClean the build folder· Website");

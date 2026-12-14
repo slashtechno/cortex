@@ -1,6 +1,6 @@
 // The task's model in the header (provider · model), changeable while it is not running.
 import { useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Cpu } from "lucide-react";
 import type { ModelRef, TaskSummary } from "@cortex/shared";
 import { api } from "../lib/api.ts";
@@ -11,9 +11,12 @@ export function TaskModel({ task, running }: { task: TaskSummary; running: boole
   const lists = useModelLists();
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
+  const choices = useQuery({ queryKey: ["choices"], queryFn: api.choices });
   const provider = lists.data?.find((p) => p.providerId === task.providerId)?.providerName;
   const value = task.providerId ? { providerId: task.providerId, model: task.model } : null;
-  const label = `${provider ? `${provider} · ` : ""}${task.model || "no model"}`;
+  // A task whose provider was removed runs on the default model, so that is what it shows.
+  const fallback = choices.data?.default?.model;
+  const label = task.providerId ? `${provider ? `${provider} · ` : ""}${task.model}` : fallback ? `Default · ${fallback}` : "No model";
 
   const change = useMutation({
     mutationFn: async (m: ModelRef) => {
@@ -32,6 +35,7 @@ export function TaskModel({ task, running }: { task: TaskSummary; running: boole
       <Dialog open={open} onOpenChange={setOpen} title="Model">
         <div className="grid gap-3">
           <ModelPicker label="Model" value={value} onChange={(m) => change.mutate(m)} lists={lists.data} />
+          {!task.providerId && <p className="text-2 text-ink-2">Its provider was removed, so it runs on the default model.</p>}
           {running && <p className="text-2 text-signal-ink">Stop the task or wait to change its model.</p>}
           {!running && <p className="text-2 text-ink-3">Applies from the next message.</p>}
           {lists.data && <ModelListNotes lists={lists.data} />}

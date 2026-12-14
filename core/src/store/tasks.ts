@@ -18,6 +18,9 @@ export type Task = {
   seq: number;
   epoch: number;
 };
+
+/** A task's folder in the workspace; a child works in its parent's. */
+export const folderOf = (t: Pick<Task, "projectSlug" | "parentId" | "id">) => `projects/${t.projectSlug}/${t.parentId ?? t.id}`;
 export type Project = ProjectSummary;
 
 type TaskRow = {
@@ -67,6 +70,13 @@ export function createTaskRows(db: Database, now: () => number, changed: (resour
         }
       : null;
   }
+
+  /** The task and its children: what a delete, a move or a mode change takes with it. */
+  const family = (id: string): string[] =>
+    db
+      .query<{ id: string }, [string, string]>("SELECT id FROM tasks WHERE id = ? OR parent_id = ?")
+      .all(id, id)
+      .map((r) => r.id);
 
   function project(id: string): Project | null {
     const r = db.query<ProjectRow, [string]>(`${PROJECT} WHERE id = ?`).get(id);
@@ -151,13 +161,7 @@ export function createTaskRows(db: Database, now: () => number, changed: (resour
         }));
     },
 
-    /** The task and its children: what a delete or a move takes with it. */
-    family(id: string): string[] {
-      return db
-        .query<{ id: string }, [string, string]>("SELECT id FROM tasks WHERE id = ? OR parent_id = ?")
-        .all(id, id)
-        .map((r) => r.id);
-    },
+    family,
 
     taskIdsIn(projectId: string): string[] {
       return db
@@ -186,9 +190,11 @@ export function createTaskRows(db: Database, now: () => number, changed: (resour
       for (const id of ids) changed("task", id);
     },
 
+    /** A task's children work in its approval mode, so they change with it. */
     setTaskMode(id: string, mode: Mode) {
-      db.run("UPDATE tasks SET mode = ? WHERE id = ?", [mode, id]);
-      changed("task", id);
+      const ids = family(id);
+      db.run(`UPDATE tasks SET mode = ? WHERE id IN (${ids.map(() => "?").join(",")})`, [mode, ...ids]);
+      for (const t of ids) changed("task", t);
     },
 
     setTaskModel(id: string, providerId: string, model: string) {

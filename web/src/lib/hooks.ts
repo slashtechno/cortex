@@ -10,15 +10,18 @@ export const TOUCHES: Record<string, string[]> = {
   // "Needs you" names each task and lists failed runs, so a rename, a delete or a run's end changes it.
   // A deleted task clears the schedule rows that linked to it.
   task: ["tasks", "activity", "needs", "search", "searchIndex", "schedules"],
-  job: ["activity", "apps"],
-  project: ["projects", "tasks", "files", "needs"],
+  // A job writes files as it runs, and only foreground calls report the files they changed.
+  job: ["activity", "apps", "files", "preview"],
+  // Schedules, notes, connections and apps go with a deleted project.
+  project: ["projects", "tasks", "files", "needs", "schedules", "memory", "connections", "apps"],
   file: ["files", "trash", "preview"],
   provider: ["providers", "models", "choices", "setup"],
   models: ["models", "choices", "setup", "searchIndex"],
   index: ["searchIndex"],
   connection: ["connections"],
   action: ["needs"],
-  schedule: ["schedules"],
+  // A schedule that fails, or succeeds again, changes Needs you.
+  schedule: ["schedules", "needs"],
   note: ["memory"],
   // Schedule texts and previews are written in the zone on the server.
   zone: ["timezone", "schedules", "schedule"],

@@ -4,7 +4,7 @@ import { Link } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowUpRight, CheckCheck, ChevronRight, X } from "lucide-react";
 import { cn } from "../lib/cn.ts";
-import type { FailedRun, NeedsYou as Needs, PendingSummary, ToolItem } from "@cortex/shared";
+import type { FailedRun, FailedSchedule, NeedsYou as Needs, PendingSummary, ToolItem } from "@cortex/shared";
 import { api } from "../lib/api.ts";
 import { ago, toolSubject } from "../lib/format.ts";
 import { askOf } from "../lib/asks.ts";
@@ -149,6 +149,27 @@ function Failed({ f, project }: { f: FailedRun; project: string | null }) {
   );
 }
 
+/** A schedule whose last run failed: its error, and the way to it. */
+function FailedScheduleRow({ w }: { w: FailedSchedule }) {
+  return (
+    <div className="grid grid-cols-[var(--margin)_minmax(0,1fr)] md:grid-cols-[var(--margin)_minmax(0,var(--measure))]">
+      <div className="max-md:invisible" />
+      <div className="border-l-2 border-fail pb-3 pl-4">
+        <p className="flex items-center gap-2 py-1 text-3 text-ink">
+          <StatusGlyph state="failed" className="shrink-0" />
+          <span className="min-w-0 flex-1 truncate">
+            <span className="first-letter:uppercase">{w.kind}</span> failed: {w.title}
+          </span>
+          <Link to={`/scheduled#${w.id}`} className="shrink-0 text-2 text-ink-2 underline underline-offset-2">
+            Scheduled
+          </Link>
+        </p>
+        <p className="pl-6 font-mono text-1 break-words text-ink-3">{w.error}</p>
+      </div>
+    </div>
+  );
+}
+
 /** "bash × 3 · mcp__mail__send": what a batch holds, by tool. */
 const tally = (list: PendingSummary[]) =>
   Object.entries(Object.groupBy(list, (a) => a.tool))
@@ -221,8 +242,8 @@ export function NeedsYouList({
   const gone = useLeaving(data.actions);
   const staged = data.actions.filter((a) => a.waits === "stage");
   const rows = [...data.actions.map((a) => ({ a, leaving: false })), ...[...gone.values()].map((a) => ({ a, leaving: true }))].sort((x, y) => x.a.createdAt - y.a.createdAt);
-  if (!rows.length && !data.failed.length && !providers.length) return null;
-  const count = data.actions.length + data.failed.length + providers.length;
+  if (!rows.length && !data.failed.length && !data.schedules.length && !providers.length) return null;
+  const count = data.actions.length + data.failed.length + data.schedules.length + providers.length;
   return (
     <section aria-label="Needs you, across all tasks" className="mb-6">
       <SectionTitle>Needs you{count ? ` · ${count}` : ""}</SectionTitle>
@@ -235,6 +256,9 @@ export function NeedsYouList({
       ))}
       {data.failed.map((f) => (
         <Failed key={f.runId} f={f} project={projectOf(f.taskId)} />
+      ))}
+      {data.schedules.map((w) => (
+        <FailedScheduleRow key={w.id} w={w} />
       ))}
     </section>
   );

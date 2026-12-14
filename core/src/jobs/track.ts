@@ -1,6 +1,6 @@
 // Follows running jobs against the box: records an end, tells the owning task once, and restarts a kept app after a delay that grows while it crashes.
 import type { BoxJob, JobState } from "@cortex/shared";
-import type { Job, Store } from "../store/index.ts";
+import { folderOf, type Job, type Store } from "../store/index.ts";
 import type { Box } from "../ports/box.ts";
 import type { Tasks } from "../tasks/index.ts";
 import { describe, statusOf } from "./describe.ts";
@@ -10,6 +10,12 @@ export type ShellEnv = (names: string[], use: { jobId: string; taskId: string | 
 
 // The end of a job's output quoted in its notice.
 const NOTICE_TAIL = 2000;
+/** How a job restarts: in its task's folder and project now, which a move may have changed, with its secrets. */
+export function restartOf(store: Store, j: Job, env: Record<string, string> | undefined) {
+  const t = j.taskId ? store.task(j.taskId) : null;
+  return { ...(t ? { cwd: folderOf(t), projectId: t.projectId } : {}), ...(env ? { env } : {}) };
+}
+
 // An app that ends this soon after starting counts as crashing, and waits longer before each restart.
 const QUICK_EXIT_MS = 30_000;
 const FIRST_DELAY_MS = 5_000;
@@ -55,7 +61,7 @@ export function createTracker(o: { store: Store; box: Box; tasks: Tasks; shellEn
     b.pending = false;
     try {
       const env = j.secrets.length ? o.shellEnv(j.secrets, { jobId: j.id, taskId: j.taskId }) : undefined;
-      await box.restartJob(j.id, env);
+      await box.restartJob(j.id, restartOf(store, j, env));
       store.restartedJob(j.id, now());
     } catch (e) {
       console.error(`core: could not restart app ${j.name ?? j.id}: ${e instanceof Error ? e.message : e}`);

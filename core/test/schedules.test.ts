@@ -358,7 +358,7 @@ test("bulk pauses, resumes and deletes only the named schedules that change, in 
   r.close();
 });
 
-test("a noticing pass that fails keeps what it decided, and a watch still running is not run again", async () => {
+test("a noticing pass that fails keeps what it decided and shows in Needs you until one succeeds, and a watch still running is not run again", async () => {
   const f = inbox([
     { id: "m1", from: "a", subject: "one" },
     { id: "m2", from: "b", subject: "two" },
@@ -385,9 +385,13 @@ test("a noticing pass that fails keeps what it decided, and a watch still runnin
   await r.schedules.runNow(w.id);
   expect(r.schedules.get(w.id)).toMatchObject({ lastStatus: "failed" });
   expect(r.schedules.get(w.id)!.lastResult).toContain("after 2 of 3 new");
+  const call = await signIn(r);
+  const needs = async () => (await (await call("GET", "/needs")).json()).schedules;
+  expect(await needs()).toMatchObject([{ id: w.id, kind: "watch", title: "Inbox", error: expect.stringContaining("after 2 of 3 new") }]);
   // Only the item left undecided is judged again.
   failOn = null;
   await r.schedules.runNow(w.id);
+  expect(await needs()).toEqual([]);
   expect(r.model.objects.map((o) => o.prompt.match(/subject":"(\w+)/)?.[1])).toEqual(["one", "two", "three", "three"]);
 
   f.mail.push({ id: "m4", from: "d", subject: "four" });
@@ -410,6 +414,11 @@ test("a noticing pass that fails keeps what it decided, and a watch still runnin
       .filter((e) => e.type === "post")
       .map((e) => JSON.stringify(e.data)),
   ).toEqual([expect.stringContaining("Not judged in time")]);
+
+  // A signed-out connection is named, not reported as a missing tool.
+  r.store.setConnection(r.store.connections()[0]!.id, { status: "needs_auth" });
+  await r.schedules.runNow(w.id);
+  expect(r.schedules.get(w.id)!.lastResult).toContain("The connection mail is not connected (it needs signing in again)");
   r.close();
 });
 

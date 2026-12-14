@@ -132,6 +132,19 @@ test("files picked in a second batch attach even though the browser empties the 
   expect(view.getByLabelText("Attached files").children).toHaveLength(6);
 });
 
+test("a long paste attaches as a text file, a short one stays text, and a message over the limit says so", () => {
+  const view = wrap(React.createElement(Composer, { placeholder: "Message", attach: true, onSend: async () => {} }));
+  const box = view.getByLabelText("Message") as HTMLTextAreaElement;
+  const paste = (text: string) => rtl.fireEvent.paste(box, { clipboardData: { getData: () => text, files: [], types: ["text/plain"] } });
+  paste("short");
+  expect(view.queryByLabelText("Attached files")).toBeNull();
+  paste("x".repeat(20_000));
+  expect(view.getByLabelText("Attached files").textContent).toMatch(/pasted-\d{6}\.txt/);
+  rtl.fireEvent.change(box, { target: { value: "y".repeat(100_001) } });
+  expect(view.container.textContent).toContain("Too long to send");
+  expect((view.getByLabelText("Send") as HTMLButtonElement).disabled).toBe(true);
+});
+
 test("typing before the first pick does not lose the picked files", () => {
   const view = wrap(React.createElement(Composer, { placeholder: "Message", attach: true, onSend: async () => {} }));
   const input = view.container.querySelector("input[type=file]") as HTMLInputElement;

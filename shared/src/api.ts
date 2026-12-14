@@ -224,8 +224,11 @@ export type PendingSummary = {
 
 export type FailedRun = { runId: string; taskId: string; taskTitle: string; error: string; at: number };
 
+/** An enabled schedule whose last run failed, kept in Needs you until one succeeds or it is paused. */
+export type FailedSchedule = { id: string; title: string; kind: ScheduleKind; error: string; at: number };
+
 /** The "Needs you" header on Home. */
-export type NeedsYou = { actions: PendingSummary[]; failed: FailedRun[] };
+export type NeedsYou = { actions: PendingSummary[]; failed: FailedRun[]; schedules: FailedSchedule[] };
 
 /** The task that holds Home's feed. */
 export type HomeState = { taskId: string };
