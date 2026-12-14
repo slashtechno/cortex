@@ -35,3 +35,9 @@ test("a folder named Cortex is ticked first, and a folder that holds everything 
   expect(firstChoice(all)).toEqual(["cortex"]);
   expect(pickable(all).map((m) => m.path)).toEqual(["INBOX", "cortex"]);
 });
+
+test("a call without a known subject shows its query or first text argument, not JSON", () => {
+  expect(toolSubject({ tool: "web_search", args: { count: 8, query: "rss readers" } })).toBe("rss readers");
+  expect(toolSubject({ tool: "mcp__notion__fetch", args: { limit: 3, id: "abc" } })).toBe("abc");
+  expect(toolSubject({ tool: "mcp__x__ping", args: { n: 1 } })).toBe('{"n":1}');
+});

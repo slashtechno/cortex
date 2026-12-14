@@ -34,13 +34,13 @@ export const bash = defineTool({
     const id = ctx.jobs.newId();
     if ((a.name === undefined) !== (a.port === undefined)) return { ok: false, output: "NOT RUN: an app needs both name and port." };
     if (a.name !== undefined && a.port !== undefined) {
-      const refused = ctx.jobs.checkApp({ name: a.name, port: a.port });
-      if (refused) return { ok: false, output: `NOT RUN: ${refused}` };
+      const room = await ctx.jobs.makeRoom(ctx.task.id, { name: a.name, port: a.port });
+      if ("refused" in room) return { ok: false, output: `NOT RUN: ${room.refused}` };
       const { job } = await ctx.jobs.start(ctx.task, { id, command: a.command, cwd: ctx.cwd, ...(env ? { env } : {}), ...(a.secrets?.length ? { secrets: a.secrets } : {}) });
       const app = ctx.jobs.keep(job.id, { name: a.name, port: a.port });
       return {
         ok: true,
-        output: `Started app ${app.name} as job ${job.id}, on port ${app.port}. It restarts if it exits; use job to read its output or stop it. Tell the user to open ${app.name} under Apps in Tasks. Give no localhost link: it does not open in their browser.`,
+        output: `${room.replaced ? `Replaced the earlier ${room.replaced}. ` : ""}Started app ${app.name} as job ${job.id}, on port ${app.port}. It restarts if it exits; use job to read its output or stop it. Tell the user it opens from ${app.name} at the top of this task. Give no localhost link: it does not open in their browser.`,
         job: ctx.jobs.status(app),
       };
     }

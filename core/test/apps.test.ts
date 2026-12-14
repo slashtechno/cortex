@@ -65,6 +65,25 @@ test("names and ports are checked: a short label, unique, never the box's own po
   r.close();
 });
 
+test("a task starting its own app's name again replaces it; a port another program listens on is refused", async () => {
+  const { r, t, job } = await withApp();
+  r.box.listening = [
+    { port: 8000, address: "0.0.0.0", pid: 10, owner: { projectId: t.projectId, taskId: t.id, jobId: job.id } },
+    { port: 9000, address: "0.0.0.0", pid: 11, owner: null },
+  ];
+  expect(await r.jobs.makeRoom(t.id, { name: "notes", port: 9000 })).toEqual({ refused: "Port 9000 is already in use by another program. Choose another port." });
+  expect(r.store.job(job.id)?.keep).toBe(true);
+  // The old app's own port is free to take over.
+  expect(await r.jobs.makeRoom(t.id, { name: "notes", port: 8000 })).toEqual({ replaced: "notes" });
+  expect(r.store.job(job.id)).toBeNull();
+  const other = r.store.createTask({ model: "fake" });
+  r.box.listening = [];
+  await r.jobs.start(t, { id: "j_app00003", command: "bun serve.ts", cwd: "." });
+  r.jobs.keep("j_app00003", { name: "notes", port: 8001 });
+  expect(await r.jobs.makeRoom(other.id, { name: "notes", port: 8002 })).toMatchObject({ refused: expect.stringContaining("already named notes") });
+  r.close();
+});
+
 test("an app's port and any port a task has open get an address from the one this browser uses, with no sign-in of their own", async () => {
   const { r, t, job, call } = await withApp();
   r.box.listening = [

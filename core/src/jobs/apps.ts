@@ -34,6 +34,17 @@ export function createApps(o: {
     return null;
   }
 
+  /** Stops the app, then removes its row and its log. */
+  async function deleteApp(id: string): Promise<boolean> {
+    const j = store.job(id);
+    if (!j?.keep) return false;
+    if (j.state === "running") await o.stop(id, "user");
+    store.deleteJob(id);
+    tracker.forget(id);
+    await box.forgetJobs([id]).catch(() => []);
+    return true;
+  }
+
   return {
     checkApp,
 
@@ -68,15 +79,25 @@ export function createApps(o: {
       return store.job(id);
     },
 
-    /** Stops the app, then removes its row and its log. */
-    async deleteApp(id: string): Promise<boolean> {
-      const j = store.job(id);
-      if (!j?.keep) return false;
-      if (j.state === "running") await o.stop(id, "user");
-      store.deleteJob(id);
-      tracker.forget(id);
-      await box.forgetJobs([id]).catch(() => []);
-      return true;
+    deleteApp,
+
+    /**
+     * Before a task starts an app: why it cannot, or room made by replacing the task's own app of that name.
+     * A port another program listens on is refused, since the app would bind beside it and never be reached.
+     */
+    async makeRoom(taskId: string, app: { name: string; port: number }): Promise<{ refused: string } | { replaced: string | null }> {
+      const own = store.appByName(app.name.trim().toLowerCase());
+      const mine = own?.taskId === taskId ? own : null;
+      const refused = checkApp(app, mine?.id);
+      if (refused) return { refused };
+      // A box that cannot list its ports leaves the check to the app's own error.
+      const taken = await box.listeners().then(
+        (ls) => ls.find((l) => l.port === app.port && l.owner?.jobId !== mine?.id),
+        () => undefined,
+      );
+      if (taken) return { refused: `Port ${app.port} is already in use by another program. Choose another port.` };
+      if (mine) await deleteApp(mine.id);
+      return { replaced: mine?.name ?? null };
     },
 
     /** Stops running apps whose time is up. For the slow tick. */

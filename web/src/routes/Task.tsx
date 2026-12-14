@@ -3,7 +3,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useStickToBottom } from "use-stick-to-bottom";
-import { ArrowDown, ChevronLeft, CornerLeftUp, Globe, Plug, RotateCcw } from "lucide-react";
+import { AppWindow, ArrowDown, ChevronLeft, CornerLeftUp, Globe, Plug, RotateCcw } from "lucide-react";
 import { cn } from "../lib/cn.ts";
 import { parseTaskMessage, startsTurn, viewState, type Mode, type TaskItem, type TaskView, type ToolItem } from "@cortex/shared";
 import { api } from "../lib/api.ts";
@@ -371,7 +371,10 @@ function TaskPage({ taskId }: { taskId: string }) {
   const project = task ? projectNameOf(projects.data, task.projectId) : null;
   // Ports change without a task event, so they are read again while the task is open.
   const activity = useQuery({ queryKey: ["activity"], queryFn: api.activity, refetchInterval: 15_000 });
-  const ports = byPort(activity.data?.listeners.filter((l) => l.taskId === taskId) ?? []);
+  const apps = useQuery({ queryKey: ["apps"], queryFn: api.apps, refetchInterval: 15_000 });
+  // The task's running apps open by name; a port one of them serves is not listed again.
+  const mine = apps.data?.filter((a) => a.taskId === taskId && a.state !== "stopped" && a.state !== "expired") ?? [];
+  const ports = byPort(activity.data?.listeners.filter((l) => l.taskId === taskId && !mine.some((a) => a.port === l.port)) ?? []);
 
   async function remove({ deleteNotes }: { deleteNotes: boolean }) {
     await api.deleteTask(taskId, deleteNotes);
@@ -440,8 +443,13 @@ function TaskPage({ taskId }: { taskId: string }) {
               />
             </div>
             {/* Only what the task has opened: its ports and its browser. Below the title on a phone, beside it on a wide screen. */}
-            {(ports.length > 0 || browsed || side.panel?.kind === "browser") && (
+            {(mine.length > 0 || ports.length > 0 || browsed || side.panel?.kind === "browser") && (
               <div className="-mx-[var(--gutter)] flex basis-full items-center gap-1.5 overflow-x-auto px-[var(--gutter)] @3xl:mx-0 @3xl:basis-auto @3xl:px-0">
+                {mine.map((a) => (
+                  <a key={a.id} href={a.url ?? undefined} target="_blank" rel="noreferrer" aria-disabled={!a.url} className={chipClass} title={a.url ? `Open ${a.name}` : "No address from here"}>
+                    <AppWindow size={14} strokeWidth={1.75} aria-hidden /> {a.name}
+                  </a>
+                ))}
                 {ports.map((l) => (
                   <a
                     key={l.port}

@@ -24,8 +24,12 @@ export function toolSubject(t: Pick<ToolItem, "tool" | "args">): string {
   if (t.tool === "browser") return [t.args.action, t.args.reason ?? t.args.url ?? (t.args.label ? `"${str(t.args.label)}"` : t.args.target) ?? t.args.key].filter(Boolean).map(str).join(" ");
   if (t.tool === "job") return [t.args.action, t.args.id].filter(Boolean).map(str).join(" ");
   if (typeof t.args.path === "string") return t.args.path;
-  return str(t.args);
+  // Any other tool, MCP ones included: its query, address or name, else its first text argument, before raw JSON.
+  const key = NAMING.find((k) => typeof t.args[k] === "string") ?? Object.keys(t.args).find((k) => typeof t.args[k] === "string");
+  return key ? str(t.args[key]) : str(t.args);
 }
+
+const NAMING = ["query", "q", "url", "title", "name"];
 
 export const elapsed = (t: Pick<ToolItem, "startedAt" | "finishedAt">) => (t.startedAt && t.finishedAt ? t.finishedAt - t.startedAt : null);
 
