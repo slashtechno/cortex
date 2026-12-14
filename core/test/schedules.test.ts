@@ -68,6 +68,17 @@ test("a schedule missed during a long sleep fires once, the next run counts from
   r.close();
 });
 
+test("a routine's run, in a task of its own, is told where the files of the task that set it are", async () => {
+  const r = rig([{ text: "Nothing new." }]);
+  const origin = r.store.createTask({ model: "fake", title: "Release tracker" });
+  const w = r.schedules.create({ title: "Releases", instruction: "Compare with rss.md.", timing: { kind: "every", minutes: 1440 } }, { createdBy: "agent", originTaskId: origin.id });
+  await r.schedules.runNow(w.id);
+  const run = r.schedules.get(w.id)!.lastTaskId!;
+  await settled(r.store, run);
+  expect(texts(r.model.requests[0]!).at(-1)).toContain(`the files of "Release tracker", which set it, are in ../${origin.id}/.`);
+  r.close();
+});
+
 test("a one-off follow-up fires once into its task as an unattended run, then turns off", async () => {
   let now = Date.UTC(2026, 11, 7, 9, 0);
   const r = rig([{ text: "Checked: the build is green." }], { now: () => now });

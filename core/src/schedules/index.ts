@@ -15,7 +15,8 @@ import {
   type ScheduleBulkAction,
   type Settings,
 } from "@cortex/shared";
-import { HOME_PROJECT, scheduleKind, type Store, type Schedule } from "../store/index.ts";
+import { relative } from "node:path";
+import { HOME_PROJECT, folderOf, scheduleKind, type Store, type Schedule } from "../store/index.ts";
 import type { Tasks } from "../tasks/index.ts";
 import { checkTiming, clockText, localTime, nextAt, upcoming, BadTiming } from "./timing.ts";
 import { itemsOf } from "./items.ts";
@@ -152,7 +153,10 @@ export function createSchedules(o: {
       const m = o.modelFor(w.projectId);
       const day = new Intl.DateTimeFormat("en-GB", { timeZone: o.timeZone(), day: "numeric", month: "short" }).format(firedAt);
       const t = store.createTask({ projectId: w.projectId, providerId: m.providerId, model: m.model, kind: "scheduled", scheduleId: w.id, title: `${w.title} · ${day}` });
-      tasks.notify(t.id, { source: "schedule", ref: w.id, text: lines.join("\n"), requestId, schedule: ref }, "schedule");
+      // Each run has a folder of its own, so an instruction about "this task's files" means the task that set it.
+      const origin = w.originTaskId ? store.task(w.originTaskId) : null;
+      const from = origin ? [`This run has its own folder; the files of "${origin.title}", which set it, are in ${relative(folderOf(t), folderOf(origin))}/.`] : [];
+      tasks.notify(t.id, { source: "schedule", ref: w.id, text: [...lines, ...from].join("\n"), requestId, schedule: ref }, "schedule");
       return t.id;
     });
   }
