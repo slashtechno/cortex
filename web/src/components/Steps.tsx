@@ -31,8 +31,8 @@ export function Steps({ items }: { items: Step[] }) {
   const [open, setOpen] = useState(false);
   const id = useId();
   const calls = items.filter((i): i is ToolItem => i.kind === "tool");
-  // A failed call the same tool then got right reads as retried, so a recovered turn does not look failed.
-  const recovered = (i: ToolItem, n: number) => calls.slice(n + 1).some((j) => j.tool === i.tool && j.state === "ok");
+  // A call refused before it ran, then made right by the same tool, reads as retried; anything that ran and failed stays failed.
+  const recovered = (i: ToolItem, n: number) => (i.output ?? "").startsWith("NOT RUN:") && calls.slice(n + 1).some((j) => j.tool === i.tool && j.state === "ok");
   const failed = calls.filter((i, n) => i.state === "error" && !recovered(i, n)).length;
   const retried = calls.filter((i, n) => i.state === "error" && recovered(i, n)).length;
   const starts = calls.flatMap((i) => (i.startedAt ? [i.startedAt] : []));

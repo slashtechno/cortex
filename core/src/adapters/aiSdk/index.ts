@@ -55,7 +55,7 @@ export function aiSdk(config: AiSdkConfig): ModelProvider {
       try {
         return (await embedMany({ model: provider.embeddingModel(r.model), values: r.input, abortSignal: r.signal, maxRetries: RETRIES })).embeddings;
       } catch (e) {
-        throw new Error(describe(e));
+        throw new Error(describe(e), { cause: e });
       }
     },
 
@@ -72,7 +72,7 @@ export function aiSdk(config: AiSdkConfig): ModelProvider {
         });
         return readAnswer(r.schema, { args: out.output });
       } catch (e) {
-        throw new Error(describe(e));
+        throw new Error(describe(e), { cause: e });
       }
     },
 
@@ -105,7 +105,7 @@ export function aiSdk(config: AiSdkConfig): ModelProvider {
         }
       } catch (e) {
         if (r.signal.aborted) throw new Error("Stopped");
-        throw new Error(describe(e));
+        throw new Error(describe(e), { cause: e });
       }
       throw new Error("The server ended the stream early");
     },

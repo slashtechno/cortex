@@ -178,7 +178,7 @@ test("a finished turn folds its calls and the reasoning between them into one li
   w.unmount();
 });
 
-test("a failed call the same tool then gets right reads as retried, and the turn as done", () => {
+test("a refused call the same tool then gets right reads as retried; a command that ran and failed stays failed", () => {
   const view: TaskView = {
     ...base,
     seq: 4,
@@ -193,6 +193,18 @@ test("a failed call the same tool then gets right reads as retried, and the turn
   expect(r.container.textContent).toContain("2 steps · 1 retried · schedule");
   expect(r.container.textContent).not.toContain("failed");
   r.unmount();
+  const ran: TaskView = {
+    ...view,
+    items: [
+      view.items[0]!,
+      { kind: "tool", seq: 2, callId: "c1", tool: "bash", args: { command: "bun test" }, state: "error", output: "1 fail\n[Exit code 1]" },
+      { kind: "tool", seq: 3, callId: "c2", tool: "bash", args: { command: "ls" }, state: "ok", output: "a" },
+      view.items[3]!,
+    ],
+  };
+  const b = rtl.render(within(client())(React.createElement(Log, { view: ran })));
+  expect(b.container.textContent).toContain("2 steps · 1 failed · bash");
+  b.unmount();
 });
 
 test("editing a message with attached files edits the text alone and sends the files again", async () => {

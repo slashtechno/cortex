@@ -80,7 +80,7 @@ export function ollama(config: OllamaConfig): ModelProvider {
           }),
         );
       } catch (e) {
-        throw new Error(describe(e));
+        throw new Error(describe(e), { cause: e });
       }
     },
 
@@ -89,7 +89,7 @@ export function ollama(config: OllamaConfig): ModelProvider {
         const loaded = (await client(signal).ps()).models.find((m) => m.name === model || m.model === model);
         return (loaded as { context_length?: number } | undefined)?.context_length || undefined;
       } catch (e) {
-        throw new Error(describe(e));
+        throw new Error(describe(e), { cause: e });
       }
     },
 
@@ -97,7 +97,7 @@ export function ollama(config: OllamaConfig): ModelProvider {
       try {
         return (await client(r.signal).embed({ model: r.model, input: r.input, ...loading, ...options })).embeddings;
       } catch (e) {
-        throw new Error(describe(e));
+        throw new Error(describe(e), { cause: e });
       }
     },
 
@@ -120,7 +120,7 @@ export function ollama(config: OllamaConfig): ModelProvider {
           });
           return res.message;
         } catch (e) {
-          throw new Error(describe(e));
+          throw new Error(describe(e), { cause: e });
         }
       };
       const callOf = (m: Message) => m.tool_calls?.find((c) => c.function.name === ANSWER_TOOL.name);
@@ -157,7 +157,7 @@ export function ollama(config: OllamaConfig): ModelProvider {
           ...options,
         });
       } catch (e) {
-        throw new Error(describe(e));
+        throw new Error(describe(e), { cause: e });
       }
       r.signal.addEventListener("abort", () => chunks.abort(), { once: true });
       const toolCalls: ToolCall[] = [];
@@ -181,7 +181,7 @@ export function ollama(config: OllamaConfig): ModelProvider {
         }
       } catch (e) {
         if (r.signal.aborted) throw new Error("Stopped");
-        throw new Error(describe(e));
+        throw new Error(describe(e), { cause: e });
       }
       throw new Error("Ollama ended the stream early");
     },
