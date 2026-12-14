@@ -23,6 +23,7 @@ export const TOUCHES: Record<string, string[]> = {
   // A schedule that fails, or succeeds again, changes Needs you.
   schedule: ["schedules", "needs"],
   note: ["memory"],
+  skill: ["skills", "skill"],
   // Schedule texts and previews are written in the zone on the server.
   zone: ["timezone", "schedules", "schedule"],
   backup: ["storage", "about"],
@@ -32,6 +33,8 @@ const timers = new Map<string, ReturnType<typeof setTimeout>>();
 
 // A streaming run changes its task many times a second; refetch each list at most every 300 ms.
 function invalidate(qc: QueryClient, resource: string) {
+  // "*": the stream came back after a gap, so every list on screen may be stale.
+  if (resource === "*") return void qc.invalidateQueries();
   for (const key of TOUCHES[resource] ?? [`${resource}s`]) {
     if (timers.has(key)) continue;
     timers.set(

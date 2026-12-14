@@ -34,7 +34,7 @@ function inbox(mail: { id: string; from: string; subject: string }[]) {
   return { port, sent, mail };
 }
 
-test("a schedule missed during a long sleep fires once, and the next run counts from the late fire", async () => {
+test("a schedule missed during a long sleep fires once, the next run counts from the late fire, and the shortest repeat holds for old schedules", async () => {
   let now = Date.UTC(2026, 11, 7, 9, 0);
   const r = rig(() => ({ text: "ok" }), { now: () => now });
   const w = r.schedules.create({ title: "Stretch", instruction: "Remind me to stretch.", timing: { kind: "every", minutes: 60 } }, { createdBy: "user" });
@@ -56,6 +56,14 @@ test("a schedule missed during a long sleep fires once, and the next run counts 
   expect(runsOf(r, c.id)).toHaveLength(1);
   await settled(r.store, runsOf(r, c.id)[0]!.id);
   expect(r.schedules.get(c.id)!.nextAt).toBe(nextAt({ kind: "cron", expr: "0 8 * * *" }, now, r.settings.timeZone()));
+
+  // A shortest repeat raised in Limits spaces out a schedule made before.
+  const quick = r.schedules.create({ title: "Ping", instruction: "Ping.", timing: { kind: "every", minutes: 5 } }, { createdBy: "user" });
+  r.settings.update({ everyMinutes: 30 });
+  now = quick.nextAt!;
+  await r.schedules.tick();
+  expect(r.schedules.get(quick.id)!.nextAt).toBe(now + 30 * 60_000);
+  await settled(r.store, runsOf(r, quick.id)[0]!.id);
   r.close();
 });
 

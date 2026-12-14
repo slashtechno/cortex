@@ -40,7 +40,7 @@ Every durable thing is a row in `cortex.db` whose foreign keys cascade from one 
 
 Files are not rows: project and task folders under `/work/projects/<slug>/`, job logs under `.cortex/jobs/`, long tool output under `.cortex/out/`, and `.trash/`. The reconciler, run at boot, on a tick and after each delete, removes processes and folders that no row owns. An upload from the web app streams through core to the box (`PUT /api/files/raw`, up to `uploadMb` in Settings, Limits, counted as the bytes arrive) and lands only inside a project's `shared` folder or a task's folder; move and copy keep to the same folders.
 
-Skills are folders in core's skills volume, each with a `SKILL.md` (frontmatter `name` and `description`) and any other files; the box reads them at `/work/skills`. A new task lists every skill's name and description in its system text and reads a file when it needs it, so a change reaches new tasks only. The agent writes one with `skill_write`, which always asks. Settings, Skills lists, edits, adds and removes them without asking; a removed skill is deleted, not moved to Trash, and backups keep earlier copies.
+Skills are folders in core's skills volume, each with a `SKILL.md` (frontmatter `name` and `description`) and any other files; the box reads them at `/work/skills`. A task lists every skill's name and description in its system text and reads a file when it needs it; a change reaches a running task at its next turn, as a `context.updated` event after the conversation, so the prefix stays byte-stable. The agent writes one with `skill_write`, which always asks. Settings, Skills lists, edits, adds and removes them without asking; a removed skill is deleted, not moved to Trash, and backups keep earlier copies.
 
 ## The event log
 
@@ -69,7 +69,7 @@ One reducer in `shared/src/view.ts` folds the log into the task view. The server
 
 ## Memory
 
-Notes are rows the user approved or wrote. A new task loads Home's and its project's notes into its prefix: instructions first, then the newest facts, within 6% of the model's window (at least 250 tokens, at most `memoryTokens` in Settings, Limits); the rest are found with `memory_search`. Settings, Memory deletes a note at once and offers Undo, which adds it back with its origin and source.
+Notes are rows the user approved or wrote. A task loads Home's and its project's notes into its prefix, and a running task gets changed ones at its next turn: instructions first, then the newest facts, within 6% of the model's window (at least 250 tokens, at most `memoryTokens` in Settings, Limits); the rest are found with `memory_search`. Settings, Memory deletes a note at once and offers Undo, which adds it back with its origin and source.
 
 ## Task search
 

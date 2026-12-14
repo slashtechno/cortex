@@ -6,7 +6,7 @@ import { defineTool } from "./spec.ts";
 
 export const skillWrite = defineTool({
   name: "skill_write",
-  description: "Create or replace a skill: written instructions for recurring work that every new task lists by name and description. The user approves it.",
+  description: "Create or replace a skill: written instructions for recurring work that every task lists by name and description. The user approves it.",
   schema: z.object({
     name: z.string().regex(SKILL_NAME, SKILL_NAME_RULE).describe("Folder name, such as weekly-report"),
     // Every new task lists each skill's description, so one written here stays short.

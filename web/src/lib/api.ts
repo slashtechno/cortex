@@ -196,7 +196,7 @@ export const api = {
   skills: () => call<SkillSummary[]>("GET", "/skills"),
   skill: (name: string) => call<SkillDetail>("GET", `/skills/${encodeURIComponent(name)}`),
   createSkill: (text: string) => call<SkillDetail>("POST", "/skills", { text }),
-  updateSkill: (name: string, text: string) => call<SkillDetail>("PUT", `/skills/${encodeURIComponent(name)}`, { text }),
+  updateSkill: (name: string, text: string, base?: string) => call<SkillDetail>("PUT", `/skills/${encodeURIComponent(name)}`, { text, ...(base !== undefined ? { base } : {}) }),
   deleteSkill: (name: string) => call<void>("DELETE", `/skills/${encodeURIComponent(name)}`),
   push: () => call<PushState>("GET", "/push"),
   subscribePush: (s: PushSubscriptionInput) => call<PushState>("PUT", "/push", s),

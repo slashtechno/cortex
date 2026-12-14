@@ -30,6 +30,7 @@ export function openStream(o: { taskId: string | null; onView: (s: StreamState) 
     }, SILENCE_LIMIT);
   };
 
+  let opened = false;
   function connect() {
     clearTimeout(timer);
     es?.close();
@@ -39,9 +40,10 @@ export function openStream(o: { taskId: string | null; onView: (s: StreamState) 
     es.onopen = () => {
       backoff = 500;
       emit({ ...state, connected: true });
-      // A reconnect may follow a deploy.
+      // A reconnect may follow a deploy, and anything may have changed while the link was down.
       void checkBuild();
-      o.onChanged("task", "*");
+      o.onChanged(opened ? "*" : "task", "*");
+      opened = true;
     };
     // EventSource gives up for good on an HTTP error (a proxy's 502 while core restarts), so reconnecting is ours.
     es.onerror = () => {

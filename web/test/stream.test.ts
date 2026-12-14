@@ -117,7 +117,7 @@ test("a snapshot, then events and deltas, fold into the view; changed frames rea
   s.close();
 });
 
-test("when the browser gives up (CLOSED), it reconnects with growing backoff; a retrying error is left to the browser", () => {
+test("when the browser gives up (CLOSED), it reconnects with growing backoff and refreshes every list; a retrying error is left to the browser", () => {
   const s = open(null);
   expect(s.es().url).toBe("/api/stream");
   s.es().open();
@@ -136,8 +136,9 @@ test("when the browser gives up (CLOSED), it reconnects with growing backoff; a 
   expect(FakeEventSource.all).toHaveLength(2);
   advance(1);
   expect(FakeEventSource.all).toHaveLength(3);
-  // A successful open resets the backoff.
+  // A successful open resets the backoff, and after a gap every list is refreshed.
   s.es().open();
+  expect(s.changed).toEqual(["task:*", "*:*"]);
   s.es().fail(true);
   advance(500);
   expect(FakeEventSource.all).toHaveLength(4);

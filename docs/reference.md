@@ -64,7 +64,7 @@ Settings, Limits, except `sessionDays`, which the page does not edit. Each value
 | `compactAt` | 80 | 50 to 95 | Percent of the model's window past which a run compacts its context |
 | `resultShare` | 25 | 5 to 50 | Percent of the model's window one tool result may take |
 | `hostedWindow` | 128000 | 4000 to 10000000 | Context window, in tokens, assumed when the provider does not report one |
-| `memoryTokens` | 1500 | 100 to 20000 | Estimated tokens of memory notes loaded into a new task, at most |
+| `memoryTokens` | 1500 | 100 to 20000 | Estimated tokens of memory notes loaded into a task, at most |
 | `jobRunsInARow` | 5 | 1 to 10000 | Runs started by job, child and other-task notices in a row before the task waits for a reply |
 | `appDays` | 7 | 1 to 3650 | Days a kept app runs after it starts or is extended |
 | `trashDays` | 30 | 1 to 36500 | Days a deleted folder stays in Trash |
@@ -100,4 +100,4 @@ Connection tools are added per project as `mcp__<connection>__<tool>`.
 | `search_tasks` | yes | Search the user's other tasks: messages and final replies, by words, near spellings, titles and, with a search model, meaning. Returns each task's best match as a /t/<id>#<n> link for read_task. |
 | `read_task` | yes | Read a task's messages and final replies, oldest first; steps adds tool calls and their output. Takes an id or /t/<id> link; with #n it opens at that turn. |
 | `message_task` | no | Send a message to another of the user's tasks, by id or /t/<id> link. It arrives as a notice from this task, and that task runs on it with its own approval mode. One message per task until the user writes again. |
-| `skill_write` | no | Create or replace a skill: written instructions for recurring work that every new task lists by name and description. The user approves it. |
+| `skill_write` | no | Create or replace a skill: written instructions for recurring work that every task lists by name and description. The user approves it. |

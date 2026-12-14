@@ -128,10 +128,11 @@ test("deleting a task stops its jobs and trashes its folder; Trash restores into
   r.close();
 });
 
-test("moving a task renames its folder, leaves a notice, and is refused while it runs or has running jobs", async () => {
+test("moving a task renames its folder, leaves a notice in it and its children, and is refused while it runs or has running jobs", async () => {
   const r = rig([{ text: "x", gate: new Promise(() => {}) }]);
   const p = await r.projects.create("Research");
   const t = r.store.createTask({ model: "fake" });
+  const child = r.store.createTask({ model: "fake", parentId: t.id, kind: "child" });
   r.box.files.set(`projects/home/${t.id}/n.md`, "n");
   await r.jobs.start(t, { id: "j_move0001", command: "serve", cwd: "x" });
   await expect(r.projects.moveTask(t.id, p.id)).rejects.toThrow("running jobs");
@@ -140,7 +141,7 @@ test("moving a task renames its folder, leaves a notice, and is refused while it
   expect(r.store.task(t.id)?.projectId).toBe(p.id);
   expect(r.store.job("j_move0001")?.projectId).toBe(p.id);
   expect(r.box.files.get(`projects/research/${t.id}/n.md`)).toBe("n");
-  expect(r.store.events(t.id).at(-1)).toMatchObject({ type: "notice", data: { source: "system", text: expect.stringContaining(`projects/research/${t.id}/`) } });
+  for (const id of [t.id, child.id]) expect(r.store.events(id).at(-1)).toMatchObject({ type: "notice", data: { source: "system", text: expect.stringContaining(`projects/research/${t.id}/`) } });
   r.send(t.id, "go");
   await asked(r.model, 1);
   await expect(r.projects.moveTask(t.id, "p_home")).rejects.toThrow("running");

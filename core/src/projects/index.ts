@@ -65,7 +65,8 @@ export function createProjects(o: { store: Store; box: Box; lifecycle: Lifecycle
         try {
           store.tx(() => {
             store.moveTasks(family, projectId);
-            store.append(taskId, "notice", { source: "system", text: `Moved to project ${to.name}. The task's files are now in ${dest}/.` });
+            // Children work in the parent's folder, so each is told too.
+            for (const id of family) store.append(id, "notice", { source: "system", text: `Moved to project ${to.name}. The task's files are now in ${dest}/.` });
           });
         } catch (e) {
           if (moved) await box.fs({ op: "move", cwd: ".", from: dest, to: from }).catch(() => {});

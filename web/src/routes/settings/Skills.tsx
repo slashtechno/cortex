@@ -4,7 +4,7 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronLeft, Plus, Save, Search, Trash2 } from "lucide-react";
 import type { SkillDetail, SkillSummary } from "@cortex/shared";
-import { api } from "../../lib/api.ts";
+import { ApiError, api } from "../../lib/api.ts";
 import { area, control } from "../../lib/control.ts";
 import { cn } from "../../lib/cn.ts";
 import { ago, bytes, count } from "../../lib/format.ts";
@@ -17,7 +17,7 @@ import { useToast } from "../../components/Toaster.tsx";
 const BASE = "/settings/skills";
 // The list lives on Memory & skills; a skill's editor at BASE/<name>.
 const LIST = "/settings/memory";
-const APPLY = "Changes apply to new tasks.";
+const APPLY = "Tasks see changes from their next turn.";
 const TEMPLATE = "---\nname: \ndescription: \n---\n\n";
 
 const files = (n: number) => count(n, "file");
@@ -77,7 +77,7 @@ export function Skills() {
       >
         {`Skills${skills.data ? ` · ${skills.data.length}` : ""}`}
       </SectionTitle>
-      <p className="mb-2 text-2 text-ink-3">Instructions each new task lists by name and description. {APPLY}</p>
+      <p className="mb-2 text-2 text-ink-3">Instructions every task lists by name and description. {APPLY}</p>
       <FormError error={skills.error} />
       {skills.data?.length === 0 && <Empty title="No skills" detail="Add one, or approve one a task writes." />}
       {skills.data && <SkillList skills={skills.data} />}
@@ -92,14 +92,22 @@ export function SkillEditor() {
   const toast = useToast();
   const navigate = useNavigate();
   const skill = useQuery({ queryKey: ["skill", name], queryFn: () => api.skill(name!), enabled: !!name });
-  const [draft, setDraft] = useState<string | null>(null);
+  // `base`: the saved text the edit started from, so a save refuses to replace a version written since (by a task, or another tab).
+  const [draft, setDraftState] = useState<{ text: string; base: string | undefined } | null>(null);
   const saved = name ? skill.data?.text : TEMPLATE;
-  const text = draft ?? saved ?? "";
+  const setDraft = (text: string | null) => setDraftState((d) => (text === null ? null : { text, base: d?.base ?? saved }));
+  const text = draft?.text ?? saved ?? "";
   const changed = saved !== undefined && text !== saved;
 
   // A different skill starts from its own text.
   const save = useMutation({
-    mutationFn: (): Promise<SkillDetail> => (name ? api.updateSkill(name, text) : api.createSkill(text)),
+    mutationFn: (): Promise<SkillDetail> => (name ? api.updateSkill(name, text, draft?.base ?? saved) : api.createSkill(text)),
+    // Refused as changed: the next save replaces the version that is there now.
+    onError: async (e) => {
+      if (!(e instanceof ApiError && e.status === 409 && name)) return;
+      const now = await qc.fetchQuery({ queryKey: ["skill", name], queryFn: () => api.skill(name) });
+      setDraftState((d) => d && { ...d, base: now.text });
+    },
     onSuccess: (s) => {
       qc.setQueryData(["skill", s.name], s);
       setDraft(null);

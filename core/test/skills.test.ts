@@ -6,7 +6,7 @@ import { rig, settled, signIn } from "./helpers.ts";
 
 const md = (name: string, description = "When to use it", body = "Steps.") => `---\nname: ${name}\ndescription: ${description}\n---\n\n${body}\n`;
 
-test("the user creates, lists, reads, edits and deletes a skill, and new tasks list it", async () => {
+test("the user creates, lists, reads, edits and deletes a skill, an edit from an older version is refused, and tasks list it", async () => {
   const r = rig([{ text: "hi" }]);
   const call = await signIn(r);
   expect(await (await call("GET", "/skills")).json()).toEqual([]);
@@ -32,9 +32,14 @@ test("the user creates, lists, reads, edits and deletes a skill, and new tasks l
     { path: "scripts/run.sh", bytes: 7 },
   ]);
 
-  const edited = await call("PUT", "/skills/weekly-report", { text: md("weekly-report", "Edited", "New steps.") });
+  // An edit that started from an older version is refused, so it cannot replace one written since.
+  const changes: string[] = [];
+  r.store.onChanged((resource, id) => resource === "skill" && changes.push(id));
+  expect((await call("PUT", "/skills/weekly-report", { text: md("weekly-report", "Edited", "New steps."), base: "an older text" })).status).toBe(409);
+  const edited = await call("PUT", "/skills/weekly-report", { text: md("weekly-report", "Edited", "New steps."), base: one.text });
   expect(edited.status).toBe(200);
   expect((await edited.json()).text).toContain("New steps.");
+  expect(changes).toEqual(["weekly-report"]);
 
   // No approval: the change is on disk at once, and the next task lists it.
   const t = r.store.createTask({ model: "fake" });

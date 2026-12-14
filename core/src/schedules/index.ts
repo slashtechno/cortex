@@ -359,7 +359,10 @@ export function createSchedules(o: {
       const started: Promise<unknown>[] = [];
       for (const w of store.dueSchedules(at)) {
         if (running.has(w.id)) continue;
-        if (!store.advanceSchedule(w.id, w.nextAt!, nextAt(w.timing, at, o.timeZone(), w.nextAt))) continue;
+        const next = nextAt(w.timing, at, o.timeZone(), w.nextAt);
+        // The shortest repeat in Limits holds for schedules made before it was raised, too.
+        const spaced = next === null ? null : Math.max(next, at + o.limits().everyMinutes * 60_000);
+        if (!store.advanceSchedule(w.id, w.nextAt!, spaced)) continue;
         started.push(guarded(w, w.nextAt!));
       }
       await Promise.all(started);
