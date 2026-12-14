@@ -1,6 +1,7 @@
 // Push: notifications come from posts that notify and from new waiting calls, carry a tag, are cleared everywhere when settled, and wait out quiet hours.
 import { expect, test } from "bun:test";
-import { knownPushService, messageFor } from "../src/push/index.ts";
+import type { TaskEvent } from "@cortex/shared";
+import { knownPushService, messageFor, runMessage } from "../src/push/index.ts";
 import { webPush } from "../src/adapters/webPush/index.ts";
 import { fakeNotifier } from "../src/adapters/fake/notify.ts";
 import { pendingAction, rig, settled, signIn, waiting } from "./helpers.ts";
@@ -33,7 +34,7 @@ test("a waiting call shows a tagged notification on every device, and deciding i
   r.runner.decide(id, "approve");
   await settled(r.store, t.id);
   await flush();
-  expect(notifier.sent.slice(1)).toEqual([{ endpoint: "https://fcm.googleapis.com/fcm/send/1", message: { kind: "clear", tag: `action:${id}` } }]);
+  expect(notifier.sent.slice(1).filter((s) => s.message.tag.startsWith("action:"))).toEqual([{ endpoint: "https://fcm.googleapis.com/fcm/send/1", message: { kind: "clear", tag: `action:${id}` } }]);
   r.close();
 });
 
@@ -152,4 +153,40 @@ test("a hand-over's notification says what to do and opens the task's browser", 
     { tool: "browser", args: { action: "handover", reason: "Solve the captcha" } },
   );
   expect(m).toMatchObject({ title: "The browser waits for you", body: "Flights: Solve the captcha", url: "/t/t_1?panel=browser" });
+});
+
+test("a chat's reply that ends off screen notifies, one on screen does not, and opening the task closes it", async () => {
+  const notifier = fakeNotifier();
+  const r = rig([{ text: "Here is the **summary**." }, { text: "Again." }], { notifier });
+  const phone = await signIn(r);
+  await phone("PUT", "/push", sub(1));
+  const t = r.store.createTask({ model: "fake", title: "Notes" });
+  r.send(t.id, "go");
+  await settled(r.store, t.id);
+  await flush();
+  expect(notifier.sent.map((s) => s.message)).toEqual([{ kind: "show", tag: `run:${t.id}`, title: "Done · Notes", body: "Here is the summary.", url: `/t/${t.id}` }]);
+
+  const leave = r.push.viewing(t.id);
+  await flush();
+  expect(notifier.sent.at(-1)!.message).toEqual({ kind: "clear", tag: `run:${t.id}` });
+  r.send(t.id, "again");
+  await settled(r.store, t.id);
+  await flush();
+  expect(notifier.sent).toHaveLength(2);
+  leave();
+  r.close();
+});
+
+test("a failed run notifies in any task but Home; a child's or a routine's reply does not; a stopped run never does", () => {
+  const end = (status: "done" | "error" | "aborted", error?: string): Extract<TaskEvent, { type: "run.finished" }> => ({
+    seq: 9,
+    at: 1,
+    type: "run.finished",
+    data: { runId: "r", status, ...(error ? { error } : {}), usage: { input: 0, cached: 0, output: 0 } },
+  });
+  expect(runMessage("t_c", { title: "Child", kind: "child" }, end("error", "The model did not answer."), "")).toMatchObject({ title: "Failed · Child", body: "The model did not answer." });
+  expect(runMessage("t_c", { title: "Child", kind: "child" }, end("done"), "ok")).toBeNull();
+  expect(runMessage("t_r", { title: "Brief", kind: "scheduled" }, end("done"), "ok")).toBeNull();
+  expect(runMessage("t_a", { title: "", kind: "chat" }, end("aborted"), "")).toBeNull();
+  expect(runMessage("t_a", { title: "", kind: "chat" }, end("done"), "")).toMatchObject({ title: "Done · Untitled", body: "Finished without a reply." });
 });

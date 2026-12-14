@@ -1,5 +1,5 @@
-// Push notifications, derived from the log: a new post that notifies and a new pending action show one; a settled action clears it everywhere.
-import { STATE_WORD, type PushState, type PushSubscriptionInput, type TaskEvent } from "@cortex/shared";
+// Push notifications, derived from the log: a new post that notifies, a new pending action, and a run that ends off screen show one; a settled action, or opening the task, clears it everywhere.
+import { STATE_WORD, type PushState, type PushSubscriptionInput, type TaskEvent, type TaskKind } from "@cortex/shared";
 import type { Store } from "../store/index.ts";
 import type { Notifier, PushMessage, VapidKeys } from "../ports/notifier.ts";
 import type { Vault } from "../vault/index.ts";
@@ -60,9 +60,20 @@ export function messageFor(taskId: string, taskTitle: string, e: TaskEvent, tool
   return null;
 }
 
+/** A run that ended while its task was off screen: a failure in any task, a reply in a chat (a child reports to its parent, a routine posts to Home). A stopped run says nothing. */
+export function runMessage(taskId: string, task: { title: string; kind: TaskKind }, e: Extract<TaskEvent, { type: "run.finished" }>, reply: string): PushMessage | null {
+  const tag = `run:${taskId}`;
+  const title = task.title || "Untitled";
+  if (e.data.status === "error") return { kind: "show", tag, title: `${STATE_WORD.failed} · ${title}`, body: plain(e.data.error ?? "The run failed."), url: `/t/${taskId}` };
+  if (e.data.status === "done" && task.kind === "chat") return { kind: "show", tag, title: `${STATE_WORD.done} · ${title}`, body: plain(reply) || "Finished without a reply.", url: `/t/${taskId}` };
+  return null;
+}
+
 export function createPush(o: { store: Store; vault: Vault; notifier: Notifier; now: () => number }) {
   const { store, notifier } = o;
   let keys: Promise<VapidKeys> | null = null;
+  // Open streams per task: a task on some screen needs no push when its run ends.
+  const viewers = new Map<string, number>();
 
   const vapid = (): Promise<VapidKeys> =>
     (keys ??= (async () => {
@@ -110,9 +121,28 @@ export function createPush(o: { store: Store; vault: Vault; notifier: Notifier; 
       for (const tag of tags) await deliver({ kind: "clear", tag }, { except: deviceId });
     },
 
+    /** A screen shows the task until the returned function is called; opening it closes its run notification on every device. */
+    viewing(taskId: string): () => void {
+      viewers.set(taskId, (viewers.get(taskId) ?? 0) + 1);
+      send({ kind: "clear", tag: `run:${taskId}` });
+      return () => {
+        const n = (viewers.get(taskId) ?? 1) - 1;
+        if (n > 0) viewers.set(taskId, n);
+        else viewers.delete(taskId);
+      };
+    },
+
     /** Turns log events into pushes. */
     listen(): () => void {
       return store.onEvent((taskId, e) => {
+        if (e.type === "run.finished") {
+          const task = store.task(taskId);
+          if (!task || viewers.has(taskId)) return;
+          const last = store.events(taskId).findLast((x) => x.type === "message.assistant" && x.data.runId === e.data.runId && !!x.data.text.trim());
+          const m = runMessage(taskId, task, e, last?.type === "message.assistant" ? last.data.text : "");
+          if (m) send(m);
+          return;
+        }
         if (e.type !== "post" && e.type !== "tool.gated" && e.type !== "action.settled") return;
         const task = store.task(taskId);
         if (!task) return;

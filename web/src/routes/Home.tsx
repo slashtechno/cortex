@@ -9,6 +9,7 @@ import { useLiveView, SearchButton } from "../components/Shell.tsx";
 import { PageHeader, Empty, SectionTitle, Loading } from "../components/Page.tsx";
 import { StartTask } from "../components/StartTask.tsx";
 import { NeedsYou } from "../components/NeedsYou.tsx";
+import { PushOff } from "../components/PushOff.tsx";
 import { Working } from "../components/Working.tsx";
 import { PostEntry } from "../components/Post.tsx";
 import { LoadEarlier } from "../components/LoadEarlier.tsx";
@@ -81,6 +82,7 @@ export function Home() {
               <StartTask {...(fill ? { fill } : {})} />
             </div>
             <div className="mt-8">
+              <PushOff />
               <NeedsYou />
               <Working />
               <SectionTitle>Updates</SectionTitle>

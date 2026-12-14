@@ -34,6 +34,8 @@ export const STORED = {
   /** Folders open in Files, and the one uploads go to. */
   filesOpen: key("files:open", "session", [] as string[], strings),
   filesFolder: key("files:folder", "session", "", str),
+  /** Home's "Notifications are off" line, hidden on this device. */
+  pushOffHidden: key("push-off-hidden", "local", false, bool),
   /** Where the search palette looks. */
   searchScope: key("search-scope", "session", "all" as "all" | "project", oneOf("all", "project")),
 } as const;
