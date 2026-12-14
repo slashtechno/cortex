@@ -3,7 +3,7 @@ import { Fragment, useId, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { ChevronRight } from "lucide-react";
 import { cn } from "../lib/cn.ts";
-import { STATE_WORD, taskRef, taskSeq, type ToolItem } from "@cortex/shared";
+import { STATE_WORD, describeTiming, taskRef, taskSeq, type ToolItem } from "@cortex/shared";
 import { duration, elapsed, toolSubject, count } from "../lib/format.ts";
 import { mailCall, type MailCall } from "../lib/mailCall.ts";
 import { Entry, Measure } from "./Entry.tsx";
@@ -54,7 +54,7 @@ function outcome(t: ToolItem): string {
   if (t.state === "queued") return t.decision === "approved" ? "Approved" : "Queued";
   if (t.state === "running") return "Running";
   const ms = elapsed(t);
-  if (t.state === "error") return ms === null ? "Failed" : `Failed · ${duration(ms)}`;
+  if (t.state === "error") return ms === null || ms < QUICK_MS ? "Failed" : `Failed · ${duration(ms)}`;
   return ms === null || ms < QUICK_MS ? "" : duration(ms);
 }
 
@@ -83,8 +83,7 @@ export function ToolArgs({ item }: { item: ToolItem }) {
   const mail = mailCall(item);
   if (mail) return <MailArgs mail={mail} />;
   if (item.tool === "write") return <Block label={`content · ${String(a.path ?? "")}`}>{String(a.content ?? "")}</Block>;
-  if (item.tool === "schedule")
-    return <Block label={`${String(a.title ?? "")} · ${scheduleWhen(a)}`}>{[a.instruction, a.filter && `Filter: ${a.filter}`].filter(Boolean).map(String).join("\n\n") || "(no instruction)"}</Block>;
+  if (item.tool === "schedule") return <ScheduleArgs a={a} />;
   if (item.tool === "edit")
     return (
       <Block label={String(a.path ?? "")}>
@@ -164,15 +163,19 @@ const Pre = ({ children }: { children: ReactNode }) => (
   <pre className="mt-1 max-h-72 overflow-auto rounded-1 border border-rule bg-paper-sunk px-2.5 py-2 font-mono text-1 leading-relaxed whitespace-pre-wrap break-words text-ink-2">{children}</pre>
 );
 
-/** When a schedule call runs, from whichever timing it gives. */
-const scheduleWhen = (a: Record<string, unknown>) =>
-  a.in_minutes != null
-    ? `in ${count(Number(a.in_minutes), "minute")}`
-    : a.at
-      ? String(a.at)
-      : a.every_minutes != null
-        ? `every ${count(Number(a.every_minutes), "minute")}`
-        : `cron ${String(a.cron ?? "")}`;
+/** When a schedule call runs, in the words its row will use: "Every Monday at 09:00", "In 30 minutes". */
+function scheduleWhen(a: Record<string, unknown>, zone: string): string {
+  if (a.in_minutes != null) return `In ${count(Number(a.in_minutes), "minute")}`;
+  if (a.at != null) return Number.isFinite(Date.parse(String(a.at))) ? describeTiming({ kind: "once", at: Date.parse(String(a.at)) }, zone) : String(a.at);
+  if (a.every_minutes != null) return describeTiming({ kind: "every", minutes: Number(a.every_minutes) }, zone);
+  return describeTiming({ kind: "cron", expr: String(a.cron ?? "") }, zone);
+}
+
+/** A schedule call: when it runs, then what it does; the title is the card's own. */
+function ScheduleArgs({ a }: { a: Record<string, unknown> }) {
+  const zone = useZone();
+  return <Block label={scheduleWhen(a, zone)}>{[a.instruction, a.filter && `Filter: ${a.filter}`].filter(Boolean).map(String).join("\n\n") || "(no instruction)"}</Block>;
+}
 
 const MAX_FILES = 3;
 

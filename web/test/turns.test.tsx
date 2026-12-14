@@ -178,6 +178,23 @@ test("a finished turn folds its calls and the reasoning between them into one li
   w.unmount();
 });
 
+test("a failed call the same tool then gets right reads as retried, and the turn as done", () => {
+  const view: TaskView = {
+    ...base,
+    seq: 4,
+    items: [
+      { kind: "user", seq: 1, at: TODAY, text: "Every Monday" },
+      { kind: "tool", seq: 2, callId: "c1", tool: "schedule", args: { title: "Check" }, state: "error", output: "NOT RUN: Give exactly one timing." },
+      { kind: "tool", seq: 3, callId: "c2", tool: "schedule", args: { title: "Check" }, state: "ok", output: "Set" },
+      { kind: "assistant", seq: 4, at: TODAY, text: "Set." },
+    ],
+  };
+  const r = rtl.render(within(client())(React.createElement(Log, { view })));
+  expect(r.container.textContent).toContain("2 steps · 1 retried · schedule");
+  expect(r.container.textContent).not.toContain("failed");
+  r.unmount();
+});
+
 test("editing a message with attached files edits the text alone and sends the files again", async () => {
   const sent: string[] = [];
   const r = rtl.render(within(client())(React.createElement(Log, { view: VIEW, onRetry: async (_seq, text) => void sent.push(text) })));

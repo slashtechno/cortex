@@ -8,7 +8,8 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { mcp } from "../src/adapters/mcp/index.ts";
 import { builtinTools } from "../src/tools/index.ts";
 import { itemsOf } from "../src/schedules/items.ts";
-import { describe as describeTiming, localTime, nextAt } from "../src/schedules/timing.ts";
+import { localTime, nextAt } from "../src/schedules/timing.ts";
+import { describeTiming } from "@cortex/shared";
 import { pendingAction, rig, settled, signIn, texts, view, waiting } from "./helpers.ts";
 
 const HOUR = 3_600_000;

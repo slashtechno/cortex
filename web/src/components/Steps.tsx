@@ -31,7 +31,10 @@ export function Steps({ items }: { items: Step[] }) {
   const [open, setOpen] = useState(false);
   const id = useId();
   const calls = items.filter((i): i is ToolItem => i.kind === "tool");
-  const failed = calls.filter((i) => i.state === "error").length;
+  // A failed call the same tool then got right reads as retried, so a recovered turn does not look failed.
+  const recovered = (i: ToolItem, n: number) => calls.slice(n + 1).some((j) => j.tool === i.tool && j.state === "ok");
+  const failed = calls.filter((i, n) => i.state === "error" && !recovered(i, n)).length;
+  const retried = calls.filter((i, n) => i.state === "error" && recovered(i, n)).length;
   const starts = calls.flatMap((i) => (i.startedAt ? [i.startedAt] : []));
   const ends = calls.flatMap((i) => (i.finishedAt ? [i.finishedAt] : []));
   const span = starts.length && ends.length ? Math.max(...ends) - Math.min(...starts) : 0;
@@ -48,6 +51,7 @@ export function Steps({ items }: { items: Step[] }) {
         <span className="min-w-0 flex-1 truncate text-ink-2">
           {calls.length === 1 ? "1 step" : `${calls.length} steps`}
           {failed > 0 && <span className="text-fail"> · {failed} failed</span>}
+          {retried > 0 && <span className="text-ink-3"> · {retried} retried</span>}
           <span className="text-ink-3"> · {[...new Set(calls.map((i) => i.tool))].join(", ")}</span>
         </span>
         {span >= 1000 && <Measure>{duration(span)}</Measure>}

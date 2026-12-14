@@ -4,6 +4,7 @@ import {
   MAX_FILTER,
   MAX_INSTRUCTION,
   MAX_TITLE,
+  describeTiming,
   stripHidden,
   type SurfacedItem,
   type ScheduleInput,
@@ -16,7 +17,7 @@ import {
 } from "@cortex/shared";
 import { HOME_PROJECT, scheduleKind, type Store, type Schedule } from "../store/index.ts";
 import type { Tasks } from "../tasks/index.ts";
-import { checkTiming, clockText, describe, localTime, nextAt, upcoming, BadTiming } from "./timing.ts";
+import { checkTiming, clockText, localTime, nextAt, upcoming, BadTiming } from "./timing.ts";
 import { itemsOf } from "./items.ts";
 import { clockLine } from "../ports/model.ts";
 
@@ -70,7 +71,7 @@ export function createSchedules(o: {
     instruction: w.instruction,
     filter: w.filter,
     timing: w.timing,
-    timingText: describe(w.timing, o.timeZone()),
+    timingText: describeTiming(w.timing, o.timeZone()),
     nextAt: w.enabled ? w.nextAt : null,
     source: w.source,
     targetTaskId: w.targetTaskId,
@@ -341,7 +342,7 @@ export function createSchedules(o: {
       } catch (e) {
         throw new Invalid(e instanceof Error ? e.message : String(e));
       }
-      return { text: describe(s, o.timeZone()), next: upcoming(s, now(), o.timeZone()) };
+      return { text: describeTiming(s, o.timeZone()), next: upcoming(s, now(), o.timeZone()) };
     },
 
     /** Fires one schedule now, outside its schedule; one already running is left to finish. */

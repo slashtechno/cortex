@@ -60,7 +60,7 @@ const when = (a: z.infer<typeof Schema>) => (a.in_minutes !== undefined ? `in ${
 export const schedule = defineTool({
   name: "schedule",
   description:
-    "Schedule later work: a one-off follow-up, a repeating routine, or a watch that re-reads a source and reports new items matching a filter. A one-off follow-up in this task is set at once; the rest asks the user first. A watch with an empty instruction posts matches to Home without a run.",
+    "Schedule later work: a one-off follow-up, a repeating routine, or a watch that re-reads a source and runs only on new items matching a filter. A one-off follow-up in this task is set at once; the rest asks the user first. A watch with an empty instruction posts matches to Home without a run.",
   schema: Schema,
   // A routine's run creating more schedules compounds; only chat tasks may.
   kinds: ["chat"],

@@ -35,6 +35,8 @@ export function StartTask({ fill }: { fill?: { text: string; key: number } }) {
   const project = projects.data?.find((p) => (projectId ? p.id === projectId : p.isHome));
   // A project's default model, else the default model, until one is chosen here.
   const model = chosen ?? project?.model ?? choices.data?.default ?? null;
+  // The chosen model's server failing its listing: said here, where another can be picked, before a task fails on it.
+  const down = lists.data?.find((l) => l.providerId === model?.providerId && l.error);
 
   // A task made here is kept across a failed upload or send, so a retry does not make a second one.
   const made = useRef<{ id: string; key: string } | null>(null);
@@ -75,6 +77,11 @@ export function StartTask({ fill }: { fill?: { text: string; key: number } }) {
         }
       />
       <FormError error={lists.error} className="mt-2" />
+      {down && (
+        <p role="status" className="mt-2 text-2 text-fail">
+          {down.providerName} can&apos;t be reached. Choose another model.
+        </p>
+      )}
       {lists.data && (
         <div className="mt-3">
           <ModelListNotes lists={lists.data} errors={false} />

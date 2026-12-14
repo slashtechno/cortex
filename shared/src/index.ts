@@ -11,3 +11,4 @@ export * from "./count.ts";
 export * from "./zone.ts";
 export * from "./timeout.ts";
 export * from "./state.ts";
+export * from "./timing.ts";
