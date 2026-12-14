@@ -92,7 +92,7 @@ function TreeRow({
           <span className="w-3.5 shrink-0" />
         )}
         <RowIcon row={row} open={open} />
-        <span className={cn("min-w-0 truncate", row.kind === "project" ? "font-mono text-2 text-ink" : "text-ink-2")}>{row.label}</span>
+        <span className={cn("min-w-0 truncate", row.kind === "project" ? "font-medium text-ink" : "text-ink-2")}>{row.label}</span>
         {target ? <span className="shrink-0 text-1 text-ink-3">Uploads go here</span> : empty && <span className="text-1 text-ink-3">Empty</span>}
       </button>
       {row.size !== null && <span className="shrink-0 font-mono text-1 text-ink-3 tabular-nums">{bytes(row.size)}</span>}

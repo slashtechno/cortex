@@ -1,10 +1,10 @@
 // Settings, Rules: what Auto mode does with a tool or command before anything else. Deny also holds in Strict.
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Trash2 } from "lucide-react";
+import { Plus, Trash2 } from "lucide-react";
 import type { RuleVerdict } from "@cortex/shared";
 import { api } from "../../lib/api.ts";
-import { Button, Field, Row, Select, TextInput, FormError } from "../../components/Form.tsx";
+import { Button, Dialog, Field, Row, Select, TextInput, FormError } from "../../components/Form.tsx";
 import { Empty, SectionTitle } from "../../components/Page.tsx";
 
 const VERDICT: Record<RuleVerdict, string> = { allow: "Allow", ask: "Ask", deny: "Deny" };
@@ -17,10 +17,12 @@ export function Rules() {
   const [verdict, setVerdict] = useState<RuleVerdict>("allow");
   const [tool, setTool] = useState("bash");
   const [pattern, setPattern] = useState("");
+  const [adding, setAdding] = useState(false);
   const add = useMutation({
     mutationFn: async () => {
       await api.addRule({ tool: tool.trim(), pattern: pattern.trim() || null, verdict });
       setPattern("");
+      setAdding(false);
       await qc.invalidateQueries({ queryKey: ["rules"] });
     },
   });
@@ -33,39 +35,49 @@ export function Rules() {
 
   return (
     <>
-      <SectionTitle>Rules</SectionTitle>
-      <p className="mb-3 text-2 text-ink-3">
-        Override Auto for matching calls. <code className="font-mono">*</code> matches anything.
-      </p>
-      <form
-        className="grid gap-3 rounded-2 border border-rule p-3 sm:grid-cols-[7rem_10rem_minmax(0,1fr)_auto] sm:items-end"
-        onSubmit={(e) => {
-          e.preventDefault();
-          add.mutate();
-        }}
+      <SectionTitle
+        aside={
+          <Button onClick={() => setAdding(true)}>
+            <Plus size={14} strokeWidth={1.75} aria-hidden /> Add rule
+          </Button>
+        }
       >
-        <Field label="Verdict">
-          {(id) => (
-            <Select
-              id={id}
-              value={verdict}
-              onChange={(v) => setVerdict(v as RuleVerdict)}
-              options={(Object.keys(VERDICT) as RuleVerdict[]).map((v) => ({ value: v, label: VERDICT[v], detail: VERDICT_DETAIL[v] }))}
-            />
-          )}
-        </Field>
-        <Field label="Tool">
-          {(id) => <TextInput id={id} value={tool} onChange={(e) => setTool(e.target.value)} className="font-mono text-2" spellCheck={false} placeholder="bash or mcp__notes__*" />}
-        </Field>
-        <Field label="Command pattern">
-          {(id) => <TextInput id={id} value={pattern} onChange={(e) => setPattern(e.target.value)} className="font-mono text-2" spellCheck={false} placeholder="bun test* (empty: any)" />}
-        </Field>
-        <Button variant="primary" type="submit" disabled={!tool.trim()}>
-          Add rule
-        </Button>
-        <FormError error={add.error} className="sm:col-span-4" />
-      </form>
-      <div className="mt-4">
+        Rules
+      </SectionTitle>
+      <p className="mb-2 text-2 text-ink-3">Override Auto for matching calls.</p>
+      <Dialog open={adding} onOpenChange={setAdding} title="Add a rule">
+        <form
+          className="grid gap-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            add.mutate();
+          }}
+        >
+          <Field label="Verdict">
+            {(id) => (
+              <Select
+                id={id}
+                value={verdict}
+                onChange={(v) => setVerdict(v as RuleVerdict)}
+                options={(Object.keys(VERDICT) as RuleVerdict[]).map((v) => ({ value: v, label: VERDICT[v], detail: VERDICT_DETAIL[v] }))}
+              />
+            )}
+          </Field>
+          <Field label="Tool">
+            {(id) => <TextInput id={id} value={tool} onChange={(e) => setTool(e.target.value)} className="font-mono text-2" spellCheck={false} placeholder="bash or mcp__notes__*" />}
+          </Field>
+          <Field label="Command pattern" hint="* matches anything. Empty: any call.">
+            {(id, d) => <TextInput id={id} aria-describedby={d} value={pattern} onChange={(e) => setPattern(e.target.value)} className="font-mono text-2" spellCheck={false} placeholder="bun test*" />}
+          </Field>
+          <FormError error={add.error} />
+          <div>
+            <Button variant="primary" type="submit" disabled={!tool.trim() || add.isPending}>
+              Add rule
+            </Button>
+          </div>
+        </form>
+      </Dialog>
+      <div>
         <FormError error={rules.error} />
         {rules.data?.length === 0 && <Empty title="No rules" detail="Auto uses its defaults." />}
         <FormError error={remove.error} />

@@ -38,7 +38,7 @@ export function FolderPicker({ value, onChange, exclude }: { value: string | nul
               className="press flex h-[var(--row)] min-w-0 flex-1 items-center gap-1.5 rounded-1 pr-2 text-left text-3"
             >
               {open ? <FolderOpen size={16} strokeWidth={1.75} aria-hidden className="shrink-0 text-ink-3" /> : <Folder size={16} strokeWidth={1.75} aria-hidden className="shrink-0 text-ink-3" />}
-              <span className={cn("min-w-0 truncate", r.kind === "project" ? "font-mono text-2 text-ink" : "text-ink-2")}>{r.label}</span>
+              <span className={cn("min-w-0 truncate", r.kind === "project" ? "font-medium text-ink" : "text-ink-2")}>{r.label}</span>
             </button>
           </div>
         );

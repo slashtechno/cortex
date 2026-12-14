@@ -2,13 +2,13 @@
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Trash2 } from "lucide-react";
+import { Plus, Trash2 } from "lucide-react";
 import { NOTE_CHARS, type MemoryState, type NoteKind, type NoteSummary } from "@cortex/shared";
 import { api } from "../../lib/api.ts";
 import { ago } from "../../lib/format.ts";
 import { useProjects } from "../../lib/ownership.ts";
 import { Confirm } from "../../components/Confirm.tsx";
-import { Button, Field, Row, Select, TextInput, errorText, FormError } from "../../components/Form.tsx";
+import { Button, Dialog, Field, Row, Select, TextInput, errorText, FormError } from "../../components/Form.tsx";
 import { ProjectPicker } from "../../components/ProjectPicker.tsx";
 import { Empty, SectionTitle } from "../../components/Page.tsx";
 import { useToast } from "../../components/Toaster.tsx";
@@ -70,9 +70,10 @@ export function Memory() {
   const memory = useQuery({ queryKey: ["memory", projectId], queryFn: () => api.memory(projectId) });
   const [kind, setKind] = useState<NoteKind>("instruction");
   const [text, setText] = useState("");
+  const [adding, setAdding] = useState(false);
   const addNote = useMutation({
     mutationFn: () => api.addNote({ projectId, kind, text }),
-    onSuccess: (m) => (qc.setQueryData(["memory", projectId], m), setText("")),
+    onSuccess: (m) => (qc.setQueryData(["memory", projectId], m), setText(""), setAdding(false)),
   });
   const project = projects.data?.find((p) => p.id === projectId);
 
@@ -104,50 +105,61 @@ export function Memory() {
         </div>
       )}
       <FormError error={memory.error} />
-      {memory.data && <Meter loaded={memory.data.loaded} />}
-      {project && !project.isHome && <p className="mt-2 text-2 text-ink-3">Tasks in {project.name} load these and General&apos;s notes.</p>}
-
-      <SectionTitle>Add a note</SectionTitle>
-      <form onSubmit={add} className="grid gap-3 sm:grid-cols-[10rem_minmax(0,1fr)_auto] sm:items-start">
-        <Field label="Kind">
-          {(id) => (
-            <Select
-              id={id}
-              value={kind}
-              onChange={(v) => setKind(v as NoteKind)}
-              groups={[
-                {
-                  label: "",
-                  options: [
-                    { value: "instruction", label: "Instruction", detail: "How Cortex should work, e.g. reply in short paragraphs." },
-                    { value: "fact", label: "Fact", detail: "Something true about you or your work." },
-                  ],
-                },
-              ]}
-            />
-          )}
-        </Field>
-        <Field label="Note" error={addNote.error} hint={`${text.length} / ${NOTE_CHARS}`}>
-          {(id, d) => (
-            <TextInput
-              id={id}
-              aria-describedby={d}
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-              maxLength={NOTE_CHARS}
-              required
-              placeholder={kind === "instruction" ? "Reply in short paragraphs" : "My team ships on Thursdays"}
-              invalid={!!addNote.error}
-            />
-          )}
-        </Field>
-        <Button variant="primary" type="submit" className="sm:mt-6">
-          Add
-        </Button>
-      </form>
-
-      <SectionTitle>{`Notes${memory.data ? ` · ${memory.data.notes.length}` : ""}`}</SectionTitle>
-      {memory.data && !memory.data.notes.length && <Empty title="No notes" detail="Add one above, or approve one a task suggests." />}
+      <SectionTitle
+        aside={
+          <Button onClick={() => setAdding(true)}>
+            <Plus size={14} strokeWidth={1.75} aria-hidden /> Add note
+          </Button>
+        }
+      >{`Notes${memory.data ? ` · ${memory.data.notes.length}` : ""}`}</SectionTitle>
+      {project && !project.isHome && <p className="mb-2 text-2 text-ink-3">Tasks in {project.name} load these and General&apos;s notes.</p>}
+      {!!memory.data?.notes.length && (
+        <div className="mb-3">
+          <Meter loaded={memory.data.loaded} />
+        </div>
+      )}
+      <Dialog open={adding} onOpenChange={setAdding} title="Add a note">
+        <form onSubmit={add} className="grid gap-3">
+          <Field label="Kind">
+            {(id) => (
+              <Select
+                id={id}
+                value={kind}
+                onChange={(v) => setKind(v as NoteKind)}
+                groups={[
+                  {
+                    label: "",
+                    options: [
+                      { value: "instruction", label: "Instruction", detail: "How Cortex should work, e.g. reply in short paragraphs." },
+                      { value: "fact", label: "Fact", detail: "Something true about you or your work." },
+                    ],
+                  },
+                ]}
+              />
+            )}
+          </Field>
+          <Field label="Note" error={addNote.error} hint={`${text.length} / ${NOTE_CHARS}`}>
+            {(id, d) => (
+              <TextInput
+                id={id}
+                aria-describedby={d}
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+                maxLength={NOTE_CHARS}
+                required
+                placeholder={kind === "instruction" ? "Reply in short paragraphs" : "My team ships on Thursdays"}
+                invalid={!!addNote.error}
+              />
+            )}
+          </Field>
+          <div>
+            <Button variant="primary" type="submit" disabled={addNote.isPending}>
+              Add note
+            </Button>
+          </div>
+        </form>
+      </Dialog>
+      {memory.data && !memory.data.notes.length && <Empty title="No notes" detail="Add one, or approve one a task suggests." />}
       {memory.data?.notes.map((n) => (
         <NoteRow key={n.id} n={n} onDelete={remove} />
       ))}

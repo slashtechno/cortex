@@ -42,7 +42,6 @@ export function TimeZone() {
           )
         }
       >
-        <p className="text-3 text-ink">Time zone</p>
         <p className="text-2 text-ink-3">{state.data ? SOURCE[state.data.source] : USES}</p>
       </Row>
       <FormError error={choose.error} className="mt-2" />
