@@ -286,6 +286,27 @@ test("a schedule the settings refuse is refused before it asks", async () => {
   r.close();
 });
 
+test("a cron given with a first run as well is set as the cron; two repeats are refused", async () => {
+  const both = { title: "Weekly", instruction: "Check.", cron: "0 8 * * 1", at: "2026-12-21T08:00:00-06:00" };
+  const r = rig([{ text: "", calls: [{ tool: "schedule", args: both }] }, { text: "Set." }, { text: "", calls: [{ tool: "schedule", args: { ...both, every_minutes: 60 } }] }, { text: "No." }]);
+  const t = r.store.createTask({ model: "fake", mode: "strict" });
+  r.send(t.id, "every monday");
+  await waiting(r.store, t.id);
+  // It asks as a routine, never set at once as a one-off would be.
+  const v0 = await view(r.store, t.id);
+  expect(v0.items.find((i) => i.kind === "tool")).toMatchObject({ state: "waiting", gate: { verdict: "ask" } });
+  r.runner.decide(pendingAction(v0), "approve");
+  await settled(r.store, t.id);
+  expect(r.schedules.list()).toEqual([expect.objectContaining({ kind: "routine", timing: { kind: "cron", expr: "0 8 * * 1" } })]);
+  r.close();
+  const two = rig([{ text: "", calls: [{ tool: "schedule", args: { ...both, every_minutes: 60 } }] }, { text: "No." }]);
+  const u = two.store.createTask({ model: "fake", mode: "strict" });
+  two.send(u.id, "every monday");
+  const v = await settled(two.store, u.id);
+  expect(v.items.find((i) => i.kind === "tool")).toMatchObject({ state: "error", output: "NOT RUN: Give exactly one of in_minutes, at, every_minutes or cron." });
+  two.close();
+});
+
 test("a watch's source must be a read that runs without asking", async () => {
   const f = inbox([]);
   const r = rig([], { connections: f.port });

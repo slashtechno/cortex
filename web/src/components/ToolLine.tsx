@@ -165,10 +165,12 @@ const Pre = ({ children }: { children: ReactNode }) => (
 
 /** When a schedule call runs, in the words its row will use: "Every Monday at 09:00", "In 30 minutes". */
 function scheduleWhen(a: Record<string, unknown>, zone: string): string {
-  if (a.in_minutes != null) return `In ${count(Number(a.in_minutes), "minute")}`;
-  if (a.at != null) return Number.isFinite(Date.parse(String(a.at))) ? describeTiming({ kind: "once", at: Date.parse(String(a.at)) }, zone) : String(a.at);
+  // A repeat wins over a start time given with it, as the tool reads it.
   if (a.every_minutes != null) return describeTiming({ kind: "every", minutes: Number(a.every_minutes) }, zone);
-  return describeTiming({ kind: "cron", expr: String(a.cron ?? "") }, zone);
+  if (a.cron != null) return describeTiming({ kind: "cron", expr: String(a.cron) }, zone);
+  if (a.in_minutes != null) return `In ${count(Number(a.in_minutes), "minute")}`;
+  const at = Date.parse(String(a.at));
+  return Number.isFinite(at) ? describeTiming({ kind: "once", at }, zone) : String(a.at ?? "");
 }
 
 /** A schedule call: when it runs, then what it does; the title is the card's own. */
