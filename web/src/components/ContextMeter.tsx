@@ -1,4 +1,4 @@
-// How full the model's context window is: a ring in the composer bar from 70%, that opens the numbers and Compact now.
+// How full the model's context window is: a ring in the composer bar that opens the numbers and Compact now.
 import { useMutation } from "@tanstack/react-query";
 import { Popover } from "@base-ui/react/popover";
 import { RECOMMENDED_LIMITS, type CompactResult, type TaskView } from "@cortex/shared";
@@ -51,8 +51,6 @@ export function ContextMeter({ view, onCompact }: { view: TaskView; onCompact: (
   const used = w.used;
   const percent = used !== null && w.size ? Math.min(100, Math.round((used / w.size) * 100)) : 0;
   const tone = toneFor(percent);
-  // Below 70% the task has room and compacts on its own later.
-  if (tone === "ok") return null;
   const label = used === null ? "Context: measured at the next step" : w.size ? `Context: ${percent}% used` : `Context: ${formatTokens(used)} tokens`;
   const running = !!view.run;
 

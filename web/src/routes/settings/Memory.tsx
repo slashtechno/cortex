@@ -113,7 +113,7 @@ export function Memory() {
         }
       >{`Notes${memory.data ? ` · ${memory.data.notes.length}` : ""}`}</SectionTitle>
       {project && !project.isHome && <p className="mb-2 text-2 text-ink-3">Tasks in {project.name} load these and General&apos;s notes.</p>}
-      {!!memory.data?.notes.length && (
+      {memory.data && (
         <div className="mb-3">
           <Meter loaded={memory.data.loaded} />
         </div>

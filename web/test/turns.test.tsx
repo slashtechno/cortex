@@ -160,6 +160,15 @@ test("a finished turn folds its calls and the reasoning between them into one li
       .map((b) => b.textContent),
   ).toEqual(["2 steps · bash, write"]);
   expect(r.getByText("Done.")).toBeTruthy();
+  // Opened, each step and each piece of reasoning opens on its own.
+  rtl.fireEvent.click(r.getByRole("button", { name: /2 steps/ }));
+  const reasoning = r.getAllByRole("button", { name: "Reasoning" });
+  expect(reasoning).toHaveLength(2);
+  for (const b of reasoning) rtl.fireEvent.click(b);
+  expect(reasoning.every((b) => b.getAttribute("aria-expanded") === "true")).toBe(true);
+  expect(r.getByText("List first.")).toBeTruthy();
+  expect(r.getByText("Say so.")).toBeTruthy();
+  expect(r.getAllByRole("button", { name: /^bash|^write/ }).length).toBe(2);
   r.unmount();
 
   const waiting: TaskView = { ...view, items: [...view.items.slice(0, 4), { kind: "tool", seq: 5, callId: "c3", tool: "bash", args: { command: "rm a" }, state: "waiting", output: "" }] };
