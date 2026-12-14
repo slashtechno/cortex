@@ -79,8 +79,13 @@ function ScheduleRow({ w, onEdit, selection }: { w: ScheduleSummary; onEdit: () 
       <dl className="mt-1 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5 text-2">
         <dt className="text-ink-3">When</dt>
         <dd className="text-ink-2">{w.timingText}</dd>
-        <dt className="text-ink-3">Next</dt>
-        <dd className="font-mono text-1 leading-5 text-ink-2 tabular-nums">{w.enabled && w.nextAt ? clock(w.nextAt, zone) : scheduleState(w) === "done" ? "Done" : "Paused"}</dd>
+        {/* A paused or finished one says so by its section. */}
+        {w.enabled && w.nextAt && (
+          <>
+            <dt className="text-ink-3">Next</dt>
+            <dd className="font-mono text-1 leading-5 text-ink-2 tabular-nums">{clock(w.nextAt, zone)}</dd>
+          </>
+        )}
         {w.lastAt && (
           <>
             <dt className="text-ink-3">Last</dt>

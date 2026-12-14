@@ -6,7 +6,7 @@ import { chipClass } from "./Form.tsx";
 
 export function Outputs({ files }: { files: string[] }) {
   return (
-    <Entry label="outputs">
+    <Entry label="">
       <ul aria-label="Files this turn wrote" className="flex flex-wrap gap-1.5 pt-0.5">
         {files.map((f) => (
           <li key={f} className="min-w-0">

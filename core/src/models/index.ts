@@ -1,5 +1,6 @@
 // Providers and their models: add, change and remove model servers, list their models, and resolve which model a task or the reviewer uses.
 import { decisionModel, noAnswer, timedOut, type ModelChoices, type ModelRef, type ProviderInput, type ProviderModels, type ProviderSummary, type SetupState } from "@cortex/shared";
+import { plainError } from "../net/errors.ts";
 import type { Provider, Store, Task } from "../store/index.ts";
 import type { ModelFactory, ModelInfo, ModelProvider, ObjectRequest, ProviderConfig } from "../ports/model.ts";
 import { caution, type Reviewer, type ReviewerFactory } from "../ports/reviewer.ts";
@@ -131,7 +132,7 @@ export function createModels(o: { store: Store; vault: Vault; make: ModelFactory
         };
       } catch (e) {
         remember(p.id, null);
-        const why = timedOut(signal) ? noAnswer(p.url, listMs) : e instanceof Error ? e.message : String(e);
+        const why = timedOut(signal) ? noAnswer(p.url, listMs) : plainError(e, p.url);
         return { providerId: p.id, providerName: p.name, kind: p.kind, models: [], error: why };
       }
     },

@@ -128,7 +128,7 @@ function ProviderRow({ name, error }: { name: string; error: string }) {
             Models
           </Link>
         </p>
-        <p className="pl-6 font-mono text-1 break-words text-ink-3">{error}</p>
+        <p className="pl-6 text-2 break-words text-ink-3">{error}</p>
       </div>
     </div>
   );
@@ -143,7 +143,7 @@ function Failed({ f, project }: { f: FailedRun; project: string | null }) {
           <StatusGlyph state="failed" className="shrink-0" /> Run failed
         </p>
         <Origin taskId={f.taskId} title={f.taskTitle} project={project} at={f.at} className="pl-6" />
-        <p className="pl-6 font-mono text-1 break-words text-ink-3">{f.error}</p>
+        <p className="pl-6 text-2 break-words text-ink-3">{f.error}</p>
       </div>
     </div>
   );
@@ -164,7 +164,7 @@ function FailedScheduleRow({ w }: { w: FailedSchedule }) {
             Scheduled
           </Link>
         </p>
-        <p className="pl-6 font-mono text-1 break-words text-ink-3">{w.error}</p>
+        <p className="pl-6 text-2 break-words text-ink-3">{w.error}</p>
       </div>
     </div>
   );

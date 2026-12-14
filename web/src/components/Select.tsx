@@ -25,12 +25,18 @@ type Props = {
   filters?: string[];
   /** A search field however short the list, for lists that grow (projects, models). */
   search?: boolean;
+  /** A frameless trigger with an icon and no tags, for a bar that has its own frame, such as the composer's. */
+  quiet?: ReactNode;
 };
 
 // Tags give way before the label does; a phone's closed control shows the label alone.
 const Tags = ({ tags, className }: { tags: string[]; className?: string }) => <span className={cn("min-w-0 shrink-[99] truncate font-mono text-1 text-ink-3", className)}>{tags.join(" · ")}</span>;
 
 const trigger = "inline-flex items-center justify-between gap-2 text-left data-[disabled]:opacity-50";
+const quietTrigger =
+  "press inline-flex h-8 min-w-0 max-w-full shrink items-center gap-1.5 rounded-1 px-2 text-left text-2 text-ink-2 outline-none hover:bg-ink-wash focus-visible:bg-ink-wash data-[popup-open]:bg-ink-wash data-[disabled]:opacity-50";
+/** The closed control's look: a field, or `quiet`'s frameless chip led by its icon. */
+const triggerClass = (p: Pick<Props, "mono" | "quiet" | "className">) => (p.quiet ? cn(quietTrigger, p.className) : cn(control, trigger, p.mono && "font-mono text-2", p.className));
 const popup = "rounded-2 border border-rule-strong bg-raised shadow-float outline-none transition-opacity duration-[var(--dur-fast)] data-[ending-style]:opacity-0 data-[starting-style]:opacity-0";
 const group = "[&+&]:mt-1 [&+&]:border-t [&+&]:border-rule [&+&]:pt-1";
 const groupLabel = "px-2.5 py-1 text-1 font-medium text-ink-3";
@@ -57,15 +63,16 @@ export function Select({ options, groups, ...rest }: Omit<Props, "groups"> & ({ 
   return p.search || count > SEARCH_FROM ? <SearchSelect {...p} /> : <ShortSelect {...p} />;
 }
 
-function ShortSelect({ id, value, onChange, groups, placeholder, mono, disabled, className, label }: Props) {
+function ShortSelect({ id, value, onChange, groups, placeholder, mono, disabled, className, label, quiet }: Props) {
   const options = groups.flatMap((g) => g.options);
   const items = options.map((o) => ({ value: o.value, label: o.label }));
   const chosen = options.find((o) => o.value === value);
   return (
     <Base.Root items={items} value={value || null} onValueChange={(v) => v !== null && onChange(String(v))} disabled={disabled}>
-      <Base.Trigger id={id} aria-label={label} className={cn(control, trigger, mono && "font-mono text-2", className)}>
+      <Base.Trigger id={id} aria-label={label} className={triggerClass({ mono, quiet, className })}>
+        {quiet}
         <Base.Value className="mr-auto min-w-0 truncate data-[placeholder]:text-ink-3" placeholder={placeholder ?? "Choose"} />
-        {chosen?.tags?.length ? <Tags tags={chosen.tags} className="max-sm:hidden" /> : null}
+        {!quiet && chosen?.tags?.length ? <Tags tags={chosen.tags} className="max-sm:hidden" /> : null}
         <Base.Icon className="shrink-0 text-ink-3">
           <Chevrons />
         </Base.Icon>
@@ -98,7 +105,7 @@ type Section = { label: string; items: Option[] };
 // On a phone the popup is a sheet under the top edge, so the on-screen keyboard never covers the search field.
 const sheet = "max-sm:fixed! max-sm:inset-x-2! max-sm:top-2! max-sm:bottom-auto! max-sm:left-2! max-sm:transform-none!";
 
-function SearchSelect({ id, value, onChange, groups, placeholder, mono, disabled, className, label, filters }: Props) {
+function SearchSelect({ id, value, onChange, groups, placeholder, mono, disabled, className, label, filters, quiet }: Props) {
   const [query, setQuery] = useState("");
   const [tags, setTags] = useState<string[]>([]);
   const chosen = groups.flatMap((g) => g.options).find((o) => o.value === value) ?? null;
@@ -124,9 +131,10 @@ function SearchSelect({ id, value, onChange, groups, placeholder, mono, disabled
       autoHighlight
       disabled={disabled}
     >
-      <Combobox.Trigger id={id} aria-label={label} className={cn(control, trigger, mono && "font-mono text-2", className)}>
+      <Combobox.Trigger id={id} aria-label={label} className={triggerClass({ mono, quiet, className })}>
+        {quiet}
         <span className={cn("mr-auto min-w-0 truncate", !chosen && "text-ink-3")}>{chosen ? chosen.label : (placeholder ?? "Choose")}</span>
-        {chosen?.tags?.length ? <Tags tags={chosen.tags} className="max-sm:hidden" /> : null}
+        {!quiet && chosen?.tags?.length ? <Tags tags={chosen.tags} className="max-sm:hidden" /> : null}
         <Combobox.Icon className="shrink-0 text-ink-3">
           <Chevrons />
         </Combobox.Icon>

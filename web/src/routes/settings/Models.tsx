@@ -11,7 +11,7 @@ import { Providers } from "./Providers.tsx";
 
 const CHOICES: { key: keyof ModelChoices; label: string; detail: string; use?: ModelUse }[] = [
   { key: "default", label: "Default", detail: "For new tasks, and tasks whose provider is gone." },
-  { key: "background", label: "Background", detail: "Compacts long tasks. Unset: uses Default." },
+  { key: "background", label: "Background", detail: "Titles, compaction and watch checks. Unset: uses Default." },
   { key: "reviewer", label: "Reviewer", detail: "A decision model, such as tev1 or clef, decides calls in Auto. Unset: Auto asks.", use: "reviewer" },
   { key: "search", label: "Search", detail: "Finds tasks by meaning. Unset: words only.", use: "search" },
 ];
@@ -50,10 +50,10 @@ export function Models() {
     <>
       <Providers />
       <SectionTitle>Models</SectionTitle>
-      <p className="mb-2 text-2 text-ink-3">Tags are what each model reports. Tasks send text only.</p>
+      {/* Providers above already show each one's error. */}
       {lists.data && (
         <div className="mb-2">
-          <ModelListNotes lists={lists.data} />
+          <ModelListNotes lists={lists.data} errors={false} />
         </div>
       )}
       <FormError error={lists.error ?? choices.error} />

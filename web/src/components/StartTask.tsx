@@ -1,4 +1,4 @@
-// The composer that starts a task, with its model and project; a project in the address preselects it.
+// The composer that starts a task, with its model and project in its bar; a project in the address preselects it.
 import { useLocation, useNavigate, useSearchParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
@@ -9,6 +9,8 @@ import { sendAttached } from "../lib/attach.ts";
 import { ModelListNotes, ModelPicker, useModelLists } from "./ModelPicker.tsx";
 import { useProjects } from "../lib/ownership.ts";
 import { ProjectPicker } from "./ProjectPicker.tsx";
+import { Cpu, Folder } from "lucide-react";
+import { FormError } from "./Form.tsx";
 
 export function StartTask({ fill }: { fill?: { text: string; key: number } }) {
   const navigate = useNavigate();
@@ -56,37 +58,23 @@ export function StartTask({ fill }: { fill?: { text: string; key: number } }) {
         attach
         {...(fill ? { fill } : {})}
         {...((location.state as { compose?: boolean } | null)?.compose ? { focusKey: location.key } : {})}
-      />
-      <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-2 text-ink-2">
-        <span className="flex min-w-0 items-center gap-2">
-          <label htmlFor="model" className="text-2 text-ink-3">
-            Model
-          </label>
-          {lists.error ? (
-            <span className="text-fail">{lists.error.message}</span>
-          ) : (
-            <span className="w-80 max-w-[70vw]">
-              <ModelPicker id="model" value={model} onChange={setChosen} lists={lists.data} />
-            </span>
-          )}
-        </span>
-        {(projects.data?.length ?? 0) > 1 && (
-          <span className="flex min-w-0 items-center gap-2">
-            <label htmlFor="project" className="text-2 text-ink-3">
-              Project
-            </label>
-            <span className="w-44">
+        controls={
+          <>
+            <ModelPicker label="Model" value={model} onChange={setChosen} lists={lists.data} quiet={<Cpu size={14} strokeWidth={1.75} aria-hidden className="shrink-0" />} />
+            {(projects.data?.length ?? 0) > 1 && (
               <ProjectPicker
-                id="project"
+                label="Project"
                 value={project?.id ?? ""}
                 onChange={(v) => setProjectId(projects.data!.find((p) => p.id === v)?.isHome ? null : v)}
                 projects={projects.data!}
                 detail={(p) => (p.mode === "auto" ? "Auto" : "Strict")}
+                quiet={<Folder size={14} strokeWidth={1.75} aria-hidden className="shrink-0" />}
               />
-            </span>
-          </span>
-        )}
-      </div>
+            )}
+          </>
+        }
+      />
+      <FormError error={lists.error} className="mt-2" />
       {lists.data && (
         <div className="mt-3">
           <ModelListNotes lists={lists.data} errors={false} />

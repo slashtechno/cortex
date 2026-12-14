@@ -1,4 +1,5 @@
 // Models grouped by provider, as one select with capability chips; a provider that did not answer says so instead of listing nothing.
+import type { ReactNode } from "react";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { decisionModel, type ModelRef, type ProviderKind, type ProviderModels } from "@cortex/shared";
 import { api } from "../lib/api.ts";
@@ -119,6 +120,7 @@ export function ModelPicker({
   use = "task",
   placeholder,
   label,
+  quiet,
 }: {
   id?: string;
   value: ModelRef | null;
@@ -128,6 +130,8 @@ export function ModelPicker({
   use?: ModelUse;
   placeholder?: string;
   label?: string;
+  /** The icon of a frameless trigger, in a bar such as the composer's. */
+  quiet?: ReactNode;
 }) {
   const groups = pickerGroups(lists, value, use);
   const key = refKey(value);
@@ -135,7 +139,8 @@ export function ModelPicker({
     <Select
       id={id}
       label={label}
-      mono
+      mono={!quiet}
+      quiet={quiet}
       value={key}
       onChange={(k) => {
         const r = parseRef(k);

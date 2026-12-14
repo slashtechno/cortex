@@ -1,7 +1,7 @@
 // The message box. Input is kept until the server accepts it, and every failure is shown beside it.
 import { useMutation } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState, type ClipboardEvent, type DragEvent, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
-import { ArrowUp, Paperclip, CircleStop, X } from "lucide-react";
+import { ArrowUp, Paperclip, Square, X } from "lucide-react";
 import { MAX_MESSAGE, type TaskHit } from "@cortex/shared";
 import { cn } from "../lib/cn.ts";
 import { insertTaskLink, mentionAt } from "../lib/taskLink.ts";
@@ -255,19 +255,21 @@ export function Composer(o: {
         )}
         <div className="flex min-w-0 flex-1 items-center gap-1">{o.controls}</div>
         <div className="flex shrink-0 gap-1">
-          {o.running && o.onStop && (
-            <button type="button" onClick={o.onStop} title={STOP_RUN_HINT} className="press inline-flex h-8 items-center gap-1.5 rounded-1 border border-rule-strong px-2.5 text-2 text-ink">
-              <CircleStop size={14} strokeWidth={1.75} aria-hidden /> Stop run
+          {/* While a run goes and nothing is typed, Send becomes Stop; typing turns it back to add to the run. */}
+          {o.running && o.onStop && !text.trim() && !files.length ? (
+            <button type="button" onClick={o.onStop} aria-label="Stop run" title={STOP_RUN_HINT} className="press inline-flex size-8 items-center justify-center rounded-1 bg-ink text-paper">
+              <Square size={12} strokeWidth={2} fill="currentColor" aria-hidden />
+            </button>
+          ) : (
+            <button
+              type="submit"
+              disabled={(!text.trim() && !files.length) || busy || tooLong}
+              aria-label="Send"
+              className={cn("inline-flex size-8 items-center justify-center rounded-1 bg-ink text-paper transition-opacity duration-[var(--dur-instant)]", "disabled:opacity-30")}
+            >
+              <ArrowUp size={16} strokeWidth={2} aria-hidden />
             </button>
           )}
-          <button
-            type="submit"
-            disabled={(!text.trim() && !files.length) || busy || tooLong}
-            aria-label="Send"
-            className={cn("inline-flex size-8 items-center justify-center rounded-1 bg-ink text-paper transition-opacity duration-[var(--dur-instant)]", "disabled:opacity-30")}
-          >
-            <ArrowUp size={16} strokeWidth={2} aria-hidden />
-          </button>
         </div>
       </div>
     </form>

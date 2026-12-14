@@ -1,6 +1,7 @@
 // Connections (MCP servers, mail accounts, calendar links): add, edit, authorize, list tools, per-tool policy and which projects offer them.
 // Credentials stay sealed on the row and never reach the box.
 import { noAnswer, timedOut, type ConnectionEdit, type ConnectionInput, type ConnectionSummary, type MailboxInfo, type RuleVerdict } from "@cortex/shared";
+import { plainError } from "../net/errors.ts";
 import type { Store } from "../store/index.ts";
 import { NeedsAuth, NeedsClient, alwaysAsks, kindOf, type AuthStart, type Connections as Port, type OAuthState } from "../ports/connections.ts";
 import type { Vault } from "../vault/index.ts";
@@ -161,7 +162,7 @@ export function createConnections(o: { store: Store; vault: Vault; port: Port; g
         });
       } catch (e) {
         const needsAuth = e instanceof NeedsAuth;
-        const msg = timedOut(signal) ? noAnswer(new URL(c.url).host, LIST_MS) : e instanceof Error ? e.message : String(e);
+        const msg = timedOut(signal) ? noAnswer(new URL(c.url).host, LIST_MS) : plainError(e, c.url);
         store.setConnection(id, { status: needsAuth ? "needs_auth" : "error", error: msg });
       }
       return api.get(id);

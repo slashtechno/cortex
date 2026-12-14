@@ -1,5 +1,6 @@
 // Runs one claimed run until it ends or parks, appending every step to the task log. Holds nothing durable in memory.
 import type { Delta, SkillInfo, TaskEvent, Usage } from "@cortex/shared";
+import { plainError } from "../net/errors.ts";
 import { scheduleKind, type Run } from "../store/index.ts";
 import { clockMessage, type ModelChunk, type ModelProvider } from "../ports/model.ts";
 import type { Task } from "../store/index.ts";
@@ -216,7 +217,7 @@ export async function runLoop(deps: LoopDeps, run: Run, signal: AbortSignal): Pr
     }
   } catch (e) {
     if (signal.aborted || e instanceof Stopped) return void finish("aborted");
-    void finish("error", e instanceof Error ? e.message : String(e));
+    void finish("error", plainError(e));
   } finally {
     deps.onDelta(task.id, null);
   }

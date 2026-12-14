@@ -92,7 +92,8 @@ export function ApprovalItem({ item, live, taskId, onDecide = decide }: { item: 
                 {ask.title}
                 {item.tool !== "bash" && !item.tool.startsWith("mcp__") && <span className="ml-2 font-mono text-2 font-normal break-all text-ink-2">{toolSubject(item)}</span>}
               </p>
-              {item.gate && <p className="mt-0.5 text-2 text-ink-2">{item.gate.reason}</p>}
+              {/* Strict's own reason ("asks before every command") says nothing the mode does not; a rule's or the reviewer's does. */}
+              {item.gate && item.gate.by !== "mode" && <p className="mt-0.5 text-2 text-ink-2">{item.gate.reason}</p>}
               <ToolArgs item={item} />
               <RawArgs item={item} />
             </>

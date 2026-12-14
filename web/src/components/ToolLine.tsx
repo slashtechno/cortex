@@ -96,13 +96,15 @@ export function ToolArgs({ item }: { item: ToolItem }) {
   return <Block label="arguments">{JSON.stringify(a, null, 2)}</Block>;
 }
 
-const SHAPED = new Set(["bash", "write", "edit", "schedule"]);
+/** The arguments each preview shows in full; a call with only these needs no raw view. Schedules and mail are reformatted, so they always offer one. */
+const SHOWN: Record<string, string[]> = { bash: ["command", "secrets"], write: ["path", "content"], edit: ["path", "old_text", "new_text"] };
 
-/** The arguments as sent, behind a toggle, for a call whose preview shows them shaped. */
+/** The arguments as sent, behind a toggle, for a call whose preview reformats them or leaves some out. */
 export function RawArgs({ item }: { item: ToolItem }) {
   const [open, setOpen] = useState(false);
   const id = useId();
-  if (!SHAPED.has(item.tool) && !mailCall(item)) return null;
+  const shown = SHOWN[item.tool];
+  if (shown ? Object.keys(item.args).every((k) => shown.includes(k)) : item.tool !== "schedule" && !mailCall(item)) return null;
   return (
     <div className="mt-2">
       <button type="button" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)} className="press inline-flex items-center gap-1 rounded-1 text-2 text-ink-3">
