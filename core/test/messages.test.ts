@@ -106,6 +106,8 @@ test("message_task through the loop: Strict waits for approval, Auto sends at on
   const v = await settled(r.store, auto.id);
   expect(v.items.find((i) => i.kind === "tool")).toMatchObject({ tool: "message_task", state: "ok", output: `Sent to "Beta" (/t/${ids.b}).` });
   await until(r.store, ids.b, (x) => x.items.some((i) => i.kind === "notice" && i.ref === auto.id));
+  // The message starts a run in Beta; the store closes only after it ends.
+  await settled(r.store, ids.b);
   r.close();
 });
 
