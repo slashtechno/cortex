@@ -139,6 +139,36 @@ test("each follow-up starts its own turn, so it and the reply to it show their t
   r.unmount();
 });
 
+test("a finished turn folds its calls and the reasoning between them into one line, with the reply's reasoning; a call waiting for approval stays out", () => {
+  const view: TaskView = {
+    ...base,
+    seq: 6,
+    items: [
+      { kind: "user", seq: 1, at: TODAY, text: "Tidy up" },
+      { kind: "assistant", seq: 2, at: TODAY, text: "", thinking: "List first." },
+      { kind: "tool", seq: 3, callId: "c1", tool: "bash", args: { command: "ls" }, state: "ok", output: "" },
+      { kind: "tool", seq: 4, callId: "c2", tool: "write", args: { path: "a.md" }, state: "ok", output: "" },
+      { kind: "assistant", seq: 5, at: TODAY, text: "Done.", thinking: "Say so." },
+    ],
+  };
+  const r = rtl.render(within(client())(React.createElement(Log, { view })));
+  // What can be reached without opening anything: one fold, no loose Reasoning.
+  expect(
+    r
+      .getAllByRole("button", { expanded: false })
+      .filter((b) => !b.closest("[inert]"))
+      .map((b) => b.textContent),
+  ).toEqual(["2 steps · bash, write"]);
+  expect(r.getByText("Done.")).toBeTruthy();
+  r.unmount();
+
+  const waiting: TaskView = { ...view, items: [...view.items.slice(0, 4), { kind: "tool", seq: 5, callId: "c3", tool: "bash", args: { command: "rm a" }, state: "waiting", output: "" }] };
+  const w = rtl.render(within(client())(React.createElement(Log, { view: waiting })));
+  expect(w.container.textContent).toContain("2 steps · bash, write");
+  expect(w.container.textContent).toContain("rm a");
+  w.unmount();
+});
+
 test("editing a message with attached files edits the text alone and sends the files again", async () => {
   const sent: string[] = [];
   const r = rtl.render(within(client())(React.createElement(Log, { view: VIEW, onRetry: async (_seq, text) => void sent.push(text) })));

@@ -1,9 +1,7 @@
 // What the task's prefix loaded: the notes, in the order the model sees them, and the skills it lists.
-import { useState } from "react";
 import { Link } from "react-router";
-import { BookMarked } from "lucide-react";
 import type { TaskView } from "@cortex/shared";
-import { chipClass, Dialog } from "./Form.tsx";
+import { Dialog } from "./Form.tsx";
 
 function InspectorBody({ context }: { context: TaskView["context"] }) {
   const notes = context?.notes ?? [];
@@ -55,17 +53,11 @@ function InspectorBody({ context }: { context: TaskView["context"] }) {
   );
 }
 
-export function Inspector({ context }: { context: TaskView["context"] }) {
-  const [open, setOpen] = useState(false);
-  const n = (context?.notes.length ?? 0) + (context?.skills.length ?? 0);
+/** The notes and skills loaded into a task, opened from its menu. */
+export function Inspector({ context, open, onOpenChange }: { context: TaskView["context"]; open: boolean; onOpenChange: (open: boolean) => void }) {
   return (
-    <>
-      <button type="button" onClick={() => setOpen(true)} aria-label={`Loaded memory: ${n}`} title="Loaded notes and skills" className={chipClass}>
-        <BookMarked size={14} strokeWidth={1.75} aria-hidden /> Notes <span className="tabular-nums">{n}</span>
-      </button>
-      <Dialog open={open} onOpenChange={setOpen} title="Loaded into this task">
-        <InspectorBody context={context} />
-      </Dialog>
-    </>
+    <Dialog open={open} onOpenChange={onOpenChange} title="Loaded into this task">
+      <InspectorBody context={context} />
+    </Dialog>
   );
 }

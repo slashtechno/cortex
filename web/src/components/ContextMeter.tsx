@@ -1,9 +1,9 @@
-// How full the model's context window is: a ring in the task header that opens the numbers and Compact now.
+// How full the model's context window is: a ring in the composer bar from 70%, that opens the numbers and Compact now.
 import { useMutation } from "@tanstack/react-query";
 import { Popover } from "@base-ui/react/popover";
 import { RECOMMENDED_LIMITS, type CompactResult, type TaskView } from "@cortex/shared";
 import { cn } from "../lib/cn.ts";
-import { Button, chipClass, errorText } from "./Form.tsx";
+import { Button, errorText, quietChipClass } from "./Form.tsx";
 import { popup } from "./Menu.tsx";
 import { useSettings } from "../lib/ownership.ts";
 
@@ -51,12 +51,14 @@ export function ContextMeter({ view, onCompact }: { view: TaskView; onCompact: (
   const used = w.used;
   const percent = used !== null && w.size ? Math.min(100, Math.round((used / w.size) * 100)) : 0;
   const tone = toneFor(percent);
+  // Below 70% the task has room and compacts on its own later.
+  if (tone === "ok") return null;
   const label = used === null ? "Context: measured at the next step" : w.size ? `Context: ${percent}% used` : `Context: ${formatTokens(used)} tokens`;
   const running = !!view.run;
 
   return (
     <Popover.Root onOpenChange={(open) => open && compact.reset()}>
-      <Popover.Trigger aria-label={label} title={label} className={chipClass}>
+      <Popover.Trigger aria-label={label} title={label} className={quietChipClass}>
         <span className={TONE[tone]}>
           <Ring percent={percent} />
         </span>

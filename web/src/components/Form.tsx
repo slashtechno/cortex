@@ -98,6 +98,8 @@ export const buttonClass = (variant: keyof typeof BUTTON = "outline") => cn("inl
 /** A labelled control in a task's header: its icon, a word and a value. */
 export const chipClass =
   "press inline-flex h-8 min-w-0 shrink-0 items-center gap-1.5 rounded-1 border border-rule px-2 text-2 text-ink-2 aria-pressed:bg-ink-wash aria-pressed:text-ink data-[popup-open]:bg-ink-wash";
+/** A chip without a frame, for a bar that has its own, such as the composer's. */
+export const quietChipClass = cn(chipClass, "border-transparent hover:bg-ink-wash");
 
 export function Button({ variant = "outline", className, ...p }: ComponentProps<"button"> & { variant?: keyof typeof BUTTON }) {
   return <button type="button" className={cn(buttonClass(variant), className)} {...p} />;

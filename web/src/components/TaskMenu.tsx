@@ -1,7 +1,7 @@
-// The task's menu: Stop run, Hide steps, Rename, Follow up later, Files, Move to another project, and Delete.
+// The task's menu: Stop run, Hide steps, Rename, Follow up later, Files, the notes and skills it loaded, Move to another project, and Delete.
 import { useMutation } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
-import { CalendarClock, Check, CircleStop, EyeOff, Folder, FolderInput, Globe, Pencil, Trash2 } from "lucide-react";
+import { BookMarked, CalendarClock, Check, CircleStop, EyeOff, Folder, FolderInput, Globe, Pencil, Trash2 } from "lucide-react";
 import type { ProjectSummary } from "@cortex/shared";
 import { Button, Dialog, errorText, FormError } from "./Form.tsx";
 import { NameDialog } from "./NameDialog.tsx";
@@ -27,6 +27,8 @@ export function TaskMenu(o: {
   onBrowser?: () => void;
   /** Tool calls and reasoning hidden from the log. */
   zen?: { on: boolean; onChange: (on: boolean) => void };
+  /** Opens the notes and skills the task loaded. */
+  onLoaded?: () => void;
 }) {
   const [confirm, setConfirm] = useState(false);
   const [followUp, setFollowUp] = useState(false);
@@ -65,6 +67,11 @@ export function TaskMenu(o: {
         {o.onBrowser && (
           <MenuItem className={menuItem} onClick={o.onBrowser}>
             <Globe size={16} strokeWidth={1.75} aria-hidden /> Browser
+          </MenuItem>
+        )}
+        {o.onLoaded && (
+          <MenuItem className={menuItem} onClick={o.onLoaded}>
+            <BookMarked size={16} strokeWidth={1.75} aria-hidden /> Loaded notes and skills
           </MenuItem>
         )}
         {o.move && o.move.projects.length > 1 && (

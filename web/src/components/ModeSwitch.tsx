@@ -1,4 +1,4 @@
-// Strict or Auto for one task (or a project's default): a small mono segmented control. A change applies to the next call.
+// Strict or Auto for one task (or a project's default): a small segmented control. A change applies to the next call.
 import { useMutation } from "@tanstack/react-query";
 import { cn } from "../lib/cn.ts";
 import { Segmented, type Segment } from "./Segmented.tsx";

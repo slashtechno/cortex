@@ -39,7 +39,10 @@ function jobOutcome(j: NonNullable<ToolItem["job"]>): string {
   return [`exit ${j.exitCode ?? "?"}`, j.ms === undefined ? null : duration(j.ms)].filter(Boolean).join(" · ");
 }
 
-/** What the right edge says: the time taken, or what happened instead. */
+/** A step this quick says nothing at the right edge; its time is in the details. */
+const QUICK_MS = 1000;
+
+/** What the right edge says: the time a slow step took, or what happened instead. */
 function outcome(t: ToolItem): string {
   if (t.job) return jobOutcome(t.job);
   if (t.child) return t.child.state === "running" ? "Running" : t.child.state === "done" ? "Done" : t.child.state === "stopped" ? "Stopped" : "Failed";
@@ -51,7 +54,8 @@ function outcome(t: ToolItem): string {
   if (t.state === "queued") return t.decision === "approved" ? "Approved" : "Queued";
   if (t.state === "running") return "Running";
   const ms = elapsed(t);
-  return ms === null ? (t.state === "error" ? "Failed" : "") : duration(ms);
+  if (t.state === "error") return ms === null ? "Failed" : `Failed · ${duration(ms)}`;
+  return ms === null || ms < QUICK_MS ? "" : duration(ms);
 }
 
 /** A body that opens with grid-template-rows 0fr to 1fr. */
@@ -282,7 +286,6 @@ export function ToolLine({ item, live, bare = false }: { item: ToolItem; live?: 
         <span className="shrink-0 text-ink">{item.tool}</span>
         <span className="min-w-0 flex-1 truncate text-ink-2">{toolSubject(item)}</span>
         <Measure>
-          {who && <span>{who} · </span>}
           <span
             className={cn(
               item.state === "waiting" && "text-signal-ink",
@@ -304,6 +307,9 @@ export function ToolLine({ item, live, bare = false }: { item: ToolItem; live?: 
           {item.maybeRan && <p className="mt-2 text-2 text-fail">Cortex restarted mid-run; this may not have finished.</p>}
           {(item.output || live) && <Block label="output">{item.output ?? live}</Block>}
           {item.gate && <GateNote gate={item.gate} />}
+          {(who || elapsed(item) !== null) && (
+            <p className="mt-2 font-mono text-1 text-ink-3 tabular-nums">{[who && `decided by ${who}`, elapsed(item) !== null && `took ${duration(elapsed(item)!)}`].filter(Boolean).join(" · ")}</p>
+          )}
         </div>
       </Disclosure>
     </div>

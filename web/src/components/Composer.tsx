@@ -1,6 +1,6 @@
 // The message box. Input is kept until the server accepts it, and every failure is shown beside it.
 import { useMutation } from "@tanstack/react-query";
-import { useEffect, useId, useRef, useState, type ClipboardEvent, type DragEvent, type FormEvent, type KeyboardEvent } from "react";
+import { useEffect, useId, useRef, useState, type ClipboardEvent, type DragEvent, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { ArrowUp, Paperclip, CircleStop, X } from "lucide-react";
 import { MAX_MESSAGE, type TaskHit } from "@cortex/shared";
 import { cn } from "../lib/cn.ts";
@@ -85,6 +85,8 @@ export function Composer(o: {
   attach?: boolean;
   taskId?: string;
   draft?: string;
+  /** Beside the attach button: the task's mode and model. */
+  controls?: ReactNode;
 }) {
   const draft = o.draft === undefined ? null : STORED.draft(o.draft);
   const [text, setTextState] = useState(() => (draft ? readStored(draft) : ""));
@@ -218,7 +220,15 @@ export function Composer(o: {
           ))}
         </ul>
       )}
-      <div className="flex items-center gap-2 px-2 pb-2">
+      <FormError
+        error={
+          tooLong
+            ? new Error(`Too long to send: ${text.trim().length.toLocaleString()} of ${MAX_MESSAGE.toLocaleString()} characters.${o.attach ? " Paste it again to attach it as a file." : ""}`)
+            : send.error
+        }
+        className="px-3 pb-1 break-words"
+      />
+      <div className="flex items-center gap-1 px-2 pb-2">
         {o.attach && (
           <>
             <button
@@ -243,15 +253,8 @@ export function Composer(o: {
             />
           </>
         )}
-        <FormError
-          error={
-            tooLong
-              ? new Error(`Too long to send: ${text.trim().length.toLocaleString()} of ${MAX_MESSAGE.toLocaleString()} characters.${o.attach ? " Paste it again to attach it as a file." : ""}`)
-              : send.error
-          }
-          className="min-w-0 flex-1 pl-1 break-words"
-        />
-        <div className="ml-auto flex gap-1">
+        <div className="flex min-w-0 flex-1 items-center gap-1">{o.controls}</div>
+        <div className="flex shrink-0 gap-1">
           {o.running && o.onStop && (
             <button type="button" onClick={o.onStop} title={STOP_RUN_HINT} className="press inline-flex h-8 items-center gap-1.5 rounded-1 border border-rule-strong px-2.5 text-2 text-ink">
               <CircleStop size={14} strokeWidth={1.75} aria-hidden /> Stop run

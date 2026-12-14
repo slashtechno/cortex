@@ -5,7 +5,7 @@ export type Segment<T extends string> = { value: T; label: string; title?: strin
 
 export function Segmented<T extends string>({ value, options, onChange, label, className }: { value: T; options: Segment<T>[]; onChange: (v: T) => void; label: string; className?: string }) {
   return (
-    <div role="radiogroup" aria-label={label} className={cn("flex rounded-1 border border-rule bg-paper-sunk p-0.5 font-mono text-1", className)}>
+    <div role="radiogroup" aria-label={label} className={cn("flex rounded-1 border border-rule bg-paper-sunk p-0.5 text-2", className)}>
       {options.map((o) => (
         // biome-ignore lint/a11y/useSemanticElements: a segmented control; native radios cannot take the button styling
         <button

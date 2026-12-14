@@ -3,7 +3,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useStickToBottom } from "use-stick-to-bottom";
-import { ArrowDown, ChevronLeft, ChevronRight, CornerLeftUp, Globe, Plug, RotateCcw } from "lucide-react";
+import { ArrowDown, ChevronLeft, CornerLeftUp, Globe, Plug, RotateCcw } from "lucide-react";
 import { cn } from "../lib/cn.ts";
 import { parseTaskMessage, startsTurn, viewState, type Mode, type TaskItem, type TaskView, type ToolItem } from "@cortex/shared";
 import { api } from "../lib/api.ts";
@@ -19,7 +19,7 @@ import { Markdown } from "../components/Markdown.tsx";
 import { TaskLink } from "../components/TaskLink.tsx";
 import { StatusGlyph } from "../components/Status.tsx";
 import { Block, ToolLine, Disclosure, settledTool } from "../components/ToolLine.tsx";
-import { Steps } from "../components/Steps.tsx";
+import { Reasoning, Steps, type Step } from "../components/Steps.tsx";
 import { ApprovalItem } from "../components/Slip.tsx";
 import { StagedItem } from "../components/StagedItem.tsx";
 import { ModeSwitch } from "../components/ModeSwitch.tsx";
@@ -52,22 +52,6 @@ function CompactEntry({ summary, auto }: { summary: string; auto?: boolean }) {
         </div>
       </Disclosure>
     </Entry>
-  );
-}
-
-/** The model's reasoning for a step, folded under one line. */
-function Reasoning({ text }: { text: string }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <div className="mb-1">
-      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="press -mx-1.5 flex items-center gap-1.5 rounded-1 px-1.5 text-2 text-ink-3">
-        <ChevronRight size={12} strokeWidth={1.75} aria-hidden className={cn("transition-transform duration-[var(--dur-fast)] ease-[var(--ease-out)]", open && "rotate-90")} />
-        Reasoning
-      </button>
-      <Disclosure open={open} id={`reasoning-${text.length}`}>
-        <p className="mt-1 border-l border-rule pl-3 text-2 whitespace-pre-wrap text-ink-3">{text}</p>
-      </Disclosure>
-    </div>
   );
 }
 
@@ -143,7 +127,20 @@ function NoticeEntry({ item }: { item: Extract<TaskItem, { kind: "notice" }> }) 
 
 type Retry = (seq: number, text: string) => Promise<void>;
 
-export function LogItem({ item, onRetry, noReply, folder, zen }: { item: Exclude<TaskItem, ToolItem>; onRetry?: Retry; noReply?: { retry?: () => Promise<void> }; folder?: string; zen?: boolean }) {
+/** `hideReasoning`: steps hidden, or this reply's reasoning shown in the steps before it. */
+export function LogItem({
+  item,
+  onRetry,
+  noReply,
+  folder,
+  hideReasoning,
+}: {
+  item: Exclude<TaskItem, ToolItem>;
+  onRetry?: Retry;
+  noReply?: { retry?: () => Promise<void> };
+  folder?: string;
+  hideReasoning?: boolean;
+}) {
   switch (item.kind) {
     case "user":
       return (
@@ -159,7 +156,7 @@ export function LogItem({ item, onRetry, noReply, folder, zen }: { item: Exclude
       return (
         // A step that only reasoned sits close to the calls it led to.
         <Entry state="done" {...(!item.text.trim() && !noReply ? { className: "[&>div:last-child]:pb-1" } : {})}>
-          {!zen && item.thinking?.trim() && <Reasoning text={item.thinking} />}
+          {!hideReasoning && item.thinking?.trim() && <Reasoning text={item.thinking} />}
           {item.text.trim() && <Markdown text={item.text} />}
           {noReply && <NoReply {...(noReply.retry ? { onRetry: noReply.retry } : {})} />}
         </Entry>
@@ -197,11 +194,40 @@ export function LogItem({ item, onRetry, noReply, folder, zen }: { item: Exclude
 type Row = { key: string; node: ReactNode; input?: boolean; seq?: number; at?: number; reply?: boolean };
 
 /** Consecutive finished calls fold into one line, except the group a live run is still adding to. Zen keeps only replies and what waits on the user. */
+/** A call, or a step with reasoning and no text: what a finished turn folds into one "steps" line. */
+const isStep = (i: TaskItem): i is Step => i.kind === "tool" || (i.kind === "assistant" && !i.text.trim());
+
 function rows(view: TaskView, onRetry?: Retry, folder?: string, zen?: boolean): Row[] {
   const out: Row[] = [];
   const items = view.items;
+  // Replies whose reasoning is shown in the steps before them.
+  const folded = new Set<number>();
   for (let i = 0; i < items.length; ) {
     const item = items[i]!;
+    // A finished stretch of calls and reasoning, not the one still running, folds into one line.
+    if (!zen && isStep(item)) {
+      let j = i;
+      while (j < items.length && isStep(items[j]!)) j++;
+      // A run that ended on reasoning alone keeps it visible, with Retry.
+      if (j === items.length && !view.run && items[j - 1]!.kind === "assistant") j--;
+      const trailing = j === items.length && !!view.run;
+      // Up to a call that is not settled, such as one waiting for approval, which stays in view.
+      const open = items.slice(i, j).findIndex((x) => x.kind === "tool" && !settledTool(x));
+      const run = items.slice(i, open < 0 ? j : i + open) as Step[];
+      const calls = run.filter((x): x is ToolItem => x.kind === "tool");
+      if (calls.length && run.length > 1 && !trailing) {
+        j = i + run.length;
+        // The reply after the steps keeps its text; its reasoning joins them, so the turn shows one fold.
+        const reply = items[j];
+        if (reply?.kind === "assistant" && reply.thinking?.trim()) {
+          run.push({ ...reply, text: "" });
+          folded.add(reply.seq);
+        }
+        out.push({ key: `steps:${run[0]!.kind === "tool" ? run[0]!.callId : run[0]!.seq}`, node: <Steps items={run} /> });
+        i = j;
+        continue;
+      }
+    }
     if (item.kind !== "tool") {
       // The run ended on a step with only reasoning: offer to retry the last message.
       const lastUser = items.findLast((x) => x.kind === "user");
@@ -215,7 +241,7 @@ function rows(view: TaskView, onRetry?: Retry, folder?: string, zen?: boolean): 
         seq: item.seq,
         ...(startsTurn(item) || item.kind === "assistant" ? { at: (item as { at: number }).at } : {}),
         ...(item.kind === "assistant" && item.text.trim() ? { reply: true } : {}),
-        node: <LogItem item={item} onRetry={onRetry} zen={zen} {...(folder ? { folder } : {})} {...(noReply ? { noReply: retry ? { retry } : {} } : {})} />,
+        node: <LogItem item={item} onRetry={onRetry} hideReasoning={zen || folded.has(item.seq)} {...(folder ? { folder } : {})} {...(noReply ? { noReply: retry ? { retry } : {} } : {})} />,
       });
       continue;
     }
@@ -223,13 +249,10 @@ function rows(view: TaskView, onRetry?: Retry, folder?: string, zen?: boolean): 
     while (j < items.length && items[j]!.kind === "tool") j++;
     const all = items.slice(i, j) as ToolItem[];
     const group = zen ? all.filter((t) => t.state === "waiting" || t.state === "staged") : all;
-    const trailing = j === items.length && !!view.run;
-    if (!zen && group.length >= 2 && !trailing && group.every(settledTool)) out.push({ key: `steps:${group[0]!.callId}`, node: <Steps items={group} /> });
-    else
-      for (const t of group) {
-        const live = view.live?.tool?.callId === t.callId ? view.live.tool.output : undefined;
-        out.push({ key: t.callId, node: t.state === "staged" ? <StagedItem item={t} /> : t.actionId ? <ApprovalItem item={t} live={live} /> : <ToolLine item={t} live={live} /> });
-      }
+    for (const t of group) {
+      const live = view.live?.tool?.callId === t.callId ? view.live.tool.output : undefined;
+      out.push({ key: t.callId, node: t.state === "staged" ? <StagedItem item={t} /> : t.actionId ? <ApprovalItem item={t} live={live} /> : <ToolLine item={t} live={live} /> });
+    }
     i = j;
   }
   return out;
@@ -337,6 +360,7 @@ function TaskPage({ taskId }: { taskId: string }) {
   const task = tasks.data?.find((t) => t.id === taskId);
   const side = usePanel();
   const [zen, setZen] = useStored(STORED.hideSteps);
+  const [loaded, setLoaded] = useState(false);
   const path = ownershipPath(projects.data ?? [], tasks.data ?? [], { taskId });
   // An earlier page joins the held items, which is a new first entry rather than a new stream.
   const still = useStaticBatch(`${taskId}:${view?.epoch ?? -1}:${view?.items[0]?.seq ?? 0}`);
@@ -412,41 +436,41 @@ function TaskPage({ taskId }: { taskId: string }) {
                 {...(folder ? { onFiles: () => side.open({ kind: "folder", path: folder }) } : {})}
                 onBrowser={openBrowser}
                 zen={{ on: zen, onChange: setZen }}
+                onLoaded={() => setLoaded(true)}
               />
             </div>
-            {/* Below the title on a phone, beside it on a wide screen. */}
-            <div className="-mx-[var(--gutter)] flex basis-full items-center gap-1.5 overflow-x-auto px-[var(--gutter)] @3xl:mx-0 @3xl:basis-auto @3xl:px-0">
-              {task && <ModeSwitch value={task.mode} onChange={setMode} />}
-              {task && <TaskModel task={task} running={!!view?.run} />}
-              {ports.map((l) => (
-                <a
-                  key={l.port}
-                  href={l.url && !loopback(l) ? l.url : undefined}
-                  target="_blank"
-                  rel="noreferrer"
-                  aria-disabled={!l.url || loopback(l)}
-                  className={chipClass}
-                  title={l.url && !loopback(l) ? `Open port ${l.port}` : `Port ${l.port} listens on ${l.address} only; listen on 0.0.0.0 to open it`}
-                >
-                  <Plug size={14} strokeWidth={1.75} aria-hidden /> Port {l.port}
-                </a>
-              ))}
-              {(browsed || side.panel?.kind === "browser") && (
-                <button
-                  type="button"
-                  onClick={() => (side.panel?.kind === "browser" ? side.close() : openBrowser())}
-                  aria-pressed={side.panel?.kind === "browser"}
-                  title={handingOver ? "The browser waits for you" : undefined}
-                  className={cn(chipClass, "relative")}
-                >
-                  <Globe size={14} strokeWidth={1.75} aria-hidden /> Browser
-                  {handingOver && <span aria-hidden className="size-2 rounded-full bg-signal" />}
-                </button>
-              )}
-              {view && <Inspector context={view.context} />}
-              {view && <ContextMeter view={view} onCompact={() => api.compact(taskId)} />}
-            </div>
+            {/* Only what the task has opened: its ports and its browser. Below the title on a phone, beside it on a wide screen. */}
+            {(ports.length > 0 || browsed || side.panel?.kind === "browser") && (
+              <div className="-mx-[var(--gutter)] flex basis-full items-center gap-1.5 overflow-x-auto px-[var(--gutter)] @3xl:mx-0 @3xl:basis-auto @3xl:px-0">
+                {ports.map((l) => (
+                  <a
+                    key={l.port}
+                    href={l.url && !loopback(l) ? l.url : undefined}
+                    target="_blank"
+                    rel="noreferrer"
+                    aria-disabled={!l.url || loopback(l)}
+                    className={chipClass}
+                    title={l.url && !loopback(l) ? `Open port ${l.port}` : `Port ${l.port} listens on ${l.address} only; listen on 0.0.0.0 to open it`}
+                  >
+                    <Plug size={14} strokeWidth={1.75} aria-hidden /> Port {l.port}
+                  </a>
+                ))}
+                {(browsed || side.panel?.kind === "browser") && (
+                  <button
+                    type="button"
+                    onClick={() => (side.panel?.kind === "browser" ? side.close() : openBrowser())}
+                    aria-pressed={side.panel?.kind === "browser"}
+                    title={handingOver ? "The browser waits for you" : undefined}
+                    className={cn(chipClass, "relative")}
+                  >
+                    <Globe size={14} strokeWidth={1.75} aria-hidden /> Browser
+                    {handingOver && <span aria-hidden className="size-2 rounded-full bg-signal" />}
+                  </button>
+                )}
+              </div>
+            )}
           </header>
+          {view && <Inspector context={view.context} open={loaded} onOpenChange={setLoaded} />}
           <div ref={scrollRef} className="relative min-h-0 flex-1 overflow-y-auto">
             <div ref={contentRef} data-static={still ? "" : undefined} className="mx-auto w-full max-w-[calc(var(--margin)+var(--measure)+2*var(--gutter))] px-[var(--gutter)] pt-6 pb-4">
               {view ? (
@@ -479,6 +503,15 @@ function TaskPage({ taskId }: { taskId: string }) {
               attach={!!folder}
               onSend={(text, files) => sendAttached(taskId, folder, text, files)}
               onStop={() => void api.stop(taskId)}
+              controls={
+                task && (
+                  <>
+                    <ModeSwitch value={task.mode} onChange={setMode} />
+                    <TaskModel task={task} running={!!view?.run} />
+                    {view && <ContextMeter view={view} onCompact={() => api.compact(taskId)} />}
+                  </>
+                )
+              }
             />
           </div>
         </div>
