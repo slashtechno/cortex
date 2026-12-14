@@ -40,9 +40,8 @@ export function streamRoutes(o: ApiDeps) {
       const offChanged = store.onChanged((resource, rid) => push({ type: "changed", resource, id: rid }));
       const onDelta = (taskId: string, delta: Delta | null) => taskId === id && push({ type: "delta", delta });
       o.onDelta.add(onDelta);
-      const offViewing = id ? o.push.viewing(id) : () => {};
+      if (id) o.push.opened(id);
       sse.onAbort(() => {
-        offViewing();
         offEvent();
         offReset();
         offChanged();

@@ -36,7 +36,7 @@ export function Notifications() {
         }
       >
         <p className="text-3 text-ink">Notifications on this device</p>
-        <p className="text-2 text-ink-3">Approvals, staged actions, posts that notify, and runs that end off screen.</p>
+        <p className="text-2 text-ink-3">Approvals, staged actions, posts that notify, and failed runs.</p>
         {homeScreen && <p className="mt-1 text-2 text-signal-ink">On iPhone or iPad: Share, Add to Home Screen, then open it from there.</p>}
         {!supported && !homeScreen && <p className="mt-1 text-2 text-signal-ink">This browser does not support notifications.</p>}
       </Row>

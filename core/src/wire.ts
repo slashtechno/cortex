@@ -85,15 +85,6 @@ const SLOW_MS = 60_000;
 export function wireCore(o: WireOptions) {
   const { store, box } = o;
   const now = o.now ?? Date.now;
-  // Every skill write, from Settings or the agent, tells open screens.
-  const told = <T>(name: string, done: Promise<T>) => done.then((r) => (store.changed("skill", name), r));
-  const skills: SkillFiles = {
-    ...o.skills,
-    write: (s) => told(s.name, o.skills.write(s)),
-    create: (text) => o.skills.create(text).then((d) => (store.changed("skill", d.name), d)),
-    update: (name, text, base) => told(name, o.skills.update(name, text, base)),
-    remove: (name) => told(name, o.skills.remove(name)),
-  };
   const settings = createSettings(store);
   // The time now for the model, on the user's clock: the same zone every other time in the app is shown in.
   const clockNow = () => clockText(now(), settings.timeZone());
@@ -158,7 +149,7 @@ export function wireCore(o: WireOptions) {
     browser: live,
     notes,
     schedules: { create: (i, by) => schedulesRef!.create(i, by), check: (i) => schedulesRef!.check(i), clock: (at) => schedulesRef!.clock(at) },
-    skills,
+    skills: o.skills,
     search,
     tasks: { message: (from, to, text) => tasks.message(from, to, text) },
   };
@@ -253,7 +244,7 @@ export function wireCore(o: WireOptions) {
     clockNow,
     prefix: async (task) => ({
       notes: notes.render(task.projectId),
-      skills: await skills.list(),
+      skills: await o.skills.list(),
       project: store.project(task.projectId)?.name,
     }),
   });
@@ -335,7 +326,7 @@ export function wireCore(o: WireOptions) {
     about: aboutState({ store, box, models, access, dataDir: o.dataDir, version: o.version }),
     services,
     live,
-    skills,
+    skills: o.skills,
     modelFor,
     /** Web search's optional key, opened from the home row. */
     searchKey: (): string | null => {

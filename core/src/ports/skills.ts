@@ -13,8 +13,8 @@ export interface SkillFiles {
   read(name: string): Promise<SkillDetail | null>;
   /** A new skill from a whole SKILL.md; its frontmatter names the folder. Refuses an existing name. */
   create(text: string): Promise<SkillDetail>;
-  /** Replaces an existing skill's SKILL.md; the name in it must stay the same. `base`: the text the edit started from, refused when the file has changed since. */
-  update(name: string, text: string, base?: string): Promise<SkillDetail>;
+  /** Replaces an existing skill's SKILL.md; the name in it must stay the same. */
+  update(name: string, text: string): Promise<SkillDetail>;
   /** Deletes the skill's folder and everything in it. */
   remove(name: string): Promise<void>;
 }

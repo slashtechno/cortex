@@ -6,7 +6,6 @@ import { SkillRefused } from "../ports/skills.ts";
 import { body } from "./body.ts";
 
 const Text = z.object({ text: z.string() });
-const Edit = z.object({ text: z.string(), base: z.string().optional() });
 
 const refused = (c: Context, e: unknown) => {
   if (e instanceof SkillRefused) return c.json({ error: e.message }, e.status);
@@ -35,10 +34,10 @@ export function skillRoutes(o: Pick<ApiDeps, "skills">) {
     }
   });
   app.put("/skills/:name", async (c) => {
-    const b = await body(c, Edit);
+    const b = await body(c, Text);
     if (b instanceof Response) return b;
     try {
-      return c.json(await skills.update(c.req.param("name"), b.text, b.base));
+      return c.json(await skills.update(c.req.param("name"), b.text));
     } catch (e) {
       return refused(c, e);
     }

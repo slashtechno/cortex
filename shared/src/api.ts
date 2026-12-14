@@ -113,24 +113,7 @@ export type Settings = Record<keyof typeof RECOMMENDED_LIMITS, number>;
 /** `bounds`: the lowest and highest value each limit accepts. */
 export type SettingsState = { values: Settings; bounds: Record<keyof Settings, { min: number; max: number }> };
 
-export type Resource =
-  | "task"
-  | "job"
-  | "project"
-  | "file"
-  | "secret"
-  | "rule"
-  | "provider"
-  | "connection"
-  | "models"
-  | "action"
-  | "schedule"
-  | "note"
-  | "zone"
-  | "backup"
-  | "access"
-  | "index"
-  | "skill";
+export type Resource = "task" | "job" | "project" | "file" | "secret" | "rule" | "provider" | "connection" | "models" | "action" | "schedule" | "note" | "zone" | "backup" | "access" | "index";
 
 /** `ollama`: a server the user runs (on this machine or the network). The others manage loading themselves. */
 export type ProviderKind = "ollama" | "ollama-cloud" | "openai-compatible";

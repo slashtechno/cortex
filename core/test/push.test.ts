@@ -155,38 +155,27 @@ test("a hand-over's notification says what to do and opens the task's browser", 
   expect(m).toMatchObject({ title: "The browser waits for you", body: "Flights: Solve the captcha", url: "/t/t_1?panel=browser" });
 });
 
-test("a chat's reply that ends off screen notifies, one on screen does not, and opening the task closes it", async () => {
+test("a failed run notifies, a finished or stopped one does not, and opening the task closes it", async () => {
   const notifier = fakeNotifier();
-  const r = rig([{ text: "Here is the **summary**." }, { text: "Again." }], { notifier });
+  const r = rig([{ text: "", error: "The model did not answer." }], { notifier });
   const phone = await signIn(r);
   await phone("PUT", "/push", sub(1));
   const t = r.store.createTask({ model: "fake", title: "Notes" });
   r.send(t.id, "go");
   await settled(r.store, t.id);
   await flush();
-  expect(notifier.sent.map((s) => s.message)).toEqual([{ kind: "show", tag: `run:${t.id}`, title: "Done · Notes", body: "Here is the summary.", url: `/t/${t.id}` }]);
-
-  const leave = r.push.viewing(t.id);
+  expect(notifier.sent.map((s) => s.message)).toEqual([{ kind: "show", tag: `run:${t.id}`, title: "Failed · Notes", body: expect.stringContaining("The model did not answer."), url: `/t/${t.id}` }]);
+  r.push.opened(t.id);
   await flush();
   expect(notifier.sent.at(-1)!.message).toEqual({ kind: "clear", tag: `run:${t.id}` });
-  r.send(t.id, "again");
-  await settled(r.store, t.id);
-  await flush();
-  expect(notifier.sent).toHaveLength(2);
-  leave();
-  r.close();
-});
 
-test("a failed run notifies in any task but Home; a child's or a routine's reply does not; a stopped run never does", () => {
-  const end = (status: "done" | "error" | "aborted", error?: string): Extract<TaskEvent, { type: "run.finished" }> => ({
+  const end = (status: "done" | "aborted"): Extract<TaskEvent, { type: "run.finished" }> => ({
     seq: 9,
     at: 1,
     type: "run.finished",
-    data: { runId: "r", status, ...(error ? { error } : {}), usage: { input: 0, cached: 0, output: 0 } },
+    data: { runId: "r", status, usage: { input: 0, cached: 0, output: 0 } },
   });
-  expect(runMessage("t_c", { title: "Child", kind: "child" }, end("error", "The model did not answer."), "")).toMatchObject({ title: "Failed · Child", body: "The model did not answer." });
-  expect(runMessage("t_c", { title: "Child", kind: "child" }, end("done"), "ok")).toBeNull();
-  expect(runMessage("t_r", { title: "Brief", kind: "scheduled" }, end("done"), "ok")).toBeNull();
-  expect(runMessage("t_a", { title: "", kind: "chat" }, end("aborted"), "")).toBeNull();
-  expect(runMessage("t_a", { title: "", kind: "chat" }, end("done"), "")).toMatchObject({ title: "Done · Untitled", body: "Finished without a reply." });
+  expect(runMessage(t.id, "Notes", end("done"))).toBeNull();
+  expect(runMessage(t.id, "Notes", end("aborted"))).toBeNull();
+  r.close();
 });

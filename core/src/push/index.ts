@@ -1,5 +1,5 @@
-// Push notifications, derived from the log: a new post that notifies, a new pending action, and a run that ends off screen show one; a settled action, or opening the task, clears it everywhere.
-import { STATE_WORD, type PushState, type PushSubscriptionInput, type TaskEvent, type TaskKind } from "@cortex/shared";
+// Push notifications, derived from the log: a new post that notifies, a new pending action, and a failed run show one; a settled action, or opening the task, clears it everywhere.
+import { STATE_WORD, type PushState, type PushSubscriptionInput, type TaskEvent } from "@cortex/shared";
 import type { Store } from "../store/index.ts";
 import type { Notifier, PushMessage, VapidKeys } from "../ports/notifier.ts";
 import type { Vault } from "../vault/index.ts";
@@ -60,20 +60,16 @@ export function messageFor(taskId: string, taskTitle: string, e: TaskEvent, tool
   return null;
 }
 
-/** A run that ended while its task was off screen: a failure in any task, a reply in a chat (a child reports to its parent, a routine posts to Home). A stopped run says nothing. */
-export function runMessage(taskId: string, task: { title: string; kind: TaskKind }, e: Extract<TaskEvent, { type: "run.finished" }>, reply: string): PushMessage | null {
-  const tag = `run:${taskId}`;
-  const title = task.title || "Untitled";
-  if (e.data.status === "error") return { kind: "show", tag, title: `${STATE_WORD.failed} · ${title}`, body: plain(e.data.error ?? "The run failed."), url: `/t/${taskId}` };
-  if (e.data.status === "done" && task.kind === "chat") return { kind: "show", tag, title: `${STATE_WORD.done} · ${title}`, body: plain(reply) || "Finished without a reply.", url: `/t/${taskId}` };
-  return null;
+/** A failed run, in any task: unattended work fails where no one is looking. */
+export function runMessage(taskId: string, title: string, e: Extract<TaskEvent, { type: "run.finished" }>): PushMessage | null {
+  return e.data.status === "error"
+    ? { kind: "show", tag: `run:${taskId}`, title: `${STATE_WORD.failed} · ${title || "Untitled"}`, body: plain(e.data.error ?? "The run failed."), url: `/t/${taskId}` }
+    : null;
 }
 
 export function createPush(o: { store: Store; vault: Vault; notifier: Notifier; now: () => number }) {
   const { store, notifier } = o;
   let keys: Promise<VapidKeys> | null = null;
-  // Open streams per task: a task on some screen needs no push when its run ends.
-  const viewers = new Map<string, number>();
 
   const vapid = (): Promise<VapidKeys> =>
     (keys ??= (async () => {
@@ -121,25 +117,14 @@ export function createPush(o: { store: Store; vault: Vault; notifier: Notifier; 
       for (const tag of tags) await deliver({ kind: "clear", tag }, { except: deviceId });
     },
 
-    /** A screen shows the task until the returned function is called; opening it closes its run notification on every device. */
-    viewing(taskId: string): () => void {
-      viewers.set(taskId, (viewers.get(taskId) ?? 0) + 1);
-      send({ kind: "clear", tag: `run:${taskId}` });
-      return () => {
-        const n = (viewers.get(taskId) ?? 1) - 1;
-        if (n > 0) viewers.set(taskId, n);
-        else viewers.delete(taskId);
-      };
-    },
+    /** The task was opened: its failure notification closes on every device. */
+    opened: (taskId: string) => send({ kind: "clear", tag: `run:${taskId}` }),
 
     /** Turns log events into pushes. */
     listen(): () => void {
       return store.onEvent((taskId, e) => {
         if (e.type === "run.finished") {
-          const task = store.task(taskId);
-          if (!task || viewers.has(taskId)) return;
-          const last = store.events(taskId).findLast((x) => x.type === "message.assistant" && x.data.runId === e.data.runId && !!x.data.text.trim());
-          const m = runMessage(taskId, task, e, last?.type === "message.assistant" ? last.data.text : "");
+          const m = runMessage(taskId, store.task(taskId)?.title ?? "", e);
           if (m) send(m);
           return;
         }

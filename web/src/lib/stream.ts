@@ -7,8 +7,6 @@ export type StreamState = { view: TaskView | null; connected: boolean };
 const MAX_BACKOFF = 10_000;
 // The server pings every 15 s; silence past this means a half-open connection (a proxy, NAT or sleep).
 const SILENCE_LIMIT = 35_000;
-// A glance at another tab keeps the stream; longer away, the task is off screen.
-const HIDDEN_LIMIT = 15_000;
 
 /** `prepend` puts a "Load earlier" page in front of the held items, and says whether it did. */
 export function openStream(o: { taskId: string | null; onView: (s: StreamState) => void; onChanged: (resource: string, id: string) => void; onDrop?: () => void }): {
@@ -70,22 +68,9 @@ export function openStream(o: { taskId: string | null; onView: (s: StreamState) 
     };
   }
 
-  // A tab hidden a while lets go of the stream, so its task counts as off screen and a finished run notifies; showing it reconnects and refreshes.
-  let away: ReturnType<typeof setTimeout> | undefined;
-  const leave = () => {
-    clearTimeout(timer);
-    clearTimeout(watchdog);
-    es?.close();
-    emit({ ...state, connected: false });
-  };
   // After sleep or a dropped network, reconnect at once instead of waiting out the backoff.
   const wake = () => {
-    clearTimeout(away);
-    if (document.visibilityState === "hidden") {
-      away = setTimeout(leave, HIDDEN_LIMIT);
-      return;
-    }
-    if (!state.connected) {
+    if (document.visibilityState === "visible" && !state.connected) {
       backoff = 500;
       connect();
     }
@@ -96,7 +81,6 @@ export function openStream(o: { taskId: string | null; onView: (s: StreamState) 
 
   const close = () => {
     closed = true;
-    clearTimeout(away);
     clearTimeout(timer);
     clearTimeout(watchdog);
     es?.close();

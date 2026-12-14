@@ -109,10 +109,9 @@ export function skillsDir(root: string): SkillFiles {
       return (await detail(s.name))!;
     },
 
-    async update(name, raw, base) {
+    async update(name, raw) {
       const at = await locate(name);
       if (!at) throw new SkillRefused("No such skill.", 404);
-      if (base !== undefined && (await readFile(at.file, "utf8")) !== base) throw new SkillRefused("This skill changed while you edited it. Save again to replace that version with yours.", 409);
       const s = checkSkill(raw);
       if (s.name !== name) throw new SkillRefused(`The name must stay ${name}. To rename, create a new skill and remove this one.`);
       await writeFileAtomic(at.file, s.text);
